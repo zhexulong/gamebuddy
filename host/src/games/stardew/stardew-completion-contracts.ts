@@ -209,6 +209,7 @@ function hasGiftGivenCompletionEvidence(detail: string): boolean {
       "npc",
       "item",
       "slot",
+      "named_slot",
       "stack_before",
       "points_before",
       "gifts_today_before",
@@ -236,6 +237,7 @@ function hasGiftGivenCompletionEvidence(detail: string): boolean {
       hasOpaqueEvidenceValue(e.npc) &&
       hasOpaqueEvidenceValue(e.item) &&
       validSlot(e.slot) &&
+      validSlot(e.named_slot) &&
       positiveIntegerEvidence(e.stack_before) !== null &&
       signedIntegerEvidenceValue(e.points_before) !== null &&
       integerEvidenceValue(e.gifts_today_before) !== null &&
@@ -276,6 +278,7 @@ function hasQuestItemDeliveredCompletionEvidence(detail: string): boolean {
       "npc",
       "item",
       "slot",
+      "named_slot",
       "stack_before",
       "points_before",
       "gifts_today_before",
@@ -310,6 +313,7 @@ function hasQuestItemDeliveredCompletionEvidence(detail: string): boolean {
         hasOpaqueEvidenceValue(e.npc) &&
         hasOpaqueEvidenceValue(e.item) &&
         validSlot(e.slot) &&
+        validSlot(e.named_slot) &&
         stackBefore !== null &&
         signedIntegerEvidenceValue(e.points_before) !== null &&
         integerEvidenceValue(e.gifts_today_before) !== null &&
@@ -621,10 +625,18 @@ let undeclaredEvidenceInJudgement: readonly string[] = [];
  */
 /**
  * The fields `sit_seat`'s full success writes (`postureactions.cs` `ExecuteSitSeat`), and the ones its already-satisfied
- * answer writes. Two shapes because they are two different proofs: a fresh seat was TAKEN (direction + tile + location), and
- * a repeat found the body already on that exact piece.
+ * answer writes. Two shapes because they are two different proofs: a seat was TAKEN (the `seated_before`/`seated_after`
+ * pair read around `BeginSitting`, plus direction, tile and location), and a repeat found the body already on that exact
+ * piece.
  */
-const SEATED_EVIDENCE_KEYS = Object.freeze(["target", "tile", "location", "sitting_direction"]);
+const SEATED_EVIDENCE_KEYS = Object.freeze([
+  "target",
+  "tile",
+  "location",
+  "seated_before",
+  "seated_after",
+  "sitting_direction",
+]);
 const ALREADY_SEATED_EVIDENCE_KEYS = Object.freeze(["target", "already_seated"]);
 
 function hasSeatedCompletionEvidence(detail: string): boolean {
@@ -637,6 +649,8 @@ function hasSeatedCompletionEvidence(detail: string): boolean {
     hasOpaqueIdEvidenceValue(evidence.target) &&
     hasTileEvidenceValue(evidence.tile) &&
     hasBoundedNonemptyEvidenceValue(evidence.location) &&
+    booleanEvidenceValue(evidence.seated_before) &&
+    evidence.seated_after === "true" &&
     (direction === "0" || direction === "1" || direction === "2" || direction === "3")
   );
 }
@@ -1640,6 +1654,7 @@ function hasWoodFenceCompletionEvidence(detail: string): boolean {
     "target",
     "item",
     "slot",
+    "named_slot",
     "source_empty_before",
     "is_fence",
     "is_gate",
@@ -1667,6 +1682,7 @@ function hasWoodFenceCompletionEvidence(detail: string): boolean {
     evidence.item === "(O)322" &&
     slot !== null &&
     slot <= 36 &&
+    validSlot(evidence.named_slot) &&
     evidence.source_empty_before === "true" &&
     evidence.is_fence === "true" &&
     evidence.is_gate === "false" &&
@@ -1690,6 +1706,7 @@ function hasBaitCrabPotCompletionEvidence(detail: string): boolean {
     "target",
     "pot",
     "slot",
+    "named_slot",
     "owner",
     "bait_before",
     "bait_after",
@@ -1716,6 +1733,7 @@ function hasBaitCrabPotCompletionEvidence(detail: string): boolean {
     evidence.pot === "(O)710" &&
     slot !== null &&
     slot <= 36 &&
+    validSlot(evidence.named_slot) &&
     hasDecimalOwnerIdEvidenceValue(evidence.owner) &&
     evidence.bait_before === "none" &&
     evidence.bait_after === "(O)685" &&
@@ -2149,6 +2167,8 @@ function hasFertilizeTileCompletionEvidence(detail: string): boolean {
     "target",
     "tile",
     "item",
+    "slot",
+    "named_slot",
     "fertilizer_before",
     "fertilizer_after",
     "inventory_before",
@@ -2162,6 +2182,8 @@ function hasFertilizeTileCompletionEvidence(detail: string): boolean {
     hasOpaqueIdEvidenceValue(evidence.target) &&
     hasTileEvidenceValue(evidence.tile) &&
     hasOpaqueEvidenceValue(evidence.item) &&
+    validSlot(evidence.slot) &&
+    validSlot(evidence.named_slot) &&
     isNoneOrOpaqueEvidenceValue(evidence.fertilizer_before) &&
     evidence.fertilizer_after === evidence.item &&
     before !== null &&
@@ -2181,6 +2203,7 @@ function hasPlaceCrabPotCompletionEvidence(detail: string): boolean {
     "target",
     "item",
     "slot",
+    "named_slot",
     "source_empty_before",
     "is_crab_pot",
     "owner",
@@ -2209,6 +2232,7 @@ function hasPlaceCrabPotCompletionEvidence(detail: string): boolean {
     evidence.item === "(O)710" &&
     slot !== null &&
     slot <= 36 &&
+    validSlot(evidence.named_slot) &&
     evidence.source_empty_before === "true" &&
     evidence.is_crab_pot === "true" &&
     hasDecimalOwnerIdEvidenceValue(evidence.owner) &&
@@ -2228,6 +2252,7 @@ function hasPlaceCrabPotCompletionEvidence(detail: string): boolean {
  */
 function hasCrabPotOverlayEvidence(value: string | undefined): boolean {
   if (value === undefined) return false;
+  if (value === "none") return true;
   return /^(?:0|[1-9][0-9]*),(?:0|[1-9][0-9]*):[1-9][0-9]*(?:\|(?:0|[1-9][0-9]*),(?:0|[1-9][0-9]*):[1-9][0-9]*)*$/.test(
     value,
   );
@@ -2980,9 +3005,11 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "building_id",
           "money_before",
           "money_after",
+          "money_delta",
           "build_cost",
           "materials_before",
           "materials_after",
+          "materials_delta",
           "materials_required",
           "build_days",
           "days_of_construction_left",
@@ -2994,20 +3021,26 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           const before = integerEvidenceValue(e.money_before);
           const after = integerEvidenceValue(e.money_after);
           const cost = integerEvidenceValue(e.build_cost);
+          const moneyDelta = signedIntegerEvidenceValue(e.money_delta);
           const materialsBefore = integerEvidenceValue(e.materials_before);
           const materialsAfter = integerEvidenceValue(e.materials_after);
+          const materialsDelta = signedIntegerEvidenceValue(e.materials_delta);
           const materialsRequired = integerEvidenceValue(e.materials_required);
           return (
             before !== null &&
             after !== null &&
+            moneyDelta !== null &&
             cost !== null &&
             cost > 0 &&
             before - after === cost &&
+            after - before === moneyDelta &&
             materialsBefore !== null &&
             materialsAfter !== null &&
+            materialsDelta !== null &&
             materialsRequired !== null &&
             materialsRequired > 0 &&
             materialsBefore - materialsAfter === materialsRequired &&
+            materialsAfter - materialsBefore === materialsDelta &&
             typeof e.building_id === "string" &&
             e.building_id.length > 0 &&
             typeof e.building_type === "string" &&
@@ -3984,9 +4017,9 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   },
   sit_seat: (claim) => {
     // farmhandexecutioncontroller.postureactions.cs `ExecuteSitSeat`: the terminal is minted only when the actor re-reads
-    // `IsSitting()` AND its own `sittingFurniture` is the piece the request named, so `target` plus `sitting_direction` is
-    // the whole proof. `tile` and `location` are declared because the receipt writes them beside it, and a field this row
-    // does not know refuses the whole receipt (the same rule `emote_started` learned).
+    // `IsSitting()` AND its own `sittingFurniture` is the piece the request named, with `seated_before`/`seated_after`
+    // read around `BeginSitting` and `sitting_direction` read off the seat. `tile` and `location` are declared because
+    // the receipt writes them beside it, and a field this row does not know refuses the whole receipt.
     //
     // TWO SHAPES ARE COMPLETIONS, and the second is not a shortcut: a repeat of an already-satisfied request answers
     // `seated` with `already_seated=true` and nothing else (the shape `equip_wearable` uses), because a retried request
@@ -3999,22 +4032,37 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   stand_up: (claim) => {
     // farmhandexecutioncontroller.postureactions.cs `RequestLocalStandUp`: `stood_up` is minted only when `IsSitting()`
     // reads false after `StopSitting(animate: false)`, and `native_dispatched=true` says the native call was reached.
+    // The `stood_up_before`/`stood_up_after` pair is the same member read on both sides of the native call.
     return (
       claim.reasonCode === "stood_up" &&
-      declaredCompletionEvidence(claim.detail, ["native_dispatched"], (e) => e.native_dispatched === "true", [
-        "stale_reading_accepted_by",
-      ])
+      declaredCompletionEvidence(
+        claim.detail,
+        ["stood_up_before", "stood_up_after", "native_dispatched"],
+        (e) =>
+          booleanEvidenceValue(e.stood_up_before) &&
+          booleanEvidenceValue(e.stood_up_after) &&
+          e.stood_up_before === "false" &&
+          e.stood_up_after === "true" &&
+          e.native_dispatched === "true",
+        ["stale_reading_accepted_by"],
+      )
     );
   },
   hold_up_item: (claim) => {
     // farmhandexecutioncontroller.postureactions.cs `RequestLocalHoldUpItem`: `showCarrying` returns void, so the proof is
-    // the sprite's own `mostRecentlyGrabbedItem` read back - `raised` is that id and it must be the item the body holds.
+    // the sprite's own `mostRecentlyGrabbedItem` read before and after - `held_item_after` is that id and it must be the
+    // item the body holds, while `held_item_before` is `none` or the previously raised id.
     return (
       claim.reasonCode === "item_held_up" &&
       declaredCompletionEvidence(
         claim.detail,
-        ["item", "sitting", "moving", "raised"],
-        (e) => hasOpaqueIdEvidenceValue(e.item) && e.raised === e.item && e.sitting === "false" && e.moving === "false",
+        ["item", "sitting", "moving", "held_item_before", "held_item_after"],
+        (e) =>
+          hasOpaqueEvidenceValue(e.item) &&
+          e.sitting === "false" &&
+          e.moving === "false" &&
+          isNoneOrOpaqueEvidenceValue(e.held_item_before) &&
+          e.held_item_after === e.item,
         ["stale_reading_accepted_by"],
       )
     );
@@ -4508,44 +4556,44 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     // `menu_closed` is not decoration: it is the only statement in the receipt that the thing which grants
     // levels stopped showing.
     //
-    // THE PAIR THE CALLER MUST NAME IS A PROJECTION, AND THAT IS A DIFFERENT OWNER. The Mod publishes the pending pairs
-    // as `pendingLevelUps` (from `Farmer.newLevels`, `skill@level`) and the milestone cards as `pendingLevelUpChoices`,
-    // but a STANDING menu's own pair lives in `LevelUpMenu`'s private `currentSkill`/`currentLevel` and is projected
-    // nowhere - and `LevelUpMenu.RemoveLevelFromLevelList` drops the `newLevels` entry the moment the engine settles a
-    // level, before `Game1.activeClickableMenu` stops being that menu. So "`pendingLevelUps` is empty" and "a
-    // `LevelUpMenu` is up" are one reachable state (round80's `dayRecords[0]`), and it belongs to the projection
-    // (`integrations/stardew/farmhandexecutioncontroller.cs` `DescribePendingLevelUps`,
-    // `src/Core/Models/BridgeProtocolModels.cs` `BridgeSnapshot.PendingLevelUps`) rather than to this rule: the receipt
-    // this action mints is read exactly, as `stardew-completion-evidence-coverage.test.ts`'s fixture and round80's own
-    // `level_up_resolved` receipt show.
+    // THE PAIR THE CALLER MUST NAME IS A PROJECTION, AND THAT IS A DIFFERENT OWNER: the Mod publishes pending pairs
+    // (`pendingLevelUps` / `pendingLevelUpChoices`), while a STANDING menu's pair lives in `LevelUpMenu`'s private
+    // `currentSkill`/`currentLevel` and is projected nowhere; `RemoveLevelFromLevelList` drops the `newLevels` entry the
+    // moment the engine settles it, before `activeClickableMenu` stops being that menu - a projection fact, not this rule.
     return (
-      claim.reasonCode === "level_up_resolved" &&
-      declaredCompletionEvidence(
-        claim.detail,
-        [
-          "modal_type",
-          "skill",
-          "level",
-          "is_profession",
-          "chosen_profession",
-          "remaining_new_levels",
-          "pair_settled",
-          "profession_settled",
-          "menu_closed",
-        ],
-        (e) =>
-          e.modal_type === "LevelUpMenu" &&
-          integerEvidenceValue(e.skill) !== null &&
-          positiveIntegerEvidence(e.level) !== null &&
-          booleanEvidenceValue(e.is_profession) &&
-          (e.is_profession === "true"
-            ? integerEvidenceValue(e.chosen_profession) !== null
-            : e.chosen_profession === "none") &&
-          integerEvidenceValue(e.remaining_new_levels) !== null &&
-          e.pair_settled === "true" &&
-          e.profession_settled === "true" &&
-          e.menu_closed === "true",
-      )
+      (claim.reasonCode === "level_up_resolved" &&
+        declaredCompletionEvidence(
+          claim.detail,
+          [
+            "modal_type",
+            "skill",
+            "level",
+            "is_profession",
+            "chosen_profession",
+            "remaining_new_levels",
+            "pair_settled",
+            "profession_settled",
+            "menu_closed",
+          ],
+          (e) =>
+            e.modal_type === "LevelUpMenu" &&
+            integerEvidenceValue(e.skill) !== null &&
+            positiveIntegerEvidence(e.level) !== null &&
+            booleanEvidenceValue(e.is_profession) &&
+            (e.is_profession === "true"
+              ? integerEvidenceValue(e.chosen_profession) !== null
+              : e.chosen_profession === "none") &&
+            integerEvidenceValue(e.remaining_new_levels) !== null &&
+            e.pair_settled === "true" &&
+            e.profession_settled === "true" &&
+            e.menu_closed === "true",
+        )) ||
+      (claim.reasonCode === "nothing_to_answer" &&
+        declaredCompletionEvidence(
+          claim.detail,
+          ["modal", "settled_by"],
+          (e) => e.modal === "none" && e.settled_by === "engine_flag:activeClickableMenu=none",
+        ))
     );
   },
   chest_store: (claim) => {
@@ -4663,6 +4711,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "tile",
           "item",
           "slot",
+          "named_slot",
           "tree_type",
           "inventory_before",
           "inventory_after",
@@ -4674,6 +4723,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           hasTileEvidenceValue(e.tile) &&
           hasOpaqueEvidenceValue(e.item) &&
           validSlot(e.slot) &&
+          validSlot(e.named_slot) &&
           e.tree_type !== "none" &&
           hasOpaqueEvidenceValue(e.tree_type) &&
           decremented(e.inventory_before, e.inventory_after) &&
@@ -4917,13 +4967,28 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       claim.reasonCode === "tree_shaken" &&
       declaredCompletionEvidence(
         claim.detail,
-        ["target", "tile", "has_seed_before", "has_seed_after", "shaken_today"],
+        [
+          "target",
+          "tile",
+          "has_seed_before",
+          "has_seed_after",
+          "seed_dropped",
+          "shaken_today_before",
+          "shaken_today",
+          "settle",
+          "read",
+        ],
         (e) =>
           hasOpaqueIdEvidenceValue(e.target) &&
           hasTileEvidenceValue(e.tile) &&
-          e.has_seed_before === "true" &&
-          e.has_seed_after === "false" &&
-          e.shaken_today === "true",
+          booleanEvidenceValue(e.has_seed_before) &&
+          booleanEvidenceValue(e.has_seed_after) &&
+          booleanEvidenceValue(e.seed_dropped) &&
+          e.seed_dropped === (e.has_seed_before === "true" && e.has_seed_after === "false" ? "true" : "false") &&
+          e.shaken_today_before === "false" &&
+          e.shaken_today === "true" &&
+          e.settle === "tree.shake" &&
+          e.read === "after_the_settle",
       )
     );
   },
@@ -5498,6 +5563,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           hasBoundedNonemptyEvidenceValue(e.location) &&
           hasOpaqueEvidenceValue(e.item) &&
           validSlot(e.slot) &&
+          validSlot(e.named_slot) &&
           e.native_answered === "true" &&
           incremented(e.held_items_before, e.held_items_after) &&
           e.last_held === e.item &&
@@ -5508,7 +5574,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   },
   place_item_on_pedestal: (claim) => {
     // Evidence literal: farmhandexecutioncontroller.furnituredecorationactions.cs ExecutePlaceItemOnPedestal —
-    // target;tile;location;item;slot;native_answered;held;match;locked;lock_on_success;carried_before;
+    // target;tile;location;item;slot;named_slot;native_answered;held;match;locked;lock_on_success;carried_before;
     // carried_after.
     //
     // `performObjectDropInAction` answers a bool whose occupied branch KNOCKS the existing item off and then says
@@ -5527,6 +5593,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           "location",
           "item",
           "slot",
+          "named_slot",
           "native_answered",
           "held",
           "match",
@@ -5541,6 +5608,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           hasBoundedNonemptyEvidenceValue(e.location) &&
           hasOpaqueEvidenceValue(e.item) &&
           validSlot(e.slot) &&
+          validSlot(e.named_slot) &&
           e.native_answered === "true" &&
           e.held === e.item &&
           booleanEvidenceValue(e.match) &&
@@ -5652,8 +5720,8 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     );
   },
   open_geode: (claim) => {
-    // Evidence literal: farmhandexecutioncontroller.geodeactions.cs CrackGeode — slot;inventory_slots;location;
-    // item;geode_stack;geode_owned_before;geode_owned_after;geode_consumed;money_before;money_after;fee;
+    // Evidence literal: farmhandexecutioncontroller.geodeactions.cs CrackGeode — slot;named_slot;inventory_slots;
+    // location;item;geode_stack;geode_owned_before;geode_owned_after;geode_consumed;money_before;money_after;fee;
     // fee_taken;pumped_ms;crack_settled;treasure;treasure_stack;treasure_before;treasure_after;delivered;
     // menu_closed.
     //
@@ -5669,6 +5737,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
         claim.detail,
         [
           "slot",
+          "named_slot",
           "inventory_slots",
           "location",
           "item",
@@ -5702,6 +5771,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
           const treasureStack = positiveIntegerEvidence(e.treasure_stack);
           return (
             validSlot(e.slot) &&
+            validSlot(e.named_slot) &&
             integerEvidenceValue(e.inventory_slots) !== null &&
             hasBoundedNonemptyEvidenceValue(e.location) &&
             hasOpaqueEvidenceValue(e.item) &&

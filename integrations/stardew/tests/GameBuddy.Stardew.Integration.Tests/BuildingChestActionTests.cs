@@ -37,8 +37,8 @@ public sealed class BuildingChestActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.buildingchestactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.BuildingChest.cs";
-    private const string LoadRunnerFile = "run-stardew-native-local-player-load-building-chest-smoke.mjs";
-    private const string CollectRunnerFile = "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs";
+    private const string LoadContractFile = "contracts/smoke/load_building_chest.json";
+    private const string CollectContractFile = "contracts/smoke/collect_building_chest_output.json";
 
     /// <summary>
     /// Every failure mode each action can produce has its own terminal code, so a receipt never
@@ -247,52 +247,57 @@ public sealed class BuildingChestActionTests
     }
 
     [Fact]
-    public void Runner_LoadProvesTheQuantisedTransferAndItsThreeNegativeCases()
+    public void Contract_LoadBindsTheLoadChestAndAssertsTheQuantisedEvidence()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", LoadRunnerFile));
+        string contract = ReadRepositoryFile(LoadContractFile);
 
-        runner.Should().Contain("const ACTION = \"load_building_chest\";");
-        runner.Should().Contain("assertRequiredCapabilities");
-        // The load's own boundary cases, each asserted by name.
-        runner.Should().Contain("building_chest_not_loadable");
-        runner.Should().Contain("building_chest_target_changed");
-        runner.Should().Contain("item_not_owned_in_slot");
-        // The world change is read from a FRESH observation after the terminal, and the identity
-        // must NOT move with the contents.
-        runner.Should().Contain("chestTargetAtTile(after, target.x, target.y)");
-        runner.Should().Contain("building_chest_world_unchanged");
-        runner.Should().Contain("building_chest_world_identity_stale");
-        // Both halves and the quantum, from the receipt's own observations.
-        runner.Should().Contain("building_chest_held_half_mismatch");
-        runner.Should().Contain("building_chest_chest_half_mismatch");
-        runner.Should().Contain("building_chest_quantum_mismatch");
-        runner.Should().Contain("building_chest_loaded");
-        // A request with no terminal is named locally, with the last fact the Mod published.
-        runner.Should().Contain("building_chest_load_terminal_absent");
+        contract.Should().Contain("\"action\": \"load_building_chest\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain("\"bindRow\": \"buildingChestTargets\"");
+        contract.Should().Contain("\"slot\": \"loadInputSlot\"");
+        contract.Should().Contain("\"expectedTargetId\": \"targetId\"");
+        contract.Should().Contain("\"branch\": \"load\"");
+        contract.Should().Contain("\"native_accepted\": \"true\"");
+        contract.Should().Contain("\"item_accepted\": \"true\"");
+        contract.Should().Contain("\"native_refusal\": \"none\"");
+        contract.Should().Contain("\"native_menu_opened\": \"false\"");
+        contract.Should().Contain("\"equalsTarget\": \"targetId\"");
+        contract.Should().Contain("\"to\": \"moved_count\"");
+        contract.Should().Contain("\"to\": \"required_count\"");
     }
 
     [Fact]
-    public void Runner_CollectProvesTheSingleStackAndTheNamedMultiStackRefusal()
+    public void Contract_CollectBindsTheCollectChestAndDeclaresProgramMode()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", CollectRunnerFile));
+        string contract = ReadRepositoryFile(CollectContractFile);
 
-        runner.Should().Contain("const ACTION = \"collect_building_chest_output\";");
-        runner.Should().Contain("assertRequiredCapabilities");
-        // The wrong branch, the named multi-stack refusal, and the single-stack success.
-        runner.Should().Contain("building_chest_not_collectable");
-        runner.Should().Contain("building_chest_requires_menu");
-        runner.Should().Contain("building_chest_output_collected");
-        // The world change is read after the terminal, and a menu is never left open.
-        runner.Should().Contain("chestTargetAtTile(after, target.x, target.y)");
-        runner.Should().Contain("building_chest_world_unchanged");
-        runner.Should().Contain("building_chest_menu_refusal_moved_world");
-        runner.Should().Contain("native_menu_opened");
-        runner.Should().Contain("building_chest_slot_half_mismatch");
-        runner.Should().Contain("building_chest_carried_half_mismatch");
-        // A request with no terminal is named locally, with the last fact the Mod published, and the
-        // honest collect's wait is walk-capable so the Mod's own terminal is observed when it walks.
-        runner.Should().Contain("building_chest_collect_terminal_absent");
-        runner.Should().Contain("terminalTimeoutMs = 20_000");
+        contract.Should().Contain("\"action\": \"collect_building_chest_output\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain("\"bindRow\": \"buildingChestTargets\"");
+        contract.Should().Contain("\"branch\": \"collect\"");
+        contract.Should().Contain("\"expectedTargetId\": \"targetId\"");
+    }
+
+    [Fact]
+    public void Resolver_ScansEveryBuildingOccupyingTheTile_AndMatchesThePublishedTargetId()
+    {
+        string source = ReadHandlerSource();
+        string resolver = MethodBody(source, "private static BuildingChestResolution ResolveBuildingChest(");
+        string code = StripLineComments(resolver);
+
+        resolver.Should().Contain("location.buildings");
+        resolver.Should().Contain(
+            ".Where(candidate => candidate is not null && candidate.occupiesTile(x, y, applyTilePropertyRadius: true))",
+            "every building occupying the tile is a candidate: a Greenhouse expansion footprint can share the Mill's tile");
+        resolver.Should().NotContain(
+            "FirstOrDefault(candidate => candidate is not null && candidate.occupiesTile",
+            "taking the first occupying building read the Greenhouse expansion instead of the Mill named by expectedTargetId");
+        resolver.Should().Contain("string.Equals(BuildBuildingChestTargetId(location, building, declared.Id, declared.Type, x, y), expectedTargetId, StringComparison.Ordinal)",
+            "the expected id selects which occupying building owns the requested chest");
+        code.Should().Contain("building_chest_target_not_found", "no occupying building is its own refusal");
+        code.Should().Contain("building_chest_missing", "a tile whose occupying buildings declare no chests is its own refusal");
+        code.Should().Contain("building_chest_target_changed", "an occupying chest-bearing building whose chests do not match the id is stale");
+        code.Should().Contain("if (!anyDeclaresChests)", "target_changed is selected only when at least one occupying building declares chests");
     }
 
     [Fact]

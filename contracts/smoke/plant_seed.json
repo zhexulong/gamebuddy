@@ -1,0 +1,31 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "plant_seed",
+  "program": true,
+  "expectedReasonCode": "seed_planted",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "seedTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedQualifiedItemId": "qualifiedItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "qualifiedItemId",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

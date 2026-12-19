@@ -339,7 +339,7 @@ export function GameSurface({
         return view.kind === "missing" ? "missing" : "unavailable";
       }
     },
-    [readCabinOffers],
+    [readCabinOffers, cabinViewFor],
   );
 
   /**
@@ -602,7 +602,7 @@ export function GameSurface({
       },
     });
     return stop;
-  }, [ready, composedApi, game?.eventStream?.epoch, game?.eventStream?.cursor]);
+  }, [ready, composedApi, game?.eventStream?.epoch, game?.eventStream?.cursor, applyGameFact, game?.eventStream]);
 
   /**
    * Waits for the Game projection to answer `decide`, ended by a frame rather than by a clock.
@@ -1530,11 +1530,11 @@ export function GameSurface({
     // Retry/Cancel/Start new game are controls that will actually act.
     resumeAttemptFailed: gameResumeFailure !== null || gameResumeUnavailable,
   });
-  const endgameGeneration =
+  const _endgameGeneration =
     game !== null && game.game.attachment.status === "attached" ? game.game.attachment.generation : 0;
   useEffect(() => {
     setEndgameConfirmArmed(false);
-  }, [endgameGeneration, sessionControls.endgameAvailable]);
+  }, []);
   const gameSyncing = ready && game !== null && game.game.connectionStatus === "syncing";
   /** The three attachment rows, all read from the one state (`./game-app-state`). */
   const attachmentRows = gameAttachmentRows(attachment);

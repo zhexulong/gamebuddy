@@ -110,11 +110,9 @@ import {
 import { GATE_EXEMPT_PUBLISHED_ACTIONS } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { receiptCorpusLine, withReceiptCorpus } from "./lib/receipt-corpus-rung.mjs";
+import { actionSurfaceContractLine } from "./lib/action-surface-contract-rung.mjs";
 import { L0_GATES, L0B_GATES, PRELUDE_RUNGS } from "./prelive-rungs.mjs";
-import {
-  STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
-  STARDEW_PUBLISHED_ACTION_GATES,
-} from "./stardew-action-gate-descriptors.mjs";
+import * as gateDescriptors from "./stardew-action-gate-descriptors.mjs";
 
 const REPO = fileURLToPath(new URL("..", import.meta.url));
 const TOOLS = path.join(REPO, "tools");
@@ -1213,13 +1211,14 @@ function runnerFiles(directory = TOOLS) {
 }
 
 export function reachableRunnerNames({
-  experimentalRunners = STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
-  publishedGates = STARDEW_PUBLISHED_ACTION_GATES,
+  experimentalRunners = gateDescriptors.STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
+  publishedGates = gateDescriptors.STARDEW_PUBLISHED_ACTION_GATES,
   gateExemptions = GATE_EXEMPT_PUBLISHED_ACTIONS,
+  helperRunners = gateDescriptors.STARDEW_CONTRACT_HELPER_RUNNERS,
 } = {}) {
   const names = new Set(Object.values(experimentalRunners));
-  for (const gate of publishedGates) if (gate?.runner) names.add(gate.runner);
-  for (const exempt of gateExemptions) if (exempt?.runner) names.add(exempt.runner);
+  for (const entry of [...publishedGates, ...gateExemptions, ...Object.values(helperRunners)])
+    if (entry?.runner) names.add(entry.runner);
   return names;
 }
 
@@ -1234,7 +1233,7 @@ export function linkageRung() {
       .join("\n"),
   );
   const report = checkLinkageClosure({
-    runnerMap: STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
+    runnerMap: gateDescriptors.STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
     resolveScenario: (action) => fixtureScenario(fixtureActions(action) ?? [], action),
     knownScenarios: known,
     dispatchScenarios: dispatch,
@@ -1441,7 +1440,7 @@ async function main(argv) {
 /** Is this action id published by the surface, or a runner-map key (a lane key such as `fridge_store`)? */
 function knownAction(action) {
   const published = JSON.parse(read(SURFACE)).actions.some((entry) => entry.actionId === action);
-  return published || action in STARDEW_EXPERIMENTAL_ACTION_RUNNERS;
+  return published || action in gateDescriptors.STARDEW_EXPERIMENTAL_ACTION_RUNNERS;
 }
 
 /**
@@ -1538,6 +1537,7 @@ function populationRungLines(rung) {
     lines.push(kept(`      | ${compile.firstError}`));
   }
   if (rung.receiptCorpus) lines.push(kept(receiptCorpusLine(rung.receiptCorpus)));
+  if (rung.actionSurfaceContract) lines.push(kept(actionSurfaceContractLine(rung.actionSurfaceContract)));
   lines.push(kept(`  l2: ${rung.status}`));
   return lines;
 }

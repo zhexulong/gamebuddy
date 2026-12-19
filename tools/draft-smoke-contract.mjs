@@ -21,7 +21,8 @@
  *                        `executeFresh(client, { action, args })` object, passed positionally to a local helper that
  *                        takes `args`, or held in a `const` either of those names - one entry at a time:
  *                        `<binding>.<field>` -> `$target.<field>` when the binding is proven to hold this action's
- *                        discovered row, a string literal (or a `const` holding one) -> that literal, anything else
+ *                        discovered row, `snapshot.<allowed path>` -> `$snapshot.<path>` for a path the contract
+ *                        format approves, a string literal (or a `const` holding one) -> that literal, anything else
  *                        refused. Two sites that disagree, a spread, a value built at run time: refused by name.
  *   evidence             a key the runner compares to a constant, or to `String(target.<field>)`/`target.<field>`;
  *                        any other comparison (a count, a delta, a set membership) is refused by name
@@ -43,6 +44,7 @@ import {
   deriveActionFacts,
   GENERIC_POSTCONDITION,
   SMOKE_CONTRACT_SCHEMA,
+  SNAPSHOT_ARGUMENT_PATHS,
   validateSmokeContract,
 } from "./lib/stardew-action-smoke-contract.mjs";
 
@@ -471,6 +473,12 @@ function deriveArgs(code, facts) {
     named.add(name);
     if (args[name] !== undefined) {
       fields.push(refusedField(`args.${name}`, "the runner's argument object names this key twice", `runner:${line}`));
+      continue;
+    }
+    const snapshotPath = /^snapshot\.([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)$/u.exec(raw);
+    if (snapshotPath !== null && Object.hasOwn(SNAPSHOT_ARGUMENT_PATHS, snapshotPath[1])) {
+      args[name] = `$snapshot.${snapshotPath[1]}`;
+      fields.push(derived(`args.${name}`, args[name], `runner:${line}`));
       continue;
     }
     const substitution = /^([A-Za-z_$][\w$]*)\.([A-Za-z][A-Za-z0-9_]*)$/u.exec(raw);

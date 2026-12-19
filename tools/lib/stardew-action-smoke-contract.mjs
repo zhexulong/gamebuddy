@@ -31,9 +31,34 @@
  * have caught it before a game launch.
  *
  * WHAT A CONTRACT MAY SAY (and nothing else, because a key nobody reads is a key that lies):
- *   action, discovery, args, evidence, worldAfter, afterStale, stale, unasserted, assertion,
- * and `expectedReasonCode` only where the declaration is generic (`native_action_postcondition`) and therefore
- * derives nothing.
+ *   action, prerequisites, discovery, args, evidence, worldAfter, afterStale, stale, unasserted, assertion,
+ *   fixture, and `expectedReasonCode` only where the declaration is generic (`native_action_postcondition`) and
+ *   therefore derives nothing.
+ *
+ * AN ARGUMENT MAY READ ONE APPROVED SNAPSHOT PATH. `$target.<field>` binds a discovered row and `$secondary.<arg>`
+ * binds another matched row; a value like `$snapshot.tile.x` binds the actor's own tile from the snapshot the request
+ * is built against, which is the one fact no target row publishes for `toggle_tool_light`. The supported paths are a
+ * closed list (`SNAPSHOT_ARGUMENT_PATHS`): paths are scalar snapshot facts an action argument can name, never a list
+ * row, a computed expression or an arbitrary property lookup. A path outside the list is refused by name.
+ *
+ * A ROW BINDING MAY NAME AN ARRAY ELEMENT. A `rowBindings` value is a direct field (`targetId`) or a field with a
+ * strict canonical non-negative integer index (`stockItemIds[4]`); the index selects one element of the discovered
+ * row's array field. Invalid indices, missing fields, non-arrays and missing or non-string elements are refused by
+ * name, and a direct field binding keeps its exact previous meaning.
+ *
+ * THE FIXTURE OPTION A SCENARIO CANNOT STATE. `fixture` carries the narrow set of fixture config options a contract
+ * needs beyond the derived scenario - `heldItemQualifiedId` for `hold_up_item`, whose gesture needs an ordinary object
+ * in hand rather than an empty slot, and `scenario` for an action whose truthful world is another armed selector world
+ * (e.g. `move_to_tile` on `native_move_ladder_v1`). Both are validated here and reach the fixture config unchanged;
+ * absent means the fixture writes the same values every earlier run wrote.
+ *
+ * PREREQUISITES BEFORE THE JUDGED ACTION. `"prerequisites": [{ "kind": "travel_to_farm" }]` states the production
+ * travel prelude, `{ "kind": "sit_on_seat" }` the seat prelude, `{ "kind": "walk_adjacent_to_warp" }` the
+ * approach to a transition source for an action whose declaration targets `warps`, and
+ * `{ "kind": "load_machine_until_ready" }` the production machine load plus ready-clock wait for a machine output
+ * action; `stardew-contract-prerequisites.mjs` owns supported kinds, fixture-arm and target-family checks, and
+ * execution. The engine runs prerequisites before discovery, row bindings and Host compile; a generic chain stays
+ * `not_expressible`.
  *
  * THE ONE CLAUSE CODE HOLDS. A comparison that orders one number against another - "at least as many ground debris
  * carrying the pond's fish type as the pond held occupants" - is not a `worldAfter` form and never will be, so the
@@ -73,9 +98,17 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { STARDEW_CONTRACT_HELPER_RUNNERS } from "../stardew-action-gate-descriptors.mjs";
 import { parseJavaScript } from "./javascript-ast.mjs";
-import { fixtureActions, fixtureScenario } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import { createContractInputRules, parseTargetBindingPath } from "./stardew-action-contract-inputs.mjs";
+import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
+import { validatePrerequisiteDeclarations } from "./stardew-contract-prerequisites.mjs";
+
+export { parseTargetBindingPath, SNAPSHOT_ARGUMENT_PATHS } from "./stardew-action-contract-inputs.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -92,6 +125,14 @@ const CONTRACT_KEYS = Object.freeze([
   "schema",
   "action",
   "expectedReasonCode",
+  "expectedReasonCodes",
+  "program",
+  "isolationMode",
+  "tier",
+  "prerequisites",
+  "bindRow",
+  "rowBindings",
+  "secondaryBindings",
   "discovery",
   "args",
   "evidence",
@@ -101,7 +142,10 @@ const CONTRACT_KEYS = Object.freeze([
   "delta",
   "unasserted",
   "assertion",
+  "fixture",
 ]);
+
+const REAL_SAVE_TIERS = Object.freeze(["single_player_real_save", "paired_live", "heavy_real_window"]);
 /** Keys a contract may not carry because the action's own declaration (or the engine) already answers them. */
 const DERIVED_KEYS = Object.freeze([
   "targetFamily",
@@ -121,11 +165,11 @@ const INEXPRESSIBLE_KEYS = Object.freeze({
   sequence: "a chain of actions is a program, not a slice: write a runner",
   arithmetic: "a computed postcondition cannot be expressed as data: write a runner",
   express: "a computed quantity cannot be expressed as data: write a runner",
-  setup: "a spatial or inventory precondition beyond the fixture scenario: write a runner",
-  prerequisites: "a chain of prerequisite actions is a program, not a slice: write a runner",
+  setup: "a spatial or inventory precondition beyond the fixture scenario and a declared prerequisite: write a runner",
 });
 
 const DISCOVERY_KEYS = Object.freeze(["source", "cardinality", "select", "requiredFields", "require", "none"]);
+const SECONDARY_BINDING_KEYS = Object.freeze(["source", "field", "where"]);
 const WORLD_AFTER_KEYS = Object.freeze([
   "field",
   "excludesTarget",
@@ -258,26 +302,13 @@ export function readActionSurface({ surfacePath = ACTION_SURFACE_PATH } = {}) {
 }
 
 /**
- * The launcher's own fixture selection for one action - the world the slice would be run in.
+ * The five facts a contract may not restate, derived for one action from the declarations that own them.
  *
  * `fixtureActions` refuses an action its route table does not carry with a bare `Error`, which names neither the
  * action nor this layer: seven of the 103 declared execution actions (`dismiss_modal`, `answer_dialogue`,
  * `face_direction`, `send_multiplayer_chat`, ...) reached a contract author as
  * `Error: invalid_native_local_fixture_action`. A contract cannot be run in a world the launcher has no Given for,
- * so the refusal stands; what changes here is that it is one of this file's named refusals and it names the action.
- */
-function fixtureSelection(actionId) {
-  let actions;
-  try {
-    actions = fixtureActions(actionId);
-  } catch {
-    fail("fixture_scenario_underivable", actionId);
-  }
-  return fixtureScenario(actions, actionId);
-}
-
-/**
- * The five facts a contract may not restate, derived for one action from the declarations that own them.
+ * so the refusal becomes this file's named refusal and it names the action.
  *
  * `expectedReasonCode` is `null` when the declaration is generic, and the shape that says so is
  * `not_derived:<why>` rather than a silent null: the caller must then either supply `expectedReasonCode` in the
@@ -292,7 +323,13 @@ export function deriveActionFacts(actionId, { surface = null, protocolControls =
   const declaredPostcondition = row.postcondition?.name ?? null;
   if (!isNonEmptyString(declaredPostcondition)) fail("postcondition_undeclared", actionId);
   const controls = protocolControls ?? readProtocolControls();
-  const fixture = fixtureSelection(actionId);
+  let actions;
+  try {
+    actions = fixtureActions(actionId);
+  } catch {
+    fail("fixture_scenario_underivable", actionId);
+  }
+  const fixture = fixtureScenario(actions, actionId);
   return Object.freeze({
     actionId,
     lifecycle: row.lifecycle ?? null,
@@ -309,14 +346,8 @@ export function deriveActionFacts(actionId, { surface = null, protocolControls =
         : null,
     requiredCapabilities: Object.freeze([...new Set([...controls, actionId])].sort()),
     fixtureScenario: fixture,
+    fixtureActions: Object.freeze([...actions]),
   });
-}
-
-/** `$target.<field>` - the only substitution a contract may make. */
-function substitutionField(value) {
-  if (typeof value !== "string") return null;
-  const match = /^\$target\.([A-Za-z][A-Za-z0-9_]{0,63})$/u.exec(value);
-  return match === null ? null : match[1];
 }
 
 function assertKeys(value, allowed, where) {
@@ -325,6 +356,8 @@ function assertKeys(value, allowed, where) {
     if (!allowed.includes(key)) fail("unknown_key", `${where}.${key}`);
   }
 }
+
+const { validateArgs, validateStaleArgs, validateFixture } = createContractInputRules({ fail, assertKeys });
 
 function validateDiscovery(discovery, facts) {
   if (!isPlainObject(discovery)) fail("discovery_not_object");
@@ -359,68 +392,6 @@ function validateDiscovery(discovery, facts) {
     }),
     noneReason: null,
   };
-}
-
-/**
- * The contract's argument names and types, against the ones the action's declaration carries - every one of them.
- *
- * A CONTRACT THAT LOADS IS NOT A FRAME THAT CAN BE SENT, and until this check existed the format only knew the first
- * fact. `deposit_silo_hay`'s draft carried `{x, y, expectedTargetId}`; the declaration carries `{x, y, slot,
- * expectedTargetId}` and the Mod's `ExecutionArgumentProperties` switch demands the frame's `args` match it exactly
- * (`HasExactProperties`), so the live slice came back `bridge_rejected:invalid_envelope` with `dispatchMs` 0. The
- * frame was never sent, and two gates had already said yes - this one, and a fake-world equivalence that compared
- * verdicts between two drivers whose arguments it never looked at.
- *
- * THREE DISAGREEMENTS, ONE REFUSAL. `missing` is an argument the declaration requires and the contract omits (the
- * deposit case); `extra` is one the declaration does not carry; `wrongtype` is a value that is not the declared type.
- * One code rather than three, because they are one fact - this argument object is not this action's - and a reader of
- * a blocked run should not have to learn three names to find that out.
- *
- * A `$target.<field>` SUBSTITUTION IS EXEMPT FROM THE TYPE CHECK. Discovery rows are untyped data published by the
- * Mod, so the format cannot know whether `$target.x` is an integer; what it CAN know is that the name is declared,
- * and that is what the other two branches read.
- */
-function assertArgsAgreeWithDeclaration(args, facts) {
-  const declared = facts.argumentSchema;
-  const declaredNames = Object.keys(declared).sort();
-  const parts = [];
-  const missing = declaredNames.filter((name) => args[name] === undefined);
-  if (missing.length > 0) parts.push(`missing:${missing.join(",")}`);
-  const extra = Object.keys(args)
-    .filter((name) => declared[name] === undefined)
-    .sort();
-  if (extra.length > 0) parts.push(`extra:${extra.join(",")}`);
-  const wrongType = [];
-  for (const [name, value] of Object.entries(args)) {
-    if (declared[name] === undefined || substitutionField(value) !== null) continue;
-    const type = declared[name].type;
-    const agrees = DECLARED_TYPE_AGREES[type]?.(value) ?? true;
-    if (!agrees) wrongType.push(`${name}(expected_${type}:actual=${JSON.stringify(value)})`);
-  }
-  if (wrongType.length > 0) parts.push(`wrongtype:${wrongType.join(",")}`);
-  if (parts.length === 0) return;
-  fail(
-    "contract_args_disagree_with_the_declaration",
-    `${facts.actionId}:${parts.join(":")}:declared=${declaredNames.join(",")}`,
-  );
-}
-
-/**
- * One predicate per declared argument type, so the type check is a lookup rather than a chain of conditionals.
- *
- * A type this table does not carry is not checked here: the surface could publish a fourth one tomorrow, and refusing
- * it would be this file inventing a rule the declaration does not state.
- */
-const DECLARED_TYPE_AGREES = Object.freeze({
-  integer: (value) => Number.isInteger(value),
-  string: (value) => typeof value === "string",
-  boolean: (value) => typeof value === "boolean",
-});
-
-function validateArgs(args, facts) {
-  if (!isPlainObject(args)) fail("args_not_object");
-  assertArgsAgreeWithDeclaration(args, facts);
-  return Object.freeze({ ...args });
 }
 
 function validateEvidence(evidence) {
@@ -627,15 +598,6 @@ function validateStale(stale, args) {
   return Object.freeze({ args: staleArgs, refusedWith: Object.freeze([...refusedWith]) });
 }
 
-function validateStaleArgs(args) {
-  if (!isPlainObject(args)) fail("stale_args_not_object");
-  for (const [name, value] of Object.entries(args)) {
-    if (typeof value !== "string" && substitutionField(value) === null)
-      fail("stale_args_value_invalid", `${name}:${typeof value}`);
-  }
-  return Object.freeze({ ...args });
-}
-
 /**
  * Validate one contract against the action's declarations.
  *
@@ -655,20 +617,127 @@ export function validateSmokeContract(
   const resolvedFacts = facts ?? deriveActionFacts(raw.action, { surface, protocolControls });
   if (raw.action !== resolvedFacts.actionId) fail("action_mismatch", `${String(raw.action)}:${resolvedFacts.actionId}`);
 
+  const program = raw.program === undefined ? false : raw.program;
+  if (typeof program !== "boolean") fail("program_mode_invalid", `${resolvedFacts.actionId}:${typeof program}`);
+  const isolationMode = raw.isolationMode === undefined ? "fresh_session" : raw.isolationMode;
+  if (!ISOLATION_MODES.includes(isolationMode))
+    fail("isolation_mode_invalid", `${resolvedFacts.actionId}:${String(isolationMode)}`);
+  const tier = raw.tier === undefined ? "single_player_real_save" : raw.tier;
+  if (!REAL_SAVE_TIERS.includes(tier)) fail("tier_invalid", `${resolvedFacts.actionId}:${String(tier)}`);
+  const fixture = validateFixture(raw.fixture, resolvedFacts);
+
   let expectedReasonCode = resolvedFacts.expectedReasonCode;
-  if (raw.expectedReasonCode !== undefined) {
+  let expectedReasonCodes;
+  if (raw.expectedReasonCode !== undefined && raw.expectedReasonCodes !== undefined)
+    fail("reason_codes_redeclared", `${resolvedFacts.actionId}:both_expectedReasonCode_and_expectedReasonCodes`);
+  if (raw.expectedReasonCodes !== undefined) {
+    if (
+      !Array.isArray(raw.expectedReasonCodes) ||
+      raw.expectedReasonCodes.length === 0 ||
+      raw.expectedReasonCodes.some((code) => !isNonEmptyString(code)) ||
+      new Set(raw.expectedReasonCodes).size !== raw.expectedReasonCodes.length
+    )
+      fail("reason_codes_invalid", resolvedFacts.actionId);
+    if (resolvedFacts.expectedReasonCode !== null)
+      fail(
+        "reason_codes_redeclared",
+        `${resolvedFacts.actionId}:expectedReasonCodes=${raw.expectedReasonCodes.join(",")}`,
+      );
+    expectedReasonCodes = Object.freeze([...raw.expectedReasonCodes]);
+    expectedReasonCode = expectedReasonCodes.length === 1 ? expectedReasonCodes[0] : null;
+  } else if (raw.expectedReasonCode !== undefined) {
     // Only an action whose declaration says nothing specific may name its own success word - and it must be
     // named, because the alternative is a contract that cannot judge the terminal at all.
     if (resolvedFacts.expectedReasonCode !== null)
       fail("reason_code_redeclared", `${resolvedFacts.actionId}:expectedReasonCode=${raw.expectedReasonCode}`);
     if (!isNonEmptyString(raw.expectedReasonCode)) fail("reason_code_invalid");
     expectedReasonCode = raw.expectedReasonCode;
+    expectedReasonCodes = Object.freeze([expectedReasonCode]);
+  } else {
+    if (expectedReasonCode === null)
+      fail("reason_code_underivable", `${resolvedFacts.actionId}:${GENERIC_POSTCONDITION}`);
+    expectedReasonCodes = Object.freeze([expectedReasonCode]);
   }
-  if (expectedReasonCode === null)
-    fail("reason_code_underivable", `${resolvedFacts.actionId}:${GENERIC_POSTCONDITION}`);
 
-  const { discovery, noneReason } = validateDiscovery(raw.discovery, resolvedFacts);
-  const args = validateArgs(raw.args, resolvedFacts);
+  const bindRow = raw.bindRow;
+  if (bindRow !== undefined) {
+    if (!isNonEmptyString(bindRow)) fail("bind_row_invalid", resolvedFacts.actionId);
+    if (resolvedFacts.targetFamily === null)
+      fail("bind_row_requires_target_family", `${resolvedFacts.actionId}:${bindRow}`);
+    if (bindRow !== resolvedFacts.targetFamily)
+      fail("bind_row_disagrees_with_declaration", `${bindRow}:${resolvedFacts.targetFamily}`);
+  }
+  const rowBindings = raw.rowBindings === undefined ? Object.freeze({}) : raw.rowBindings;
+  if (!isPlainObject(rowBindings)) fail("row_bindings_invalid", resolvedFacts.actionId);
+  if (Object.keys(rowBindings).length > 0 && bindRow === undefined)
+    fail("row_bindings_without_bind_row", resolvedFacts.actionId);
+  const secondaryBindingsInput = raw.secondaryBindings === undefined ? {} : raw.secondaryBindings;
+  if (!isPlainObject(secondaryBindingsInput)) fail("secondary_bindings_invalid", resolvedFacts.actionId);
+  const secondaryBindings = {};
+  for (const [argument, binding] of Object.entries(secondaryBindingsInput)) {
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(argument))
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}`);
+    if (!isPlainObject(binding)) fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}`);
+    assertKeys(binding, SECONDARY_BINDING_KEYS, `secondaryBindings.${argument}`);
+    if (!isNonEmptyString(binding.source) || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.source))
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:source`);
+    if (!isNonEmptyString(binding.field) || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.field))
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:field`);
+    if (binding.source === bindRow)
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:same_source`);
+    const where = binding.where === undefined ? {} : binding.where;
+    if (
+      !isPlainObject(where) ||
+      Object.keys(where).length === 0 ||
+      Object.entries(where).some(
+        ([field, value]) =>
+          !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(field) || !["string", "number", "boolean"].includes(typeof value),
+      )
+    )
+      fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:where`);
+    secondaryBindings[argument] = Object.freeze({
+      source: binding.source,
+      field: binding.field,
+      where: Object.freeze({ ...where }),
+    });
+  }
+  if (Object.keys(secondaryBindings).length > 0 && bindRow === undefined && resolvedFacts.targetFamily !== null)
+    fail("secondary_bindings_without_bind_row", resolvedFacts.actionId);
+  const rowBindingsPresent = Object.keys(rowBindings).length > 0;
+  const secondaryBindingsPresent = Object.keys(secondaryBindings).length > 0;
+  let argsInput = raw.args === undefined && (rowBindingsPresent || secondaryBindingsPresent) ? {} : raw.args;
+  if (rowBindingsPresent || secondaryBindingsPresent) {
+    if (!isPlainObject(argsInput)) fail("args_not_object");
+    argsInput = { ...argsInput };
+  }
+  if (rowBindingsPresent) {
+    for (const [argument, fieldPath] of Object.entries(rowBindings)) {
+      const parsed = parseTargetBindingPath(fieldPath);
+      if (parsed.problem !== undefined)
+        fail(
+          "row_binding_field_invalid",
+          `${argument}:${String(fieldPath)}:${parsed.problem === "index" ? "index_must_be_non_negative_integer" : "field_must_be_identifier_or_indexed_path"}`,
+        );
+      if (Object.hasOwn(argsInput, argument)) fail("argument_bound_twice", `${resolvedFacts.actionId}:${argument}`);
+      argsInput[argument] = `$target.${fieldPath}`;
+    }
+  }
+  for (const argument of Object.keys(secondaryBindings)) {
+    if (Object.hasOwn(argsInput, argument)) fail("argument_bound_twice", `${resolvedFacts.actionId}:${argument}`);
+    argsInput[argument] = `$secondary.${argument}`;
+  }
+  let discoveryInput = raw.discovery;
+  if (discoveryInput === undefined && bindRow !== undefined) discoveryInput = {};
+  if (
+    isPlainObject(discoveryInput) &&
+    bindRow !== undefined &&
+    discoveryInput.source === undefined &&
+    discoveryInput.none === undefined
+  )
+    discoveryInput = { ...discoveryInput, source: bindRow };
+  const prerequisites = validatePrerequisiteDeclarations(raw.prerequisites, resolvedFacts, { assertKeys, fail });
+  const { discovery, noneReason } = validateDiscovery(discoveryInput, resolvedFacts);
+  const args = validateArgs(argsInput, resolvedFacts);
   const evidence = validateEvidence(raw.evidence);
   const worldAfter = validateWorldAfter(raw.worldAfter);
   const stale = validateStale(raw.stale, args);
@@ -686,6 +755,14 @@ export function validateSmokeContract(
     action: resolvedFacts.actionId,
     expectedState: "succeeded",
     expectedReasonCode,
+    expectedReasonCodes,
+    program,
+    isolationMode,
+    tier,
+    prerequisites,
+    fixture,
+    bindRow: bindRow ?? null,
+    secondaryBindings: Object.freeze(secondaryBindings),
     discovery,
     args,
     evidence,
@@ -738,17 +815,18 @@ export function adHocContract({ action, args, expectReasonCode = null }, options
   const facts = deriveActionFacts(action, options);
   const expectedReasonCode = facts.expectedReasonCode ?? expectReasonCode;
   if (expectedReasonCode === null) fail("reason_code_underivable", `${action}:${GENERIC_POSTCONDITION}:pass_--expect`);
-  if (!isPlainObject(args)) fail("args_not_object");
   // The same reader the file form uses: an ad-hoc frame the format itself would refuse is not a frame to launch a
   // game for. The difference between the two forms is where the arguments come from, never what they must say.
-  assertArgsAgreeWithDeclaration(args, facts);
+  const validatedArgs = validateArgs(args, facts);
   return Object.freeze({
     schema: SMOKE_CONTRACT_SCHEMA,
     action,
     expectedState: "succeeded",
     expectedReasonCode,
+    prerequisites: Object.freeze([]),
+    fixture: Object.freeze({}),
     discovery: null,
-    args: Object.freeze({ ...args }),
+    args: validatedArgs,
     evidence: Object.freeze({}),
     worldAfter: Object.freeze([]),
     afterStale: Object.freeze([]),
@@ -1385,6 +1463,7 @@ export async function checkContractCoverage({
   samplePath = PROJECTION_SAMPLE_PATH,
   routeFor = gateRouteFor,
   assertionDirectory = ASSERTION_DIRECTORY,
+  helperRunners = STARDEW_CONTRACT_HELPER_RUNNERS,
 } = {}) {
   const families = readObservationFamilies({ samplePath });
   const routes = await loadGateRoute();
@@ -1408,6 +1487,28 @@ export async function checkContractCoverage({
       withFamily: contract.derived.targetFamily !== null,
       declaredNone: contract.discovery === null,
     };
+    const helper = helperRunners[contract.action];
+    if (helper !== undefined) {
+      const helperPath = resolve(runnerDirectory, helper.runner);
+      if (helper.runner !== runner && !existsSync(helperPath) && !existsSync(resolve(RUNNER_DIRECTORY, helper.runner)))
+        fail("contract_helper_runner_disagrees", `${contract.action}:${helper.runner}:${runner}`);
+      const route = await routeFor(contract.action);
+      if (route.route !== routes.CONTRACT_ROUTE)
+        fail("contract_helper_gate_route_not_contract", `${contract.action}:${String(route.route)}`);
+      readings.push(
+        Object.freeze({
+          ...base,
+          runner: null,
+          promoted: true,
+          covered: Object.freeze([]),
+          declared: Object.freeze([]),
+          dropped: Object.freeze([]),
+          unknown: Object.freeze([]),
+          afterStaleUnread: Object.freeze([]),
+        }),
+      );
+      continue;
+    }
     if (!existsSync(runnerPath)) {
       const route = await routeFor(contract.action);
       if (route.route !== routes.CONTRACT_ROUTE)

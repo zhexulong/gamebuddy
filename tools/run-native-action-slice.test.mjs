@@ -15,18 +15,13 @@ import {
 } from "./lib/stardew-action-smoke-contract.mjs";
 import { publishedActionRegistrations } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import {
-  buildRequestArgs,
+  buildProgramScript,
   chooseTarget,
-  compareRequests,
   judgeSlice,
   runActionSlice,
+  runProgramActionSlice,
 } from "./run-native-action-slice.mjs";
-import { runAcceptSpecialOrderSmoke } from "./run-stardew-native-local-player-accept-special-order-smoke.mjs";
-import { runClaimMuseumRewardSmoke } from "./run-stardew-native-local-player-claim-museum-reward-smoke.mjs";
-import { runCraftItemSmoke } from "./run-stardew-native-local-player-craft-item-smoke.mjs";
-import { runDepositSiloHaySmoke } from "./run-stardew-native-local-player-deposit-silo-hay-smoke.mjs";
-import { runPetAnimalSmoke } from "./run-stardew-native-local-player-pet-animal-smoke.mjs";
-import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
+import { STARDEW_CONTRACT_HELPER_RUNNERS, STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
 /**
  * THE ENGINE AND EVERY HAND-WRITTEN RUNNER IT STILL STANDS BESIDE - AND THE REQUESTS, NOT ONLY THE VERDICTS.
@@ -422,42 +417,20 @@ function answer(kind, client, request, receipts) {
   };
 }
 
-/**
- * The hand-written runner for each action whose contract still stands beside it, keyed by the action id.
- *
- * Each entry supplies only what ITS runner needs beyond the fake world: `pet_animal` reads the topology out of a client
- * config, so the one its own test uses is here rather than a second hand-written copy of the fixture's config.
- */
-const PET_ANIMAL_CONFIG = Object.freeze({
-  SaveId: "save",
-  WorldId: "world",
-  PlayerId: "player",
-  CompanionId: "companion",
-  PipeName: "pipe",
-  BridgeToken: "token",
-  DeniedActions: [],
-  DeniedActionFamilies: [],
-  ExperimentalActions: [],
-  NativeLocalPlayerFixture: {
-    Enable: true,
-    Bootstrap: { Enable: false },
-    FixtureScenario: "native_pet_animal_v1",
-    LogicalSaveName: "GameBuddyFixturePet",
-    ObservedSaveSlot: "GameBuddyFixturePet_1",
-  },
-});
-
-const HANDS_WRITTEN = Object.freeze({
-  accept_special_order: (client, receipts) =>
-    runAcceptSpecialOrderSmoke(client, receipts, {}, { terminalTimeoutMs: 1_000 }),
-  claim_museum_reward: (client, receipts) =>
-    runClaimMuseumRewardSmoke(client, receipts, {}, { terminalTimeoutMs: 1_000 }),
-  craft_item: (client, receipts) => runCraftItemSmoke(client, receipts, {}, { terminalTimeoutMs: 1_000 }),
-  pet_animal: (client, receipts) =>
-    runPetAnimalSmoke(client, receipts, PET_ANIMAL_CONFIG, { terminalTimeoutMs: 1_000 }),
-});
-
 const contractOf = (actionId) => loadSmokeContractFile(join(CONTRACTS_DIR, `${actionId}.json`));
+
+/**
+ * The same contract expressed for the direct-bridge engine, which refuses a contract that declares `program: true`.
+ * The engine's own tests judge stale, afterStale, discovery and assertion behaviour against this projection so they
+ * keep measuring `runActionSlice` while the files on disk run through the compiled-program driver.
+ */
+function directContractOf(actionId) {
+  const raw = JSON.parse(readFileSync(join(CONTRACTS_DIR, `${actionId}.json`), "utf8"));
+  return validateSmokeContract(
+    { ...raw, program: false },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
 
 /**
  * THE GATE: every contract on disk is a row the declarations can carry.
@@ -497,7 +470,7 @@ test("every contract derives from its own declaration and agrees with the gate t
       `${file}: success word disagrees with the gate row`,
     );
     assert.equal(
-      contract.derived.fixtureScenario,
+      contract.derived.fixtureScenario === "" ? null : contract.derived.fixtureScenario,
       gate.fixtureScenario,
       `${file}: fixture scenario disagrees with the gate row`,
     );
@@ -508,173 +481,41 @@ test("every contract derives from its own declaration and agrees with the gate t
  * THE POPULATION OF THE AGREEMENT IS DERIVED FROM WHAT IS ON DISK, NOT LISTED HERE.
  *
  * A contract and its hand-written runner both still present is the one shape where the two readings CAN be compared;
- * the day a conversion lands, its pair disappears and so does this obligation. What must never happen is a pair whose
- * runner is still on disk and whose agreement nobody takes - that is the emptiness the retirement is supposed to end,
- * not a reading that passed.
+ * the day a conversion lands, its pair disappears and so does this obligation. Every contract here has now landed, so
+ * the derived population must be empty: a contract that still stands beside a runner would need a driver here again.
  */
-test("every contract that still stands beside a hand-written runner is driven by the agreement", () => {
+test("no contract stands beside a retired hand-written runner", () => {
+  for (const [action, helper] of Object.entries(STARDEW_CONTRACT_HELPER_RUNNERS)) {
+    const row = STARDEW_PUBLISHED_ACTION_GATES.find((gate) => gate.actionId === action);
+    assert.equal(
+      row?.gateRoute,
+      "contract",
+      `${action}: a helper runner is declared only for a contract-routed action`,
+    );
+    assert.ok(helper.reason.length > 20, `${action}: the helper runner declaration carries no reason`);
+    assert.ok(
+      existsSync(join(import.meta.dirname, helper.runner)),
+      `${action}: the declared helper runner ${helper.runner} is gone`,
+    );
+    for (const consumer of helper.consumers)
+      assert.ok(
+        readFileSync(join(import.meta.dirname, "..", consumer), "utf8").includes(helper.runner),
+        `${consumer}: no longer references the declared helper runner ${helper.runner}`,
+      );
+  }
   const pairs = readdirSync(CONTRACTS_DIR)
     .filter((name) => name.endsWith(".json"))
     .map((name) => JSON.parse(readFileSync(join(CONTRACTS_DIR, name), "utf8")).action)
-    .filter((action) => existsSync(join(import.meta.dirname, runnerFileName(action))))
+    .filter(
+      (action) =>
+        existsSync(join(import.meta.dirname, runnerFileName(action))) &&
+        STARDEW_CONTRACT_HELPER_RUNNERS[action]?.runner !== runnerFileName(action),
+    )
     .sort();
-  assert.ok(
-    pairs.length > 0,
-    "no contract stands beside a runner, so the request comparison examined nothing - that is a blocked reading, not a pass",
-  );
   assert.deepEqual(
-    Object.keys(HANDS_WRITTEN).sort(),
     pairs,
-    "a contract whose runner is still on disk needs a driver here; a pair with no driver is an agreement nobody reads",
-  );
-});
-
-/**
- * THE AGREEMENT: the two drivers send the same requests, and reach the same verdict over the same world.
- *
- * `checks` is deliberately compared where they overlap rather than for equality: the runner may make an assertion
- * the contract does not, and the engine names those keys in `unassertedEvidence` instead of silently passing them.
- * What must never differ is the verdict - and, since a verdict is worthless if the two drivers asked different
- * questions, the requests themselves.
- *
- * WHAT THIS STILL DOES NOT PROVE. The fake world answers success to any arguments it is handed; it knows nothing of
- * the bridge's envelope rules (an exact argument set, a deadline window, a scope, a revision). Request equality and
- * verdict equality together say the two drivers send the same object and agree about a world that invents its own
- * rules - they do not say the frame is sendable. Only a live run answers that.
- */
-for (const actionId of Object.keys(HANDS_WRITTEN)) {
-  test(`${actionId}: the contract engine and the hand-written runner send the same request`, async () => {
-    const contract = contractOf(actionId);
-
-    const handed = makeWorld(actionId);
-    const runnerResult = await HANDS_WRITTEN[actionId](handed.client, handed.receipts);
-
-    const sliced = makeWorld(actionId);
-    const engineResult = await runActionSlice({
-      client: sliced.client,
-      receipts: sliced.receipts,
-      contract,
-      terminalTimeoutMs: 1_000,
-    });
-
-    assert.equal(
-      runnerResult.state,
-      "passed",
-      `the hand-written runner must pass this world: ${runnerResult.reasonCode}`,
-    );
-    assert.equal(engineResult.state, "passed", `the engine must pass the same world: ${engineResult.reasonCode}`);
-    assert.equal(engineResult.reasonCode, runnerResult.reasonCode, "both must name the same success word");
-    // One execution frame, plus the contract's own stale re-send when it declares one, and nothing else: a slice is
-    // not a program. The runner's own frames are not asserted here - `compareRequests` below compares the two
-    // sequences whole, which is both the count and the contents.
-    assert.equal(
-      sliced.callCount(),
-      contract.stale === null ? 1 : 2,
-      "the engine dispatches one frame, plus the stale re-send the contract declares",
-    );
-    // THE READING THE VERDICT COMPARISON COULD NOT TAKE. Same count, same word, and two different questions.
-    const agreement = compareRequests(actionId, handed.requests, sliced.requests);
-    assert.ok(
-      agreement.identical,
-      `${agreement.finding} - request equality plus verdict equality still does not prove the frame is sendable; only a live run does`,
-    );
-    // The engine reports every receipt key it did not constrain, derived from the receipt it actually read: that
-    // list is the honest measure of what the contract could not cover for this action. A key either side of a
-    // `delta` entry is constrained by it.
-    const constrained = new Set([
-      ...Object.keys(contract.evidence),
-      ...contract.delta.flatMap((relation) => (relation.from === null ? [relation.to] : [relation.to, relation.from])),
-    ]);
-    const unconstrained = Object.keys(engineResult.evidence)
-      .filter((key) => !constrained.has(key))
-      .sort();
-    assert.deepEqual(engineResult.unassertedEvidence, unconstrained);
-    for (const [name, value] of Object.entries(engineResult.checks))
-      assert.equal(value, true, `${actionId}: engine check '${name}' is not true (${JSON.stringify(value)})`);
-  });
-}
-
-/**
- * THE CLAIM THE OLD EQUIVALENCE COULD NOT TEST, ON THE PAIR THAT REFUTED IT.
- *
- * `deposit_silo_hay`'s contract was reverted (`9942bf38`) after its live slice answered `bridge_rejected:invalid_envelope`
- * with `dispatchMs` 0 - the frame was never sent. Its args were `{x, y, expectedTargetId}`; the action's declaration
- * carries `{x, y, slot, expectedTargetId}`, and `slot` is the backpack slot HOLDING the hay, which the hand-written
- * runner reads from `inventoryItemFacts` at request time and the contract's single-row `$target.<field>` substitution
- * cannot express.
- *
- * BOTH ARG SETS ARE REAL: the runner's comes from driving `runDepositSiloHaySmoke` over the fake world, and the
- * contract's from `buildRequestArgs` - the function the engine itself calls - over the reverted contract file's own
- * `args`. Driven through the engine, that contract PASSES this world, because the fake world answers success to
- * whatever arguments it is handed. Verdict equality, success-word equality and dispatch-count equality all said
- * AGREE; the difference is visible only in what was sent.
- */
-test("deposit_silo_hay: the requests the two drivers send differ on `slot`, which no verdict could see", async () => {
-  const handed = makeWorld("deposit_silo_hay");
-  const runnerResult = await runDepositSiloHaySmoke(handed.client, handed.receipts, {}, { terminalTimeoutMs: 1_000 });
-  assert.equal(runnerResult.state, "passed", `the runner's own world: ${runnerResult.reasonCode}`);
-
-  // Verbatim `git show 352293e4:contracts/smoke/deposit_silo_hay.json`, with the fields the format fills in for a
-  // draft that states only discovery and args.
-  const draftedArgs = { x: "$target.x", y: "$target.y", expectedTargetId: "$target.targetId" };
-  const drafted = Object.freeze({
-    action: "deposit_silo_hay",
-    expectedState: "succeeded",
-    expectedReasonCode: "silo_hay_deposited",
-    discovery: {
-      source: "siloTargets",
-      cardinality: "at_least_one",
-      select: "first",
-      requiredFields: ["targetId", "x", "y"],
-      require: {},
-    },
-    args: draftedArgs,
-    evidence: {},
-    worldAfter: [],
-    afterStale: [],
-    stale: null,
-    delta: [],
-    unasserted: {},
-    assertion: null,
-    derived: deriveActionFacts("deposit_silo_hay"),
-  });
-  const sliced = makeWorld("deposit_silo_hay");
-  const engineResult = await runActionSlice({
-    client: sliced.client,
-    receipts: sliced.receipts,
-    contract: drafted,
-    terminalTimeoutMs: 1_000,
-  });
-  // THE BLIND READING, asserted rather than described: this world cannot tell the two requests apart.
-  assert.equal(engineResult.state, "passed", `the fake world answers the drafted frame: ${engineResult.reasonCode}`);
-  assert.equal(engineResult.reasonCode, runnerResult.reasonCode);
-  assert.equal(sliced.callCount(), handed.callCount(), "both dispatch one frame");
-
-  assert.equal(handed.requests.length, 1);
-  assert.equal(sliced.requests.length, 1);
-  assert.deepEqual(
-    buildRequestArgs({ args: draftedArgs }, { x: 6, y: 5, targetId: "silo_0123456789abcdef" }),
-    sliced.requests[0].args,
-    "the contract side of the comparison is the engine's own builder, over the reverted args",
-  );
-
-  const agreement = compareRequests("deposit_silo_hay", handed.requests, sliced.requests);
-  assert.equal(agreement.identical, false, "the two requests are not the same request");
-  assert.match(agreement.finding, /^equivalence_requests_differ:deposit_silo_hay:/u);
-  const [runnerArgs, contractArgs] = /:(\{[^}]*\}):(\{[^}]*\})$/u.exec(agreement.finding).slice(1);
-  assert.equal(JSON.parse(runnerArgs).slot, 3, "the runner sends the backpack slot holding the hay");
-  assert.deepEqual(
-    Object.keys(JSON.parse(contractArgs)).sort(),
-    ["expectedTargetId", "x", "y"],
-    "the contract sends the frame the Mod refused, and the finding names it",
-  );
-  // The falsifier for the comparison itself: the same two frames with `slot` restored agree, so a reader knows this
-  // reading is about the arguments and not about the two drivers having been given different worlds.
-  assert.deepEqual(
-    compareRequests("deposit_silo_hay", handed.requests, [
-      { action: "deposit_silo_hay", args: handed.requests[0].args },
-    ]),
-    { identical: true, finding: null },
+    [],
+    `these contracts still stand beside a hand-written runner that must be retired: ${pairs.join(", ")}`,
   );
 });
 
@@ -682,7 +523,7 @@ test("accept_special_order: the engine names the evidence keys it could not asse
   // `orders_after - orders_before === 1` used to be the shape the contract format could not express, and the engine
   // named both keys as unasserted. The `delta` entry now states it, so the only key left unasserted is the one the
   // receipt carries and the contract never mentions - which is what this reading is for.
-  const contract = contractOf("accept_special_order");
+  const contract = directContractOf("accept_special_order");
   const world = makeWorld("accept_special_order");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -701,7 +542,7 @@ test("accept_special_order: the engine names the evidence keys it could not asse
 });
 
 test("a slice that fails its contract is blocked, and the refusal names the check and both values", async () => {
-  const contract = contractOf("accept_daily_quest");
+  const contract = directContractOf("accept_daily_quest");
   const world = makeWorld("accept_daily_quest");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -752,7 +593,7 @@ test("a terminal whose state is not the declared one is blocked, quoting the Mod
 });
 
 test("a stale re-send that is not refused by name fails the slice", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const world = makeWorld("toggle_animal_door");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -771,7 +612,7 @@ test("a stale re-send that is not refused by name fails the slice", async () => 
 });
 
 test("a world-after assertion whose field the surface does not carry is not_checked, never a pass", async () => {
-  const contract = contractOf("accept_daily_quest");
+  const contract = directContractOf("accept_daily_quest");
   const world = makeWorld("accept_daily_quest");
   const original = world.client.execute;
   world.client.execute = async (request) => {
@@ -796,7 +637,7 @@ test("the first observation is taken when the world can act, and a world that ne
   // Measured live 2026-11-14: the bridge opens while the fixture's warp fade is still in flight, and
   // `toggle_animal_door` refused `native_snapshot_not_actionable` on the first observation. The engine must wait
   // that transition out - and must still refuse, by name, when the world never becomes actionable.
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const handling = makeWorld("toggle_animal_door");
   const inner = handling.client.observe;
   let reads = 0;
@@ -849,7 +690,7 @@ function afterStaleWorld(kind, mutate) {
 }
 
 test("the afterStale block is judged on the world the refusal left behind, and costs no extra frame", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const quiet = afterStaleWorld("toggle_animal_door", (snapshot, receipt) => ({
     ...snapshot,
     revision: receipt.revision + 1,
@@ -867,7 +708,7 @@ test("the afterStale block is judged on the world the refusal left behind, and c
 });
 
 test("a world that moves after the refusal fails the afterStale check, named with the field and the form", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const moving = afterStaleWorld("toggle_animal_door", (snapshot, receipt) => ({
     ...snapshot,
     revision: receipt.revision + 1,
@@ -887,7 +728,7 @@ test("a world that moves after the refusal fails the afterStale check, named wit
 });
 
 test("an afterStale field the surface does not carry after the refusal is not_checked, never a pass", async () => {
-  const contract = contractOf("toggle_animal_door");
+  const contract = directContractOf("toggle_animal_door");
   const blind = afterStaleWorld("toggle_animal_door", (snapshot, receipt) => {
     const { animalDoorTargets, ...withoutSurface } = snapshot;
     return { ...withoutSurface, revision: receipt.revision + 1 };
@@ -1087,7 +928,7 @@ test("the protocol controls are read from the Mod's own capability set, not copi
  * the stale id is refused) and the WORLD holds only one ejected fish.
  */
 test("clear_fish_pond: the hook's clause is a check of the run, and a short ejection blocks it on that check", async () => {
-  const contract = contractOf("clear_fish_pond");
+  const contract = directContractOf("clear_fish_pond");
   const satisfied = makeWorld("clear_fish_pond");
   const passed = await runActionSlice({
     client: satisfied.client,
@@ -1127,4 +968,479 @@ test("clear_fish_pond: the hook's clause is a check of the run, and a short ejec
     /occupants before = 2\b/u,
     `and the count it was measured against: ${blocked.reasonCode}`,
   );
+});
+
+test("program contracts bind a row and produce the one-action Host program script", () => {
+  const contract = validateSmokeContract({
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "machine_inspect",
+    expectedReasonCodes: ["machine_inspected"],
+    bindRow: "machineTargets",
+    rowBindings: { x: "x", y: "y", expectedTargetId: "targetId" },
+    discovery: { cardinality: "at_least_one", select: "first" },
+    program: true,
+  });
+  assert.equal(contract.program, true);
+  assert.equal(contract.expectedReasonCode, "machine_inspected");
+  assert.deepEqual(contract.expectedReasonCodes, ["machine_inspected"]);
+  assert.deepEqual(contract.args, {
+    x: "$target.x",
+    y: "$target.y",
+    expectedTargetId: "$target.targetId",
+  });
+  const built = buildProgramScript(contract, {
+    machineTargets: [{ targetId: "machine_0123456789abcdef", x: 8, y: 10 }],
+  });
+  assert.equal(built.script, 'builder.machine_inspect({"x":8,"y":10,"expectedTargetId":"machine_0123456789abcdef"});');
+  assert.equal(built.target.targetId, "machine_0123456789abcdef");
+  assert.deepEqual(built.args, { x: 8, y: 10, expectedTargetId: "machine_0123456789abcdef" });
+});
+
+/** The direct-mode door contract expressed as a compiled-program contract, keeping its stale/afterStale clauses. */
+function toggleDoorProgramContract() {
+  const raw = JSON.parse(readFileSync(join(CONTRACTS_DIR, "toggle_animal_door.json"), "utf8"));
+  const { args: _args, ...rest } = raw;
+  return validateSmokeContract(
+    {
+      ...rest,
+      program: true,
+      bindRow: "animalDoorTargets",
+      rowBindings: { x: "x", y: "y", expectedTargetId: "targetId" },
+    },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+function toggleDoorSnapshots() {
+  const closed = { targetId: "animal_door_state_closed", x: 31, y: 20, buildingType: "Coop", isOpen: false };
+  const open = { targetId: "animal_door_state_open", x: 31, y: 20, buildingType: "Coop", isOpen: true };
+  const before = {
+    revision: 1,
+    location: "Farm",
+    tile: { x: 5, y: 5 },
+    actionable: true,
+    activeExecution: null,
+    animalDoorTargets: [closed],
+  };
+  return {
+    before,
+    after: { ...before, revision: 2, animalDoorTargets: [open] },
+    closed,
+    open,
+    detail: "animal_door_open_before=false;animal_door_open_after=true;animal_door_open_changed=true",
+  };
+}
+
+function makeProgramSliceHarness({ action, before, after, programReceipt, answerNodes, onStale }) {
+  const receipts = [];
+  const programRequests = [];
+  const executeRequests = [];
+  const observedRevisions = [];
+  const nodes = answerNodes ?? [{ index: 0, actionId: action, state: "succeeded" }];
+  const client = {
+    state: {
+      sessionId: "program_slice_test",
+      connected: true,
+      catalogRegistrations: publishedActionRegistrations(),
+      snapshot: before,
+    },
+    observe: async () => {
+      observedRevisions.push(client.state.snapshot.revision);
+      return client.state.snapshot;
+    },
+    programSubmit: async (request) => {
+      programRequests.push(request);
+      client.state.snapshot = after;
+      receipts.push({
+        requestId: `program_${request.programId}_n001`,
+        executionId: `program_${request.programId}_n001_execution`,
+        actionId: action,
+        state: "succeeded",
+        reasonCode: programReceipt.reasonCode,
+        revision: after.revision,
+        evidence: { detail: programReceipt.detail },
+      });
+      return {
+        code: "accepted",
+        programId: request.programId,
+        snapshot: { state: "succeeded", revision: after.revision, nodes: [] },
+      };
+    },
+    programStatus: async () => ({
+      code: "found",
+      snapshot: { state: "succeeded", revision: after.revision, nodes: [] },
+    }),
+    execute: async (request) => {
+      executeRequests.push(request);
+      const response = onStale(request);
+      if (response.snapshot !== undefined) client.state.snapshot = response.snapshot;
+      const accepted = {
+        requestId: request.requestId,
+        idempotencyKey: request.idempotencyKey,
+        executionId: "stale_execution",
+        state: "accepted",
+        reasonCode: "accepted",
+        revision: client.state.snapshot.revision,
+      };
+      if (response.terminal !== undefined)
+        receipts.push({
+          requestId: request.requestId,
+          executionId: accepted.executionId,
+          actionId: action,
+          ...response.terminal,
+        });
+      return accepted;
+    },
+  };
+  const session = { client, receipts };
+  const modules = {
+    script: {
+      planActionsFromRegistrations: (registrations) => registrations.map((registration) => registration.actionId),
+      compilePlanScript: ({ script }, { snapshot }) => {
+        const match = /^builder\.([a-z0-9_]+)\((\{.*\})\);$/u.exec(script);
+        assert.ok(match, `unexpected program script: ${script}`);
+        return {
+          status: "compiled",
+          reasonCode: "compiled",
+          snapshotRevision: snapshot.revision,
+          program: {
+            nodes: [{ nodeId: "n001", actionId: match[1], arguments: JSON.parse(match[2]) }],
+          },
+          dropped: [],
+          droppedCount: 0,
+          rejected: [],
+        };
+      },
+      planProgramId: (sessionId, snapshotRevision) => `program_${sessionId}_${snapshotRevision}`,
+    },
+    preflight: {
+      bodyProgramPreflightRefusal: () => null,
+      bodyProgramNodeAdmissionRefusal: () => null,
+    },
+    adapter: {
+      STARDEW_GAME_INTEGRATION_ADAPTER: {
+        actionCatalog: {
+          visibleActions: (registrations) => registrations.map((registration) => ({ actionId: registration.actionId })),
+        },
+      },
+    },
+    protocol: {
+      validateBodyProgramCandidateRequest: () => null,
+      validateBodyProgramSubmitResult: () => null,
+    },
+    bridge: { bindLocalStardewBridgeBodyNodeAdmission: () => {} },
+    status: {
+      isTerminalProgramStatus: () => true,
+      waitForTerminalProgramStatus: async () => {
+        throw new Error("unexpected program status wait");
+      },
+      planBatchAnswer: () => ({ nodes, settled: true, remaining: 0 }),
+    },
+  };
+  return { session, modules, programRequests, executeRequests, observedRevisions };
+}
+
+test("program mode stale re-send passes when the same action is refused by name", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, detail } = toggleDoorSnapshots();
+  const quietAfterStale = { ...after, revision: 3 };
+  const { session, modules, programRequests, executeRequests, observedRevisions } = makeProgramSliceHarness({
+    action: "toggle_animal_door",
+    before,
+    after,
+    programReceipt: { reasonCode: "animal_door_toggled", detail },
+    onStale: () => ({
+      terminal: {
+        state: "rejected",
+        reasonCode: "animal_door_target_changed",
+        revision: after.revision,
+        evidence: { detail: "tile=31,20;published=animal_door_state_closed;live=animal_door_state_open" },
+      },
+      snapshot: quietAfterStale,
+    }),
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "animal_door_toggled");
+  assert.equal(result.checks.staleRefused, true);
+  assert.equal(result.checks["afterStale.animalDoorTargets.excludesTarget"], true);
+  assert.equal(result.checks["afterStale.animalDoorTargets.rowAtTargetTile"], true);
+  assert.equal(result.stale?.receipt?.state, "rejected");
+  assert.equal(result.stale?.receipt?.reasonCode, "animal_door_target_changed");
+  assert.equal(programRequests.length, 1, "the compiled program is submitted once");
+  assert.equal(executeRequests.length, 1, "only the stale re-send is dispatched as a direct frame");
+  const stale = executeRequests[0];
+  assert.equal(stale.action, "toggle_animal_door");
+  assert.deepEqual(stale.args, { x: 31, y: 20, expectedTargetId: "animal_door_state_closed" });
+  assert.match(stale.requestId, /^native_action_slice_toggle_animal_door_stale_\d+$/u);
+  assert.equal(stale.idempotencyKey, `${stale.requestId}_idem`);
+  assert.equal(stale.expectedRevision, after.revision);
+  assert.ok(observedRevisions.includes(3), "afterStale is judged from a fresh observation after the refusal");
+});
+
+test("program mode stale re-send fails by name when accepted or refused for another reason", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, detail } = toggleDoorSnapshots();
+  const cases = [
+    { state: "succeeded", reasonCode: "animal_door_toggled" },
+    { state: "rejected", reasonCode: "animal_door_not_found" },
+  ];
+  for (const terminal of cases) {
+    const { session, modules, executeRequests } = makeProgramSliceHarness({
+      action: "toggle_animal_door",
+      before,
+      after,
+      programReceipt: { reasonCode: "animal_door_toggled", detail },
+      onStale: () => ({
+        terminal: { ...terminal, revision: after.revision, evidence: { detail: "" } },
+        snapshot: { ...after, revision: 3 },
+      }),
+    });
+    const result = await runProgramActionSlice({
+      plan: { timeoutSeconds: 5 },
+      session,
+      contract,
+      modules,
+      judgeCompletion: () => ({ accepted: true }),
+      terminalTimeoutMs: 1_000,
+    });
+    assert.equal(result.state, "blocked", `${terminal.state}/${terminal.reasonCode} must not pass`);
+    assert.equal(result.checks.staleRefused, false);
+    assert.equal(result.reasonCode, "slice_world_unmet:staleRefused:false");
+    assert.equal(result.stale?.receipt?.state, terminal.state);
+    assert.equal(result.stale?.receipt?.reasonCode, terminal.reasonCode);
+    assert.equal(executeRequests.length, 1);
+  }
+});
+
+test("program mode afterStale is judged against the world the refusal left behind", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, closed, detail } = toggleDoorSnapshots();
+  const movedAfterStale = { ...after, revision: 3, animalDoorTargets: [closed] };
+  const { session, modules } = makeProgramSliceHarness({
+    action: "toggle_animal_door",
+    before,
+    after,
+    programReceipt: { reasonCode: "animal_door_toggled", detail },
+    onStale: () => ({
+      terminal: {
+        state: "rejected",
+        reasonCode: "animal_door_target_changed",
+        revision: after.revision,
+        evidence: { detail: "tile=31,20;published=animal_door_state_closed;live=animal_door_state_open" },
+      },
+      snapshot: movedAfterStale,
+    }),
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.checks.staleRefused, true);
+  assert.equal(result.checks["afterStale.animalDoorTargets.excludesTarget"], false);
+  assert.equal(result.checks["afterStale.animalDoorTargets.rowAtTargetTile"], false);
+  assert.equal(result.reasonCode, "slice_after_stale_unmet:animalDoorTargets.excludesTarget:false");
+});
+
+test("program mode blocks on a refused completion contract before sending the stale re-send", async () => {
+  const contract = toggleDoorProgramContract();
+  const { before, after, detail } = toggleDoorSnapshots();
+  const { session, modules, executeRequests } = makeProgramSliceHarness({
+    action: "toggle_animal_door",
+    before,
+    after,
+    programReceipt: { reasonCode: "animal_door_toggled", detail },
+    onStale: () => {
+      throw new Error("stale re-send sent without an accepted completion contract");
+    },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: false, refusal: "missing_postcondition" }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "blocked");
+  assert.equal(result.checks.completionContract, false);
+  assert.equal(result.checks.completionContractRefusal, "completion_contract_refused:missing_postcondition");
+  assert.equal(result.reasonCode, "completion_contract_refused:missing_postcondition");
+  assert.equal(result.stale, null);
+  assert.equal(executeRequests.length, 0);
+});
+
+function targetlessBombContract(program) {
+  return validateSmokeContract(
+    {
+      schema: SMOKE_CONTRACT_SCHEMA,
+      action: "use_bomb",
+      program,
+      discovery: {
+        none: "the use_bomb declaration names no targetFamily; the fixture arms one Cherry Bomb (O)286 in the pack",
+      },
+      secondaryBindings: {
+        slot: { source: "inventoryItemFacts", field: "slot", where: { qualifiedItemId: "(O)286" } },
+        expectedQualifiedItemId: {
+          source: "inventoryItemFacts",
+          field: "qualifiedItemId",
+          where: { qualifiedItemId: "(O)286" },
+        },
+      },
+      args: { x: 41, y: 3 },
+    },
+    { surface: readActionSurface(), protocolControls: readProtocolControls() },
+  );
+}
+
+function bombWorld(before) {
+  const receipts = [];
+  const requests = [];
+  let current = before;
+  const client = {
+    state: { catalogRegistrations: publishedActionRegistrations(), snapshot: before, latestReceipt: null },
+    observe: async () => current,
+    execute: async (request) => {
+      requests.push(request);
+      const receipt = {
+        requestId: request.requestId,
+        executionId: "use-bomb-execution",
+        actionId: "use_bomb",
+        state: "succeeded",
+        reasonCode: "bomb_detonated",
+        revision: 2,
+        evidence: { detail: "location=Farm;tile=41,3" },
+      };
+      current = { ...current, revision: 2, inventoryItemFacts: [] };
+      receipts.push(receipt);
+      return receipt;
+    },
+  };
+  return { client, receipts, requests };
+}
+
+const BOMB_BEFORE = Object.freeze({
+  revision: 1,
+  location: "Farm",
+  tile: { x: 40, y: 3 },
+  actionable: true,
+  activeExecution: null,
+  inventoryItemFacts: [{ qualifiedItemId: "(O)286", slot: 5, stack: 1 }],
+});
+
+test("a targetless program contract resolves secondary inventory args from the snapshot", async () => {
+  const contract = targetlessBombContract(true);
+  const built = buildProgramScript(contract, BOMB_BEFORE);
+  assert.equal(built.script, 'builder.use_bomb({"x":41,"y":3,"slot":5,"expectedQualifiedItemId":"(O)286"});');
+  assert.equal(built.target, null);
+  assert.deepEqual(built.secondary, { slot: 5, expectedQualifiedItemId: "(O)286" });
+  assert.deepEqual(built.discovery, { rows: null, chosen: null, source: null });
+  const after = { ...BOMB_BEFORE, revision: 2, inventoryItemFacts: [] };
+  const { session, modules, programRequests, executeRequests } = makeProgramSliceHarness({
+    action: "use_bomb",
+    before: BOMB_BEFORE,
+    after,
+    programReceipt: { reasonCode: "bomb_detonated", detail: "location=Farm;tile=41,3" },
+    onStale: () => {
+      throw new Error("stale re-send sent for a contract without stale");
+    },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "bomb_detonated");
+  assert.equal(result.target, null);
+  assert.deepEqual(result.args, { x: 41, y: 3, slot: 5, expectedQualifiedItemId: "(O)286" });
+  assert.equal(programRequests.length, 1);
+  assert.deepEqual(programRequests[0].nodes[0].arguments, {
+    x: 41,
+    y: 3,
+    slot: 5,
+    expectedQualifiedItemId: "(O)286",
+  });
+  assert.equal(executeRequests.length, 0);
+});
+
+test("a targetless direct contract resolves secondary inventory args from the snapshot", async () => {
+  const contract = targetlessBombContract(false);
+  const capabilities = [...contract.derived.requiredCapabilities];
+  const world = bombWorld({ ...BOMB_BEFORE, capabilities });
+  const result = await runActionSlice({
+    client: world.client,
+    receipts: world.receipts,
+    contract,
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "bomb_detonated");
+  assert.equal(result.target, null);
+  assert.equal(world.requests.length, 1);
+  assert.deepEqual(world.requests[0].args, {
+    x: 41,
+    y: 3,
+    slot: 5,
+    expectedQualifiedItemId: "(O)286",
+  });
+});
+
+test("program contracts without a stale block dispatch no direct frame", async () => {
+  const contract = contractOf("machine_inspect");
+  assert.equal(contract.stale, null);
+  const before = {
+    revision: 1,
+    location: "Farm",
+    tile: { x: 5, y: 5 },
+    actionable: true,
+    activeExecution: null,
+    machineTargets: [{ targetId: "machine_0123456789abcdef", x: 8, y: 10 }],
+  };
+  const after = { ...before, revision: 2 };
+  const { session, modules, programRequests, executeRequests } = makeProgramSliceHarness({
+    action: "machine_inspect",
+    before,
+    after,
+    programReceipt: { reasonCode: "machine_inspected", detail: "machine_target_id=machine_0123456789abcdef" },
+    onStale: () => {
+      throw new Error("stale re-send sent for a contract without stale");
+    },
+  });
+  const result = await runProgramActionSlice({
+    plan: { timeoutSeconds: 5 },
+    session,
+    contract,
+    modules,
+    judgeCompletion: () => ({ accepted: true }),
+    terminalTimeoutMs: 1_000,
+  });
+  assert.equal(result.state, "passed", result.reasonCode);
+  assert.equal(result.reasonCode, "machine_inspected");
+  assert.equal(result.stale, null);
+  assert.deepEqual(result.checks, {
+    terminalStateExpected: true,
+    terminalReasonExpected: true,
+    evidenceParsed: true,
+    programSettled: true,
+    programNodeSucceeded: true,
+    completionContract: true,
+  });
+  assert.equal(programRequests.length, 1);
+  assert.equal(executeRequests.length, 0);
 });

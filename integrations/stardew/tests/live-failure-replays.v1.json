@@ -1,0 +1,35 @@
+{
+  "schema": "gamebuddy-stardew-live-failure-replays/v1",
+  "entries": [
+    {
+      "id": "item_list_menu_event_closure",
+      "actionId": "dismiss_modal",
+      "sourceRun": "multiplayer-loop-manual-1797372753",
+      "test": "GameBuddy.Stardew.Integration.Tests.HistoricalRunnerScenariosTests.ItemListMenuDismissalScenarioSettlesThroughTheRealRunner"
+    },
+    {
+      "id": "harvest_crop_first_regrow",
+      "actionId": "harvest_crop",
+      "sourceRun": "multiplayer-loop-manual-1797372753",
+      "test": "GameBuddy.Stardew.Integration.Tests.HistoricalRunnerScenariosTests.FirstHarvestAfterPlantingSettlesThroughTheRealRunner"
+    },
+    {
+      "id": "navigation_multi_hop_clear_step",
+      "actionId": "move_to_tile",
+      "sourceRun": "multiplayer-loop-manual-1797372753",
+      "test": "GameBuddy.Stardew.Integration.Tests.HistoricalRunnerScenariosTests.ABlockedNavigationNamesItsClearStepThroughTheRunner"
+    },
+    {
+      "id": "machine_load_furnace_missing_coal",
+      "actionId": "machine_load",
+      "sourceRun": "multiplayer-loop-manual-1797372753",
+      "test": "GameBuddy.Stardew.Integration.Tests.ActionRunnerHarnessTests.MachineLoadNoCoalScenarioRunsThroughTheRealRunnerAndKeepsTheTerminalTrace"
+    },
+    {
+      "id": "place_owned_object_far_tile",
+      "actionId": "place_owned_object",
+      "sourceRun": "multiplayer-loop-manual-1797372753",
+      "test": "GameBuddy.Stardew.Integration.Tests.PlaceOwnedObjectResolvedAtExecutionTests.AFarTileRequestWithoutATargetIdWalksInsteadOfRefusingAsChanged"
+    }
+  ]
+}

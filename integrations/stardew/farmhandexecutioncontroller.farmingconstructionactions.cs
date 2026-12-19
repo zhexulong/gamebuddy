@@ -1121,13 +1121,13 @@ internal sealed partial class ExecutionManager
             && crabPot.owner.Value == Game1.player.UniqueMultiplayerID && validOffset && afterCount == beforeCount - 1;
         if (succeeded)
         {
-            this.crabPotResultTarget = new BridgeCrabPotResultTarget(expectedTargetId, specification.Location, liveSlot, targetX, targetY, "(O)710", RequireDisplayName("(O)710"), crabPot!.owner.Value, crabPot.directionOffset.Value.X, crabPot.directionOffset.Value.Y, overlayTiles);
+            this.crabPotResultTarget = new BridgeCrabPotResultTarget(expectedTargetId, specification.Location, liveSlot, targetX, targetY, "(O)710", RequireDisplayName("(O)710"), crabPot!.owner.Value.ToString(CultureInfo.InvariantCulture), crabPot.directionOffset.Value.X, crabPot.directionOffset.Value.Y, overlayTiles);
             this.crabPotResultExecutionId = executionId;
             this.crabPotResultRequestId = requestId;
             this.crabPotResultRevision = this.revision;
             this.crabPotResultDay = Game1.Date.TotalDays;
         }
-        string evidence = $"source=(O)710;location={specification.Location};x={targetX};y={targetY};target={expectedTargetId};item=(O)710;slot={liveSlot};named_slot={slot};source_empty_before=true;is_crab_pot={(crabPot is not null).ToString().ToLowerInvariant()};owner={crabPot?.owner.Value ?? 0};offset_x={crabPot?.directionOffset.Value.X.ToString(CultureInfo.InvariantCulture) ?? "none"};offset_y={crabPot?.directionOffset.Value.Y.ToString(CultureInfo.InvariantCulture) ?? "none"};overlay_tiles={string.Join("|", overlayTiles.Select(tile => $"{tile.X},{tile.Y}:{tile.Count}"))};inventory_before={beforeCount};inventory_after={afterCount}";
+        string evidence = $"source=(O)710;location={specification.Location};x={targetX};y={targetY};target={expectedTargetId};item=(O)710;slot={liveSlot};named_slot={slot};source_empty_before=true;is_crab_pot={(crabPot is not null).ToString().ToLowerInvariant()};owner={crabPot?.owner.Value ?? 0};offset_x={crabPot?.directionOffset.Value.X.ToString(CultureInfo.InvariantCulture) ?? "none"};offset_y={crabPot?.directionOffset.Value.Y.ToString(CultureInfo.InvariantCulture) ?? "none"};overlay_tiles={string.Join("|", overlayTiles.Select(tile => $"{tile.X},{tile.Y}:{tile.Count}").DefaultIfEmpty("none"))};inventory_before={beforeCount};inventory_after={afterCount}";
         return this.SettlePostcondition(requestId, executionId, succeeded, "crab_pot_placed", "crab_pot_postcondition_unavailable", evidence);
     }
 

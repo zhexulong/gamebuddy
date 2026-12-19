@@ -1,0 +1,28 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "pickup_item",
+  "program": true,
+  "bindRow": "itemTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedQualifiedItemId": "qualifiedItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "qualifiedItemId",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ]
+}

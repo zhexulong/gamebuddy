@@ -49,7 +49,10 @@ export type ModSource = Readonly<{ path: string; source: string }>;
  * producer's code text change", and a wrong answer there costs a re-harvest, never a false green.
  */
 function withoutComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/^\s*\/\/.*$/gmu, "");
+  return source
+    .replace(/\r\n?/gu, "\n")
+    .replace(/\/\*[\s\S]*?\*\//gu, "")
+    .replace(/^\s*\/\/.*$/gmu, "");
 }
 
 /**

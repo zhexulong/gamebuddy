@@ -663,6 +663,7 @@ public sealed partial class TargetFamilyCompletenessTests
             // world's location book on somebody else's singleton, and `getLocationFromName` answers from that book for
             // every later class that reuses the name.
             Game1.game1 = (Game1)FormatterServices.GetUninitializedObject(typeof(Game1));
+            Game1._locationLookup = new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase);
             var root = (NetRoot<NetWorldState>)FormatterServices.GetUninitializedObject(typeof(NetRoot<NetWorldState>));
             root.Value = new NetWorldState();
             typeof(Game1).GetField("netWorldState", BindingFlags.Public | BindingFlags.Static)!.SetValue(null, root);
@@ -770,6 +771,8 @@ public sealed partial class TargetFamilyCompletenessTests
             SetInstanceField(actor, "netItems", new NetRef<StardewValley.Inventories.Inventory> { Value = pack });
             SetInstanceField(actor, "maxItems", new NetInt(PackCapacity));
             SetInstanceField(actor, "friendshipData", new NetStringDictionary<Friendship, NetRef<Friendship>>());
+            SetInstanceField(actor, "achievements", new NetIntHashSet());
+            SetInstanceField(actor, "giftedItems", new SerializableDictionary<string, SerializableDictionary<string, int>>());
             // `Game1.stats` IS `player.stats` (Game1.cs:1671), and several engine constructors and predicates read it
             // (`Bush.loadSprite` calls `Utility.CreateRandom(Game1.stats.DaysPlayed, ...)`, Bush.cs:277). A real farmer
             // always carries one; an uninitialized instance has null.
@@ -816,11 +819,13 @@ public sealed partial class TargetFamilyCompletenessTests
             // it is BOTH halves of a teammate gift (`SendProposal` writes it, `GetOutgoingProposal` reads it - `:1150`/`:1155`), so a null
             // there is a NullReferenceException on the first offer.
             SetInstanceField(team, "proposals", new NetLongDictionary<Proposal, NetRef<Proposal>>());
+            SetInstanceField(team, "friendshipData", new NetFarmerPairDictionary<Friendship, NetRef<Friendship>>());
             SetInstanceField(actor, "teamRoot", new NetRoot<FarmerTeam> { Value = team });
             SetInstanceField(actor, "farmingLevel", new NetInt(0));
             SetInstanceField(actor, "foragingLevel", new NetInt(0));
             SetInstanceField(actor, "miningLevel", new NetInt(0));
             SetInstanceField(actor, "movementDirections", new List<int>());
+            SetInstanceField(actor, "activeDialogueEvents", new NetStringDictionary<int, NetInt>());
             var buffs = new StardewValley.Buffs.BuffManager();
             typeof(StardewValley.Buffs.BuffManager)
                 .GetField("CombinedEffects", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
@@ -845,6 +850,23 @@ public sealed partial class TargetFamilyCompletenessTests
                 .Invoke(WorldReadyPerScreen.GetValue(null), new object[] { StardewModdingAPI.Context.ScreenId, true });
 
             return world;
+        }
+
+        /// <summary>
+        /// Native farm lookups on the hay path (for example `cut_grass` -> `Grass.TryDropItemsOnCut` ->
+        /// `GameLocation.StoreHayInAnySilo` -> `Game1.getFarm`) require a real `Farm` location under the name
+        /// `Farm`; this headless world's playable location stays a plain `GameLocation` named `ProbeFarm` so
+        /// farmstead-refusal tests remain valid.
+        /// </summary>
+        internal void EnsureNativeFarmLookup()
+        {
+            Game1._locationLookup ??= new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase);
+            if (Game1._locationLookup.ContainsKey("Farm")) return;
+            var farm = new Farm();
+            farm.IsFarm = true;
+            SetInstanceField(farm, "name", new NetString("Farm"));
+            Game1._locationLookup["Farm"] = farm;
+            Game1.game1!._locations!.Add(farm);
         }
 
         internal void StandAt(int tileX, int tileY) => this.Actor.position.Set(new Vector2(tileX * 64 + 8, tileY * 64));
@@ -1014,14 +1036,17 @@ public sealed partial class TargetFamilyCompletenessTests
         /// </summary>
         private static void SeedMissingNetFields(object instance)
         {
-            foreach (FieldInfo field in instance.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            for (Type? type = instance.GetType(); type is not null && type != typeof(object); type = type.BaseType)
             {
-                if (!field.FieldType.Namespace!.StartsWith("Netcode", StringComparison.Ordinal)) continue;
-                if (field.GetValue(instance) is not null) continue;
-                if (field.FieldType.GetConstructor(Type.EmptyTypes) is null) continue;
-                object seeded = Activator.CreateInstance(field.FieldType)!;
-                if (seeded is NetInt integer && DeclaredIntDefault(field) is int declared) integer.Value = declared;
-                field.SetValue(instance, seeded);
+                foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    if (!field.FieldType.Namespace!.StartsWith("Netcode", StringComparison.Ordinal)) continue;
+                    if (field.GetValue(instance) is not null) continue;
+                    if (field.FieldType.GetConstructor(Type.EmptyTypes) is null) continue;
+                    object seeded = Activator.CreateInstance(field.FieldType)!;
+                    if (seeded is NetInt integer && DeclaredIntDefault(field) is int declared) integer.Value = declared;
+                    field.SetValue(instance, seeded);
+                }
             }
         }
 
@@ -1033,6 +1058,7 @@ public sealed partial class TargetFamilyCompletenessTests
         private static int? DeclaredIntDefault(FieldInfo field) => field.Name switch
         {
             "waterLeft" => 40,
+            "netSpeed" => 5,
             _ => null,
         };
 
@@ -1216,7 +1242,9 @@ public sealed partial class TargetFamilyCompletenessTests
             {
                 Name = name,
                 Position = new Vector2(x * 64, y * 64),
+                Sprite = new AnimatedSprite(),
             };
+            npc.currentLocation = this.Farm;
             if (friendship is not null) this.Actor.friendshipData[name] = friendship;
             this.Farm.characters.Add(npc);
         }

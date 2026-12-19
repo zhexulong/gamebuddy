@@ -5,7 +5,11 @@
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId", "x", "y"]
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y"
+    ]
   },
   "args": {
     "x": "$target.x",
@@ -13,6 +17,11 @@
     "expectedTargetId": "$target.targetId"
   },
   "worldAfter": [
-    { "field": "pedestalTargets", "excludesTarget": true }
-  ]
+    {
+      "field": "pedestalTargets",
+      "excludesTarget": true
+    }
+  ],
+  "program": true,
+  "bindRow": "pedestalTargets"
 }

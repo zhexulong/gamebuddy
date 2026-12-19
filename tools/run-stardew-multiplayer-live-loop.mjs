@@ -38,6 +38,10 @@ import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
+import {
+  SPATIAL_TACIT_HISTORIAN_FOLD_ENV,
+  spatialTacitNeedsHistorianFoldEnv,
+} from "./live-run/stardew/spatial-tacit-multiday.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
 import { armGateProfiles, parseDriverResult } from "./run-stardew-multiplayer-gate.mjs";
 
@@ -713,6 +717,9 @@ export async function main(argv) {
   if (request.days !== null) childEnv.GAMEBUDDY_PAIRED_DAYS = String(request.days);
   if (request.startDay > 1) childEnv.GAMEBUDDY_PAIRED_START_DAY = String(request.startDay);
   if (request.pairedAction !== null) childEnv.GAMEBUDDY_PAIRED_ACTION = request.pairedAction;
+  if (spatialTacitNeedsHistorianFoldEnv(request.slices)) {
+    for (const [name, value] of Object.entries(SPATIAL_TACIT_HISTORIAN_FOLD_ENV)) childEnv[name] ??= value;
+  }
   // ONE RUNTIME ROOT PER RUN, because the runtime pins the identity it was provisioned for and refuses to be reused for another
   // (`runtime_root_principal_mismatch`, measured 2026-11-27: a run with a freshly minted farmhand id died in 28 s inside a root that
   // still remembered the previous save). A caller that names one still wins; otherwise this run owns a root under its own run root.

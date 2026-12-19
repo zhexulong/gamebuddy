@@ -1,0 +1,26 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "plant_sapling",
+  "program": true,
+  "bindRow": "treeSaplingTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedQualifiedItemId": "qualifiedItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "qualifiedItemId",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "expectedReasonCode": "sapling_planted"
+}

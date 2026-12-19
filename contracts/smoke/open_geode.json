@@ -1,0 +1,12 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "open_geode",
+  "program": true,
+  "discovery": {
+    "none": "action declares no targetFamily; fixture native_open_geode_v1 arms a (O)535 geode at the Blacksmith counter"
+  },
+  "args": {
+    "slot": 5,
+    "expectedQualifiedItemId": "(O)535"
+  }
+}

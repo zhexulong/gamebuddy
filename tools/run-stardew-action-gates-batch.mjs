@@ -45,7 +45,7 @@
  * (reported in the rollup) keeps the launcher output of every action.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -53,10 +53,25 @@ import { fileURLToPath } from "node:url";
 
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { normalizeLiveRunWindowMode } from "./lib/stardew-live-run.mjs";
+import { CONTRACT_ROUTE, resolveStardewActionGateRoute } from "./lib/stardew-action-gate-route.mjs";
+import {
+  groupRouteResolvedRows,
+  logicalNameFromObservedSlot,
+  preflightFixtureBootstrap,
+} from "./lib/stardew-action-gate-groups.mjs";
+import { loadSmokeContractFile } from "./lib/stardew-action-smoke-contract.mjs";
+import { gameStardewSaveRoot } from "./lib/stardew-lane-scope.mjs";
+import { buildSlicePlan, runSliceLive } from "./run-native-action-slice.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "./stardew-action-gate-descriptors.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LAUNCHER = join(REPOSITORY_ROOT, "tools", "run-stardew-native-local-player-move-fixture.ps1");
+const LAUNCHER = join(
+  REPOSITORY_ROOT,
+  "packages",
+  "stardew-tooling",
+  "scripts",
+  "run-stardew-native-local-player-move-fixture.ps1",
+);
 const DEFAULT_RELEASE_DIR = join(REPOSITORY_ROOT, "integrations", "stardew", "bin", "Release", "net6.0");
 export const BATCH_SCHEMA = "gamebuddy-stardew-action-gate-batch/v1";
 /** Read-only mirror of the launcher's own record schema (`integrations/stardew/action-development/src/write-lifecycle-result.mjs`). */
@@ -64,7 +79,8 @@ export const LIFECYCLE_RESULT_SCHEMA = "gamebuddy-stardew-closure-backend-result
 const GAME_PATH_ENV = "GAMEBUDDY_STARDEW_GAME_PATH";
 const EQUIP_TOOL_ACTION_ID = "equip_tool";
 /** The launcher's own observed-slot contract for a disposable action run. */
-const OBSERVED_SAVE_SLOT = /^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u;
+const OBSERVED_SAVE_SLOT = /^GameBuddyFixture[A-Za-z0-9]{0,64}(?:_[0-9]{1,32})?$/u;
+const LOGICAL_SAVE_NAME = /^GameBuddyFixture[A-Za-z0-9]{0,64}$/u;
 /**
  * The launcher's `-TimeoutSeconds` bounds pipe readiness only, so the batch's own
  * wall clock has to carry the action, its terminal wait and the pinned teardown
@@ -419,7 +435,7 @@ export function parseBatchArgs(argv = [], env = process.env) {
 
 function countStates(actions) {
   const counts = { total: actions.length, passed: 0, blocked: 0, missing: 0 };
-  for (const row of actions) counts[row.state] += 1;
+  for (const row of actions) counts[row.state] = (counts[row.state] ?? 0) + 1;
   return Object.freeze(counts);
 }
 
@@ -435,14 +451,92 @@ function blockedRollup({ reasonCode, runDir }) {
   });
 }
 
+/** The binding whose observed slot names this batch's save, if the fixture root has one. */
+export function bindingForSaveName(fixtureRoot, saveName) {
+  if (!existsSync(fixtureRoot)) throw new Error(`batch_fixture_root_missing:${fixtureRoot}`);
+  const names = readdirSync(fixtureRoot)
+    .filter((name) => name.endsWith(".native-local-binding.json"))
+    .sort();
+  for (const name of names) {
+    const bindingPath = join(fixtureRoot, name);
+    let binding;
+    try {
+      binding = JSON.parse(readFileSync(bindingPath, "utf8"));
+    } catch (error) {
+      throw new Error(`batch_binding_unreadable:${name}:${String(error?.message ?? error)}`);
+    }
+    if (binding?.observedSaveSlot === saveName) return { binding, bindingPath };
+  }
+  throw new Error(`batch_binding_missing:${saveName}`);
+}
+
+/**
+ * One contract-route gate on the real fixture/session path. The route is already resolved by the one resolver; this
+ * function only owns loading the validated contract, planning the slice and running it through the same engine as
+ * `run-native-action-slice`.
+ */
+export async function runContractActionGate({ entry, route, request, env = process.env }) {
+  let contract;
+  try {
+    contract = loadSmokeContractFile(join(REPOSITORY_ROOT, route.gate));
+  } catch (error) {
+    return {
+      state: "blocked",
+      reasonCode: String(error?.message ?? error).slice(0, 300),
+      lifecycleState: "contract_route",
+    };
+  }
+  try {
+    const { binding, bindingPath } = bindingForSaveName(request.fixtureRoot, request.saveName);
+    const plan = buildSlicePlan({
+      fixtureRoot: request.fixtureRoot,
+      modsPath: request.modsPath,
+      releaseDir: request.releaseDir,
+      gamePath: request.gamePath,
+      saveName: request.saveName,
+      binding,
+      bindingPath,
+      stardewSaveRoot: gameStardewSaveRoot({ appData: env?.APPDATA }),
+      action: entry.actionId,
+      contract,
+      keepLog: false,
+      windowMode: request.windowMode,
+      timeoutSeconds: request.timeoutSeconds,
+    });
+    const bundle = await runSliceLive({ contract, plan });
+    const run = bundle?.run ?? {};
+    return {
+      state: run.state === "passed" ? "passed" : "blocked",
+      reasonCode:
+        run.state === "passed" ? "gate_passed" : String(run.reasonCode ?? "gate_contract_blocked").slice(0, 300),
+      lifecycleState: "contract_route",
+      run,
+    };
+  } catch (error) {
+    return {
+      state: "blocked",
+      reasonCode: String(error?.message ?? error).slice(0, 300),
+      lifecycleState: "contract_route",
+    };
+  }
+}
+
 /**
  * The whole pass: precheck, one gate per action, one rollup.
  *
  * `runGate` and `runPrecheck` are the injection seam this slice's offline test
  * drives; the CLI never passes them.
  */
-export async function runBatch({ argv = [], env = process.env, runGate, runPrecheck, log = () => {} } = {}) {
-  const request = parseBatchArgs(argv, env);
+export async function runBatch({
+  argv = [],
+  env = process.env,
+  runGate,
+  runContractGate,
+  runPrecheck,
+  runBootstrapPreflight,
+  log = () => {},
+} = {}) {
+  let request = parseBatchArgs(argv, env);
   const gates = selectGates(request.only);
   mkdirSync(request.runDir, { recursive: true });
   // Both per-action result files must live in a directory whose canonical path is
@@ -458,9 +552,109 @@ export async function runBatch({ argv = [], env = process.env, runGate, runPrech
   if (refused.length > 0)
     return { rollup: blockedRollup({ reasonCode: `gate_precheck_failed:${refused[0].name}`, runDir }), exitCode: 2 };
 
+  const injectedGate = runGate !== undefined || runContractGate !== undefined;
+  const bootstrap =
+    runBootstrapPreflight ?? (injectedGate ? async () => ({ state: "ready" }) : preflightFixtureBootstrap);
+  const logicalSaveName = LOGICAL_SAVE_NAME.test(request.saveName)
+    ? request.saveName
+    : logicalNameFromObservedSlot(request.saveName);
+  const bootstrapOutcome = await bootstrap({
+    fixtureRoot: request.fixtureRoot,
+    modsPath: request.modsPath,
+    releaseDir: request.releaseDir,
+    gamePath: request.gamePath,
+    saveName: request.saveName,
+    templateName: request.templateName,
+    logicalSaveName,
+    runDir: request.runDir,
+    windowMode: request.windowMode,
+    timeoutSeconds: request.timeoutSeconds,
+    action: gates[0]?.actionId ?? null,
+  });
+  if (bootstrapOutcome?.state !== "ready")
+    return {
+      rollup: blockedRollup({
+        reasonCode: `fixture_bootstrap_${String(bootstrapOutcome?.reasonCode ?? "blocked")}`,
+        runDir,
+      }),
+      exitCode: 2,
+    };
+  if (typeof bootstrapOutcome.observedSaveSlot === "string" && bootstrapOutcome.observedSaveSlot !== request.saveName)
+    request = Object.freeze({
+      ...request,
+      saveName: bootstrapOutcome.observedSaveSlot,
+      templateName: bootstrapOutcome.templateName ?? request.templateName,
+    });
+
+  const routeById = new Map(gates.map((entry) => [entry.actionId, resolveStardewActionGateRoute(entry.actionId)]));
+  const grouped = groupRouteResolvedRows([...routeById.values()]);
+  const pairedLive = new Set(grouped.pairedLive.map((entry) => entry.actionId));
+  const groupedBlocked = new Map(grouped.blocked.map((entry) => [entry.actionId, entry]));
+
   const gate = runGate ?? createLauncherGate({ request });
+  const contractGate = runContractGate ?? ((args) => runContractActionGate({ ...args, env }));
   const actions = [];
   for (const entry of gates) {
+    const route = routeById.get(entry.actionId);
+    if (pairedLive.has(entry.actionId)) {
+      const row = Object.freeze({
+        actionId: entry.actionId,
+        state: "paired_live",
+        reasonCode: "paired_live_gate_owned_by_multiplayer",
+        terminalReasonCode: entry.terminalReasonCode,
+        lifecycleState: "paired_live",
+      });
+      actions.push(row);
+      log(`${entry.actionId}: ${row.state} (${row.reasonCode})`);
+      continue;
+    }
+    if (groupedBlocked.has(entry.actionId)) {
+      const row = Object.freeze({
+        actionId: entry.actionId,
+        state: "blocked",
+        reasonCode: String(groupedBlocked.get(entry.actionId).reasonCode ?? "gate_group_blocked"),
+        terminalReasonCode: entry.terminalReasonCode,
+        lifecycleState: "group_plan",
+      });
+      actions.push(row);
+      log(`${entry.actionId}: ${row.state} (${row.reasonCode})`);
+      continue;
+    }
+    if (route.problem !== null) {
+      const row = Object.freeze({
+        actionId: entry.actionId,
+        state: "blocked",
+        reasonCode: `gate_route_${route.problem.code}`,
+        terminalReasonCode: entry.terminalReasonCode,
+        lifecycleState: "route",
+      });
+      actions.push(row);
+      log(`${entry.actionId}: ${row.state} (${row.reasonCode})`);
+      continue;
+    }
+    if (route.route === CONTRACT_ROUTE) {
+      let contractOutcome;
+      try {
+        contractOutcome = await contractGate({ entry, route, request });
+      } catch (error) {
+        contractOutcome = {
+          state: "blocked",
+          reasonCode: String(error?.message ?? error),
+          lifecycleState: "contract_route",
+        };
+      }
+      const row = Object.freeze({
+        actionId: entry.actionId,
+        state:
+          contractOutcome?.state === "passed" ? "passed" : contractOutcome?.state === "missing" ? "missing" : "blocked",
+        reasonCode: String(contractOutcome?.reasonCode ?? "gate_contract_blocked"),
+        terminalReasonCode: entry.terminalReasonCode,
+        lifecycleState: String(contractOutcome?.lifecycleState ?? "contract_route"),
+      });
+      actions.push(row);
+      log(`${entry.actionId}: ${row.state} (${row.reasonCode})`);
+      continue;
+    }
     const resultFile = join(runDir, `${entry.actionId}.result.json`);
     const lifecycleResultFile = join(runDir, `${entry.actionId}.lifecycle.json`);
     let outcome;

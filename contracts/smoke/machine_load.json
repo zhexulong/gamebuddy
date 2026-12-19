@@ -1,0 +1,26 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "machine_load",
+  "program": true,
+  "expectedReasonCode": "machine_input_loaded",
+  "bindRow": "machineTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "loadInputSlot",
+    "expectedQualifiedItemId": "loadInputQualifiedItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "loadInputSlot",
+      "loadInputQualifiedItemId",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

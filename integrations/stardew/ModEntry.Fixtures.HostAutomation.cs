@@ -157,12 +157,19 @@ public sealed partial class ModEntry
     /// </summary>
     private void TryInitializeNativeFixtureScenario()
     {
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("GAMEBUDDY_PAIRED_COMPANION_STATIC_STAGE"),
+                "1",
+                StringComparison.Ordinal)
+            && Game1.player is not null)
+            Game1.player.eventsSeen.Add("992553");
         // THE PAIRED WORLD HAS ONE HALF IN EACH PROCESS, and both are pumped from here because this is the fixture
         // family's per-tick entry on both roles. On the LAN master the first call verifies the placement report the
         // companion's own process writes back; in her process the second one performs that placement. Each is a no-op
         // on the other side, and on every run that never published one.
         this.TryVerifyNativePairedCompanionPlacement();
         this.TryPlaceNativePairedCompanionFixture();
+        this.TryReturnPairedCompanionHomeOnDayChange();
         this.TryReplenishPairedCompanionSubjectCrop();
         HostAutomationConfig? automation = this.config.HostAutomation;
         if (this.hostAutomationFixtureInitialized || this.hostAutomationTerminal || automation is not { Enable: true })

@@ -117,7 +117,7 @@ export const TEMPLATE_EXPORTS = Object.freeze(["defineSmokeScenario", "runSmokeS
 
 /** The runners this asks about: the native-local smoke family, minus its own falsifiers. */
 export const RUNNER_FILE = /^run-stardew-native-local-.*\.mjs$/u;
-const SIBLING_FALSIFIER = /\.(?:test\.mjs|mutation\.mjs)$/u;
+const SIBLING_FALSIFIER = /\.(?:test|mutation|support)\.mjs$/u;
 
 /** The one reason a baseline entry may carry. Anything else is a silencer with a nicer name. */
 export const BASELINE_REASON = "predates_the_template";
@@ -297,6 +297,32 @@ export const PRIMITIVE_DETECTORS = Object.freeze({
     /waitForTerminal\(/u.test(body) &&
     /waitForFreshSnapshot\(/u.test(body) &&
     calls.every((name) => ["waitForTerminal", "waitForFreshSnapshot", "Error"].includes(name)),
+  submitFreshAction: ({ body }) =>
+    /executeFresh\(/u.test(body) &&
+    /summarizeReceipt\(/u.test(body) &&
+    /trace\.push\(/u.test(body) &&
+    /requestIdPrefix/u.test(body),
+  resolveFarmWarp: ({ body }) =>
+    /\.warps\b/u.test(body) && /targetLocation === "Farm"/u.test(body) && /ambiguous_farm_warp/u.test(body),
+  moveToAdjacentTile: ({ body }) =>
+    /"move_to_tile"/u.test(body) && /waitForTerminal\(/u.test(body) && /waitForFreshSnapshot\(/u.test(body),
+  travelToFarmViaEnterExit: ({ body }) =>
+    /"enter_exit"/u.test(body) && /resolveFarmWarp\(/u.test(body) && /moveToAdjacentTile\(/u.test(body),
+  chooseDistantSoilTile: ({ body }) =>
+    /snapshot\.soilTiles/u.test(body) && /\.distance >= 2/u.test(body) && /\.sort\(/u.test(body),
+  prepareFarmDistantSoil: ({ body }) =>
+    /observeFresh\(/u.test(body) &&
+    /assertRequiredCapabilities\(/u.test(body) &&
+    /travelToFarmViaEnterExit\(/u.test(body) &&
+    /chooseDistantSoilTile\(/u.test(body),
+  moveToReachableTarget: ({ body }) =>
+    /moveToAdjacentTile\(/u.test(body) && /ringWaypoints\(/u.test(body) && /maxRadius/u.test(body),
+  isCropTargetSettled: ({ body }) => /snapshot\.cropTargets/u.test(body) && /watered === true/u.test(body),
+  withNativeLocalSession: ({ body }) =>
+    /readNativeClientConfig\(/u.test(body) &&
+    /connectNativeLocalClient\(/u.test(body) &&
+    /runSmoke\(/u.test(body) &&
+    /session\.close\(\)/u.test(body),
 });
 
 /**

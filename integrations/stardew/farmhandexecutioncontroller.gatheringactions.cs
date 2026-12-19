@@ -288,7 +288,7 @@ internal sealed partial class ExecutionManager
         // geometry and the settlement. It DISAPPEARS if drop collection ever becomes tile-shaped - the engine gating
         // collection on a tile distance, which would make the ring and an arrival execute the right rule - and it dies
         // mechanically the moment this handler names one of the three legs, because the matrix's no-leg entry then fails.
-        MagneticStandSearch reach = MagneticPickupReach.WithinMagnet(magnetSubject, Game1.player.StandingPixel, magnetRadius)
+        MagneticStandSearch reach = MagneticPickupReach.MagnetCoversTile(magnetSubject, actorTile, magnetRadius)
             ? MagneticStandSearch.AlreadyInReach(actorTile)
             : MagneticPickupReach.SelectStandTile(
                 magnetSubject,

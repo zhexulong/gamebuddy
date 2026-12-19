@@ -1,0 +1,12 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "hold_up_item",
+  "program": false,
+  "discovery": {
+    "none": "the action's declaration names no targetFamily, so this slice discovers no target"
+  },
+  "args": {},
+  "fixture": {
+    "heldItemQualifiedId": "(O)72"
+  }
+}

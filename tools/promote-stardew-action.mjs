@@ -64,14 +64,12 @@
  *               recorded run the tool falls back to the runner's single verdict
  *               and refuses outright when the runner asserts more than one.
  *
- * The terminal is deliberately NOT the Mod descriptor's `postcondition.name`.
- * They usually agree, but they are different fields: `talk_to_npc`'s descriptor
- * postcondition is `npc_talked` (the Host's descriptor-completeness gate requires
- * exactly that string), while the Mod emits `talk_to_npc_talked` - and the gate
- * row is consumed as the emitted code by
+ * The terminal is deliberately read from the recorded run rather than the Mod
+ * descriptor's `postcondition.name`. They usually agree - `talk_to_npc` declares and
+ * emits `talk_to_npc_talked` - but they are different fields: the descriptor is the
+ * Mod's declared postcondition while the gate row is consumed as the emitted code by
  * `live-run/stardew/run-stardew-native-local-agent-ab-live.mjs`, which compares it
- * with a raw receipt `reasonCode`. Writing `npc_talked` there would produce a row
- * no static gate catches and the live A/B run would call the execution a failure.
+ * with a raw receipt `reasonCode`.
  *
  * ---------------------------------------------------------------------------
  * USAGE
@@ -188,7 +186,7 @@ export function parsePublishedGates(source) {
   if (table === null) return null;
   const rows = [];
   const call =
-    /gate\(\s*"([a-z0-9_]+)"\s*,\s*(\d+)\s*,\s*(?:"([a-z0-9-]+\.mjs)"|null)\s*,\s*"([a-z0-9_]+)"(?:\s*,\s*"([a-z0-9_]+)")?(?:\s*,\s*"[a-z_]+")?\s*,?\s*\)/gu;
+    /gate\(\s*"([a-z0-9_]+)"\s*,\s*(\d+)\s*,\s*(?:"([a-z0-9-]+\.mjs)"|null)\s*,\s*"([a-z0-9_]+)"(?:\s*,\s*(?:"([a-z0-9_]+)"|null))?(?:\s*,\s*"[a-z_]+")?\s*,?\s*\)/gu;
   for (const match of table[1].matchAll(call)) {
     rows.push({
       actionId: match[1],
@@ -617,7 +615,8 @@ export async function promoteStardewActions({
   runGates = runPromotionGates,
 } = {}) {
   const context = await readPromotionSources({ root });
-  const resolvedFixtures = fixtures ?? (await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"));
+  const resolvedFixtures =
+    fixtures ?? (await import("../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"));
   const plan = planPromotion({ actionIds, ...context, fixtures: resolvedFixtures });
   if (plan.problems.length > 0) return { state: "refused", notes: plan.notes, problems: plan.problems, promotions: [] };
   if (plan.promotions.length === 0)

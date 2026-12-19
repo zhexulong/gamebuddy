@@ -1,0 +1,36 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "equip_wearable",
+  "program": true,
+  "bindRow": "wearableTargets",
+  "rowBindings": {
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "inventoryItemFacts",
+      "field": "slot",
+      "where": {
+        "qualifiedItemId": "(H)0"
+      }
+    },
+    "expectedQualifiedItemId": {
+      "source": "inventoryItemFacts",
+      "field": "qualifiedItemId",
+      "where": {
+        "qualifiedItemId": "(H)0"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "exactly_one",
+    "requiredFields": [
+      "bodySlot",
+      "targetId"
+    ],
+    "require": {
+      "bodySlot": "hat"
+    }
+  },
+  "args": {}
+}

@@ -1504,7 +1504,7 @@ test("snapshot target facts reject schema-forbidden extra keys before Host consu
     ["crabPotTargets", crabPot],
     [
       "crabPotResultTargets",
-      { ...crabPotPlacement, ownerId: 1, offsetX: 0, offsetY: 0, overlayTiles: [], displayName: "Crab Pot" },
+      { ...crabPotPlacement, ownerId: "1", offsetX: 0, offsetY: 0, overlayTiles: [], displayName: "Crab Pot" },
     ],
     [
       "baitCrabPotResultTargets",
@@ -1661,6 +1661,39 @@ test("snapshot target facts reject schema-forbidden extra keys before Host consu
       field,
     );
   }
+});
+
+test("crab pot snapshot facts accept decimal-string owner ids and refuse the old numeric shape", () => {
+  const base = {
+    targetId: "crab_pot_0123456789abcdef",
+    location: "Farm",
+    x: 10,
+    y: 12,
+    qualifiedItemId: "(O)710",
+    displayName: "Crab Pot",
+  };
+  const validPot = { ...base, ownerId: "680508790015262242", readyToCollect: false, needsBait: true };
+  const validResult = {
+    targetId: "crab_pot_placement_0123456789abcdef",
+    location: "Farm",
+    slot: 4,
+    x: 10,
+    y: 12,
+    qualifiedItemId: "(O)710",
+    displayName: "Crab Pot",
+    ownerId: "680508790015262242",
+    offsetX: 0,
+    offsetY: 0,
+    overlayTiles: [],
+  };
+  const validate = (payload: Record<string, unknown>) =>
+    validateBridgeMessage(newEnvelope("snapshot", scope, payload, "snapshot_crab_owner", now), scope, now);
+  assert.equal(validate({ ...snapshot, crabPotTargets: [validPot], crabPotResultTargets: [validResult] }), null);
+  assert.equal(
+    validate({ ...snapshot, crabPotTargets: [{ ...validPot, ownerId: Number.MAX_SAFE_INTEGER + 1 }] }),
+    "invalid_snapshot",
+  );
+  assert.equal(validate({ ...snapshot, crabPotResultTargets: [{ ...validResult, ownerId: 1 }] }), "invalid_snapshot");
 });
 
 test("the native litter-category targets accept any bounded item id, not one pinned id", () => {

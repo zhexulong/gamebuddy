@@ -3211,7 +3211,7 @@
           },
           "effect": "write",
           "postcondition": {
-            "name": "npc_talked"
+            "name": "talk_to_npc_talked"
           },
           "approach": {
             "relation": "self_walked"
@@ -4695,7 +4695,7 @@
           },
           "effect": "write",
           "postcondition": {
-            "name": "scythe_arc_occupancy_changed"
+            "name": "scythe_sweep_cut"
           },
           "approach": {
             "relation": "self_walked"
@@ -7456,22 +7456,22 @@
     "actions": [
       {
         "actionId": "move_to_tile",
-        "runner": "run-stardew-native-local-player-move-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
         "actionId": "sit_seat",
-        "runner": "run-stardew-native-local-player-sit-seat-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
         "actionId": "stand_up",
-        "runner": "run-stardew-native-local-player-stand-up-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
         "actionId": "hold_up_item",
-        "runner": "run-stardew-native-local-player-hold-up-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
@@ -7481,67 +7481,67 @@
       },
       {
         "actionId": "equip_tool",
-        "runner": "run-stardew-native-local-player-equip-tool-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
         "actionId": "enter_exit",
-        "runner": "run-stardew-native-local-player-enter-exit-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
         "actionId": "till_soil",
-        "runner": "run-stardew-native-local-player-till-soil-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_till_soil_v1"
       },
       {
         "actionId": "pickup_item",
-        "runner": "run-stardew-native-local-player-pickup-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_pickup_item_v1"
       },
       {
         "actionId": "water_crop",
-        "runner": "run-stardew-native-local-player-water-crop-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_water_crop_v1"
       },
       {
         "actionId": "plant_seed",
-        "runner": "run-stardew-native-local-player-plant-seed-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_plant_seed_v1"
       },
       {
         "actionId": "fertilize_tile",
-        "runner": "run-stardew-native-local-player-fertilize-tile-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_fertilize_tile_v1"
       },
       {
         "actionId": "machine_inspect",
-        "runner": "run-stardew-native-local-player-machine-inspect-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_machine_inspect_v1"
       },
       {
         "actionId": "machine_load",
-        "runner": "run-stardew-native-local-player-machine-load-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_machine_coffee_load_v1"
       },
       {
         "actionId": "machine_collect_output",
-        "runner": "run-stardew-native-local-player-machine-collect-output-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_machine_coffee_load_v1"
       },
       {
         "actionId": "collect_animal_product",
-        "runner": "run-stardew-native-local-player-collect-animal-product-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_collect_animal_product_v1"
       },
       {
         "actionId": "feed_animal",
-        "runner": "run-stardew-native-local-player-feed-animal-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_feed_animal_v1"
       },
       {
         "actionId": "use_item",
-        "runner": "run-stardew-native-local-player-use-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_item_v1"
       },
       {
@@ -7551,157 +7551,157 @@
       },
       {
         "actionId": "harvest_crop",
-        "runner": "run-stardew-native-local-player-harvest-crop-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_harvest_crop_v1"
       },
       {
         "actionId": "refill_watering_can",
-        "runner": "run-stardew-native-local-player-refill-watering-can-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_refill_watering_can_v1"
       },
       {
         "actionId": "break_rock",
-        "runner": "run-stardew-native-local-player-break-rock-source-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_break_rock_source_v1"
       },
       {
         "actionId": "clear_hoedirt",
-        "runner": "run-stardew-native-local-player-clear-hoedirt-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_clear_hoedirt_v1"
       },
       {
         "actionId": "dig_artifact_spot",
-        "runner": "run-stardew-native-local-player-dig-artifact-spot-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_dig_artifact_spot_v1"
       },
       {
         "actionId": "chop_tree",
-        "runner": "run-stardew-native-local-player-chop-tree-source-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_chop_tree_source_v1"
       },
       {
         "actionId": "place_wood_fence",
-        "runner": "run-stardew-native-local-player-place-wood-fence-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_place_wood_fence_v1"
       },
       {
         "actionId": "place_crab_pot",
-        "runner": "run-stardew-native-local-player-place-crab-pot-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_place_crab_pot_v1"
       },
       {
         "actionId": "bait_crab_pot",
-        "runner": "run-stardew-native-local-player-bait-crab-pot-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_bait_crab_pot_v1"
       },
       {
         "actionId": "express_emote",
-        "runner": "run-stardew-native-local-player-expression-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_express_emote_v1"
       },
       {
         "actionId": "face_direction",
-        "runner": "run-stardew-native-local-player-expression-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_express_emote_v1"
       },
       {
         "actionId": "pet_animal",
-        "runner": "run-stardew-native-local-player-pet-animal-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_pet_animal_v1"
       },
       {
         "actionId": "interact_npc_with_item",
-        "runner": "run-stardew-native-local-player-interact-npc-with-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_interact_npc_with_item_v1"
       },
       {
         "actionId": "sleep",
-        "runner": "run-stardew-native-local-player-advance-day-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
         "actionId": "npc_relationship",
-        "runner": "run-stardew-native-local-player-npc-relationship-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_npc_relationship_v1"
       },
       {
         "actionId": "water_pet_bowl",
-        "runner": "run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_water_pet_bowl_v1"
       },
       {
         "actionId": "water_slime_hutch_trough",
-        "runner": "run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_water_slime_hutch_trough_v1"
       },
       {
         "actionId": "chest_store",
-        "runner": "run-stardew-native-local-player-chest-store-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_chest_store_v1"
       },
       {
         "actionId": "chest_retrieve",
-        "runner": "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_chest_retrieve_v1"
       },
       {
         "actionId": "harvest_tree_moss",
-        "runner": "run-stardew-native-local-player-harvest-tree-moss-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_harvest_tree_moss_v1"
       },
       {
         "actionId": "plant_sapling",
-        "runner": "run-stardew-native-local-player-plant-sapling-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_plant_sapling_v1"
       },
       {
         "actionId": "cut_weeds",
-        "runner": "run-stardew-native-local-player-cut-weeds-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_cut_weeds_v1"
       },
       {
         "actionId": "craft_item",
-        "runner": "run-stardew-native-local-player-craft-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_craft_item_v1"
       },
       {
         "actionId": "cook_recipe",
-        "runner": "run-stardew-native-local-player-cook-recipe-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_cook_recipe_v1"
       },
       {
         "actionId": "collect_crab_pot_output",
-        "runner": "run-stardew-native-local-player-crab-pot-collect-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_crab_pot_collect_v1"
       },
       {
         "actionId": "ship_item",
-        "runner": "run-stardew-native-local-player-ship-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_ship_item_v1"
       },
       {
         "actionId": "ride_minecart",
-        "runner": "run-stardew-native-local-player-ride-minecart-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_ride_minecart_v1"
       },
       {
         "actionId": "ride_bus",
-        "runner": "run-stardew-native-local-player-ride-bus-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_ride_bus_v1"
       },
       {
         "actionId": "withdraw_silo_hay",
-        "runner": "run-stardew-native-local-player-withdraw-silo-hay-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_withdraw_silo_hay_v1"
       },
       {
         "actionId": "use_obelisk",
-        "runner": "run-stardew-native-local-player-use-obelisk-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_obelisk_v1"
       },
       {
         "actionId": "shop_purchase",
-        "runner": "run-stardew-native-local-player-shop-purchase-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_shop_purchase_v1"
       },
       {
@@ -7711,12 +7711,12 @@
       },
       {
         "actionId": "select_mine_elevator_floor",
-        "runner": "run-stardew-native-local-player-mine-elevator-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_mine_elevator_v1"
       },
       {
         "actionId": "cut_grass",
-        "runner": "run-stardew-native-local-player-cut-grass-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_cut_grass_v1"
       },
       {
@@ -7746,32 +7746,32 @@
       },
       {
         "actionId": "clear_cask",
-        "runner": "run-stardew-native-local-player-clear-cask-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_clear_cask_v1"
       },
       {
         "actionId": "dress_mannequin",
-        "runner": "run-stardew-native-local-player-dress-mannequin-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_dress_mannequin_v1"
       },
       {
         "actionId": "set_sign_display",
-        "runner": "run-stardew-native-local-player-set-sign-display-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_set_sign_display_v1"
       },
       {
         "actionId": "deposit_silo_hay",
-        "runner": "run-stardew-native-local-player-deposit-silo-hay-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_deposit_silo_hay_v1"
       },
       {
         "actionId": "toggle_tool_light",
-        "runner": "run-stardew-native-local-player-toggle-tool-light-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_toggle_tool_light_v1"
       },
       {
         "actionId": "use_raft",
-        "runner": "run-stardew-native-local-player-use-raft-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_raft_v1"
       },
       {
@@ -7781,7 +7781,7 @@
       },
       {
         "actionId": "enter_mine",
-        "runner": "run-stardew-native-local-player-enter-mine-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_enter_mine_v1"
       },
       {
@@ -7801,62 +7801,62 @@
       },
       {
         "actionId": "place_owned_object",
-        "runner": "run-stardew-native-local-player-place-owned-object-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_world_object_v1"
       },
       {
         "actionId": "remove_placed_item",
-        "runner": "run-stardew-native-local-player-remove-placed-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_world_object_v1"
       },
       {
         "actionId": "break_container",
-        "runner": "run-stardew-native-local-player-break-container-source-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_world_object_v1"
       },
       {
         "actionId": "use_bomb",
-        "runner": "run-stardew-native-local-player-use-bomb-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_bomb_v1"
       },
       {
         "actionId": "equip_wearable",
-        "runner": "run-stardew-native-local-player-equip-wearable-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_equip_wearable_v1"
       },
       {
         "actionId": "unequip_wearable",
-        "runner": "run-stardew-native-local-player-unequip-wearable-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_unequip_wearable_v1"
       },
       {
         "actionId": "dismount_transport",
-        "runner": "run-stardew-native-local-player-dismount-transport-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_dismount_transport_v1"
       },
       {
         "actionId": "use_warp_item",
-        "runner": "run-stardew-native-local-player-use-warp-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_use_warp_item_v1"
       },
       {
         "actionId": "pan_ore",
-        "runner": "run-stardew-native-local-player-pan-ore-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_pan_ore_v1"
       },
       {
         "actionId": "claim_mail_attachment",
-        "runner": "run-stardew-native-local-player-claim-mail-attachment-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_claim_mail_attachment_v1"
       },
       {
         "actionId": "build_farm_building",
-        "runner": "run-stardew-native-local-player-build-farm-building-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_build_farm_building_v1"
       },
       {
         "actionId": "name_entity",
-        "runner": "run-stardew-native-local-player-name-entity-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_name_entity_v1"
       },
       {
@@ -7866,42 +7866,42 @@
       },
       {
         "actionId": "accept_special_order",
-        "runner": "run-stardew-native-local-player-accept-special-order-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_accept_special_order_v1"
       },
       {
         "actionId": "claim_museum_reward",
-        "runner": "run-stardew-native-local-player-claim-museum-reward-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_claim_museum_reward_v1"
       },
       {
         "actionId": "redeem_prize_ticket",
-        "runner": "run-stardew-native-local-player-prize-ticket-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_prize_ticket_v1"
       },
       {
         "actionId": "tailor_clothing",
-        "runner": "run-stardew-native-local-player-tailor-clothing-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_tailoring_v1"
       },
       {
         "actionId": "dye_clothing_with_item",
-        "runner": "run-stardew-native-local-player-dye-clothing-with-item-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_tailoring_v1"
       },
       {
         "actionId": "color_placed_object",
-        "runner": "run-stardew-native-local-player-color-placed-object-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_color_placed_object_v1"
       },
       {
         "actionId": "load_building_chest",
-        "runner": "run-stardew-native-local-player-load-building-chest-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_building_chest_v1"
       },
       {
         "actionId": "collect_building_chest_output",
-        "runner": "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_building_chest_v1"
       },
       {
@@ -7911,47 +7911,47 @@
       },
       {
         "actionId": "talk_to_npc",
-        "runner": "run-stardew-native-local-player-talk-to-npc-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_talk_to_npc_v1"
       },
       {
         "actionId": "use_mine_ladder",
-        "runner": "run-stardew-native-local-player-use-mine-ladder-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_mine_use_ladder_exit_v1"
       },
       {
         "actionId": "move_placed_furniture",
-        "runner": "run-stardew-native-local-player-move-placed-furniture-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
         "actionId": "fish_here",
-        "runner": "run-stardew-native-local-player-fish-here-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_fish_here_v1"
       },
       {
         "actionId": "break_resource_clump",
-        "runner": "run-stardew-native-local-player-break-resource-clump-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_clear_debris_resource_clump_v1"
       },
       {
         "actionId": "rotate_furniture",
-        "runner": "run-stardew-native-local-player-rotate-furniture-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_rotate_furniture_v1"
       },
       {
         "actionId": "remove_fence",
-        "runner": "run-stardew-native-local-player-remove-fence-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_remove_fence_v1"
       },
       {
         "actionId": "open_geode",
-        "runner": "run-stardew-native-local-player-open-geode-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_open_geode_v1"
       },
       {
         "actionId": "sweep_scythe",
-        "runner": "run-stardew-native-local-player-sweep-scythe-smoke.mjs",
+        "runner": null,
         "fixtureScenario": "native_cut_weeds_v1"
       },
       {
@@ -7963,10 +7963,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 92,
-      "sharesHarness": 92,
+      "runnerFound": 6,
+      "sharesHarness": 6,
       "missing": 0,
-      "contractRoute": 9
+      "contractRoute": 95
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

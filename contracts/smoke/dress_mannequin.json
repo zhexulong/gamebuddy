@@ -1,0 +1,37 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "dress_mannequin",
+  "program": true,
+  "bindRow": "mannequinTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "inventoryItemFacts",
+      "field": "slot",
+      "where": {
+        "qualifiedItemId": "(H)0"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "evidence": {
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "item": "(H)0",
+    "stored": "true"
+  }
+}

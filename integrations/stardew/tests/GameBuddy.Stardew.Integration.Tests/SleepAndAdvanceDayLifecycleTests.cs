@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using FluentAssertions;
 using Xunit;
 
@@ -230,6 +232,29 @@ public sealed class SleepAndAdvanceDayLifecycleTests
         // The crossing's own day facts ride beside it, because the reader takes the night's identity from the settlement.
         clocked["dayAfter"].Should().Be(5);
         clocked.Should().ContainKey("dayBefore");
+    }
+
+    [Fact]
+    public void TheReceiptEvidenceNamesTopologyOnce_EvenWhenTheSettlementAlsoCarriesIt()
+    {
+        SleepAndAdvanceDayLifecycle lifecycle = SleepAndAdvanceDayLifecycle.TryStart(new DummyMonitor(), ValidConfig)!;
+        var settlement = new System.Collections.Generic.Dictionary<string, object?>
+        {
+            ["topology"] = "single_player",
+            ["dayAfter"] = 1,
+        };
+        MethodInfo? build = typeof(SleepAndAdvanceDayLifecycle).GetMethod(
+            "BuildReceiptEvidence", BindingFlags.Instance | BindingFlags.NonPublic);
+        build.Should().NotBeNull("the lifecycle's flat receipt projection is the producer this case reads");
+
+        string evidence = (string)build!.Invoke(lifecycle, new object?[] { "passed", "day_advanced", settlement })!;
+        string[] topologyKeys = evidence.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Where(part => part.StartsWith("topology=", StringComparison.Ordinal))
+            .ToArray();
+
+        topologyKeys.Should().Equal(
+            new[] { "topology=single_player" },
+            "a flat key=value receipt can carry its topology once; the settlement's copy was the duplicate the slice parser refused");
     }
 
     // --- Pass-out hazard predicate --------------------------------------------

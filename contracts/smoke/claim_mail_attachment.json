@@ -1,0 +1,21 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "claim_mail_attachment",
+  "program": true,
+  "bindRow": "mailboxTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

@@ -1,0 +1,19 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "use_warp_item",
+  "program": true,
+  "bindRow": "warpItemTargets",
+  "rowBindings": {
+    "slot": "slot",
+    "expectedQualifiedItemId": "qualifiedItemId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "slot",
+      "qualifiedItemId"
+    ]
+  },
+  "args": {}
+}

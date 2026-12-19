@@ -18,6 +18,7 @@ import {
 import type { ReactNode } from "react";
 import { type GameOperationFailure, gameOperationFailureSentence } from "../composed-problem-view";
 import type { GameBrowserStateV1, StardewCabinChoiceV1 } from "../composed-reference-game-browser-api";
+import { deriveLauncherPlan, type GameLauncherStep } from "../game-launcher-plan.js";
 import type {
   CabinLaunchLine,
   CabinLaunchWaitState,
@@ -44,7 +45,6 @@ import {
   outcomeLabel,
 } from "../game-presentation";
 import { type Messages, recordLabel } from "../i18n";
-import { deriveLauncherPlan, type GameLauncherStep } from "../game-launcher-plan.js";
 import { useArmedConfirmation } from "./armed-confirmation";
 import { preventImeFormSubmit } from "./ime-composition";
 

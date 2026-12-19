@@ -615,6 +615,10 @@ jobs:
         id: stardew_integration_tests
         if: ${{ !cancelled() && env.GAMEBUDDY_STARDEW_GAME_PATH != '' }}
         run: dotnet test integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests --no-restore
+      - name: Stardew headless ActionRunner and modal eval suites (game path configured)
+        id: stardew_headless_eval_tests
+        if: ${{ !cancelled() && env.GAMEBUDDY_STARDEW_GAME_PATH != '' }}
+        run: pnpm run test:stardew-headless-eval
       # Its runner builds GameBuddy.Stardew.csproj, so the mod build package runs and needs a licensed
       # game folder; measured locally as `stardew_action_test_launcher_failed` after a dotnet build of the
       # mod project. Same gate as the integration suite above.

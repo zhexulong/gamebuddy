@@ -1,0 +1,23 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "unequip_wearable",
+  "program": true,
+  "bindRow": "wearableTargets",
+  "rowBindings": {
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "exactly_one",
+    "requiredFields": [
+      "bodySlot",
+      "targetId",
+      "occupantQualifiedItemId"
+    ],
+    "require": {
+      "bodySlot": "hat"
+    }
+  },
+  "args": {
+    "slot": 10
+  }
+}

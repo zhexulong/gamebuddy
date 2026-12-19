@@ -1,11 +1,18 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
   "action": "toggle_animal_door",
+  "program": true,
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId", "x", "y"],
-    "require": { "isOpen": false }
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y"
+    ],
+    "require": {
+      "isOpen": false
+    }
   },
   "args": {
     "x": "$target.x",
@@ -18,14 +25,32 @@
     "animal_door_open_changed": "true"
   },
   "worldAfter": [
-    { "field": "animalDoorTargets", "excludesTarget": true },
-    { "field": "animalDoorTargets", "rowAtTargetTile": { "isOpen": true } }
+    {
+      "field": "animalDoorTargets",
+      "excludesTarget": true
+    },
+    {
+      "field": "animalDoorTargets",
+      "rowAtTargetTile": {
+        "isOpen": true
+      }
+    }
   ],
   "stale": {
-    "refusedWith": ["animal_door_target_changed"]
+    "refusedWith": [
+      "animal_door_target_changed"
+    ]
   },
   "afterStale": [
-    { "field": "animalDoorTargets", "excludesTarget": true },
-    { "field": "animalDoorTargets", "rowAtTargetTile": { "isOpen": true } }
+    {
+      "field": "animalDoorTargets",
+      "excludesTarget": true
+    },
+    {
+      "field": "animalDoorTargets",
+      "rowAtTargetTile": {
+        "isOpen": true
+      }
+    }
   ]
 }

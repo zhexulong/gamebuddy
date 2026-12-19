@@ -1,0 +1,31 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "use_raft",
+  "program": true,
+  "bindRow": "raftTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(T)Raft"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y"
+    ]
+  },
+  "args": {},
+  "evidence": {
+    "is_rafting": "true"
+  }
+}

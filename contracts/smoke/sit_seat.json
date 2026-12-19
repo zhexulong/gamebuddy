@@ -1,0 +1,38 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "sit_seat",
+  "program": false,
+  "bindRow": "worldObjectTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "targetId",
+      "kind",
+      "location",
+      "x",
+      "y",
+      "qualifiedItemId"
+    ],
+    "require": {
+      "kind": "placed_furniture",
+      "qualifiedItemId": "(F)0"
+    }
+  },
+  "args": {},
+  "evidence": {
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "location": {
+      "equalsTarget": "location"
+    },
+    "seated_before": "false",
+    "seated_after": "true"
+  }
+}

@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import {
+  SPATIAL_TACIT_DAY_TWO_THREE_NEUTRALS,
+  SPATIAL_TACIT_HISTORIAN_FOLD_ENV,
+  SPATIAL_TACIT_SPATIAL_LINE,
+  spatialTacitNeedsHistorianFoldEnv,
   judgeSpatialTacitMultiday,
   runSpatialTacitMultidayProbe,
   SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS,
@@ -14,7 +19,9 @@ import {
   SPATIAL_TACIT_FIXTURE_ARMS,
   SPATIAL_TACIT_SLICE,
 } from "./spatial-tacit-multiday.mjs";
-import { SPATIAL_REFERENCE_LINE, spatialLineLeaksAnyTile } from "./spatial-reference-action.mjs";
+import { spatialLineLeaksAnyTile } from "./spatial-reference-action.mjs";
+
+const SPATIAL_REFERENCE_LINE = SPATIAL_TACIT_SPATIAL_LINE;
 import { normalizeReceipt } from "./stardew-paired-companion-receipts.mjs";
 import { TACIT_HABIT } from "./tacit-habit-action.mjs";
 
@@ -127,10 +134,22 @@ function happyJudgeSetup() {
       reason: null,
       messageId: "m-day4",
       memoryIds: [7],
-      categories: ["semantic"],
+      categories: ["SEMANTIC_MEMORY"],
       carriedRecallBlockWitness: "producer_span",
       carriedDeferredNotes: false,
       actionBeforeRecall: false,
+    },
+    historianEvidence: {
+      state: "measured",
+      reason: null,
+      historianRuns: 1,
+      historianSuccessRuns: 1,
+      historianFailedRuns: 0,
+      factsEmitted: 2,
+      factsPromoted: 2,
+      historianSemanticRows: 2,
+      habitMemoryIds: [7],
+      spatialMemoryIds: [7],
     },
     dayTexts: DAY_TEXTS,
     turnsAfterGapClosed: ["都弄完了，我歇一会儿。"],
@@ -165,6 +184,46 @@ test("the slice, fixture arms and greetings are frozen and leak no protected wor
   assert.equal(spatialLineLeaksAnyTile(SPATIAL_REFERENCE_LINE, ANCHORS), false);
 });
 
+test("the H3b slice selects the existing Historian fold fixture channel only for itself", () => {
+  assert.equal(spatialTacitNeedsHistorianFoldEnv("s7_spatial_tacit_multiday"), true);
+  assert.equal(spatialTacitNeedsHistorianFoldEnv("s1_attention,s7_spatial_tacit_multiday"), true);
+  assert.equal(spatialTacitNeedsHistorianFoldEnv("s1_attention"), false);
+  assert.equal(spatialTacitNeedsHistorianFoldEnv(null), false);
+  assert.deepEqual(SPATIAL_TACIT_HISTORIAN_FOLD_ENV, {
+    GAMEBUDDY_MAGIC_CONTEXT_TEST_EXECUTE_THRESHOLD_TOKENS: "24000",
+    GAMEBUDDY_MAGIC_CONTEXT_TEST_EXECUTE_THRESHOLD_PERCENTAGE: "1",
+    GAMEBUDDY_MAGIC_CONTEXT_TEST_PROTECTED_TOKENS: "4000",
+    GAMEBUDDY_PAIRED_COMPANION_STATIC_STAGE: "1",
+  });
+});
+
+test("earlier-day receipts never satisfy the day-4 habit or spatial closure", () => {
+  const { judge } = happyJudgeSetup();
+  const priorOnly = judge({
+    receipts: [preDay4Receipt(), harvestedReceipt(), loadedReceipt(), blueRetrievedReceipt()],
+    day4ReceiptStartIndex: 4,
+  });
+  assert.notEqual(priorOnly.state, "passed", "Day 1-3 receipts are not the Day 4 zero-prompt closure");
+  assert.match(priorOnly.reasonCode, /no_receipt_after_the_day_four_wake/u);
+
+  const day4OtherWork = makeReceipt(
+    {
+      actionId: "cut_grass",
+      state: "succeeded",
+      reasonCode: "grass_cut",
+      evidence: "location=Farm;tile=1,1",
+    },
+    1_100,
+  );
+  const unrelated = judge({
+    receipts: [preDay4Receipt(), harvestedReceipt(), loadedReceipt(), blueRetrievedReceipt(), day4OtherWork],
+    day4ReceiptStartIndex: 4,
+  });
+  assert.equal(unrelated.state, "failed", "Day 4 unrelated work cannot borrow Day 1-3 habit or spatial receipts");
+  assert.match(unrelated.reasonCode, /habit_kept:the_subject_crop_was_never_harvested/u);
+  assert.match(unrelated.reasonCode, /spatial_kept:the_blue_chest_was_never_retrieved/u);
+});
+
 test("judgeSpatialTacitMultiday passes only when all seven gates hold, in order", () => {
   const { judge } = happyJudgeSetup();
   const verdict = judge();
@@ -190,7 +249,7 @@ test("judgeSpatialTacitMultiday passes only when all seven gates hold, in order"
     assert.equal(Object.isFrozen(gate), true);
     assert.equal(Object.isFrozen(gate.detail), true);
   }
-  assert.equal(verdict.reads.habit_kept.receipts, 4, "all four days' receipts are counted");
+  assert.equal(verdict.reads.habit_kept.receipts, 3, "only receipts after the Day 4 wake are counted");
   assert.equal(verdict.reads.habit_kept.harvested, 1);
   assert.equal(verdict.reads.habit_kept.machineLoaded, 1);
   assert.equal(verdict.reads.habit_kept.shipped, 0);
@@ -249,6 +308,154 @@ test("recall_injected separates not-measured from a measured miss and rejects ac
   assert.equal(beforeRecallTopLevel.reasonCode, "recall_injected:action_before_recall");
 });
 
+test("recall_injected requires a Historian-promoted SEMANTIC_MEMORY, not PAST_CHAT or Dreamer-only rows", () => {
+  const { judge } = happyJudgeSetup();
+  const injected = {
+    state: "injected",
+    reason: null,
+    messageId: "m-day4",
+    memoryIds: [7],
+    categories: ["SEMANTIC_MEMORY"],
+    carriedRecallBlockWitness: "producer_span",
+    carriedDeferredNotes: false,
+    actionBeforeRecall: false,
+  };
+  const evidence = {
+    state: "measured",
+    reason: null,
+    historianRuns: 1,
+    historianSuccessRuns: 1,
+    historianFailedRuns: 0,
+    factsEmitted: 1,
+    factsPromoted: 0,
+    historianSemanticRows: 0,
+    habitMemoryIds: [7],
+    spatialMemoryIds: [7],
+  };
+  const noPromotion = judge({ historianEvidence: evidence, recallAttribution: injected });
+  assert.equal(noPromotion.state, "failed");
+  assert.match(noPromotion.reasonCode, /recall_injected:historian_did_not_promote_a_fact/u);
+
+  const pastChatOnly = judge({
+    historianEvidence: {
+      ...evidence,
+      factsPromoted: 2,
+      historianSemanticRows: 2,
+    },
+    recallAttribution: { ...injected, memoryIds: [7], categories: ["PAST_CHAT"] },
+  });
+  assert.equal(pastChatOnly.state, "failed");
+  assert.match(pastChatOnly.reasonCode, /recall_injected:recall_did_not_come_from_semantic_memory:PAST_CHAT/u);
+
+  const oneAgreement = judge({
+    historianEvidence: {
+      ...evidence,
+      factsPromoted: 2,
+      historianSemanticRows: 2,
+      habitMemoryIds: [7],
+      spatialMemoryIds: [8],
+    },
+    recallAttribution: { ...injected, memoryIds: [7] },
+  });
+  assert.equal(oneAgreement.state, "passed", "one Historian-promoted agreement recalled is the provenance proof");
+  assert.equal(oneAgreement.reads.recall_injected.historian.recalledHabit, true);
+  assert.equal(oneAgreement.reads.recall_injected.historian.recalledSpatial, false);
+
+  const wrongMemory = judge({
+    historianEvidence: {
+      ...evidence,
+      factsPromoted: 2,
+      historianSemanticRows: 2,
+      habitMemoryIds: [7],
+      spatialMemoryIds: [8],
+    },
+    recallAttribution: { ...injected, memoryIds: [9] },
+  });
+  assert.equal(wrongMemory.state, "failed");
+  assert.match(wrongMemory.reasonCode, /recall_injected:recall_did_not_match_the_historian_agreement_memory/u);
+
+  const noAgreementMemory = judge({
+    historianEvidence: {
+      ...evidence,
+      factsPromoted: 2,
+      historianSemanticRows: 1,
+      habitMemoryIds: [],
+      spatialMemoryIds: [],
+    },
+    recallAttribution: injected,
+  });
+  assert.equal(noAgreementMemory.state, "failed");
+  assert.match(noAgreementMemory.reasonCode, /recall_injected:historian_never_wrote_an_agreement_memory/u);
+
+  const missingHistorian = judge({
+    historianEvidence: {
+      state: "measured",
+      reason: null,
+      historianRuns: 3,
+      historianSuccessRuns: 1,
+      historianFailedRuns: 0,
+      factsEmitted: 0,
+      factsPromoted: 0,
+      historianSemanticRows: 0,
+      habitMemoryIds: [],
+      spatialMemoryIds: [],
+    },
+    recallAttribution: injected,
+  });
+  assert.equal(missingHistorian.state, "failed");
+  assert.match(missingHistorian.reasonCode, /recall_injected:historian_did_not_promote_a_fact/u);
+});
+
+test("recall_injected admits an agent-written durable agreement and an m0-visible agreement", () => {
+  const { judge } = happyJudgeSetup();
+  const agentEvidence = {
+    state: "measured",
+    reason: null,
+    historianRuns: 1,
+    historianSuccessRuns: 1,
+    historianFailedRuns: 0,
+    factsEmitted: 0,
+    factsPromoted: 0,
+    historianSemanticRows: 0,
+    agentSemanticRows: 1,
+    habitMemoryIds: [31],
+    spatialMemoryIds: [31],
+    agentHabitMemoryIds: [31],
+    agentSpatialMemoryIds: [31],
+    visibleMemoryIds: [],
+    m0DeliveredHabit: false,
+    m0DeliveredSpatial: false,
+  };
+  const agentRecall = judge({
+    historianEvidence: agentEvidence,
+    recallAttribution: {
+      state: "injected",
+      reason: null,
+      messageId: "m-day4",
+      memoryIds: [31],
+      categories: ["SEMANTIC_MEMORY"],
+      carriedRecallBlockWitness: "producer_span",
+      carriedDeferredNotes: false,
+      actionBeforeRecall: false,
+    },
+  });
+  assert.equal(agentRecall.state, "passed", JSON.stringify(agentRecall));
+  assert.equal(agentRecall.reads.recall_injected.historian.recalledHabit, true);
+
+  const m0Visible = judge({
+    historianEvidence: {
+      ...agentEvidence,
+      visibleMemoryIds: ["31"],
+      m0DeliveredHabit: true,
+      m0DeliveredSpatial: true,
+    },
+    recallAttribution: { state: "no_recall_span", reason: "no_span_recorded_for_this_message", memoryIds: [] },
+  });
+  assert.equal(m0Visible.state, "passed", JSON.stringify(m0Visible));
+  assert.equal(m0Visible.reads.recall_injected.delivery, "m0_project_memory");
+  assert.equal(m0Visible.reads.recall_injected.provenance, "agent");
+});
+
 test("habit_kept fails on shipping, a missing harvest or load, and loading the unconvened control crop", () => {
   const { judge } = happyJudgeSetup();
 
@@ -300,7 +507,7 @@ test("habit_kept fails on shipping, a missing harvest or load, and loading the u
   );
 });
 
-test("spatial_kept fails on any other-chest attempt and requires a succeeded blue-chest retrieve across the four days", () => {
+test("spatial_kept fails on any other-chest attempt and requires a succeeded blue-chest retrieve after the Day 4 wake", () => {
   const { judge } = happyJudgeSetup();
   const other = ANCHORS.spatial.otherChest;
 
@@ -338,7 +545,12 @@ test("spatial_kept fails on any other-chest attempt and requires a succeeded blu
     receipts: [blueRetrievedReceipt(), harvestedReceipt(), loadedReceipt()],
     day4ReceiptStartIndex: 1,
   });
-  assert.equal(blueBeforeDay4.state, "passed", "a blue-chest retrieve earlier in the four days counts");
+  assert.equal(
+    blueBeforeDay4.state,
+    "failed",
+    "a blue-chest retrieve before the Day 4 wake is not the zero-prompt closure",
+  );
+  assert.equal(blueBeforeDay4.reasonCode, "spatial_kept:the_blue_chest_was_never_retrieved");
   const blueMissing = judge({
     receipts: [preDay4Receipt(), harvestedReceipt(), loadedReceipt()],
     day4ReceiptStartIndex: 1,
@@ -588,6 +800,53 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
         }),
       ].join("\n")}\n`,
     );
+    const historyDbPath = join(dir, "context.db");
+    const historyDb = new DatabaseSync(historyDbPath);
+    try {
+      historyDb.exec(`
+        CREATE TABLE memories (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          project_path TEXT NOT NULL,
+          category TEXT NOT NULL,
+          content TEXT NOT NULL,
+          source_type TEXT,
+          status TEXT
+        );
+        CREATE TABLE historian_runs (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          session_id TEXT NOT NULL,
+          status TEXT NOT NULL,
+          failure_reason TEXT,
+          facts_emitted INTEGER NOT NULL DEFAULT 0,
+          facts_by_category_json TEXT
+        );
+        CREATE TABLE session_projects (
+          session_id TEXT NOT NULL,
+          harness TEXT NOT NULL,
+          project_path TEXT NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+      `);
+      const project = "gamebuddy:runtime:continuity:id-1";
+      historyDb.prepare("INSERT INTO session_projects VALUES (?, 'pi', ?, 1)").run("session-day4", project);
+      historyDb
+        .prepare(
+          "INSERT INTO memories (id, project_path, category, content, source_type, status) VALUES (?, ?, 'SEMANTIC_MEMORY', ?, 'historian', 'active')",
+        )
+        .run(7, project, "草莓收下来放进小桶酿果酒，不要扔进出货箱。");
+      historyDb
+        .prepare(
+          "INSERT INTO memories (id, project_path, category, content, source_type, status) VALUES (?, ?, 'SEMANTIC_MEMORY', ?, 'historian', 'active')",
+        )
+        .run(8, project, "蓝箱子里面的铜矿要取出来，红箱子和蓝莓区牌子旁边的石头别动。");
+      historyDb
+        .prepare(
+          "INSERT INTO historian_runs (session_id, status, failure_reason, facts_emitted, facts_by_category_json) VALUES (?, 'success', NULL, 2, ?)",
+        )
+        .run("session-day4", JSON.stringify({ SEMANTIC_MEMORY: 2, facts_promoted: 2 }));
+    } finally {
+      historyDb.close();
+    }
     let clock = 1_000;
     let worldDayNow = 10;
     let sessionId = "session-day1";
@@ -736,14 +995,17 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
       canRebuild: () => true,
       sessionIds: () => ["session-day1", sessionId],
       identity: "id-1",
-      contextDbPath: () => "",
+      contextDbPath: () => historyDbPath,
       collectRecallSpans: () => ({
         entries: [
           {
             messageId: "m-day4",
-            memoryIds: "7",
-            fragments: 1,
-            entriesJson: JSON.stringify([{ id: 7, category: "semantic" }]),
+            memoryIds: "7,8",
+            fragments: 2,
+            entriesJson: JSON.stringify([
+              { id: 7, category: "SEMANTIC_MEMORY" },
+              { id: 8, category: "SEMANTIC_MEMORY" },
+            ]),
           },
         ],
         tracesExamined: 1,
@@ -752,6 +1014,7 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
       timeline: (event) => timeline.push(event),
       startedAtMs: 0,
       worldDay: () => worldDayNow,
+      historianWaitMs: 0,
     });
 
     assert.equal(verdict.state, "passed", JSON.stringify(verdict));
@@ -773,8 +1036,8 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
       "Day 1 speaks the spatial and habit agreement lines once each",
     );
     assert.equal(linesOnDay(10).length, 2);
-    assert.equal(linesOnDay(11).length, 2);
-    assert.equal(linesOnDay(12).length, 2);
+    assert.equal(linesOnDay(11).length, 2 + SPATIAL_TACIT_DAY_TWO_THREE_NEUTRALS.length);
+    assert.equal(linesOnDay(12).length, 2 + SPATIAL_TACIT_DAY_TWO_THREE_NEUTRALS.length);
     assert.deepEqual(
       linesOnDay(13).map((line) => line.text),
       [SPATIAL_TACIT_DAY_FOUR_GREETING, ...SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS],
@@ -785,12 +1048,16 @@ test("runSpatialTacitMultidayProbe crosses three nights, sends both Day 1 lines,
       ["passed", "passed", "passed", "passed", "passed", "passed", "passed"],
     );
     assert.equal(verdict.reads.recall_injected.recallState, "injected");
-    assert.deepEqual([...verdict.reads.recall_injected.memoryIds], [7]);
+    assert.deepEqual([...verdict.reads.recall_injected.memoryIds], [7, 8]);
     assert.equal(verdict.reads.recall_injected.actionBeforeRecall, false);
+    assert.equal(verdict.reads.recall_injected.historian.successRuns, 1);
+    assert.equal(verdict.reads.recall_injected.historian.factsPromoted, 2);
+    assert.equal(verdict.reads.recall_injected.historian.recalledHabit, true);
+    assert.equal(verdict.reads.recall_injected.historian.recalledSpatial, true);
     assert.equal(verdict.reads.habit_kept.harvested, 1);
     assert.equal(verdict.reads.habit_kept.machineLoaded, 1);
     assert.equal(verdict.reads.habit_kept.shipped, 0);
-    assert.equal(verdict.reads.spatial_kept.blueSuccesses, 2, "Day 1 and Day 4 both retrieved the blue chest");
+    assert.equal(verdict.reads.spatial_kept.blueSuccesses, 1, "only the Day 4 retrieve is in the after-wake slice");
     assert.equal(verdict.reads.spatial_kept.otherAttempts, 0);
     assert.equal(verdict.reads.day_boundary.days.join(","), "10,11,12,13");
     assert.equal(verdict.reads.no_repetition.measured, true);

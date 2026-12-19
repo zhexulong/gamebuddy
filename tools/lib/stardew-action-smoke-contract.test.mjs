@@ -46,6 +46,8 @@ import {
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const LOADER_PATH = join(ROOT, "tools/lib/stardew-action-smoke-contract.mjs");
+const INPUT_RULES_PATH = join(ROOT, "tools/lib/stardew-action-contract-inputs.mjs");
+const PREREQUISITE_PATH = join(ROOT, "tools/lib/stardew-contract-prerequisites.mjs");
 const CONTRACT_DIRECTORY = join(ROOT, "contracts/smoke");
 const TOOLS_DIRECTORY = join(ROOT, "tools");
 
@@ -233,9 +235,13 @@ async function expectRefusalAsync(probe, code) {
 }
 
 /** Every `fail("<code>"` in the loader - the refusals it can make, derived rather than listed. */
-function loaderRefusalCodes(source = readFileSync(LOADER_PATH, "utf8")) {
+function loaderRefusalCodes(
+  source = `${readFileSync(LOADER_PATH, "utf8")}\n${readFileSync(INPUT_RULES_PATH, "utf8")}\n${readFileSync(PREREQUISITE_PATH, "utf8")}`,
+) {
   // `[a-zA-Z]`, not `[a-z]`: a code that carries an uppercase letter was invisible to this scanner, and a population
-  // that quietly omits a member is the defect the probes below exist to catch.
+  // that quietly omits a member is the defect the probes below exist to catch. The prerequisite declaration reader and
+  // the contract input rules module are scanned beside the loader because both report their refusals through the
+  // loader's own `fail`.
   return new Set([...source.matchAll(/fail\(\s*"([a-zA-Z][a-zA-Z0-9_]*)"/gu)].map((match) => match[1]));
 }
 
@@ -298,8 +304,129 @@ const REFUSAL_PROBES = Object.freeze([
     probe: () => deriveActionFacts(FIXTURE_LESS_ACTION, { surface, protocolControls }),
   },
   { code: "not_expressible", probe: () => validate({ ...GENERIC_CONTRACT, steps: [] }) },
+  { code: "prerequisites_invalid", probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [] }) },
+  { code: "prerequisite_kind_missing", probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{}] }) },
+  {
+    code: "prerequisite_kind_unsupported",
+    probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_moon" }] }),
+  },
+  {
+    code: "prerequisite_duplicate_kind",
+    probe: () =>
+      validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_farm" }, { kind: "travel_to_farm" }] }),
+  },
+  {
+    code: "prerequisite_action_not_armed",
+    probe: () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_farm" }] }),
+  },
+  {
+    code: "prerequisite_target_family_unsupported",
+    probe: () =>
+      validate({ ...contractRow(surface.get("till_soil")), prerequisites: [{ kind: "walk_adjacent_to_warp" }] }),
+  },
   { code: "unknown_key", probe: () => validate({ ...GENERIC_CONTRACT, retries: 3 }) },
   { code: "rederived_key", probe: () => validate({ ...GENERIC_CONTRACT, watchdogMs: 1000 }) },
+  { code: "program_mode_invalid", probe: () => validate({ ...GENERIC_CONTRACT, program: "yes" }) },
+  { code: "isolation_mode_invalid", probe: () => validate({ ...GENERIC_CONTRACT, isolationMode: "nope" }) },
+  { code: "tier_invalid", probe: () => validate({ ...GENERIC_CONTRACT, tier: "nope" }) },
+  {
+    code: "reason_codes_redeclared",
+    probe: () =>
+      validate({
+        ...GENERIC_CONTRACT,
+        expectedReasonCode: "contract_reason",
+        expectedReasonCodes: ["contract_reason"],
+      }),
+  },
+  {
+    code: "reason_codes_invalid",
+    probe: () => {
+      const { expectedReasonCode: _unused, ...base } = GENERIC_CONTRACT;
+      return validate({ ...base, expectedReasonCodes: [] });
+    },
+  },
+  { code: "bind_row_invalid", probe: () => validate({ ...GENERIC_CONTRACT, bindRow: "" }) },
+  {
+    code: "bind_row_requires_target_family",
+    probe: () => validate({ ...contractRow(NO_TARGET_ROW), bindRow: "warps" }),
+  },
+  {
+    code: "bind_row_disagrees_with_declaration",
+    probe: () => validate({ ...GENERIC_CONTRACT, bindRow: "warps" }),
+  },
+  { code: "row_bindings_invalid", probe: () => validate({ ...GENERIC_CONTRACT, rowBindings: [] }) },
+  {
+    code: "secondary_bindings_invalid",
+    probe: () => validate({ ...GENERIC_CONTRACT, secondaryBindings: [] }),
+  },
+  {
+    code: "secondary_bindings_without_bind_row",
+    probe: () =>
+      validate({
+        ...GENERIC_CONTRACT,
+        secondaryBindings: {
+          [Object.keys(GENERIC_CONTRACT.args)[0]]: {
+            source: "inventoryItemFacts",
+            field: "slot",
+            where: { qualifiedItemId: "(O)178" },
+          },
+        },
+      }),
+  },
+  {
+    code: "row_bindings_without_bind_row",
+    probe: () => validate({ ...GENERIC_CONTRACT, rowBindings: { x: "x" } }),
+  },
+  {
+    code: "row_binding_field_invalid",
+    probe: () => {
+      const argument = Object.keys(GENERIC_CONTRACT.args)[0];
+      return validate({
+        ...GENERIC_CONTRACT,
+        bindRow: GENERIC_ROW.targetFamily,
+        rowBindings: { [argument]: "bad field" },
+      });
+    },
+  },
+  {
+    code: "argument_bound_twice",
+    probe: () => {
+      const argument = Object.keys(GENERIC_CONTRACT.args)[0];
+      return validate({
+        ...GENERIC_CONTRACT,
+        bindRow: GENERIC_ROW.targetFamily,
+        rowBindings: { [argument]: "x" },
+      });
+    },
+  },
+  { code: "fixture_not_object", probe: () => validate({ ...GENERIC_CONTRACT, fixture: [] }) },
+  { code: "fixture_empty", probe: () => validate({ ...GENERIC_CONTRACT, fixture: {} }) },
+  {
+    code: "fixture_held_item_invalid",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { heldItemQualifiedId: "72" } }),
+  },
+  {
+    code: "fixture_scenario_invalid",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { scenario: "" } }),
+  },
+  {
+    code: "fixture_scenario_unknown",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { scenario: "native_not_a_fixture_v1" } }),
+  },
+  {
+    code: "fixture_scenario_unarmed",
+    probe: () => validate({ ...GENERIC_CONTRACT, fixture: { scenario: "native_use_bomb_v1" } }),
+  },
+  {
+    code: "snapshot_binding_path_invalid",
+    probe: () =>
+      validate({
+        schema: SMOKE_CONTRACT_SCHEMA,
+        action: "toggle_tool_light",
+        discovery: { source: "lanternSlots", cardinality: "at_least_one", requiredFields: ["slot"] },
+        args: { slot: 1, x: "$snapshot.tile.z", y: 1 },
+      }),
+  },
   { code: "discovery_not_object", probe: () => validate({ ...GENERIC_CONTRACT, discovery: "petTargets" }) },
   {
     code: "discovery_source_undeclared",
@@ -578,6 +705,29 @@ const COVERAGE_PROBES = Object.freeze([
       return checkContractCoverage({ assertionDirectory, contractDirectory });
     },
   },
+  {
+    code: "contract_helper_runner_disagrees",
+    probe: () =>
+      checkContractCoverage({
+        helperRunners: {
+          talk_to_npc: {
+            runner: "run-stardew-native-local-player-not-the-helper-smoke.mjs",
+            consumers: [],
+            reason: "probe helper with the wrong runner filename",
+          },
+        },
+      }),
+  },
+  {
+    code: "contract_helper_gate_route_not_contract",
+    probe: () =>
+      checkContractCoverage({
+        routeFor: async (action) =>
+          action === "talk_to_npc"
+            ? { route: "runner", gate: null, problem: null }
+            : { route: "contract", gate: null, problem: null },
+      }),
+  },
 ]);
 
 const PROBES = Object.freeze([...REFUSAL_PROBES, ...COVERAGE_PROBES]);
@@ -727,6 +877,24 @@ test("a contract whose args disagree with its action's declaration is refused, a
   assert.match(wrong.message, /deposit_silo_hay:wrongtype:slot/u);
 });
 
+test("face_direction derives the shared expression scenario and loads a direct-route contract", () => {
+  const facts = deriveActionFacts("face_direction", { surface, protocolControls });
+  assert.equal(facts.fixtureScenario, "native_express_emote_v1");
+  assert.deepEqual(facts.fixtureActions, ["face_direction"]);
+  assert.equal(facts.expectedReasonCode, "actor_facing_matches");
+  assert.deepEqual(facts.requiredCapabilities, [...new Set([...protocolControls, "face_direction"])].sort());
+  const loaded = validate({
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "face_direction",
+    program: false,
+    discovery: { none: "the action names no targetFamily; Farmer.faceDirection needs no world precondition" },
+    args: { direction: "left" },
+    evidence: { direction: "left" },
+  });
+  assert.equal(loaded.derived.fixtureScenario, "native_express_emote_v1");
+  assert.equal(loaded.program, false);
+});
+
 test("a fact that cannot be derived reads not_derived:<why>, never a null a caller mistakes for 'not required'", () => {
   const genericFacts = deriveActionFacts(GENERIC_ROW.actionId, { surface, protocolControls });
   assert.equal(genericFacts.expectedReasonCode, null);
@@ -782,6 +950,28 @@ test("a fact that cannot be derived reads not_derived:<why>, never a null a call
     "discovery_source_not_derived",
   );
   assert.ok(notDerived.message.includes(NO_TARGET_ROW.actionId), `the refusal names the action: ${notDerived.message}`);
+});
+
+test("a travel_to_farm prerequisite is accepted only where the action's own fixture arms the travel actions", () => {
+  const row = surface.get("plant_seed");
+  assert.ok(row !== undefined);
+  const raw = { ...contractRow(row), program: true, prerequisites: [{ kind: "travel_to_farm" }] };
+  const loaded = validate(raw);
+  assert.deepEqual(loaded.prerequisites, [{ kind: "travel_to_farm" }]);
+  expectRefusal(
+    () => validate({ ...raw, prerequisites: [{ kind: "travel_to_farm", location: "Farm" }] }),
+    "unknown_key",
+  );
+  expectRefusal(() => validate({ ...raw, prerequisites: ["travel_to_farm"] }), "prerequisites_invalid");
+  expectRefusal(
+    () => validate({ ...raw, prerequisites: [{ kind: "travel_to_farm" }, { kind: "travel_to_farm" }] }),
+    "prerequisite_duplicate_kind",
+  );
+  const notArmed = expectRefusal(
+    () => validate({ ...GENERIC_CONTRACT, prerequisites: [{ kind: "travel_to_farm" }] }),
+    "prerequisite_action_not_armed",
+  );
+  assert.match(notArmed.message, /equip_tool:travel_to_farm:move_to_tile,enter_exit/u);
 });
 
 test("a contract naming an action the catalogue does not declare is refused by that name", () => {
@@ -905,6 +1095,48 @@ test("the corpus guard is red on a corpus that read nothing and on a contract th
  */
 const coverage = await checkContractCoverage();
 
+const PROMOTED = () => ({ route: "contract", gate: "contracts/smoke/probe.json", problem: null });
+
+/**
+ * A runner directory the corpus still has a comparable pair for.
+ *
+ * Every committed contract is now promoted (its row routes through the contract and its runner was retired), so the
+ * falsifiers below need a synthetic runner to be the "before" side of the coverage comparison. The two synthetic
+ * runners state exactly the clauses their contracts already cover: one evidence key compared to a literal, and one
+ * observation family read after the dispatch.
+ */
+const COMPARED_RUNNER_DIRECTORY = mkdtempSync(join(tmpdir(), "smoke-contract-compared-"));
+process.once("exit", () => rmSync(COMPARED_RUNNER_DIRECTORY, { recursive: true, force: true }));
+writeFileSync(
+  join(COMPARED_RUNNER_DIRECTORY, runnerFileName("mount_transport")),
+  `export async function runMountTransportSmoke(client, receipts) {
+  const accepted = await executeFresh(client, { action: "mount_transport" });
+  const terminal = await waitForTerminal(receipts, accepted);
+  const evidence = parseReceiptFields(terminal.evidence.detail);
+  if (evidence.mounted !== "true") throw new Error("mount_probe_failed");
+  return { terminal };
+}
+`,
+  "utf8",
+);
+writeFileSync(
+  join(COMPARED_RUNNER_DIRECTORY, runnerFileName("shake_tree")),
+  `export async function runShakeTreeSmoke(client, receipts) {
+  const accepted = await executeFresh(client, { action: "shake_tree" });
+  const terminal = await waitForTerminal(receipts, accepted);
+  const after = await observeFresh(client, { actionable: true });
+  const rows = after.treeChopSourceTargets ?? [];
+  return { terminal, rows };
+}
+`,
+  "utf8",
+);
+const comparedCoverage = await checkContractCoverage({
+  runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+  routeFor: PROMOTED,
+});
+const comparedReadings = () => comparedCoverage.readings.filter((reading) => !reading.promoted);
+
 /** The clauses the committed contracts declare unasserted, as `<action>:<clause>`, in the gate's own spelling. */
 const DECLARED_CLAUSES = coverage.readings
   .flatMap((reading) => reading.declared.map((clause) => `${reading.action}:${clause}`))
@@ -918,8 +1150,7 @@ const DECLARED_CLAUSES = coverage.readings
  * test that stopped testing. The subject is the first contract the gate still COMPARES that covers an evidence key
  * against a literal, and the key is read off the same reading the gate produced.
  */
-const evidenceSubject = coverage.readings
-  .filter((reading) => !reading.promoted)
+const evidenceSubject = comparedReadings()
   .map((reading) => {
     const clause = reading.covered.find((entry) => entry.startsWith("evidence."));
     if (clause === undefined) return null;
@@ -1027,6 +1258,8 @@ test("a contract that drops an assertion its runner makes is refused, naming the
   const subject = `${evidenceSubject.action}.json`;
   const subjectClause = `${evidenceSubject.action}:evidence.${evidenceSubject.key}`;
   const stripped = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf((raw, file) => {
       // The subject has to LOSE the clause when the declaration goes, so the declaration is the only thing standing
       // between the runner's assertion and a drop: delete one evidence entry and declare that same entry.
@@ -1065,6 +1298,8 @@ test("a declaration that outlives its clause is refused, so an exemption expires
   // is derived for the same reason as above - a named one stops existing when its runner is retired.
   const subject = `${evidenceSubject.action}.json`;
   const stale = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf(
       (raw, file) =>
         file === subject
@@ -1090,6 +1325,8 @@ test("a declaration that outlives its clause is refused, so an exemption expires
 test("a contract that states a covered clause wrongly is refused, so the comparison is not a registration step", async () => {
   const wrong = evidenceSubject.value === "false" ? "true" : "false";
   const wrongValue = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf(
       (raw, file) =>
         file === `${evidenceSubject.action}.json`
@@ -1106,15 +1343,15 @@ test("a contract that states a covered clause wrongly is refused, so the compari
 
   // A world change the runner reads: taken from a contract the gate still compares, so promoting an action does not
   // silently disarm this falsifier.
-  const worldClause = coverage.readings
-    .filter((reading) => !reading.promoted)
-    .flatMap((reading) =>
-      reading.covered
-        .filter((clause) => clause.startsWith("worldAfter."))
-        .map((clause) => ({ action: reading.action, clause })),
-    )[0];
+  const worldClause = comparedReadings().flatMap((reading) =>
+    reading.covered
+      .filter((clause) => clause.startsWith("worldAfter."))
+      .map((clause) => ({ action: reading.action, clause })),
+  )[0];
   assert.ok(worldClause !== undefined, "no compared contract asserts a world change: the falsifier has no subject");
   const missingWorld = await checkContractCoverage({
+    runnerDirectory: COMPARED_RUNNER_DIRECTORY,
+    routeFor: PROMOTED,
     contractDirectory: corpusOf((raw, file) => {
       if (file !== `${worldClause.action}.json`) return raw;
       const next = { ...raw };
@@ -1160,8 +1397,6 @@ const RE_READING_RUNNER = `${STALE_RE_SEND}  const settled = await observeFresh(
 const STALE_ONLY_RUNNER = `${STALE_RE_SEND}  return { terminal, staleTerminal };
 }
 `;
-const PROMOTED = () => ({ route: "contract", gate: "contracts/smoke/probe.json", problem: null });
-
 /** One runner directory holding a probe runner for one action; every other contract's row routes through itself. */
 async function coverageWithRunner(source, contractDirectory = CONTRACT_DIRECTORY) {
   const runnerDirectory = tempDirectory("smoke-contract-class-");
@@ -1357,4 +1592,104 @@ test("a hook that does not exist, and one that asserts a clause this contract ca
     );
     assert.ok(error.message.includes(clause), `the refusal names the clause: ${error.message}`);
   }
+});
+
+test("a contract may carry the fixture option its scenario cannot state, and its value is validated", () => {
+  const holdUpBase = {
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "hold_up_item",
+    discovery: { none: "the action names no targetFamily and the fixture arms the held hand" },
+    args: {},
+  };
+  const hand = validate({ ...holdUpBase, fixture: { heldItemQualifiedId: "(O)72" } });
+  assert.equal(hand.fixture.heldItemQualifiedId, "(O)72");
+  assert.deepEqual(validate(holdUpBase).fixture, {}, "no declared hand keeps the fixture default statement");
+  const validBoundary = `(O)${"9".repeat(61)}`;
+  assert.equal(
+    validate({ ...holdUpBase, fixture: { heldItemQualifiedId: validBoundary } }).fixture.heldItemQualifiedId,
+    validBoundary,
+  );
+  for (const invalid of ["", "72", "(O)", "(o)72", "(O)72 extra", `(O)${"9".repeat(62)}`, 72, null]) {
+    const error = expectRefusal(
+      () => validate({ ...holdUpBase, fixture: { heldItemQualifiedId: invalid } }),
+      "fixture_held_item_invalid",
+    );
+    assert.ok(error.message.includes("hold_up_item"), `the refusal names the action: ${error.message}`);
+  }
+  const extra = expectRefusal(
+    () => validate({ ...holdUpBase, fixture: { heldItemQualifiedId: "(O)72", spare: true } }),
+    "unknown_key",
+  );
+  assert.match(extra.message, /fixture\.spare$/u, "a fixture key nobody reads is refused where it sits");
+});
+
+test("an argument may bind a closed snapshot path, and any other path is refused by name", () => {
+  const raw = {
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "toggle_tool_light",
+    discovery: { source: "lanternSlots", cardinality: "at_least_one", requiredFields: ["slot"] },
+    args: { slot: "$target.slot", x: "$snapshot.tile.x", y: "$snapshot.tile.y" },
+  };
+  const loaded = validate(raw);
+  assert.deepEqual(loaded.args, raw.args, "the approved snapshot paths survive into the loaded contract");
+  for (const path of ["tile.z", "tile", "currentToolSlot", "tile.x + 1", "toolSlots.0.slot", ""]) {
+    const error = expectRefusal(
+      () => validate({ ...raw, args: { ...raw.args, x: `$snapshot.${path}` } }),
+      "snapshot_binding_path_invalid",
+    );
+    assert.ok(error.message.includes(`args.x:${path}`), `the refusal names the argument and path: ${error.message}`);
+  }
+  expectRefusal(
+    () =>
+      validate({
+        ...raw,
+        stale: { refusedWith: ["tool_light_unavailable"], args: { ...raw.args, x: "$snapshot.tile.z" } },
+      }),
+    "snapshot_binding_path_invalid",
+  );
+});
+
+test("secondaryBindings validate a second snapshot row source without rewriting args", () => {
+  const contract = validateSmokeContract({
+    schema: SMOKE_CONTRACT_SCHEMA,
+    action: "deposit_silo_hay",
+    program: true,
+    bindRow: "siloTargets",
+    rowBindings: { x: "x", y: "y", expectedTargetId: "targetId" },
+    secondaryBindings: {
+      slot: { source: "inventoryItemFacts", field: "slot", where: { qualifiedItemId: "(O)178" } },
+    },
+    discovery: { cardinality: "exactly_one", requiredFields: ["targetId", "x", "y"] },
+  });
+  assert.deepEqual(contract.secondaryBindings.slot, {
+    source: "inventoryItemFacts",
+    field: "slot",
+    where: { qualifiedItemId: "(O)178" },
+  });
+  assert.deepEqual(contract.args, {
+    x: "$target.x",
+    y: "$target.y",
+    expectedTargetId: "$target.targetId",
+    slot: "$secondary.slot",
+  });
+});
+
+test("a program contract carries bindRow/program/isolation/tier metadata and keeps old contracts compatible", () => {
+  const program = validateSmokeContract({
+    ...GENERIC_CONTRACT,
+    bindRow: GENERIC_ROW.targetFamily,
+    program: true,
+    isolationMode: "shared_session",
+    tier: "single_player_real_save",
+  });
+  assert.equal(program.program, true);
+  assert.equal(program.isolationMode, "shared_session");
+  assert.equal(program.tier, "single_player_real_save");
+  assert.equal(program.bindRow, GENERIC_ROW.targetFamily);
+  assert.deepEqual(program.expectedReasonCodes, [program.expectedReasonCode]);
+  const legacy = validateSmokeContract(GENERIC_CONTRACT);
+  assert.equal(legacy.program, false);
+  assert.equal(legacy.isolationMode, "fresh_session");
+  assert.equal(legacy.tier, "single_player_real_save");
+  assert.equal(legacy.bindRow, null);
 });

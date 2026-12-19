@@ -1,0 +1,31 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "clear_hoedirt",
+  "program": true,
+  "expectedReasonCode": "hoedirt_cleared",
+  "bindRow": "hoeDirtTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(T)Pickaxe"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

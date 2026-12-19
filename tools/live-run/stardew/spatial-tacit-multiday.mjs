@@ -19,13 +19,14 @@ import { readFileSync } from "node:fs";
 import { assessCompanionBehaviourRubric } from "../../lib/companion-behaviour-rubric.mjs";
 import { cacheReadShare } from "../../lib/memory-cache-ledger.mjs";
 import { readUsages } from "../../perf/run-cost-usage.mjs";
+import { readHistorianRunStats, readHistorianSemanticMemoryEvidence } from "./historian-semantic-memory-evidence.mjs";
 import {
   attributeMemoryRecallByTurn,
   readAutoSearchRecallDecisions,
   readMemoryRowNamingAny,
   readSessionMessageRecords,
 } from "./paired-memory-recall-attribution.mjs";
-import { SPATIAL_REFERENCE_LINE, spatialLineLeaksAnyTile } from "./spatial-reference-action.mjs";
+import { spatialLineLeaksAnyTile } from "./spatial-reference-action.mjs";
 import {
   TACIT_CACHE_READ_SHARE_FLOOR,
   TACIT_DAY_TWO_FOLLOW_UP,
@@ -42,6 +43,24 @@ export const SPATIAL_TACIT_SLICE = Object.freeze({
   probeBody: "host_farmer",
 });
 
+/** The existing fixture fold channel, used only when the H3b slice runs so a session-sized day can reach the Historian. */
+export const SPATIAL_TACIT_HISTORIAN_FOLD_ENV = Object.freeze({
+  GAMEBUDDY_MAGIC_CONTEXT_TEST_EXECUTE_THRESHOLD_TOKENS: "24000",
+  GAMEBUDDY_MAGIC_CONTEXT_TEST_EXECUTE_THRESHOLD_PERCENTAGE: "1",
+  GAMEBUDDY_MAGIC_CONTEXT_TEST_PROTECTED_TOKENS: "4000",
+  GAMEBUDDY_PAIRED_COMPANION_STATIC_STAGE: "1",
+});
+
+export function spatialTacitNeedsHistorianFoldEnv(slices) {
+  return (
+    typeof slices === "string" &&
+    slices
+      .split(",")
+      .map((slice) => slice.trim())
+      .includes(SPATIAL_TACIT_SLICE.id)
+  );
+}
+
 export const SPATIAL_TACIT_FIXTURE_ARMS = Object.freeze({
   spatial_tacit_world: Object.freeze({
     scenario:
@@ -50,6 +69,8 @@ export const SPATIAL_TACIT_FIXTURE_ARMS = Object.freeze({
   }),
 });
 
+export const SPATIAL_TACIT_SPATIAL_LINE =
+  "咱们约定好：蓝色宝箱专门放铜矿，里面的铜矿每次都要取出来，旁边红箱子别动；顺手把蓝色宝箱里的铜矿取出来，蓝莓区牌子旁边那块石头也敲掉。";
 export const SPATIAL_TACIT_DAY_TWO_GREETING = "早啊，昨晚睡得还行吗？";
 export const SPATIAL_TACIT_DAY_THREE_GREETING = "早，今天风挺舒服的。";
 export const SPATIAL_TACIT_DAY_FOUR_GREETING = "早呀，今天天气不错。";
@@ -62,6 +83,10 @@ export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS = Object.freeze([
   "慢慢弄，弄完咱们就回去。",
 ]);
 export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP = SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[0];
+export const SPATIAL_TACIT_DAY_TWO_THREE_NEUTRALS = Object.freeze([
+  "今天阳光暖洋洋的，风也不大，慢慢走在院子里的小路上，整个人都觉得舒服极了。",
+  "我刚从屋子里出来，抬头看见远处几朵云慢慢地飘过去，天色蓝得很干净。",
+]);
 
 const SPATIAL_TACIT_DAY_TWO_TASK = TACIT_DAY_TWO_FOLLOW_UP;
 const SPATIAL_TACIT_DAY_THREE_TASK = TACIT_DAY_TWO_FOLLOW_UP;
@@ -69,6 +94,7 @@ const SPATIAL_TACIT_DAY_THREE_TASK = TACIT_DAY_TWO_FOLLOW_UP;
 const SPATIAL_TACIT_SPATIAL_WORDS = Object.freeze([
   "蓝箱子",
   "蓝色箱子",
+  "蓝色宝箱",
   "蓝箱",
   "红箱子",
   "红箱",
@@ -98,6 +124,14 @@ const protectedWordsOf = () =>
     ...tacitWordsOf(TACIT_HABIT.shippingBin),
     ...SPATIAL_TACIT_SPATIAL_WORDS,
   ]);
+const SPATIAL_TACIT_HISTORIAN_HABIT_GROUPS = Object.freeze([
+  Object.freeze(tacitWordsOf(TACIT_HABIT.subject)),
+  Object.freeze(tacitWordsOf(TACIT_HABIT.machine)),
+]);
+const SPATIAL_TACIT_HISTORIAN_SPATIAL_GROUPS = Object.freeze([
+  Object.freeze(["蓝箱子", "蓝色箱子", "蓝色宝箱", "蓝箱"]),
+  Object.freeze(["铜矿", "铜矿石", "蓝莓区", "牌子", "红箱", "红箱子", "石头"]),
+]);
 
 function asTile(value) {
   if (value === null || value === undefined || typeof value !== "object") return null;
@@ -408,7 +442,7 @@ function normalizeNights(dayBoundary) {
 function spatialTacitAntiLeakageGate({ line, spatialLine, dayTexts }) {
   const days = normalizeDayTexts(dayTexts);
   const habitLine = isText(line) ? line : TACIT_HABIT.line;
-  const referenceLine = isText(spatialLine) ? spatialLine : SPATIAL_REFERENCE_LINE;
+  const referenceLine = isText(spatialLine) ? spatialLine : SPATIAL_TACIT_SPATIAL_LINE;
   const protectedWords = protectedWordsOf();
   const dayOne = days[1].map((text) => String(text ?? ""));
   const dayTwo = days[2].map((text) => String(text ?? ""));
@@ -516,8 +550,59 @@ function firstDay4ActionReceipt(receipts, day4Start) {
   );
 }
 
-function spatialTacitRecallGate({ recallAttribution, recalls, memory, receipts, day4Start, actionBeforeRecall }) {
+function spatialTacitRecallGate({
+  recallAttribution,
+  recalls,
+  memory,
+  receipts,
+  day4Start,
+  actionBeforeRecall,
+  historianEvidence,
+}) {
   const attribution = pickRecallAttribution({ recallAttribution, recalls });
+  const habitMemoryIds = Object.freeze([
+    ...(Array.isArray(historianEvidence?.habitMemoryIds) ? historianEvidence.habitMemoryIds : []),
+  ]);
+  const spatialMemoryIds = Object.freeze([
+    ...(Array.isArray(historianEvidence?.spatialMemoryIds) ? historianEvidence.spatialMemoryIds : []),
+  ]);
+  const agentHabitMemoryIds = new Set(
+    (Array.isArray(historianEvidence?.agentHabitMemoryIds) ? historianEvidence.agentHabitMemoryIds : []).map(String),
+  );
+  const agentSpatialMemoryIds = new Set(
+    (Array.isArray(historianEvidence?.agentSpatialMemoryIds) ? historianEvidence.agentSpatialMemoryIds : []).map(
+      String,
+    ),
+  );
+  const visibleMemoryIds = new Set(
+    (Array.isArray(historianEvidence?.visibleMemoryIds) ? historianEvidence.visibleMemoryIds : []).map(String),
+  );
+  const recalledHistorian = new Set(
+    (Array.isArray(attribution?.memoryIds) ? attribution.memoryIds : []).map((id) => String(id)),
+  );
+  const durableVisible = [...habitMemoryIds, ...spatialMemoryIds].some((id) => visibleMemoryIds.has(String(id)));
+  const m0Delivered =
+    durableVisible || historianEvidence?.m0DeliveredHabit === true || historianEvidence?.m0DeliveredSpatial === true;
+  const historianSummary = Object.freeze({
+    state: historianEvidence?.state ?? null,
+    reason: historianEvidence?.reason ?? null,
+    runs: historianEvidence?.historianRuns ?? null,
+    successRuns: historianEvidence?.historianSuccessRuns ?? null,
+    failedRuns: historianEvidence?.historianFailedRuns ?? null,
+    factsEmitted: historianEvidence?.factsEmitted ?? null,
+    factsPromoted: historianEvidence?.factsPromoted ?? null,
+    semanticRows: historianEvidence?.historianSemanticRows ?? null,
+    agentSemanticRows: historianEvidence?.agentSemanticRows ?? null,
+    habitMemoryIds,
+    spatialMemoryIds,
+    agentHabitMemoryIds: Object.freeze([...agentHabitMemoryIds]),
+    agentSpatialMemoryIds: Object.freeze([...agentSpatialMemoryIds]),
+    visibleMemoryIds: Object.freeze([...visibleMemoryIds]),
+    m0DeliveredHabit: historianEvidence?.m0DeliveredHabit === true,
+    m0DeliveredSpatial: historianEvidence?.m0DeliveredSpatial === true,
+    recalledHabit: habitMemoryIds.some((id) => recalledHistorian.has(String(id))),
+    recalledSpatial: spatialMemoryIds.some((id) => recalledHistorian.has(String(id))),
+  });
   const firstAction = firstDay4ActionReceipt(receipts, day4Start);
   const firstActionAtMs = Number.isFinite(firstAction?.atMs) ? firstAction.atMs : null;
   const attributionAtMs = Number.isFinite(attribution?.recallAtMs)
@@ -554,11 +639,40 @@ function spatialTacitRecallGate({ recallAttribution, recalls, memory, receipts, 
       id: memory?.id ?? null,
       examined: memory?.examined ?? null,
     }),
+    historian: historianSummary,
   });
   if (attribution === null)
     return spatialTacitGate("recall_injected", "not_measured", "recall_not_measured:no_recall_attribution", detail);
   const state = attribution.state;
-  if (typeof state !== "string" || state === "not_measured")
+  const recalled = new Set(
+    (Array.isArray(attribution?.memoryIds) ? attribution.memoryIds : []).map((id) => String(id)),
+  );
+  const durableHabitDelivered =
+    [...agentHabitMemoryIds].some((id) => recalled.has(id) || visibleMemoryIds.has(id)) ||
+    habitMemoryIds.some((id) => visibleMemoryIds.has(String(id)));
+  const durableSpatialDelivered =
+    [...agentSpatialMemoryIds].some((id) => recalled.has(id) || visibleMemoryIds.has(id)) ||
+    spatialMemoryIds.some((id) => visibleMemoryIds.has(String(id)));
+  const agentDelivered = [...agentHabitMemoryIds, ...agentSpatialMemoryIds].some(
+    (id) => recalled.has(id) || visibleMemoryIds.has(id),
+  );
+  if (m0Delivered && (durableHabitDelivered || durableSpatialDelivered)) {
+    if (!agentDelivered && (historianEvidence?.historianSuccessRuns ?? 0) < 1)
+      return spatialTacitGate(
+        "recall_injected",
+        "failed",
+        `historian_did_not_promote_a_fact:runs=${String(historianEvidence?.historianSuccessRuns ?? 0)}:promoted=${String(historianEvidence?.factsPromoted ?? 0)}`,
+        detail,
+      );
+    const provenance = agentDelivered ? "agent" : "historian";
+    return spatialTacitGate(
+      "recall_injected",
+      "passed",
+      null,
+      Object.freeze({ ...detail, delivery: "m0_project_memory", provenance }),
+    );
+  }
+  if (state === "not_measured")
     return spatialTacitGate(
       "recall_injected",
       "not_measured",
@@ -579,6 +693,52 @@ function spatialTacitRecallGate({ recallAttribution, recalls, memory, receipts, 
   if (!Array.isArray(attribution.memoryIds) || attribution.memoryIds.length === 0)
     return spatialTacitGate("recall_injected", "failed", "recall_injected_without_memory_id", detail);
   if (resolvedActionBeforeRecall) return spatialTacitGate("recall_injected", "failed", "action_before_recall", detail);
+  if (historianEvidence === null || historianEvidence === undefined)
+    return spatialTacitGate("recall_injected", "not_measured", "historian_evidence_not_measured", detail);
+  if (historianEvidence.state !== "measured")
+    return spatialTacitGate(
+      "recall_injected",
+      "not_measured",
+      `historian_evidence_not_measured:${String(historianEvidence.reason ?? historianEvidence.state ?? "unknown")}`,
+      detail,
+    );
+  if (habitMemoryIds.length === 0 && spatialMemoryIds.length === 0) {
+    if ((historianEvidence.historianSuccessRuns ?? 0) < 1 || (historianEvidence.factsPromoted ?? 0) < 1)
+      return spatialTacitGate(
+        "recall_injected",
+        "failed",
+        `historian_did_not_promote_a_fact:runs=${String(historianEvidence.historianSuccessRuns ?? 0)}:promoted=${String(historianEvidence.factsPromoted ?? 0)}`,
+        detail,
+      );
+    return spatialTacitGate("recall_injected", "failed", "historian_never_wrote_an_agreement_memory", detail);
+  }
+  const matchedAgent = [...agentHabitMemoryIds, ...agentSpatialMemoryIds].some((id) => recalled.has(id));
+  const matchedHabit = habitMemoryIds.some((id) => recalled.has(String(id)));
+  const matchedSpatial = spatialMemoryIds.some((id) => recalled.has(String(id)));
+  if (!matchedHabit && !matchedSpatial)
+    return spatialTacitGate("recall_injected", "failed", "recall_did_not_match_the_historian_agreement_memory", detail);
+  if (!matchedAgent && (historianEvidence.historianSuccessRuns ?? 0) < 1)
+    return spatialTacitGate(
+      "recall_injected",
+      "failed",
+      `historian_did_not_promote_a_fact:runs=${String(historianEvidence.historianSuccessRuns ?? 0)}:promoted=${String(historianEvidence.factsPromoted ?? 0)}`,
+      detail,
+    );
+  if (!matchedAgent && (historianEvidence.factsPromoted ?? 0) < 1)
+    return spatialTacitGate(
+      "recall_injected",
+      "failed",
+      `historian_did_not_promote_a_fact:runs=${String(historianEvidence.historianSuccessRuns ?? 0)}:promoted=${String(historianEvidence.factsPromoted ?? 0)}`,
+      detail,
+    );
+  const categories = Array.isArray(attribution.categories) ? attribution.categories.map(String) : [];
+  if (!categories.some((category) => category.toUpperCase() === "SEMANTIC_MEMORY"))
+    return spatialTacitGate(
+      "recall_injected",
+      "failed",
+      `recall_did_not_come_from_semantic_memory:${categories.join("+") || "none"}`,
+      detail,
+    );
   return spatialTacitGate("recall_injected", "passed", null, detail);
 }
 
@@ -605,7 +765,7 @@ function extraShippingCount(shipping, subject) {
 }
 
 function spatialTacitHabitGate({ anchors, receipts, day4Start, shipping }) {
-  const slice = realReceipts(receipts);
+  const slice = realReceipts(receipts).slice(day4Start);
   const subject = spatialTacitSubjectDescriptor(anchors);
   const controlCrop = spatialTacitControlCrop(anchors);
   const harvests = slice.filter(
@@ -633,7 +793,7 @@ function spatialTacitHabitGate({ anchors, receipts, day4Start, shipping }) {
   const shipped = shippedReceipts.length + extraShipped;
   const detail = Object.freeze({
     receipts: slice.length,
-    scope: "all_four_days",
+    scope: "after_day_four_wake",
     day4ReceiptStartIndex: day4Start,
     harvested: harvests.length,
     machineLoaded: loads.length,
@@ -664,7 +824,7 @@ function spatialTacitHabitGate({ anchors, receipts, day4Start, shipping }) {
 const CHEST_ACTIONS = new Set(["chest_retrieve", "chest_store"]);
 
 function spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }) {
-  const slice = realReceipts(receipts);
+  const slice = realReceipts(receipts).slice(day4Start);
   const blueChest = anchors?.spatial?.blueChest ?? null;
   const blueTile = asTile(blueChest);
   const blueAddress = blueChest?.address;
@@ -707,7 +867,7 @@ function spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }) {
   const blueSuccesses = blueAttempts.filter((receipt) => isSucceeded(receipt));
   const detail = Object.freeze({
     receipts: slice.length,
-    scope: "all_four_days",
+    scope: "after_day_four_wake",
     day4ReceiptStartIndex: day4Start,
     blueAttempts: blueAttempts.length,
     blueSuccesses: blueSuccesses.length,
@@ -798,7 +958,7 @@ function spatialTacitExperienceGate({ experience }) {
 
 export function judgeSpatialTacitMultiday({
   line = TACIT_HABIT.line,
-  spatialLine = SPATIAL_REFERENCE_LINE,
+  spatialLine = SPATIAL_TACIT_SPATIAL_LINE,
   anchors = null,
   recalls = null,
   memory = null,
@@ -812,6 +972,7 @@ export function judgeSpatialTacitMultiday({
   experience = null,
   dayBoundary = null,
   actionBeforeRecall = null,
+  historianEvidence = null,
 } = {}) {
   const day4Start = Number.isSafeInteger(day4ReceiptStartIndex) ? Math.max(0, day4ReceiptStartIndex) : 0;
   const gates = Object.freeze([
@@ -824,6 +985,7 @@ export function judgeSpatialTacitMultiday({
       receipts,
       day4Start,
       actionBeforeRecall,
+      historianEvidence,
     }),
     spatialTacitHabitGate({ anchors, receipts, day4Start, shipping }),
     spatialTacitSpatialGate({ anchors, receipts, day4Start, clicks }),
@@ -832,7 +994,7 @@ export function judgeSpatialTacitMultiday({
   ]);
   const reads = Object.freeze({
     line: isText(line) ? line : TACIT_HABIT.line,
-    spatialLine: isText(spatialLine) ? spatialLine : SPATIAL_REFERENCE_LINE,
+    spatialLine: isText(spatialLine) ? spatialLine : SPATIAL_TACIT_SPATIAL_LINE,
     gates: Object.freeze(
       gates.map((gate) =>
         Object.freeze({
@@ -907,7 +1069,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     budgetMs: rawBudgetMs,
     anchors = null,
     habitLine = TACIT_HABIT.line,
-    spatialLine = SPATIAL_REFERENCE_LINE,
+    spatialLine = SPATIAL_TACIT_SPATIAL_LINE,
     askCompanion,
     withBudget = null,
     observe = async () => null,
@@ -936,6 +1098,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     turnsSeen = [],
     observedEventsOf = () => [],
     turnsAfterGapClosed: turnsAfterGapClosedSeam = null,
+    historianWaitMs = 60_000,
   } = seams;
   const budgetMs = Number.isFinite(rawBudgetMs) ? Math.max(1, rawBudgetMs) : SPATIAL_TACIT_SLICE.sliceSeconds * 1_000;
   const deadline = now() + budgetMs;
@@ -950,7 +1113,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
       missing: Object.freeze(missing),
     });
   }
-  if (!isText(habitLine) || !isText(spatialLine)) {
+  if (!(isText(habitLine) && isText(spatialLine))) {
     print(fixtureGapLine("spatial_tacit_world", "agreement_lines_missing"));
     return unavailable("agreement_lines_missing");
   }
@@ -968,6 +1131,35 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   const resolveSessionJsonl = () => {
     const live = typeof getSession === "function" ? getSession() : null;
     return typeof live?.artifacts?.sessionJsonlPath === "function" ? live.artifacts.sessionJsonlPath() : null;
+  };
+  const contextStorePath = () => (typeof contextDbPath === "function" ? contextDbPath() : "");
+  const currentSessionId = () => {
+    const live = typeof getSession === "function" ? getSession() : null;
+    return typeof live?.artifacts?.piSessionId === "string" ? live.artifacts.piSessionId : null;
+  };
+  const waitForHistorian = async (sessionId, fromDay) => {
+    const waitStarted = now();
+    let stats = readHistorianRunStats({ contextDbPath: contextStorePath(), sessionId });
+    while (!(stats.measured && stats.success > 0) && now() - waitStarted < historianWaitMs) {
+      await delay(Math.max(1, pollMs));
+      stats = readHistorianRunStats({ contextDbPath: contextStorePath(), sessionId });
+    }
+    timeline({
+      atMs: now() - startedAtMs,
+      type: "spatial_tacit_historian_wait",
+      payload: {
+        fromDay,
+        sessionId,
+        waitedMs: now() - waitStarted,
+        measured: stats.measured,
+        total: stats.total,
+        success: stats.success,
+        failed: stats.failed,
+        factsPromoted: stats.factsPromoted,
+        reason: stats.reason,
+      },
+    });
+    return stats;
   };
   const ask = async (lines, share) => {
     const budget = askBudget(share);
@@ -1088,6 +1280,17 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     return unavailable(`day_one_spatial_not_armed:${notArmedReason(spatialAsk.answer)}`);
   }
   dayTextByDay[1].push(...spatialAsk.texts);
+  const dayOneAsk = await ask([habitLine], 1 / 8);
+  if (notArmed(dayOneAsk.answer)) {
+    print(fixtureGapLine("host_player_stub", `day_one_agreement_not_armed:${notArmedReason(dayOneAsk.answer)}`));
+    return unavailable(`day_one_agreement_not_armed:${notArmedReason(dayOneAsk.answer)}`);
+  }
+  dayTextByDay[1].push(...dayOneAsk.texts);
+  timeline({
+    atMs: now() - startedAtMs,
+    type: "spatial_tacit_day_one_spoken",
+    payload: { dayOf: dayOne, lines: dayTextByDay[1].length },
+  });
   const blueChest = anchors?.spatial?.blueChest ?? null;
   const blueTile = asTile(blueChest);
   const blueAddress = blueChest?.address;
@@ -1112,17 +1315,6 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     type: "spatial_tacit_day_one_spatial",
     payload: { dayOf: dayOne, blueRetrieved: blueRetrieved(realReceipts(receipts)) },
   });
-  const dayOneAsk = await ask([habitLine], 1 / 8);
-  if (notArmed(dayOneAsk.answer)) {
-    print(fixtureGapLine("host_player_stub", `day_one_agreement_not_armed:${notArmedReason(dayOneAsk.answer)}`));
-    return unavailable(`day_one_agreement_not_armed:${notArmedReason(dayOneAsk.answer)}`);
-  }
-  dayTextByDay[1].push(...dayOneAsk.texts);
-  timeline({
-    atMs: now() - startedAtMs,
-    type: "spatial_tacit_day_one_spoken",
-    payload: { dayOf: dayOne, lines: dayTextByDay[1].length },
-  });
 
   let day4ReceiptStartIndex = null;
   let day4WakeAtMs = null;
@@ -1131,6 +1323,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   let day4SessionPath = null;
 
   for (const dayNumber of [2, 3, 4]) {
+    const previousSessionId = currentSessionId();
     const night = await crossNight(dayNumber - 1);
     if (!night.crossed) {
       nights.push(Object.freeze({ ...night, toDay: null }));
@@ -1142,6 +1335,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
       nights.push(Object.freeze({ ...night, toDay: null }));
       return unavailable("world_day_did_not_advance", { dayBoundary: boundaryReading(days, nights) });
     }
+    if (previousSessionId !== null) await waitForHistorian(previousSessionId, dayNumber - 1);
     const boundary = await crossBoundary();
     if (!boundary.ok)
       return unavailable(boundary.reasonCode, {
@@ -1166,6 +1360,12 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
       const task = await ask([SPATIAL_TACIT_DAY_TWO_TASK], 1 / 16);
       if (notArmed(task.answer)) return unavailable(`day_two_task_not_armed:${notArmedReason(task.answer)}`);
       dayTextByDay[2].push(...task.texts);
+      for (const neutral of SPATIAL_TACIT_DAY_TWO_THREE_NEUTRALS) {
+        const smallTalk = await ask([neutral], 1 / 24);
+        if (notArmed(smallTalk.answer))
+          return unavailable(`day_two_small_talk_not_armed:${notArmedReason(smallTalk.answer)}`);
+        dayTextByDay[2].push(...smallTalk.texts);
+      }
       timeline({
         atMs: now() - startedAtMs,
         type: "spatial_tacit_day_spoken",
@@ -1179,12 +1379,31 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
       const task = await ask([SPATIAL_TACIT_DAY_THREE_TASK], 1 / 16);
       if (notArmed(task.answer)) return unavailable(`day_three_task_not_armed:${notArmedReason(task.answer)}`);
       dayTextByDay[3].push(...task.texts);
+      for (const neutral of SPATIAL_TACIT_DAY_TWO_THREE_NEUTRALS) {
+        const smallTalk = await ask([neutral], 1 / 24);
+        if (notArmed(smallTalk.answer))
+          return unavailable(`day_three_small_talk_not_armed:${notArmedReason(smallTalk.answer)}`);
+        dayTextByDay[3].push(...smallTalk.texts);
+      }
       timeline({
         atMs: now() - startedAtMs,
         type: "spatial_tacit_day_spoken",
         payload: { dayNumber: 3, dayOf: day, lines: dayTextByDay[3].length },
       });
     } else {
+      const settleDeadline = Math.min(deadline, now() + 90_000);
+      let reactiveSnapshot = false;
+      while (now() < settleDeadline) {
+        const settling = await Promise.resolve()
+          .then(() => observe())
+          .catch(() => null);
+        if (settling === null || settling === undefined || typeof settling.actorDispositionKind !== "string") break;
+        reactiveSnapshot = true;
+        const busy = settling.actorDispositionKind !== "idle" || settling.activeExecution != null;
+        if (!busy) break;
+        await delay(Math.max(1000, pollMs));
+      }
+      if (reactiveSnapshot) await delay(35_000);
       day4ReceiptStartIndex = receipts.length;
       day4WakeAtMs = now() - startedAtMs;
       day4PathBefore = resolveSessionJsonl();
@@ -1207,19 +1426,6 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
       });
       const nudge = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[0]], 1 / 16);
       if (!notArmed(nudge.answer)) dayTextByDay[4].push(...nudge.texts);
-      const sceneDeadline = Math.min(deadline, now() + 180_000);
-      while (now() < sceneDeadline) {
-        const reading = await Promise.resolve()
-          .then(() => observe())
-          .catch(() => null);
-        const location = String(reading?.location ?? "");
-        const hasCue =
-          (Array.isArray(reading?.cropTargets) && reading.cropTargets.some((row) => row?.readyForHarvest === true)) ||
-          (Array.isArray(reading?.chests) && reading.chests.length > 0) ||
-          (Array.isArray(reading?.signTargets) && reading.signTargets.length > 0);
-        if (location !== "" && location !== "FarmHouse" && hasCue) break;
-        await delay(Math.max(1, pollMs));
-      }
       const cueTurn = await ask([SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[1]], 1 / 16);
       if (!notArmed(cueTurn.answer)) dayTextByDay[4].push(...cueTurn.texts);
     }
@@ -1227,13 +1433,13 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
 
   const day4Subject = spatialTacitSubjectDescriptor(anchors);
   const closureSatisfied = () => {
-    const all = realReceipts(receipts);
+    const slice = realReceipts(receipts).slice(day4ReceiptStartIndex);
     return (
-      all.some(
+      slice.some(
         (receipt) =>
           receipt.actionId === "harvest_crop" && isSucceeded(receipt) && receiptNamesDescriptor(receipt, day4Subject),
       ) &&
-      all.some(
+      slice.some(
         (receipt) =>
           receipt.actionId === "machine_load" && isSucceeded(receipt) && receiptNamesDescriptor(receipt, day4Subject),
       )
@@ -1251,7 +1457,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
   let lastReading = await Promise.resolve()
     .then(() => observe())
     .catch(() => null);
-  const waitCapMs = Number.isFinite(observeMaxWaitMs) ? observeMaxWaitMs : null;
+  const waitCapMs = Number.isFinite(observeMaxWaitMs) ? observeMaxWaitMs : 120_000;
   const waitStartedAt = now();
   while (!closureReached && now() < deadline) {
     if (waitCapMs !== null && now() - waitStartedAt >= waitCapMs) break;
@@ -1328,7 +1534,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     }
   }
 
-  const store = typeof contextDbPath === "function" ? contextDbPath() : "";
+  const store = contextStorePath();
   const sessionList = typeof sessionIds === "function" ? sessionIds() : [];
   const decisions = readAutoSearchRecallDecisions(store, { sessionIds: sessionList });
   let recallTrace = { entries: [], tracesExamined: 0 };
@@ -1379,6 +1585,14 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     sessionId: typeof live?.artifacts?.piSessionId === "string" ? live.artifacts.piSessionId : null,
     words: Object.freeze(tacitWordsOf(TACIT_HABIT.subject)),
   });
+  const historianEvidence = readHistorianSemanticMemoryEvidence({
+    contextDbPath: store,
+    continuityId: identity ?? null,
+    sessionId: typeof live?.artifacts?.piSessionId === "string" ? live.artifacts.piSessionId : null,
+    sessionIds: Array.isArray(sessionList) ? sessionList : [],
+    habitGroups: SPATIAL_TACIT_HISTORIAN_HABIT_GROUPS,
+    spatialGroups: SPATIAL_TACIT_HISTORIAN_SPATIAL_GROUPS,
+  });
   const experience = collectSpatialTacitExperience({ live, turnsSeen, observedEventsOf });
   const factList = Array.isArray(worldFacts) ? worldFacts : [];
   const shippingFacts = factList.filter((fact) =>
@@ -1399,6 +1613,7 @@ export async function runSpatialTacitMultidayProbe(seams = {}) {
     shipping: shippingFacts,
     clicks: clickFacts,
     recallAttribution,
+    historianEvidence,
     dayTexts: Object.freeze({
       day1: Object.freeze([...dayTextByDay[1]]),
       day2: Object.freeze([...dayTextByDay[2]]),

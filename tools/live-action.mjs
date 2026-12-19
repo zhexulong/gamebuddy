@@ -59,6 +59,7 @@ const DEFAULT_RELEASE_DIR = "integrations/stardew/bin/Release/net6.0";
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const FIXTURE_SAVE_HARNESS = "tools/prepare-stardew-action-fixture.ps1";
 const HELD_ACTION = "equip_tool";
+const HELD_RUNNER_FILE = "run-stardew-native-local-player-equip-tool-smoke.mjs";
 // The paired world's template is a SET (its inner save is renamed to the slot on restore), which is why the paired
 // topology names this directory rather than the slot.
 const PAIRED_TEMPLATE_SET = "GameBuddyFixtureNavigation_447088730";
@@ -669,7 +670,7 @@ export async function planLiveAction(options, { env = process.env, roots = null,
   }
   // A held tool can only be put in the hand by the published `equip_tool` action, so the fixture publishes it beside
   // the action under test unless its own scenario already does.
-  const heldRunnerFile = options.held === null ? null : resolveStardewActionGateRunner(HELD_ACTION);
+  const heldRunnerFile = options.held === null ? null : HELD_RUNNER_FILE;
   const heldExtra = options.held === null || declared.includes(HELD_ACTION) ? [] : [HELD_ACTION];
 
   const targetField = targetFieldFor(options.action);

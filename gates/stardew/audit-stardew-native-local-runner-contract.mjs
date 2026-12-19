@@ -176,7 +176,7 @@ const classify = (code) => {
 
 export function auditRunnerContracts({ toolsRoot = TOOLS, fixturePath } = {}) {
   const fixture = readFileSync(
-    fixturePath ?? path.join(ROOT, "tools/lib/stardew-native-local-player-fixture.mjs"),
+    fixturePath ?? path.join(ROOT, "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"),
     "utf8",
   );
 

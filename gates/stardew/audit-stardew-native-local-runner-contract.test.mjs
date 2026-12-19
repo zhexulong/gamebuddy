@@ -48,7 +48,7 @@ function sandbox() {
 // The baseline-conforming set is the reference shape; use one that is unpinned in
 // neither direction so "the audit works" is distinguishable from "the change was
 // exempt".
-const CONFORMING_RUNNER = "dig-artifact-spot";
+const CONFORMING_RUNNER = "npc-relationship";
 
 // The retired shape, written out here rather than borrowed from a live runner:
 // the migration is retiring every such runner, so a real one would disappear and

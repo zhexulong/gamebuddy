@@ -1,0 +1,46 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "shop_purchase",
+  "program": false,
+  "bindRow": "shopTargets",
+  "rowBindings": {
+    "expectedTargetId": "targetId",
+    "expectedQualifiedItemId": "stockItemIds[4]"
+  },
+  "discovery": {
+    "cardinality": "exactly_one",
+    "select": "only",
+    "requiredFields": [
+      "targetId",
+      "shopId",
+      "location",
+      "ownerName",
+      "ownerInReach",
+      "stockItemIds"
+    ],
+    "require": {
+      "shopId": "SeedShop",
+      "ownerInReach": true
+    }
+  },
+  "args": {
+    "quantity": 1
+  },
+  "evidence": {
+    "shop": { "equalsTarget": "shopId" },
+    "location": { "equalsTarget": "location" },
+    "owner": { "equalsTarget": "ownerName" },
+    "entry": "npc_owner",
+    "distance_required": "none",
+    "why": "engine_has_no_gate_for_npc_counters",
+    "requested": "1",
+    "menu_closed": "true"
+  },
+  "delta": [
+    { "from": "money_after", "to": "money_before", "atLeast": 1 },
+    { "from": "owned_before", "to": "owned_after", "atLeast": 1 },
+    { "to": "purchased", "atLeast": 1 },
+    { "to": "unit_price", "atLeast": 1 },
+    { "to": "gained", "atLeast": 1 }
+  ]
+}

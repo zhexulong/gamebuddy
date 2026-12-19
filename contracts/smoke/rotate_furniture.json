@@ -1,0 +1,24 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "rotate_furniture",
+  "program": true,
+  "bindRow": "worldObjectTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ],
+    "require": {
+      "kind": "placed_furniture"
+    }
+  },
+  "args": {}
+}

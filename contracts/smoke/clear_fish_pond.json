@@ -1,10 +1,16 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
   "action": "clear_fish_pond",
+  "program": true,
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId", "x", "y", "occupants"]
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y",
+      "occupants"
+    ]
   },
   "args": {
     "x": "$target.x",
@@ -14,14 +20,23 @@
   "evidence": {
     "occupants_after": "0",
     "fish_type_after": "none",
-    "occupants_before": { "equalsTarget": "occupants" },
-    "fish_ejected": { "equalsTarget": "occupants" }
+    "occupants_before": {
+      "equalsTarget": "occupants"
+    },
+    "fish_ejected": {
+      "equalsTarget": "occupants"
+    }
   },
   "worldAfter": [
-    { "field": "fishPondTargets", "excludesTarget": true }
+    {
+      "field": "fishPondTargets",
+      "excludesTarget": true
+    }
   ],
   "stale": {
-    "refusedWith": ["pond_already_empty"]
+    "refusedWith": [
+      "pond_already_empty"
+    ]
   },
   "assertion": "clear_fish_pond"
 }

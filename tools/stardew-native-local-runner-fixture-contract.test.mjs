@@ -38,7 +38,10 @@ import {
   namedRunner,
   resolveStardewActionGateRoutes,
 } from "./lib/stardew-action-gate-route.mjs";
-import { configureNativeLocalPlayer, fixtureActions } from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import {
+  configureNativeLocalPlayer,
+  fixtureActions,
+} from "../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { readExperimentalStardewActionIds } from "../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 import {
   STARDEW_EXPERIMENTAL_ACTION_RUNNERS,
@@ -54,8 +57,6 @@ const MOD_CONFIG_PATH = resolve(TOOLS, "..", "integrations", "stardew", "ModConf
  * The action id each runner's fixture config is derived from.
  *
  * This is not always the runner's own filename or its gate actionId:
- *   * `expression` is one runner serving two gate actions, so it is driven by the
- *     first one the fixture owns;
  *   * the recovery chains and probes key on bespoke scenarios, so the action
  *     below is the one whose fixture-family they belong to;
  *   * `navigation-read-only` is a read-only probe with no gate entry.
@@ -64,20 +65,14 @@ const MOD_CONFIG_PATH = resolve(TOOLS, "..", "integrations", "stardew", "ModConf
 const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-craft-partial-recovery-chain-smoke.mjs": "craft_item",
   "run-stardew-native-local-player-enter-mine-descent-smoke.mjs": "enter_mine_descent",
-  "run-stardew-native-local-player-place-owned-object-smoke.mjs": "place_owned_object",
-  "run-stardew-native-local-player-remove-placed-item-smoke.mjs": "remove_placed_item",
-  "run-stardew-native-local-player-break-container-source-smoke.mjs": "break_container",
   "run-stardew-native-local-player-harvest-inventory-full-recovery-chain-smoke.mjs": "harvest_crop",
   "run-stardew-native-local-player-machine-ab-smoke.mjs": "machine_inspect",
   "run-stardew-native-local-player-navigation-mutation-smoke.mjs": "navigation_mutation",
   "run-stardew-native-local-player-navigation-read-only-smoke.mjs": "navigation_mutation",
   "run-stardew-native-local-player-place-crab-pot-fixture-smoke.mjs": "place_crab_pot",
-  "run-stardew-native-local-player-ride-minecart-smoke.mjs": "ride_minecart",
   "run-stardew-native-local-player-stamina-recovery-chain-smoke.mjs": "use_item",
   "run-stardew-native-local-player-tool-recovery-chain-smoke.mjs": "till_soil",
   "run-stardew-native-local-player-water-crop-resource-recovery-chain-smoke.mjs": "water_crop",
-  // One runner, two gate actions; the fixture keys the scenario on the first.
-  "run-stardew-native-local-player-expression-smoke.mjs": "express_emote",
   // The body-ownership and dialogue-stream runners report facts about the BODY and about a CONVERSATION rather
   // than completing an action, so neither has a published gate entry (their fixtures are scenarios, not actions)
   // - but they are still runners whose config contract must be checked, which is what this list is for.
@@ -85,18 +80,19 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   // The pond runner drives the action whose fixture it uses, so this table names that action: the fixture
   // library keys the scenario on it. Retired to the contract route (2026-11-14): `clear_fish_pond`'s gate is
   // `contracts/smoke/clear_fish_pond.json` now, so there is no runner here to check a config against.
-  "run-stardew-native-local-player-build-farm-building-smoke.mjs": "build_farm_building",
   // A synchronous name write with no target id: the subject is the actor's own horse, so the
   // fixture scenario is keyed on the action alone.
-  "run-stardew-native-local-player-name-entity-smoke.mjs": "name_entity",
-  "run-stardew-native-local-player-accept-special-order-smoke.mjs": "accept_special_order",
-  "run-stardew-native-local-player-claim-museum-reward-smoke.mjs": "claim_museum_reward",
   // A synchronous public-call-sequence write with no target id: the subject is the actor's own ticket
   // stack and the machine's own track position, so the fixture scenario is keyed on the action alone.
-  "run-stardew-native-local-player-prize-ticket-smoke.mjs": "redeem_prize_ticket",
-  "run-stardew-native-local-player-tailor-clothing-smoke.mjs": "tailor_clothing",
-  "run-stardew-native-local-player-dye-clothing-with-item-smoke.mjs": "dye_clothing_with_item",
-  "run-stardew-native-local-player-color-placed-object-smoke.mjs": "color_placed_object",
+  // The equip-tool smoke runner stays on disk as a shared helper after its gate moved to
+  // `contracts/smoke/equip_tool.json`: `live-action` drives it directly for --held and --warm-equip.
+  "run-stardew-native-local-player-equip-tool-smoke.mjs": "equip_tool",
+  // The advance-day smoke runner stays on disk as a shared helper after its gate moved to
+  // `contracts/smoke/sleep.json`: the shared-world action driver still names it for sleep.
+  "run-stardew-native-local-player-advance-day-smoke.mjs": "sleep",
+  // The till-soil smoke runner stays on disk as a shared helper after its gate moved to
+  // `contracts/smoke/till_soil.json`: the hold-absorption gate runner composes `runTillSoilSmoke` for its in-flight first action.
+  "run-stardew-native-local-player-till-soil-smoke.mjs": "till_soil",
   // The chat deed is NOT a native-local fixture: it lives on the farmhand lane of the
   // two-process launcher (a true client of the host), so the native-local fixture
   // library has no send_multiplayer_chat mapping - the policy-check subtest skipping
@@ -108,42 +104,22 @@ const CONFIG_DRIVER_ACTION = Object.freeze({
   "run-stardew-native-local-player-scene-reachable-probe-smoke.mjs": "scene_reachable_probe",
   // Loop-closure wave (2026-10-04): the 14 lane smoke runners are fixture-family
   // drivers keyed on the action they exercise, matching the gate table entries.
-  "run-stardew-native-local-player-clear-cask-smoke.mjs": "clear_cask",
-  "run-stardew-native-local-player-deposit-silo-hay-smoke.mjs": "deposit_silo_hay",
   // 2026-10-06: the two facility/transport actions wired this session. Same rule as the wave
   // above — keyed on the action the runner exercises.
-  "run-stardew-native-local-player-withdraw-silo-hay-smoke.mjs": "withdraw_silo_hay",
   // 2026-10-07 item/tile lane. Same rule as the wave above -- keyed on the action the runner
   // exercises.
-  "run-stardew-native-local-player-use-warp-item-smoke.mjs": "use_warp_item",
-  "run-stardew-native-local-player-pan-ore-smoke.mjs": "pan_ore",
-  "run-stardew-native-local-player-claim-mail-attachment-smoke.mjs": "claim_mail_attachment",
-  // 2026-10-07: the building-chest pair. Same rule as the wave above — keyed on the action the
-  // runner exercises.
-  "run-stardew-native-local-player-load-building-chest-smoke.mjs": "load_building_chest",
-  "run-stardew-native-local-player-collect-building-chest-output-smoke.mjs": "collect_building_chest_output",
   "run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs": "enter_exit_warp_action",
   "run-stardew-native-local-player-talk-to-npc-smoke.mjs": "talk_to_npc",
-  "run-stardew-native-local-player-use-obelisk-smoke.mjs": "use_obelisk",
-  "run-stardew-native-local-player-dress-mannequin-smoke.mjs": "dress_mannequin",
-  "run-stardew-native-local-player-enter-mine-smoke.mjs": "enter_mine",
   "run-stardew-native-local-player-harvest-bush-smoke.mjs": "harvest_bush",
   "run-stardew-native-local-player-harvest-fruit-tree-smoke.mjs": "harvest_fruit_tree",
   "run-stardew-native-local-player-mount-transport-smoke.mjs": "mount_transport",
-  "run-stardew-native-local-player-equip-wearable-smoke.mjs": "equip_wearable",
-  "run-stardew-native-local-player-unequip-wearable-smoke.mjs": "unequip_wearable",
-  "run-stardew-native-local-player-dismount-transport-smoke.mjs": "dismount_transport",
-  "run-stardew-native-local-player-set-sign-display-smoke.mjs": "set_sign_display",
   "run-stardew-native-local-player-shake-tree-smoke.mjs": "shake_tree",
   "run-stardew-native-local-player-take-pedestal-item-smoke.mjs": "take_pedestal_item",
   "run-stardew-native-local-player-toggle-fence-gate-smoke.mjs": "toggle_fence_gate",
-  "run-stardew-native-local-player-toggle-tool-light-smoke.mjs": "toggle_tool_light",
-  "run-stardew-native-local-player-use-raft-smoke.mjs": "use_raft",
   // Pre-existing fixture-family drivers whose runner does not carry the action
   // id in the fixture derive path; they were already covered by STALE baselines
   // before the loop-closure wave and stay declared here.
   "run-stardew-native-local-player-chop-tree-approach-smoke.mjs": "chop_tree",
-  "run-stardew-native-local-player-cut-grass-smoke.mjs": "cut_grass",
   "run-stardew-native-local-player-move-stall-probe-smoke.mjs": "move_stall_probe_pet",
   // The ladder probe keys its scenario on its own harness label ("move_ladder"),
   // because the SAME published move_to_tile action is what it drives.

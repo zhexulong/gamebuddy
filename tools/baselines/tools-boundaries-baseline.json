@@ -64,24 +64,6 @@
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",
       "severity": "warn",
-      "from": "tools/migrate-runner-to-template.test.mjs",
-      "to": "tools/run-stardew-native-local-player-cook-recipe-smoke.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/migrate-runner-to-template.test.mjs",
-      "to": "tools/run-stardew-native-local-player-crab-pot-collect-smoke.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/migrate-runner-to-template.test.mjs",
-      "to": "tools/run-stardew-native-local-player-craft-item-smoke.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
       "from": "tools/prelive.mjs",
       "to": "tools/stardew-action-gate-descriptors.mjs"
     },
@@ -96,36 +78,6 @@
       "severity": "warn",
       "from": "tools/prelive.test.mjs",
       "to": "tools/stardew-action-gate-descriptors.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.test.mjs",
-      "to": "tools/run-stardew-native-local-player-accept-special-order-smoke.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.test.mjs",
-      "to": "tools/run-stardew-native-local-player-claim-museum-reward-smoke.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.test.mjs",
-      "to": "tools/run-stardew-native-local-player-craft-item-smoke.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.test.mjs",
-      "to": "tools/run-stardew-native-local-player-deposit-silo-hay-smoke.mjs"
-    },
-    {
-      "rule": "generic-tools-must-not-depend-on-game-tools",
-      "severity": "warn",
-      "from": "tools/run-native-action-slice.test.mjs",
-      "to": "tools/run-stardew-native-local-player-pet-animal-smoke.mjs"
     },
     {
       "rule": "generic-tools-must-not-depend-on-game-tools",

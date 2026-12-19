@@ -128,6 +128,41 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["moving", "false"],
     ],
   },
+  sit_seat: {
+    reasonCode: "seated",
+    // farmhandexecutioncontroller.postureactions.cs `ExecuteSitSeat`: `seated_before`/`seated_after` are the two
+    // readings of `Farmer.IsSitting()` around `BeginSitting`, and `sitting_direction` is read off the resolved seat.
+    fields: [
+      ["target", "furniture_0123456789abcdef"],
+      ["tile", "6,5"],
+      ["location", "FarmHouse"],
+      ["seated_before", "false"],
+      ["seated_after", "true"],
+      ["sitting_direction", "2"],
+    ],
+  },
+  stand_up: {
+    reasonCode: "stood_up",
+    // farmhandexecutioncontroller.postureactions.cs `RequestLocalStandUp`: the same `IsSitting()` bit measured on both
+    // sides of `StopSitting(animate: false)`, named for the standing fact the action declares.
+    fields: [
+      ["stood_up_before", "false"],
+      ["stood_up_after", "true"],
+      ["native_dispatched", "true"],
+    ],
+  },
+  hold_up_item: {
+    reasonCode: "item_held_up",
+    // farmhandexecutioncontroller.postureactions.cs `RequestLocalHoldUpItem`: `mostRecentlyGrabbedItem` read before and
+    // after `showCarrying`, with `held_item_before=none` when nothing had been raised yet.
+    fields: [
+      ["item", "(O)24"],
+      ["sitting", "false"],
+      ["moving", "false"],
+      ["held_item_before", "none"],
+      ["held_item_after", "(O)24"],
+    ],
+  },
   // The substituted arrival (`DescribeMoveArrival`, farmhandexecutioncontroller.movementactions.cs:56-61): the tile
   // the caller named held the thing it wanted to touch, so the body walked to a standable neighbour inside the
   // native interaction radius and the receipt names all three facts. Seven of these in one day of round77 read as
@@ -150,6 +185,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["npc", "Pierre"],
       ["item", "(O)72"],
       ["slot", "4"],
+      ["named_slot", "4"],
       ["stack_before", "3"],
       ["points_before", "0"],
       ["gifts_today_before", "0"],
@@ -594,6 +630,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["tile", "6,7"],
       ["item", "(O)628"],
       ["slot", "4"],
+      ["named_slot", "4"],
       ["tree_type", "2"],
       ["inventory_before", "3"],
       ["inventory_after", "2"],
@@ -766,8 +803,12 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["target", "shake_tree_0123456789abcdef"],
       ["tile", "7,8"],
       ["has_seed_before", "true"],
-      ["has_seed_after", "false"],
+      ["has_seed_after", "true"],
+      ["seed_dropped", "false"],
+      ["shaken_today_before", "false"],
       ["shaken_today", "true"],
+      ["settle", "tree.shake"],
+      ["read", "after_the_settle"],
     ],
   },
   take_pedestal_item: {
@@ -880,6 +921,26 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["native_entry", "GameLocation.checkAction,CrabPot.checkForAction"],
       ["fishing_experience_before", "0"],
       ["fishing_experience_after", "3"],
+    ],
+  },
+  bait_crab_pot: {
+    reasonCode: "crab_pot_baited",
+    fields: [
+      ["source", "(O)685"],
+      ["location", "Farm"],
+      ["x", "10"],
+      ["y", "12"],
+      ["target", "bait_crab_pot_0123456789abcdef"],
+      ["pot", "(O)710"],
+      ["slot", "4"],
+      ["named_slot", "4"],
+      ["owner", "680508790015262242"],
+      ["bait_before", "none"],
+      ["bait_after", "(O)685"],
+      ["inventory_before", "1"],
+      ["inventory_after", "0"],
+      ["actionable", "true"],
+      ["active_execution", "null"],
     ],
   },
   ship_item: {
@@ -1205,6 +1266,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
       ["location", "Farm"],
       ["item", "(O)74"],
       ["slot", "6"],
+      ["named_slot", "6"],
       ["native_answered", "true"],
       ["held", "(O)74"],
       ["match", "true"],
@@ -1251,6 +1313,7 @@ const completionFixtures: Readonly<Record<string, CompletionFixture>> = {
     // timer expires, so the two readings are the pack's count of it before the delivery and after.
     fields: [
       ["slot", "6"],
+      ["named_slot", "6"],
       ["inventory_slots", "36"],
       ["location", "Blacksmith"],
       ["item", "(O)82"],
@@ -1889,6 +1952,89 @@ for (const [actionId, fixture] of Object.entries(completionFixtures)) {
   });
 }
 
+test("posture completions: the measured before/after pair is load-bearing", () => {
+  const seatedKeys = completionFixtures.sit_seat;
+  const stoodKeys = completionFixtures.stand_up;
+  const heldKeys = completionFixtures.hold_up_item;
+  assert.ok(seatedKeys !== undefined && stoodKeys !== undefined && heldKeys !== undefined);
+  const rewrite = (
+    fields: readonly (readonly [string, string])[],
+    overrides: Readonly<Record<string, string | null>>,
+  ): string =>
+    detail([
+      ...fields.filter(([key]) => !(key in overrides)),
+      ...Object.entries(overrides)
+        .filter(([, value]) => value !== null)
+        .map(([key, value]) => [key, value as string] as const),
+    ]);
+
+  assert.equal(
+    completionEvidence(
+      "sit_seat",
+      "seated",
+      "target=furniture_0123456789abcdef;already_seated=true;stale_reading_accepted_by=2",
+    ),
+    true,
+    "an already-satisfied sit answers the same terminal with its own shape",
+  );
+  assert.equal(
+    completionEvidence("sit_seat", "seated", rewrite(seatedKeys.fields, { seated_after: "false" })),
+    false,
+    "a sit receipt that read IsSitting() false after the call is not seated",
+  );
+  assert.equal(
+    completionEvidence("sit_seat", "seated", rewrite(seatedKeys.fields, { seated_before: "False" })),
+    false,
+    "the before reading must be the Mod's lowercase boolean spelling",
+  );
+  assert.equal(
+    completionEvidence("sit_seat", "seated", rewrite(seatedKeys.fields, { sitting_direction: "4" })),
+    false,
+    "a sitting direction outside the engine's four is not a seat orientation",
+  );
+
+  assert.equal(
+    completionEvidence("stand_up", "stood_up", rewrite(stoodKeys.fields, { stood_up_before: "true" })),
+    false,
+    "a stand that was already standing before the call proves no posture change",
+  );
+  assert.equal(
+    completionEvidence("stand_up", "stood_up", rewrite(stoodKeys.fields, { stood_up_after: "false" })),
+    false,
+    "stood_up_after=false is still sitting, not stood up",
+  );
+  assert.equal(
+    completionEvidence("stand_up", "stood_up", rewrite(stoodKeys.fields, { native_dispatched: null })),
+    false,
+    "without the native call marker the stand cannot claim the engine was reached",
+  );
+
+  assert.equal(
+    completionEvidence(
+      "hold_up_item",
+      "item_held_up",
+      rewrite(heldKeys.fields, { held_item_before: "(O)24", held_item_after: "(O)24" }),
+    ),
+    true,
+    "an item already raised before the call is still raised by the call when it matches the held item",
+  );
+  assert.equal(
+    completionEvidence("hold_up_item", "item_held_up", rewrite(heldKeys.fields, { held_item_after: "(O)25" })),
+    false,
+    "the sprite's raised item must be the item the body holds",
+  );
+  assert.equal(
+    completionEvidence("hold_up_item", "item_held_up", rewrite(heldKeys.fields, { held_item_before: "undefined" })),
+    false,
+    "a before reading is none or an item id, never a language token",
+  );
+  assert.equal(
+    completionEvidence("hold_up_item", "item_held_up", rewrite(heldKeys.fields, { sitting: "true" })),
+    false,
+    "showCarrying declines while sitting, so a sitting receipt is not this postcondition",
+  );
+});
+
 test("till_soil: the selection half is published, and the extended key list is what admits it", () => {
   // The Mod's own shape, key for key. `tool_selected`/`slot`/`tool_before`/`slot_before` are the four facts
   // `ToolActionEvidence.SelectionFacts` states and `tool_restored` is written after the handler put the actor's own
@@ -2264,6 +2410,12 @@ const DECLARATION_DEBT: Readonly<Record<string, string>> = Object.freeze({
     "`advance_day`'s detail carries a duplicate key by construction (`SleepAndAdvanceDayLifecycle.cs:863-894` appends " +
     "its settlement block to a base list that already names `topology`), so the row reads field membership and the " +
     "shared key/value reader cannot be used until the producer stops publishing one field twice",
+});
+
+test("the_receipt_corpus_digest_ignores_checkout_line_endings", () => {
+  const lf = [{ path: "integrations/stardew/Demo.cs", source: "// note\nclass Demo {}\n" }];
+  const crlf = [{ path: "integrations/stardew/Demo.cs", source: "// note\r\nclass Demo {}\r\n" }];
+  assert.equal(modSourceDigest(crlf), modSourceDigest(lf));
 });
 
 test("the_receipt_corpus_describes_the_mod_code_that_exists_now", (t) => {
@@ -2964,6 +3116,165 @@ test("enter_exit admits both door (enter_exit_completed) and map-edge warp (trav
       state: "succeeded",
       reasonCode: "travel_completed",
       evidence: { detail: "expected=Forest:68,0;actual=Farm:41,65" },
+    }).accepted,
+    false,
+  );
+});
+
+test("fertilize_tile accepts the producer's slot and named_slot evidence, and refuses a receipt missing them", () => {
+  const detail =
+    "location=Farm;target=fertilizer_0123456789abcdef;tile=3,4;item=(O)465;slot=2;named_slot=2;" +
+    "fertilizer_before=none;fertilizer_after=(O)465;inventory_before=3;inventory_after=2";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("fertilize_tile", {
+      state: "succeeded",
+      reasonCode: "fertilizer_applied",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  for (const missing of ["slot=2;", "named_slot=2;"]) {
+    assert.equal(
+      judgeStardewCompletionEvidence("fertilize_tile", {
+        state: "succeeded",
+        reasonCode: "fertilizer_applied",
+        evidence: { detail: detail.replace(missing, "") },
+      }).accepted,
+      false,
+      `fertilize_tile must require ${missing}`,
+    );
+  }
+});
+
+test("quest item delivery requires a nonempty quest_id and reads the real delivery shape", () => {
+  const detail =
+    "location=Farm;target=npc_relationship_0123456789abcdef;tile=3,4;npc=Jodi;item=(O)190;slot=4;named_slot=4;" +
+    "stack_before=1;points_before=0;gifts_today_before=0;gifts_this_week_before=0;quest_25_completed_before=false;" +
+    "quest_id=11;quest_target=Jodi;quest_item=(O)190;quest_number=1;quest_daily=true;quest_completed_before=false;" +
+    "quest_completed_after=true;quest_stays_in_log=true;completed_quests_before=0;completed_quests_after=1;" +
+    "stack_after=0;points_after=150;friendship_amount=150;quest_25_completed_after=false;showed_response=false;" +
+    "dialogue_open_after=false;menu_open_after=false";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("interact_npc_with_item", {
+      state: "succeeded",
+      reasonCode: "quest_item_delivered",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("interact_npc_with_item", {
+      state: "succeeded",
+      reasonCode: "quest_item_delivered",
+      evidence: { detail: detail.replace("quest_id=11", "quest_id=") },
+    }).accepted,
+    false,
+  );
+});
+
+test("place_crab_pot accepts the producer's named_slot and empty-overlay marker", () => {
+  const detail =
+    "source=(O)710;location=Farm;x=10;y=12;target=crab_pot_placement_0123456789abcdef;item=(O)710;slot=4;named_slot=4;" +
+    "source_empty_before=true;is_crab_pot=true;owner=680508790015262242;offset_x=0;offset_y=0;overlay_tiles=none;" +
+    "inventory_before=1;inventory_after=0";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("place_crab_pot", {
+      state: "succeeded",
+      reasonCode: "crab_pot_placed",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("place_crab_pot", {
+      state: "succeeded",
+      reasonCode: "crab_pot_placed",
+      evidence: { detail: detail.replace(";named_slot=4", "").replace(";overlay_tiles=none", "") },
+    }).accepted,
+    false,
+  );
+});
+
+test("place_wood_fence accepts the producer's named_slot and refuses a receipt without it", () => {
+  const detail =
+    "source=(O)322;location=Farm;x=6;y=8;target=wood_fence_712579a2f4c28cdb;item=(O)322;slot=5;named_slot=5;" +
+    "source_empty_before=true;is_fence=true;is_gate=false;health=57.66;max_health=57.66;inventory_before=1;inventory_after=0";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("place_wood_fence", {
+      state: "succeeded",
+      reasonCode: "wood_fence_placed",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("place_wood_fence", {
+      state: "succeeded",
+      reasonCode: "wood_fence_placed",
+      evidence: { detail: detail.replace(";named_slot=5", "") },
+    }).accepted,
+    false,
+  );
+});
+
+test("plant_sapling accepts the producer's named_slot and refuses a receipt without it", () => {
+  const detail =
+    "location=Farm;target=tree_sapling_0123456789abcdef;tile=7,8;item=(O)491;slot=4;named_slot=4;tree_type=Oak;" +
+    "inventory_before=1;inventory_after=0;native_placement=true";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("plant_sapling", {
+      state: "succeeded",
+      reasonCode: "sapling_planted",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("plant_sapling", {
+      state: "succeeded",
+      reasonCode: "sapling_planted",
+      evidence: { detail: detail.replace(";named_slot=4", "") },
+    }).accepted,
+    false,
+  );
+});
+
+test("named_slot is validated for every completion whose producer emits it", () => {
+  for (const actionId of ["bait_crab_pot", "place_item_on_pedestal", "open_geode", "put_item_in_fish_tank"]) {
+    const fixture = completionFixtures[actionId];
+    assert.ok(fixture, `blocked: ${actionId} has no fixture`);
+    const namedSlot = fixture.fields.find(([key]) => key === "named_slot")?.[1];
+    assert.ok(namedSlot, `${actionId} fixture must carry the producer's named_slot`);
+    const valid = detail(fixture.fields);
+    assert.equal(completionEvidence(actionId, fixture.reasonCode, valid), true, actionId);
+    for (const malformed of [
+      valid.replace(`;named_slot=${namedSlot}`, ""),
+      valid.replace(`named_slot=${namedSlot}`, "named_slot=37"),
+      valid.replace(`named_slot=${namedSlot}`, "named_slot=none"),
+    ])
+      assert.equal(completionEvidence(actionId, fixture.reasonCode, malformed), false, `${actionId}: ${malformed}`);
+  }
+});
+
+test("build_farm_building needs the producer's derived deltas and rejects a missing one", () => {
+  const detail =
+    "target=building_site_0123456789abcdef;location=Farm;tile=8,8;building_type=Coop;building_id=1;" +
+    "money_before=50000;money_after=46000;money_delta=-4000;build_cost=4000;" +
+    "materials_before=100;materials_after=90;materials_delta=-10;materials_required=10;" +
+    "build_days=3;days_of_construction_left=3;magical=false;tile_building_after=Coop;native_placement=true";
+  assert.deepEqual(
+    judgeStardewCompletionEvidence("build_farm_building", {
+      state: "succeeded",
+      reasonCode: "farm_building_built",
+      evidence: { detail },
+    }),
+    { accepted: true, refusal: null },
+  );
+  assert.equal(
+    judgeStardewCompletionEvidence("build_farm_building", {
+      state: "succeeded",
+      reasonCode: "farm_building_built",
+      evidence: { detail: detail.replace(";money_delta=-4000", "") },
     }).accepted,
     false,
   );

@@ -183,14 +183,14 @@ test("every accepted semantic evidence field rejects protocol scalar sentinels",
     [
       "place_wood_fence",
       "wood_fence_placed",
-      "source=(O)322;location=Farm;x=10;y=12;target=fence_01;item=(O)322;slot=4;source_empty_before=true;is_fence=true;is_gate=false;health=99;max_health=100;inventory_before=1;inventory_after=0",
-      ["location", "target"],
+      "source=(O)322;location=Farm;x=10;y=12;target=fence_01;item=(O)322;slot=4;named_slot=4;source_empty_before=true;is_fence=true;is_gate=false;health=99;max_health=100;inventory_before=1;inventory_after=0",
+      ["location", "target", "named_slot"],
     ],
     [
       "bait_crab_pot",
       "crab_pot_baited",
-      "source=(O)685;location=Farm;x=10;y=12;target=pot_01;pot=(O)710;slot=4;owner=1;bait_before=none;bait_after=(O)685;inventory_before=1;inventory_after=0;actionable=true;active_execution=null",
-      ["location", "target"],
+      "source=(O)685;location=Farm;x=10;y=12;target=pot_01;pot=(O)710;slot=4;named_slot=4;owner=1;bait_before=none;bait_after=(O)685;inventory_before=1;inventory_after=0;actionable=true;active_execution=null",
+      ["location", "target", "named_slot"],
     ],
     [
       "plant_seed",
@@ -498,7 +498,7 @@ test("water_crop completion evidence accepts both Mod water relations and reject
 
 test("place_wood_fence completion evidence is exact and fail-closed", () => {
   const valid =
-    "source=(O)322;location=Farm;x=10;y=12;target=wood_fence_deadbeef;item=(O)322;slot=4;source_empty_before=true;is_fence=true;is_gate=false;health=99;max_health=100;inventory_before=1;inventory_after=0";
+    "source=(O)322;location=Farm;x=10;y=12;target=wood_fence_deadbeef;item=(O)322;slot=4;named_slot=4;source_empty_before=true;is_fence=true;is_gate=false;health=99;max_health=100;inventory_before=1;inventory_after=0";
   const receipt = {
     state: "succeeded",
     reasonCode: "wood_fence_placed",
@@ -514,6 +514,8 @@ test("place_wood_fence completion evidence is exact and fail-closed", () => {
     valid.replace("inventory_before=1;inventory_after=0", "inventory_before=2;inventory_after=2"),
     valid.replace("x=10", "x=1001"),
     valid.replace("slot=4", "slot=37"),
+    valid.replace(";named_slot=4", ""),
+    valid.replace("named_slot=4", "named_slot=37"),
     valid.replace("inventory_before=1", "inventory_before=2").replace("inventory_after=0", "inventory_after=1"),
     `${valid};target=wood_fence_duplicate`,
     valid.replace("source=(O)322", "source=unknown"),
@@ -536,7 +538,7 @@ test("place_wood_fence completion evidence is exact and fail-closed", () => {
 
 test("bait_crab_pot completion evidence preserves decimal owner identity and exact native transition", () => {
   const valid =
-    "source=(O)685;location=Farm;x=34;y=52;target=bait_crab_pot_ecedec446e08d884;pot=(O)710;slot=5;owner=680508790015262242;bait_before=none;bait_after=(O)685;inventory_before=1;inventory_after=0;actionable=true;active_execution=null";
+    "source=(O)685;location=Farm;x=34;y=52;target=bait_crab_pot_ecedec446e08d884;pot=(O)710;slot=5;named_slot=5;owner=680508790015262242;bait_before=none;bait_after=(O)685;inventory_before=1;inventory_after=0;actionable=true;active_execution=null";
   const receipt = {
     state: "succeeded",
     reasonCode: "crab_pot_baited",
@@ -551,6 +553,8 @@ test("bait_crab_pot completion evidence preserves decimal owner identity and exa
     valid.replace("inventory_before=1;inventory_after=0", "inventory_before=1;inventory_after=1"),
     valid.replace("actionable=true", "actionable=false"),
     valid.replace("active_execution=null", "active_execution=execution_01"),
+    valid.replace(";named_slot=5", ""),
+    valid.replace("named_slot=5", "named_slot=37"),
     `${valid};owner=680508790015262242`,
     `${valid};unknown=value`,
   ])
@@ -828,7 +832,7 @@ test("pickup_item completion evidence requires the native auto-collect and an ac
 
 test("fertilize_tile completion evidence requires the exact applied fertilizer and decrement", () => {
   const valid =
-    "location=Farm;target=soil_01;tile=5,9;item=(O)368;fertilizer_before=none;fertilizer_after=(O)368;inventory_before=1;inventory_after=0";
+    "location=Farm;target=soil_01;tile=5,9;item=(O)368;slot=2;named_slot=2;fertilizer_before=none;fertilizer_after=(O)368;inventory_before=1;inventory_after=0";
   const receipt = {
     state: "succeeded",
     reasonCode: "fertilizer_applied",
@@ -842,6 +846,8 @@ test("fertilize_tile completion evidence requires the exact applied fertilizer a
     valid.replace("fertilizer_before=none", "fertilizer_before=false"),
     valid.replace("item=(O)368", "item=none"),
     valid.replace("target=soil_01", "target=soil 01"),
+    valid.replace(";named_slot=2", ""),
+    valid.replace("named_slot=2", "named_slot=37"),
     `${valid};fertilizer_after=(O)369`,
   ])
     assert.equal(
@@ -856,7 +862,7 @@ test("fertilize_tile completion evidence requires the exact applied fertilizer a
 
 test("place_crab_pot completion evidence requires the exact native placement facts", () => {
   const valid =
-    "source=(O)710;location=Farm;x=10;y=12;target=crab_pot_01;item=(O)710;slot=4;source_empty_before=true;is_crab_pot=true;owner=680508790015262242;offset_x=0;offset_y=0;overlay_tiles=11,12:1|10,13:2;inventory_before=1;inventory_after=0";
+    "source=(O)710;location=Farm;x=10;y=12;target=crab_pot_01;item=(O)710;slot=4;named_slot=4;source_empty_before=true;is_crab_pot=true;owner=680508790015262242;offset_x=0;offset_y=0;overlay_tiles=11,12:1|10,13:2;inventory_before=1;inventory_after=0";
   const receipt = {
     state: "succeeded",
     reasonCode: "crab_pot_placed",
@@ -876,6 +882,8 @@ test("place_crab_pot completion evidence requires the exact native placement fac
     valid.replace("inventory_before=1;inventory_after=0", "inventory_before=1;inventory_after=1"),
     valid.replace("y=12", "y=1001"),
     valid.replace("slot=4", "slot=37"),
+    valid.replace(";named_slot=4", ""),
+    valid.replace("named_slot=4", "named_slot=37"),
     `${valid};is_crab_pot=true`,
   ])
     assert.equal(

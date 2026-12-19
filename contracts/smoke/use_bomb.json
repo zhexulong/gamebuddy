@@ -1,0 +1,69 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "use_bomb",
+  "program": true,
+  "discovery": {
+    "none": "the use_bomb declaration names no targetFamily; fixture native_use_bomb_v1 arms one Cherry Bomb (O)286 in the pack beside a clear Farm tile at 31,42"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "inventoryItemFacts",
+      "field": "slot",
+      "where": {
+        "qualifiedItemId": "(O)286"
+      }
+    },
+    "expectedQualifiedItemId": {
+      "source": "inventoryItemFacts",
+      "field": "qualifiedItemId",
+      "where": {
+        "qualifiedItemId": "(O)286"
+      }
+    }
+  },
+  "args": {
+    "x": 31,
+    "y": 42
+  },
+  "evidence": {
+    "location": "Farm",
+    "tile": "31,42",
+    "blast_radius_tiles": "3",
+    "escape_blocked": "false",
+    "stop_requested_during_fuse": "false",
+    "other_farmer_entered_during_fuse": "false",
+    "settled_by": "engine_flag:bomb_sprite_fuse_completed"
+  },
+  "delta": [
+    {
+      "to": "fuse_ms",
+      "atLeast": 1
+    },
+    {
+      "to": "destroyed_objects",
+      "atLeast": 0
+    },
+    {
+      "from": "health_before",
+      "to": "health_after",
+      "atLeast": 0
+    },
+    {
+      "to": "stamina_before",
+      "atLeast": 0
+    },
+    {
+      "to": "stamina_after",
+      "atLeast": 0
+    }
+  ],
+  "unasserted": {
+    "evidence.qualified_item_id": "the runner compares qualified_item_id to the bomb row it selected; this contract pins the fixture's only explosive (O)286 in secondaryBindings",
+    "worldAfter.worldObjectTargets": "the runner searches a fresh observation's worldObjectTargets for a bomb row on the target tile; discovery.none publishes no target row for rowAtTargetTile or excludesTarget to bind"
+  },
+  "stale": {
+    "refusedWith": [
+      "bomb_not_held"
+    ]
+  }
+}

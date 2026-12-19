@@ -1,0 +1,33 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "harvest_tree_moss",
+  "program": true,
+  "bindRow": "treeChopSourceTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(W)47"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ],
+    "require": {
+      "moss": true
+    }
+  },
+  "args": {}
+}

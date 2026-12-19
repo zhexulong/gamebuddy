@@ -92,11 +92,11 @@ public sealed class MovingSubjectRequestEquivalenceTests
         ["collect_animal_product/tool_not_owned"] = new Published("Rejected", "animal_product_tool_not_owned", "slot=0;remedy=reobserve_the_target_family", "<null>"),
         ["collect_animal_product/target_changed"] = new Published("Rejected", "animal_product_target_changed", "target=animal_product_68cb774aa01def70;remedy=reobserve_the_target_family", "<null>"),
         ["npc_relationship/gone"] = new Published("Rejected", "npc_relationship_target_gone", "target=npc_relationship_0000000000000000;remedy=reobserve_the_target_family", "<null>"),
-        ["npc_relationship/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=npc_relationship_b5586b3bf4942bb8;tile=0,0;distance=2;reach=1;approach=adjacent;stand_at=1,1", "<null>"),
+        ["npc_relationship/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=npc_relationship_b5586b3bf4942bb8;tile=7,2;distance=5;reach=1;approach=adjacent;stand_at=6,2", "<null>"),
         ["interact_npc_with_item/item_not_owned"] = new Published("Rejected", "item_not_owned_in_pack", "item=(O)24;named_slot=0;remedy=reobserve_the_target_family", "<null>"),
         ["interact_npc_with_item/item_mismatch"] = new Published("Rejected", "item_not_owned_in_pack", "item=(O)22;named_slot=0;remedy=reobserve_the_target_family", "<null>"),
         ["interact_npc_with_item/npc_gone"] = new Published("Rejected", "npc_interaction_target_gone", "target=npc_relationship_0000000000000000;remedy=reobserve_the_target_family", "<null>"),
-        ["interact_npc_with_item/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=npc_relationship_b5586b3bf4942bb8;tile=0,0;distance=2;reach=1;approach=adjacent;stand_at=1,1", "<null>"),
+        ["interact_npc_with_item/out_of_reach"] = new Published("Accepted", "accepted", "location=ProbeFarm;target=npc_relationship_b5586b3bf4942bb8;tile=7,2;distance=5;reach=1;approach=adjacent;stand_at=6,2", "<null>"),
     };
 
     /// <summary>
@@ -106,11 +106,11 @@ public sealed class MovingSubjectRequestEquivalenceTests
     private static readonly IReadOnlyDictionary<string, string> NotDrivenHeadless = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["npc_relationship/in_reach"] =
-            "measured: GameLocation.addCharacter'd NPC.Tile answers (0,0) while its Position is (448,128), so no villager "
-            + "can be placed inside the actor's reach and the inspection body is never reached from this probe",
+            "the native body beyond reach reads the content-backed Data/Characters table this bare probe never loads, "
+            + "so it is covered through the real-content ActionRunnerHarness fixture instead",
         ["interact_npc_with_item/in_reach"] =
-            "the same villager placement limit, and the body beyond it reads Data/NPCs for a villager this probe builds "
-            + "by hand",
+            "the item handoff body beyond reach reads Data/Characters and Data/NPCGiftTastes, which this bare probe "
+            + "never loads",
         ["pet_animal/native_pet"] =
             "Pet.checkAction's friendship mutation settles through a live actor's per-tick state; the walk and the two "
             + "held-item refusals above cover the request half that this unit moved",

@@ -137,6 +137,11 @@ test("runner check reports a runner that is not on disk", () => {
   );
 
   assert.deepEqual(checkRunnerResolution({ toolsDir }), []);
+  // A contract-route action resolves to no runner and is not sent to join(null).
+  assert.deepEqual(
+    checkRunnerResolution({ actionIds: ["till_soil"], resolve: () => null, toolsDir: "/no-such-tools-dir" }),
+    [],
+  );
 });
 
 // The property is "importing it starts nothing", so the falsifier is a runner that starts something on import - with

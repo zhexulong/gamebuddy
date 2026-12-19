@@ -1,0 +1,18 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "enter_exit",
+  "program": true,
+  "expectedReasonCode": "enter_exit_completed",
+  "prerequisites": [{ "kind": "walk_adjacent_to_warp" }],
+  "bindRow": "warps",
+  "rowBindings": {
+    "x": "sourceX",
+    "y": "sourceY"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": ["sourceX", "sourceY", "targetLocation", "targetX", "targetY"]
+  },
+  "args": {}
+}

@@ -354,8 +354,8 @@
         "npcName": "Abigail",
         "talkedToToday": false,
         "targetId": "npc_relationship_b5586b3bf4942bb8",
-        "x": 0,
-        "y": 0
+        "x": 3,
+        "y": 4
       }
     ],
     "otherFarmers": [

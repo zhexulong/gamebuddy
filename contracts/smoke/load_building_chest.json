@@ -1,0 +1,54 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "load_building_chest",
+  "program": true,
+  "bindRow": "buildingChestTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "loadInputSlot",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId",
+      "buildingType",
+      "chestId",
+      "branch",
+      "stackCount",
+      "itemCount",
+      "loadInputSlot"
+    ],
+    "require": {
+      "branch": "load"
+    }
+  },
+  "args": {},
+  "evidence": {
+    "target": {
+      "equalsTarget": "targetId"
+    },
+    "location": {
+      "equalsTarget": "location"
+    },
+    "branch": "load",
+    "native_accepted": "true",
+    "item_accepted": "true",
+    "native_refusal": "none",
+    "native_menu_opened": "false"
+  },
+  "delta": [
+    {
+      "to": "moved_count",
+      "atLeast": 1
+    },
+    {
+      "to": "required_count",
+      "atLeast": 1
+    }
+  ]
+}

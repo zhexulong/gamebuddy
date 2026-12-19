@@ -52,7 +52,8 @@ import { describeMemberDiff } from "../../tools/lib/member-diff.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const MIGRATED = "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs";
+const RETIRED_RUNNER = "tools/run-stardew-native-local-player-move-smoke.mjs";
+const HISTORICAL_SWEEP = "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs";
 /**
  * The scan MINUS the declared session drivers: a runner that drives a whole session cannot supply a single-action
  * `defineSmokeScenario`, so the population the template question is asked of excludes exactly the declared rows.
@@ -138,17 +139,26 @@ test("the real tree: the population is the directory scan, and every runner eith
   assert.equal(report.baselined, report.handWritten, "every hand-written runner is either baselined or a finding");
   assert.equal(report.ok, true, report.findings.join("\n"));
 
-  // The migrated runner is the one this unit migrated, and it is what "conforming" means here.
-  const row = report.rows.find((entry) => entry.file === MIGRATED);
-  assert.deepEqual(row, {
-    file: MIGRATED,
-    importsTemplate: true,
-    suppliesDefinition: true,
-    ownsBootstrap: [],
-    conforming: true,
-    reasons: [],
-    baselined: false,
-  });
+  // The retired runner left the tree with its gate now on the contract; every row still reports its own reading.
+  assert.equal(
+    report.rows.some((entry) => entry.file === RETIRED_RUNNER),
+    false,
+    "the retired runner is not in the report",
+  );
+  for (const row of report.rows) {
+    assert.equal(
+      row.conforming,
+      row.importsTemplate && row.suppliesDefinition,
+      `${row.file} conforms only with a template import and a scenario definition`,
+    );
+    if (row.conforming) {
+      assert.deepEqual(row.ownsBootstrap, [], `${row.file} must own no bootstrap`);
+      assert.deepEqual(row.reasons, [], `${row.file} must state no local reason`);
+    } else {
+      assert.ok(row.reasons.length > 0, `${row.file} must name why it is hand-written`);
+    }
+    assert.equal(row.baselined, !row.conforming, `${row.file} is baselined exactly when it is hand-written`);
+  }
 
   // Cross-check against an independent read of the directory: a hand-maintained list would drift here first.
   const onDisk = execFileSync("git", ["ls-files", "--", "tools"], {
@@ -174,12 +184,16 @@ test("the population excludes the template, the template's own home, and every f
   // Declared files exist on disk, so "excluded" cannot be true because the file is not there.
   const present = readFileSync ? true : false;
   assert.ok(present);
-  assert.ok(population.includes(MIGRATED), "the migrated runner is in the population");
+  assert.ok(!population.includes(RETIRED_RUNNER), "the retired runner is not in the population");
   assert.ok(
     !population.includes("tools/run-stardew-native-local-player-sweep-scythe-smoke.test.mjs"),
     "a runner's own suite is not a runner",
   );
   assert.ok(!population.includes("tools/run-stardew-native-local-player-multi-day-smoke.mutation.mjs"));
+  assert.ok(
+    !population.includes("tools/live-run/stardew/run-stardew-native-local-agent-ab-live.support.mjs"),
+    "a runner support module is not a runner",
+  );
 });
 
 test("the baseline records the runners that predate the template, each with its reason, and nothing else", () => {
@@ -198,28 +212,28 @@ test("the baseline records the runners that predate the template, each with its 
       "the baseline is exactly the runners that do not conform to the template, and nothing else",
   );
   for (const entry of baseline) assert.equal(entry.reason, BASELINE_REASON, `${entry.file} carries ${entry.reason}`);
-  assert.ok(!baseline.some((entry) => entry.file === MIGRATED), "the migrated runner left the baseline");
+  assert.ok(!baseline.some((entry) => entry.file === RETIRED_RUNNER), "the retired runner is not in the baseline");
   assert.equal(BASELINE_PATH, "tools/baselines/native-local-runner-scaffold.json");
 });
 
 test("red (history): the pre-migration sweep-scythe runner is a finding that names what it spells", (t) => {
-  const historical = runnerAtRevision(COPY_REVISION, MIGRATED);
+  const historical = runnerAtRevision(COPY_REVISION, HISTORICAL_SWEEP);
   if (typeof historical !== "string") return t.skip(`not measured: ${historical.unavailable}`);
   // The revision really is the copy: 627 lines that read their own config and connect their own client.
   assert.ok(historical.split("\n").length > 600, "the pinned revision no longer carries the copied runner");
   const population = runnerFiles({ root: REPOSITORY_ROOT });
-  const runners = population.map((file) => ({
-    file,
-    source: file === MIGRATED ? historical : readFileSync(resolve(REPOSITORY_ROOT, file), "utf8"),
-  }));
-  const baseline = readBaseline({ root: REPOSITORY_ROOT }).filter((entry) => entry.file !== MIGRATED);
+  const runners = [
+    ...population.map((file) => ({ file, source: readFileSync(resolve(REPOSITORY_ROOT, file), "utf8") })),
+    { file: HISTORICAL_SWEEP, source: historical },
+  ];
+  const baseline = readBaseline({ root: REPOSITORY_ROOT }).filter((entry) => entry.file !== HISTORICAL_SWEEP);
   const report = judge({ runners, baseline });
   assert.equal(report.ok, false);
   assert.equal(report.conforming, 0, "at that revision no runner imported the template");
   assertFinding(
     report,
     new RegExp(
-      `^runner_reimplements_the_scaffold:${MIGRATED}:no_template_import\\+hand_written_bootstrap:readNativeClientConfig\\+` +
+      `^runner_reimplements_the_scaffold:${HISTORICAL_SWEEP}:no_template_import\\+hand_written_bootstrap:readNativeClientConfig\\+` +
         "hand_written_bootstrap:connectNativeLocalClient\\+hand_written_bootstrap:connectWithRetry$",
       "u",
     ),

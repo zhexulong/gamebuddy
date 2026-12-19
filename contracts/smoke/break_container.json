@@ -1,0 +1,31 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "break_container",
+  "program": true,
+  "bindRow": "worldObjectTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "targetId"
+    ],
+    "require": {
+      "kind": "breakable_container"
+    }
+  },
+  "args": {},
+  "stale": {
+    "refusedWith": [
+      "break_container_source_target_not_found"
+    ]
+  }
+}

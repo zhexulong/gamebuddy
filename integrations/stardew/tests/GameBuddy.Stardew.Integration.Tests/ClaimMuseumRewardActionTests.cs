@@ -31,7 +31,7 @@ public sealed class ClaimMuseumRewardActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.museumrewards.cs";
     private const string FixtureFile = "ModEntry.Fixtures.ClaimMuseumReward.cs";
-    private const string RunnerFile = "run-stardew-native-local-player-claim-museum-reward-smoke.mjs";
+    private const string ContractFile = "claim_museum_reward.json";
     private const string CatalogFile = "src/Core/Policy/FarmhandActionDefinitions.cs";
     private const string RouterFile = "Handlers/WorldLifecycleActionHandler.cs";
 
@@ -174,23 +174,20 @@ public sealed class ClaimMuseumRewardActionTests
     }
 
     [Fact]
-    public void Runner_AssertsTheObservedWorldChange_AndCarriesTheNegativeCase()
+    public void Contract_AssertsTheObservedWorldChange_AndCarriesTheNegativeCase()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", RunnerFile));
-        runner.Should().Contain("const ACTION = \"claim_museum_reward\";");
-        runner.Should().Contain("assertRequiredCapabilities");
-        runner.Should().NotContain("assertExactCapabilities");
-        runner.Should().Contain("connectNativeLocalClient");
+        string contract = ReadRepositoryFile(Path.Combine("contracts", "smoke", ContractFile));
+        contract.Should().Contain("\"schema\": \"stardew-action-smoke-contract/v1\"");
+        contract.Should().Contain("\"action\": \"claim_museum_reward\"");
         foreach (string clause in new[]
                  {
                      "museumRewardTargets",
-                     "museum_rewards_collected",
                      "museum_rewards_empty",
-                     "museum_reward_stale_not_refused",
-                     "not_checked",
-                     "export function assertClaimMuseumRewardPostconditions",
+                     "museum_reward_target_moved",
+                     "rewards_collected",
+                     "rewards_after",
                  })
-            runner.Should().Contain(clause, $"{RunnerFile} must carry {clause}");
+            contract.Should().Contain(clause, $"{ContractFile} must carry {clause}");
     }
 
     [Fact]

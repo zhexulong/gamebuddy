@@ -1,0 +1,24 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "dye_clothing_with_item",
+  "program": true,
+  "bindRow": "tailoringTargets",
+  "rowBindings": {
+    "leftSlot": "leftSlot",
+    "rightSlot": "rightSlot",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "leftSlot",
+      "rightSlot",
+      "targetId"
+    ],
+    "require": {
+      "kind": "dye"
+    }
+  },
+  "args": {}
+}

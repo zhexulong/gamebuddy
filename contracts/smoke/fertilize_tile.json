@@ -1,0 +1,31 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "fertilize_tile",
+  "program": true,
+  "expectedReasonCode": "fertilizer_applied",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "fertilizerTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "slot": "slot",
+    "expectedQualifiedItemId": "qualifiedItemId",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "slot",
+      "qualifiedItemId",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

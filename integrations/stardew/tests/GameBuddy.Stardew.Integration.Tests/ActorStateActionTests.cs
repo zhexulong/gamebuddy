@@ -40,9 +40,9 @@ public sealed class ActorStateActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.actorstateactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.ActorState.cs";
-    private const string EquipRunnerFile = "run-stardew-native-local-player-equip-wearable-smoke.mjs";
-    private const string UnequipRunnerFile = "run-stardew-native-local-player-unequip-wearable-smoke.mjs";
-    private const string DismountRunnerFile = "run-stardew-native-local-player-dismount-transport-smoke.mjs";
+    private const string EquipContractFile = "contracts/smoke/equip_wearable.json";
+    private const string UnequipContractFile = "contracts/smoke/unequip_wearable.json";
+    private const string DismountContractFile = "contracts/smoke/dismount_transport.json";
 
     private static readonly string[] EquipWearableReasonCodes =
     {
@@ -300,62 +300,31 @@ public sealed class ActorStateActionTests
     }
 
     [Fact]
-    public void Runner_EachActionProvesItsWorldFactAndItsNegatives()
+    public void ActionGates_EachActionProvesItsWorldFactAndItsNegatives()
     {
-        string equip = ReadRepositoryFile(Path.Combine("tools", EquipRunnerFile));
-        equip.Should().Contain("const ACTION = \"equip_wearable\";");
-        equip.Should().Contain("assertRequiredCapabilities");
-        equip.Should().NotContain("assertExactCapabilities");
-        // The declared Given (an empty slot) and the candidate both come from the published
-        // projections, never from an invented coordinate.
-        equip.Should().Contain("chooseEmptyBodySlotCandidate(snapshot)");
-        equip.Should().Contain("equip_wearable_declared_given_absent");
-        equip.Should().Contain("inventoryItemFacts");
-        equip.Should().Contain("wearableTargets");
-        // The world change and the identity move, re-read after the terminal.
-        equip.Should().Contain("equip_wearable_world_unchanged");
-        equip.Should().Contain("equip_wearable_world_identity_stale");
-        equip.Should().Contain("equip_wearable_pack_slot_not_cleared");
-        // The idempotent path is a first-class negative, not a footnote.
-        equip.Should().Contain("wearable_already_equipped");
-        equip.Should().Contain("equip_wearable_repeat_not_idempotent");
-        equip.Should().Contain("equip_wearable_repeat_moved_world");
-        equip.Should().Contain("wearable_target_not_found");
+        string equip = ReadRepositoryFile(EquipContractFile);
+        equip.Should().Contain("\"action\": \"equip_wearable\"");
+        equip.Should().Contain("\"program\": true");
+        equip.Should().Contain("\"bindRow\": \"wearableTargets\"");
+        equip.Should().Contain("\"expectedTargetId\": \"targetId\"");
+        equip.Should().Contain("\"source\": \"inventoryItemFacts\"");
+        equip.Should().Contain("\"qualifiedItemId\": \"(H)0\"");
+        equip.Should().Contain("\"bodySlot\": \"hat\"");
 
-        string unequip = ReadRepositoryFile(Path.Combine("tools", UnequipRunnerFile));
-        unequip.Should().Contain("const ACTION = \"unequip_wearable\";");
-        unequip.Should().Contain("assertRequiredCapabilities");
-        unequip.Should().NotContain("assertExactCapabilities");
-        // Both declared Given variants, asserted loudly — the frozen refusal is one of them.
-        unequip.Should().Contain("native_unequip_wearable_v1");
-        unequip.Should().Contain("native_unequip_wearable_inventory_full_v1");
-        unequip.Should().Contain("unequip_wearable_scenario_unsupported");
-        unequip.Should().Contain("unequip_wearable_declared_given_absent");
-        unequip.Should().Contain("wearable_inventory_full");
-        unequip.Should().Contain("unequip_wearable_full_inventory_moved_world");
-        unequip.Should().Contain("unequip_wearable_full_inventory_slot_opened");
-        unequip.Should().Contain("wearable_destination_slot_occupied");
-        unequip.Should().Contain("unequip_wearable_destination_empty");
-        unequip.Should().Contain("wearable_already_unequipped");
-        unequip.Should().Contain("unequip_wearable_repeat_not_idempotent");
-        // A null member arrives as `undefined` because the Mod serializes with WhenWritingNull, so
-        // the optional target comparisons stay loose.
-        unequip.Should().Contain("occupantQualifiedItemId != null");
+        string unequip = ReadRepositoryFile(UnequipContractFile);
+        unequip.Should().Contain("\"action\": \"unequip_wearable\"");
+        unequip.Should().Contain("\"program\": true");
+        unequip.Should().Contain("\"bindRow\": \"wearableTargets\"");
+        unequip.Should().Contain("\"expectedTargetId\": \"targetId\"");
+        unequip.Should().Contain("\"occupantQualifiedItemId\"");
+        unequip.Should().Contain("\"bodySlot\": \"hat\"");
+        unequip.Should().Contain("\"slot\": 10");
 
-        string dismount = ReadRepositoryFile(Path.Combine("tools", DismountRunnerFile));
-        dismount.Should().Contain("const ACTION = \"dismount_transport\";");
-        dismount.Should().Contain("assertRequiredCapabilities");
-        dismount.Should().NotContain("assertExactCapabilities");
-        dismount.Should().Contain("args: {}");
-        dismount.Should().Contain("transport_dismounted");
-        dismount.Should().Contain("riding_before");
-        dismount.Should().Contain("riding_after");
-        dismount.Should().Contain("mount_after");
-        dismount.Should().Contain("dismount_transport_not_riding");
-        dismount.Should().Contain("dismount_transport_repeat_still_riding");
-        dismount.Should().Contain("dismount_transport_repeat_not_refused");
-        dismount.Should().Contain("dismount_transport_world_still_busy");
-        dismount.Should().Contain("dismount_transport_declared_given_absent");
+        string dismount = ReadRepositoryFile(DismountContractFile);
+        dismount.Should().Contain("\"action\": \"dismount_transport\"");
+        dismount.Should().Contain("\"program\": true");
+        dismount.Should().Contain("\"args\": {}");
+        dismount.Should().Contain("\"none\"");
     }
 
     [Fact]

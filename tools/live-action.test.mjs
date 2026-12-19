@@ -318,18 +318,32 @@ test("the held vocabulary is the surface's own enum, and an ordinary item id is 
 
   await withFixtureRoot(async (root) => {
     // An item id through `--held` is not a bad argument: it is the OTHER flag's job, and the code says which one.
-    const item = parseLiveActionArguments(["--action", "pet_animal", "--held", "(O)72", "--fixture-root", root]);
+    const item = parseLiveActionArguments([
+      "--action",
+      "offer_gift_to_player",
+      "--held",
+      "(O)72",
+      "--fixture-root",
+      root,
+    ]);
     const itemError = await refusalOfAsync(() => planLiveAction(item, { env: PLAN_ENV }));
     assert.equal(itemError?.message, "invalid_held_selector:(O)72:use_--held-item");
 
     // Anything else is still an argument fact.
-    const nonsense = parseLiveActionArguments(["--action", "pet_animal", "--held", "wat", "--fixture-root", root]);
+    const nonsense = parseLiveActionArguments([
+      "--action",
+      "offer_gift_to_player",
+      "--held",
+      "wat",
+      "--fixture-root",
+      root,
+    ]);
     const nonsenseError = await refusalOfAsync(() => planLiveAction(nonsense, { env: PLAN_ENV }));
     assert.equal(nonsenseError?.message, "invalid_held_selector:wat");
 
     // And a tool category still plans exactly as it did: the perturbation publishes equip_tool beside the action.
     const tool = await planLiveAction(
-      parseLiveActionArguments(["--action", "pet_animal", "--held", "axe", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "offer_gift_to_player", "--held", "axe", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     assert.equal(tool.held, "axe");
@@ -340,14 +354,14 @@ test("the held vocabulary is the surface's own enum, and an ordinary item id is 
     // The declared hand is a FIXTURE Given: it must not widen the action set with equip_tool, and it must reach the
     // config the harness writes under exactly the field the Mod reads.
     const declared = await planLiveAction(
-      parseLiveActionArguments(["--action", "pet_animal", "--held-item", "(O)72", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "offer_gift_to_player", "--held-item", "(O)72", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     assert.equal(declared.heldItem, "(O)72");
     assert.equal(declared.held, null);
     assert.deepEqual(declared.heldExtra, [], "a declared hand needs no action: the fixture mints it");
-    assert.deepEqual(declared.actions, ["pet_animal"]);
-    assert.equal(declared.scenario, "native_pet_animal_v1");
+    assert.deepEqual(declared.actions, ["offer_gift_to_player"]);
+    assert.equal(declared.scenario, "native_paired_companion_v1");
     assert.deepEqual(describePlan(declared).heldItem, {
       qualifiedItemId: "(O)72",
       appliedBy: "NativeLocalPlayerFixture.HeldItemQualifiedId",
@@ -489,7 +503,9 @@ test("a leftover working save refuses the launch before any fixture mutation, na
       writeTemplateSave(root);
       const before = readdirSync(root).sort();
       const error = await refusalOfAsync(() =>
-        planLiveAction(parseLiveActionArguments(["--action", "pet_animal", "--fixture-root", root]), { env }),
+        planLiveAction(parseLiveActionArguments(["--action", "offer_gift_to_player", "--fixture-root", root]), {
+          env,
+        }),
       );
       assert.equal(error?.message, `live_action_working_save_present:${join(saveRoot, SLOT)}`);
       // The numbers a reader needs to recognise the world: when it was written, which game it is, and its calendar.
@@ -499,7 +515,7 @@ test("a leftover working save refuses the launch before any fixture mutation, na
       // Before any fixture mutation: the root is byte-identical, with no lock and no backup.
       assert.deepEqual(readdirSync(root).sort(), before);
       assert.equal(existsSync(join(root, ".stardew-native-local-player-fixture.lock")), false);
-      assert.equal(existsSync(join(root, "native-local-pet-animal-fixture-backup")), false);
+      assert.equal(existsSync(join(root, "native-local-offer-gift-to-player-fixture-backup")), false);
     });
   });
 });
@@ -510,16 +526,16 @@ test("the pre-launch line names what will be exercised, and the world it will be
     const templateSave = join(root, "templates", SLOT, SLOT);
     const mtime = statSync(templateSave).mtime.toISOString();
     const plan = await planLiveAction(
-      parseLiveActionArguments(["--action", "pet_animal", "--held", "axe", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "offer_gift_to_player", "--held", "axe", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     const line = describeExercise(plan);
-    assert.match(line, /action=pet_animal/u);
-    assert.match(line, /family=petTargets/u);
+    assert.match(line, /action=offer_gift_to_player/u);
+    assert.match(line, /family=otherFarmers/u);
     // Never a predicted count: the population is read at attach, so a number here would be a guess.
     assert.match(line, /targets=counted-at-attach/u);
     assert.match(line, /held=tool:axe \(via equip_tool\)/u);
-    assert.match(line, /scenario=native_pet_animal_v1/u);
+    assert.match(line, /scenario=native_paired_companion_v1/u);
     assert.ok(line.includes(`save=${join(PLAN_ENV.APPDATA, "StardewValley", "Saves", SLOT)}(absent)`));
     // A reader must be able to tell a pristine template from one that has been played.
     assert.ok(line.includes(`mtime=${mtime}`));
@@ -536,45 +552,43 @@ test("the pre-launch line names what will be exercised, and the world it will be
 
 test("a held perturbation publishes equip_tool beside the action only when the scenario does not", async () => {
   await withFixtureRoot(async (root) => {
-    const plain = await planLiveAction(parseLiveActionArguments(["--action", "pet_animal", "--fixture-root", root]), {
-      env: PLAN_ENV,
-    });
-    assert.deepEqual(plain.actions, ["pet_animal"]);
+    const plain = await planLiveAction(
+      parseLiveActionArguments(["--action", "offer_gift_to_player", "--fixture-root", root]),
+      {
+        env: PLAN_ENV,
+      },
+    );
+    assert.deepEqual(plain.actions, ["offer_gift_to_player"]);
     assert.deepEqual(plain.heldExtra, []);
-    assert.equal(plain.scenario, "native_pet_animal_v1");
+    assert.equal(plain.scenario, "native_paired_companion_v1");
 
     const held = await planLiveAction(
-      parseLiveActionArguments(["--action", "pet_animal", "--held", "axe", "--fixture-root", root]),
+      parseLiveActionArguments(["--action", "offer_gift_to_player", "--held", "axe", "--fixture-root", root]),
       { env: PLAN_ENV },
     );
     assert.deepEqual(held.heldExtra, ["equip_tool"]);
-    assert.deepEqual(held.actions, ["pet_animal", "equip_tool"]);
-    assert.equal(held.scenario, "native_pet_animal_v1", "the perturbation must not change the world it runs in");
-
-    // till_soil already publishes equip_tool as its own tool-selection prerequisite: nothing is widened.
-    const already = await planLiveAction(
-      parseLiveActionArguments(["--action", "till_soil", "--held", "hoe", "--fixture-root", root]),
-      { env: PLAN_ENV },
-    );
-    assert.deepEqual(already.heldExtra, []);
-    assert.ok(already.actions.includes("equip_tool"));
+    assert.deepEqual(held.actions, ["offer_gift_to_player", "equip_tool"]);
+    assert.equal(held.scenario, "native_paired_companion_v1", "the perturbation must not change the world it runs in");
   });
 });
 
 test("the plan resolves the roots, the client config and the executor that the live form will use", async () => {
   await withFixtureRoot(async (root) => {
-    const plan = await planLiveAction(parseLiveActionArguments(["--action", "pet_animal", "--fixture-root", root]), {
-      env: PLAN_ENV,
-    });
+    const plan = await planLiveAction(
+      parseLiveActionArguments(["--action", "offer_gift_to_player", "--fixture-root", root]),
+      {
+        env: PLAN_ENV,
+      },
+    );
     assert.equal(plan.saveName, SLOT, "the root's single binding names the observed slot");
     assert.equal(plan.clientConfigPath, join(root, "mods", "GameBuddy", "config.json"));
     assert.equal(plan.modsPath, join(root, "mods"));
-    assert.equal(plan.backupName, "native-local-pet-animal-fixture-backup");
-    assert.equal(plan.executor.runnerFile, "run-stardew-native-local-player-pet-animal-smoke.mjs");
-    assert.equal(plan.executor.export, "runPetAnimalSmoke");
+    assert.equal(plan.backupName, "native-local-offer-gift-to-player-fixture-backup");
+    assert.equal(plan.executor.runnerFile, "run-stardew-native-local-player-gift-smoke.mjs");
+    assert.equal(plan.executor.export, "runOfferGiftToPlayerSmoke");
     assert.equal(plan.executor.shape, "receipts-second");
     assert.equal(plan.stardewSaveRoot, join(PLAN_ENV.APPDATA, "StardewValley", "Saves"));
-    assert.equal(plan.targetField, "petTargets");
+    assert.equal(plan.targetField, "otherFarmers");
 
     const printed = describePlan(plan);
     assert.equal(printed.state, "planned");
@@ -583,13 +597,22 @@ test("the plan resolves the roots, the client config and the executor that the l
     }
     assert.equal(printed.target.policy, "nearest");
     assert.equal(printed.held, null);
+
+    // A contract-route action has no runner for live-action to drive: it refuses by name rather than guessing one.
+    await assert.rejects(
+      () =>
+        planLiveAction(parseLiveActionArguments(["--action", "pet_animal", "--fixture-root", root]), { env: PLAN_ENV }),
+      /stardew_action_gate_route_is_contract:pet_animal/u,
+    );
   });
 });
 
 test("the plan refuses what a live run would pay for after a boot", async () => {
   await withFixtureRoot(async (root) => {
     const transaction = await refusalOfAsync(() =>
-      planLiveAction(parseLiveActionArguments(["--action", "pet_animal", "--fixture-root", root]), { env: PLAN_ENV }),
+      planLiveAction(parseLiveActionArguments(["--action", "offer_gift_to_player", "--fixture-root", root]), {
+        env: PLAN_ENV,
+      }),
     );
     assert.equal(transaction, null, "a free root plans");
 
@@ -603,7 +626,7 @@ test("the plan refuses what a live run would pay for after a boot", async () => 
 
   await withFixtureRoot(
     async (root) => {
-      const options = parseLiveActionArguments(["--action", "pet_animal", "--fixture-root", root]);
+      const options = parseLiveActionArguments(["--action", "offer_gift_to_player", "--fixture-root", root]);
       const error = await refusalOfAsync(() => planLiveAction(options, { env: PLAN_ENV }));
       assert.equal(error?.message, "live_action_binding_missing:" + root);
     },
@@ -612,7 +635,7 @@ test("the plan refuses what a live run would pay for after a boot", async () => 
 
   await withFixtureRoot(
     async (root) => {
-      const options = parseLiveActionArguments(["--action", "pet_animal", "--fixture-root", root]);
+      const options = parseLiveActionArguments(["--action", "offer_gift_to_player", "--fixture-root", root]);
       const error = await refusalOfAsync(() => planLiveAction(options, { env: PLAN_ENV }));
       assert.equal(error?.message, `live_action_template_missing:${join(root, "templates", SLOT)}`);
     },
@@ -622,14 +645,16 @@ test("the plan refuses what a live run would pay for after a boot", async () => 
   await withFixtureRoot(async (root) => {
     const options = parseLiveActionArguments([
       "--action",
-      "move_to_tile",
+      "accompany_player",
+      "--fixture-topology",
+      "paired",
       "--target",
       "nearest",
       "--fixture-root",
       root,
     ]);
     const error = await refusalOfAsync(() => planLiveAction(options, { env: PLAN_ENV }));
-    assert.equal(error?.message, "target_policy_unavailable:move_to_tile:no_declared_target_field");
+    assert.equal(error?.message, "target_policy_unavailable:accompany_player:no_declared_target_field");
   });
 });
 
@@ -1217,11 +1242,11 @@ test("a passing run whose own runner also proves a refusal is judged on the exec
 });
 
 async function planForStub({ held = "axe", heldItem = null } = {}) {
-  const plan = await withFixtureRoot((root) =>
+  const base = await withFixtureRoot((root) =>
     planLiveAction(
       parseLiveActionArguments([
         "--action",
-        "pet_animal",
+        "offer_gift_to_player",
         ...(held === null ? [] : ["--held", held]),
         ...(heldItem === null ? [] : ["--held-item", heldItem]),
         "--fixture-root",
@@ -1230,6 +1255,29 @@ async function planForStub({ held = "axe", heldItem = null } = {}) {
       { env: PLAN_ENV },
     ),
   );
+  const plan = {
+    ...base,
+    action: "pet_animal",
+    targetField: "petTargets",
+    scenario: "native_pet_animal_v1",
+    executor: {
+      runnerFile: "contracts/smoke/pet_animal.json",
+      export: "contract",
+      shape: "contract",
+      invoke: async (client) => {
+        await client.execute({
+          requestId: "stub_pet_animal",
+          action: "pet_animal",
+          args: { x: 6, y: 5, expectedTargetId: "pet_0123456789abcdef" },
+        });
+        return {
+          state: "passed",
+          reasonCode: "pet_completed",
+          target: { targetId: "pet_0123456789abcdef", x: 6, y: 5 },
+        };
+      },
+    },
+  };
   return { plan, config: stubClientConfig(plan) };
 }
 

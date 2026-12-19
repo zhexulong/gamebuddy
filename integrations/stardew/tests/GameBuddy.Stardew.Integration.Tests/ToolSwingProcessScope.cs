@@ -46,10 +46,11 @@ internal sealed class ToolSwingProcessScope : IDisposable
         this.locationDataBefore = LocationDataField.GetValue(null);
     }
 
-    internal static ToolSwingProcessScope Create()
+    internal static ToolSwingProcessScope Create(bool preserveContent = false)
     {
         var scope = new ToolSwingProcessScope();
         MultiplayerField.SetValue(null, FormatterServices.GetUninitializedObject(typeof(Multiplayer)));
+        if (preserveContent) return scope;
         ContentField.SetValue(null, FormatterServices.GetUninitializedObject(typeof(NoContentManager)));
         // The ONE `Data/Locations` lookup a tilled tile makes: `Hoe.DoFunction` ends each tile in
         // `checkForBuriedItem`, whose first line is `GetData()` (GameLocation.cs:15211) - an EMPTY table is the honest

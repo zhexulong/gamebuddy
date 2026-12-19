@@ -63,7 +63,7 @@ namespace GameBuddy.Stardew;
 // (:2510/:2808) returns true without drawing. Those are native behaviours of
 // talking to those villagers, not something this action should suppress — but
 // none of them is the talk branch, so none of them may be reported as
-// `npc_talked`. They land in `talk_to_npc_no_dialogue` with the observed menu
+// `talk_to_npc_talked`. They land in `talk_to_npc_no_dialogue` with the observed menu
 // type in the evidence, which is exactly the story: "the native entry handled
 // it, and no dialogue came up". No special-case refusals are invented for them.
 //
@@ -131,7 +131,7 @@ namespace GameBuddy.Stardew;
 // LIFECYCLE. Registered in FarmhandActionCatalog as
 // `FarmhandActionLifecycle.Experimental` (family `npc_social`, handler group
 // MachinesAndAnimals, descriptor `{ x, y, expectedTargetId }`, postcondition
-// `npc_talked`, native binding `NPC.checkAction`). Experimental keeps it off the
+// `talk_to_npc_talked`, native binding `NPC.checkAction`). Experimental keeps it off the
 // default Agent surface until it has passed its own native-local live gate; the
 // promotion to LiveVerified is a separate, explicit catalog edit owned by the
 // parent.

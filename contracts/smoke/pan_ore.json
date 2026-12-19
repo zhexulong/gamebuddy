@@ -1,0 +1,46 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "pan_ore",
+  "program": true,
+  "bindRow": "panSites",
+  "rowBindings": {
+    "x": "x",
+    "y": "y"
+  },
+  "secondaryBindings": {
+    "slot": {
+      "source": "toolSlots",
+      "field": "slot",
+      "where": {
+        "label": "(T)Pan"
+      }
+    }
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y"
+    ]
+  },
+  "args": {},
+  "evidence": {
+    "tool": "(T)Pan",
+    "site_moved": "true"
+  },
+  "delta": [
+    {
+      "from": "times_panned_before",
+      "to": "times_panned_after",
+      "equals": 1
+    }
+  ],
+  "stale": {
+    "refusedWith": [
+      "pan_site_not_available",
+      "pan_site_changed",
+      "pan_site_not_water"
+    ]
+  }
+}

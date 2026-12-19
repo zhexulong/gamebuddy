@@ -224,7 +224,7 @@ public sealed class TalkToNpcActionTests
         descriptor.Arguments.Should().OnlyContain(argument => argument.Enum == null);
         descriptor.OutputFacts.Should().BeEmpty();
         descriptor.Effect.Should().Be("write");
-        descriptor.Postcondition.Should().Be("npc_talked");
+        descriptor.Postcondition.Should().Be("talk_to_npc_talked");
         descriptor.NativeBinding.Should().BeNull();
     }
 

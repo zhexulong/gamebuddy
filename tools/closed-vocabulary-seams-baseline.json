@@ -76,14 +76,6 @@
       ]
     },
     {
-      "key": "after_watered|before_watered|expected_stamina_cost|location|native_menu_opened|stamina_after|stamina_before|stamina_delta|target|tile|water_after|water_before|water_consumed",
-      "count": 13,
-      "files": [
-        "tools/run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
-        "tools/run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs"
-      ]
-    },
-    {
       "key": "after|before|expected_stamina_cost|location|stamina_after|stamina_before|stamina_delta|target",
       "count": 8,
       "files": [
@@ -97,10 +89,7 @@
       "count": 4,
       "files": [
         "host/src/games/stardew/stardew-completion-contracts.ts",
-        "integrations/stardew/src/Core/Policy/farmhandactiondevelopmentcontract.cs",
-        "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
-        "tools/run-stardew-native-local-player-water-pet-bowl-smoke.mjs",
-        "tools/run-stardew-native-local-player-water-slime-hutch-trough-smoke.mjs"
+        "integrations/stardew/src/Core/Policy/farmhandactiondevelopmentcontract.cs"
       ]
     },
     {
@@ -108,7 +97,6 @@
       "count": 11,
       "files": [
         "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-use-item-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-eat-interrupt-smoke.mjs"
       ]
     },
@@ -203,10 +191,6 @@
         "tools/run-stardew-body-smoke.mjs",
         "tools/run-stardew-bridge-disconnect-smoke.mjs",
         "tools/run-stardew-lifecycle-cold-session.mjs",
-        "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs",
-        "tools/run-stardew-native-local-player-pet-animal-smoke.mjs",
-        "tools/run-stardew-native-local-player-use-item-smoke.mjs",
-        "tools/run-stardew-native-local-player-water-crop-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-animal-product-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-eat-interrupt-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-item-pickup-smoke.mjs",
@@ -227,14 +211,6 @@
       "files": [
         "host/src/composition/desktop-host-composition.ts",
         "tools/desktop-composition-launch.mjs"
-      ]
-    },
-    {
-      "key": "chunk_removed|inventory_after|inventory_before|item|location|native_auto_collect|stack|target|tile",
-      "count": 9,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-pickup-item-smoke.mjs"
       ]
     },
     {
@@ -260,14 +236,6 @@
       "files": [
         "host/src/games/stardew/stardew-completion-contracts.ts",
         "integrations/stardew/ToolActionEvidence.cs"
-      ]
-    },
-    {
-      "key": "color_after|color_before|color_changed|color_selection|location|target|tile",
-      "count": 7,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-color-placed-object-smoke.mjs"
       ]
     },
     {
@@ -311,27 +279,11 @@
       ]
     },
     {
-      "key": "crop|inventory_after|inventory_before|item|location|target|tile",
-      "count": 7,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-plant-seed-smoke.mjs"
-      ]
-    },
-    {
       "key": "cursor|pageSize|programId",
       "count": 3,
       "files": [
         "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
         "host/src/games/stardew/bridge/protocol.ts"
-      ]
-    },
-    {
-      "key": "day_recorded|friendship_after|friendship_before|friendship_callback|location|pet_day|target|tile",
-      "count": 8,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-pet-animal-smoke.mjs"
       ]
     },
     {
@@ -433,27 +385,11 @@
       ]
     },
     {
-      "key": "gifts_this_week|gifts_today|location|npc|points|status|talked_to_today|target|tile",
-      "count": 9,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-npc-relationship-smoke.mjs"
-      ]
-    },
-    {
       "key": "harness|host|player|provider",
       "count": 4,
       "files": [
         "tools/compare-chat-live-runs.mjs",
         "tools/lib/chat-run-audit.mjs"
-      ]
-    },
-    {
-      "key": "held|last_input|location|machine|minutes_until_ready|ready_for_harvest|target|tile",
-      "count": 8,
-      "files": [
-        "host/src/games/stardew/stardew-completion-contracts.ts",
-        "tools/run-stardew-native-local-player-machine-inspect-smoke.mjs"
       ]
     },
     {

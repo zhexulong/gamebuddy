@@ -1,0 +1,26 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "npc_relationship",
+  "program": true,
+  "expectedReasonCode": "npc_relationship_inspected",
+  "prerequisites": [
+    {
+      "kind": "travel_to_farm"
+    }
+  ],
+  "bindRow": "npcRelationshipTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "exactly_one",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {}
+}

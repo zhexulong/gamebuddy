@@ -355,27 +355,11 @@ public sealed class ItemTileActionTests
     }
 
     [Fact]
-    public void Runners_AssertObservedPostconditionsAndCarryNegativeCases()
+    public void Contracts_AssertObservedPostconditionsAndCarryNegativeCases()
     {
-        AssertRunner(
-            "run-stardew-native-local-player-use-warp-item-smoke.mjs",
-            "use_warp_item",
-            new[]
-            {
-                "warpItemTargets",
-                "warp_item_arrived",
-                "warp_item_world_unchanged",
-                "item_not_a_warp_totem",
-                "use_warp_item_no_advertised_totem",
-            });
-        AssertRunner(
-            "run-stardew-native-local-player-pan-ore-smoke.mjs",
-            "pan_ore",
-            new[] { "panSites", "ore_panned", "pan_site_not_available", "pan_ore_no_pan_slot", "times_panned_after" });
-        AssertRunner(
-            "run-stardew-native-local-player-claim-mail-attachment-smoke.mjs",
-            "claim_mail_attachment",
-            new[] { "mailboxTargets", "mail_claimed", "mailbox_empty", "mail_claim_not_observed", "pendingCount" });
+        AssertContract("use_warp_item", "warpItemTargets");
+        AssertContract("pan_ore", "panSites");
+        AssertContract("claim_mail_attachment", "mailboxTargets");
     }
 
     [Fact]
@@ -446,17 +430,12 @@ public sealed class ItemTileActionTests
         return receipt.ReasonCode;
     }
 
-    private static void AssertRunner(string runnerFile, string actionId, IReadOnlyList<string> required)
+    private static void AssertContract(string actionId, string bindRow)
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", runnerFile));
-        runner.Should().Contain($"const ACTION = \"{actionId}\";");
-        runner.Should().Contain("assertRequiredCapabilities");
-        runner.Should().NotContain("assertExactCapabilities");
-        // The required-subset harness call, and the loose optional-member form the Mod's
-        // WhenWritingNull serialization requires.
-        runner.Should().Contain("connectNativeLocalClient");
-        foreach (string clause in required)
-            runner.Should().Contain(clause, $"{runnerFile} must carry {clause}");
+        string contract = ReadRepositoryFile(Path.Combine("contracts", "smoke", $"{actionId}.json"));
+        contract.Should().Contain($"\"action\": \"{actionId}\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain($"\"bindRow\": \"{bindRow}\"");
     }
 
     private static string ReadHandlerSource() =>

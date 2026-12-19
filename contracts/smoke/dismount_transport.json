@@ -1,0 +1,9 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "dismount_transport",
+  "program": true,
+  "discovery": {
+    "none": "action declares no targetFamily; fixture arms its preconditions"
+  },
+  "args": {}
+}

@@ -1,9 +1,13 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
   "action": "accept_special_order",
+  "program": true,
   "discovery": {
     "cardinality": "exactly_one",
-    "requiredFields": ["targetId", "questKey"]
+    "requiredFields": [
+      "targetId",
+      "questKey"
+    ]
   },
   "args": {
     "expectedTargetId": "$target.targetId"
@@ -13,12 +17,23 @@
     "board_marker_after": "true",
     "order_present_after": "true",
     "order_in_progress_after": "true",
-    "quest_key": { "equalsTarget": "questKey" }
+    "quest_key": {
+      "equalsTarget": "questKey"
+    }
   },
   "worldAfter": [
-    { "field": "specialOrderTargets", "excludesTarget": true },
-    { "field": "specialOrderTargets", "size": 0 },
-    { "field": "activeSpecialOrderKeys", "includesTargetField": "questKey" }
+    {
+      "field": "specialOrderTargets",
+      "excludesTarget": true
+    },
+    {
+      "field": "specialOrderTargets",
+      "size": 0
+    },
+    {
+      "field": "activeSpecialOrderKeys",
+      "includesTargetField": "questKey"
+    }
   ],
   "stale": {
     "refusedWith": [
@@ -29,8 +44,20 @@
     ]
   },
   "afterStale": [
-    { "field": "specialOrderTargets", "excludesTarget": true },
-    { "field": "activeSpecialOrderKeys", "includesTargetField": "questKey" }
+    {
+      "field": "specialOrderTargets",
+      "excludesTarget": true
+    },
+    {
+      "field": "activeSpecialOrderKeys",
+      "includesTargetField": "questKey"
+    }
   ],
-  "delta": [{ "from": "orders_before", "to": "orders_after", "equals": 1 }]
+  "delta": [
+    {
+      "from": "orders_before",
+      "to": "orders_after",
+      "equals": 1
+    }
+  ]
 }

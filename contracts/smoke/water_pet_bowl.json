@@ -1,0 +1,22 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "water_pet_bowl",
+  "program": true,
+  "bindRow": "petBowlTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ]
+  },
+  "args": {},
+  "expectedReasonCode": "pet_bowl_watered"
+}

@@ -27,25 +27,27 @@ $smapi = Join-Path $GamePath "StardewModdingAPI.exe"
 # backend always provides this claim and consumes exactly one terminal result.
 if (-not [IO.Path]::IsPathFullyQualified($LifecycleResultFile)) { throw "LifecycleResultFile must be an absolute private result path." }
 $lifecycleResultPath = [IO.Path]::GetFullPath($LifecycleResultFile)
-$packageRoot = Join-Path (Join-Path $PSScriptRoot "..") "integrations/stardew/action-development"
+$repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../../.."))
+$toolsRoot = Join-Path $repositoryRoot "tools"
+$packageRoot = Join-Path $repositoryRoot "integrations/stardew/action-development"
 $equipToolChild = Join-Path $packageRoot "scenarios/equip-tool-live-child.mjs"
 $lifecycleResultWriter = Join-Path $packageRoot "scenarios/write-lifecycle-result.mjs"
 # The Mod folder name comes from its ONE owner (tools/lib/stardew-mod-folder.mjs). Written out here as the MSBuild
 # assembly name it disagreed with the folder the fixture library deploys to, so every run refused at
 # input_validation with "Missing harness path: ...\mods\<wrong name>\config.json" - and creating that
 # folder instead would have made SMAPI load the same UniqueID twice and start WITHOUT the mod.
-$modFolderModule = ([uri]::new((Join-Path $PSScriptRoot 'lib/stardew-mod-folder.mjs'))).AbsoluteUri
+$modFolderModule = ([uri]::new((Join-Path $repositoryRoot 'packages/stardew-tooling/src/stardew-mod-folder.mjs'))).AbsoluteUri
 $modFolder = node --input-type=module -e "import { STARDEW_MOD_FOLDER } from '$modFolderModule'; process.stdout.write(STARDEW_MOD_FOLDER)"
 if ([string]::IsNullOrWhiteSpace($modFolder)) { throw "Could not read STARDEW_MOD_FOLDER from $modFolderModule." }
 $clientConfig = Join-Path (Join-Path $ModsPath $modFolder.Trim()) "config.json"
 $backupName = "native-local-$($Action.Replace('_', '-'))-fixture-backup"
-$fixtureSaveHarness = Join-Path $PSScriptRoot "prepare-stardew-action-fixture.ps1"
+$fixtureSaveHarness = Join-Path $toolsRoot "prepare-stardew-action-fixture.ps1"
 $stardewSaveRoot = Join-Path $env:APPDATA "StardewValley\Saves"
-$pipeReadinessHelper = Join-Path $PSScriptRoot "lib/stardew-named-pipe-readiness.ps1"
+$pipeReadinessHelper = Join-Path $toolsRoot "lib/stardew-named-pipe-readiness.ps1"
 . $pipeReadinessHelper
-$runnerResolver = Join-Path $PSScriptRoot "resolve-stardew-action-gate-runner.mjs"
-$liveRunTool = Join-Path $PSScriptRoot "lib/stardew-live-run.mjs"
-$preliveLadderTool = Join-Path $PSScriptRoot "lib/stardew-prelive-ladder.mjs"
+$runnerResolver = Join-Path $toolsRoot "resolve-stardew-action-gate-runner.mjs"
+$liveRunTool = Join-Path $toolsRoot "lib/stardew-live-run.mjs"
+$preliveLadderTool = Join-Path $toolsRoot "lib/stardew-prelive-ladder.mjs"
 $errorLogsDir = Join-Path $env:APPDATA "StardewValley\ErrorLogs"
 $preliveLadder = $null
 $preliveResultPath = $null
@@ -419,14 +421,14 @@ $phase = "fixture_prepare"
 try {
     if ($BootstrapNativeSave) {
         if ($SaveName -notmatch '^GameBuddyFixture[A-Za-z0-9]{0,64}$') { throw "BootstrapNativeSave requires a logical GameBuddyFixture save name without a native unique-ID suffix." }
-        node (Join-Path $PSScriptRoot "bootstrap-stardew-native-local-player-fixture.mjs") --root $FixtureRoot --mods-path $ModsPath --release-dir $releaseDir --logical-save-name $SaveName --backup-name $backupName --timeout-seconds $TimeoutSeconds --action $Action
+        node (Join-Path $toolsRoot "bootstrap-stardew-native-local-player-fixture.mjs") --root $FixtureRoot --mods-path $ModsPath --release-dir $releaseDir --logical-save-name $SaveName --backup-name $backupName --timeout-seconds $TimeoutSeconds --action $Action
         if ($LASTEXITCODE -ne 0) { throw "Native-local fixture bootstrap prepare failed." }
     } else {
         $bindingPath = Get-ChildItem -LiteralPath $FixtureRoot -Filter '*.native-local-binding.json' -File | Where-Object {
             try { (Get-Content -Raw -LiteralPath $_.FullName | ConvertFrom-Json).observedSaveSlot -eq $SaveName } catch { $false }
         } | Select-Object -First 1 -ExpandProperty FullName
         if ([string]::IsNullOrWhiteSpace($bindingPath)) { throw "Disposable native-local action run requires a bootstrap-captured binding whose observed slot is $SaveName." }
-        node (Join-Path $PSScriptRoot "prepare-stardew-native-local-player-fixture.mjs") --root $FixtureRoot --mods-path $ModsPath --release-dir $releaseDir --save-name $SaveName --backup-name $backupName --timeout-seconds $TimeoutSeconds --action $Action --binding-path $bindingPath --stardew-save-root $stardewSaveRoot
+        node (Join-Path $toolsRoot "prepare-stardew-native-local-player-fixture.mjs") --root $FixtureRoot --mods-path $ModsPath --release-dir $releaseDir --save-name $SaveName --backup-name $backupName --timeout-seconds $TimeoutSeconds --action $Action --binding-path $bindingPath --stardew-save-root $stardewSaveRoot
         if ($LASTEXITCODE -ne 0) { throw "Native-local fixture prepare failed." }
     }
     $prepared = $true
@@ -516,7 +518,7 @@ try {
     Set-PreliveRung 2 "pipe=$pipeName answered within $TimeoutSeconds s"
     if ([bool]$windowEntry.captureEvidence) {
         try {
-            $evidenceScript = Join-Path $PSScriptRoot "lib\capture-stardew-window-evidence.ps1"
+            $evidenceScript = Join-Path $toolsRoot "lib\capture-stardew-window-evidence.ps1"
             if (Test-Path -LiteralPath $evidenceScript) {
                 & $evidenceScript -ProcessId $process.Id -WindowMode $WindowMode -Tag "preflight" | Out-Null
             }
@@ -566,13 +568,13 @@ try {
         # imports and exits 0, which used to read as PASS while nothing had run at all (the body-owner gate
         # caught itself this way). The static guard in stardew-native-local-runner-entry.test.mjs covers the
         # tables; this closes the same hole for a DIRECT invocation here.
-        $smokeSource = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $smokeScript)
+        $smokeSource = Get-Content -Raw -LiteralPath (Join-Path $toolsRoot $smokeScript)
         if ($smokeSource -notmatch "if \(import\.meta\.main\)") {
             throw "Native-local $smokeScript has no CLI entry point; it would exit 0 while running nothing."
         }
-        node (Join-Path $PSScriptRoot $smokeScript) --client-config $clientConfig
+        node (Join-Path $toolsRoot $smokeScript) --client-config $clientConfig
         if ($LASTEXITCODE -ne 0) { throw "Native-local $Action smoke did not pass." }
-        $evidenceScript = Join-Path $PSScriptRoot "lib\capture-stardew-window-evidence.ps1"
+        $evidenceScript = Join-Path $toolsRoot "lib\capture-stardew-window-evidence.ps1"
         if (Test-Path -LiteralPath $evidenceScript) {
             & $evidenceScript -ProcessId $process.Id -WindowMode $WindowMode -Tag $WindowMode
         }
@@ -632,7 +634,7 @@ try {
     if ($prepared) {
         try {
             $phase = "fixture_restore"
-            node (Join-Path $PSScriptRoot "restore-stardew-native-local-player-fixture.mjs") --root $FixtureRoot --mods-path $ModsPath --release-dir $releaseDir --backup-name $backupName
+            node (Join-Path $toolsRoot "restore-stardew-native-local-player-fixture.mjs") --root $FixtureRoot --mods-path $ModsPath --release-dir $releaseDir --backup-name $backupName
             if ($LASTEXITCODE -ne 0) { throw "Native-local fixture restore failed; transaction remains fail-closed." }
         } catch {
             if ($null -eq $cleanupFailure) {

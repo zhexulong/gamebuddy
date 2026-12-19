@@ -186,7 +186,7 @@ async function prepareNativeLocalPlayerFixtureInternal(options) {
       options.binding,
       options.action,
       await readExperimentalActionIds(options),
-      options.heldItemQualifiedId ?? "",
+      options.heldItemQualifiedId ?? "", options.scenario ?? null,
     );
     // Opt-in evidence-only probe block. It is written only when the caller
     // supplies it, so ordinary action runs keep an unchanged config shape.
@@ -287,7 +287,7 @@ export async function verifyNativeLocalPlayerFixture(options) {
     fixture.LogicalSaveName !== logicalNameForObservedSlot(options.saveName) ||
     fixture.ObservedSaveSlot !== options.saveName ||
     !Number.isInteger(fixture.TimeoutSeconds) ||
-    fixture.FixtureScenario !== fixtureScenario(actions, options.action)
+    fixture.FixtureScenario !== (options.scenario ?? fixtureScenario(actions, options.action))
   )
     throw new Error("native_local_fixture_config_invalid");
   // A declared hand is one of the fixture's Givens, so the written config is read back and compared: a caller that named
@@ -583,11 +583,11 @@ export function fixtureActions(action) {
   // plant_seed selects its published seed slot inside the typed production
   // action; equip_tool cannot equip an Object seed, so it is not a prerequisite.
   if (action === "plant_seed") return ["move_to_tile", "enter_exit", "plant_seed"];
-  // express_emote / face_direction are pure embodied-actor actions: Farmer.doEmote
-  // and Farmer.faceDirection need no world precondition, no inventory and no
-  // other action first. They are exercised together because both are the
-  // companion's body-language channel and neither mutates world state.
+  // express_emote / face_direction are pure embodied-actor actions: Farmer.doEmote and Farmer.faceDirection need
+  // no world precondition, no inventory and no other action first. Both arm the worldless native_express_emote_v1
+  // scenario; the shared expression runner drives both, while a face_direction lane publishes only its own action.
   if (action === "express_emote") return ["express_emote", "face_direction"];
+  if (action === "face_direction") return ["face_direction"];
   // Fertilizing uses its published inventory slot directly; navigation is its
   // only separately receipted prerequisite in this native-local slice.
   if (action === "fertilize_tile") return ["move_to_tile", "enter_exit", "fertilize_tile"];
@@ -1110,7 +1110,7 @@ export function fixtureScenario(actions, action) {
   // mutations that run on an ordinary target-version world with no
   // fixture-created player or world fact. They still get a named scenario so
   // the run records which fixture intent produced the evidence.
-  if (actions.includes("express_emote")) return "native_express_emote_v1";
+  if (actions.includes("express_emote") || actions.includes("face_direction")) return "native_express_emote_v1";
   if (actions.includes("water_crop")) return "native_water_crop_v1";
   if (actions.includes("plant_seed")) return "native_plant_seed_v1";
   if (actions.includes("fertilize_tile")) return "native_fertilize_tile_v1";
@@ -1353,7 +1353,7 @@ export function configureNativeLocalPlayer(
   binding,
   action,
   experimentalActionIds,
-  heldItemQualifiedId = "",
+  heldItemQualifiedId = "", scenario = null,
 ) {
   if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 10 || timeoutSeconds > 300)
     throw new Error("invalid_native_local_fixture_timeout");
@@ -1378,7 +1378,7 @@ export function configureNativeLocalPlayer(
     LogicalSaveName: logicalNameForObservedSlot(observedSaveSlot),
     ObservedSaveSlot: observedSaveSlot,
     TimeoutSeconds: timeoutSeconds,
-    FixtureScenario: fixtureScenario(actions, action),
+    FixtureScenario: scenario ?? fixtureScenario(actions, action),
     // The one hand a scenario cannot state for itself. Empty means "this scenario declares no hand", which is what every
     // scenario before this field meant; the Mod mints the declared id into a free slot and selects it
     // (`ModEntry.Fixtures.cs`, ApplyNativeLocalPlayerFixtureHeldItem), refusing by name when the id is unknown or the

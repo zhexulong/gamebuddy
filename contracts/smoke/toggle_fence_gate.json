@@ -5,8 +5,14 @@
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId", "x", "y"],
-    "require": { "isOpen": false }
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y"
+    ],
+    "require": {
+      "isOpen": false
+    }
   },
   "args": {
     "x": "$target.x",
@@ -14,6 +20,13 @@
     "expectedTargetId": "$target.targetId"
   },
   "worldAfter": [
-    { "field": "fenceGateTargets", "rowAtTargetTile": { "isOpen": true } }
-  ]
+    {
+      "field": "fenceGateTargets",
+      "rowAtTargetTile": {
+        "isOpen": true
+      }
+    }
+  ],
+  "program": true,
+  "bindRow": "fenceGateTargets"
 }

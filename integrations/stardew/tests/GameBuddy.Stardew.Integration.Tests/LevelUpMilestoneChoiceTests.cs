@@ -338,7 +338,7 @@ public sealed class LevelUpMilestoneChoiceTests
 
             receipt.State.Should().Be(ExecutionState.Succeeded, "there is nothing to answer for (3, 1), so the request has nothing left to do");
             receipt.ReasonCode.Should().Be("nothing_to_answer");
-            receipt.Evidence.Should().Be("modal=none");
+            receipt.Evidence.Should().Be("modal=none;settled_by=engine_flag:activeClickableMenu=none");
         });
     }
 

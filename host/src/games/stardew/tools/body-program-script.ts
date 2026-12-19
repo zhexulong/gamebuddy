@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { createContext, runInContext } from "node:vm";
 import { type StardewTileObservation, type StardewTileWorkspace, tileObservationOf } from "../../../game-connection.js";
-import { PLAN_ACTION_LIFECYCLES } from "../../../plan-lifecycles/plan-action-lifecycles.js";
 import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
 import {
   type ActionEffectClass,
@@ -12,7 +11,6 @@ import {
   type Snapshot,
 } from "../bridge/protocol.js";
 import { isNonNegativeSafeInteger, isRecord, isTileCoordinate } from "../bridge/protocol-target-facts.js";
-import { isExpressionOnlyAction } from "./action-registry.js";
 import { clearingActionsOf, OCCUPANT_CLEARING_ACTIONS } from "../stardew-occupant-clearing.js";
 import {
   planArgumentFieldWords,
@@ -20,6 +18,7 @@ import {
   planNameWords,
   planReceivedValue,
 } from "./body-program-argument-diagnostics.js";
+import { planActionsWithAtomicBuilder, planCompilerActions } from "./body-program-atomic-builder.js";
 import {
   footprintTiles,
   type PackingResult,
@@ -858,7 +857,7 @@ const WORLD_RESETTING_PLAN_ACTION_IDS: readonly string[] = Object.freeze(["sleep
  * position nothing else competes for. `emitPlanNode` writes it and reports it (`inserted=...;before=...`).
  *
  * A DECLARED SET for the same reason as `WORLD_RESETTING_PLAN_ACTION_IDS`: the surface publishes no "this leaves the body
- * held" property (`postcondition.name` says `npc_talked` and nothing about the dialogue box), so there is nothing to
+ * held" property (`postcondition.name` says `talk_to_npc_talked` and nothing about the dialogue box), so there is nothing to
  * derive membership from yet. Exported so the gate in `body-program-script.test.ts` reads THIS declaration instead of a
  * second hand-written copy, and so an empty set fails that gate loudly instead of passing over nothing.
  */
@@ -1267,32 +1266,30 @@ const PLAN_MATH_MEMBERS: ReadonlySet<string> = new Set(Object.keys(PLAN_MATH));
  * <p>
  * AND MINUS THE ACTION A STEP WOULD UNDO (`STEP_UNDONE_ACTION_IDS`): its effect lasts until the next step runs.
  * </p>
+ * ONE EXCEPTION KEPT BESIDE THE VOCABULARY (`body-program-atomic-builder.ts`): `express_emote` stays out of the
+ * advertised vocabulary for its tool route while `compilePlanScript` accepts its one-node program.
  */
 export function planActionsFromRegistrations(
   registrations: readonly ActionRegistration[],
 ): readonly PublishedPlanAction[] {
-  const actions: PublishedPlanAction[] = [];
-  for (const registration of registrations) {
-    if (!PLAN_ACTION_LIFECYCLES.includes(registration.lifecycle) || registration.kind !== "execution") continue;
-    if (isExpressionOnlyAction(registration.actionId)) continue;
-    if (registration.actionId === EQUIP_TOOL_ACTION_ID) continue;
-    const declared = declaredArgumentsOf(registration);
-    if (declared === undefined || !declared.every((argument) => PLAN_ARGUMENT_TYPES.includes(argument.type))) continue;
-    actions.push(
-      Object.freeze({
-        actionId: registration.actionId,
-        familyId: registration.familyId,
-        arguments: Object.freeze(declared),
-        outputFacts: Object.freeze(declaredOutputFactsOf(registration)),
-        resourceClaims: Object.freeze(declaredResourceClaimsOf(registration)),
-        toolRequirement: declaredToolRequirementOf(registration),
-        approachRequirement: declaredApproachRequirementOf(registration),
-        targetFamily: declaredTargetFamilyOf(registration),
-        effects: declaredEffectsOf(registration),
-      }),
-    );
-  }
-  return Object.freeze(actions);
+  return planActionsWithAtomicBuilder(registrations, publishedPlanActionOf, STEP_UNDONE_ACTION_IDS);
+}
+
+function publishedPlanActionOf(registration: ActionRegistration): PublishedPlanAction | undefined {
+  const declared = declaredArgumentsOf(registration);
+  if (declared === undefined || !declared.every((argument) => PLAN_ARGUMENT_TYPES.includes(argument.type)))
+    return undefined;
+  return Object.freeze({
+    actionId: registration.actionId,
+    familyId: registration.familyId,
+    arguments: Object.freeze(declared),
+    outputFacts: Object.freeze(declaredOutputFactsOf(registration)),
+    resourceClaims: Object.freeze(declaredResourceClaimsOf(registration)),
+    toolRequirement: declaredToolRequirementOf(registration),
+    approachRequirement: declaredApproachRequirementOf(registration),
+    targetFamily: declaredTargetFamilyOf(registration),
+    effects: declaredEffectsOf(registration),
+  });
 }
 
 /** The published argument vocabulary, in either shape the wire and the surface artifact use. */
@@ -2099,6 +2096,7 @@ export function compilePlanScript(
     discoveryRadius: snapshot.discoveryRadius,
     actorTile: snapshot.tile ?? null,
   });
+  const actions = planCompilerActions(dependencies.actions);
 
   const run = runPlanScriptWindows(
     // THE WRAPPER'S OWN CODE SHARES THE SCRIPT'S FIRST LINE, so the engine's line numbers ARE the script's: the
@@ -2108,7 +2106,7 @@ export function compilePlanScript(
     // line of the script, while Node answered it. The offset is gone and no engine has to implement anything.
     `(function (snapshot, builder) { "use strict"; ${scriptSource}\n})(snapshot, builder);`,
     snapshot,
-    dependencies.actions,
+    actions,
     observation,
   );
   const state = run.state;
@@ -2204,16 +2202,16 @@ export function compilePlanScript(
   // every step is a dispatch with its own walk; the pass that turns a filled rectangle of those steps into the few native
   // uses covering it runs here, so the conflict check, the layout reading and the program itself all describe the plan
   // that will run rather than the one that was typed.
-  packAuthoredRuns(state, snapshot, dependencies.actions);
+  packAuthoredRuns(state, snapshot, actions);
   // THEN THE STEPS ARE PUT IN PATH ORDER, which is a different question from what the steps are: packing decides the nodes
   // and the tiles each one works, the path order decides which of them is walked to first. One pass does the whole of it -
   // re-order each batch of independent steps of one action, renumber from the new order, re-point both edges on it. See
   // `planPathOrderedProgram` for the measurement, the guarantee, and the two things it does not do.
-  const ordered = planPathOrderedProgram(state, snapshot, dependencies.actions);
+  const ordered = planPathOrderedProgram(state, snapshot, actions);
   // The id a node has in the program that runs, for the account below: a reorder renumbers, so the ids the compiler
   // recorded as it wrote them are looked up rather than printed straight.
   const programNodeId = (nodeId: string): string => ordered.renamed.get(nodeId) ?? nodeId;
-  const conflicts = planResourceConflictCodes(ordered.nodes, dependencies.actions);
+  const conflicts = planResourceConflictCodes(ordered.nodes, actions);
   if (conflicts.length > 0)
     return refused(
       `plan_resource_conflict:${conflicts.join(",")}`,
@@ -2234,7 +2232,7 @@ export function compilePlanScript(
   // reason: `round92`'s thirty `water_crop` nodes against a can of twenty walked nine of them to their tiles to be told
   // `watering_can_empty` nine times. See `planWaterBudget` for the count, the plan's own refills, and the two facts that
   // are NOT measured and therefore bound nothing.
-  const water = planWaterBudget(ordered.nodes, snapshot, dependencies.actions);
+  const water = planWaterBudget(ordered.nodes, snapshot, actions);
   if (water.refusal !== null)
     return refused(water.refusal, scriptSource, snapshotRevision, undefined, undefined, state);
   // THE RULE THAT USED TO STAND HERE - ONE REFUSED CALL VOIDS THE BATCH - answered a real forgery and cost the calls that
@@ -2251,7 +2249,7 @@ export function compilePlanScript(
   // refuses.
   // What this plan assumed and the snapshot it read could not answer. Read from the SAME nodes that are about to be
   // submitted, so the warning describes the plan rather than the script.
-  const layout = layoutFactsAbsent(ordered.nodes, dependencies.actions, snapshot);
+  const layout = layoutFactsAbsent(ordered.nodes, actions, snapshot);
   const runnable = {
     scriptSource,
     snapshotRevision,

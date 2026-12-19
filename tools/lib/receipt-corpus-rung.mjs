@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { actionSurfaceContractRung } from "./action-surface-contract-rung.mjs";
 
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const TESTS = [
@@ -50,10 +51,18 @@ export function receiptCorpusRung({
   return { status: "passed", ms, examined: tests };
 }
 
-export function withReceiptCorpus(rung, receiptCorpus = receiptCorpusRung()) {
+export function withReceiptCorpus(
+  rung,
+  receiptCorpus = receiptCorpusRung(),
+  actionSurfaceContract = actionSurfaceContractRung(),
+) {
   return {
     ...rung,
-    status: rung.status === "passed" && receiptCorpus.status !== "passed" ? "failed" : rung.status,
+    status:
+      rung.status === "passed" && (receiptCorpus.status !== "passed" || actionSurfaceContract.status !== "passed")
+        ? "failed"
+        : rung.status,
     receiptCorpus,
+    actionSurfaceContract,
   };
 }

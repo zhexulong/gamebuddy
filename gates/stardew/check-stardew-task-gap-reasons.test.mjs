@@ -117,7 +117,7 @@ test("a field the entry says IS published, and is not, is expired too", () => {
         claims: [{ kind: "present_evidence_field", actionId: "talk_to_npc", field: "location" }],
       }),
     },
-    catalogue: catalogueOf({ talk_to_npc: ["live_verified", "npc_talked"] }),
+    catalogue: catalogueOf({ talk_to_npc: ["live_verified", "talk_to_npc_talked"] }),
     contracts: contractsOf({ talk_to_npc: ["target", "tile"] }),
   });
   assert.deepEqual(

@@ -23,7 +23,7 @@ const DERIVABLE = RUNNER(`
 import { executeFresh, waitForTerminal } from "./lib/stardew-native-smoke-harness-v1.mjs";
 export async function runProbe(client, receipts) {
   const snapshot = await observeFresh(client, { actionable: true });
-  const target = (snapshot.shakeTreeTargets ?? []).find((entry) => entry.targetId);
+  const target = (snapshot.treeChopSourceTargets ?? []).find((entry) => entry.targetId);
   const request = await executeFresh(client, {
     requestId: "probe",
     idempotencyKey: "probe_idem",
@@ -170,6 +170,47 @@ test("a request a shared template builds is refused argument by argument, not re
   }
 });
 
+const SNAPSHOT_TILE_REQUEST = RUNNER(`
+import { executeFresh, waitForTerminal } from "./lib/stardew-native-smoke-harness-v1.mjs";
+export async function runProbe(client, receipts) {
+  const snapshot = await observeFresh(client, { actionable: true });
+  const lantern = (snapshot.lanternSlots ?? []).find((entry) => Number.isInteger(entry?.slot)) ?? null;
+  const accepted = await executeFresh(client, {
+    requestId: "probe",
+    idempotencyKey: "probe_idem",
+    action: "toggle_tool_light",
+    args: { slot: lantern.slot, x: snapshot.tile.x, y: snapshot.tile.y },
+    snapshot,
+  });
+  const terminal = await waitForTerminal(receipts, accepted, 1_000);
+  if (terminal.state !== "succeeded" || terminal.reasonCode !== "tool_light_toggled")
+    throw new Error("probe_failed");
+}
+`);
+
+test("a request reading an approved snapshot path drafts that path, and an unapproved one stays refused", () => {
+  const name = "run-stardew-native-local-player-toggle-tool-light-smoke.mjs";
+  const draft = draftContract(join(toolsDirectory({ [name]: SNAPSHOT_TILE_REQUEST }), name));
+  assert.equal(draft.contract.args.slot, "$target.slot");
+  assert.equal(draft.contract.args.x, "$snapshot.tile.x");
+  assert.equal(draft.contract.args.y, "$snapshot.tile.y");
+  assert.equal(draft.complete, true);
+  assert.deepEqual(validateSmokeContract(draft.contract).args, draft.contract.args);
+
+  const unsupportedName = "run-stardew-native-local-player-toggle-tool-light-smoke.mjs";
+  const unsupported = draftContract(
+    join(
+      toolsDirectory({
+        [unsupportedName]: SNAPSHOT_TILE_REQUEST.replace("snapshot.tile.x", "snapshot.currentToolSlot"),
+      }),
+      unsupportedName,
+    ),
+  );
+  const refusal = refused(unsupported, "args.x");
+  assert.match(refusal.why, /computed at run time/u);
+  assert.equal(unsupported.contract.args.y, "$snapshot.tile.y");
+});
+
 test("the frequency table counts a field once per runner that hit it, so one field can justify a schema kind", async () => {
   const toolsRoot = toolsDirectory({
     "run-stardew-native-local-player-clear-cask-smoke.mjs": WITH_HELD_SLOT,
@@ -199,9 +240,9 @@ test("an empty population is blocked with its reason rather than passing", async
 
 test("a draft written for a real runner is the shape the contract format accepts", async () => {
   // The same runner the batch used, from the tree: the draft for an action with a declared family validates.
-  const draft = draftContract("tools/run-stardew-native-local-player-pet-animal-smoke.mjs");
-  assert.equal(draft.action, "pet_animal");
-  assert.equal(draft.contract.discovery.source, "petTargets");
+  const draft = draftContract("tools/run-stardew-native-local-player-shop-purchase-smoke.mjs");
+  assert.equal(draft.action, "shop_purchase");
+  assert.equal(draft.contract.discovery.source, "shopTargets");
   assert.equal(draft.contract.schema, "stardew-action-smoke-contract/v1");
   // Every field carries the place it was read, or the reason it could not be.
   for (const field of draft.fields)

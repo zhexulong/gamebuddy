@@ -36,7 +36,7 @@ public sealed class WithdrawSiloHayActionTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.silohaywithdrawactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.WithdrawSiloHay.cs";
-    private const string RunnerFile = "run-stardew-native-local-player-withdraw-silo-hay-smoke.mjs";
+    private const string ContractFile = "contracts/smoke/withdraw_silo_hay.json";
 
     /// <summary>
     /// Every failure mode this action can produce has its own terminal code, so a
@@ -132,34 +132,14 @@ public sealed class WithdrawSiloHayActionTests
     }
 
     [Fact]
-    public void Runner_AssertsTheObservedWorldChangeAndTheEmptySiloNegativeCase()
+    public void ContractBindsTheSiloRowAndDeclaresProgramMode()
     {
-        string runner = ReadRepositoryFile(Path.Combine("tools", RunnerFile));
+        string contract = ReadRepositoryFile(ContractFile);
 
-        // The terminal name the gate joins on, and the negative terminal that proves
-        // an empty store is refused rather than reported as a no-op success.
-        runner.Should().Contain("silo_hay_taken");
-        runner.Should().Contain("silo_empty");
-        // The world change is read from a FRESH observation after the terminal, not
-        // from the receipt's own evidence.
-        runner.Should().Contain("siloHayFor(after, target.targetId)");
-        runner.Should().Contain("carriedHay(after)");
-        runner.Should().Contain("siloHayAfter !== target.hay - 1");
-        runner.Should().Contain("carriedAfter !== carriedBefore + 1");
-        // And the negative attempt re-reads the world to prove nothing moved. The template owns that
-        // second request and both of its failure modes; the runner DECLARES them, and the scaffold
-        // fails the run as `<action>_negative_not_refused` / `<action>_negative_moved_world`.
-        runner.Should().Contain("refusedCodes: [\"silo_empty\"]");
-        runner.Should().Contain("unchanged: ({ before, after }) =>");
-        string scaffold = ReadRepositoryFile(Path.Combine("tools", "lib", "native-local-runner-scaffold.mjs"));
-        scaffold.Should().Contain("if (!refused) throw new Error(`${action}_negative_not_refused:");
-        scaffold.Should().Contain("if (drift != null) throw new Error(`${action}_negative_moved_world:");
-        // The receipt's evidence is checked as evidence, separately from the world.
-        runner.Should().Contain("silo_hay_decreased");
-        runner.Should().Contain("carried_hay_increased");
-        // The action under test must never be the only advertised capability the
-        // runner accepts a subset of.
-        runner.Should().Contain("const ACTION = \"withdraw_silo_hay\";");
+        contract.Should().Contain("\"action\": \"withdraw_silo_hay\"");
+        contract.Should().Contain("\"program\": true");
+        contract.Should().Contain("\"bindRow\": \"siloTargets\"");
+        contract.Should().Contain("\"expectedTargetId\": \"targetId\"");
     }
 
     [Fact]

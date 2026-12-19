@@ -13,5 +13,6 @@
     <InternalsVisibleTo Include="GameBuddy.Stardew" />
     <InternalsVisibleTo Include="GameBuddy.Stardew.Core.Tests" />
     <InternalsVisibleTo Include="GameBuddy.Stardew.Integration.Tests" />
+    <InternalsVisibleTo Include="GameBuddy.Stardew.HeadlessActionRunner" />
   </ItemGroup>
 </Project>

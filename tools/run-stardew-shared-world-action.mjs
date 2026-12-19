@@ -7,9 +7,9 @@ import {
   ensureAdjacentToFreshTarget,
   ensureStandingTile,
 } from "./lib/stardew-shared-world-navigation.mjs";
-import { chooseOnlyShippingBinTarget } from "./run-stardew-native-local-player-ship-item-smoke.mjs";
-import { chooseOnlyChestRetrieveTarget } from "./run-stardew-native-local-player-chest-retrieve-smoke.mjs";
-import { chooseStationaryUnpettedPetTargets } from "./run-stardew-native-local-player-pet-animal-smoke.mjs";
+import { chooseStationaryUnpettedPetTargets } from "./lib/stardew-pet-targets.mjs";
+import { chooseOnlyShippingBinTarget } from "./lib/stardew-shipping-bin-targets.mjs";
+import { CONTRACT_ROUTE, resolveStardewActionGateRoute } from "./lib/stardew-action-gate-route.mjs";
 
 /**
  * Shared-world action executor.
@@ -44,8 +44,6 @@ const runnerFile = dumpSpatial
   : {
       machine_inspect: "run-stardew-native-local-player-machine-inspect-smoke.mjs",
       ship_item: "run-stardew-native-local-player-ship-item-smoke.mjs",
-      chest_retrieve: "run-stardew-native-local-player-chest-retrieve-smoke.mjs",
-      pet_animal: "run-stardew-native-local-player-pet-animal-smoke.mjs",
       sleep: "run-stardew-native-local-player-advance-day-smoke.mjs",
     }[action];
 // Two distinct ways to drive one night, and they are not substitutes:
@@ -58,9 +56,11 @@ const runnerFile = dumpSpatial
 //    receives the receipt the one execution ledger mints, which is what makes the
 //    night reachable by the companion rather than only by the Mod itself.
 const isSleepLifecycle = !dumpSpatial && action === "sleep_lifecycle";
+const gateRoute = dumpSpatial || isSleepLifecycle ? null : resolveStardewActionGateRoute(action);
+const actionUsesContract = gateRoute?.route === CONTRACT_ROUTE;
 const lifecycleEvidence = isSleepLifecycle ? option("--lifecycle-evidence") : null;
 if (isSleepLifecycle && !lifecycleEvidence) throw new Error("sleep_lifecycle_requires_lifecycle_evidence");
-if (!dumpSpatial && !isSleepLifecycle && runnerFile === undefined)
+if (!dumpSpatial && !isSleepLifecycle && runnerFile === undefined && !actionUsesContract)
   throw new Error(`shared_world_runner_not_wired:${action}`);
 
 /**
@@ -229,6 +229,18 @@ const ACTION_TARGETS = {
   // driver to plan and no precondition for the Host fixture to provision.
 };
 
+/** The sole player-owned ordinary Chest holding the contract's retrieve item. */
+function chooseOnlyChestRetrieveTarget(snapshot) {
+  const targets = (snapshot.chests ?? []).filter(
+    (chest) => Array.isArray(chest?.items) && chest.items.some((item) => item?.qualifiedItemId === "(O)24"),
+  );
+  if (targets.length !== 1) throw new Error(`chest_retrieve_target_count_expected_1_got_${targets.length}`);
+  const target = targets[0];
+  if (!target?.chestId || !Number.isInteger(target.x) || !Number.isInteger(target.y))
+    throw new Error("chest_retrieve_target_malformed");
+  return { targetId: target.chestId, chestId: target.chestId, x: target.x, y: target.y, qualifiedItemId: "(O)24" };
+}
+
 const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
 try {
   if (dumpSpatial) {
@@ -302,7 +314,7 @@ try {
           warps: Array.isArray(snapshot?.warps) ? snapshot.warps : null,
           machineTargets: snapshot?.machineTargets ?? null,
           shippingBinTargets: snapshot?.shippingBinTargets ?? null,
-          chestRetrieveTargets: snapshot?.chestRetrieveTargets ?? null,
+          chests: snapshot?.chests ?? null,
           petTargets: snapshot?.petTargets ?? null,
           // Sample the pet several times so a single frame cannot be mistaken for
           // motion or for stillness. The `stationary` fact is the Mod projecting
@@ -343,9 +355,12 @@ try {
       if (evidence.state !== "passed") process.exitCode = 2;
     }
   } else {
-    const runner = await import(`./${runnerFile}`);
-    const runSmoke = Object.entries(runner).find(([name]) => /^run[A-Za-z]*Smoke$/.test(name))?.[1];
-    if (typeof runSmoke !== "function") throw new Error("shared_world_runner_export_missing");
+    let runSmoke = null;
+    if (runnerFile !== undefined) {
+      const runner = await import(`./${runnerFile}`);
+      runSmoke = Object.entries(runner).find(([name]) => /^run[A-Za-z]*Smoke$/.test(name))?.[1];
+      if (typeof runSmoke !== "function") throw new Error("shared_world_runner_export_missing");
+    }
     // A shared world's Farmhand starts in its own Cabin interior, while the
     // scenario target lives on another map. Native-local fixtures hide that
     // distance by warping their actor during setup; a real companion must walk
@@ -394,7 +409,29 @@ try {
     // chasing: the driver reports position for the runner to act on, and the
     // runner re-reads the target itself. So a positioning failure is reported
     // alongside the action's own outcome rather than replacing it.
-    const result = await runSmoke(session.client, session.receipts, config);
+    let result;
+    if (actionUsesContract) {
+      const { join } = await import("node:path");
+      const { loadSmokeContractFile } = await import("./lib/stardew-action-smoke-contract.mjs");
+      const contract = loadSmokeContractFile(join(import.meta.dirname, "..", gateRoute.gate));
+      if (contract.program) {
+        const { runProgramActionSlice } = await import("./run-native-action-slice.mjs");
+        const { loadProgramHostModules } = await import("./live-program.mjs");
+        const { loadCompletionContractJudge } = await import("./lib/live-action-completion-contract.mjs");
+        result = await runProgramActionSlice({
+          plan: { timeoutSeconds: 180, scenario: gateRoute.evidence.scenario },
+          session,
+          contract,
+          modules: await loadProgramHostModules(),
+          judgeCompletion: await loadCompletionContractJudge(),
+        });
+      } else {
+        const { runActionSlice } = await import("./run-native-action-slice.mjs");
+        result = await runActionSlice({ client: session.client, receipts: session.receipts, contract });
+      }
+    } else {
+      result = await runSmoke(session.client, session.receipts, config);
+    }
     console.log(JSON.stringify({ ...result, approachTrace, approachDiagnostic }));
     if (result?.state !== "passed") process.exitCode = 2;
   }

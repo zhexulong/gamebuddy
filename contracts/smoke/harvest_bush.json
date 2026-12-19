@@ -5,11 +5,17 @@
   "discovery": {
     "cardinality": "at_least_one",
     "select": "first",
-    "requiredFields": ["targetId", "x", "y"]
+    "requiredFields": [
+      "targetId",
+      "x",
+      "y"
+    ]
   },
   "args": {
     "x": "$target.x",
     "y": "$target.y",
     "expectedTargetId": "$target.targetId"
-  }
+  },
+  "program": true,
+  "bindRow": "bushTargets"
 }

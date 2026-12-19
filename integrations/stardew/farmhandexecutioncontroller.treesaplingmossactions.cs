@@ -142,9 +142,18 @@ internal sealed partial class ExecutionManager
         this.RequestLocalTileTarget(
             "harvest_tree_moss", requestId, expectedTargetId, requestedDeadlineMs,
             AdmissionActionabilityProfile.Physical,
-            gate: location => ResolveDeclaredTool(Game1.player.Items, "harvest_tree_moss").RefusalCode is { } toolRefusal
-                ? TileTargetGate.Refused(new TileTargetRefusal(toolRefusal, $"slot={slot}"))
-                : AnswerMossyTree(location, targetX, targetY, expectedTargetId),
+            gate: location =>
+            {
+                if (ResolveDeclaredTool(Game1.player.Items, "harvest_tree_moss").RefusalCode is { } toolRefusal)
+                    return TileTargetGate.Refused(new TileTargetRefusal(toolRefusal, $"slot={slot}"));
+                if (string.IsNullOrWhiteSpace(expectedTargetId))
+                {
+                    if (!TryMintTileTargetAtExecution("harvest_tree_moss", location, targetX, targetY, out string minted, out TileTargetRefusal unnamed))
+                        return TileTargetGate.Refused(unnamed);
+                    expectedTargetId = minted;
+                }
+                return AnswerMossyTree(location, targetX, targetY, expectedTargetId);
+            },
             execute: (executionId, admittedRequestId) => this.ExecuteHarvestTreeMoss(executionId, admittedRequestId, slot, targetX, targetY, expectedTargetId),
             authorize: null,
             inReach: IsTileWithinToolReach);
