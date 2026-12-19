@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.js";
-import { validateAdapterDeclaration } from "./adapter-schema.js";
+import {
+  validateAdapterCatalogPublish,
+  validateAdapterDeclaration,
+  validateAdapterObservationKinds,
+} from "./adapter-schema.js";
 import { GAME_ADAPTER_FIELD_LEDGER } from "./field-ledger.js";
 import {
   GAME_ADAPTER_CAPABILITIES,
@@ -297,6 +301,43 @@ test("adapter declarations enforce the supported closed schema subset", () => {
     ],
   });
   assert.deepEqual(observation, []);
+});
+
+test("catalog.publish payload and welcome observation kinds use the same closed subset", () => {
+  const catalog = {
+    catalogRevision: 1,
+    actions: [actionDescriptor],
+    limits: { maxConcurrentActions: 1, maxInputBytes: 65536 },
+  };
+  assert.deepEqual(validateAdapterCatalogPublish(catalog), []);
+  assert.ok(validateAdapterCatalogPublish({ ...catalog, extra: true }).length > 0);
+  assert.ok(validateAdapterCatalogPublish({ ...catalog, catalogRevision: 0 }).length > 0);
+  assert.ok(validateAdapterCatalogPublish({ ...catalog, limits: { maxConcurrentActions: 1 } }).length > 0);
+  assert.ok(
+    validateAdapterCatalogPublish({
+      ...catalog,
+      actions: [{ ...actionDescriptor, inputSchema: { ...actionInputSchema, additionalProperties: true } }],
+    }).length > 0,
+  );
+  assert.deepEqual(
+    validateAdapterObservationKinds([
+      {
+        kind: "cells",
+        parameters: {
+          type: "object",
+          properties: { limit: { type: "integer", minimum: 1, maximum: 4 } },
+          additionalProperties: false,
+        },
+        result: { type: "string" },
+      },
+    ]),
+    [],
+  );
+  assert.ok(
+    validateAdapterObservationKinds([
+      { kind: "cells", parameters: { type: "string", resolvedAtExecution: true }, result: { type: "string" } },
+    ]).length > 0,
+  );
 });
 
 test("core schema and exported vocabulary contain no game-specific names or extra capability", () => {

@@ -297,16 +297,20 @@ function validateObservationKind(kind: unknown, path: string, seen: Set<string>,
   );
 }
 
-function validateObservationKinds(value: Record<string, unknown>, issues: AdapterSchemaIssue[]): void {
-  if (value.observationKinds === undefined) return;
-  if (!Array.isArray(value.observationKinds) || value.observationKinds.length > 64) {
-    issues.push(issue("$.observationKinds", "adapter_observation_kinds_invalid"));
+function validateObservationKindsArray(value: unknown, path: string, issues: AdapterSchemaIssue[]): void {
+  if (!Array.isArray(value) || value.length > 64) {
+    issues.push(issue(path, "adapter_observation_kinds_invalid"));
     return;
   }
   const seen = new Set<string>();
-  value.observationKinds.forEach((kind, index) =>
-    validateObservationKind(kind, `$.observationKinds[${index}]`, seen, issues),
-  );
+  value.forEach((kind, index) => validateObservationKind(kind, `${path}[${index}]`, seen, issues));
+}
+
+/** Validates observation kinds declared in the welcome payload. */
+export function validateAdapterObservationKinds(value: unknown): readonly AdapterSchemaIssue[] {
+  const issues: AdapterSchemaIssue[] = [];
+  validateObservationKindsArray(value, "$.observationKinds", issues);
+  return Object.freeze(issues);
 }
 
 function validateLimits(value: Record<string, unknown>, issues: AdapterSchemaIssue[]): void {
@@ -333,7 +337,23 @@ export function validateAdapterDeclaration(value: unknown): readonly AdapterSche
     if (!allowed.has(key)) issues.push(issue(`$.${key}`, "adapter_declaration_key_not_supported"));
   }
   validateActions(value, issues);
-  validateObservationKinds(value, issues);
+  if (value.observationKinds !== undefined)
+    validateObservationKindsArray(value.observationKinds, "$.observationKinds", issues);
   if (value.limits !== undefined) validateLimits(value, issues);
+  return Object.freeze(issues);
+}
+
+/** Validates the adapter-owned payload of one catalog.publish event. */
+export function validateAdapterCatalogPublish(value: unknown): readonly AdapterSchemaIssue[] {
+  if (!isRecord(value)) return Object.freeze([issue("$", "adapter_catalog_payload_must_be_object")]);
+  const issues: AdapterSchemaIssue[] = [];
+  const allowed = new Set(["catalogRevision", "actions", "limits"]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) issues.push(issue(`$.${key}`, "adapter_catalog_key_not_supported"));
+  }
+  if (!finiteInteger(value.catalogRevision, 1, Number.MAX_SAFE_INTEGER))
+    issues.push(issue("$.catalogRevision", "adapter_catalog_revision_invalid"));
+  validateActions(value, issues);
+  validateLimits(value, issues);
   return Object.freeze(issues);
 }
