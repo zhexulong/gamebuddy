@@ -2507,6 +2507,7 @@ test("plain stardew_observe does not say unchanged when world state changes with
 
   const stillNight = await selectionExecute(tools, {});
   assert.match(stillNight.text, /自 revision 19 以来世界没有变化/u);
+  assert.match(stillNight.text, /不要连续调用 stardew_observe/u);
 
   state.snapshot = {
     ...selectionSnapshot(),
@@ -3055,4 +3056,37 @@ test("respond_level_up documents pendingLevelUps (skill@level) for confirm in ad
     /split\("@"\)/u,
     "respond_level_up description must tell the planner that pendingLevelUps items are 'skill@level' strings to split on '@'",
   );
+});
+
+test("stardew_observe accepts a kinds-only row filter over a whole map without the tile-read area limit", async () => {
+  const { tools, refresh } = selectionIntegration();
+  const { text, details } = await selectionExecute(tools, {
+    select: [{ kinds: ["weedTargets"], x: { from: 0, to: 130 }, y: { from: 0, to: 110 } }],
+    limit: 30,
+  });
+  assert.doesNotMatch(text, /observation_selection_too_many_tiles/u, text);
+  assert.match(text, /选中（revision 383）/u, text);
+  assert.match(text, /杂草 12/u, text);
+  assert.equal(details.selection?.kinds?.[0]?.count, 12);
+  assert.equal(refresh(), 1);
+});
+
+test("a bare tile rectangle still keeps the 4096-tile area limit", async () => {
+  const { tools } = selectionIntegration();
+  const { text, details } = await selectionExecute(tools, {
+    select: [{ x: { from: 0, to: 130 }, y: { from: 0, to: 110 } }],
+  });
+  assert.match(text, /observation_selection_too_many_tiles:14541:4096/u, text);
+  assert.equal(details.reasonCode, "observation_selection_too_many_tiles:14541:4096");
+});
+
+test("stardew_observe and stardew_look_up descriptions route map-wide questions to lookup, not select", () => {
+  const { tools } = selectionIntegration();
+  const observeDescription = tools.find((tool) => tool.name === "stardew_observe")?.description ?? "";
+  const lookupDescription = tools.find((tool) => tool.name === "stardew_look_up")?.description ?? "";
+  assert.match(observeDescription, /not a map-wide search/u);
+  assert.match(observeDescription, /stardew_look_up/u);
+  assert.match(lookupDescription, /`shops`/u);
+  assert.match(lookupDescription, /`players`/u);
+  assert.match(lookupDescription, /map-wide|entire current map/u);
 });

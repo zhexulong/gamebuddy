@@ -64,6 +64,46 @@ const snapshot: Snapshot = {
   ],
 };
 
+const snapshotWithMapFamilies: Snapshot = {
+  ...snapshot,
+  shopTargets: [
+    {
+      targetId: "shop_0123456789abcdef",
+      shopId: "SeedShop",
+      ownerName: "Pierre",
+      location: "Farm",
+      ownerTileX: 4,
+      ownerTileY: 17,
+      ownerInReach: false,
+      stockCount: 1,
+      stockItemIds: ["(O)472"],
+      stockPrices: [{ qualifiedItemId: "(O)472", price: 20 }],
+      opensAt: 540,
+      closesAt: 1200,
+    },
+  ],
+  otherFarmers: [
+    {
+      playerId: "1002",
+      location: "Farm",
+      x: 9,
+      y: 9,
+      name: "MockPlayer",
+      facing: "left",
+      heldQualifiedItemId: "none",
+      heldDisplayName: "none",
+      doing: "idle",
+      emote: "none",
+      hatDisplayName: "none",
+      shirtDisplayName: "none",
+      pantsDisplayName: "none",
+      bootsDisplayName: "none",
+      staminaBand: "normal",
+      witnessedNpcEvents: [],
+    },
+  ],
+};
+
 /**
  * A connected session holding `admitted` as its authoritative snapshot. `observe` counts fresh solicitations.
  *
@@ -140,7 +180,11 @@ test("every subject answers through the tool and names the family it read", asyn
   // A session that has read the Mod's catalogue: `affordances` groups the families that catalogue declares, so it can
   // only answer once the catalogue has been admitted, and every other subject is unaffected by it being there.
   const { registrations, capabilities } = liveSurface();
-  const connection = integration({ ...snapshot, capabilities }, { count: 0 }, { registrations, capabilities });
+  const connection = integration(
+    { ...snapshotWithMapFamilies, capabilities },
+    { count: 0 },
+    { registrations, capabilities },
+  );
   const filters: Record<string, unknown> = { chests: "iron", inventory: "iron", npcs: "abi" };
   for (const subject of LOOKUP_SUBJECTS) {
     // `data` reads the game's own content tables through the bridge rather than this snapshot, and this fixture carries no
@@ -213,7 +257,13 @@ test("a refresh that fails rides back in details, and the cached world is never 
     throw new Error("bridge_disconnected");
   };
   const tool = lookupTool(connection);
-  const result = await tool.execute("lookup_02", { subject: "crops" }, new AbortController().signal, () => {}, {} as never);
+  const result = await tool.execute(
+    "lookup_02",
+    { subject: "crops" },
+    new AbortController().signal,
+    () => {},
+    {} as never,
+  );
   const details = result.details as Record<string, unknown>;
   assert.equal(
     details.refreshError,

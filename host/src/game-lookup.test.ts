@@ -182,7 +182,15 @@ test("an npc lookup answers where each villager is", () => {
   assert.ok("answer" in answer);
   assert.equal(answer.source.family, "villagerWhereabouts");
   const rows = (answer.answer as Record<string, unknown>).rows as readonly unknown[];
-  assert.deepEqual(rows, [{ name: "Abigail", location: "Town", at: { x: 40, y: 12 } }]);
+  assert.deepEqual(rows, [
+    {
+      targetId: "npc_relationship_0123456789abcdef",
+      npcName: "Abigail",
+      name: "Abigail",
+      location: "Town",
+      at: { x: 40, y: 12 },
+    },
+  ]);
 });
 
 test("a fact the snapshot does not carry answers unknown and names the field", () => {
@@ -707,4 +715,86 @@ test("inventory lookup prioritizes loadable produce ahead of static tools and we
     rows.some((r) => r.slot === 21 && r.qualifiedItemId === "(O)400"),
     true,
   );
+});
+
+test("shops answers map-wide counters with targetId, opening window and stock", () => {
+  const counters = shopCounters().map((counter, index) =>
+    index === 2 ? { ...counter, opensAt: 540, closesAt: 1200, location: "Town" } : counter,
+  );
+  const answer = lookUp(farmWith({ shopTargets: counters }), "shops", "Pierre");
+  assert.ok("answer" in answer);
+  assert.equal(answer.subject, "shops");
+  assert.equal(answer.source.family, "shopTargets");
+  const rows = answer.answer.rows as readonly Record<string, any>[];
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.ownerName, "Pierre");
+  assert.equal(rows[0]?.targetId, "shop_0000000000000002");
+  assert.deepEqual(rows[0]?.at, { x: 40, y: 11 });
+  assert.equal(rows[0]?.opensAt, 540);
+  assert.equal(rows[0]?.closesAt, 1200);
+  assert.equal(rows[0]?.stockCount, 3);
+  assert.deepEqual(rows[0]?.sells, [
+    { qualifiedItemId: "(O)472", price: 40 },
+    { qualifiedItemId: "(O)378", price: 75 },
+  ]);
+});
+
+test("shops answers unknown when the snapshot carries no shopTargets family", () => {
+  const withoutShops = { ...(base as Record<string, unknown>) };
+  delete withoutShops.shopTargets;
+  const answer = lookUp(withoutShops as Snapshot, "shops", "");
+  assert.ok("unknown" in answer);
+  assert.equal(answer.source.family, null);
+  assert.equal(answer.missingField, "shopTargets");
+});
+
+test("players exposes other farmers with playerId and tile for gift targeting", () => {
+  const answer = lookUp(
+    farmWith({
+      otherFarmers: [
+        {
+          playerId: "1002",
+          name: "MockPlayer",
+          location: "Farm",
+          x: 9,
+          y: 9,
+          facing: "left",
+          doing: "idle",
+          heldDisplayName: "none",
+          heldQualifiedItemId: "none",
+          staminaBand: "normal",
+        },
+      ],
+    }) as Snapshot,
+    "players",
+    "",
+  );
+  assert.ok("answer" in answer);
+  assert.equal(answer.subject, "players");
+  assert.equal(answer.source.family, "otherFarmers");
+  const rows = answer.answer.rows as readonly Record<string, any>[];
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0], {
+    playerId: "1002",
+    name: "MockPlayer",
+    location: "Farm",
+    at: { x: 9, y: 9 },
+    facing: "left",
+    doing: "idle",
+    heldDisplayName: "none",
+    heldQualifiedItemId: "none",
+  });
+});
+
+test("npcs rows expose targetId for talk_to_npc and empty answers state the location", () => {
+  const answer = lookUp(base, "npcs", "abi");
+  assert.ok("answer" in answer);
+  assert.equal(answer.answer.location, "Farm");
+  const rows = answer.answer.rows as readonly Record<string, any>[];
+  assert.equal(rows[0]?.targetId, "npc_relationship_0123456789abcdef");
+  assert.equal(rows[0]?.npcName, "Abigail");
+  const empty = lookUp(farmWith({ villagerWhereabouts: [] }), "npcs", "");
+  assert.ok("answer" in empty);
+  assert.equal(empty.answer.location, "Farm");
+  assert.match(String(empty.answer.note), /no villager|没有|none/u);
 });

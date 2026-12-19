@@ -55,6 +55,8 @@ export const LOOKUP_SUBJECTS = Object.freeze([
   "chests",
   "inventory",
   "npcs",
+  "shops",
+  "players",
   "calendar",
   // The game's OWN content tables, read through the engine's loaders rather than from the snapshot; see `dataTable`.
   "data",
@@ -296,12 +298,110 @@ function npcs(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
   const bounded = bound(
     rows
       .filter((row) => matches(query, row.npcName, row.displayName))
-      .map((row) => ({ name: row.displayName, location: row.location, at: { x: row.x, y: row.y } })),
+      .map((row) => ({
+        targetId: row.targetId,
+        npcName: row.npcName,
+        name: row.displayName,
+        location: row.location,
+        at: { x: row.x ?? null, y: row.y ?? null },
+      })),
   );
   return {
     subject: "npcs",
     source: sourceOf(snapshot, "villagerWhereabouts"),
-    answer: { rows: bounded.rows, omitted: bounded.omitted },
+    answer: {
+      location: snapshot.location,
+      rows: bounded.rows,
+      omitted: bounded.omitted,
+      ...(rows.length === 0 ? { note: "no villager whereabouts are published at this moment" } : {}),
+    },
+  };
+}
+
+function allSellsOf(row: Readonly<Record<string, unknown>>): readonly AffordanceCounterSell[] {
+  const ids = Array.isArray(row.stockItemIds)
+    ? row.stockItemIds.filter((id): id is string => typeof id === "string" && id.length > 0)
+    : [];
+  const prices = new Map<string, number>();
+  if (Array.isArray(row.stockPrices)) {
+    for (const entry of row.stockPrices) {
+      if (typeof entry !== "object" || entry === null) continue;
+      const { qualifiedItemId, price } = entry as Record<string, unknown>;
+      if (typeof qualifiedItemId === "string" && typeof price === "number" && !prices.has(qualifiedItemId))
+        prices.set(qualifiedItemId, price);
+    }
+  }
+  return ids.map((qualifiedItemId) => ({ qualifiedItemId, price: prices.get(qualifiedItemId) ?? null }));
+}
+
+function shops(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
+  const rows = snapshot.shopTargets;
+  if (rows === undefined)
+    return {
+      source: sourceOf(snapshot, null),
+      unknown: "this snapshot carries no shop counters",
+      missingField: "shopTargets",
+    };
+  const matched = rows
+    .filter((row) => matches(query, row.shopId, row.ownerName, row.location))
+    .map((row) => ({
+      targetId: row.targetId,
+      shopId: row.shopId,
+      ownerName: row.ownerName,
+      location: row.location,
+      at: { x: row.ownerTileX, y: row.ownerTileY },
+      tiles: Math.max(Math.abs(row.ownerTileX - snapshot.tile.x), Math.abs(row.ownerTileY - snapshot.tile.y)),
+      ownerInReach: row.ownerInReach,
+      stockCount: row.stockCount,
+      sells: allSellsOf(row as unknown as Record<string, unknown>),
+      ...(row.opensAt !== undefined ? { opensAt: row.opensAt } : {}),
+      ...(row.closesAt !== undefined ? { closesAt: row.closesAt } : {}),
+      ...(row.hoursUnknown !== undefined ? { hoursUnknown: row.hoursUnknown } : {}),
+    }))
+    .sort((left, right) => left.tiles - right.tiles || left.targetId.localeCompare(right.targetId));
+  const bounded = bound(matched);
+  return {
+    subject: "shops",
+    source: sourceOf(snapshot, "shopTargets"),
+    answer: {
+      location: snapshot.location,
+      rows: bounded.rows,
+      omitted: bounded.omitted,
+      ...(rows.length === 0 ? { note: "no shop counter is published on this map at this moment" } : {}),
+    },
+  };
+}
+
+function players(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
+  const rows = snapshot.otherFarmers;
+  if (rows === undefined)
+    return {
+      source: sourceOf(snapshot, null),
+      unknown: "this snapshot carries no other-farmer rows",
+      missingField: "otherFarmers",
+    };
+  const matched = rows
+    .filter((row) => matches(query, row.playerId, row.name, row.location))
+    .map((row) => ({
+      playerId: row.playerId,
+      name: row.name,
+      location: row.location,
+      at: { x: row.x, y: row.y },
+      facing: row.facing,
+      doing: row.doing,
+      heldDisplayName: row.heldDisplayName,
+      heldQualifiedItemId: row.heldQualifiedItemId,
+    }));
+  const bounded = bound(matched);
+  return {
+    subject: "players",
+    source: sourceOf(snapshot, "otherFarmers"),
+    answer: {
+      location: snapshot.location,
+      rows: bounded.rows,
+      omitted: bounded.omitted,
+      ...(rows.length === 0 ? { note: "no other farmer is published in this frame" } : {}),
+    },
   };
 }
 
@@ -880,6 +980,10 @@ export function lookUp(
       return inventory(snapshot, query);
     case "npcs":
       return npcs(snapshot, query);
+    case "shops":
+      return shops(snapshot, query);
+    case "players":
+      return players(snapshot, query);
     case "calendar":
       return calendar(snapshot);
     // `data` reads the game's own content tables through the bridge for the same reason: the tables are engine state,

@@ -601,15 +601,16 @@ function readObservationSelection(params: unknown): SelectionRead {
   if (!tiles.ok) return tiles;
   if (predicates.value.length === 0 && tiles.value.length === 0)
     return { ok: true, selection: null, limit: limit.value };
+  const selection = Object.freeze({ predicates: predicates.value, tiles: tiles.value });
+  const shape = spatialQuery(selection).shape;
   const covered = countCoveredTiles(predicates.value, tiles.value);
-  if (covered > OBSERVATION_SELECTION_TILE_LIMIT)
+  if (shape !== "rows" && covered > OBSERVATION_SELECTION_TILE_LIMIT)
     return refused(
       `observation_selection_too_many_tiles:${String(covered)}:${String(OBSERVATION_SELECTION_TILE_LIMIT)}`,
       `这个选择覆盖 ${String(covered)} 格，超过 ${String(
         OBSERVATION_SELECTION_TILE_LIMIT,
       )} 格；枚举最多 ${String(OBSERVATION_ENUMERATED_TILE_LIMIT)} 格，更大的范围请缩窄 x/y 或用 step 跳格。`,
     );
-  const selection = Object.freeze({ predicates: predicates.value, tiles: tiles.value });
   const effectiveLimit =
     fields.value.limit === undefined && spatialQuery(selection).shape !== "rows"
       ? OBSERVATION_SELECTION_ROWS_LIMIT_MAX
@@ -750,9 +751,12 @@ function composeObservationBody(
 ): string {
   if (parts.selectionAnswer !== null) return parts.selectionAnswer.text;
   if (parts.bounded === null || parts.revision === undefined) return "";
-  return parts.unchanged
-    ? unchangedWorldAnswer(parts.revision)
-    : (parts.renderedWorldState ?? renderPlainWorldState(parts.bounded, parts.revision));
+  if (parts.unchanged)
+    return (
+      `${unchangedWorldAnswer(parts.revision)}。` +
+      "世界没有推进时不要连续调用 stardew_observe；先处理当前身体/场景占用，或等下一回合再观察。"
+    );
+  return parts.renderedWorldState ?? renderPlainWorldState(parts.bounded, parts.revision);
 }
 
 /** The model-facing text of one answer: the stale warning first, then the world; or the absence, in its own words. */
@@ -1134,7 +1138,9 @@ export function createStardewObservationTools(
       "The inventory, a catalog entry, or a published action's own description is read by `stardew_look_up`, not here: this " +
       "tool takes no `subject`. The actor's own facts - the pack, its tool slots, the tool in hand, stamina - are no row " +
       "families: the payload carries them under their own names (`snapshot.toolSlots`, `snapshot.inventoryItemFacts`, " +
-      "...).",
+      "...). " +
+      "`select` is not a map-wide search: with `kinds` it filters already-published rows, and without `kinds` it reads one local tile rectangle (capped at 4096 tiles). " +
+      "For map-wide facts use `stardew_look_up` (`shops`, `npcs`, `players`, `crops`); use `stardew_find_destination` for travel destinations.",
     parameters: Type.Object(
       {
         select: Type.Optional(
@@ -1338,7 +1344,7 @@ export function createStardewObservationTools(
     name: "stardew_look_up",
     label: "Look Up Stardew",
     description:
-      "Query the current Stardew session state. It refreshes the world at entry, so the answer describes the world as it is now; a failed refresh rides back as `details.refreshError` instead of being served as a stale answer. Reads the engine content tables too. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `crops`, `chests`, `inventory`, `npcs`, `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
+      "Query the current Stardew session state. It refreshes the world at entry, so the answer describes the world as it is now; a failed refresh rides back as `details.refreshError` instead of being served as a stale answer. Reads the engine content tables too. Map-wide facts (`shops`, `npcs`, `players`, `crops`) are answered for the entire current map/snapshot without `select`; `affordances` is the in-view target groups. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `shops` (map-wide shop counters with `targetId`, `ownerName`, `at`, `opensAt`/`closesAt`/`hoursUnknown`, `stockCount`, `sells`; query by owner/shop/location), `players` (other farmers with `playerId`, `name`, `at`, `location` for `expectedPlayerId`), `crops`, `chests`, `inventory`, `npcs` (villager whereabouts with `targetId`, `location`, `at`), `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
     parameters: Type.Object(
       {
         // The subject vocabulary is the module's own table, so a subject cannot be advertised here and refused there.

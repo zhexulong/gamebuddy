@@ -51,8 +51,6 @@ import { createWorldBookTools, validateWorldBook, worldBookMetadata } from "./wo
 const STATED_EXCEPTIONS: Readonly<Record<string, string>> = Object.freeze({
   "stardew_look_up:subject":
     "the description lists the subjects and what each answers (`Subjects: affordances (...)`, `crops (...)`) but never names the key that carries one, so the call shape has to be guessed",
-  "stardew_look_up:query":
-    "the description never says a subject is asked with words of its own, so a caller does not know `query` exists",
 });
 
 type UndescribedParameter = Readonly<{ tool: string; parameter: string }>;
@@ -265,7 +263,7 @@ test("a stated exception that has outlived its omission is red, so the register 
 
   const coverage = parameterCoverage([described], STATED_EXCEPTIONS);
   assert.deepEqual(coverage.undescribed.map(offenceCode), []);
-  assert.deepEqual(coverage.expiredExceptions, ["stardew_look_up:query", "stardew_look_up:subject"]);
+  assert.deepEqual(coverage.expiredExceptions, ["stardew_look_up:subject"]);
 });
 
 /**
