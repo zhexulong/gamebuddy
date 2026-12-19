@@ -1,4 +1,5 @@
 import { dirname, join } from "node:path";
+import { publishGameBuddyAuthoredStableCatalog } from "@cortexkit/pi-magic-context/tavern";
 import { assertNever } from "../../../assert-never.js";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -3915,7 +3916,6 @@ async function createMaterializedGameRuntime(
             assembledWorldInfo,
             assembledPresetPostHistory,
           );
-          const { publishGameBuddyAuthoredStableCatalog } = await import("@cortexkit/pi-magic-context/tavern");
           try {
             return publishGameBuddyAuthoredStableCatalog(catalog.scope, catalog);
           } catch (error) {
