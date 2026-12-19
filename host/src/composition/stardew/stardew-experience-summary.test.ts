@@ -457,7 +457,8 @@ test("createStardewExperienceSummaryTracker writes canonical-evidence SharedPrem
   const record = await store.read("save_prem", { currentTotalDays: 5 });
   assert.equal(record.origin, "historian");
   assert.equal(record.writtenAtTotalDays, 4);
-  assert.match(record.premisesText ?? "", /照料并收种作物/u);
+  assert.match(record.premisesText ?? "", /在地里照看收种庄稼/u);
+  assert.match(record.premisesText ?? "", /椅凳旁歇着/u);
   assert.ok(record.canonicalEvidenceIds.includes("receipt:exec_sit_1"));
 
   // Player-edited lock must prevent overwrite on subsequent days.

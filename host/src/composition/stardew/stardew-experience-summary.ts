@@ -114,6 +114,48 @@ const ACTION_PHRASE_BY_ID: Readonly<Record<string, Readonly<{ zh: string; en: st
   ),
 );
 
+const PREMISE_PHRASE_BY_ACTIVITY_ZH: Readonly<Record<string, string>> = Object.freeze({
+  清理地里杂草与石块: "顺手把田埂边的杂草碎石清开",
+  照料并收种作物: "在地里照看收种庄稼",
+  使用小桶或加工机器: "守着小桶和机子倒腾酿货",
+  整理箱子或出货: "把零碎杂物归置进共用箱子",
+  照料农场动物: "一道照料畜棚里的小家伙",
+  在岸边钓鱼: "去水边甩几竿碰碰运气",
+  下矿探索: "往矿洞深处探探矿石",
+});
+
+function buildLivedInPremisesText(activities: readonly string[], notables: readonly string[], zh: boolean): string {
+  const restingLabel = zh ? "坐在椅凳旁歇脚" : "rested on a seat together";
+  const restedTogether = activities.includes(restingLabel);
+  const workActivities = activities.filter((label) => label !== restingLabel);
+  if (zh) {
+    const mappedWork = workActivities.map((label) => PREMISE_PHRASE_BY_ACTIVITY_ZH[label] ?? label);
+    let baseLine: string;
+    if (mappedWork.length > 0 && restedTogether) {
+      baseLine = `这阵子常在农场一块${mappedWork.join("、")}，忙完也不急着赶工，顺道就在椅凳旁歇着唠几句。`;
+    } else if (mappedWork.length > 0) {
+      baseLine = `这阵子常搭手${mappedWork.join("、")}，各管一摊也不用多废话，心里都有数。`;
+    } else if (restedTogether) {
+      baseLine = "这阵子常一块在椅凳旁歇脚透气，不忙着赶活时就这么松弛待着。";
+    } else {
+      baseLine = "这两天在农场各自忙活，搭手和歇气的节奏渐渐摸顺了。";
+    }
+    const notableLine = notables.length > 0 ? `前头碰上${notables[0]}，往后各自留点余地别硬赶。` : "";
+    return `${baseLine}${notableLine}`;
+  }
+  const workText = workActivities.join(", ");
+  const baseLine =
+    workText.length > 0 && restedTogether
+      ? `Lately we've been ${workText} side by side, then taking a breather on the seats without rushing.`
+      : workText.length > 0
+        ? `Lately we've fallen into an easy rhythm ${workText} without needing to micromanage each other.`
+        : restedTogether
+          ? "Lately we've been taking quiet breaks together on the seats whenever the farm slows down."
+          : "Over the last couple of days on the farm, we've got a good read on each other's pace.";
+  const notableLine = notables.length > 0 ? ` After ${notables[0]}, we take things steady without rushing.` : "";
+  return `${baseLine}${notableLine}`;
+}
+
 const SUCCEEDED_STATES = new Set(["succeeded", "partially_succeeded"]);
 
 type DayHeader = Readonly<{
@@ -306,22 +348,7 @@ export function createStardewExperienceSummaryTracker(
     if (ctx === null || ctx.evidenceIds.length === 0) return false;
     pendingSharedPremisesContext = null;
     if (activityLabels.size > 0 || notableEvents.size > 0) resetDayCounters();
-    const activitiesText = ctx.activities.join(zh ? "、" : ", ");
-    const baseLine =
-      activitiesText.length > 0
-        ? zh
-          ? `这阵子在农场常一起${activitiesText}，彼此搭手渐渐顺出默契。`
-          : `Around the farm lately we've fallen into a rhythm—${activitiesText}.`
-        : zh
-          ? "这两天在农场一起忙活，各自干活节奏心里都有数。"
-          : "Over the last couple of days on the farm, we've got a good read on each other's pace.";
-    const notableLine =
-      ctx.notables.length > 0
-        ? zh
-          ? `前头碰上${ctx.notables[0]}，今儿各自留点余地别硬赶。`
-          : ` After ${ctx.notables[0]}, we take things steady without rushing.`
-        : "";
-    const premisesText = `${baseLine}${notableLine}`;
+    const premisesText = buildLivedInPremisesText(ctx.activities, ctx.notables, zh);
     const store = input.store ?? new SharedPremisesStore(sharedPremisesStorePath(options.runtimeCwd));
     await store.applyHistorianUpdate(input.saveId, {
       premisesText,
