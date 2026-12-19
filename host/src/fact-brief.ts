@@ -67,6 +67,7 @@ import {
   formatGameEnvironmentFacts,
   formatRipeCrops,
   MAX_COUNTED_FAMILIES_NAMED,
+  isSceneHoldDisposition,
   MAX_TARGET_FAMILIES_SHOWN,
   NO_TARGET_FRESHNESS,
   nearbyTargetFamilies,
@@ -645,9 +646,6 @@ function worldStateHeader(reading: WorldStateReading): string {
  */
 const SCENE_CONTENT_UNPUBLISHED = "过场: 内容未发布（谁在场、说了什么、在演什么，都没有发布）";
 
-/** The wire's `actorDispositionKind` for "the engine is running a scene" (`WorldModel.KindForWire`). */
-const SCENE_HOLD_KIND = "event";
-
 /**
  * The block's line for a body held by a scene, or `""` when this composition has nothing to say about its content.
  *
@@ -661,7 +659,7 @@ const SCENE_HOLD_KIND = "event";
  * So a caller that cannot answer makes no claim, and the per-turn block - the one the model plans from - always can.
  */
 function sceneContentLine(world: Snapshot, sceneWordsPublished: boolean | undefined): string {
-  if (world.actorDispositionKind !== SCENE_HOLD_KIND) return "";
+  if (!isSceneHoldDisposition(world)) return "";
   return sceneWordsPublished === false ? SCENE_CONTENT_UNPUBLISHED : "";
 }
 

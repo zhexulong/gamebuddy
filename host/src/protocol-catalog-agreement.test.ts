@@ -43,7 +43,11 @@ import { fileURLToPath } from "node:url";
  */
 import { STARDEW_ACTION_ADAPTERS } from "./games/stardew/tools/action-registry.js";
 import { DECLARED_ACTION_TOOL_DESCRIPTIONS } from "./games/stardew/tools/game-tools.js";
-import { EXECUTION_REQUEST_ARGUMENT_RULES, type Snapshot, validateExecutionRequest } from "./games/stardew/bridge/protocol.js";
+import {
+  EXECUTION_REQUEST_ARGUMENT_RULES,
+  type Snapshot,
+  validateExecutionRequest,
+} from "./games/stardew/bridge/protocol.js";
 
 /**
  * The repository root, found by walking up to the directory that holds `integrations`.
@@ -209,6 +213,8 @@ test("every action addressed by a copied id has a family that publishes it", () 
           !addressing.has(property) &&
           property !== "displayName" &&
           property !== "location" &&
+          // `color` is a descriptive attribute a chest and a paint target can both carry, not a shared subject id.
+          property !== "color" &&
           property !== "surface" &&
           property !== "x" &&
           property !== "y" &&

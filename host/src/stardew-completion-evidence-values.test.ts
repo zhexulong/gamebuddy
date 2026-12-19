@@ -72,6 +72,7 @@ const CONTRACT_SOURCES = Object.freeze([
   "stardew-completion-tree-contracts.ts",
   "stardew-completion-sleep-contract.ts",
   "stardew-completion-evidence-primitives.ts",
+  "stardew-beside-player-contracts.ts",
 ]);
 const CONTRACTS_SOURCE = CONTRACT_SOURCES[0] as string;
 

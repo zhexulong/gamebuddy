@@ -17,6 +17,7 @@ const MODELS = resolve(hostRoot, "../integrations/stardew/src/Core/Models/Bridge
 const TILE_AREA_QUERY = resolve(hostRoot, "../integrations/stardew/TileAreaQuery.cs");
 const SCHEMA = resolve(hostRoot, "../protocol/bridge-v1.schema.json");
 const PROTOCOL = resolve(hostRoot, "src/games/stardew/bridge/protocol.ts");
+const SNAPSHOT_TYPE = resolve(hostRoot, "src/bridge-protocol/observation-snapshot.ts");
 const VOCABULARY = resolve(hostRoot, "src/game-world-vocabulary.ts");
 
 /**
@@ -98,7 +99,10 @@ test("the Mod declares its discovery window once, and every snapshot it builds p
     "the family radii are that constant, not a second number beside it",
   );
   const sites = snapshotConstructionSites(readFileSync(CONTROLLER, "utf8"));
-  assert.ok(sites.length >= 2, `blocked: the controller builds ${String(sites.length)} snapshot(s); this gate reads them all`);
+  assert.ok(
+    sites.length >= 2,
+    `blocked: the controller builds ${String(sites.length)} snapshot(s); this gate reads them all`,
+  );
   sites.forEach((site, index) => {
     assert.match(
       site,
@@ -136,8 +140,9 @@ const READING_SOURCES: ReadonlySet<string> = new Set(["src/game-world-vocabulary
 /** The reading the Host has to be able to do: the number, on the type, admitted by the validator. */
 test("the Host's snapshot type carries the window, and its validator refuses a frame that does not say it", () => {
   const protocol = readFileSync(PROTOCOL, "utf8");
+  const snapshotType = readFileSync(SNAPSHOT_TYPE, "utf8");
   assert.match(
-    protocol,
+    snapshotType,
     /discoveryRadius: number;/u,
     "Snapshot.discoveryRadius is REQUIRED on the Host's type: an optional member would make every consumer invent a window",
   );
@@ -174,7 +179,10 @@ test("the Host's snapshot type carries the window, and its validator refuses a f
 test("no Host source that reads the window declares a radius of its own", () => {
   const copies: string[] = [];
   const patterns: readonly (readonly [string, RegExp])[] = [
-    ["a named copy of the window", /\b(?:TARGET_DISCOVERY_RADIUS_TILES|MAX_NEARBY_VILLAGER_TILES|FAMILY_LOCAL_RADIUS)\b/u],
+    [
+      "a named copy of the window",
+      /\b(?:TARGET_DISCOVERY_RADIUS_TILES|MAX_NEARBY_VILLAGER_TILES|FAMILY_LOCAL_RADIUS)\b/u,
+    ],
     ["a table entry's radius", /\bradius:\s*\d/u],
     ["a window constant", /const\s+[A-Z][A-Z0-9_]*DISCOVERY_RADIUS[A-Z0-9_]*\s*(?::[^=\n]+)?=\s*\d/u],
   ];

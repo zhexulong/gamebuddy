@@ -204,7 +204,10 @@ test("language-neutral schema and Host share closed shapes for every published s
   // green. The old snake_case tokens below (`missing_required_key`,
   // `unexpected_keys`) come from the generic key helper, not from a field, so the
   // negative lookahead keeps only the field tokens.
-  const protocolSource = await readFile(fileURLToPath(new URL("../src/games/stardew/bridge/protocol.ts", import.meta.url)), "utf8");
+  const protocolSource = await readFile(
+    fileURLToPath(new URL("../src/games/stardew/bridge/protocol.ts", import.meta.url)),
+    "utf8",
+  );
   const schemaDocument = JSON.parse(
     await readFile(fileURLToPath(new URL("../../protocol/bridge-v1.schema.json", import.meta.url)), "utf8"),
   ) as { $defs: { snapshot: { properties: Record<string, unknown> } } };
@@ -228,7 +231,15 @@ test("language-neutral schema and Host share closed shapes for every published s
     ["refillWateringCanTargets", { targetId: "refill_deadbeef", x: 10, y: 12 }],
     [
       "itemTargets",
-      { targetId: "item_deadbeef", x: 10, y: 12, kind: "item", qualifiedItemId: "(O)388", displayName: "Wood", stack: 1 },
+      {
+        targetId: "item_deadbeef",
+        x: 10,
+        y: 12,
+        kind: "item",
+        qualifiedItemId: "(O)388",
+        displayName: "Wood",
+        stack: 1,
+      },
     ],
     ["cropTargets", { targetId: "crop_deadbeef", x: 10, y: 12, cropId: "24", displayName: "Parsnip" }],
     [
@@ -322,7 +333,7 @@ test("language-neutral schema and Host share closed shapes for every published s
         y: 12,
         qualifiedItemId: "(O)710",
         displayName: "Crab Pot",
-        ownerId: 1,
+        ownerId: "1",
         offsetX: 0,
         offsetY: 0,
         overlayTiles: [],

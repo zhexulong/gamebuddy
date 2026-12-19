@@ -420,7 +420,7 @@ test("the digest is wired to the pump on the one path every program takes", asyn
   );
   assert.match(
     materializer,
-    /announceHostFact = \(fact, producedBy\) => host\.acceptHostMintedFact\(fact, producedBy\);/u,
+    /announceHostFact = experienceBridge\.wrapHostFactAcceptor\(host\.acceptHostMintedFact\);/u,
   );
   // AND SO IS THE POLL. A status read of a STOPPED program answers with the ledger the fact was minted from, never
   // with a second derivation: this is the wiring that makes "one poll is enough" true rather than aspirational.

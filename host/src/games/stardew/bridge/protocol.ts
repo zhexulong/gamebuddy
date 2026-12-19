@@ -2356,10 +2356,15 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // The native placement path needs the item to be the HELD one, so the slot and the identity are both mandatory. No
   // target: the tile is the placement.
   place_owned_object: [
-    exactArgs(["x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId"], "invalid_args"),
+    exactArgsExceptResolved(
+      ["x", "y", "slot", "expectedQualifiedItemId", "expectedTargetId"],
+      ExecutorResolvesTargetIdentity,
+      "invalid_args",
+    ),
     tileRow("invalid_placement_tile"),
     slotRow("invalid_placement_slot"),
     itemRow("invalid_placement_item"),
+    targetRow("invalid_placement_target", ExecutorResolvesTargetIdentity),
   ],
   remove_placed_item: [
     exactArgsExceptResolved(["x", "y", "slot", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),

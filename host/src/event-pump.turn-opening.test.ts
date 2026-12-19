@@ -2057,10 +2057,10 @@ function compilePreChangePump(revision: string, mustNotCarry: string): string | 
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     fileName: "event-pump.ts",
   }).outputText;
-  const rewritten = emitted.replace(
-    /from "(\.[^"]+)"/gu,
-    (_match, specifier: string) => `from "${pathToFileURL(resolve(HERE, specifier)).href}"`,
-  );
+  const rewritten = emitted.replace(/from "(\.[^"]+)"/gu, (_match, specifier: string) => {
+    const compiled = LEGACY_COMPILED_COLLABORATORS[specifier] ?? specifier;
+    return `from "${pathToFileURL(resolve(HERE, compiled)).href}"`;
+  });
   const directory = mkdtempSync(join(tmpdir(), "gamebuddy-pre-change-silence-"));
   const file = join(directory, `event-pump.${revision}.pre-change.mjs`);
   writeFileSync(file, rewritten, "utf8");
@@ -2069,6 +2069,12 @@ function compilePreChangePump(revision: string, mustNotCarry: string): string | 
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOST_ROOT = resolve(HERE, "..");
+
+/** Root-level source modules an older pump imported before this tree moved them under `games/stardew`. */
+const LEGACY_COMPILED_COLLABORATORS: Readonly<Record<string, string>> = Object.freeze({
+  "./protocol.js": "./games/stardew/bridge/protocol.js",
+  "./stardew-action-remedy.js": "./games/stardew/stardew-action-remedy.js",
+});
 
 /** The commit whose `event-pump.ts` is the module BEFORE this unit: `9bbadccf` is the tree this unit lands on. */
 const PRE_CHANGE_REVISION = "9bbadccf";
@@ -2269,7 +2275,10 @@ const EMPTY_TURN_SCENARIOS: Readonly<Record<TurnWithoutActionReason, EmptyTurnSc
     cause: "no reading has ever arrived",
     async drive() {
       const pump = new CompanionEventPump();
-      pump.enqueueFact(settlementFact("program_settled_plan_r46_no_reading", WINDOW_AT_MS), FACT_PRODUCER.adapterIngress);
+      pump.enqueueFact(
+        settlementFact("program_settled_plan_r46_no_reading", WINDOW_AT_MS),
+        FACT_PRODUCER.adapterIngress,
+      );
       await settleEmptyTurn(pump);
       return pump;
     },
@@ -2299,7 +2308,10 @@ const EMPTY_TURN_SCENARIOS: Readonly<Record<TurnWithoutActionReason, EmptyTurnSc
       // it. That is the condition the pump could always see and never published.
       pump.enqueueFact(readingAt(15, 1, BODY_FREE), FACT_PRODUCER.adapterIngress);
       pump.enqueueFact(snapshotChangedAt(15, WINDOW_AT_MS + 2_000), FACT_PRODUCER.adapterIngress);
-      pump.enqueueFact(settlementFact("program_settled_plan_r46_moved", WINDOW_AT_MS + 2_000), FACT_PRODUCER.adapterIngress);
+      pump.enqueueFact(
+        settlementFact("program_settled_plan_r46_moved", WINDOW_AT_MS + 2_000),
+        FACT_PRODUCER.adapterIngress,
+      );
       await settleEmptyTurn(pump);
       return pump;
     },
@@ -2358,8 +2370,7 @@ test("a_turn_that_closed_without_work_names_why: every code is a condition the p
     // question with the right word (the defect `nothing_owed` was, one level down).
     const wait = pump.closedWithNothing;
     const bodyWait = wait.waitingFor === CLOSED_WITH_NOTHING_WAIT_FOR.freeBody;
-    if (bodyWait && wait.heldBy === undefined)
-      holderFaults.push(`${reason}: the wait is the body and names no holder`);
+    if (bodyWait && wait.heldBy === undefined) holderFaults.push(`${reason}: the wait is the body and names no holder`);
     if (!bodyWait && wait.heldBy !== undefined)
       holderFaults.push(`${reason}: names \`${wait.heldBy.source}\` while the wait is \`${String(wait.waitingFor)}\``);
     if (bodyWait && wait.heldBy !== undefined) {

@@ -1,6 +1,35 @@
 {
   "entries": {
     "1": {
+      "vectorized": false,
+      "addMemo": true,
+      "ignoreBudget": false,
+      "excludeRecursion": false,
+      "preventRecursion": false,
+      "matchPersonaDescription": false,
+      "matchCharacterDescription": false,
+      "matchCharacterPersonality": false,
+      "matchCharacterDepthPrompt": false,
+      "matchScenario": false,
+      "matchCreatorNotes": false,
+      "delayUntilRecursion": 0,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 4,
+      "outletName": "",
+      "group": "",
+      "groupOverride": false,
+      "groupWeight": 100,
+      "scanDepth": null,
+      "caseSensitive": null,
+      "matchWholeWords": null,
+      "useGroupScoring": null,
+      "automationId": "",
+      "role": 0,
+      "sticky": null,
+      "cooldown": null,
+      "delay": null,
+      "triggers": [],
       "uid": 1,
       "key": [
         "农场",
@@ -21,6 +50,9 @@
       "order": 1,
       "position": 0,
       "disable": false,
+      "extensions": {}
+    },
+    "2": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -35,7 +67,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -50,9 +82,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "2": {
       "uid": 2,
       "key": [
         "天气：雨",
@@ -73,8 +102,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 2,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "3": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -89,7 +121,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -104,9 +136,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "3": {
       "uid": 3,
       "key": [
         "体力",
@@ -128,8 +157,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 3,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "4": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -144,7 +176,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -159,9 +191,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "4": {
       "uid": 4,
       "key": [
         "防风草",
@@ -183,8 +212,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 4,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "5": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -214,9 +246,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "5": {
       "uid": 5,
       "key": [
         "睡觉",
@@ -244,6 +273,9 @@
       "order": 5,
       "position": 0,
       "disable": false,
+      "extensions": {}
+    },
+    "6": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -258,7 +290,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -273,9 +305,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "6": {
       "uid": 6,
       "key": [
         "鹈鹕镇",
@@ -301,8 +330,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 6,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "7": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -317,7 +349,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -332,9 +364,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "7": {
       "uid": 7,
       "key": [
         "料理",
@@ -355,8 +384,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 7,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "8": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -371,7 +403,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -386,9 +418,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "8": {
       "uid": 8,
       "key": [
         "绿雨",
@@ -407,8 +436,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 8,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "9": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -423,7 +455,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -438,9 +470,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "9": {
       "uid": 9,
       "key": [
         "矿洞",
@@ -462,8 +491,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 9,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "10": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -478,7 +510,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -493,9 +525,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "10": {
       "uid": 10,
       "key": [
         "出货箱",
@@ -516,8 +545,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 10,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "11": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -532,7 +564,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -547,9 +579,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "11": {
       "uid": 11,
       "key": [
         "换季",
@@ -570,8 +599,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 11,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "12": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -586,7 +618,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -601,9 +633,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "12": {
       "uid": 12,
       "key": [
         "箱子",
@@ -627,8 +656,11 @@
       "selective": false,
       "selectiveLogic": 0,
       "order": 12,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "13": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -643,7 +675,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -658,9 +690,6 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "13": {
       "uid": 13,
       "key": [
         "小时候",
@@ -668,24 +697,21 @@
         "发小",
         "小学",
         "初中",
-        "老家",
-        "以前的事",
-        "那时候",
-        "从前",
-        "偷摘",
         "野桑葚",
-        "桑葚",
-        "往事"
+        "桑葚"
       ],
       "keysecondary": [],
-      "comment": "童年发小与偷摘野桑葚的夏天",
-      "content": "琥珀和发小打穿开裆裤起就在同一条街疯跑长大，小学放学常翻过学校东头矮墙去摘野桑葚，嘴唇染得紫黑回家一起挨训。暑假常被接回爷爷的老院子乘凉，两人蹲在凉井水桶旁分半块冰西瓜，琥珀总把旧草帽扣在发小头上挡太阳，还在谷仓后墙用石子刻过暗号，说长大了要是厌了城里就回来一人管半片坡地。",
+      "comment": "童年翻墙摘野桑葚",
+      "content": "琥珀和发小打穿开裆裤起就在同一条街疯跑长大，小学放学常翻过东头矮墙去偷摘野桑葚，嘴唇染得紫黑回家一起挨训。",
       "constant": false,
       "selective": false,
       "selectiveLogic": 0,
       "order": 13,
-      "position": 0,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "14": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -700,7 +726,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -715,10 +741,127 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
+      "uid": 14,
+      "key": [
+        "老家",
+        "以前的事",
+        "那时候",
+        "从前",
+        "往事",
+        "谷仓",
+        "西瓜",
+        "发小",
+        "小时候"
+      ],
+      "keysecondary": [
+        "歇着",
+        "坐下",
+        "夜里",
+        "晚上",
+        "雨",
+        "睡不着",
+        "喝杯",
+        "闲着",
+        "风凉",
+        "屋里",
+        "壁炉",
+        "炉火",
+        "累了",
+        "叹气",
+        "发呆"
+      ],
+      "comment": "爷爷院子的凉井西瓜与谷仓暗号",
+      "content": "小时候暑假回爷爷老院子乘凉，两人蹲在凉井水桶旁分半块冰西瓜，琥珀总把旧草帽扣在发小头上挡太阳，还在谷仓后墙用石子刻过暗号，说长大了要是厌了城里就回来一人管半片坡地。",
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 14,
+      "position": 4,
+      "disable": false,
       "extensions": {}
     },
-    "14": {
-      "uid": 14,
+    "15": {
+      "vectorized": false,
+      "addMemo": true,
+      "ignoreBudget": false,
+      "excludeRecursion": false,
+      "preventRecursion": false,
+      "matchPersonaDescription": false,
+      "matchCharacterDescription": false,
+      "matchCharacterPersonality": false,
+      "matchCharacterDepthPrompt": false,
+      "matchScenario": false,
+      "matchCreatorNotes": false,
+      "delayUntilRecursion": 0,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 0,
+      "outletName": "",
+      "group": "",
+      "groupOverride": false,
+      "groupWeight": 100,
+      "scanDepth": null,
+      "caseSensitive": null,
+      "matchWholeWords": null,
+      "useGroupScoring": null,
+      "automationId": "",
+      "role": 0,
+      "sticky": null,
+      "cooldown": null,
+      "delay": null,
+      "triggers": [],
+      "uid": 15,
+      "key": [
+        "咖啡杯",
+        "马克杯",
+        "旧杯子",
+        "搪瓷杯",
+        "杯子",
+        "背包",
+        "挂着"
+      ],
+      "keysecondary": [],
+      "comment": "腰间的旧搪瓷咖啡杯",
+      "content": "琥珀腰间别着一只掉漆露白瓷底的旧搪瓷咖啡杯，杯沿磕出小缺口也一直留着，搬来鹈鹕镇后干脆拿登山扣挂在背带裤腰上当水缸。",
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "order": 15,
+      "position": 4,
+      "disable": false,
+      "extensions": {}
+    },
+    "16": {
+      "vectorized": false,
+      "addMemo": true,
+      "ignoreBudget": false,
+      "excludeRecursion": false,
+      "preventRecursion": false,
+      "matchPersonaDescription": false,
+      "matchCharacterDescription": false,
+      "matchCharacterPersonality": false,
+      "matchCharacterDepthPrompt": false,
+      "matchScenario": false,
+      "matchCreatorNotes": false,
+      "delayUntilRecursion": 0,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 0,
+      "outletName": "",
+      "group": "",
+      "groupOverride": false,
+      "groupWeight": 100,
+      "scanDepth": null,
+      "caseSensitive": null,
+      "matchWholeWords": null,
+      "useGroupScoring": null,
+      "automationId": "",
+      "role": 0,
+      "sticky": null,
+      "cooldown": null,
+      "delay": null,
+      "triggers": [],
+      "uid": 16,
       "key": [
         "大学",
         "美院",
@@ -729,20 +872,35 @@
         "设计师",
         "画室",
         "咖啡杯",
-        "马克杯",
-        "旧杯子",
-        "搪瓷杯",
-        "杯子"
+        "熬夜"
       ],
-      "keysecondary": [],
-      "comment": "大学美院熬夜与腰间旧咖啡杯",
-      "content": "琥珀高中顶着家里嘀咕报了视觉传达专业，大学四年把画室和机房当宿舍住。腰间挂着的那只掉漆露白瓷底的旧搪瓷咖啡杯，是大二赶毕业联展熬通宵时发小顺手塞给她的，杯沿磕出小缺口也一直留着，搬来鹈鹕镇后干脆拿登山扣别在背带裤腰上当水缸。毕设那年画废三摞速写纸，靠黑咖啡配五块钱泡面扛完最后一周，从此听到有人吹熬夜灵感就想翻白眼。",
+      "keysecondary": [
+        "歇着",
+        "夜里",
+        "晚上",
+        "雨",
+        "睡不着",
+        "喝杯",
+        "闲着",
+        "熬夜",
+        "画",
+        "犯困",
+        "累了",
+        "叹气",
+        "炉火",
+        "屋里"
+      ],
+      "comment": "美院通宵与三摞画废的速写纸",
+      "content": "大学学视觉传达把画室当宿舍住，腰上那只杯子正是大二赶毕业联展熬通宵时发小顺手塞给她的。毕设那年画废三摞速写纸、靠黑咖啡配五块钱泡面扛完最后一周，从此最烦别人吹熬夜出灵感。",
       "constant": false,
-      "selective": false,
+      "selective": true,
       "selectiveLogic": 0,
-      "order": 14,
-      "position": 0,
+      "order": 16,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "17": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -757,7 +915,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -772,36 +930,29 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "15": {
-      "uid": 15,
+      "uid": 17,
       "key": [
         "上班",
         "加班",
-        "辞职",
-        "离职",
         "大厂",
         "公司",
-        "老板",
-        "领导",
         "甲方",
         "改图",
         "改稿",
-        "城里",
-        "写字楼",
-        "以前的工作",
-        "为什么来"
+        "写字楼"
       ],
       "keysecondary": [],
-      "comment": "写字楼四年与双双辞职的雨夜",
-      "content": "进城做了四年视觉设计，琥珀电脑里躺过命名到「终版_真不改了_v18」的工程文件，听惯了会议室里「扛过这季度就调薪」的空头支票。彻底攒够失望是在个闷热梅雨夜，熬了三宿的改版方案被领导直接署别人名报功。俩人在写字楼下便利店分完一盒关东煮，当场各自交了辞呈，打包两大纸箱旧衣服买单程大巴奔来鹈鹕镇，再不回头。",
+      "comment": "写字楼改稿与「终版_v18」",
+      "content": "进城做了四年视觉设计，琥珀电脑里躺过命名到「终版_真不改了_v18」的工程文件，也听惯了会议室里「扛过这季度就调薪」的空头支票。",
       "constant": false,
       "selective": false,
       "selectiveLogic": 0,
-      "order": 15,
-      "position": 0,
+      "order": 17,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "18": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -816,7 +967,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -831,12 +982,123 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
+      "uid": 18,
+      "key": [
+        "辞职",
+        "离职",
+        "老板",
+        "领导",
+        "城里",
+        "以前的工作",
+        "为什么来",
+        "写字楼"
+      ],
+      "keysecondary": [
+        "歇着",
+        "夜里",
+        "晚上",
+        "雨",
+        "睡不着",
+        "喝杯",
+        "闲着",
+        "叹气",
+        "累了",
+        "雨夜",
+        "便利店",
+        "屋里",
+        "难受"
+      ],
+      "comment": "梅雨夜便利店关东煮与单程大巴",
+      "content": "彻底攒够失望是在闷热的梅雨夜，熬三宿改出来的方案被领导直接署了别人名报功。俩人在写字楼下便利店分完一盒关东煮，当场各自递辞呈、买单程大巴奔来鹈鹕镇再没回头。",
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 18,
+      "position": 4,
+      "disable": false,
       "extensions": {}
     },
-    "16": {
-      "uid": 16,
+    "19": {
+      "vectorized": false,
+      "addMemo": true,
+      "ignoreBudget": false,
+      "excludeRecursion": false,
+      "preventRecursion": false,
+      "matchPersonaDescription": false,
+      "matchCharacterDescription": false,
+      "matchCharacterPersonality": false,
+      "matchCharacterDepthPrompt": false,
+      "matchScenario": false,
+      "matchCreatorNotes": false,
+      "delayUntilRecursion": 0,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 0,
+      "outletName": "",
+      "group": "",
+      "groupOverride": false,
+      "groupWeight": 100,
+      "scanDepth": null,
+      "caseSensitive": null,
+      "matchWholeWords": null,
+      "useGroupScoring": null,
+      "automationId": "",
+      "role": 0,
+      "sticky": null,
+      "cooldown": null,
+      "delay": null,
+      "triggers": [],
+      "uid": 19,
       "key": [
         "爷爷",
+        "铁皮盒",
+        "饼干盒",
+        "笔记",
+        "老农场"
+      ],
+      "keysecondary": [],
+      "comment": "爷爷的生锈铁皮饼干盒",
+      "content": "农舍架子上压着一只爷爷留下的生锈铁皮饼干盒，里头收着发黄的牛皮纸栽种笔记和几枚旧铜扣，琥珀总怕把老爷子留下来的地给整荒了。",
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "order": 19,
+      "position": 4,
+      "disable": false,
+      "extensions": {}
+    },
+    "20": {
+      "vectorized": false,
+      "addMemo": true,
+      "ignoreBudget": false,
+      "excludeRecursion": false,
+      "preventRecursion": false,
+      "matchPersonaDescription": false,
+      "matchCharacterDescription": false,
+      "matchCharacterPersonality": false,
+      "matchCharacterDepthPrompt": false,
+      "matchScenario": false,
+      "matchCreatorNotes": false,
+      "delayUntilRecursion": 0,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 0,
+      "outletName": "",
+      "group": "",
+      "groupOverride": false,
+      "groupWeight": 100,
+      "scanDepth": null,
+      "caseSensitive": null,
+      "matchWholeWords": null,
+      "useGroupScoring": null,
+      "automationId": "",
+      "role": 0,
+      "sticky": null,
+      "cooldown": null,
+      "delay": null,
+      "triggers": [],
+      "uid": 20,
+      "key": [
         "爸妈",
         "父母",
         "家里人",
@@ -845,20 +1107,35 @@
         "刚搬来",
         "刚来那会儿",
         "慌不慌",
-        "铁皮盒",
         "值不值",
         "底气",
         "积蓄"
       ],
-      "keysecondary": [],
-      "comment": "爷爷的旧铁盒与刚搬来时的慌神",
-      "content": "农舍架子上压着一只爷爷留下的生锈铁皮饼干盒，里头收着发黄的牛皮纸栽种笔记和几枚旧铜扣。刚拎着行李推开齐腰荒草的木门那天，琥珀嘴上硬气喊着「小菜一碟」，夜里躲在被窝翻空钱包算存款时手心直冒凉汗，直到第三天第一批新苗顶破土皮才敢给爸妈报平安。现在天天比单价、盯收成，一多半就是怕辜负老爷子留下的这块地。",
+      "keysecondary": [
+        "歇着",
+        "夜里",
+        "晚上",
+        "雨",
+        "睡不着",
+        "喝杯",
+        "闲着",
+        "叹气",
+        "累了",
+        "屋里",
+        "账",
+        "钱"
+      ],
+      "comment": "刚推开齐腰荒草那天夜里的冷汗",
+      "content": "刚拎着行李推开齐腰荒草木门那天，琥珀嘴上硬气喊「小菜一碟」，夜里躲在被窝翻空钱包算存款时手心直冒凉汗，直到第三天新苗破土才敢给爸妈报平安。",
       "constant": false,
-      "selective": false,
+      "selective": true,
       "selectiveLogic": 0,
-      "order": 16,
-      "position": 0,
+      "order": 20,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "21": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -873,7 +1150,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -888,10 +1165,7 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
-      "extensions": {}
-    },
-    "17": {
-      "uid": 17,
+      "uid": 21,
       "key": [
         "喜欢吃",
         "爱吃",
@@ -905,19 +1179,20 @@
         "绿茶",
         "背带裤",
         "穿搭",
-        "短发",
-        "挑食",
-        "忌口"
+        "短发"
       ],
       "keysecondary": [],
-      "comment": "私心零嘴、黑莓甜点与日常穿戴",
-      "content": "别看琥珀平时买根葱都要比单价，私底下最馋刚烤出来的黑莓脆皮乐、金黄薯饼和热乎防风草汤，渴极了才泡一杯清苦绿茶。那条洗旧的浅卡其宽松背带裤其实压箱底囤了三条一模一样的轮换穿，洗之前兜里常摸出晒干的水仙花瓣或零碎石子；临睡前偏爱翻旧种子图鉴，最受不了莫名其妙收到破眼镜、湿报纸或烂树枝。",
+      "comment": "三条旧背带裤与黑莓脆皮乐",
+      "content": "那条洗旧的浅卡其宽松背带裤其实压箱底囤了三条一模一样的轮换穿，兜里常摸出干掉的水仙花瓣或小石子；平时再比单价，也总馋黑莓脆皮乐、薯饼、防风草汤和苦绿茶。",
       "constant": false,
       "selective": false,
       "selectiveLogic": 0,
-      "order": 17,
-      "position": 0,
+      "order": 21,
+      "position": 4,
       "disable": false,
+      "extensions": {}
+    },
+    "22": {
       "vectorized": false,
       "addMemo": true,
       "ignoreBudget": false,
@@ -932,7 +1207,7 @@
       "delayUntilRecursion": 0,
       "probability": 100,
       "useProbability": true,
-      "depth": 4,
+      "depth": 0,
       "outletName": "",
       "group": "",
       "groupOverride": false,
@@ -947,17 +1222,124 @@
       "cooldown": null,
       "delay": null,
       "triggers": [],
+      "uid": 22,
+      "key": [
+        "挑食",
+        "忌口",
+        "破眼镜",
+        "湿报纸",
+        "图鉴",
+        "树液",
+        "黑莓脆皮乐"
+      ],
+      "keysecondary": [
+        "歇着",
+        "夜里",
+        "晚上",
+        "睡前",
+        "礼物",
+        "送",
+        "嫌弃",
+        "屋里",
+        "闲着"
+      ],
+      "comment": "睡前翻种子图鉴与最忌讳的破烂",
+      "content": "临睡前琥珀偏爱拿旧种子图鉴当助眠读物，手里最受不了莫名其妙被人塞来破眼镜、湿报纸或黏糊糊的树枝树液。",
+      "constant": false,
+      "selective": true,
+      "selectiveLogic": 0,
+      "order": 22,
+      "position": 4,
+      "disable": false,
       "extensions": {}
     },
-    "18": {
-      "uid": 18,
+    "23": {
+      "vectorized": false,
+      "addMemo": true,
+      "ignoreBudget": false,
+      "excludeRecursion": false,
+      "preventRecursion": false,
+      "matchPersonaDescription": false,
+      "matchCharacterDescription": false,
+      "matchCharacterPersonality": false,
+      "matchCharacterDepthPrompt": false,
+      "matchScenario": false,
+      "matchCreatorNotes": false,
+      "delayUntilRecursion": 0,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 0,
+      "outletName": "",
+      "group": "",
+      "groupOverride": false,
+      "groupWeight": 100,
+      "scanDepth": null,
+      "caseSensitive": null,
+      "matchWholeWords": null,
+      "useGroupScoring": null,
+      "automationId": "",
+      "role": 0,
+      "sticky": null,
+      "cooldown": null,
+      "delay": null,
+      "triggers": [],
+      "uid": 23,
       "key": [
         "镇上的人",
         "镇民",
         "村民",
         "邻居",
-        "交朋友",
         "熟人",
+        "街坊",
+        "罗宾",
+        "皮埃尔",
+        "威利",
+        "哈维"
+      ],
+      "keysecondary": [],
+      "comment": "皮埃尔、罗宾与常盯门禁的哈维",
+      "content": "琥珀待镇上靠手艺吃饭的熟人挺实诚：敬佩木匠罗宾抡大锤爽利，在皮埃尔店里买种子习惯顺口砍几句价，至于码头威利和总念叨一点半门禁的哈维医生，更是心里认下的靠谱街坊。",
+      "constant": false,
+      "selective": false,
+      "selectiveLogic": 0,
+      "order": 23,
+      "position": 4,
+      "disable": false,
+      "extensions": {}
+    },
+    "24": {
+      "vectorized": false,
+      "addMemo": true,
+      "ignoreBudget": false,
+      "excludeRecursion": false,
+      "preventRecursion": false,
+      "matchPersonaDescription": false,
+      "matchCharacterDescription": false,
+      "matchCharacterPersonality": false,
+      "matchCharacterDepthPrompt": false,
+      "matchScenario": false,
+      "matchCreatorNotes": false,
+      "delayUntilRecursion": 0,
+      "probability": 100,
+      "useProbability": true,
+      "depth": 0,
+      "outletName": "",
+      "group": "",
+      "groupOverride": false,
+      "groupWeight": 100,
+      "scanDepth": null,
+      "caseSensitive": null,
+      "matchWholeWords": null,
+      "useGroupScoring": null,
+      "automationId": "",
+      "role": 0,
+      "sticky": null,
+      "cooldown": null,
+      "delay": null,
+      "triggers": [],
+      "uid": 24,
+      "key": [
+        "交朋友",
         "格斯",
         "莉亚",
         "谢恩",
@@ -965,46 +1347,29 @@
         "交际",
         "社交",
         "海莉",
-        "街坊"
+        "镇上的人"
       ],
-      "keysecondary": [],
-      "comment": "鹈鹕镇街坊与邻里眼缘",
-      "content": "搬来镇上后琥珀不爱凑无用饭局，倒挺敬重靠一双手吃饭的手艺人：敬佩木匠罗宾抡大锤的爽利劲，经过南部森林河边有时能驻足看莉亚削半天木雕，觉得比屏幕里抠像素踏实百倍；闲了爱去星落酒吧跟格斯调侃两句热汤手艺，跟皮埃尔买种子总爱砍几句价，碰见话少眼倦的谢恩反而有种同病相怜的熟稔，至于威利和总盯门禁的哈维医生，更是心里认下的靠谱街坊。",
+      "keysecondary": [
+        "歇着",
+        "夜里",
+        "晚上",
+        "雨",
+        "酒吧",
+        "河边",
+        "闲着",
+        "逛",
+        "喝酒",
+        "木雕",
+        "森林"
+      ],
+      "comment": "河边看莉亚木雕、星落热汤与谢恩",
+      "content": "经南森河边有时能驻足看莉亚削半天木雕，觉得比屏幕里抠像素踏实百倍；闲了爱去星落酒吧跟格斯调侃热汤手艺，碰见话少眼倦的谢恩倒有几分同病相怜的熟稔。",
       "constant": false,
-      "selective": false,
+      "selective": true,
       "selectiveLogic": 0,
-      "order": 18,
-      "position": 0,
+      "order": 24,
+      "position": 4,
       "disable": false,
-      "vectorized": false,
-      "addMemo": true,
-      "ignoreBudget": false,
-      "excludeRecursion": false,
-      "preventRecursion": false,
-      "matchPersonaDescription": false,
-      "matchCharacterDescription": false,
-      "matchCharacterPersonality": false,
-      "matchCharacterDepthPrompt": false,
-      "matchScenario": false,
-      "matchCreatorNotes": false,
-      "delayUntilRecursion": 0,
-      "probability": 100,
-      "useProbability": true,
-      "depth": 4,
-      "outletName": "",
-      "group": "",
-      "groupOverride": false,
-      "groupWeight": 100,
-      "scanDepth": null,
-      "caseSensitive": null,
-      "matchWholeWords": null,
-      "useGroupScoring": null,
-      "automationId": "",
-      "role": 0,
-      "sticky": null,
-      "cooldown": null,
-      "delay": null,
-      "triggers": [],
       "extensions": {}
     }
   },
@@ -1057,9 +1422,10 @@
         "selective": false,
         "insertion_order": 2,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1083,9 +1449,10 @@
         "selective": false,
         "insertion_order": 3,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1109,9 +1476,10 @@
         "selective": false,
         "insertion_order": 4,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1169,9 +1537,10 @@
         "selective": false,
         "insertion_order": 6,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1194,9 +1563,10 @@
         "selective": false,
         "insertion_order": 7,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1217,9 +1587,10 @@
         "selective": false,
         "insertion_order": 8,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1243,9 +1614,10 @@
         "selective": false,
         "insertion_order": 9,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1268,9 +1640,10 @@
         "selective": false,
         "insertion_order": 10,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1293,9 +1666,10 @@
         "selective": false,
         "insertion_order": 11,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1321,9 +1695,10 @@
         "selective": false,
         "insertion_order": 12,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
@@ -1334,28 +1709,89 @@
           "发小",
           "小学",
           "初中",
-          "老家",
-          "以前的事",
-          "那时候",
-          "从前",
-          "偷摘",
           "野桑葚",
-          "桑葚",
-          "往事"
+          "桑葚"
         ],
-        "comment": "童年发小与偷摘野桑葚的夏天",
-        "content": "琥珀和发小打穿开裆裤起就在同一条街疯跑长大，小学放学常翻过学校东头矮墙去摘野桑葚，嘴唇染得紫黑回家一起挨训。暑假常被接回爷爷的老院子乘凉，两人蹲在凉井水桶旁分半块冰西瓜，琥珀总把旧草帽扣在发小头上挡太阳，还在谷仓后墙用石子刻过暗号，说长大了要是厌了城里就回来一人管半片坡地。",
+        "comment": "童年翻墙摘野桑葚",
+        "content": "琥珀和发小打穿开裆裤起就在同一条街疯跑长大，小学放学常翻过东头矮墙去偷摘野桑葚，嘴唇染得紫黑回家一起挨训。",
         "constant": false,
         "selective": false,
         "insertion_order": 13,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
         "id": 14,
+        "keys": [
+          "老家",
+          "以前的事",
+          "那时候",
+          "从前",
+          "往事",
+          "谷仓",
+          "西瓜",
+          "发小",
+          "小时候"
+        ],
+        "secondary_keys": [
+          "歇着",
+          "坐下",
+          "夜里",
+          "晚上",
+          "雨",
+          "睡不着",
+          "喝杯",
+          "闲着",
+          "风凉",
+          "屋里",
+          "壁炉",
+          "炉火",
+          "累了",
+          "叹气",
+          "发呆"
+        ],
+        "comment": "爷爷院子的凉井西瓜与谷仓暗号",
+        "content": "小时候暑假回爷爷老院子乘凉，两人蹲在凉井水桶旁分半块冰西瓜，琥珀总把旧草帽扣在发小头上挡太阳，还在谷仓后墙用石子刻过暗号，说长大了要是厌了城里就回来一人管半片坡地。",
+        "constant": false,
+        "selective": true,
+        "insertion_order": 14,
+        "enabled": true,
+        "position": "after_char",
+        "extensions": {
+          "position": 4,
+          "depth": 0,
+          "selectiveLogic": 0
+        }
+      },
+      {
+        "id": 15,
+        "keys": [
+          "咖啡杯",
+          "马克杯",
+          "旧杯子",
+          "搪瓷杯",
+          "杯子",
+          "背包",
+          "挂着"
+        ],
+        "comment": "腰间的旧搪瓷咖啡杯",
+        "content": "琥珀腰间别着一只掉漆露白瓷底的旧搪瓷咖啡杯，杯沿磕出小缺口也一直留着，搬来鹈鹕镇后干脆拿登山扣挂在背带裤腰上当水缸。",
+        "constant": false,
+        "selective": false,
+        "insertion_order": 15,
+        "enabled": true,
+        "position": "after_char",
+        "extensions": {
+          "position": 4,
+          "depth": 0
+        }
+      },
+      {
+        "id": 16,
         "keys": [
           "大学",
           "美院",
@@ -1366,56 +1802,125 @@
           "设计师",
           "画室",
           "咖啡杯",
-          "马克杯",
-          "旧杯子",
-          "搪瓷杯",
-          "杯子"
+          "熬夜"
         ],
-        "comment": "大学美院熬夜与腰间旧咖啡杯",
-        "content": "琥珀高中顶着家里嘀咕报了视觉传达专业，大学四年把画室和机房当宿舍住。腰间挂着的那只掉漆露白瓷底的旧搪瓷咖啡杯，是大二赶毕业联展熬通宵时发小顺手塞给她的，杯沿磕出小缺口也一直留着，搬来鹈鹕镇后干脆拿登山扣别在背带裤腰上当水缸。毕设那年画废三摞速写纸，靠黑咖啡配五块钱泡面扛完最后一周，从此听到有人吹熬夜灵感就想翻白眼。",
+        "secondary_keys": [
+          "歇着",
+          "夜里",
+          "晚上",
+          "雨",
+          "睡不着",
+          "喝杯",
+          "闲着",
+          "熬夜",
+          "画",
+          "犯困",
+          "累了",
+          "叹气",
+          "炉火",
+          "屋里"
+        ],
+        "comment": "美院通宵与三摞画废的速写纸",
+        "content": "大学学视觉传达把画室当宿舍住，腰上那只杯子正是大二赶毕业联展熬通宵时发小顺手塞给她的。毕设那年画废三摞速写纸、靠黑咖啡配五块钱泡面扛完最后一周，从此最烦别人吹熬夜出灵感。",
         "constant": false,
-        "selective": false,
-        "insertion_order": 14,
+        "selective": true,
+        "insertion_order": 16,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0,
+          "selectiveLogic": 0
         }
       },
       {
-        "id": 15,
+        "id": 17,
         "keys": [
           "上班",
           "加班",
-          "辞职",
-          "离职",
           "大厂",
           "公司",
-          "老板",
-          "领导",
           "甲方",
           "改图",
           "改稿",
-          "城里",
-          "写字楼",
-          "以前的工作",
-          "为什么来"
+          "写字楼"
         ],
-        "comment": "写字楼四年与双双辞职的雨夜",
-        "content": "进城做了四年视觉设计，琥珀电脑里躺过命名到「终版_真不改了_v18」的工程文件，听惯了会议室里「扛过这季度就调薪」的空头支票。彻底攒够失望是在个闷热梅雨夜，熬了三宿的改版方案被领导直接署别人名报功。俩人在写字楼下便利店分完一盒关东煮，当场各自交了辞呈，打包两大纸箱旧衣服买单程大巴奔来鹈鹕镇，再不回头。",
+        "comment": "写字楼改稿与「终版_v18」",
+        "content": "进城做了四年视觉设计，琥珀电脑里躺过命名到「终版_真不改了_v18」的工程文件，也听惯了会议室里「扛过这季度就调薪」的空头支票。",
         "constant": false,
         "selective": false,
-        "insertion_order": 15,
+        "insertion_order": 17,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
-        "id": 16,
+        "id": 18,
+        "keys": [
+          "辞职",
+          "离职",
+          "老板",
+          "领导",
+          "城里",
+          "以前的工作",
+          "为什么来",
+          "写字楼"
+        ],
+        "secondary_keys": [
+          "歇着",
+          "夜里",
+          "晚上",
+          "雨",
+          "睡不着",
+          "喝杯",
+          "闲着",
+          "叹气",
+          "累了",
+          "雨夜",
+          "便利店",
+          "屋里",
+          "难受"
+        ],
+        "comment": "梅雨夜便利店关东煮与单程大巴",
+        "content": "彻底攒够失望是在闷热的梅雨夜，熬三宿改出来的方案被领导直接署了别人名报功。俩人在写字楼下便利店分完一盒关东煮，当场各自递辞呈、买单程大巴奔来鹈鹕镇再没回头。",
+        "constant": false,
+        "selective": true,
+        "insertion_order": 18,
+        "enabled": true,
+        "position": "after_char",
+        "extensions": {
+          "position": 4,
+          "depth": 0,
+          "selectiveLogic": 0
+        }
+      },
+      {
+        "id": 19,
         "keys": [
           "爷爷",
+          "铁皮盒",
+          "饼干盒",
+          "笔记",
+          "老农场"
+        ],
+        "comment": "爷爷的生锈铁皮饼干盒",
+        "content": "农舍架子上压着一只爷爷留下的生锈铁皮饼干盒，里头收着发黄的牛皮纸栽种笔记和几枚旧铜扣，琥珀总怕把老爷子留下来的地给整荒了。",
+        "constant": false,
+        "selective": false,
+        "insertion_order": 19,
+        "enabled": true,
+        "position": "after_char",
+        "extensions": {
+          "position": 4,
+          "depth": 0
+        }
+      },
+      {
+        "id": 20,
+        "keys": [
           "爸妈",
           "父母",
           "家里人",
@@ -1424,24 +1929,39 @@
           "刚搬来",
           "刚来那会儿",
           "慌不慌",
-          "铁皮盒",
           "值不值",
           "底气",
           "积蓄"
         ],
-        "comment": "爷爷的旧铁盒与刚搬来时的慌神",
-        "content": "农舍架子上压着一只爷爷留下的生锈铁皮饼干盒，里头收着发黄的牛皮纸栽种笔记和几枚旧铜扣。刚拎着行李推开齐腰荒草的木门那天，琥珀嘴上硬气喊着「小菜一碟」，夜里躲在被窝翻空钱包算存款时手心直冒凉汗，直到第三天第一批新苗顶破土皮才敢给爸妈报平安。现在天天比单价、盯收成，一多半就是怕辜负老爷子留下的这块地。",
+        "secondary_keys": [
+          "歇着",
+          "夜里",
+          "晚上",
+          "雨",
+          "睡不着",
+          "喝杯",
+          "闲着",
+          "叹气",
+          "累了",
+          "屋里",
+          "账",
+          "钱"
+        ],
+        "comment": "刚推开齐腰荒草那天夜里的冷汗",
+        "content": "刚拎着行李推开齐腰荒草木门那天，琥珀嘴上硬气喊「小菜一碟」，夜里躲在被窝翻空钱包算存款时手心直冒凉汗，直到第三天新苗破土才敢给爸妈报平安。",
         "constant": false,
-        "selective": false,
-        "insertion_order": 16,
+        "selective": true,
+        "insertion_order": 20,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0,
+          "selectiveLogic": 0
         }
       },
       {
-        "id": 17,
+        "id": 21,
         "keys": [
           "喜欢吃",
           "爱吃",
@@ -1455,30 +1975,85 @@
           "绿茶",
           "背带裤",
           "穿搭",
-          "短发",
-          "挑食",
-          "忌口"
+          "短发"
         ],
-        "comment": "私心零嘴、黑莓甜点与日常穿戴",
-        "content": "别看琥珀平时买根葱都要比单价，私底下最馋刚烤出来的黑莓脆皮乐、金黄薯饼和热乎防风草汤，渴极了才泡一杯清苦绿茶。那条洗旧的浅卡其宽松背带裤其实压箱底囤了三条一模一样的轮换穿，洗之前兜里常摸出晒干的水仙花瓣或零碎石子；临睡前偏爱翻旧种子图鉴，最受不了莫名其妙收到破眼镜、湿报纸或烂树枝。",
+        "comment": "三条旧背带裤与黑莓脆皮乐",
+        "content": "那条洗旧的浅卡其宽松背带裤其实压箱底囤了三条一模一样的轮换穿，兜里常摸出干掉的水仙花瓣或小石子；平时再比单价，也总馋黑莓脆皮乐、薯饼、防风草汤和苦绿茶。",
         "constant": false,
         "selective": false,
-        "insertion_order": 17,
+        "insertion_order": 21,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0
         }
       },
       {
-        "id": 18,
+        "id": 22,
+        "keys": [
+          "挑食",
+          "忌口",
+          "破眼镜",
+          "湿报纸",
+          "图鉴",
+          "树液",
+          "黑莓脆皮乐"
+        ],
+        "secondary_keys": [
+          "歇着",
+          "夜里",
+          "晚上",
+          "睡前",
+          "礼物",
+          "送",
+          "嫌弃",
+          "屋里",
+          "闲着"
+        ],
+        "comment": "睡前翻种子图鉴与最忌讳的破烂",
+        "content": "临睡前琥珀偏爱拿旧种子图鉴当助眠读物，手里最受不了莫名其妙被人塞来破眼镜、湿报纸或黏糊糊的树枝树液。",
+        "constant": false,
+        "selective": true,
+        "insertion_order": 22,
+        "enabled": true,
+        "position": "after_char",
+        "extensions": {
+          "position": 4,
+          "depth": 0,
+          "selectiveLogic": 0
+        }
+      },
+      {
+        "id": 23,
         "keys": [
           "镇上的人",
           "镇民",
           "村民",
           "邻居",
-          "交朋友",
           "熟人",
+          "街坊",
+          "罗宾",
+          "皮埃尔",
+          "威利",
+          "哈维"
+        ],
+        "comment": "皮埃尔、罗宾与常盯门禁的哈维",
+        "content": "琥珀待镇上靠手艺吃饭的熟人挺实诚：敬佩木匠罗宾抡大锤爽利，在皮埃尔店里买种子习惯顺口砍几句价，至于码头威利和总念叨一点半门禁的哈维医生，更是心里认下的靠谱街坊。",
+        "constant": false,
+        "selective": false,
+        "insertion_order": 23,
+        "enabled": true,
+        "position": "after_char",
+        "extensions": {
+          "position": 4,
+          "depth": 0
+        }
+      },
+      {
+        "id": 24,
+        "keys": [
+          "交朋友",
           "格斯",
           "莉亚",
           "谢恩",
@@ -1486,17 +2061,32 @@
           "交际",
           "社交",
           "海莉",
-          "街坊"
+          "镇上的人"
         ],
-        "comment": "鹈鹕镇街坊与邻里眼缘",
-        "content": "搬来镇上后琥珀不爱凑无用饭局，倒挺敬重靠一双手吃饭的手艺人：敬佩木匠罗宾抡大锤的爽利劲，经过南部森林河边有时能驻足看莉亚削半天木雕，觉得比屏幕里抠像素踏实百倍；闲了爱去星落酒吧跟格斯调侃两句热汤手艺，跟皮埃尔买种子总爱砍几句价，碰见话少眼倦的谢恩反而有种同病相怜的熟稔，至于威利和总盯门禁的哈维医生，更是心里认下的靠谱街坊。",
+        "secondary_keys": [
+          "歇着",
+          "夜里",
+          "晚上",
+          "雨",
+          "酒吧",
+          "河边",
+          "闲着",
+          "逛",
+          "喝酒",
+          "木雕",
+          "森林"
+        ],
+        "comment": "河边看莉亚木雕、星落热汤与谢恩",
+        "content": "经南森河边有时能驻足看莉亚削半天木雕，觉得比屏幕里抠像素踏实百倍；闲了爱去星落酒吧跟格斯调侃热汤手艺，碰见话少眼倦的谢恩倒有几分同病相怜的熟稔。",
         "constant": false,
-        "selective": false,
-        "insertion_order": 18,
+        "selective": true,
+        "insertion_order": 24,
         "enabled": true,
-        "position": "before_char",
+        "position": "after_char",
         "extensions": {
-          "position": 0
+          "position": 4,
+          "depth": 0,
+          "selectiveLogic": 0
         }
       }
     ]

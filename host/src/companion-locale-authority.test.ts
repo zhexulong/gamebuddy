@@ -76,13 +76,18 @@ test("the admitted presentation locale is read once, as the resolver's argument"
 test("both surfaces' prompts are built from the one resolved locale", () => {
   assert.match(
     RUNTIME_CORE.shape,
-    /buildChatCompanionSystemPrompt\(profile, companionLocale,/u,
+    /buildChatCompanionSystemPrompt\(input\.profile, input\.locale,/u,
     "the Chat prompt must be built from the resolved locale, never from the admitted one",
   );
   assert.match(
     RUNTIME_CORE.shape,
-    /buildGameCompanionSystemPrompt\(profile, companionLocale, gamePromptAddition\)/u,
+    /buildGameCompanionSystemPrompt\(\s*input\.profile,\s*input\.locale,/u,
     "the Game prompt must be built from the resolved locale, never from the admitted one",
+  );
+  assert.match(
+    RUNTIME_CORE.shape,
+    /assembleSurfaceCompanionSystemPrompt\(\{\s*runtimeSurface,\s*profile,\s*locale: companionLocale,/u,
+    "the surface prompt assembler must receive the resolved locale from the one resolver call",
   );
 });
 

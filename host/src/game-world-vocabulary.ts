@@ -901,6 +901,14 @@ function modalHoldNote(
   return "";
 }
 
+/** The wire's `actorDispositionKind` for a body held by an engine scene (`WorldModel.KindForWire`). */
+const SCENE_HOLD_KIND = "event";
+
+/** Whether the snapshot's body disposition is an engine-held scene. */
+export function isSceneHoldDisposition(world: Pick<Snapshot, "actorDispositionKind">): boolean {
+  return world.actorDispositionKind === SCENE_HOLD_KIND;
+}
+
 export function formatBodyState(
   source: Partial<
     Pick<
