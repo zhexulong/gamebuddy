@@ -295,22 +295,27 @@ function npcs(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
       unknown: "this snapshot carries no villager whereabouts",
       missingField: "villagerWhereabouts",
     };
+  const filtered = rows.filter((row) => matches(query, row.npcName, row.displayName));
+  const sorted = [...filtered].sort(
+    (left, right) => Number(right.location === snapshot.location) - Number(left.location === snapshot.location),
+  );
+  const here = filtered.filter((row) => row.location === snapshot.location).length;
   const bounded = bound(
-    rows
-      .filter((row) => matches(query, row.npcName, row.displayName))
-      .map((row) => ({
-        targetId: row.targetId,
-        npcName: row.npcName,
-        name: row.displayName,
-        location: row.location,
-        at: { x: row.x ?? null, y: row.y ?? null },
-      })),
+    sorted.map((row) => ({
+      targetId: row.targetId,
+      npcName: row.npcName,
+      name: row.displayName,
+      location: row.location,
+      at: { x: row.x ?? null, y: row.y ?? null },
+    })),
   );
   return {
     subject: "npcs",
     source: sourceOf(snapshot, "villagerWhereabouts"),
     answer: {
       location: snapshot.location,
+      here,
+      elsewhere: filtered.length - here,
       rows: bounded.rows,
       omitted: bounded.omitted,
       ...(rows.length === 0 ? { note: "no villager whereabouts are published at this moment" } : {}),

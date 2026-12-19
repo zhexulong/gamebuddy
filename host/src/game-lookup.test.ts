@@ -191,6 +191,46 @@ test("an npc lookup answers where each villager is", () => {
       at: { x: 40, y: 12 },
     },
   ]);
+  assert.equal((answer.answer as Record<string, unknown>).here, 0);
+  assert.equal((answer.answer as Record<string, unknown>).elsewhere, 1);
+});
+
+test("an npc lookup sorts current-location villagers first and counts here and elsewhere", () => {
+  const answer = lookUp(
+    farmWith({
+      villagerWhereabouts: [
+        {
+          targetId: "npc_relationship_0000000000000001",
+          npcName: "Abigail",
+          displayName: "Abigail",
+          location: "Town",
+          x: 40,
+          y: 12,
+          inCurrentLocation: false,
+        },
+        {
+          targetId: "npc_relationship_0000000000000002",
+          npcName: "Pierre",
+          displayName: "Pierre",
+          location: "Farm",
+          x: 4,
+          y: 17,
+          inCurrentLocation: true,
+        },
+      ],
+    }),
+    "npcs",
+    "",
+  );
+  assert.ok("answer" in answer);
+  const body = answer.answer as Record<string, unknown>;
+  assert.equal(body.here, 1);
+  assert.equal(body.elsewhere, 1);
+  const rows = body.rows as readonly { npcName: string }[];
+  assert.deepEqual(
+    rows.map((row) => row.npcName),
+    ["Pierre", "Abigail"],
+  );
 });
 
 test("a fact the snapshot does not carry answers unknown and names the field", () => {

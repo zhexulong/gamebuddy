@@ -755,3 +755,26 @@ test("a typical answer is a question-sized payload, not a second observation", a
     "an empty farm must not answer larger than a busy one",
   );
 });
+
+test("stardew_look_up shops enriches sells with Object display names through the content-data reader", async () => {
+  const connection = integration(snapshotWithMapFamilies, { count: 0 });
+  const asked: string[] = [];
+  (connection as unknown as { dataQuery: (request: { table: string; key: string }) => Promise<unknown> }).dataQuery =
+    async (request) => {
+      asked.push(`${request.table}:${request.key}`);
+      return {
+        status: "row",
+        table: request.table,
+        population: 807,
+        ids: null,
+        row: { id: request.key, fields: { displayName: "Parsnip Seeds" } },
+      };
+    };
+  const { body } = await ask(connection, { subject: "shops" });
+  const rows = body.answer.rows as readonly {
+    sells: readonly { qualifiedItemId: string; price: number; displayName: string | null }[];
+  }[];
+  assert.deepEqual(asked, ["Objects:(O)472"]);
+  assert.deepEqual(rows[0]?.sells, [{ qualifiedItemId: "(O)472", price: 20, displayName: "Parsnip Seeds" }]);
+  assert.match(String(rows[0] ? JSON.stringify(body) : ""), /displayName/u);
+});

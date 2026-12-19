@@ -262,3 +262,17 @@ test("reports an observation-only no-action exploration stretch from host fricti
   assert.equal(finding.count, 2);
   assert.match(finding.detail, /16 observation-only calls|16 calls/u);
 });
+
+test("accompany_player_no_farmer_at_tile is attributed to observation, not unclassified", () => {
+  const result = summarizeSystemFindings([
+    {
+      action: "accompany_player",
+      args: { x: 54, y: 12 },
+      state: "rejected",
+      reasonCode: "accompany_player_no_farmer_at_tile",
+    },
+  ]);
+  const rejection = result.findings.find((item) => item.id === "rejection_observed");
+  assert.ok(rejection);
+  assert.equal(rejection.component, "observation");
+});

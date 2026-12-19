@@ -82,6 +82,7 @@ const REASON_COMPONENT = Object.freeze({
   observation_selection_tile_invalid: "observation",
   observation_selection_empty: "observation",
   host_discovery_zero_match: "observation",
+  accompany_player_no_farmer_at_tile: "observation",
   active_plan_in_flight: "orchestration",
 });
 

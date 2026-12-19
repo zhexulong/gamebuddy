@@ -1327,6 +1327,58 @@ export function createStardewObservationTools(
    * `snapshotRevision` is read from the answer's own `source`, so an answer that names no snapshot (`noSnapshot`
    * reads nothing) cannot inherit a revision from the session's last observation.
    */
+  const shopItemDisplayNames = new Map<string, string | null>();
+  const hydrateShopDisplayNames = async (answer: unknown): Promise<unknown> => {
+    if (answer === null || typeof answer !== "object" || !("answer" in answer)) return answer;
+    const body = (answer as { answer?: Record<string, unknown> }).answer;
+    if (body === undefined || !Array.isArray(body.rows)) return answer;
+    const rows = body.rows as readonly Readonly<{
+      sells?: readonly Readonly<{ qualifiedItemId: string; displayName?: string | null; price?: number | null }>[];
+    }>[];
+    const missing = [
+      ...new Set(
+        rows.flatMap((row) =>
+          (row.sells ?? [])
+            .map((sell) => sell.qualifiedItemId)
+            .filter((id) => typeof id === "string" && !shopItemDisplayNames.has(id)),
+        ),
+      ),
+    ].slice(0, 24);
+    const reader = (integration as Partial<DataQueryReadIntegration>).dataQuery;
+    if (typeof reader === "function") {
+      for (const id of missing) {
+        try {
+          const result = await (integration as DataQueryReadIntegration).dataQuery({ table: "Objects", key: id });
+          if (result.status === "row") {
+            const fields = (result.row.fields ?? {}) as Readonly<Record<string, unknown>>;
+            const name =
+              typeof fields.displayName === "string" && fields.displayName.length > 0
+                ? fields.displayName
+                : typeof fields.name === "string" && fields.name.length > 0
+                  ? fields.name
+                  : null;
+            shopItemDisplayNames.set(id, name);
+          } else {
+            shopItemDisplayNames.set(id, null);
+          }
+        } catch {
+          shopItemDisplayNames.set(id, null);
+        }
+      }
+    }
+    const enrichedRows = rows.map((row) => ({
+      ...row,
+      ...(Array.isArray(row.sells)
+        ? {
+            sells: row.sells.map((sell) => ({
+              ...sell,
+              displayName: shopItemDisplayNames.get(sell.qualifiedItemId) ?? null,
+            })),
+          }
+        : {}),
+    }));
+    return { ...answer, answer: { ...body, rows: enrichedRows } };
+  };
   const lookupResult = (
     answer: Readonly<{ source: Readonly<{ snapshotRevision: number | null }> }>,
     available: boolean,
@@ -1344,7 +1396,7 @@ export function createStardewObservationTools(
     name: "stardew_look_up",
     label: "Look Up Stardew",
     description:
-      "Query the current Stardew session state. It refreshes the world at entry, so the answer describes the world as it is now; a failed refresh rides back as `details.refreshError` instead of being served as a stale answer. Reads the engine content tables too. Map-wide facts (`shops`, `npcs`, `players`, `crops`) are answered for the entire current map/snapshot without `select`; `affordances` is the in-view target groups. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `shops` (map-wide shop counters with `targetId`, `ownerName`, `at`, `opensAt`/`closesAt`/`hoursUnknown`, `stockCount`, `sells`; query by owner/shop/location), `players` (other farmers with `playerId`, `name`, `at`, `location` for `expectedPlayerId`), `crops`, `chests`, `inventory`, `npcs` (villager whereabouts with `targetId`, `location`, `at`), `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
+      "Query the current Stardew session state. It refreshes the world at entry, so the answer describes the world as it is now; a failed refresh rides back as `details.refreshError` instead of being served as a stale answer. Reads the engine content tables too. Map-wide facts (`shops`, `npcs`, `players`, `crops`) are answered for the entire current map/snapshot without `select`; `affordances` is the in-view target groups. Subjects: `affordances` (in-view target groups with `family`, `action`, `count`, nearest target, shop `counters` carrying counter `targetId` (`shop_<16 hex>`—pass as `expectedTargetId`, never `shopId`), `x`/`y`, `ownerInReach`, `stockCount`, `sells`, plus `notMeasured` missing snapshot families), `shops` (map-wide shop counters with `targetId`, `ownerName`, `at`, `opensAt`/`closesAt`/`hoursUnknown`, `stockCount`, `sells` entries with `qualifiedItemId`/`displayName`/`price`; buy with `stardew_plan_work` script `builder.shop_purchase({ expectedTargetId: row.targetId, expectedQualifiedItemId: item.qualifiedItemId, quantity: 1 })`; query by owner/shop/location), `players` (other farmers with `playerId`, `name`, `at`, `location` for `expectedPlayerId`), `crops`, `chests`, `inventory`, `npcs` (villager whereabouts with `targetId`, `location`, `at`; current-location villagers sort first and `here`/`elsewhere` count the split), `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index; outcomes `data_table_unknown:<table>`, `data_row_absent:<table>:<key>`, `data_row_found:<table>:<key>`, `data_table_not_projectable:<table>:<why>`). Answers include `source.family`, `source.snapshotRevision`, and `omitted` on bounded lists.",
     parameters: Type.Object(
       {
         // The subject vocabulary is the module's own table, so a subject cannot be advertised here and refused there.
@@ -1407,7 +1459,12 @@ export function createStardewObservationTools(
               typeof asked.query === "string" ? asked.query : "",
               affordanceSurface(),
             );
-      return lookupResult(answer, snapshot !== null, refreshed.error);
+      const hydrated = String(asked.subject) === "shops" ? await hydrateShopDisplayNames(answer) : answer;
+      return lookupResult(
+        hydrated as Readonly<{ source: Readonly<{ snapshotRevision: number | null }> }>,
+        snapshot !== null,
+        refreshed.error,
+      );
     },
   });
   const execution = defineTool({
@@ -2223,7 +2280,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
     hold_up_item:
       "Raise whatever the companion actor is holding over her head. One standalone body-language call (takes no arguments, and is NOT a step inside `stardew_plan_work`), usable inline with speech or before replying into the same bubble; refuses by name if holding nothing or blocked by cutscene/horse/sitting/swimming/animation.",
     accompany_player:
-      "Walk over beside the player in one standalone body-language call using their `x` and `y` tile from `<world-state>` or `observe`. The Mod picks the nearest standable neighbour itself (no manual `move_to_tile` needed) and judges arrival against their live tile; is NOT a step inside `stardew_plan_work`, and can be called inline with speech or right before replying into the same bubble.",
+      'Walk over beside the player in one standalone body-language call using their LIVE `x` and `y` tile from a fresh `observe` or `stardew_look_up({ subject: "players" })`; never reuse a player tile from an earlier turn. The Mod picks the nearest standable neighbour itself (no manual `move_to_tile` needed) and judges arrival against their live tile; is NOT a step inside `stardew_plan_work`, and can be called inline with speech or right before replying into the same bubble. If refused with `accompany_player_no_farmer_at_tile`, re-read `players` and retry once with the current tile.',
     feed_animal:
       "Place one live owned Hay item in a live empty AnimalHouse trough. slot, x, y and expectedTargetId must be copied exactly from the feedTroughTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). This does not claim an animal has eaten.",
     fertilize_tile:
