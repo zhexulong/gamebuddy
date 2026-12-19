@@ -7455,7 +7455,7 @@
     "actions": [
       {
         "actionId": "move_to_tile",
-        "runner": "run-stardew-native-local-player-move-smoke.mjs",
+        "runner": null,
         "fixtureScenario": null
       },
       {
@@ -7962,10 +7962,10 @@
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
       "examined": 101,
-      "runnerFound": 7,
-      "sharesHarness": 7,
+      "runnerFound": 6,
+      "sharesHarness": 6,
       "missing": 0,
-      "contractRoute": 94
+      "contractRoute": 95
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

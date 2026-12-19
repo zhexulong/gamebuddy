@@ -1,0 +1,24 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "move_to_tile",
+  "program": true,
+  "expectedReasonCode": "target_reached",
+  "fixture": {
+    "scenario": "native_move_ladder_v1"
+  },
+  "discovery": {
+    "none": "the move_to_tile declaration names no targetFamily; fixture.scenario native_move_ladder_v1 warps the actor to the open Farm anchor 51,16 and the contract pins its reachable neighbour 52,16"
+  },
+  "args": {
+    "x": 52,
+    "y": 16,
+    "clearPathWeeds": true,
+    "maxPathClears": 16
+  },
+  "evidence": {
+    "arrival": "exact",
+    "path": "stardew_native",
+    "target": "52,16",
+    "tile": "52,16"
+  }
+}

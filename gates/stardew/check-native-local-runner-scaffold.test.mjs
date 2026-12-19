@@ -52,7 +52,7 @@ import { describeMemberDiff } from "../../tools/lib/member-diff.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const RETIRED_RUNNER = "tools/run-stardew-native-local-player-machine-collect-output-smoke.mjs";
+const RETIRED_RUNNER = "tools/run-stardew-native-local-player-move-smoke.mjs";
 const HISTORICAL_SWEEP = "tools/run-stardew-native-local-player-sweep-scythe-smoke.mjs";
 /**
  * The scan MINUS the declared session drivers: a runner that drives a whole session cannot supply a single-action

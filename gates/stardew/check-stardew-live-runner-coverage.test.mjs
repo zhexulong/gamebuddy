@@ -17,7 +17,7 @@
  * red-proof: inject  a catalog registration with no route anywhere -> `action_without_a_live_gate:no_runner_probe`
  * red-proof: inject  one action deleted from the resolver's tables -> `action_without_a_live_gate:use_mine_ladder`
  * red-proof: inject  an index that does not carry a resolved runner file ->
- *   `runner_file_missing:move_to_tile:run-stardew-native-local-player-move-smoke.mjs`
+ *   `runner_file_missing:offer_gift_to_player:run-stardew-native-local-player-gift-smoke.mjs`
  * red-proof: inject  an index that does not carry a contract-routed action's contract ->
  *   `contract_file_missing:<action>:contracts/smoke/<action>.json`
  * red-proof: inject  a contract-routed row pointed at a contract the tree does not carry ->
@@ -224,13 +224,13 @@ test("red (inject): an action deleted from the resolver's tables is named, and o
 });
 
 test("red (inject): a resolved runner the index does not carry is named with the file and the action", () => {
-  const runner = "run-stardew-native-local-player-move-smoke.mjs";
+  const runner = "run-stardew-native-local-player-gift-smoke.mjs";
   const census = realCensus();
   const report = checkLiveRunnerCoverage({
     catalogSource: realCatalog(),
     artifacts: { ...census, runners: census.runners.filter((name) => name !== runner) },
   });
-  assertFinding(report, new RegExp(`^runner_file_missing:move_to_tile:${runner}$`, "u"));
+  assertFinding(report, new RegExp(`^runner_file_missing:offer_gift_to_player:${runner}$`, "u"));
 });
 
 test("red (fixture, the frozen tree at fcc2c1b7~1): sweep_scythe's entry named a runner the tree did not carry", () => {

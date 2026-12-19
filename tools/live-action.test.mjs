@@ -645,14 +645,16 @@ test("the plan refuses what a live run would pay for after a boot", async () => 
   await withFixtureRoot(async (root) => {
     const options = parseLiveActionArguments([
       "--action",
-      "move_to_tile",
+      "accompany_player",
+      "--fixture-topology",
+      "paired",
       "--target",
       "nearest",
       "--fixture-root",
       root,
     ]);
     const error = await refusalOfAsync(() => planLiveAction(options, { env: PLAN_ENV }));
-    assert.equal(error?.message, "target_policy_unavailable:move_to_tile:no_declared_target_field");
+    assert.equal(error?.message, "target_policy_unavailable:accompany_player:no_declared_target_field");
   });
 });
 

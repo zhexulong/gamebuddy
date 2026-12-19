@@ -40,7 +40,6 @@
       "file": "tools/run-stardew-native-local-player-dialogue-stream-smoke.mjs",
       "reason": "predates_the_template"
     },
-
     {
       "file": "tools/run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs",
       "reason": "predates_the_template"
@@ -67,10 +66,6 @@
     },
     {
       "file": "tools/run-stardew-native-local-player-move-ladder-smoke.mjs",
-      "reason": "predates_the_template"
-    },
-    {
-      "file": "tools/run-stardew-native-local-player-move-smoke.mjs",
       "reason": "predates_the_template"
     },
     {
@@ -224,7 +219,6 @@
       "primitive": "validateNativeLocalFixtureConfig",
       "reason": "predates_the_primitives"
     },
-
     {
       "file": "tools/run-stardew-native-local-player-enter-exit-warp-action-smoke.mjs",
       "primitive": "tilesAdjacent",

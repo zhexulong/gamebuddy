@@ -22,7 +22,9 @@ export const STARDEW_PAIRED_LIVE_ACTION_IDS = Object.freeze([
 ]);
 
 export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
-  gate("move_to_tile", 1, "run-stardew-native-local-player-move-smoke.mjs", "target_reached"),
+  // `move_to_tile`'s contract pins the open Farm ladder fixture's reachable target tile 52,16 (anchor 51,16)
+  // and clears path weeds within the action's own ceiling, so its gate is the contract rather than a runner.
+  gate("move_to_tile", 1, null, "target_reached", null, "contract"),
 
   // THE FOUR POSTURE PRIMITIVES, recorded as `live_verified` because each one's gate PASSED on the target version
   // (2026-12-08): `sit_seat` and `stand_up` in one farmhouse run (`seated_before=false;seated_after=true` then
