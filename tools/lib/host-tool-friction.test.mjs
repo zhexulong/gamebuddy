@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { summarizeHostToolFriction, TOOL_ARGUMENTS_REJECTED_BY_SCHEMA, toHostSystemFindingEvents } from "./host-tool-friction.mjs";
+import {
+  summarizeHostToolFriction,
+  summarizeHostToolFrictionFromEntries,
+  TOOL_ARGUMENTS_REJECTED_BY_SCHEMA,
+  toHostSystemFindingEvents,
+} from "./host-tool-friction.mjs";
 import { summarizeSystemFindings } from "./system-findings.mjs";
 
 function assistantToolCall(id, name, args) {
@@ -459,18 +464,115 @@ test("every plan envelope the producer can state is classified by its own verdic
       const friction = summarizeHostToolFriction(sessionPath);
       examined.push(combination);
       if (friction.planWork.accepted !== 0 || friction.planWork.refused < 1)
-        misclassified.push({ ...combination, accepted: friction.planWork.accepted, refused: friction.planWork.refused });
+        misclassified.push({
+          ...combination,
+          accepted: friction.planWork.accepted,
+          refused: friction.planWork.refused,
+        });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
 
-  assert.equal(combinations.length, 27, "3 x 3 x 3: a domain value added without a rule changes this count and fails here");
+  assert.equal(
+    combinations.length,
+    27,
+    "3 x 3 x 3: a domain value added without a rule changes this count and fails here",
+  );
   assert.ok(examined.length > 0, "blocked: no refusal combination was examined, so this measures nothing");
   assert.deepEqual(
     misclassified,
     [],
     `examined ${examined.length} refusal combination(s) of ${combinations.length}; these did not count as refusals: ` +
       JSON.stringify(misclassified),
+  );
+});
+
+test("detects a no-action observation stretch and feeds no_action_exploration into systemFindings", () => {
+  const stamp = (ts) => `2026-12-19T${ts.includes(":") ? ts : `13:07:${ts}`}.000Z`;
+  const assistant = (ts, id, name, args = {}) => ({
+    type: "message",
+    timestamp: stamp(ts),
+    message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] },
+  });
+  const result = (ts, id, name, details = {}, extra = {}) => ({
+    type: "message",
+    timestamp: stamp(ts),
+    message: {
+      role: "toolResult",
+      toolCallId: id,
+      toolName: name,
+      content: [{ type: "text", text: JSON.stringify(details) }],
+      details,
+      ...extra,
+    },
+  });
+  const entries = [
+    assistant("22", "o1", "stardew_observe", {}),
+    result("22", "o1", "stardew_observe", { text: "<world-state>" }),
+    assistant("26", "o2", "stardew_look_up", { query: "npcs", subject: "npcs" }),
+    result("26", "o2", "stardew_look_up", { answer: { rows: [] } }),
+    assistant("31", "o3", "stardew_look_up", { query: "affordances", subject: "affordances" }),
+    result("31", "o3", "stardew_look_up", { answer: { groups: [] } }),
+    assistant("35", "o4", "stardew_read_scene", { radius: 30 }),
+    result("35", "o4", "stardew_read_scene", { affordances: [] }),
+    assistant("45", "o5", "stardew_observe", {}),
+    result("45", "o5", "stardew_observe", { text: "<world-state>" }),
+    assistant("55", "o6", "stardew_observe", { select: [{ kinds: ["shopTargets"] }] }),
+    result(
+      "55",
+      "o6",
+      "stardew_observe",
+      { reasonCode: "observation_selection_too_many_tiles:14541:4096" },
+      { isError: true },
+    ),
+    assistant("13:08:01", "o7", "stardew_observe", { select: [{ kinds: ["shopTargets"], x: { from: 0, to: 50 } }] }),
+    result("13:08:01", "o7", "stardew_observe", { selected: 0 }),
+    assistant("13:08:08", "p1", "stardew_plan_work", { script: "builder.move_to_tile({ x: 28, y: 52 })" }),
+    result("13:08:08", "p1", "stardew_plan_work", {
+      accepted: true,
+      planStatus: "compiled",
+      acceptedStepsCount: 1,
+      droppedCount: 0,
+    }),
+    assistant("13:08:18", "o8", "stardew_observe", {}),
+    result("13:08:18", "o8", "stardew_observe", { text: "<world-state>" }),
+    assistant("13:08:21", "o9", "stardew_read_scene", { radius: 20 }),
+    result("13:08:21", "o9", "stardew_read_scene", { affordances: [] }),
+    assistant("13:08:24", "o10", "stardew_look_up", { query: "npcs", subject: "npcs" }),
+    result("13:08:24", "o10", "stardew_look_up", { answer: { rows: [] } }),
+    assistant("13:08:27", "o11", "stardew_observe", { select: [{ kinds: ["shopTargets"], x: { from: 0, to: 20 } }] }),
+    result("13:08:27", "o11", "stardew_observe", { selected: 0 }),
+  ];
+  const friction = summarizeHostToolFrictionFromEntries(entries);
+  assert.equal(friction.noActionExploration.stretches, 1);
+  assert.equal(friction.noActionExploration.items[0].calls, 7);
+  assert.equal(friction.noActionExploration.items[0].rejected, 1);
+  assert.ok(friction.noActionExploration.items[0].elapsedMs >= 15000);
+  assert.deepEqual(friction.noActionExploration.items[0].tools, [
+    "stardew_observe",
+    "stardew_look_up",
+    "stardew_read_scene",
+  ]);
+
+  const findings = summarizeSystemFindings([], {}, friction);
+  const finding = findings.findings.find((item) => item.id === "no_action_exploration");
+  assert.ok(finding, "the observation-only stretch must be reported in systemFindings");
+  assert.equal(finding.component, "observation");
+  assert.equal(finding.count, 1);
+  assert.match(finding.detail, /7 calls/);
+
+  const clean = summarizeSystemFindings(
+    [],
+    {},
+    {
+      state: "measured",
+      events: [],
+      noActionExploration: { stretches: 0, totalCalls: 0, maxCalls: 0, maxElapsedMs: 0, items: [] },
+    },
+  );
+  assert.equal(
+    clean.findings.some((item) => item.id === "no_action_exploration"),
+    false,
   );
 });

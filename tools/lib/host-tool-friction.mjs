@@ -16,6 +16,17 @@ import { leadingJson } from "./turn-waste.mjs";
 
 const MAX_LISTED_ITEMS = 50;
 const MAX_ERROR_MESSAGE_CHARS = 200;
+const NO_ACTION_OBSERVATION_TOOLS = new Set([
+  "stardew_observe",
+  "stardew_look_up",
+  "stardew_read_scene",
+  "stardew_find_destination",
+  "stardew_plan_shape",
+  "stardew_inspect_world_map",
+]);
+const NO_ACTION_STRETCH_MIN_CALLS = 4;
+const NO_ACTION_STRETCH_MIN_ELAPSED_MS = 15_000;
+const NO_ACTION_STRETCH_MIN_DUPLICATES = 2;
 
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -70,6 +81,10 @@ function normalizeDroppedReason(entry) {
   return parts[0] || "unknown_drop";
 }
 
+function emptyNoActionExploration() {
+  return Object.freeze({ stretches: 0, totalCalls: 0, maxCalls: 0, maxElapsedMs: 0, items: Object.freeze([]) });
+}
+
 function emptyTelemetry({ state, reason, examinedTurns = 0, examinedToolCalls = 0 }) {
   return Object.freeze({
     state,
@@ -104,6 +119,7 @@ function emptyTelemetry({ state, reason, examinedTurns = 0, examinedToolCalls = 
       reasonCounts: Object.freeze({}),
       items: Object.freeze([]),
     }),
+    noActionExploration: emptyNoActionExploration(),
     events: Object.freeze([]),
   });
 }
@@ -329,8 +345,70 @@ function recordDiscoveryOutcome(acc, part, payload) {
   return reasonCode;
 }
 
-function processToolCall(acc, part, result, failedSignatures) {
+function finishNoActionStretch(acc) {
+  const stretch = acc.noAction.current;
+  if (stretch === null) return;
+  acc.noAction.current = null;
+  const elapsedMs =
+    stretch.startedAtMs !== null && stretch.lastAtMs !== null
+      ? Math.max(0, stretch.lastAtMs - stretch.startedAtMs)
+      : null;
+  const qualifies =
+    stretch.calls >= NO_ACTION_STRETCH_MIN_CALLS &&
+    (stretch.duplicates >= NO_ACTION_STRETCH_MIN_DUPLICATES ||
+      stretch.rejected > 0 ||
+      (elapsedMs !== null && elapsedMs >= NO_ACTION_STRETCH_MIN_ELAPSED_MS));
+  if (!qualifies) return;
+  acc.noAction.stretches += 1;
+  acc.noAction.totalCalls += stretch.calls;
+  acc.noAction.maxCalls = Math.max(acc.noAction.maxCalls, stretch.calls);
+  if (elapsedMs !== null) acc.noAction.maxElapsedMs = Math.max(acc.noAction.maxElapsedMs, elapsedMs);
+  if (acc.noAction.items.length < MAX_LISTED_ITEMS)
+    acc.noAction.items.push({
+      tools: stretch.tools,
+      calls: stretch.calls,
+      elapsedMs,
+      rejected: stretch.rejected,
+      duplicates: stretch.duplicates,
+    });
+}
+
+function recordNoActionCall(acc, part, result, payload, timestamp) {
+  if (!NO_ACTION_OBSERVATION_TOOLS.has(part.name)) {
+    finishNoActionStretch(acc);
+    return;
+  }
+  const atMs = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
+  let stretch = acc.noAction.current;
+  if (stretch === null) {
+    stretch = {
+      tools: [],
+      calls: 0,
+      elapsedMs: null,
+      rejected: 0,
+      duplicates: 0,
+      signatures: new Set(),
+      startedAtMs: null,
+      lastAtMs: null,
+    };
+    acc.noAction.current = stretch;
+  }
+  stretch.calls += 1;
+  if (!stretch.tools.includes(part.name)) stretch.tools.push(part.name);
+  if (Number.isFinite(atMs)) {
+    if (stretch.startedAtMs === null) stretch.startedAtMs = atMs;
+    stretch.lastAtMs = atMs;
+  }
+  const signature = `${part.name}:${canonical(part.arguments ?? {})}`;
+  if (stretch.signatures.has(signature)) stretch.duplicates += 1;
+  else stretch.signatures.add(signature);
+  if (result?.isError === true || (result !== undefined && toolRefusalReason(result, payload) !== null))
+    stretch.rejected += 1;
+}
+
+function processToolCall(acc, part, result, failedSignatures, timestamp) {
   const payload = parseToolPayload(result);
+  recordNoActionCall(acc, part, result, payload, timestamp);
   if (isSuccessfulStateChange(payload)) failedSignatures.clear();
 
   let failureReason = isPlanEnvelope(payload) ? recordPlanOutcome(acc, part, payload) : null;
@@ -371,12 +449,18 @@ function createAccumulator() {
     turnErrorReasonCounts: {},
     turnErrorItems: [],
     repeatedItems: [],
+    noAction: { current: null, stretches: 0, totalCalls: 0, maxCalls: 0, maxElapsedMs: 0, items: [] },
     events: [],
   };
 }
 function readFrictionFromEntries(entries) {
   const messages = entries.filter((entry) => entry?.type === "message").map((entry) => entry.message);
   const assistantMessages = messages.filter((message) => message?.role === "assistant");
+  const timestampByMessage = new Map();
+  for (const entry of entries) {
+    if (entry?.type === "message" && entry.message)
+      timestampByMessage.set(entry.message, entry.timestamp ?? entry.message.timestamp ?? null);
+  }
   if (assistantMessages.length === 0) {
     return emptyTelemetry({ state: "not_measured", reason: "session_has_no_assistant_messages" });
   }
@@ -408,13 +492,16 @@ function readFrictionFromEntries(entries) {
   }
 
   for (const message of assistantMessages) {
+    const timestamp = timestampByMessage.get(message) ?? null;
     for (const part of Array.isArray(message.content) ? message.content : []) {
       if (part?.type !== "toolCall" || typeof part.name !== "string") continue;
       examinedToolCalls += 1;
       const result = resultsById.get(part.id);
-      if (result !== undefined) processToolCall(acc, part, result, failedSignatures);
+      if (result !== undefined) processToolCall(acc, part, result, failedSignatures, timestamp);
+      else recordNoActionCall(acc, part, undefined, null, timestamp);
     }
   }
+  finishNoActionStretch(acc);
 
   return Object.freeze({
     state: "measured",
@@ -448,6 +535,13 @@ function readFrictionFromEntries(entries) {
       count: acc.turnErrorCount,
       reasonCounts: Object.freeze(acc.turnErrorReasonCounts),
       items: Object.freeze(acc.turnErrorItems),
+    }),
+    noActionExploration: Object.freeze({
+      stretches: acc.noAction.stretches,
+      totalCalls: acc.noAction.totalCalls,
+      maxCalls: acc.noAction.maxCalls,
+      maxElapsedMs: acc.noAction.maxElapsedMs,
+      items: Object.freeze(acc.noAction.items.slice(0, MAX_LISTED_ITEMS)),
     }),
     events: Object.freeze(acc.events),
   });
@@ -530,6 +624,11 @@ export function unionHostToolFriction(readings) {
   const repeatedItems = [];
   const turnErrorReasonCounts = {};
   const turnErrorItems = [];
+  const noActionItems = [];
+  let noActionStretches = 0;
+  let noActionTotalCalls = 0;
+  let noActionMaxCalls = 0;
+  let noActionMaxElapsedMs = 0;
   for (const reading of measured) {
     totals.examinedTurns += reading.examinedTurns;
     totals.examinedToolCalls += reading.examinedToolCalls;
@@ -555,6 +654,12 @@ export function unionHostToolFriction(readings) {
     for (const [code, count] of Object.entries(reading.turnErrors?.reasonCounts ?? {}))
       turnErrorReasonCounts[code] = (turnErrorReasonCounts[code] ?? 0) + count;
     turnErrorItems.push(...(reading.turnErrors?.items ?? []));
+    const noAction = reading.noActionExploration ?? emptyNoActionExploration();
+    noActionStretches += noAction.stretches ?? 0;
+    noActionTotalCalls += noAction.totalCalls ?? 0;
+    noActionMaxCalls = Math.max(noActionMaxCalls, noAction.maxCalls ?? 0);
+    noActionMaxElapsedMs = Math.max(noActionMaxElapsedMs, noAction.maxElapsedMs ?? 0);
+    noActionItems.push(...(noAction.items ?? []));
   }
   return Object.freeze({
     state: "measured",
@@ -588,6 +693,13 @@ export function unionHostToolFriction(readings) {
       count: totals.turnErrorCount,
       reasonCounts: Object.freeze(turnErrorReasonCounts),
       items: Object.freeze(turnErrorItems.slice(0, MAX_LISTED_ITEMS)),
+    }),
+    noActionExploration: Object.freeze({
+      stretches: noActionStretches,
+      totalCalls: noActionTotalCalls,
+      maxCalls: noActionMaxCalls,
+      maxElapsedMs: noActionMaxElapsedMs,
+      items: Object.freeze(noActionItems.slice(0, MAX_LISTED_ITEMS)),
     }),
     events: Object.freeze([]),
   });

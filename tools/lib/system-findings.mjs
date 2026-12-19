@@ -301,6 +301,26 @@ export function summarizeSystemFindings(actionTrace, executionFailures = {}, hos
   // "findings: []" while a third of its actions were rejected is exactly the
   // false-clean signal this module exists to prevent. Each distinct reason code
   // stays individually visible so the reader sees what actually happened.
+  const noAction = hostFriction?.noActionExploration;
+  if (noAction && Number(noAction.stretches) > 0) {
+    const maxCalls = Number(noAction.maxCalls ?? 0);
+    const maxElapsedMs = Number(noAction.maxElapsedMs ?? 0);
+    const tools = [...new Set((noAction.items ?? []).flatMap((item) => item.tools ?? []))];
+    findings.push({
+      id: "no_action_exploration",
+      component: "observation",
+      severity: maxElapsedMs >= 30_000 || maxCalls >= 8 ? "high" : "medium",
+      action: null,
+      count: Number(noAction.stretches),
+      detail:
+        `${noAction.stretches} observation-only stretch(es) with no state-changing action ` +
+        `(${noAction.totalCalls} observation-only calls; max ${maxCalls} calls / ${Math.round(maxElapsedMs / 1000)}s)` +
+        (tools.length > 0 ? `; tools: ${tools.join(", ")}` : ""),
+      recommendation:
+        "add destination/landmark guidance or scoped map lookups, and stop repeat observation at the same position/revision",
+    });
+  }
+
   if (totalRejected > 0 && findings.every((finding) => finding.id !== "rejection_observed")) {
     const componentCounts = {};
     for (const [code, count] of Object.entries(reasonSummaries)) {

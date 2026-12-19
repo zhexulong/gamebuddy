@@ -230,3 +230,35 @@ test("an admitted action whose executions fail is reported even though no dispat
   );
   assert.equal(clean.findings.length, 0);
 });
+
+test("reports an observation-only no-action exploration stretch from host friction", () => {
+  const result = summarizeSystemFindings(
+    [],
+    {},
+    {
+      state: "measured",
+      events: [],
+      noActionExploration: {
+        stretches: 2,
+        totalCalls: 16,
+        maxCalls: 9,
+        maxElapsedMs: 48000,
+        items: [
+          {
+            tools: ["stardew_observe", "stardew_look_up", "stardew_read_scene"],
+            calls: 9,
+            elapsedMs: 48000,
+            rejected: 0,
+            duplicates: 5,
+          },
+        ],
+      },
+    },
+  );
+  const finding = result.findings.find((item) => item.id === "no_action_exploration");
+  assert.ok(finding);
+  assert.equal(finding.component, "observation");
+  assert.equal(finding.severity, "high");
+  assert.equal(finding.count, 2);
+  assert.match(finding.detail, /16 observation-only calls|16 calls/u);
+});
