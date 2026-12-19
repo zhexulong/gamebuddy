@@ -608,7 +608,8 @@ internal static class Program
                     },
                     // The Host's own published number: the point at which it has already named a
                     // step as stuck is where this shell stops saying only that it is closing.
-                    host.Result.StepHangDeadlineMs));
+                    host.Result.StepHangDeadlineMs,
+                    launchStardew: () => StardewGameLaunch.TryLaunch()));
                 _ = FirstRunPresentation.OpenIfFirstRun(
                     Path.Combine(layout.DataRoot, FirstRunPresentation.MarkerFileName),
                     runtimeSupervisor.Presentation.HasEntry,

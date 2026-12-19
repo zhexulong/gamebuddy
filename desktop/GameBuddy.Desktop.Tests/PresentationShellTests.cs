@@ -373,15 +373,21 @@ public sealed class PresentationShellTests
     {
         var opens = 0;
         var quits = 0;
+        var launches = 0;
         var router = new ShellIntentRouter(
             () => { opens += 1; return true; },
             () => { quits += 1; return true; },
             stillFinishingAfterMs: 180,
+            launchStardew: () => { launches += 1; return true; },
             nowMs: () => 0);
 
         var open = router.Dispatch(ShellIntent.Open);
         Assert.Equal(ShellIntentRouter.OpenAccepted, open.Category);
         Assert.Equal(1, opens);
+
+        var launch = router.Dispatch(ShellIntent.LaunchStardew);
+        Assert.Equal(ShellIntentRouter.LaunchAccepted, launch.Category);
+        Assert.Equal(1, launches);
 
         var hide = router.Dispatch(ShellIntent.Hide);
         Assert.Equal(ShellIntentRouter.WindowNotOwned, hide.Category);
@@ -400,6 +406,7 @@ public sealed class PresentationShellTests
 
         var unavailable = new ShellIntentRouter(() => false, () => false, stillFinishingAfterMs: 180);
         Assert.Equal(ShellIntentRouter.OpenUnavailable, unavailable.Dispatch(ShellIntent.Open).Category);
+        Assert.Equal(ShellIntentRouter.LaunchUnavailable, unavailable.Dispatch(ShellIntent.LaunchStardew).Category);
         Assert.Equal(ShellIntentRouter.QuitUnavailable, unavailable.Dispatch(ShellIntent.Quit).Category);
     }
 
@@ -451,15 +458,17 @@ public sealed class PresentationShellTests
     /// claim reaching the player, and the tray growing a way to run something of its own.
     /// </summary>
     [Fact]
-    public void The_tray_copy_names_the_installed_surface_and_offers_only_its_three_intents()
+    public void The_tray_copy_names_the_installed_surface_and_offers_only_its_fixed_intents()
     {
         var source = File.ReadAllText(Path.Combine(DesktopProjectRoot(), "TrayShell.cs"));
 
-        Assert.Contains("Open GameBuddy", source, StringComparison.Ordinal);
+        Assert.Contains("Open GameBuddy Settings", source, StringComparison.Ordinal);
+        Assert.Contains("Start Stardew Valley", source, StringComparison.Ordinal);
         Assert.Contains("Hide GameBuddy", source, StringComparison.Ordinal);
         Assert.Contains("Quit GameBuddy", source, StringComparison.Ordinal);
         Assert.Contains("Desktop Browser Presentation", source, StringComparison.Ordinal);
         Assert.Contains("ShellIntent.Open", source, StringComparison.Ordinal);
+        Assert.Contains("ShellIntent.LaunchStardew", source, StringComparison.Ordinal);
         Assert.Contains("ShellIntent.Hide", source, StringComparison.Ordinal);
         Assert.Contains("ShellIntent.Quit", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Browser Preview", source, StringComparison.Ordinal);
@@ -652,6 +661,23 @@ public sealed class PresentationShellTests
         Assert.Contains("DesktopBrowserPresenter Presentation { get; init; } = new();", source, StringComparison.Ordinal);
         Assert.Contains("if (presentation.LaunchUrl is not null)", source, StringComparison.Ordinal);
         Assert.DoesNotContain("throw new GuardianLaunchUnavailableException(presentation", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Stardew_launch_hands_only_the_fixed_steam_uri_to_the_shell()
+    {
+        ProcessStartInfo? captured = null;
+        Assert.True(StardewGameLaunch.TryLaunch(request =>
+        {
+            captured = request;
+            return true;
+        }));
+        Assert.NotNull(captured);
+        Assert.Equal("steam://rungameid/413150", captured.FileName);
+        Assert.True(captured.UseShellExecute);
+        Assert.Equal(string.Empty, captured.Arguments);
+        Assert.False(StardewGameLaunch.TryLaunch(_ => false));
+        Assert.False(StardewGameLaunch.TryLaunch(_ => throw new InvalidOperationException("no-shell")));
     }
 
     private async Task AssertFrameRefusedAsync(string frame)

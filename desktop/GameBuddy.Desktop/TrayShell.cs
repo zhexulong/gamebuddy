@@ -5,17 +5,17 @@ using System.Windows.Forms;
 namespace GameBuddy.Desktop;
 
 /// <summary>
-/// The product's own presence on the player's desktop: one tray icon that owns Open, Hide and
-/// Quit for the installed product.
+/// The product's own presence on the player's desktop: one tray icon that owns Open Settings,
+/// Start Stardew Valley, Hide and Quit for the installed product.
 /// <para>
 /// It exists because the presentation is the player's own browser. A browser tab can be closed
 /// without stopping anything, so without a shell-owned presence the player would have no way to
 /// bring the presentation back and no honest statement of whether Chat or Game is still running.
-/// The tray projects exactly the three typed intents and one fixed category at a time; it never
+/// The tray projects exactly the fixed typed intents and one fixed category at a time; it never
 /// carries a command, a path, a token or a surface name beyond the two fixed labels below, and
-/// it holds no authority of its own: Open reaches this launch's presentation, Quit reaches this
-/// launch's close path, and Hide states the truth of this adapter - there is no shell-owned
-/// window to remove, and the app keeps running.
+/// it holds no authority of its own: Open reaches this launch's presentation, Start hands only
+/// the fixed Steam URI to the shell, Quit reaches this launch's close path, and Hide states the
+/// truth of this adapter - there is no shell-owned window to remove, and the app keeps running.
 /// </para>
 /// </summary>
 internal sealed class TrayShell : IDisposable
@@ -23,6 +23,7 @@ internal sealed class TrayShell : IDisposable
     /// <summary>The installed player copy's name for this surface. Never the development label.</summary>
     internal const string ProductLabel = ShellIntentRouter.ProductSurfaceLabel;
     internal const string OpenLabel = "Open GameBuddy Settings";
+    internal const string LaunchLabel = "Start Stardew Valley";
     internal const string HideLabel = "Hide GameBuddy";
     internal const string QuitLabel = "Quit GameBuddy";
 
@@ -80,6 +81,7 @@ internal sealed class TrayShell : IDisposable
             };
             var menu = new ContextMenuStrip();
             menu.Items.Add(MenuItem(OpenLabel, ShellIntent.Open, menu));
+            menu.Items.Add(MenuItem(LaunchLabel, ShellIntent.LaunchStardew, menu));
             menu.Items.Add(MenuItem(HideLabel, ShellIntent.Hide, menu));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(MenuItem(QuitLabel, ShellIntent.Quit, menu));

@@ -11,6 +11,9 @@ internal enum ShellIntent
     /// <summary>Open (or re-open) the Desktop Browser Presentation for this launch.</summary>
     Open,
 
+    /// <summary>Ask the player's Steam client to start Stardew Valley. Carries no authority over the game process.</summary>
+    LaunchStardew,
+
     /// <summary>
     /// Remove the shell's visible window. In the Desktop Browser Presentation adapter there is
     /// no shell-owned window to remove - the visible surface is the player's own browser - so
@@ -53,6 +56,8 @@ internal sealed class ShellIntentRouter
     internal const string WindowNotOwned = "shell_window_not_owned";
     internal const string QuitRequested = "shell_quit_requested";
     internal const string QuitUnavailable = "shell_quit_unavailable";
+    internal const string LaunchAccepted = "shell_stardew_launch_accepted";
+    internal const string LaunchUnavailable = "shell_stardew_launch_unavailable";
 
     /// <summary>The quit is under way and nothing has yet outlived its own expected time.</summary>
     internal const string ClosingStarted = "shell_closing_started";
@@ -69,6 +74,7 @@ internal sealed class ShellIntentRouter
 
     private readonly Func<bool> openPresentation;
     private readonly Func<bool> requestQuit;
+    private readonly Func<bool>? launchStardew;
     private readonly Func<long> nowMs;
     private readonly long stillFinishingAfterMs;
     private int quitRequested;
@@ -86,6 +92,7 @@ internal sealed class ShellIntentRouter
         Func<bool> openPresentation,
         Func<bool> requestQuit,
         long stillFinishingAfterMs,
+        Func<bool>? launchStardew = null,
         Func<long>? nowMs = null)
     {
         ArgumentNullException.ThrowIfNull(openPresentation);
@@ -93,6 +100,7 @@ internal sealed class ShellIntentRouter
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stillFinishingAfterMs);
         this.openPresentation = openPresentation;
         this.requestQuit = requestQuit;
+        this.launchStardew = launchStardew;
         this.stillFinishingAfterMs = stillFinishingAfterMs;
         this.nowMs = nowMs ?? (static () => Environment.TickCount64);
     }
@@ -135,6 +143,7 @@ internal sealed class ShellIntentRouter
         var outcome = intent switch
         {
             ShellIntent.Open => Open(),
+            ShellIntent.LaunchStardew => LaunchGame(),
             ShellIntent.Hide => new ShellIntentOutcome(ShellIntent.Hide, WindowNotOwned),
             ShellIntent.Quit => Quit(),
             _ => new ShellIntentOutcome(intent, WindowNotOwned),
@@ -146,6 +155,20 @@ internal sealed class ShellIntentRouter
 
     private ShellIntentOutcome Open() =>
         new(ShellIntent.Open, openPresentation() ? OpenAccepted : OpenUnavailable);
+
+    private ShellIntentOutcome LaunchGame()
+    {
+        bool accepted;
+        try
+        {
+            accepted = launchStardew is not null && launchStardew();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException)
+        {
+            accepted = false;
+        }
+        return new(ShellIntent.LaunchStardew, accepted ? LaunchAccepted : LaunchUnavailable);
+    }
 
     private ShellIntentOutcome Quit()
     {
@@ -164,6 +187,8 @@ internal sealed class ShellIntentRouter
     {
         OpenAccepted => $"{ProductSurfaceLabel} opened in your browser.",
         OpenUnavailable => $"{ProductSurfaceLabel} is not available right now.",
+        LaunchAccepted => "Asked Steam to start Stardew Valley.",
+        LaunchUnavailable => "Could not start Stardew Valley through Steam. Start it manually from your Steam library.",
         WindowNotOwned => $"{ProductSurfaceLabel} is your own browser window: GameBuddy owns no window to hide, and the app keeps running.",
         QuitRequested => "Closing GameBuddy.",
         QuitUnavailable => "GameBuddy could not confirm the close. It is still running.",
