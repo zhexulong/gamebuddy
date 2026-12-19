@@ -226,6 +226,7 @@ export async function bootstrapNativeLocalPlayerFixture(options) {
 
 async function bootstrapNativeLocalPlayerFixtureInternal(options) {
   const context = resolveContext(options);
+  await mkdir(context.modRoot, { recursive: true });
   await assertSafeContext(context);
   assertFixtureLogicalName(options.logicalSaveName);
   const actions = fixtureActionSet(options);
@@ -1324,6 +1325,13 @@ function configureNativeLocalPlayerBootstrap(
   // one it could not handle. An empty object is the same statement in the form the rest of this function needs: there is
   // nothing to preserve yet.
   const result = structuredClone(config ?? {});
+  result.EnableLocalBridge = true;
+  result.PipeName ??= STARDEW_BRIDGE_PIPE_NAME;
+  result.BridgeToken ??= randomBytes(24).toString("hex");
+  result.SaveId ??= "bootstrap-save";
+  result.WorldId ??= "bootstrap-world";
+  result.PlayerId ??= "bootstrap-player";
+  result.CompanionId ??= "bootstrap-companion";
   result.NativeLocalPlayerFixture = {
     Enable: true,
     LogicalSaveName: logicalSaveName,

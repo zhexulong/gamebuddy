@@ -36,7 +36,7 @@
     "integrations/stardew/StardewBodyController.cs": 3127,
     "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs": 2260,
     "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TargetFamilyCompletenessTests.cs": 2148,
-    "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs": 1774,
+    "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs": 1781,
     "tools/lib/multiday-baseline.mjs": 2133,
     "tools/lib/multiday-baseline.test.mjs": 2460,
     "tools/lib/task-purpose.test.mjs": 3620,
@@ -53,6 +53,7 @@
     "tools/stardew-native-local-player-fixture.test.mjs": 2510
   },
   "reasons": {
+  "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs": "1774 -> 1781: +7 lines give bootstrap a complete bridge config on a virgin Mods directory (EnableLocalBridge, pipe/token, placeholder scope IDs) and create modRoot before safe-context validation; the batch smoke from an empty fixture root depends on both.",
     "host/src/games/stardew/stardew-completion-contracts.ts": "6005: sit_seat, stand_up and hold_up_item declare and validate the before/after evidence fields their posture producer emits (seated_before/seated_after, stood_up_before/stood_up_after, held_item_before/held_item_after), replacing the stale raised field and matching the producer's comments; earlier named_slot and delta fields stay.",
     "integrations/stardew/ModEntry.cs": "4443 = 4434 + 9. HEAD is already 4434 against a record of 3665, so 769 lines predate this lane and stay unclaimed debt (the next lane that touches this file splits the query dispatcher out of it, or re-records with its own arithmetic); this lane adds the `player_social_query_request` arm and its nine-line handler.",
     "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs": "2520 = 2520 + 0. HEAD was already 2520 against 2430; cut_weeds switches SelfWalked to ApproachStance.Cardinal in place (+0 lines).",

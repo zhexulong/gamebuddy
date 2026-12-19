@@ -272,6 +272,26 @@ test("a fixture whose mod has no config yet still prepares, and the config it wr
   );
 });
 
+test("bootstrap creates a complete bridge config on a virgin mods directory", async (t) => {
+  const options = { ...(await createFixture(t, "bootstrap-no-config")), action: "machine_inspect" };
+  await unlink(join(options.modRoot, "config.json"));
+  for (const name of MOD_BUNDLE_FILE_NAMES) await unlink(join(options.modRoot, name));
+  await rmdir(options.modRoot);
+  await bootstrapNativeLocalPlayerFixture({
+    ...options,
+    logicalSaveName: "GameBuddyFixture",
+    timeoutSeconds: 90,
+  });
+  const config = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
+  assert.equal(config.EnableLocalBridge, true, "bootstrap must enable the bridge the launcher waits for");
+  assert.match(config.PipeName, /^[A-Za-z0-9_-]{1,128}$/u);
+  assert.match(config.BridgeToken, /^[A-Za-z0-9]{16,256}$/u);
+  for (const field of ["SaveId", "WorldId", "PlayerId", "CompanionId"])
+    assert.match(config[field], /^[A-Za-z0-9_-]{1,128}$/u, `bootstrap must seed ${field}`);
+  assert.equal(config.NativeLocalPlayerFixture.Bootstrap.Enable, true);
+  assert.equal(config.NativeLocalPlayerFixture.LogicalSaveName, "GameBuddyFixture");
+});
+
 test("a fixture scenario override reaches the written Mod config and passes the fixture verifier", async (t) => {
   const options = { ...(await createFixture(t, "scenario-override")), action: "move_to_tile", timeoutSeconds: 90 };
   const template = join(options.root, "templates", options.saveName);
@@ -842,6 +862,26 @@ test("native-local lifecycle owner binds staged release and one terminal lifecyc
   assert.match(launcher, /\$cleanupFailurePhase = \$phase/);
   assert.match(launcher, /\$failurePhase = \$cleanupFailurePhase/);
   assert.doesNotMatch(launcher, /Remove-Item[^\n]*-Recurse/);
+});
+
+test("native-local bootstrap does not resolve an action runner before launching", async () => {
+  // A clean fixture root bootstrapped by the batch passes a contract-route action id. Bootstrap never sends an
+  // action smoke, so resolving a runner first blocked every contract-only batch with `runner_resolution: failed`
+  // before the game launched. The runner resolution belongs to the non-bootstrap action path only.
+  const launcher = await readFile(
+    new URL("../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    launcher,
+    /if \(-not \$BootstrapNativeSave\) \{\s*\$phase = "runner_resolution"[\s\S]*?\$smokeScript = node \$runnerResolver --action \$Action/,
+    "runner resolution must be inside the non-bootstrap action branch",
+  );
+  assert.match(
+    launcher,
+    /\$requiredPaths = @\(\$smapi, \$ModsPath, \$FixtureRoot, \$releaseDir, \$equipToolChild, \$lifecycleResultWriter\)[\s\S]*?if \(-not \$BootstrapNativeSave\) \{ \$requiredPaths \+= \$clientConfig \}/,
+    "bootstrap must not require a config that fixture_prepare itself creates",
+  );
 });
 
 test("native-local bootstrap launcher refuses a profile whose bridge is disabled, by name", async () => {

@@ -80,6 +80,7 @@ const GAME_PATH_ENV = "GAMEBUDDY_STARDEW_GAME_PATH";
 const EQUIP_TOOL_ACTION_ID = "equip_tool";
 /** The launcher's own observed-slot contract for a disposable action run. */
 const OBSERVED_SAVE_SLOT = /^GameBuddyFixture[A-Za-z0-9]{0,64}(?:_[0-9]{1,32})?$/u;
+const PHYSICAL_OBSERVED_SAVE_SLOT = /^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u;
 const LOGICAL_SAVE_NAME = /^GameBuddyFixture[A-Za-z0-9]{0,64}$/u;
 /**
  * The launcher's `-TimeoutSeconds` bounds pipe readiness only, so the batch's own
@@ -424,7 +425,7 @@ export function parseBatchArgs(argv = [], env = process.env) {
     fixtureRoot,
     releaseDir,
     saveName,
-    templateName: values.get("--template-name") ?? saveName,
+    templateName: values.get("--template-name") ?? (PHYSICAL_OBSERVED_SAVE_SLOT.test(saveName) ? saveName : null),
     timeoutSeconds,
     windowMode: normalizeLiveRunWindowMode(values.get("--window-mode") ?? "background"),
     runId,
