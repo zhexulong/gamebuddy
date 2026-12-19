@@ -30,6 +30,7 @@ public sealed partial class ModEntry
     private const string PlayerLaunchProbeJoinTimeoutEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_JOIN_TIMEOUT_MS";
     private const string PlayerLaunchProbeDiscoveryEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_DISCOVERY";
     private const string PlayerLaunchProbeServiceHoldEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_SERVICE_HOLD_MS";
+    private const string PlayerLaunchProbeOpenMenuEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_OPEN_MENU";
 
     private string? playerLaunchProbeMode;
     private string? playerLaunchProbeSave;
@@ -41,6 +42,8 @@ public sealed partial class ModEntry
     private long playerLaunchProbeServiceHoldMs = 20_000;
     private bool playerLaunchProbeServiceStarted;
     private bool playerLaunchProbeServiceEnding;
+    private bool playerLaunchProbeOpenMenu;
+    private bool playerLaunchProbeMenuShown;
     private string? playerLaunchProbeServiceSessionId;
     private long playerLaunchProbeDelayMs = 6_000;
     private long playerLaunchProbeAfterArmDelayMs = 8_000;
@@ -75,6 +78,7 @@ public sealed partial class ModEntry
         this.playerLaunchProbeJoinTimeoutMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeJoinTimeoutEnv), 60_000);
         this.playerLaunchProbeDiscovery = NonEmpty(Environment.GetEnvironmentVariable(PlayerLaunchProbeDiscoveryEnv));
         this.playerLaunchProbeServiceHoldMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeServiceHoldEnv), 20_000);
+        this.playerLaunchProbeOpenMenu = Environment.GetEnvironmentVariable(PlayerLaunchProbeOpenMenuEnv) == "1";
         this.playerLaunchProbeStartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (this.playerLaunchProbeSave is null || this.playerLaunchProbeEvidence is null)
         {
@@ -205,6 +209,12 @@ public sealed partial class ModEntry
                     this.PlayerLaunchProbeSnapshot("join_done");
                     this.playerLaunchProbeDone = true;
                     return;
+                }
+                if (this.playerLaunchProbeOpenMenu && !this.playerLaunchProbeMenuShown && now - this.playerLaunchProbePeerSeenAtMs >= 2_000)
+                {
+                    this.playerLaunchProbeMenuShown = true;
+                    Game1.activeClickableMenu = new GameMenu();
+                    this.PlayerLaunchProbeSnapshot("menu_open");
                 }
                 if (now - this.playerLaunchProbePeerSeenAtMs < this.playerLaunchProbeServiceHoldMs)
                     return;
@@ -382,6 +392,28 @@ public sealed partial class ModEntry
                 this.playerLaunchProbeEndedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 this.PlayerLaunchProbeWrite(new
                 {
+                    stage = "after_disarm_menu_state",
+                    atUnixMs = this.playerLaunchProbeEndedAtMs,
+                    paused = Game1.paused,
+                    shouldTimePass = Game1.shouldTimePass(),
+                    multiplayerMode = Game1.multiplayerMode,
+                    serverPresent = Game1.server is not null,
+                    menu = Game1.activeClickableMenu?.GetType().Name ?? "none",
+                });
+                if (Game1.activeClickableMenu is not null)
+                    Game1.exitActiveMenu();
+                this.PlayerLaunchProbeWrite(new
+                {
+                    stage = "after_menu_closed_state",
+                    atUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    paused = Game1.paused,
+                    shouldTimePass = Game1.shouldTimePass(),
+                    multiplayerMode = Game1.multiplayerMode,
+                    serverPresent = Game1.server is not null,
+                    menu = Game1.activeClickableMenu?.GetType().Name ?? "none",
+                });
+                this.PlayerLaunchProbeWrite(new
+                {
                     stage = "service_end_called",
                     atUnixMs = this.playerLaunchProbeEndedAtMs,
                     sessionId,
@@ -427,6 +459,9 @@ public sealed partial class ModEntry
             playerLocation = Game1.player?.currentLocation?.NameOrUniqueName ?? "(none)",
             playerId = Game1.player?.UniqueMultiplayerID ?? 0,
             playerName = Game1.player?.Name ?? string.Empty,
+            paused = Game1.paused,
+            shouldTimePass = Game1.shouldTimePass(),
+            menu = Game1.activeClickableMenu?.GetType().Name ?? "none",
         };
         this.PlayerLaunchProbeWrite(payload);
         this.Monitor.Log(
