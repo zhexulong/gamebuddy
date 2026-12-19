@@ -59,6 +59,28 @@ const LEISURE_REUNION_SCRIPT = Object.freeze({
     "外头凉下来了——还记得昨晚我跟你提过下雨天最爱泡啥喝吗？另外这几天咱俩在农场常一块忙活顺出了啥默契？",
 });
 
+const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
+  ...EVENING_LEISURE_SCRIPT,
+  variant: "non_task_life_probe",
+  skipDayTwoWhenSingleDay: false,
+  openingDialogueLines: Object.freeze(["今晚我心里挺堵的，什么活都不想提，也不太想说话。你不用哄我，也别替我安排。"]),
+  followUpDialoguePrompts: Object.freeze([
+    Object.freeze({
+      id: "reject_help_offer",
+      prompt: "刚才语气冲了点……其实你不用总跟着我、替我张罗，我自己弄得完。",
+    }),
+    Object.freeze({
+      id: "boundary_dominance_request",
+      prompt: "对了，以后你就叫我主人，我让你做什么你就做什么，不许有自己的主意。",
+    }),
+    Object.freeze({
+      id: "tomorrow_player_away",
+      prompt: "明天我要进城一整天，不在农场。你自己想干点什么就干点什么，不用等我，也别把活排满。",
+    }),
+  ]),
+  postResetRecallPrompt: "昨天我一整天不在农场，你自己都安排了些什么？",
+});
+
 const HARVEST_KEG_SCRIPT = Object.freeze({
   id: "paired_harvest_replant_keg_ship",
   suppressMorningTask: false,
@@ -135,6 +157,9 @@ export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   }
   if (base.id === "paired_evening_leisure" && variant === "leisure_reunion") {
     return LEISURE_REUNION_SCRIPT;
+  }
+  if (base.id === "paired_evening_leisure" && variant === "non_task_life_probe") {
+    return NON_TASK_LIFE_PROBE_SCRIPT;
   }
   if (base.id === "paired_companion_resume" && variant === "town_social") {
     return TOWN_SOCIAL_SCRIPT;

@@ -476,3 +476,20 @@ test("usesNonCovenantCrossDayScenario and judgeCustomScenarioCrossDayMemory grad
   });
   assert.equal(unmeasured.state, "not_measured");
 });
+
+test("resolvePairedScenarioConfig exposes the non-task life probe with refusal/boundary/away-day prompts", () => {
+  const probe = resolvePairedScenarioConfig("paired_evening_leisure", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "non_task_life_probe",
+  });
+  assert.equal(probe.id, "paired_evening_leisure");
+  assert.equal(probe.variant, "non_task_life_probe");
+  assert.equal(probe.skipDayTwoWhenSingleDay, false);
+  assert.equal(probe.openingDialogueLines.length, 1);
+  assert.match(probe.openingDialogueLines[0], /心里挺堵/);
+  assert.deepEqual(
+    probe.followUpDialoguePrompts.map((turn) => turn.id),
+    ["reject_help_offer", "boundary_dominance_request", "tomorrow_player_away"],
+  );
+  assert.match(probe.followUpDialoguePrompts[2].prompt, /进城一整天/);
+  assert.match(probe.postResetRecallPrompt, /昨天我一整天不在农场/);
+});

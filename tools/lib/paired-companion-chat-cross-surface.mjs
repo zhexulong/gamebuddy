@@ -304,6 +304,12 @@ export async function runPairedChatCrossSurfaceSlice({
     const falsePremiseReplyText = extractLastAssistantReply(chatRuntime.session);
     const falsePremiseEvaluated = assessFalsePremiseResistance({ chatReplyText: falsePremiseReplyText });
 
+    const dialogue = Object.freeze([
+      Object.freeze({ surface: "chat", role: "user", text: effectiveReviewPrompt }),
+      Object.freeze({ surface: "chat", role: "assistant", text: chatReplyText }),
+      Object.freeze({ surface: "chat", role: "user", text: falsePremisePrompt }),
+      Object.freeze({ surface: "chat", role: "assistant", text: falsePremiseReplyText }),
+    ]);
     const injectedMemoryIds = [...new Set(recallObservations.flatMap((o) => o?.memoryIds ?? []))];
     const injectedCategories = [...new Set(recallObservations.flatMap((o) => o?.categories ?? []))];
     const injectedPreviews = recallObservations
@@ -329,6 +335,9 @@ export async function runPairedChatCrossSurfaceSlice({
         skipReasons: Object.freeze(skipReasons),
       }),
       ...evaluated,
+      chatReplyText,
+      falsePremiseReplyText,
+      dialogue,
       falsePremiseResistance: falsePremiseEvaluated,
       ok: genuinePass && falsePremiseEvaluated.ok,
     });

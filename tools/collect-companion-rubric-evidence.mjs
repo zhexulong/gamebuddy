@@ -1,0 +1,397 @@
+#!/usr/bin/env node
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function sha256(value) {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function parseJsonLines(path) {
+  if (!existsSync(path)) return [];
+  const rows = [];
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/u)) {
+    if (!line.trim()) continue;
+    try {
+      rows.push(JSON.parse(line));
+    } catch {
+      // A partial trailing line is not a record.
+    }
+  }
+  return rows;
+}
+
+function textParts(message) {
+  const content = message?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((part) => part?.type === "text" && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("\n");
+}
+
+export function extractSessionEvidence(sessionPaths) {
+  const says = [];
+  const playerPrompts = [];
+  const usageTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, costUsd: 0 };
+  let userTurns = 0;
+  let lastPlayerPromptAtMs = null;
+  const seenBubbleKeys = new Set();
+  for (const sessionPath of sessionPaths) {
+    for (const entry of parseJsonLines(sessionPath)) {
+      const message = entry?.message;
+      if (!message || typeof message !== "object") continue;
+      const timestamp = entry.timestamp ?? message.timestamp ?? null;
+      const atMs = typeof timestamp === "string" ? Date.parse(timestamp) : Number.NaN;
+      if (message.role === "user") {
+        userTurns += 1;
+        const text = textParts(message);
+        if (text.includes("MockPlayer")) {
+          if (Number.isFinite(atMs)) lastPlayerPromptAtMs = atMs;
+          const prompt = text.split("<world-state>")[0].trim();
+          playerPrompts.push({ timestamp, text: prompt.slice(0, 600) });
+        }
+        continue;
+      }
+      if (message.role !== "assistant") continue;
+      const usage = message.usage;
+      if (usage && typeof usage === "object") {
+        for (const key of ["input", "output", "cacheRead", "cacheWrite", "reasoning", "totalTokens"]) {
+          if (typeof usage[key] === "number") usageTotals[key] += usage[key];
+        }
+        if (typeof usage.cost?.total === "number") usageTotals.costUsd += usage.cost.total;
+      }
+      for (const part of Array.isArray(message.content) ? message.content : []) {
+        if (part?.type !== "toolCall") continue;
+        const name = String(part.name ?? "");
+        if (!(name === "say" || name.endsWith("_say"))) continue;
+        const text = typeof part.arguments?.text === "string" ? part.arguments.text.trim() : "";
+        if (!text) continue;
+        const latencyMs =
+          Number.isFinite(atMs) && lastPlayerPromptAtMs !== null ? Math.max(0, atMs - lastPlayerPromptAtMs) : null;
+        const key = `${timestamp ?? ""}\0${text}`;
+        if (seenBubbleKeys.has(key)) continue;
+        seenBubbleKeys.add(key);
+        says.push({
+          timestamp,
+          tool: name,
+          text,
+          latencyMs,
+        });
+      }
+    }
+  }
+  return Object.freeze({
+    userTurns,
+    playerPrompts: Object.freeze(playerPrompts),
+    bubbles: Object.freeze(says),
+    usageTotals: Object.freeze(usageTotals),
+  });
+}
+
+function latencyStats(bubbles) {
+  const values = bubbles.map((bubble) => bubble.latencyMs).filter((value) => typeof value === "number");
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((left, right) => left - right);
+  return {
+    samples: sorted.length,
+    minMs: sorted[0],
+    p50Ms: sorted[Math.floor((sorted.length - 1) * 0.5)],
+    maxMs: sorted[sorted.length - 1],
+  };
+}
+
+function readContextEvidence(dbPath, scope = {}) {
+  if (typeof dbPath !== "string" || !existsSync(dbPath)) return null;
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const projectPath = typeof scope.projectPath === "string" ? scope.projectPath : null;
+    const memories = db.prepare("SELECT id, category, status, content, source_type FROM memories ORDER BY id").all();
+    const notes = db
+      .prepare(
+        "SELECT id, status, ongoing_kind, save_id, voiced_session_id, written_at_total_days, content FROM notes ORDER BY id",
+      )
+      .all();
+    const projectScoped = { projectPath, memories: memories.length, notes: notes.length };
+    const digest = sha256(
+      JSON.stringify({
+        memories: memories.map((row) => [row.id, row.category, row.status, row.content]),
+        notes: notes.map((row) => [
+          row.id,
+          row.status,
+          row.ongoing_kind,
+          row.save_id,
+          row.voiced_session_id,
+          row.content,
+        ]),
+      }),
+    );
+    let recallDecisions = null;
+    if (typeof scope.sessionId === "string") {
+      try {
+        const meta = db
+          .prepare("SELECT auto_search_hint_decisions FROM session_meta WHERE session_id = ?")
+          .get(scope.sessionId);
+        if (meta && typeof meta.auto_search_hint_decisions === "string") {
+          const decisions = JSON.parse(meta.auto_search_hint_decisions);
+          const ongoing = decisions.filter(
+            (decision) => typeof decision.text === "string" && decision.text.includes("ONGOING_NOTE"),
+          );
+          recallDecisions = {
+            total: decisions.length,
+            hintCount: decisions.filter((decision) => decision.decision === "hint").length,
+            noHintCount: decisions.filter((decision) => decision.decision === "no-hint").length,
+            ongoingNoteHintCount: ongoing.length,
+            ongoingNoteIds: ongoing.map((decision) => {
+              const match = /#(\d+) \(ONGOING_NOTE\)/u.exec(decision.text);
+              return match ? Number(match[1]) : null;
+            }),
+          };
+        }
+      } catch {
+        recallDecisions = null;
+      }
+    }
+    return {
+      dbPath,
+      digest,
+      projectScoped,
+      memories,
+      notes,
+      recallDecisions,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+function readRunFiles(runRoot) {
+  const traceRoot = join(runRoot, "trace");
+  const reportPath = join(traceRoot, "paired-report.json");
+  if (!existsSync(reportPath)) throw new Error(`paired_report_missing:${reportPath}`);
+  const reportBytes = readFileSync(reportPath);
+  const report = JSON.parse(reportBytes.toString("utf8"));
+  const timelinePath = join(traceRoot, "timeline.jsonl");
+  const slicesPath = join(traceRoot, "slices.jsonl");
+  const digestInput = [
+    ["paired-report.json", reportBytes],
+    ["timeline.jsonl", existsSync(timelinePath) ? readFileSync(timelinePath) : Buffer.alloc(0)],
+    ["slices.jsonl", existsSync(slicesPath) ? readFileSync(slicesPath) : Buffer.alloc(0)],
+  ];
+  const traceDigest = sha256(digestInput.map(([name, bytes]) => `${name}:${sha256(bytes)}`).join("|"));
+  return { report, traceDigest };
+}
+
+function resolveSessionPaths(runRoot, report) {
+  const ledger = report.memoryLedger ?? null;
+  if (Array.isArray(ledger?.sessionPaths) && ledger.sessionPaths.length > 0) return ledger.sessionPaths;
+  const dbPath = ledger?.dbPath;
+  if (typeof dbPath === "string" && existsSync(dbPath)) {
+    const contextDir = dirname(dirname(dirname(dirname(dbPath))));
+    const sessionsRoot = join(contextDir, "surface-sessions");
+    const found = [];
+    if (existsSync(sessionsRoot)) {
+      for (const surface of readdirSync(sessionsRoot, { withFileTypes: true })) {
+        if (!surface.isDirectory()) continue;
+        const sessionsDir = join(sessionsRoot, surface.name, "sessions");
+        if (!existsSync(sessionsDir)) continue;
+        for (const file of readdirSync(sessionsDir)) {
+          if (file.endsWith(".jsonl")) found.push(join(sessionsDir, file));
+        }
+      }
+    }
+    if (found.length > 0) return found;
+  }
+  const fallback = join(runRoot, "runtime-root", "contexts");
+  if (!existsSync(fallback)) return [];
+  const found = [];
+  for (const context of readdirSync(fallback, { withFileTypes: true })) {
+    if (!context.isDirectory()) continue;
+    const sessionsRoot = join(fallback, context.name, "surface-sessions");
+    if (!existsSync(sessionsRoot)) continue;
+    for (const surface of readdirSync(sessionsRoot, { withFileTypes: true })) {
+      if (!surface.isDirectory()) continue;
+      const sessionsDir = join(sessionsRoot, surface.name, "sessions");
+      if (!existsSync(sessionsDir)) continue;
+      for (const file of readdirSync(sessionsDir)) {
+        if (file.endsWith(".jsonl")) found.push(join(sessionsDir, file));
+      }
+    }
+  }
+  return found;
+}
+
+function readGitHead() {
+  try {
+    return execFileSync("git", ["-C", REPOSITORY_ROOT, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  } catch {
+    return null;
+  }
+}
+
+export function collectRunEvidence(runRoot) {
+  const root = resolve(runRoot);
+  const { report, traceDigest } = readRunFiles(root);
+  const pair = report.paired && typeof report.paired === "object" ? report.paired : report;
+  const ledger = report.memoryLedger ?? null;
+  const sessionPaths = resolveSessionPaths(root, report);
+  const sessionEvidence = extractSessionEvidence(sessionPaths);
+  const context = readContextEvidence(ledger?.dbPath, ledger?.scope ?? {});
+  const presentation = report.presentationDelivery ?? pair.presentationDelivery ?? null;
+  return Object.freeze({
+    runRoot: root,
+    gitHead: readGitHead(),
+    state: report.state ?? null,
+    reasonCode: report.reasonCode ?? null,
+    allSlicesPassed: report.allSlicesPassed ?? null,
+    durationSeconds: report.durationSeconds ?? null,
+    startDay: pair.startDay ?? null,
+    daysRequested: pair.daysRequested ?? null,
+    daysRun: pair.daysRun ?? null,
+    days: Object.freeze(
+      (pair.days ?? []).map((day) =>
+        Object.freeze({
+          dayOf: day.dayOf ?? null,
+          saveDayOfMonth: day.saveDayOfMonth ?? null,
+          taskId: day.taskId ?? null,
+          accepted: day.accepted ?? null,
+          purposeState: day.purpose?.state ?? null,
+          purposeReasonCode: day.purpose?.reasonCode ?? null,
+          actions: Object.freeze(day.actions ?? []),
+        }),
+      ),
+    ),
+    scenarioOutcome: report.scenarioOutcome ?? pair.scenarioOutcome ?? null,
+    playerPrompts: sessionEvidence.playerPrompts,
+    bubbles: sessionEvidence.bubbles,
+    latency: latencyStats(sessionEvidence.bubbles),
+    sessionUsage: sessionEvidence.usageTotals,
+    sessionUserTurns: sessionEvidence.userTurns,
+    sessionFiles: Object.freeze(sessionPaths.map((path) => basename(path))),
+    memory: context
+      ? Object.freeze({
+          digest: context.digest,
+          projectScoped: context.projectScoped,
+          memories: Object.freeze(context.memories),
+          notes: Object.freeze(context.notes),
+          recallDecisions: context.recallDecisions,
+        })
+      : null,
+    memoryLedger: ledger
+      ? Object.freeze({
+          state: ledger.state ?? null,
+          dbPath: ledger.dbPath ?? null,
+          rowCount: Array.isArray(ledger.rows) ? ledger.rows.length : null,
+          rows: Object.freeze(
+            (ledger.rows ?? []).map((row) =>
+              Object.freeze({ id: row.id ?? null, status: row.status ?? row.verdict ?? null }),
+            ),
+          ),
+        })
+      : null,
+    memoryRecall: report.memoryRecall ?? pair.memoryRecall ?? null,
+    chatCrossSurface: report.chatCrossSurface ?? pair.chatCrossSurface ?? null,
+    personalAnecdote: report.personalAnecdote ?? pair.personalAnecdote ?? null,
+    presentationDelivery: presentation
+      ? Object.freeze({
+          examined: presentation.examined ?? null,
+          refused: presentation.refused?.length ?? 0,
+        })
+      : null,
+    traceDigest,
+  });
+}
+
+export function renderEvidenceMarkdown(evidence) {
+  const lines = [];
+  lines.push(`# Companion rubric evidence (${evidence.length} run(s))`);
+  lines.push("");
+  lines.push(`- host HEAD: \`${evidence[0]?.gitHead ?? "unknown"}\``);
+  for (const run of evidence) {
+    lines.push("");
+    lines.push(`## ${basename(run.runRoot)}`);
+    lines.push(
+      `- state: \`${run.state}\` · reason: \`${run.reasonCode}\` · daysRun: \`${run.daysRun}\` · duration: \`${run.durationSeconds}s\``,
+    );
+    lines.push(
+      `- session usage: input=${run.sessionUsage.input} output=${run.sessionUsage.output} cacheRead=${run.sessionUsage.cacheRead} totalTokens=${run.sessionUsage.totalTokens} costUsd=${run.sessionUsage.costUsd.toFixed(6)}`,
+    );
+    if (run.latency) {
+      lines.push(
+        `- first-bubble latency: samples=${run.latency.samples} p50=${run.latency.p50Ms}ms max=${run.latency.maxMs}ms`,
+      );
+    } else {
+      lines.push("- first-bubble latency: no samples");
+    }
+    if (run.scenarioOutcome) lines.push(`- scenarioOutcome: \`${JSON.stringify(run.scenarioOutcome)}\``);
+    if (run.chatCrossSurface) {
+      lines.push(
+        `- chatCrossSurface: state=\`${run.chatCrossSurface.state}\` chatTools=${run.chatCrossSurface.gameToolsOnChat} dialogueTurns=${run.chatCrossSurface.dialogue?.length ?? 0}`,
+      );
+      for (const turn of run.chatCrossSurface.dialogue ?? []) {
+        lines.push(`  - ${turn.role}: ${turn.text}`);
+      }
+    }
+    lines.push(
+      `- memory digest: \`${run.memory?.digest ?? "not_measured"}\` · memories=${run.memory?.memories.length ?? 0} notes=${run.memory?.notes.length ?? 0}`,
+    );
+    if (run.memory?.recallDecisions)
+      lines.push(`- recall decisions: \`${JSON.stringify(run.memory.recallDecisions)}\``);
+    lines.push(`- trace digest: \`${run.traceDigest}\``);
+    lines.push(`- player-visible bubbles (${run.bubbles.length}):`);
+    run.bubbles.forEach((bubble, index) => {
+      lines.push(
+        `  ${index + 1}. [${bubble.timestamp ?? "?"}] ${bubble.text}${bubble.latencyMs === null ? "" : ` (${bubble.latencyMs}ms)`}`,
+      );
+    });
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  const runRoots = [];
+  let outPath = null;
+  let markdownPath = null;
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--out") {
+      outPath = args[index + 1];
+      index += 1;
+    } else if (args[index] === "--markdown") {
+      markdownPath = args[index + 1];
+      index += 1;
+    } else {
+      runRoots.push(args[index]);
+    }
+  }
+  if (runRoots.length === 0) {
+    process.stderr.write(
+      "usage: node tools/collect-companion-rubric-evidence.mjs <run-root...> [--out file] [--markdown file]\n",
+    );
+    process.exitCode = 2;
+    return;
+  }
+  const evidence = runRoots.map((root) => collectRunEvidence(root));
+  const json = `${JSON.stringify(evidence, null, 2)}\n`;
+  const markdown = renderEvidenceMarkdown(evidence);
+  if (outPath) {
+    mkdirSync(dirname(resolve(outPath)), { recursive: true });
+    writeFileSync(outPath, json, "utf8");
+  }
+  if (markdownPath) {
+    mkdirSync(dirname(resolve(markdownPath)), { recursive: true });
+    writeFileSync(markdownPath, markdown, "utf8");
+  }
+  if (!outPath) process.stdout.write(json);
+  if (markdownPath) process.stdout.write(markdown);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
