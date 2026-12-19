@@ -576,3 +576,91 @@ test("detects a no-action observation stretch and feeds no_action_exploration in
     false,
   );
 });
+
+test("a quiet observation stretch while the game clock advances is waitingObservation, not no_action_exploration", () => {
+  const entries = [
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:00.000Z",
+      message: { role: "assistant", content: [{ type: "toolCall", id: "w1", name: "stardew_observe", arguments: {} }] },
+    },
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:00.100Z",
+      message: {
+        role: "toolResult",
+        toolCallId: "w1",
+        toolName: "stardew_observe",
+        content: [{ type: "text", text: "世界（revision 3，刚刚更新） 07:20（清晨）" }],
+        details: { selection: null },
+      },
+    },
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:10.000Z",
+      message: {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "w2", name: "stardew_look_up", arguments: { subject: "calendar" } }],
+      },
+    },
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:10.100Z",
+      message: {
+        role: "toolResult",
+        toolCallId: "w2",
+        toolName: "stardew_look_up",
+        content: [{ type: "text", text: '{"answer":{"timeOfDay":480}}' }],
+        details: { answer: { timeOfDay: 480 } },
+      },
+    },
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:20.000Z",
+      message: {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "w3", name: "stardew_observe", arguments: { limit: 30 } }],
+      },
+    },
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:20.100Z",
+      message: {
+        role: "toolResult",
+        toolCallId: "w3",
+        toolName: "stardew_observe",
+        content: [{ type: "text", text: "世界（revision 3，刚刚更新） 08:10（清晨）" }],
+        details: { selection: null },
+      },
+    },
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:30.000Z",
+      message: {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "w4", name: "stardew_read_scene", arguments: { radius: 30 } }],
+      },
+    },
+    {
+      type: "message",
+      timestamp: "2026-12-19T13:07:30.100Z",
+      message: {
+        role: "toolResult",
+        toolCallId: "w4",
+        toolName: "stardew_read_scene",
+        content: [{ type: "text", text: "世界（revision 3，刚刚更新） 08:20（清晨）" }],
+        details: { affordances: [] },
+      },
+    },
+  ];
+  const friction = summarizeHostToolFrictionFromEntries(entries);
+  assert.equal(friction.noActionExploration.stretches, 0);
+  assert.equal(friction.waitingObservation.stretches, 1);
+  assert.equal(friction.waitingObservation.items[0].calls, 4);
+  assert.equal(friction.waitingObservation.items[0].clockAdvanced, true);
+  const findings = summarizeSystemFindings([], {}, friction);
+  assert.equal(
+    findings.findings.some((item) => item.id === "no_action_exploration"),
+    false,
+  );
+});

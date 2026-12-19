@@ -85,6 +85,10 @@ function emptyNoActionExploration() {
   return Object.freeze({ stretches: 0, totalCalls: 0, maxCalls: 0, maxElapsedMs: 0, items: Object.freeze([]) });
 }
 
+function emptyWaitingObservation() {
+  return Object.freeze({ stretches: 0, totalCalls: 0, maxCalls: 0, maxElapsedMs: 0, items: Object.freeze([]) });
+}
+
 function emptyTelemetry({ state, reason, examinedTurns = 0, examinedToolCalls = 0 }) {
   return Object.freeze({
     state,
@@ -120,6 +124,7 @@ function emptyTelemetry({ state, reason, examinedTurns = 0, examinedToolCalls = 
       items: Object.freeze([]),
     }),
     noActionExploration: emptyNoActionExploration(),
+    waitingObservation: emptyWaitingObservation(),
     events: Object.freeze([]),
   });
 }
@@ -359,18 +364,47 @@ function finishNoActionStretch(acc) {
       stretch.rejected > 0 ||
       (elapsedMs !== null && elapsedMs >= NO_ACTION_STRETCH_MIN_ELAPSED_MS));
   if (!qualifies) return;
-  acc.noAction.stretches += 1;
-  acc.noAction.totalCalls += stretch.calls;
-  acc.noAction.maxCalls = Math.max(acc.noAction.maxCalls, stretch.calls);
-  if (elapsedMs !== null) acc.noAction.maxElapsedMs = Math.max(acc.noAction.maxElapsedMs, elapsedMs);
-  if (acc.noAction.items.length < MAX_LISTED_ITEMS)
-    acc.noAction.items.push({
+  const quietWait =
+    stretch.rejected === 0 && stretch.duplicates === 0 && (stretch.timeAdvanced || stretch.revisionAdvanced);
+  const target = quietWait ? acc.waiting : acc.noAction;
+  target.stretches += 1;
+  target.totalCalls += stretch.calls;
+  target.maxCalls = Math.max(target.maxCalls, stretch.calls);
+  if (elapsedMs !== null) target.maxElapsedMs = Math.max(target.maxElapsedMs, elapsedMs);
+  if (target.items.length < MAX_LISTED_ITEMS)
+    target.items.push({
       tools: stretch.tools,
       calls: stretch.calls,
       elapsedMs,
       rejected: stretch.rejected,
       duplicates: stretch.duplicates,
+      ...(quietWait ? { clockAdvanced: true } : {}),
     });
+}
+
+function readWorldProgress(result, payload) {
+  const texts = [];
+  if (typeof payload?.snapshotJson === "string") texts.push(payload.snapshotJson);
+  const text = resultText(result);
+  if (typeof text === "string" && text.length > 0) texts.push(text);
+  let timeMinutes = null;
+  let revision = null;
+  for (const source of texts) {
+    const timeField = /"timeOfDay"\s*:\s*(\d+)/u.exec(source);
+    if (timeField) {
+      const raw = Number(timeField[1]);
+      if (Number.isFinite(raw) && raw >= 0 && raw < 2400) timeMinutes = Math.floor(raw / 100) * 60 + (raw % 100);
+    } else {
+      const clock = /\b([01]?\d|2[0-3]):([0-5]\d)\b/u.exec(source);
+      if (clock) timeMinutes = Number(clock[1]) * 60 + Number(clock[2]);
+    }
+    const revisionMatch = /"(?:snapshotRevision|revision)"\s*:\s*(\d+)/u.exec(source);
+    if (revisionMatch) revision = Number(revisionMatch[1]);
+  }
+  const sourceRevision =
+    payload?.answer?.source?.snapshotRevision ?? payload?.source?.snapshotRevision ?? payload?.snapshotRevision;
+  if (typeof sourceRevision === "number") revision = sourceRevision;
+  return { timeMinutes, revision };
 }
 
 function isObservationOnlyTool(name) {
@@ -394,6 +428,10 @@ function recordNoActionCall(acc, part, result, payload, timestamp) {
       signatures: new Set(),
       startedAtMs: null,
       lastAtMs: null,
+      firstTimeMinutes: null,
+      timeAdvanced: false,
+      firstRevision: null,
+      revisionAdvanced: false,
     };
     acc.noAction.current = stretch;
   }
@@ -402,6 +440,15 @@ function recordNoActionCall(acc, part, result, payload, timestamp) {
   if (Number.isFinite(atMs)) {
     if (stretch.startedAtMs === null) stretch.startedAtMs = atMs;
     stretch.lastAtMs = atMs;
+  }
+  const progress = readWorldProgress(result, payload);
+  if (progress.timeMinutes !== null) {
+    if (stretch.firstTimeMinutes === null) stretch.firstTimeMinutes = progress.timeMinutes;
+    else if (progress.timeMinutes !== stretch.firstTimeMinutes) stretch.timeAdvanced = true;
+  }
+  if (progress.revision !== null) {
+    if (stretch.firstRevision === null) stretch.firstRevision = progress.revision;
+    else if (progress.revision !== stretch.firstRevision) stretch.revisionAdvanced = true;
   }
   const signature = `${part.name}:${canonical(part.arguments ?? {})}`;
   if (stretch.signatures.has(signature)) stretch.duplicates += 1;
@@ -454,6 +501,7 @@ function createAccumulator() {
     turnErrorItems: [],
     repeatedItems: [],
     noAction: { current: null, stretches: 0, totalCalls: 0, maxCalls: 0, maxElapsedMs: 0, items: [] },
+    waiting: { stretches: 0, totalCalls: 0, maxCalls: 0, maxElapsedMs: 0, items: [] },
     events: [],
   };
 }
@@ -547,6 +595,13 @@ function readFrictionFromEntries(entries) {
       maxElapsedMs: acc.noAction.maxElapsedMs,
       items: Object.freeze(acc.noAction.items.slice(0, MAX_LISTED_ITEMS)),
     }),
+    waitingObservation: Object.freeze({
+      stretches: acc.waiting.stretches,
+      totalCalls: acc.waiting.totalCalls,
+      maxCalls: acc.waiting.maxCalls,
+      maxElapsedMs: acc.waiting.maxElapsedMs,
+      items: Object.freeze(acc.waiting.items.slice(0, MAX_LISTED_ITEMS)),
+    }),
     events: Object.freeze(acc.events),
   });
 }
@@ -633,6 +688,11 @@ export function unionHostToolFriction(readings) {
   let noActionTotalCalls = 0;
   let noActionMaxCalls = 0;
   let noActionMaxElapsedMs = 0;
+  let waitingItems = [];
+  let waitingStretches = 0;
+  let waitingTotalCalls = 0;
+  let waitingMaxCalls = 0;
+  let waitingMaxElapsedMs = 0;
   for (const reading of measured) {
     totals.examinedTurns += reading.examinedTurns;
     totals.examinedToolCalls += reading.examinedToolCalls;
@@ -664,6 +724,12 @@ export function unionHostToolFriction(readings) {
     noActionMaxCalls = Math.max(noActionMaxCalls, noAction.maxCalls ?? 0);
     noActionMaxElapsedMs = Math.max(noActionMaxElapsedMs, noAction.maxElapsedMs ?? 0);
     noActionItems.push(...(noAction.items ?? []));
+    const waiting = reading.waitingObservation ?? emptyWaitingObservation();
+    waitingStretches += waiting.stretches ?? 0;
+    waitingTotalCalls += waiting.totalCalls ?? 0;
+    waitingMaxCalls = Math.max(waitingMaxCalls, waiting.maxCalls ?? 0);
+    waitingMaxElapsedMs = Math.max(waitingMaxElapsedMs, waiting.maxElapsedMs ?? 0);
+    waitingItems.push(...(waiting.items ?? []));
   }
   return Object.freeze({
     state: "measured",
@@ -704,6 +770,13 @@ export function unionHostToolFriction(readings) {
       maxCalls: noActionMaxCalls,
       maxElapsedMs: noActionMaxElapsedMs,
       items: Object.freeze(noActionItems.slice(0, MAX_LISTED_ITEMS)),
+    }),
+    waitingObservation: Object.freeze({
+      stretches: waitingStretches,
+      totalCalls: waitingTotalCalls,
+      maxCalls: waitingMaxCalls,
+      maxElapsedMs: waitingMaxElapsedMs,
+      items: Object.freeze(waitingItems.slice(0, MAX_LISTED_ITEMS)),
     }),
     events: Object.freeze([]),
   });
