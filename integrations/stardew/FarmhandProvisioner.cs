@@ -28,6 +28,9 @@ internal sealed class FarmhandProvisioner
 
     // Set the first time a wait reason is reported, so a tick that runs sixty times a second says it once.
     private string? manifestWaitReported;
+    private bool clientStartedStatusWritten;
+    private string? statusStage;
+    private string? statusReason;
     private LidgrenClient? client;
     private bool activationRequested;
     private bool finished;
@@ -94,6 +97,12 @@ internal sealed class FarmhandProvisioner
     {
         if (this.finished)
             return true;
+
+        if (!this.clientStartedStatusWritten)
+        {
+            this.clientStartedStatusWritten = true;
+            this.WriteStatus("client_started");
+        }
 
         if (this.waitingForManifest)
         {
@@ -173,6 +182,7 @@ internal sealed class FarmhandProvisioner
                         Game1.uniqueIDForThisGame.ToString(CultureInfo.InvariantCulture),
                         Game1.MasterPlayer.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture),
                         Game1.player.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture)));
+                this.WriteStatus("ready");
                 this.finished = true;
                 return true;
             }
@@ -332,6 +342,7 @@ internal sealed class FarmhandProvisioner
             return true;
         }
         this.client = initializedClient;
+        this.WriteStatus("joining");
         initializedClient.connect();
         return true;
     }
@@ -355,6 +366,7 @@ internal sealed class FarmhandProvisioner
     {
         this.result = new("failed", reasonCode);
         this.finished = true;
+        this.WriteStatus("failed", reasonCode);
         this.client?.disconnect();
         if (this.client is not null && ReferenceEquals(Game1.client, this.client))
         {
@@ -363,6 +375,34 @@ internal sealed class FarmhandProvisioner
         }
         this.monitor.Log($"GameBuddy FarmhandProvisioner failed closed: {reasonCode}.", LogLevel.Warn);
         return true;
+    }
+
+    private void WriteStatus(string stage, string? reasonCode = null)
+    {
+        if (this.statusStage == stage && this.statusReason == reasonCode)
+            return;
+        this.statusStage = stage;
+        this.statusReason = reasonCode;
+        try
+        {
+            string? directory = Path.GetDirectoryName(this.config.ManifestPath);
+            if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+                return;
+            string path = Path.Combine(directory, "stardew-ai-client-status.json");
+            string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string payload = JsonSerializer.Serialize(new
+            {
+                stage,
+                reasonCode = reasonCode ?? string.Empty,
+                updatedAtUnixMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+            File.WriteAllText(temporary, payload + "\n");
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            this.monitor.Log($"GameBuddy FarmhandProvisioner status write skipped: {exception.GetType().Name}.", LogLevel.Trace);
+        }
     }
 
     private static VersionGuard ValidateManifest(FarmhandProvisionerConfig config, FarmhandJoinManifest manifest)

@@ -227,6 +227,7 @@ public sealed partial class ModEntry
         _ = Task.Run(async () =>
         {
             bool liveAnnounced = false;
+            string? phaseAnnounced = null;
             while (generation == Volatile.Read(ref this.playerLaunchStatusWatchGeneration))
             {
                 await Task.Delay(500).ConfigureAwait(false);
@@ -253,6 +254,12 @@ public sealed partial class ModEntry
                 catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
                 {
                     continue;
+                }
+                if ((phase == "staging" || phase == "bridging") && !string.Equals(phase, phaseAnnounced, StringComparison.Ordinal))
+                {
+                    phaseAnnounced = phase;
+                    string phaseText = phase == "staging" ? "正在启动伙伴…" : "正在加入房间…";
+                    this.playerLaunchUiActions.Enqueue(() => this.ShowPlayerLaunchNotice(phaseText));
                 }
                 if (phase == "live" && !liveAnnounced)
                 {
@@ -396,6 +403,11 @@ public sealed partial class ModEntry
             "legacy_role_profile" => "当前 Mod 配置仍是旧角色配置",
             "service_closed" => "GameBuddy 服务已关闭",
             "ai_client_stage_or_launch_failed" => "AI Farmhand 启动失败",
+            "player_session_timeout" => "等待游戏内确认超时",
+            "ai_client_start_timeout" => "启动伙伴超时，请检查 SMAPI 或系统负载",
+            "ai_client_start_failed" => "启动伙伴失败",
+            "lan_join_timeout" => "加入多人房间超时，请检查防火墙是否允许 StardewModdingAPI 和 Stardew Valley",
+            "bridge_connect_timeout" => "伙伴连接超时，请检查本机服务状态后重试",
             "game_installation_not_found" => "未找到星露谷安装",
             "game_installation_choice_required" => "检测到多个星露谷安装，请先在 GameBuddy 设置中登记",
             "smapi_not_installed" => "星露谷未安装 SMAPI",

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
@@ -84,8 +84,11 @@ type StagedClient = Readonly<{
 const INTEGRATION_VERSION = "0.1.0";
 const FAVORITE_THING = "Companion";
 const STATUS_FILE = "stardew-player-launched-status.json";
+const AI_CLIENT_STATUS_FILE = "stardew-ai-client-status.json";
 const ATTACH_RETRY_MS = 250;
-const ATTACH_WINDOW_MS = 180_000;
+const PLAYER_SESSION_WINDOW_MS = 30_000;
+const AI_CLIENT_START_WINDOW_MS = 45_000;
+const LAN_JOIN_WINDOW_MS = 20_000;
 const MANIFEST_TIMEOUT_MS = 45_000;
 const BRIDGE_CONNECT_WINDOW_MS = 45_000;
 const BRIDGE_RETRY_MS = 100;
@@ -192,7 +195,7 @@ export function createPlayerLaunchedCompanionTarget(
       sessionToken: record.material.sessionToken,
       companionId: record.material.companionId,
     });
-    const deadline = Date.now() + ATTACH_WINDOW_MS;
+    const deadline = Date.now() + PLAYER_SESSION_WINDOW_MS;
     while (!record.abort.signal.aborted && active.get(record.sessionId) === record && Date.now() < deadline) {
       try {
         const session = await flow.readLiveSession();
@@ -239,7 +242,7 @@ export function createPlayerLaunchedCompanionTarget(
       }
       await abortableDelay(ATTACH_RETRY_MS, record.abort.signal);
     }
-    throw new Error(record.abort.signal.aborted ? "activation_aborted" : record.lastReason || "attach_timeout");
+    throw new Error(record.abort.signal.aborted ? "activation_aborted" : record.lastReason || "player_session_timeout");
   };
 
   const stageAiClient = async (record: ActiveRecord, manifest: StardewJoinManifest): Promise<StagedClient> => {
@@ -363,6 +366,44 @@ export function createPlayerLaunchedCompanionTarget(
     throw new Error(record.lastReason || "bridge_connect_timeout");
   };
 
+  const readAiClientStatus = async (
+    record: ActiveRecord,
+  ): Promise<Readonly<{ stage: string; reasonCode: string }> | undefined> => {
+    try {
+      const parsed = JSON.parse(
+        await readFile(join(resolve(record.material.sessionDirectory), AI_CLIENT_STATUS_FILE), "utf8"),
+      ) as unknown;
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+      const value = parsed as Record<string, unknown>;
+      if (typeof value.stage !== "string" || value.stage.length === 0 || value.stage.length > 64) return undefined;
+      return Object.freeze({
+        stage: value.stage,
+        reasonCode: typeof value.reasonCode === "string" ? value.reasonCode.slice(0, 96) : "",
+      });
+    } catch {
+      return undefined;
+    }
+  };
+
+  const waitForAiClientReady = async (record: ActiveRecord): Promise<void> => {
+    const startDeadline = Date.now() + AI_CLIENT_START_WINDOW_MS;
+    let joinDeadline: number | undefined;
+    while (!record.abort.signal.aborted && active.get(record.sessionId) === record) {
+      const status = await readAiClientStatus(record);
+      if (status?.stage === "failed") throw new Error(status.reasonCode || "ai_client_start_failed");
+      if (joinDeadline === undefined && status !== undefined) {
+        joinDeadline = Date.now() + LAN_JOIN_WINDOW_MS;
+        record.phase = "bridging";
+        void writeStatus(record, "bridging", "joining_room");
+      }
+      if (status?.stage === "ready") return;
+      if (joinDeadline === undefined && Date.now() >= startDeadline) throw new Error("ai_client_start_timeout");
+      if (joinDeadline !== undefined && Date.now() >= joinDeadline) throw new Error("lan_join_timeout");
+      await abortableDelay(ATTACH_RETRY_MS, record.abort.signal);
+    }
+    throw new Error("activation_aborted");
+  };
+
   const runActivation = async (record: ActiveRecord): Promise<void> => {
     try {
       record.phase = "attaching";
@@ -378,6 +419,7 @@ export function createPlayerLaunchedCompanionTarget(
       record.phase = "staging";
       void writeStatus(record, "staging", "starting_companion_client");
       const staged = await stageAiClient(record, manifest);
+      await waitForAiClientReady(record);
       record.phase = "bridging";
       void writeStatus(record, "bridging", "connecting_bridge");
       const mounted = await materializeRuntime(record, staged);
