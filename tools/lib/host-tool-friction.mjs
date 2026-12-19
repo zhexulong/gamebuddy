@@ -16,14 +16,14 @@ import { leadingJson } from "./turn-waste.mjs";
 
 const MAX_LISTED_ITEMS = 50;
 const MAX_ERROR_MESSAGE_CHARS = 200;
-const NO_ACTION_OBSERVATION_TOOLS = new Set([
-  "stardew_observe",
-  "stardew_look_up",
-  "stardew_read_scene",
-  "stardew_find_destination",
-  "stardew_plan_shape",
-  "stardew_inspect_world_map",
-]);
+const NO_ACTION_OBSERVATION_SUFFIXES = [
+  "_observe",
+  "_look_up",
+  "_read_scene",
+  "_find_destination",
+  "_plan_shape",
+  "_inspect_world_map",
+];
 const NO_ACTION_STRETCH_MIN_CALLS = 4;
 const NO_ACTION_STRETCH_MIN_ELAPSED_MS = 15_000;
 const NO_ACTION_STRETCH_MIN_DUPLICATES = 2;
@@ -373,8 +373,12 @@ function finishNoActionStretch(acc) {
     });
 }
 
+function isObservationOnlyTool(name) {
+  return typeof name === "string" && NO_ACTION_OBSERVATION_SUFFIXES.some((suffix) => name.endsWith(suffix));
+}
+
 function recordNoActionCall(acc, part, result, payload, timestamp) {
-  if (!NO_ACTION_OBSERVATION_TOOLS.has(part.name)) {
+  if (!isObservationOnlyTool(part.name)) {
     finishNoActionStretch(acc);
     return;
   }
