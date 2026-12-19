@@ -274,6 +274,7 @@ test("flushed game experience episode is recalled in Chat <memory-recall> via CJ
         db.exec("COMMIT");
       } catch (err) {
         db.exec("ROLLBACK");
+        assert.ok(err instanceof Error, `seed transaction failed: ${String(err)}`);
         throw err;
       }
     } finally {

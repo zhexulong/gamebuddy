@@ -27,7 +27,7 @@ import type {
 } from "./games/stardew/bridge/protocol.js";
 
 const SEASON_NAMES_ZH = ["春季", "夏季", "秋季", "冬季"] as const;
-const SEASON_NAMES_EN = ["Spring", "Summer", "Fall", "Winter"] as const;
+export const SEASON_NAMES_EN = ["Spring", "Summer", "Fall", "Winter"] as const;
 
 /**
  * The map names a player would say out loud, against the engine's internal asset names.

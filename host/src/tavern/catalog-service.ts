@@ -22,7 +22,7 @@ import type {
 } from "./chat-thread-store.js";
 import { type TavernPaths, tavernRevisionPath } from "./tavern-paths.js";
 import { type DialogueExamples, type Scenario, type UserPersona, validateTavernArtifact } from "./types.js";
-import type { WorldBookBinding } from "../worldbook.js";
+import type { WorldBookBinding, WorldBookPosition } from "../worldbook.js";
 
 export type TavernStableContextBinding = Readonly<{
   continuityId: string;
@@ -69,7 +69,7 @@ export type TavernAuthoredContextCatalog = Readonly<{
     selectionKeys: readonly string[];
     secondaryKeys?: readonly string[];
     selectiveLogic?: 0 | 1 | 2 | 3;
-    position?: "before_char" | "after_char" | "at_depth";
+    position?: WorldBookPosition;
     depth?: number;
   }>[];
 }>;
@@ -87,7 +87,7 @@ export type TavernCompanionWorldBookSource = Readonly<{
     /** The card's secondary gate; only meaningful beside `keys` and applied through `selectiveLogic`. */
     secondaryKeys?: readonly string[];
     selectiveLogic?: 0 | 1 | 2 | 3;
-    position?: "before_char" | "after_char" | "at_depth";
+    position?: WorldBookPosition;
     depth?: number;
   }>[];
 }>;

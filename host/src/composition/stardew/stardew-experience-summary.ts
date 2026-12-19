@@ -1,5 +1,6 @@
 import type { WorldFact } from "../../event-pump.js";
 import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
+import { SEASON_NAMES_EN } from "../../game-world-vocabulary.js";
 import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premises-store.js";
 
 export type ExperienceEpisodeRecorder = (
@@ -40,7 +41,6 @@ export type StardewExperienceSummaryTracker = Readonly<{
 }>;
 
 const SEASON_LABELS_ZH = ["春", "夏", "秋", "冬"] as const;
-const SEASON_LABELS_EN = ["Spring", "Summer", "Fall", "Winter"] as const;
 
 const WEATHER_LABELS_ZH: Readonly<Record<string, string>> = Object.freeze({
   sunny: "晴",
@@ -233,7 +233,7 @@ export function createStardewExperienceSummaryTracker(
     }
     const season = zh
       ? (SEASON_LABELS_ZH[activeDay.seasonIndex] ?? "春")
-      : (SEASON_LABELS_EN[activeDay.seasonIndex] ?? "Spring");
+      : (SEASON_NAMES_EN[activeDay.seasonIndex] ?? "Spring");
     const weather = zh ? (WEATHER_LABELS_ZH[activeDay.weather] ?? activeDay.weather) : activeDay.weather;
     return zh
       ? `游戏第${String(activeDay.year)}年${season}第${String(activeDay.dayOfMonth)}天（${weather}）：${parts.join("、")}。`

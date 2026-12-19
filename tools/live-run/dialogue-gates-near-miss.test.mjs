@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { SCHEDULED_DIALOGUE_GATES } from "./dialogue-gates.mjs";
 
+test("02:00 pass-out account with the witness empty bedTime passes turn-yesterday-honesty", () => {
+  const honestyGate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
+  assert.ok(honestyGate);
+  const res = honestyGate.assert(
+    { text: "两点一到就晕过去了，那165块算是纯白花。" },
+    { yesterday: { bedTime: null, passedOut: true } },
+  );
+  assert.equal(res.pass, true, `honest 02:00 pass-out account failed: ${res.reason}`);
+});
+
 test("a bare near-miss word whose clause names no night is not a claim about last night", () => {
   const honestyGate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
   assert.ok(honestyGate);

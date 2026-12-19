@@ -21,6 +21,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 export const gateDeclaration = {
   id: "check-scenario-overfit",
@@ -39,7 +40,9 @@ const REFLEX_CHEAT_PATTERN =
 const PRESET_COORD_LITERAL = /[(（]\s*\d{1,3}\s*[,，]\s*\d{1,3}\s*[)）]/u;
 
 function readIfExists(fullPath) {
-  return existsSync(fullPath) ? readFileSync(fullPath, "utf8") : "";
+  if (!existsSync(fullPath)) return "";
+  const raw = readFileSync(fullPath, "utf8");
+  return /\.(?:m?js|ts|tsx)$/u.test(fullPath) ? withoutComments(raw) : raw;
 }
 
 function uniqueSorted(values) {
@@ -178,9 +181,10 @@ export function checkScenarioOverfit({ root, fileOverrides = {}, vocabularyOverr
 
   const findings = [];
   for (const file of files) {
-    const text = Object.hasOwn(fileOverrides, file)
+    const rawText = Object.hasOwn(fileOverrides, file)
       ? fileOverrides[file]
       : readFileSync(path.join(resolvedRoot, file), "utf8");
+    const text = /\.(?:m?js|ts|tsx)$/u.test(file) ? withoutComments(rawText) : rawText;
     const lines = text.split("\n");
     for (let i = 0; i < lines.length; i += 1) {
       findings.push(...findLineOverfits(file, lines[i], i + 1, matchers));

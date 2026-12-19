@@ -258,7 +258,7 @@ public sealed class WorldObjectRowExistenceTests
             world.Farm.furniture.Add(CreatePlacedFurniture(8, 7, "(F)1308", furnitureType: Furniture.chair));
             var manager = world.NewExecutionManager("sit_seat");
             return manager.RequestLocalSitSeat(
-                new BridgeExecutionRequest("sit_case", "sit_case", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 7, ExpectedTargetId = expectedTargetId }, 1, deadlineMs),
+                WireExecutionRequest.From("sit_case", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 7, ExpectedTargetId = expectedTargetId }, "sit_case", 1, deadlineMs),
                 manager);
         }
 
@@ -299,7 +299,7 @@ public sealed class WorldObjectRowExistenceTests
         long deadlineMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000;
         var manager = world.NewExecutionManager("sit_seat");
         LocalExecutionReceipt fromDiagonalEdge = manager.RequestLocalSitSeat(
-            new BridgeExecutionRequest("sit_diag_edge", "sit_diag_edge", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 8 }, 1, deadlineMs),
+            WireExecutionRequest.From("sit_diag_edge", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 8 }, "sit_diag_edge", 1, deadlineMs),
             manager);
 
         fromDiagonalEdge.ReasonCode.Should().NotBe("sit_seat_not_handled", fromDiagonalEdge.Evidence);
@@ -315,7 +315,7 @@ public sealed class WorldObjectRowExistenceTests
         remoteWorld.StandAt(7, 15);
         var remoteManager = remoteWorld.NewExecutionManager("sit_seat");
         LocalExecutionReceipt remoteApproach = remoteManager.RequestLocalSitSeat(
-            new BridgeExecutionRequest("sit_remote", "sit_remote", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 8 }, 1, deadlineMs),
+            WireExecutionRequest.From("sit_remote", "sit_seat", new BridgeExecutionArgs { X = 8, Y = 8 }, "sit_remote", 1, deadlineMs),
             remoteManager);
 
         remoteApproach.State.Should().Be(ExecutionState.Accepted, remoteApproach.Evidence);
