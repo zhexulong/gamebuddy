@@ -50,7 +50,7 @@ function uniqueSorted(values) {
 }
 
 // source-invariant: scenario ids and fixture anchor tokens are declared as string literals in their authorities
-// source-expiry: replace with JSON scenario manifest export once Mod and tools share a single schema file
+// source-expiry: when Mod and tools consume a shared JSON scenario manifest export instead of reading these literals
 function extractMatches(text, regex) {
   const hits = [];
   for (const match of text.matchAll(regex)) hits.push(match[1] ?? match[0]);

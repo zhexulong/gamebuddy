@@ -106,12 +106,13 @@ const ACTION_ACTIVITY_BUCKETS: readonly Readonly<{
   },
 ]);
 
-const ACTION_PHRASE_BY_ID = new Map<string, Readonly<{ zh: string; en: string }>>();
-for (const bucket of ACTION_ACTIVITY_BUCKETS) {
-  for (const action of bucket.actions) {
-    ACTION_PHRASE_BY_ID.set(action, Object.freeze({ zh: bucket.zh, en: bucket.en }));
-  }
-}
+const ACTION_PHRASE_BY_ID: Readonly<Record<string, Readonly<{ zh: string; en: string }>>> = Object.freeze(
+  Object.fromEntries(
+    ACTION_ACTIVITY_BUCKETS.flatMap((bucket) =>
+      bucket.actions.map((action) => [action, Object.freeze({ zh: bucket.zh, en: bucket.en })] as const),
+    ),
+  ),
+);
 
 const SUCCEEDED_STATES = new Set(["succeeded", "partially_succeeded"]);
 
@@ -204,7 +205,7 @@ export function createStardewExperienceSummaryTracker(
     }
     if (!SUCCEEDED_STATES.has(state)) return;
     recordEvidence(executionId ? `receipt:${executionId}` : `action:${actionId}`);
-    const phrase = ACTION_PHRASE_BY_ID.get(actionId);
+    const phrase = ACTION_PHRASE_BY_ID[actionId];
     if (phrase !== undefined) {
       const label = zh ? phrase.zh : phrase.en;
       activityLabels.add(label);

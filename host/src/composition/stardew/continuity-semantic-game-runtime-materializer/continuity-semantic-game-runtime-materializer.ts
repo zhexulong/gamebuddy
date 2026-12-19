@@ -3350,33 +3350,50 @@ export function createGameDayStartedHandler(
   let reflectionInFlight = false;
   let lastReflectedTotalDays: number | null = null;
   return async ({ totalDays }) => {
-    if (saveId) process.env.GAMEBUDDY_SAVE_ID = saveId;
-    if (totalDays !== null) {
-      process.env.GAMEBUDDY_TOTAL_DAYS = String(totalDays);
-      await pruneNotes({
-        continuityId,
-        runtimeCwd: runtime.paths.runtimeCwd,
-        saveId,
-        currentTotalDays: totalDays,
-      }).catch(() => 0);
-    }
-    const pendingExists = existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE));
-    if (totalDays !== null && !reflectionInFlight && !pendingExists) {
-      await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
-    }
-    await runtime.refreshSharedPremisesAtDayBoundary({
-      ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
-      reflectSettled: !reflectionInFlight && !pendingExists,
-    });
-    if (totalDays !== null && totalDays !== lastReflectedTotalDays && !reflectionInFlight && !pendingExists) {
-      lastReflectedTotalDays = totalDays;
-      reflectionInFlight = true;
-      void Promise.resolve()
-        .then(() => runReflect(runtime.paths.runtimeCwd))
-        .catch(() => undefined)
-        .finally(() => {
-          reflectionInFlight = false;
-        });
+    const previousSaveId = process.env.GAMEBUDDY_SAVE_ID;
+    const previousTotalDays = process.env.GAMEBUDDY_TOTAL_DAYS;
+    let restoreDeferred = false;
+    try {
+      if (saveId) process.env.GAMEBUDDY_SAVE_ID = saveId;
+      if (totalDays !== null) {
+        process.env.GAMEBUDDY_TOTAL_DAYS = String(totalDays);
+        await pruneNotes({
+          continuityId,
+          runtimeCwd: runtime.paths.runtimeCwd,
+          saveId,
+          currentTotalDays: totalDays,
+        }).catch(() => 0);
+      }
+      const pendingExists = existsSync(join(runtime.paths.runtimeCwd, COMPANION_REFLECTION_PENDING_FILE));
+      if (totalDays !== null && !reflectionInFlight && !pendingExists) {
+        await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
+      }
+      await runtime.refreshSharedPremisesAtDayBoundary({
+        ...(totalDays === null ? {} : { currentTotalDays: totalDays }),
+        reflectSettled: !reflectionInFlight && !pendingExists,
+      });
+      if (totalDays !== null && totalDays !== lastReflectedTotalDays && !reflectionInFlight && !pendingExists) {
+        lastReflectedTotalDays = totalDays;
+        reflectionInFlight = true;
+        restoreDeferred = true;
+        void Promise.resolve()
+          .then(() => runReflect(runtime.paths.runtimeCwd))
+          .catch(() => undefined)
+          .finally(() => {
+            reflectionInFlight = false;
+            if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+            else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+            if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+            else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+          });
+      }
+    } finally {
+      if (!restoreDeferred) {
+        if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+        else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+        if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+        else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+      }
     }
   };
 }

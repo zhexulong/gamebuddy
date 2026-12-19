@@ -1615,6 +1615,7 @@ export const STARDEW_ACTION_POLICY_CATALOGUE: ActionPolicyCatalogue<StardewActio
   expressionOnlyActionIds: EXPRESSION_ONLY_ACTION_IDS,
   toolNames: STARDEW_ACTION_TOOL_NAMES,
   describesItsMount: (registration) => !descriptorIsIncomplete(registration),
+  silentEndingToolNames: Object.freeze(["stardew_yield_turn"]),
 });
 
 /**

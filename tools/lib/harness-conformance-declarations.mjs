@@ -521,6 +521,14 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
 ]);
 
 export const GATES_WITHOUT_FALSIFIER = Object.freeze([
+  {
+    gate: "check-scenario-overfit.mjs",
+    reason:
+      "prints its reading as lines (`scenario_overfit status=… examined=… findings=…`) plus one line per finding. Falsifier: " +
+      "gates/product/check-scenario-overfit.test.mjs injects a paired-fixture coordinate, a false-premise scenario phrase, a " +
+      "paired scenario id, a single-action reflex prompt and an arbitrary preset coordinate literal, each naming file/line/term, " +
+      "and an empty authority or scan population blocks with exit 2. Measured 2026-12-15.",
+  },
   // The three gates that read a run's own artefacts or a producer's own vocabulary, written 2026-12-11. None prints a
   // `checks[]` self-report: each prints one JSON line with its population and its findings, so the falsifier is NAMED here
   // rather than run, and each was measured red before it was measured green.

@@ -95,12 +95,15 @@ export type ActionPolicyCatalogue<TAdapter extends CataloguedActionAdapter = Cat
    * read the declaration at all. `false` closes the visibility door.
    */
   describesItsMount(registration: CataloguedActionRegistration): boolean;
+  /** Tool names that request a silent end of the turn; never opens the expression gate after their own result. */
+  silentEndingToolNames?: readonly string[];
 }>;
 
 type InstalledActionPolicyCatalogue = Readonly<{
   catalogue: ActionPolicyCatalogue;
   expressionOnlyActionIds: ReadonlySet<string>;
   expressionOnlyToolNames: ReadonlySet<string>;
+  silentEndingToolNames: ReadonlySet<string>;
 }>;
 
 let installed: InstalledActionPolicyCatalogue | undefined;
@@ -124,6 +127,7 @@ export function installActionPolicyCatalogue(catalogue: ActionPolicyCatalogue): 
         return toolName === undefined ? [] : [toolName];
       }),
     ),
+    silentEndingToolNames: new Set(catalogue.silentEndingToolNames ?? []),
   });
 }
 
@@ -141,6 +145,11 @@ function installedCatalogue(): InstalledActionPolicyCatalogue {
 /** The one way the mount and the turn gate ask whether an action is expression rather than a unit of work. */
 export function isExpressionOnlyAction(actionId: string | null | undefined): boolean {
   return actionId !== null && actionId !== undefined && installedCatalogue().expressionOnlyActionIds.has(actionId);
+}
+
+/** Whether this tool name requests a silent end of the turn, as declared by the composed game's catalogue. */
+export function isSilentEndingToolName(toolName: string): boolean {
+  return installedCatalogue().silentEndingToolNames.has(toolName);
 }
 
 /**

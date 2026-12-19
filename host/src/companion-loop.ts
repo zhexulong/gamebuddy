@@ -16,6 +16,7 @@ import {
   turnAccountLine,
   turnProductionOf,
 } from "./event-pump.js";
+import { isSilentEndingToolName } from "./action-policy/action-policy.js";
 import {
   EXPRESSION_ONLY_TOOL_NAMES,
   type ExpressionTurnGate,
@@ -161,7 +162,7 @@ function settleHighSalienceExpressionGate(
   toolName: string,
   gate: ExpressionTurnGate | undefined,
 ): void {
-  if (highSalience && toolName !== "stardew_yield_turn" && gate !== undefined) {
+  if (highSalience && !isSilentEndingToolName(toolName) && gate !== undefined) {
     openExpressionTurnGateAfterAnswer(gate);
   }
 }

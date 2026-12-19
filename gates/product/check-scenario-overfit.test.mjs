@@ -46,7 +46,7 @@ test("clean production tree passes anti-scenario-overfit check with non-zero exa
 });
 
 test("blocks paired-fixture coordinate literal injected into Host production code", () => {
-  const injected = withInjectedLine("host/src/fact-brief.ts", "// temporary shortcut: prefer chair at (50,11)");
+  const injected = withInjectedLine("host/src/fact-brief.ts", 'const leakedFixtureTile = "(50,11)";');
   const report = checkScenarioOverfit({
     root: ROOT,
     fileOverrides: { "host/src/fact-brief.ts": injected["host/src/fact-brief.ts"] },
@@ -67,7 +67,7 @@ test("blocks scenario-specific prop phrase and scenario id injected into preset 
   );
   const idInjected = withInjectedLine(
     "host/src/companion-world-drive.ts",
-    "// special branch for paired_evening_leisure",
+    'const leakedScenario = "paired_evening_leisure";',
   );
   const report = checkScenarioOverfit({
     root: ROOT,
