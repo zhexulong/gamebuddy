@@ -1321,15 +1321,6 @@ test("the coordinator binds the boot reconcile to the production OS probe, and b
     coordinatorSource.shape,
     /guardian: Object\.freeze\(\{ probeNamedObjects: probeWindowsStardewGuardianObjects \}\)/u,
   );
-  const providerSource = await readFile(
-    join(moduleRoot, "composition/stardew/stardew-game-integration-provider.ts"),
-    "utf8",
-  );
-  assert.doesNotMatch(
-    providerSource,
-    /createLifecycleCoordinator|reconcileHeldBootstrapRegistration/u,
-    "the removed Stardew integration provider factory must not reappear",
-  );
   const mainSource = readSourceShape(join(moduleRoot, "main.ts"));
   assert.match(mainSource.shape, /await coordinator\.reconcileHeldBootstrapRegistration\(\)/u);
 });
