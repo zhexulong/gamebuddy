@@ -164,6 +164,7 @@
         "src/test-fixtures/windows-named-mutex-safety-seal-worker.ts",
         "scripts/compile-default-companion-preset.mjs!",
         "src/game-browser-contract/index.ts!",
+        "src/game-adapter-contract/index.ts!",
         "src/tavern/types.ts!",
         "src/tavern/provider-catalog.ts!",
         "src/tavern/connection-store.ts!",

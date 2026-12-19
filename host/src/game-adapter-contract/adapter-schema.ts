@@ -1,0 +1,339 @@
+export type AdapterSchemaIssue = Readonly<{
+  path: string;
+  code: string;
+}>;
+
+const SAFE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
+const ACTION_ID = /^[a-z][a-z0-9_.-]{0,127}$/;
+const QUERY_KIND = /^[a-z][a-z0-9_]{0,63}$/;
+const POLICY_TAG = /^[a-z][a-z0-9_]{0,63}$/;
+const MAX_SCHEMA_DEPTH = 6;
+const MAX_PROPERTIES = 64;
+const MAX_ENUM_VALUES = 64;
+const MAX_STRING_LIMIT = 65_536;
+const MAX_ARRAY_ITEMS = 1024;
+
+const ALLOWED_SCHEMA_KEYS = new Set([
+  "type",
+  "properties",
+  "required",
+  "additionalProperties",
+  "items",
+  "enum",
+  "minLength",
+  "maxLength",
+  "minimum",
+  "maximum",
+  "minItems",
+  "maxItems",
+  "resolvedAtExecution",
+]);
+const OBSERVATION_KIND_KEYS = new Set(["kind", "parameters", "result"]);
+const ADAPTER_LIMIT_KEYS = new Set(["maxConcurrentActions", "maxInputBytes"]);
+const DESCRIPTOR_KEYS = new Set(["id", "version", "title", "description", "inputSchema", "resultSchema", "policyTags"]);
+
+type SchemaContext = Readonly<{
+  allowResolvedAtExecution: boolean;
+  isPropertySchema: boolean;
+}>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function issue(path: string, code: string): AdapterSchemaIssue {
+  return Object.freeze({ path, code });
+}
+
+function finiteInteger(value: unknown, minimum: number, maximum: number): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= minimum && value <= maximum;
+}
+
+function validateStringKeywords(value: Record<string, unknown>, path: string, issues: AdapterSchemaIssue[]): void {
+  const min = value.minLength;
+  const max = value.maxLength;
+  if (min !== undefined && !finiteInteger(min, 0, MAX_STRING_LIMIT))
+    issues.push(issue(`${path}.minLength`, "adapter_schema_invalid_minLength"));
+  if (max !== undefined && !finiteInteger(max, 0, MAX_STRING_LIMIT))
+    issues.push(issue(`${path}.maxLength`, "adapter_schema_invalid_maxLength"));
+  if (typeof min === "number" && typeof max === "number" && min > max)
+    issues.push(issue(`${path}.minLength`, "adapter_schema_minLength_exceeds_maxLength"));
+  if (value.enum === undefined) return;
+  if (!Array.isArray(value.enum) || value.enum.length === 0 || value.enum.length > MAX_ENUM_VALUES) {
+    issues.push(issue(`${path}.enum`, "adapter_schema_invalid_enum"));
+    return;
+  }
+  if (value.enum.some((member) => typeof member !== "string" || member.length > 256))
+    issues.push(issue(`${path}.enum`, "adapter_schema_invalid_enum_member"));
+}
+
+function validateNumberKeywords(value: Record<string, unknown>, path: string, issues: AdapterSchemaIssue[]): void {
+  const min = value.minimum;
+  const max = value.maximum;
+  if (min !== undefined && (typeof min !== "number" || !Number.isFinite(min)))
+    issues.push(issue(`${path}.minimum`, "adapter_schema_invalid_minimum"));
+  if (max !== undefined && (typeof max !== "number" || !Number.isFinite(max)))
+    issues.push(issue(`${path}.maximum`, "adapter_schema_invalid_maximum"));
+  if (typeof min === "number" && typeof max === "number" && min > max)
+    issues.push(issue(`${path}.minimum`, "adapter_schema_minimum_exceeds_maximum"));
+}
+
+function validateArrayKeywords(
+  value: Record<string, unknown>,
+  path: string,
+  depth: number,
+  context: SchemaContext,
+  issues: AdapterSchemaIssue[],
+): void {
+  if (value.items === undefined) issues.push(issue(`${path}.items`, "adapter_schema_array_items_missing"));
+  else validateSchema(value.items, `${path}.items`, depth + 1, { ...context, isPropertySchema: false }, issues);
+  const min = value.minItems;
+  const max = value.maxItems;
+  if (min !== undefined && !finiteInteger(min, 0, MAX_ARRAY_ITEMS))
+    issues.push(issue(`${path}.minItems`, "adapter_schema_invalid_minItems"));
+  if (max !== undefined && !finiteInteger(max, 0, MAX_ARRAY_ITEMS))
+    issues.push(issue(`${path}.maxItems`, "adapter_schema_invalid_maxItems"));
+  if (typeof min === "number" && typeof max === "number" && min > max)
+    issues.push(issue(`${path}.minItems`, "adapter_schema_minItems_exceeds_maxItems"));
+}
+
+function validateRequired(
+  value: Record<string, unknown>,
+  properties: Record<string, unknown>,
+  path: string,
+  issues: AdapterSchemaIssue[],
+): void {
+  if (value.required === undefined) return;
+  if (
+    !Array.isArray(value.required) ||
+    value.required.some((name) => typeof name !== "string" || !Object.hasOwn(properties, name))
+  ) {
+    issues.push(issue(`${path}.required`, "adapter_schema_required_invalid"));
+    return;
+  }
+  if (new Set(value.required).size !== value.required.length)
+    issues.push(issue(`${path}.required`, "adapter_schema_required_duplicated"));
+}
+
+function validateObjectKeywords(
+  value: Record<string, unknown>,
+  path: string,
+  depth: number,
+  context: SchemaContext,
+  issues: AdapterSchemaIssue[],
+): void {
+  if (isRecord(value.properties)) {
+    const properties = value.properties;
+    const names = Object.keys(properties);
+    if (names.length > MAX_PROPERTIES)
+      issues.push(issue(`${path}.properties`, "adapter_schema_properties_limit_exceeded"));
+    for (const name of names) {
+      if (!SAFE_ID.test(name)) issues.push(issue(`${path}.properties.${name}`, "adapter_schema_property_name_invalid"));
+      validateSchema(
+        properties[name],
+        `${path}.properties.${name}`,
+        depth + 1,
+        { ...context, isPropertySchema: true },
+        issues,
+      );
+    }
+    validateRequired(value, properties, path, issues);
+  } else {
+    issues.push(issue(`${path}.properties`, "adapter_schema_object_properties_missing"));
+  }
+  if (value.additionalProperties !== false)
+    issues.push(issue(`${path}.additionalProperties`, "adapter_schema_additional_properties_must_be_false"));
+}
+
+function validateResolvedAtExecution(
+  value: Record<string, unknown>,
+  type: unknown,
+  path: string,
+  context: SchemaContext,
+  issues: AdapterSchemaIssue[],
+): void {
+  if (value.resolvedAtExecution === undefined) return;
+  if (
+    typeof value.resolvedAtExecution !== "boolean" ||
+    !context.allowResolvedAtExecution ||
+    !context.isPropertySchema ||
+    type === "object" ||
+    type === "array"
+  )
+    issues.push(issue(`${path}.resolvedAtExecution`, "adapter_schema_resolved_at_execution_not_allowed_here"));
+}
+
+function validateSchemaKeywords(value: Record<string, unknown>, path: string, issues: AdapterSchemaIssue[]): void {
+  for (const key of Object.keys(value)) {
+    if (!ALLOWED_SCHEMA_KEYS.has(key)) issues.push(issue(`${path}.${key}`, "adapter_schema_key_not_supported"));
+  }
+}
+
+function validateSchemaType(
+  value: Record<string, unknown>,
+  path: string,
+  depth: number,
+  context: SchemaContext,
+  issues: AdapterSchemaIssue[],
+): void {
+  const type = value.type;
+  if (type === "string") validateStringKeywords(value, path, issues);
+  else if (type === "number" || type === "integer") validateNumberKeywords(value, path, issues);
+  else if (type === "boolean") {
+    // No additional constraints.
+  } else if (type === "array") validateArrayKeywords(value, path, depth, context, issues);
+  else if (type === "object") validateObjectKeywords(value, path, depth, context, issues);
+  else issues.push(issue(`${path}.type`, "adapter_schema_type_not_supported"));
+}
+
+function validateSchema(
+  value: unknown,
+  path: string,
+  depth: number,
+  context: SchemaContext,
+  issues: AdapterSchemaIssue[],
+): void {
+  if (depth > MAX_SCHEMA_DEPTH) {
+    issues.push(issue(path, "adapter_schema_depth_limit_exceeded"));
+    return;
+  }
+  if (!isRecord(value)) {
+    issues.push(issue(path, "adapter_schema_must_be_object"));
+    return;
+  }
+  validateSchemaKeywords(value, path, issues);
+  validateSchemaType(value, path, depth, context, issues);
+  validateResolvedAtExecution(value, value.type, path, context, issues);
+}
+
+function validateDescriptorKeys(value: Record<string, unknown>, path: string, issues: AdapterSchemaIssue[]): void {
+  for (const key of Object.keys(value)) {
+    if (!DESCRIPTOR_KEYS.has(key)) issues.push(issue(`${path}.${key}`, "adapter_action_descriptor_key_not_supported"));
+  }
+}
+
+function validateDescriptorText(value: Record<string, unknown>, path: string, issues: AdapterSchemaIssue[]): void {
+  if (typeof value.id !== "string" || !ACTION_ID.test(value.id))
+    issues.push(issue(`${path}.id`, "adapter_action_id_invalid"));
+  if (!finiteInteger(value.version, 1, Number.MAX_SAFE_INTEGER))
+    issues.push(issue(`${path}.version`, "adapter_action_version_invalid"));
+  if (typeof value.title !== "string" || value.title.length === 0 || value.title.length > 200)
+    issues.push(issue(`${path}.title`, "adapter_action_title_invalid"));
+  if (typeof value.description !== "string" || value.description.length === 0 || value.description.length > 2000)
+    issues.push(issue(`${path}.description`, "adapter_action_description_invalid"));
+  if (
+    !Array.isArray(value.policyTags) ||
+    value.policyTags.length > 16 ||
+    value.policyTags.some((tag) => typeof tag !== "string" || !POLICY_TAG.test(tag))
+  )
+    issues.push(issue(`${path}.policyTags`, "adapter_action_policy_tags_invalid"));
+}
+
+function validateDescriptor(value: unknown, path: string, issues: AdapterSchemaIssue[]): void {
+  if (!isRecord(value)) {
+    issues.push(issue(path, "adapter_action_descriptor_must_be_object"));
+    return;
+  }
+  validateDescriptorKeys(value, path, issues);
+  validateDescriptorText(value, path, issues);
+  validateSchema(
+    value.inputSchema,
+    `${path}.inputSchema`,
+    0,
+    { allowResolvedAtExecution: true, isPropertySchema: false },
+    issues,
+  );
+  validateSchema(
+    value.resultSchema,
+    `${path}.resultSchema`,
+    0,
+    { allowResolvedAtExecution: false, isPropertySchema: false },
+    issues,
+  );
+}
+
+function validateActions(value: Record<string, unknown>, issues: AdapterSchemaIssue[]): void {
+  if (!Array.isArray(value.actions)) {
+    issues.push(issue("$.actions", "adapter_actions_must_be_array"));
+    return;
+  }
+  if (value.actions.length > 256) issues.push(issue("$.actions", "adapter_actions_limit_exceeded"));
+  const seen = new Set<string>();
+  value.actions.forEach((action, index) => {
+    const path = `$.actions[${index}]`;
+    validateDescriptor(action, path, issues);
+    if (!isRecord(action) || typeof action.id !== "string") return;
+    if (seen.has(action.id)) issues.push(issue(`${path}.id`, "adapter_action_id_duplicated"));
+    seen.add(action.id);
+  });
+}
+
+function validateObservationKind(kind: unknown, path: string, seen: Set<string>, issues: AdapterSchemaIssue[]): void {
+  if (!isRecord(kind)) {
+    issues.push(issue(path, "adapter_observation_kind_must_be_object"));
+    return;
+  }
+  for (const key of Object.keys(kind)) {
+    if (!OBSERVATION_KIND_KEYS.has(key))
+      issues.push(issue(`${path}.${key}`, "adapter_observation_kind_key_not_supported"));
+  }
+  if (typeof kind.kind !== "string" || !QUERY_KIND.test(kind.kind))
+    issues.push(issue(`${path}.kind`, "adapter_observation_kind_invalid"));
+  else if (seen.has(kind.kind)) issues.push(issue(`${path}.kind`, "adapter_observation_kind_duplicated"));
+  else seen.add(kind.kind);
+  validateSchema(
+    kind.parameters,
+    `${path}.parameters`,
+    0,
+    { allowResolvedAtExecution: false, isPropertySchema: false },
+    issues,
+  );
+  validateSchema(
+    kind.result,
+    `${path}.result`,
+    0,
+    { allowResolvedAtExecution: false, isPropertySchema: false },
+    issues,
+  );
+}
+
+function validateObservationKinds(value: Record<string, unknown>, issues: AdapterSchemaIssue[]): void {
+  if (value.observationKinds === undefined) return;
+  if (!Array.isArray(value.observationKinds) || value.observationKinds.length > 64) {
+    issues.push(issue("$.observationKinds", "adapter_observation_kinds_invalid"));
+    return;
+  }
+  const seen = new Set<string>();
+  value.observationKinds.forEach((kind, index) =>
+    validateObservationKind(kind, `$.observationKinds[${index}]`, seen, issues),
+  );
+}
+
+function validateLimits(value: Record<string, unknown>, issues: AdapterSchemaIssue[]): void {
+  const limits = value.limits;
+  if (!isRecord(limits)) {
+    issues.push(issue("$.limits", "adapter_limits_invalid"));
+    return;
+  }
+  if (!(finiteInteger(limits.maxConcurrentActions, 1, 64) && finiteInteger(limits.maxInputBytes, 1, 1_048_576))) {
+    issues.push(issue("$.limits", "adapter_limits_invalid"));
+    return;
+  }
+  for (const key of Object.keys(limits)) {
+    if (!ADAPTER_LIMIT_KEYS.has(key)) issues.push(issue(`$.limits.${key}`, "adapter_limits_key_not_supported"));
+  }
+}
+
+/** Validates the Adapter-owned declaration subset; core owns the envelope and action receipt semantics. */
+export function validateAdapterDeclaration(value: unknown): readonly AdapterSchemaIssue[] {
+  if (!isRecord(value)) return Object.freeze([issue("$", "adapter_declaration_must_be_object")]);
+  const issues: AdapterSchemaIssue[] = [];
+  const allowed = new Set(["actions", "observationKinds", "limits"]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) issues.push(issue(`$.${key}`, "adapter_declaration_key_not_supported"));
+  }
+  validateActions(value, issues);
+  validateObservationKinds(value, issues);
+  if (value.limits !== undefined) validateLimits(value, issues);
+  return Object.freeze(issues);
+}
