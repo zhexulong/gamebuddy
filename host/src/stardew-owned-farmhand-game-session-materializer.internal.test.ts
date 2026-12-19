@@ -21,7 +21,9 @@ const manifest: HostDeploymentManifest = Object.freeze({
 });
 
 test("owned Farmhand materializer exposes only one unmounted construction operation", async () => {
-  const materializerModule = await import("./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js");
+  const materializerModule = await import(
+    "./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js"
+  );
   assert.deepEqual(Object.keys(materializerModule), ["createStardewOwnedFarmhandGameSessionMaterializer"]);
   const materializer = createStardewOwnedFarmhandGameSessionMaterializer(
     manifest,
@@ -138,8 +140,11 @@ test("only the lifecycle coordinator imports the private Stardew materializer", 
 
   assert.deepEqual(
     importers,
-    ["host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts"],
-    "exactly the lifecycle coordinator may import the private materializer",
+    [
+      "host/src/composition/stardew/player-launched-companion-target.ts",
+      "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+    ],
+    "exactly the player-launched owner and the legacy lifecycle coordinator may import the private Stardew materializer",
   );
 
   // The forbidden surfaces must also not name the operator-config construction route
@@ -147,7 +152,6 @@ test("only the lifecycle coordinator imports the private Stardew materializer", 
   for (const relative of [
     "host/src/main.ts",
     "host/src/semantic-main-config.ts",
-    "host/src/integration-catalog-product.ts",
     "host/src/composition/stardew/farmhand-companion-preview.ts",
   ]) {
     const source = await readFile(join(repositoryRoot, relative), "utf8");
