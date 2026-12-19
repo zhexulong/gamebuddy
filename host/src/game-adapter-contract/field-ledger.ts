@@ -50,6 +50,7 @@ const GROUPS: readonly FieldGroup[] = [
   },
   {
     fields: [
+      "install",
       "session",
       "action",
       "observation",

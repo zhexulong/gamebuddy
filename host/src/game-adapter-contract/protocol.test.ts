@@ -345,7 +345,7 @@ test("core schema and exported vocabulary contain no game-specific names or extr
   assert.equal(/stardew|farmhand|cabin|smapi|luanti|minetest/i.test(serialized), false);
   assert.deepEqual(
     [...GAME_ADAPTER_CAPABILITIES],
-    ["session", "action", "observation", "speech", "settings", "presentation"],
+    ["install", "session", "action", "observation", "speech", "settings", "presentation"],
   );
   assert.equal((GAME_ADAPTER_CAPABILITIES as readonly string[]).includes("program"), false);
   assert.equal("Program" in GameAdapterSchemas, false);

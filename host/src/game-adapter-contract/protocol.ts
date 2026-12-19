@@ -9,6 +9,7 @@ export const GAME_ADAPTER_PROTOCOL_VERSION = 1 as const;
 export const GAME_ADAPTER_MAX_FRAME_BYTES = MAX_MESSAGE_BYTES;
 
 export const GAME_ADAPTER_CAPABILITIES = Object.freeze([
+  "install",
   "session",
   "action",
   "observation",
@@ -37,6 +38,7 @@ const CapabilityVersion = Type.Literal(1);
 
 const CapabilitySet = Type.Object(
   {
+    install: Type.Optional(CapabilityVersion),
     session: Type.Optional(CapabilityVersion),
     action: Type.Optional(CapabilityVersion),
     observation: Type.Optional(CapabilityVersion),
