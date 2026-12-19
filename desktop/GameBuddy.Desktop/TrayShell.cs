@@ -22,7 +22,7 @@ internal sealed class TrayShell : IDisposable
 {
     /// <summary>The installed player copy's name for this surface. Never the development label.</summary>
     internal const string ProductLabel = ShellIntentRouter.ProductSurfaceLabel;
-    internal const string OpenLabel = "Open GameBuddy";
+    internal const string OpenLabel = "Open GameBuddy Settings";
     internal const string HideLabel = "Hide GameBuddy";
     internal const string QuitLabel = "Quit GameBuddy";
 
@@ -32,7 +32,7 @@ internal sealed class TrayShell : IDisposable
     /// player can guess.
     /// </summary>
     internal const string FirstRunExplanation =
-        "This browser page is the installed GameBuddy interface (Desktop Browser Presentation). Closing it does not stop background work; use this tray icon to reopen or quit GameBuddy.";
+        "GameBuddy is running in the background (Desktop Browser Presentation). Use this tray icon to open settings or quit GameBuddy.";
 
     private static readonly TimeSpan ShutdownWait = TimeSpan.FromSeconds(5);
 
