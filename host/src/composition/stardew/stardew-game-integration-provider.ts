@@ -1,5 +1,3 @@
-import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
-import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import {
   composeGameProfile,
   GameBrowserValidatorsV1,
@@ -10,27 +8,8 @@ import {
 import { createGameBrowserStateProvider } from "../../game-browser/game-browser-state-provider.js";
 import { createGameEventStream } from "../../game-browser/game-event-stream.js";
 import { createGameFactPublisher } from "../../game-browser/game-fact-publisher.js";
-import type { GameIntegrationProvider, GamePresentationProjection } from "../../integration-catalog.js";
-import {
-  createStardewProductionLifecycleCoordinator,
-  formatStardewBootstrapRegistrationReconcile,
-  type StardewProductionLifecycleCoordinator,
-} from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
-import type { StardewPlayerHostRuntimeLaunchCollaborator } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-
-/**
- * Opaque composition-injected picker capability.
- *
- * The lifecycle passes it straight through to the coordinator, which is the
- * only consumer that resolves it through the picker module's private WeakMap.
- * Declaring the brand here keeps the game adapter free of the Windows picker
- * module (a raw platform path it must never import) while still typing the
- * value it relays.
- */
-declare const stardewFolderPickerCapabilityBrand: unique symbol;
-export type InjectedStardewFolderPickerCapability = Readonly<{
-  readonly [stardewFolderPickerCapabilityBrand]: never;
-}>;
+import type { GamePresentationProjection } from "../../integration-catalog.js";
+import type { StardewProductionLifecycleCoordinator } from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 
 /**
  * Game-owned browser presentation projection of one Stardew lifecycle owner:
@@ -196,50 +175,5 @@ export function createStardewGamePresentationProjection(
     gameEventStream,
     lifecycleActivationBindingSink,
     close: () => gameFacts.close(),
-  });
-}
-
-/**
- * Stardew game integration provider. Registers into the generic integration
- * catalog so composition layers consume only the abstract provider contract and
- * the narrow lifecycle capability it returns; no game-specific coordinator type
- * crosses the generic facade. All Stardew-specific launch assembly (folder
- * picker, contained guardian runtime collaborator, coordinator) stays in this
- * module's private closure.
- */
-export function createStardewGameIntegrationProvider(): GameIntegrationProvider {
-  return Object.freeze({
-    gameId: "stardew",
-    async createLifecycleCoordinator(
-      input: Readonly<{
-        manifest: HostDeploymentManifest;
-        game: SemanticGameProductionAuthority;
-        folderPicker: InjectedStardewFolderPickerCapability;
-        runtimeCollaborator: StardewPlayerHostRuntimeLaunchCollaborator;
-      }>,
-    ) {
-      const coordinator = createStardewProductionLifecycleCoordinator(
-        input.manifest,
-        input.folderPicker,
-        input.game,
-        input.runtimeCollaborator,
-      );
-      // Host boot: a pointer left bound by an ordinary close is released here, and an
-      // attempt a crash left non-terminal is closed out here, each only when the OS
-      // proves the attempt's Guardian-owned objects gone.
-      console.error(
-        formatStardewBootstrapRegistrationReconcile(await coordinator.reconcileHeldBootstrapRegistration()),
-      );
-      const presentation = createStardewGamePresentationProjection(coordinator);
-      return Object.freeze({
-        // The push producer stops FIRST: after this the coordinator's transitions are announced to nobody, so a
-        // frame can never be projected out of a lifecycle that is already tearing down.
-        close: async () => {
-          presentation.close();
-          await coordinator.close();
-        },
-        presentation,
-      });
-    },
   });
 }
