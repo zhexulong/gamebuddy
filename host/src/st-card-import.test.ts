@@ -2376,7 +2376,17 @@ test("an imported card's secondary trigger words and selective logic survive the
   // The shipped reviewed card declares no gate, so it must come through exactly as
   // before: its own trigger words, and no field its card never wrote.
   const shippedCard = (await shippedPresetCard()) as {
-    data: { character_book: { entries: readonly Readonly<{ enabled?: boolean; keys?: readonly string[] }>[] } };
+    data: {
+      character_book: {
+        entries: readonly Readonly<{
+          enabled?: boolean;
+          keys?: readonly string[];
+          secondary_keys?: readonly string[];
+          selectiveLogic?: number;
+          extensions?: Readonly<{ selectiveLogic?: number }>;
+        }>[];
+      };
+    };
   };
   const shipped = previewStCard(shippedCard);
   // The count is derived from the card's own enabled entries rather than written here, so
@@ -2392,9 +2402,31 @@ test("an imported card's secondary trigger words and selective logic survive the
     shippedEnabled[0]?.keys,
     "the first entry's trigger words are the ones its card wrote, in the card's order",
   );
-  for (const entry of shipped.worldBookCandidates) {
-    assert.equal(Object.hasOwn(entry, "secondaryKeys"), false, `${entry.entryId} grew a gate its card never wrote`);
-    assert.equal(Object.hasOwn(entry, "selectiveLogic"), false, `${entry.entryId} grew a mode its card never wrote`);
+  for (const [index, entry] of shipped.worldBookCandidates.entries()) {
+    const written = shippedEnabled[index];
+    assert.ok(written !== undefined, `${entry.entryId} has no matching card entry`);
+    const wroteSecondary = Array.isArray(written.secondary_keys) && written.secondary_keys.length > 0;
+    assert.equal(
+      Object.hasOwn(entry, "secondaryKeys"),
+      wroteSecondary,
+      `${entry.entryId} ${wroteSecondary ? "dropped" : "grew"} a gate relative to its card entry`,
+    );
+    if (wroteSecondary) {
+      assert.deepEqual(
+        entry.secondaryKeys,
+        written.secondary_keys,
+        `${entry.entryId} changed the card's secondary trigger words`,
+      );
+    }
+    const wroteLogic = written.extensions?.selectiveLogic ?? written.selectiveLogic;
+    assert.equal(
+      Object.hasOwn(entry, "selectiveLogic"),
+      wroteLogic !== undefined,
+      `${entry.entryId} ${wroteLogic !== undefined ? "dropped" : "grew"} a selective mode relative to its card entry`,
+    );
+    if (wroteLogic !== undefined) {
+      assert.equal(entry.selectiveLogic, wroteLogic, `${entry.entryId} changed the card's selective mode`);
+    }
   }
 
   // A card that DOES gate its entry on a second word, in SillyTavern's AND ANY mode.
