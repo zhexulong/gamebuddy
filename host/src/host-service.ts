@@ -1001,14 +1001,14 @@ export class CompanionHostService {
 
   /** Explicit STOP remains sealed after its old epoch has settled. */
   public stopAll(
-    input: Readonly<{ stopId: string; sourceEventId: string; reasonCode: string; locale?: string }>,
+    input: Readonly<{ stopId: string; sourceEventId: string; reasonCode: string }>,
   ): Readonly<{ admission: StopAdmission; outcome: StopOutcome; settled: Promise<void> }> {
     return this.#interrupt(input);
   }
 
   /** Synchronously seals old admission before starting any asynchronous cancellation. */
   #interrupt(
-    input: Readonly<{ stopId: string; sourceEventId: string; reasonCode: string; locale?: string }>,
+    input: Readonly<{ stopId: string; sourceEventId: string; reasonCode: string }>,
   ): Readonly<{ admission: StopAdmission; outcome: StopOutcome; settled: Promise<void> }> {
     if (this.#closed || this.interruption === undefined || this.#stopVoice === undefined)
       throw new Error("product_stop_unavailable");
@@ -1087,10 +1087,10 @@ export class CompanionHostService {
       // settled, the same Host session may accept a fresh player turn. A newer
       // STOP advances the epoch, so this older settlement cannot reopen it.
       if (interruption.openIfCurrentEpoch(admission.epoch) !== undefined) this.#integrationAdmissionOpen = true;
-      if (input.locale !== undefined && this.#presentSystemNotice !== undefined) {
+      if (this.#presentSystemNotice !== undefined) {
         // Cancellation settles before optional native-chat delivery. A slow or
         // failed display may not delay its receipt, proof, or control response.
-        this.#deliverSystemNotice(resolveStopSystemNotice(outcome, input.locale), admission.stopId);
+        this.#deliverSystemNotice(resolveStopSystemNotice(outcome, this.#systemNoticeLocale), admission.stopId);
       }
     })();
     return Object.freeze({ admission, outcome, settled });
@@ -1358,7 +1358,6 @@ export class CompanionHostService {
             stopId: control.controlId,
             sourceEventId: control.sourceEventId,
             reasonCode: "player_stop_all",
-            locale: control.locale,
           });
           this.#monitorNativeChatIngress(`stop_all_${stopped.outcome}`);
           void stopped.settled.catch(() => undefined);

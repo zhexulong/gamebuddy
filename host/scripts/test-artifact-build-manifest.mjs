@@ -29,6 +29,8 @@ export const COPIED_TEST_ARTIFACT_ASSETS = Object.freeze([
   { source: "src/test-fixtures/windows-named-mutex-broker-test-sidecar.ps1", destination: "test-fixtures/windows-named-mutex-broker-test-sidecar.ps1" },
   { source: "src/test-fixtures/windows-named-mutex-retained-abandon.ps1", destination: "test-fixtures/windows-named-mutex-retained-abandon.ps1" },
   { source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" },
+  { source: "resources/windows-current-user-control-pipe.ps1", destination: "windows-current-user-control-pipe.ps1" },
+  { source: "resources/windows-player-launched-ai-client-job.ps1", destination: "windows-player-launched-ai-client-job.ps1" },
 ]);
 
 /** Configuration the compiler reads. `tsconfig.test.json` extends `tsconfig.json`, so both are inputs. */

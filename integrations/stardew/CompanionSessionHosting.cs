@@ -120,6 +120,25 @@ internal sealed class CompanionSessionHosting
         this.monitor.Log("GameBuddy restored the player's own native LAN host option after its companion session ended.", LogLevel.Info);
     }
 
+    /// <summary>
+    /// Ends a player-launched session without returning to the title screen:
+    /// stop the engine's own LAN server first, then restore the player's own
+    /// options. The engine unload would stop the server on return-to-title; a
+    /// mid-session disarm does not get that event.
+    /// </summary>
+    internal void StopHosting()
+    {
+        if (!this.hosting)
+            return;
+        this.End();
+        if (Game1.server is not null)
+        {
+            Game1.server.stopServer();
+            Game1.server = null;
+        }
+        Game1.otherFarmers.Clear();
+    }
+
     private void ApplyHosting(Options options)
     {
         this.appliedOptions = options;

@@ -186,7 +186,7 @@ test("authenticated Stardew STOP presents fixed locale-aware system copy after c
         kind: "stop_all",
         controlId: "stop_notice_active",
         sourceEventId: "source_notice_active",
-        locale: "zh-CN",
+        locale: "en-US",
         issuerPlayerId: "host",
       },
     },
@@ -230,7 +230,6 @@ test("STOP presents the active outcome and isolates a failed native notice prese
     stopId: "stop_active_notice",
     sourceEventId: "source_active_notice",
     reasonCode: "player_stop_all",
-    locale: "en-US",
   });
   assert.equal(activeStop.outcome, "active_turn_cancelled");
   await activeStop.settled;
@@ -255,7 +254,6 @@ test("STOP presents the active outcome and isolates a failed native notice prese
     stopId: "stop_idle_notice",
     sourceEventId: "source_idle_notice",
     reasonCode: "player_stop_all",
-    locale: "en-US",
   });
   assert.equal(idleStop.outcome, "no_active_turn");
   await idleStop.settled;
