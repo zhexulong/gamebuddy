@@ -767,14 +767,20 @@ test("stardew_look_up shops enriches sells with Object display names through the
         table: request.table,
         population: 807,
         ids: null,
-        row: { id: request.key, fields: { displayName: "Parsnip Seeds" } },
+        row: {
+          id: request.key,
+          fields: {
+            name: "Parsnip Seeds",
+            displayName: "[LocalizedText Strings\\Objects:472]",
+          },
+        },
       };
     };
   const { body } = await ask(connection, { subject: "shops" });
   const rows = body.answer.rows as readonly {
     sells: readonly { qualifiedItemId: string; price: number; displayName: string | null }[];
   }[];
-  assert.deepEqual(asked, ["Objects:(O)472"]);
+  assert.deepEqual(asked, ["Objects:472"]);
   assert.deepEqual(rows[0]?.sells, [{ qualifiedItemId: "(O)472", price: 20, displayName: "Parsnip Seeds" }]);
   assert.match(String(rows[0] ? JSON.stringify(body) : ""), /displayName/u);
 });

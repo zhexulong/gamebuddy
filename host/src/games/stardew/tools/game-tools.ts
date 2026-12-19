@@ -1348,14 +1348,15 @@ export function createStardewObservationTools(
     if (typeof reader === "function") {
       for (const id of missing) {
         try {
-          const result = await (integration as DataQueryReadIntegration).dataQuery({ table: "Objects", key: id });
+          const key = id.replace(/^\(O\)/u, "");
+          const result = await (integration as DataQueryReadIntegration).dataQuery({ table: "Objects", key });
           if (result.status === "row") {
             const fields = (result.row.fields ?? {}) as Readonly<Record<string, unknown>>;
             const name =
-              typeof fields.displayName === "string" && fields.displayName.length > 0
-                ? fields.displayName
-                : typeof fields.name === "string" && fields.name.length > 0
-                  ? fields.name
+              typeof fields.name === "string" && fields.name.length > 0
+                ? fields.name
+                : typeof fields.displayName === "string" && fields.displayName.length > 0
+                  ? fields.displayName
                   : null;
             shopItemDisplayNames.set(id, name);
           } else {
