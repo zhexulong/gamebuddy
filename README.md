@@ -75,7 +75,7 @@ GameBuddy 围绕 **AIRP（AI Role-Play）长会话**来搭建：角色不是某�
 2. 启动 GameBuddy，在「游戏安装」中选择你的《星露谷物语》文件夹。
 3. 如果该文件夹还没有 SMAPI，请先从 [SMAPI](https://smapi.io/) 安装；SMAPI 属于它自己的项目，GameBuddy 不附带或替换它。随后让 GameBuddy 检测并部署伴侣 Mod。
 4. 在「设置 → 连接与模型」中填入你自己的 provider、模型与 API key。
-5. 按「与伙伴一起玩」启动游戏会话；如果存档里还没有可用小屋，按提示选择一间。
+5. 让 GameBuddy 在后台保持运行，通过 SMAPI（`StardewModdingAPI.exe`，或在 Steam 启动选项里用它作为可执行文件并带上 `%command%`）启动游戏，载入单人存档后按 F8 邀请原生 Farmhand 伙伴加入。
 
 完整的首次运行、数据位置、卸载与排障说明见 **[玩家安装与首次运行](guides/player-install.md)**。安装器 → 自定义 Stardew 路径 → Mod 部署 → 首次 authenticated action（同一 lineage terminal receipt）的玩家路径已验收；对应的阶段入口见 [`run-stardew-lifecycle-cold-session.mjs`](tools/run-stardew-lifecycle-cold-session.mjs)。
 
