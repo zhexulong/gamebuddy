@@ -197,6 +197,7 @@ export const PATHS = Object.freeze({
   catalog: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
   wire: "host/src/games/stardew/bridge/protocol.ts",
   planGrammar: "host/src/games/stardew/tools/body-program-script.ts",
+  planAtomicBuilder: "host/src/games/stardew/tools/body-program-atomic-builder.ts",
   // The lifecycle set the grammar admits moved to the kernel: `PLAN_ACTION_LIFECYCLES` is one declaration both layers ask,
   // so the gate reads it where it now lives rather than reporting the population as empty.
   planLifecycles: "host/src/plan-lifecycles/plan-action-lifecycles.ts",
@@ -352,9 +353,9 @@ export function frozenStringArray(source, name) {
 
 /** The body of `function <name>(...) { ... }`, or null. */
 function functionBody(source, name) {
-  const at = source.indexOf(`function ${name}(`);
-  if (at < 0) return null;
-  const open = source.indexOf("{", at);
+  const declaration = new RegExp(`\\bfunction\\s+${name}\\s*(?:<[\\s\\S]*?>)?\\s*\\(`, "u").exec(source);
+  if (declaration === null) return null;
+  const open = source.indexOf("{", declaration.index + declaration[0].length);
   const close = open < 0 ? -1 : balancedEnd(source, open);
   return close < 0 ? null : source.slice(open, close + 1);
 }
@@ -568,22 +569,29 @@ export function readModSurface(source, catalog) {
  * rather than restating it - so a reader that looked only at the grammar would report the population as empty. Defaults to
  * `source`, which is what a caller with one file means.
  */
-export function readPlanGrammarSurface(source, catalog, expressionOnly, lifecycleSource = source) {
+export function readPlanGrammarSurface(
+  source,
+  catalog,
+  expressionOnly,
+  lifecycleSource = source,
+  atomicBuilderSource = "",
+) {
   const text = stripComments(source);
+  const atomicText = stripComments(atomicBuilderSource);
   const problems = [];
   const lifecycles = frozenStringArray(stripComments(lifecycleSource), "PLAN_ACTION_LIFECYCLES");
   const argumentTypes = frozenStringArray(text, "PLAN_ARGUMENT_TYPES");
   if (lifecycles === null || lifecycles.length === 0) problems.push("plan_grammar_lifecycles_unreadable");
   if (argumentTypes === null || argumentTypes.length === 0) problems.push("plan_grammar_argument_types_unreadable");
-  const builder = functionBody(text, "planActionsFromRegistrations");
-  for (const required of [
-    "declaredArgumentsOf(registration)",
-    "PLAN_ARGUMENT_TYPES.includes(",
-    "PLAN_ACTION_LIFECYCLES.includes(",
-  ])
-    if (builder === null || !builder.includes(required))
+  const legacyBuilder = functionBody(text, "planActionsFromRegistrations");
+  const admissionBuilder = functionBody(atomicText, "planActionsWithAtomicBuilder") ?? legacyBuilder;
+  const descriptorBuilder = functionBody(text, "publishedPlanActionOf") ?? legacyBuilder;
+  for (const required of ["declaredArgumentsOf(registration)", "PLAN_ARGUMENT_TYPES.includes("])
+    if (descriptorBuilder === null || !descriptorBuilder.includes(required))
       problems.push(`plan_grammar_vocabulary_not_descriptor_derived:${required}`);
-  const expressionFiltered = builder?.includes("isExpressionOnlyAction(registration.actionId)") === true;
+  if (admissionBuilder === null || !admissionBuilder.includes("PLAN_ACTION_LIFECYCLES.includes("))
+    problems.push("plan_grammar_vocabulary_not_descriptor_derived:PLAN_ACTION_LIFECYCLES.includes(");
+  const expressionFiltered = admissionBuilder?.includes("isExpressionOnlyAction(registration.actionId)") === true;
   if (expressionOnly === null) problems.push("plan_grammar_expression_declaration_unreadable");
   else if (expressionOnly.length > 0 && !expressionFiltered) problems.push("plan_grammar_expression_filter_missing");
   // The declared filters are the WHOLE admission rule, so every other `continue` must be attributable to a declaration
@@ -591,10 +599,12 @@ export function readPlanGrammarSurface(source, catalog, expressionOnly, lifecycl
   // vocabulary this reader cannot enumerate, and the honest answer to that is blocked rather than a matrix that silently
   // stopped covering the actions it drops.
   const idConstants = declaredIdConstants(text);
-  for (const line of undeclaredSkips(builder, idConstants))
+  for (const line of undeclaredSkips(admissionBuilder, idConstants))
     problems.push(`plan_grammar_vocabulary_not_descriptor_derived:${line}`);
   const expressionIds = expressionFiltered && expressionOnly !== null ? new Set(expressionOnly) : new Set();
-  const excluded = constantExclusions(builder, idConstants);
+  const excluded = declaredExclusions(text, idConstants);
+  for (const [actionId, constant] of constantExclusions(admissionBuilder, idConstants))
+    excluded.set(actionId, constant);
   const admitted = new Map();
   const omittedForLifecycle = [];
   const omittedForExpression = [];
@@ -744,6 +754,9 @@ function undeclaredSkips(builder, idConstants) {
 function attributableSkip(line, idConstants) {
   if (/PLAN_ACTION_LIFECYCLES\.includes\(|PLAN_ARGUMENT_TYPES\.includes\(/u.test(line)) return true;
   if (/isExpressionOnlyAction\(registration\.actionId\)/u.test(line)) return true;
+  if (/stepUndoneActionIds\.includes\(registration\.actionId\)/u.test(line)) return true;
+  if (/isAtomicPlanActionId\(registration\.actionId\)/u.test(line)) return true;
+  if (/action === undefined/u.test(line)) return true;
   if (/registration\.actionId\s*(?:===|!==)\s*"/u.test(line)) return false;
   const compared = /registration\.actionId\s*===\s*([A-Z][A-Z0-9_]*)\b/u.exec(line);
   return compared !== null && idConstants.has(compared[1]);
@@ -760,6 +773,15 @@ function declaredIdConstants(source) {
   const constants = new Map();
   for (const match of source.matchAll(/const ([A-Z][A-Z0-9_]*) = "([a-z0-9_]+)";/gu)) constants.set(match[1], match[2]);
   return constants;
+}
+
+/** The catalog actions excluded through the exported step-undone declaration, and the constant each names. */
+function declaredExclusions(source, idConstants) {
+  const excluded = new Map();
+  const list = /STEP_UNDONE_ACTION_IDS[^=]*=\s*Object\.freeze\(\[([^\]]*)\]\)/u.exec(source)?.[1] ?? "";
+  for (const match of list.matchAll(/\b([A-Z][A-Z0-9_]*)\b/gu))
+    if (idConstants.has(match[1])) excluded.set(idConstants.get(match[1]), match[1]);
+  return excluded;
 }
 
 /** The catalog actions the grammar excludes by comparing against one of those constants, and the constant each names. */
@@ -1377,7 +1399,16 @@ export function checkActionSurfaceParity(sources) {
 }
 
 /** Every surface read once, its population, and the blocks a population of zero is. */
-function readSurfaces({ catalog, wire, planGrammar, planLifecycles, toolSchema, mod, argumentDeclarations }) {
+function readSurfaces({
+  catalog,
+  wire,
+  planGrammar,
+  planAtomicBuilder,
+  planLifecycles,
+  toolSchema,
+  mod,
+  argumentDeclarations,
+}) {
   const problems = [];
   const blocks = [];
   const catalogSurface = readCatalogSurface(catalog);
@@ -1388,6 +1419,7 @@ function readSurfaces({ catalog, wire, planGrammar, planLifecycles, toolSchema, 
     catalogSurface,
     readExpressionOnlyIds(argumentDeclarations ?? ""),
     planLifecycles ?? planGrammar ?? "",
+    planAtomicBuilder ?? "",
   );
   const toolSurface = readToolSurface(toolSchema ?? "", catalogSurface, argumentDeclarations ?? "");
   for (const [id, surface] of [
@@ -1474,6 +1506,11 @@ export function readActionSurfaceParity({ root = REPOSITORY_ROOT } = {}) {
       blocked.push(`action_surface_source_missing:${path}`);
       sources[key] = "";
     }
+  }
+  try {
+    sources.planAtomicBuilder = readFileSync(resolve(root, PATHS.planAtomicBuilder), "utf8");
+  } catch {
+    sources.planAtomicBuilder = "";
   }
   try {
     sources.catalog = JSON.parse(readFileSync(resolve(root, PATHS.catalog), "utf8"));

@@ -148,9 +148,15 @@ test("the real tree: the population is the directory scan, and every runner eith
   for (const row of report.rows) {
     assert.equal(
       row.conforming,
-      row.importsTemplate && row.suppliesDefinition && row.ownsBootstrap.length === 0 && row.reasons.length === 0,
-      `${row.file} conforms only with a template import, a scenario definition, no bootstrap and no reasons`,
+      row.importsTemplate && row.suppliesDefinition,
+      `${row.file} conforms only with a template import and a scenario definition`,
     );
+    if (row.conforming) {
+      assert.deepEqual(row.ownsBootstrap, [], `${row.file} must own no bootstrap`);
+      assert.deepEqual(row.reasons, [], `${row.file} must state no local reason`);
+    } else {
+      assert.ok(row.reasons.length > 0, `${row.file} must name why it is hand-written`);
+    }
     assert.equal(row.baselined, !row.conforming, `${row.file} is baselined exactly when it is hand-written`);
   }
 
@@ -184,6 +190,10 @@ test("the population excludes the template, the template's own home, and every f
     "a runner's own suite is not a runner",
   );
   assert.ok(!population.includes("tools/run-stardew-native-local-player-multi-day-smoke.mutation.mjs"));
+  assert.ok(
+    !population.includes("tools/live-run/stardew/run-stardew-native-local-agent-ab-live.support.mjs"),
+    "a runner support module is not a runner",
+  );
 });
 
 test("the baseline records the runners that predate the template, each with its reason, and nothing else", () => {

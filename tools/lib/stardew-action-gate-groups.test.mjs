@@ -91,18 +91,16 @@ test("groupRouteResolvedRows keeps default fresh_session rows alone, even on one
   assert.equal(grouped.pairedLive.length, 0);
   assert.equal(grouped.blocked.length, 0);
   assert.equal(grouped.groups.length, 5);
+  const expectedActions = ["till_soil", "water_crop", "plant_seed", "reset_a", "reset_b"];
   assert.deepEqual(
-    grouped.groups.map((group) => group.actions[0].actionId),
-    ["till_soil", "water_crop", "plant_seed", "reset_a", "reset_b"],
+    grouped.groups.map((group) => group.actions.map((action) => action.actionId)),
+    expectedActions.map((actionId) => [actionId]),
   );
   assert.deepEqual(
     grouped.groups.map((group) => group.isolationMode),
     ["fresh_session", "fresh_session", "fresh_session", "reset", "reset"],
   );
-  for (const group of grouped.groups) {
-    assert.equal(group.sharedSession, false);
-    assert.equal(group.actions.length, 1);
-  }
+  for (const group of grouped.groups) assert.equal(group.sharedSession, false);
   assert.notEqual(grouped.groups[3].key, grouped.groups[4].key);
 });
 

@@ -69,7 +69,10 @@ import { gateFileNames, gateMemberNames, isGateFile } from "./gate-population.mj
 import { indexedGatePopulation } from "./indexed-sources.mjs";
 import { importsWithoutStarting, preflightLiveRun } from "./live-run-preflight.mjs";
 import { STARDEW_MOD_FOLDER } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
-import { fixtureActions, fixtureScenario } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 
 const finding = (code, detail) => ({ code, detail });
 
@@ -311,6 +314,9 @@ export function checkRunnerResolution({
       findings.push(finding("runner_unresolved", `${actionId}: ${String(error?.message ?? error)}`));
       continue;
     }
+    // A contract-routed action has no runner: its gate lives in contracts/smoke and its coverage is checked by
+    // the contract corpus gate. Only a route that names a runner is asserted to exist here.
+    if (runner === null) continue;
     const path = join(toolsDir, runner);
     if (!exists(path)) {
       findings.push(finding("runner_not_found", `${actionId} -> ${runner}`));

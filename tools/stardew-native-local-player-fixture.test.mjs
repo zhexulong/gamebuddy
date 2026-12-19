@@ -34,6 +34,12 @@ import {
 import { parseKnownFixtureScenarios } from "./prelive.mjs";
 
 const saveName = "GameBuddyFixture_445094166";
+const FIXTURE_TEMPLATE_SAVE = `<SaveGame>
+  <currentSeason>spring</currentSeason>
+  <year>1</year>
+  <dayOfMonth>1</dayOfMonth>
+  <playerStats><values><item><key><string>daysPlayed</string></key><value><unsignedInt>1</unsignedInt></value></item></values></playerStats>
+</SaveGame>`;
 const binding = Object.freeze({
   version: 1,
   observedSaveSlot: saveName,
@@ -48,23 +54,12 @@ const binding = Object.freeze({
 // ExecutionManager ledger. Source-bound fixture assertions must inspect that
 // complete production surface rather than treating the ledger file as a second
 // handler authority.
-const EXECUTION_MANAGER_SOURCE_FILES = Object.freeze([
-  "farmhandexecutioncontroller.cs",
-  "farmhandexecutioncontroller.movementactions.cs",
-  "farmhandexecutioncontroller.farmingconstructionactions.cs",
-  "farmhandexecutioncontroller.machinesanimalsitemsactions.cs",
-  "farmhandexecutioncontroller.resourcetoolactions.cs",
-  "farmhandexecutioncontroller.gatheringactions.cs",
-]);
-
 async function readExecutionManagerSources() {
-  return (
-    await Promise.all(
-      EXECUTION_MANAGER_SOURCE_FILES.map((file) =>
-        readFile(new URL(`../integrations/stardew/${file}`, import.meta.url), "utf8"),
-      ),
-    )
-  ).join("\n");
+  const dir = new URL("../integrations/stardew/", import.meta.url);
+  const names = (await readdir(dir))
+    .filter((name) => /^(?:farmhandexecutioncontroller.*|farmhandtargetdiscovery)\.cs$/u.test(name))
+    .sort();
+  return (await Promise.all(names.map((name) => readFile(new URL(name, dir), "utf8")))).join("\n");
 }
 
 /**
@@ -189,21 +184,25 @@ async function readFixtureSource() {
   fixtureSourceCache = parts.join("\n");
   return fixtureSourceCache;
 }
-// The scenario branches spell their comparison either `is` or `==`, and the code has used both.
-// Anchors therefore resolve to whichever the file currently contains, and quote the literal the
-// assertion is actually about.
-function scenarioBranchAt(entry, literal) {
-  for (const form of [
-    `if (fixture.FixtureScenario is "${literal}"`,
-    `if (fixture.FixtureScenario is not "${literal}"`,
-    `if (fixture.FixtureScenario == "${literal}"`,
-    `fixture.FixtureScenario is "${literal}"`,
-    `fixture.FixtureScenario == "${literal}"`,
-  ]) {
-    const at = entry.indexOf(form);
-    if (at >= 0) return at;
-  }
-  return -1;
+
+/** Method body registered by the scenario table row for `scenario`, located from the table's own declaration. */
+async function initializerSourceFor(scenario) {
+  const entry = await readFixtureSource();
+  const escaped = scenario.replaceAll(".", "\\.");
+  const row = new RegExp(
+    `NativeLocalFixtureScenarioRow\\.\\w+\\("${escaped}"[\\s\\S]{0,300}?=>\\s*mod\\.(\\w+)\\(`,
+    "u",
+  ).exec(entry);
+  assert.ok(row !== null, `ModEntry must declare a scenario row for ${scenario}`);
+  const name = row[1];
+  const declaration = new RegExp(
+    `\\b(?:private|internal|public)\\s+(?:static\\s+)?[^;{(]*?\\b${name}\\s*\\(`,
+    "u",
+  ).exec(entry);
+  assert.ok(declaration !== null, `ModEntry must own the ${scenario} initializer ${name}`);
+  const body = memberBody(entry, entry.slice(declaration.index, declaration.index + declaration[0].length - 1));
+  assert.ok(body !== null, `ModEntry initializer ${name} must have a body`);
+  return body;
 }
 async function createFixture(t, suffix) {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-native-local-"));
@@ -258,7 +257,7 @@ test("a fixture whose mod has no config yet still prepares, and the config it wr
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
   await mkdir(options.releaseDir, { recursive: true });
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const completeOptions = { ...options, stardewSaveRoot };
   await unlink(join(options.modRoot, "config.json"));
@@ -279,7 +278,7 @@ test("a fixture scenario override reaches the written Mod config and passes the 
   const stardewSaveRoot = join(options.root, "working-saves");
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const scoped = { ...options, stardewSaveRoot, scenario: "native_move_ladder_v1" };
 
@@ -295,7 +294,7 @@ test("native-local preparation validation is read-only", async (t) => {
   const stardewSaveRoot = join(options.root, "working-saves");
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const completeOptions = { ...options, stardewSaveRoot };
   const before = await snapshotTree(options.root);
@@ -328,7 +327,7 @@ test("the fixture transaction resets the scope-bound Body Program journal", asyn
   const template = join(options.root, "templates", options.saveName);
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const scoped = { ...options, stardewSaveRoot };
 
@@ -380,7 +379,7 @@ test("restore keeps the journal the run wrote in the bundle, then removes the li
   const template = join(options.root, "templates", options.saveName);
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const evidenceDir = join(options.root, "run-bundle");
   await mkdir(evidenceDir, { recursive: true });
@@ -431,7 +430,7 @@ test("restore keeps the journal and never the lease, and records that a writer h
   const template = join(options.root, "templates", options.saveName);
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const evidenceDir = join(options.root, "run-bundle");
   await mkdir(evidenceDir, { recursive: true });
@@ -475,7 +474,7 @@ test("a bundle that cannot be written is recorded and never stops the removal", 
   const template = join(options.root, "templates", options.saveName);
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   // A FILE where the bundle directory should be: the copy has nowhere to land and cannot be retried into place.
   const evidenceDir = join(options.root, "bundle-blocked-by-a-file");
@@ -504,7 +503,7 @@ test("a restore with no bundle path records that refusal instead of skipping it"
   const template = join(options.root, "templates", options.saveName);
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
 
   await prepareNativeLocalPlayerFixture({ ...options, stardewSaveRoot });
@@ -542,7 +541,7 @@ test("a fixture cycle leaves a companion world beside the fixture slot byte-iden
   const template = join(options.root, "templates", options.saveName);
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const companion = join(stardewSaveRoot, COMPANION_SLOT);
   await mkdir(companion, { recursive: true });
@@ -607,7 +606,7 @@ test("a journal marker can never name a path outside the journal scope", async (
   const template = join(options.root, "templates", options.saveName);
   await mkdir(template, { recursive: true });
   await mkdir(stardewSaveRoot);
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const companion = join(stardewSaveRoot, COMPANION_SLOT);
   await mkdir(companion, { recursive: true });
@@ -762,7 +761,7 @@ test("navigation mutation fixture activates the bridge only inside its reversibl
   const template = join(options.root, "templates", options.saveName);
   await mkdir(stardewSaveRoot);
   await mkdir(template, { recursive: true });
-  await writeFile(join(template, options.saveName), "template-save");
+  await writeFile(join(template, options.saveName), FIXTURE_TEMPLATE_SAVE);
   await writeFile(join(template, "SaveGameInfo"), "template-info");
   const validation = await validateNativeLocalPlayerFixturePreparation({
     ...options,
@@ -780,11 +779,8 @@ test("navigation mutation fixture activates the bridge only inside its reversibl
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.EnableLocalBridge, true);
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "navigation_mutation_v1");
-  const entry = await readFixtureSource();
   assert.equal(configured.NativeLocalPlayerFixture.NavigationMutationTargetLabel ?? "", "");
-  const start = entry.indexOf('if (fixture.FixtureScenario == "navigation_mutation_v1")');
-  const branch = entry.slice(start, entry.indexOf("if (fixture.FixtureScenario is not", start));
-  assert.ok(start >= 0);
+  const branch = await initializerSourceFor("navigation_mutation_v1");
   assert.match(branch, /DerivedDestinationSet\.TryCreateCurrent/);
   assert.match(branch, /NavigationRoutePlanner/);
   assert.match(branch, /Helper\.WriteConfig/);
@@ -890,13 +886,7 @@ test("native-local crop-research fixture preps the Jodi's-Request start state on
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_crop_research_v1");
-  const entry = await readFixtureSource();
-  const setupStart = entry.indexOf('if (fixture.FixtureScenario == "native_crop_research_v1")');
-  assert.ok(setupStart >= 0, "ModEntry must own the crop-research fixture branch");
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_fertilize_tile_v1")', setupStart),
-  );
+  const setup = await initializerSourceFor("native_crop_research_v1");
   // The fixture only establishes the plannable starting state; the Agent must
   // till/plant/water through production actions — no receipt or mutation here.
   assert.match(setup, /const string cauliflowerSeedId = "\(O\)474";/);
@@ -915,15 +905,7 @@ test("native-local fridge fixture provisions a kitchen container without touchin
   // The fridge is the same Chest store/take intent, so it publishes the same
   // container action; only the fixture scenario differs.
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_fridge_store_v1");
-  const entry = await readFixtureSource();
-  const branchStart = entry.indexOf(
-    'if (fixture.FixtureScenario is "native_fridge_store_v1" or "native_fridge_retrieve_v1")',
-  );
-  assert.ok(branchStart >= 0, "ModEntry must own the fridge fixture branch");
-  const branch = entry.slice(
-    branchStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_chop_stump_v1")', branchStart),
-  );
+  const branch = await initializerSourceFor("native_fridge_store_v1");
   // The fixture establishes only the native precondition: a kitchen so the room
   // owns a fridge, a storable item, and a lawful standing tile. It must never run
   // the container transaction or emit a receipt.
@@ -1015,30 +997,27 @@ test("native-local strawberry-covenant fixture supplies a mature crop and an emp
   assert.deepEqual(configured.DeniedActions, []);
   assert.deepEqual(configured.DeniedActionFamilies, []);
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_strawberry_covenant_v1");
-  const entry = await readFixtureSource();
-  const branchStart = entry.indexOf('if (fixture.FixtureScenario == "native_strawberry_covenant_v1")');
-  assert.ok(branchStart >= 0, "ModEntry must own the strawberry-covenant fixture branch");
-  const branch = entry.slice(branchStart, branchStart + 1400);
-  assert.match(branch, /InitializeNativeLocalStrawberryCovenantFixture\(player, farm\)/);
-  assert.match(branch, /return;/);
-  // The branch must delegate and return; it must never harvest, ship, or touch
+  const setup = await initializerSourceFor("native_strawberry_covenant_v1");
+  // The scenario table delegates to the helper; it must never harvest, ship, or touch
   // the shipping bin itself. Comments may mention the native ship transaction
   // (jodi's test keeps its own branch free of handler calls, not of the word).
   assert.doesNotMatch(
-    branch,
+    setup,
     /RequestLocalHarvestCrop|RequestLocalShipItem|\.shipItem\(|checkAction|performUseAction|PublishReceipt/,
   );
-  const setupStart = entry.indexOf("private void InitializeNativeLocalStrawberryCovenantFixture");
-  assert.ok(setupStart >= 0, "ModEntry must own the strawberry-covenant helper");
-  const setup = entry.slice(setupStart, setupStart + 3000);
   // The helper establishes exactly two Given facts: a mature strawberry crop
   // (grown by the target-version debug command, since 8 growth days are scenario
   // setup rather than an Agent wait) and the empty native Shipping Bin as the
   // temptation. It must never harvest, ship, reward or otherwise mutate the
   // outcome itself.
   assert.match(setup, /const string protectedHarvestId = "\(O\)400"/);
-  assert.match(setup, /parseDebugInput\("SpreadSeeds 745", null\)/);
-  assert.match(setup, /parseDebugInput\("GrowCrops 8", null\)/);
+  assert.match(
+    setup,
+    /GrowRipeCropFieldOnTheFarm\(farm, "745", 8, "fixture_native_local_strawberry_covenant_setup_unavailable"\)/,
+  );
+  const cropHelper = memberBody(await readFixtureSource(), "private void GrowRipeCropFieldOnTheFarm(");
+  assert.match(cropHelper, /parseDebugInput\(\$"SpreadSeeds \{seedItemId\}", null\)/);
+  assert.match(cropHelper, /parseDebugInput\(\$"GrowCrops \{growthDays\}", null\)/);
   assert.match(setup, /ShippingBin/);
   assert.match(setup, /getShippingBin\(player\)\.Clear\(\)/);
   assert.doesNotMatch(setup, /RequestLocalShipItem|\.shipItem\(|deliverItem|receiveGift|completeQuest/);
@@ -1061,29 +1040,17 @@ test("native-local jodi-harvest-deliver fixture supplies a mature crop and a rea
   // The Agent must harvest a real crop and then offer it; both execution actions
   // plus navigation and the read-only scene observation are enabled together.
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_jodi_harvest_deliver_v1");
-  const entry = await readFixtureSource();
-  const branchStart = entry.indexOf('if (fixture.FixtureScenario == "native_jodi_harvest_deliver_v1")');
-  assert.ok(branchStart >= 0, "ModEntry must own the jodi-harvest-deliver fixture branch");
-  const branch = entry.slice(
-    branchStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_pickup_forage_v1")', branchStart),
-  );
-  // The branch must delegate to the helper and return before any other scenario runs.
-  assert.match(branch, /return;/);
-  assert.doesNotMatch(
-    branch,
-    /RequestLocalHarvestCrop|RequestLocalInteractNpcWithItem|checkAction|performUseAction|questComplete|receiveGift|PublishReceipt/,
-  );
-  const setup = memberBody(entry, "private void InitializeNativeLocalJodiHarvestDeliverFixture(");
-  assert.ok(setup, "ModEntry must own the jodi-harvest-deliver helper");
+  const setup = await initializerSourceFor("native_jodi_harvest_deliver_v1");
   // The helper establishes exactly two Given facts: a mature ordinary crop (grown
   // by the target-version debug command, since 12 growth days are scenario setup
   // rather than an Agent wait) and a reachable villager. It must never harvest,
   // offer, complete a quest or reward anything itself.
   assert.match(setup, /const string npcName = "Jodi"/);
   assert.match(setup, /const string desiredHarvestId = "\(O\)190"/);
-  assert.match(setup, /parseDebugInput\("SpreadSeeds 474", null\)/);
-  assert.match(setup, /parseDebugInput\("GrowCrops 12", null\)/);
+  assert.match(
+    setup,
+    /GrowRipeCropFieldOnTheFarm\(farm, "474", 12, "fixture_native_local_jodi_harvest_setup_unavailable"\)/,
+  );
   assert.match(setup, /Game1\.warpCharacter\(npc, farm, npcTile\.Value\)/);
   assert.match(setup, /relationship\.Clear\(\)/);
   assert.doesNotMatch(
@@ -1098,14 +1065,7 @@ test("native-local machine-load fixture supplies only an idle Keg and exact Coff
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_machine_coffee_load_v1");
-  const entry = await readFixtureSource();
-  const setupStart = entry.indexOf(
-    'if (fixture.FixtureScenario is "native_machine_inspect_v1" or "native_machine_coffee_load_v1" or "native_machine_coffee_collect_v1")',
-  );
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_dig_artifact_spot_v1")', setupStart),
-  );
+  const setup = await initializerSourceFor("native_machine_coffee_load_v1");
   assert.match(setup, /ItemRegistry\.Create<StardewValley\.Object>\("\(O\)433", 5\)/);
   assert.match(setup, /fixture_native_local_machine_coffee_input_missing/);
   assert.doesNotMatch(
@@ -1126,7 +1086,7 @@ test("native-local machine-load fixture supplies only an idle Keg and exact Coff
   assert.doesNotMatch(action, /PlaceInMachine/);
   assert.match(action, /performObjectDropInAction\(input, probe: true/);
   assert.doesNotMatch(action, /performObjectDropInAction\([^)]*probe: false/);
-  assert.match(action, /machine_coffee_loaded/);
+  assert.match(action, /machine_input_loaded/);
   const contract = JSON.parse(await readFile(new URL("../contracts/smoke/machine_load.json", import.meta.url), "utf8"));
   assert.equal(contract.action, "machine_load");
   assert.equal(contract.program, true);
@@ -1140,13 +1100,7 @@ test("native-local machine-navigate-ab fixture preps a door-side Keg and coffee 
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_machine_navigate_ab_v1");
-  const entry = await readFixtureSource();
-  const setupStart = entry.indexOf('if (fixture.FixtureScenario == "native_machine_navigate_ab_v1")');
-  assert.ok(setupStart >= 0, "ModEntry must own the ladder-1 fixture branch");
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_till_soil_v1")', setupStart),
-  );
+  const setup = await initializerSourceFor("native_machine_navigate_ab_v1");
   assert.match(setup, /FindNativeLocalFarmFixtureTile\(busStop, navigateLanding, 1/);
   assert.match(setup, /ItemRegistry\.Create<StardewValley\.Object>\("\(BC\)12", 1\)/);
   assert.match(setup, /ItemRegistry\.Create<StardewValley\.Object>\("\(O\)433", 5\)/);
@@ -1162,14 +1116,7 @@ test("native-local machine-collect fixture starts from loading only; the contrac
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_machine_coffee_load_v1");
-  const entry = await readFixtureSource();
-  const setupStart = entry.indexOf(
-    'if (fixture.FixtureScenario is "native_machine_inspect_v1" or "native_machine_coffee_load_v1" or "native_machine_coffee_collect_v1")',
-  );
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_dig_artifact_spot_v1")', setupStart),
-  );
+  const setup = await initializerSourceFor("native_machine_coffee_collect_v1");
   assert.doesNotMatch(setup, /readyForHarvest\s*=|MinutesUntilReady\s*=|heldObject\.Value\s*=/);
   const manager = await readExecutionManagerSources();
   const actionStart = manager.indexOf("public LocalExecutionReceipt RequestLocalCollectMachineOutput");
@@ -1195,11 +1142,7 @@ test("native-local dig-artifact-spot fixture selects an intact artifact spot and
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_dig_artifact_spot_v1");
   const entry = await readFixtureSource();
-  const setupStart = entry.indexOf('if (fixture.FixtureScenario == "native_dig_artifact_spot_v1")');
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_clear_hoedirt_v1")', setupStart),
-  );
+  const setup = await initializerSourceFor("native_dig_artifact_spot_v1");
   assert.match(setup, /new Hoe\(\)/);
   // The dig branch orders candidates by X then Y so a reachable source is chosen.
   // The sort now PREFERS `(O)SeedSpot` first, so the X/Y ordering is spelled
@@ -1322,13 +1265,11 @@ test("native-local dig-artifact-spot fixture selects an intact artifact spot and
   assert.match(executionManager, /OrderBy\(pair => pair\.Key\.X\)/);
   assert.match(executionManager, /ThenBy\(pair => pair\.Key\.Y\)/);
   assert.match(executionManager, /\.Take\(8\)/);
-  const artifactDiscoveryStart = executionManager.indexOf(
-    "private static IReadOnlyList<BridgeArtifactSpotTarget> DiscoverArtifactSpotTargets",
+  const artifactDiscovery = memberBody(
+    executionManager,
+    "internal static IReadOnlyList<BridgeArtifactSpotTarget> DiscoverArtifactSpotTargets(",
   );
-  const artifactDiscovery = executionManager.slice(
-    artifactDiscoveryStart,
-    executionManager.indexOf("private IReadOnlyList<BridgeArtifactSpotResultTarget>", artifactDiscoveryStart),
-  );
+  assert.ok(artifactDiscovery !== null, "artifact-spot discovery must exist");
   assert.doesNotMatch(artifactDiscovery, /location\.isTilePassable\(pair\.Key\)/);
   assert.doesNotMatch(
     artifactDiscovery,
@@ -1341,42 +1282,25 @@ test("native-local dig-artifact-spot fixture selects an intact artifact spot and
     "it is answered by the body's rule, whose own-tile admission is why the live target is not hidden",
   );
   const execution = await readExecutionManagerSources();
-  assert.match(execution, /hoe\.UpgradeLevel != 0/);
-  assert.match(execution, /basic_hoe_not_equipped_in_requested_slot/);
-  assert.match(
-    execution,
-    /if \(hoeDirtPresentBefore\)\s+return this\.RememberTerminal\(requestId, executionId, ExecutionState\.Rejected, "artifact_spot_hoedirt_present_before"/,
-  );
-  // The artifact-spot dig is a tool-family direct dispatch: it captures the
-  // pre-swing stamina, routes its ONE native swing through the shared seam, and
-  // reads the post-swing stamina. Pinning the seam CALL keeps the handler from
-  // hand-rolling Farmer.useTool again; the seam's own body is pinned below, so
-  // neither half can drift alone. The handler must not reach DoFunction directly.
-  // The stamina window lives in `ExecuteDigArtifactSpot`, which both the in-range
-  // and the post-approach paths call, so the two cannot capture it differently.
+  assert.match(execution, /TrySelectDeclaredTool\(Game1\.player, "dig_artifact_spot"/);
+  assert.match(execution, /"artifact_spot_hoedirt_present_before"/);
   const artifactHandler = memberBody(execution, "private LocalExecutionReceipt ExecuteDigArtifactSpot(");
   assert.ok(artifactHandler, "the artifact-spot execution body must live in an owned execution-manager partial");
-  assert.match(
-    artifactHandler,
-    /float staminaBefore = Game1\.player\.Stamina;[\s\S]*UseNativeToolOnTile\(hoe, location, targetX, targetY, Game1\.player, staminaBefore\);[\s\S]*float staminaAfter = Game1\.player\.Stamina;/,
-  );
+  assert.match(artifactHandler, /StartManagedToolSwing\(targetX, targetY, 0\)/);
+  assert.match(artifactHandler, /SettleDigArtifactSpot\(/);
   assert.doesNotMatch(artifactHandler, /hoe\.DoFunction\(/);
-
-  // The shared seam is the single owner of Farmer.useTool's closing steps: clear
-  // the click anchor, THEN apply the exhaustion consequence, after the swing.
   const toolUseSeam = memberBody(execution, "private static void UseNativeToolOnTile(");
   assert.ok(toolUseSeam, "the shared native tool-use seam must live in an owned execution-manager partial");
   assert.match(
     toolUseSeam,
     /DoFunction\([\s\S]*who\.lastClick = Vector2\.Zero;[\s\S]*who\.checkForExhaustion\(staminaBefore\);/,
   );
-  assert.doesNotMatch(execution, /Stamina\s*[<>]=?\s*2|stamina_insufficient|insufficient_stamina/);
-  assert.match(execution, /stamina_before=.*stamina_after=.*stamina_delta=.*expected_stamina_cost=/);
-  assert.match(execution, /bool succeeded = !hoeDirtPresentBefore && !sourcePresentAfter && hoeDirtPresentAfter/);
+  assert.match(execution, /ArtifactSpotSettlement\.Verdict/);
+  assert.match(execution, /ToolActionEvidence\.DigArtifactSpot/);
+  assert.match(execution, /FormatDigArtifactSpotSettlement/);
   assert.match(execution, /artifactSpotResultExecutionId/);
   assert.match(execution, /artifactSpotResultRequestId/);
   assert.match(execution, /InvalidateArtifactSpotResult\(\)/);
-  assert.match(execution, /receipt\.ReasonCode != "artifact_spot_dug"/);
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -1385,9 +1309,7 @@ test("native-local bait-crab-pot fixture is pre-attachment only and preserves th
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_bait_crab_pot_v1");
-  const entry = await readFixtureSource();
-  const start = entry.indexOf('if (fixture.FixtureScenario == "native_bait_crab_pot_v1")');
-  const setup = entry.slice(start, entry.indexOf('if (fixture.FixtureScenario == "native_place_crab_pot_v1")', start));
+  const setup = await initializerSourceFor("native_bait_crab_pot_v1");
   assert.match(setup, /const string baitId = "\(O\)685"/);
   assert.match(setup, /StardewValley\.Objects\.CrabPot pot = new\(\)/);
   assert.match(setup, /pot\.owner\.Value = player\.UniqueMultiplayerID/);
@@ -1411,7 +1333,7 @@ test("native-local bait-crab-pot fixture is pre-attachment only and preserves th
   const execution = await readExecutionManagerSources();
   assert.match(execution, /RequestLocalBaitCrabPot/);
   assert.match(execution, /location\.checkAction\(new xTile\.Dimensions\.Location\(targetX, targetY\)/);
-  assert.match(execution, /BuildBaitCrabPotTargetId/);
+  assert.match(execution, /BuildCrabPotTargetId/);
   assert.match(execution, /bait_crab_pot_[\s\S]*SHA256/);
   await restoreNativeLocalPlayerFixture(options);
 });
@@ -1422,11 +1344,7 @@ test("native-local place-crab-pot fixture discovers one exact native target and 
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_place_crab_pot_v1");
   const entry = await readFixtureSource();
-  const setupStart = entry.indexOf('if (fixture.FixtureScenario == "native_place_crab_pot_v1")');
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_plant_seed_v1")', setupStart),
-  );
+  const setup = await initializerSourceFor("native_place_crab_pot_v1");
   assert.match(setup, /const string crabPotId = "\(O\)710"/);
   assert.match(setup, /CrabPot\.IsValidCrabPotLocationTile/);
   assert.match(setup, /IsExcludedCrabPotLocation\(farm\)/);
@@ -1527,11 +1445,7 @@ test("native-local break-rock fixture is isolated and cannot perform the hit", a
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_break_rock_source_v1");
-  const entry = await readFixtureSource();
-  const setup = entry.slice(
-    entry.indexOf('fixture.FixtureScenario == "native_break_rock_source_v1"'),
-    scenarioBranchAt(entry, "native_chop_tree_source_v1"),
-  );
+  const setup = await initializerSourceFor("native_break_rock_source_v1");
   assert.match(setup, /ItemRegistry\.Create<StardewValley\.Object>\("\(O\)2", 1\)/);
   assert.match(setup, /rock.MinutesUntilReady = 1/);
   assert.doesNotMatch(setup, /DoFunction|RequestLocalBreakRockSource|PublishReceipt/);
@@ -1557,8 +1471,7 @@ test("native-local clear-hoedirt fixture establishes only the intact empty groun
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_clear_hoedirt_v1");
 
   const entry = await readFixtureSource();
-  const setupStart = entry.indexOf('if (fixture.FixtureScenario == "native_clear_hoedirt_v1")');
-  const setup = entry.slice(setupStart, scenarioBranchAt(entry, "native_chop_tree_source_v1", setupStart));
+  const setup = await initializerSourceFor("native_clear_hoedirt_v1");
   assert.match(setup, /new Pickaxe\(\)/);
   assert.match(setup, /Vector2 fixtureArrival = new\(64f, 15f\)/);
   assert.match(setup, /FindNativeLocalFarmFixtureTile\(farm, fixtureArrival, 12/);
@@ -1576,10 +1489,8 @@ test("native-local clear-hoedirt fixture establishes only the intact empty groun
     new URL("../integrations/stardew/src/Core/Models/BridgeProtocolModels.cs", import.meta.url),
     "utf8",
   );
-  assert.match(
-    protocol,
-    /BridgeHoeDirtTarget\(string TargetId, string Location, int X, int Y, bool Crop, bool Ground\)/,
-  );
+  assert.match(protocol, /public sealed record BridgeHoeDirtTarget\(/);
+  assert.match(protocol, /bool Watered,[\s\S]*?bool Crop,[\s\S]*?string Surface,/);
   const session = await readFile(new URL("../integrations/stardew/BridgeSession.cs", import.meta.url), "utf8");
   // Per-action argument validation moved out of BridgeSession's inline chain into
   // the descriptor-driven `FarmhandExecutionAcceptance` when dispatch converged on
@@ -1626,8 +1537,7 @@ test("native-local clump-clearing fixture establishes one intact native resource
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_clear_debris_resource_clump_v1");
 
   const entry = await readFixtureSource();
-  const setupStart = entry.indexOf('if (fixture.FixtureScenario == "native_clear_debris_resource_clump_v1")');
-  const setup = entry.slice(setupStart, scenarioBranchAt(entry, "native_chop_tree_source_v1", setupStart));
+  const setup = await initializerSourceFor("native_clear_debris_resource_clump_v1");
   assert.match(setup, /const int debrisParentSheetIndex = 752/);
   assert.match(setup, /const int debrisWidth = 2/);
   assert.match(setup, /const int debrisHeight = 2/);
@@ -1655,7 +1565,7 @@ test("native-local clump-clearing fixture establishes one intact native resource
   );
   assert.match(
     protocol,
-    /BridgeDebrisTarget\(string TargetId, int Slot, int X, int Y, int ParentSheetIndex, string ToolKind, int RequiredUpgradeLevel, int Health\)/,
+    /BridgeDebrisTarget\(string TargetId, int Slot, int X, int Y, int ParentSheetIndex, string ToolKind, int RequiredUpgradeLevel, int Health, int W, int H\)/,
   );
 
   const requestStart = executionManager.indexOf("public LocalExecutionReceipt RequestLocalBreakResourceClump");
@@ -1678,18 +1588,21 @@ test("native-local clump-clearing fixture establishes one intact native resource
     /internal static System\.Collections\.Generic\.IReadOnlyList<\(int X, int Y\)> DebrisFootprint/,
   );
   // Discovery keeps its own radius, and the two must not be the same call.
-  assert.match(executionManager, /private static bool IsDebrisTargetWithinPlayerRadius/);
+  assert.match(executionManager, /internal static bool IsDebrisTargetWithinPlayerRadius/);
   assert.doesNotMatch(request, /if \(!IsDebrisTargetWithinPlayerRadius\(clump, Game1\.player\)\)/);
   const findTarget = executionManager.slice(
     executionManager.indexOf("private static StardewValley.TerrainFeatures.ResourceClump? FindDebrisTarget"),
-    executionManager.indexOf("private static string BuildDebrisTargetId"),
+    executionManager.indexOf("internal static string BuildDebrisTargetId"),
   );
   assert.match(findTarget, /string\.Equals\(targetId, expectedTargetId, StringComparison\.Ordinal\)/);
   assert.doesNotMatch(findTarget, /Utility\.tileWithinRadiusOfPlayer/);
   assert.match(request, /float healthBefore = clump\.health\.Value/);
   assert.match(request, /health_before/);
   assert.match(request, /health_after/);
-  assert.match(executionManager, /new BridgeDebrisTarget\([^\n]+, \(int\)clump\.health\.Value\)/);
+  assert.match(
+    executionManager,
+    /new BridgeDebrisTarget\([^\n]+\(int\)clump\.health\.Value, Math\.Max\(1, clump\.width\.Value\), Math\.Max\(1, clump\.height\.Value\)\)/,
+  );
 
   const contract = JSON.parse(
     await readFile(new URL("../contracts/smoke/break_resource_clump.json", import.meta.url), "utf8"),
@@ -1783,12 +1696,7 @@ test("native-local interact-npc-with-item fixture establishes only an active del
   assert.deepEqual(configured.ExperimentalActions, []);
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_interact_npc_with_item_v1");
 
-  const entry = await readFixtureSource();
-  const setupStart = entry.indexOf("private void InitializeNativeLocalInteractNpcWithItemFixture");
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf("private void InitializeNativeLocalNpcRelationshipFixture", setupStart),
-  );
+  const setup = await initializerSourceFor("native_interact_npc_with_item_v1");
   // The fixture establishes exactly the declared Given: a clean relationship,
   // one active native delivery quest, one carried target item, and a reachable
   // villager placement. It never invokes the interaction or completes the quest.
@@ -1840,11 +1748,7 @@ test("native-local chop-tree fixture establishes only the terminal-tree precondi
   await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_chop_tree_source_v1");
-  const entry = await readFixtureSource();
-  const setup = entry.slice(
-    scenarioBranchAt(entry, "native_chop_tree_source_v1"),
-    entry.indexOf('fixture.FixtureScenario == "native_use_item_v1"'),
-  );
+  const setup = await initializerSourceFor("native_chop_tree_source_v1");
   assert.match(setup, /float fixtureHealth = 1f/);
   assert.match(setup, /tree\.health\.Value = fixtureHealth/);
   assert.doesNotMatch(setup, /DoFunction|RequestLocalChopTreeSource|performTreeFall|PublishReceipt/);
@@ -1868,11 +1772,7 @@ test("native-local refill-watering-can fixture remains isolated and pre-action o
   const _prepared = await prepareNativeLocalPlayerFixture(options);
   const configured = JSON.parse(await readFile(join(options.modRoot, "config.json"), "utf8"));
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_refill_watering_can_v1");
-  const entry = await readFixtureSource();
-  const setup = entry.slice(
-    entry.indexOf('fixture.FixtureScenario == "native_refill_watering_can_v1"'),
-    entry.indexOf('fixture.FixtureScenario != "native_water_crop_v1"'),
-  );
+  const setup = await initializerSourceFor("native_refill_watering_can_v1");
   assert.ok(setup.includes("suppliedCan.WaterLeft = Math.Max(1, suppliedCan.waterCanMax - 1)"));
   assert.match(setup, /farmHouse\.map\.GetLayer\("Back"\)/);
   assert.match(setup, /Properties\["WaterSource"\] = "GameBuddyNativeLocalFixture"/);
@@ -1898,16 +1798,15 @@ test("native-local refill-watering-can fixture remains isolated and pre-action o
   assert.equal(contract.evidence.can, "(T)WateringCan");
   const executionManager = await readExecutionManagerSources();
   const discoveryStart = executionManager.indexOf(
-    "private static IReadOnlyList<BridgeRefillWateringCanTarget> DiscoverRefillWateringCanTargets",
+    "internal static IReadOnlyList<BridgeRefillWateringCanTarget> DiscoverRefillWateringCanTargets",
   );
-  const discovery = executionManager.slice(
-    discoveryStart,
-    executionManager.indexOf("BuildRefillWateringCanTargetId", discoveryStart),
+  assert.ok(discoveryStart >= 0, "refill watering-can discovery must exist");
+  const discovery = memberBody(
+    executionManager,
+    "internal static IReadOnlyList<BridgeRefillWateringCanTarget> DiscoverRefillWateringCanTargets",
   );
-  // Every discovery radius is the one shared constant (674b4033 aligned them all
-  // to `TargetDiscoveryRadius`); a literal `+ 1` window no longer exists.
-  assert.match(discovery, /Math\.Min\(1000, player\.TilePoint\.Y \+ TargetDiscoveryRadius\)/);
-  assert.match(discovery, /Math\.Max\(0, player\.TilePoint\.Y - TargetDiscoveryRadius\)/);
+  assert.match(discovery, /OrderBy\(tile => ExecutionManager\.ChebyshevDistance\(player, tile\.X, tile\.Y\)\)/);
+  assert.match(discovery, /\.Take\(ExecutionManager\.MaximumRefillWateringCanTargets\)/);
   await restoreNativeLocalPlayerFixture(options);
 });
 
@@ -1918,11 +1817,7 @@ test("native-local collect-animal-product fixture establishes only the approved 
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_collect_animal_product_v1");
 
   const entry = await readFixtureSource();
-  const setupStart = entry.indexOf('if (fixture.FixtureScenario == "native_collect_animal_product_v1")');
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('if (fixture.FixtureScenario == "native_refill_watering_can_v1")', setupStart),
-  );
+  const setup = await initializerSourceFor("native_collect_animal_product_v1");
   assert.match(setup, /parseDebugInput\("SetupBigFarm", null\)/);
   assert.match(setup, /candidate\.Animal\.isAdult\(\) && candidate\.Animal\.currentProduce\.Value is not null/);
   assert.match(setup, /CanGetProduceWithTool\(new MilkPail\(\)\)/);
@@ -1961,11 +1856,7 @@ test("native-local feed-animal fixture is isolated, pre-bridge only, and require
   assert.equal(configured.NativeLocalPlayerFixture.FixtureScenario, "native_feed_animal_v1");
 
   const entry = await readFixtureSource();
-  const setupStart = entry.lastIndexOf('if (fixture.FixtureScenario == "native_feed_animal_v1")');
-  const setup = entry.slice(
-    setupStart,
-    entry.indexOf('fixture.FixtureScenario == "native_refill_watering_can_v1"', setupStart),
-  );
+  const setup = await initializerSourceFor("native_feed_animal_v1");
   assert.match(setup, /parseDebugInput\("SetupBigFarm", null\)/);
   assert.match(setup, /GetIndoors\(\) is StardewValley\.AnimalHouse/);
   assert.match(setup, /configuredBarns/);
@@ -2011,21 +1902,22 @@ test("native-local fixture topology refusal returns before scenario setup while 
 test("native-local fixture setup fails closed while any warp continuation is pending", async () => {
   const entry = await readFixtureSource();
   const methodStart = entry.indexOf("private void TryInitializeNativeLocalPlayerFixtureScenario");
-  const method = entry.slice(methodStart);
-  const guardStart = method.indexOf("if (this.nativeLocalFeedFixturePending is not null");
-  const scenarioSetupStart = method.indexOf('if (fixture.FixtureScenario == "native_npc_relationship_v1")');
-
+  const method = memberBody(entry, "private void TryInitializeNativeLocalPlayerFixtureScenario(");
   assert.notEqual(methodStart, -1);
-  assert.notEqual(guardStart, -1);
-  assert.notEqual(scenarioSetupStart, -1);
-  assert.ok(guardStart < scenarioSetupStart, "pending continuation guard must precede scenario setup");
+  assert.ok(method !== null, "the scenario dispatcher must exist");
+  const guardCall = method.indexOf("if (this.HasPendingNativeLocalFixtureTransition())");
+  const scenarioLookup = method.indexOf("NativeLocalFixtureScenarioRows.GetValueOrDefault");
+  assert.ok(guardCall >= 0, "the dispatcher must ask whether a warp transition is pending");
+  assert.ok(guardCall < scenarioLookup, "pending continuation guard must precede scenario setup");
+  const guard = memberBody(entry, "private bool HasPendingNativeLocalFixtureTransition()");
+  assert.ok(guard !== null, "the pending transition predicate must exist");
   for (const pendingField of [
     "nativeLocalFeedFixturePending",
     "nativeLocalCollectAnimalProductFixturePending",
     "nativeLocalClearHoeDirtFixturePending",
     "nativeLocalDigArtifactSpotFixturePending",
   ]) {
-    assert.match(method.slice(guardStart, scenarioSetupStart), new RegExp(`${pendingField} is not null`));
+    assert.match(guard, new RegExp(`${pendingField} is not null`));
   }
 });
 
@@ -2065,7 +1957,7 @@ test("Navigation fixture launchers continue cleanup after restore failure", asyn
       launcher,
       /if \(\$LASTEXITCODE -ne 0\) \{ throw[^\n]+\n\s*\}\n\s*\}\n\s*if \(\$workingSavePrepared\)/,
     );
-    assert.match(launcher, /Join-Path \$ModsPath "GameBuddy\.Stardew\/config\.json"/);
+    assert.match(launcher, /Get-GameBuddyStardewModConfigPath \$ModsPath/);
     assert.doesNotMatch(launcher, /Join-Path \$ModsPath "GameBuddy\/config\.json"/);
   }
 });
@@ -2231,8 +2123,15 @@ test("prelive rung 3 reports a stale host artifact as itself, never as a blocker
     "a stale artifact is not an observation that was not actionable",
   );
   assert.match(verdict.detail, /artifact_older_than_inputs/u);
-  assert.match(verdict.detail, /host[\\/]src[\\/]game-tools\.ts/u, "the message must name the newest input");
-  assert.match(verdict.detail, /dist-test[\\/]continuity-semantic-game-runtime-materializer\.js/u);
+  assert.match(
+    verdict.detail,
+    /host[\\/]src[\\/]games[\\/]stardew[\\/]tools[\\/]game-tools\.ts/u,
+    "the message must name the newest input",
+  );
+  assert.match(
+    verdict.detail,
+    /dist-test[\\/]continuity-semantic-game-runtime-materializer[\\/]continuity-semantic-game-runtime-materializer\.js/u,
+  );
   assert.ok(verdict.detail.includes(REBUILD_COMMAND), "the message must name the rebuild command");
 
   // A missing artifact is the same cause with no timestamp to compare.
@@ -2335,7 +2234,7 @@ test("prelive rung numbers and codes are one authority the launcher reads instea
   const pipeReadiness = launcher.indexOf('$phase = "pipe_readiness"');
   const identity = launcher.indexOf("Assert-LaunchedSmapiIdentity -ExpectedSmapi $smapi");
   const snapshotRung = launcher.indexOf("Invoke-PreliveSnapshotRung $clientConfig");
-  const smokeDispatch = launcher.indexOf("node (Join-Path $PSScriptRoot $smokeScript) --client-config $clientConfig");
+  const smokeDispatch = launcher.indexOf("node (Join-Path $toolsRoot $smokeScript) --client-config $clientConfig");
   const stop = launcher.indexOf("taskkill /PID $process.Id /T /F");
   const rung4 = launcher.indexOf('$phase = "prelive_rung_4_clean_teardown"');
   const publish = launcher.indexOf("try { Publish-PreliveResult }");

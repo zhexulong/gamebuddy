@@ -69,6 +69,7 @@ const sources = () => ({
   catalog: realCatalog(),
   wire: real(PATHS.wire),
   planGrammar: real(PATHS.planGrammar),
+  planAtomicBuilder: real(PATHS.planAtomicBuilder),
   // The admission sets the grammar imports: `PLAN_ACTION_LIFECYCLES` is declared in the kernel now, and a fixture that
   // omits it leaves the grammar unreadable - which is `blocked`, so every `failed` expectation below would grade the
   // wrong verdict.
@@ -272,6 +273,7 @@ const HISTORICAL_AUTHORITIES = Object.freeze([
   ["catalog", PATHS.catalog, '"actionId"'],
   ["wire", PATHS.wire, "EXECUTION_REQUEST_ARGUMENT_RULES"],
   ["planGrammar", PATHS.planGrammar, "planActionsFromRegistrations"],
+  ["planAtomicBuilder", PATHS.planAtomicBuilder, "function planActionsWithAtomicBuilder"],
   ["planLifecycles", PATHS.planLifecycles, "const PLAN_ACTION_LIFECYCLES"],
   ["toolSchema", PATHS.toolSchema, "createStardewActionTools"],
   ["mod", PATHS.mod, "ExecutionArgumentProperties"],
@@ -612,9 +614,9 @@ test("red proof (inject): a FIFTH exclusion spelled as a literal is unattributab
   // The shape a maintained vocabulary takes: the declared exclusion keeps its constant and a second one is written past
   // it. A reader that accepts a line because it CONTAINS a known constant passes this, which is how a count dies - one
   // plausible extension at a time.
-  read.planGrammar = read.planGrammar.replace(
-    "    if (registration.actionId === EQUIP_TOOL_ACTION_ID) continue;",
-    '    if (registration.actionId === EQUIP_TOOL_ACTION_ID || registration.actionId === "sweep_scythe") continue;',
+  read.planAtomicBuilder = read.planAtomicBuilder.replace(
+    "    const action = buildAction(registration);",
+    '    if (registration.actionId === "sweep_scythe") continue;\n    const action = buildAction(registration);',
   );
   const report = checkActionSurfaceParity(read);
   const reported = [...report.blocked, ...report.findings];
@@ -666,9 +668,9 @@ test("red proof (inject): a skip the grammar adds beside its two declared filter
   // A hand-written skip inside the derivation: the shape a maintained vocabulary takes, and the one the lifecycle rule
   // exists to refuse. This gate cannot enumerate an arbitrary condition, so the honest verdict is blocked - not a green
   // matrix over the actions the skip removed. Changing `PLAN_ACTION_LIFECYCLES` instead is a DECLARATION and stays green.
-  read.planGrammar = read.planGrammar.replace(
-    "    const declared = declaredArgumentsOf(registration);",
-    '    if (registration.actionId === "move_to_tile") continue;\n    const declared = declaredArgumentsOf(registration);',
+  read.planAtomicBuilder = read.planAtomicBuilder.replace(
+    "    const action = buildAction(registration);",
+    '    if (registration.actionId === "move_to_tile") continue;\n    const action = buildAction(registration);',
   );
   const report = checkActionSurfaceParity(read);
   assert.equal(report.status, "blocked");
@@ -719,8 +721,8 @@ test("red proof (inject): a read-only action that loses its read tool is named o
 
 test("red proof (inject): the expression filter spelled as ids by hand BLOCKS the vocabulary reading", () => {
   const read = sources();
-  read.planGrammar = read.planGrammar.replace(
-    "    if (isExpressionOnlyAction(registration.actionId)) continue;\n",
+  read.planAtomicBuilder = read.planAtomicBuilder.replace(
+    "    if (isExpressionOnlyAction(registration.actionId) && !atomic) continue;\n",
     '    if (registration.actionId === "express_emote" || registration.actionId === "face_direction") continue;\n',
   );
   const report = checkActionSurfaceParity(read);
