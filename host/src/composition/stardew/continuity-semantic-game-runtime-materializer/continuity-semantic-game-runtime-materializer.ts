@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pruneGameBuddyOngoingNotes } from "@cortexkit/pi-magic-context/memory";
+import { publishGameBuddyAuthoredStableCatalog } from "@cortexkit/pi-magic-context/tavern";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMPANION_REFLECTION_PENDING_FILE, reflectCompanionSessionOnce } from "../../companion-session-reflection.js";
 import { Type } from "typebox";
@@ -4053,7 +4054,6 @@ async function createMaterializedGameRuntime(
             assembledWorldInfo,
             assembledPresetPostHistory,
           );
-          const { publishGameBuddyAuthoredStableCatalog } = await import("@cortexkit/pi-magic-context/tavern");
           try {
             return publishGameBuddyAuthoredStableCatalog(catalog.scope, catalog);
           } catch (error) {

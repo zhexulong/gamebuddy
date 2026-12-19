@@ -1,3 +1,4 @@
+import { recordGameBuddyInteractionEpisode } from "@cortexkit/pi-magic-context/memory";
 import type { WorldFact } from "../../event-pump.js";
 import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
 import { SEASON_NAMES_EN } from "../../game-world-vocabulary.js";
@@ -192,7 +193,6 @@ function dayKeyOf(header: DayHeader | null): string {
 async function defaultEpisodeRecorder(
   input: Parameters<ExperienceEpisodeRecorder>[0],
 ): Promise<Awaited<ReturnType<ExperienceEpisodeRecorder>>> {
-  const { recordGameBuddyInteractionEpisode } = await import("@cortexkit/pi-magic-context/memory");
   return recordGameBuddyInteractionEpisode(input);
 }
 
