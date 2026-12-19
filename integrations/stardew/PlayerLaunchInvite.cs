@@ -9,8 +9,14 @@ namespace GameBuddy.Stardew;
 
 public sealed partial class ModEntry
 {
-    private const string PlayerLaunchKeyHint = "GameBuddy: 按 F8 邀请原生 Farmhand 伙伴加入当前存档。";
     private readonly ConcurrentQueue<Action> playerLaunchUiActions = new();
+    private SButton PlayerLaunchInviteButton =>
+        !string.IsNullOrWhiteSpace(this.config.InviteKey)
+        && Enum.TryParse(this.config.InviteKey, true, out SButton configured)
+        && configured != SButton.None
+            ? configured
+            : SButton.F8;
+    private string PlayerLaunchKeyHint => $"GameBuddy: 按 {this.PlayerLaunchInviteButton} 邀请原生 Farmhand 伙伴加入当前存档。";
     private bool playerLaunchInviteBusy;
     private bool playerLaunchHintShown;
     private string? playerLaunchActiveSessionId;
@@ -46,7 +52,8 @@ public sealed partial class ModEntry
 
     private void OnButtonPressed(object? sender, ButtonPressedEventArgs e)
     {
-        if (e.Button != SButton.F8
+        SButton inviteButton = this.PlayerLaunchInviteButton;
+        if (e.Button != inviteButton
             || !this.PlayerLaunchInviteAvailable()
             || !Context.IsWorldReady
             || Game1.player is null
@@ -54,7 +61,7 @@ public sealed partial class ModEntry
             || Game1.eventUp
             || Game1.isFestival())
             return;
-        this.Helper.Input.Suppress(SButton.F8);
+        this.Helper.Input.Suppress(inviteButton);
         if (this.playerLaunchInviteBusy)
             return;
         if (this.playerLaunchedHostingArmed)
@@ -122,7 +129,7 @@ public sealed partial class ModEntry
                 this.ShowPlayerLaunchNotice("GameBuddy 服务版本不匹配，请更新 GameBuddy 后重试。");
                 return;
             default:
-                this.ShowPlayerLaunchNotice("GameBuddy 服务未运行。请先启动 GameBuddy（托盘/开始菜单），再按 F8 重试。");
+                this.ShowPlayerLaunchNotice($"GameBuddy 服务未运行。请先启动 GameBuddy（托盘/开始菜单），再按 {this.PlayerLaunchInviteButton} 重试。");
                 return;
         }
     }
@@ -263,7 +270,7 @@ public sealed partial class ModEntry
     {
         if (!string.Equals(this.playerLaunchActiveSessionId, sessionId, StringComparison.Ordinal))
             return;
-        this.ShowPlayerLaunchNotice("伙伴已加入当前世界。输入聊天内容或 /stop 控制她，按 F8 可让她退下。");
+        this.ShowPlayerLaunchNotice($"伙伴已加入当前世界。输入聊天内容或 /stop 控制她，按 {this.PlayerLaunchInviteButton} 可让她退下。");
     }
 
     private void OnPlayerLaunchStatusFailed(string sessionId, string reason)
@@ -274,7 +281,7 @@ public sealed partial class ModEntry
         Interlocked.Increment(ref this.playerLaunchStatusWatchGeneration);
         this.DisarmPlayerLaunchedHosting(out _);
         this.EndPlayerLaunchSessionInBackground(sessionId, this.ModManifest.Version.ToString());
-        this.ShowPlayerLaunchNotice($"伙伴未能加入：{DescribePlayerLaunchReason(reason)}。当前世界已恢复单人，可按 F8 重试。");
+        this.ShowPlayerLaunchNotice($"伙伴未能加入：{DescribePlayerLaunchReason(reason)}。当前世界已恢复单人，可按 {this.PlayerLaunchInviteButton} 重试。");
     }
 
     private void StopPlayerLaunchStatusWatch()

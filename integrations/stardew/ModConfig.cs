@@ -15,6 +15,7 @@ public sealed record ModConfig
     public string WorldId { get; init; } = string.Empty;
     public string PlayerId { get; init; } = string.Empty;
     public string CompanionId { get; init; } = string.Empty;
+    public string InviteKey { get; init; } = "F8";
 
     /// <summary>
     /// Presentation mode for the companion game window. The Host writes the player's own choice here

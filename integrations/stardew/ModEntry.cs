@@ -1415,6 +1415,8 @@ public sealed partial class ModEntry : Mod
             return;
         bool nativeLocalFixture = this.config.NativeLocalPlayerFixture?.Enable == true;
         bool formalClientConfigured = this.config.FarmhandProvisioner?.Enable == true;
+        if (!nativeLocalFixture && !formalClientConfigured && string.IsNullOrWhiteSpace(this.config.PlayerId))
+            return;
         if (formalClientConfigured && (this.farmhandProvisioner is null || !this.farmhandProvisioner.IsReady))
             return;
         if (this.farmhandProvisioner is not null && !this.farmhandProvisioner.IsReady)

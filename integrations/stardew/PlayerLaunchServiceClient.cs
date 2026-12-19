@@ -57,9 +57,9 @@ internal sealed class PlayerLaunchServiceClient
             "data",
             "player-launched-service.json");
 
-    internal async Task<PlayerLaunchProbeResult> ProbeAsync(string modVersion, CancellationToken cancellationToken)
+    internal async Task<PlayerLaunchProbeResult> ProbeAsync(string modVersion, CancellationToken cancellationToken, string? discoveryPath = null)
     {
-        Discovery? discovery = TryReadDiscovery(out string discoveryReason);
+        Discovery? discovery = TryReadDiscovery(out string discoveryReason, discoveryPath);
         if (discovery is null)
             return new(PlayerLaunchProbeState.ServiceUnavailable, null, discoveryReason);
         using PipeExchange? exchange = await PipeExchange.ConnectAsync(discovery.PipeName, cancellationToken).ConfigureAwait(false);
@@ -73,9 +73,10 @@ internal sealed class PlayerLaunchServiceClient
         string worldId,
         string playerId,
         string modVersion,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? discoveryPath = null)
     {
-        Discovery? discovery = TryReadDiscovery(out string discoveryReason);
+        Discovery? discovery = TryReadDiscovery(out string discoveryReason, discoveryPath);
         if (discovery is null)
             return new(false, null, null, discoveryReason);
         using PipeExchange? exchange = await PipeExchange.ConnectAsync(discovery.PipeName, cancellationToken).ConfigureAwait(false);
@@ -84,9 +85,9 @@ internal sealed class PlayerLaunchServiceClient
         return await exchange.RequestSessionAsync(saveId, worldId, playerId, modVersion, cancellationToken).ConfigureAwait(false);
     }
 
-    internal async Task<bool> EndSessionAsync(string sessionId, string reasonCode, string modVersion, CancellationToken cancellationToken)
+    internal async Task<bool> EndSessionAsync(string sessionId, string reasonCode, string modVersion, CancellationToken cancellationToken, string? discoveryPath = null)
     {
-        Discovery? discovery = TryReadDiscovery(out _);
+        Discovery? discovery = TryReadDiscovery(out _, discoveryPath);
         if (discovery is null)
             return false;
         using PipeExchange? exchange = await PipeExchange.ConnectAsync(discovery.PipeName, cancellationToken).ConfigureAwait(false);
@@ -95,10 +96,10 @@ internal sealed class PlayerLaunchServiceClient
         return await exchange.EndSessionAsync(sessionId, reasonCode, modVersion, cancellationToken).ConfigureAwait(false);
     }
 
-    private Discovery? TryReadDiscovery(out string reasonCode)
+    private Discovery? TryReadDiscovery(out string reasonCode, string? discoveryPath = null)
     {
         reasonCode = "service_discovery_unavailable";
-        string path = DiscoveryPath;
+        string path = discoveryPath ?? DiscoveryPath;
         try
         {
             if (!File.Exists(path))
