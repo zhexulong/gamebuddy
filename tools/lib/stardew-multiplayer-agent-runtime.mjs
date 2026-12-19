@@ -454,7 +454,7 @@ export async function runAgentDrivenLoop({
   }
 }
 
-async function materializeGameRuntime({
+export async function materializeGameRuntime({
   client,
   identity,
   config,
@@ -535,6 +535,10 @@ async function materializeGameRuntime({
   const connectedRuntime =
     runtime.connected === undefined && runtime.runtime?.connected !== undefined ? runtime.runtime : runtime;
   if (connectedRuntime.connected === undefined) throw new Error("agent_runtime_not_connected");
+  if (typeof connectedRuntime.connected.activateIngress !== "function") {
+    throw new Error("agent_runtime_ingress_activation_unavailable");
+  }
+  connectedRuntime.connected.activateIngress();
   if (typeof client?.pushBehaviourHooks === "function") {
     let hooks = [];
     try {
