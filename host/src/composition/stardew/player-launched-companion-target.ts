@@ -4,10 +4,8 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
-import {
-  projectStardewModActionPolicy,
-  readStardewModPresentationLocale,
-} from "../../games/stardew/stardew-mod-action-policy-projection.js";
+import { projectStardewModActionPolicy } from "../../games/stardew/stardew-mod-action-policy-projection.js";
+import { resolveCompanionLocale } from "../../settings/player-preference-store.js";
 import { StardewPlayerSettingsStore } from "../../games/stardew/stardew-player-settings.js";
 import { StardewAttachmentFlow, type StardewJoinManifest } from "../../games/stardew/stardew-attachment.js";
 import { readIdentityProfile } from "../../identity-profile.js";
@@ -263,7 +261,7 @@ export function createPlayerLaunchedCompanionTarget(
     }
     record.profileRoot = profileRoot;
     const settings = await new StardewPlayerSettingsStore(options.manifest.runtimeRoot).read();
-    const locale = await readStardewModPresentationLocale(options.manifest.runtimeRoot);
+    const locale = await resolveCompanionLocale(options.manifest.runtimeRoot);
     const policy = projectStardewModActionPolicy(settings, locale);
     const pipeName = `gamebuddy-stardew-${randomUUID()}`;
     const bridgeToken = `${randomUUID()}${randomUUID()}`;
