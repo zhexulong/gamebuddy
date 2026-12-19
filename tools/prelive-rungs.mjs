@@ -433,6 +433,9 @@ export const L0_GATES = Object.freeze([
   // advertisement are named in milliseconds instead. Adopted the day its own reading went clean: measured 2026-12-09 at
   // `dd5cb547d`, 23 findings over 218 files, three of them suites testing an action the surface no longer declares.
   "gates/stardew/check-stardew-action-test-contracts.mjs",
+  // The published-action batch owns the single rollup and the runner/contract route split; this suite
+  // was absent from the ladder while its route samples went stale, so wire it into l0 where a route drift is red.
+  "gates/stardew/check-stardew-action-gates-batch.mjs",
 ]);
 
 /**

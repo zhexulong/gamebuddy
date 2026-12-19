@@ -39,6 +39,11 @@ export const GATES_WITH_FALSIFIER = Object.freeze([
   // (`status failed · pass 7 · fail 1`, `decoupling_cases_pass: exits 1`), and removing it is green again - the gate reads the
   // suite's own tally, so it cannot agree with a suite that failed.
   "check-stardew-decoupling.mjs",
+  // Prints `{gate: "stardew_action_gates_batch/v1", status, suite, examined, pass, fail, checks[], findings[]}` and
+  // delegates the batch rollup/route suite as a child process, so its default run is the report this suite reads.
+  // Its falsifier is the suite's own route-sample regression (two stale samples red at HEAD before the samples were
+  // derived from the published gate table); removing the route branch turns the same case green again.
+  "check-stardew-action-gates-batch.mjs",
   // Prints `workflow_step_shape examined N step(s) across M workflow file(s)` and a `{gate, checks[]}` verdict with one
   // check per rule, so its default run is the report this suite reads. Its falsifier is
   // gates/meta/check-workflow-step-shape.test.mjs: a step with neither `run` nor `uses`, a duplicate key inside one step, a
