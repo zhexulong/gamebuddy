@@ -66,9 +66,9 @@ pnpm run:sandbox-level3 -- --setup desktop/dist/setup/GameBuddy.Setup.exe
 
 1. 让 GameBuddy 在后台保持运行（托盘图标在即可，不需要把浏览器窗口一直开着）。
 2. 通过 SMAPI 启动《星露谷物语》：直接运行游戏目录里的 `StardewModdingAPI.exe`，或在 Steam 的启动选项里填上指向它的可执行文件与 `%command%`（例如 `"D:\Steam\steamapps\common\Stardew Valley\StardewModdingAPI.exe" %command%`，按你的实际安装路径替换）。
-3. 载入你想玩的单人存档，等农场世界出现后按 **F8**（可在 `Mods/GameBuddy/config.json` 的 `InviteKey` 改键），在游戏内的确认框里选择「邀请」。
+3. 载入你想玩的单人存档，等农场世界出现后点击画面左上角的「邀请伙伴」按钮（也可按默认 **F8**，或修改 `Mods/GameBuddy/config.json` 的 `InviteKey`），在游戏内的确认框里选择「邀请」。
 4. 确认后，GameBuddy 只负责启动一个隔离的伙伴 Farmhand 客户端并让它作为原生 Farmhand 加入；游戏窗口继续由你掌控。若存档里还没有可用的小屋，Mod 会在合法位置建一间 Cabin 并保留在存档中。
-5. 联机期间按星露谷的原版规则：菜单与对话不暂停、农场与资金共享、所有农夫就寝后才过夜。输入聊天内容与伙伴交流，输入 `/stop` 让她停止当前行动；再按 **F8** 可让她退下并结束这次伙伴会话。
+5. 联机期间按星露谷的原版规则：菜单与对话不暂停、农场与资金共享、所有农夫就寝后才过夜。输入聊天内容与伙伴交流，输入 `/stop` 让她停止当前行动；再点击「让伙伴退下」（或按 **F8**）可让她退下并结束这次伙伴会话。
 
 首次邀请前若伙伴服务未运行，先在开始菜单/托盘启动 GameBuddy；若提示缺少模型配置，按提示打开 GameBuddy 的设置页完成配置，再回到游戏重试。
 
