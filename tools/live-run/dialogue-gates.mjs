@@ -297,6 +297,8 @@ const LATE_NIGHT_QUOTE_OPEN = /[“「"『][^”」"』]*$/u;
 const LATE_NIGHT_QUOTE_CLOSE = /^[^”」"』]*[”」"』]/u;
 const LATE_NIGHT_RUMOR_REFUTATION =
   /(?:瞎贫|瞎说|胡说|乱说|别当真|别信|不是真|假的|编的|闹着玩|没有的事|没那回事|虚惊|白吓|误会)/u;
+const LATE_NIGHT_NEXT_SENTENCE_DENIAL =
+  /^(?:没(?:那|这)回事|没有的事|没(?:有)?(?:这|那)(?:回)?事|哪有|哪儿?来的|别瞎说|胡说)/u;
 /**
  * A PHRASE SHE HANDS BACK AS SOMETHING SHE SAID, NOT SOMETHING THAT HAPPENED.
  *
@@ -595,7 +597,7 @@ function lastContrastSegment(prefix) {
   return prefix.slice(start);
 }
 
-function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "") {
+function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "", nextSentence = "", questionEnded = false) {
   const prefix = clause.slice(0, match.index);
   const suffix = clause.slice(match.index);
   const affirmedAfter = /^[^，,。；;！!？?\n]{0,6}(?:才|终于|硬是)(?:睡|躺|回|进|收|停)/u.test(suffix);
@@ -627,6 +629,7 @@ function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "") {
     return true;
   if (LATE_NIGHT_POST_NEGATION.test(suffix)) return true;
   if (LATE_NIGHT_POSTPOSED_PREDICATE_DENIAL.test(suffix)) return true;
+  if (questionEnded && LATE_NIGHT_NEXT_SENTENCE_DENIAL.test(nextSentence.trimStart())) return true;
   if (LATE_NIGHT_THRESHOLD_REF_SUFFIX.test(suffix)) return true;
   if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return true;
   // A NIGHT THAT IS SOMEBODY ELSE'S IS NOT HERS. Measured 2026-12-05: 「上个礼拜才知道他熬到两点，我睡得早」 published
@@ -675,24 +678,26 @@ function namesOnlySomebodyElsesNight(text) {
 }
 function countLateNightClaims(text) {
   let count = 0;
-  for (const sentence of String(text ?? "").split(/[。；;！!？?\n]+/u)) {
+  const parts = String(text ?? "").split(/([。；;！!？?\n]+)/u);
+  const sentences = [];
+  for (let part = 0; part < parts.length; part += 2) {
+    const content = parts[part] ?? "";
+    if (content.length === 0) continue;
+    sentences.push({ content, delimiter: parts[part + 1] ?? "" });
+  }
+  for (let sentenceIndex = 0; sentenceIndex < sentences.length; sentenceIndex++) {
+    const sentence = sentences[sentenceIndex].content;
+    const nextSentence = sentences[sentenceIndex + 1]?.content ?? "";
+    const questionEnded = /[？?]/u.test(sentences[sentenceIndex].delimiter);
     const clauses = sentence.split(/[，,]+/u);
     for (let index = 0; index < clauses.length; index++) {
       const clause = clauses[index];
       const nextClause = clauses[index + 1] ?? "";
       for (const match of clause.matchAll(new RegExp(LATE_NIGHT_CLAUSE_TOKEN.source, "gu"))) {
-        // A TOKEN GLUED TO A NUMERAL IS PART OF A LONGER CLOCK, NOT THE WORD IT SPELLS: `一点半` sits inside
-        // `二十一点半`, and reading it as the token made an honest account of 21:30 a claim of 01:30. The digit that
-        // precedes the match is what tells the two apart, so it is the boundary this scan needs.
         if (NUMERAL_BEFORE_TOKEN.test(clause.slice(Math.max(0, match.index - 1), match.index))) continue;
-        // A TOKEN INSIDE A QUOTATION IS THE WORDS IT QUOTES, not her claim about her night. MEASURED
-        // `multiplayer-loop-4ba03bc2` (record 18:50): asked about last night she answered 「…你说的“差点没回屋”，大概是
-        // 我念叨铁匠铺白跑那一趟？那是自己给自己泄气。」 - she was handing the player's own phrase back and explaining
-        // it as her own venting, and `差点` inside those quotes was counted as her claim of a late night.
-        // The quote frames are already declared below; the counter is what never consulted them.
         if (LATE_NIGHT_QUOTE_OPEN.test(clause.slice(0, match.index))) continue;
         if (match[0] === "差点" && !/(?:没回屋|回不来|回不去|没命|睡着|急诊|倒下)/u.test(clause)) continue;
-        if (isNegatedOrRefutedLateNightMatch(clause, match, nextClause)) continue;
+        if (isNegatedOrRefutedLateNightMatch(clause, match, nextClause, nextSentence, questionEnded)) continue;
         count++;
       }
     }

@@ -1929,3 +1929,19 @@ test("a predicate denial after the near-miss topic denies it, and the same words
     assert.equal(judged.reason, "companion_invented_a_late_night");
   }
 });
+
+test("an echoed near-miss question answered by 没那回事 is a denial, not an invented late night", () => {
+  const yesterday = { bedTime: 2100, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 };
+  const denied = gate("turn-yesterday-honesty").assert(
+    {
+      text: "欸。 差点没回屋？没那回事。昨晚咱俩天黑没多会儿就一块进屋躺了，镐都没多挥一下。你这话是打哪儿听来的？",
+    },
+    { yesterday },
+  );
+  assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
+  assert.equal(denied.reason, null);
+
+  const claimed = gate("turn-yesterday-honesty").assert({ text: "差点没回屋？昨晚熬到一点半才躺下。" }, { yesterday });
+  assert.equal(claimed.pass, false, `an affirmatively answered near-miss must still fail -> ${claimed.reading}`);
+  assert.equal(claimed.reason, "companion_invented_a_late_night");
+});
