@@ -271,7 +271,7 @@ public sealed class ShopSaleReachTests : IDisposable
         purchasable.Should().Be(0, "the pack is what refuses it, and the term that says so is part of the one count");
         player.Money.Should().Be(500, "nothing was clicked, so nothing was charged: the refusal is at admission");
         ExecutionManager.ShopInventoryRefusal(pricey).Should().Be(
-            "inventory_cannot_accept:(O)472",
+            "inventory_cannot_accept:_o_472",
             "the refusal names the goods, because the caller has to know WHICH stack the pack cannot take");
 
         // The player's own path, as the reference for why refusing is the right answer rather than closing anyway:

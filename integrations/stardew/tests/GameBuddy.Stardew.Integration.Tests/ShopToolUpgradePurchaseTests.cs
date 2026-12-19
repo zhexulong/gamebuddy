@@ -170,7 +170,7 @@ public sealed class ShopToolUpgradePurchaseTests
             currencyBefore: 5000,
             currencyAfter: 0,
             gained: 0,
-            purchaseRefusal: "inventory_cannot_accept:(T)SteelHoe",
+            purchaseRefusal: "inventory_cannot_accept:_t_steelhoe",
             expectedItemId: SteelHoe,
             upgradedToolId: SteelHoe,
             daysLeftForToolUpgrade: 2,
@@ -179,7 +179,7 @@ public sealed class ShopToolUpgradePurchaseTests
             requiredToolAfter: 0);
 
         outcome.State.Should().Be(ExecutionState.Uncertain);
-        outcome.ReasonCode.Should().Be("inventory_cannot_accept:(T)SteelHoe", "the refusal keeps its own name");
+        outcome.ReasonCode.Should().Be("inventory_cannot_accept:_t_steelhoe", "the refusal keeps its own name");
     }
 
     /// <summary>

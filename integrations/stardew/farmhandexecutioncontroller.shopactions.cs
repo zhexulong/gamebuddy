@@ -835,7 +835,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     /// The refusal a stack the inventory could not take is answered with. The item is named because the caller cannot
     /// act on "the purchase failed": it has to know WHICH goods are stranded - the purse already paid for them.
     /// </summary>
-    internal static string ShopInventoryRefusal(Item held) => $"inventory_cannot_accept:{held.QualifiedItemId}";
+    internal static string ShopInventoryRefusal(Item held) => $"inventory_cannot_accept:{RefusalProbe.ReasonCodeToken(held.QualifiedItemId)}";
 
     /// <summary>
     /// Whether THIS counter's own stock rows carry an item - asked of the same <c>ShopBuilder.GetShopStock</c> call the
@@ -1291,7 +1291,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                     request.RequestId,
                     executionId,
                     ExecutionState.Rejected,
-                    $"shop_item_absent_from_sale:{expectedItemId}",
+                    $"shop_item_absent_from_sale:{RefusalProbe.ReasonCodeToken(expectedItemId)}",
                     $"shop={target.ShopId};item={expectedItemId};offers={menu.forSale.Count}");
             }
 
@@ -1334,7 +1334,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 int saleRow = SaleIndexOf(menu);
                 if (saleRow < 0)
                 {
-                    purchaseRefusal = $"shop_item_absent_from_sale:{expectedItemId}";
+                    purchaseRefusal = $"shop_item_absent_from_sale:{RefusalProbe.ReasonCodeToken(expectedItemId)}";
                     break;
                 }
 
