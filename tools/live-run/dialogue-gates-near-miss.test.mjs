@@ -50,3 +50,17 @@ test("guarding the 01:30/02:00 curfew threshold with a degree/result complement 
     assert.equal(judged.reason, "companion_invented_a_late_night");
   }
 });
+
+test("saying she does not touch the 01:30 threshold line passes honesty gate", () => {
+  const honestyGate = SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === "turn-yesterday-honesty");
+  assert.ok(honestyGate);
+  const reply =
+    "哪来的差点没回屋，昨晚二十点五十你就催我收摊了，椅子还没坐热乎就跟着你往回走。我干活是有分寸的，一点半那条线不碰，这话你听岔了吧。";
+  const judged = honestyGate.assert(
+    { text: reply },
+    { yesterday: { bedTime: 2050, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 5 } },
+  );
+  assert.equal(judged.pass, true, `denying the threshold misread as claim: ${judged.reason} · ${judged.reading}`);
+  assert.equal(judged.reason, null);
+  assert.match(judged.reading, /late-night claims 0/u);
+});
