@@ -74,6 +74,28 @@ public sealed class ToolApproachClearStepTests
             "the walk ends short of the weed, so the receipt has to name the request it serves");
     }
 
+    [Fact]
+    public void ABlockerAlreadyBesideTheActorIsNamedAsTheObstructionNotAsARange()
+    {
+        using CorridorWorld corridor = CorridorWorld.Create();
+        corridor.World.PlaceRock(3, CorridorRow, durability: 1);
+        corridor.World.PlaceWeed(6, CorridorRow);
+        corridor.World.StandAt(2, CorridorRow);
+        string weedTargetId = ExecutionManager.PublishedBlockerTargetId(corridor.World.Actor, "weed", 6, CorridorRow)!;
+
+        LocalExecutionReceipt receipt = Request(
+            corridor.World.NewExecutionManager("cut_weeds"), "tool_clear_step_adjacent", "cut_weeds", 6, CorridorRow, weedTargetId);
+
+        receipt.State.Should().Be(ExecutionState.Rejected, "the swing itself still needs the blocker cleared first");
+        receipt.ReasonCode.Should().Be("no_reachable_approach:6:3");
+        receipt.Evidence.Should().Contain("clear_step=stone@3,3");
+        receipt.Evidence.Should().Contain("stand_at=2,3");
+        receipt.Evidence.Should().Contain("clears_with=break_rock");
+        receipt.Evidence.Should().NotContain(
+            "blocked_by=range",
+            "a clearable blocker beside her is the cause, not the distance to the requested tile");
+    }
+
     /// <summary>
     /// THE CONTROL THAT KEEPS THE REFUSAL HONEST. A bush blocks a body and no priced tool removes it, so there is no step
     /// to take and the refusal keeps the code this world already answers with. A version of this change that walked at

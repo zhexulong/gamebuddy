@@ -2052,14 +2052,15 @@ internal sealed partial class ExecutionManager
         {
             if (actorOnTarget)
             {
+                (string _, string hollowEvidence, string _) = DescribeNoReachableApproach(anchor, actor, isStandable, footprint, location: location, player: Game1.player, stance: stance);
                 return this.RememberTerminal(
                     requestId,
                     executionId,
                     ExecutionState.Rejected,
                     "hollow_ring_no_step_out",
-                    DescribeNoReachableApproach(anchor, actor, isStandable, footprint, location: location, player: Game1.player, stance: stance).Evidence
+                    hollowEvidence
                         + ";hollow_ring=true;step_out=none"
-                        + DescribeApproachRange(footprint[0].X, footprint[0].Y));
+                        + (NamesAFrontierObstruction(hollowEvidence) ? string.Empty : DescribeApproachRange(footprint[0].X, footprint[0].Y)));
             }
 
             // THE STEP A WALLED RING CAN STILL TAKE: `move_to_tile` already walks to the blocker's `stand_at` tile in
@@ -2083,7 +2084,13 @@ internal sealed partial class ExecutionManager
 
             (string refusalCode, string refusalEvidence, string refusalHint) = DescribeNoReachableApproach(
                 anchor, actor, isStandable, footprint, noStandingTileCodePrefix, location, Game1.player, stance);
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, refusalEvidence + DescribeApproachRange(targetX: anchor.X, targetY: anchor.Y, standingTileAsked: noStandingTileCodePrefix is not null), hint: refusalHint);
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                refusalCode,
+                refusalEvidence + (NamesAFrontierObstruction(refusalEvidence) ? string.Empty : DescribeApproachRange(targetX: anchor.X, targetY: anchor.Y, standingTileAsked: noStandingTileCodePrefix is not null)),
+                hint: refusalHint);
         }
         (int X, int Y) goal = standingTile.Value;
         (int X, int Y) reach = footprint.Count == 1 ? footprint[0] : SelectReachTile(footprint, goal);
@@ -2160,6 +2167,11 @@ internal sealed partial class ExecutionManager
             nowMs,
             requestedDeadlineMs,
             noStandingTileCodePrefix);
+
+    private static bool NamesAFrontierObstruction(string evidence) =>
+        evidence.Contains(";blocker_occupant=", StringComparison.Ordinal)
+        || evidence.Contains(";blocker=", StringComparison.Ordinal)
+        || evidence.Contains($";{NoCuttableBlockerReasonCode}=", StringComparison.Ordinal);
 
     private static string DescribeApproachRange(int targetX, int targetY, bool standingTileAsked = false)
     {

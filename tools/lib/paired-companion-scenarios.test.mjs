@@ -415,6 +415,32 @@ test("judgeCustomScenarioCrossDayMemory grades midtask_handoff S4 recall without
   assert.equal(forgotten.state, "failed");
 });
 
+test("town_social variant combines talk and shop into one town prompt without the rainy-day preference line", async () => {
+  const { resolvePairedScenarioOpening } = await import("./paired-companion-scenarios.mjs");
+  const town = resolvePairedScenarioConfig("paired_companion_resume", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "town_social",
+  });
+  assert.equal(town.id, "paired_companion_resume");
+  assert.equal(town.variant, "town_social");
+  assert.equal(town.customMorningLines.length, 1);
+  const text = town.customMorningLines[0];
+  assert.match(text, /找个人说说话/u);
+  assert.match(text, /买点用得上的东西/u);
+  assert.doesNotMatch(text, /姜茶|冰水/u);
+  const opening = resolvePairedScenarioOpening({
+    scenarioConfig: town,
+    effectiveSpeakTheDaysTask: true,
+    runOffset: 0,
+    days: 17,
+    startDay: 17,
+    pairedTaskForDay: () => "town_visit",
+    dailyPrompts: { town_visit: "去一趟镇上，找个人说说话。" },
+    pairedMorningPromptLines: () => ["unused"],
+    covenantLine: null,
+  });
+  assert.equal(opening.dayTaskSentence, text);
+});
+
 test("usesNonCovenantCrossDayScenario and judgeCustomScenarioCrossDayMemory grade paired_evening_leisure via personal anecdote recall", async () => {
   const { judgeCustomScenarioCrossDayMemory, usesNonCovenantCrossDayScenario } = await import(
     "./paired-companion-scenarios.mjs"

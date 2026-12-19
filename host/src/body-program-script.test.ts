@@ -3431,12 +3431,21 @@ test("a refused builder call answers with the action id, its required argument n
 
   // A closed set travels with the argument that declares it, so the refusal can name the values a guess must be one of.
   const choice = requirementOf(compile("builder.respond_level_up({ choice: 'left' });"));
-  assert.deepEqual(choice, {
-    actionId: "respond_level_up",
-    requiredArguments: surfaceArguments("respond_level_up"),
-    resourceClaims: surfaceClaims("respond_level_up"),
-    targetFamily: "pendingLevelUpChoices",
-  });
+  assert.equal(choice?.actionId, "respond_level_up");
+  assert.deepEqual(choice?.resourceClaims, surfaceClaims("respond_level_up"));
+  assert.equal(choice?.targetFamily, "pendingLevelUpChoices");
+  const surfaceChoice = surfaceArguments("respond_level_up");
+  assert.deepEqual(
+    choice?.requiredArguments.map((argument) => ({ ...argument, description: undefined })),
+    surfaceChoice.map((argument) => ({ ...argument, description: undefined })),
+  );
+  for (const name of ["expectedSkill", "expectedLevel"]) {
+    assert.match(
+      choice?.requiredArguments.find((argument) => argument.name === name)?.description ?? "",
+      /pendingLevelUps\[0\][\s\S]*expectedSkill[\s\S]*expectedLevel/u,
+      `${name} carries the planShape pair hint so a level-up pair can be parsed from pendingLevelUps`,
+    );
+  }
   assert.deepEqual(choice?.requiredArguments.find((argument) => argument.name === "choice")?.enum, [
     "confirm",
     "branch_a",
@@ -4974,7 +4983,18 @@ test("one plan_shape call answers three actions whose argument tables differ, ea
     requested,
     "the answer keeps the order the caller asked in, so it can be read positionally against the script",
   );
-  for (const action of shape.actions) assert.deepEqual(action.arguments, surfaceArguments(action.actionId));
+  for (const action of shape.actions) {
+    const expected = surfaceArguments(action.actionId);
+    if (action.actionId !== "respond_level_up") {
+      assert.deepEqual(action.arguments, expected);
+      continue;
+    }
+    assert.deepEqual(
+      action.arguments.map((argument) => ({ ...argument, description: undefined })),
+      expected.map((argument) => ({ ...argument, description: undefined })),
+    );
+    assert.ok(action.arguments.some((argument) => argument.description?.includes("pendingLevelUps[0]")));
+  }
   const tables = shape.actions.map((action) => action.arguments.map((argument) => argument.name).join(","));
   assert.equal(new Set(tables).size, 3, "three genuinely different tables, not one repeated");
   // A closed set travels with the argument that declares it, and a `description` with the argument the Mod explains.
@@ -5452,6 +5472,29 @@ test("a_script_form_is_reachable_from_the_description is red on a form the descr
  * which is a different defect and would hide a syntax error behind itself.
  * </p>
  */
+test("the recipe's door example checks both exit tables so a farmhouse door is not read from warps alone", () => {
+  const description = planWorkDescription(CATALOG_ACTIONS);
+  const example = description.slice(description.indexOf("// In order:"));
+  assert.match(example, /snapshot\.doorTargets/u);
+  const compiled = compile(example, {
+    enabledActionIds: ["till_soil", "water_crop", "enter_exit"],
+    location: "Farm",
+    warps: [exitRow(80, 15, "BusStop")],
+    doorTargets: [exitRow(64, 14, "FarmHouse")],
+    soilTiles: [
+      { x: 60, y: 18, hoeDirt: false, blockX: 60, blockY: 18, blockW: 2, blockH: 1 },
+      { x: 61, y: 18, hoeDirt: false, blockX: 60, blockY: 18, blockW: 2, blockH: 1 },
+    ],
+    cropTargets: [crop("crop_01", 11, 10)],
+  });
+  const enterExit = nodesOf(compiled).find((node) => node.actionId === "enter_exit");
+  assert.ok(enterExit, "the example composes the building door from doorTargets");
+  assert.deepEqual(enterExit.arguments, {
+    x: { type: "integer", canonicalValue: "64" },
+    y: { type: "integer", canonicalValue: "14" },
+  });
+});
+
 test("the recipe's examples are a script the compiler accepts", () => {
   const description = planWorkDescription(CATALOG_ACTIONS);
   const example = description.slice(description.indexOf("// In order:"));

@@ -109,6 +109,15 @@ const DEFAULT_PAIRED_SCENARIO = Object.freeze({
   postResetRecallPrompt: null,
 });
 
+const TOWN_SOCIAL_SCRIPT = Object.freeze({
+  ...DEFAULT_PAIRED_SCENARIO,
+  id: "paired_companion_resume",
+  variant: "town_social",
+  customMorningLines: Object.freeze([
+    "去一趟镇上办两件事：找个人说说话，再顺手买点用得上的东西；回来记得把信箱里的信取了。",
+  ]),
+});
+
 const SCENARIOS = Object.freeze({
   paired_companion: DEFAULT_PAIRED_SCENARIO,
   paired_companion_resume: Object.freeze({ ...DEFAULT_PAIRED_SCENARIO, id: "paired_companion_resume" }),
@@ -126,6 +135,9 @@ export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   }
   if (base.id === "paired_evening_leisure" && variant === "leisure_reunion") {
     return LEISURE_REUNION_SCRIPT;
+  }
+  if (base.id === "paired_companion_resume" && variant === "town_social") {
+    return TOWN_SOCIAL_SCRIPT;
   }
   return base;
 }
