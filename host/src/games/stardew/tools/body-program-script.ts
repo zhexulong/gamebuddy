@@ -2469,8 +2469,8 @@ function planSnapshotReads(state: PlanScriptState, snapshot?: Snapshot): PlanSna
  */
 function planRecordingSnapshot(snapshot: PlanScriptSnapshot, state: PlanScriptState): PlanScriptSnapshot {
   return new Proxy(snapshot, {
-    get(target, property, receiver) {
-      const value: unknown = Reflect.get(target, property, receiver);
+    get(target, property) {
+      const value: unknown = (target as unknown as Record<PropertyKey, unknown>)[property];
       if (typeof property === "string")
         recordPlanSnapshotRead(
           state.readCollections,

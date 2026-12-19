@@ -587,13 +587,13 @@ function planObservedTileOf(reading: StardewTileReading, read: PlanObservedReadR
  */
 function planReadRecordingObservedTile(tile: PlanObservedTile, read: PlanObservedReadRecorder): PlanObservedTile {
   return new Proxy(tile, {
-    get(target, property, receiver) {
+    get(target, property) {
       if (typeof property === "string") {
         if (property === "targetId" && !(property in target))
           read.observedTargetIdTiles.add(`${String(target.x)},${String(target.y)}`);
         recordReadAfterClear(read, `${String(target.x)},${String(target.y)}`);
       }
-      return Reflect.get(target, property, receiver);
+      return (target as unknown as Record<PropertyKey, unknown>)[property];
     },
   }) as PlanObservedTile;
 }

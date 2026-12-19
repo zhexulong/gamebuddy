@@ -35,7 +35,7 @@ type DesktopPrivateHostCompositionHasOnlyLifecycle = Assert<HasExactKeys<Desktop
 // evaluated; this binding keeps it in the emitted type check.
 const facadeHasOnlyLifecycle: DesktopPrivateHostCompositionHasOnlyLifecycle = true;
 
-test("desktop product composition builds the Stardew game owner only through the registered catalog provider", async () => {
+test("desktop product composition builds the Stardew player-launched target and presentation through the shared authority", async () => {
   const sourcePath = resolve(
     dirname(fileURLToPath(import.meta.url)),
     "..",
@@ -45,25 +45,19 @@ test("desktop product composition builds the Stardew game owner only through the
     "desktop-host-composition.ts",
   );
   const { shape: source } = readSourceShape(sourcePath);
-  // Main assertion: the generic composition never directly constructs a game
-  // assembly; the Stardew lifecycle owner is built exclusively through the
-  // provider registered in PRODUCT_INTEGRATION_CATALOG.
-  //
-  // SCOPE, so nobody reads this as "one coordinator in the product": the guard
-  // covers the INTERACTIVE path. `host/src/main.ts` is the authorized headless
-  // runner and does construct the coordinator itself; its authority is the same
-  // Authority Root Identity, and the exclusion between the two entries is the
-  // Windows named mutex plus the durable Game lease - not this assertion. The
-  // product therefore has two legitimate entries (desktop shell, headless gate)
-  // and one authority, which is why a second entry is not a second owner.
-  assert.match(source, /PRODUCT_INTEGRATION_CATALOG\.getProvider\("stardew"\)/);
+  assert.match(source, /createPlayerLaunchedCompanionTarget\(\{[\s\S]*?game: shared\.game,/);
+  assert.match(source, /createPlayerLaunchedGamePresentation\(\{[\s\S]*?readState: target\.readPresentationState,/);
+  assert.match(source, /new PlayerLaunchedCompanionSessionService\(\{ sessionRoot, target \}\)/);
   assert.match(
     source,
-    /provider\.createLifecycleCoordinator\(\{\s*manifest: input\.manifest,\s*game: shared\.game,\s*folderPicker,\s*runtimeCollaborator,?\s*\}\)/s,
+    /startPlayerLaunchedCompanionPipeServer\(service, \{\s*discoveryPath: playerLaunchedDiscoveryPath\(input\.manifest\.runtimeRoot\),\s*\}\)/,
   );
   assert.doesNotMatch(source, /createStardewProductionLifecycleCoordinator\(/);
-  // Secondary regression guards: retired Guardian-era seams never reappear in
-  // the generic composition closure.
+  assert.doesNotMatch(
+    source,
+    /createDesktopGuardianGameRuntimePlatform|createStardewPlayerHostRuntimeLaunchCollaboratorFactory/,
+  );
+  assert.doesNotMatch(source, /createLifecycleCoordinator\(|getProvider\("stardew"\)/);
   assert.doesNotMatch(source, /StardewBootstrapGuardianOwnerFactory|stardewBootstrapGuardianOwnerFactory/);
   assert.doesNotMatch(source, /createStardewBootstrapGuardianOwnerFromDesktopSession\(/);
   assert.match(source, /return Object\.freeze\(\{\s*close:/s);
@@ -127,7 +121,7 @@ test("desktop composition retains the typed root capability and closes the authe
   await Promise.all([composition.close(), composition.close()]);
   assert.equal(closeCalls, 1);
 });
-test("desktop product composition wires the semantic authority, Chat runtime, and Stardew lifecycle owner into reverse-order children", async () => {
+test("desktop product composition wires the semantic authority, Chat runtime, and player-launched Stardew target into reverse-order children", async () => {
   const { shape: source } = readSourceShape(
     resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "composition", "desktop-host-composition.ts"),
   );
@@ -141,25 +135,11 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   assert.match(source, /input\.publishLaunchUrl\?\.\(presentationAdmission\.launchUrl\)/);
   assert.match(source, /createChatSemanticFacadeFromSharedAuthority\(shared\.chat\)/);
   assert.match(source, /startMountedChatRuntime\(\)/);
-  assert.match(source, /PRODUCT_INTEGRATION_CATALOG\.getProvider\("stardew"\)/);
+  assert.match(source, /createPlayerLaunchedCompanionTarget\(/);
+  assert.match(source, /createPlayerLaunchedGamePresentation\(/);
   assert.match(
     source,
-    /provider\.createLifecycleCoordinator\(\{\s*manifest: input\.manifest,\s*game: shared\.game,\s*folderPicker,\s*runtimeCollaborator,?\s*\}\)/s,
-  );
-  // The mounted Chat runtime is constructed before the lifecycle coordinator, so
-  // a coordinator construction failure still drains the started Chat runtime
-  // (not just the unmounted facade) alongside the shared owner.
-  assert.match(
-    source,
-    /await mountedFacade\.startMountedChatRuntime\(\);[\s\S]*?lifecycleCoordinator = await provider\.createLifecycleCoordinator/,
-  );
-  // The presentation admission owner is built from the provider's presentation
-  // projection after the lifecycle owner; a provider that exposes no projection
-  // fails closed rather than inventing one, and the projection is consumed only
-  // as the Host-owned assembly input of the presentation child.
-  assert.match(
-    source,
-    /const presentation = lifecycleCoordinator\.presentation;\s*if \(presentation === undefined\) throw new Error\("game_integration_presentation_projection_unavailable"\);/,
+    /await mountedFacade\.startMountedChatRuntime\(\);[\s\S]*?const target = createPlayerLaunchedCompanionTarget/s,
   );
   // The composed reference-game admission still derives the artifact root in place
   // (5086882f fixed the same two-levels-up derivation for the hoisted local the
@@ -177,10 +157,9 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   // shared close order.
   assert.match(
     source,
-    /createDesktopPrivateHostComposition\(rootLayoutCapability, session, \[\s*\{ step: "release_shared_authority"[\s\S]*?\{ step: "stop_admission"[\s\S]*?\]\)/,
+    /createDesktopPrivateHostComposition\(rootLayoutCapability, session, \[\s*\{ step: "release_shared_authority"[\s\S]*?\{ step: "drain_game_lifecycle", close: closePlayerLaunchedService \}[\s\S]*?\{ step: "stop_admission"[\s\S]*?\]\)/,
   );
   assert.match(source, /await presentationAdmission\?\.close\(\)/);
-  assert.match(source, /await lifecycleCoordinator\?\.close\(\)/);
   assert.match(source, /await shared\?\.close\(\)/);
   // A construction failure drains the presentation child first, then the Chat
   // child (or its unmounted facade when the mount never completed), before the
@@ -188,12 +167,10 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   // preserving the construction error.
   assert.match(
     source,
-    /await presentationAdmission\?\.close\(\);\s*\}\s*catch \{\s*\/\/ Preserve the product construction failure\.\s*\}\s*try \{\s*if \(chatRuntime !== undefined\) await chatRuntime\.close\(\);\s*else await chatFacade\?\.close\(\);[\s\S]*?await lifecycleCoordinator\?\.close\(\);[\s\S]*?await shared\?\.close\(\);[\s\S]*?await session\.close\(\);/,
+    /await presentationAdmission\?\.close\(\);\s*\}\s*catch \{\s*\/\/ Preserve the product construction failure\.\s*\}\s*try \{\s*if \(chatRuntime !== undefined\) await chatRuntime\.close\(\);\s*else await chatFacade\?\.close\(\);[\s\S]*?await shared\?\.close\(\);[\s\S]*?await session\.close\(\);/,
   );
-  // The generic composition never constructs the Stardew launch assemblies or
-  // imports game modules directly; the provider owns them.
   assert.doesNotMatch(source, /createStardewProductionLifecycleCoordinator\(/);
-  assert.match(source, /createDesktopGuardianGameRuntimePlatform\(session\)/);
+  assert.doesNotMatch(source, /createDesktopGuardianGameRuntimePlatform\(session\)/);
   assert.doesNotMatch(source, /games\/stardew\//);
   // The bootstrap mode and principal come only from the Host-owned manifest
   // input; the composition never derives them from root layout/bootstrap facts.
@@ -284,7 +261,8 @@ type CompositionDrainFixtureResult = Readonly<{
   lease: number;
   facade: number;
   session: number;
-  coordinator: number;
+  target: number;
+  targetCloses: number;
   presentationStarts: number;
   presentationCloses: number;
   providerLookups: number;
@@ -298,7 +276,6 @@ type CompositionDrainFixtureScenario =
   | "coordinator-failure"
   | "mount-failure"
   | "presentation-failure"
-  | "presentation-missing"
   | "chat-only-surface"
   | "management-surface"
   | "gate-chat-only-surface";
@@ -355,9 +332,9 @@ test("desktop product composition drains the Chat child, shared owner, and sessi
     assert.equal(result.outcome, "original_failure_propagated");
     assert.equal(result.shared, 1);
     assert.equal(result.session, 1);
-    // Neither scenario reaches the presentation child, so no lifecycle owner
-    // and no presentation admission was ever constructed.
-    assert.equal(result.coordinator, 0);
+    // Neither scenario reaches the presentation child, so no target
+    // activation or presentation admission was ever constructed.
+    assert.equal(result.target, 0);
     assert.equal(result.presentationStarts, 0);
     assert.equal(result.presentationCloses, 0);
     if (scenario === "coordinator-failure") {
@@ -372,34 +349,14 @@ test("desktop product composition drains the Chat child, shared owner, and sessi
   }
 });
 
-test("desktop product composition drains the presentation, Chat, Game, and shared children when presentation construction fails", async () => {
-  // The lifecycle owner is live and the presentation admission owner is mocked
-  // to fail; the composition must drain the Chat runtime, the lifecycle owner,
-  // the shared authority, and the authenticated session in that order while
-  // propagating the original presentation failure.
+test("desktop product composition drains the presentation, Chat, and shared children when presentation construction fails", async () => {
   const result = await runCompositionDrainFixture("presentation-failure");
   assert.equal(result.outcome, "original_failure_propagated");
   assert.equal(result.presentationStarts, 0);
   assert.equal(result.presentationCloses, 0);
   assert.equal(result.lease, 1);
   assert.equal(result.facade, 1);
-  assert.equal(result.coordinator, 1);
-  assert.equal(result.shared, 1);
-  assert.equal(result.session, 1);
-});
-
-test("desktop product composition fails closed when the registered provider exposes no presentation projection", async () => {
-  // A provider capability without a presentation projection is never replaced
-  // by a composition-invented surface: construction fails with the fixed
-  // category while every already-succeeded child still drains.
-  const result = await runCompositionDrainFixture("presentation-missing");
-  assert.equal(result.outcome, "different_failure");
-  assert.equal(result.errorMessage, "game_integration_presentation_projection_unavailable");
-  assert.equal(result.presentationStarts, 0);
-  assert.equal(result.presentationCloses, 0);
-  assert.equal(result.lease, 1);
-  assert.equal(result.facade, 1);
-  assert.equal(result.coordinator, 1);
+  assert.equal(result.target, 1);
   assert.equal(result.shared, 1);
   assert.equal(result.session, 1);
 });
@@ -410,7 +367,7 @@ test("desktop product composition forwards the gate marker nonce and publishes t
   // input seam; the URL is never projected through the facade.
   const result = await runCompositionDrainFixture("gate-chat-only-surface");
   assert.equal(result.outcome, "constructed");
-  assert.equal(result.coordinator, 0);
+  assert.equal(result.target, 0);
   assert.equal(result.providerLookups, 0);
   assert.equal(result.presentationStarts, 1);
   assert.equal(result.presentationCloses, 1);
@@ -426,7 +383,7 @@ test("desktop product composition builds the chat-only surface with the mounted 
   // Stardew provider is never looked up and no coordinator is constructed.
   const result = await runCompositionDrainFixture("chat-only-surface");
   assert.equal(result.outcome, "constructed");
-  assert.equal(result.coordinator, 0);
+  assert.equal(result.target, 0);
   assert.equal(result.providerLookups, 0);
   assert.equal(result.presentationStarts, 1);
   assert.equal(result.presentationCloses, 1);
@@ -442,7 +399,7 @@ test("desktop product composition builds the management surface with the mounted
   // never looked up and no coordinator is constructed.
   const result = await runCompositionDrainFixture("management-surface");
   assert.equal(result.outcome, "constructed");
-  assert.equal(result.coordinator, 0);
+  assert.equal(result.target, 0);
   assert.equal(result.providerLookups, 0);
   assert.equal(result.presentationStarts, 1);
   assert.equal(result.presentationCloses, 1);

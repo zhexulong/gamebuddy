@@ -4053,7 +4053,6 @@ async function createMaterializedGameRuntime(
             assembledWorldInfo,
             assembledPresetPostHistory,
           );
-          const { publishGameBuddyAuthoredStableCatalog } = await import("@cortexkit/pi-magic-context/tavern");
           try {
             return publishGameBuddyAuthoredStableCatalog(catalog.scope, catalog);
           } catch (error) {

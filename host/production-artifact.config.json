@@ -33,6 +33,10 @@
     {
       "source": "resources/windows-current-user-control-pipe.ps1",
       "destination": "windows-current-user-control-pipe.ps1"
+    },
+    {
+      "source": "resources/windows-player-launched-ai-client-job.ps1",
+      "destination": "windows-player-launched-ai-client-job.ps1"
     }
   ],
   "browserArtifact": {
