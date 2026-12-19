@@ -2412,6 +2412,12 @@ const DECLARATION_DEBT: Readonly<Record<string, string>> = Object.freeze({
     "shared key/value reader cannot be used until the producer stops publishing one field twice",
 });
 
+test("the_receipt_corpus_digest_ignores_checkout_line_endings", () => {
+  const lf = [{ path: "integrations/stardew/Demo.cs", source: "// note\nclass Demo {}\n" }];
+  const crlf = [{ path: "integrations/stardew/Demo.cs", source: "// note\r\nclass Demo {}\r\n" }];
+  assert.equal(modSourceDigest(crlf), modSourceDigest(lf));
+});
+
 test("the_receipt_corpus_describes_the_mod_code_that_exists_now", (t) => {
   const digest = modSourceDigest(
     [...MOD_SOURCES].map(([name, source]) => ({ path: `integrations/stardew/${name}`, source })),
