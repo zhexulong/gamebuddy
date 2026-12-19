@@ -35,6 +35,7 @@ public sealed partial class ModEntry
     private const string PlayerLaunchProbeAutoSleepEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_AUTO_SLEEP";
     private const string PlayerLaunchProbeInviteHoldEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_INVITE_HOLD_MS";
     private const string PlayerLaunchProbeStopAfterEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_STOP_AFTER_MS";
+    private const string PlayerLaunchProbeDisarmAfterEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_DISARM_AFTER_MS";
 
     private string? playerLaunchProbeMode;
     private string? playerLaunchProbeSave;
@@ -68,6 +69,8 @@ public sealed partial class ModEntry
     private bool playerLaunchProbePeerSeen;
     private long playerLaunchProbePeerSeenAtMs;
     private bool playerLaunchProbeDone;
+    private bool playerLaunchProbeArmDoneWritten;
+    private long playerLaunchProbeDisarmAfterMs;
     private long playerLaunchProbeInviteHoldMs = 20_000;
     private long playerLaunchProbeStopAfterMs;
     private bool playerLaunchProbeStopInvoked;
@@ -94,6 +97,7 @@ public sealed partial class ModEntry
         this.playerLaunchProbeServiceHoldMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeServiceHoldEnv), 20_000);
         this.playerLaunchProbeInviteHoldMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeInviteHoldEnv), 20_000);
         this.playerLaunchProbeStopAfterMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeStopAfterEnv), 0);
+        this.playerLaunchProbeDisarmAfterMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeDisarmAfterEnv), 0);
         this.playerLaunchProbeOpenMenu = Environment.GetEnvironmentVariable(PlayerLaunchProbeOpenMenuEnv) == "1";
         this.playerLaunchProbeAutoSleep = Environment.GetEnvironmentVariable(PlayerLaunchProbeAutoSleepEnv) == "1";
         this.playerLaunchProbeStartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -333,7 +337,18 @@ public sealed partial class ModEntry
         }
         if (now - this.playerLaunchProbeArmedAtMs < this.playerLaunchProbeAfterArmDelayMs)
             return;
-        this.PlayerLaunchProbeSnapshot("arm_done");
+        if (!this.playerLaunchProbeArmDoneWritten)
+        {
+            this.playerLaunchProbeArmDoneWritten = true;
+            this.PlayerLaunchProbeSnapshot("arm_done");
+        }
+        if (this.playerLaunchProbeDisarmAfterMs > 0 && now - this.playerLaunchProbeArmedAtMs < this.playerLaunchProbeAfterArmDelayMs + this.playerLaunchProbeDisarmAfterMs)
+            return;
+        if (this.playerLaunchProbeDisarmAfterMs > 0)
+        {
+            this.DisarmPlayerLaunchedHosting(out _);
+            this.PlayerLaunchProbeSnapshot("cancel_disarm_done");
+        }
         this.playerLaunchProbeDone = true;
     }
 
