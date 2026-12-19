@@ -72,10 +72,10 @@ GameBuddy 围绕 **AIRP（AI Role-Play）长会话**来搭建：角色不是某�
 安装包是 per-user、自包含的：不要求本机装有 Node、.NET 或本仓库副本。
 
 1. 运行 `GameBuddy.Setup.exe`，按向导完成安装。
-2. 启动 GameBuddy，在「游戏安装」中选择你的《星露谷物语》文件夹。
+2. 启动 GameBuddy：首次启动会自动在浏览器打开一次设置页，之后启动只在系统托盘运行；右键托盘图标选择 `Open GameBuddy Settings` 可随时打开设置，在其「游戏安装」中选择你的《星露谷物语》文件夹，`Start Stardew Valley` 可经 Steam 显式启动游戏。
 3. 如果该文件夹还没有 SMAPI，请先从 [SMAPI](https://smapi.io/) 安装；SMAPI 属于它自己的项目，GameBuddy 不附带或替换它。随后让 GameBuddy 检测并部署伴侣 Mod。
 4. 在「设置 → 连接与模型」中填入你自己的 provider、模型与 API key。
-5. 让 GameBuddy 在后台保持运行，通过 SMAPI（`StardewModdingAPI.exe`，或在 Steam 启动选项里用它作为可执行文件并带上 `%command%`）启动游戏，载入单人存档后点击画面左上角的「邀请伙伴」按钮（或按默认 F8，可在 `Mods/GameBuddy/config.json` 的 `InviteKey` 改键）邀请原生 Farmhand 伙伴加入。
+5. 让 GameBuddy 在后台保持运行，通过 SMAPI（`StardewModdingAPI.exe`，或在 Steam 启动选项里用它作为可执行文件并带上 `%command%`）或托盘 `Start Stardew Valley` 启动游戏，载入单人存档后点击画面左上角的「邀请伙伴」按钮（或按默认 F8，可在 `Mods/GameBuddy/config.json` 的 `InviteKey` 改键）邀请原生 Farmhand 伙伴加入。
 
 完整的首次运行、数据位置、卸载与排障说明见 **[玩家安装与首次运行](guides/player-install.md)**。安装器 → 自定义 Stardew 路径 → Mod 部署 → 首次 authenticated action（同一 lineage terminal receipt）的玩家路径已验收；对应的阶段入口见 [`run-stardew-lifecycle-cold-session.mjs`](tools/run-stardew-lifecycle-cold-session.mjs)。
 
