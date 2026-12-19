@@ -6,8 +6,8 @@ import type {
   StardewGameSurfaceAttachmentReader,
   StardewGameSurfaceInstallationReader,
   StardewGameSurfaceLaunchReadinessReader,
-  StardewProductionLifecycleCoordinator,
-} from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "../../game-browser/game-surface-reader-types.js";
+import type { StardewProductionLifecycleCoordinator } from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import type { StardewRoleLifecycleReader } from "./stardew-role-lifecycle-facade.js";
 import { createStardewGamePresentationProjection } from "../../composition/stardew/stardew-game-integration-provider.js";
 

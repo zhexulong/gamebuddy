@@ -9,7 +9,7 @@ import type {
   StardewGameSurfaceInstallationReader,
   StardewGameSurfaceLaunchReadinessReader,
   StardewGameSurfaceWorldBindingReader,
-} from "../../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
+} from "../../game-browser/game-surface-reader-types.js";
 import { readStardewInstallationRegistration } from "../../games/stardew/stardew-installation-registration.internal.js";
 import type {
   StardewRoleLifecycleReader,

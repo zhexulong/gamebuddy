@@ -21,8 +21,11 @@ import type {
   StardewGameSurfaceLaunchReadinessView,
   StardewGameSurfaceWorldBindingReader,
   StardewGameSurfaceWorldBindingView,
-} from "../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
-import type { StardewRoleLifecycleReader, StardewRoleLifecycleView } from "../games/stardew/stardew-role-lifecycle-facade.js";
+} from "./game-surface-reader-types.js";
+import type {
+  StardewRoleLifecycleReader,
+  StardewRoleLifecycleView,
+} from "../games/stardew/stardew-role-lifecycle-facade.js";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
