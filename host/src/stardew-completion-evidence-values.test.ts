@@ -1447,9 +1447,10 @@ test("an_injected_undeclared_helper_evidence_key_is_named_with_action_terminal_f
     scan.arms.map((arm) => `${arm.actionId}:${arm.reasonCode}:${[...arm.keys].sort().join(",")}`),
     ["demo_action:demo_done:location,target"],
   );
+  const syntheticFile = "synthetic/demoactions.cs";
   const model = parseProducerMembers([
     {
-      file: "synthetic/demoactions.cs",
+      file: syntheticFile,
       source: `
         private LocalExecutionReceipt RunDemo(string requestId, string executionId)
         {
@@ -1461,7 +1462,7 @@ test("an_injected_undeclared_helper_evidence_key_is_named_with_action_terminal_f
   ]);
   const judged = judgeArms(scan.arms, model);
   assert.deepEqual(judged.undeclaredFindings, [
-    'evidence_field_not_declared:demo_action:demo_done:named_slot - the Mod prints named_slot="3" (synthetic/demoactions.cs:RunDemo) and the row does not declare it, so the receipt is refused whole',
+    `evidence_field_not_declared:demo_action:demo_done:named_slot - the Mod prints named_slot="3" (${syntheticFile}:RunDemo) and the row does not declare it, so the receipt is refused whole`,
   ]);
 });
 
