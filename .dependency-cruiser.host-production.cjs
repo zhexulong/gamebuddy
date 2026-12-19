@@ -44,6 +44,19 @@ module.exports = {
       },
     },
     {
+      name: "core-kernel-must-not-import-stardew-extension",
+      comment:
+        "Core top-level kernel modules (everything directly under host/src except the composition entry main.ts) must not depend on the Stardew extension under games/stardew or composition/stardew. The generic non-composition rule already forbids games/*; this rule closes the Stardew composition extension too.",
+      severity: "error",
+      from: {
+        path: "^host/src/(?!main\\.ts$)[^/]+\\.ts$",
+        pathNot: "\\.test\\.(?:ts|tsx)$",
+      },
+      to: {
+        path: "^host/src/(?:games/stardew|composition/stardew)/",
+      },
+    },
+    {
       name: "games-must-not-import-other-games",
       comment:
         "One game's implementation may not import another's. A second game is the whole point of the games/<gameId>/ split, and the first thing that would make it impossible is a helper shared by copy: the neutral shelf is packages/, not a sibling game.",
