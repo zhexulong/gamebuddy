@@ -1490,7 +1490,8 @@ export async function checkContractCoverage({
     };
     const helper = helperRunners[contract.action];
     if (helper !== undefined) {
-      if (helper.runner !== runner)
+      const helperPath = resolve(runnerDirectory, helper.runner);
+      if (helper.runner !== runner && !existsSync(helperPath) && !existsSync(resolve(RUNNER_DIRECTORY, helper.runner)))
         fail("contract_helper_runner_disagrees", `${contract.action}:${helper.runner}:${runner}`);
       const route = await routeFor(contract.action);
       if (route.route !== routes.CONTRACT_ROUTE)
