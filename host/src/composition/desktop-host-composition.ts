@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -44,6 +44,13 @@ import {
   ensureCompanionGameModDeployed,
   type CompanionGameModDeploymentOutcome,
 } from "../stardew-game-install/desktop-entry-mod-deployment.js";
+import { resolveRuntimePaths } from "../runtime-identity.js";
+import { PlayerLaunchedCompanionSessionService } from "../player-launched-companion-session.js";
+import {
+  playerLaunchedDiscoveryPath,
+  startPlayerLaunchedCompanionPipeServer,
+} from "../player-launched-companion-pipe-server.js";
+import { createPlayerLaunchedCompanionTarget } from "./stardew/player-launched-companion-target.js";
 
 declare const desktopRootLayoutCapabilityBrand: unique symbol;
 /** Opaque capability minted only after bootstrap root/layout validation. */
@@ -182,6 +189,7 @@ export async function createDesktopProductComposition(
   let chatRuntime: { close(): Promise<void> } | undefined;
   let lifecycleCoordinator: GameLifecycleProviderCapability | undefined;
   let presentationAdmission: DesktopPresentationAdmission | undefined;
+  let playerLaunchedServiceClose: (() => Promise<void>) | undefined;
   try {
     const mountOptions =
       input.tavernNarrativeGateNonceSha256 === undefined
@@ -330,6 +338,41 @@ export async function createDesktopProductComposition(
     // The shell is serving: the reflection an earlier exit deferred runs beside it, where its output
     // can still be read. Unawaited by construction, and every failure is a bounded outcome of its own.
     runPendingCompanionReflectionBesideShell(input.manifest, mountedLease.chatSurfaceSessionId);
+    try {
+      const runtimePaths = resolveRuntimePaths(
+        input.manifest.principal,
+        input.manifest.runtimeRoot,
+        mountedLease.chatSurfaceSessionId,
+      );
+      const sessionRoot = join(input.manifest.runtimeRoot, "player-launched-sessions");
+      const target = createPlayerLaunchedCompanionTarget({
+        manifest: input.manifest,
+        artifactRoot: hostArtifactRoot,
+        agentDir: runtimePaths.agentDir,
+        identityProfilePath: resolveRuntimePaths(input.manifest.principal, input.manifest.runtimeRoot)
+          .identityProfilePath,
+        sessionRoot,
+      });
+      const service = new PlayerLaunchedCompanionSessionService({ sessionRoot, target });
+      let pipeServer: Awaited<ReturnType<typeof startPlayerLaunchedCompanionPipeServer>>;
+      try {
+        pipeServer = await startPlayerLaunchedCompanionPipeServer(service, {
+          discoveryPath: playerLaunchedDiscoveryPath(input.manifest.runtimeRoot),
+        });
+      } catch (error) {
+        await service.close().catch(() => undefined);
+        throw error;
+      }
+      playerLaunchedServiceClose = async () => {
+        try {
+          await pipeServer.close();
+        } finally {
+          await service.close();
+        }
+      };
+    } catch {
+      // A presentation shell without its optional local companion service still starts.
+    }
     // Children close in reverse registration order as the named reclamation steps:
     // stop admission and release the presentation port first; then drain the Chat
     // runtime; then drain the Game lifecycle owner - settle in-flight Game work,
@@ -346,7 +389,18 @@ export async function createDesktopProductComposition(
       { step: "reflect_session", close: () => reflectionChild.close() },
       { step: "drain_game_lifecycle", close: () => lifecycleChild.close() },
       { step: "drain_chat_runtime", close: () => chatRuntimeChild.close() },
-      { step: "stop_admission", close: () => presentationChild.close() },
+      {
+        step: "stop_admission",
+        close: async () => {
+          const closeService = playerLaunchedServiceClose;
+          playerLaunchedServiceClose = undefined;
+          try {
+            await presentationChild.close();
+          } finally {
+            if (closeService !== undefined) await closeService();
+          }
+        },
+      },
     ]);
   } catch (error) {
     try {
@@ -367,6 +421,13 @@ export async function createDesktopProductComposition(
     }
     try {
       await shared?.close();
+    } catch {
+      // Preserve the product construction failure.
+    }
+    try {
+      const closeService = playerLaunchedServiceClose;
+      playerLaunchedServiceClose = undefined;
+      if (closeService !== undefined) await closeService();
     } catch {
       // Preserve the product construction failure.
     }

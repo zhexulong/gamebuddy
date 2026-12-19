@@ -382,6 +382,7 @@ function validateResource(resource) {
   const allowed = new Map([
     ["resources/windows-named-mutex-broker.ps1", "windows-named-mutex-broker.ps1"],
     ["resources/windows-current-user-control-pipe.ps1", "windows-current-user-control-pipe.ps1"],
+    ["resources/windows-player-launched-ai-client-job.ps1", "windows-player-launched-ai-client-job.ps1"],
   ]);
   if (allowed.get(resource.source) !== resource.destination) throw new Error("resource_not_allowlisted");
 }

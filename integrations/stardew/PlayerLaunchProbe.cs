@@ -1,0 +1,282 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using StardewModdingAPI;
+using StardewValley;
+using StardewValley.Buildings;
+using StardewValley.Locations;
+using StardewValley.Menus;
+
+namespace GameBuddy.Stardew;
+
+/// <summary>
+/// Env-gated diagnostic probe for the player-launched Stardew experiment. It is not a product
+/// configuration field and is unreachable from config.json; the environment variables are a
+/// test harness contract only. It exists to falsify/confirm P0 (no side effects without an
+/// invite) and P1 (runtime arm after a normal save load can host the native LAN server and
+/// provision a Cabin) without touching the launcher-owned Player Host path.
+/// </summary>
+public sealed partial class ModEntry
+{
+    private const string PlayerLaunchProbeEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE";
+    private const string PlayerLaunchProbeSaveEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_SAVE";
+    private const string PlayerLaunchProbeEvidenceEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_EVIDENCE";
+    private const string PlayerLaunchProbeSessionDirEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_SESSION_DIR";
+    private const string PlayerLaunchProbeTokenEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_TOKEN";
+    private const string PlayerLaunchProbeCompanionEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_COMPANION";
+    private const string PlayerLaunchProbeDelayEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_DELAY_MS";
+    private const string PlayerLaunchProbeAfterArmDelayEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_AFTER_ARM_DELAY_MS";
+    private const string PlayerLaunchProbeEndAfterMsEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_END_AFTER_MS";
+    private const string PlayerLaunchProbeJoinTimeoutEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_JOIN_TIMEOUT_MS";
+
+    private string? playerLaunchProbeMode;
+    private string? playerLaunchProbeSave;
+    private string? playerLaunchProbeEvidence;
+    private string? playerLaunchProbeSessionDir;
+    private string? playerLaunchProbeToken;
+    private string? playerLaunchProbeCompanionId;
+    private long playerLaunchProbeDelayMs = 6_000;
+    private long playerLaunchProbeAfterArmDelayMs = 8_000;
+    private long playerLaunchProbeEndAfterMs;
+    private long playerLaunchProbeJoinTimeoutMs = 60_000;
+    private long playerLaunchProbeStartedAtMs;
+    private long playerLaunchProbeWorldReadyAtMs;
+    private long playerLaunchProbeArmedAtMs;
+    private long playerLaunchProbeEndedAtMs;
+    private bool playerLaunchProbeLoadRequested;
+    private bool playerLaunchProbeArmed;
+    private bool playerLaunchProbeServerDetected;
+    private bool playerLaunchProbeEnded;
+    private bool playerLaunchProbePeerSeen;
+    private long playerLaunchProbePeerSeenAtMs;
+    private bool playerLaunchProbeDone;
+
+    private void InitPlayerLaunchProbe()
+    {
+        string? mode = Environment.GetEnvironmentVariable(PlayerLaunchProbeEnv);
+        if (string.IsNullOrWhiteSpace(mode))
+            return;
+        this.playerLaunchProbeMode = mode.Trim().ToLowerInvariant();
+        this.playerLaunchProbeSave = NonEmpty(Environment.GetEnvironmentVariable(PlayerLaunchProbeSaveEnv));
+        this.playerLaunchProbeEvidence = NonEmpty(Environment.GetEnvironmentVariable(PlayerLaunchProbeEvidenceEnv));
+        this.playerLaunchProbeSessionDir = NonEmpty(Environment.GetEnvironmentVariable(PlayerLaunchProbeSessionDirEnv));
+        this.playerLaunchProbeToken = NonEmpty(Environment.GetEnvironmentVariable(PlayerLaunchProbeTokenEnv));
+        this.playerLaunchProbeCompanionId = NonEmpty(Environment.GetEnvironmentVariable(PlayerLaunchProbeCompanionEnv)) ?? "player-launch-probe-companion";
+        this.playerLaunchProbeDelayMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeDelayEnv), 6_000);
+        this.playerLaunchProbeAfterArmDelayMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeAfterArmDelayEnv), 8_000);
+        this.playerLaunchProbeEndAfterMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeEndAfterMsEnv), 0);
+        this.playerLaunchProbeJoinTimeoutMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeJoinTimeoutEnv), 60_000);
+        this.playerLaunchProbeStartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (this.playerLaunchProbeSave is null || this.playerLaunchProbeEvidence is null)
+        {
+            this.Monitor.Log("GameBuddy player-launch probe disabled: save/evidence path is missing.", LogLevel.Error);
+            this.playerLaunchProbeMode = null;
+            return;
+        }
+        this.Monitor.Log($"GameBuddy player-launch probe active: mode={this.playerLaunchProbeMode}; save={this.playerLaunchProbeSave}.", LogLevel.Info);
+    }
+
+    private static string? NonEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static long PositiveLong(string? value, long fallback) =>
+        long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) && parsed > 0 ? parsed : fallback;
+
+    private void PlayerLaunchProbeTick()
+    {
+        if (this.playerLaunchProbeMode is null || this.playerLaunchProbeDone)
+            return;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (!Context.IsWorldReady)
+        {
+            if (!this.playerLaunchProbeLoadRequested && Game1.activeClickableMenu is TitleMenu)
+            {
+                try
+                {
+                    this.playerLaunchProbeLoadRequested = true;
+                    SaveGame.Load(this.playerLaunchProbeSave!);
+                    Game1.exitActiveMenu();
+                    this.Monitor.Log($"GameBuddy player-launch probe requested native SaveGame.Load('{this.playerLaunchProbeSave}').", LogLevel.Info);
+                    this.PlayerLaunchProbeWrite(new { stage = "load_requested", atUnixMs = now, save = this.playerLaunchProbeSave });
+                }
+                catch (Exception exception)
+                {
+                    this.playerLaunchProbeDone = true;
+                    this.Monitor.Log($"GameBuddy player-launch probe SaveGame.Load failed: {exception.GetType().Name}/{exception.Message}.", LogLevel.Error);
+                    this.PlayerLaunchProbeWrite(new { stage = "load_failed", atUnixMs = now, error = exception.GetType().Name });
+                }
+            }
+            else if (now - this.playerLaunchProbeStartedAtMs > 120_000)
+            {
+                this.playerLaunchProbeDone = true;
+                this.Monitor.Log("GameBuddy player-launch probe timed out waiting for the title menu.", LogLevel.Error);
+                this.PlayerLaunchProbeWrite(new { stage = "title_timeout", atUnixMs = now });
+            }
+            return;
+        }
+        if (!this.playerLaunchProbeLoadRequested)
+        {
+            this.playerLaunchProbeLoadRequested = true;
+            this.Monitor.Log("GameBuddy player-launch probe observed a world loaded without its title request.", LogLevel.Warn);
+        }
+        if (this.playerLaunchProbeWorldReadyAtMs == 0)
+        {
+            this.playerLaunchProbeWorldReadyAtMs = now;
+            this.PlayerLaunchProbeSnapshot("world_ready");
+        }
+        if (this.playerLaunchProbeMode == "observe")
+        {
+            if (now - this.playerLaunchProbeWorldReadyAtMs < this.playerLaunchProbeDelayMs)
+                return;
+            this.PlayerLaunchProbeSnapshot("observe_done");
+            this.playerLaunchProbeDone = true;
+            return;
+        }
+        if (this.playerLaunchProbeMode != "arm" && this.playerLaunchProbeMode != "arm_end" && this.playerLaunchProbeMode != "join")
+        {
+            this.playerLaunchProbeDone = true;
+            this.Monitor.Log($"GameBuddy player-launch probe refused unknown mode '{this.playerLaunchProbeMode}'.", LogLevel.Error);
+            return;
+        }
+        if (!this.playerLaunchProbeArmed)
+        {
+            if (now - this.playerLaunchProbeWorldReadyAtMs < this.playerLaunchProbeDelayMs)
+                return;
+            if (!this.PlayerLaunchProbeArm())
+            {
+                this.playerLaunchProbeDone = true;
+                return;
+            }
+            this.playerLaunchProbeArmed = true;
+            this.playerLaunchProbeArmedAtMs = now;
+            this.PlayerLaunchProbeSnapshot("armed");
+        }
+        if (!this.playerLaunchProbeServerDetected && Game1.server is not null)
+        {
+            this.playerLaunchProbeServerDetected = true;
+            this.PlayerLaunchProbeSnapshot("server_detected");
+        }
+        if (this.playerLaunchProbeMode == "arm_end" && this.playerLaunchProbeServerDetected && !this.playerLaunchProbeEnded && this.playerLaunchProbeEndAfterMs > 0 && now - this.playerLaunchProbeArmedAtMs >= this.playerLaunchProbeEndAfterMs)
+        {
+            this.DisarmPlayerLaunchedHosting(out _);
+            this.playerLaunchProbeEnded = true;
+            this.playerLaunchProbeEndedAtMs = now;
+            this.PlayerLaunchProbeSnapshot("session_end_called");
+        }
+        if (this.playerLaunchProbeEnded)
+        {
+            if (now - this.playerLaunchProbeEndedAtMs < 4_000)
+                return;
+            this.PlayerLaunchProbeSnapshot("end_done");
+            this.playerLaunchProbeDone = true;
+            return;
+        }
+        if (this.playerLaunchProbeMode == "join")
+        {
+            if (!this.playerLaunchProbePeerSeen && Game1.otherFarmers.Count > 0)
+            {
+                this.playerLaunchProbePeerSeen = true;
+                this.playerLaunchProbePeerSeenAtMs = now;
+                this.PlayerLaunchProbeSnapshot("peer_connected");
+            }
+            if (this.playerLaunchProbePeerSeen)
+            {
+                if (now - this.playerLaunchProbePeerSeenAtMs < 5_000)
+                    return;
+                this.PlayerLaunchProbeSnapshot("join_done");
+                this.playerLaunchProbeDone = true;
+                return;
+            }
+            if (now - this.playerLaunchProbeArmedAtMs >= this.playerLaunchProbeJoinTimeoutMs)
+            {
+                this.PlayerLaunchProbeSnapshot("join_timeout");
+                this.playerLaunchProbeDone = true;
+            }
+            return;
+        }
+        if (now - this.playerLaunchProbeArmedAtMs < this.playerLaunchProbeAfterArmDelayMs)
+            return;
+        this.PlayerLaunchProbeSnapshot("arm_done");
+        this.playerLaunchProbeDone = true;
+    }
+
+    private bool PlayerLaunchProbeArm()
+    {
+        if (this.playerLaunchProbeSessionDir is null || this.playerLaunchProbeToken is null)
+        {
+            this.Monitor.Log("GameBuddy player-launch probe cannot arm: session directory/token were not supplied.", LogLevel.Error);
+            return false;
+        }
+        PlayerLaunchedHostingMaterial material = new()
+        {
+            SessionDirectory = this.playerLaunchProbeSessionDir,
+            SessionToken = this.playerLaunchProbeToken!,
+            IntegrationVersion = "0.1.0",
+            FarmhandName = "Probe",
+            ManifestLifetimeSeconds = 120,
+            CompanionId = this.playerLaunchProbeCompanionId!,
+            LaunchGeneration = "player-launch-probe",
+        };
+        if (!this.TryArmPlayerLaunchedHosting(material, out string reasonCode))
+        {
+            this.Monitor.Log($"GameBuddy player-launch probe refused runtime arm: {reasonCode}.", LogLevel.Error);
+            return false;
+        }
+        return true;
+    }
+
+    private void PlayerLaunchProbeSnapshot(string stage)
+    {
+        int cabins = 0;
+        int cabinsWithOwner = 0;
+        Farm? farm = Game1.getFarm();
+        if (farm is not null)
+        {
+            foreach (Building building in farm.buildings)
+            {
+                if (building?.GetIndoors() is not Cabin cabin)
+                    continue;
+                cabins++;
+                if (cabin.owner is not null)
+                    cabinsWithOwner++;
+            }
+        }
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var payload = new
+        {
+            stage,
+            atUnixMs = now,
+            elapsedSinceStartMs = now - this.playerLaunchProbeStartedAtMs,
+            elapsedSinceArmMs = this.playerLaunchProbeArmedAtMs == 0 ? 0 : now - this.playerLaunchProbeArmedAtMs,
+            worldReady = Context.IsWorldReady,
+            hasLoadedGame = Game1.hasLoadedGame,
+            isMasterGame = Game1.IsMasterGame,
+            multiplayerMode = Game1.multiplayerMode,
+            enableServer = Game1.options?.enableServer,
+            serverPresent = Game1.server is not null,
+            otherFarmers = Game1.otherFarmers.Count,
+            cabins,
+            cabinsWithOwner,
+            playerLocation = Game1.player?.currentLocation?.NameOrUniqueName ?? "(none)",
+            playerId = Game1.player?.UniqueMultiplayerID ?? 0,
+            playerName = Game1.player?.Name ?? string.Empty,
+        };
+        this.PlayerLaunchProbeWrite(payload);
+        this.Monitor.Log(
+            $"GameBuddy player-launch probe snapshot: stage={stage}; master={payload.isMasterGame}; multiplayerMode={payload.multiplayerMode}; enableServer={payload.enableServer}; serverPresent={payload.serverPresent}; cabins={cabins}; owners={cabinsWithOwner}; location={payload.playerLocation}.",
+            LogLevel.Info);
+    }
+
+    private void PlayerLaunchProbeWrite(object payload)
+    {
+        if (this.playerLaunchProbeEvidence is null)
+            return;
+        try
+        {
+            File.AppendAllText(this.playerLaunchProbeEvidence, JsonSerializer.Serialize(payload) + "\n", Encoding.UTF8);
+        }
+        catch (Exception exception)
+        {
+            this.Monitor.Log($"GameBuddy player-launch probe could not append evidence: {exception.GetType().Name}.", LogLevel.Error);
+        }
+    }
+}

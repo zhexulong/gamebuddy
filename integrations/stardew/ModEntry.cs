@@ -221,6 +221,7 @@ public sealed partial class ModEntry : Mod
         // Mod's own write target (`PersistVerifiedFarmhandScope`), which is why the pushed policy is
         // never copied into `this.config`: this field keeps describing what is on disk.
         this.config = helper.ReadConfig<ModConfig>();
+        this.InitPlayerLaunchProbe();
         // One Perfetto trace per run, next to the SMAPI log. Created before anything else so the first span of a
         // run is not missing, and owned by a timer thread that keeps flushing even when the tick stops returning.
         this.traceRecorder = new ModTraceRecorder(
@@ -280,6 +281,7 @@ public sealed partial class ModEntry : Mod
         helper.Events.GameLoop.GameLaunched += this.OnGameLaunched;
         helper.Events.GameLoop.SaveLoaded += this.OnSaveLoaded;
         helper.Events.GameLoop.UpdateTicked += this.OnUpdateTicked;
+        helper.Events.Input.ButtonPressed += this.OnButtonPressed;
         // A SECOND EVENT'S COUNTER, so "the host stopped ticking" can be separated from "this handler stopped being raised".
         // `multiplayer-loop-e36222b1` measured the host's update handler entering 95 times in a run whose engine was neither paused
         // nor in a menu, while the client's identical code entered it 15 480 times; a second event that keeps counting names SMAPI's
@@ -1226,6 +1228,7 @@ public sealed partial class ModEntry : Mod
         // The engine's edge, recorded before anything below can refuse it: a run that declines this world must still
         // say that the engine loaded one (`ModTrace.NoteLifecycleEdge`).
         ModTrace.NoteLifecycleEdge(ModTrace.SaveLoadedSpanName);
+        this.AnnouncePlayerLaunchInviteHintOnce();
         // Configuration rejection is terminal for this load.
         if (this.provisioningConfigurationRejected)
             return;
@@ -1261,36 +1264,6 @@ public sealed partial class ModEntry : Mod
         this.TryStartHostAutomation();
         this.TryStartFarmhandProvisioner();
         this.TryInitializeEmbodiment();
-    }
-
-    /// <summary>
-    /// Ensure the loaded world can host this session's companion, through
-    /// <see cref="CompanionCabinProvisioning"/> — the one place that answers
-    /// "can this world host the companion" and makes the answer true by building
-    /// a Cabin through the engine's own public construction path
-    /// (<c>GameLocation.buildStructure</c> -> <c>Building.performActionOnConstruction</c>
-    /// -> <c>Cabin.CreateFarmhand</c>). Only the Player Host role does this at all
-    /// (the AI client hosts nothing), and the work itself is idempotent, so
-    /// hosting twice never adds a second cabin.
-    /// </summary>
-    private void EnsureCompanionCabin()
-    {
-        if (this.hostFarmhandProvisioner is null)
-            return;
-        // THE FARMHAND THE COMPANION ALREADY PLAYS IS READ FROM THE SAME STORE THE ATTACHMENT USES, so a world whose
-        // Cabin is already this companion's answers `AlreadyUsable` instead of building a second Cabin.
-        long boundFarmhandId = 0;
-        try
-        {
-            FarmhandBindingStore? bindings = this.Helper.Data.ReadSaveData<FarmhandBindingStore>(FarmhandProvisioningProtocol.SaveDataKey);
-            boundFarmhandId = bindings?.Bindings?.FirstOrDefault()?.FarmhandId ?? 0;
-        }
-        catch (Exception exception)
-        {
-            this.Monitor.Log($"GameBuddy could not read the Farmhand binding before cabin provisioning: {exception.GetType().Name}", LogLevel.Warn);
-        }
-        CompanionCabinOutcome outcome = CompanionCabinProvisioning.EnsureCompanionCabin(this.Monitor, boundFarmhandId);
-        this.Monitor.Log($"GameBuddy companion cabin provisioning outcome: {outcome}.", LogLevel.Info);
     }
 
     /// <summary>
@@ -1770,6 +1743,8 @@ public sealed partial class ModEntry : Mod
     /// paused nor in a menu, so this file is what separates the two owners.
     private void OnUpdateTicked(object? sender, UpdateTickedEventArgs e)
     {
+        this.DrainPlayerLaunchUiActions();
+        this.PlayerLaunchProbeTick();
         long tick = ++this.tickCounter;
         Interlocked.Exchange(ref this.tickWatchdogTickStartedAtMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         Interlocked.Exchange(ref this.tickWatchdogTick, tick);
@@ -2479,6 +2454,7 @@ public sealed partial class ModEntry : Mod
 
     private void OnReturnedToTitle(object? sender, ReturnedToTitleEventArgs e)
     {
+        this.ResetPlayerLaunchedHostingOnReturnedToTitle();
         // The traverse out of a world: without it a trace cannot tell a session that was left from one that was
         // killed, which is the whole difference a crashed Player Host turns on.
         ModTrace.NoteLifecycleEdge(ModTrace.ReturnedToTitleSpanName);
