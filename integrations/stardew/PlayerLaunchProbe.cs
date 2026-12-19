@@ -32,6 +32,7 @@ public sealed partial class ModEntry
     private const string PlayerLaunchProbeDiscoveryEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_DISCOVERY";
     private const string PlayerLaunchProbeServiceHoldEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_SERVICE_HOLD_MS";
     private const string PlayerLaunchProbeOpenMenuEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_OPEN_MENU";
+    private const string PlayerLaunchProbeAutoSleepEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_AUTO_SLEEP";
     private const string PlayerLaunchProbeInviteHoldEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_INVITE_HOLD_MS";
     private const string PlayerLaunchProbeStopAfterEnv = "GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_STOP_AFTER_MS";
 
@@ -46,6 +47,10 @@ public sealed partial class ModEntry
     private bool playerLaunchProbeServiceStarted;
     private bool playerLaunchProbeServiceEnding;
     private bool playerLaunchProbeOpenMenu;
+    private bool playerLaunchProbeAutoSleep;
+    private bool playerLaunchProbeSleepRequested;
+    private int playerLaunchProbeSleepStartDay;
+    private long playerLaunchProbeSleepRequestedAtMs;
     private bool playerLaunchProbeMenuShown;
     private string? playerLaunchProbeServiceSessionId;
     private long playerLaunchProbeDelayMs = 6_000;
@@ -90,6 +95,7 @@ public sealed partial class ModEntry
         this.playerLaunchProbeInviteHoldMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeInviteHoldEnv), 20_000);
         this.playerLaunchProbeStopAfterMs = PositiveLong(Environment.GetEnvironmentVariable(PlayerLaunchProbeStopAfterEnv), 0);
         this.playerLaunchProbeOpenMenu = Environment.GetEnvironmentVariable(PlayerLaunchProbeOpenMenuEnv) == "1";
+        this.playerLaunchProbeAutoSleep = Environment.GetEnvironmentVariable(PlayerLaunchProbeAutoSleepEnv) == "1";
         this.playerLaunchProbeStartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (this.playerLaunchProbeSave is null || this.playerLaunchProbeEvidence is null)
         {
@@ -204,6 +210,60 @@ public sealed partial class ModEntry
         }
         if (this.playerLaunchProbeEnded)
         {
+            if (this.playerLaunchProbeAutoSleep)
+            {
+                if (!this.playerLaunchProbeSleepRequested)
+                {
+                    if (Game1.Date is null || Game1.player is null || Game1.currentLocation is null)
+                        return;
+                    this.playerLaunchProbeSleepRequested = true;
+                    this.playerLaunchProbeSleepStartDay = Game1.Date.TotalDays;
+                    this.playerLaunchProbeSleepRequestedAtMs = now;
+                    this.PlayerLaunchProbeWrite(new
+                    {
+                        stage = "overnight_sleep_requested",
+                        atUnixMs = now,
+                        day = this.playerLaunchProbeSleepStartDay,
+                        timeOfDay = Game1.timeOfDay,
+                        multiplayerMode = Game1.multiplayerMode,
+                        serverPresent = Game1.server is not null,
+                    });
+                    this.PlayerLaunchProbeSnapshot("overnight_sleep_requested");
+                    Game1.currentLocation.answerDialogueAction("Sleep_Yes", new[] { "Sleep", "Sleep_Yes" });
+                    return;
+                }
+                if (Game1.Date is not null && Game1.Date.TotalDays > this.playerLaunchProbeSleepStartDay)
+                {
+                    this.PlayerLaunchProbeWrite(new
+                    {
+                        stage = "overnight_done",
+                        atUnixMs = now,
+                        beforeDay = this.playerLaunchProbeSleepStartDay,
+                        afterDay = Game1.Date.TotalDays,
+                        timeOfDay = Game1.timeOfDay,
+                        multiplayerMode = Game1.multiplayerMode,
+                        serverPresent = Game1.server is not null,
+                        otherFarmers = Game1.otherFarmers.Count,
+                    });
+                    this.PlayerLaunchProbeSnapshot("overnight_done");
+                    this.playerLaunchProbeDone = true;
+                    return;
+                }
+                if (now - this.playerLaunchProbeSleepRequestedAtMs > 45_000)
+                {
+                    this.PlayerLaunchProbeWrite(new
+                    {
+                        stage = "overnight_timeout",
+                        atUnixMs = now,
+                        day = Game1.Date?.TotalDays ?? -1,
+                        timeOfDay = Game1.timeOfDay,
+                        menu = Game1.activeClickableMenu?.GetType().Name ?? "none",
+                    });
+                    this.PlayerLaunchProbeSnapshot("overnight_timeout");
+                    this.playerLaunchProbeDone = true;
+                }
+                return;
+            }
             if (now - this.playerLaunchProbeEndedAtMs < 4_000)
                 return;
             this.PlayerLaunchProbeSnapshot("end_done");
