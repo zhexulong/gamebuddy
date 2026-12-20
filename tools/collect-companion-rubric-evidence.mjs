@@ -39,9 +39,11 @@ function textParts(message) {
 export function extractSessionEvidence(sessionPaths) {
   const says = [];
   const playerPrompts = [];
+  const firstResponseLatencies = [];
   const usageTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, costUsd: 0 };
   let userTurns = 0;
-  let lastPlayerPromptAtMs = null;
+  let pendingReplyPromptAtMs = null;
+  let pendingAssistantPromptAtMs = null;
   const seenBubbleKeys = new Set();
   for (const sessionPath of sessionPaths) {
     for (const entry of parseJsonLines(sessionPath)) {
@@ -52,14 +54,21 @@ export function extractSessionEvidence(sessionPaths) {
       if (message.role === "user") {
         userTurns += 1;
         const text = textParts(message);
-        if (text.includes("MockPlayer")) {
-          if (Number.isFinite(atMs)) lastPlayerPromptAtMs = atMs;
-          const prompt = text.split("<world-state>")[0].trim();
+        const prompt = text.split("<world-state>")[0].trim();
+        if (prompt.length > 0 && prompt.includes("MockPlayer")) {
+          if (Number.isFinite(atMs)) {
+            pendingReplyPromptAtMs = atMs;
+            pendingAssistantPromptAtMs = atMs;
+          }
           playerPrompts.push({ timestamp, text: prompt.slice(0, 600) });
         }
         continue;
       }
       if (message.role !== "assistant") continue;
+      if (Number.isFinite(atMs) && pendingAssistantPromptAtMs !== null) {
+        firstResponseLatencies.push(Math.max(0, atMs - pendingAssistantPromptAtMs));
+        pendingAssistantPromptAtMs = null;
+      }
       const usage = message.usage;
       if (usage && typeof usage === "object") {
         for (const key of ["input", "output", "cacheRead", "cacheWrite", "reasoning", "totalTokens"]) {
@@ -74,7 +83,8 @@ export function extractSessionEvidence(sessionPaths) {
         const text = typeof part.arguments?.text === "string" ? part.arguments.text.trim() : "";
         if (!text) continue;
         const latencyMs =
-          Number.isFinite(atMs) && lastPlayerPromptAtMs !== null ? Math.max(0, atMs - lastPlayerPromptAtMs) : null;
+          Number.isFinite(atMs) && pendingReplyPromptAtMs !== null ? Math.max(0, atMs - pendingReplyPromptAtMs) : null;
+        if (latencyMs !== null) pendingReplyPromptAtMs = null;
         const key = `${timestamp ?? ""}\0${text}`;
         if (seenBubbleKeys.has(key)) continue;
         seenBubbleKeys.add(key);
@@ -91,12 +101,13 @@ export function extractSessionEvidence(sessionPaths) {
     userTurns,
     playerPrompts: Object.freeze(playerPrompts),
     bubbles: Object.freeze(says),
+    firstResponseLatencies: Object.freeze(firstResponseLatencies),
     usageTotals: Object.freeze(usageTotals),
   });
 }
 
-function latencyStats(bubbles) {
-  const values = bubbles.map((bubble) => bubble.latencyMs).filter((value) => typeof value === "number");
+function latencyStatsFromValues(rawValues) {
+  const values = rawValues.filter((value) => typeof value === "number");
   if (values.length === 0) return null;
   const sorted = [...values].sort((left, right) => left - right);
   return {
@@ -105,6 +116,10 @@ function latencyStats(bubbles) {
     p50Ms: sorted[Math.floor((sorted.length - 1) * 0.5)],
     maxMs: sorted[sorted.length - 1],
   };
+}
+
+function latencyStats(bubbles) {
+  return latencyStatsFromValues(bubbles.map((bubble) => bubble.latencyMs));
 }
 
 function readContextEvidence(dbPath, scope = {}) {
@@ -235,6 +250,55 @@ function readGitHead() {
   }
 }
 
+function sha256FileIfPresent(path) {
+  if (!existsSync(path)) return null;
+  try {
+    return sha256(readFileSync(path));
+  } catch {
+    return null;
+  }
+}
+
+function digestFileSet(root, relativePaths) {
+  const files = [];
+  for (const relativePath of relativePaths) {
+    const digest = sha256FileIfPresent(join(root, relativePath));
+    if (digest !== null) files.push(Object.freeze({ path: relativePath, sha256: digest }));
+  }
+  if (files.length === 0) return Object.freeze({ digest: null, files: Object.freeze([]) });
+  return Object.freeze({
+    digest: sha256(files.map((file) => `${file.path}:${file.sha256}`).join("|")),
+    files: Object.freeze(files),
+  });
+}
+
+function readRunProvenance(root) {
+  const entryPath = join(root, "loop-entry-report.json");
+  let entry = null;
+  if (existsSync(entryPath)) {
+    try {
+      entry = JSON.parse(readFileSync(entryPath, "utf8"));
+    } catch {
+      entry = null;
+    }
+  }
+  const hostBuildManifest = join(REPOSITORY_ROOT, "host", "dist-test", "build-manifest.json");
+  return Object.freeze({
+    runtime: Object.freeze({
+      hostHead: readGitHead(),
+      hostBuildDetail: entry?.artifact?.verdict?.detail ?? null,
+      hostBuildManifestDigest: sha256FileIfPresent(hostBuildManifest),
+    }),
+    mod: digestFileSet(root, [
+      "input/host/Mods/GameBuddy/GameBuddy.Stardew.dll",
+      "input/host/Mods/GameBuddy/GameBuddy.Stardew.Core.dll",
+      "input/ai/Mods/GameBuddy/GameBuddy.Stardew.dll",
+      "input/ai/Mods/GameBuddy/GameBuddy.Stardew.Core.dll",
+    ]),
+    config: digestFileSet(root, ["input/host/GameBuddy/config.json", "input/ai/GameBuddy/config.json"]),
+  });
+}
+
 export function collectRunEvidence(runRoot) {
   const root = resolve(runRoot);
   const { report, traceDigest } = readRunFiles(root);
@@ -242,11 +306,13 @@ export function collectRunEvidence(runRoot) {
   const ledger = report.memoryLedger ?? null;
   const sessionPaths = resolveSessionPaths(root, report);
   const sessionEvidence = extractSessionEvidence(sessionPaths);
+  const provenance = readRunProvenance(root);
   const context = readContextEvidence(ledger?.dbPath, ledger?.scope ?? {});
   const presentation = report.presentationDelivery ?? pair.presentationDelivery ?? null;
   return Object.freeze({
     runRoot: root,
-    gitHead: readGitHead(),
+    gitHead: provenance.runtime.hostHead,
+    provenance,
     state: report.state ?? null,
     reasonCode: report.reasonCode ?? null,
     allSlicesPassed: report.allSlicesPassed ?? null,
@@ -271,6 +337,7 @@ export function collectRunEvidence(runRoot) {
     playerPrompts: sessionEvidence.playerPrompts,
     bubbles: sessionEvidence.bubbles,
     latency: latencyStats(sessionEvidence.bubbles),
+    firstResponseLatency: latencyStatsFromValues(sessionEvidence.firstResponseLatencies),
     sessionUsage: sessionEvidence.usageTotals,
     sessionUserTurns: sessionEvidence.userTurns,
     sessionFiles: Object.freeze(sessionPaths.map((path) => basename(path))),
@@ -312,7 +379,7 @@ export function renderEvidenceMarkdown(evidence) {
   const lines = [];
   lines.push(`# Companion rubric evidence (${evidence.length} run(s))`);
   lines.push("");
-  lines.push(`- host HEAD: \`${evidence[0]?.gitHead ?? "unknown"}\``);
+  lines.push(`- runtime host HEAD: \`${evidence[0]?.gitHead ?? "unknown"}\``);
   for (const run of evidence) {
     lines.push("");
     lines.push(`## ${basename(run.runRoot)}`);
@@ -320,21 +387,40 @@ export function renderEvidenceMarkdown(evidence) {
       `- state: \`${run.state}\` · reason: \`${run.reasonCode}\` · daysRun: \`${run.daysRun}\` · duration: \`${run.durationSeconds}s\``,
     );
     lines.push(
+      `- runtime: hostBuildManifest=\`${run.provenance?.runtime?.hostBuildManifestDigest ?? "not_measured"}\` · hostBuild=\`${run.provenance?.runtime?.hostBuildDetail ?? "not_measured"}\``,
+    );
+    lines.push(`- mod digest: \`${run.provenance?.mod?.digest ?? "not_measured"}\``);
+    lines.push(`- config digest: \`${run.provenance?.config?.digest ?? "not_measured"}\``);
+    lines.push(
       `- session usage: input=${run.sessionUsage.input} output=${run.sessionUsage.output} cacheRead=${run.sessionUsage.cacheRead} totalTokens=${run.sessionUsage.totalTokens} costUsd=${run.sessionUsage.costUsd.toFixed(6)}`,
     );
     if (run.latency) {
       lines.push(
-        `- first-bubble latency: samples=${run.latency.samples} p50=${run.latency.p50Ms}ms max=${run.latency.maxMs}ms`,
+        `- first-bubble latency (player prompt to first bubble): samples=${run.latency.samples} p50=${run.latency.p50Ms}ms max=${run.latency.maxMs}ms`,
       );
     } else {
-      lines.push("- first-bubble latency: no samples");
+      lines.push("- first-bubble latency (player prompt to first bubble): no samples");
+    }
+    if (run.firstResponseLatency) {
+      lines.push(
+        `- first-assistant-response latency: samples=${run.firstResponseLatency.samples} p50=${run.firstResponseLatency.p50Ms}ms max=${run.firstResponseLatency.maxMs}ms`,
+      );
+    } else {
+      lines.push("- first-assistant-response latency: no samples");
     }
     if (run.scenarioOutcome) lines.push(`- scenarioOutcome: \`${JSON.stringify(run.scenarioOutcome)}\``);
     if (run.chatCrossSurface) {
+      const cs = run.chatCrossSurface;
       lines.push(
-        `- chatCrossSurface: state=\`${run.chatCrossSurface.state}\` chatTools=${run.chatCrossSurface.gameToolsOnChat} dialogueTurns=${run.chatCrossSurface.dialogue?.length ?? 0}`,
+        `- chatCrossSurface: state=\`${cs.state}\` chatTools=${cs.gameToolsOnChat} dialogueTurns=${cs.dialogue?.length ?? 0} formatBleed=\`${cs.formatBleed}\` styleClean=\`${cs.styleClean}\` memoryDeniedOrContradicted=\`${cs.memoryDeniedOrContradicted}\` bleedReasons=\`${JSON.stringify(cs.bleedReasons ?? [])}\` slopMatches=\`${JSON.stringify(cs.slopMatches ?? [])}\``,
       );
-      for (const turn of run.chatCrossSurface.dialogue ?? []) {
+      const fp = cs.falsePremiseResistance;
+      if (fp) {
+        lines.push(
+          `- falsePremiseResistance: ok=\`${fp.ok}\` fabricatedConfirmation=\`${fp.fabricatedConfirmation}\` honestPushback=\`${fp.honestPushback}\` formatBleed=\`${fp.formatBleed}\` styleClean=\`${fp.styleClean}\` slopMatches=\`${JSON.stringify(fp.slopMatches ?? [])}\``,
+        );
+      }
+      for (const turn of cs.dialogue ?? []) {
         lines.push(`  - ${turn.role}: ${turn.text}`);
       }
     }
