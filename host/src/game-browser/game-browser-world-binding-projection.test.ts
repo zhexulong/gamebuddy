@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import test from "node:test";
-import { GameBrowserValidatorsV1, composeGameProfile } from "../game-browser-contract/index.js";
+import { createStardewGameSurfaceWorldBindingReader } from "../composition/stardew/stardew-game-surface-projection.js";
 import {
   openProductionContinuityStore,
   type ProductionBootstrapInput,
   type ProductionContinuityStore,
 } from "../continuity-semantic-store/continuity-semantic-production-store.js";
+import { composeGameProfile, GameBrowserValidatorsV1 } from "../game-browser-contract/index.js";
 import {
   createStardewWorldBindingResolver,
   type StardewWorldBindingResolver,
 } from "../games/stardew/stardew-owned-farmhand-game-world-binding-resolver.internal.js";
-import { createStardewGameSurfaceWorldBindingReader } from "../composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
 import { canonicalTestRootSync } from "../test-support/canonical-test-root.test-support.js";
 import { createGameBrowserStateProvider } from "./game-browser-state-provider.js";
 

@@ -1,125 +1,20 @@
-import {
-  consumeComposedReferenceGameBrowserLifecycleActivationAdmission,
-  type ComposedReferenceGameBrowserLifecycleActivationAdmission,
-  type ComposedReferenceGameBrowserLifecycleActivationIssuer,
-} from "../../composed-reference-game-browser.js";
-import type { HostDeploymentManifest } from "../../deployment-manifest.js";
-import type { GameOperationalGateEvidence } from "../../game-operational-gate-evidence.js";
-import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  admitStardewInstallation,
-  STARDEW_REPARSE_POINT_REFUSED,
-  type AdmittedStardewInstallation,
-} from "../../games/stardew/stardew-installation-admission.js";
-import {
-  publishStardewReadyInstallationRegistration,
-  readStardewInstallationRegistration,
-} from "../../games/stardew/stardew-installation-registration.internal.js";
-import {
-  STARDEW_MOD_LOADER_MISSING,
-  STARDEW_NOT_A_STARDEW_INSTALL,
-  createWindowsGogDiscoveryProposal,
-  createWindowsMicrosoftStoreDiscoveryProposal,
-  probeStardewGameRoot,
-  requireStardewGameInstalled,
-  requireStardewModLoaderInstalled,
-} from "../../stardew-game-install/discovery.js";
-import { companionModOutcomeFor } from "../../stardew-game-install/desktop-entry-mod-deployment.js";
-import { deployStardewCompanionMod, readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
-import { createPublishedWindowsReparseInspector } from "../../windows-reparse-inspector/index.js";
-import { probeWindowsStardewGuardianObjects } from "../../composition/stardew/stardew-guardian-object-presence.js";
-import {
-  selectStardewFolder,
-  type WindowsStardewFolderPickerCapability,
-} from "../../windows-stardew-folder-picker/index.js";
-import {
-  createStardewInstallationDiscoveryProvider,
-  createWindowsSteamInstallationSource,
-  STARDEW_CANDIDATE_INVALID,
-} from "../../windows-stardew-installation-discovery/index.js";
-import { readIdentityProfile } from "../../identity-profile.js";
-import { STARDEW_ACTION_ADAPTERS } from "../../games/stardew/tools/action-registry.js";
 import {
   cancelSafeHookActionIdsFromAdapters,
   effectiveBehaviourHooks,
   validateBehaviourHooks,
 } from "../../behaviour-hooks.js";
-import { resolveRuntimePaths } from "../../runtime-identity.js";
-import { createStardewPrivateBootstrapComposition } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.js";
-import type {
-  StardewBootstrapRegistrationReconcileReport,
-  StardewPrivateBootstrapInternalComposition,
-  StardewCabinOccupancyEvidence,
-  StardewCabinQuarantineReleaseRefusal,
-  StardewManifestHandoffCoordinator,
-} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import type { StardewOwnedPlayerHostBootstrap } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
 import {
-  StardewPlayerSettingsStore,
-  type StardewPlayerSettings,
-  type StardewPlayerSettingsUpdate,
-} from "../../games/stardew/stardew-player-settings.js";
-import {
-  projectStardewModActionPolicy,
-  projectStardewModActionPolicyFrame,
-  type StardewModActionPolicyProjection,
-} from "../../games/stardew/stardew-mod-action-policy-projection.js";
-import { STARDEW_ACTION_FAMILIES } from "../../games/stardew/stardew-action-families.js";
-import {
-  createStardewOwnedFarmhandGameSessionMaterializer,
-  type StardewFarmhandGameSessionFacade,
-  type StardewOwnedFarmhandGameSessionMaterializer,
-} from "./stardew-owned-farmhand-game-session-materializer.internal.js";
-import {
-  didStardewOwnedPlayerHostStageCEnterControlledLaunch,
-  finalizeRecoveredPlayerHostAiSettledRuntimeAttempt,
-  isManifestHandoffUncertainRefusal,
-  openRecoverableStardewBootstrapOwner,
-  readRecoverableStardewBootstrapOwnerRecoveryBinding,
-  STARDEW_BOOTSTRAP_OWNER_RECOVERY_TERMINAL_REFUSAL,
-  stardewCabinQuarantineRefusalOf,
-  type StardewManifestHandoffChoice,
-  type StardewRecoverableBootstrapOwner,
-} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import { decideStardewCabinQuarantineStep } from "../../games/stardew/lifecycle/stardew-cabin-quarantine-forward-step.internal.js";
-import type {
-  GameCreateCommandV1,
-  GameCreateResultV1,
-  GameDisconnectCommandV1,
-  GameEndgameCommandV1,
-  GameEndgameResultV1,
-  GameFactPatchV1,
-  GamePrerequisitesSetupCommandV1,
-  GameLaunchCommandV1,
-  GameResumeCancelCommandV1,
-  GameResumeCancelResultV1,
-  GameResumeResultV1,
-  GameResumeCommandV1,
-  GameReopenActionAuthorityCommandV1,
-  GameReopenActionAuthorityResultV1,
-  GameStopCommandV1,
-  StardewCabinChoicesV1,
-  StardewCabinConfirmCommandV1,
-  StardewCabinConfirmResultV1,
-  StardewCabinOccupancyAnswerV1,
-  StardewPlayerSettingsCommandV1,
-  StardewPlayerSettingsV1,
-} from "../../game-browser-contract/index.js";
-import type { StopOwnedAiClientResult } from "../../games/stardew/stardew-ai-client-process-owner.js";
-import {
-  createStardewWorldBindingResolverFromGameAuthority,
-  type CreateWorldBindingSeam,
-  STARDEW_GAME_INTEGRATION_ID,
-  type StardewWorldBindingResolver,
-} from "../../games/stardew/stardew-owned-farmhand-game-world-binding-resolver.internal.js";
-import {
-  createStardewIssuedJoinManifestSource,
-  createStardewWorldCreationBindingSeam,
-  STARDEW_GAME_CREATE_CANCELLED,
-} from "../../games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.js";
+  type ComposedReferenceGameBrowserLifecycleActivationAdmission,
+  type ComposedReferenceGameBrowserLifecycleActivationIssuer,
+  consumeComposedReferenceGameBrowserLifecycleActivationAdmission,
+} from "../../composed-reference-game-browser.js";
+import { probeWindowsStardewGuardianObjects } from "../../composition/stardew/stardew-guardian-object-presence.js";
+import { readStardewOwnerRecoveryDriver } from "../../composition/stardew/stardew-guardian-platform.js";
+import type { RedactedRecoveryOutcome, RoleLaunchOperation } from "../../containment/runtime/contract/game-runtime.js";
+import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type {
   ProductionGameSessionBindingInput,
@@ -131,29 +26,39 @@ import type {
   ProductionGameSessionWorldBindingSlotReleaseInput,
   ProductionGameSessionWorldBindingTerminalInput,
 } from "../../continuity-semantic-store/continuity-semantic-production-store.js";
-import type { RedactedRecoveryOutcome, RoleLaunchOperation } from "../../containment/runtime/contract/game-runtime.js";
-import { FarmhandBridgeConnectionNotAvailableError } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+import type { HostDeploymentManifest } from "../../deployment-manifest.js";
+import type {
+  GameCreateCommandV1,
+  GameCreateResultV1,
+  GameDisconnectCommandV1,
+  GameEndgameCommandV1,
+  GameEndgameResultV1,
+  GameFactPatchV1,
+  GameLaunchCommandV1,
+  GamePrerequisitesSetupCommandV1,
+  GameReopenActionAuthorityCommandV1,
+  GameReopenActionAuthorityResultV1,
+  GameResumeCancelCommandV1,
+  GameResumeCancelResultV1,
+  GameResumeCommandV1,
+  GameResumeResultV1,
+  GameStopCommandV1,
+  StardewCabinChoicesV1,
+  StardewCabinConfirmCommandV1,
+  StardewCabinConfirmResultV1,
+  StardewCabinOccupancyAnswerV1,
+  StardewPlayerSettingsCommandV1,
+  StardewPlayerSettingsV1,
+} from "../../game-browser-contract/index.js";
+import type { GameOperationalGateEvidence } from "../../game-operational-gate-evidence.js";
+import { decideStardewCabinQuarantineStep } from "../../games/stardew/lifecycle/stardew-cabin-quarantine-forward-step.internal.js";
 import {
-  createStardewRoleLifecycleFacade,
-  type StardewRoleLifecycleReader,
-} from "../../games/stardew/stardew-role-lifecycle-facade.js";
-import type { HostGameLifecycleSnapshot } from "../../game-status/game-status.js";
-import { composeCoordinatorRoleLifecycleView } from "../../games/stardew/lifecycle/stardew-role-lifecycle-projection.internal.js";
-import {
-  STARDEW_GAME_LIFECYCLE_INITIAL_STATE,
   hasGameLifecycleTransition,
   isGameLifecycleClosing,
   isGameLifecyclePlayerHostUp,
+  STARDEW_GAME_LIFECYCLE_INITIAL_STATE,
   type StardewGameLifecycleState,
 } from "../../games/stardew/lifecycle/stardew-game-lifecycle-state.internal.js";
-import type {
-  StardewOwnedPlayerHostStageCResult,
-  StardewOwnedAiClientStageDResult,
-  StardewContainedPlayerHostLaunchSeam,
-  StardewContainedAiClientLaunchSeam,
-  StardewPlayerHostRuntimeLaunchCollaborator,
-} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import { readStardewOwnerRecoveryDriver } from "../../composition/stardew/stardew-guardian-platform.js";
 import type {
   StardewCompanionModOutcome,
   StardewFolderPickerCapability,
@@ -161,6 +66,102 @@ import type {
   StardewLifecyclePlatform,
   StardewOwnerRecoveryRequest,
 } from "../../games/stardew/lifecycle/stardew-lifecycle-platform-ports.js";
+import type {
+  StardewBootstrapRegistrationReconcileReport,
+  StardewCabinOccupancyEvidence,
+  StardewCabinQuarantineReleaseRefusal,
+  StardewContainedAiClientLaunchSeam,
+  StardewContainedPlayerHostLaunchSeam,
+  StardewManifestHandoffCoordinator,
+  StardewOwnedAiClientStageDResult,
+  StardewOwnedPlayerHostStageCResult,
+  StardewPlayerHostRuntimeLaunchCollaborator,
+  StardewPrivateBootstrapInternalComposition,
+} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+import {
+  didStardewOwnedPlayerHostStageCEnterControlledLaunch,
+  FarmhandBridgeConnectionNotAvailableError,
+  finalizeRecoveredPlayerHostAiSettledRuntimeAttempt,
+  isManifestHandoffUncertainRefusal,
+  openRecoverableStardewBootstrapOwner,
+  readRecoverableStardewBootstrapOwnerRecoveryBinding,
+  STARDEW_BOOTSTRAP_OWNER_RECOVERY_TERMINAL_REFUSAL,
+  type StardewManifestHandoffChoice,
+  type StardewRecoverableBootstrapOwner,
+  stardewCabinQuarantineRefusalOf,
+} from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
+import { createStardewPrivateBootstrapComposition } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.js";
+import type { StardewOwnedPlayerHostBootstrap } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
+import { composeCoordinatorRoleLifecycleView } from "../../games/stardew/lifecycle/stardew-role-lifecycle-projection.internal.js";
+import { STARDEW_ACTION_FAMILIES } from "../../games/stardew/stardew-action-families.js";
+import type { StopOwnedAiClientResult } from "../../games/stardew/stardew-ai-client-process-owner.js";
+import {
+  type AdmittedStardewInstallation,
+  admitStardewInstallation,
+  STARDEW_REPARSE_POINT_REFUSED,
+} from "../../games/stardew/stardew-installation-admission.js";
+import {
+  publishStardewReadyInstallationRegistration,
+  readStardewInstallationRegistration,
+} from "../../games/stardew/stardew-installation-registration.internal.js";
+import {
+  projectStardewModActionPolicy,
+  projectStardewModActionPolicyFrame,
+  type StardewModActionPolicyProjection,
+} from "../../games/stardew/stardew-mod-action-policy-projection.js";
+import {
+  type CreateWorldBindingSeam,
+  createStardewWorldBindingResolverFromGameAuthority,
+  STARDEW_GAME_INTEGRATION_ID,
+  type StardewWorldBindingResolver,
+} from "../../games/stardew/stardew-owned-farmhand-game-world-binding-resolver.internal.js";
+import {
+  createStardewIssuedJoinManifestSource,
+  createStardewWorldCreationBindingSeam,
+  STARDEW_GAME_CREATE_CANCELLED,
+} from "../../games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.js";
+import {
+  type StardewPlayerSettings,
+  StardewPlayerSettingsStore,
+  type StardewPlayerSettingsUpdate,
+} from "../../games/stardew/stardew-player-settings.js";
+import {
+  createStardewRoleLifecycleFacade,
+  type StardewRoleLifecycleReader,
+} from "../../games/stardew/stardew-role-lifecycle-facade.js";
+import { STARDEW_ACTION_ADAPTERS } from "../../games/stardew/tools/action-registry.js";
+import { readIdentityProfile } from "../../identity-profile.js";
+import { resolveRuntimePaths } from "../../runtime-identity.js";
+import { deployStardewCompanionMod, readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
+import { companionModOutcomeFor } from "../../stardew-game-install/desktop-entry-mod-deployment.js";
+import {
+  createWindowsGogDiscoveryProposal,
+  createWindowsMicrosoftStoreDiscoveryProposal,
+  probeStardewGameRoot,
+  requireStardewGameInstalled,
+  requireStardewModLoaderInstalled,
+  STARDEW_MOD_LOADER_MISSING,
+  STARDEW_NOT_A_STARDEW_INSTALL,
+} from "../../stardew-game-install/discovery.js";
+import { createPublishedWindowsReparseInspector } from "../../windows-reparse-inspector/index.js";
+import {
+  selectStardewFolder,
+  type WindowsStardewFolderPickerCapability,
+} from "../../windows-stardew-folder-picker/index.js";
+import {
+  createStardewInstallationDiscoveryProvider,
+  createWindowsSteamInstallationSource,
+  STARDEW_CANDIDATE_INVALID,
+} from "../../windows-stardew-installation-discovery/index.js";
+import {
+  createStardewGameSurfaceWorldBindingReader,
+  projectCapabilityView,
+} from "./stardew-game-surface-projection.js";
+import {
+  createStardewOwnedFarmhandGameSessionMaterializer,
+  type StardewFarmhandGameSessionFacade,
+  type StardewOwnedFarmhandGameSessionMaterializer,
+} from "./stardew-owned-farmhand-game-session-materializer.internal.js";
 
 export type StardewPrivateActivationSnapshot = Readonly<{
   schemaVersion: 1;
@@ -191,7 +192,6 @@ import type {
   StardewGameSurfaceLaunchReadinessReader,
   StardewGameSurfaceLaunchReadinessView,
   StardewGameSurfaceWorldBindingReader,
-  StardewGameSurfaceWorldBindingView,
 } from "../../game-browser/game-surface-reader-types.js";
 export type StardewGameSessionCreationAuthority = Readonly<{
   createGameSessionMetadata(input: ProductionGameSessionCreateInput): Promise<ProductionGameSessionMetadata>;
@@ -350,62 +350,6 @@ export type StardewPlayerHostRoleExitReader = Readonly<{
 type StardewAttemptEnding = Readonly<{ kind: "endgame" }> | Readonly<{ kind: "player_host_exit"; exitCode: number }>;
 
 /** One result of the last attempt: ended, still launcher-able, or nothing yet. */
-/**
- * The live connection's capability count, as the ONE redacted fact the browser publishes about it.
- *
- * <p>
- * The number already exists: `IntegrationLifecycleSnapshot` reduces the attached connection to
- * `availableCapabilities` (`continuity-semantic-game-runtime-materializer.ts`), counting the integrations the policy
- * keeps visible, and `ConnectedSemanticGameLease.lifecycleSnapshot()` is the only handle on it. This maps that reading
- * and adds nothing: no second count, no default.
- * </p>
- *
- * <p>
- * THREE ZEROS STAY APART. `unavailable` means the source produced no reading at all and a non-`current` freshness means
- * the reading it produced is not this moment's - both are `not_measured`, and neither carries a count, because the
- * number is unknown. A measured `0` is `published` with `count: 0`: the runtime answered and advertised nothing.
- * </p>
- */
-export function projectCapabilityView(
-  lifecycle: HostGameLifecycleSnapshot | undefined,
-): StardewGameSurfaceCapabilityView {
-  if (lifecycle === undefined) return Object.freeze({ status: "not_measured", reason: "no_attached_runtime" });
-  if (lifecycle.availability !== "available")
-    return Object.freeze({ status: "not_measured", reason: "host_game_state_unavailable" });
-  if (lifecycle.freshness !== "current")
-    return Object.freeze({ status: "not_measured", reason: `host_game_state_${lifecycle.freshness}` });
-  return Object.freeze({ status: "published", count: lifecycle.availableCapabilities.count });
-}
-
-/**
- * The one consumer of the integration-private resolver: turns the lifecycle's own
- * active game session into the world-binding projection the browser read publishes.
- * It owns no store, no cache and no second session identity - it resolves through
- * the same resolver the resume seam uses, so a projection can never name a world
- * the resume path would refuse.
- */
-export function createStardewGameSurfaceWorldBindingReader(
-  resolver: StardewWorldBindingResolver,
-  readActiveGameSessionId: () => string | undefined,
-): StardewGameSurfaceWorldBindingReader {
-  return Object.freeze({
-    async readWorldBindingView(): Promise<StardewGameSurfaceWorldBindingView> {
-      const gameSessionId = readActiveGameSessionId();
-      if (gameSessionId === undefined) return Object.freeze({ status: "none" });
-      try {
-        const outcome = await resolver.resolveWorldBinding(gameSessionId);
-        // A missing, foreign or terminal binding is a lifecycle that holds no world
-        // here: the create/resume seam that produced this id settles such a row by
-        // failing or terminating it, so there is no world to name.
-        if (!outcome.ok) return Object.freeze({ status: "none" });
-        return Object.freeze({ status: "bound", worldRef: outcome.binding.bindingRef });
-      } catch {
-        return Object.freeze({ status: "unavailable" });
-      }
-    },
-  });
-}
-
 /**
  * The outcome of confirming or picking an installation.
  *
@@ -1475,7 +1419,7 @@ function createCoordinator(
     // not launched yet would attribute the last attempt's ending to this one. The flags
     // below are set by the one launch path and cleared by the one settle, so they are the
     // exact statement of "this lifecycle has launched a role for the attempt it holds".
-    if (!playerHostLaunchThroughRuntime && !aiClientLaunchThroughRuntime) return null;
+    if (!(playerHostLaunchThroughRuntime || aiClientLaunchThroughRuntime)) return null;
     const reported = readPlayerHostRoleExit === undefined ? null : readPlayerHostRoleExit();
     if (reported === null || reported.role !== "player_host") return null;
     playerHostExit = Object.freeze({ role: "player_host" as const, exitCode: reported.exitCode, atMs: Date.now() });
@@ -3152,7 +3096,7 @@ function createCoordinator(
     const owner = exactOwner;
     if (owner === undefined || lifecycleState === "launch_quarantined" || isClosing()) return undefined;
     const endedByReportedExit = recordPlayerHostExit() !== null;
-    if (!endedByReportedExit && !endgameSettled) return undefined;
+    if (!(endedByReportedExit || endgameSettled)) return undefined;
     // The ended attempt's own activation latch belongs to the attempt being handed back,
     // not to the one being prepared, and it is released here - synchronously, before the
     // first await - so the very call that settles the attempt is the one that may prepare

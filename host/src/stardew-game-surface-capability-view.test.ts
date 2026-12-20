@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { projectCapabilityView } from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
-import { GameBrowserValidatorsV1, type GameBrowserStateV1 } from "./game-browser-contract/index.js";
+import { projectCapabilityView } from "./composition/stardew/stardew-game-surface-projection.js";
+import { type GameBrowserStateV1, GameBrowserValidatorsV1 } from "./game-browser-contract/index.js";
 
 /**
  * `capabilityReader` IS THE WIRE BETWEEN A FACT THE HOST ALREADY MEASURES AND THE PANEL THAT RENDERS IT.
