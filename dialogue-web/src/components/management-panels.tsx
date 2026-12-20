@@ -1686,7 +1686,7 @@ export function MemoryPanel({
 }>): ReactElement {
   const statusText = (status: string, pinned: boolean, origin: string): string => {
     const base = MEMORY_STATUS_LABELS[status]?.[locale === "zh-CN" ? "zh" : "en"] ?? status;
-    const pinnedLabels = locale === "zh-CN" ? ["固定 · 已锁", "固定"] : ["Pinned · Locked", "Pinned"];
+    const pinnedLabels = [labels.memoryPinnedLocked, labels.memoryPinned];
     return pinned ? `${base} · ${pinnedLabels[origin === "player" ? 0 : 1]}` : base;
   };
   // The filter is presentation state, not a projection: switching it re-reads

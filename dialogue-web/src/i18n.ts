@@ -197,6 +197,8 @@ const en = {
   /** …and what the two entry editors say, the player's own new memory and a row's correction. */
   memoryCreateRequired: "Write what she should remember before keeping it.",
   memoryItemRequired: "A memory needs its words before it can be kept.",
+  memoryPinnedLocked: "Pinned · Locked",
+  memoryPinned: "Pinned",
   // The Memory panel's origin filter. One chip, one dimension, and the two
   // origin chips reuse the row labels above: the filter never needs its own
   // vocabulary for the same split.
@@ -1544,6 +1546,8 @@ const zh: Messages = {
   memoryChapterRequired: "这一章还没有内容，存不下来。",
   memoryCreateRequired: "先写下要她记住的内容，再保存。",
   memoryItemRequired: "这条记忆还没有内容，存不下来。",
+  memoryPinnedLocked: "固定 · 已锁",
+  memoryPinned: "固定",
   memoryFilterAll: "全部",
   memorySearch: "查找一条记忆",
   memorySearchEmpty: "这里没有符合的内容。",

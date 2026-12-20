@@ -1545,7 +1545,7 @@ export function createStardewObservationTools(
     name: "stardew_search_interactions",
     label: "Search Stardew Interactions",
     description:
-      "Search the live Stardew interaction surface by keyword (empty query lists up to `limit` entries with `omitted` count). Excludes denied/unpublished actions. THE WORDS ARE THE MOD'S OWN ENGLISH: ids and labels read 'cut_weeds', 'Break a rock' — a query in another language matches nothing, and an empty answer carries a sample of what exists so the vocabulary can be read off it.",
+      "Search the live Stardew interaction surface by keyword (empty query lists up to `limit` entries with `omitted` count). Excludes denied/unpublished actions. THE WORDS ARE THE MOD'S OWN ENGLISH: ids and labels read 'cut_weeds' (the builder method `stardew_plan_work` exposes) and 'Break a rock' — a query in another language matches nothing, and an empty answer carries a sample of what exists so the vocabulary can be read off it.",
     parameters: Type.Object({
       query: Type.String({
         minLength: 0,

@@ -97,8 +97,12 @@ export function CompanionHabitsSection({
             <label>
               <input
                 type="checkbox"
+                className="companion-habit-switch"
                 checked={!habit.disabled}
                 disabled={pending || revision === null}
+                aria-label={
+                  revision === null ? `${habit.text}: ${labels.companionInspectorHabitsNotLoaded}` : undefined
+                }
                 onChange={(event) => toggle(habit.id, !event.target.checked)}
                 data-companion-habit-switch
               />
@@ -108,7 +112,18 @@ export function CompanionHabitsSection({
         ))}
       </ul>
       {anyDisabled ? (
-        <button type="button" disabled={pending || revision === null} onClick={() => void save([])} data-companion-habits-restore>
+        <button
+          type="button"
+          className="small-button"
+          disabled={pending || revision === null}
+          aria-label={
+            revision === null
+              ? `${labels.companionInspectorHabitsRestore}: ${labels.companionInspectorHabitsNotLoaded}`
+              : undefined
+          }
+          onClick={() => void save([])}
+          data-companion-habits-restore
+        >
           {labels.companionInspectorHabitsRestore}
         </button>
       ) : null}

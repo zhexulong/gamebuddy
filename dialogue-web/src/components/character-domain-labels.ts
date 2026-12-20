@@ -185,10 +185,11 @@ export type CharacterLabels = Readonly<{
   companionInspectorWorldBookAbsent: string;
   companionInspectorHabitsTitle: string;
   companionInspectorHabitsAbsent: string;
-/** What a switch that no longer names any habit says: the card changed, the switch did not. */
+  /** What a switch that no longer names any habit says: the card changed, the switch did not. */
   companionInspectorHabitsStaleSwitch: string;
-/** The button that clears the player's switches: her card decides again. */
+  /** The button that clears the player's switches: her card decides again. */
   companionInspectorHabitsRestore: string;
+  companionInspectorHabitsNotLoaded: string;
   habitsSaveFailed: string;
   /** "She was made without one" for a group whose heading already names the group. */
   companionInspectorAbsent: string;
@@ -643,6 +644,7 @@ const en: CharacterLabels = Object.freeze({
   companionInspectorHabitsAbsent: "Her card gave her none she acts on by herself.",
   companionInspectorHabitsStaleSwitch: "A switched-off habit is no longer in her card.",
   companionInspectorHabitsRestore: "Restore the habits her card gave her",
+  companionInspectorHabitsNotLoaded: "Her habits cannot be changed until her record is loaded.",
   habitsSaveFailed: "Could not save her habits. Try again.",
   companionInspectorAbsent: "She was made without one.",
   newCompanionTitle: "New companion",
@@ -993,6 +995,7 @@ const zh: CharacterLabels = Object.freeze({
   companionInspectorHabitsAbsent: "这张卡没有给她能自己动起来的习性。",
   companionInspectorHabitsStaleSwitch: "有一个关掉的习性已经不在她的卡里了。",
   companionInspectorHabitsRestore: "还原她卡片自带的习性",
+  companionInspectorHabitsNotLoaded: "她的记录还没读到，现在还不能改她的习性。",
   habitsSaveFailed: "无法保存她的习性，请再试一次。",
   companionInspectorAbsent: "创建她时没有这项设定。",
   newCompanionTitle: "新建伙伴",

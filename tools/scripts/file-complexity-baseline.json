@@ -5,7 +5,7 @@
     "dialogue-web/src/components/management-panels.tsx": 2309,
     "dialogue-web/src/components/management-surface-panels.tsx": 2654,
     "dialogue-web/src/management-pipeline-api.ts": 5155,
-    "dialogue-web/src/style.css": 8098,
+    "dialogue-web/src/style.css": 8138,
     "dialogue-web/tests/composed-reference-game-browser-api.test.mjs": 1777,
     "gates/arch/check-code-duplication.mjs": 1721,
     "gates/meta/audit-totality.mjs": 3285,
