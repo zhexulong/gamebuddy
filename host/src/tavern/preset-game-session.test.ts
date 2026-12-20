@@ -109,7 +109,7 @@ test("the shipped preset contributes its sampler values, its `main` to the syste
   );
   assert.equal(preset.postHistory.disposition, "applied");
   assert.equal(preset.postHistory.segment, "tail");
-  assert.match(preset.postHistory.text, /此时仅回应眼前实景/u);
+  assert.match(preset.postHistory.text, /此时结合眼前实景/u);
   // `{{user}}`/`{{char}}` are rendered by the preset's own evaluator, with the companion's name from the profile.
   assert.ok(!preset.postHistory.text.includes("{{char}}"), "an entry's macros must be rendered, never published raw");
   assert.deepEqual(preset.disabled, []);
