@@ -3,15 +3,17 @@ import test from "node:test";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
+  parseStardewOperatorConfig,
+  STARDEW_INTEGRATION_LAUNCHER,
+} from "./composition/stardew/stardew-integration-launcher.js";
+import { composeGameProfile, GameBrowserFixtureV1 } from "./game-browser-contract/index.js";
+import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "./game-integration-adapter.js";
+import {
   bindIntegrationIdentity,
   type ConfigurableIntegrationLauncher,
   createIntegrationCatalog,
-  type GameLifecycleProviderCapability,
   type GamePresentationProjection,
 } from "./integration-catalog.js";
-import { GameBrowserFixtureV1, composeGameProfile } from "./game-browser-contract/index.js";
-import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "./game-integration-adapter.js";
-import { parseStardewOperatorConfig, STARDEW_INTEGRATION_LAUNCHER } from "./composition/stardew/stardew-integration-launcher.js";
 
 function launcher(id = "arcade"): ConfigurableIntegrationLauncher {
   const action = defineTool({
@@ -152,10 +154,6 @@ type HasExactKeys<T, TKeys extends PropertyKey> = Exclude<keyof T, TKeys> extend
     ? true
     : false
   : false;
-/** The generic provider capability stays exactly close + the optional presentation projection. */
-type GameLifecycleProviderCapabilityHasOnlyCloseAndPresentation = Assert<
-  HasExactKeys<GameLifecycleProviderCapability, "close" | "presentation">
->;
 /** The projection stays exactly the game profile, the game read, the push channel, its end, and the sink. */
 type GamePresentationProjectionHasOnlyTheGameSeams = Assert<
   HasExactKeys<
@@ -164,12 +162,9 @@ type GamePresentationProjectionHasOnlyTheGameSeams = Assert<
   >
 >;
 
-// The two compile-time seam assertions above are only meaningful if they are
-// evaluated; these bindings keep them in the emitted type check.
-const capabilityHasOnlyCloseAndPresentation: GameLifecycleProviderCapabilityHasOnlyCloseAndPresentation = true;
 const projectionHasOnlyTheGameSeams: GamePresentationProjectionHasOnlyTheGameSeams = true;
 
-test("game presentation projection is the generic seam a provider exposes without any game module crossing it", async () => {
+test("game presentation projection exposes only the generic read-only seams", async () => {
   const projection: GamePresentationProjection = {
     gameProfile: composeGameProfile({
       profileId: "gamebuddy.game.preview",
@@ -178,30 +173,17 @@ test("game presentation projection is the generic seam a provider exposes withou
       navigationItemIds: ["game"],
     }),
     readGame: async () => GameBrowserFixtureV1.state(),
-    // A presentation that holds no push channel still owes its producer's end: the composition closes it before
-    // the lifecycle it reads.
     close: () => undefined,
-    // The narrowest sink is the admission issuer binding alone; a provider adds
-    // only the lifecycle command seams its own activation owner implements.
     lifecycleActivationBindingSink: { bindBrowserAdmissionIssuer: () => undefined },
   };
-  const capability: GameLifecycleProviderCapability = {
-    close: async () => undefined,
-    presentation: projection,
-  };
 
-  assert.deepEqual(Object.keys(capability).sort(), ["close", "presentation"]);
-  // THE FIVE KEYS THE TYPE ABOVE DECLARES, not three of them: the projection grew `close` (a presentation that holds no
-  // push channel still owes its producer's end) and this literal kept the old list, so the runtime reading disagreed with
-  // the compile-time `HasExactKeys` assertion three lines up - one fact, two spellings, one of them stale.
   assert.deepEqual(Object.keys(projection).sort(), [
     "close",
     "gameProfile",
     "lifecycleActivationBindingSink",
     "readGame",
   ]);
-  assert.equal(capability.presentation, projection);
-  assert.equal(capabilityHasOnlyCloseAndPresentation && projectionHasOnlyTheGameSeams, true);
+  assert.equal(projectionHasOnlyTheGameSeams, true);
   const state = await projection.readGame({ csrfToken: "A".repeat(43), browserSessionExpiresAtMs: 1 });
   assert.equal(state.build.profileId, "gamebuddy.game.preview");
 });
