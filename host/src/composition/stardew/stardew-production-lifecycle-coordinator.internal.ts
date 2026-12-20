@@ -125,10 +125,8 @@ import {
   StardewPlayerSettingsStore,
   type StardewPlayerSettingsUpdate,
 } from "../../games/stardew/stardew-player-settings.js";
-import {
-  createStardewRoleLifecycleFacade,
-  type StardewRoleLifecycleReader,
-} from "../../games/stardew/stardew-role-lifecycle-facade.js";
+import { createStardewRoleLifecycleFacade } from "../../games/stardew/stardew-role-lifecycle-facade.js";
+import type { StardewRoleLifecycleReader } from "../../games/stardew/stardew-role-lifecycle-view.js";
 import { STARDEW_ACTION_ADAPTERS } from "../../games/stardew/tools/action-registry.js";
 import { readIdentityProfile } from "../../identity-profile.js";
 import { resolveRuntimePaths } from "../../runtime-identity.js";

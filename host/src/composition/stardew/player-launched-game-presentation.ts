@@ -14,7 +14,7 @@ import { readStardewInstallationRegistration } from "../../games/stardew/stardew
 import type {
   StardewRoleLifecycleReader,
   StardewRoleLifecycleView,
-} from "../../games/stardew/stardew-role-lifecycle-facade.js";
+} from "../../games/stardew/stardew-role-lifecycle-view.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import type { PlayerLaunchedRuntimePresentationState } from "./player-launched-companion-target.js";
 

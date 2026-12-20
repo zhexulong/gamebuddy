@@ -21,7 +21,7 @@ import type {
 import type {
   StardewRoleLifecycleReader,
   StardewRoleLifecycleView,
-} from "../games/stardew/stardew-role-lifecycle-facade.js";
+} from "../games/stardew/stardew-role-lifecycle-view.js";
 
 const context = {
   csrfToken: "QWxhZGRpbjpvcGVuIHNlc2FtZQ",

@@ -25,7 +25,7 @@ import type {
 import type {
   StardewRoleLifecycleReader,
   StardewRoleLifecycleView,
-} from "../games/stardew/stardew-role-lifecycle-facade.js";
+} from "../games/stardew/stardew-role-lifecycle-view.js";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
