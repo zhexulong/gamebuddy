@@ -109,6 +109,7 @@ export const GameAdapterSchemas = Object.freeze({
           adapterVersion: Type.String({ minLength: 1, maxLength: 128 }),
           protocolVersion: Type.Literal(GAME_ADAPTER_PROTOCOL_VERSION),
           capabilities: CapabilitySet,
+          observationKinds: Type.Array(ObservationKind, { maxItems: 64 }),
         },
         { additionalProperties: false },
       ),
@@ -125,7 +126,6 @@ export const GameAdapterSchemas = Object.freeze({
         {
           adapterId: OpaqueId,
           negotiatedCapabilities: CapabilitySet,
-          observationKinds: Type.Array(ObservationKind, { maxItems: 64 }),
           limits: AdapterLimits,
         },
         { additionalProperties: false },
@@ -290,6 +290,7 @@ export const GameAdapterSchemas = Object.freeze({
           queryId: OpaqueId,
           kind: QueryKind,
           parameters: JsonObject,
+          cursor: Type.Optional(OpaqueId),
           deadlineMs: Type.Optional(PositiveInt),
           minWorldRevision: Type.Optional(NonNegativeInt),
         },
@@ -393,6 +394,29 @@ export const GameAdapterValidators: Readonly<Record<keyof typeof GameAdapterSche
     Validator
   >,
 );
+
+export type GameAdapterMessageDirection = "adapter_to_host" | "host_to_adapter" | "both";
+
+/** Single authority for which side originates each closed message schema. */
+export const GAME_ADAPTER_MESSAGE_DIRECTIONS: Readonly<
+  Record<keyof typeof GameAdapterSchemas, GameAdapterMessageDirection>
+> = Object.freeze({
+  Hello: "adapter_to_host",
+  Welcome: "host_to_adapter",
+  SessionClaim: "adapter_to_host",
+  SessionBind: "host_to_adapter",
+  SessionReject: "host_to_adapter",
+  CatalogPublish: "adapter_to_host",
+  ActionExecute: "host_to_adapter",
+  ActionReceipt: "adapter_to_host",
+  SessionStop: "host_to_adapter",
+  StopSettled: "adapter_to_host",
+  ObservationQuery: "host_to_adapter",
+  ObservationResult: "adapter_to_host",
+  SpeechDeliver: "host_to_adapter",
+  SpeechDelivered: "adapter_to_host",
+  Error: "both",
+});
 
 /** Validates one wire message against the closed union and returns the matched message name. */
 export function validateGameAdapterMessage(

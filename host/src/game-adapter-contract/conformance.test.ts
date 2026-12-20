@@ -9,7 +9,6 @@ import {
   FAKE_ADAPTER_GAME_VERSION,
   FAKE_ADAPTER_ID,
   FAKE_ADAPTER_LIMITS,
-  FAKE_ADAPTER_OBSERVATION_KINDS,
   FAKE_ADAPTER_PLAYER_ID,
   FAKE_ADAPTER_SAVE_ID,
   FAKE_ADAPTER_SESSION_ID,
@@ -78,19 +77,18 @@ async function launchBoundHost(): Promise<BoundHost> {
   assert.equal(hello.payload.adapterVersion, FAKE_ADAPTER_VERSION);
   assert.equal(hello.payload.protocolVersion, GAME_ADAPTER_PROTOCOL_VERSION);
   assert.deepEqual(hello.payload.capabilities, FAKE_ADAPTER_CAPABILITIES);
+  assert.deepEqual(validateAdapterObservationKinds(hello.payload.observationKinds), []);
   assert.equal(validateGameAdapterMessage(hello).ok, true);
 
   const welcome = host.sendWelcome(hello.requestId, {
     adapterId: FAKE_ADAPTER_ID,
     negotiatedCapabilities: FAKE_ADAPTER_CAPABILITIES,
-    observationKinds: [...FAKE_ADAPTER_OBSERVATION_KINDS],
     limits: FAKE_ADAPTER_LIMITS,
   });
   assert.equal(welcome.type, "welcome");
   assert.equal(welcome.replyTo, hello.requestId);
   assert.equal(welcome.payload.adapterId, FAKE_ADAPTER_ID);
   assert.deepEqual(welcome.payload.negotiatedCapabilities, FAKE_ADAPTER_CAPABILITIES);
-  assert.deepEqual(validateAdapterObservationKinds(welcome.payload.observationKinds), []);
   assert.equal(
     GameAdapterValidators.Welcome.Check({
       ...welcome,
@@ -331,7 +329,8 @@ test("observation.query returns fresh paginated results and closed errors", asyn
     if (first.type !== "observation.result") return;
     assert.deepEqual(first.payload.data, { cells: ["a1", "a2"] });
     assert.equal(first.payload.hasMore, true);
-    assert.ok(typeof first.payload.nextCursor === "string" && first.payload.nextCursor.length > 0);
+    const firstCursor = first.payload.nextCursor;
+    assert.ok(typeof firstCursor === "string" && firstCursor.length > 0);
     const firstRevision = first.payload.worldRevision;
     assert.ok(firstRevision >= 10);
     assert.match(first.payload.rendered ?? "", /^world observation:/);
@@ -339,17 +338,21 @@ test("observation.query returns fresh paginated results and closed errors", asyn
     const second = await host.query({
       queryId: "q2",
       kind: PROBE_OBSERVATION_KIND,
-      parameters: { limit: 2, cursor: first.payload.nextCursor },
+      parameters: { limit: 2 },
+      cursor: firstCursor,
     });
     assert.equal(second.type, "observation.result");
     if (second.type !== "observation.result") return;
     assert.deepEqual(second.payload.data, { cells: ["c1", "c2"] });
     assert.equal(second.payload.hasMore, true);
+    const secondCursor = second.payload.nextCursor;
+    assert.ok(typeof secondCursor === "string" && secondCursor.length > 0);
 
     const third = await host.query({
       queryId: "q3",
       kind: PROBE_OBSERVATION_KIND,
-      parameters: { limit: 2, cursor: second.payload.nextCursor },
+      parameters: { limit: 2 },
+      cursor: secondCursor,
     });
     assert.equal(third.type, "observation.result");
     if (third.type !== "observation.result") return;
@@ -385,7 +388,8 @@ test("observation.query returns fresh paginated results and closed errors", asyn
     const badCursor = await host.query({
       queryId: "q7",
       kind: PROBE_OBSERVATION_KIND,
-      parameters: { limit: 2, cursor: "dead-cursor" },
+      parameters: { limit: 2 },
+      cursor: "dead-cursor",
     });
     assert.equal(badCursor.type, "error");
     if (badCursor.type === "error") assert.equal(badCursor.payload.code, "invalid_cursor");

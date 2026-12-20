@@ -33,6 +33,7 @@ export type ObservationResultPayload = GameAdapterWireMessageOf<"observation.res
 export type SpeechDeliverPayload = GameAdapterWireMessageOf<"speech.deliver">["payload"];
 export type SpeechDeliveredPayload = GameAdapterWireMessageOf<"speech.delivered">["payload"];
 export type StopSettledPayload = GameAdapterWireMessageOf<"stop.settled">["payload"];
+export type HelloPayload = GameAdapterWireMessageOf<"hello">["payload"];
 export type WelcomePayload = GameAdapterWireMessageOf<"welcome">["payload"];
 
 export const FAKE_ADAPTER_ID = "probe_adapter";
@@ -68,7 +69,7 @@ export const PROBE_ACTION_IDS = Object.freeze({
 export const PROBE_OBSERVATION_KIND = "probe_cells";
 export const PROBE_RESOLVED_TARGET = "resolved:north_tile";
 
-type ObservationKindDeclaration = WelcomePayload["observationKinds"][number];
+type ObservationKindDeclaration = HelloPayload["observationKinds"][number];
 type ActionDescriptorDeclaration = CatalogPublishPayload["actions"][number];
 
 export const FAKE_ADAPTER_OBSERVATION_KINDS: readonly ObservationKindDeclaration[] = [
@@ -79,7 +80,6 @@ export const FAKE_ADAPTER_OBSERVATION_KINDS: readonly ObservationKindDeclaration
       additionalProperties: false,
       properties: {
         limit: { type: "integer", minimum: 1, maximum: 4 },
-        cursor: { type: "string", minLength: 1, maxLength: 64 },
       },
     },
     result: {

@@ -11,6 +11,7 @@ import { GAME_ADAPTER_FIELD_LEDGER } from "./field-ledger.js";
 import {
   GAME_ADAPTER_CAPABILITIES,
   GAME_ADAPTER_MAX_FRAME_BYTES,
+  GAME_ADAPTER_MESSAGE_DIRECTIONS,
   GAME_ADAPTER_PROTOCOL,
   GAME_ADAPTER_PROTOCOL_VERSION,
   GameAdapterSchemas,
@@ -27,6 +28,7 @@ const hello = Object.freeze({
     adapterVersion: "0.1.0",
     protocolVersion: GAME_ADAPTER_PROTOCOL_VERSION,
     capabilities: { session: 1, action: 1, observation: 1, speech: 1 },
+    observationKinds: [],
   },
 });
 
@@ -112,6 +114,10 @@ test("core message schemas accept the closed happy-path frames", () => {
 test("core message schemas reject extra fields, wrong protocol and missing bound fields", () => {
   assert.equal(validateGameAdapterMessage({ ...hello, extra: true }).ok, false);
   assert.equal(validateGameAdapterMessage({ ...hello, protocol: "gamebuddy.adapter/v2" }).ok, false);
+  assert.equal(
+    validateGameAdapterMessage({ ...hello, payload: { ...hello.payload, observationKinds: undefined } }).ok,
+    false,
+  );
   assert.equal(validateGameAdapterMessage({ ...actionExecute, sessionId: undefined }).ok, false);
   assert.equal(
     validateGameAdapterMessage({ ...actionReceipt, payload: { ...actionReceipt.payload, extra: 1 } }).ok,
@@ -303,7 +309,7 @@ test("adapter declarations enforce the supported closed schema subset", () => {
   assert.deepEqual(observation, []);
 });
 
-test("catalog.publish payload and welcome observation kinds use the same closed subset", () => {
+test("catalog.publish payload and adapter hello observation kinds use the same closed subset", () => {
   const catalog = {
     catalogRevision: 1,
     actions: [actionDescriptor],
@@ -385,6 +391,44 @@ test("every public schema field has producer, consumer, behavior and test ledger
     assert.ok(entry.behavior.length > 0, `${field}.behavior`);
     assert.ok(entry.tests.length > 0, `${field}.tests`);
   }
+});
+
+test("message direction and field ledger ownership agree for every closed schema", () => {
+  const schemaNames = Object.keys(GameAdapterSchemas) as (keyof typeof GameAdapterSchemas)[];
+  assert.deepEqual(Object.keys(GAME_ADAPTER_MESSAGE_DIRECTIONS).sort(), [...schemaNames].sort());
+  const fieldDirections = new Map<string, Set<string>>();
+  for (const schemaName of schemaNames) {
+    const direction = GAME_ADAPTER_MESSAGE_DIRECTIONS[schemaName];
+    const fields = new Set<string>();
+    collectSchemaPropertyNames(GameAdapterSchemas[schemaName], fields);
+    for (const field of fields) {
+      const seen = fieldDirections.get(field) ?? new Set<string>();
+      seen.add(direction);
+      fieldDirections.set(field, seen);
+    }
+  }
+  const findings: string[] = [];
+  for (const [field, directions] of [...fieldDirections].sort(([left], [right]) => left.localeCompare(right))) {
+    const entry = GAME_ADAPTER_FIELD_LEDGER[field];
+    assert.ok(entry !== undefined, `${field} has a message but no field ledger entry`);
+    if (directions.has("both") || (directions.has("adapter_to_host") && directions.has("host_to_adapter"))) {
+      if (entry.producer !== "both" || !entry.consumers.includes("host") || !entry.consumers.includes("adapter"))
+        findings.push(
+          `${field}: appears in both directions but ledger says producer=${entry.producer} consumers=${entry.consumers.join(",")}`,
+        );
+    } else if (directions.has("adapter_to_host")) {
+      if (entry.producer !== "adapter" || !entry.consumers.includes("host") || entry.consumers.includes("adapter"))
+        findings.push(
+          `${field}: adapter_to_host field has ledger producer=${entry.producer} consumers=${entry.consumers.join(",")}`,
+        );
+    } else if (directions.has("host_to_adapter")) {
+      if (entry.producer !== "host" || !entry.consumers.includes("adapter") || entry.consumers.includes("host"))
+        findings.push(
+          `${field}: host_to_adapter field has ledger producer=${entry.producer} consumers=${entry.consumers.join(",")}`,
+        );
+    }
+  }
+  assert.deepEqual(findings, [], findings.join("; "));
 });
 
 test("oversized frames fail before schema matching", () => {
