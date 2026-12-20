@@ -66,10 +66,18 @@ test("Dialogue Web runtime boundary keeps the Vite toolchain build-only", async 
   const runtimeDependencies = Object.keys(manifest.dependencies ?? {}).sort();
   const developmentDependencies = Object.keys(manifest.devDependencies ?? {}).sort();
 
-  // The runtime set is a deliberate allowlist: the three UI libraries plus the
-  // two browser-only rendering libraries (marked + DOMPurify) the companion
-  // prose renderer needs. Everything else stays build/test-only.
-  assert.deepEqual(runtimeDependencies, ["dompurify", "lucide-react", "marked", "react", "react-dom"]);
+  // The runtime set is a deliberate allowlist: the three UI libraries, the two
+  // browser-only rendering libraries (marked + DOMPurify) the companion prose
+  // renderer needs, and the browser problem-vocabulary package the Game client
+  // reads at runtime. Everything else stays build/test-only.
+  assert.deepEqual(runtimeDependencies, [
+    "@gamebuddy/stardew-problem-vocabulary",
+    "dompurify",
+    "lucide-react",
+    "marked",
+    "react",
+    "react-dom",
+  ]);
 
   // Vite and its PostCSS/nanoid transitive closure are used only by these
   // build/dev entrypoints; the Host serves the generated dist/ files.
