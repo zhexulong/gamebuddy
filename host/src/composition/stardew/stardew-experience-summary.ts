@@ -33,6 +33,7 @@ export type StardewExperienceSummaryTracker = Readonly<{
     reasonCode?: string,
     snapshot?: Snapshot | null,
     executionId?: string,
+    evidence?: unknown,
   ) => void;
   observeWorldFact: (fact: WorldFact, snapshot?: Snapshot | null) => Promise<void>;
   flush: () => Promise<boolean>;
@@ -114,6 +115,79 @@ const ACTION_PHRASE_BY_ID: Readonly<Record<string, Readonly<{ zh: string; en: st
     ),
   ),
 );
+
+const LOCATION_LABELS_ZH: Readonly<Record<string, string>> = Object.freeze({
+  Town: "鹈鹕镇",
+  Mine: "矿洞",
+  Saloon: "星落酒吧",
+  SeedShop: "皮埃尔杂货店",
+  Forest: "煤矿森林",
+  Beach: "海滩",
+  Mountain: "山区",
+  BusStop: "巴士站",
+  Backwoods: "后山",
+  AnimalShop: "玛妮牧场",
+  ScienceHouse: "木匠工坊",
+  Blacksmith: "铁匠铺",
+  ArchaeologyHouse: "博物馆",
+  CommunityCenter: "社区中心",
+  WizardHouse: "法师塔",
+  Railroad: "铁路",
+  Sewer: "下水道",
+  Desert: "沙漠",
+  IslandSouth: "姜岛",
+  IslandEast: "姜岛",
+  IslandNorth: "姜岛",
+  IslandWest: "姜岛",
+  IslandFarmHouse: "姜岛农舍",
+  FishShop: "鱼店",
+  JojaMart: "Joja 超市",
+  ManorHouse: "镇长庄园",
+  SandyHouse: "绿洲",
+});
+
+function boundedConcreteName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.replace(/\s+/gu, " ").trim();
+  if (trimmed.length === 0 || trimmed.length > 32) return null;
+  if (/[()={};|,\n\r\t]/u.test(trimmed)) return null;
+  if (/^[A-Za-z0-9_]+$/u.test(trimmed)) return null;
+  return trimmed;
+}
+
+function receiptEvidenceFields(evidence: unknown): Readonly<Record<string, string>> {
+  const record = evidence && typeof evidence === "object" ? (evidence as { detail?: unknown }) : null;
+  const detail = typeof record?.detail === "string" ? record.detail : "";
+  const fields: Record<string, string> = {};
+  for (const segment of detail.split(";")) {
+    const index = segment.indexOf("=");
+    if (index <= 0) continue;
+    fields[segment.slice(0, index)] = segment.slice(index + 1);
+  }
+  return fields;
+}
+
+function displayNameByQualifiedId(snapshot: Snapshot | null | undefined, id: string): string | null {
+  if (!snapshot || typeof id !== "string" || id.length === 0) return null;
+  const families: readonly (readonly Readonly<{ qualifiedItemId?: string; displayName?: string }>[] | undefined)[] = [
+    snapshot.seedSupplyTargets,
+    snapshot.seedTargets,
+    snapshot.fertilizerTargets,
+    snapshot.foodTargets,
+    snapshot.shippingBinTargets,
+    snapshot.inventoryItemFacts,
+  ];
+  for (const family of families) {
+    if (!Array.isArray(family)) continue;
+    for (const row of family) {
+      if (row.qualifiedItemId === id) {
+        const name = boundedConcreteName(row.displayName);
+        if (name !== null) return name;
+      }
+    }
+  }
+  return null;
+}
 
 const PREMISE_PHRASE_BY_ACTIVITY_ZH: Readonly<Record<string, string>> = Object.freeze({
   清理地里杂草与石块: "顺手把田埂边的杂草碎石清开",
@@ -208,6 +282,9 @@ export function createStardewExperienceSummaryTracker(
   let activeDay: DayHeader | null = null;
   const activityLabels = new Set<string>();
   const notableEvents = new Set<string>();
+  const visitedPlaces = new Set<string>();
+  const caughtFish = new Set<string>();
+  const handledItems = new Set<string>();
   const canonicalEvidenceIds = new Set<string>();
   let latestEvidenceAtMs = 0;
   const recentSharedActivities: string[] = [];
@@ -226,9 +303,55 @@ export function createStardewExperienceSummaryTracker(
     latestEvidenceAtMs = Math.max(latestEvidenceAtMs, atMs);
   };
 
+  const addBounded = (bucket: Set<string>, value: unknown): void => {
+    const name = boundedConcreteName(value);
+    if (name !== null && bucket.size < 4) bucket.add(name);
+  };
+
+  const recordSnapshotNouns = (snapshot: Snapshot | null | undefined): void => {
+    if (!snapshot) return;
+    const rawLocation = typeof snapshot.location === "string" ? snapshot.location : "";
+    if (rawLocation.length > 0 && rawLocation !== "Farm" && rawLocation !== "FarmHouse") {
+      const display = zh
+        ? (LOCATION_LABELS_ZH[rawLocation] ??
+          (snapshot.locationDisplayName !== rawLocation ? boundedConcreteName(snapshot.locationDisplayName) : null))
+        : (boundedConcreteName(snapshot.locationDisplayName) ??
+          (rawLocation.length <= 32 && !/^[A-Za-z_]+$/u.test(rawLocation) ? rawLocation : null));
+      if (display !== null && display !== undefined) addBounded(visitedPlaces, display);
+    }
+  };
+
+  const recordReceiptNouns = (actionId: string, evidence: unknown, snapshot: Snapshot | null | undefined): void => {
+    const fields = receiptEvidenceFields(evidence);
+    if (actionId === "fish_here") {
+      addBounded(caughtFish, fields.display_name);
+      return;
+    }
+    const itemId = fields.item ?? fields.planted_item ?? fields.output ?? fields.harvested_item;
+    if (actionId === "harvest_crop") {
+      const tile = snapshot?.cropTargets?.find((row) => {
+        const evidenceTile = fields.tile;
+        return typeof evidenceTile === "string" && evidenceTile === `${String(row.x)},${String(row.y)}`;
+      });
+      addBounded(handledItems, tile?.displayName ?? displayNameByQualifiedId(snapshot, itemId ?? ""));
+      return;
+    }
+    if (
+      actionId === "shop_purchase" ||
+      actionId === "plant_seed" ||
+      actionId === "craft_item" ||
+      actionId === "cook_recipe"
+    ) {
+      addBounded(handledItems, displayNameByQualifiedId(snapshot, itemId ?? "") ?? fields.display_name ?? fields.name);
+    }
+  };
+
   const resetDayCounters = (): void => {
     activityLabels.clear();
     notableEvents.clear();
+    visitedPlaces.clear();
+    caughtFish.clear();
+    handledItems.clear();
     canonicalEvidenceIds.clear();
     latestEvidenceAtMs = 0;
   };
@@ -239,14 +362,17 @@ export function createStardewExperienceSummaryTracker(
     reasonCode?: string,
     snapshot?: Snapshot | null,
     executionId?: string,
+    evidence?: unknown,
   ): void => {
     activeDay = readDayHeader(snapshot, activeDay);
+    recordSnapshotNouns(snapshot);
     if (reasonCode === "clear_step_blocked") {
       notableEvents.add(zh ? "途中被杂草路障挡过路" : "ran into a path blocker");
       recordEvidence(executionId ? `receipt:${executionId}` : `action:${actionId}`);
     }
     if (!SUCCEEDED_STATES.has(state)) return;
     recordEvidence(executionId ? `receipt:${executionId}` : `action:${actionId}`);
+    recordReceiptNouns(actionId, evidence, snapshot);
     const phrase = ACTION_PHRASE_BY_ID[actionId];
     if (phrase !== undefined) {
       const label = zh ? phrase.zh : phrase.en;
@@ -278,9 +404,24 @@ export function createStardewExperienceSummaryTracker(
       ? (SEASON_LABELS_ZH[activeDay.seasonIndex] ?? "春")
       : (SEASON_NAMES_EN[activeDay.seasonIndex] ?? "Spring");
     const weather = zh ? (WEATHER_LABELS_ZH[activeDay.weather] ?? activeDay.weather) : activeDay.weather;
+    const concreteZh = [
+      visitedPlaces.size > 0 ? `去过地点：${[...visitedPlaces].join("、")}` : "",
+      caughtFish.size > 0 || handledItems.size > 0 ? `具体见闻：${[...caughtFish, ...handledItems].join("、")}` : "",
+    ].filter(Boolean);
+    const concreteEn = [
+      visitedPlaces.size > 0 ? `visited ${[...visitedPlaces].join(", ")}` : "",
+      caughtFish.size > 0 || handledItems.size > 0 ? `noticed ${[...caughtFish, ...handledItems].join(", ")}` : "",
+    ].filter(Boolean);
+    const concrete = zh
+      ? concreteZh.length > 0
+        ? `（${concreteZh.join("；")}）`
+        : ""
+      : concreteEn.length > 0
+        ? ` (${concreteEn.join("; ")})`
+        : "";
     return zh
-      ? `游戏第${String(activeDay.year)}年${season}第${String(activeDay.dayOfMonth)}天（${weather}）：${parts.join("、")}。`
-      : `Game Year ${String(activeDay.year)} ${season} ${String(activeDay.dayOfMonth)} (${weather}): ${parts.join(", ")}.`;
+      ? `游戏第${String(activeDay.year)}年${season}第${String(activeDay.dayOfMonth)}天（${weather}）：${parts.join("、")}${concrete}。`
+      : `Game Year ${String(activeDay.year)} ${season} ${String(activeDay.dayOfMonth)} (${weather}): ${parts.join(", ")}.${concrete}`;
   };
 
   const capturePendingSharedPremisesContext = (): void => {
@@ -374,7 +515,13 @@ export interface MaterializerExperienceBridge {
     nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
   ) => void;
   wrapReceiptBinder: <
-    T extends Readonly<{ actionId: string; state: string; reasonCode?: string; executionId?: string }>,
+    T extends Readonly<{
+      actionId: string;
+      state: string;
+      reasonCode?: string;
+      executionId?: string;
+      evidence?: unknown;
+    }>,
   >(
     inner: ((receipt: T) => void) | undefined,
   ) => (receipt: T) => void;
@@ -427,6 +574,7 @@ export function createMaterializerExperienceBridge(
         receipt.reasonCode,
         args.readSnapshot(),
         receipt.executionId,
+        receipt.evidence,
       );
       inner?.(receipt);
     },

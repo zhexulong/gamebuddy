@@ -474,3 +474,44 @@ test("createStardewExperienceSummaryTracker writes canonical-evidence SharedPrem
   assert.equal(afterPlayerLock.playerLocked, true);
   await rm(root, { recursive: true, force: true });
 });
+
+test("experience episodes keep bounded concrete places, fish, and items without wire ids", async () => {
+  const written: Array<{ content: string }> = [];
+  const tracker = createStardewExperienceSummaryTracker({
+    continuityId: "cont_concrete",
+    runtimeCwd: "C:/tmp/runtime-concrete",
+    sourceSessionId: "game-concrete",
+    locale: "zh-CN",
+    recorder: async (entry) => {
+      written.push(entry);
+      return { recorded: true, stateToken: "tok_concrete", archivedCount: 0 };
+    },
+  });
+  const town = sampleSnapshot({
+    dayOfMonth: 2,
+    location: "Town",
+    locationDisplayName: "鹈鹕镇",
+    cropTargets: [{ targetId: "crop_1", x: 50, y: 12, cropId: "1", displayName: "防风草" }] as unknown as NonNullable<
+      Snapshot["cropTargets"]
+    >,
+    seedSupplyTargets: [{ qualifiedItemId: "(O)472", displayName: "防风草种子" }] as unknown as NonNullable<
+      Snapshot["seedSupplyTargets"]
+    >,
+  });
+  tracker.observeActionOutcome("fish_here", "succeeded", undefined, town, "exec_fish", {
+    detail: "location=Town;target=water_1;tile=12,20;caught_qualified_item_id=(O)136;display_name=太阳鱼;fish_size=12",
+  });
+  tracker.observeActionOutcome("shop_purchase", "succeeded", undefined, town, "exec_shop", {
+    detail: "shop=SeedShop;location=Town;item=(O)472;purchased=1;gained=1",
+  });
+  tracker.observeActionOutcome("harvest_crop", "succeeded", undefined, town, "exec_harvest", {
+    detail: "location=Town;tile=50,12;item=(O)400;crop=1",
+  });
+  assert.equal(await tracker.flush(), true);
+  const content = written[0]?.content ?? "";
+  assert.match(content, /鹈鹕镇/u);
+  assert.match(content, /太阳鱼/u);
+  assert.match(content, /防风草种子/u);
+  assert.match(content, /防风草/u);
+  assert.doesNotMatch(content, /\(O\)\d+/u);
+});
