@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   type ActionExecutePayload,
@@ -54,8 +55,20 @@ let negotiatedCapabilities = new Set<string>();
 const declaredObservationKinds = new Set<string>(FAKE_ADAPTER_OBSERVATION_KINDS.map((entry) => entry.kind));
 let speechLimitChars = FAKE_ADAPTER_LIMITS.maxSpeechChars;
 let worldRevision = 10;
-let pendingStall: ActionExecuteMessage | undefined;
-const receiptsByKey = new Map<string, ActionReceiptPayload>();
+type PendingAction = Readonly<{
+  message: ActionExecuteMessage;
+  behavior: "stall" | "late_receipt";
+}>;
+type CachedReceipt = Readonly<{
+  receipt: ActionReceiptPayload;
+  actionId: string;
+  actionVersion: number;
+  arguments: ActionExecutePayload["arguments"];
+  programContext: ActionExecutePayload["programContext"];
+}>;
+let pendingAction: PendingAction | undefined;
+const receiptsByKey = new Map<string, CachedReceipt>();
+const publishedActions = new Map<string, Set<number>>();
 
 function nextEventId(): string {
   sequence += 1;
@@ -84,6 +97,25 @@ function sendError(replyTo: string, code: string, detail: string): void {
 
 function recordSideEffect(record: SideEffectRecord): void {
   appendFileSync(journalPath, `${JSON.stringify(record)}\n`);
+}
+
+function cacheReceipt(payload: ActionExecutePayload, receipt: ActionReceiptPayload): void {
+  receiptsByKey.set(payload.actionIdempotencyKey, {
+    receipt: structuredClone(receipt),
+    actionId: payload.actionId,
+    actionVersion: payload.actionVersion,
+    arguments: structuredClone(payload.arguments),
+    programContext: payload.programContext === undefined ? undefined : structuredClone(payload.programContext),
+  });
+}
+
+function matchesCachedBinding(cached: CachedReceipt, payload: ActionExecutePayload): boolean {
+  return (
+    cached.actionId === payload.actionId &&
+    cached.actionVersion === payload.actionVersion &&
+    isDeepStrictEqual(cached.programContext, payload.programContext) &&
+    isDeepStrictEqual(cached.arguments, payload.arguments)
+  );
 }
 
 function sendReceipt(replyTo: string, payload: ActionReceiptPayload): void {
@@ -138,6 +170,12 @@ function publishCatalog(): void {
   if (issues.length > 0) {
     throw new Error(`fake_adapter_catalog_declaration_invalid:${issues.map((entry) => entry.code).join(",")}`);
   }
+  publishedActions.clear();
+  for (const action of payload.actions) {
+    const versions = publishedActions.get(action.id) ?? new Set<number>();
+    versions.add(action.version);
+    publishedActions.set(action.id, versions);
+  }
   writeFrame({
     ...frameBase("catalog.publish"),
     sessionId: boundSessionId,
@@ -177,19 +215,48 @@ function handleActionExecute(message: ActionExecuteMessage): void {
   const payload = message.payload;
   const cached = receiptsByKey.get(payload.actionIdempotencyKey);
   if (cached !== undefined) {
-    sendReceipt(message.requestId, cached);
-    return;
-  }
-  if (payload.actionId === PROBE_ACTION_IDS.stall) {
-    if (pendingStall !== undefined) {
-      sendError(message.requestId, "invalid_state", "a stall action is already in flight");
+    if (!matchesCachedBinding(cached, payload)) {
+      sendError(
+        message.requestId,
+        "idempotency_key_conflict",
+        "actionIdempotencyKey was already used for a different action binding",
+      );
       return;
     }
-    pendingStall = message;
+    sendReceipt(message.requestId, cached.receipt);
     return;
   }
+  const versions = publishedActions.get(payload.actionId);
+  if (versions === undefined || !versions.has(payload.actionVersion)) {
+    sendError(
+      message.requestId,
+      "action_version_unavailable",
+      `action ${payload.actionId}@${payload.actionVersion} is not declared in the published catalog`,
+    );
+    return;
+  }
+  if (payload.actionId === PROBE_ACTION_IDS.stall || payload.actionId === PROBE_ACTION_IDS.lateReceipt) {
+    if (pendingAction !== undefined) {
+      sendError(message.requestId, "invalid_state", "a probe action is already in flight");
+      return;
+    }
+    pendingAction = {
+      message,
+      behavior: payload.actionId === PROBE_ACTION_IDS.stall ? "stall" : "late_receipt",
+    };
+    return;
+  }
+  if (payload.actionId === PROBE_ACTION_IDS.crash) {
+    recordSideEffect({
+      actionId: payload.actionId,
+      actionIdempotencyKey: payload.actionIdempotencyKey,
+      arguments: payload.arguments,
+    });
+    worldRevision += 1;
+    process.exit(86);
+  }
   const receipt: ActionReceiptPayload = buildReceiptForAction(payload);
-  receiptsByKey.set(payload.actionIdempotencyKey, structuredClone(receipt));
+  cacheReceipt(payload, receipt);
   sendReceipt(message.requestId, receipt);
 }
 
@@ -272,28 +339,36 @@ function buildReceiptForAction(payload: ActionExecutePayload): ActionReceiptPayl
 }
 
 function handleSessionStop(message: SessionStopMessage): void {
-  if (pendingStall !== undefined) {
-    const stalled = pendingStall;
-    pendingStall = undefined;
-    const payload = stalled.payload;
-    const receipt: ActionReceiptPayload = {
-      actionId: payload.actionId,
-      actionVersion: payload.actionVersion,
-      actionIdempotencyKey: payload.actionIdempotencyKey,
-      ...(payload.programContext !== undefined ? { programContext: payload.programContext } : {}),
-      status: "cancelled",
-      code: "stopped_before_effect",
-      postcondition: { satisfied: false },
-      worldRevision,
-    };
-    receiptsByKey.set(payload.actionIdempotencyKey, structuredClone(receipt));
-    sendReceipt(stalled.requestId, receipt);
-  }
-  writeFrame({
+  const stopSettled = {
     ...frameBase("stop.settled"),
     replyTo: message.requestId,
     payload: { stopEpoch: message.payload.stopEpoch, status: "cancelled" },
-  });
+  };
+  const pending = pendingAction;
+  pendingAction = undefined;
+  if (pending === undefined) {
+    writeFrame(stopSettled);
+    return;
+  }
+  const payload = pending.message.payload;
+  const receipt: ActionReceiptPayload = {
+    actionId: payload.actionId,
+    actionVersion: payload.actionVersion,
+    actionIdempotencyKey: payload.actionIdempotencyKey,
+    ...(payload.programContext !== undefined ? { programContext: payload.programContext } : {}),
+    status: "cancelled",
+    code: "stopped_before_effect",
+    postcondition: { satisfied: false },
+    worldRevision,
+  };
+  cacheReceipt(payload, receipt);
+  if (pending.behavior === "stall") {
+    sendReceipt(pending.message.requestId, receipt);
+    writeFrame(stopSettled);
+    return;
+  }
+  writeFrame(stopSettled);
+  setImmediate(() => sendReceipt(pending.message.requestId, receipt));
 }
 
 function handleObservationQuery(message: ObservationQueryMessage): void {

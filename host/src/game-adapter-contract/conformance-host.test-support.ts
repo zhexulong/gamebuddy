@@ -81,6 +81,7 @@ function delay(milliseconds: number): Promise<void> {
 
 function waitForExit(child: ChildProcessWithoutNullStreams): Promise<number | null> {
   if (child.exitCode !== null) return Promise.resolve(child.exitCode);
+  if (child.signalCode !== null) return Promise.resolve(null);
   return new Promise((resolve) => {
     child.once("exit", (code) => resolve(code));
   });
@@ -113,10 +114,10 @@ export class AdapterConformanceHost {
       this.#stderr += chunk.toString("utf8");
     });
     child.stdin.on("error", (error: Error) => this.#fail(new Error(`fake_adapter_stdin_error:${error.message}`)));
-    child.on("exit", (code) => {
+    child.on("exit", (code, signal) => {
       this.#exitCode = code;
       if (!this.#closing) {
-        this.#fail(new Error(`fake_adapter_exited_unexpectedly:${String(code)}`));
+        this.#fail(new Error(`fake_adapter_exited_unexpectedly:${String(code ?? signal ?? "unknown")}`));
       }
     });
   }
@@ -140,8 +141,17 @@ export class AdapterConformanceHost {
     return this.#receivedFrames;
   }
 
+  get pid(): number | undefined {
+    return this.#child.pid;
+  }
+
   stderrText(): string {
     return this.#stderr;
+  }
+
+  kill(signal: NodeJS.Signals = "SIGKILL"): void {
+    if (this.#child.exitCode !== null || this.#child.signalCode !== null) return;
+    this.#child.kill(signal);
   }
 
   async readSideEffects(): Promise<readonly SideEffectRecord[]> {
@@ -174,8 +184,11 @@ export class AdapterConformanceHost {
     return frame;
   }
 
-  async executeAction(payload: ActionExecutePayload): Promise<GameAdapterWireMessageOf<"action.receipt">> {
+  async executeActionReply(
+    payload: ActionExecutePayload,
+  ): Promise<GameAdapterWireMessageOf<"action.receipt"> | GameAdapterWireMessageOf<"error">> {
     const response = await this.#request("action.execute", payload, this.#requireSessionId());
+    if (response.type === "error") return response;
     if (response.type !== "action.receipt") {
       throw new Error(`expected_action_receipt:${response.type}`);
     }
@@ -186,6 +199,14 @@ export class AdapterConformanceHost {
       !isDeepStrictEqual(response.payload.programContext, payload.programContext)
     ) {
       throw new Error("action_receipt_does_not_correlate_with_request");
+    }
+    return response;
+  }
+
+  async executeAction(payload: ActionExecutePayload): Promise<GameAdapterWireMessageOf<"action.receipt">> {
+    const response = await this.executeActionReply(payload);
+    if (response.type !== "action.receipt") {
+      throw new Error(`expected_action_receipt:${response.type}`);
     }
     return response;
   }
@@ -251,6 +272,7 @@ export class AdapterConformanceHost {
   async close(): Promise<number | null> {
     if (this.#closed) return this.#exitCode;
     this.#closing = true;
+    this.#rejectAll(new Error("fake_adapter_closed"));
     this.#child.stdin.end();
     const exited = await Promise.race([
       waitForExit(this.#child).then(() => true),
@@ -260,7 +282,6 @@ export class AdapterConformanceHost {
       this.#child.kill();
       await Promise.race([waitForExit(this.#child), delay(CHILD_CLOSE_TIMEOUT_MS)]);
     }
-    this.#rejectAll(new Error("fake_adapter_closed"));
     this.#closed = true;
     await rm(this.#rootDirectory, { recursive: true, force: true });
     return this.#exitCode;

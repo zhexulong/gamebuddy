@@ -64,6 +64,8 @@ export const PROBE_ACTION_IDS = Object.freeze({
   fail: "probe_fail",
   stall: "probe_stall",
   uncertain: "probe_uncertain",
+  lateReceipt: "probe_late_receipt",
+  crash: "probe_crash",
 } as const);
 
 export const PROBE_OBSERVATION_KIND = "probe_cells";
@@ -152,6 +154,24 @@ export const FAKE_ADAPTER_ACTIONS: readonly ActionDescriptorDeclaration[] = [
     version: 1,
     title: "Uncertain action",
     description: "Returns an uncertain terminal state that must never be retried automatically.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
+    policyTags: ["world_mutation"],
+  },
+  {
+    id: PROBE_ACTION_IDS.lateReceipt,
+    version: 1,
+    title: "Late receipt action",
+    description: "Keeps the action in flight until STOP settles, then reports its receipt after stop.settled.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
+    policyTags: ["world_mutation"],
+  },
+  {
+    id: PROBE_ACTION_IDS.crash,
+    version: 1,
+    title: "Crash action",
+    description: "Records one side effect then terminates the adapter process before writing any receipt.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
     resultSchema: { type: "object", additionalProperties: false, properties: {} },
     policyTags: ["world_mutation"],
