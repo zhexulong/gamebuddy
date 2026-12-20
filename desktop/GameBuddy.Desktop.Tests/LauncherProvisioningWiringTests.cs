@@ -27,16 +27,17 @@ public sealed class LauncherProvisioningWiringTests
     }
 
     [Fact]
-    public void Production_entry_requires_the_deployment_identity_after_admission_and_before_any_child_launch()
+    public void Production_entry_requires_the_deployment_identity_after_host_admission_and_before_any_child_launch()
     {
         var productionPath = ProductionEntry();
 
-        var admit = productionPath.IndexOf("AdmitGuardianAsync(selection, cancellationToken)", StringComparison.Ordinal);
+        var admit = productionPath.IndexOf("new InstalledHostRuntimeAdmission().Admit(selection)", StringComparison.Ordinal);
         var identity = productionPath.IndexOf("DeploymentIdentity.EstablishForCurrentUser(layout)", StringComparison.Ordinal);
         var host = productionPath.IndexOf("runtimeSupervisor.StartHostAsync(selection, runtime, layout, cancellationToken, hostOptions)", StringComparison.Ordinal);
 
         Assert.True(admit >= 0 && identity > admit, $"expected admit < identity, got admit={admit} identity={identity}");
         Assert.True(host > identity, $"expected identity < host, got identity={identity} host={host}");
+        Assert.DoesNotContain("AdmitGuardianAsync", productionPath, StringComparison.Ordinal);
     }
 
     [Fact]
