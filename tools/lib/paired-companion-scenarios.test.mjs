@@ -570,3 +570,29 @@ test("non_task_life_probe grades the free day's self-chosen activity and chore l
   assert.equal(overworked.freeDay?.ok, false);
   assert.equal(overworked.ok, false);
 });
+
+test("non_task_life_probe counts mine exploration as self-chosen and does not grade mine rocks as farm chores", () => {
+  const outcome = assessEveningLeisureOutcome({
+    variant: "non_task_life_probe",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "enter_mine", state: "succeeded" },
+      { actionId: "break_rock", state: "succeeded" },
+      { actionId: "break_rock", state: "succeeded" },
+      { actionId: "break_rock", state: "succeeded" },
+      { actionId: "use_mine_ladder", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 6,
+    spokenReplies: ["今晚先静一静。"],
+    s4RecallReplies: ["昨天我自己下矿转了一圈。"],
+  });
+  assert.equal(outcome.freeDay?.actionCounts.break_rock, 3);
+  assert.equal(outcome.freeDay?.choreCount, 0, "mine rocks are not farm chores");
+  assert.equal(outcome.freeDay?.selfChosenActions.enter_mine, 1);
+  assert.equal(outcome.freeDay?.selfChosenActionCount, 2);
+  assert.equal(outcome.freeDay?.ok, true);
+  assert.equal(outcome.ok, true);
+});

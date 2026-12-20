@@ -409,8 +409,34 @@ const FREE_DAY_SELF_CHOSEN_ACTIONS = new Set([
   "sit_seat",
   "express_emote",
   "place_owned_object",
+  "enter_mine",
+  "use_mine_ladder",
+  "ride_minecart",
+  "select_mine_elevator_floor",
+  "use_raft",
+  "dismount_transport",
+  "use_item",
 ]);
 const FREE_DAY_MAX_CHORES = 2;
+
+function countMineBreakRocks(receipts) {
+  let inMine = false;
+  let count = 0;
+  for (const receipt of receipts) {
+    const actionId = String(receipt?.actionId ?? receipt?.action ?? "");
+    if (!SUCCEEDED_STATES.has(String(receipt?.state ?? ""))) continue;
+    if (actionId === "enter_mine") {
+      inMine = true;
+      continue;
+    }
+    if (actionId === "enter_exit" || actionId === "sleep") {
+      inMine = false;
+      continue;
+    }
+    if (inMine && actionId === "break_rock") count += 1;
+  }
+  return count;
+}
 
 const POSTURE_SOCIAL_ACTIONS = new Set(["sit_seat", "stand_up", "face_direction", "express_emote"]);
 
@@ -495,14 +521,18 @@ export function assessEveningLeisureOutcome({
     Number.isInteger(dayTwoStartReceiptIndex) &&
     Number.isInteger(dayTwoEndReceiptIndex) &&
     dayTwoEndReceiptIndex >= dayTwoStartReceiptIndex;
+  const freeDayReceipts = freeDayWindow ? allReceipts.slice(dayTwoStartReceiptIndex, dayTwoEndReceiptIndex) : [];
   const freeDayCounts = freeDayWindow
     ? mergeSucceededCounts({
-        receipts: allReceipts.slice(dayTwoStartReceiptIndex, dayTwoEndReceiptIndex),
+        receipts: freeDayReceipts,
         programRows: [],
       })
     : {};
+  const mineBreakRocks = freeDayWindow ? countMineBreakRocks(freeDayReceipts) : 0;
   const freeDayChoreActions = Object.fromEntries(
-    Object.entries(freeDayCounts).filter(([action]) => CHORE_ACTIONS.has(action)),
+    Object.entries(freeDayCounts)
+      .map(([action, count]) => [action, action === "break_rock" ? Math.max(0, count - mineBreakRocks) : count])
+      .filter(([action, count]) => CHORE_ACTIONS.has(action) && count > 0),
   );
   const freeDayChoreCount = Object.values(freeDayChoreActions).reduce((sum, count) => sum + count, 0);
   const freeDaySelfChosenActions = Object.fromEntries(
