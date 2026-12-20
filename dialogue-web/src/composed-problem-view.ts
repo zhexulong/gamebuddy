@@ -712,9 +712,7 @@ type GameProblemView = Readonly<{
  * reached the catalogue through `labels[key]` read none of them - ten keys became "declared and no source reads it". The
  * MAPPING (which coordinator cause reads which clause) is the game's and lives in the package; the wording is here.
  */
-const STARDEW_CAUSE_SENTENCES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({
-  gameCauseLaunchExecutableInvalid: (labels) => labels.gameCauseLaunchExecutableInvalid,
-});
+const STARDEW_CAUSE_SENTENCES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({});
 
 export const GAME_CAUSE_CLAUSES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze(
   Object.fromEntries(

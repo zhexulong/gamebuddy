@@ -899,7 +899,6 @@ const en = {
   // through this sentence to hold that.
   gameProblemUnavailableCauseDetail:
     "GameBuddy could not carry out this step of the game: {{cause}}. What this page shows is the last state it read from the game; check Game installation, then try again.",
-  gameCauseLaunchExecutableInvalid: "the launcher for that copy of the game was not found",
   // The honest fallback: we do not know, we say we do not know, and the sentence it sits in carries
   // the step. A fallback that guessed a cause would be the invention this whole lane exists against.
   gameCauseUnknown: "nothing here says which step it was",
@@ -2015,7 +2014,6 @@ const zh: Messages = {
     "GameBuddy 无法完成这一步游戏操作。下面是游戏现在报告的状态；请检查「游戏安装」，再试一次。",
   gameProblemUnavailableCauseDetail:
     "GameBuddy 无法完成这一步游戏操作：{{cause}}。下面是游戏现在报告的状态；请检查「游戏安装」，再试一次。",
-  gameCauseLaunchExecutableInvalid: "没找到那份游戏副本的启动文件",
   gameCauseUnknown: "这一页说不清是哪一步",
   gameProblemNotRepeatedTitle: "这次没有重放",
   gameProblemNotRepeatedDetail:

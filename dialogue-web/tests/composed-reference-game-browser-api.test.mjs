@@ -575,18 +575,18 @@ test("anything the client cannot classify says the fault is ours, and keeps the 
   assert.equal(view.detail.includes("invented_failure_code"), false, "a code is not a sentence a player can read");
   assert.equal(observedProblemCode(unknown), "invented_failure_code", "and the code is not lost: the record has it");
 
-  // A code with a named bounded cause is the same card plus the clause for that cause: the cause is
-  // the record's, and what a player reads is `humanizeProblemCause`'s answer for it - never the name.
-  const caused = await refusal({ code: "game_unavailable", cause: "stardew_native_launch_plan_executable_invalid" }, 409);
+  // A code with a bounded cause is the same card plus the cause clause; an unmapped cause uses the
+  // honest fallback while the record keeps the raw cause and never prints it at the player.
+  const caused = await refusal({ code: "game_unavailable", cause: "stardew_unknown_failure_cause" }, 409);
   const causedView = composedProblemView(caused, labels);
   assert.equal(causedView.title, labels.gameProblemUnavailableTitle);
   assert.equal(
     causedView.detail,
-    labels.gameProblemUnavailableCauseDetail.replace("{{cause}}", labels.gameCauseLaunchExecutableInvalid),
+    labels.gameProblemUnavailableCauseDetail.replace("{{cause}}", labels.gameCauseUnknown),
   );
-  assert.equal(causedView.detail.includes("stardew_native_launch_plan_executable_invalid"), false, "the cause is not printed");
+  assert.equal(causedView.detail.includes("stardew_unknown_failure_cause"), false, "the cause is not printed");
   assert.equal(causedView.detail.includes("game_unavailable"), false, "the code is not shown back at the player");
-  assert.equal(observedProblemCause(caused), "stardew_native_launch_plan_executable_invalid", "the record keeps which step failed");
+  assert.equal(observedProblemCause(caused), "stardew_unknown_failure_cause", "the record keeps which step failed");
 
   // A malformed composed root is the client's own protocol failure: it names its
   // own closed reason instead of being re-worded as something it is not. This is
