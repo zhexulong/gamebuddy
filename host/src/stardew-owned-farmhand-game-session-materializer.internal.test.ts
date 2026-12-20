@@ -3,9 +3,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { createStardewOwnedFarmhandGameSessionMaterializer } from "./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js";
 import type { SemanticGameProductionAuthority } from "./continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "./deployment-manifest.js";
-import { createStardewOwnedFarmhandGameSessionMaterializer } from "./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js";
 
 const manifest: HostDeploymentManifest = Object.freeze({
   schemaVersion: 2,
@@ -57,7 +57,7 @@ test("owned Farmhand materializer preserves authenticated receipt-backed constru
   assert.doesNotMatch(source, /playerId: manifest\.principal\.playerId/);
   assert.match(source, /createGameRuntimeBindingFromReceiptBackedLaunch\(/);
   assert.match(source, /constructKnownUnmountedGameSemanticFacade\(/);
-  assert.match(source, /createHostGameRuntimeMaterializer\(\)/);
+  assert.match(source, /createHostGameRuntimeMaterializer\(materializerOptions\)/);
   assert.doesNotMatch(source, /createKnownSemanticGameFacadeFromReceiptBackedBinding/);
   assert.doesNotMatch(source, /createKnownSemanticGameProductionAuthorityFromDeploymentManifest/);
   const connectIndex = source.indexOf("const bridge = await LocalStardewBridgeClient.connectFarmhand");
@@ -68,8 +68,8 @@ test("owned Farmhand materializer preserves authenticated receipt-backed constru
   // The construction step the seam must reach LAST. This assertion read `return constructKnownUnmountedGameSemanticFacade(`
   // and the call is now spread into the frozen facade record, so the gate had stopped holding at HEAD and could not
   // have caught the step moving; it names the construction itself instead of the keyword before it.
-  const facadeIndex = source.indexOf(
-    "constructKnownUnmountedGameSemanticFacade(binding, game, createHostGameRuntimeMaterializer())",
+  const facadeIndex = source.search(
+    /constructKnownUnmountedGameSemanticFacade\(\s*binding,\s*game,\s*createHostGameRuntimeMaterializer\(materializerOptions\),?\s*\)/,
   );
   assert.ok(connectIndex >= 0);
   assert.ok(launchIndex >= 0);

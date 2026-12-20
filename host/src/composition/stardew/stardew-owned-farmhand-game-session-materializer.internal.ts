@@ -1,13 +1,19 @@
+import { createGameRuntimeBindingFromReceiptBackedLaunch } from "../../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
+import {
+  createHostGameRuntimeMaterializer,
+  type HostGameRuntimeMaterializerOptions,
+} from "../../composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import type { ConstructedUnmountedGameSemanticFacade } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
 import { constructKnownUnmountedGameSemanticFacade } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
-import { createGameRuntimeBindingFromReceiptBackedLaunch } from "../../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js";
-import { createHostGameRuntimeMaterializer } from "../../composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
+import type {
+  FarmhandActionPolicyRequest,
+  FarmhandBehaviourHooksRequest,
+} from "../../games/stardew/bridge/protocol.js";
 import type { StardewPrivateFarmhandBridgeConnection } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import { bindIntegrationIdentity } from "../../integration-catalog.js";
-import type { FarmhandActionPolicyRequest, FarmhandBehaviourHooksRequest } from "../../games/stardew/bridge/protocol.js";
 import { LocalStardewBridgeClient } from "../../games/stardew/local-stardew-bridge.js";
+import { bindIntegrationIdentity } from "../../integration-catalog.js";
 import {
   createStardewIntegrationLaunchHandleFromAuthenticatedBridge,
   STARDEW_INTEGRATION_LAUNCHER,
@@ -56,6 +62,7 @@ export type StardewOwnedFarmhandGameSessionMaterializer = Readonly<{
 export function createStardewOwnedFarmhandGameSessionMaterializer(
   manifest: HostDeploymentManifest,
   game: SemanticGameProductionAuthority,
+  materializerOptions: HostGameRuntimeMaterializerOptions = {},
 ): StardewOwnedFarmhandGameSessionMaterializer {
   return Object.freeze({
     materialize: async (
@@ -97,9 +104,13 @@ export function createStardewOwnedFarmhandGameSessionMaterializer(
       );
       try {
         return Object.freeze({
-          ...constructKnownUnmountedGameSemanticFacade(binding, game, createHostGameRuntimeMaterializer()),
+          ...constructKnownUnmountedGameSemanticFacade(
+            binding,
+            game,
+            createHostGameRuntimeMaterializer(materializerOptions),
+          ),
           pushActionPolicy: (policy: FarmhandActionPolicyRequest): boolean => bridge.pushActionPolicy(policy),
-    pushBehaviourHooks: (hooks: FarmhandBehaviourHooksRequest): boolean => bridge.pushBehaviourHooks(hooks),
+          pushBehaviourHooks: (hooks: FarmhandBehaviourHooksRequest): boolean => bridge.pushBehaviourHooks(hooks),
         });
       } catch (error) {
         // A failed construction owns only this binding; the injected shared

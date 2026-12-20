@@ -1,52 +1,52 @@
-import {
-  bootstrapToken,
-  gameDirectoryCandidate,
-  installationChain,
-  gameProfile,
-  temporaryRoots,
-  sequencedInstallationInspector,
-  withWindowsPlatform,
-  containedSessionAck,
-  canonicalTemporaryRoot,
-  createFixture,
-  publishSignedPlayerHostSession,
-  ownerRecord,
-  availableCabins,
-  prepareCabinCoordinator,
-  confirmFirstCabin,
-  installLifecycleTestHooks,
-} from "./stardew-production-lifecycle-coordinator.test-support.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { readStardewInstallationRegistration } from "./games/stardew/stardew-installation-registration.internal.js";
-import { GameBrowserValidatorsV1 } from "./game-browser-contract/index.js";
-import { createGameBrowserStateProvider } from "./game-browser/game-browser-state-provider.js";
-import { createStardewProductionLifecycleCoordinatorForTesting } from "./games/stardew/stardew-production-lifecycle-coordinator.test-support-internal.js";
+import { fileURLToPath } from "node:url";
+import {
+  createDesktopGuardianGameRuntimePlatform,
+  createStardewPlayerHostRuntimeLaunchCollaboratorFactory,
+} from "./composition/stardew/stardew-guardian-platform.js";
+import { STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS } from "./composition/stardew/stardew-native-role-launch-plan.private.js";
 import {
   containedAiClientLaunchDecision,
   containedPlayerHostLaunchDecision,
   containedRuntimeTeardownFromCollaborator,
   formatStardewBootstrapRegistrationReconcile,
+  STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS,
 } from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
-import type { StardewOwnedPlayerHostBootstrap } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
+import type { DesktopGuardianSession } from "./containment/auth/desktop-guardian-session.internal.js";
+import { DESKTOP_BOOTSTRAP_REFUSAL_PREFIX } from "./containment/auth/desktop-guardian-session.internal.js";
+import { createGameBrowserStateProvider } from "./game-browser/game-browser-state-provider.js";
+import { GameBrowserValidatorsV1 } from "./game-browser-contract/index.js";
+import type { StardewOwnerRecoveryRequest } from "./games/stardew/lifecycle/stardew-lifecycle-platform-ports.js";
 import type {
   StardewContainedAiClientLaunchSeam,
   StardewContainedPlayerHostLaunchSeam,
   StardewPlayerHostRuntimeLaunchCollaborator,
 } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import type { DesktopGuardianSession } from "./containment/auth/desktop-guardian-session.internal.js";
-import { DESKTOP_BOOTSTRAP_REFUSAL_PREFIX } from "./containment/auth/desktop-guardian-session.internal.js";
+import type { StardewOwnedPlayerHostBootstrap } from "./games/stardew/lifecycle/stardew-private-bootstrap-composer.js";
+import { readStardewInstallationRegistration } from "./games/stardew/stardew-installation-registration.internal.js";
+import { createStardewProductionLifecycleCoordinatorForTesting } from "./games/stardew/stardew-production-lifecycle-coordinator.test-support-internal.js";
 import {
-  createDesktopGuardianGameRuntimePlatform,
-  createStardewPlayerHostRuntimeLaunchCollaboratorFactory,
-} from "./composition/stardew/stardew-guardian-platform.js";
-import type { StardewOwnerRecoveryRequest } from "./games/stardew/lifecycle/stardew-lifecycle-platform-ports.js";
-import { STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS } from "./composition/stardew/stardew-native-role-launch-plan.private.js";
-import { STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS } from "./composition/stardew/stardew-production-lifecycle-coordinator.internal.js";
+  availableCabins,
+  bootstrapToken,
+  canonicalTemporaryRoot,
+  confirmFirstCabin,
+  containedSessionAck,
+  createFixture,
+  gameDirectoryCandidate,
+  gameProfile,
+  installationChain,
+  installLifecycleTestHooks,
+  ownerRecord,
+  prepareCabinCoordinator,
+  publishSignedPlayerHostSession,
+  sequencedInstallationInspector,
+  temporaryRoots,
+  withWindowsPlatform,
+} from "./stardew-production-lifecycle-coordinator.test-support.js";
+import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 installLifecycleTestHooks();
 
@@ -1304,7 +1304,7 @@ test("the boot reconcile line counts what it examined and prints a counted zero"
   );
 });
 
-test("the coordinator binds the boot reconcile to the production OS probe, and both boots run it before they serve", async () => {
+test("the coordinator binds the boot reconcile to the production OS probe, and the headless entry no longer constructs that legacy bootstrap owner", async () => {
   const moduleRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
   const coordinatorSource = readSourceShape(
     join(moduleRoot, "composition/stardew/stardew-production-lifecycle-coordinator.internal.ts"),
@@ -1322,7 +1322,11 @@ test("the coordinator binds the boot reconcile to the production OS probe, and b
     /guardian: Object\.freeze\(\{ probeNamedObjects: probeWindowsStardewGuardianObjects \}\)/u,
   );
   const mainSource = readSourceShape(join(moduleRoot, "main.ts"));
-  assert.match(mainSource.shape, /await coordinator\.reconcileHeldBootstrapRegistration\(\)/u);
+  // The headless entry migrated to the player-launched topology, which owns no
+  // Player Host bootstrap registration pointer to reconcile and never constructs
+  // the legacy coordinator.
+  assert.doesNotMatch(mainSource.shape, /reconcileHeldBootstrapRegistration/u);
+  assert.doesNotMatch(mainSource.shape, /createStardewProductionLifecycleCoordinator/u);
 });
 
 /**

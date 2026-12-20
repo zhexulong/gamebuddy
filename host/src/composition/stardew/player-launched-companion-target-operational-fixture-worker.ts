@@ -1,0 +1,351 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { mock } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import type { HostDeploymentManifest } from "../../deployment-manifest.js";
+import type { GameOperationalGateEvidence } from "../../game-operational-gate-evidence.js";
+import { failFixture, writeFixtureOutcome } from "./player-launched-fixture-worker-support.js";
+
+const scenario = process.argv[2] ?? "operational";
+const moduleDirectory = dirname(fileURLToPath(import.meta.url));
+const calls: string[] = [];
+const captured: {
+  materializerOptions: unknown;
+  runtime: Record<string, unknown> | undefined;
+  activationCalls: number;
+} = { materializerOptions: undefined, runtime: undefined, activationCalls: 0 };
+
+const evidence = Object.freeze({
+  schema: "gamebuddy-game-operational-gate-evidence/v2",
+  surface: "game",
+  capabilityRevision: 1,
+  capabilityCount: 2,
+  transitions: Object.freeze({
+    count: 2,
+    distinctActionCount: 2,
+    freshObservationCount: 2,
+    allPostconditionsObserved: true,
+  }),
+  terminalState: "completed",
+  stopSettled: true,
+}) as Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">;
+
+process.env.SystemRoot = process.env.SystemRoot ?? "C:\\Windows";
+process.env.WINDIR = process.env.WINDIR ?? "C:\\Windows";
+
+const lease = {
+  piSessionId: "pi-session-fixture",
+  gameSessionId: "game-session-fixture",
+  host: { attachVoiceStopper: async () => undefined },
+  lifecycleSnapshot: () => ({
+    availability: "available",
+    freshness: "current",
+    availableCapabilities: { count: 2 },
+  }),
+  activateCommittedIngress: () => {
+    captured.activationCalls += 1;
+    calls.push("activate");
+  },
+  dispatchPromptDefinedTask: async (task: string) => {
+    calls.push(`dispatch:${task}`);
+  },
+  cancelPromptDefinedTask: () => {
+    calls.push("cancel");
+  },
+  nextOperationalGateEvidence: async () => {
+    calls.push("evidence");
+    return evidence;
+  },
+};
+
+const facade = {
+  authority: "SEMANTIC" as const,
+  runEnter: async () => lease,
+  recoverDeadOwner: async () => undefined,
+  pushActionPolicy: () => false,
+  pushBehaviourHooks: () => false,
+  close: async () => {
+    calls.push("facade_close");
+  },
+};
+
+const material = Object.freeze({
+  sessionId: "session-fixture",
+  sessionDirectory: "",
+  sessionToken: "token-fixture-000000000000",
+  launchGeneration: "generation-fixture",
+  companionId: "companion-fixture",
+  farmhandName: "Fixture",
+  favoriteThing: "Companion",
+  integrationVersion: "0.1.0",
+  saveId: "save-fixture",
+  worldId: "world-fixture",
+  playerId: "player-fixture",
+});
+
+async function main(): Promise<void> {
+  const root = await mkdtemp(join(tmpdir(), "gamebuddy-player-launched-target-"));
+  const sessionRoot = join(root, "player-launched-sessions");
+  const sessionDirectory = join(sessionRoot, "sessions", "session-fixture");
+  await mkdir(sessionDirectory, { recursive: true });
+  await writeFile(
+    join(sessionDirectory, "stardew-ai-client-status.json"),
+    `${JSON.stringify({ stage: "ready", reasonCode: "" })}\n`,
+    "utf8",
+  );
+  const materialWithDirectory = Object.freeze({ ...material, sessionDirectory });
+
+  await mock.module(
+    pathToFileURL(join(moduleDirectory, "..", "..", "games", "stardew", "stardew-mod-action-policy-projection.js"))
+      .href,
+    {
+      namedExports: {
+        projectStardewModActionPolicy: () => ({
+          WindowMode: "Windowed",
+          DeniedActions: [],
+          DeniedActionFamilies: [],
+          AdvanceDayMinimumOnlineFarmers: 0,
+          PresentationLocale: "en-US",
+        }),
+      },
+    },
+  );
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "settings", "player-preference-store.js")).href, {
+    namedExports: { resolveCompanionLocale: async () => "en-US" },
+  });
+  await mock.module(
+    pathToFileURL(join(moduleDirectory, "..", "..", "games", "stardew", "stardew-player-settings.js")).href,
+    {
+      namedExports: {
+        StardewPlayerSettingsStore: class {
+          async read(): Promise<Record<string, unknown>> {
+            return Object.freeze({});
+          }
+        },
+      },
+    },
+  );
+  await mock.module(
+    pathToFileURL(join(moduleDirectory, "..", "..", "games", "stardew", "stardew-attachment.js")).href,
+    {
+      namedExports: {
+        StardewAttachmentFlow: class {
+          async readLiveSession(): Promise<Record<string, unknown>> {
+            return {
+              saveId: material.saveId,
+              worldId: material.worldId,
+              hostPlayerId: material.playerId,
+              launchGeneration: material.launchGeneration,
+              integrationVersion: material.integrationVersion,
+              cabins: [
+                {
+                  cabinId: "cabin-1",
+                  ownerFarmhandId: "",
+                  boundCompanionId: material.companionId,
+                  isBusy: false,
+                },
+              ],
+            };
+          }
+          async verifyCabinChoice(): Promise<Record<string, unknown>> {
+            return Object.freeze({});
+          }
+          async confirmAndRequest(): Promise<string> {
+            return "request-fixture";
+          }
+          async waitForManifest(): Promise<Record<string, unknown>> {
+            return {
+              saveId: material.saveId,
+              worldId: material.worldId,
+              companionId: material.companionId,
+              integrationVersion: material.integrationVersion,
+            };
+          }
+        },
+      },
+    },
+  );
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "identity-profile.js")).href, {
+    namedExports: {
+      readIdentityProfile: async () => Object.freeze({ identity: Object.freeze({ name: "Fixture" }) }),
+    },
+  });
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "stardew-game-install", "deployment.js")).href, {
+    namedExports: {
+      readStardewCompanionModPackage: async (artifactRoot: string) =>
+        Object.freeze({ root: artifactRoot, entries: Object.freeze([]) }),
+    },
+  });
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "stardew-game-install", "discovery.js")).href, {
+    namedExports: {
+      discoverStardewGameInstallation: async () =>
+        scenario === "activation-failure"
+          ? Object.freeze({ kind: "not_found" as const })
+          : Object.freeze({
+              kind: "found" as const,
+              installation: Object.freeze({
+                smapiExecutable: "C:\\fixture\\StardewModdingAPI.exe",
+                installRoot: root,
+              }),
+            }),
+    },
+  });
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "tavern", "connection-service.js")).href, {
+    namedExports: {
+      createTavernConnectionService: () => ({
+        read: async () => ({ active: null }),
+        close: async () => undefined,
+      }),
+    },
+  });
+  await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "player-launched-ai-client-containment.js")).href, {
+    namedExports: {
+      startContainedPlayerLaunchedAiClient: async () =>
+        Object.freeze({
+          pid: 1234,
+          creationDate: "fixture",
+          stop: async () => {
+            calls.push("ai_stop");
+          },
+        }),
+    },
+  });
+  await mock.module(pathToFileURL(join(moduleDirectory, "player-launched-world-binding.js")).href, {
+    namedExports: {
+      ensurePlayerLaunchedWorldBinding: async () =>
+        Object.freeze({
+          gameSessionId: "game-session-fixture",
+          bindingRef: "pl1_fixture",
+          continuityIdentityId: null,
+          resumed: false,
+        }),
+    },
+  });
+  await mock.module(
+    pathToFileURL(join(moduleDirectory, "stardew-owned-farmhand-game-session-materializer.internal.js")).href,
+    {
+      namedExports: {
+        createStardewOwnedFarmhandGameSessionMaterializer: (
+          _manifest: unknown,
+          _game: unknown,
+          materializerOptions: unknown,
+        ) => {
+          captured.materializerOptions = materializerOptions;
+          return Object.freeze({
+            materialize: async () => facade,
+          });
+        },
+      },
+    },
+  );
+
+  const { createPlayerLaunchedCompanionTarget } = await import(
+    pathToFileURL(join(moduleDirectory, "player-launched-companion-target.js")).href
+  );
+
+  const out: Record<string, unknown> = { scenario, calls };
+  try {
+    const manifest: HostDeploymentManifest = Object.freeze({
+      schemaVersion: 2,
+      topology: "independent_chat_and_game_surfaces",
+      runtimeRoot: root,
+      principal: Object.freeze({
+        continuityId: "continuity-fixture",
+        playerId: "player-fixture",
+        companionId: "companion-fixture",
+      }),
+      bootstrapOperationId: "bootstrap-fixture",
+      authorityGeneration: 1,
+    });
+    const target = createPlayerLaunchedCompanionTarget({
+      manifest,
+      artifactRoot: root,
+      agentDir: join(root, "agent"),
+      identityProfilePath: join(root, "identity-profile.json"),
+      sessionRoot,
+      game: Object.freeze({ authority: "SEMANTIC" }) as never,
+      ...(scenario === "desktop" ? {} : { operationalGate: Object.freeze({ nonceSha256: "a".repeat(64) }) }),
+    });
+
+    if (scenario === "activation-failure") {
+      const waiting = target.waitForOperationalRuntime().then(
+        () => Object.freeze({ ok: true as const, message: "" }),
+        (error: unknown) =>
+          Object.freeze({ ok: false as const, message: error instanceof Error ? error.message : String(error) }),
+      );
+      const started = await target.startAiClient(materialWithDirectory);
+      const settled = await waiting;
+      out.started = started.ok;
+      out.waitOutcome = settled;
+      let second = "";
+      try {
+        await target.waitForOperationalRuntime();
+      } catch (error) {
+        second = error instanceof Error ? error.message : String(error);
+      }
+      out.secondWaitError = second;
+      out.activationCalls = captured.activationCalls;
+      out.materializerOptions = captured.materializerOptions;
+    } else if (scenario === "desktop") {
+      const waiting = target.waitForOperationalRuntime().then(
+        () => Object.freeze({ ok: true as const, message: "" }),
+        (error: unknown) =>
+          Object.freeze({ ok: false as const, message: error instanceof Error ? error.message : String(error) }),
+      );
+      const started = await target.startAiClient(materialWithDirectory);
+      const settled = await waiting;
+      let live = false;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        if (target.readPresentationState().phase === "live") {
+          live = true;
+          break;
+        }
+        await new Promise<void>((resolveDelay) => setTimeout(resolveDelay, 20));
+      }
+      out.started = started.ok;
+      out.waitOutcome = settled;
+      out.live = live;
+      out.activationCalls = captured.activationCalls;
+      out.materializerOptions = captured.materializerOptions;
+      await target.stopAiClient(materialWithDirectory.sessionId);
+    } else {
+      const waiting = target.waitForOperationalRuntime();
+      const started = await target.startAiClient(materialWithDirectory);
+      const runtime = await waiting;
+      out.started = started.ok;
+      out.activationBeforeLease = captured.activationCalls;
+      out.runtimeShape = Object.freeze({
+        piSessionId: runtime.piSessionId,
+        gameSessionId: runtime.gameSessionId,
+        hasEvidence: typeof runtime.nextOperationalGateEvidence === "function",
+      });
+      runtime.activateCommittedIngress();
+      out.activationAfterRelease = captured.activationCalls;
+      await runtime.dispatchPromptDefinedTask("inspect the chest");
+      runtime.cancelPromptDefinedTask();
+      out.projectionMatched = (await runtime.nextOperationalGateEvidence?.()) === evidence;
+      out.phaseWhileLive = target.readPresentationState().phase;
+      await target.stopAiClient(materialWithDirectory.sessionId);
+      let afterStop = "";
+      try {
+        runtime.cancelPromptDefinedTask();
+      } catch (error) {
+        afterStop = error instanceof Error ? error.message : String(error);
+      }
+      out.afterStopError = afterStop;
+      out.activationCalls = captured.activationCalls;
+      out.materializerOptions = captured.materializerOptions;
+    }
+  } catch (error) {
+    out.outcome = "failure";
+    out.errorMessage = error instanceof Error ? error.message : String(error);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => undefined);
+  }
+  await writeFixtureOutcome(out);
+  process.exit(0);
+}
+
+main().catch(failFixture);

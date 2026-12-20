@@ -1,27 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
-
-import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
-import { projectStardewModActionPolicy } from "../../games/stardew/stardew-mod-action-policy-projection.js";
-import { resolveCompanionLocale } from "../../settings/player-preference-store.js";
-import { StardewPlayerSettingsStore } from "../../games/stardew/stardew-player-settings.js";
+import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
+import type { HostDeploymentManifest } from "../../deployment-manifest.js";
+import type { GameOperationalGateEvidence } from "../../game-operational-gate-evidence.js";
 import { StardewAttachmentFlow, type StardewJoinManifest } from "../../games/stardew/stardew-attachment.js";
+import { projectStardewModActionPolicy } from "../../games/stardew/stardew-mod-action-policy-projection.js";
+import { StardewPlayerSettingsStore } from "../../games/stardew/stardew-player-settings.js";
 import { readIdentityProfile } from "../../identity-profile.js";
-import { readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
-import { discoverStardewGameInstallation } from "../../stardew-game-install/discovery.js";
-import { createTavernConnectionService } from "../../tavern/connection-service.js";
+import {
+  type ContainedPlayerLaunchedAiClient,
+  startContainedPlayerLaunchedAiClient,
+} from "../../player-launched-ai-client-containment.js";
 import type {
   PlayerLaunchedAiClientMaterial,
   PlayerLaunchedCompanionTarget,
   PlayerLaunchedSetupStatus,
 } from "../../player-launched-companion-session.js";
-import {
-  startContainedPlayerLaunchedAiClient,
-  type ContainedPlayerLaunchedAiClient,
-} from "../../player-launched-ai-client-containment.js";
-import type { HostDeploymentManifest } from "../../deployment-manifest.js";
+import { resolveCompanionLocale } from "../../settings/player-preference-store.js";
+import { readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
+import { discoverStardewGameInstallation } from "../../stardew-game-install/discovery.js";
+import { createTavernConnectionService } from "../../tavern/connection-service.js";
 import { ensurePlayerLaunchedWorldBinding } from "./player-launched-world-binding.js";
 import {
   createStardewOwnedFarmhandGameSessionMaterializer,
@@ -35,6 +35,23 @@ export type PlayerLaunchedCompanionTargetOptions = Readonly<{
   identityProfilePath: string;
   sessionRoot: string;
   game: SemanticGameProductionAuthority;
+  /**
+   * Headless operational-gate mode. When supplied, the materialized Game
+   * runtime arms the source-owned gate evidence projection for this nonce,
+   * committed ingress stays armed until the operational lease owner releases
+   * it, and the live runtime is exposed only through
+   * `waitForOperationalRuntime`. The player-facing desktop path omits it.
+   */
+  operationalGate?: Readonly<{ nonceSha256: string }>;
+}>;
+
+export type PlayerLaunchedOperationalGateRuntime = Readonly<{
+  piSessionId: string;
+  gameSessionId: string;
+  activateCommittedIngress(): void;
+  dispatchPromptDefinedTask(task: string): Promise<void>;
+  cancelPromptDefinedTask(): void;
+  nextOperationalGateEvidence?(): Promise<Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">>;
 }>;
 
 type ActiveRecord = {
@@ -95,10 +112,29 @@ const BRIDGE_RETRY_MS = 100;
 
 export function createPlayerLaunchedCompanionTarget(
   options: PlayerLaunchedCompanionTargetOptions,
-): PlayerLaunchedCompanionTarget & Readonly<{ readPresentationState(): PlayerLaunchedRuntimePresentationState }> {
+): PlayerLaunchedCompanionTarget &
+  Readonly<{
+    readPresentationState(): PlayerLaunchedRuntimePresentationState;
+    waitForOperationalRuntime(signal?: AbortSignal): Promise<PlayerLaunchedOperationalGateRuntime>;
+  }> {
+  if (options.operationalGate !== undefined && !/^[a-f0-9]{64}$/.test(options.operationalGate.nonceSha256))
+    throw new Error("player_launched_operational_gate_nonce_invalid");
   const sessionRoot = resolve(options.sessionRoot);
   const active = new Map<string, ActiveRecord>();
-  const materializer = createStardewOwnedFarmhandGameSessionMaterializer(options.manifest, options.game);
+  const materializer = createStardewOwnedFarmhandGameSessionMaterializer(
+    options.manifest,
+    options.game,
+    options.operationalGate === undefined
+      ? undefined
+      : Object.freeze({ gameOperationalGateNonceSha256: options.operationalGate.nonceSha256 }),
+  );
+  type OperationalWaiter = Readonly<{
+    resolve(runtime: PlayerLaunchedOperationalGateRuntime): void;
+    reject(error: Error): void;
+  }>;
+  let liveOperational: Readonly<{ record: ActiveRecord; runtime: PlayerLaunchedOperationalGateRuntime }> | undefined;
+  let operationalFailure: Error | undefined;
+  const operationalWaiters = new Set<OperationalWaiter>();
   let attachmentGeneration = 0;
 
   const readSetupStatus = async (): Promise<PlayerLaunchedSetupStatus> => {
@@ -160,6 +196,7 @@ export function createPlayerLaunchedCompanionTarget(
   };
 
   const releaseResources = (record: ActiveRecord): Promise<void> => {
+    if (liveOperational?.record === record) liveOperational = undefined;
     if (record.stopPromise !== undefined) return record.stopPromise;
     record.abort.abort();
     record.stopPromise = (async () => {
@@ -187,6 +224,78 @@ export function createPlayerLaunchedCompanionTarget(
     record.lastReason = reason;
     await writeStatus(record, "failed", reason);
     await releaseResources(record);
+  };
+
+  const failOperationalWaiters = (reason: string): void => {
+    if (options.operationalGate === undefined || liveOperational !== undefined) return;
+    const error = new Error(reason);
+    operationalFailure = error;
+    for (const waiter of operationalWaiters) waiter.reject(error);
+    operationalWaiters.clear();
+  };
+
+  const createOperationalRuntime = (record: ActiveRecord): PlayerLaunchedOperationalGateRuntime => {
+    const requireLease = (): ConnectedSemanticGameLease => {
+      if (active.get(record.sessionId) !== record || record.phase !== "live" || record.lease === undefined)
+        throw new Error("player_launched_operational_runtime_unavailable");
+      return record.lease;
+    };
+    const liveLease = requireLease();
+    return Object.freeze({
+      piSessionId: liveLease.piSessionId,
+      gameSessionId: liveLease.gameSessionId,
+      activateCommittedIngress: (): void => {
+        requireLease().activateCommittedIngress();
+      },
+      dispatchPromptDefinedTask: async (task: string): Promise<void> => {
+        await requireLease().dispatchPromptDefinedTask(task);
+      },
+      cancelPromptDefinedTask: (): void => {
+        requireLease().cancelPromptDefinedTask();
+      },
+      ...(liveLease.nextOperationalGateEvidence === undefined
+        ? {}
+        : {
+            nextOperationalGateEvidence: (): Promise<
+              Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">
+            > => requireLease().nextOperationalGateEvidence!(),
+          }),
+    });
+  };
+
+  const waitForOperationalRuntime = (signal?: AbortSignal): Promise<PlayerLaunchedOperationalGateRuntime> => {
+    if (options.operationalGate === undefined)
+      return Promise.reject(new Error("player_launched_operational_gate_unconfigured"));
+    if (liveOperational !== undefined && active.get(liveOperational.record.sessionId) === liveOperational.record)
+      return Promise.resolve(liveOperational.runtime);
+    if (operationalFailure !== undefined) return Promise.reject(operationalFailure);
+    if (signal?.aborted) return Promise.reject(new Error("activation_aborted"));
+    return new Promise((resolveWait, rejectWait) => {
+      let settled = false;
+      let waiter: OperationalWaiter;
+      const onAbort = (): void => {
+        if (settled) return;
+        settled = true;
+        operationalWaiters.delete(waiter);
+        rejectWait(new Error("activation_aborted"));
+      };
+      waiter = Object.freeze({
+        resolve: (runtime) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener("abort", onAbort);
+          resolveWait(runtime);
+        },
+        reject: (error) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener("abort", onAbort);
+          rejectWait(error);
+        },
+      });
+      operationalWaiters.add(waiter);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
   };
 
   const waitForManifest = async (record: ActiveRecord): Promise<StardewJoinManifest> => {
@@ -352,7 +461,7 @@ export function createPlayerLaunchedCompanionTarget(
           break;
         }
         lease.host.attachVoiceStopper(async () => undefined);
-        lease.activateCommittedIngress();
+        if (options.operationalGate === undefined) lease.activateCommittedIngress();
         return Object.freeze({ facade, lease });
       } catch (error) {
         lastError = error;
@@ -435,13 +544,22 @@ export function createPlayerLaunchedCompanionTarget(
       record.phase = "live";
       record.lastReason = "live";
       attachmentGeneration++;
+      if (options.operationalGate !== undefined) {
+        const runtime = createOperationalRuntime(record);
+        liveOperational = Object.freeze({ record, runtime });
+        for (const waiter of operationalWaiters) waiter.resolve(runtime);
+        operationalWaiters.clear();
+      }
       void writeStatus(record, "live", "live");
     } catch (error) {
       if (record.abort.signal.aborted) {
         await releaseResources(record);
+        failOperationalWaiters("activation_aborted");
         return;
       }
-      await failRecord(record, error instanceof Error ? error.message.slice(0, 96) : "activation_failed");
+      const reason = error instanceof Error ? error.message.slice(0, 96) : "activation_failed";
+      await failRecord(record, reason);
+      failOperationalWaiters(reason);
     }
   };
 
@@ -452,11 +570,13 @@ export function createPlayerLaunchedCompanionTarget(
     if (!isSafeSessionDirectory(sessionRoot, material.sessionDirectory))
       return Object.freeze({ ok: false, reasonCode: "session_directory_invalid" });
     if (
-      !isIdentifier(material.sessionToken) ||
-      !isIdentifier(material.companionId) ||
-      !isIdentifier(material.saveId) ||
-      !isIdentifier(material.worldId) ||
-      !isIdentifier(material.playerId)
+      !(
+        isIdentifier(material.sessionToken) &&
+        isIdentifier(material.companionId) &&
+        isIdentifier(material.saveId) &&
+        isIdentifier(material.worldId) &&
+        isIdentifier(material.playerId)
+      )
     )
       return Object.freeze({ ok: false, reasonCode: "session_material_invalid" });
     const record: ActiveRecord = {
@@ -537,6 +657,7 @@ export function createPlayerLaunchedCompanionTarget(
     readSetupStatus,
     startAiClient,
     readPresentationState,
+    waitForOperationalRuntime,
     isSessionLive: (sessionId: string) => active.get(sessionId)?.phase === "live",
     stopAiClient: async (sessionId: string) => {
       const record = active.get(sessionId);
@@ -544,6 +665,7 @@ export function createPlayerLaunchedCompanionTarget(
       active.delete(sessionId);
       if (record.phase !== "failed") void writeStatus(record, "stopped", "stopped");
       await releaseResources(record);
+      failOperationalWaiters("activation_aborted");
     },
   });
 }

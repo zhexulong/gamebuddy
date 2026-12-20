@@ -153,6 +153,8 @@
         //   desktop-presentation-admission-{chat-only,management,owner}-worker.ts
         //     <- host/src/composition/desktop-presentation-admission-owner.private.test.ts:73,109,201
         "src/composition/desktop-host-composition-drain-fixture-worker.ts!",
+        "src/composition/stardew/player-launched-companion-target-operational-fixture-worker.ts!",
+        "src/composition/stardew/player-launched-operational-gate-drain-fixture-worker.ts!",
         "src/test-fixtures/desktop-presentation-admission-chat-only-worker.ts!",
         "src/test-fixtures/desktop-presentation-admission-management-worker.ts!",
         "src/test-fixtures/desktop-presentation-admission-owner-worker.ts!",

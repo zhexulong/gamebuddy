@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import test from "node:test";
-
+import { loadSemanticVoiceConfig, parseSemanticMainCommand } from "./semantic-main-config.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
-import { loadSemanticVoiceConfig, parseSemanticMainCommand } from "./semantic-main-config.js";
 
 test("main is the operational-gate child and the CLI-only recovery tool, with no operator/voice/control fallback", async () => {
   const { shape: source } = readSourceShape(resolve(import.meta.dirname, "../src/main.ts"));
@@ -29,18 +28,37 @@ test("main is the operational-gate child and the CLI-only recovery tool, with no
     "voiceConfig",
     "LocalStardewBridgeClient",
     "farmhand-companion-preview",
+    "createStardewProductionLifecycleCoordinator",
+    "activateHeadlessOperationalGame",
+    "headlessOperationalGame",
+    "stardew-production-lifecycle-coordinator",
+    "createPublishedWindowsStardewFolderPicker",
+    "createDesktopGuardianGameRuntimePlatform",
+    "createStardewPlayerHostRuntimeLaunchCollaboratorFactory",
   ]) {
     assert.equal(source.includes(forbidden), false, `forbidden main ingress: ${forbidden}`);
   }
   assert.match(source, /parseSemanticMainCommand\(process\.argv\.slice\(2\)\)/);
-  assert.match(source, /activateHeadlessOperationalGame\(manifest\)/);
-  assert.match(source, /createStardewProductionLifecycleCoordinator\(manifest, folderPicker, game\)/);
+  assert.match(source, /installStardewActionPolicyCatalogue\(\);/);
+  assert.match(source, /createPlayerLaunchedOperationalGate\(\{/);
+  assert.match(source, /await gate\.awaitOperationalLease\(waitAbort\.signal\)/);
   assert.match(source, /lease\.activateCommittedIngress\(\);/);
   assert.match(source, /createProductionGameTaskIngressController\(\{\s*nonceSha256: operationalNonceSha256,/);
   assert.match(source, /dispatchTask: lease\.dispatchPromptDefinedTask/);
   assert.match(source, /nextOperationalGateEvidence\(\)/);
   assert.match(source, /GAME_OPERATIONAL_GATE_EVIDENCE_SCHEMA/);
   assert.match(source, /process\.send\(evidence\)/);
+  // The headless entry never constructs the legacy lifecycle coordinator or
+  // launches a Player Host/Guardian role; it waits for the player-launched Mod
+  // confirmation through the shared-authority composition root.
+  assert.doesNotMatch(source, /createStardewProductionLifecycleCoordinator\(/);
+  assert.doesNotMatch(source, /activateHeadlessOperationalGame\(/);
+  assert.doesNotMatch(source, /createPublishedWindowsStardewFolderPicker\(/);
+  assert.doesNotMatch(
+    source,
+    /createDesktopGuardianGameRuntimePlatform|createStardewPlayerHostRuntimeLaunchCollaboratorFactory/,
+  );
+  assert.doesNotMatch(source, /reconcileHeldBootstrapRegistration/);
   // Recovery keeps this explicit CLI form and consumes the deployment manifest reference, never
   // an operator file or a facade path. Host startup also settles a durable recovery obligation on
   // its own; the assertion is that this operator route survives that, not that it is the only cure.
