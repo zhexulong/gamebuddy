@@ -1,11 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import type { GameOperationalGateEvidence } from "../../game-operational-gate-evidence.js";
+import { publishStardewReadyInstallationRegistration } from "../../games/stardew/stardew-installation-registration.internal.js";
+import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
+import { createTestWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.test-support.js";
+import { createSimulatedHelperChild } from "../../test-fixtures/simulated-helper-child.js";
 import { failFixture, writeFixtureOutcome } from "./player-launched-fixture-worker-support.js";
 
 const scenario = process.argv[2] ?? "operational";
@@ -16,7 +20,8 @@ const captured: {
   materializerOptions: unknown;
   runtime: Record<string, unknown> | undefined;
   activationCalls: number;
-} = { materializerOptions: undefined, runtime: undefined, activationCalls: 0 };
+  targetLaunchCwd: string | undefined;
+} = { materializerOptions: undefined, runtime: undefined, activationCalls: 0, targetLaunchCwd: undefined };
 
 const evidence = Object.freeze({
   schema: "gamebuddy-game-operational-gate-evidence/v2",
@@ -99,6 +104,11 @@ async function main(): Promise<void> {
     `${JSON.stringify({ stage: "ready", reasonCode: "" })}\n`,
     "utf8",
   );
+  const registeredInstallRoot = join(root, "Stardew Valley");
+  if (scenario === "registration-choice") {
+    bindWindowsStaleLockReclaimer(createTestWindowsStaleLockReclaimer(simulatedLockHelper));
+    await publishStardewReadyInstallationRegistration(root, null, registeredInstallRoot, 0);
+  }
   const materialWithDirectory = Object.freeze({ ...material, sessionDirectory });
 
   await mock.module(
@@ -184,16 +194,24 @@ async function main(): Promise<void> {
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "stardew-game-install", "discovery.js")).href, {
     namedExports: {
+      STARDEW_SMAPI_EXECUTABLE_FILE: "StardewModdingAPI.exe",
+      probeStardewGameRoot: async () => Object.freeze({ readable: true, gameExecutable: true, smapi: true }),
       discoverStardewGameInstallation: async () =>
         scenario === "activation-failure"
           ? Object.freeze({ kind: "not_found" as const })
-          : Object.freeze({
-              kind: "found" as const,
-              installation: Object.freeze({
-                smapiExecutable: "C:\\fixture\\StardewModdingAPI.exe",
-                installRoot: root,
+          : scenario === "registration-choice"
+            ? Object.freeze({
+                kind: "choice_required" as const,
+                installations: Object.freeze([]),
+                diagnostics: Object.freeze([]),
+              })
+            : Object.freeze({
+                kind: "found" as const,
+                installation: Object.freeze({
+                  smapiExecutable: "C:\\fixture\\StardewModdingAPI.exe",
+                  installRoot: root,
+                }),
               }),
-            }),
     },
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "tavern", "connection-service.js")).href, {
@@ -206,14 +224,16 @@ async function main(): Promise<void> {
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "player-launched-ai-client-containment.js")).href, {
     namedExports: {
-      startContainedPlayerLaunchedAiClient: async () =>
-        Object.freeze({
+      startContainedPlayerLaunchedAiClient: async (options: { cwd?: string }) => {
+        captured.targetLaunchCwd = options.cwd;
+        return Object.freeze({
           pid: 1234,
           creationDate: "fixture",
           stop: async () => {
             calls.push("ai_stop");
           },
-        }),
+        });
+      },
     },
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "player-launched-world-binding.js")).href, {
@@ -273,7 +293,20 @@ async function main(): Promise<void> {
       ...(scenario === "desktop" ? {} : { operationalGate: Object.freeze({ nonceSha256: "a".repeat(64) }) }),
     });
 
-    if (scenario === "activation-failure") {
+    if (scenario === "registration-choice") {
+      const waiting = target.waitForOperationalRuntime().then(
+        () => Object.freeze({ ok: true as const, message: "" }),
+        (error: unknown) =>
+          Object.freeze({ ok: false as const, message: error instanceof Error ? error.message : String(error) }),
+      );
+      const started = await target.startAiClient(materialWithDirectory);
+      const settled = await waiting;
+      out.started = started.ok;
+      out.waitOutcome = settled;
+      out.phaseWhileLive = target.readPresentationState().phase;
+      out.targetLaunchCwd = captured.targetLaunchCwd;
+      await target.stopAiClient(materialWithDirectory.sessionId);
+    } else if (scenario === "activation-failure") {
       const waiting = target.waitForOperationalRuntime().then(
         () => Object.freeze({ ok: true as const, message: "" }),
         (error: unknown) =>
@@ -354,6 +387,29 @@ async function main(): Promise<void> {
   }
   await writeFixtureOutcome(out);
   process.exit(0);
+}
+
+/** Minimal stale-lock helper process so the real registration producer can release its lock. */
+function simulatedLockHelper() {
+  return createSimulatedHelperChild(async (chunk) => {
+    const request = JSON.parse(chunk.toString("utf8")) as Readonly<{
+      operation: string;
+      token?: string;
+      root: string;
+      segments: readonly string[];
+    }>;
+    const lockPath = resolve(request.root, ...request.segments);
+    try {
+      const owner = JSON.parse(await readFile(lockPath, "utf8")) as Readonly<{ token?: unknown }>;
+      if (request.operation === "release_owned_lock" && owner.token === request.token) {
+        await rm(lockPath, { force: true });
+        return "released";
+      }
+      return "kept_token_mismatch";
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "kept_not_regular";
+    }
+  });
 }
 
 main().catch(failFixture);

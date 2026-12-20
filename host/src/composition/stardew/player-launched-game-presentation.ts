@@ -30,18 +30,24 @@ import type {
   StardewGameSurfaceLaunchReadinessReader,
   StardewGameSurfaceWorldBindingReader,
 } from "../../game-browser/game-surface-reader-types.js";
-import { readStardewInstallationRegistration } from "../../games/stardew/stardew-installation-registration.internal.js";
 import type {
   StardewRoleLifecycleReader,
   StardewRoleLifecycleView,
 } from "../../games/stardew/stardew-role-lifecycle-view.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import type { PlayerLaunchedRuntimePresentationState } from "./player-launched-companion-target.js";
+import {
+  createPlayerLaunchedInstallationOwner,
+  type PlayerLaunchedInstallationOwnerSeams,
+} from "./player-launched-installation-owner.js";
+import { readPlayerLaunchedInstallationLocator } from "./player-launched-installation-registration.js";
 
 export type PlayerLaunchedGamePresentationOptions = Readonly<{
   manifest: HostDeploymentManifest;
+  artifactRoot: string;
   readState(): PlayerLaunchedRuntimePresentationState;
   pushActionPolicy?: (policy: FarmhandActionPolicyRequest) => boolean;
+  installation?: PlayerLaunchedInstallationOwnerSeams;
 }>;
 
 export function createPlayerLaunchedGamePresentation(
@@ -50,11 +56,25 @@ export function createPlayerLaunchedGamePresentation(
   const gameProfile = composeGameProfile({
     profileId: "gamebuddy.game.preview",
     releaseTier: "game_preview",
-    operationIds: ["game.state.read", "game.stardew.settings.read", "game.stardew.settings.update"],
+    operationIds: [
+      "game.state.read",
+      "game.installation.discovery.read",
+      "game.installation.discovery.confirm",
+      "game.installation.discovery.retry",
+      "game.installation.discovery.cancel",
+      "game.installation.discovery.manual_picker",
+      "game.stardew.settings.read",
+      "game.stardew.settings.update",
+    ],
     navigationItemIds: ["game"],
   });
   const gameEventStream = createGameEventStream();
   const settingsStore = new StardewPlayerSettingsStore(options.manifest.runtimeRoot);
+  const installationOwner = createPlayerLaunchedInstallationOwner({
+    manifest: options.manifest,
+    artifactRoot: options.artifactRoot,
+    ...(options.installation === undefined ? {} : { seams: options.installation }),
+  });
   let boundIssuer: ComposedReferenceGameBrowserLifecycleActivationIssuer | undefined;
 
   const lifecycleReader: StardewRoleLifecycleReader = Object.freeze({
@@ -105,8 +125,7 @@ export function createPlayerLaunchedGamePresentation(
 
   const installationReader: StardewGameSurfaceInstallationReader = Object.freeze({
     async readInstallationView(): Promise<"registered" | "absent"> {
-      const registration = await readStardewInstallationRegistration(options.manifest.runtimeRoot);
-      return registration !== null && registration.state === "ready" && registration.locator !== null
+      return (await readPlayerLaunchedInstallationLocator(options.manifest.runtimeRoot)) !== null
         ? "registered"
         : "absent";
     },
@@ -208,7 +227,9 @@ export function createPlayerLaunchedGamePresentation(
     lifecycleActivationBindingSink: Object.freeze({
       bindBrowserAdmissionIssuer: (issuer: ComposedReferenceGameBrowserLifecycleActivationIssuer) => {
         boundIssuer = issuer;
+        installationOwner.bindBrowserAdmissionIssuer(issuer);
       },
+      gameDiscovery: installationOwner.gameDiscovery,
       readPlayerSettings,
       updatePlayerSettings,
     }),

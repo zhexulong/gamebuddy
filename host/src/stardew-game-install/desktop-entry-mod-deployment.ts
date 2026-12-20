@@ -35,6 +35,12 @@ export type CompanionGameModDeploymentSeams = Readonly<{
   discover: () => Promise<StardewGameInstallationResolution>;
   readPackage: (artifactRoot: string) => Promise<StardewCompanionModPackage>;
   deploy: (input: StardewCompanionModDeploymentInput) => Promise<StardewCompanionModDeploymentResult>;
+  /**
+   * The player's durable installation choice, when one has been registered. A
+   * registered folder is authoritative over fresh discovery: a launch deploys
+   * into it even when discovery would otherwise have to ask the player to choose.
+   */
+  readRegisteredLocator?: () => Promise<string | null>;
 }>;
 
 /**
@@ -50,10 +56,29 @@ export function companionModOutcomeFor(result: StardewCompanionModDeploymentResu
   return result.kind === "updated" ? "companion-mod-updated" : "companion-mod-current";
 }
 
+/** Brings one exact installation folder's `Mods/GameBuddy` to the shipped package. Never rejects. */
+export async function deployPublishedCompanionModTo(
+  artifactRoot: string,
+  installRoot: string,
+  seams: Partial<Pick<CompanionGameModDeploymentSeams, "readPackage" | "deploy">> = {},
+): Promise<CompanionGameModDeploymentOutcome> {
+  try {
+    const mod = await (seams.readPackage ?? readStardewCompanionModPackage)(artifactRoot);
+    const result = await (seams.deploy ?? deployStardewCompanionMod)({
+      installRoot,
+      package: mod,
+      allowReplaceDifferentVersion: true,
+    });
+    return companionModOutcomeFor(result);
+  } catch {
+    return "companion-mod-unavailable";
+  }
+}
+
 /**
- * The desktop entry's pre-launch step: the player's own game installation is
- * discovered and its `Mods/GameBuddy` directory is brought to the Mod package this
- * generation ships.
+ * The desktop entry's pre-launch step: the player's registered installation, or
+ * discovery when none is registered, has its `Mods/GameBuddy` directory brought
+ * to the Mod package this generation ships.
  *
  * It never rejects, and it never returns a token without also being the only
  * statement of what happened: a player whose game is absent, installed several
@@ -72,18 +97,19 @@ export async function ensureCompanionGameModDeployed(
   seams: Partial<CompanionGameModDeploymentSeams> = {},
 ): Promise<CompanionGameModDeploymentOutcome> {
   try {
-    const resolution = await (seams.discover ?? discoverStardewGameInstallation)();
-    if (resolution.kind === "not_found") return "companion-mod-game-not-found";
-    // Several installed games are the player's one-time choice, and that choice is
-    // the game lane's own admitted step; this step never guesses one of them.
-    if (resolution.kind === "choice_required") return "companion-mod-choice-required";
-    const mod = await (seams.readPackage ?? readStardewCompanionModPackage)(artifactRoot);
-    const result = await (seams.deploy ?? deployStardewCompanionMod)({
-      installRoot: resolution.installation.installRoot,
-      package: mod,
-      allowReplaceDifferentVersion: true,
-    });
-    return companionModOutcomeFor(result);
+    const registeredLocator = await seams.readRegisteredLocator?.();
+    let installRoot: string;
+    if (registeredLocator !== undefined && registeredLocator !== null) {
+      installRoot = registeredLocator;
+    } else {
+      const resolution = await (seams.discover ?? discoverStardewGameInstallation)();
+      if (resolution.kind === "not_found") return "companion-mod-game-not-found";
+      // Several installed games are the player's one-time choice, and that choice is
+      // the game lane's own admitted step; this step never guesses one of them.
+      if (resolution.kind === "choice_required") return "companion-mod-choice-required";
+      installRoot = resolution.installation.installRoot;
+    }
+    return await deployPublishedCompanionModTo(artifactRoot, installRoot, seams);
   } catch {
     // Discovery, the published package and the write path all report their own
     // failures as values; anything that still throws is this step's own unknown,

@@ -19,10 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 
-import type {
-  StardewAiClientProcessProbe,
-  StardewAiClientProcessSpawn,
-} from "../stardew-ai-client-process-owner.js";
+import type { StardewAiClientProcessProbe, StardewAiClientProcessSpawn } from "../stardew-ai-client-process-owner.js";
 import type {
   StardewOwnedPlayerHostBootstrap,
   StardewPrivateBootstrapComposition,
@@ -41,6 +38,7 @@ import {
 import { admitStardewInstallation, type AdmittedStardewInstallation } from "../stardew-installation-admission.js";
 import { createTestWindowsReparseInspector } from "../../../windows-reparse-inspector/index.test-support.js";
 import type { WindowsPathObjectIdentity } from "../../../windows-reparse-inspector/index.js";
+import { createSimulatedHelperChild } from "../../../test-fixtures/simulated-helper-child.js";
 
 const CREATION = "20250102030405.000000+000";
 const OWNER_SCHEMA = "gamebuddy-stardew-private-bootstrap-owner/v4";
@@ -860,27 +858,7 @@ export function simulatedLockHelper(): ChildProcess {
 }
 
 export function helperChild(respond: (request: HelperRequest) => Promise<string> | string): ChildProcess {
-  const child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    kill: () => true,
-  });
-  child.stdin.on("data", (chunk: Buffer) => {
-    const request = JSON.parse(chunk.toString("utf8")) as HelperRequest;
-    void (async () => {
-      let result = "indeterminate";
-      try {
-        result = await respond(request);
-      } catch {
-        result = "indeterminate";
-      }
-      child.stdout.end(`${JSON.stringify({ schemaVersion: 1, result })}\n`);
-      child.stderr.end();
-      queueMicrotask(() => child.emit("close", 0, null));
-    })();
-  });
-  return child as unknown as ChildProcess;
+  return createSimulatedHelperChild(async (chunk) => respond(JSON.parse(chunk.toString("utf8")) as HelperRequest));
 }
 
 export async function waitFor(predicate: () => boolean, timeoutMs = 2_000): Promise<void> {

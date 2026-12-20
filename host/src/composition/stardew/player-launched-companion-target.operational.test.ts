@@ -23,6 +23,7 @@ type TargetFixtureResult = Readonly<{
   afterStopError?: string;
   materializerOptions?: unknown;
   runtimeShape?: Readonly<{ piSessionId: string; gameSessionId: string; hasEvidence: boolean }>;
+  targetLaunchCwd?: string;
   calls: readonly string[];
   outcome?: string;
   errorMessage?: string;
@@ -106,6 +107,18 @@ test("player-launched desktop path still activates ingress at attach and offers 
   assert.equal(result.pushWhileLive, true);
   assert.deepEqual(result.pushedPolicies, [{ deniedActions: ["eat"], deniedActionFamilies: ["farming_crops"] }]);
   assert.equal(result.pushAfterStop, false);
+});
+
+test("player-launched target uses the registered installation when discovery requires a choice", async () => {
+  const result = await runTargetFixture("registration-choice");
+  assert.equal(result.outcome, undefined, result.errorMessage);
+  assert.equal(result.started, true);
+  assert.deepEqual(result.waitOutcome, { ok: true, message: "" });
+  assert.equal(result.phaseWhileLive, "live");
+  assert.ok(
+    typeof result.targetLaunchCwd === "string" && result.targetLaunchCwd.endsWith("Stardew Valley"),
+    `target launch cwd must come from the durable registration, got ${String(result.targetLaunchCwd)}`,
+  );
 });
 
 test("player-launched operational wait rejects with the real activation failure and never fabricates a lease", async () => {

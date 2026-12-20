@@ -1,16 +1,14 @@
-import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { PassThrough } from "node:stream";
 import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { TavernBrowserFixtureV1 } from "../tavern/browser-contract/index.js";
 import { createChatEventStream } from "../tavern/chat-event-stream.js";
 import { createTestWindowsReparseInspector } from "../windows-reparse-inspector/index.test-support.js";
+import { createSimulatedHelperChild } from "./simulated-helper-child.js";
 
 /**
  * Hermetic fixture for the composition-owned Chat Core presentation entry
@@ -66,20 +64,7 @@ const fakeFacade = Object.freeze({
 });
 
 function inspector() {
-  return createTestWindowsReparseInspector(() => {
-    const child = Object.assign(new EventEmitter(), {
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      kill: () => true,
-    });
-    child.stdin.on("data", () => {
-      child.stdout.end('{"schemaVersion":1,"result":"regular"}\n');
-      child.stderr.end();
-      queueMicrotask(() => child.emit("close", 0, null));
-    });
-    return child as unknown as ChildProcess;
-  });
+  return createTestWindowsReparseInspector(() => createSimulatedHelperChild(() => "regular"));
 }
 
 async function artifactFixture(withManifest = true): Promise<{ hostArtifactRoot: string; dispose(): Promise<void> }> {

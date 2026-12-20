@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
 import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
@@ -21,8 +21,13 @@ import type {
 } from "../../player-launched-companion-session.js";
 import { resolveCompanionLocale } from "../../settings/player-preference-store.js";
 import { readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
-import { discoverStardewGameInstallation } from "../../stardew-game-install/discovery.js";
+import {
+  discoverStardewGameInstallation,
+  probeStardewGameRoot,
+  STARDEW_SMAPI_EXECUTABLE_FILE,
+} from "../../stardew-game-install/discovery.js";
 import { createTavernConnectionService } from "../../tavern/connection-service.js";
+import { readPlayerLaunchedInstallationLocator } from "./player-launched-installation-registration.js";
 import { ensurePlayerLaunchedWorldBinding } from "./player-launched-world-binding.js";
 import {
   createStardewOwnedFarmhandGameSessionMaterializer,
@@ -358,11 +363,24 @@ export function createPlayerLaunchedCompanionTarget(
 
   const stageAiClient = async (record: ActiveRecord, manifest: StardewJoinManifest): Promise<StagedClient> => {
     const material = record.material;
-    const resolution = await discoverStardewGameInstallation();
-    if (resolution.kind === "choice_required") throw new Error("game_installation_choice_required");
-    if (resolution.kind === "not_found") throw new Error("game_installation_not_found");
-    const smapiExecutable = resolution.installation.smapiExecutable;
-    if (smapiExecutable === null) throw new Error("smapi_not_installed");
+    const registeredLocator = await readPlayerLaunchedInstallationLocator(options.manifest.runtimeRoot);
+    let installRoot: string;
+    let smapiExecutable: string;
+    if (registeredLocator !== null) {
+      const probe = await probeStardewGameRoot(registeredLocator);
+      if (!probe.readable || !probe.gameExecutable) throw new Error("game_installation_not_found");
+      if (!probe.smapi) throw new Error("smapi_not_installed");
+      installRoot = registeredLocator;
+      smapiExecutable = win32.join(registeredLocator, STARDEW_SMAPI_EXECUTABLE_FILE);
+    } else {
+      const resolution = await discoverStardewGameInstallation();
+      if (resolution.kind === "choice_required") throw new Error("game_installation_choice_required");
+      if (resolution.kind === "not_found") throw new Error("game_installation_not_found");
+      installRoot = resolution.installation.installRoot;
+      const resolvedSmapi = resolution.installation.smapiExecutable;
+      if (resolvedSmapi === null) throw new Error("smapi_not_installed");
+      smapiExecutable = resolvedSmapi;
+    }
     const pkg = await readStardewCompanionModPackage(options.artifactRoot);
     const profileRoot = join(resolve(material.sessionDirectory), "ai-client");
     const modDir = join(profileRoot, "Mods", "GameBuddy");
@@ -419,7 +437,7 @@ export function createPlayerLaunchedCompanionTarget(
     const launch = await startContainedPlayerLaunchedAiClient({
       executable: smapiExecutable,
       args: ["--mods-path", join(profileRoot, "Mods")],
-      cwd: resolution.installation.installRoot,
+      cwd: installRoot,
       environment,
     });
     record.launch = launch;

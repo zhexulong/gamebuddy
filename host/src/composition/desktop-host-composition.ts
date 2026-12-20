@@ -44,6 +44,7 @@ import {
 } from "../player-launched-companion-pipe-server.js";
 import { createPlayerLaunchedCompanionTarget } from "./stardew/player-launched-companion-target.js";
 import { createPlayerLaunchedGamePresentation } from "./stardew/player-launched-game-presentation.js";
+import { readPlayerLaunchedInstallationLocator } from "./stardew/player-launched-installation-registration.js";
 
 declare const desktopRootLayoutCapabilityBrand: unique symbol;
 /** Opaque capability minted only after bootstrap root/layout validation. */
@@ -156,10 +157,15 @@ installStardewActionPolicyCatalogue();
  * publishes them on its own status channel; it never learns which installation, which game
  * or which Mod they are about.
  */
-export async function prepareDesktopHostLaunch(artifactRoot: string): Promise<DesktopHostLaunchPreparation> {
+export async function prepareDesktopHostLaunch(
+  artifactRoot: string,
+  manifest: HostDeploymentManifest,
+): Promise<DesktopHostLaunchPreparation> {
   return Object.freeze({
     stage: COMPANION_MOD_STAGE,
-    outcome: await ensureCompanionGameModDeployed(artifactRoot),
+    outcome: await ensureCompanionGameModDeployed(artifactRoot, {
+      readRegisteredLocator: () => readPlayerLaunchedInstallationLocator(manifest.runtimeRoot),
+    }),
   });
 }
 
@@ -303,6 +309,7 @@ export async function createDesktopProductComposition(
     });
     const presentation = createPlayerLaunchedGamePresentation({
       manifest: input.manifest,
+      artifactRoot: hostArtifactRoot,
       readState: target.readPresentationState,
       pushActionPolicy: target.pushPlayerActionPolicy,
     });

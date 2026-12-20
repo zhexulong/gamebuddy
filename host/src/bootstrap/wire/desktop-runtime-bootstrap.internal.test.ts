@@ -428,7 +428,10 @@ test("desktop bootstrap helper remains private and has no entrypoint", async () 
   assert.doesNotMatch(source, /import\.meta\.main/);
   assert.doesNotMatch(source, /desktop-host-entry.internal.js/);
   assert.match(source, /createDesktopProductCompositionForBootstrap\(\s*rootAuthority,\s*assemblyInput,?\s*\)/);
-  assert.match(sourceShape, /const preparation = await prepareDesktopHostLaunch\(artifactRoot\);/);
+  assert.match(
+    sourceShape,
+    /const preparation = await prepareDesktopHostLaunch\(artifactRoot, assemblyInput\.manifest\);/,
+  );
   assert.match(sourceShape, /await writeStatus\(preparation\.stage\);/);
   assert.match(sourceShape, /await writeStatus\(preparation\.outcome\);/);
   assert.match(source, /consumeDesktopRootLayoutCapability\(rootAuthority\)/);
@@ -468,7 +471,7 @@ test("desktop bootstrap helper remains private and has no entrypoint", async () 
     bootstrapBody,
     [
       ...["root-layout", "voice-surface", "deployment-manifest"].map((stage) => `await writeStatus("${stage}")`),
-      "prepareDesktopHostLaunch(artifactRoot)",
+      "prepareDesktopHostLaunch(artifactRoot, assemblyInput.manifest)",
       "createDesktopProductCompositionForBootstrap(",
       "await writeAcknowledgement(frame)",
     ],

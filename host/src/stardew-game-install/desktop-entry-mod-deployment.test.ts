@@ -156,6 +156,29 @@ test("every named deployment failure is one bounded launcher token", async () =>
   );
 });
 
+test("a registered installation is deployed even when discovery requires a choice", async () => {
+  const inputs: StardewCompanionModDeploymentInput[] = [];
+  const outcome = await ensureCompanionGameModDeployed(ARTIFACT_ROOT, {
+    discover: async () =>
+      Object.freeze({
+        kind: "choice_required" as const,
+        installations: Object.freeze([INSTALLATION, INSTALLATION]),
+        diagnostics: Object.freeze([]),
+      }),
+    readRegisteredLocator: async () => INSTALL_ROOT,
+    readPackage: async () => MOD_PACKAGE,
+    deploy: async (input) => {
+      inputs.push(input);
+      return Object.freeze({ kind: "installed" as const, version: "0.1.0" });
+    },
+  });
+  assert.equal(outcome, "companion-mod-installed");
+  assert.deepEqual(
+    inputs.map((input) => input.installRoot),
+    [INSTALL_ROOT],
+  );
+});
+
 test("a deployment failure is named, never rejects, and never blocks startup", async () => {
   const rejecting: Readonly<Record<string, Partial<CompanionGameModDeploymentSeams>>> = {
     discovery: { discover: async () => await Promise.reject(new Error("registry_unavailable")) },
