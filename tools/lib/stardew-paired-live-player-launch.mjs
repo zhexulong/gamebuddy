@@ -485,7 +485,8 @@ export async function waitForPairedLiveAiClient({
   for (;;) {
     const recorded = failureReason();
     if (typeof recorded === "string" && recorded.length > 0) throw new Error(recorded);
-    const log = await readTextFile(aiLogPath);
+    const rawLog = await readTextFile(aiLogPath);
+    const log = rawLog.includes("\0") ? rawLog.replaceAll("\0", "") : rawLog;
     if (log.includes(marker)) return true;
     const failure = parsePairedLiveProbeFailure(await readTextFile(evidencePath));
     if (failure !== null)

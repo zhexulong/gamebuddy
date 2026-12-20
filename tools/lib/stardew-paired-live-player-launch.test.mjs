@@ -327,6 +327,18 @@ test("waiting for the AI client fails fast on a named probe refusal and never pa
         }),
       /paired_live_ai_client_ready_timeout/,
     );
+    await writeFile(
+      logPath,
+      Buffer.from(
+        "GameBuddy FarmhandProvisioner reached readyToPlay with the expected native Farmhand identity and save/world scope.\n",
+        "utf16le",
+      ).toString("utf8"),
+    );
+    assert.equal(
+      await waitForPairedLiveAiClient({ aiLogPath: logPath, evidencePath, timeoutMs: 1_000 }),
+      true,
+      "the AI client's UTF-16LE-derived log must still match the readiness marker",
+    );
     assert.deepEqual(parsePairedLiveProbeFailure('{"stage":"load_failed"}\nnot-json\n'), {
       stage: "load_failed",
       reasonCode: "",
