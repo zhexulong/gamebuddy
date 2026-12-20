@@ -551,6 +551,26 @@ test("background skips wait by default, player interruption promotes omitted pri
     false,
   );
   assert.equal(
+    shouldTerminateAsyncPlanTurn({
+      accepted: true,
+      planStatus: "compiled",
+      waited: true,
+      settled: false,
+      isWorldOpenedTurn: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldTerminateAsyncPlanTurn({
+      accepted: true,
+      planStatus: "compiled",
+      waited: true,
+      settled: false,
+      isWorldOpenedTurn: false,
+    }),
+    false,
+  );
+  assert.equal(
     shouldTerminateAsyncPlanTurn({ accepted: false, planStatus: "compiled", waited: false, isWorldOpenedTurn: true }),
     false,
   );

@@ -239,11 +239,15 @@ export function shouldTerminateAsyncPlanTurn(
     planStatus: "compiled" | "partial";
     waited: boolean;
     isWorldOpenedTurn: boolean;
+    settled?: boolean;
     detachedForInterruption?: boolean;
   }>,
 ): boolean {
   if (facts.detachedForInterruption === true) return facts.accepted;
-  return facts.accepted && facts.planStatus === "compiled" && !facts.waited && facts.isWorldOpenedTurn;
+  const stillInFlight = facts.settled === false;
+  return (
+    facts.accepted && facts.planStatus === "compiled" && (!facts.waited || stillInFlight) && facts.isWorldOpenedTurn
+  );
 }
 
 function asyncPlanToolReturn<T extends Record<string, unknown>>(answer: T, terminate: boolean): T {
@@ -837,6 +841,7 @@ function createBodyProgramTools(
                   accepted,
                   planStatus: compiled.status,
                   waited: true,
+                  settled: settled.waited.terminality === "terminal",
                   isWorldOpenedTurn: waitControl.isWorldOpenedTurn?.() ?? false,
                   detachedForInterruption,
                 }),

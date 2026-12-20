@@ -133,27 +133,27 @@ function buildLivedInPremisesText(activities: readonly string[], notables: reado
     const mappedWork = workActivities.map((label) => PREMISE_PHRASE_BY_ACTIVITY_ZH[label] ?? label);
     let baseLine: string;
     if (mappedWork.length > 0 && restedTogether) {
-      baseLine = `这阵子常在农场一块${mappedWork.join("、")}，忙完也不急着赶工，顺道就在椅凳旁歇着唠几句。`;
+      baseLine = `这阵子常在农场一块${mappedWork.join("、")}，也会顺道在椅凳旁歇着。`;
     } else if (mappedWork.length > 0) {
-      baseLine = `这阵子常搭手${mappedWork.join("、")}，各管一摊也不用多废话，心里都有数。`;
+      baseLine = `这阵子在农场常搭手${mappedWork.join("、")}，各自忙活手头那摊。`;
     } else if (restedTogether) {
-      baseLine = "这阵子常一块在椅凳旁歇脚透气，不忙着赶活时就这么松弛待着。";
+      baseLine = "这阵子曾一块在椅凳旁歇脚透气。";
     } else {
-      baseLine = "这两天在农场各自忙活，搭手和歇气的节奏渐渐摸顺了。";
+      baseLine = "这两天在农场各自忙活。";
     }
-    const notableLine = notables.length > 0 ? `前头碰上${notables[0]}，往后各自留点余地别硬赶。` : "";
+    const notableLine = notables.length > 0 ? `前头碰上${notables[0]}。` : "";
     return `${baseLine}${notableLine}`;
   }
   const workText = workActivities.join(", ");
   const baseLine =
     workText.length > 0 && restedTogether
-      ? `Lately we've been ${workText} side by side, then taking a breather on the seats without rushing.`
+      ? `Lately we've been ${workText} side by side, and resting on the seats between chores.`
       : workText.length > 0
-        ? `Lately we've fallen into an easy rhythm ${workText} without needing to micromanage each other.`
+        ? `Lately we've been sharing ${workText} work around the farm.`
         : restedTogether
-          ? "Lately we've been taking quiet breaks together on the seats whenever the farm slows down."
-          : "Over the last couple of days on the farm, we've got a good read on each other's pace.";
-  const notableLine = notables.length > 0 ? ` After ${notables[0]}, we take things steady without rushing.` : "";
+          ? "Lately we've taken quiet breaks together on the seats."
+          : "Over the last couple of days, we've been working around the farm together.";
+  const notableLine = notables.length > 0 ? ` Recently we ran into ${notables[0]}.` : "";
   return `${baseLine}${notableLine}`;
 }
 
