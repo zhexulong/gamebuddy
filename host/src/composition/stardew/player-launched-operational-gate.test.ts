@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import { resolveRuntimePaths } from "../../runtime-identity.js";
+import { readSourceShape } from "../../test-support/source-shape.test-support.js";
 
 const testDirectory = dirname(fileURLToPath(import.meta.url));
 const sourceRoot = testDirectory.endsWith("src") ? testDirectory : resolve(testDirectory, "..", "..", "..", "src");
@@ -73,17 +73,16 @@ function runGateFixture(scenario: string): Promise<GateFixtureResult> {
 }
 
 test("headless operational-gate composition owns only the player-launched shared-authority topology", async () => {
-  const source = await readFile(
+  const { raw: source, shape: sourceShape } = readSourceShape(
     join(sourceRoot, "composition", "stardew", "player-launched-operational-gate.ts"),
-    "utf8",
   );
-  assert.match(source, /createSharedSemanticProductionAuthorityFromDeploymentManifest\(manifest\)/);
-  assert.match(source, /game: shared\.game,/);
-  assert.match(source, /operationalGate: Object\.freeze\(\{ nonceSha256: operationalNonceSha256 \}\)/);
-  assert.match(source, /new PlayerLaunchedCompanionSessionService\(\{ sessionRoot, target \}\)/);
-  assert.match(source, /startPlayerLaunchedCompanionPipeServer\(createdService, \{/);
-  assert.match(source, /discoveryPath: playerLaunchedDiscoveryPath\(manifest\.runtimeRoot\)/);
-  assert.match(source, /target\.waitForOperationalRuntime\(waitAbort\.signal\)/);
+  assert.match(sourceShape, /createSharedSemanticProductionAuthorityFromDeploymentManifest\(manifest\)/);
+  assert.match(sourceShape, /game: shared\.game,/);
+  assert.match(sourceShape, /operationalGate: Object\.freeze\(\{ nonceSha256: operationalNonceSha256 \}\)/);
+  assert.match(sourceShape, /new PlayerLaunchedCompanionSessionService\(\{ sessionRoot, target \}\)/);
+  assert.match(sourceShape, /startPlayerLaunchedCompanionPipeServer\(createdService, \{/);
+  assert.match(sourceShape, /discoveryPath: playerLaunchedDiscoveryPath\(manifest\.runtimeRoot\)/);
+  assert.match(sourceShape, /target\.waitForOperationalRuntime\(waitAbort\.signal\)/);
   for (const forbidden of [
     "createStardewProductionLifecycleCoordinator",
     "createPublishedWindowsStardewFolderPicker",

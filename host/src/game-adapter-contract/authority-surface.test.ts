@@ -142,8 +142,9 @@ test("authority catalog gate names an invalid action schema and a dropped resolv
   const first = invalid.actions[0] as { inputSchema: { properties: Record<string, Record<string, unknown>> } };
   first.inputSchema.properties.__mutated = { type: "any" };
   const invalidFindings = catalogProjectionFindings(executionActions, invalid);
-  assert.ok(
+  assert.equal(
     invalidFindings.some((finding) => finding.includes("adapter_schema_type_not_supported")),
+    true,
     `invalid schema must be named by the authority gate, saw ${JSON.stringify(invalidFindings)}`,
   );
 
@@ -151,12 +152,14 @@ test("authority catalog gate names an invalid action schema and a dropped resolv
   const actionWithResolution = dropped.actions.find(
     (action) => resolvedAtExecutionNames(action.inputSchema.properties).length > 0,
   );
-  assert.ok(actionWithResolution !== undefined, "the action surface still declares resolvedAtExecution parameters");
+  if (actionWithResolution === undefined)
+    assert.fail("the action surface still declares resolvedAtExecution parameters");
   for (const schema of Object.values(actionWithResolution.inputSchema.properties ?? {}))
     delete schema.resolvedAtExecution;
   const droppedFindings = catalogProjectionFindings(executionActions, dropped);
-  assert.ok(
+  assert.equal(
     droppedFindings.some((finding) => finding.includes("lost resolvedAtExecution declarations")),
+    true,
     `dropped resolvedAtExecution must be named, saw ${JSON.stringify(droppedFindings)}`,
   );
 });
@@ -234,6 +237,12 @@ test("authority receipt gate names an unclassified real field and an unknown ter
     { ...sample, state: "not_a_terminal_state" } as SourceReceipt,
   ];
   const findings = receiptProjectionFindings(tampered);
-  assert.ok(findings.some((finding) => finding.includes("unclassified receipt field mysteryField")));
-  assert.ok(findings.some((finding) => finding.includes("not_a_terminal_state is not a terminal execution state")));
+  assert.equal(
+    findings.some((finding) => finding.includes("unclassified receipt field mysteryField")),
+    true,
+  );
+  assert.equal(
+    findings.some((finding) => finding.includes("not_a_terminal_state is not a terminal execution state")),
+    true,
+  );
 });

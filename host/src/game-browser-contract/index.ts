@@ -1,10 +1,7 @@
 import { type Static, type TSchema, Type } from "typebox";
 import { Compile, type Validator } from "typebox/compile";
 import { Format } from "typebox/format";
-import {
-  STARDEW_PLAYER_WINDOW_MODES,
-  type StardewPlayerWindowMode,
-} from "../stardew-player-window-modes.generated.js";
+import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "../stardew-player-window-modes.generated.js";
 import { StardewCabinOccupancyUnknownReasonV1 } from "./stardew-cabin-occupancy-unknown-reasons.generated.js";
 import { StardewCabinQuarantineReleaseV1 } from "./stardew-cabin-quarantine-releases.generated.js";
 import { CompanionModOutcome } from "./companion-mod-outcomes.generated.js";
@@ -565,12 +562,6 @@ export const GameLaunchCommandV1Schema = strictObject({
   expectedInstanceGeneration: PositiveGeneration,
 });
 
-export const GameAttachCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedAttachmentGeneration: PositiveGeneration,
-});
-
 export const GameStopCommandV1Schema = strictObject({
   apiVersion: ApiVersion,
   idempotencyKey: IdempotencyKey,
@@ -1055,7 +1046,6 @@ export const GameBrowserContractV1 = Object.freeze({
     GamePrerequisitesSetupCommandV1Schema,
     GameStateReadCommandV1Schema,
     GameLaunchCommandV1Schema,
-    GameAttachCommandV1Schema,
     GameStopCommandV1Schema,
     GameResumeCommandV1Schema,
     GameResumeResultV1Schema,

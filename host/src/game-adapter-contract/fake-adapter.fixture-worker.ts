@@ -294,6 +294,7 @@ function handleSessionStop(message: SessionStopMessage): void {
     replyTo: message.requestId,
     payload: { stopEpoch: message.payload.stopEpoch, status: "cancelled" },
   });
+  receiptsByKey.clear();
 }
 
 function handleObservationQuery(message: ObservationQueryMessage): void {

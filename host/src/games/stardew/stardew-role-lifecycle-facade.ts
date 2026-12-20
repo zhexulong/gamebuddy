@@ -21,6 +21,7 @@
 
 import { assertNever } from "../../assert-never.js";
 import type {
+  StardewAiClientLastStopOutcome,
   StardewAiClientSlot,
   StardewPlayerHostSlot,
   StardewRoleLifecycleReader,
@@ -36,7 +37,7 @@ export type StardewRoleLifecycleFacade = StardewRoleLifecycleReader &
     stopOwnedAiClient(): StopOwnedAiClientResult;
   }>;
 
-type LastStopOutcome = "none" | "identity_unverified" | "termination_failed";
+type LastStopOutcome = StardewAiClientLastStopOutcome;
 
 // ── Facade implementation ──────────────────────────────────────────────────
 

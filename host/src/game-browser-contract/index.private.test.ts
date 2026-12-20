@@ -11,7 +11,6 @@ import {
   GameBrowserFixtureV1,
   GameBrowserValidatorsV1,
   GameLaunchCommandV1Schema,
-  GameAttachCommandV1Schema,
   GameStopCommandV1Schema,
   GameResumeCommandV1Schema,
   GameResumeResultV1Schema,
@@ -620,14 +619,6 @@ test("game.launch carries idempotency key and expected instance generation", () 
   assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedInstanceGeneration: -1 }), false);
   assert.equal(validator.Check({ apiVersion: 1, idempotencyKey }), false);
   assert.equal(validator.Check({ apiVersion: 1, expectedInstanceGeneration: 1 }), false);
-});
-
-test("game.attach carries idempotency key and expected attachment generation", () => {
-  const validator = Compile(GameAttachCommandV1Schema);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1 }), true);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 0 }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey }), false);
-  assert.equal(validator.Check({ apiVersion: 1, expectedAttachmentGeneration: 1 }), false);
 });
 
 test("game.stop carries idempotency key and expected attachment generation", () => {

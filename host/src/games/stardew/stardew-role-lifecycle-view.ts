@@ -1,5 +1,7 @@
 import type { StardewCompatibilityStatus } from "./stardew-compatibility.js";
 
+export type StardewAiClientLastStopOutcome = "none" | "identity_unverified" | "termination_failed";
+
 export type StardewPlayerHostSlot =
   | Readonly<{ state: "not_started"; ownership: "none" }>
   | Readonly<{ state: "pending"; ownership: "gamebuddy_direct_spawn" }>
@@ -20,7 +22,7 @@ export type StardewAiClientSlot =
   | Readonly<{
       state: "awaiting_attestation";
       ownership: "gamebuddy_direct_spawn";
-      lastStopOutcome: "none" | "identity_unverified" | "termination_failed";
+      lastStopOutcome: StardewAiClientLastStopOutcome;
     }>
   | Readonly<{ state: "stopped"; ownership: "gamebuddy_direct_spawn" }>;
 

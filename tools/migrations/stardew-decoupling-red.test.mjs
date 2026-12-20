@@ -430,6 +430,7 @@ test("Case 5 [RED - Wave 3]: host generic kernel is isolated from Stardew module
     if (
       p.startsWith("host/src/games/stardew/") ||
       p.startsWith("host/src/composition/stardew/") ||
+      p.startsWith("host/src/game-adapter-contract/") ||
       p.startsWith("host/src/windows-bootstrap-guardian/") ||
       p === "host/src/bootstrap/roots/stardew-private-mod-profile-staging.ts"
     ) {

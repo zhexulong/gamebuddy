@@ -126,14 +126,6 @@
       ]
     },
     {
-      "key": "attemptId|bootstrapId|exitCode|generation|guardianEpoch|guardianInstanceId|inventoryDigest|operation|protocolVersion|role|runtimeAdmissionSha256|schema",
-      "count": 12,
-      "files": [
-        "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
-        "tools/lib/guardian-role-broker.mjs"
-      ]
-    },
-    {
       "key": "attemptId|guardianEpoch|guardianInstanceId|operation|role|schemaVersion",
       "count": 6,
       "files": [
@@ -171,14 +163,6 @@
       "files": [
         "host/src/reference-pipeline-dialogue-web.ts",
         "host/src/tavern/browser-contract/index.ts"
-      ]
-    },
-    {
-      "key": "bootstrapId|generation|inventoryDigest|operation|protocolVersion|runtimeAdmissionSha256|schema|status",
-      "count": 8,
-      "files": [
-        "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
-        "tools/lib/guardian-role-broker.mjs"
       ]
     },
     {

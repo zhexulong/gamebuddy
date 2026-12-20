@@ -28,6 +28,7 @@ import {
 } from "../../stardew-game-install/discovery.js";
 import { createTavernConnectionService } from "../../tavern/connection-service.js";
 import { readPlayerLaunchedInstallationLocator } from "./player-launched-installation-registration.js";
+import { STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS } from "./stardew-native-role-launch-plan.private.js";
 import { ensurePlayerLaunchedWorldBinding } from "./player-launched-world-binding.js";
 import {
   createStardewOwnedFarmhandGameSessionMaterializer,
@@ -428,7 +429,8 @@ export function createPlayerLaunchedCompanionTarget(
     const environment: Record<string, string> = {
       GAMEBUDDY_STARDEW_LAUNCH_GENERATION: material.launchGeneration,
     };
-    for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
+    for (const name of STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS) {
+      if (name === "GAMEBUDDY_STARDEW_LAUNCH_GENERATION") continue;
       const value = process.env[name];
       if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[name] = value;
     }

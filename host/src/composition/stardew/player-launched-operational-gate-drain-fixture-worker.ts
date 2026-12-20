@@ -8,111 +8,105 @@ import { failFixture, writeFixtureOutcome } from "./player-launched-fixture-work
 
 const scenario = process.argv[2] ?? "";
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
-const calls: string[] = [];
-const counts = { shared: 0, pipe: 0, service: 0, wait: 0 };
-const constructionFailure = new Error("windows_player_launched_service_required");
-let captured:
-  | Readonly<{
-      sharedGameUsed: boolean;
-      artifactRoot: string;
-      agentDir: string;
-      identityProfilePath: string;
-      sessionRoot: string;
-      nonceSha256: string | null;
-    }>
-  | undefined;
-
-const sharedGame = Object.freeze({ authority: "SEMANTIC" });
-const sharedAuthority = Object.freeze({
-  chat: Object.freeze({}),
-  game: sharedGame,
-  close: async () => {
-    counts.shared += 1;
-    calls.push("shared");
-  },
-});
-
-const evidence = Object.freeze({
-  schema: "gamebuddy-game-operational-gate-evidence/v2",
-  surface: "game",
-  capabilityRevision: 1,
-  capabilityCount: 2,
-  transitions: Object.freeze({
-    count: 2,
-    distinctActionCount: 2,
-    freshObservationCount: 2,
-    allPostconditionsObserved: true,
-  }),
-  terminalState: "completed",
-  stopSettled: true,
-}) as Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">;
-
-const runtime: PlayerLaunchedOperationalGateRuntime = Object.freeze({
-  piSessionId: "pi-session-fixture",
-  gameSessionId: "game-session-fixture",
-  activateCommittedIngress: () => {
-    calls.push("activate");
-  },
-  dispatchPromptDefinedTask: async (task: string) => {
-    calls.push(`dispatch:${task}`);
-  },
-  cancelPromptDefinedTask: () => {
-    calls.push("cancel");
-  },
-  nextOperationalGateEvidence: async () => {
-    calls.push("evidence");
-    return evidence;
-  },
-});
-
-const manifest = Object.freeze({
-  schemaVersion: 2 as const,
-  topology: "independent_chat_and_game_surfaces" as const,
-  runtimeRoot: "C:\\fixture-runtime",
-  principal: Object.freeze({
-    continuityId: "continuity_fixture",
-    playerId: "player_fixture",
-    companionId: "companion_fixture",
-  }),
-  bootstrapOperationId: "bootstrap_fixture",
-  authorityGeneration: 1,
-});
-const operationalNonceSha256 = "a".repeat(64);
-const artifactRoot = "C:\\fixture-generation";
-
-const target = Object.freeze({
-  readSetupStatus: async () => Object.freeze({ ready: false, missing: ["provider"], companion: null }),
-  startAiClient: async () => Object.freeze({ ok: false as const, reasonCode: "fixture" }),
-  stopAiClient: async () => undefined,
-  readPresentationState: () =>
-    Object.freeze({
-      phase: "idle" as const,
-      attached: false,
-      generation: 0,
-      connectionStatus: "none" as const,
-      actionAuthority: "unavailable" as const,
-      capability: Object.freeze({ status: "not_measured" as const, reason: "no_attached_runtime" }),
-      worldRef: null,
-      gameSessionId: null,
-      lastReason: "idle",
-    }),
-  waitForOperationalRuntime: (signal?: AbortSignal): Promise<PlayerLaunchedOperationalGateRuntime> => {
-    counts.wait += 1;
-    if (scenario === "activation-failure") return Promise.reject(new Error("session_tuple_mismatch"));
-    if (scenario === "signal-abort" || scenario === "close-before-live") {
-      return new Promise((_resolve, reject) => {
-        if (signal?.aborted) {
-          reject(new Error("activation_aborted"));
-          return;
-        }
-        signal?.addEventListener("abort", () => reject(new Error("activation_aborted")), { once: true });
-      });
-    }
-    return Promise.resolve(runtime);
-  },
-});
-
 async function main(): Promise<void> {
+  const calls: string[] = [];
+  const counts = { shared: 0, pipe: 0, service: 0, wait: 0 };
+  const constructionFailure = new Error("windows_player_launched_service_required");
+  let captured:
+    | Readonly<{
+        sharedGameUsed: boolean;
+        artifactRoot: string;
+        agentDir: string;
+        identityProfilePath: string;
+        sessionRoot: string;
+        nonceSha256: string | null;
+      }>
+    | undefined;
+  const sharedGame = Object.freeze({ authority: "SEMANTIC" });
+  const sharedAuthority = Object.freeze({
+    chat: Object.freeze({}),
+    game: sharedGame,
+    close: async () => {
+      counts.shared += 1;
+      calls.push("shared");
+    },
+  });
+  const evidence = Object.freeze({
+    schema: "gamebuddy-game-operational-gate-evidence/v2",
+    surface: "game",
+    capabilityRevision: 1,
+    capabilityCount: 2,
+    transitions: Object.freeze({
+      count: 2,
+      distinctActionCount: 2,
+      freshObservationCount: 2,
+      allPostconditionsObserved: true,
+    }),
+    terminalState: "completed",
+    stopSettled: true,
+  }) as Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">;
+  const runtime: PlayerLaunchedOperationalGateRuntime = Object.freeze({
+    piSessionId: "pi-session-fixture",
+    gameSessionId: "game-session-fixture",
+    activateCommittedIngress: () => {
+      calls.push("activate");
+    },
+    dispatchPromptDefinedTask: async (task: string) => {
+      calls.push(`dispatch:${task}`);
+    },
+    cancelPromptDefinedTask: () => {
+      calls.push("cancel");
+    },
+    nextOperationalGateEvidence: async () => {
+      calls.push("evidence");
+      return evidence;
+    },
+  });
+  const manifest = Object.freeze({
+    schemaVersion: 2 as const,
+    topology: "independent_chat_and_game_surfaces" as const,
+    runtimeRoot: "C:\\fixture-runtime",
+    principal: Object.freeze({
+      continuityId: "continuity_fixture",
+      playerId: "player_fixture",
+      companionId: "companion_fixture",
+    }),
+    bootstrapOperationId: "bootstrap_fixture",
+    authorityGeneration: 1,
+  });
+  const operationalNonceSha256 = "a".repeat(64);
+  const artifactRoot = "C:\\fixture-generation";
+  const target = Object.freeze({
+    readSetupStatus: async () => Object.freeze({ ready: false, missing: ["provider"], companion: null }),
+    startAiClient: async () => Object.freeze({ ok: false as const, reasonCode: "fixture" }),
+    stopAiClient: async () => undefined,
+    readPresentationState: () =>
+      Object.freeze({
+        phase: "idle" as const,
+        attached: false,
+        generation: 0,
+        connectionStatus: "none" as const,
+        actionAuthority: "unavailable" as const,
+        capability: Object.freeze({ status: "not_measured" as const, reason: "no_attached_runtime" }),
+        worldRef: null,
+        gameSessionId: null,
+        lastReason: "idle",
+      }),
+    waitForOperationalRuntime: (signal?: AbortSignal): Promise<PlayerLaunchedOperationalGateRuntime> => {
+      counts.wait += 1;
+      if (scenario === "activation-failure") return Promise.reject(new Error("session_tuple_mismatch"));
+      if (scenario === "signal-abort" || scenario === "close-before-live") {
+        return new Promise((_resolve, reject) => {
+          if (signal?.aborted) {
+            reject(new Error("activation_aborted"));
+            return;
+          }
+          signal?.addEventListener("abort", () => reject(new Error("activation_aborted")), { once: true });
+        });
+      }
+      return Promise.resolve(runtime);
+    },
+  });
   await mock.module(
     pathToFileURL(
       join(

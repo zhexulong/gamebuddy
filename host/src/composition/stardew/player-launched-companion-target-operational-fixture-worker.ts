@@ -14,87 +14,83 @@ import { failFixture, writeFixtureOutcome } from "./player-launched-fixture-work
 
 const scenario = process.argv[2] ?? "operational";
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
-const calls: string[] = [];
-const actionPolicyPushes: unknown[] = [];
-const captured: {
-  materializerOptions: unknown;
-  runtime: Record<string, unknown> | undefined;
-  activationCalls: number;
-  targetLaunchCwd: string | undefined;
-} = { materializerOptions: undefined, runtime: undefined, activationCalls: 0, targetLaunchCwd: undefined };
-
-const evidence = Object.freeze({
-  schema: "gamebuddy-game-operational-gate-evidence/v2",
-  surface: "game",
-  capabilityRevision: 1,
-  capabilityCount: 2,
-  transitions: Object.freeze({
-    count: 2,
-    distinctActionCount: 2,
-    freshObservationCount: 2,
-    allPostconditionsObserved: true,
-  }),
-  terminalState: "completed",
-  stopSettled: true,
-}) as Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">;
-
-process.env.SystemRoot = process.env.SystemRoot ?? "C:\\Windows";
-process.env.WINDIR = process.env.WINDIR ?? "C:\\Windows";
-
-const lease = {
-  piSessionId: "pi-session-fixture",
-  gameSessionId: "game-session-fixture",
-  host: { attachVoiceStopper: async () => undefined },
-  lifecycleSnapshot: () => ({
-    availability: "available",
-    freshness: "current",
-    availableCapabilities: { count: 2 },
-  }),
-  activateCommittedIngress: () => {
-    captured.activationCalls += 1;
-    calls.push("activate");
-  },
-  dispatchPromptDefinedTask: async (task: string) => {
-    calls.push(`dispatch:${task}`);
-  },
-  cancelPromptDefinedTask: () => {
-    calls.push("cancel");
-  },
-  nextOperationalGateEvidence: async () => {
-    calls.push("evidence");
-    return evidence;
-  },
-};
-
-const facade = {
-  authority: "SEMANTIC" as const,
-  runEnter: async () => lease,
-  recoverDeadOwner: async () => undefined,
-  pushActionPolicy: (policy: unknown) => {
-    actionPolicyPushes.push(policy);
-    return true;
-  },
-  pushBehaviourHooks: () => false,
-  close: async () => {
-    calls.push("facade_close");
-  },
-};
-
-const material = Object.freeze({
-  sessionId: "session-fixture",
-  sessionDirectory: "",
-  sessionToken: "token-fixture-000000000000",
-  launchGeneration: "generation-fixture",
-  companionId: "companion-fixture",
-  farmhandName: "Fixture",
-  favoriteThing: "Companion",
-  integrationVersion: "0.1.0",
-  saveId: "save-fixture",
-  worldId: "world-fixture",
-  playerId: "player-fixture",
-});
-
 async function main(): Promise<void> {
+  const calls: string[] = [];
+  const actionPolicyPushes: unknown[] = [];
+  const captured: {
+    materializerOptions: unknown;
+    runtime: Record<string, unknown> | undefined;
+    activationCalls: number;
+    targetLaunchCwd: string | undefined;
+  } = { materializerOptions: undefined, runtime: undefined, activationCalls: 0, targetLaunchCwd: undefined };
+  const evidence = Object.freeze({
+    schema: "gamebuddy-game-operational-gate-evidence/v2",
+    surface: "game",
+    capabilityRevision: 1,
+    capabilityCount: 2,
+    transitions: Object.freeze({
+      count: 2,
+      distinctActionCount: 2,
+      freshObservationCount: 2,
+      allPostconditionsObserved: true,
+    }),
+    terminalState: "completed",
+    stopSettled: true,
+  }) as Omit<GameOperationalGateEvidence, "nonceSha256" | "piSessionId">;
+  const previousSystemRoot = process.env.SystemRoot;
+  const previousWindir = process.env.WINDIR;
+  process.env.SystemRoot = process.env.SystemRoot ?? "C:\\Windows";
+  process.env.WINDIR = process.env.WINDIR ?? "C:\\Windows";
+  const lease = {
+    piSessionId: "pi-session-fixture",
+    gameSessionId: "game-session-fixture",
+    host: { attachVoiceStopper: async () => undefined },
+    lifecycleSnapshot: () => ({
+      availability: "available",
+      freshness: "current",
+      availableCapabilities: { count: 2 },
+    }),
+    activateCommittedIngress: () => {
+      captured.activationCalls += 1;
+      calls.push("activate");
+    },
+    dispatchPromptDefinedTask: async (task: string) => {
+      calls.push(`dispatch:${task}`);
+    },
+    cancelPromptDefinedTask: () => {
+      calls.push("cancel");
+    },
+    nextOperationalGateEvidence: async () => {
+      calls.push("evidence");
+      return evidence;
+    },
+  };
+  const facade = {
+    authority: "SEMANTIC" as const,
+    runEnter: async () => lease,
+    recoverDeadOwner: async () => undefined,
+    pushActionPolicy: (policy: unknown) => {
+      actionPolicyPushes.push(policy);
+      return true;
+    },
+    pushBehaviourHooks: () => false,
+    close: async () => {
+      calls.push("facade_close");
+    },
+  };
+  const material = Object.freeze({
+    sessionId: "session-fixture",
+    sessionDirectory: "",
+    sessionToken: "token-fixture-000000000000",
+    launchGeneration: "generation-fixture",
+    companionId: "companion-fixture",
+    farmhandName: "Fixture",
+    favoriteThing: "Companion",
+    integrationVersion: "0.1.0",
+    saveId: "save-fixture",
+    worldId: "world-fixture",
+    playerId: "player-fixture",
+  });
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-player-launched-target-"));
   const sessionRoot = join(root, "player-launched-sessions");
   const sessionDirectory = join(sessionRoot, "sessions", "session-fixture");
@@ -383,6 +379,10 @@ async function main(): Promise<void> {
     out.outcome = "failure";
     out.errorMessage = error instanceof Error ? error.message : String(error);
   } finally {
+    if (previousSystemRoot === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = previousSystemRoot;
+    if (previousWindir === undefined) delete process.env.WINDIR;
+    else process.env.WINDIR = previousWindir;
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => undefined);
   }
   await writeFixtureOutcome(out);
