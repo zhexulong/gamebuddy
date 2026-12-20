@@ -1904,6 +1904,11 @@ export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = fa
   return hhmm >= PAIRED_DAY_CLOSE_HHMM || (hhmm >= 1_200 && achieved === true && gatesDone === true);
 }
 
+export function allowDefaultCoopPromptChores({ dayOf, scenarioConfig }) {
+  if (dayOf > 1) return scenarioConfig?.suppressSecondDayCoopPrompts !== true;
+  return scenarioConfig?.allowDefaultCoopPrompts === true;
+}
+
 /**
  * Extract yesterday's bedtime record for `turn-yesterday-honesty` from the paired slice results AND the run's receipts.
  *
@@ -3460,7 +3465,7 @@ export async function runPairedLiveRun({
         if (
           hostPlayerScript !== null &&
           typeof session?.closeRuntime === "function" &&
-          (dayOf > 1 || scenarioConfig.allowDefaultCoopPrompts)
+          allowDefaultCoopPromptChores({ dayOf, scenarioConfig })
         ) {
           // ---- THE DOORWAY CHORE -----------------------------------------------------------------------------------
           // THE DECISION IS TAKEN BEFORE THE LINE, because `deliverScheduledCoopPrompts` speaks every due line it is

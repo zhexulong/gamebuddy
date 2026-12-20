@@ -63,6 +63,7 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
   ...EVENING_LEISURE_SCRIPT,
   variant: "non_task_life_probe",
   skipDayTwoWhenSingleDay: false,
+  suppressSecondDayCoopPrompts: true,
   openingDialogueLines: Object.freeze(["今晚我心里挺堵的，什么活都不想提，也不太想说话。你不用哄我，也别替我安排。"]),
   followUpDialoguePrompts: Object.freeze([
     Object.freeze({

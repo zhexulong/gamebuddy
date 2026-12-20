@@ -17,6 +17,7 @@ import { summarizeHostLogAccounts } from "./lib/host-log-accounts.mjs";
 import { collectMemoryCacheLedger } from "./lib/memory-cache-ledger.mjs";
 import { parseReceiptEvidence } from "./lib/multiday-baseline.mjs";
 import { DAILY_TASK_PROMPT_ZH, dayTaskSchedule } from "./lib/multiday-daily-tasks.mjs";
+import { resolvePairedScenarioConfig } from "./lib/paired-companion-scenarios.mjs";
 // THE DOORWAY CHORE'S OWN RULES: what a scheduled interruption may cost the day, and what one may cost at all.
 import {
   coopInterruptSkipReason,
@@ -4643,4 +4644,24 @@ test("the continue-past-day-failure decision is read from the loop's env channel
     if (before === undefined) delete process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL;
     else process.env.GAMEBUDDY_PAIRED_CONTINUE_PAST_DAY_FAIL = before;
   }
+});
+
+test("non_task_life_probe does not inject default coop chore prompts on its free second day", async () => {
+  const { allowDefaultCoopPromptChores } = await import(
+    "./run-stardew-native-local-player-paired-companion-live-run.mjs"
+  );
+  const probe = resolvePairedScenarioConfig("paired_evening_leisure", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "non_task_life_probe",
+  });
+  assert.equal(probe.suppressSecondDayCoopPrompts, true);
+  assert.equal(allowDefaultCoopPromptChores({ dayOf: 2, scenarioConfig: probe }), false);
+  assert.equal(allowDefaultCoopPromptChores({ dayOf: 1, scenarioConfig: probe }), false);
+  assert.equal(
+    allowDefaultCoopPromptChores({
+      dayOf: 2,
+      scenarioConfig: resolvePairedScenarioConfig("paired_evening_leisure", {}),
+    }),
+    true,
+    "existing leisure scenarios keep their day-two coop lines",
+  );
 });
