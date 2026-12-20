@@ -15,7 +15,7 @@ test("one line is a moment, not a shared shift, so two are the floor", () => {
   assert.equal(proposeSharedPremisesUpdate({ rows: [row("他说今天雨很大")], mounted: null }), null);
 });
 
-test("proposal uses pure in-world phrasing and NEVER exposes memory-panel jargon", () => {
+test("proposal uses factual evidence summary and NEVER exposes memory-panel jargon or Host inner monologue", () => {
   const proposal = proposeSharedPremisesUpdate({
     rows: [
       row("他帮我修了篱笆", "interaction", "active", ["world_fact:wf_1"]),
@@ -26,9 +26,11 @@ test("proposal uses pure in-world phrasing and NEVER exposes memory-panel jargon
   assert.ok(proposal !== null);
   assert.equal(proposal.replacing, false);
   assert.equal(proposal.evidence.length, 1);
+  assert.match(proposal.prompt, /原始事实依据/u);
   assert.equal(proposal.prompt.includes("记忆面板"), false);
   assert.equal(proposal.prompt.includes("置顶"), false);
   assert.equal(proposal.prompt.includes("玩家"), false);
+  assert.equal(proposal.prompt.includes("好像有些分寸"), false);
 });
 
 test("ungrounded summary-only rows cannot trigger a shared-premises proposal", () => {
@@ -64,13 +66,13 @@ test("rows asserting player inner feelings are skipped as proposed phrasing whil
   assert.equal(proposal.evidence[0], "他在雨里站了很久");
 });
 
-test("renders bounded SHARED PREMISES notice block without imperative mandates", () => {
+test("renders bounded SHARED PREMISES evidence block without imperative mandates", () => {
   const block = renderSharedPremisesProposalBlock({
-    prompt: "最近这两件事顺下来，好像有些分寸不用再像刚来时那样试探着说了。",
+    prompt: "近来有 2 条带有原始事实依据的相处记录：\n- 他帮我修了篱笆\n- 他把最后一颗草莓留给我",
     evidence: [],
     replacing: false,
   });
-  assert.match(block, /^<<<SHARED PREMISES - SOMETHING TO NOTICE\n/u);
-  assert.match(block, /SHARED PREMISES - SOMETHING TO NOTICE>>>$/u);
+  assert.match(block, /^<<<SHARED PREMISES EVIDENCE\n/u);
+  assert.match(block, /SHARED PREMISES EVIDENCE>>>$/u);
   assert.equal(block.includes("记忆面板"), false);
 });

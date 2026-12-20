@@ -1149,6 +1149,7 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
     .filter((family) => family.rendered !== undefined)
     .sort(
       (left, right) =>
+        (left.family === "otherFarmers" ? 0 : 1) - (right.family === "otherFarmers" ? 0 : 1) ||
         (left.nearest?.distance ?? Number.MAX_SAFE_INTEGER) - (right.nearest?.distance ?? Number.MAX_SAFE_INTEGER) ||
         left.family.localeCompare(right.family),
     );
@@ -1174,9 +1175,7 @@ function composeNearbyTargets(world: Snapshot, freshness: TargetFreshness = NO_T
   const waterWithheld = world.waterTargetsOmitted ?? 0;
   const waterUnreachable = !fishingDisallowed && waterWithheld > 0 && (world.waterTargets?.length ?? 0) === 0;
   if (waterUnreachable)
-    lines.push(
-      `钓鱼: 这张图有 ${waterWithheld} 个可下竿水面，但目前没有一个旁边有你从当前位置能站住并走过去的岸边——若岸边无路或被地形挡住，就去别的地图水域下竿，别把这当成没水`,
-    );
+    lines.push(`钓鱼: 这张图有 ${waterWithheld} 个可下竿水面，但当前位置附近均无可行走抵达的站立岸边`);
   const empty = families
     .filter((family) => family.total === 0 && family.rendered === undefined)
     .filter((family) => WORLD_STATE_EMPTY_SUMMARY_FAMILIES.has(family.family))
@@ -1256,12 +1255,9 @@ const WORLD_FACT_KIND_ZH: Readonly<Record<string, string>> = Object.freeze({
   night_ended_pass_out: "夜里没撑住，昏过去了",
   world_state_stale: "世界观察旧了",
   world_state_refresh_refused: "世界观察刷新被拒绝",
-  idle_intention: "眼下没人等你回话；想挑件自己的小事做就去做，想歇着就歇着，也不必报备",
-  partner_presence_edge:
-    "你刚顺眼留意到同伴过来了、坐下歇脚了、显出疲态或换了装扮（见下方[同伴动态]）；觉得自然就顺口搭半句或点个头，不想说话静默结束即可",
-  // The Mod already judged the four boundaries and the debounce before this fact existed, so the sentence tells the model
-  // what it MAY do rather than what it must check: a candidate is an opportunity, not an obligation.
-  hook_candidate: "她自己想动一动：这个场合刚好合她的性子（什么时候动、动到哪一步，Mod 已经按安全边界挑过了）",
+  idle_intention: "空闲时段（当前无等待或提问）",
+  partner_presence_edge: "同伴动态变化（见下方[同伴动态]）",
+  hook_candidate: "当前场合触发的可选身姿动作",
 });
 
 const PROGRAM_SETTLED = "program_settled";
@@ -1899,8 +1895,8 @@ function hookCandidateLine(fact: WorldFact, at: string, vocabulary: RefusalVocab
       address: detail === "" ? null : addressOf(`${at}${HOOK_CANDIDATE_SEMANTIC_KIND}`, null, detail),
     };
   }
-  const toolHint = toolName === undefined ? "" : `，想顺手做一下可直接叫 ${toolName}，不做也行、也不必特意开口解释`;
-  return sentence(`- ${at}眼下刚好合她的性子：${description}——Mod 已确认安全边界${toolHint}`);
+  const toolHint = toolName === undefined ? "" : `（对应工具：${toolName}）`;
+  return sentence(`- ${at}${description}${toolHint}`);
 }
 
 /**
@@ -2088,25 +2084,17 @@ function formatDayStartedBrief(at: string, payload: Readonly<Record<string, unkn
   return `- ${at}新的一天${typeof day === "number" ? `：第 ${day} 天` : ""}${suffix}`;
 }
 
-function worldDriveCueSuffix(kind: string, payload: Readonly<Record<string, unknown>>): string {
-  if (kind === "companion_arrival") {
-    const absent = payload.daysAbsent;
-    return typeof absent === "number" && absent >= 3 ? `（距上次同行已隔了 ${absent} 天）` : "";
-  }
-  if (kind === "partner_presence_edge") {
-    const weatherCue = payload.weatherCue;
-    return typeof weatherCue === "string" && weatherCue.length > 0 ? `（天气刚转了：${weatherCue}）` : "";
-  }
-  if (kind !== "idle_intention") return "";
-  const cue = payload.worldDriveCue;
-  return typeof cue === "string" && cue.length > 0 ? `（${cue}）` : "";
+function arrivalAbsenceSuffix(kind: string, payload: Readonly<Record<string, unknown>>): string {
+  if (kind !== "companion_arrival") return "";
+  const absent = payload.daysAbsent;
+  return typeof absent === "number" && absent >= 3 ? `（距上次同行已隔了 ${absent} 天）` : "";
 }
 
 function genericWorldFactLine(fact: WorldFact, at: string, kind: string): string {
   const words = WORLD_FACT_KIND_ZH[kind];
   if (words === undefined) return `- ${at}${kind === "" ? "世界消息" : kind}`;
   const code = typeof fact.payload.code === "string" && fact.payload.code !== "" ? `：${fact.payload.code}` : "";
-  return `- ${at}${words}${code}${worldDriveCueSuffix(kind, fact.payload)}`;
+  return `- ${at}${words}${code}${arrivalAbsenceSuffix(kind, fact.payload)}`;
 }
 
 /** `<execution-result>`: what a submitted programme did, in sentences, one per settlement, and one line of addresses. */

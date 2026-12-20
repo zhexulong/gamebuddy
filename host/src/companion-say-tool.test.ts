@@ -496,12 +496,12 @@ test("stardew_say + work settled with an empty final message needs no trailing s
   );
   assert.doesNotMatch(
     tool.description,
-    /whenever you mean to move, check, or work now, pair `?stardew_say`?/iu,
-    "stardew_say description must not compel pairing stardew_say on every solo/routine action",
+    /whenever you mean to move, check, or work now, pair `?stardew_say`?|save speech for|routine solo narration/iu,
+    "stardew_say description must describe turn-loop mechanics rather than governing when she speaks or narrates",
   );
   assert.match(
     tool.description,
-    /solo|routine.*silently|without.*`?stardew_say`?/iu,
-    "stardew_say description must permit silent autonomous tools without routine progress narration",
+    /1 turn = 1 bubble|already_delivered/iu,
+    "stardew_say description must state single-bubble turn-slot mechanics",
   );
 });

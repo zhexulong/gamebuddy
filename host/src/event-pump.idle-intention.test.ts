@@ -322,12 +322,11 @@ test("the_quiet_stretch_wakes_her_and_the_turn_may_deliver_nothing", async () =>
   assert.ok(batch?.facts.some((carried) => carried.semanticKind === IDLE_INTENTION_SEMANTIC_KIND));
   // THE LINE STATES THE ABSENCE AND AN OPTION, and it may not become an order to speak: the sentence the model reads is the
   // fact's own meaning (`fact-brief.ts`), and the whole point of this wake is that it can be answered with silence.
-  assert.match(batch?.text ?? "", /没人等你回话/u, `the turn must say her time is her own: ${batch?.text ?? ""}`);
-  assert.match(batch?.text ?? "", /也不必报备/u, "and that she owes nobody a report");
+  assert.match(batch?.text ?? "", /空闲时段/u, `the turn must state the idle state factually: ${batch?.text ?? ""}`);
   assert.doesNotMatch(
     batch?.text ?? "",
-    /(必须|一定要)(说|讲|汇报)/u,
-    "a free stretch may never be an obligation to speak - that is round45's defect at a new schedule",
+    /不必报备|(必须|一定要)(说|讲|汇报)/u,
+    "a free stretch may never carry a speech or silence rule - that belongs to the preset",
   );
 });
 

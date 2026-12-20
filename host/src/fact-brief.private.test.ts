@@ -1398,6 +1398,40 @@ test("target_family_cap: with thirteen families in reach, the line names the one
   assert.match(text, /可锄的地 \(65,15\)/u, "and soilTiles is one of the twelve that printed");
 });
 
+test("otherFarmers is never dropped behind debris families when composeNearbyTargets truncates to twelve lines", () => {
+  const terrainFamilies = [
+    "soilTiles",
+    "cropTargets",
+    "itemTargets",
+    "machineTargets",
+    "fruitTreeTargets",
+    "seedTargets",
+    "fertilizerTargets",
+    "debrisTargets",
+    "rockSourceTargets",
+    "treeChopSourceTargets",
+    "weedTargets",
+    "grassTargets",
+  ];
+  const rows: Record<string, readonly { x: number; y: number }[]> = {};
+  terrainFamilies.forEach((family, index) => {
+    rows[family] = [{ x: 65 + index, y: 15 }];
+  });
+  const snapshot = {
+    ...world,
+    cropTargets: undefined,
+    weedTargets: undefined,
+    debrisTargets: undefined,
+    rockSourceTargets: undefined,
+    fruitTreeTargets: undefined,
+    ...rows,
+    otherFarmers: [{ farmerId: "farmer-1", name: "阿明", x: 90, y: 30, distance: 40 }],
+  } as unknown as Snapshot;
+  const text = composeWorldState({ snapshot, revision: 1206, ageTurns: 0, ageMs: 0, contentAgeMs: 0 });
+  assert.match(text, /旁边的人 \(90,30\) 阿明/u, "nearby farmer stays visible despite 12 closer terrain families");
+  assert.match(text, /其余 1 类未列出：草丛/u, "the cap drops the farthest terrain family instead of otherFarmers");
+});
+
 test("nearbyTargetFamilies reads the snapshot it is given, and says which families it did not measure", () => {
   const families = nearbyTargetFamilies(world);
   const crops = families.find((family) => family.family === "cropTargets");
@@ -2691,6 +2725,7 @@ test("fishingAdmitsHere=false explains map-wide non-fishability instead of listi
   });
   assert.match(withheld, /钓鱼:\s*这张图有 881 个可下竿水面/u);
   assert.doesNotMatch(withheld, /先走到岸边再下竿/u);
-  assert.match(withheld, /去别的地图水域/u);
+  assert.doesNotMatch(withheld, /去别的地图水域下竿/u);
+  assert.match(withheld, /无可行走抵达的站立岸边/u);
   assert.doesNotMatch(withheld, /这一带没有：[^\n]*可下竿的水面/u);
 });

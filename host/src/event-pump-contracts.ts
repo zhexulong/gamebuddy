@@ -181,8 +181,6 @@ export function createIdleIntentionFact(input: {
   quietMs: number;
   gapMs: number;
   asked: number;
-  worldDelta: string;
-  worldDriveCue: string;
 }): WorldFact {
   return Object.freeze({
     source: HOST_MINTED_FACT_SOURCE,
@@ -199,8 +197,6 @@ export function createIdleIntentionFact(input: {
       quietMs: input.quietMs,
       gapMs: input.gapMs,
       asked: input.asked,
-      worldDelta: input.worldDelta,
-      worldDriveCue: input.worldDriveCue,
     }),
   });
 }

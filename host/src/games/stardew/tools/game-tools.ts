@@ -1696,7 +1696,9 @@ export function createStardewObservationTools(
       name: "stardew_yield_turn",
       label: "Yield Stardew Turn",
       description:
-        "End a silent background turn cleanly when you intentionally choose to say nothing and do nothing (watching the world or waiting on an in-flight plan). Call it instead of an empty gesture placeholder. NEVER call `stardew_yield_turn`: (1) on a player-opened turn before answering (refused `silent_turn_owes_the_player` — answer first or use `stardew_say` + tools), (2) after `stardew_say` already spoke and your tools finished (just stop with an empty reply instead of burning another round), or (3) when you mean to go somewhere, look, fish, or work right now — dispatch those tools instead of yielding and standing still.",
+        "Terminate an idle background turn with no action or speech. Refused with `silent_turn_owes_the_player` on an " +
+        "unanswered player-opened turn; unnecessary while an in-flight plan is still settling or after `stardew_say` + tool " +
+        "calls complete (an empty final message terminates the turn).",
       parameters: Type.Object({}, { additionalProperties: false }),
       execute: async () => {
         // THE OPENER DECIDES, and the answer says which case this is: measured 396fd97f, this returned `terminate: true` on

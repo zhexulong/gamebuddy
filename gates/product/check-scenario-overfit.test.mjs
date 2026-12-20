@@ -6,7 +6,7 @@
  *   `fixture_coordinate_in_product` naming that file, line, and term
  * red-proof: inject   false-premise scenario phrase `陈年草莓酒` in `assets/tavern/presets/amber-game.json` ->
  *   `scenario_phrase_in_product`
- * red-proof: inject   paired scenario id `paired_evening_leisure` in `host/src/companion-world-drive.ts` ->
+ * red-proof: inject   paired scenario id `paired_evening_leisure` in `host/src/partner-presence-wake.ts` ->
  *   `scenario_id_in_product`
  * red-proof: inject   single-action reflex prompt cheating (`只要对方提到椅子或喝茶，必须立刻调用 stardew_sit_seat`) ->
  *   `single_action_reflex_overfit`
@@ -66,14 +66,14 @@ test("blocks scenario-specific prop phrase and scenario id injected into preset 
     '{"injected":"记住陈年草莓酒和南边河滩"}',
   );
   const idInjected = withInjectedLine(
-    "host/src/companion-world-drive.ts",
+    "host/src/partner-presence-wake.ts",
     'const leakedScenario = "paired_evening_leisure";',
   );
   const report = checkScenarioOverfit({
     root: ROOT,
     fileOverrides: {
       "assets/tavern/presets/amber-game.json": propInjected["assets/tavern/presets/amber-game.json"],
-      "host/src/companion-world-drive.ts": idInjected["host/src/companion-world-drive.ts"],
+      "host/src/partner-presence-wake.ts": idInjected["host/src/partner-presence-wake.ts"],
     },
   });
   assert.equal(report.status, "failed");
@@ -83,7 +83,7 @@ test("blocks scenario-specific prop phrase and scenario id injected into preset 
     ),
   );
   assert.ok(
-    report.findings.some((f) => f.code === "scenario_id_in_product" && f.file === "host/src/companion-world-drive.ts"),
+    report.findings.some((f) => f.code === "scenario_id_in_product" && f.file === "host/src/partner-presence-wake.ts"),
   );
 });
 

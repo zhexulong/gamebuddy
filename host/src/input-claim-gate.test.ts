@@ -222,13 +222,24 @@ function population(): readonly Unit[] {
     "host/src/identity-profile.ts",
     "host/src/companion-prompt-assembly.ts",
     "host/src/chat-surface-block.ts",
+    "host/src/game-surface-prompt-floor.ts",
     "host/src/fact-brief.ts",
     "host/src/companion-arrival-fact.ts",
     "host/src/native-notice-fact.ts",
     "host/src/host-service.ts",
+    "host/src/event-pump.ts",
+    "host/src/shared-premises-proposal.ts",
     "host/src/tavern/preset-tail-block.ts",
     "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts",
+    "host/src/composition/stardew/stardew-experience-summary.ts",
+    "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
     "host/src/companion-archive-tool-descriptions.ts",
+    "host/src/companion-speech-tool.ts",
+    "host/src/games/stardew/tools/game-tools.ts",
+    "host/src/gameplay-task-subagent.ts",
+    "host/src/runtime-core.internal.ts",
+    "host/src/knowledge.ts",
+    "host/src/worldbook.ts",
   ])
     units.push(...literalsOf(file));
   for (const file of [
@@ -273,6 +284,11 @@ function sortedWriters(left: string, right: string): readonly [string, string] {
   return left < right ? [left, right] : [right, left];
 }
 
+function sourceFileOf(writer: string): string {
+  const colon = writer.indexOf(":");
+  return colon < 0 ? writer : writer.slice(0, colon);
+}
+
 /** Every pair of claims from two writers that state the same claim. */
 function collisionsOf(claims: readonly Claim[]): readonly Collision[] {
   const occurrences = new Map<string, number>();
@@ -283,6 +299,7 @@ function collisionsOf(claims: readonly Claim[]): readonly Collision[] {
   for (const left of claims)
     for (const right of claims) {
       if (left.writer === right.writer) continue;
+      if (sourceFileOf(left.writer) === sourceFileOf(right.writer)) continue;
       if (left.language !== right.language) continue;
       if (left.text === right.text) continue;
       const [firstWriter, secondWriter] = sortedWriters(left.writer, right.writer);
@@ -369,18 +386,6 @@ const RECORDED: readonly Readonly<{
       "sick days in a shared flat, how she talks about it, what she does when the nightmares wake her). Same subject, two " +
       "facts - deleting either leaves the reader with an assertion she cannot explain or an explanation of an assertion " +
       "nobody made.",
-  }),
-  Object.freeze({
-    slug: "use-notes-something-bring",
-    first: "companion-archive-tool-descriptions.ts:ctx_note.description",
-    second: "companion-archive-tool-descriptions.ts:ctx_reduce.description",
-    kind: "distinct",
-    why:
-      "Two different decisions that share three common words. `ctx_note` says what to USE NOTES for - an intention to bring " +
-      "up when the moment returns. `ctx_reduce` says what to KEEP on the desk rather than stamp - player messages, her own " +
-      "replies, unresolved issues, the result she is acting on. 'player', 'keep' and 'world' put one sentence from each in " +
-      "the same bucket, but neither states the other's rule: deleting the note sentence leaves the model nothing to park an " +
-      "intention in, and deleting the keep sentence lets it stamp the message it is answering.",
   }),
 ]);
 

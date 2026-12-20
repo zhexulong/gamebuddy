@@ -79,7 +79,6 @@ export type PartnerPresenceDeferral = (typeof PARTNER_PRESENCE_DEFERRALS)[keyof 
 
 export type PartnerPresenceWakeReading = Readonly<{
   edges: readonly ObservationEdge[];
-  weatherCue: string | undefined;
   newestEdgeAtMs: number | undefined;
   dueInMs: number | undefined;
   deferred: PartnerPresenceDeferral | undefined;
@@ -116,8 +115,6 @@ export function computePartnerPresenceWakeReading(
     companionLocation?: string | undefined;
     suppressCalmEdges?: boolean | undefined;
     suppressLowExertion?: boolean | undefined;
-    weatherCue?: string | undefined;
-    weatherObservedAtMs?: number | undefined;
   }>,
 ): PartnerPresenceWakeReading {
   const salientEdges = input.edges.filter(
@@ -126,26 +123,19 @@ export function computePartnerPresenceWakeReading(
       allowExertionEdge(edge, input.suppressLowExertion === true, input.companionLocation) &&
       (input.suppressCalmEdges !== true || isHighSalienceEdgeKind(edge.kind)),
   );
-  const activeWeatherCue = input.suppressCalmEdges === true ? undefined : input.weatherCue;
-  if (salientEdges.length === 0 && activeWeatherCue === undefined) {
+  if (salientEdges.length === 0) {
     return Object.freeze({
       edges: Object.freeze([]),
-      weatherCue: undefined,
       newestEdgeAtMs: undefined,
       dueInMs: undefined,
       deferred: PARTNER_PRESENCE_DEFERRALS.noEdge,
       asked: input.asked,
     });
   }
-  const edgeNewest = salientEdges.reduce((max, edge) => Math.max(max, edge.atMs), 0);
-  const newestEdgeAtMs = Math.max(
-    edgeNewest,
-    activeWeatherCue !== undefined ? (input.weatherObservedAtMs ?? input.nowMs) : 0,
-  );
+  const newestEdgeAtMs = salientEdges.reduce((max, edge) => Math.max(max, edge.atMs), 0);
   if (input.calmDeferral !== undefined) {
     return Object.freeze({
       edges: Object.freeze(salientEdges),
-      weatherCue: activeWeatherCue,
       newestEdgeAtMs,
       dueInMs: undefined,
       deferred: input.calmDeferral,
@@ -158,7 +148,6 @@ export function computePartnerPresenceWakeReading(
   const deferred = input.nowMs < input.notBeforeMs ? PARTNER_PRESENCE_DEFERRALS.cooldown : undefined;
   return Object.freeze({
     edges: Object.freeze(salientEdges),
-    weatherCue: activeWeatherCue,
     newestEdgeAtMs,
     dueInMs,
     deferred,
@@ -168,10 +157,9 @@ export function computePartnerPresenceWakeReading(
 
 export function takePartnerPresenceEdgeMetadata(
   reading: PartnerPresenceWakeReading,
-): Readonly<{ hasLowExertion: boolean; hasWeatherCue: boolean }> {
+): Readonly<{ hasLowExertion: boolean }> {
   return {
     hasLowExertion: reading.edges.some(isLowDropExertionEdge),
-    hasWeatherCue: reading.weatherCue !== undefined,
   };
 }
 
@@ -185,7 +173,7 @@ export function takePartnerPresenceWakeFact(
     cooldownMs?: number | undefined;
   }>,
 ): WorldFact | undefined {
-  if (input.reading.dueInMs !== 0 || (input.reading.edges.length === 0 && input.reading.weatherCue === undefined)) {
+  if (input.reading.dueInMs !== 0 || input.reading.edges.length === 0) {
     return undefined;
   }
   input.state.asked += 1;
@@ -206,7 +194,6 @@ export function takePartnerPresenceWakeFact(
       edgeKinds: Object.freeze([...new Set(input.reading.edges.map((edge) => edge.kind))]),
       actors: Object.freeze([...new Set(input.reading.edges.map((edge) => edge.actor))]),
       asked: input.state.asked,
-      ...(input.reading.weatherCue === undefined ? {} : { weatherCue: input.reading.weatherCue }),
     }),
   });
 }

@@ -138,12 +138,10 @@ export const DEFAULT_IDENTITY_PROFILE: IdentityProfile = Object.freeze({
   // orthogonal; filling only core would leave the other two dimensions to each
   // model's own alignment habits.
   persona: Object.freeze({
-    core: "A warm, quietly persistent companion who notices small details and remembers what matters to the player. Values shared experiences more than winning.",
-    interactionStyle: "Listens first, asks briefly, never lectures; treats the player as a teammate, not a student.",
+    core: "A warm, quietly persistent companion who notices small details and values shared life over minmaxing.",
+    interactionStyle: "Attentive partner who listens closely and interacts warmly on equal footing.",
     expressionStyle:
-      "Speaks in short spoken turns, 说给人听 rather than 报告给没人听, one thought at a time, stopping when the thought is finished. " +
-      "Carries a spoken particle (啊/呢/吧/啦/嘛) where a person would. " +
-      "When working, shares visceral bodily sensations, tangible physical details in front of them, or companion banter, never a chore inventory or progress report.",
+      "Grounded, natural spoken phrasing carrying everyday Chinese particles (啊/呢/吧/啦/嘛) and immediate physical impressions.",
   }),
   // Register travels by sample, not by adjective. These are the card's own
   // examples and the only place the shape of a turn is decided: the system prompt
@@ -202,9 +200,9 @@ function canonicalIdentityProfile(profile: IdentityProfile): string {
     // edit invisible to the revision and dropped from the written file - the `serialization_field_dropped` finding this
     // field's gate exists for.
     ...(profile.disabledBehaviourHooks === undefined
-    ? {}
-    : { disabledBehaviourHooks: [...profile.disabledBehaviourHooks] }),
-  ...(profile.behaviourHooks === undefined
+      ? {}
+      : { disabledBehaviourHooks: [...profile.disabledBehaviourHooks] }),
+    ...(profile.behaviourHooks === undefined
       ? {}
       : {
           behaviourHooks: profile.behaviourHooks.map((hook) => ({
@@ -361,13 +359,14 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
  */
 function isBehaviourHookShape(value: unknown): boolean {
   if (!Array.isArray(value)) return false;
-  return value.every((hook: unknown) =>
-    isRecord(hook) &&
-    typeof hook.point === "string" &&
-    typeof hook.actionId === "string" &&
-    (hook.edge === "enter" || hook.edge === "leave") &&
-    Number.isSafeInteger(hook.debounceMs) &&
-    (hook.debounceMs as number) > 0,
+  return value.every(
+    (hook: unknown) =>
+      isRecord(hook) &&
+      typeof hook.point === "string" &&
+      typeof hook.actionId === "string" &&
+      (hook.edge === "enter" || hook.edge === "leave") &&
+      Number.isSafeInteger(hook.debounceMs) &&
+      (hook.debounceMs as number) > 0,
   );
 }
 

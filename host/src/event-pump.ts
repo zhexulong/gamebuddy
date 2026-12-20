@@ -28,7 +28,6 @@ import {
   proactivenessPolicy,
   scaleProactiveDelay,
 } from "./companion-proactiveness.js";
-import { createCompanionWorldDriveTracker, type WorldDriveReading } from "./companion-world-drive.js";
 import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
 import {
   buildIdleIntentionReading,
@@ -2548,7 +2547,6 @@ export class CompanionEventPump {
   #partnerPresenceRefreshInFlight = false;
   #agedRefreshInFlight = 0;
   #proactivenessLevel: CompanionProactivenessLevel = DEFAULT_COMPANION_PROACTIVENESS;
-  readonly #worldDrive = createCompanionWorldDriveTracker();
   /** The carried facts nobody took, by the shape that could not present (`factShapeName`). */
   readonly #carryLostByShape: Record<string, number> = {};
   /** Bubbles a delivered turn committed to the player, and the text no projection ever saw, by reason. */
@@ -2688,7 +2686,6 @@ export class CompanionEventPump {
       throw new Error("invalid_local_transport_fact");
     const frozen = Object.freeze({ ...fact });
     this.#observeWorldTransition(frozen);
-    this.#worldDrive.observeFact(frozen, this.#now());
     this.#observeExecutionLiveness(frozen);
     this.#observeExecutionProvenance(frozen);
     // A BODY TRACE IS COUNTED AS ONE, not as a fact that arrived: `tile_advanced` and `route_progress` are the same step
@@ -2974,7 +2971,6 @@ export class CompanionEventPump {
     this.#idleIntentionNotBeforeMinute = 0;
     this.#partnerPresence = { asked: 0, notBeforeMs: 0 };
     this.#partnerPresenceRefreshInFlight = false;
-    this.#worldDrive.reset();
     this.#lowExertionSurfacedDayKey = undefined;
     this.#lastActivityAtMs = this.#now();
     for (const shape of Object.keys(this.#carryLostByShape)) delete this.#carryLostByShape[shape];
@@ -4171,14 +4167,7 @@ export class CompanionEventPump {
         typeof this.#lastSnapshot?.payload?.location === "string" ? this.#lastSnapshot.payload.location : undefined,
       suppressCalmEdges: proactivenessPolicy(this.#proactivenessLevel).suppressCalmPartnerPresence,
       suppressLowExertion: dayKey !== undefined && this.#lowExertionSurfacedDayKey === dayKey,
-      weatherCue: this.#worldDrive.peekWeatherTransitionCue(),
-      weatherObservedAtMs: this.#lastSnapshotChangedAtMs,
     });
-  }
-
-  /** Bounded in-session world-touched drive state reading (never persisted as arbitrary numeric points). */
-  public get worldDrive(): WorldDriveReading {
-    return this.#worldDrive.reading(this.#now());
   }
 
   /** Mints a partner-presence wake fact if settle delay & calm gates clear, else returns `undefined`. */
@@ -4196,7 +4185,6 @@ export class CompanionEventPump {
     if (fact !== undefined) {
       this.#lastActivityAtMs = nowMs;
       const meta = takePartnerPresenceEdgeMetadata(reading);
-      if (meta.hasWeatherCue) this.#worldDrive.consumeWeatherTransitionCue();
       if (meta.hasLowExertion) this.#lowExertionSurfacedDayKey = snapshotDayKey(this.#lastSnapshot?.payload);
     }
     return fact;
@@ -4230,7 +4218,6 @@ export class CompanionEventPump {
     // and chooses to do nothing has not thereby asked to be asked again in four seconds.
     this.#idleIntentionNotBeforeMinute = Math.floor(timeOfDay / 100) * 100 + 100;
     this.#lastActivityAtMs = this.#now();
-    const driveDecision = this.#worldDrive.consumeIdleCue(this.#now());
     const eventId = `${IDLE_INTENTION_SEMANTIC_KIND}_${String(this.#idleIntentionAsked)}`;
     return createIdleIntentionFact({
       eventId,
@@ -4240,8 +4227,6 @@ export class CompanionEventPump {
       quietMs,
       gapMs: scaleProactiveDelay(this.#proactivenessLevel, IDLE_INTENTION_GAP_MS),
       asked: this.#idleIntentionAsked,
-      worldDelta: driveDecision.deltaKind,
-      worldDriveCue: driveDecision.cueTextZh,
     });
   }
 

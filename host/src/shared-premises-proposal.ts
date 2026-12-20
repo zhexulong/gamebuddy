@@ -53,8 +53,9 @@ export function proposeSharedPremisesUpdate(input: SharedPremisesProposalInput):
     .slice(-SHARED_PREMISES_PROPOSAL_MIN_ROWS)
     .reverse();
   if (recent.length < SHARED_PREMISES_PROPOSAL_MIN_ROWS) return null;
+  const evidenceLines = recent.map((line) => `- ${line}`);
   const usable = recent.filter((content) => validateSharedPremises(content, { origin: "player" }).ok).slice(0, 1);
-  const prompt = "最近这两件事顺下来，好像有些分寸不用再像刚来时那样试探着说了。";
+  const prompt = `近来有 ${String(recent.length)} 条带有原始事实依据的相处记录：\n${evidenceLines.join("\n")}`;
   return Object.freeze({
     prompt,
     evidence: Object.freeze(usable.length === 0 ? recent : usable),
@@ -63,7 +64,5 @@ export function proposeSharedPremisesUpdate(input: SharedPremisesProposalInput):
 }
 
 export function renderSharedPremisesProposalBlock(proposal: SharedPremisesProposal): string {
-  return ["<<<SHARED PREMISES - SOMETHING TO NOTICE", proposal.prompt, "SHARED PREMISES - SOMETHING TO NOTICE>>>"].join(
-    "\n",
-  );
+  return ["<<<SHARED PREMISES EVIDENCE", proposal.prompt, "SHARED PREMISES EVIDENCE>>>"].join("\n");
 }
