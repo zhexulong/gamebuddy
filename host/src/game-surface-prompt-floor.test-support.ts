@@ -21,8 +21,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
-import { STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
+import { STARDEW_ACTION_POLICY_CATALOGUE, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
+import { STARDEW_LOOK_UP_TOOL_NAME } from "./games/stardew/tools/game-tools.js";
 import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import { STARDEW_SAY_TOOL_NAME } from "./companion-speech-tool.js";
 
 type PromptFloorRow = Readonly<{
   name: string;
@@ -444,4 +446,7 @@ export const MOUNTED_GAME_SURFACE_TOOL_NAMES: readonly string[] = Object.freeze(
   ...SURFACE.filter((action) => action.kind === "execution" && !BUILDER_METHODS.includes(action.actionId)).map(
     (action) => STARDEW_ACTION_TOOL_NAMES[action.actionId as keyof typeof STARDEW_ACTION_TOOL_NAMES],
   ),
+  STARDEW_LOOK_UP_TOOL_NAME,
+  STARDEW_SAY_TOOL_NAME,
+  ...(STARDEW_ACTION_POLICY_CATALOGUE.silentEndingToolNames ?? []),
 ]);
