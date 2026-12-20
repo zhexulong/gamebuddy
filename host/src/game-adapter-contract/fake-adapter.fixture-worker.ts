@@ -10,6 +10,7 @@ import {
   FAKE_ADAPTER_GAME_VERSION,
   FAKE_ADAPTER_ID,
   FAKE_ADAPTER_LIMITS,
+  FAKE_ADAPTER_OBSERVATION_KINDS,
   FAKE_ADAPTER_PLAYER_ID,
   FAKE_ADAPTER_SAVE_ID,
   FAKE_ADAPTER_VERSION,
@@ -50,7 +51,7 @@ let helloRequestId: string | undefined;
 let claimRequestId: string | undefined;
 let boundSessionId: string | undefined;
 let negotiatedCapabilities = new Set<string>();
-let declaredObservationKinds = new Set<string>();
+const declaredObservationKinds = new Set<string>(FAKE_ADAPTER_OBSERVATION_KINDS.map((entry) => entry.kind));
 let speechLimitChars = FAKE_ADAPTER_LIMITS.maxSpeechChars;
 let worldRevision = 10;
 let pendingStall: ActionExecuteMessage | undefined;
@@ -104,6 +105,7 @@ function announceHello(): void {
       adapterVersion: FAKE_ADAPTER_VERSION,
       protocolVersion: GAME_ADAPTER_PROTOCOL_VERSION,
       capabilities: FAKE_ADAPTER_CAPABILITIES,
+      observationKinds: [...FAKE_ADAPTER_OBSERVATION_KINDS],
     },
   });
 }
@@ -155,7 +157,6 @@ function acceptWelcome(message: WelcomeMessage): void {
   if (message.replyTo !== helloRequestId) throw new Error("fake_adapter_welcome_reply_to_mismatch");
   if (message.payload.adapterId !== FAKE_ADAPTER_ID) throw new Error("fake_adapter_welcome_identity_mismatch");
   negotiatedCapabilities = new Set(Object.keys(message.payload.negotiatedCapabilities));
-  declaredObservationKinds = new Set(message.payload.observationKinds.map((entry) => entry.kind));
   speechLimitChars = message.payload.limits.maxSpeechChars;
   announceClaim();
 }
@@ -304,7 +305,7 @@ function handleObservationQuery(message: ObservationQueryMessage): void {
     sendError(message.requestId, "invalid_state", "observation.query requires the bound session");
     return;
   }
-  const { queryId, kind, parameters, minWorldRevision } = message.payload;
+  const { queryId, kind, parameters, cursor, minWorldRevision } = message.payload;
   if (!declaredObservationKinds.has(kind)) {
     sendError(message.requestId, "observation_kind_unsupported", "observation kind was not declared");
     return;
@@ -319,7 +320,6 @@ function handleObservationQuery(message: ObservationQueryMessage): void {
     return;
   }
   let offset = 0;
-  const cursor = parameters.cursor;
   if (cursor !== undefined) {
     if (typeof cursor !== "string" || !cursor.startsWith(CURSOR_PREFIX)) {
       sendError(message.requestId, "invalid_cursor", "observation cursor is not recognized");

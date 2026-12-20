@@ -27,6 +27,7 @@ const ALLOWED_SCHEMA_KEYS = new Set([
   "minItems",
   "maxItems",
   "resolvedAtExecution",
+  "description",
 ]);
 const OBSERVATION_KIND_KEYS = new Set(["kind", "parameters", "result"]);
 const ADAPTER_LIMIT_KEYS = new Set(["maxConcurrentActions", "maxInputBytes"]);
@@ -167,6 +168,11 @@ function validateSchemaKeywords(value: Record<string, unknown>, path: string, is
   for (const key of Object.keys(value)) {
     if (!ALLOWED_SCHEMA_KEYS.has(key)) issues.push(issue(`${path}.${key}`, "adapter_schema_key_not_supported"));
   }
+  if (
+    value.description !== undefined &&
+    (typeof value.description !== "string" || value.description.length === 0 || value.description.length > 512)
+  )
+    issues.push(issue(`${path}.description`, "adapter_schema_description_invalid"));
 }
 
 function validateSchemaType(
