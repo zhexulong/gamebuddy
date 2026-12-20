@@ -27,17 +27,10 @@
  * A provider that cannot answer is the failure that costs the most wall clock for the least evidence - two runs ended
  * `503 auth_unavailable` with zero tokens, and nothing in their results said the provider had never been asked.
  *
- * `probeGuardianPipe` is the one check that decides whether this MACHINE can run at all, and the caller passes its
- * answer in rather than having `preflightLiveRun` read it: the gate conformance suite materializes synthetic trees
- * that never launch a Host (`tools/lib/harness-conformance.mjs`), and judging those against this machine's pipe
- * namespace would red a good tree. Measured 2026-11-13: a chat live run was launched four times and every attempt
- * ended `dialogue_exited_before_ready:1:desktop_runtime_bootstrap_unavailable:guardian_pipe_unreachable`, reaching
- * no capture phase at all, while the preflight reported this tree healthy.
- *
- * `probeDesktopSupervisor` answers the question that line leaves open - the endpoint's only product-side server is the
- * native Desktop supervisor, so "no endpoint is bound" has two very different repairs, and on 2026-11-15 the shipped
- * advice ("start the Desktop supervisor") was measured to be impossible on this machine: the built exe exits 1 with
- * `root_registration_unavailable` before it binds anything. It too is passed in, for the same conformance reason.
+ * The Guardian session was retired from the Host bootstrap path (Stage 1): the Host no longer connects a
+ * `GameBuddy.HostGuardian.*` endpoint during bootstrap, so absence of one is no longer a preflight prerequisite.
+ * `probeGuardianPipe` and `probeDesktopSupervisor` remain exported as read-only diagnostics for the live-run capture
+ * harnesses; they do not refuse a run.
  *
  * Every check therefore reports one of three verdicts, not two: `passed`, `blocked` (a condition this host fails) and
  * `not_measured` (the prerequisite was absent, so nothing was measured - never a pass, and the same line
@@ -56,7 +49,7 @@ import { bridgeConfigPath, bridgePipeNameFor } from "./stardew-bridge-pipe.mjs";
 const check = (code, ok, detail) => ({ code, ok, status: ok ? "passed" : "blocked", detail });
 
 /** The prerequisite is absent, so the check measured nothing. `ok` is false: an unmeasured run is not a startable one. */
-const notMeasured = (code, condition, detail, route) => ({
+const _notMeasured = (code, condition, detail, route) => ({
   code,
   ok: false,
   status: "not_measured",
@@ -325,24 +318,10 @@ export function providerReadinessRefusal(readiness) {
 /* ------------------------------------------------------------------ the Desktop guardian endpoint */
 
 /**
- * The endpoint prefix of the Host's one authenticated guardian session.
+ * The endpoint prefix of the retired native Guardian session, kept for the read-only capture diagnostics.
  *
- * The endpoint is `\\.\pipe\GameBuddy.HostGuardian.<bootstrapId>`, and it has exactly two owners in this tree:
- *
- *   - the SERVER, only inside the native Desktop supervisor -
- *     `desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs:47` creates
- *     `GameBuddy.HostGuardian.<bootstrapId>` with `FirstPipeInstance | CurrentUserOnly`;
- *   - the CLIENT, the Host's own bootstrap - `host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts:621`
- *     connects to that name, and a refused connect is `guardian_pipe_unreachable` (:904).
- *
- * Nothing else derives a name of its own here: the bootstrap id is opaque and minted per launch
- * (`tools/desktop-composition-launch.mjs:769`), so reachability is read from the OS pipe namespace rather than
- * from a name this file could build. `live-run-preflight.test.mjs` holds every file that spells the prefix, so a
- * rename on the product side goes red here instead of silently matching nothing.
- *
- * The gate launcher binds a look-alike endpoint for a launch it drives (`tools/desktop-composition-launch.mjs:508`)
- * and answers `hello` only: any `arm_attempt` / `launch_role` / `contain_role` frame destroys the socket (:542-545),
- * because forging those would forge Stardew containment.
+ * The Host bootstrap no longer connects this endpoint; the native Desktop broker remains in the tree for
+ * Stage 2 retirement and still names `GameBuddy.HostGuardian.<bootstrapId>`.
  */
 export const GUARDIAN_ENDPOINT_PREFIX = "GameBuddy.HostGuardian.";
 
@@ -351,13 +330,8 @@ const WINDOWS_NAMED_PIPE_DIRECTORY = "\\\\.\\pipe\\";
 /**
  * Whether a Desktop guardian endpoint is bound on this machine right now, read without launching anything.
  *
- * Read-only, and deliberately never connects. The production broker authenticates the FIRST client on that
- * one-shot pipe by comparing its process id and session with the child it launched and refuses anything else
- * (`DesktopHostBootstrapBroker.cs:63-67`), so a probe that dialled an in-flight launch's endpoint would break the
- * launch it was checking.
- *
- * `examined` travels with the answer on purpose: "no endpoint" is only a measurement of a namespace that was
- * actually read, and `unreadable` names the case where it was not.
+ * Legacy diagnostic only: the Host bootstrap no longer depends on this endpoint. Read-only, and deliberately
+ * never connects.
  */
 export function probeGuardianPipe({
   readPipeDirectory = () => readdirSync(WINDOWS_NAMED_PIPE_DIRECTORY),
@@ -380,18 +354,7 @@ export function probeGuardianPipe({
 /**
  * Whether the native Desktop supervisor is installed for this user, read from the file system alone.
  *
- * The supervisor is the only product-side process that serves `GameBuddy.HostGuardian.*`, and its first step derives
- * the whole layout from the HKCU registration Setup writes and refuses any boundary that is not already an ordinary
- * directory (`desktop/GameBuddy.Desktop/Program.cs:392-394`, `CurrentUserRootLayout.cs:85-100` with
- * `createMissing: false`). So an absent program root decides the question without a registry read: the launch ends
- * `root_registration_unavailable` (or `root_layout_unavailable` once the registration outlives the install), and no
- * pipe is ever created.
- *
- * Measured 2026-11-15 on this checkout, running
- * `desktop/GameBuddy.Desktop/bin/Release/net8.0-windows/win-x64/GameBuddy.Desktop.exe` with no arguments: exit 1, one
- * line on stderr, `root_registration_unavailable`, `\\.\pipe\` holding no `GameBuddy.HostGuardian.*` name before or
- * after. `installed: null` means this platform has no per-user LocalApplicationData to ask about, and the caller's
- * message then keeps to the unqualified supervisor route rather than claiming a fact it did not read.
+ * Legacy diagnostic for the capture harnesses; the Host bootstrap no longer requires a supervisor.
  */
 export function probeDesktopSupervisor({ localAppData = process.env.LOCALAPPDATA ?? null, exists = existsSync } = {}) {
   if (typeof localAppData !== "string" || localAppData.length === 0)
@@ -399,68 +362,6 @@ export function probeDesktopSupervisor({ localAppData = process.env.LOCALAPPDATA
   const programRoot = join(localAppData, "Programs", "GameBuddy");
   return Object.freeze({ programRoot, installed: exists(programRoot) });
 }
-
-/**
- * The operator's routes to a run, printed when no guardian endpoint is bound.
- *
- * The first is the product path and is stated as the measurement it is: the supervisor owns the endpoint, and on a
- * machine with no installed generation it refuses before binding. The second is the structural limit that survives an
- * install: a supervisor never serves a harness run, because the bootstrap id it mints per launch reaches only the Host
- * child it starts and its roots are the machine's own. The third names the harness route that does serve the whole
- * session, including the arm/launch/contain frames a game launch needs.
- */
-const GUARDIAN_SUPERVISOR_ROUTE_ABSENT = Object.freeze({
-  noProgramRoot:
-    "the native Desktop supervisor is the only product-side server of this endpoint and it cannot start on this machine: no installed generation, so its first step refuses with root_registration_unavailable (desktop/GameBuddy.Desktop/Program.cs:392-394; Setup is the only writer of the registration and of the installed generation). Measured 2026-11-15: the built exe prints that one code on stderr and exits 1 before binding any pipe, so starting it is not a step that exists here",
-  notRunning:
-    "the native Desktop supervisor is installed and not running; it binds this endpoint only for a launch it drives, so starting it by hand is not how a run obtains one",
-  unread:
-    "start the native Desktop supervisor - it is the only product-side server of this endpoint (desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs:47)",
-});
-
-const GUARDIAN_SUPERVISOR_CANNOT_SERVE_A_RUN =
-  "and even a running supervisor could not serve this run's roots: the bootstrap id is minted per launch and reaches only the Host child it starts (desktop/GameBuddy.Desktop/RuntimeSupervisor.cs:143-144, :184), so the Host this run launches has no endpoint to arm on, and the supervisor's own composition reads the machine's fixed LOCALAPPDATA\\GameBuddy\\{data,operational,presentation} (CurrentUserRootLayout.cs:134-139) rather than the run root - the page it opened would be the installed product, not this run's checkout";
-
-const GUARDIAN_GATE_PEER_ROUTE =
-  "or drive the run through tools/desktop-composition-launch.mjs, which binds this endpoint for the launch it drives and serves the whole session: `hello` from its own bootstrap binding, and arm_attempt/launch_role/contain_role by starting the INSTALLED generation's resident Guardian (native/windows-bootstrap-guardian/win-x64) and relaying frame for frame (tools/lib/guardian-role-broker.mjs). It authenticates that peer by the per-launch bootstrap id alone - Node cannot ask a named-pipe server for its client's pid, session or SID the way desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs:60-79 does - so a run it carries is evidence about the launch chain and weaker evidence about the Desktop's containment policy";
-
-/** Which of the three supervisor facts applies, chosen from what the probe actually read. */
-function guardianSupervisorRoute(supervisor) {
-  if (supervisor === null || supervisor === undefined || typeof supervisor.programRoot !== "string")
-    return GUARDIAN_SUPERVISOR_ROUTE_ABSENT.unread;
-  if (supervisor.installed !== true)
-    return `no installed generation at ${supervisor.programRoot}: ${GUARDIAN_SUPERVISOR_ROUTE_ABSENT.noProgramRoot}`;
-  return `installed at ${supervisor.programRoot}: ${GUARDIAN_SUPERVISOR_ROUTE_ABSENT.notRunning}`;
-}
-
-/**
- * The guardian reading as a check. A bound endpoint passes; an absent or unreadable namespace is `not_measured`.
- *
- * The absent case names the condition the product will fail with (`guardian_pipe_unreachable`) and what it costs
- * the run: the guardian session is the Host's second bootstrap stage, before the composition exists, so nothing is
- * captured and `INJECTION` and `RECONCILIATION` would be unobserved rather than passing.
- *
- * The passing case says what it did not measure: a bound name is a claim about the pipe namespace, not a broker that
- * can arm for THIS run's Host, and on every machine seen so far the bound name belonged to another launch's peer.
- */
-const guardianCheck = (probe, supervisor = null) => {
-  if (probe.endpoints.length > 0)
-    return check(
-      "guardian_pipe_reachable",
-      true,
-      `${String(probe.examined)} named pipe(s) examined; bound: ${probe.endpoints.join(", ")} - bound, not proven armable: the name is minted per launch by whoever owns it, so this says an endpoint exists, not that the Host this run starts can arm a role on it`,
-    );
-  const examined =
-    probe.unreadable === null
-      ? `${String(probe.examined)} named pipe(s) examined`
-      : `pipe namespace unreadable:${probe.unreadable}`;
-  return notMeasured(
-    "guardian_pipe_reachable",
-    "guardian_pipe_unreachable",
-    `${examined}; no ${GUARDIAN_ENDPOINT_PREFIX}* endpoint is bound, so the Host's guardian-session bootstrap stage cannot connect (host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts:621) and the run dies dialogue_exited_before_ready:1:desktop_runtime_bootstrap_unavailable:guardian_pipe_unreachable before any capture phase - INJECTION and RECONCILIATION would be unobserved, not passing`,
-    [guardianSupervisorRoute(supervisor), GUARDIAN_SUPERVISOR_CANNOT_SERVE_A_RUN, GUARDIAN_GATE_PEER_ROUTE],
-  );
-};
 
 const runnerCheck = (action) => {
   const runner = ACTION_RUNNERS[action];
@@ -529,16 +430,11 @@ export function preflightLiveRun(options) {
     runningGameProcesses = 0,
     hostRoot = "host",
     modRoot = "integrations/stardew",
-    guardian = null,
-    desktopSupervisor = null,
   } = options;
 
   const folders = gameBuddyFoldersIn(modsPath);
   const oneFolder = folders.length === 1 && !folders[0].startsWith("(");
   const checks = [
-    // First because it is the one failure no rebuild repairs: a stale artifact is fixed by building, and a machine
-    // with no guardian endpoint is not. Reported first, the operator reads the cause rather than a symptom of it.
-    ...(guardian === null ? [] : [guardianCheck(guardian, desktopSupervisor)]),
     hostArtifactCheck(hostRoot),
     modBundleCheck(modRoot, releaseDir),
     check(

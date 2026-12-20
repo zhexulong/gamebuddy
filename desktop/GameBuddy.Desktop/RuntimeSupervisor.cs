@@ -121,8 +121,6 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
         IntPtr handleList = IntPtr.Zero;
         IntPtr environment = IntPtr.Zero;
         var launched = false;
-        DesktopHostBootstrapBroker? broker = null;
-        var brokerTransferred = false;
         DesktopPresentationHandoff? handoff = null;
         // The last bootstrap stage the child announced, kept for the failure diagnostic.
         // Declared out here because the frame dispatch that records it runs behind the
@@ -151,10 +149,9 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
 
             runtime.VerifyStillLocked();
             var bootstrapId = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-            broker = DesktopHostBootstrapBroker.Create(bootstrapId, selection, layout);
-            // Created BEFORE the child exists, for the same reason the broker is: the child connects
-            // the moment it has this fact, and a pipe that appears later would make it retry or drop
-            // the publication. The child derives the name from the bootstrap id it already receives.
+            // Created BEFORE the child exists: the child connects the moment it has this fact, and a
+            // pipe that appears later would make it retry or drop the publication. The child derives
+            // the name from the bootstrap id it already receives.
             handoff = DesktopPresentationHandoff.Create(bootstrapId);
             var startup = new WindowsNative.StartupInfoEx
             {
@@ -199,10 +196,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             await HostBootstrapPipeIo.WriteOneFrameAsync(parentStdinWriter, frame, timeout.Token).ConfigureAwait(false);
             // The frame is the FIRST LINE of the child's controller channel, and the handle then stays
             // open for the whole run. Closing it is the one owner-liveness EOF this launcher owns
-            // unconditionally: under ADR-0015 §3 the authenticated Guardian session is attempt-scoped,
-            // so a Host with no game running holds no session socket at all and would never learn that
-            // its owner left. It is handed to the lease below and released by its quit, not here.
-            await broker.AuthenticateHostAsync(process, timeout.Token).ConfigureAwait(false);
+            // unconditionally. It is handed to the lease below and released by its quit, not here.
             var ack = await ReadAcknowledgementAsync(parentStdoutReader, selection, bootstrapId, timeout.Token, watchdog, (stage) => lastStage = stage).ConfigureAwait(false);
             if (!WindowsNative.GetExitCodeProcess(process, out _) ||
                 WindowsNative.WaitForSingleObject(process, 0) != WindowsNative.WaitTimeout) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
@@ -223,8 +217,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             }
 
             var locks = runtime.TransferLocks();
-            var lease = new RuntimeSupervisorLease(process, locks.Runtime, locks.Bootstrap, ack, broker, layout.OperationalRoot, parentStdinWriter);
-            brokerTransferred = true;
+            var lease = new RuntimeSupervisorLease(process, locks.Runtime, locks.Bootstrap, ack, layout.OperationalRoot, parentStdinWriter);
             parentStdinWriter = null;
             process = null;
             return lease;
@@ -263,7 +256,6 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
                 }
                 process.Dispose();
             }
-            if (!brokerTransferred && broker is not null) await broker.CloseAsync(new ShutdownBudget(GuardianSupervisorLease.ContainmentCeilingMs), CancellationToken.None).ConfigureAwait(false);
             if (handoff is not null) await handoff.DisposeAsync().ConfigureAwait(false);
             if (attributeList != IntPtr.Zero)
             {
@@ -934,75 +926,22 @@ internal sealed class RuntimeSupervisorLease : IAsyncDisposable
     private SafeFileHandle? controller;
     private AdmittedRuntimeFile? runtime;
     private AdmittedRuntimeFile? bootstrap;
-    private DesktopHostBootstrapBroker? broker;
-    private bool guardianFactoryMounted;
     // The admitted operational root: where this launcher writes its own teardown fact, beside the
     // child's own exit records.
     private readonly string operationalRoot;
-    private readonly SemaphoreSlim guardianGate = new(1, 1);
     private int closed;
 
-    internal RuntimeSupervisorLease(WindowsNative.SafeProcessHandle process, AdmittedRuntimeFile runtime, AdmittedRuntimeFile bootstrap, HostBootstrapResult result, DesktopHostBootstrapBroker broker, string operationalRoot, SafeFileHandle controller)
+    internal RuntimeSupervisorLease(WindowsNative.SafeProcessHandle process, AdmittedRuntimeFile runtime, AdmittedRuntimeFile bootstrap, HostBootstrapResult result, string operationalRoot, SafeFileHandle controller)
     {
         this.process = process;
         this.runtime = runtime;
         this.bootstrap = bootstrap;
-        this.broker = broker;
         this.operationalRoot = operationalRoot;
         this.controller = controller;
         Result = result;
     }
 
     internal HostBootstrapResult Result { get; }
-
-    /// <summary>
-    /// Mounts the Desktop-owned resident Guardian factory on the authenticated Host broker.
-    ///
-    /// A factory, not a lease: the broker creates the Guardian an attempt needs and settles it when that
-    /// attempt ends, so this lease neither holds a Guardian nor has anything to refuse a SECOND attempt
-    /// with. What it still owns is the ordering - the mount is what starts the broker's command loop -
-    /// and the liveness of the exact child it is mounting onto.
-    /// </summary>
-    internal async Task AttachResidentGuardianFactory(Func<CancellationToken, Task<GuardianSupervisorLease>> startGuardian, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(startGuardian);
-        cancellationToken.ThrowIfCancellationRequested();
-        await guardianGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var child = process;
-            if (Volatile.Read(ref closed) != 0 || guardianFactoryMounted || child is null ||
-                !WindowsNative.GetExitCodeProcess(child, out _) || WindowsNative.WaitForSingleObject(child, 0) != WindowsNative.WaitTimeout)
-                throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
-            var currentBroker = broker ?? throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
-            await currentBroker.AttachResidentGuardianFactory(startGuardian, cancellationToken).ConfigureAwait(false);
-            guardianFactoryMounted = true;
-        }
-        finally { guardianGate.Release(); }
-    }
-
-    /// <summary>
-    /// Mounts the assembler-owned recovery launch on the authenticated Host
-    /// broker. It must arrive before the resident Guardian starts the broker's
-    /// command loop, because that loop is what may ask for a recovery; a late
-    /// mount is refused by the broker instead of silently leaving a request
-    /// unservable.
-    /// </summary>
-    internal void AttachRecoveryLaunch(RecoveryLaunchTrigger trigger)
-    {
-        ArgumentNullException.ThrowIfNull(trigger);
-        guardianGate.Wait();
-        try
-        {
-            var child = process;
-            if (Volatile.Read(ref closed) != 0 || child is null ||
-                !WindowsNative.GetExitCodeProcess(child, out _) || WindowsNative.WaitForSingleObject(child, 0) != WindowsNative.WaitTimeout)
-                throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
-            var currentBroker = broker ?? throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
-            currentBroker.AttachRecoveryLaunch(trigger.Start);
-        }
-        finally { guardianGate.Release(); }
-    }
 
     /// <summary>Waits for the exact admitted Host child to exit.</summary>
     internal async Task<bool> WaitForExitAsync(CancellationToken cancellationToken)
@@ -1024,30 +963,16 @@ internal sealed class RuntimeSupervisorLease : IAsyncDisposable
     /// <summary>
     /// Ends the exact admitted child in the order a quit requires, under ONE declared budget.
     ///
-    /// The child has two channels on which an owner can leave, and a quit uses both - but at two
-    /// different moments:
-    /// <list type="bullet">
-    /// <item>the controller channel - this launcher's write end of the child's standard input - which
-    /// exists for the whole run and is therefore the one that reaches a Host with no attempt session
-    /// open (ADR-0015 §3 makes the authenticated session attempt-scoped). It goes FIRST, and it is what
-    /// starts the child's eight named steps;</item>
-    /// <item>the authenticated broker, which carries the same EOF to a Host that is serving an attempt
-    /// and is also the only guardian signal this launcher owns: closing it drives the native Guardian's
-    /// control EOF so the native exits by itself. It goes LAST, and only because the child's own drain
-    /// reaches back through it: `drain_game_lifecycle` contains the AI role it launched with a
-    /// `contain_role ai_client` exchange on that same session, and the Guardian's control EOF takes the
-    /// Guardian away from a step that is still relaying to it. A broker closed at the start of the quit
-    /// left step 3 of 8 with no peer at all (measured 2026-11-24, `.tmp/lane-teardownpair.md`), which is
-    /// a drain recorded as failed on the path where the player is leaving.</item>
-    /// </list>
+    /// The controller channel - this launcher's write end of the child's standard input - exists for
+    /// the whole run and is the one owner-liveness signal this launcher owns. It goes FIRST, and it is
+    /// what starts the child's named reclamation steps.
+    ///
     /// The child's own exit reclamation waits for the EOF (`host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts`:
-    /// the loss of either channel requests the same termination a signal would). Running the
-    /// termination first made that EOF unobservable on every clean quit - the child was already dead
-    /// when it would have arrived - so the child's eight named steps never ran and its own drain
-    /// budget was dead code on this path. A child that never leaves is the watchdog's: it is terminated
-    /// at the deadline the child itself published, and the broker then goes with what is left of the
-    /// same budget - so a hung child can never keep a Guardian, or a role it created, alive past the
-    /// quit.
+    /// the loss of the channel requests the same termination a signal would). Running the termination
+    /// first made that EOF unobservable on every clean quit - the child was already dead when it would
+    /// have arrived - so the child's named steps never ran and its own drain budget was dead code on
+    /// this path. A child that never leaves is the watchdog's: it is terminated at the deadline the
+    /// child itself published.
     ///
     /// The budget starts at the controller EOF, the frame that tells the child to leave. Every wait
     /// below draws on it, so the player waits at most the deadline the child published - not the
@@ -1089,19 +1014,6 @@ internal sealed class RuntimeSupervisorLease : IAsyncDisposable
                 _ = await WaitForExitWithinAsync(child, budget.RemainingMs).ConfigureAwait(false);
             }
         }
-        await guardianGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
-        try
-        {
-            // Only now, with the child's own drain finished or ended by the watchdog, does the broker
-            // go: closing it is the native Guardian's control EOF, so it is what contains the roles that
-            // drain could not reach, and it may not be spent before that drain has had its chance. The
-            // resident guardian lease belongs to its caller (the composition/test scope that created and
-            // attached it); the host lease must not dispose it, or the caller observes a nulled handle.
-            var closingBroker = Interlocked.Exchange(ref broker, null);
-            if (closingBroker is not null) await closingBroker.CloseAsync(budget, cancellationToken).ConfigureAwait(false);
-        }
-        finally { guardianGate.Release(); }
-        // The broker borrows the child handle for the sessions it authenticates, so the handle outlives it.
         child?.Dispose();
         Interlocked.Exchange(ref bootstrap, null)?.Dispose();
         Interlocked.Exchange(ref runtime, null)?.Dispose();

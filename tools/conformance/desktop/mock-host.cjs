@@ -137,102 +137,37 @@ async function main() {
     inventoryDigest: frame.inventoryDigest,
     runtimeAdmissionSha256: frame.runtimeAdmissionSha256,
   };
-  const brokerName = `\\\\.\\pipe\\${scenario.pipes.guardianPipePrefix}${frame.bootstrapId}`;
   const handoffName = `\\\\.\\pipe\\${scenario.pipes.presentationPipePrefix}${frame.bootstrapId}`;
-
-  // Every session authenticates with the same seven-key hello, bound to this launch's own values.
-  const authenticate = async (socket) => {
-    const hello = { ...scenario.helloFrame, ...correlation };
-    const reply = await exchange(socket, hello, scenario.bounds.helloMs);
-    const accepted = reply !== null && reply.status === "accepted" && reply.bootstrapId === correlation.bootstrapId;
-    record({ fact: accepted ? facts.helloAccepted : facts.helloRefused, status: reply === null ? null : reply.status ?? null });
-    return accepted;
-  };
 
   const publishReadiness = async () => {
     // The one presentation entry this launch is allowed: an entry the product must refuse, so that
     // no case in this suite ever opens the player's browser.
     try {
       const handoff = await connectPipe(handoffName, scenario.bounds.connectMs);
-      handoff.write(`${JSON.stringify(scenario.refusedPresentationFrame)}\n`);
+      handoff.write(`${JSON.stringify(scenario.refusedPresentationFrame)}
+`);
       record({ fact: facts.handoffRefused, launchUrl: scenario.refusedPresentationFrame.launchUrl });
       handoff.end();
     } catch (error) {
       record({ fact: facts.handoffRefused, launchUrl: null, error: String(error && error.message) });
     }
-    process.stdout.write(`${JSON.stringify({ ...scenario.acknowledgmentFrame, ...correlation })}\n`);
+    process.stdout.write(`${JSON.stringify({ ...scenario.acknowledgmentFrame, ...correlation })}
+`);
     record({ fact: facts.acknowledgmentWritten });
   };
 
-  const reauthenticateOnFreshConnection = async () => {
-    record({ fact: facts.reconnectAttempted });
-    try {
-      const second = await connectPipe(brokerName, scenario.bounds.connectMs);
-      record({ fact: facts.reconnected });
-      const accepted = await authenticate(second);
-      second.end();
-      return accepted;
-    } catch (error) {
-      record({ fact: facts.helloRefused, status: null, error: String(error && error.message) });
-      return false;
-    }
-  };
-
   switch (scenario.behaviour) {
-    case "oversized-hello": {
-      // A real Host frame longer than the launcher's cap, with no terminating LF anywhere in it.
-      // This peer truncates nothing: it writes the whole frame and lets the launcher answer.
-      const socket = await connectPipe(brokerName, scenario.bounds.connectMs);
-      // Whether the launcher ends this connection is the refusal's own fact, and it is read from
-      // this side: the peer never destroys the socket before the answer, so a close here is the
-      // launcher's.
-      const refused = new Promise((resolveRefused) => {
-        socket.once("close", () => resolveRefused(true));
-        socket.once("error", () => resolveRefused(true));
-        setTimeout(() => resolveRefused(false), scenario.bounds.settleMs + 3_000);
-      });
-      socket.write(`{"schema":"${scenario.schemas.guardianSession}","padding":"${"x".repeat(scenario.oversizedBytes - 64)}`);
+    case "oversized-stdout": {
+      // An oversized status frame on the child's stdout, with no terminating LF anywhere in it.
+      process.stdout.write(`{"schema":"gamebuddy-desktop-host-bootstrap-status/v1","stage":"${"x".repeat(scenario.oversizedBytes)}`);
       record({ fact: facts.oversizedHelloWritten, bytes: scenario.oversizedBytes, terminated: false });
-      const closedByLauncher = await refused;
-      record({ fact: closedByLauncher ? facts.oversizedConnectionClosed : facts.oversizedConnectionHeld });
-      if (!closedByLauncher) socket.destroy();
-      // The same child now speaks the hello a healthy Host speaks, on a fresh connection. An
-      // oversized frame costs the frame, not the session: this hello is entitled to a session, and
-      // the launch it authenticates is entitled to be served.
-      if (await reauthenticateOnFreshConnection()) await publishReadiness();
-      break;
-    }
-    case "eof-then-reauthenticate":
-    case "malformed-then-reauthenticate": {
-      const first = await connectPipe(brokerName, scenario.bounds.connectMs);
-      if (!(await authenticate(first))) {
-        first.destroy();
-        break;
-      }
-      // Readiness first, exactly as a Host that has finished composing publishes it: what this
-      // case is about is the END of an attempt, not a Host that never became ready.
-      await publishReadiness();
-      if (scenario.behaviour === "malformed-then-reauthenticate") {
-        // A frame that parses as JSON and is not the command vocabulary: a peer that broke the
-        // contract, which must not be read as the owner closing control.
-        first.write(`${scenario.malformedFrame}\n`);
-        record({ fact: facts.commandWritten, bytes: scenario.malformedFrame.length });
-        await new Promise((resolve) => setTimeout(resolve, scenario.bounds.settleMs));
-      }
-      first.end();
-      record({ fact: facts.controlClosed });
+      process.stdin.on("end", () => record({ fact: facts.controlClosed }));
+      process.stdin.resume();
       await new Promise((resolve) => setTimeout(resolve, scenario.bounds.settleMs));
-      await reauthenticateOnFreshConnection();
       break;
     }
     case "hang": {
-      const socket = await connectPipe(brokerName, scenario.bounds.connectMs);
-      if (!(await authenticate(socket))) {
-        socket.destroy();
-        break;
-      }
-      process.stdout.write(`${JSON.stringify({ ...scenario.acknowledgmentFrame, ...correlation })}\n`);
-      record({ fact: facts.acknowledgmentWritten });
+      await publishReadiness();
       process.stdin.on("end", () => record({ fact: facts.controlEndOfStream }));
       process.stdin.on("close", () => record({ fact: facts.controlEndOfStream }));
       process.stdin.resume();
@@ -241,11 +176,6 @@ async function main() {
       process.exit(0);
     }
     default: {
-      const socket = await connectPipe(brokerName, scenario.bounds.connectMs);
-      if (!(await authenticate(socket))) {
-        socket.destroy();
-        break;
-      }
       await publishReadiness();
       if (scenario.behaviour === "environment") {
         const carried = {};
@@ -254,10 +184,9 @@ async function main() {
         }
         record({ fact: facts.environment, carried, names: Object.keys(process.env) });
       }
-      // Readiness published, then the session's own end: the peer closes control and leaves, which
-      // is how a Host that has finished its work ends an attempt.
-      socket.end();
-      record({ fact: facts.controlClosed });
+      process.stdin.on("end", () => record({ fact: facts.controlClosed }));
+      process.stdin.on("close", () => record({ fact: facts.controlClosed }));
+      process.stdin.resume();
       await new Promise((resolve) => setTimeout(resolve, scenario.bounds.settleMs));
       break;
     }

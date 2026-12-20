@@ -42,7 +42,6 @@ test("the reclamation step list is the frozen reverse-teardown order", () => {
       "drain_game_lifecycle",
       "reflect_session",
       "release_shared_authority",
-      "release_guardian_session",
       "release_voice_client",
       "release_termination_watchers",
     ],
@@ -60,7 +59,6 @@ test("the step kinds are the frozen declaration of what each step is trying to g
     drain_game_lifecycle: "child",
     reflect_session: "other",
     release_shared_authority: "other",
-    release_guardian_session: "resource",
     release_voice_client: "resource",
     release_termination_watchers: "other",
   });
@@ -97,7 +95,7 @@ test("the naming decision is pure: each way a step can fail gets its own name, a
     DESKTOP_HOST_RESOURCE_STILL_HELD_FAILURE,
   );
   assert.equal(
-    nameDesktopHostReclamationFailure("release_guardian_session", { outcome: "rejected", error: undefined }),
+    nameDesktopHostReclamationFailure("release_voice_client", { outcome: "rejected", error: undefined }),
     DESKTOP_HOST_RESOURCE_STILL_HELD_FAILURE,
   );
   // A step with neither a child nor a held resource keeps the generic code: the
@@ -141,7 +139,7 @@ test("a step that cannot give up its child or its port is named on that step, ne
         throw new Error("Unhandled failure out of the contain attempt");
       },
     },
-    { step: "release_guardian_session", close: async () => {} },
+    { step: "release_voice_client", close: async () => {} },
   ]);
 
   assert.deepEqual(
@@ -149,7 +147,7 @@ test("a step that cannot give up its child or its port is named on that step, ne
     [
       ["stop_admission", "failed", "desktop_host_resource_still_held"],
       ["drain_game_lifecycle", "failed", "desktop_host_child_will_not_stop"],
-      ["release_guardian_session", "completed", null],
+      ["release_voice_client", "completed", null],
     ],
   );
 
@@ -222,23 +220,23 @@ test("a failed step does not stop the reclamation, and the report names the firs
       },
     },
     {
-      step: "release_guardian_session",
+      step: "release_voice_client",
       close: async () => {
-        attempted.push("release_guardian_session");
-        throw new Error("guardian_pipe_unavailable");
+        attempted.push("release_voice_client");
+        throw new Error("voice_socket_unavailable");
       },
     },
   ]);
 
   // Every step is still attempted: one surface failing to drain must never leave
   // the step after it - the one that releases the Guardian pipe - unattempted.
-  assert.deepEqual(attempted, ["stop_admission", "drain_chat_runtime", "release_guardian_session"]);
+  assert.deepEqual(attempted, ["stop_admission", "drain_chat_runtime", "release_voice_client"]);
   assert.deepEqual(
     outcomes.map((outcome) => [outcome.step, outcome.status, outcome.failure]),
     [
       ["stop_admission", "failed", "bridge_session_unavailable"],
       ["drain_chat_runtime", "completed", null],
-      ["release_guardian_session", "failed", "guardian_pipe_unavailable"],
+      ["release_voice_client", "failed", "voice_socket_unavailable"],
     ],
   );
 
@@ -315,9 +313,9 @@ test("a step that never settles is named as a failed drain on its own step, and 
         },
       },
       {
-        step: "release_guardian_session",
+        step: "release_voice_client",
         close: async () => {
-          attempted.push("release_guardian_session");
+          attempted.push("release_voice_client");
         },
       },
     ],
@@ -327,13 +325,13 @@ test("a step that never settles is named as a failed drain on its own step, and 
   // The whole point of naming the timeout: a step that cannot finish is a findable
   // fact about THAT step, and it must not leave the steps behind it - the one that
   // releases the Guardian pipe above all - unattempted.
-  assert.deepEqual(attempted, ["stop_admission", "drain_game_lifecycle", "release_guardian_session"]);
+  assert.deepEqual(attempted, ["stop_admission", "drain_game_lifecycle", "release_voice_client"]);
   assert.deepEqual(
     outcomes.map((outcome) => [outcome.step, outcome.status, outcome.failure]),
     [
       ["stop_admission", "completed", null],
       ["drain_game_lifecycle", "failed", "desktop_host_drain_timeout"],
-      ["release_guardian_session", "completed", null],
+      ["release_voice_client", "completed", null],
     ],
   );
 

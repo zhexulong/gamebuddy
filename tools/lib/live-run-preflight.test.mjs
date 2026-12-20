@@ -317,12 +317,12 @@ test("a root whose profile names no model is refused before anything can be aske
   }
 });
 
-// ── The Desktop guardian endpoint ──
+// ── The Desktop guardian endpoint (legacy diagnostic) ──
 //
-// The two readings 2026-11-13 produced are the two cases below: a machine with no `GameBuddy.HostGuardian.*`
-// endpoint (four chat runs died `guardian_pipe_unreachable` and the preflight said nothing at all) and a machine that
-// has one. The pipe namespace belongs to the OS, so it is read through the probe's own seam; the last two cases are
-// real - one asks this machine's own namespace, the other asks the files that spell the endpoint.
+// The Guardian session was retired from the Host bootstrap path (Stage 1), so absence of a
+// `GameBuddy.HostGuardian.*` endpoint no longer refuses a run. The probes remain exported as read-only
+// diagnostics for the live-run capture harnesses; these cases pin the probe readings and the boundary
+// that the preflight no longer blocks on them.
 
 /** A pipe-directory reader standing in for the OS namespace: the names it would list. */
 const pipeDirectory =
@@ -332,66 +332,19 @@ const pipeDirectory =
 
 const GUARDIAN_ENDPOINT = `${GUARDIAN_ENDPOINT_PREFIX}${"a".repeat(64)}`;
 
-test("a machine with no bound guardian endpoint is not_measured, and refuses the run by name", () => {
+test("an absent guardian endpoint no longer refuses preflight and is reported only as a legacy diagnostic", () => {
   withRoot("preflight-guardian-absent-", (root) => {
     const guardian = probeGuardianPipe({ readPipeDirectory: pipeDirectory("InitShutdown", "lsass", "edge") });
     assert.deepEqual(guardian.endpoints, []);
     assert.equal(guardian.examined, 3);
 
     const result = preflightLiveRun({ ...freshGoodTree(root), guardian });
-    assert.equal(result.ok, false, "an unmeasured prerequisite is not a startable run");
-    // First, because it is the one failure no rebuild repairs.
-    assert.equal(result.checks[0].code, "guardian_pipe_reachable");
-    const failure = result.firstFailure;
-    assert.equal(failure.code, "guardian_pipe_reachable");
-    assert.equal(failure.status, "not_measured", "absent is not the same verdict as a condition this host fails");
-    assert.equal(failure.condition, "guardian_pipe_unreachable");
-    assert.match(failure.detail, /^guardian_pipe_unreachable: 3 named pipe\(s\) examined/u);
-    assert.match(failure.detail, /no GameBuddy[.]HostGuardian[.]\* endpoint is bound/u);
-    // What it costs the run, in the words the run's own result files use.
-    assert.match(failure.detail, /dialogue_exited_before_ready:1:desktop_runtime_bootstrap_unavailable/u);
-    assert.match(failure.detail, /INJECTION and RECONCILIATION would be unobserved, not passing/u);
-    // The three routes, and the limit of each. The first is a measurement when the caller supplied one, the unqualified
-    // product route otherwise: a tree judged without that reading must not be told a fact nobody read.
-    assert.equal(failure.route.length, 3);
-    assert.match(failure.route[0], /Desktop supervisor/u);
-    assert.match(failure.route[1], /minted per launch/u);
-    assert.match(failure.route[2], /tools\/desktop-composition-launch[.]mjs/u);
-    assert.match(failure.route[2], /arm_attempt\/launch_role\/contain_role/u);
-  });
-});
-
-// ── The supervisor's own install, as the reading that decides whether "start it" is a step ──
-//
-// Measured 2026-11-15: the built exe exits 1 with `root_registration_unavailable` on this machine, so the preflight's
-// first route named a repair that does not exist. The two cases below are the two readings a caller can supply, and
-// the exemption expires: the "cannot start" sentence may only appear while the install is actually absent.
-
-test("no installed supervisor is named with the code it refuses with, not offered as a repair", () => {
-  withRoot("preflight-guardian-no-install-", (root) => {
-    const result = preflightLiveRun({
-      ...freshGoodTree(root),
-      guardian: probeGuardianPipe({ readPipeDirectory: pipeDirectory("lsass") }),
-      desktopSupervisor: { programRoot: "C:\\Users\\someone\\AppData\\Local\\Programs\\GameBuddy", installed: false },
-    });
-    const route = result.firstFailure.route[0];
-    assert.match(route, /no installed generation at C:\\Users\\someone\\AppData\\Local\\Programs\\GameBuddy/u);
-    assert.match(route, /root_registration_unavailable/u);
-    assert.match(route, /exits 1 before binding any pipe/u);
-  });
-});
-
-test("an installed supervisor is not described as unable to start", () => {
-  withRoot("preflight-guardian-installed-", (root) => {
-    const result = preflightLiveRun({
-      ...freshGoodTree(root),
-      guardian: probeGuardianPipe({ readPipeDirectory: pipeDirectory("lsass") }),
-      desktopSupervisor: { programRoot: "C:\\Users\\someone\\AppData\\Local\\Programs\\GameBuddy", installed: true },
-    });
-    const route = result.firstFailure.route[0];
-    assert.match(route, /installed at C:\\Users\\someone\\AppData\\Local\\Programs\\GameBuddy/u);
-    assert.match(route, /binds this endpoint only for a launch it drives/u);
-    assert.doesNotMatch(route, /root_registration_unavailable/u, "an exemption must expire with the absence it names");
+    assert.equal(result.ok, true, JSON.stringify(result.checks));
+    assert.equal(
+      result.checks.some((entry) => entry.code === "guardian_pipe_reachable"),
+      false,
+    );
+    assert.deepEqual(failureCodes(result), []);
   });
 });
 
@@ -412,7 +365,7 @@ test("the supervisor probe reads the per-user program root from LOCALAPPDATA and
   assert.deepEqual(probeDesktopSupervisor({ localAppData: null }), { programRoot: null, installed: null });
 });
 
-test("a pipe namespace that cannot be read is not_measured, never a pass", () => {
+test("an unreadable pipe namespace is reported by the probe and never blocks preflight", () => {
   withRoot("preflight-guardian-unreadable-", (root) => {
     const guardian = probeGuardianPipe({
       readPipeDirectory: () => {
@@ -423,63 +376,47 @@ test("a pipe namespace that cannot be read is not_measured, never a pass", () =>
     });
     assert.deepEqual(guardian, { endpoints: [], examined: 0, unreadable: "ENOENT" });
     const result = preflightLiveRun({ ...freshGoodTree(root), guardian });
-    assert.equal(result.ok, false);
-    assert.equal(result.firstFailure.status, "not_measured");
-    assert.equal(result.firstFailure.condition, "guardian_pipe_unreachable");
-    assert.match(result.firstFailure.detail, /^guardian_pipe_unreachable: pipe namespace unreadable:ENOENT/u);
+    assert.equal(result.ok, true, JSON.stringify(result.checks));
+    assert.deepEqual(failureCodes(result), []);
   });
 });
 
-test("a bound guardian endpoint passes, and the reading names it", () => {
-  withRoot("preflight-guardian-bound-", (root) => {
-    const guardian = probeGuardianPipe({ readPipeDirectory: pipeDirectory("lsass", GUARDIAN_ENDPOINT) });
-    assert.deepEqual(guardian.endpoints, [GUARDIAN_ENDPOINT]);
-    const result = preflightLiveRun({ ...freshGoodTree(root), guardian });
-    const entry = result.checks.find((item) => item.code === "guardian_pipe_reachable");
-    assert.equal(entry.ok, true, JSON.stringify(entry));
-    assert.equal(entry.status, "passed");
-    assert.equal(
-      entry.detail,
-      `2 named pipe(s) examined; bound: ${GUARDIAN_ENDPOINT} - bound, not proven armable: the name is minted per launch by whoever owns it, so this says an endpoint exists, not that the Host this run starts can arm a role on it`,
-    );
-    assert.deepEqual(failureCodes(result), [], JSON.stringify(result.checks, null, 1));
-  });
+test("a bound guardian endpoint is a probe reading the diagnostic names", () => {
+  const guardian = probeGuardianPipe({ readPipeDirectory: pipeDirectory("lsass", GUARDIAN_ENDPOINT) });
+  assert.deepEqual(guardian.endpoints, [GUARDIAN_ENDPOINT]);
+  assert.equal(guardian.examined, 2);
 });
 
-test("the guardian condition is reported ahead of a stale artifact, because a rebuild does not repair it", () => {
+test("a stale artifact still fails preflight regardless of a legacy guardian reading", () => {
   withRoot("preflight-guardian-order-", (root) => {
     const tree = freshGoodTree(root);
     touch(join(tree.releaseDir, "GameBuddy.Stardew.dll"), new Date(Date.now() - 120_000));
     touch(join(tree.modRoot, "src", "Thing.cs"), new Date());
-    // Without the probe the tree reports the rebuildable failure, which is what the preflight used to show while
-    // four runs died on the unrepairable one.
     assert.equal(preflightLiveRun(tree).firstFailure.code, "mod_bundle_fresh");
     const result = preflightLiveRun({
       ...tree,
       guardian: probeGuardianPipe({ readPipeDirectory: pipeDirectory("lsass") }),
     });
-    assert.equal(result.firstFailure.code, "guardian_pipe_reachable");
+    assert.equal(result.firstFailure.code, "mod_bundle_fresh");
   });
 });
 
-// The prefix in this module is a copy of one word two other files own, and a copy is only safe while it still
-// matches. The population is the files that create the endpoint and the file that connects to it: a rename on
-// either side must go red here rather than leave the check matching nothing for ever.
+// The prefix in this module is a copy of the one legacy endpoint owner's spelling, and a copy is only safe
+// while it still matches. The Host bootstrap no longer connects it; the legacy broker and broker source do.
 const GUARDIAN_ENDPOINT_SPELLERS = Object.freeze([
-  "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
   "desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs",
   "tools/lib/guardian-role-broker.mjs",
   "tools/lib/guardian-role-broker.test.mjs",
 ]);
 
-test("the guardian endpoint prefix is still the spelling its producers and consumer use", () => {
+test("the guardian endpoint prefix is still the spelling its legacy owners use", () => {
   const drifted = GUARDIAN_ENDPOINT_SPELLERS.filter(
     (path) => !readFileSync(path, "utf8").includes(GUARDIAN_ENDPOINT_PREFIX),
   );
   assert.deepEqual(
     drifted,
     [],
-    `these files no longer spell "${GUARDIAN_ENDPOINT_PREFIX}", so the reachability check would silently examine nothing`,
+    `these files no longer spell "${GUARDIAN_ENDPOINT_PREFIX}", so the legacy diagnostic would silently examine nothing`,
   );
 });
 

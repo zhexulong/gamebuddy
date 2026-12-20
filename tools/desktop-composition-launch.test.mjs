@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createConnection } from "node:net";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
@@ -26,7 +25,6 @@ import {
   validateCompositionNonceDigest,
   validateCompositionReadyMessage,
   validateCompositionSurface,
-  validateGuardianHelloRequest,
 } from "./desktop-composition-launch.mjs";
 
 /**
@@ -242,7 +240,7 @@ test("composition launch composes the exact schema-v2 bootstrap frame", () => {
   );
 });
 
-test("composition launch validates the bootstrap acknowledgement and guardian hello with exact binding facts", () => {
+test("composition launch validates the bootstrap acknowledgement with exact binding facts", () => {
   const expected = { bootstrapId: hex, generation: "g-1", inventoryDigest: hex, runtimeAdmissionSha256: hex };
   const ack = acknowledgementFrom({
     ...expected,
@@ -272,22 +270,6 @@ test("composition launch validates the bootstrap acknowledgement and guardian he
   );
   assert.equal(validateBootstrapAcknowledgement({ ...ack, status: "blocked" }, expected), false);
   assert.equal(validateBootstrapAcknowledgement({ ...ack, extra: true }, expected), false);
-  const hello = {
-    schema: "gamebuddy-desktop-guardian-session/v1",
-    protocolVersion: 1,
-    operation: "hello",
-    ...expected,
-  };
-  assert.equal(validateGuardianHelloRequest(hello, expected), true);
-  assert.equal(validateGuardianHelloRequest({ ...hello, operation: "arm_attempt" }, expected), false);
-  assert.equal(validateGuardianHelloRequest({ ...hello, bootstrapId: "b".repeat(64) }, expected), false);
-  assert.equal(
-    validateGuardianHelloRequest(
-      { schema: "gamebuddy-desktop-host-bootstrap/v1", protocolVersion: 1, operation: "hello", ...expected },
-      expected,
-    ),
-    false,
-  );
 });
 
 /**
@@ -374,18 +356,6 @@ test("the Desktop launcher's runtime admission is the declaration beside the pub
     ),
     declaredAdmissionKeys,
     "InstalledHostRuntimeAdmission reads the sidecar with a key sequence of its own",
-  );
-});
-
-const declaredHelloKeys = JSON.parse(
-  readFileSync(new URL("../host/src/bootstrap/wire/desktop-guardian-session-hello.keys.json", import.meta.url), "utf8"),
-);
-
-test("the Desktop guardian broker's hello shape is the declaration beside the Host client", () => {
-  assert.deepEqual(
-    csharpDeclaredKeys("desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs", "ExactObject(hello, "),
-    declaredHelloKeys,
-    "DesktopHostBootstrapBroker reads the hello request with a key sequence of its own",
   );
 });
 
@@ -636,10 +606,8 @@ test("desktop composition launch never references the removed entry or the chat-
     "utf8",
   );
   assert.match(source, /desktop-host-entry\.internal\.js/);
-  // The guardian endpoint is no longer spelled here: `tools/lib/guardian-role-broker.mjs` owns the
-  // session (and its own test asserts the spelling), so what this launcher must be seen doing is
-  // reaching that peer rather than binding a look-alike of it.
-  assert.match(source, /from "\.\/lib\/guardian-role-broker\.mjs"/);
+  // The launcher no longer opens a guardian-session peer: the Host bootstrap has no such stage.
+  assert.doesNotMatch(source, /guardian-role-broker|HostGuardian/);
   assert.doesNotMatch(
     source,
     /dialogue-web-main|start-production-artifact|chat-tavern-live|CHAT_LIVE_ARTIFACT|GAMEBUDDY_CHAT_LIVE_ARTIFACT/,
@@ -707,9 +675,8 @@ test("the launcher spawns the INSTALLED generation, never the artifact path", ()
       spawnImpl: (command, args, options) => {
         spawned = { command, args, cwd: options?.cwd };
         // A cooperative stub: it satisfies the launcher's own wire handshake
-        // (bootstrap ack on stdout, guardian hello over the real pipe, ready on
-        // IPC) so the launch resolves and the captured spawn can be asserted,
-        // without starting a real child process.
+        // (bootstrap ack on stdout and ready on IPC) so the launch resolves and
+        // the captured spawn can be asserted, without starting a real child process.
         const fake = new EventEmitter();
         fake.stdout = new EventEmitter();
         fake.stderr = new EventEmitter();
@@ -720,24 +687,6 @@ test("the launcher spawns the INSTALLED generation, never the artifact path", ()
             queueMicrotask(() => {
               const frame = JSON.parse(String(frameText));
               fake.stdout.emit("data", `${JSON.stringify(acknowledgementFrom(frame))}\n`);
-              // The launcher awaits the guardian hello before returning, so the
-              // stub must complete that session on the real endpoint.
-              const socket = createConnection(`\\\\.\\pipe\\GameBuddy.HostGuardian.${frame.bootstrapId}`);
-              socket.once("connect", () => {
-                const helloValues = {
-                  schema: "gamebuddy-desktop-guardian-session/v1",
-                  protocolVersion: 1,
-                  operation: "hello",
-                  bootstrapId: frame.bootstrapId,
-                  generation: frame.generation,
-                  inventoryDigest: frame.inventoryDigest,
-                  runtimeAdmissionSha256: frame.runtimeAdmissionSha256,
-                };
-                socket.write(
-                  `${JSON.stringify(Object.fromEntries(declaredHelloKeys.map((key) => [key, helloValues[key]])))}\n`,
-                );
-              });
-              socket.on("error", () => undefined);
               fake.emit("message", compositionReadyFrom("http://127.0.0.1:1/#profile=reference"));
             });
             return true;
@@ -773,10 +722,6 @@ test("the launcher spawns the INSTALLED generation, never the artifact path", ()
       assert.equal(typeof launched.measureRunRoots, "function");
       await assert.rejects(() => launched.measureRunRoots(), /desktop_compose_manifest_unreadable/);
     } finally {
-      // The launch opens a real guardian-session named-pipe server that the stub
-      // answers over a real client socket. Both are live event-loop handles: an
-      // undisposed peer is what kept this process alive after the last
-      // assertion, so the launch is torn down even when an assertion fails.
       launched?.dispose();
     }
   }));

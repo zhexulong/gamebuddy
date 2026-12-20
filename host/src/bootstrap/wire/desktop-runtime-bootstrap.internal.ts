@@ -1,15 +1,11 @@
-import { createConnection, type Socket } from "node:net";
 import { win32 } from "node:path";
 
 import type {
   DesktopGuardianRecovery,
   DesktopGuardianRecoveryTransport,
-  DesktopGuardianSession,
-  GuardianAck,
   GuardianRecoveryAck,
   GuardianRecoveryClassification,
   GuardianRecoveryRole,
-  GuardianRoleExit,
 } from "../../containment/auth/desktop-guardian-session.internal.js";
 import { DESKTOP_BOOTSTRAP_REFUSAL_PREFIX } from "../../containment/auth/desktop-guardian-session.internal.js";
 import {
@@ -57,7 +53,6 @@ const MAX_WIRE_BYTES = 32_768;
  */
 export const MAX_GUARDIAN_WIRE_BYTES = 16_384;
 const MAX_PRIVATE_FRAME_BYTES = 65_536;
-const MAX_GUARDIAN_DEADLINE_HORIZON_MS = 300_000; // transport-limit: desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs MaximumDeadline
 const guardianSessionSchema = "gamebuddy-desktop-guardian-session/v1";
 const bootstrapSchema = "gamebuddy-desktop-host-bootstrap/v1";
 const statusSchema = "gamebuddy-desktop-host-bootstrap-status/v1";
@@ -118,13 +113,8 @@ type DesktopHostBootstrapFrame = Readonly<{
 
 type DesktopGuardianSessionBinding = Omit<DesktopHostBootstrapFrame, "rootLayout">;
 
-declare const desktopGuardianSessionCapabilityBrand: unique symbol;
-type DesktopGuardianSessionCapability = object & { readonly [desktopGuardianSessionCapabilityBrand]: true };
-
 const desktopRootLayoutCapabilities = new WeakSet<object>();
 const desktopRootLayouts = new WeakMap<object, DesktopRootLayout>();
-const desktopGuardianSessionCapabilities = new WeakSet<object>();
-const desktopGuardianSessionBindings = new WeakMap<object, DesktopGuardianSessionBinding>();
 
 /** One-shot private bootstrap sequence invoked only by the fixed host entry. */
 export async function runDesktopHostBootstrap(artifactRoot: string): Promise<void> {
@@ -187,12 +177,7 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
   await writeStatus(preparation.stage);
   await writeStatus(preparation.outcome);
   const rootAuthority = mintDesktopRootLayoutCapability(rootLayout);
-  const guardianAuthority = mintDesktopGuardianSessionCapability(frame);
-  const composition = await createDesktopProductCompositionForBootstrap(
-    rootAuthority,
-    guardianAuthority,
-    assemblyInput,
-  );
+  const composition = await createDesktopProductCompositionForBootstrap(rootAuthority, assemblyInput);
   // Everything from here on is a step of the exit reclamation, and every one of
   // them is named. The record is the operator-readable half: the process's own
   // terminal code can only say "this launch did not reclaim everything", so the
@@ -206,22 +191,6 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
     // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
     // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
     // signal, no IPC message.
-    //
-    // The authenticated Guardian session is deliberately not a second proof. Under ADR-0015 §3 a
-    // session IS one attempt: the composition closes it when the attempt ends and the next
-    // attempt's first command opens the next one, so a Host whose last game ended holds no socket
-    // at all - and a quit then closes a pipe nobody is connected to (measured: still serving
-    // 5 000 ms after both closures, until the launcher's watchdog terminated it at the deadline it
-    // published). It also ends when the broker REFUSES the attempt: a Desktop generation that
-    // ships no resident Guardian serves the hello and then destroys the socket on the attempt's
-    // first command (`role_broker_hello_only_refused:arm_attempt`). Losing a session therefore
-    // says one attempt is over, never that the owner is gone: the command in flight answers its
-    // own bounded code, the surface publishes that attempt unattached, and this process keeps
-    // serving Chat, the browser and the next attempt's session. Ending the process here turned an
-    // attempt-level refusal into the loss of the whole product (measured: the launch press took
-    // the Host's port with it, and the panel read `ERR_CONNECTION_REFUSED` where the product had a
-    // code to name). Leaving does NOT end the player's world either; the reclamation below drains
-    // AI authority only.
     const armedTermination = termination;
     controller.onLost(() => armedTermination.request());
     await writeAcknowledgement(frame);
@@ -245,9 +214,9 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
 /**
  * Runs the complete exit reclamation and returns its one report.
  *
- * The composition owns the steps its children and the authenticated Guardian
- * session are; this entry owns the two resources it created itself - the optional
- * Voice client and the termination watchers. The composition runs first because
+ * The composition owns the steps its children are; this entry owns the two
+ * resources it created itself - the optional Voice client and the termination
+ * watchers. The composition runs first because
  * `release_termination_watchers` is what finally lets the process exit, and it may
  * only run once nothing is left that could still want to react to the owner
  * channel's end.
@@ -546,63 +515,21 @@ function consumeDesktopRootLayoutCapability(capability: DesktopRootLayoutCapabil
   return capability;
 }
 
-function mintDesktopGuardianSessionCapability(frame: DesktopHostBootstrapFrame): DesktopGuardianSessionCapability {
-  const capability = Object.freeze({}) as DesktopGuardianSessionCapability;
-  desktopGuardianSessionCapabilities.add(capability);
-  desktopGuardianSessionBindings.set(
-    capability,
-    Object.freeze({
-      bootstrapId: frame.bootstrapId,
-      generation: frame.generation,
-      inventoryDigest: frame.inventoryDigest,
-      runtimeAdmissionSha256: frame.runtimeAdmissionSha256,
-    }),
-  );
-  return capability;
-}
-
-function consumeDesktopGuardianSessionCapability(
-  capability: DesktopGuardianSessionCapability,
-): DesktopGuardianSessionBinding {
-  if (!desktopGuardianSessionCapabilities.delete(capability)) throw unavailable("guardian_session_capability_unknown");
-  const binding = desktopGuardianSessionBindings.get(capability);
-  desktopGuardianSessionBindings.delete(capability);
-  if (binding === undefined) throw unavailable("guardian_session_capability_unbound");
-  return binding;
-}
-
 async function createDesktopProductCompositionForBootstrap(
   rootAuthority: DesktopRootLayoutCapability,
-  guardianAuthority: DesktopGuardianSessionCapability,
   assemblyInput: DesktopHostAssemblyInput,
 ): Promise<DesktopPrivateHostComposition> {
   const consumedRootAuthority = consumeDesktopRootLayoutCapability(rootAuthority);
-  await writeStatus("guardian-session");
-  const session = await createAuthenticatedDesktopGuardianSession(
-    consumeDesktopGuardianSessionCapability(guardianAuthority),
-  );
-  try {
-    // The composition is a static binding so the release artifact retains the
-    // whole entry closure at build time; its construction failure still closes
-    // the authenticated session below.
-    //
-    // This is the child's longest silent stretch by construction: one call opens the
-    // durable stores, provisions the semantic authority, mounts the Chat lane, builds
-    // the game owner and starts the presentation admission. The launcher's silence
-    // budget is therefore measured from here, which is the fact this stage exists to
-    // state.
-    await writeStatus("provisioning");
-    // The composition owns the session from here on: `release_guardian_session` is its own
-    // reclamation step, so nothing in this entry keeps a second handle on it.
-    return await createDesktopProductComposition(consumedRootAuthority, session, assemblyInput);
-  } catch (error) {
-    try {
-      await session.close();
-    } catch {
-      // Preserve the composition construction failure after closing the authenticated session.
-    }
-    throw error;
-  }
+  // The composition is a static binding so the release artifact retains the
+  // whole entry closure at build time.
+  //
+  // This is the child's longest silent stretch by construction: one call opens the
+  // durable stores, provisions the semantic authority, mounts the Chat lane, builds
+  // the game owner and starts the presentation admission. The launcher's silence
+  // budget is therefore measured from here, which is the fact this stage exists to
+  // state.
+  await writeStatus("provisioning");
+  return await createDesktopProductComposition(consumedRootAuthority, assemblyInput);
 }
 
 async function loadDesktopHostAssemblyInput(
@@ -707,556 +634,12 @@ function publishCompositionReady(launchUrl: string): void {
   }
 }
 
-async function createAuthenticatedDesktopGuardianSession(
-  binding: DesktopGuardianSessionBinding,
-): Promise<GuardianAttemptSessions> {
-  const sessions = new GuardianAttemptSessions(binding);
-  await sessions.open();
-  return sessions;
-}
-
-/**
- * The Host's Guardian connection: one authenticated session per game attempt.
- *
- * A session ends when the attempt it was driving does - the composition closes it on a
- * settle - and the next attempt's first command opens a new one on the same one-instance
- * pipe with a fresh hello. That is what lets one Host process serve more than one game:
- * the Desktop settles the finished attempt, proves its Guardian gone, and only then
- * re-offers the pipe, re-authenticating this child from scratch on every connection
- * (`DesktopHostBootstrapBroker.ServeSessionsAsync`). So no correlation, armed flag, role
- * or Guardian of a finished attempt is reachable from the next one, and closing a
- * session never has to mean that the owner disappeared (ADR-0015 §3, §5.1 U4b).
- *
- * The same holds for a session that ended the other way round: the broker going away
- * mid-attempt (`role_broker_hello_only_refused:<operation>` is how a generation with no
- * resident Guardian refuses one) ends that attempt and nothing else, so the slot below is
- * read for whether it still holds a live session rather than for whether it is filled.
- */
-class GuardianAttemptSessions implements DesktopGuardianSession {
-  #current: GuardianSessionClient | undefined;
-  #roleExit: ((exit: GuardianRoleExit) => void) | undefined;
-
-  constructor(private readonly binding: DesktopGuardianSessionBinding) {}
-
-  /**
-   * Opens the first attempt's session, so bootstrap readiness rests on a real hello.
-   *
-   * A refusal here fails this bootstrap rather than ending the process: a pipe that is
-   * not listening yet, or a hello the broker refused, is this launch's own failure to
-   * report, not evidence that the Desktop is gone.
-   */
-  async open(): Promise<void> {
-    await this.#open();
-  }
-
-  onRoleExit(handler: (exit: GuardianRoleExit) => void): void {
-    this.#roleExit = handler;
-    this.#current?.onRoleExit(handler);
-  }
-
-  async arm(input: Parameters<GuardianSessionClient["arm"]>[0]): Promise<GuardianAck> {
-    return await (await this.#session()).arm(input);
-  }
-  async launch(input: Parameters<GuardianSessionClient["launch"]>[0]): Promise<GuardianAck> {
-    return await (await this.#session()).launch(input);
-  }
-  async contain(input: Parameters<GuardianSessionClient["contain"]>[0]): Promise<GuardianAck> {
-    return await (await this.#session()).contain(input);
-  }
-  async recover(input: Parameters<GuardianSessionClient["recover"]>[0]): Promise<GuardianRecoveryAck> {
-    return await (await this.#session()).recover(input);
-  }
-
-  /** Ends the attempt this Host was serving; the next attempt's command opens the next session. */
-  async close(): Promise<void> {
-    const session = this.#current;
-    this.#current = undefined;
-    if (session !== undefined) await session.close();
-  }
-
-  /** This attempt's session, opening the next attempt's when the previous one ended. */
-  async #session(): Promise<GuardianSessionClient> {
-    const current = this.#current;
-    if (current !== undefined && !current.ended) return current;
-    return await this.#open();
-  }
-
-  async #open(): Promise<GuardianSessionClient> {
-    const session = new GuardianSessionClient(
-      await connectGuardianPipe(`\\\\.\\pipe\\GameBuddy.HostGuardian.${this.binding.bootstrapId}`),
-      this.binding,
-    );
-    try {
-      await session.hello();
-    } catch (error) {
-      await session.close();
-      throw error;
-    }
-    if (this.#roleExit !== undefined) session.onRoleExit(this.#roleExit);
-    this.#current = session;
-    return session;
-  }
-}
-
-type GuardianRole = "player_host" | "ai_client";
-type GuardianCommandOperation = "arm_attempt" | "launch_role" | "contain_role";
 type GuardianRecoveryOperation =
   | "recover_attempt"
   | "recovery_post_cas"
   | "recovery_role_cas_ack"
   | "recovery_finalize_ack"
   | "release";
-type GuardianInput = Readonly<{
-  guardianInstanceId: string;
-  guardianEpoch: number;
-  attemptId: string;
-  deadlineUnixMs?: number;
-  operationWaitBudgetMs?: number;
-  role?: GuardianRole;
-  privateFrame?: Uint8Array;
-}>;
-type PendingResponse = {
-  resolve(value: Record<string, unknown>): void;
-  reject(reason: Error): void;
-  timer?: ReturnType<typeof setTimeout>;
-};
-
-/**
- * A command this side refused before it wrote a single byte of it.
- *
- * The frame is larger than this channel may carry, its fields are not the ones the operation takes, or its
- * bounded wait is not a wait: every one of those is decided from the command alone, so the session is exactly
- * as it was. It is therefore not the wire's own loss and must not be answered like one - the one connection
- * that could still serve the next command is the one a teardown here would destroy. On the launch path that
- * difference is an attempt: the broker ends the Guardian's control session with the socket, so one refused
- * frame cost the attempt the Guardian it had just armed (measured 2026-11-21, `.tmp/lane-guardexit.md`: the
- * arm was answered, no `launch_role` ever reached the peer, and the Guardian was ended 36 ms after the
- * refusal reached the panel).
- */
-class GuardianCommandRefusal extends Error {}
-
-class GuardianSessionClient implements DesktopGuardianSession {
-  #closed = false;
-  #buffer = Buffer.alloc(0);
-  #waiter: PendingResponse | undefined;
-  #roleExit: ((exit: GuardianRoleExit) => void) | undefined;
-  #serial: Promise<void> = Promise.resolve();
-
-  constructor(
-    private readonly socket: Socket,
-    private readonly binding: DesktopGuardianSessionBinding,
-  ) {
-    socket.on("data", (chunk: Buffer) => this.receive(chunk));
-    socket.once("end", () => this.fail());
-    socket.once("close", () => this.fail());
-    socket.once("error", () => this.fail());
-  }
-
-  /**
-   * Whether this session is over, whichever side ended it.
-   *
-   * A session is one attempt's connection (ADR-0015 §3), so the attempt that owns it has to
-   * know when it is gone before it can ask it anything: the next command opens the next
-   * session on the same one-instance pipe with a fresh hello, instead of writing to a socket
-   * the broker already destroyed and answering `guardian_session_closed` for the rest of the
-   * run.
-   */
-  get ended(): boolean {
-    return this.#closed;
-  }
-
-  /**
-   * Registers the one watcher for the role exits the Guardian publishes.
-   *
-   * A role exit is not the answer to any command, so it neither consumes nor
-   * requires an acknowledgement waiter: the broker relays it whenever the native
-   * reported it, which may be while a command is in flight and may be between
-   * commands. A closed session reports no further exits, and a caller that never
-   * registers reads every exit as unknown rather than as a living role.
-   */
-  onRoleExit(handler: (exit: GuardianRoleExit) => void): void {
-    if (this.#closed) return;
-    this.#roleExit = handler;
-  }
-
-  async arm(
-    input: Readonly<{
-      guardianInstanceId: string;
-      guardianEpoch: number;
-      attemptId: string;
-      operationWaitBudgetMs: number;
-      privateFrame: Uint8Array;
-    }>,
-  ): Promise<GuardianAck> {
-    return await this.command("arm_attempt", input);
-  }
-  async launch(
-    input: Readonly<{
-      guardianInstanceId: string;
-      guardianEpoch: number;
-      attemptId: string;
-      deadlineUnixMs: number;
-      role: GuardianRole;
-      privateFrame: Uint8Array;
-    }>,
-  ): Promise<GuardianAck> {
-    return await this.command("launch_role", input);
-  }
-  async contain(
-    input: Readonly<{
-      guardianInstanceId: string;
-      guardianEpoch: number;
-      attemptId: string;
-      operationWaitBudgetMs: number;
-      role: GuardianRole;
-    }>,
-  ): Promise<GuardianAck> {
-    return await this.command("contain_role", input);
-  }
-  /**
-   * Recovery is a conversation rather than one command: the broker answers two
-   * written frames with a single acknowledgement and answers a role
-   * classification only after the durable step it belongs to has run, so it
-   * needs the multi-acknowledgement read path below instead of the single
-   * request/acknowledgement helper the three commands use.
-   */
-  async recover(input: DesktopGuardianRecovery): Promise<GuardianRecoveryAck> {
-    return await this.serialize(async () => {
-      try {
-        if (this.#closed) throw unavailable("guardian_session_closed");
-        return await driveGuardianRecoveryConversation(
-          {
-            write: (frame) => {
-              this.writeFrame(frame);
-            },
-            receive: () => this.awaitAcknowledgement(input.operationWaitBudgetMs),
-          },
-          this.binding,
-          input,
-        );
-      } catch (error) {
-        this.fail();
-        throw error;
-      }
-    });
-  }
-  /**
-   * Ends this attempt's session on purpose.
-   *
-   * The attempt is over; the Desktop is not. It goes through the one teardown path, so the
-   * connection is destroyed and a pending operation is refused exactly like any other
-   * closure - `ended` is the only thing any caller reads from it afterwards, and the next
-   * command opens the next attempt's session.
-   */
-  async close(): Promise<void> {
-    this.fail();
-  }
-
-  async hello(): Promise<void> {
-    const acknowledgement = await this.request({
-      schema: guardianSessionSchema,
-      protocolVersion: 1,
-      operation: "hello",
-      ...this.binding,
-    });
-    if (!validHelloAcknowledgement(acknowledgement, this.binding))
-      throw unavailable("guardian_hello_acknowledgement_invalid");
-  }
-
-  private async command(operation: GuardianCommandOperation, input: GuardianInput): Promise<GuardianAck> {
-    return await this.serialize(async () => {
-      try {
-        if (this.#closed) throw unavailable("guardian_session_closed");
-        if (!validGuardianInput(operation, input)) throw refusedBeforeWriting("guardian_command_input_invalid");
-        const acknowledgement = await this.request(
-          guardianCommandFrame(operation, this.binding, input),
-          operation === "launch_role" ? input.deadlineUnixMs! - Date.now() : input.operationWaitBudgetMs!,
-        );
-        if (!validCommandAcknowledgement(acknowledgement, operation, input, this.binding))
-          throw unavailable("guardian_command_acknowledgement_invalid");
-        return acknowledgement;
-      } catch (error) {
-        // A refusal this side decided before writing is not a broken session: the frame was never sent, so
-        // nothing about the connection changed. Every other failure here may have left half a conversation on
-        // the wire, and the session is closed rather than trusted.
-        if (!(error instanceof GuardianCommandRefusal)) this.fail();
-        throw error;
-      }
-    });
-  }
-
-  /** Operations run one at a time; a refusal must never interleave with a live conversation. */
-  private serialize<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.#serial.then(task, task);
-    this.#serial = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
-  }
-
-  private request(message: Record<string, unknown>, waitBudgetMs?: number): Promise<Record<string, unknown>> {
-    if (this.#closed) return Promise.reject(unavailable("guardian_session_closed"));
-    if (this.#waiter !== undefined) return Promise.reject(refusedBeforeWriting("guardian_request_already_pending"));
-    if (waitBudgetMs !== undefined && !validWaitBudget(waitBudgetMs))
-      return Promise.reject(refusedBeforeWriting("guardian_wait_budget_invalid"));
-    const bytes = Buffer.from(`${JSON.stringify(message)}\n`, "utf8");
-    if (bytes.length > MAX_GUARDIAN_WIRE_BYTES) return Promise.reject(refusedBeforeWriting("guardian_wire_too_long"));
-    return this.awaitWaiter(bytes, waitBudgetMs);
-  }
-
-  /**
-   * Installs the next acknowledgement waiter without writing anything. The
-   * waiter must exist before the frames it answers are written: `receive` fails
-   * the session closed on an acknowledgement that arrives with no waiter, and the
-   * recovery conversation answers two written frames with one acknowledgement.
-   */
-  private awaitAcknowledgement(waitBudgetMs: number): Promise<Record<string, unknown>> {
-    if (this.#closed) return Promise.reject(unavailable("guardian_session_closed"));
-    if (this.#waiter !== undefined) return Promise.reject(unavailable("guardian_request_already_pending"));
-    if (!validWaitBudget(waitBudgetMs)) return Promise.reject(unavailable("guardian_wait_budget_invalid"));
-    return this.awaitWaiter(undefined, waitBudgetMs);
-  }
-
-  /** Writes one already-ordered frame the broker does not answer on its own. */
-  private writeFrame(frame: Readonly<Record<string, unknown>>): void {
-    if (this.#closed) return;
-    const bytes = Buffer.from(`${JSON.stringify(frame)}\n`, "utf8");
-    if (bytes.length > MAX_GUARDIAN_WIRE_BYTES) return this.fail();
-    this.socket.write(bytes, (error) => {
-      if (error != null) this.fail();
-    });
-  }
-
-  /** Installs the waiter first and writes the pending frame second, so a reply can never arrive unowned. */
-  private awaitWaiter(bytes: Buffer | undefined, waitBudgetMs: number | undefined): Promise<Record<string, unknown>> {
-    return new Promise((resolve, reject) => {
-      const waiter: PendingResponse = { resolve, reject };
-      if (waitBudgetMs !== undefined) waiter.timer = setTimeout(() => this.fail(), waitBudgetMs);
-      this.#waiter = waiter;
-      if (bytes === undefined) return;
-      this.socket.write(bytes, (error) => {
-        if (error != null) this.fail();
-      });
-    });
-  }
-
-  private receive(chunk: Buffer): void {
-    if (this.#closed) return;
-    this.#buffer = Buffer.concat([this.#buffer, chunk]);
-    if (this.#buffer.length > MAX_GUARDIAN_WIRE_BYTES) return this.fail();
-    // Every complete line is one frame, and one read can carry more than one: the
-    // broker writes its acknowledgement and then the role exit the relay recorded,
-    // so a reader that assumed one frame per chunk would fail the session closed on
-    // the very event that names why the game is gone.
-    for (let newline = this.#buffer.indexOf(10); newline >= 0; newline = this.#buffer.indexOf(10)) {
-      const line = this.#buffer.subarray(0, newline + 1);
-      this.#buffer = this.#buffer.subarray(newline + 1);
-      if (line.includes(0) || line.includes(13) || line[0] === 0xef) return this.fail();
-      let value: unknown;
-      try {
-        value = parseStrictJson(new TextDecoder("utf-8", { fatal: true }).decode(line.subarray(0, -1)));
-      } catch {
-        return this.fail();
-      }
-      if (!isRecord(value)) return this.fail();
-      if (isRoleExitFrame(value, this.binding)) {
-        this.#roleExit?.(Object.freeze({ role: value.role, exitCode: value.exitCode }));
-        continue;
-      }
-      const waiter = this.#waiter;
-      if (waiter === undefined) return this.fail();
-      this.#waiter = undefined;
-      if (waiter.timer !== undefined) clearTimeout(waiter.timer);
-      waiter.resolve(value);
-    }
-  }
-
-  /**
-   * The one teardown of a session, for both ways a session can end: the other end went
-   * away, or this side closed the attempt it was driving.
-   *
-   * The pending operation is refused FIRST: a command whose session died must report its own
-   * bounded code (`guardian_session_closed`) to the caller waiting for it, because that caller
-   * is the attempt whose ending the player's surface publishes.
-   */
-  private fail(): void {
-    if (this.#closed) return;
-    this.#closed = true;
-    this.socket.destroy();
-    const waiter = this.#waiter;
-    this.#waiter = undefined;
-    if (waiter?.timer !== undefined) clearTimeout(waiter.timer);
-    waiter?.reject(unavailable("guardian_session_closed"));
-  }
-}
-
-function connectGuardianPipe(path: string): Promise<Socket> {
-  return new Promise((resolve, reject) => {
-    const socket = createConnection(path);
-    const rejectConnection = (): void => {
-      socket.destroy();
-      reject(unavailable("guardian_pipe_unreachable"));
-    };
-    socket.once("connect", () => {
-      socket.off("error", rejectConnection);
-      resolve(socket);
-    });
-    socket.once("error", rejectConnection);
-  });
-}
-
-function validHelloAcknowledgement(value: Record<string, unknown>, binding: DesktopGuardianSessionBinding): boolean {
-  return (
-    exactKeys(value, [
-      "schema",
-      "protocolVersion",
-      "operation",
-      "status",
-      "bootstrapId",
-      "generation",
-      "inventoryDigest",
-      "runtimeAdmissionSha256",
-    ]) &&
-    value.schema === guardianSessionSchema &&
-    value.protocolVersion === 1 &&
-    value.operation === "hello" &&
-    value.status === "accepted" &&
-    matchesBinding(value, binding)
-  );
-}
-
-function validGuardianInput(operation: GuardianCommandOperation, input: GuardianInput): boolean {
-  if (
-    !validOpaque(input.guardianInstanceId) ||
-    !Number.isSafeInteger(input.guardianEpoch) ||
-    input.guardianEpoch < 1 ||
-    !validOpaque(input.attemptId)
-  )
-    return false;
-  if (operation === "launch_role") {
-    if (Object.hasOwn(input, "operationWaitBudgetMs")) return false;
-    const deadlineUnixMs = input.deadlineUnixMs;
-    if (
-      typeof deadlineUnixMs !== "number" ||
-      !Number.isSafeInteger(deadlineUnixMs) ||
-      deadlineUnixMs <= Date.now() ||
-      deadlineUnixMs - Date.now() > MAX_GUARDIAN_DEADLINE_HORIZON_MS
-    )
-      return false;
-  } else {
-    if (Object.hasOwn(input, "deadlineUnixMs")) return false;
-    const operationWaitBudgetMs = input.operationWaitBudgetMs;
-    if (
-      typeof operationWaitBudgetMs !== "number" ||
-      !Number.isSafeInteger(operationWaitBudgetMs) ||
-      operationWaitBudgetMs < 1 ||
-      operationWaitBudgetMs > MAX_GUARDIAN_OPERATION_WAIT_BUDGET_MS
-    )
-      return false;
-  }
-  return operation === "contain_role"
-    ? validRole(input.role) && input.privateFrame === undefined
-    : (operation === "arm_attempt" || validRole(input.role)) &&
-        input.privateFrame instanceof Uint8Array &&
-        input.privateFrame.byteLength <= MAX_PRIVATE_FRAME_BYTES;
-}
-
-function validCommandAcknowledgement(
-  value: Record<string, unknown>,
-  operation: GuardianCommandOperation,
-  input: GuardianInput,
-  binding: DesktopGuardianSessionBinding,
-): value is GuardianAck {
-  const role = operation === "arm_attempt" ? undefined : input.role;
-  const expected =
-    role === undefined
-      ? [
-          "schema",
-          "protocolVersion",
-          "operation",
-          "status",
-          "bootstrapId",
-          "generation",
-          "inventoryDigest",
-          "runtimeAdmissionSha256",
-          "guardianInstanceId",
-          "guardianEpoch",
-          "attemptId",
-        ]
-      : [
-          "schema",
-          "protocolVersion",
-          "operation",
-          "status",
-          "bootstrapId",
-          "generation",
-          "inventoryDigest",
-          "runtimeAdmissionSha256",
-          "guardianInstanceId",
-          "guardianEpoch",
-          "attemptId",
-          "role",
-        ];
-  const status = operation === "arm_attempt" ? "armed" : operation === "launch_role" ? "role_active" : "role_contained";
-  return (
-    exactKeys(value, expected) &&
-    value.schema === guardianSessionSchema &&
-    value.protocolVersion === 1 &&
-    value.operation === operation &&
-    value.status === status &&
-    matchesBinding(value, binding) &&
-    value.guardianInstanceId === input.guardianInstanceId &&
-    value.guardianEpoch === input.guardianEpoch &&
-    value.attemptId === input.attemptId &&
-    value.role === role
-  );
-}
-
-/**
- * The one unsolicited frame this channel carries: a role the Guardian reported
- * ended on its own, with the native exit code it ended with.
- *
- * It is bound to this exact session like every acknowledgement, so an exit from
- * another generation can never be read as this one's. The exit code is the whole
- * native uint32 range and nothing else: a code outside it is not something the OS
- * reported, so it is refused rather than carried.
- */
-function isRoleExitFrame(
-  value: Record<string, unknown>,
-  binding: DesktopGuardianSessionBinding,
-): value is Record<string, unknown> & GuardianRoleExit {
-  return (
-    exactKeys(value, [
-      "schema",
-      "protocolVersion",
-      "operation",
-      "bootstrapId",
-      "generation",
-      "inventoryDigest",
-      "runtimeAdmissionSha256",
-      "guardianInstanceId",
-      "guardianEpoch",
-      "attemptId",
-      "role",
-      "exitCode",
-    ]) &&
-    value.schema === guardianSessionSchema &&
-    value.protocolVersion === 1 &&
-    value.operation === "role_exited" &&
-    matchesBinding(value, binding) &&
-    validOpaque(value.guardianInstanceId) &&
-    Number.isSafeInteger(value.guardianEpoch) &&
-    (value.guardianEpoch as number) >= 1 &&
-    validOpaque(value.attemptId) &&
-    validRole(value.role) &&
-    typeof value.exitCode === "number" &&
-    Number.isSafeInteger(value.exitCode) &&
-    value.exitCode >= 0 &&
-    value.exitCode <= 4_294_967_295
-  );
-}
-
 function matchesBinding(value: Record<string, unknown>, binding: DesktopGuardianSessionBinding): boolean {
   return (
     value.bootstrapId === binding.bootstrapId &&
@@ -1268,47 +651,9 @@ function matchesBinding(value: Record<string, unknown>, binding: DesktopGuardian
 function validOpaque(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 1024;
 }
-function validRole(value: unknown): value is GuardianRole {
-  return value === "player_host" || value === "ai_client";
-}
 function validWaitBudget(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 2_147_483_647;
 }
-
-/**
- * Builds one guardian command frame in the exact ordinal key order
- * `DesktopHostBootstrapBroker.ExactObject` validates it by. The Desktop compares
- * the key sequence, not only the key set, so the bounded wait (or the launch
- * deadline) precedes the Guardian correlation and the role precedes the private
- * frame; a differently ordered frame is refused outright and closes the session.
- */
-function guardianCommandFrame(
-  operation: GuardianCommandOperation,
-  binding: DesktopGuardianSessionBinding,
-  input: GuardianInput,
-): Record<string, unknown> {
-  return Object.freeze({
-    schema: guardianSessionSchema,
-    protocolVersion: 1,
-    operation,
-    bootstrapId: binding.bootstrapId,
-    generation: binding.generation,
-    inventoryDigest: binding.inventoryDigest,
-    runtimeAdmissionSha256: binding.runtimeAdmissionSha256,
-    ...(operation === "launch_role"
-      ? { deadlineUnixMs: input.deadlineUnixMs! }
-      : { operationWaitBudgetMs: input.operationWaitBudgetMs! }),
-    guardianInstanceId: input.guardianInstanceId,
-    guardianEpoch: input.guardianEpoch,
-    attemptId: input.attemptId,
-    ...(operation === "arm_attempt" ? {} : { role: input.role as GuardianRole }),
-    ...(input.privateFrame === undefined
-      ? {}
-      : { privateFrame: Buffer.from(input.privateFrame).toString("base64url") }),
-  });
-}
-
-/** Builds one recovery frame in the same exact ordinal key order. */
 function guardianRecoveryFrame(
   operation: GuardianRecoveryOperation,
   binding: DesktopGuardianSessionBinding,
@@ -1695,6 +1040,3 @@ function unavailable(reason: string): Error {
  * The message is built by `unavailable`, so a caller's code and the launcher's
  * `dialogue_exited_before_ready:<code>:<stderr>` read exactly as they did before this distinction existed.
  */
-function refusedBeforeWriting(reason: string): Error {
-  return new GuardianCommandRefusal(unavailable(reason).message);
-}

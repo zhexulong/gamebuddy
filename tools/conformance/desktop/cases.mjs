@@ -33,27 +33,12 @@ import {
   GUARDIAN_ATTEMPT_RECORD,
   GUARDIAN_PIPE_PREFIX,
   GUARDIAN_SESSION_SCHEMA,
+  helloFrame,
   PRESENTATION_PIPE_PREFIX,
   PRIMARY_INTENTS,
   refusedPresentationFrame,
-  helloFrame,
 } from "./wire.mjs";
-import {
-  bootstrapIdIn,
-  deliverEveryPrimaryIntent,
-  factsNamed,
-  guardianPipeName,
-  isRunning,
-  killExactProcess,
-  launchDesktop,
-  pipeReachable,
-  processIdentity,
-  readAttemptRecord,
-  startStandinProcess,
-  teardownRecords,
-  transcriptFacts,
-  writeAttemptRecord,
-} from "./world.mjs";
+import { deliverEveryPrimaryIntent, factsNamed, launchDesktop, teardownRecords } from "./world.mjs";
 
 /** The one bound every launcher start is read under: past it a launch is a hang, and a hang is a failure. */
 const LAUNCH_BOUND_MS = 20_000;
@@ -113,7 +98,7 @@ function boundedCodes(reading) {
  * A probe that only a naming launch can be asked, printed as the question it was or was not asked:
  * `null` means the launch never named a code, so no instant existed to ask at.
  */
-function asked(value, describe) {
+function _asked(value, describe) {
   return value === null ? "not asked: the launch named no code and exited by itself" : describe(value);
 }
 
@@ -121,7 +106,7 @@ function asked(value, describe) {
  * How many facts of one name the peer wrote before the first fact of another: the transcript is in
  * the order the peer lived it, so this is how a case tells "before" from "after" without a clock.
  */
-function countBefore(reading, name, before) {
+function _countBefore(reading, name, before) {
   const index = reading.facts.findIndex((entry) => entry.fact === before);
   const upTo = index === -1 ? reading.facts : reading.facts.slice(0, index);
   return upTo.filter((entry) => entry.fact === name).length;
@@ -137,7 +122,7 @@ function observable(subject, present, detail) {
 }
 
 /** The exit status as a reading, or the fact that this harness - not the product - ended the process. */
-function exitReading(reading) {
+function _exitReading(reading) {
   if (reading.killed) return `no exit of its own: this harness ended it (status ${String(reading.exitCode)})`;
   return reading.exited ? `exit=${String(reading.exitCode)}` : "still running at the read";
 }
@@ -154,177 +139,6 @@ function settled(reading, scenario, label = "the") {
 }
 
 const cases = [
-  {
-    id: "frame-cap",
-    title: "a Host frame over the 16384-byte cap costs the frame, not the session or the launch",
-    async run({ world }) {
-      // The two halves of "alive" and "serving" are asked of the channels the Desktop publishes at
-      // the instant it names a refusal - and only then: a launch that survives names nothing and
-      // exits by itself, so there is no such instant and no question to ask at it. The presence of
-      // the answers is therefore part of the reading, never a precondition of it.
-      const probes = { launcherRunning: null, primaryIntents: null, sessionPipe: null, bootstrapId: null };
-      const scenario = scenarioBase(world, "frame-cap", {
-        behaviour: BEHAVIOURS.oversizedHello,
-        // The size of the frame that ended a real launch on 2026-11-21.
-        oversizedBytes: 26_393,
-        // A launch that failed shows the player a window and waits for the click, so the harness
-        // reads the one bounded code and keeps the process alive only long enough to ask it two
-        // questions. A launch that survives names nothing and exits by itself.
-        stopAfterBoundedCodeMs: 400,
-        async onBoundedCode({ pid }) {
-          probes.launcherRunning = isRunning(pid);
-          probes.primaryIntents = await deliverEveryPrimaryIntent();
-          const bootstrapId = bootstrapIdIn(transcriptFacts(scenario.transcript));
-          probes.bootstrapId = bootstrapId;
-          probes.sessionPipe = bootstrapId === null ? null : await pipeReachable(guardianPipeName(bootstrapId));
-        },
-      });
-      const reading = await launchDesktop(world, scenario);
-      const peerStarted = factsNamed(reading, FACTS.hostStarted);
-      const oversized = factsNamed(reading, FACTS.oversizedHelloWritten);
-      const closed = factsNamed(reading, FACTS.oversizedConnectionClosed);
-      const held = factsNamed(reading, FACTS.oversizedConnectionHeld);
-      const accepted = factsNamed(reading, FACTS.helloAccepted);
-      const refused = factsNamed(reading, FACTS.helloRefused);
-      const acknowledged = factsNamed(reading, FACTS.acknowledgmentWritten);
-      const reconnected = factsNamed(reading, FACTS.reconnectAttempted);
-      const peerFinished = factsNamed(reading, FACTS.hostExiting);
-      // The transcript is in the peer's own order, so "accepted before the peer reconnected" and
-      // "accepted after it" are two different readings of the same session vocabulary.
-      const acceptedBeforeReconnect = countBefore(reading, FACTS.helloAccepted, FACTS.reconnectAttempted);
-      const acknowledgedBeforeReconnect = countBefore(reading, FACTS.acknowledgmentWritten, FACTS.reconnectAttempted);
-      // A peer that never reached the end of its own script and is gone was ended by the launcher
-      // during the refusal: its connection ended with it, and that is a reading of the same fact as
-      // seeing the close. Which of the two it was is printed, never assumed.
-      const peerEndedWithoutFinishing = peerFinished.length === 0 && !reading.hostStillAliveAfterRead;
-      return {
-        assertions: [
-          settled(reading, scenario),
-          observable("host-peer", peerStarted.length === 1, `host_started=${peerStarted.length}`),
-          {
-            // The refusal belongs to the FRAME: the launcher ends the connection it arrived on and
-            // accepts nothing from it - and it never half-reads the bytes into a parsed frame.
-            name: "the-oversized-frame-was-refused-not-truncated",
-            ok:
-              oversized.length === 1 &&
-              acceptedBeforeReconnect === 0 &&
-              acknowledgedBeforeReconnect === 0 &&
-              (closed.length === 1 || peerEndedWithoutFinishing),
-            detail:
-              `oversized=${oversized.length} closedByLauncher=${closed.length} heldOpen=${held.length} ` +
-              `acceptedBeforeReconnect=${acceptedBeforeReconnect} acknowledgedBeforeReconnect=${acknowledgedBeforeReconnect} ` +
-              `peerReachedItsOwnEnd=${peerFinished.length} peerAliveAtRead=${reading.hostStillAliveAfterRead}`,
-          },
-          {
-            // The contract: one oversized frame costs one frame. The same child's next hello gets a
-            // session, and the launch that session admits is served readiness.
-            name: "a-fresh-hello-gets-a-session",
-            ok: reconnected.length === 1 && accepted.length - acceptedBeforeReconnect >= 1,
-            detail: `reconnectAttempted=${reconnected.length} acceptedAfterReconnect=${accepted.length - acceptedBeforeReconnect} refused=${JSON.stringify(refused)}`,
-          },
-          {
-            name: "the-launch-admitted-through-it-is-served",
-            ok: acknowledgedBeforeReconnect === 0 && acknowledged.length >= 1,
-            detail: `acknowledged=${acknowledged.length} peerReachedItsOwnEnd=${peerFinished.length}`,
-          },
-          {
-            name: "the-desktop-is-alive-at-the-refusal",
-            // The refusal must not be a process that died: when the launcher names a code, it is
-            // still there to be asked. A launch that never named one answers this with `null`,
-            // which is the other honest reading rather than a pass.
-            ok: probes.launcherRunning === null || probes.launcherRunning === true,
-            detail: asked(probes.launcherRunning, (running) => `launcherRunning=${String(running)}`),
-          },
-        ],
-        readings: [
-          { name: "what-the-launch-wrote", detail: `${JSON.stringify(reading.stderr)} ${exitReading(reading)}` },
-          {
-            name: "session-pipe-at-the-refusal",
-            detail: asked(
-              probes.sessionPipe,
-              (reachable) => `reachable=${String(reachable)} bootstrapId=${String(probes.bootstrapId)}`,
-            ),
-          },
-          {
-            name: "primary-intent-channel-at-the-refusal",
-            detail: asked(probes.primaryIntents, (delivered) => JSON.stringify(delivered)),
-          },
-        ],
-        knownDefect:
-          accepted.length > 0 && acknowledged.length > 0
-            ? null
-            : {
-                id: "desktop_frame_cap_ends_the_launch",
-                explains: ["a-fresh-hello-gets-a-session", "the-launch-admitted-through-it-is-served"],
-                detail:
-                  `one ${scenario.oversizedBytes}-byte frame (cap ${FRAME_CAP_BYTES}) is refused and then takes the launch with it: the peer that owns the frame never ` +
-                  `gets its next hello served (acceptedAfterReconnect=${accepted.length - acceptedBeforeReconnect}, acknowledged=${acknowledged.length}), ` +
-                  `so a Host whose session frame grew past the cap has no way back ` +
-                  `(measured at the instant the code appeared: launcherRunning=${String(probes.launcherRunning)} sessionPipe=${String(probes.sessionPipe)} primaryIntentsAbsent=${probes.primaryIntents?.pipePresent === false})`,
-              },
-        notes: [
-          "the peer never destroys the connection the oversized frame arrived on, so a close it sees is the launcher's refusal rather than its own",
-          "after that close the same child speaks the hello a healthy Host speaks, publishes the readiness a healthy Host publishes, and leaves: all three are the reading",
-        ],
-      };
-    },
-  },
-  {
-    id: "eof-ownership",
-    title: "a control EOF ends the attempt, and only a broken frame reads as a broken peer",
-    async run({ world }) {
-      const cleanScenario = scenarioBase(world, "eof-clean", { behaviour: BEHAVIOURS.eofThenReauthenticate });
-      const clean = await launchDesktop(world, cleanScenario);
-      const brokenScenario = scenarioBase(world, "eof-broken", {
-        behaviour: BEHAVIOURS.malformedThenReauthenticate,
-        // A broken frame ends the broker, so the peer's next connection has nothing to reach and
-        // every retry fails at once: the bound is how long the retries are allowed to try.
-        bounds: { connectMs: 1_500, helloMs: 6_000, settleMs: 700 },
-      });
-      const broken = await launchDesktop(world, brokenScenario);
-      const cleanAccepted = factsNamed(clean, FACTS.helloAccepted);
-      const cleanClosed = factsNamed(clean, FACTS.controlClosed);
-      const cleanReconnected = factsNamed(clean, FACTS.reconnected);
-      const cleanAcknowledged = factsNamed(clean, FACTS.acknowledgmentWritten);
-      const brokenAccepted = factsNamed(broken, FACTS.helloAccepted);
-      const brokenCommand = factsNamed(broken, FACTS.commandWritten);
-      const brokenRefused = factsNamed(broken, FACTS.helloRefused);
-      return {
-        assertions: [
-          settled(clean, cleanScenario, "clean"),
-          settled(broken, brokenScenario, "broken"),
-          observable(
-            "host-peer",
-            factsNamed(clean, FACTS.hostStarted).length === 1 && factsNamed(broken, FACTS.hostStarted).length === 1,
-            `clean=${factsNamed(clean, FACTS.hostStarted).length} broken=${factsNamed(broken, FACTS.hostStarted).length}`,
-          ),
-          {
-            name: "clean-control-eof-ends-only-the-attempt",
-            ok:
-              cleanAcknowledged.length === 1 &&
-              cleanAccepted.length === 2 &&
-              cleanClosed.length >= 1 &&
-              cleanReconnected.length === 1,
-            detail: `acknowledged=${cleanAcknowledged.length} accepted=${cleanAccepted.length} closed=${cleanClosed.length} reconnected=${cleanReconnected.length}`,
-          },
-          {
-            name: "clean-control-eof-is-not-a-failure",
-            ok: clean.exitCode === 0 && boundedCodes(clean).length === 0,
-            detail: `exit=${String(clean.exitCode)} stderr=${JSON.stringify(clean.stderr)}`,
-          },
-          {
-            name: "a-broken-frame-is-not-a-peer-leaving",
-            ok: brokenCommand.length === 1 && brokenAccepted.length === 1 && brokenRefused.length >= 1,
-            detail: `command=${brokenCommand.length} accepted=${brokenAccepted.length} refused=${brokenRefused.length}`,
-          },
-        ],
-        defects: [],
-        notes: [
-          "the clean probe is the guard and the broken probe is its control: the same re-authentication is expected to succeed after a peer leaves and to fail after a peer breaks the frame vocabulary",
-        ],
-      };
-    },
-  },
   {
     id: "drain-budget",
     title: "a quit waits the Host's declared drain plus its step-hang bound before killing it",
@@ -382,6 +196,48 @@ const cases = [
     },
   },
   {
+    id: "bootstrap-handshake",
+    title:
+      "the Host bootstrap frame, status/acknowledgement and presentation handoff complete without a Guardian session",
+    async run({ world }) {
+      const scenario = scenarioBase(world, "bootstrap-handshake");
+      const reading = await launchDesktop(world, scenario);
+      const started = factsNamed(reading, FACTS.hostStarted);
+      const frame = factsNamed(reading, FACTS.bootstrapFrame);
+      const acknowledged = factsNamed(reading, FACTS.acknowledgmentWritten);
+      const handoff = factsNamed(reading, FACTS.handoffRefused);
+      const exitedCleanly = factsNamed(reading, FACTS.hostExiting).some(
+        (entry) => entry.reason === "scenario_complete",
+      );
+      return {
+        assertions: [
+          settled(reading, scenario),
+          observable("host-peer", started.length === 1, `host_started=${started.length}`),
+          {
+            name: "bootstrap-frame-delivered-to-child",
+            ok: frame.length === 1 && frame[0].schema === "gamebuddy-desktop-host-bootstrap/v1",
+            detail: `frame=${JSON.stringify(frame)}`,
+          },
+          {
+            name: "acknowledgement-written-without-a-guardian-hello",
+            ok:
+              acknowledged.length >= 1 && handoff.length === 1 && factsNamed(reading, FACTS.helloAccepted).length === 0,
+            detail: `acknowledged=${acknowledged.length} handoff=${handoff.length} helloAccepted=${factsNamed(reading, FACTS.helloAccepted).length}`,
+          },
+          {
+            name: "host-child-exits-cleanly-after-serving",
+            ok: exitedCleanly && boundedCodes(reading).length === 0,
+            detail: `exitedCleanly=${exitedCleanly} exit=${String(reading.exitCode)} stderr=${JSON.stringify(reading.stderr)}`,
+          },
+        ],
+        defects: [],
+        notes: [
+          "the production Host bootstrap no longer opens or authenticates a Desktop guardian session; only the bootstrap frame, acknowledgement and presentation handoff remain",
+        ],
+      };
+    },
+  },
+  {
     id: "environment-whitelist",
     title: "the Host child carries the declared environment block and nothing credential-shaped beside it",
     async run({ world }) {
@@ -431,92 +287,10 @@ const cases = [
       };
     },
   },
-  {
-    id: "orphan-recovery",
-    title: "a dead attempt's record is reclaimed, and a pid that belongs to another process is left alone",
-    async run({ world }) {
-      const recordedAt = Date.now();
-
-      // (1) The record a launch that died left behind, naming a process that is gone.
-      const gone = startStandinProcess();
-      const goneIdentity = processIdentity(gone.pid);
-      killExactProcess(gone.pid);
-      const goneRecord = attemptRecordFor(goneIdentity, recordedAt);
-      writeAttemptRecord(world, goneRecord);
-      const readBack = readAttemptRecord(world);
-      const deadScenario = scenarioBase(world, "orphan-dead");
-      const recovered = await launchDesktop(world, deadScenario);
-      const afterRecovery = readAttemptRecord(world);
-
-      // (2) The record whose pid now belongs to another process: alive, not the recorded one.
-      const foreign = startStandinProcess();
-      const foreignIdentity = processIdentity(foreign.pid);
-      writeAttemptRecord(
-        world,
-        attemptRecordFor({ ...foreignIdentity, startedAtUnixMs: foreignIdentity.startedAtUnixMs - 60_000 }, recordedAt),
-      );
-      const foreignScenario = scenarioBase(world, "orphan-foreign");
-      const discriminated = await launchDesktop(world, foreignScenario);
-      const foreignAlive = isRunning(foreign.pid);
-      const afterForeign = readAttemptRecord(world);
-      killExactProcess(foreign.pid);
-
-      // (3) The control: the record names its owner EXACTLY, and the launch is what ends that process.
-      const exact = startStandinProcess();
-      const exactIdentity = processIdentity(exact.pid);
-      writeAttemptRecord(world, attemptRecordFor(exactIdentity, recordedAt));
-      const exactScenario = scenarioBase(world, "orphan-exact");
-      const reaped = await launchDesktop(world, exactScenario);
-      const exactAlive = isRunning(exact.pid);
-      if (exactAlive) killExactProcess(exact.pid);
-
-      return {
-        assertions: [
-          settled(recovered, deadScenario, "dead-owner"),
-          settled(discriminated, foreignScenario, "foreign-owner"),
-          settled(reaped, exactScenario, "exact-owner"),
-          {
-            // The harness wrote a marker the product would have written, and read back the shape it
-            // wrote: a marker the product never saw would make every answer below meaningless.
-            name: "the-attempt-marker-observed",
-            ok:
-              readBack !== null &&
-              readBack.bootstrapId === goneRecord.bootstrapId &&
-              readBack.pid === goneRecord.pid &&
-              readBack.startedAtUnixMs === goneRecord.startedAtUnixMs,
-            detail: `written=${JSON.stringify(goneRecord)} readBack=${JSON.stringify(readBack)}`,
-          },
-          {
-            name: "a-gone-owner-is-reclaimed-not-bricked",
-            ok: recovered.exitCode === 0 && afterRecovery === null,
-            detail: `exit=${String(recovered.exitCode)} recordAfter=${JSON.stringify(afterRecovery)} stderr=${JSON.stringify(recovered.stderr)}`,
-          },
-          {
-            name: "a-pid-that-belongs-to-another-process-is-left-alone",
-            ok:
-              discriminated.exitCode === 0 &&
-              foreignAlive &&
-              afterForeign !== null &&
-              afterForeign.outcome === GUARDIAN_ATTEMPT_RECORD.pidBelongsToAnotherProcess,
-            detail: `exit=${String(discriminated.exitCode)} alive=${foreignAlive} record=${JSON.stringify(afterForeign)}`,
-          },
-          {
-            name: "an-exact-owner-is-the-one-the-launch-ends",
-            ok: reaped.exitCode === 0 && !exactAlive,
-            detail: `exit=${String(reaped.exitCode)} alive=${exactAlive}`,
-          },
-        ],
-        defects: [],
-        notes: [
-          "the three probes are each other's control: one record shape, three owners (gone, foreign, exact), three different answers",
-        ],
-      };
-    },
-  },
 ];
 
 /** The exact record shape the launcher writes when an attempt arms and its settlement cannot prove the process gone. */
-function attemptRecordFor(identity, recordedAt) {
+function _attemptRecordFor(identity, recordedAt) {
   return {
     schema: GUARDIAN_ATTEMPT_RECORD.schema,
     version: GUARDIAN_ATTEMPT_RECORD.version,

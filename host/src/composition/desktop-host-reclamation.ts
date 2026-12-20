@@ -3,16 +3,14 @@
  * composed process runs when it is asked to leave.
  *
  * The step list is declared once, here, because two owners run it - the
- * composition reports the steps its own children and the authenticated
- * Guardian session are, and the fixed bootstrap entry reports the two it owns
- * (the optional Voice client and its own termination watchers). Neither side
- * may invent a step name, and a focused test pins the exact frozen order.
+ * composition reports the steps its own children are, and the fixed bootstrap
+ * entry reports the two it owns (the optional Voice client and its own
+ * termination watchers). Neither side may invent a step name, and a focused
+ * test pins the exact frozen order.
  *
  * The order is the product's own reverse-teardown order. `stop_admission` is
  * first because nothing new may enter once the process has decided to leave
- * (the presentation admission is the one listener the app accepts work on);
- * `release_guardian_session` is next to last because every step before it may
- * still need the authenticated session to drive its own containment; the
+ * (the presentation admission is the one listener the app accepts work on); the
  * bootstrap's two steps come last because they own no child work.
  *
  * A step that cannot finish is never silent: it is named on its own step in the
@@ -52,8 +50,6 @@ export const DESKTOP_HOST_RECLAMATION_STEPS = Object.freeze([
   "reflect_session",
   /** Close the durable semantic authority. */
   "release_shared_authority",
-  /** Close the authenticated Guardian pipe; the native Guardian then exits on control EOF. */
-  "release_guardian_session",
   /** Close the optional Voice client's socket to the Voice Gateway. */
   "release_voice_client",
   /** Dispose this process's own termination watchers so it can exit. */
@@ -93,8 +89,6 @@ export const DESKTOP_HOST_RECLAMATION_STEP_KIND: Readonly<
   drain_game_lifecycle: "child",
   reflect_session: "other",
   release_shared_authority: "other",
-  /** Releases the authenticated Guardian pipe. */
-  release_guardian_session: "resource",
   /** Releases the optional Voice client's socket to the Voice Gateway. */
   release_voice_client: "resource",
   release_termination_watchers: "other",
@@ -202,8 +196,6 @@ export const DESKTOP_HOST_RECLAMATION_STEP_BOUND_MS: DesktopHostReclamationStepB
   reflect_session: DESKTOP_HOST_ORDINARY_STEP_BOUND_MS,
   /** Closes the durable semantic authority: measured 1.2 ms for a real WAL database's close. */
   release_shared_authority: DESKTOP_HOST_ORDINARY_STEP_BOUND_MS,
-  /** Destroys the authenticated Guardian socket: measured 0.1 ms, and it never waits for the native Guardian. */
-  release_guardian_session: DESKTOP_HOST_ORDINARY_STEP_BOUND_MS,
   /** Destroys the optional Voice client's socket: measured 0.7 ms. */
   release_voice_client: DESKTOP_HOST_ORDINARY_STEP_BOUND_MS,
   /** Disposes this process's own watchers: measured 0.03 ms, and it is synchronous. */

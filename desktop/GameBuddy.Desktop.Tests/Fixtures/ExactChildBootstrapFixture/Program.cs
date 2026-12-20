@@ -1,9 +1,7 @@
 using System.Collections;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
-using System.Text;
-using Microsoft.Win32.SafeHandles;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 const string schema = "gamebuddy-desktop-host-bootstrap/v1";
 const string rootLayoutSchema = "gamebuddy-windows-root-layout/v1";
@@ -39,8 +37,6 @@ try
         !ExactProperties(frame.GetProperty("rootLayout"), "schema", "programRoot", "dataRoot", "operationalRoot", "presentationRoot") ||
         frame.GetProperty("rootLayout").GetProperty("schema").GetString() != rootLayoutSchema)
         return;
-
-    using var session = AuthenticateBroker(frame);
 
     var reportPath = Path.Combine(Path.GetDirectoryName(Environment.ProcessPath!)!, reportName);
     var report = new MemoryStream();
@@ -92,37 +88,13 @@ try
         stdout.Write(acknowledgementBytes.ToArray());
         stdout.Flush();
     }
-    // Leaving is the launcher's decision, and this child takes the one signal it is given: the close
-    // of its authenticated session. That is what the production Host's exit reclamation waits for, so
-    // a launcher that arms the child before it terminates it is never left waiting here.
-    using (var sessionReader = new StreamReader(session, new UTF8Encoding(false, true), leaveOpen: true))
-    {
-        try { _ = sessionReader.ReadLine(); } catch (IOException) { }
-    }
+    // The controller channel stays open for the whole run: its end is the launcher's
+    // owner-liveness signal, and leaving on it is what the production Host's exit
+    // reclamation waits for.
+    WaitForStandardInputEnd();
 }
 catch (JsonException)
 {
-}
-
-static NamedPipeClientStream AuthenticateBroker(JsonElement frame)
-{
-    var bootstrapId = frame.GetProperty("bootstrapId").GetString()!;
-    var broker = new NamedPipeClientStream(".", $"GameBuddy.HostGuardian.{bootstrapId}", PipeDirection.InOut);
-    broker.Connect(10_000);
-    var hello = Encoding.UTF8.GetBytes($"{{\"schema\":\"gamebuddy-desktop-guardian-session/v1\",\"protocolVersion\":1,\"operation\":\"hello\",\"bootstrapId\":\"{bootstrapId}\",\"generation\":\"{frame.GetProperty("generation").GetString()}\",\"inventoryDigest\":\"{frame.GetProperty("inventoryDigest").GetString()}\",\"runtimeAdmissionSha256\":\"{frame.GetProperty("runtimeAdmissionSha256").GetString()}\"}}\n");
-    broker.Write(hello);
-    broker.Flush();
-    using var reader = new StreamReader(broker, new UTF8Encoding(false, true), leaveOpen: true);
-    var response = reader.ReadLine();
-    using var document = JsonDocument.Parse(response ?? throw new InvalidOperationException());
-    var acknowledgement = document.RootElement;
-    if (!ExactProperties(acknowledgement, "schema", "protocolVersion", "operation", "status", "bootstrapId", "generation", "inventoryDigest", "runtimeAdmissionSha256") ||
-        acknowledgement.GetProperty("schema").GetString() != "gamebuddy-desktop-guardian-session/v1" || acknowledgement.GetProperty("protocolVersion").GetInt32() != 1 ||
-        acknowledgement.GetProperty("operation").GetString() != "hello" || acknowledgement.GetProperty("status").GetString() != "accepted" ||
-        acknowledgement.GetProperty("bootstrapId").GetString() != bootstrapId || acknowledgement.GetProperty("generation").GetString() != frame.GetProperty("generation").GetString() ||
-        acknowledgement.GetProperty("inventoryDigest").GetString() != frame.GetProperty("inventoryDigest").GetString() || acknowledgement.GetProperty("runtimeAdmissionSha256").GetString() != frame.GetProperty("runtimeAdmissionSha256").GetString())
-        throw new InvalidOperationException();
-    return broker;
 }
 
 static string ReadStandardInputLine()
@@ -140,7 +112,18 @@ static string ReadStandardInputLine()
         if (one[0] == (byte)'\n') break;
         if (bytes.Length > 32_768) return string.Empty;
     }
-    return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes.ToArray());
+    return new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes.ToArray());
+}
+
+static void WaitForStandardInputEnd()
+{
+    using var stdin = new FileStream(new SafeFileHandle(WindowsNative.GetStdHandle(-10), ownsHandle: false), FileAccess.Read, bufferSize: 4096);
+    var one = new byte[1];
+    try
+    {
+        while (stdin.Read(one, 0, 1) == 1) { }
+    }
+    catch (IOException) { }
 }
 
 static bool NonEmpty(JsonElement value) => value.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(value.GetString());
@@ -152,5 +135,4 @@ internal static partial class WindowsNative
 {
     [LibraryImport("kernel32.dll")]
     internal static partial IntPtr GetStdHandle(int standardHandle);
-
 }

@@ -1,10 +1,9 @@
 namespace GameBuddy.Desktop.Tests;
 
 /// <summary>
-/// Guards the recovery launch wiring: the assembler builds the trigger, mounts it
-/// on the authenticated broker through the runtime lease before the broker's
-/// command loop starts, and neither the runtime supervisor nor the guarded
-/// production entry ever names the recovery launch itself.
+/// Guards the legacy recovery launch wiring (retained for Stage 2) and the boundary
+/// that keeps the runtime supervisor and the production entry from ever creating or
+/// attaching a Guardian.
 ///
 /// The chain is text-asserted because the recovery path only runs inside an
 /// authenticated broker session with a real Guardian child; what these tests can
@@ -30,31 +29,27 @@ public sealed class RecoveryLaunchWiringTests
     }
 
     [Fact]
-    public void Runtime_lease_forwards_a_trigger_by_name_only_and_keeps_the_supervisor_guard()
+    public void Runtime_supervisor_never_names_or_mounts_recovery_wiring()
     {
         var supervisor = File.ReadAllText(Source("RuntimeSupervisor.cs"));
 
-        Assert.Contains("internal void AttachRecoveryLaunch(RecoveryLaunchTrigger trigger)", supervisor, StringComparison.Ordinal);
-        Assert.Contains("currentBroker.AttachRecoveryLaunch(trigger.Start);", supervisor, StringComparison.Ordinal);
-        // The standing guard: the runtime supervisor must not name the recovery
-        // supervisor type or construct one.
+        Assert.DoesNotContain("AttachRecoveryLaunch", supervisor, StringComparison.Ordinal);
+        Assert.DoesNotContain("RecoveryLaunchTrigger", supervisor, StringComparison.Ordinal);
         Assert.DoesNotContain("GuardianRecovery", supervisor, StringComparison.Ordinal);
         Assert.DoesNotContain("new GuardianSupervisor", supervisor, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Production_entry_mounts_the_trigger_before_the_command_loop_starts()
+    public void Production_entry_never_mounts_the_trigger_or_resident_factory()
     {
         var program = File.ReadAllText(Source("Program.cs"));
         var productionPath = program[program.IndexOf("private static async Task<LaunchOutcome> RunProductionAsync", StringComparison.Ordinal)..];
 
-        var start = productionPath.IndexOf("await runtimeSupervisor.StartHostAsync(selection, runtime, layout, cancellationToken, hostOptions)", StringComparison.Ordinal);
-        var mount = productionPath.IndexOf("host.AttachRecoveryLaunch(new RecoveryLaunchTrigger(image, guardianSupervisor));", StringComparison.Ordinal);
-        var loop = productionPath.IndexOf("await host.AttachResidentGuardianFactory(", StringComparison.Ordinal);
-
-        // Host start, then the recovery mount, then the resident attach that
-        // starts the broker's command loop.
-        Assert.True(start >= 0 && start < mount && mount < loop, $"expected start < mount < loop, got start={start} mount={mount} loop={loop}");
+        Assert.Contains("await runtimeSupervisor.StartHostAsync(selection, runtime, layout, cancellationToken, hostOptions)", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("AttachRecoveryLaunch", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("AttachResidentGuardianFactory", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("RecoveryLaunchTrigger", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("AdmitGuardianAsync", productionPath, StringComparison.Ordinal);
         Assert.DoesNotContain("StartRecoveryAsync", productionPath, StringComparison.Ordinal);
     }
 

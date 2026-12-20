@@ -129,19 +129,14 @@ public sealed class HostBootstrapSupervisorTests
         var source = File.ReadAllText(SupervisorSource());
         var lease = source.IndexOf("internal sealed class RuntimeSupervisorLease", StringComparison.Ordinal);
         var close = source.IndexOf("internal async Task CloseAsync", lease, StringComparison.Ordinal);
-        // The CONTROLLER channel is what gives the child its EOF and starts its eight named steps;
-        // running the termination first made that EOF unobservable on every clean quit. The
-        // authenticated broker close is not that EOF - it is the native Guardian's control EOF, and it
-        // goes last, after the child's own drain, because that drain reaches back through the broker to
-        // contain the AI role it launched (`contain_role ai_client`). A broker closed first left the
-        // drain's step 3 of 8 with no peer (measured 2026-11-24, `.tmp/lane-teardownpair.md`).
+        // The CONTROLLER channel is what gives the child its EOF and starts its named steps;
+        // running the termination first made that EOF unobservable on every clean quit.
         var wait = source.IndexOf("await WaitForExitWithinAsync(child, budget.RemainingMs)", close, StringComparison.Ordinal);
         var terminate = source.IndexOf("WindowsNative.TerminateProcess(child, 1)", close, StringComparison.Ordinal);
         // And the kill is never anonymous: it is followed by the launcher's own named fact.
         var fact = source.IndexOf("DesktopHostTeardownRecord.Write(operationalRoot", close, StringComparison.Ordinal);
-        var brokerClose = source.IndexOf("await closingBroker.CloseAsync(budget, cancellationToken)", close, StringComparison.Ordinal);
 
-        Assert.True(wait > close && terminate > wait && fact > terminate && brokerClose > fact);
+        Assert.True(wait > close && terminate > wait && fact > terminate);
         // The wait is bounded by the deadline the CHILD published, never by a number of the launcher's own.
         Assert.Contains("Result.DrainDeadlineMs", source[lease..], StringComparison.Ordinal);
     }
@@ -161,48 +156,33 @@ public sealed class HostBootstrapSupervisorTests
     }
 
     [Fact]
-    public void Runtime_lease_owns_the_authenticated_broker_and_resident_guardian_containment()
+    public void Runtime_lease_owns_the_controller_channel_and_holds_no_guardian_state()
     {
         var source = File.ReadAllText(SupervisorSource());
 
-        Assert.Contains("DesktopHostBootstrapBroker.Create(bootstrapId, selection, layout)", source, StringComparison.Ordinal);
-        Assert.Contains("await broker.AuthenticateHostAsync(process, timeout.Token)", source, StringComparison.Ordinal);
-        Assert.Contains("new RuntimeSupervisorLease(process, locks.Runtime, locks.Bootstrap, ack, broker, layout.OperationalRoot, parentStdinWriter)", source, StringComparison.Ordinal);
-        Assert.Contains("internal async Task AttachResidentGuardianFactory(Func<CancellationToken, Task<GuardianSupervisorLease>> startGuardian", source, StringComparison.Ordinal);
-        Assert.Contains("await currentBroker.AttachResidentGuardianFactory(startGuardian, cancellationToken)", source, StringComparison.Ordinal);
-        Assert.Contains("WindowsNative.WaitForSingleObject(child, 0) != WindowsNative.WaitTimeout", source, StringComparison.Ordinal);
-        Assert.Contains("await closingBroker.CloseAsync(budget, cancellationToken)", source, StringComparison.Ordinal);
-        // The controller channel is the one owner-liveness signal that exists for the WHOLE run, so the
-        // lease receives the child's standard-input write handle and closes it first in the quit: the
-        // broker's EOF only reaches a Host that is serving an attempt, and ADR-0015 makes a session one
-        // attempt, so a quit that closed only the broker reached no Host at all once a game had ended.
-        var controllerClose = source.IndexOf("Interlocked.Exchange(ref controller, null)?.Dispose();", StringComparison.Ordinal);
-        var brokerClose = source.IndexOf("await closingBroker.CloseAsync(budget, cancellationToken)", StringComparison.Ordinal);
-        Assert.True(controllerClose >= 0 && controllerClose < brokerClose, "the quit must close the controller channel before the authenticated broker");
-        // Closing the authenticated broker is the only guardian signal the host
-        // lease owns; it drives the native control EOF so the guardian exits by
-        // itself. A Guardian belongs to the attempt, never to this lease, so the
-        // host lease must not hold or dispose one at all.
-        Assert.DoesNotContain("GuardianSupervisorLease? residentGuardian", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Interlocked.Exchange(ref residentGuardian, null)?.DisposeAsync()", source, StringComparison.Ordinal);
-        Assert.Contains("if (exited) await CloseAsync(CancellationToken.None)", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("new GuardianSupervisor", source, StringComparison.Ordinal);
+        Assert.Contains("new RuntimeSupervisorLease(process, locks.Runtime, locks.Bootstrap, ack, layout.OperationalRoot, parentStdinWriter)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DesktopHostBootstrapBroker", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("AttachResidentGuardianFactory", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("AttachRecoveryLaunch", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("GuardianSupervisor", source, StringComparison.Ordinal);
         Assert.DoesNotContain("GuardianRecovery", source, StringComparison.Ordinal);
+        // The controller channel is the one owner-liveness signal that exists for the WHOLE run, so the
+        // lease receives the child's standard-input write handle and closes it first in the quit.
+        Assert.Contains("Interlocked.Exchange(ref controller, null)?.Dispose();", source, StringComparison.Ordinal);
+        Assert.Contains("if (exited) await CloseAsync(CancellationToken.None)", source, StringComparison.Ordinal);
         Assert.Contains("internal async Task<bool> WaitForExitAsync(CancellationToken cancellationToken)", source, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Supervisor_source_creates_binds_and_authenticates_broker_before_acknowledgement_and_lock_transfer()
+    public void Supervisor_source_writes_the_bootstrap_frame_before_acknowledgement_and_lock_transfer()
     {
         var source = File.ReadAllText(SupervisorSource());
-        var create = source.IndexOf("DesktopHostBootstrapBroker.Create(bootstrapId, selection, layout)", StringComparison.Ordinal);
         var frame = source.IndexOf("var frame = BuildFrame(selection, layout, bootstrapId)", StringComparison.Ordinal);
         var write = source.IndexOf("HostBootstrapPipeIo.WriteOneFrameAsync(parentStdinWriter, frame", StringComparison.Ordinal);
-        var authenticate = source.IndexOf("await broker.AuthenticateHostAsync(process, timeout.Token)", StringComparison.Ordinal);
         var acknowledgement = source.IndexOf("var ack = await ReadAcknowledgementAsync", StringComparison.Ordinal);
         var transfer = source.IndexOf("var locks = runtime.TransferLocks()", StringComparison.Ordinal);
 
-        Assert.True(create >= 0 && create < frame && frame < write && write < authenticate && authenticate < acknowledgement && acknowledgement < transfer);
+        Assert.True(frame >= 0 && frame < write && write < acknowledgement && acknowledgement < transfer);
     }
 
     [Fact]
@@ -343,18 +323,17 @@ public sealed class HostBootstrapSupervisorTests
     }
 
     [Fact]
-    public void Supervisor_source_terminates_host_and_disposes_broker_after_authentication_or_acknowledgement_failure()
+    public void Supervisor_source_terminates_host_after_frame_or_acknowledgement_failure()
     {
         var source = File.ReadAllText(SupervisorSource());
-        var authentication = source.IndexOf("await broker.AuthenticateHostAsync(process, timeout.Token)", StringComparison.Ordinal);
-        var cleanup = source.IndexOf("if (process is not null)", authentication, StringComparison.Ordinal);
+        var write = source.IndexOf("HostBootstrapPipeIo.WriteOneFrameAsync(parentStdinWriter, frame", StringComparison.Ordinal);
+        var cleanup = source.IndexOf("if (process is not null)", write, StringComparison.Ordinal);
         var launched = source.IndexOf("if (launched)", cleanup, StringComparison.Ordinal);
         var terminate = source.IndexOf("WindowsNative.TerminateProcess(process, 1)", launched, StringComparison.Ordinal);
         var wait = source.IndexOf("WindowsNative.WaitForSingleObject(process, WindowsNative.TerminatedHandleCeilingMs)", terminate, StringComparison.Ordinal);
         var dispose = source.IndexOf("process.Dispose()", wait, StringComparison.Ordinal);
 
-        var brokerDispose = source.IndexOf("if (!brokerTransferred && broker is not null) await broker.CloseAsync(new ShutdownBudget(GuardianSupervisorLease.ContainmentCeilingMs), CancellationToken.None)", dispose, StringComparison.Ordinal);
-        Assert.True(authentication >= 0 && cleanup > authentication && launched > cleanup && terminate > launched && wait > terminate && dispose > wait && brokerDispose > dispose);
+        Assert.True(write >= 0 && cleanup > write && launched > cleanup && terminate > launched && wait > terminate && dispose > wait);
     }
 
     [Fact]

@@ -20,10 +20,10 @@
  *    bootstrap wire, reads the announced status frames, and reports the
  *    `companion-mod-*` outcome the entry chose.
  *
- * The Guardian session and the Host composition that follow the Mod step are
- * deliberately not stood up: they are a different authority, and this sandbox is
- * about the Mod step. The run is torn down as soon as the entry has announced the
- * outcome and moved on to its next stage.
+ * The Host composition that follows the Mod step is deliberately not stood up:
+ * it is a different authority, and this sandbox is about the Mod step. The run is
+ * torn down as soon as the entry has announced the outcome and moved on to its
+ * next stage.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -42,7 +42,7 @@ import {
 
 const STATUS_SCHEMA = "gamebuddy-desktop-host-bootstrap-status/v1";
 const MOD_STEP_STAGE = "companion-mod";
-const GUARDIAN_STAGE = "guardian-session";
+const PROVISIONING_STAGE = "provisioning";
 const GAME_EXECUTABLE = "Stardew Valley.exe";
 const SMAPI_EXECUTABLE = "StardewModdingAPI.exe";
 const MODS_DIRECTORY = "Mods";
@@ -201,8 +201,8 @@ async function runDesktopEntry({ installedRoot, generation, pointer, localAppDat
     frames.push(value);
     // The entry has announced the outcome and moved on to its next stage, so the
     // Mod step is proven and this run is torn down instead of waiting out the
-    // Guardian/composition stages this sandbox deliberately does not stand up.
-    if (value.stage === GUARDIAN_STAGE) finish();
+    // composition stages this sandbox deliberately does not stand up.
+    if (value.stage === PROVISIONING_STAGE) finish();
   };
   child.stdout.setEncoding("utf8");
   child.stderr.setEncoding("utf8");
@@ -247,7 +247,7 @@ async function runDesktopEntry({ installedRoot, generation, pointer, localAppDat
     exitCode: child.exitCode,
     timedOut,
     reachedModStep: stages.includes(MOD_STEP_STAGE),
-    reachedNextStage: stages.includes(GUARDIAN_STAGE),
+    reachedNextStage: stages.includes(PROVISIONING_STAGE),
   });
 }
 
@@ -259,7 +259,7 @@ function assertNamedOutcome(run, expected, label) {
     );
   if (!run.reachedModStep) throw new Error(`${label}: the entry never announced the ${MOD_STEP_STAGE} step`);
   if (!run.reachedNextStage)
-    throw new Error(`${label}: the Mod step did not let startup continue to ${GUARDIAN_STAGE} (never blocked)`);
+    throw new Error(`${label}: the Mod step did not let startup continue to ${PROVISIONING_STAGE} (never blocked)`);
 }
 
 function sameSnapshot(left, right) {

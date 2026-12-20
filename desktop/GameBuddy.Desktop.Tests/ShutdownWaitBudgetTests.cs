@@ -47,40 +47,25 @@ public sealed class ShutdownWaitBudgetTests
     /// <summary>
     /// The quit's shape, one budget deep. Every claim here names the number that would have to change,
     /// and the behavioural half of this property is
-    /// <c>HostTeardownOrderTests.The_quit_spends_one_declared_deadline_across_the_guardian_and_the_host_child</c>.
+    /// <c>HostTeardownOrderTests.A_drain_that_overruns_its_published_deadline_by_less_than_one_of_its_own_steps_is_not_killed</c>.
     /// </summary>
     [Fact]
     public void The_quit_spends_one_declared_budget_and_records_what_it_spent()
     {
         var supervisor = File.ReadAllText(LauncherSource("RuntimeSupervisor.cs"));
-        var broker = File.ReadAllText(LauncherSource("DesktopHostBootstrapBroker.cs"));
 
         // One budget, and it is the child's own published exit deadline - the launcher keeps no copy.
         Assert.Contains("var budget = new ShutdownBudget(Result.DrainDeadlineMs, Result.StepHangDeadlineMs);", supervisor, StringComparison.Ordinal);
-        // It is created before the arm, and the arm is what performs the Guardian's exit wait: the
-        // budget is handed to the broker close, so the Guardian's wait is inside the measured window.
-        Assert.Contains("await closingBroker.CloseAsync(budget, cancellationToken)", supervisor, StringComparison.Ordinal);
-        // The Guardian's wait draws its ceiling from that budget and never from a number of its own.
-        Assert.Contains("budget.Take(GuardianSupervisorLease.ContainmentCeilingMs)", broker, StringComparison.Ordinal);
         // The child's wait and the last-resort wait after the kill share what is left, so a process that
         // will not even die adds no time the declared deadline does not cover.
         Assert.Equal(2, Occurrences(supervisor, "WaitForExitWithinAsync(child, budget.RemainingMs)"));
         // The teardown fact carries what the quit spent against what was declared: the wait the player
         // experienced, not a fragment of it.
         Assert.Contains("DesktopHostTeardownRecord.Write(operationalRoot, pid, budget.ConsumedMs, budget.DeclaredMs)", supervisor, StringComparison.Ordinal);
-        // No close path may wait for the Guardian with a bound of its own.
-        Assert.DoesNotContain("CloseControlAndWaitForExitAsync(CancellationToken.None)", broker, StringComparison.Ordinal);
-        // And the broker goes AFTER the child's own wait, never before it: closing the broker's
-        // Host-facing pipe is what takes away the session the child's `drain_game_lifecycle` step
-        // contains its AI role through, and closing it first is a drain recorded as failed on the quit
-        // path (measured 2026-11-24, `.tmp/lane-teardownpair.md`). The behavioural half of this is
-        // `HostDrainBrokerTests`.
+        // The controller channel is the one owner-liveness EOF this launcher owns, and it goes first.
         var controllerEof = supervisor.IndexOf("Interlocked.Exchange(ref controller, null)?.Dispose();", StringComparison.Ordinal);
         var childWait = supervisor.IndexOf("WaitForExitWithinAsync(child, budget.RemainingMs)", StringComparison.Ordinal);
-        var brokerClose = supervisor.IndexOf("await closingBroker.CloseAsync(budget, cancellationToken)", StringComparison.Ordinal);
-        Assert.True(
-            controllerEof >= 0 && childWait > controllerEof && brokerClose > childWait,
-            $"the quit's order is controller EOF ({controllerEof}) -> child wait ({childWait}) -> broker close ({brokerClose}), and the broker close must come last");
+        Assert.True(controllerEof >= 0 && childWait > controllerEof, $"the quit's order is controller EOF ({controllerEof}) -> child wait ({childWait})");
     }
 
     /// <summary>

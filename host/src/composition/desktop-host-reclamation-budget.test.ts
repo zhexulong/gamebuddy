@@ -120,8 +120,6 @@ const STEP_OWNED_OPERATIONS: Readonly<
   reflect_session: [],
   /** Closes the durable semantic authority: a store close, with no operation budget of its own. */
   release_shared_authority: [],
-  /** Destroys the authenticated Guardian socket: a socket destroy, with no operation budget of its own. */
-  release_guardian_session: [],
   /** Destroys the optional Voice client's socket: a socket destroy, with no operation budget of its own. */
   release_voice_client: [],
   /** Disposes this process's own termination watchers: nothing to wait on. */
@@ -142,7 +140,6 @@ const MEASURED_ORDINARY_CLOSES: readonly Readonly<{ step: DesktopHostReclamation
   Object.freeze({ step: "drain_chat_runtime", ms: 90 }),
   Object.freeze({ step: "reflect_session", ms: 3 }),
   Object.freeze({ step: "release_shared_authority", ms: 1.248 }),
-  Object.freeze({ step: "release_guardian_session", ms: 0.098 }),
   Object.freeze({ step: "release_voice_client", ms: 0.684 }),
   Object.freeze({ step: "release_termination_watchers", ms: 0.029 }),
 ]);

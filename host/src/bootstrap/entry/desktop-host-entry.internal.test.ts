@@ -113,7 +113,7 @@ test("a rejected bootstrap frame reports one bounded failure code on stderr", as
   assert.doesNotMatch(lines[0]!, /[\\/]|\.js:|\s/);
 });
 
-test("Host bootstrap rejects a valid root until private Guardian session admission is available", async (t) => {
+test("Host bootstrap reaches private composition construction for a valid root and rejects an invalid root", async (t) => {
   if (process.platform !== "win32")
     return t.skip("Windows-only bootstrap root, reparse, and current-user ownership admission");
   const fixtureRoot = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-desktop-bootstrap-"));
@@ -141,12 +141,18 @@ test("Host bootstrap rejects a valid root until private Guardian session admissi
       await readFile(compiledBootstrapHelper),
     );
     // The wire binds the production composition statically; this fixture provides
-    // only the narrow facade the wire imports. These scenarios must fail at root
-    // or guardian-session admission, never reach composition construction, so an
-    // invocation here is a regression and fails the child loudly.
+    // only the narrow facade the wire imports and fails loudly if construction is
+    // reached, so the valid-root case proves the wire reached composition construction
+    // while the invalid-root case proves it stopped at root validation first.
+    await mkdir(join(generationRoot, "containment", "auth"), { recursive: true });
+    await mkdir(join(generationRoot, "containment", "runtime", "contract"), { recursive: true });
     await writeFile(
       join(generationRoot, "composition", "desktop-host-composition.js"),
-      'export async function createDesktopProductComposition() { throw new Error("fixture_composition_unexpectedly_constructed"); }\n',
+      'export async function prepareDesktopHostLaunch() { return Object.freeze({ stage: "companion-mod", outcome: "companion-mod-current" }); }\nexport async function createDesktopProductComposition() { throw new Error("fixture_composition_unexpectedly_constructed"); }\n',
+    );
+    await writeFile(
+      join(generationRoot, "voice-bootstrap.js"),
+      'export async function connectHealthyVoiceGateway() { throw new Error("fixture_voice_unused"); }\nexport async function connectHealthyVoiceGatewayWith() { throw new Error("fixture_voice_unused"); }\n',
     );
     await cp(
       resolve(sourceDirectory, "..", "..", "windows-reparse-inspector"),
@@ -160,6 +166,30 @@ test("Host bootstrap rejects a valid root until private Guardian session admissi
     await cp(
       resolve(sourceDirectory, "..", "..", "deployment-manifest.js"),
       join(generationRoot, "deployment-manifest.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "deployment-principal.generated.js"),
+      join(generationRoot, "deployment-principal.generated.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "desktop-presentation-handoff.internal.js"),
+      join(generationRoot, "desktop-presentation-handoff.internal.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
+      join(generationRoot, "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "composition", "desktop-host-reclamation.js"),
+      join(generationRoot, "composition", "desktop-host-reclamation.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "containment", "auth", "desktop-guardian-session.internal.js"),
+      join(generationRoot, "containment", "auth", "desktop-guardian-session.internal.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "containment", "runtime", "contract", "game-runtime.js"),
+      join(generationRoot, "containment", "runtime", "contract", "game-runtime.js"),
     );
     // The wire resolves the native reparse inspector pair from the artifact root - the
     // generation directory that contains both `bootstrap` and `native` - exactly as the
@@ -194,16 +224,28 @@ test("Host bootstrap rejects a valid root until private Guardian session admissi
     const environment = {
       GAMEBUDDY_HOST_DEPLOYMENT_MANIFEST: manifestPath,
     };
-    const rejectedWithoutSession = await runEntry(frame, entryModule, fixtureRoot, environment);
-    assert.notEqual(rejectedWithoutSession.code, 0);
-    assert.deepEqual(rejectedWithoutSession.stdout, Buffer.alloc(0));
+    const reachedComposition = await runEntry(frame, entryModule, fixtureRoot, environment);
+    assert.notEqual(reachedComposition.code, 0);
+    const announced = reachedComposition.stdout.toString("utf8");
+    assert.match(announced, /"schema":"gamebuddy-desktop-host-bootstrap-status\/v1"/);
+    assert.match(announced, /"stage":"provisioning"/);
+    assert.doesNotMatch(announced, /"schema":"gamebuddy-desktop-host-bootstrap\/v1"/);
+    assert.match(reachedComposition.stderr.toString("utf8"), /fixture_composition_unexpectedly_constructed/);
 
     const invalidRootFrame = Buffer.from(
       `${JSON.stringify({ ...frameValue, rootLayout: { ...rootLayout, dataRoot: join(fixtureRoot, "GameBuddy", "other") } })}\n`,
     );
     const rejected = await runEntry(invalidRootFrame, entryModule, fixtureRoot, environment);
     assert.notEqual(rejected.code, 0);
-    assert.deepEqual(rejected.stdout, Buffer.alloc(0));
+    assert.deepEqual(
+      rejected.stdout
+        .toString("utf8")
+        .trim()
+        .split("\n")
+        .map((line) => (JSON.parse(line) as { stage: string }).stage),
+      ["bootstrap-frame", "root-layout"],
+    );
+    assert.doesNotMatch(rejected.stdout.toString("utf8"), /"schema":"gamebuddy-desktop-host-bootstrap\/v1"/);
   } finally {
     await rm(fixtureRoot, { recursive: true, force: true });
   }
@@ -237,16 +279,12 @@ test("Desktop bootstrap source consumes only frame facts before fresh root valid
     source,
     /node:crypto|createHash|readdir\(|readVerifiedArtifactFile|artifactPath|safeArtifactAncestors/,
   );
-  assert.match(source, /createConnection\(/);
   assert.match(source, /gamebuddy-desktop-guardian-session\/v1/);
-  // The private composition factory is invoked once, positionally, through the three
+  // The private composition factory is invoked once, positionally, through the two
   // authorities it consumes; the call is asserted by its arguments rather than by the
-  // line breaks the formatter chose between them (the source broke it across lines,
-  // which left this assertion reading a call that no longer existed).
-  assert.match(
-    source,
-    /createDesktopProductCompositionForBootstrap\(\s*rootAuthority,\s*guardianAuthority,\s*assemblyInput,\s*\)/,
-  );
+  // line breaks the formatter chose between them.
+  assert.match(source, /createDesktopProductCompositionForBootstrap\(rootAuthority,\s*assemblyInput\)/);
+  assert.doesNotMatch(source, /writeStatus\("guardian-session"\)/);
   assert.match(source, /consumeDesktopRootLayoutCapability\(rootAuthority\)/);
 
   // Root validation, the security inspection it performs and the mint all sit in

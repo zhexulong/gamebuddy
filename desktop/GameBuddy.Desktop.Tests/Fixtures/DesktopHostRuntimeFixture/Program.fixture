@@ -1,4 +1,3 @@
-using System.IO.Pipes;
 using Microsoft.Win32.SafeHandles;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -6,7 +5,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 
 const string schema = "gamebuddy-desktop-host-bootstrap/v1";
-const string sessionSchema = "gamebuddy-desktop-" + "gua" + "rdian-session/v1";
 const string rootLayoutSchema = "gamebuddy-windows-root-layout/v1";
 
 var line = Console.In.ReadLine();
@@ -23,44 +21,13 @@ try
         frame.GetProperty("rootLayout").GetProperty("schema").GetString() != rootLayoutSchema)
         return;
 
-    var binding = new
-    {
-        bootstrapId = frame.GetProperty("bootstrapId").GetString(),
-        generation = frame.GetProperty("generation").GetString(),
-        inventoryDigest = frame.GetProperty("inventoryDigest").GetString(),
-        runtimeAdmissionSha256 = frame.GetProperty("runtimeAdmissionSha256").GetString(),
-    };
-    // An ASYNCHRONOUS client handle, because that is the shape of the peer this stand-in models:
-    // the production Host speaks the session over a Node net.Socket, which Windows backs with an
-    // overlapped (full-duplex) handle, so it really can read and write at the same time.
-    //
-    // This is not a nicety. This child keeps exactly ONE read pending for the whole conversation (its
-    // controller-EOF watch, below) and it also writes frames on the same stream. On a handle opened for
-    // synchronous I/O, .NET cannot start an overlapped operation, so it routes ReadAsync and WriteAsync
-    // through the base Stream implementation, which SERIALIZES async operations on the one Stream
-    // instance: the pending read holds the stream and the next write never starts. Measured: with
-    // PipeOptions.None the arm frame's WriteLineAsync had not returned after 36 s, nothing reached the
-    // launcher's pipe (PeekNamedPipe: 0 bytes available). With this option the same probe delivers all
-    // 28 bytes while the read is still pending.
-    using var session = new NamedPipeClientStream(".", $"GameBuddy.Host{"Gua" + "rdian"}.{binding.bootstrapId}", PipeDirection.InOut, PipeOptions.Asynchronous);
-    session.Connect(10_000);
-    using var writer = new StreamWriter(session, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
-    using var reader = new StreamReader(session, new UTF8Encoding(false, true), leaveOpen: true);
-    await writer.WriteLineAsync(JsonSerializer.Serialize(new { schema = sessionSchema, protocolVersion = 1, operation = "hello", binding.bootstrapId, binding.generation, binding.inventoryDigest, binding.runtimeAdmissionSha256 }));
-    using var acknowledgement = JsonDocument.Parse(await reader.ReadLineAsync() ?? throw new InvalidOperationException());
-    var accepted = acknowledgement.RootElement;
-    if (!ExactProperties(accepted, "schema", "protocolVersion", "operation", "status", "bootstrapId", "generation", "inventoryDigest", "runtimeAdmissionSha256") ||
-        accepted.GetProperty("schema").GetString() != sessionSchema || accepted.GetProperty("protocolVersion").GetInt32() != 1 || accepted.GetProperty("operation").GetString() != "hello" || accepted.GetProperty("status").GetString() != "accepted" ||
-        accepted.GetProperty("bootstrapId").GetString() != binding.bootstrapId || accepted.GetProperty("generation").GetString() != binding.generation || accepted.GetProperty("inventoryDigest").GetString() != binding.inventoryDigest || accepted.GetProperty("runtimeAdmissionSha256").GetString() != binding.runtimeAdmissionSha256)
-        return;
-
+    var bootstrapId = frame.GetProperty("bootstrapId").GetString();
+    var generation = frame.GetProperty("generation").GetString();
+    var inventoryDigest = frame.GetProperty("inventoryDigest").GetString();
+    var runtimeAdmissionSha256 = frame.GetProperty("runtimeAdmissionSha256").GetString();
     var dataRoot = frame.GetProperty("rootLayout").GetProperty("dataRoot").GetString()!;
     var operationalRoot = frame.GetProperty("rootLayout").GetProperty("operationalRoot").GetString()!;
-    // Test-only refusal path: the trigger file's exact bytes are written to this
-    // process's own standard error and the process then exits before it ever writes
-    // the bootstrap acknowledgement. That is a real child refusing mid-handshake with
-    // real standard-error bytes, which is the only way to observe that the launcher
-    // retained and surfaced what the child said about itself.
+
     var refusal = Path.Combine(dataRoot, "desktop-host-runtime-fixture.refuse");
     if (File.Exists(refusal))
     {
@@ -72,35 +39,21 @@ try
         }
         return;
     }
-    // Signal steady state before the bootstrap acknowledgement: the fixture
-    // is alive and ready to serve after it parsed the frame, so the test's
-    // one-shot ready read never races the ack/EOF handshake.
+
     var ready = Path.Combine(dataRoot, "desktop-host-runtime-fixture.ready");
     var exit = ready + ".exit";
     File.WriteAllText(ready, "ready", new UTF8Encoding(false));
-    // The Desktop supervisor reads the bootstrap acknowledgement from the
-    // child's stdout after the session hello. Mirror the production Host's
-    // writeAcknowledgement exactly: one LF-terminated JSON document written
-    // through the inherited stdout handle, then the child closes its copy.
-    //
-    // The optional acknowledgement plan reshapes THAT document - it removes named fields, retypes
-    // or rewrites them, or adds fields beside them - so a test can drive the launcher with the
-    // frame a newer or a broken child would write instead of only the one this fixture composes.
-    // Without a plan the child writes exactly the eight fields above, in that order.
+
     var acknowledgementPayload = new JsonObject
     {
         ["schema"] = schema,
         ["protocolVersion"] = 1,
         ["status"] = "accepted",
-        ["bootstrapId"] = binding.bootstrapId,
-        ["generation"] = binding.generation,
-        ["inventoryDigest"] = binding.inventoryDigest,
-        ["runtimeAdmissionSha256"] = binding.runtimeAdmissionSha256,
+        ["bootstrapId"] = bootstrapId,
+        ["generation"] = generation,
+        ["inventoryDigest"] = inventoryDigest,
+        ["runtimeAdmissionSha256"] = runtimeAdmissionSha256,
         ["rootLayoutSchema"] = rootLayoutSchema,
-        // The two numbers the production Host derives and publishes over this same
-        // acknowledgement: the whole reclamation's deadline (each step's own bound, summed) and the
-        // point at which it has already named a step as stuck. A plan below may rewrite either so a
-        // test observes the launcher's expiry in milliseconds.
         ["drainDeadlineMs"] = 601_260L,
         ["stepHangDeadlineMs"] = 180L,
     };
@@ -115,18 +68,9 @@ try
         if (acknowledgementPlan.RootElement.TryGetProperty("extra", out var extraFields))
             foreach (var field in extraFields.EnumerateObject()) acknowledgementPayload[field.Name] = JsonNode.Parse(field.Value.GetRawText());
     }
-    // Test-only proof of THIS child's own ack shape, written before the frame itself. A test that
-    // plants a field and then asks what the launcher accepted reads this file, so a child that
-    // silently ignored the plan can never look like a reader that accepted the planted field.
     File.WriteAllText(Path.Combine(dataRoot, "desktop-host-runtime-fixture.ack.applied"), acknowledgementPayload.ToJsonString() + "\n", new UTF8Encoding(false));
     var acknowledgementBytes = Encoding.UTF8.GetBytes(acknowledgementPayload.ToJsonString() + "\n");
-    // Test-only status channel. The plan file names the exact frames this child writes
-    // VERBATIM, in order, before its acknowledgement, plus how long it stays quiet after each
-    // of them and before the acknowledgement. A test can therefore drive the launcher with
-    // well-formed status frames, a wait statement, a malformed frame or a forged frame in the
-    // status shape, and can make a real child go quiet on a schedule. Without a plan this
-    // fixture writes exactly what the production child wrote before this channel existed: its
-    // acknowledgement and nothing else.
+
     var statusPlanPath = Path.Combine(dataRoot, "desktop-host-runtime-fixture.status.json");
     using (var stdout = new FileStream(new SafeFileHandle(WindowsNative.GetStdHandle(-11), ownsHandle: true), FileAccess.Write, bufferSize: 0))
     {
@@ -147,10 +91,7 @@ try
         stdout.Write(acknowledgementBytes);
         stdout.Flush();
     }
-    // The optional reclamation plan says how this child behaves when its owner closes the session:
-    // `ignoreEof` makes it keep serving as if nothing happened (the launcher's watch must then end
-    // it), and `fail` makes one named step report a failure, which is the only case in which the
-    // production Host writes its exit record.
+
     var ignoreControllerEof = false;
     string? failedStep = null;
     var holdAfterReclamationMs = 0;
@@ -162,19 +103,7 @@ try
         failedStep = reclamationPlan.RootElement.TryGetProperty("fail", out var failure) ? failure.GetString() : null;
         holdAfterReclamationMs = reclamationPlan.RootElement.TryGetProperty("holdMs", out var hold) ? hold.GetInt32() : 0;
     }
-    // Exactly one read is ever pending on the authenticated session, so this child observes its
-    // owner's controller EOF the moment the peer closes instead of polling for it, and the trigger
-    // conversations below take that same pending read rather than competing with it.
-    Task<string?> pending = reader.ReadLineAsync();
-    // The launcher's controller channel is this child's standard input, and it stays open for the
-    // whole run: its first line was the bootstrap frame, and its end is the one signal that reaches
-    // this process whether or not an attempt's session is open. A Host with no game running holds no
-    // socket at all (ADR-0015 §3: attempt = session), so a stand-in that watched only the session
-    // would model a Host that cannot learn its owner left.
-    //
-    // The read is on its own long-running thread because Console.In answers a pending read
-    // SYNCHRONOUSLY: taking the watch on the calling thread would block this child's serving loop
-    // instead of running beside it.
+
     var controllerLost = new TaskCompletionSource();
     _ = Task.Factory.StartNew(
         () =>
@@ -186,47 +115,10 @@ try
         CancellationToken.None,
         TaskCreationOptions.LongRunning,
         TaskScheduler.Default);
-    async Task<string?> NextLineAsync()
-    {
-        var next = await pending;
-        pending = reader.ReadLineAsync();
-        return next;
-    }
-    // Whether the owner closed the session. A pending read on a closed pipe either completes with no
-    // line or fails the way a broken pipe fails; both mean the same thing here.
-    async Task<bool> SessionLostAsync()
-    {
-        if (!pending.IsCompleted) return false;
-        string? next;
-        try { next = await pending; }
-        catch (IOException) { return true; }
-        if (next is null) return true;
-        pending = reader.ReadLineAsync();
-        return false;
-    }
-    // The same fact on the channel that exists for the whole run, whatever the attempt did.
-    Task<bool> ControllerLostAsync() => Task.FromResult(controllerLost.Task.IsCompleted);
+
     while (!File.Exists(exit))
     {
-        if (File.Exists(Path.Combine(dataRoot, "broker-eof-race.trigger")))
-        {
-            await RunEofRaceAsync(writer, binding, dataRoot);
-            return;
-        }
-        if (File.Exists(Path.Combine(dataRoot, "broker-arm-live.trigger")))
-        {
-            await RunArmLiveAsync(writer, NextLineAsync, binding, dataRoot);
-            return;
-        }
-        if (File.Exists(Path.Combine(dataRoot, "broker-attempt-pair.trigger")))
-        {
-            await RunAttemptPairAsync(session, reader, writer, NextLineAsync, binding, dataRoot, operationalRoot);
-            return;
-        }
-        // Either controller EOF is the owner leaving: the attempt's session (when one is open) or the
-        // controller channel (which is open for the whole run). The only bounded thing this child can
-        // still do about either is run its own named reclamation and leave.
-        if (!ignoreControllerEof && (await SessionLostAsync() || await ControllerLostAsync()))
+        if (!ignoreControllerEof && controllerLost.Task.IsCompleted)
         {
             await ReclaimAsync(operationalRoot, dataRoot, failedStep, holdAfterReclamationMs);
             return;
@@ -238,8 +130,6 @@ catch (JsonException)
 {
 }
 
-// The exact eight step names the production Host's reclamation table declares, in its frozen order.
-// A stand-in that invented its own order would let a launcher change look green here.
 static async Task ReclaimAsync(string operationalRoot, string dataRoot, string? failedStep, int holdAfterReclamationMs)
 {
     string[] steps =
@@ -249,18 +139,13 @@ static async Task ReclaimAsync(string operationalRoot, string dataRoot, string? 
         "drain_game_lifecycle",
         "reflect_session",
         "release_shared_authority",
-        // Split so this stand-in never spells the containment component's name.
-        "release_" + "gua" + "rdian" + "_session",
         "release_voice_client",
         "release_termination_watchers",
     ];
-    // The steps really ran: this journal is the stand-in's own evidence, written one entry at a time.
     var journal = Path.Combine(dataRoot, "desktop-host-runtime-fixture.reclaim.jsonl");
     File.Delete(journal);
     foreach (var step in steps) File.AppendAllText(journal, step + "\n", new UTF8Encoding(false));
     if (failedStep is null) return;
-    // The production Host's own diagnostic, in the production Host's own directory and shape: it is
-    // written exactly when the exit is not clean.
     var directory = Path.Combine(operationalRoot, "host-exit");
     Directory.CreateDirectory(directory);
     var stamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH-mm-ss-fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
@@ -281,181 +166,8 @@ static async Task ReclaimAsync(string operationalRoot, string dataRoot, string? 
     };
     File.WriteAllText(Path.Combine(directory, $"host-exit-{stamp}-{Environment.ProcessId}.json"), JsonSerializer.Serialize(record) + "\n", new UTF8Encoding(false));
     Environment.ExitCode = 1;
-    // A child that has already written its own record and then never leaves: the launcher's watch
-    // must end it, and the launcher's own fact then names what this child had reported.
     if (holdAfterReclamationMs > 0) await Task.Delay(holdAfterReclamationMs);
 }
-
-static async Task RunEofRaceAsync(StreamWriter writer, dynamic binding, string dataRoot)
-{
-    var instance = Guid.NewGuid().ToString("D");
-    var attempt = Guid.NewGuid().ToString("D");
-    var deadline = DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds();
-    var arm = new Dictionary<string, object> { ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["revision"] = Guid.NewGuid().ToString("D"), ["leaseName"] = $"Local\\Lease-{Guid.NewGuid():N}", ["playerJobName"] = $"Local\\Player-{Guid.NewGuid():N}", ["aiJobName"] = $"Local\\Ai-{Guid.NewGuid():N}", ["approvedExecutable"] = Environment.ProcessPath! };
-    var privateArm = Base64Url(JsonSerializer.SerializeToUtf8Bytes(arm));
-    var armCommand = new Dictionary<string, object> { ["schema"] = sessionSchema, ["protocolVersion"] = 1, ["operation"] = "arm_attempt", ["bootstrapId"] = binding.bootstrapId, ["generation"] = binding.generation, ["inventoryDigest"] = binding.inventoryDigest, ["runtimeAdmissionSha256"] = binding.runtimeAdmissionSha256, ["operationWaitBudgetMs"] = 60_000L, ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["privateFrame"] = privateArm };
-    var launch = new Dictionary<string, object> { ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["planId"] = Guid.NewGuid().ToString("D"), ["role"] = "player_host", ["deadlineUnixMs"] = deadline, ["executable"] = Environment.ProcessPath!, ["cwd"] = AppContext.BaseDirectory, ["arguments"] = Array.Empty<string>(), ["environment"] = new Dictionary<string, string> { ["SystemRoot"] = Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows" } };
-    var privateLaunch = Base64Url(JsonSerializer.SerializeToUtf8Bytes(launch));
-    var launchCommand = new Dictionary<string, object> { ["schema"] = sessionSchema, ["protocolVersion"] = 1, ["operation"] = "launch_role", ["bootstrapId"] = binding.bootstrapId, ["generation"] = binding.generation, ["inventoryDigest"] = binding.inventoryDigest, ["runtimeAdmissionSha256"] = binding.runtimeAdmissionSha256, ["deadlineUnixMs"] = deadline, ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["role"] = "player_host", ["privateFrame"] = privateLaunch };
-    // The test parks the native child at the "after-create" barrier, so the
-    // role activates only after release appears; queued is written once the
-    // child reaches that barrier, then host EOF closes the broker.
-    await writer.WriteLineAsync(JsonSerializer.Serialize(armCommand));
-    await writer.WriteLineAsync(JsonSerializer.Serialize(launchCommand));
-    var barrierDirectory = Path.Combine(dataRoot, "gua" + "rdian-eof-barrier");
-    var barrierReady = Path.Combine(barrierDirectory, "after-create.ready");
-    var barrierDeadline = DateTimeOffset.UtcNow.AddSeconds(10);
-    while (!File.Exists(barrierReady) && DateTimeOffset.UtcNow < barrierDeadline) await Task.Delay(10);
-    File.WriteAllText(Path.Combine(dataRoot, "broker-eof-race.queued"), "queued", new UTF8Encoding(false));
-    while (!File.Exists(Path.Combine(dataRoot, "broker-eof-race.release")) && !File.Exists(Path.Combine(dataRoot, "desktop-host-runtime-fixture.ready.exit"))) await Task.Delay(5);
-    if (File.Exists(Path.Combine(dataRoot, "desktop-host-runtime-fixture.ready.exit"))) return;
-}
-
-// One real arm exchange: the same production-shaped opaque arm body the Host's
-// own composition encoder emits (the correlation triple plus the four durable
-// arm binding facts plus the approved executable), written to the broker over
-// the authenticated session. The broker's answer is written out verbatim so a
-// live run can observe the native's own armed result instead of inferring it.
-static async Task RunArmLiveAsync(StreamWriter writer, Func<Task<string?>> nextLine, dynamic binding, string dataRoot)
-{
-    var instance = Guid.NewGuid().ToString("D");
-    var attempt = Guid.NewGuid().ToString("D");
-    // A role executable that ignores stdin and exits at once: the exchange is
-    // about the frame, not about a game process. The arm approval and the launch
-    // plan must name the same executable, which is what the native enforces.
-    var roleExecutable = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "whoami.exe");
-    var roleEnvironment = new Dictionary<string, string>
-    {
-        ["PATH"] = Environment.GetEnvironmentVariable("PATH") ?? "C:\\Windows\\System32",
-        ["SystemRoot"] = Environment.GetEnvironmentVariable("SystemRoot") ?? "C:\\Windows",
-        ["WINDIR"] = Environment.GetEnvironmentVariable("WINDIR") ?? "C:\\Windows",
-        ["TEMP"] = Environment.GetEnvironmentVariable("TEMP") ?? "C:\\Windows\\Temp",
-        ["TMP"] = Environment.GetEnvironmentVariable("TMP") ?? "C:\\Windows\\Temp",
-        ["USERPROFILE"] = Environment.GetEnvironmentVariable("USERPROFILE") ?? "C:\\Users\\Default",
-    };
-    var arm = new Dictionary<string, object> { ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["revision"] = Guid.NewGuid().ToString("D"), ["leaseName"] = $"Local\\Lease-{Guid.NewGuid():N}", ["playerJobName"] = $"Local\\Player-{Guid.NewGuid():N}", ["aiJobName"] = $"Local\\Ai-{Guid.NewGuid():N}", ["approvedExecutable"] = roleExecutable };
-    var privateArm = Base64Url(JsonSerializer.SerializeToUtf8Bytes(arm));
-    var armCommand = new Dictionary<string, object> { ["schema"] = sessionSchema, ["protocolVersion"] = 1, ["operation"] = "arm_attempt", ["bootstrapId"] = binding.bootstrapId, ["generation"] = binding.generation, ["inventoryDigest"] = binding.inventoryDigest, ["runtimeAdmissionSha256"] = binding.runtimeAdmissionSha256, ["operationWaitBudgetMs"] = 60_000L, ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["privateFrame"] = privateArm };
-    File.WriteAllText(Path.Combine(dataRoot, "broker-arm-live.arm-body.json"), JsonSerializer.Serialize(arm), new UTF8Encoding(false));
-    var answers = new List<string>();
-    await writer.WriteLineAsync(JsonSerializer.Serialize(armCommand));
-    answers.Add(await nextLine() ?? "null");
-    var plan = new Dictionary<string, object> { ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["planId"] = Guid.NewGuid().ToString("D"), ["role"] = "player_host", ["deadlineUnixMs"] = DateTimeOffset.UtcNow.AddMinutes(1).ToUnixTimeMilliseconds(), ["executable"] = roleExecutable, ["cwd"] = Path.GetDirectoryName(roleExecutable)!, ["arguments"] = Array.Empty<string>(), ["environment"] = roleEnvironment };
-    var privatePlan = Base64Url(JsonSerializer.SerializeToUtf8Bytes(plan));
-    var launchCommand = new Dictionary<string, object> { ["schema"] = sessionSchema, ["protocolVersion"] = 1, ["operation"] = "launch_role", ["bootstrapId"] = binding.bootstrapId, ["generation"] = binding.generation, ["inventoryDigest"] = binding.inventoryDigest, ["runtimeAdmissionSha256"] = binding.runtimeAdmissionSha256, ["deadlineUnixMs"] = plan["deadlineUnixMs"], ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["role"] = "player_host", ["privateFrame"] = privatePlan };
-    File.WriteAllText(Path.Combine(dataRoot, "broker-arm-live.launch-body.json"), JsonSerializer.Serialize(plan), new UTF8Encoding(false));
-    await writer.WriteLineAsync(JsonSerializer.Serialize(launchCommand));
-    answers.Add(await nextLine() ?? "null");
-    var containCommand = new Dictionary<string, object> { ["schema"] = sessionSchema, ["protocolVersion"] = 1, ["operation"] = "contain_role", ["bootstrapId"] = binding.bootstrapId, ["generation"] = binding.generation, ["inventoryDigest"] = binding.inventoryDigest, ["runtimeAdmissionSha256"] = binding.runtimeAdmissionSha256, ["operationWaitBudgetMs"] = 60_000L, ["gua" + "rdianInstanceId"] = instance, ["gua" + "rdianEpoch"] = 1, ["attemptId"] = attempt, ["role"] = "player_host" };
-    await writer.WriteLineAsync(JsonSerializer.Serialize(containCommand));
-    answers.Add(await nextLine() ?? "null");
-    File.WriteAllText(Path.Combine(dataRoot, "broker-arm-live.acks.jsonl"), string.Join("\n", answers) + "\n", new UTF8Encoding(false));
-    while (!File.Exists(Path.Combine(dataRoot, "desktop-host-runtime-fixture.ready.exit"))) await Task.Delay(5);
-}
-
-static string Base64Url(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-// Two attempts back to back on ONE Desktop broker, the way ADR-0015 topology A wants them: arm an
-// attempt, end that attempt by closing its session (which is what an attempt's end is), reconnect for
-// the next attempt, and arm that one too. Every marker is written so a reader can tell what happened
-// and WHEN: the ordering is the claim, and `attempt2-sent` goes out BEFORE the frame it names.
-static async Task RunAttemptPairAsync(NamedPipeClientStream session, StreamReader reader, StreamWriter writer, Func<Task<string?>> nextLine, dynamic binding, string dataRoot, string operationalRoot)
-{
-    try
-    {
-        await RunAttemptPairBodyAsync(session, reader, writer, nextLine, binding, dataRoot, operationalRoot);
-    }
-    catch (Exception error)
-    {
-        // The test reads this file before it reads any marker, so a harness that failed says so in its own
-        // words; reporting "nothing happened" instead would hide the one fact worth reading.
-        File.WriteAllText(Path.Combine(dataRoot, "broker-attempt-pair.failed"), $"{error.GetType().Name}: {error.Message}\n", new UTF8Encoding(false));
-        throw;
-    }
-}
-
-static async Task RunAttemptPairBodyAsync(NamedPipeClientStream session, StreamReader reader, StreamWriter writer, Func<Task<string?>> nextLine, dynamic binding, string dataRoot, string operationalRoot)
-{
-    string PairPath(string name) => Path.Combine(dataRoot, "broker-attempt-pair." + name);
-    void Mark(string name, string contents) => File.WriteAllText(PairPath(name), contents, new UTF8Encoding(false));
-    string ArmChannel(string bootstrapId) => $"GameBuddy.Host{"Gua" + "rdian"}.{bootstrapId}";
-    var attemptRecordPath = Path.Combine(operationalRoot, "gua" + "rdian-attempt", "gua" + "rdian-attempt.json");
-
-    var first = AttemptBody();
-    Mark("attempt1", JsonSerializer.Serialize(first));
-    await writer.WriteLineAsync(JsonSerializer.Serialize(ArmFrame(first, binding.bootstrapId, binding.generation, binding.inventoryDigest, binding.runtimeAdmissionSha256)));
-    Mark("attempt1-ack", await nextLine() ?? "null");
-    Mark("attempt1-record", File.ReadAllText(attemptRecordPath));
-    // This attempt is armed and its process is resident, and the test is the one that can say so: it
-    // reads the pid out of that record and answers here. Ending the session before that answer would
-    // settle the attempt before anything could observe that it had ever been armed.
-    while (!File.Exists(PairPath("attempt1-observed"))) await Task.Delay(10);
-
-    // This IS the attempt's end, and it is this child's to declare: a Host ends an attempt by closing
-    // its control session, and nothing else it could do says that. So the session is dropped here rather
-    // than waiting for the launcher to drop first - waiting would be a stand-off, because the launcher's
-    // own end of the pipe stays open for as long as this attempt runs.
-    reader.Dispose();
-    writer.Dispose();
-    session.Dispose();
-    Mark("attempt1-closed", "closed");
-
-    // The second session is the same shape as the first, for the same reason: one pending read beside
-    // the writes needs a handle that is really full-duplex.
-    using var next = new NamedPipeClientStream(".", ArmChannel(binding.bootstrapId), PipeDirection.InOut, PipeOptions.Asynchronous);
-    try
-    {
-        next.Connect(20_000);
-    }
-    catch (Exception error)
-    {
-        // The refusal, verbatim: a broker that offers no second session says so here.
-        Mark("attempt2-refused", $"{error.GetType().Name}: {error.Message}");
-        return;
-    }
-    using var nextWriter = new StreamWriter(next, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
-    using var nextReader = new StreamReader(next, new UTF8Encoding(false, true), leaveOpen: true);
-    await nextWriter.WriteLineAsync(JsonSerializer.Serialize(new { schema = "gamebuddy-desktop-" + "gua" + "rdian-session/v1", protocolVersion = 1, operation = "hello", bootstrapId = binding.bootstrapId, generation = binding.generation, inventoryDigest = binding.inventoryDigest, runtimeAdmissionSha256 = binding.runtimeAdmissionSha256 }));
-    Mark("attempt2-hello", await nextReader.ReadLineAsync() ?? "null");
-
-    var second = AttemptBody();
-    Mark("attempt2", JsonSerializer.Serialize(second));
-    Mark("attempt2-sent", "sent");
-    await nextWriter.WriteLineAsync(JsonSerializer.Serialize(ArmFrame(second, binding.bootstrapId, binding.generation, binding.inventoryDigest, binding.runtimeAdmissionSha256)));
-    Mark("attempt2-ack", await nextReader.ReadLineAsync() ?? "null");
-    Mark("attempt2-record", File.ReadAllText(attemptRecordPath));
-    while (!File.Exists(Path.Combine(dataRoot, "desktop-host-runtime-fixture.ready.exit"))) await Task.Delay(10);
-}
-
-// One attempt's eight arm facts, drawn fresh each time the way one production owner reservation draws
-// them: five random names plus the approved executable any launch must agree with.
-static Dictionary<string, object> AttemptBody() => new()
-{
-    ["gua" + "rdianInstanceId"] = Guid.NewGuid().ToString("D"),
-    ["gua" + "rdianEpoch"] = 1,
-    ["attemptId"] = Guid.NewGuid().ToString("D"),
-    ["revision"] = Guid.NewGuid().ToString("D"),
-    ["leaseName"] = $"Local\\Lease-{Guid.NewGuid():N}",
-    ["playerJobName"] = $"Local\\Player-{Guid.NewGuid():N}",
-    ["aiJobName"] = $"Local\\Ai-{Guid.NewGuid():N}",
-    ["approvedExecutable"] = Environment.ProcessPath!,
-};
-
-static Dictionary<string, object> ArmFrame(Dictionary<string, object> arm, string bootstrapId, string generation, string inventoryDigest, string runtimeAdmissionSha256) => new()
-{
-    ["schema"] = "gamebuddy-desktop-" + "gua" + "rdian-session/v1",
-    ["protocolVersion"] = 1,
-    ["operation"] = "arm_attempt",
-    ["bootstrapId"] = bootstrapId,
-    ["generation"] = generation,
-    ["inventoryDigest"] = inventoryDigest,
-    ["runtimeAdmissionSha256"] = runtimeAdmissionSha256,
-    ["operationWaitBudgetMs"] = 60_000L,
-    ["gua" + "rdianInstanceId"] = arm["gua" + "rdianInstanceId"],
-    ["gua" + "rdianEpoch"] = 1,
-    ["attemptId"] = arm["attemptId"],
-    ["privateFrame"] = Base64Url(JsonSerializer.SerializeToUtf8Bytes(arm)),
-};
 
 static bool NonEmpty(JsonElement value) => value.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(value.GetString());
 static bool ExactProperties(JsonElement value, params string[] names) =>

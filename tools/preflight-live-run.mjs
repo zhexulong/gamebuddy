@@ -13,35 +13,11 @@
  * red-proof: fixture  a mods directory holding `GameBuddy/` and the stale `GameBuddy.Stardew/` alias beside it, the
  *                    2026-10-19 shape SMAPI answers by refusing the mod -> `FAIL  mods_path_exactly_one_gamebuddy
  *                    GameBuddy+GameBuddy.Stardew`; the same fixture with one folder prints
- *                    `ok    mods_path_exactly_one_gamebuddy        GameBuddy` and moves on to the next check. Measured
- *                    2026-11-13 on this checkout with `.tmp/rp-fixture/mods-two` and `.tmp/rp-fixture/mods-one`, exit
- *                    1 both times - the guardian check below fails first here, so the mods verdict is read from the
- *                    check list rather than from the first-failure line.
- *
- * red-proof: history  2026-11-13, this checkout. Before the guardian check existed, the same command printed
- *                    `ok host_artifact_fresh`, `FAIL mod_bundle_fresh`, `ok mods_path_exactly_one_gamebuddy`,
- *                    `ok bridge_config_readable` and nothing else - the condition that had already killed four chat
- *                    runs (`dialogue_exited_before_ready:1:desktop_runtime_bootstrap_unavailable:
- *                    guardian_pipe_unreachable`, no capture phase) had no word in the preflight. After the check, the
- *                    FIRST line of the same command reads `n/m  guardian_pipe_reachable  guardian_pipe_unreachable:
- *                    251 named pipe(s) examined; no GameBuddy.HostGuardian.* endpoint is bound, ...`, followed by the
- *                    two operator routes and `preflight_not_measured:guardian_pipe_reachable:
- *                    guardian_pipe_unreachable`, exit 1. With a `GameBuddy.HostGuardian.<64 hex>` endpoint bound on
- *                    the same machine - a 60-second stand-in listener, nothing launched - the line reads
- *                    `ok  guardian_pipe_reachable  250 named pipe(s) examined; bound: GameBuddy.HostGuardian.<hex>`,
- *                    the rest of the tree passes, and the command ends `preflight_ok`, exit 0.
- *
- * The name count moves between runs because it is the machine's whole pipe namespace; that is why it is printed.
+ *                    `ok    mods_path_exactly_one_gamebuddy        GameBuddy` and moves on to the next check.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
-import {
-  preflightLiveRun,
-  probeDesktopSupervisor,
-  probeGuardianPipe,
-  probeProviderReadiness,
-  providerReadinessRefusal,
-} from "./lib/live-run-preflight.mjs";
+import { preflightLiveRun, probeProviderReadiness, providerReadinessRefusal } from "./lib/live-run-preflight.mjs";
 
 const value = (name, fallback = null) => {
   const index = process.argv.indexOf(name);
@@ -83,8 +59,6 @@ const result = preflightLiveRun({
   action,
   saveName,
   runningGameProcesses: runningGameProcesses(),
-  guardian: probeGuardianPipe(),
-  desktopSupervisor: probeDesktopSupervisor(),
 });
 const VERDICT = { passed: "ok  ", blocked: "FAIL", not_measured: "n/m " };
 for (const entry of result.checks) console.log(`${VERDICT[entry.status]}  ${entry.code.padEnd(38)} ${entry.detail}`);

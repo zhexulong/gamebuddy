@@ -38,18 +38,18 @@ public sealed class ProductionEntryBoundaryTests
     }
 
     [Fact]
-    public void Production_entry_admits_the_matching_guardian_then_attaches_it_only_after_host_bootstrap()
+    public void Production_entry_never_creates_or_attaches_a_guardian()
     {
         var source = File.ReadAllText(DesktopProgramSource());
         var productionPath = source[source.IndexOf("private static async Task<LaunchOutcome> RunProductionAsync", StringComparison.Ordinal)..];
 
-        var admit = productionPath.IndexOf("AdmitGuardianAsync(selection, cancellationToken)", StringComparison.Ordinal);
         var host = productionPath.IndexOf("runtimeSupervisor.StartHostAsync(selection, runtime, layout, cancellationToken, hostOptions)", StringComparison.Ordinal);
-        var mount = productionPath.IndexOf("host.AttachResidentGuardianFactory(", StringComparison.Ordinal);
-        Assert.True(admit >= 0 && host > admit && mount > host);
-        // The entry hands over HOW to create the attempt's Guardian and keeps no lease of its own: a lease
-        // held here would be one this entry has to settle, which is exactly the ownership ADR-0015 §3 moves
-        // to the broker.
+        Assert.True(host >= 0);
+        Assert.DoesNotContain("AdmitGuardianAsync", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("GuardianSupervisor", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("AttachResidentGuardianFactory", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("AttachRecoveryLaunch", productionPath, StringComparison.Ordinal);
+        Assert.DoesNotContain("RecoveryLaunchTrigger", productionPath, StringComparison.Ordinal);
         Assert.DoesNotContain("GuardianSupervisorLease resident", productionPath, StringComparison.Ordinal);
         Assert.DoesNotContain("resident.DisposeAsync()", source, StringComparison.Ordinal);
         // The acknowledged Host session owns the entry from here: the only wait that ends this

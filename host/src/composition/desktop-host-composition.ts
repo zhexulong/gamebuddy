@@ -9,7 +9,6 @@ import {
   type DesktopHostReclamationOperation,
   type DesktopHostReclamationStep,
 } from "./desktop-host-reclamation.js";
-import type { DesktopGuardianSession } from "../containment/auth/desktop-guardian-session.internal.js";
 import {
   createChatSemanticFacadeFromSharedAuthority,
   type ConstructedUnmountedChatSemanticFacade,
@@ -167,15 +166,13 @@ export async function prepareDesktopHostLaunch(artifactRoot: string): Promise<De
 /**
  * Builds the one long-lived Desktop Host product composition. The returned
  * facade deliberately exposes only lifecycle; all semantic, Chat, Stardew, and
- * presentation owners remain in this closure and close before the authenticated
- * Desktop session. Chat and Game are independent composition children sharing
- * one semantic authority; neither surface owns, pauses, or closes the other,
- * and the presentation admission owner serves the composed browser surface
- * over both without becoming a third authority.
+ * presentation owners remain in this closure. Chat and Game are independent
+ * composition children sharing one semantic authority; neither surface owns,
+ * pauses, or closes the other, and the presentation admission owner serves the
+ * composed browser surface over both without becoming a third authority.
  */
 export async function createDesktopProductComposition(
   rootLayoutCapability: DesktopRootLayoutCapability,
-  session: DesktopGuardianSession,
   input: DesktopHostAssemblyInput,
 ): Promise<DesktopPrivateHostComposition> {
   let shared: Awaited<ReturnType<typeof createSharedSemanticProductionAuthorityFromDeploymentManifest>> | undefined;
@@ -282,7 +279,7 @@ export async function createDesktopProductComposition(
       // is a session-end act here, not a cron task - Magic Context's own timer was measured never to
       // reach a tick inside a play session.
       const reflectionChild = createCompanionSessionReflectionChild(input.manifest, mountedLease.chatSurfaceSessionId);
-      return createDesktopPrivateHostComposition(rootLayoutCapability, session, [
+      return createDesktopPrivateHostComposition(rootLayoutCapability, [
         { step: "release_shared_authority", close: () => sharedAuthorityChild.close() },
         { step: "reflect_session", close: () => reflectionChild.close() },
         { step: "drain_chat_runtime", close: () => chatRuntimeChild.close() },
@@ -360,7 +357,7 @@ export async function createDesktopProductComposition(
     const chatRuntimeChild = chatRuntime;
     const presentationChild = presentationAdmission;
     const reflectionChild = createCompanionSessionReflectionChild(input.manifest, mountedLease.chatSurfaceSessionId);
-    return createDesktopPrivateHostComposition(rootLayoutCapability, session, [
+    return createDesktopPrivateHostComposition(rootLayoutCapability, [
       { step: "release_shared_authority", close: () => sharedAuthorityChild.close() },
       { step: "reflect_session", close: () => reflectionChild.close() },
       { step: "drain_game_lifecycle", close: closePlayerLaunchedService },
@@ -391,62 +388,37 @@ export async function createDesktopProductComposition(
     } catch {
       // Preserve the product construction failure.
     }
-    try {
-      await session.close();
-    } catch {
-      // Preserve the product construction failure.
-    }
     throw error;
   }
 }
 
 /**
- * Retains the verified root/layout capability and authenticated desktop session
- * until the host lifecycle closes. Neither value is exposed to product or
- * browser consumers.
+ * Retains the verified root/layout capability until the host lifecycle closes.
+ * It is never exposed to product or browser consumers.
  *
  * `close()` runs the declared reclamation steps in the order the children are
- * registered (reverse of registration) and then closes the authenticated
- * Guardian session last, because the steps above it may still need that session
- * to drive their own containment. It resolves with the named per-step outcome
- * rather than rejecting, so a partial reclamation is a reported fact the caller
- * can act on instead of an error that hides which step failed.
+ * registered (reverse of registration). It resolves with the named per-step
+ * outcome rather than rejecting, so a partial reclamation is a reported fact
+ * the caller can act on instead of an error that hides which step failed.
  */
 export function createDesktopPrivateHostComposition(
   rootLayoutCapability: DesktopRootLayoutCapability,
-  session: DesktopGuardianSession,
   children: readonly DesktopHostCompositionChild[] = [],
 ): DesktopPrivateHostComposition {
   let retainedRootLayoutCapability: DesktopRootLayoutCapability | undefined = rootLayoutCapability;
-  let sessionCloseStarted = false;
-  let sessionClosePromise: Promise<void> | undefined;
   let compositionClosePromise: Promise<DesktopHostExitReason> | undefined;
   return Object.freeze({
     close: () => (compositionClosePromise ??= closeComposition()),
   });
 
   async function closeComposition(): Promise<DesktopHostExitReason> {
-    const operations: DesktopHostReclamationOperation[] = [
-      ...[...children].reverse().map((child) => ({ step: child.step, close: () => child.close() })),
-      { step: "release_guardian_session", close: () => closeSessionOnce() },
-    ];
+    const operations: DesktopHostReclamationOperation[] = [...children]
+      .reverse()
+      .map((child) => ({ step: child.step, close: () => child.close() }));
     const outcomes = await runDesktopHostReclamation(operations);
-    // Keep the capability captured until every child and the authenticated
-    // session have fully closed; it is not projected.
+    // Keep the capability captured until every child has fully closed; it is not projected.
     void retainedRootLayoutCapability;
     retainedRootLayoutCapability = undefined;
     return buildDesktopHostExitReason(outcomes);
-  }
-
-  function closeSessionOnce(): Promise<void> {
-    if (!sessionCloseStarted) {
-      sessionCloseStarted = true;
-      try {
-        sessionClosePromise = Promise.resolve(session.close());
-      } catch (error) {
-        sessionClosePromise = Promise.reject(error);
-      }
-    }
-    return sessionClosePromise!;
   }
 }

@@ -462,9 +462,7 @@ internal static class Program
             await using var selection = InstalledGenerationSelection.Acquire(layout.ProgramRoot);
             stage = LaunchStage.GenerationAdmission;
             await using var runtime = new InstalledHostRuntimeAdmission().Admit(selection);
-            await using var image = await new InstalledGenerationAdmission(layout).AdmitGuardianAsync(selection, cancellationToken).ConfigureAwait(false);
             await using var runtimeSupervisor = new RuntimeSupervisor { Presentation = presentation };
-            await using var guardianSupervisor = new GuardianSupervisor();
 
             // A companion switch the player asked for through the Host takes effect HERE,
             // before the identity is established - because establishing it is what materializes
@@ -504,8 +502,7 @@ internal static class Program
             DeploymentIdentity.EstablishForCurrentUser(layout);
 
             // From here the admitted children are launched: Voice first (the Host
-            // child is handed its port/token pair), then the Host runtime and the
-            // resident Guardian that attaches to its authenticated broker.
+            // child is handed its port/token pair), then the Host runtime.
             stage = LaunchStage.ChildLaunch;
 
             // Voice is an optional capability: the coordinator declines (no admitted
@@ -579,18 +576,6 @@ internal static class Program
                 // never published can still only attribute that root to a first run.
                 FirstRunStaging.Clear(layout);
                 stage = LaunchStage.HostSession;
-                // The authenticated Host broker session is the only thing that may
-                // ask for a recovery, and the image admitted for this generation is
-                // the only image it may launch. Mounting binds those two; it has to
-                // happen before the resident Guardian starts the broker's command
-                // loop, which is what serves a recovery request.
-                host.AttachRecoveryLaunch(new RecoveryLaunchTrigger(image, guardianSupervisor));
-                // The broker creates the resident Guardian an attempt needs and settles it when that attempt
-                // ends, so the launcher hands over the FACTORY and keeps no lease of its own: a Guardian this
-                // entry never created is one it can never have to settle, and the second attempt in this
-                // Desktop process is the broker's to give a fresh one.
-                await host.AttachResidentGuardianFactory(
-                    token => guardianSupervisor.StartResidentAsync(image, token), cancellationToken).ConfigureAwait(false);
                 using var quit = new CancellationTokenSource();
                 tray = TrayShell.Start(new ShellIntentRouter(
                     () => runtimeSupervisor.Presentation.Open(),

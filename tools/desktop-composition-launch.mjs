@@ -8,17 +8,9 @@
  * production Desktop launcher speaks, against a fresh gate-owned root that the
  * child validates as its launcher-owned root layout (LOCALAPPDATA-relative,
  * mirroring `gamebuddy-windows-root-layout/v1`). There is no second entry,
- * alias, or fallback: the gate plays the launcher/broker role the Desktop app
- * plays in production, including the guardian-session pipe peer that answers the
- * wire's `hello` with the exact binding facts.
- *
- * The peer's three role commands (`arm_attempt`/`launch_role`/`contain_role`) are
- * served by the generation's OWN resident Guardian, started from the installed
- * generation and relayed frame for frame - `tools/lib/guardian-role-broker.mjs`
- * owns that wire and states exactly which identity check the harness cannot
- * reproduce. A generation that publishes no Guardian keeps the previous
- * hello-only behaviour: the socket is destroyed on the first role command, so the
- * wire fails closed instead of a role being forged.
+ * alias, or fallback: the gate plays the launcher role the Desktop app plays in
+ * production, over the same controller channel, status/acknowledgement wire and
+ * presentation handoff.
  *
  * The composed surface launch URL is delivered over the child IPC channel as
  * `gamebuddy-desktop-composition-ready/v1`, so the production stdout ack
@@ -29,16 +21,6 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, readFile, readdir } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-
-import {
-  admitGuardianImage,
-  createGuardianRoleBroker,
-  guardianImagePaths,
-  guardianPipeEndpoint,
-  validateGuardianHelloRequest,
-} from "./lib/guardian-role-broker.mjs";
-
-export { validateGuardianHelloRequest };
 
 const BOOTSTRAP_SCHEMA = "gamebuddy-desktop-host-bootstrap/v1";
 const ROOT_LAYOUT_SCHEMA = "gamebuddy-windows-root-layout/v1";
@@ -654,7 +636,7 @@ function waitForCompositionReady(child, timeoutMs, stderrTail = () => "") {
 /**
  * Launches the Desktop composition bootstrap for a gate fresh root and returns
  * the running child plus the validated bootstrap facts. The caller owns the
- * child's outputs and stop lifecycle; `dispose` closes the guardian pipe peer.
+ * child's outputs and stop lifecycle; `dispose` ends the controller channel.
  */
 export async function launchDesktopCompositionGateChild({
   outputRoot,
@@ -675,26 +657,7 @@ export async function launchDesktopCompositionGateChild({
   await installDesktopCompositionGeneration({ artifactRoot: admitted.artifactRoot, rootLayout });
   const bootstrapId = randomBytes(32).toString("hex");
   const frame = composeDesktopBootstrapFrame({ bootstrapId, ...pointer, rootLayout });
-  // The generation's own resident Guardian is admitted by its published digest before any session
-  // exists, so a launch either brokers roles from the image the generation shipped or says in one
-  // line which path had no image. `admitGuardianImage` returning null is the hello-only mode, never
-  // a reason to throw: a generation without a Guardian still serves a composition that needs no role.
-  const guardian = await admitGuardianImage({ generationRoot: rootLayout.generationRoot });
-  const guardianImagePath = guardianImagePaths(rootLayout.generationRoot).image;
-  // No `spawnImpl` here on purpose: the broker spawns the Guardian, not the Host, and a caller's spawn
-  // seam observes the child it launched (the phase's tracker rebinds its own `child` on every spawn), so
-  // routing the Guardian through it would replace that child with the guardian's pid.
-  const peer = createGuardianRoleBroker({
-    bootstrapId,
-    binding: pointer,
-    image: guardian,
-    imagePath: guardianImagePath,
-    endpoint: guardianPipeEndpoint(bootstrapId),
-  });
-  await peer.listen();
-  // The pipe server is listening from here on: every failure below must dispose it, or a launch that
-  // did not complete leaves a live guardian endpoint behind.
-  try {
+  {
     // Spawn the INSTALLED copy, not the artifact. The bootstrap validates that its
     // own module directory is inside `rootLayout.programRoot` (the child's
     // LOCALAPPDATA), which the artifact path never is once the generation is
@@ -738,18 +701,16 @@ export async function launchDesktopCompositionGateChild({
       if (childStderr.length < 2_048) childStderr = `${childStderr}${chunk}`;
     });
     const readyPromise = waitForCompositionReady(child, readyTimeoutMs, () => childStderr.trim());
-    // The callers await this only AFTER the bootstrap ack and the guardian hello. A
-    // child that exits in that window would reject an unobserved promise and kill the
-    // process with an unhandled rejection, discarding the bounded diagnostic it
-    // carries and making every early failure look like a crash with no handler.
-    // Attaching a no-op handler here does not consume the rejection: a later
-    // `waitForReady()` still observes it.
+    // The callers await this only AFTER the bootstrap ack. A child that exits in that window
+    // would reject an unobserved promise and kill the process with an unhandled rejection,
+    // discarding the bounded diagnostic it carries and making every early failure look like a
+    // crash with no handler. Attaching a no-op handler here does not consume the rejection: a
+    // later `waitForReady()` still observes it.
     readyPromise.catch(() => undefined);
     // The ack waiter attaches before the frame write so an early wire failure is
     // never missed. The frame is the FIRST LINE of the child's controller channel - the same
     // anonymous pipe the production launcher holds - and the channel then stays open for the whole
-    // run: its end is the Host's owner-liveness EOF, the one signal that reaches a Host with no
-    // attempt session open, and `dispose` below is what closes it.
+    // run: its end is the Host's owner-liveness EOF, and `dispose` below is what closes it.
     const ackPromise = waitForBootstrapAck(child, readyTimeoutMs, () => childStderr.trim());
     child.stdin.write(`${JSON.stringify(frame)}\n`, (error) => {
       if (error != null && child.listenerCount("error") > 0) child.emit("error", error);
@@ -763,16 +724,12 @@ export async function launchDesktopCompositionGateChild({
     }
     if (!validateBootstrapAcknowledgement(ack, { bootstrapId, ...pointer }))
       throw new Error("desktop_compose_bootstrap_ack_invalid");
-    await peer.hello;
     return Object.freeze({
       child,
       bootstrapId,
       rootLayout,
       frame,
       ack,
-      // The broker's redacted account of what the guardian session did: the image digest that ran,
-      // the pids, one row per command, and every refusal name. No token, frame or endpoint is in it.
-      roleBrokerFacts: () => peer.facts(),
       // The honest isolation subject travels with the launch: the child's real data root is the
       // deployment manifest's `runtimeRoot`, not the bootstrap frame's declared layout. A driver
       // that re-derives the narrow `GameBuddy\{data,operational,presentation}` check can report a
@@ -785,15 +742,10 @@ export async function launchDesktopCompositionGateChild({
       onMessage: (listener) => messages.subscribe(listener),
       waitForReady: () => readyPromise,
       // The quit order the production launcher uses: the controller channel first, because its EOF is
-      // what reaches the Host whether or not an attempt's session is open, then the broker peer whose
-      // closure also drives the native Guardian's control EOF.
+      // what reaches the Host for the whole run.
       dispose: () => {
         if (!child.stdin.destroyed) child.stdin.end();
-        return peer.dispose();
       },
     });
-  } catch (error) {
-    await peer.dispose();
-    throw error;
   }
 }

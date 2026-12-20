@@ -62,25 +62,7 @@ test("desktop product composition builds the Stardew player-launched target and 
   assert.doesNotMatch(source, /createStardewBootstrapGuardianOwnerFromDesktopSession\(/);
   assert.match(source, /return Object\.freeze\(\{\s*close:/s);
 
-  let closeCalls = 0;
-  const session = Object.freeze({
-    arm: async () => {
-      throw new Error("unused");
-    },
-    launch: async () => {
-      throw new Error("unused");
-    },
-    contain: async () => {
-      throw new Error("unused");
-    },
-    recover: async () => {
-      throw new Error("unused");
-    },
-    close: async () => {
-      closeCalls += 1;
-    },
-  });
-  const composition = createDesktopPrivateHostComposition(rootLayoutCapability, session);
+  const composition = createDesktopPrivateHostComposition(rootLayoutCapability);
 
   assert.deepEqual(Object.keys(composition), ["close"]);
   assert.deepEqual(Reflect.ownKeys(composition), ["close"]);
@@ -88,38 +70,22 @@ test("desktop product composition builds the Stardew player-launched target and 
   assert.equal(facadeHasOnlyLifecycle, true);
   const typedComposition: DesktopPrivateHostComposition = composition;
   assert.equal(typeof typedComposition.close, "function");
-  await Promise.all([composition.close(), composition.close()]);
-  assert.equal(closeCalls, 1);
+  const [first, second] = await Promise.all([composition.close(), composition.close()]);
+  assert.deepEqual(first, second);
+  assert.equal(first.outcome, "clean");
 });
 
-test("desktop composition retains the typed root capability and closes the authenticated session once", async () => {
-  let closeCalls = 0;
-  const session = Object.freeze({
-    arm: async () => {
-      throw new Error("unused");
-    },
-    launch: async () => {
-      throw new Error("unused");
-    },
-    contain: async () => {
-      throw new Error("unused");
-    },
-    recover: async () => {
-      throw new Error("unused");
-    },
-    close: async () => {
-      closeCalls += 1;
-    },
-  });
-  const composition = createDesktopPrivateHostComposition(rootLayoutCapability, session);
+test("desktop composition retains the typed root capability and closes idempotently", async () => {
+  const composition = createDesktopPrivateHostComposition(rootLayoutCapability);
 
   assert.deepEqual(Object.keys(composition), ["close"]);
   assert.deepEqual(Reflect.ownKeys(composition), ["close"]);
   assert.equal("stardewBootstrapGuardianOwnerFactory" in composition, false);
   const typedComposition: DesktopPrivateHostComposition = composition;
   assert.equal(typeof typedComposition.close, "function");
-  await Promise.all([composition.close(), composition.close()]);
-  assert.equal(closeCalls, 1);
+  const [first, second] = await Promise.all([composition.close(), composition.close()]);
+  assert.deepEqual(first, second);
+  assert.equal(first.outcome, "clean");
 });
 test("desktop product composition wires the semantic authority, Chat runtime, and player-launched Stardew target into reverse-order children", async () => {
   const { shape: source } = readSourceShape(
@@ -157,17 +123,16 @@ test("desktop product composition wires the semantic authority, Chat runtime, an
   // shared close order.
   assert.match(
     source,
-    /createDesktopPrivateHostComposition\(rootLayoutCapability, session, \[\s*\{ step: "release_shared_authority"[\s\S]*?\{ step: "drain_game_lifecycle", close: closePlayerLaunchedService \}[\s\S]*?\{ step: "stop_admission"[\s\S]*?\]\)/,
+    /createDesktopPrivateHostComposition\(rootLayoutCapability, \[\s*\{ step: "release_shared_authority"[\s\S]*?\{ step: "drain_game_lifecycle", close: closePlayerLaunchedService \}[\s\S]*?\{ step: "stop_admission"[\s\S]*?\]\)/,
   );
   assert.match(source, /await presentationAdmission\?\.close\(\)/);
   assert.match(source, /await shared\?\.close\(\)/);
   // A construction failure drains the presentation child first, then the Chat
   // child (or its unmounted facade when the mount never completed), before the
-  // lifecycle owner, the shared authority, and the authenticated session,
-  // preserving the construction error.
+  // lifecycle owner and the shared authority, preserving the construction error.
   assert.match(
     source,
-    /await presentationAdmission\?\.close\(\);\s*\}\s*catch \{\s*\/\/ Preserve the product construction failure\.\s*\}\s*try \{\s*if \(chatRuntime !== undefined\) await chatRuntime\.close\(\);\s*else await chatFacade\?\.close\(\);[\s\S]*?await shared\?\.close\(\);[\s\S]*?await session\.close\(\);/,
+    /await presentationAdmission\?\.close\(\);\s*\}\s*catch \{\s*\/\/ Preserve the product construction failure\.\s*\}\s*try \{\s*if \(chatRuntime !== undefined\) await chatRuntime\.close\(\);\s*else await chatFacade\?\.close\(\);[\s\S]*?await shared\?\.close\(\);/,
   );
   assert.doesNotMatch(source, /createStardewProductionLifecycleCoordinator\(/);
   assert.doesNotMatch(source, /createDesktopGuardianGameRuntimePlatform\(session\)/);
@@ -189,7 +154,6 @@ test("composition facade close runs the presentation, Chat, Game, and shared chi
   let coordinatorCloseCalls = 0;
   let sharedCloseCalls = 0;
   let presentationCloseCalls = 0;
-  let sessionCloseCalls = 0;
   const children: DesktopHostCompositionChild[] = [
     {
       step: "release_shared_authority",
@@ -220,24 +184,7 @@ test("composition facade close runs the presentation, Chat, Game, and shared chi
       },
     },
   ];
-  const session = Object.freeze({
-    arm: async () => {
-      throw new Error("unused");
-    },
-    launch: async () => {
-      throw new Error("unused");
-    },
-    contain: async () => {
-      throw new Error("unused");
-    },
-    recover: async () => {
-      throw new Error("unused");
-    },
-    close: async () => {
-      sessionCloseCalls += 1;
-    },
-  });
-  const composition = createDesktopPrivateHostComposition(rootLayoutCapability, session, children);
+  const composition = createDesktopPrivateHostComposition(rootLayoutCapability, children);
   assert.deepEqual(Object.keys(composition), ["close"]);
   assert.deepEqual(Reflect.ownKeys(composition), ["close"]);
   await Promise.all([composition.close(), composition.close()]);
@@ -251,7 +198,6 @@ test("composition facade close runs the presentation, Chat, Game, and shared chi
   assert.equal(chatCloseCalls, 1);
   assert.equal(coordinatorCloseCalls, 1);
   assert.equal(sharedCloseCalls, 1);
-  assert.equal(sessionCloseCalls, 1);
 });
 
 type CompositionDrainFixtureResult = Readonly<{
@@ -260,7 +206,6 @@ type CompositionDrainFixtureResult = Readonly<{
   shared: number;
   lease: number;
   facade: number;
-  session: number;
   target: number;
   targetCloses: number;
   presentationStarts: number;
@@ -322,7 +267,7 @@ function runCompositionDrainFixture(scenario: CompositionDrainFixtureScenario): 
   });
 }
 
-test("desktop product composition drains the Chat child, shared owner, and session when construction fails", async () => {
+test("desktop product composition drains the Chat child and shared owner when construction fails", async () => {
   // The real composition entry runs in a hermetic fixture worker with the
   // registered stardew provider (and the Chat/shared imports) mocked to fail;
   // a construction failure must drain every already-succeeded child and
@@ -331,7 +276,6 @@ test("desktop product composition drains the Chat child, shared owner, and sessi
     const result = await runCompositionDrainFixture(scenario);
     assert.equal(result.outcome, "original_failure_propagated");
     assert.equal(result.shared, 1);
-    assert.equal(result.session, 1);
     // Neither scenario reaches the presentation child, so no target
     // activation or presentation admission was ever constructed.
     assert.equal(result.target, 0);
@@ -358,7 +302,6 @@ test("desktop product composition drains the presentation, Chat, and shared chil
   assert.equal(result.facade, 1);
   assert.equal(result.target, 1);
   assert.equal(result.shared, 1);
-  assert.equal(result.session, 1);
 });
 
 test("desktop product composition forwards the gate marker nonce and publishes the launch URL once through the Host seam", async () => {
@@ -390,7 +333,6 @@ test("desktop product composition builds the chat-only surface with the mounted 
   assert.equal(result.lease, 1);
   assert.equal(result.facade, 1);
   assert.equal(result.shared, 1);
-  assert.equal(result.session, 1);
 });
 
 test("desktop product composition builds the management surface with the mounted Chat lane and no Stardew coordinator", async () => {
@@ -406,7 +348,6 @@ test("desktop product composition builds the management surface with the mounted
   assert.equal(result.lease, 1);
   assert.equal(result.facade, 1);
   assert.equal(result.shared, 1);
-  assert.equal(result.session, 1);
 });
 
 test("desktop product composition source selects the Chat-only/management variants without any Stardew coordinator assembly", async () => {
@@ -428,7 +369,7 @@ test("desktop product composition source selects the Chat-only/management varian
   // and presentation admission as children; no game child participates.
   assert.match(
     source,
-    /createDesktopPrivateHostComposition\(rootLayoutCapability, session, \[\s*\{ step: "release_shared_authority"[\s\S]*?\{ step: "stop_admission"[\s\S]*?\]\)/,
+    /createDesktopPrivateHostComposition\(rootLayoutCapability, \[\s*\{ step: "release_shared_authority"[\s\S]*?\{ step: "stop_admission"[\s\S]*?\]\)/,
   );
   assert.doesNotMatch(source, /PRODUCT_INTEGRATION_CATALOG\.getProvider\("stardew"\)[\s\S]*?surface === "chat-only"/);
   assert.doesNotMatch(

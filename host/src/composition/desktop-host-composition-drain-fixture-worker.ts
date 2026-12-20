@@ -28,7 +28,6 @@ const counts = {
   shared: 0,
   lease: 0,
   facade: 0,
-  session: 0,
   target: 0,
   targetCloses: 0,
   presentationStarts: 0,
@@ -96,21 +95,6 @@ const composedManifest = Object.freeze({
     companionId: "companion_fixture",
     playerId: "player_fixture",
   }),
-});
-
-const session = Object.freeze({
-  arm: async () => {
-    throw new Error("unused");
-  },
-  launch: async () => {
-    throw new Error("unused");
-  },
-  contain: async () => {
-    throw new Error("unused");
-  },
-  close: async () => {
-    counts.session += 1;
-  },
 });
 
 const input = Object.freeze(
@@ -244,7 +228,7 @@ async function main(): Promise<void> {
   let outcome: "unexpected_success" | "original_failure_propagated" | "different_failure" | "constructed";
   let errorMessage: string | undefined;
   try {
-    const composition = await createDesktopProductComposition(rootLayoutCapability, session, input);
+    const composition = await createDesktopProductComposition(rootLayoutCapability, input);
     if (
       scenario === "chat-only-surface" ||
       scenario === "management-surface" ||

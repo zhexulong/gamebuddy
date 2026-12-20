@@ -4,8 +4,8 @@
  *
  * The runner drives the Desktop composition bootstrap itself: it installs the
  * selected production generation into a fresh gate-owned root, spawns the
- * bundled runtime through the single formal Host entry, serves the private
- * guardian-session hello, validates the bootstrap acknowledgement, and then
+ * bundled runtime through the single formal Host entry, validates the bootstrap
+ * acknowledgement, and then
  * talks to the composed chat-only surface through its authenticated Reference
  * Chat HTTP API to submit one real Dialogue turn. It never opens SQLite,
  * invokes a fake provider, or drives UI. Player Memory CRUD belongs to the

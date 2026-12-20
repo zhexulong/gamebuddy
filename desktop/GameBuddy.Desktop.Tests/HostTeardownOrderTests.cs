@@ -9,10 +9,10 @@ namespace GameBuddy.Desktop.Tests;
 /// Pins the ORDER of a clean quit: the launcher gives the child its controller EOF, waits for the
 /// child's own reclamation, and terminates only as the watchdog over that wait.
 ///
-/// The stand-in child is the fixture, on the real anonymous pipes and the real authenticated broker.
-/// It is what makes the difference observable: it runs the production Host's eight named reclamation
-/// steps when, and only when, its owner closes the session, so a launcher that terminates first
-/// leaves no journal at all.
+/// The stand-in child is the fixture, on the real anonymous pipes and the real controller channel.
+/// It is what makes the difference observable: it runs the production Host's seven named reclamation
+/// steps when, and only when, its owner closes the controller channel, so a launcher that terminates
+/// first leaves no journal at all.
 /// </summary>
 public sealed class HostTeardownOrderTests
 {
@@ -29,7 +29,6 @@ public sealed class HostTeardownOrderTests
         "drain_game_lifecycle",
         "reflect_session",
         "release_shared_authority",
-        "release_guardian_session",
         "release_voice_client",
         "release_termination_watchers",
     ];
@@ -177,79 +176,9 @@ public sealed class HostTeardownOrderTests
     }
 
     /// <summary>
-    /// The quit's ONE budget, measured on two real processes.
-    ///
-    /// A Guardian that is still holding a role when the child's controller EOF arrives was waited for
-    /// BEFORE the measured wait began: the player sat through the Guardian's exit and then the deadline
-    /// the child published, counted separately, and the number the launcher published described only
-    /// the second half. Here the native Guardian is parked in its own barrier - a real process that will
-    /// not leave - and the child ignores its EOF, so both waits really happen and the difference between
-    /// "what the record says" and "what the player waited" is a measured number rather than a reading.
-    /// </summary>
-    [Fact]
-    public async Task The_quit_spends_one_declared_deadline_across_the_guardian_and_the_host_child()
-    {
-        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
-        const long Declared = 900;
-        await using var harness = await BootstrapHandshakeHarness.CreateAsync(
-            acknowledgementPlan: $$"""{ "rewrite": { "drainDeadlineMs": {{Declared}} } }""",
-            reclamationPlan: """{ "ignoreEof": true }""",
-            silenceTimeout: Silence);
-        await using var lease = await harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None);
-        // The fixture child sends the real arm/launch pair and the native parks the role it created at
-        // this barrier, so the Guardian cannot leave until this test lets it go.
-        var barrier = Path.Combine(harness.Layout.DataRoot, "guardian-eof-barrier");
-        Directory.CreateDirectory(barrier);
-        var executable = WindowsNative.CreateFile(harness.Generation.TestGuardianExePath, WindowsNative.FileReadData | WindowsNative.FileExecute, WindowsNative.FileShareRead, IntPtr.Zero, WindowsNative.OpenExisting, WindowsNative.FileAttributeNormal, IntPtr.Zero);
-        Assert.False(executable.IsInvalid);
-        Assert.True(WindowsNative.GetFileInformationByHandle(executable, out var identity));
-        await using var image = new AdmittedGuardianImage(executable, harness.Generation.TestGuardianExePath, "test", identity);
-        await using var guardianSupervisor = new GuardianSupervisor { TestBarrierDirectory = barrier, TestBarrierPhase = "after-create" };
-        try
-        {
-            // The mount is the factory, not a lease: the broker creates this attempt's guardian from
-            // it when the fixture child arms, and settles it when the quit ends the attempt - so the
-            // guardian the quit waits for is a real parked process the test never holds.
-            await lease.AttachResidentGuardianFactory(token => guardianSupervisor.StartResidentAsync(image, token), CancellationToken.None);
-            File.WriteAllText(Path.Combine(harness.Layout.DataRoot, "broker-eof-race.trigger"), "trigger");
-            var parked = Path.Combine(barrier, "after-create.ready");
-            var parkDeadline = DateTimeOffset.UtcNow.AddSeconds(20);
-            while (!File.Exists(parked) && DateTimeOffset.UtcNow < parkDeadline) await Task.Delay(10);
-            Assert.True(File.Exists(parked), "the native guardian never reached its after-create barrier");
-
-            var elapsed = Stopwatch.StartNew();
-            await lease.DisposeAsync();
-            elapsed.Stop();
-
-            var record = Assert.Single(TeardownRecords(harness));
-            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(record));
-            var recorded = document.RootElement.GetProperty("elapsedMs").GetInt64();
-
-            // One budget: the whole quit fits inside the deadline the child published, plus the
-            // scheduling slack of two real processes on a shared machine. Two waits counted separately
-            // (the Guardian's exit, THEN the child's deadline) is exactly what this bound catches.
-            Assert.True(
-                elapsed.Elapsed < TimeSpan.FromMilliseconds(Declared + 1500),
-                $"the quit waited {elapsed.Elapsed.TotalMilliseconds:F0} ms for a {Declared} ms deadline");
-            // And the number the launcher publishes is the wait the player experienced, not a fragment
-            // of it: a record of ~{Declared} ms written after a quit that took four times that is a
-            // measurement no operator could act on.
-            Assert.True(
-                Math.Abs(recorded - elapsed.ElapsedMilliseconds) < 1500,
-                $"the record says {recorded} ms while the quit waited {elapsed.ElapsedMilliseconds} ms");
-        }
-        finally
-        {
-            // The broker settled the guardian it created; releasing the barrier is what lets a
-            // guardian the quit could not reach leave by itself instead of parking this test.
-            File.WriteAllText(Path.Combine(barrier, "after-create.release"), "release");
-        }
-    }
-
-    /// <summary>
     /// A drain that overruns the deadline it published by less than one of its own steps is not a hang.
     ///
-    /// The number the child publishes is the SUM of its eight step ceilings, so it bounds the steps and
+    /// The number the child publishes is the SUM of its seven step ceilings, so it bounds the steps and
     /// nothing else: not the delivery of the controller EOF that starts them, not the exit that follows
     /// the last one, and not this launcher noticing that exit. A launcher that waits exactly that sum
     /// kills a child which did everything it promised and then left inside the same order of magnitude
@@ -266,7 +195,7 @@ public sealed class HostTeardownOrderTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         await using var harness = await BootstrapHandshakeHarness.CreateAsync(
             acknowledgementPlan: """{ "rewrite": { "drainDeadlineMs": 300, "stepHangDeadlineMs": 1000 } }""",
-            // The child runs all eight steps and then takes its time to leave - the part of a drain the
+            // The child runs all seven steps and then takes its time to leave - the part of a drain the
             // published sum cannot bound, modelled at the only place the fixture can hold.
             reclamationPlan: """{ "holdMs": 700 }""",
             silenceTimeout: Silence);
