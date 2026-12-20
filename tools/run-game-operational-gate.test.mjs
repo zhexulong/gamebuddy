@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import {
+  loadConfig,
   OPERATIONAL_GATE_TIMEOUT_MS,
   parseArguments,
   prepareReportTarget,
   runOperationalGateIpc,
+  runProductionOperationalGate,
   terminateOwnedProcessTree,
   validateGateWindowMode,
   writeOperationalGateReport,
@@ -465,5 +467,288 @@ test("gate config rejects gameOperatorConfigPath and any raw Stardew fact field"
       );
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+function hostChildFixture(pid = 7001) {
+  const child = new EventEmitter();
+  child.pid = pid;
+  child.connected = true;
+  child.stdout = {
+    resumes: 0,
+    resume() {
+      this.resumes += 1;
+    },
+  };
+  child.stderr = {
+    pipes: 0,
+    pipe() {
+      this.pipes += 1;
+    },
+  };
+  child.send = (message, _handle, _options, callback) => {
+    child.sent.push(message);
+    if (typeof callback === "function") queueMicrotask(() => callback(null));
+    return true;
+  };
+  child.sent = [];
+  return child;
+}
+
+async function runGateWithExternal({ externalMode = "launch", ...behavior } = {}) {
+  const root = await mkdtemp(join(tmpdir(), "game-operational-gate-external-"));
+  const calls = [];
+  let hostChild;
+  let terminateCalls = 0;
+  const spawnProcess = (command, args, _options) => {
+    if (command === process.execPath && args[1] === "main.js") {
+      calls.push("host_spawn");
+      hostChild = hostChildFixture(behavior.hostPid ?? 7001);
+      return hostChild;
+    }
+    if (command === "taskkill.exe") {
+      terminateCalls += 1;
+      calls.push("host_terminate");
+      assert.deepEqual(args.slice(0, 1), ["/PID"]);
+      const reaper = new EventEmitter();
+      queueMicrotask(() => {
+        reaper.emit("close", 0, null);
+        hostChild.emit("exit", 1, null);
+      });
+      return reaper;
+    }
+    throw new Error(`unexpected spawn: ${command} ${args.join(" ")}`);
+  };
+  const config = {
+    deploymentManifestRef: resolve("runtime", "deployment-manifest.json"),
+    taskFixturePath: resolve("runtime", "task.json"),
+    windowMode: "background",
+    externalGame:
+      externalMode === "attach"
+        ? { mode: "attach", discoveryPath: join(root, "player-launched-service.json") }
+        : {
+            mode: "launch",
+            discoveryPath: join(root, "player-launched-service.json"),
+            gameRoot: resolve("game"),
+            modsPath: resolve("mods"),
+            saveSlot: "Farm_123456789",
+            evidencePath: join(root, "probe-evidence.jsonl"),
+          },
+    ...(behavior.externalGameOverride === undefined ? {} : { externalGame: behavior.externalGameOverride }),
+  };
+  let waitArguments;
+  let launchArguments;
+  let launchCalls = 0;
+  let externalCloseCalls = 0;
+  const result = await runProductionOperationalGate({
+    config,
+    task: "inspect the chest",
+    nonceSha256: nonce,
+    timeoutMs: 500,
+    spawnProcess,
+    waitForDiscovery: async (argumentsValue) => {
+      calls.push("wait_discovery");
+      waitArguments = argumentsValue;
+      if (behavior.waitError !== undefined) throw behavior.waitError;
+      if (behavior.waitImpl !== undefined) return await behavior.waitImpl(argumentsValue, hostChild);
+      return Object.freeze({ serviceInstanceId: "svc_fresh", pipeName: "pipe_fresh" });
+    },
+    launchExternalGame: async (argumentsValue) => {
+      launchCalls += 1;
+      calls.push("external_launch");
+      launchArguments = argumentsValue;
+      if (behavior.launchError !== undefined) throw behavior.launchError;
+      const handle = {
+        mode: externalMode,
+        pid: externalMode === "launch" ? 5555 : null,
+        owned: externalMode === "launch",
+        close: async () => {
+          externalCloseCalls += 1;
+          calls.push("external_close");
+          return behavior.externalClose ?? true;
+        },
+      };
+      if (behavior.readyOnLaunch !== false) {
+        setTimeout(() => {
+          hostChild.emit("message", ready);
+          setTimeout(() => hostChild.emit("message", terminal), 5);
+        }, 5);
+      }
+      return handle;
+    },
+  });
+  await rm(root, { recursive: true, force: true });
+  return {
+    result,
+    config,
+    calls,
+    hostChild,
+    waitArguments,
+    launchArguments,
+    launchCalls,
+    externalCloseCalls,
+    terminateCalls,
+  };
+}
+
+test("production wrapper waits for fresh discovery before launching or attaching the external probe and cleans up owned PIDs", async () => {
+  const launched = await runGateWithExternal({ externalMode: "launch" });
+  assert.equal(launched.result.state, "PASSED");
+  assert.deepEqual(launched.calls, [
+    "host_spawn",
+    "wait_discovery",
+    "external_launch",
+    "host_terminate",
+    "external_close",
+  ]);
+  assert.equal(launched.launchCalls, 1);
+  assert.equal(launched.externalCloseCalls, 1);
+  assert.equal(launched.terminateCalls, 1);
+  assert.equal(launched.waitArguments.discoveryPath, launched.config.externalGame.discoveryPath);
+  assert.equal(launched.waitArguments.previousServiceInstanceId, null);
+  assert.equal(launched.launchArguments.config.mode, "launch");
+  assert.equal(launched.launchArguments.windowMode, "background");
+  assert.equal(typeof launched.launchArguments.terminateProcessTree, "function");
+  assert.equal(launched.hostChild.sent.length, 1);
+  assert.equal(launched.hostChild.stdout.resumes, 1);
+  assert.equal(launched.hostChild.stderr.pipes, 1);
+
+  const attached = await runGateWithExternal({ externalMode: "attach" });
+  assert.equal(attached.result.state, "PASSED");
+  assert.deepEqual(attached.calls, [
+    "host_spawn",
+    "wait_discovery",
+    "external_launch",
+    "host_terminate",
+    "external_close",
+  ]);
+  assert.equal(attached.launchArguments.config.mode, "attach");
+  assert.equal(attached.terminateCalls, 1);
+  assert.equal(attached.externalCloseCalls, 1);
+});
+
+test("production wrapper blocks without launching the external game when discovery fails, the wrapper exits, or launch fails", async () => {
+  const timedOut = await runGateWithExternal({
+    waitError: new Error("external_game_discovery_timeout"),
+  });
+  assert.deepEqual(timedOut.result, { state: "BLOCKED", reasonCode: "external_game_discovery_timeout" });
+  assert.equal(timedOut.launchCalls, 0);
+  assert.deepEqual(timedOut.calls, ["host_spawn", "wait_discovery", "host_terminate"]);
+  assert.equal(timedOut.terminateCalls, 1);
+
+  const hostExited = await runGateWithExternal({
+    waitImpl: ({ signal }, exitedHostChild) =>
+      new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("external_game_discovery_aborted")), { once: true });
+        setTimeout(() => exitedHostChild.emit("exit", 1, null), 5);
+      }),
+  });
+  assert.deepEqual(hostExited.result, {
+    state: "BLOCKED",
+    reasonCode: "production_wrapper_exited_before_external_game_discovery",
+  });
+  assert.equal(hostExited.launchCalls, 0);
+  assert.equal(hostExited.terminateCalls, 0);
+
+  const failedLaunch = await runGateWithExternal({
+    launchError: new Error("external_game_spawn_failed"),
+  });
+  assert.deepEqual(failedLaunch.result, { state: "BLOCKED", reasonCode: "external_game_spawn_failed" });
+  assert.equal(failedLaunch.externalCloseCalls, 0);
+  assert.deepEqual(failedLaunch.calls, ["host_spawn", "wait_discovery", "external_launch", "host_terminate"]);
+
+  const invalidConfig = await runGateWithExternal({
+    externalGameOverride: {
+      mode: "launch",
+      discoveryPath: "relative/service.json",
+      gameRoot: resolve("game"),
+      modsPath: resolve("mods"),
+      saveSlot: "Farm_123456789",
+      evidencePath: resolve("run", "probe-evidence.jsonl"),
+    },
+  });
+  assert.deepEqual(invalidConfig.result, {
+    state: "BLOCKED",
+    reasonCode: "external_game_discovery_path_invalid",
+  });
+  assert.equal(invalidConfig.launchCalls, 0);
+  assert.deepEqual(invalidConfig.calls, []);
+});
+
+test("external game cleanup failure downgrades an otherwise passed gate to teardown_failure", async () => {
+  const result = await runGateWithExternal({ externalClose: false });
+  assert.deepEqual(result.result, { state: "BLOCKED", reasonCode: "teardown_failure" });
+  assert.equal(result.externalCloseCalls, 1);
+  assert.equal(result.terminateCalls, 1);
+});
+
+test("gate config requires and normalizes the external player-launched game contract", async () => {
+  const root = await mkdtemp(join(tmpdir(), "game-operational-gate-config-"));
+  try {
+    const baseConfig = {
+      runtimeRoot: resolve(root, "runtime"),
+      sharedIdentity: { continuityId: "continuity_01", playerId: "player_01", companionId: "companion_01" },
+      foreignIdentity: { continuityId: "foreign_01", playerId: "player_01", companionId: "companion_01" },
+      surfaceSessions: {
+        chat: "surface_chat_01",
+        game: "surface_game_01",
+        foreign: "surface_foreign_01",
+      },
+      deploymentManifestRef: resolve(root, "deployment-manifest.json"),
+      taskFixturePath: resolve(root, "task.json"),
+      windowMode: "background",
+      externalGame: {
+        mode: "launch",
+        discoveryPath: resolve(root, "runtime", "player-launched-service.json"),
+        gameRoot: resolve(root, "game"),
+        modsPath: resolve(root, "mods"),
+        saveSlot: "Farm_123456789",
+        evidencePath: resolve(root, "probe-evidence.jsonl"),
+      },
+    };
+    const configPath = join(root, "config.json");
+    await writeFile(configPath, JSON.stringify(baseConfig), "utf8");
+    const loaded = await loadConfig(configPath, nonce);
+    assert.equal(loaded.state, "READY");
+    assert.equal(loaded.externalGame.mode, "launch");
+    assert.equal(loaded.externalGame.serviceHoldMs, 300_000);
+    assert.equal(loaded.externalGame.discoveryPath, baseConfig.externalGame.discoveryPath);
+
+    const missingExternalPath = join(root, "missing-external.json");
+    const { externalGame: _omitted, ...withoutExternalGame } = baseConfig;
+    await writeFile(missingExternalPath, JSON.stringify(withoutExternalGame), "utf8");
+    await assert.rejects(() => loadConfig(missingExternalPath, nonce), /operational_gate_config_shape_invalid/);
+
+    const invalidExternalPath = join(root, "invalid-external.json");
+    await writeFile(
+      invalidExternalPath,
+      JSON.stringify({
+        ...baseConfig,
+        externalGame: { mode: "launch", discoveryPath: "relative/service.json" },
+      }),
+      "utf8",
+    );
+    await assert.rejects(() => loadConfig(invalidExternalPath, nonce), /external_game_config_invalid/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("runner source has no legacy coordinator fallback and wires the external player-launch adapter", async () => {
+  const source = await readFile(new URL("./run-game-operational-gate.mjs", import.meta.url), "utf8");
+  const adapter = await readFile(new URL("./lib/game-operational-gate-external-game.mjs", import.meta.url), "utf8");
+  assert.match(source, /from "\.\/lib\/game-operational-gate-external-game\.mjs"/);
+  assert.match(source, /launchExternalGame\(/);
+  assert.match(source, /parseExternalGameConfig\(parsed\.externalGame\)/);
+  assert.match(adapter, /GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE/);
+  assert.match(adapter, /_DISCOVERY/);
+  assert.match(adapter, /external_game_mode_launch_required/);
+  for (const forbidden of [
+    "activateHeadlessOperationalGame",
+    "createStardewProductionLifecycleCoordinator",
+    "headlessOperationalGame",
+    "stardew-production-lifecycle-coordinator",
+  ]) {
+    assert.equal(source.includes(forbidden), false, `legacy coordinator fallback in runner: ${forbidden}`);
   }
 });

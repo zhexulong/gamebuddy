@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 /**
  * Production-wrapper IPC orchestrator for the Game Operational Gate.
  *
@@ -9,12 +10,19 @@
  */
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath } from "node:fs/promises";
-import { spawn } from "node:child_process";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateGameOperationalGatePreflight } from "./lib/game-operational-gate-preflight.mjs";
 import { GAME_OPERATIONAL_GATE_EVIDENCE_KEYS } from "./game-operational-gate-evidence-keys.generated.mjs";
 import { GAME_OPERATIONAL_GATE_TRANSITION_KEYS } from "./game-operational-gate-transition-keys.generated.mjs";
+import {
+  EXTERNAL_GAME_DISCOVERY_POLL_INTERVAL_MS,
+  EXTERNAL_GAME_DISCOVERY_TIMEOUT_MS,
+  launchExternalOperationalGame,
+  parseExternalGameConfig,
+  readExternalGameDiscoveryRecord,
+  waitForFreshExternalGameDiscovery,
+} from "./lib/game-operational-gate-external-game.mjs";
+import { validateGameOperationalGatePreflight } from "./lib/game-operational-gate-preflight.mjs";
 import { LIVE_RUN_WINDOW_MODES } from "./live-run-window-modes.generated.mjs";
 import { PRODUCTION_GAME_TASK_READY_KEYS } from "./production-game-task-ready-keys.generated.mjs";
 
@@ -45,6 +53,7 @@ const CONFIG_KEYS = Object.freeze([
   "deploymentManifestRef",
   "taskFixturePath",
   "windowMode",
+  "externalGame",
 ]);
 /** Single-authority gate window-mode validation (derived from contracts/live-run-window-modes.v1.json). */
 export function validateGateWindowMode(value) {
@@ -87,7 +96,7 @@ export async function runOperationalGateIpc({
   teardownTimeoutMs = TEARDOWN_TIMEOUT_MS,
 }) {
   if (!transport || typeof transport !== "object") return blocked("operational_gate_transport_unavailable");
-  if (!SHA256.test(nonceSha256) || !canonicalTask(task)) return blocked("operational_gate_input_invalid");
+  if (!(SHA256.test(nonceSha256) && canonicalTask(task))) return blocked("operational_gate_input_invalid");
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1) return blocked("operational_gate_timeout_invalid");
   if (!Number.isSafeInteger(teardownTimeoutMs) || teardownTimeoutMs < 1)
     return blocked("operational_gate_teardown_timeout_invalid");
@@ -351,46 +360,117 @@ export async function terminateOwnedProcessTree(
   }
 }
 
-/** Starts exactly the reviewed production launcher and binds its IPC stream. */
-export async function runProductionOperationalGate({
-  config,
-  task,
-  nonceSha256,
-  timeoutMs = OPERATIONAL_GATE_TIMEOUT_MS,
-  spawnProcess = spawn,
-}) {
-  if (!config || typeof config !== "object" || !isAbsolute(config.deploymentManifestRef))
-    return blocked("deployment_manifest_ref_invalid");
-  let child;
+async function readPriorServiceInstanceId(discoveryPath) {
   try {
-    child = spawnProcess(
-      process.execPath,
-      [
-        PRODUCTION_LAUNCHER,
-        "main.js",
-        "--deployment-manifest-ref",
-        config.deploymentManifestRef,
-        "--operational-nonce",
-        nonceSha256,
-      ],
-      {
-        stdio: ["ignore", "pipe", "pipe", "ipc"],
-        windowsHide: true,
-        detached: process.platform !== "win32",
-        env: Object.freeze({
-          ...process.env,
-        }),
-      },
-    );
+    const prior = await readExternalGameDiscoveryRecord(discoveryPath);
+    return prior?.serviceInstanceId ?? null;
   } catch {
-    return blocked("production_wrapper_spawn_failed");
+    return null;
   }
+}
 
-  // Child stdout is intentionally drained and never parsed. In particular, a
-  // line that resembles terminal evidence cannot satisfy this IPC-only gate.
-  child.stdout?.resume?.();
-  child.stderr?.pipe?.(process.stderr);
-  const transport = Object.freeze({
+function monitorGateHostProcess(child, spawnProcess) {
+  let exited = false;
+  let errored = false;
+  const discoveryAbort = new AbortController();
+  child.once?.("exit", () => {
+    exited = true;
+    discoveryAbort.abort();
+  });
+  child.once?.("error", () => {
+    errored = true;
+    discoveryAbort.abort();
+  });
+  const stop = async () => {
+    if (exited) return true;
+    if (!Number.isSafeInteger(child.pid) || child.pid <= 0) return errored;
+    try {
+      return (await terminateOwnedProcessTree(child, { spawnProcess })) === true;
+    } catch {
+      return false;
+    }
+  };
+  return Object.freeze({
+    get exited() {
+      return exited;
+    },
+    get errored() {
+      return errored;
+    },
+    get discoverySignal() {
+      return discoveryAbort.signal;
+    },
+    stop,
+  });
+}
+
+async function closeExternalGame(external) {
+  try {
+    return (await external.close()) === true;
+  } catch {
+    return false;
+  }
+}
+
+async function encounteredHostFailure(host, reason) {
+  const stopped = await host.stop();
+  return blocked(stopped ? reason : "teardown_failure");
+}
+
+async function waitForDiscoveryOrFailure(host, externalConfig, options) {
+  try {
+    await options.waitForDiscovery({
+      discoveryPath: externalConfig.discoveryPath,
+      previousServiceInstanceId: options.previousServiceInstanceId,
+      timeoutMs: options.discoveryTimeoutMs,
+      pollIntervalMs: options.discoveryPollIntervalMs,
+      signal: host.discoverySignal,
+    });
+  } catch (error) {
+    if (host.exited)
+      return {
+        blocked: await encounteredHostFailure(host, "production_wrapper_exited_before_external_game_discovery"),
+      };
+    if (host.errored) return { blocked: await encounteredHostFailure(host, "production_wrapper_process_error") };
+    return { blocked: await encounteredHostFailure(host, safeReasonCode(error)) };
+  }
+  if (host.exited || host.errored)
+    return {
+      blocked: await encounteredHostFailure(
+        host,
+        host.exited ? "production_wrapper_exited_before_terminal" : "production_wrapper_process_error",
+      ),
+    };
+  return {};
+}
+
+async function startExternalProbeOrFailure(host, externalConfig, config, options) {
+  let external;
+  try {
+    external = await options.launchExternalGame({
+      config: externalConfig,
+      windowMode: config.windowMode,
+      spawnProcess: options.spawnProcess,
+      terminateProcessTree: (ownedChild) =>
+        terminateOwnedProcessTree(ownedChild, { spawnProcess: options.spawnProcess }),
+      baseEnvironment: process.env,
+    });
+  } catch (error) {
+    return { blocked: await encounteredHostFailure(host, safeReasonCode(error)) };
+  }
+  if (!external || typeof external.close !== "function")
+    return { blocked: await encounteredHostFailure(host, "external_game_launcher_unavailable") };
+  if (!(host.exited || host.errored)) return { external };
+  const closed = await closeExternalGame(external);
+  const stopped = await host.stop();
+  if (!(closed && stopped)) return { blocked: blocked("teardown_failure") };
+  return {
+    blocked: blocked(host.exited ? "production_wrapper_exited_before_terminal" : "production_wrapper_process_error"),
+  };
+}
+
+function createProductionTransport(child, spawnProcess) {
+  return Object.freeze({
     send: (message, callback) => child.send(message, undefined, undefined, callback),
     onMessage: (listener) => {
       child.on("message", listener);
@@ -410,9 +490,81 @@ export async function runProductionOperationalGate({
     },
     terminate: () => terminateOwnedProcessTree(child, { spawnProcess }),
   });
-  return runOperationalGateIpc({ transport, task, nonceSha256, timeoutMs });
 }
 
+/** Starts the reviewed production launcher, supplies the external player-launched probe, and binds its IPC stream. */
+export async function runProductionOperationalGate({
+  config,
+  task,
+  nonceSha256,
+  timeoutMs = OPERATIONAL_GATE_TIMEOUT_MS,
+  spawnProcess = spawn,
+  discoveryTimeoutMs = EXTERNAL_GAME_DISCOVERY_TIMEOUT_MS,
+  discoveryPollIntervalMs = EXTERNAL_GAME_DISCOVERY_POLL_INTERVAL_MS,
+  waitForDiscovery = (options) => waitForFreshExternalGameDiscovery(options),
+  launchExternalGame = launchExternalOperationalGame,
+}) {
+  if (!config || typeof config !== "object" || !isAbsolute(config.deploymentManifestRef))
+    return blocked("deployment_manifest_ref_invalid");
+  let externalConfig;
+  try {
+    externalConfig = parseExternalGameConfig(config.externalGame);
+  } catch (error) {
+    return blocked(safeReasonCode(error));
+  }
+  const previousServiceInstanceId = await readPriorServiceInstanceId(externalConfig.discoveryPath);
+  let child;
+  try {
+    child = spawnProcess(
+      process.execPath,
+      [
+        PRODUCTION_LAUNCHER,
+        "main.js",
+        "--deployment-manifest-ref",
+        config.deploymentManifestRef,
+        "--operational-nonce",
+        nonceSha256,
+      ],
+      {
+        stdio: ["ignore", "pipe", "pipe", "ipc"],
+        windowsHide: true,
+        detached: process.platform !== "win32",
+        env: Object.freeze({ ...process.env }),
+      },
+    );
+  } catch {
+    return blocked("production_wrapper_spawn_failed");
+  }
+  // Child stdout is intentionally drained and never parsed. In particular, a
+  // line that resembles terminal evidence cannot satisfy this IPC-only gate.
+  child.stdout?.resume?.();
+  child.stderr?.pipe?.(process.stderr);
+  const host = monitorGateHostProcess(child, spawnProcess);
+  const options = {
+    waitForDiscovery,
+    launchExternalGame,
+    spawnProcess,
+    previousServiceInstanceId,
+    discoveryTimeoutMs,
+    discoveryPollIntervalMs,
+  };
+  const discovery = await waitForDiscoveryOrFailure(host, externalConfig, options);
+  if (discovery.blocked !== undefined) return discovery.blocked;
+  const externalResult = await startExternalProbeOrFailure(host, externalConfig, config, options);
+  if (externalResult.blocked !== undefined) return externalResult.blocked;
+  const external = externalResult.external;
+  const transport = createProductionTransport(child, spawnProcess);
+  let result;
+  let thrown;
+  try {
+    result = await runOperationalGateIpc({ transport, task, nonceSha256, timeoutMs });
+  } catch (error) {
+    thrown = error;
+  }
+  if (!(await closeExternalGame(external))) return blocked("teardown_failure");
+  if (thrown !== undefined) throw thrown;
+  return result;
+}
 function parseTaskReady(value) {
   if (
     !exactRecord(value, PRODUCTION_GAME_TASK_READY_KEYS) ||
@@ -516,7 +668,7 @@ function canonicalTask(value) {
   return scalarValues >= 1;
 }
 
-async function loadConfig(path, nonceSha256) {
+export async function loadConfig(path, nonceSha256) {
   if (!isAbsolute(path) || path.length > PATH_LIMIT) throw new Error("config_path_invalid");
   let parsed;
   try {
@@ -525,12 +677,18 @@ async function loadConfig(path, nonceSha256) {
     throw new Error("operational_gate_config_unreadable");
   }
   if (!exactRecord(parsed, CONFIG_KEYS)) throw new Error("operational_gate_config_shape_invalid");
-  if (!isAbsoluteString(parsed.deploymentManifestRef) || !isAbsoluteString(parsed.taskFixturePath))
+  if (!(isAbsoluteString(parsed.deploymentManifestRef) && isAbsoluteString(parsed.taskFixturePath)))
     throw new Error("deployment_manifest_or_fixture_path_invalid");
   // The single-authority window-mode vocabulary comes from the live-run tool
   // contract (mirror of host/src/live-run/window-mode.ts); the gate accepts
   // only the frozen five modes and fails closed on anything else.
   if (!validateGateWindowMode(parsed.windowMode)) throw new Error("operational_gate_config_window_mode_invalid");
+  let externalGame;
+  try {
+    externalGame = parseExternalGameConfig(parsed.externalGame);
+  } catch (error) {
+    throw error instanceof Error ? error : new Error("external_game_config_invalid");
+  }
   // The preflight module remains pure. Its nonce field is supplied by this
   // attempt, never accepted from configuration, so every launch is unique.
   const preflight = validateGameOperationalGatePreflight({
@@ -547,6 +705,7 @@ async function loadConfig(path, nonceSha256) {
     deploymentManifestRef: parsed.deploymentManifestRef,
     taskFixturePath: parsed.taskFixturePath,
     windowMode: parsed.windowMode,
+    externalGame,
   });
 }
 
