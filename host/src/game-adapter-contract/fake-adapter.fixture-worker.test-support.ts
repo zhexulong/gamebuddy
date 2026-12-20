@@ -55,6 +55,8 @@ let negotiatedCapabilities = new Set<string>();
 const declaredObservationKinds = new Set<string>(FAKE_ADAPTER_OBSERVATION_KINDS.map((entry) => entry.kind));
 let speechLimitChars = FAKE_ADAPTER_LIMITS.maxSpeechChars;
 let worldRevision = 10;
+let catalogRevision: number | undefined;
+let catalogSequence = 0;
 type PendingAction = Readonly<{
   message: ActionExecuteMessage;
   behavior: "stall" | "late_receipt";
@@ -63,6 +65,7 @@ type CachedReceipt = Readonly<{
   receipt: ActionReceiptPayload;
   actionId: string;
   actionVersion: number;
+  catalogRevision: number;
   arguments: ActionExecutePayload["arguments"];
   programContext: ActionExecutePayload["programContext"];
 }>;
@@ -104,6 +107,7 @@ function cacheReceipt(payload: ActionExecutePayload, receipt: ActionReceiptPaylo
     receipt: structuredClone(receipt),
     actionId: payload.actionId,
     actionVersion: payload.actionVersion,
+    catalogRevision: payload.catalogRevision,
     arguments: structuredClone(payload.arguments),
     programContext: payload.programContext === undefined ? undefined : structuredClone(payload.programContext),
   });
@@ -113,6 +117,7 @@ function matchesCachedBinding(cached: CachedReceipt, payload: ActionExecutePaylo
   return (
     cached.actionId === payload.actionId &&
     cached.actionVersion === payload.actionVersion &&
+    cached.catalogRevision === payload.catalogRevision &&
     isDeepStrictEqual(cached.programContext, payload.programContext) &&
     isDeepStrictEqual(cached.arguments, payload.arguments)
   );
@@ -159,10 +164,10 @@ function announceClaim(): void {
   });
 }
 
-function publishCatalog(): void {
+function publishCatalog(nextRevision: number): number {
   if (boundSessionId === undefined) throw new Error("fake_adapter_catalog_without_bound_session");
   const payload = {
-    catalogRevision: 1,
+    catalogRevision: nextRevision,
     actions: [...FAKE_ADAPTER_ACTIONS],
     limits: FAKE_ADAPTER_CATALOG_LIMITS,
   };
@@ -176,19 +181,22 @@ function publishCatalog(): void {
     versions.add(action.version);
     publishedActions.set(action.id, versions);
   }
+  catalogSequence += 1;
+  catalogRevision = nextRevision;
   writeFrame({
     ...frameBase("catalog.publish"),
     sessionId: boundSessionId,
-    seq: 1,
+    seq: catalogSequence,
     payload,
   });
+  return nextRevision;
 }
 
 function bindSession(message: SessionBindMessage): void {
   if (message.replyTo !== claimRequestId) throw new Error("fake_adapter_bind_reply_to_mismatch");
   if (boundSessionId !== undefined) throw new Error("fake_adapter_session_already_bound");
   boundSessionId = message.payload.sessionId;
-  publishCatalog();
+  publishCatalog(1);
 }
 
 function acceptWelcome(message: WelcomeMessage): void {
@@ -213,6 +221,14 @@ function handleActionExecute(message: ActionExecuteMessage): void {
     return;
   }
   const payload = message.payload;
+  if (catalogRevision === undefined || payload.catalogRevision !== catalogRevision) {
+    sendError(
+      message.requestId,
+      "catalog_revision_mismatch",
+      `action.execute catalogRevision ${payload.catalogRevision} does not match published catalogRevision ${catalogRevision ?? "none"}`,
+    );
+    return;
+  }
   const cached = receiptsByKey.get(payload.actionIdempotencyKey);
   if (cached !== undefined) {
     if (!matchesCachedBinding(cached, payload)) {
@@ -233,6 +249,24 @@ function handleActionExecute(message: ActionExecuteMessage): void {
       "action_version_unavailable",
       `action ${payload.actionId}@${payload.actionVersion} is not declared in the published catalog`,
     );
+    return;
+  }
+  if (payload.actionId === PROBE_ACTION_IDS.republish) {
+    const nextRevision = publishCatalog(catalogRevision + 1);
+    const receipt: ActionReceiptPayload = {
+      actionId: payload.actionId,
+      actionVersion: payload.actionVersion,
+      catalogRevision: payload.catalogRevision,
+      actionIdempotencyKey: payload.actionIdempotencyKey,
+      ...(payload.programContext !== undefined ? { programContext: payload.programContext } : {}),
+      status: "succeeded",
+      result: { catalogRevision: nextRevision },
+      evidence: { nativeEvent: "probe_republish_catalog" },
+      postcondition: { satisfied: true },
+      worldRevision,
+    };
+    cacheReceipt(payload, receipt);
+    sendReceipt(message.requestId, receipt);
     return;
   }
   if (payload.actionId === PROBE_ACTION_IDS.stall || payload.actionId === PROBE_ACTION_IDS.lateReceipt) {
@@ -264,6 +298,7 @@ function buildReceiptForAction(payload: ActionExecutePayload): ActionReceiptPayl
   const base = {
     actionId: payload.actionId,
     actionVersion: payload.actionVersion,
+    catalogRevision: payload.catalogRevision,
     actionIdempotencyKey: payload.actionIdempotencyKey,
     ...(payload.programContext !== undefined ? { programContext: payload.programContext } : {}),
   };
@@ -354,6 +389,7 @@ function handleSessionStop(message: SessionStopMessage): void {
   const receipt: ActionReceiptPayload = {
     actionId: payload.actionId,
     actionVersion: payload.actionVersion,
+    catalogRevision: payload.catalogRevision,
     actionIdempotencyKey: payload.actionIdempotencyKey,
     ...(payload.programContext !== undefined ? { programContext: payload.programContext } : {}),
     status: "cancelled",

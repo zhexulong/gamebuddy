@@ -65,6 +65,7 @@ export const PROBE_ACTION_IDS = Object.freeze({
   stall: "probe_stall",
   uncertain: "probe_uncertain",
   lateReceipt: "probe_late_receipt",
+  republish: "probe_republish_catalog",
   crash: "probe_crash",
 } as const);
 
@@ -166,6 +167,19 @@ export const FAKE_ADAPTER_ACTIONS: readonly ActionDescriptorDeclaration[] = [
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
     resultSchema: { type: "object", additionalProperties: false, properties: {} },
     policyTags: ["world_mutation"],
+  },
+  {
+    id: PROBE_ACTION_IDS.republish,
+    version: 1,
+    title: "Republish catalog revision",
+    description: "Publishes the next catalog revision while keeping the scheduled revision on the action receipt.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: { catalogRevision: { type: "integer", minimum: 1 } },
+    },
+    policyTags: [],
   },
   {
     id: PROBE_ACTION_IDS.crash,

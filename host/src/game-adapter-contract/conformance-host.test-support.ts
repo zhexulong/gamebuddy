@@ -192,6 +192,9 @@ export class AdapterConformanceHost {
     if (response.type !== "action.receipt") {
       throw new Error(`expected_action_receipt:${response.type}`);
     }
+    if (response.payload.catalogRevision !== payload.catalogRevision) {
+      throw new Error("action_receipt_catalog_revision_mismatch");
+    }
     if (
       response.payload.actionId !== payload.actionId ||
       response.payload.actionVersion !== payload.actionVersion ||
@@ -514,6 +517,7 @@ function cancelPendingNodes(states: ReadonlyMap<string, NodeState>): void {
 async function dispatchNode(
   host: AdapterConformanceHost,
   programId: string,
+  catalogRevision: number,
   ready: NodeState,
   options: RunProgramOptions,
   scheduledNodeIds: string[],
@@ -523,6 +527,7 @@ async function dispatchNode(
   const receiptPromise = host.executeAction({
     actionId: ready.spec.actionId,
     actionVersion: ready.spec.actionVersion,
+    catalogRevision,
     arguments: ready.spec.arguments,
     actionIdempotencyKey: `act_${programId}_${ready.spec.nodeId}`,
     programContext: { programId, nodeId: ready.spec.nodeId },
@@ -573,7 +578,14 @@ export async function runHostProgram(
     }
     markBlockedNodes(states, stateOf);
     if ([...states.values()].every((node) => node.state === "terminal")) break;
-    await dispatchNode(host, programId, findReadyNode(states, stateOf, programId), options, scheduledNodeIds);
+    await dispatchNode(
+      host,
+      programId,
+      catalog.catalogRevision,
+      findReadyNode(states, stateOf, programId),
+      options,
+      scheduledNodeIds,
+    );
   }
   const outcomes = collectProgramOutcomes(states, programId);
   return {

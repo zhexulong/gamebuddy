@@ -54,6 +54,7 @@ const actionExecute = Object.freeze({
   payload: {
     actionId: "probe_move",
     actionVersion: 1,
+    catalogRevision: 1,
     arguments: { to: "farm" },
     actionIdempotencyKey: "act_dag-ok_a",
     programContext: { programId: "dag-ok", nodeId: "a" },
@@ -70,6 +71,7 @@ const actionReceipt = Object.freeze({
   payload: {
     actionId: "probe_move",
     actionVersion: 1,
+    catalogRevision: 1,
     actionIdempotencyKey: "act_dag-ok_a",
     programContext: { programId: "dag-ok", nodeId: "a" },
     status: "succeeded",
@@ -108,6 +110,36 @@ test("core message schemas accept the closed happy-path frames", () => {
     const result = validateGameAdapterMessage(message);
     assert.equal(result.ok, true, `${String(message.type)}: ${JSON.stringify(result)}`);
     assert.equal(result.ok && result.type, message.type);
+  }
+});
+
+test("action.execute and action.receipt require a positive catalogRevision binding", () => {
+  const withoutCatalogRevision = (payload: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(payload).filter(([key]) => key !== "catalogRevision"));
+  const frames = [
+    [GameAdapterValidators.ActionExecute, actionExecute],
+    [GameAdapterValidators.ActionReceipt, actionReceipt],
+  ] as const;
+  for (const [validator, frame] of frames) {
+    const payload = frame.payload as unknown as Record<string, unknown>;
+    assert.equal(validator.Check(frame), true, `${frame.type} accepts catalogRevision`);
+    assert.equal(
+      validator.Check({ ...frame, payload: withoutCatalogRevision(payload) }),
+      false,
+      `${frame.type} requires catalogRevision`,
+    );
+    assert.equal(
+      validateGameAdapterMessage({ ...frame, payload: withoutCatalogRevision(payload) }).ok,
+      false,
+      `${frame.type} without catalogRevision fails the closed union`,
+    );
+    for (const invalid of [0, -1, 1.5, "1"]) {
+      assert.equal(
+        validator.Check({ ...frame, payload: { ...payload, catalogRevision: invalid } }),
+        false,
+        `${frame.type} rejects catalogRevision ${JSON.stringify(invalid)}`,
+      );
+    }
   }
 });
 

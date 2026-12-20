@@ -191,6 +191,7 @@ function receiptProjectionFindings(receipts: readonly SourceReceipt[]): string[]
       payload: {
         actionId: receipt.actionId,
         actionVersion: 1,
+        catalogRevision: 1,
         actionIdempotencyKey: `corpus_${index}`,
         status: receipt.state,
         evidence: receipt.evidence,
@@ -223,6 +224,26 @@ test("full Stardew live receipt corpus maps into production action.receipt witho
   t.diagnostic(
     `authority_receipt_corpus: ${corpus.receipts.length} real receipts, ${sourceFields.size} source fields, ${Object.keys(RECEIPT_METADATA_FIELDS).length} classified metadata field(s), ${findings.length} findings`,
   );
+});
+
+test("authority receipt gate requires a positive catalogRevision on projected action receipts", () => {
+  const wire = (catalogRevision: number | undefined) => ({
+    protocol: GAME_ADAPTER_PROTOCOL,
+    type: "action.receipt",
+    requestId: "evt_catalog_revision",
+    replyTo: "req_catalog_revision",
+    payload: {
+      actionId: "probe_move",
+      actionVersion: 1,
+      actionIdempotencyKey: "act_catalog_revision",
+      status: "succeeded",
+      worldRevision: 1,
+      ...(catalogRevision === undefined ? {} : { catalogRevision }),
+    },
+  });
+  assert.equal(GameAdapterValidators.ActionReceipt.Check(wire(1)), true);
+  assert.equal(GameAdapterValidators.ActionReceipt.Check(wire(undefined)), false);
+  assert.equal(GameAdapterValidators.ActionReceipt.Check(wire(0)), false);
 });
 
 test("authority receipt gate names an unclassified real field and an unknown terminal state", () => {

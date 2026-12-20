@@ -212,6 +212,7 @@ export const GameAdapterSchemas = Object.freeze({
         {
           actionId: ActionId,
           actionVersion: PositiveInt,
+          catalogRevision: PositiveInt,
           arguments: JsonObject,
           actionIdempotencyKey: OpaqueId,
           programContext: Type.Optional(ProgramContext),
@@ -233,6 +234,7 @@ export const GameAdapterSchemas = Object.freeze({
         {
           actionId: ActionId,
           actionVersion: PositiveInt,
+          catalogRevision: PositiveInt,
           actionIdempotencyKey: OpaqueId,
           programContext: Type.Optional(ProgramContext),
           status: TerminalExecutionStateSchema(),

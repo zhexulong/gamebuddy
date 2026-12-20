@@ -46,6 +46,7 @@ async function launchBoundProbe(): Promise<BoundProbe> {
 function actionPayload(params: {
   actionId: string;
   actionVersion?: number;
+  catalogRevision?: number;
   arguments?: Record<string, unknown>;
   actionIdempotencyKey: string;
   programId: string;
@@ -55,6 +56,7 @@ function actionPayload(params: {
   return {
     actionId: params.actionId,
     actionVersion: params.actionVersion ?? 1,
+    catalogRevision: params.catalogRevision ?? 1,
     arguments: params.arguments ?? {},
     actionIdempotencyKey: params.actionIdempotencyKey,
     programContext: { programId: params.programId, nodeId: params.nodeId },
@@ -147,6 +149,11 @@ function assertStopRaceInvariant(observation: StopRaceObservation): void {
     observation.actionReceipt.actionVersion,
     observation.actionExecute.actionVersion,
     `receipt_correlation_action_version:${scenario}`,
+  );
+  assert.equal(
+    observation.actionReceipt.catalogRevision,
+    observation.actionExecute.catalogRevision,
+    `receipt_correlation_catalog_revision:${scenario}`,
   );
   assert.equal(
     observation.actionReceipt.actionIdempotencyKey,
@@ -277,6 +284,7 @@ function syntheticStopObservation(schedule: StopRaceSchedule): StopRaceObservati
   const actionReceipt: ActionReceiptPayload = {
     actionId: actionExecute.actionId,
     actionVersion: actionExecute.actionVersion,
+    catalogRevision: actionExecute.catalogRevision,
     actionIdempotencyKey: actionExecute.actionIdempotencyKey,
     ...(actionExecute.programContext === undefined ? {} : { programContext: actionExecute.programContext }),
     status: succeeded ? "succeeded" : "cancelled",
@@ -338,6 +346,13 @@ test("stop/receipt invariant falsifier rejects retries, duplicate effects, epoch
     ["side_effect_count_before_stop", { ...valid, sideEffects: [effect, effect] }],
     ["stop_epoch_mismatch", { ...valid, stopSettled: { ...valid.stopSettled, stopEpoch: 99 } }],
     ["receipt_status_before_stop", { ...valid, actionReceipt: { ...valid.actionReceipt, status: "cancelled" } }],
+    [
+      "receipt_correlation_catalog_revision",
+      {
+        ...valid,
+        actionReceipt: { ...valid.actionReceipt, catalogRevision: valid.actionReceipt.catalogRevision + 1 },
+      },
+    ],
     [
       "receipt_stop_frame_order",
       {
@@ -528,6 +543,7 @@ test("duplicate invariant falsifier rejects retries, duplicate effects and recei
   const firstReceipt: ActionReceiptPayload = {
     actionId: PROBE_ACTION_IDS.move,
     actionVersion: 1,
+    catalogRevision: 1,
     actionIdempotencyKey: "act_synthetic_duplicate",
     programContext: { programId: "synthetic-duplicate", nodeId: "after" },
     status: "succeeded",
