@@ -12,6 +12,7 @@ import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
 import { createCompanionRuntime } from "../../runtime.js";
 import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premises-store.js";
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
+import { recallDiagnostics } from "../../test-support/memory-recall-diagnostics.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
 import {
   createMaterializerExperienceBridge,
@@ -330,7 +331,10 @@ test("flushed game experience episode is recalled in Chat <memory-recall> via CJ
       const headText2 = textOfMsg2(out2[0]);
       const tailText2 = textOfMsg2(out2[out2.length - 1]);
       assert.doesNotMatch(headText2, /使用小桶或加工机器/u, "long-tail episode should be evicted from m[0]");
-      assert.match(tailText2, /<memory-recall>/u, "Chat turn should receive <memory-recall>");
+      if (!/<memory-recall>/u.test(tailText2))
+        assert.fail(
+          `Chat turn should receive <memory-recall>: ${recallDiagnostics(savedRuntimeCwd, continuityId, "使用小桶或加工机器")}`,
+        );
       assert.match(tailText2, /使用小桶或加工机器/u, "CJK FTS5 should recall the long-tail Game experience episode");
       assert.ok(
         tailObserved.some((obs) => obs.mode === "ongoing_fts5" && /使用小桶或加工机器/u.test(obs.previewText)),
