@@ -13,65 +13,60 @@
  *   * `talk_to_npc` — the sensitivity register requires shared-world evidence
  *     before it may leave Experimental.
  * Starting that lobby used to be a hand-built, human-driven invocation. This
- * script is the one programmatic entry: it starts the two-process topology, runs
- * the gate runner against the live AI-client bridge, and reports ONE named
+ * script is the one programmatic entry: it starts the player-launched topology,
+ * runs the gate runner against the live AI-client bridge, and reports ONE named
  * outcome.
  *
- * WHY IT DRIVES `run-stardew-shared-world-action.ps1` AND NOT THE PREVIEW LAUNCHER
- * ------------------------------------------------------------------------------
- * `tools/start-farmhand-launcher.ps1` also starts a two-process topology, but it
- * additionally starts the immutable Preview, and the Preview is itself a bridge
- * CLIENT of the AI farmhand. The Mod's named-pipe bridge accepts exactly one
- * connection at a time (`NamedPipeServerStream(..., maxNumberOfServerInstances: 1)`,
- * `integrations/stardew/LocalPipeBridge.cs:112`), so the Preview would own the
- * single bridge slot and the gate runner could never connect. The shared-world
- * driver is the same Host → attachment → AI-client sequence WITHOUT a bridge
- * consumer, which is precisely the entry a gate needs. The Preview launcher is
- * still the right entry for the interactive Companion Preview; it is not a gate
- * entry.
+ * WHY IT USES THE PLAYER-LAUNCHED TOPOLOGY
+ * ----------------------------------------
+ * The external player Stardew/SMAPI/Mod is launched through the env-gated
+ * `PlayerLaunchProbe` service contract; the Host's own player-launched session
+ * service publishes the same-user discovery record and issues the real session
+ * material; the player's Mod arms `PlayerLaunchedHosting`; and the paired AI
+ * client joins through the signed farmhand manifest. The Mod's named-pipe bridge
+ * accepts exactly one connection at a time (`NamedPipeServerStream(...,
+ * maxNumberOfServerInstances: 1)`, `integrations/stardew/LocalPipeBridge.cs:112`),
+ * so the action smoke runner remains the single bridge consumer and the authority
+ * for the action's own evidence. The old Player Host/AI-client driver is not a
+ * fallback.
  *
- * WHAT THE DRIVER WAITS FOR (the readiness signal this entry relies on)
- * --------------------------------------------------------------------
- * Before it runs any gate, the driver waits for exactly two live facts, both
- * owned by the Mod:
- *   1. the Host's own line `HostAutomation native world ready for save '<save>';
- *      native LAN server started.` — the native LAN server is up; and
+ * WHAT THE LAUNCH LAYER WAITS FOR (the readiness signal this entry relies on)
+ * --------------------------------------------------------------------------
+ * Before it runs any gate, the launch layer waits for exactly two live facts:
+ *   1. the Host service's fresh same-user discovery record (`player-launched-
+ *      service.json`) naming a new `serviceInstanceId`; and
  *   2. the AI client's own line `FarmhandProvisioner reached readyToPlay with
  *      the expected native Farmhand identity and save/world scope.`
- *      (`integrations/stardew/FarmhandProvisioner.cs:149`) — the vanilla LAN
+ *      (`integrations/stardew/FarmhandProvisioner.cs:177`) — the vanilla LAN
  *      handshake completed and the farmhand's `UniqueMultiplayerID` and
  *      save/world scope match the signed manifest.
- * No readiness state is re-derived here; the driver's wait IS the authority.
+ * No readiness state is re-derived here; those waits ARE the authority.
  *
- * HOW THE AI CLIENT IS TOLD WHICH SCENARIO TO ARM
- * -----------------------------------------------
- * `run-stardew-shared-world-action.ps1` copies the two profile roots it is given
- * and then arms the copied Host config itself only when it is passed `-Action`
- * (its internal `ACTION_SETUP` table). `send_multiplayer_chat` is not in that
- * table and its `-Action` branch is fail-closed (`shared_world_action_not_wired`),
- * so this entry pre-arms PRIVATE COPIES of the profiles instead: the Host copy
- * gets `HostAutomation.FixtureScenario`, and the AI copy gets the Experimental
- * opt-in the action needs. It never writes the shared A-host / A-ai-client
- * profiles (those are other lanes' transaction inputs), so this entry shares no
- * lock and no mutable state with them.
+ * HOW THE WORLD IS ARMED
+ * ----------------------
+ * The launch layer writes PRIVATE profile copies under the run root: the player
+ * copy carries `HostAutomation.FixtureScenario`/`SaveName` (and the paired Host
+ * player script when the scenario needs it) with no legacy Host role, and the AI
+ * copy gets the Experimental opt-in the action needs plus its manifest-driven
+ * `FarmhandProvisioner`. It never writes the shared A-host / A-ai-client
+ * profiles, so this entry shares no lock and no mutable state with them.
  *
  * This entry grants no capability, changes no action contract, and publishes no
  * decision: it starts the topology, runs the gate runner, and reduces the
- * driver's result to a named outcome.
+ * launcher's result to a named outcome.
  */
-import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
+import { runPairedLivePlayerGate } from "./lib/stardew-paired-live-player-launch.mjs";
 import { STARDEW_SHARED_WORLD_ACTION_SCENARIOS } from "./stardew-action-gate-descriptors.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const DRIVER = join(REPOSITORY_ROOT, "tools", "run-stardew-shared-world-action.ps1");
 const DEFAULT_RELEASE_DIR = join(REPOSITORY_ROOT, "integrations", "stardew", "bin", "Release", "net6.0");
 
 /**
@@ -307,53 +302,15 @@ export async function armGateProfiles({ fixtureRoots, runRoot, plan, expectedFar
   };
 }
 
-/** Resolve the PowerShell 7 host first, then Windows PowerShell. */
-function resolvePowerShell() {
-  const probe = spawnSync("where.exe", ["pwsh"], { encoding: "utf8", windowsHide: true });
-  return probe.status === 0 ? "pwsh" : "powershell";
-}
-
-/** Kill the driver and every process it owns. A launcher-owned tree only. */
-function killTree(pid) {
-  if (!Number.isSafeInteger(pid)) return;
-  spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-}
-
-/**
- * Run the driver with a bounded wall clock and collect its output.
- *
- * The bound exists so a hung SMAPI child cannot hold this entry forever; it is
- * never a success path. The driver's own `finally` tears the two SMAPI children
- * down in reverse order, and this kills the whole tree on the timeout path.
- */
-function runDriver({ powerShell, args, timeoutSeconds, cwd }) {
-  return new Promise((resolvePromise) => {
-    const child = spawn(powerShell, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRIVER, ...args], {
-      cwd,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    const stdout = [];
-    const stderr = [];
-    let settled = false;
-    const finish = (exitCode, timedOut) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolvePromise({ exitCode, timedOut, stdout: stdout.join(""), stderr: stderr.join("") });
+export function classifyPlayerLaunchedGateOutcome(result) {
+  if (result?.state === "passed") return { state: "passed", reasonCode: "multiplayer_gate_passed" };
+  if (result?.state === "failed") return { state: "failed", reasonCode: "multiplayer_gate_action_failed" };
+  if (result?.state === "blocked")
+    return {
+      state: "blocked",
+      reasonCode: `multiplayer_gate_topology_failed:${String(result.reasonCode ?? "unknown")}`,
     };
-    const timer = setTimeout(
-      () => {
-        killTree(child.pid);
-        finish(null, true);
-      },
-      (timeoutSeconds + 60) * 1_000,
-    );
-    child.stdout.on("data", (chunk) => stdout.push(String(chunk)));
-    child.stderr.on("data", (chunk) => stderr.push(String(chunk)));
-    child.on("error", () => finish(null, false));
-    child.on("close", (code) => finish(code, false));
-  });
+  return { state: "blocked", reasonCode: "multiplayer_gate_driver_output_missing" };
 }
 
 async function main(argv) {
@@ -361,67 +318,35 @@ async function main(argv) {
   const plan = resolveMultiplayerGatePlan({ action: request.action, runner: request.runner });
 
   if (process.platform !== "win32") throw new Error("multiplayer_gate_windows_only");
-  if (!existsSync(DRIVER)) throw new Error("multiplayer_gate_driver_missing");
   if (!existsSync(join(request.gamePath, "StardewModdingAPI.exe"))) throw new Error("multiplayer_gate_smapi_missing");
   if (!existsSync(join(request.releaseDir, "GameBuddy.Stardew.dll")))
     throw new Error("multiplayer_gate_release_missing");
 
   const fixtureRoots = resolveStardewFixtureRoots({ profileRoot: request.profileRoot ?? undefined });
   const runRoot = request.runRoot ?? join(fixtureRoots.profileRoot, `multiplayer-gate-${randomUUID()}`);
-  const sessionDirectory = join(runRoot, "session");
-  const probeRoot = join(runRoot, "probe");
-  const resultFile = request.resultFile ?? join(runRoot, "driver-result.json");
-
-  let armed = null;
-  let outcome;
+  let result;
   try {
-    await mkdir(runRoot, { recursive: true });
-    armed = await armGateProfiles({ fixtureRoots, runRoot, plan, expectedFarmhandId: request.expectedFarmhandId });
-
-    const driverArgs = [
-      "-GamePath",
-      request.gamePath,
-      "-HostProfileRoot",
-      armed.hostRoot,
-      "-AiProfileRoot",
-      armed.aiRoot,
-      "-ProbeRoot",
-      probeRoot,
-      "-ReleaseDir",
-      request.releaseDir,
-      "-SessionDirectory",
-      sessionDirectory,
-      "-SaveName",
-      request.saveName,
-      "-ExpectedFarmhandId",
-      request.expectedFarmhandId,
-      "-SmokeScript",
-      plan.runner,
-      "-TimeoutSeconds",
-      String(request.timeoutSeconds),
-      "-ResultFile",
-      resultFile,
-    ];
-
-    const run = await runDriver({
-      powerShell: resolvePowerShell(),
-      args: driverArgs,
+    result = await runPairedLivePlayerGate({
+      action: plan.action,
+      scenario: plan.scenario,
+      experimental: plan.experimental,
+      runnerFile: plan.runner,
+      gamePath: request.gamePath,
+      releaseDir: request.releaseDir,
+      fixtureRoot: fixtureRoots.fixturesRoot,
+      sourceModsRoot: join(fixtureRoots.fixturesRoot, "mods"),
+      saveName: request.saveName,
+      expectedFarmhandId: request.expectedFarmhandId,
+      runRoot,
+      windowMode: "minimized",
       timeoutSeconds: request.timeoutSeconds,
-      cwd: REPOSITORY_ROOT,
+      requiresHostPlayerChannel: plan.scenario.startsWith("native_paired_companion"),
     });
-    const driverResult = parseDriverResult(run.stdout);
-    if (run.timedOut === true) outcome = { state: "blocked", reasonCode: "multiplayer_gate_topology_timeout" };
-    else outcome = classifyMultiplayerGateOutcome({ exitCode: run.exitCode, result: driverResult });
-    outcome = { ...outcome, driverExitCode: run.exitCode, driverResult, driverStderrPresent: run.stderr.length > 0 };
-    // When the DRIVER itself dies without emitting its record, its stderr is the only thing that says why - and a bare
-    // `driverStderrPresent: true` (which is what this used to report) sends the operator to read the driver's source.
-    // Bounded to the tail, because a driver error is a Windows/PowerShell diagnostic and the useful part is the end.
-    if (run.stderr.length > 0) outcome = { ...outcome, driverStderrTail: run.stderr.slice(-1500) };
   } finally {
     if (!request.keepRunRoot) await rm(runRoot, { recursive: true, force: true }).catch(() => {});
   }
-
-  return {
+  const outcome = classifyPlayerLaunchedGateOutcome(result);
+  const output = {
     state: outcome.state,
     reasonCode: outcome.reasonCode,
     action: plan.action,
@@ -429,12 +354,21 @@ async function main(argv) {
     runner: plan.runner,
     saveName: request.saveName,
     expectedFarmhandId: request.expectedFarmhandId,
-    hostScopePresent: armed?.hostScope ?? null,
-    driverExitCode: outcome.driverExitCode ?? null,
-    driverResult: outcome.driverResult ?? null,
-    driverStderrPresent: outcome.driverStderrPresent ?? null,
-    driverStderrTail: outcome.driverStderrTail ?? null,
+    topology: "player_launched_external_game",
+    hostScopePresent: null,
+    discoveryPath: result.discoveryPath ?? null,
+    hostServiceInstanceId: result.hostServiceInstanceId ?? null,
+    probeEvidencePath: result.probeEvidencePath ?? null,
+    smoke: result.smoke ?? null,
+    cleanup: result.cleanup ?? null,
+    restore: result.restore ?? null,
+    driverExitCode: result.smoke?.exitCode ?? null,
+    driverResult: result.smoke?.result ?? null,
+    driverStderrPresent: typeof result.smoke?.stderrTail === "string" && result.smoke.stderrTail.length > 0,
+    driverStderrTail: result.smoke?.stderrTail ?? null,
   };
+  if (request.resultFile) writeFileSync(request.resultFile, `${JSON.stringify(output, null, 2)}\n`);
+  return output;
 }
 
 if (import.meta.main) {

@@ -22,7 +22,7 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +38,7 @@ import { collectModTraces } from "./lib/mod-trace-collection.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
+import { restoreCleanPairedFixtureSave } from "./lib/stardew-paired-fixture-save.mjs";
 import {
   SPATIAL_TACIT_HISTORIAN_FOLD_ENV,
   spatialTacitNeedsHistorianFoldEnv,
@@ -49,14 +50,8 @@ const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DRIVER = join(REPOSITORY_ROOT, "tools", "run-stardew-shared-world-action.ps1");
 const PAIRED_COMPANION_RUNNER = "run-stardew-native-local-player-paired-companion-live-run.mjs";
 const LOOP_RUNNER = "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs";
-const PAIRED_TEMPLATE_SAVE_NAME = "GameBuddyFixtureNavigation_447088730";
-const DEFAULT_PAIRED_TEMPLATE_DIR = join(
-  REPOSITORY_ROOT,
-  "fixtures",
-  "stardew",
-  "templates",
-  PAIRED_TEMPLATE_SAVE_NAME,
-);
+/** Re-exported so callers of the loop keep one import for the paired fixture restore. */
+export { restoreCleanPairedFixtureSave };
 /**
  * THE PAIRED COMPANION RUN, and the driver table row that names the world it arms.
  *
@@ -509,31 +504,6 @@ function readRunnerReportText(text) {
   const loop = parseLoopResult(text);
   if (loop !== null) return { kind: "loop", report: loop };
   return { kind: null, report: null };
-}
-
-/**
- * Restore a disposable GameBuddyFixture save slot from the clean single-player template before a fresh paired run.
- * Preserves any explicit slot when `--expected-farmhand-id` binds to an existing Farmhand, and resets clean when provisioning new.
- */
-export function restoreCleanPairedFixtureSave({
-  saveName,
-  templateDir = DEFAULT_PAIRED_TEMPLATE_DIR,
-  savesRoot = join(process.env.APPDATA ?? "", "StardewValley", "Saves"),
-  templateSaveFileName = PAIRED_TEMPLATE_SAVE_NAME,
-} = {}) {
-  if (typeof saveName !== "string" || !/^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u.test(saveName))
-    throw new Error(`invalid_paired_save_name:${String(saveName)}`);
-  if (typeof savesRoot !== "string" || savesRoot.length === 0) throw new Error("paired_saves_root_missing");
-  if (!existsSync(templateDir)) throw new Error(`paired_template_save_missing:${templateDir}`);
-  const destination = join(savesRoot, saveName);
-  rmSync(destination, { recursive: true, force: true });
-  cpSync(templateDir, destination, { recursive: true, force: true });
-  const copiedMain = join(destination, templateSaveFileName);
-  const expectedMain = join(destination, saveName);
-  if (saveName !== templateSaveFileName && existsSync(copiedMain)) renameSync(copiedMain, expectedMain);
-  if (!(existsSync(expectedMain) && existsSync(join(destination, "SaveGameInfo"))))
-    throw new Error(`paired_template_restore_incomplete:${destination}`);
-  return destination;
 }
 
 /**

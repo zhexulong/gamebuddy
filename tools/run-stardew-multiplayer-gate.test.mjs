@@ -8,6 +8,7 @@ import {
   MULTIPLAYER_GATE_ACTIONS,
   armGateProfiles,
   classifyMultiplayerGateOutcome,
+  classifyPlayerLaunchedGateOutcome,
   parseDriverResult,
   parseGateArgs,
   resolveMultiplayerGatePlan,
@@ -216,6 +217,41 @@ test("the private profile copies are armed, and the shared profiles are never wr
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("the gate launch path uses the external player-launched topology and not the legacy shared-world driver", async () => {
+  const source = await readFile(new URL("./run-stardew-multiplayer-gate.mjs", import.meta.url), "utf8");
+  assert.match(source, /from "\.\/lib\/stardew-paired-live-player-launch\.mjs"/u);
+  assert.match(source, /runPairedLivePlayerGate\(/u);
+  assert.doesNotMatch(source, /run-stardew-shared-world-action\.ps1/u);
+  assert.doesNotMatch(source, /HostProfileRoot|AiProfileRoot|runDriver\(|resolvePowerShell|killTree/u);
+  const launchSource = await readFile(new URL("./lib/stardew-paired-live-player-launch.mjs", import.meta.url), "utf8");
+  assert.match(launchSource, /launchExternalOperationalGame/u);
+  assert.match(launchSource, /waitForFreshExternalGameDiscovery/u);
+  assert.match(launchSource, /buildExternalGameProbeEnvironment|GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE/u);
+  assert.doesNotMatch(launchSource, /HostFarmhandProvisioning|stardew-production-lifecycle-coordinator/u);
+});
+
+test("a player-launched gate result is reduced to the same named outcome vocabulary", () => {
+  assert.deepEqual(classifyPlayerLaunchedGateOutcome({ state: "passed", reasonCode: "beside_player" }), {
+    state: "passed",
+    reasonCode: "multiplayer_gate_passed",
+  });
+  assert.deepEqual(classifyPlayerLaunchedGateOutcome({ state: "failed", reasonCode: "snapshot_adjacency" }), {
+    state: "failed",
+    reasonCode: "multiplayer_gate_action_failed",
+  });
+  assert.deepEqual(
+    classifyPlayerLaunchedGateOutcome({ state: "blocked", reasonCode: "paired_live_teardown_failure" }),
+    {
+      state: "blocked",
+      reasonCode: "multiplayer_gate_topology_failed:paired_live_teardown_failure",
+    },
+  );
+  assert.deepEqual(classifyPlayerLaunchedGateOutcome(null), {
+    state: "blocked",
+    reasonCode: "multiplayer_gate_driver_output_missing",
+  });
 });
 
 test("a profile that is not in the formal attachment shape is refused by name", async () => {

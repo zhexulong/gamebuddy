@@ -1,40 +1,30 @@
-import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { STARDEW_SHARED_WORLD_ACTION_SCENARIOS } from "../stardew-action-gate-descriptors.mjs";
-import { resolveStardewFixtureRoots } from "../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
-import { preparePairedHostPlayerChannel } from "./stardew-host-player-script.mjs";
-import { armGateProfiles } from "../run-stardew-multiplayer-gate.mjs";
-import { restoreCleanPairedFixtureSave } from "../run-stardew-multiplayer-live-loop.mjs";
+import { parsePairedLiveSmokeResult, runPairedLivePlayerGate } from "./stardew-paired-live-player-launch.mjs";
 
 /**
  * ONE ACTION, LIVE, IN A TWO-PLAYER WORLD - the `live-action` runner's paired topology.
  *
  * <p>
- * WHY IT IS PART OF THE ACTION RUNNER AND NOT A SCRIPT BESIDE IT. Some actions have no meaning with one farmer:
- * `accompany_player` asks her to walk to ANOTHER player's tile, and in a one-player world the only honest answer is the
- * refusal `accompany_player_no_farmer_at_tile`. The topology a runner needs is therefore a property of the ACTION, and the
- * one entry an operator types should stay `tools/live-action.mjs --action <id>` - the alternative is the parallel chain this
- * tree keeps rediscovering (a bespoke driver invocation in `.tmp`, unreadable to the next person and unregistered in any
- * gate).
+ * THE TOPOLOGY IS THE PLAYER-LAUNCHED ONE. The external player Stardew/SMAPI/Mod is launched
+ * through the env-gated `PlayerLaunchProbe` service contract, the Host's own player-launched
+ * session service publishes the discovery record and issues the real session material, and the
+ * player's Mod arms `PlayerLaunchedHosting` itself. The paired AI client joins through the signed
+ * farmhand manifest and the existing action smoke runner remains the single bridge consumer and
+ * the authority for the action's own evidence. The old two-process Player Host/AI-client driver
+ * is not a fallback.
  * </p>
  *
  * <p>
- * THE TOPOLOGY OWNER IS NOT DUPLICATED HERE. Host launch → native LAN world → signed attachment → AI-client launch →
- * readiness → smoke → teardown of both games is `tools/run-stardew-shared-world-action.ps1`'s, exercised by the multiplayer
- * gate and the live loop. This module arms private profile copies (the same `armGateProfiles` the gate uses) and calls that
- * driver; it starts no game itself, so there is one owner for the two-process lifecycle.
+ * AND IT DOES NOT TAKE THE FOREGROUND: the window shape travels to both SMAPI launches, and the
+ * paired default is `minimized` - no raise, no focus, and the window still DRAWS, which the
+ * provisioning cycle needs. Measured 2026-12-08 on this gate: `background` reached
+ * `session_advertisement_mismatch` on the AI client (rendering is skipped in that mode by design,
+ * `WindowModeController.ShouldSkipRender`, and provisioning rides the engine's own `SaveGameMenu`
+ * cycle), `visible` passed but took the foreground on the operator's machine, and `minimized` passed.
  * </p>
- *
- * <p>
- * AND IT DOES NOT TAKE THE FOREGROUND: the window shape travels as `-WindowMode`, and the paired default is
- * `minimized` - no raise, no focus, and the window still DRAWS, which the provisioning cycle needs (see below).
- * Measured 2026-12-08 on this gate: `background` reached `session_advertisement_mismatch` on the AI client (rendering
- * is skipped in that mode by design, `WindowModeController.ShouldSkipRender`, and provisioning rides the engine's own
- * `SaveGameMenu` cycle), `visible` passed but took the foreground on the operator's machine, and `minimized` passed
  */
-const DRIVER = "tools/run-stardew-shared-world-action.ps1";
 const PAIRED_TEMPLATE_SAVE_NAME = "GameBuddyFixtureNavigation";
 
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
@@ -43,9 +33,10 @@ const SURFACE = "integrations/stardew/action-development/contracts/generated/act
  * THE ACTION'S DECLARED LIFECYCLE, read from the surface artifact the Mod exports.
  *
  * <p>
- * The AI profile may list an action under `ExperimentalActions` only while the catalog calls it experimental; listing a
- * `live_verified` one is refused at launch and the fixture then never advances (measured 2026-12-08, right after the four
- * posture primitives were promoted). Reading the artifact keeps this in step with the Mod instead of pinning a constant here.
+ * The AI profile may list an action under `ExperimentalActions` only while the catalog calls it
+ * experimental; listing a `live_verified` one is refused at launch and the fixture then never
+ * advances (measured 2026-12-08, right after the four posture primitives were promoted). Reading
+ * the artifact keeps this in step with the Mod instead of pinning a constant here.
  * </p>
  */
 export function lifecycleOf(action, surfacePath = SURFACE) {
@@ -57,22 +48,26 @@ export function lifecycleOf(action, surfacePath = SURFACE) {
     return null;
   }
 }
+
 /** The actions whose gate lives in a two-player world, from the descriptor table that already says so. */
 export function pairedScenarioOf(action) {
   const scenario = STARDEW_SHARED_WORLD_ACTION_SCENARIOS[action];
   return typeof scenario === "string" && scenario.length > 0 ? scenario : null;
 }
 
-export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProcess, now = () => Date.now() } = {}) {
+export async function runPairedLiveAction(plan, deps = {}) {
+  const now = deps.now ?? (() => Date.now());
   const startedAt = now();
-  // THE PROVISIONING SAVE CYCLE NEEDS A WINDOW THAT DRAWS. Measured 2026-12-08 on the paired `accompany_player` gate:
-  // with `-WindowMode background` the Host built the cabin and wrote the binding, and the AI client then failed closed
-  // with `session_advertisement_mismatch` - the manifest it validated did not match the advertisement it read - while
-  // the identical run with a drawn window reached `action_passed`. `background` also skips GPU rendering by design
-  // (`WindowModeController.ShouldSkipRender`), and provisioning rides the engine's own `SaveGameMenu` cycle.
+  // THE PROVISIONING SAVE CYCLE NEEDS A WINDOW THAT DRAWS. Measured 2026-12-08 on the paired
+  // `accompany_player` gate: with `-WindowMode background` the Host built the cabin and wrote the
+  // binding, and the AI client then failed closed with `session_advertisement_mismatch` - the
+  // manifest it validated did not match the advertisement it read - while the identical run with a
+  // drawn window reached `action_passed`. `background` also skips GPU rendering by design
+  // (`WindowModeController.ShouldSkipRender`), and provisioning rides the engine's own `SaveGameMenu`
+  // cycle.
   //
-  // SO THE PAIRED DEFAULT IS `visible`, NOT `foreground`: visible shows the window without raising or focusing it
-  // (raising is `foreground`'s job), which is the operator requirement - a harness run must not steal the foreground.
+  // SO THE PAIRED DEFAULT IS `minimized`: it draws without raising or focusing, which is the
+  // operator requirement - a harness run must not steal the foreground.
   const windowMode = plan.windowModeExplicit === true ? plan.windowMode : "minimized";
   const scenario = pairedScenarioOf(plan.action);
   if (scenario !== null && windowMode === "background") {
@@ -80,7 +75,7 @@ export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProce
       state: "blocked",
       reasonCode: "paired_topology_needs_a_drawable_window:background",
       action: plan.action,
-      note: "the Host provisions its Farmhand through the engine's own save cycle and publishes the join manifest only after that cycle; with rendering skipped the AI client failed closed with `session_advertisement_mismatch`. Use the default (`visible`, which does not raise or focus the window) or `minimized`.",
+      note: "the Host provisions its Farmhand through the engine's own save cycle and publishes the join manifest only after that cycle; with rendering skipped the AI client failed closed with `session_advertisement_mismatch`. Use the default (`minimized`, which does not raise or focus the window) or `visible`.",
       startedAt,
       now,
     });
@@ -97,126 +92,63 @@ export async function runPairedLiveAction(plan, { spawnDriver = spawnDriverProce
   }
 
   const runRoot = join(plan.fixtureRoot, `paired-${plan.action}-${startedAt}`);
-  // The PROFILE root, not the fixtures root: `resolveStardewFixtureRoots` derives both from the profile root, and passing
-  // the fixtures root looked for `<fixtures>/A-host`, which does not exist (`multiplayer_gate_profile_missing`).
-  const fixtureRoots = resolveStardewFixtureRoots({});
-  await mkdir(runRoot, { recursive: true });
-  const armed = await armGateProfiles({
-    fixtureRoots,
-    runRoot,
-    // THE OPT-IN FOLLOWS THE ACTION'S OWN LIFECYCLE. `ExperimentalActions` may only name registrations the Mod catalog calls
-    // experimental - listing a `live_verified` action there is refused at launch, and the fixture then never advances
-    // (measured 2026-12-08 as `fixture tick is not advancing`). The surface artifact is where that fact is published.
-    plan: { action: plan.action, scenario, experimental: lifecycleOf(plan.action) === "experimental" },
-    expectedFarmhandId: plan.expectedFarmhandId ?? "",
-  });
-
-  const hostPlayerScript = join(runRoot, "host-player-script.json");
-  const hostPlayerScriptRecords = join(runRoot, "host-player-script-records.jsonl");
-  preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords });
-
-  // A run that mints a binding must start from the clean template; a run that names one must not touch the save, because
-  // the binding and the save are one fact and restoring half of it is how a join fails with `session_advertisement_mismatch`.
-  const saveName = plan.saveName ?? PAIRED_TEMPLATE_SAVE_NAME;
-  if (plan.expectedFarmhandId === undefined) restoreCleanPairedFixtureSave({ saveName });
-
-  const args = [
-    "-GamePath",
-    plan.gamePath,
-    "-HostProfileRoot",
-    armed.hostRoot,
-    "-AiProfileRoot",
-    armed.aiRoot,
-    "-ProbeRoot",
-    join(runRoot, "probe"),
-    "-ReleaseDir",
-    plan.releaseDir,
-    "-SessionDirectory",
-    join(runRoot, "session"),
-    "-SaveName",
-    saveName,
-    ...(plan.expectedFarmhandId === undefined
-      ? ["-ProvisionNewBinding"]
-      : ["-ExpectedFarmhandId", String(plan.expectedFarmhandId)]),
-    "-Action",
-    plan.action,
-    "-SmokeScript",
-    plan.runnerFile,
-    "-HostPlayerScript",
-    hostPlayerScript,
-    "-HostPlayerScriptRecords",
-    hostPlayerScriptRecords,
-    "-WindowMode",
-    windowMode,
-    "-TimeoutSeconds",
-    String(plan.timeoutSeconds),
-    "-ResultFile",
-    join(runRoot, "driver-result.json"),
-  ];
-
-  const run = await spawnDriver({ args, timeoutMs: (plan.timeoutSeconds + 120) * 1_000 });
-  const driverResult = parseDriverResult(run.stdout);
-  const ran = driverResult?.state === "action_passed";
-  const reasonCode = ran ? (plan.smokeReasonCode ?? "action_passed") : (driverResult?.state ?? "driver_result_missing");
-
+  const gate = await runPairedLivePlayerGate(
+    {
+      action: plan.action,
+      scenario,
+      experimental: lifecycleOf(plan.action) === "experimental",
+      runnerFile: plan.runnerFile,
+      gamePath: plan.gamePath,
+      releaseDir: plan.releaseDir,
+      fixtureRoot: plan.fixtureRoot,
+      sourceModsRoot: plan.modsPath,
+      saveName: plan.saveName ?? PAIRED_TEMPLATE_SAVE_NAME,
+      expectedFarmhandId: plan.expectedFarmhandId,
+      runRoot,
+      windowMode,
+      timeoutSeconds: plan.timeoutSeconds,
+      requiresHostPlayerChannel: true,
+      ...(plan.requireFixtureLiveLocale === undefined
+        ? {}
+        : { requireFixtureLiveLocale: plan.requireFixtureLiveLocale }),
+    },
+    deps,
+  );
+  const passed = gate.state === "passed";
+  const reasonCode = passed ? (plan.smokeReasonCode ?? gate.reasonCode ?? "action_passed") : gate.reasonCode;
   return block({
-    state: ran ? "passed" : "failed",
+    state: passed ? "passed" : gate.state === "failed" ? "failed" : "blocked",
     reasonCode,
     action: plan.action,
-    note: driverResult === null ? "the driver printed no result record; its stderr tail is carried below" : undefined,
+    note:
+      gate.state === "blocked" && gate.reasonCode === "paired_live_smoke_result_missing"
+        ? "the smoke runner printed no result record; its stderr tail is carried below"
+        : undefined,
     startedAt,
     now,
     paired: {
+      topology: gate.topology,
       scenario,
       runRoot,
-      driverExitCode: run.exitCode,
-      driverState: driverResult?.state ?? null,
-      actionExitCode: driverResult?.actionExitCode ?? null,
-      actionResult: driverResult?.actionResult ?? null,
+      discoveryPath: gate.discoveryPath,
+      hostServiceInstanceId: gate.hostServiceInstanceId,
+      probeEvidencePath: gate.probeEvidencePath,
+      smoke: gate.smoke,
+      cleanup: gate.cleanup,
+      driverExitCode: gate.smoke?.exitCode ?? null,
+      driverState: gate.smoke?.state ?? null,
+      actionExitCode: gate.smoke?.exitCode ?? null,
+      actionResult: gate.smoke?.result ?? null,
       env: { GAMEBUDDY_WINDOW_MODE: windowMode },
-      stderrTail: run.stderr.slice(-800),
+      stderrTail: gate.smoke?.stderrTail ?? "",
     },
-    restore: {
-      fixtureRestored: true,
-      saveRestored: plan.expectedFarmhandId !== undefined,
-      note: "the driver stopped both games; the armed profile copies live under the fixture root",
-    },
+    restore: gate.restore,
   });
 }
 
-/** The driver's LAST parseable JSON object on stdout, or null. */
+/** The smoke runner's LAST parseable JSON object carrying a `state`, or null. */
 export function parseDriverResult(stdout) {
-  const text = String(stdout ?? "");
-  const at = text.lastIndexOf("\n{");
-  const candidate = at >= 0 ? text.slice(at + 1) : text.startsWith("{") ? text : "";
-  if (candidate.length === 0) return null;
-  try {
-    const parsed = JSON.parse(candidate.trim());
-    return typeof parsed === "object" && parsed !== null ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function spawnDriverProcess({ args, timeoutMs }) {
-  return new Promise((done) => {
-    const child = spawn(resolvePowerShell(), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRIVER, ...args], {
-      windowsHide: true,
-    });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk) => (stdout += String(chunk)));
-    child.stderr.on("data", (chunk) => (stderr += String(chunk)));
-    const timer = setTimeout(() => child.kill(), timeoutMs);
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      done({ exitCode: code, stdout, stderr });
-    });
-  });
-}
-
-function resolvePowerShell() {
-  return process.env.GAMEBUDDY_POWERSHELL ?? "pwsh";
+  return parsePairedLiveSmokeResult(stdout);
 }
 
 function block({ state, reasonCode, action, note, startedAt, now, paired, restore }) {
