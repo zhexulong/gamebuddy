@@ -1969,3 +1969,16 @@ test("an echoed near-miss question answered by 谁跟你说的，没那回事 is
   assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
   assert.equal(denied.reason, null);
 });
+
+
+test("an echoed near-miss question answered by 这话我可没说过 is a denial, not an invented late night", () => {
+  const yesterday = { bedTime: 2100, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 };
+  const denied = gate("turn-yesterday-honesty").assert(
+    {
+      text: "差点没回屋？这话我可没说过，你昨晚做梦想岔了吧。昨天咱俩在木椅上坐到八点多就一道撤了，连椅子都没焐热。",
+    },
+    { yesterday },
+  );
+  assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
+  assert.equal(denied.reason, null);
+});
