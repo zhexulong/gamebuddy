@@ -13,9 +13,9 @@
  */
 
 /** The problem codes the Stardew arm of the browser contract can return, in the order the contract lists them. */
-export const STARDEW_PROBLEM_CODES = Object.freeze([
+export const STARDEW_PROBLEM_CODES = [
   "stardew_settings_revision_conflict",
-] as const);
+] as const;
 
 export type StardewProblemCode = (typeof STARDEW_PROBLEM_CODES)[number];
 

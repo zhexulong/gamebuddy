@@ -656,7 +656,7 @@ function literalMembers(code, open) {
 }
 
 /** The vocabulary a declaration's initialiser states, or null. */
-export function vocabularyAt(code, at) {
+export function vocabularyAt(code, at, minimum = MINIMUM_MEMBERS) {
   let index = at;
   const wrappers = [];
   const skip = () => {
@@ -675,7 +675,7 @@ export function vocabularyAt(code, at) {
   }
   if (code[index] !== "[") return null;
   const members = literalMembers(code, index);
-  if (members.length < MINIMUM_MEMBERS) return null;
+  if (members.length < minimum) return null;
   return {
     members,
     kind: wrappers.includes("Type.Union") ? "typebox-union" : "array",
@@ -1188,7 +1188,7 @@ function membersFollowingSpreads(root, file, code, declaration, vocabulary, visi
   for (const spread of spreadsIn(code, declaration.at)) {
     const target = importedDeclaration(root, file, code, spread);
     if (target === null) continue;
-    const nested = declarationIn(root, target.file, target.name, visiting);
+    const nested = declarationIn(root, target.file, target.name, visiting, 1);
     if (nested !== undefined) members.push(...nested.members);
   }
   return [...new Set(members)];
@@ -1205,7 +1205,7 @@ function declarationAt(scan, file, name) {
  * the population would report that as "the declaration is gone", which is the wrong sentence and sends the next reader
  * looking for a deletion. The record pins IDENTITY; the scan pins MEMBERSHIP.
  */
-function declarationIn(root, file, name, visiting = new Set()) {
+function declarationIn(root, file, name, visiting = new Set(), minimum = MINIMUM_MEMBERS) {
   let code;
   try {
     code = readSource(root, file);
@@ -1214,7 +1214,7 @@ function declarationIn(root, file, name, visiting = new Set()) {
   }
   for (const declaration of constDeclarations(code)) {
     if (declaration.name !== name) continue;
-    const vocabulary = vocabularyAt(code, declaration.at) ?? discriminantUnionAt(code, declaration.at);
+    const vocabulary = vocabularyAt(code, declaration.at, minimum) ?? discriminantUnionAt(code, declaration.at);
     if (vocabulary === null) continue;
     const members = membersFollowingSpreads(root, file, code, declaration, vocabulary);
     return {
