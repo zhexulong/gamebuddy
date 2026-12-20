@@ -98,6 +98,11 @@ jobs:
           dotnet-version: 6.0.x
       - run: dotnet restore integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/GameBuddy.Stardew.Core.Tests.csproj
       - run: dotnet restore integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj
+      - name: Diagnose CI-only recall tests
+        run: |
+          pnpm --dir host build:test
+          $root = (Get-Location).Path.Replace('\','/')
+          node --import "file:///$root/host/scripts/compiled-test-bootstrap.mjs" --test --test-concurrency=1 host/dist-test/composition/stardew/stardew-experience-summary.test.js host/dist-test/magic-context-airp-kv-invariants.test.js host/dist-test/run-trace-memory-recall.private.test.js
       - run: pnpm --dir host test
         env:
           GAMEBUDDY_BUN_EXECUTABLE: ${{ steps.bun.outputs.bun-path }}
