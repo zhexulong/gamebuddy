@@ -19,7 +19,7 @@ import {
   PROBE_ACTION_IDS,
   PROBE_RESOLVED_TARGET,
   type SideEffectRecord,
-} from "./adapter-conformance.test-support.js";
+} from "./adapter-conformance-fixture.js";
 import { validateAdapterCatalogPublish } from "./adapter-schema.js";
 import { GAME_ADAPTER_PROTOCOL, GAME_ADAPTER_PROTOCOL_VERSION, validateGameAdapterMessage } from "./protocol.js";
 

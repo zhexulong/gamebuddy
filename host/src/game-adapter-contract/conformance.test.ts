@@ -19,7 +19,7 @@ import {
   PROBE_ACTION_IDS,
   PROBE_OBSERVATION_KIND,
   PROBE_RESOLVED_TARGET,
-} from "./adapter-conformance.test-support.js";
+} from "./adapter-conformance-fixture.js";
 import { validateAdapterCatalogPublish, validateAdapterObservationKinds } from "./adapter-schema.js";
 import { AdapterConformanceHost, runHostProgram } from "./conformance-host.test-support.js";
 import { GAME_ADAPTER_FIELD_LEDGER } from "./field-ledger.js";

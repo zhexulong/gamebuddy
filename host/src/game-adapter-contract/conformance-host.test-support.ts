@@ -17,7 +17,7 @@ import type {
   SideEffectRecord,
   SpeechDeliverPayload,
   WelcomePayload,
-} from "./adapter-conformance.test-support.js";
+} from "./adapter-conformance-fixture.js";
 import { GAME_ADAPTER_PROTOCOL, validateGameAdapterMessage } from "./protocol.js";
 
 const REQUEST_TIMEOUT_MS = 5_000;
