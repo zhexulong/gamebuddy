@@ -102,6 +102,10 @@ jobs:
       - run: pnpm --dir host test
         env:
           GAMEBUDDY_BUN_EXECUTABLE: ${{ steps.bun.outputs.bun-path }}
+      # The release artifact packages the native Stardew Mod from its Release
+      # build output; without this step build:release fails copying
+      # integrations/stardew/bin/Release/net6.0/GameBuddy.Stardew.dll.
+      - run: dotnet build integrations/stardew/GameBuddy.Stardew.csproj -c Release
       # This is the sole network-acquisition entry. It fails closed unless the
       # protected workflow identity, tag grammar, Windows x64 runner and release
       # environment marker all match.
