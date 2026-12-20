@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { access, readFile, readdir, rm } from "node:fs/promises";
+import { access, readFile, readdir, realpath, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { withTestArtifactLock } from "./test-artifact-lock.mjs";
 import test from "node:test";
 
@@ -91,6 +91,15 @@ function step(name, detail = "") {
 }
 
 test("package test and build:test serialize their complete dist-test ownership", async (t) => {
+  const [canonicalRepository, canonicalModules] = await Promise.all([
+    realpath(repositoryRoot),
+    realpath(resolve(hostRoot, "node_modules")),
+  ]);
+  const moduleLocation = relative(canonicalRepository, canonicalModules);
+  if (moduleLocation === ".." || moduleLocation.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(moduleLocation)) {
+    t.skip("BLOCKED: this worktree does not own node_modules, so verification-artifact-manifest refuses the dependency build");
+    return;
+  }
   const lockPath = resolve(hostRoot, ".test-artifact.lock");
   const blockers = [];
   try {

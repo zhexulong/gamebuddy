@@ -143,7 +143,15 @@ export async function resolveTypeScriptInvocation({ root = hostRoot, project }) 
     throw new Error("typescript_entry_unresolvable", { cause: error });
   }
   const canonicalRepositoryRoot = await realpath(repositoryRoot);
-  if (!isContained(repositoryRoot, canonicalPath) && !isContained(canonicalRepositoryRoot, canonicalPath))
+  const canonicalModuleRoots = await Promise.all([
+    realpath(resolve(repositoryRoot, "node_modules")),
+    realpath(resolve(resolvedRoot, "node_modules")),
+  ]);
+  if (
+    !isContained(repositoryRoot, canonicalPath) &&
+    !isContained(canonicalRepositoryRoot, canonicalPath) &&
+    !canonicalModuleRoots.some((moduleRoot) => isContained(moduleRoot, canonicalPath))
+  )
     throw new Error("typescript_entry_escapes_repository_root");
   return Object.freeze({
     command: process.execPath,
@@ -234,14 +242,22 @@ function assertCommandPath(path, errorCode) {
   return path;
 }
 
-async function resolvedRegularRepositoryCommand(path, errorCode) {
+async function resolvedRegularRepositoryCommand(path, errorCode, { moduleRoot = resolve(repositoryRoot, "node_modules") } = {}) {
   try {
     assertCommandPath(path, errorCode);
     const state = await lstat(path);
     if (state.isSymbolicLink() || !state.isFile()) throw new Error(errorCode);
     const canonicalPath = await realpath(path);
     const canonicalRepositoryRoot = await realpath(repositoryRoot);
-    if (!isContained(repositoryRoot, canonicalPath) && !isContained(canonicalRepositoryRoot, canonicalPath))
+    const canonicalModuleRoots = await Promise.all([
+      realpath(resolve(repositoryRoot, "node_modules")),
+      realpath(moduleRoot),
+    ]);
+    if (
+      !isContained(repositoryRoot, canonicalPath) &&
+      !isContained(canonicalRepositoryRoot, canonicalPath) &&
+      !canonicalModuleRoots.some((root) => isContained(root, canonicalPath))
+    )
       throw new Error(errorCode);
     return assertCommandPath(canonicalPath, errorCode);
   } catch (error) {
@@ -271,9 +287,11 @@ export async function browserBuildInvocation({ stagingRoot, configPath }) {
   if (!isPrivateBrowserStagingRoot(stagingRoot)) throw new Error("invalid_browser_staging_root");
   if (typeof configPath !== "string" || !isAbsolute(configPath) || !isContained(hostRoot, configPath))
     throw new Error("invalid_browser_build_config");
+  const dialogueNodeModules = resolve(dialogueWebRoot, "node_modules");
   const vite = await resolvedRegularRepositoryCommand(
-    resolve(dialogueWebRoot, "node_modules", "vite", "bin", "vite.js"),
+    resolve(dialogueNodeModules, "vite", "bin", "vite.js"),
     "browser_build_vite_unresolvable",
+    { moduleRoot: dialogueNodeModules },
   );
   return Object.freeze({
     command: process.execPath,
@@ -418,7 +436,11 @@ async function importStagedWindowsReparseInspectorAdapter(stagingRoot) {
 export async function writeBrowserViteConfig({ stagingRoot }) {
   const configPath = resolve(stagingRoot, "dialogue-web.vite.config.mjs");
   const adapterPath = await resolveStagedWindowsReparseInspectorAdapter(stagingRoot);
-  const viteConfigPath = await resolvedRegularRepositoryCommand(resolve(dialogueWebRoot, "vite.config.ts"), "browser_build_vite_config_unresolvable");
+  const viteConfigPath = await resolvedRegularRepositoryCommand(
+    resolve(dialogueWebRoot, "vite.config.ts"),
+    "browser_build_vite_config_unresolvable",
+    { moduleRoot: resolve(dialogueWebRoot, "node_modules") },
+  );
   const viteConfigImport = relative(dirname(configPath), viteConfigPath).split(sep).join("/");
   if (!viteConfigImport.startsWith("../") || resolve(dirname(configPath), viteConfigImport) !== viteConfigPath || adapterPath !== resolve(dirname(configPath), "windows-reparse-inspector", "index.js"))
     throw new Error("browser_build_vite_config_invalid");
