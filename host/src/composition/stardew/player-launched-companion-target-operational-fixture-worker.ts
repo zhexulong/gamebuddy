@@ -11,6 +11,7 @@ import { failFixture, writeFixtureOutcome } from "./player-launched-fixture-work
 const scenario = process.argv[2] ?? "operational";
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 const calls: string[] = [];
+const actionPolicyPushes: unknown[] = [];
 const captured: {
   materializerOptions: unknown;
   runtime: Record<string, unknown> | undefined;
@@ -64,7 +65,10 @@ const facade = {
   authority: "SEMANTIC" as const,
   runEnter: async () => lease,
   recoverDeadOwner: async () => undefined,
-  pushActionPolicy: () => false,
+  pushActionPolicy: (policy: unknown) => {
+    actionPolicyPushes.push(policy);
+    return true;
+  },
   pushBehaviourHooks: () => false,
   close: async () => {
     calls.push("facade_close");
@@ -309,7 +313,11 @@ async function main(): Promise<void> {
       out.live = live;
       out.activationCalls = captured.activationCalls;
       out.materializerOptions = captured.materializerOptions;
+      const policy = { deniedActions: ["eat"], deniedActionFamilies: ["farming_crops"] };
+      out.pushWhileLive = target.pushPlayerActionPolicy(policy);
+      out.pushedPolicies = actionPolicyPushes;
       await target.stopAiClient(materialWithDirectory.sessionId);
+      out.pushAfterStop = target.pushPlayerActionPolicy(policy);
     } else {
       const waiting = target.waitForOperationalRuntime();
       const started = await target.startAiClient(materialWithDirectory);

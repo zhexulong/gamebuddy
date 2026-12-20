@@ -12,6 +12,9 @@ type TargetFixtureResult = Readonly<{
   waitOutcome?: Readonly<{ ok: boolean; message: string }>;
   secondWaitError?: string;
   live?: boolean;
+  pushWhileLive?: boolean;
+  pushAfterStop?: boolean;
+  pushedPolicies?: readonly unknown[];
   activationBeforeLease?: number;
   activationAfterRelease?: number;
   activationCalls?: number;
@@ -100,6 +103,9 @@ test("player-launched desktop path still activates ingress at attach and offers 
   assert.equal(result.live, true);
   assert.equal(result.activationCalls, 1);
   assert.equal(result.materializerOptions, undefined);
+  assert.equal(result.pushWhileLive, true);
+  assert.deepEqual(result.pushedPolicies, [{ deniedActions: ["eat"], deniedActionFamilies: ["farming_crops"] }]);
+  assert.equal(result.pushAfterStop, false);
 });
 
 test("player-launched operational wait rejects with the real activation failure and never fabricates a lease", async () => {

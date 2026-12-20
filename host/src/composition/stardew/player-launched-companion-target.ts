@@ -5,6 +5,7 @@ import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deplo
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import type { GameOperationalGateEvidence } from "../../game-operational-gate-evidence.js";
+import type { FarmhandActionPolicyRequest } from "../../games/stardew/bridge/protocol.js";
 import { StardewAttachmentFlow, type StardewJoinManifest } from "../../games/stardew/stardew-attachment.js";
 import { projectStardewModActionPolicy } from "../../games/stardew/stardew-mod-action-policy-projection.js";
 import { StardewPlayerSettingsStore } from "../../games/stardew/stardew-player-settings.js";
@@ -116,6 +117,7 @@ export function createPlayerLaunchedCompanionTarget(
   Readonly<{
     readPresentationState(): PlayerLaunchedRuntimePresentationState;
     waitForOperationalRuntime(signal?: AbortSignal): Promise<PlayerLaunchedOperationalGateRuntime>;
+    pushPlayerActionPolicy(policy: FarmhandActionPolicyRequest): boolean;
   }> {
   if (options.operationalGate !== undefined && !/^[a-f0-9]{64}$/.test(options.operationalGate.nonceSha256))
     throw new Error("player_launched_operational_gate_nonce_invalid");
@@ -599,6 +601,14 @@ export function createPlayerLaunchedCompanionTarget(
     return Object.freeze({ ok: true });
   };
 
+  const pushPlayerActionPolicy = (policy: FarmhandActionPolicyRequest): boolean => {
+    const record = [...active.values()].find(
+      (candidate) => candidate.phase === "live" && candidate.facade !== undefined,
+    );
+    const facade = record?.facade;
+    return facade === undefined ? false : facade.pushActionPolicy(policy);
+  };
+
   const readPresentationState = (): PlayerLaunchedRuntimePresentationState => {
     const records = [...active.values()];
     const live = records.find((record) => record.phase === "live" && record.lease !== undefined);
@@ -658,6 +668,7 @@ export function createPlayerLaunchedCompanionTarget(
     startAiClient,
     readPresentationState,
     waitForOperationalRuntime,
+    pushPlayerActionPolicy,
     isSessionLive: (sessionId: string) => active.get(sessionId)?.phase === "live",
     stopAiClient: async (sessionId: string) => {
       const record = active.get(sessionId);

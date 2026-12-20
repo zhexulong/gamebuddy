@@ -1,7 +1,27 @@
-import { composeGameProfile } from "../../game-browser-contract/index.js";
+import {
+  consumeComposedReferenceGameBrowserLifecycleActivationAdmission,
+  type ComposedReferenceGameBrowserLifecycleActivationAdmission,
+  type ComposedReferenceGameBrowserLifecycleActivationIssuer,
+} from "../../composed-reference-game-browser.js";
+import {
+  composeGameProfile,
+  type StardewPlayerSettingsCommandV1,
+  type StardewPlayerSettingsV1,
+} from "../../game-browser-contract/index.js";
 import { createGameBrowserStateProvider } from "../../game-browser/game-browser-state-provider.js";
 import { createGameEventStream } from "../../game-browser/game-event-stream.js";
 import type { GamePresentationProjection } from "../../integration-catalog.js";
+import { STARDEW_ACTION_FAMILIES } from "../../games/stardew/stardew-action-families.js";
+import {
+  projectStardewModActionPolicy,
+  projectStardewModActionPolicyFrame,
+} from "../../games/stardew/stardew-mod-action-policy-projection.js";
+import {
+  StardewPlayerSettingsStore,
+  type StardewPlayerSettings,
+  type StardewPlayerSettingsUpdate,
+} from "../../games/stardew/stardew-player-settings.js";
+import type { FarmhandActionPolicyRequest } from "../../games/stardew/bridge/protocol.js";
 import type {
   StardewGameSurfaceActionAuthorityReader,
   StardewGameSurfaceAttachmentReader,
@@ -21,6 +41,7 @@ import type { PlayerLaunchedRuntimePresentationState } from "./player-launched-c
 export type PlayerLaunchedGamePresentationOptions = Readonly<{
   manifest: HostDeploymentManifest;
   readState(): PlayerLaunchedRuntimePresentationState;
+  pushActionPolicy?: (policy: FarmhandActionPolicyRequest) => boolean;
 }>;
 
 export function createPlayerLaunchedGamePresentation(
@@ -29,10 +50,12 @@ export function createPlayerLaunchedGamePresentation(
   const gameProfile = composeGameProfile({
     profileId: "gamebuddy.game.preview",
     releaseTier: "game_preview",
-    operationIds: ["game.state.read"],
+    operationIds: ["game.state.read", "game.stardew.settings.read", "game.stardew.settings.update"],
     navigationItemIds: ["game"],
   });
   const gameEventStream = createGameEventStream();
+  const settingsStore = new StardewPlayerSettingsStore(options.manifest.runtimeRoot);
+  let boundIssuer: ComposedReferenceGameBrowserLifecycleActivationIssuer | undefined;
 
   const lifecycleReader: StardewRoleLifecycleReader = Object.freeze({
     async readRoleLifecycleView(): Promise<StardewRoleLifecycleView> {
@@ -108,6 +131,64 @@ export function createPlayerLaunchedGamePresentation(
     },
   });
 
+  const consumeSettingsAdmission = <T>(
+    admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
+    expectedOperation: "settings_read" | "settings_update",
+    callback: () => T,
+  ): T => {
+    if (boundIssuer === undefined) throw new Error("stardew_settings_admission_issuer_unbound");
+    const result = consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
+      boundIssuer,
+      admission,
+      expectedOperation,
+      () => callback(),
+    );
+    if (result === undefined) throw new Error("stardew_settings_browser_admission_invalid");
+    return result;
+  };
+
+  const projectPlayerSettings = (settings: StardewPlayerSettings): StardewPlayerSettingsV1 => {
+    const denied = new Set(settings.deniedActionFamilies);
+    return {
+      apiVersion: 1,
+      revision: settings.revision,
+      families: STARDEW_ACTION_FAMILIES.map((familyId) => ({
+        familyId,
+        denied: denied.has(familyId),
+      })),
+      advanceDayMinimumOnlineFarmers: settings.advanceDayMinimumOnlineFarmers,
+      windowMode: settings.windowMode,
+      ...(settings.deniedActions === undefined ? {} : { deniedActions: [...settings.deniedActions] }),
+      appliesToRunningGame: {
+        actionPolicy: "within_seconds",
+        advanceDayMinimumOnlineFarmers: "next_world_load",
+        windowMode: "next_world_load",
+        deniedActions: "within_seconds",
+      },
+    };
+  };
+
+  const readPlayerSettings = (
+    admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
+  ): Promise<StardewPlayerSettingsV1> =>
+    consumeSettingsAdmission(admission, "settings_read", async () => projectPlayerSettings(await settingsStore.read()));
+
+  const updatePlayerSettings = async (
+    admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
+    command: StardewPlayerSettingsCommandV1,
+  ): Promise<StardewPlayerSettingsV1> =>
+    await consumeSettingsAdmission(admission, "settings_update", async () => {
+      const update: StardewPlayerSettingsUpdate = {
+        deniedActionFamilies: [...command.deniedActionFamilies],
+        advanceDayMinimumOnlineFarmers: command.advanceDayMinimumOnlineFarmers,
+        ...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),
+        ...(command.deniedActions === undefined ? {} : { deniedActions: [...command.deniedActions] }),
+      };
+      const saved = await settingsStore.update(command.expectedRevision, update);
+      options.pushActionPolicy?.(projectStardewModActionPolicyFrame(projectStardewModActionPolicy(saved)));
+      return projectPlayerSettings(saved);
+    });
+
   const provider = createGameBrowserStateProvider(
     gameProfile,
     lifecycleReader,
@@ -125,7 +206,11 @@ export function createPlayerLaunchedGamePresentation(
     readGame: provider.readState,
     gameEventStream,
     lifecycleActivationBindingSink: Object.freeze({
-      bindBrowserAdmissionIssuer: () => undefined,
+      bindBrowserAdmissionIssuer: (issuer: ComposedReferenceGameBrowserLifecycleActivationIssuer) => {
+        boundIssuer = issuer;
+      },
+      readPlayerSettings,
+      updatePlayerSettings,
     }),
     close: () => undefined,
   });

@@ -304,6 +304,7 @@ export async function createDesktopProductComposition(
     const presentation = createPlayerLaunchedGamePresentation({
       manifest: input.manifest,
       readState: target.readPresentationState,
+      pushActionPolicy: target.pushPlayerActionPolicy,
     });
     // The presentation admission child is the last sibling: it serves the
     // composed reference-game surface over the mounted Chat lane and the Game
