@@ -165,6 +165,7 @@
         "scripts/compile-default-companion-preset.mjs!",
         "src/game-browser-contract/index.ts!",
         "src/game-adapter-contract/index.ts!",
+        "src/game-adapter-contract/fake-adapter.fixture-worker.ts!",
         "src/tavern/types.ts!",
         "src/tavern/provider-catalog.ts!",
         "src/tavern/connection-store.ts!",
