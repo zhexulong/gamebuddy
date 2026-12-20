@@ -547,7 +547,7 @@ test("problem-code.5: the authorities and the sender signatures are read, not as
   // the Host's own Guardian session was not there or ended first. Nothing was started, so the generic
   // `game_unavailable` (whose cause read `stardew_player_host_launch_failed`, the wrapper) and
   // `state_unavailable` (whose panel line claims the result is uncertain) were both wrong answers for it.
-  assert.equal(game.size, 29, `the game problem union should have 29 members, read ${game.size}`);
+  assert.equal(game.size, 14, `the game problem union should have 14 members, read ${game.size}`);
   assert.equal(turn.size, 4, `the turn's problemCode union should have 4 members, read ${turn.size}`);
   assert.deepEqual([...transport], ["payload_too_large"], "the transport extra is the ProblemCode alias literal");
   const { findings, examined, senders } = unreadCodeArguments(

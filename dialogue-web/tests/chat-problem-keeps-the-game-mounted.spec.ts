@@ -133,28 +133,23 @@ test("the Chat problem is drawn inside the Chat region, with its own retry", asy
   await expect(page.getByTestId("game-state-panel"), "the Game panel survived the Chat failure").toBeVisible();
 });
 
-test("a Game refusal is drawn in the Game region and the conversation stays mounted", async ({ page }) => {
+test("a Game read refusal is drawn in the Game region and the conversation stays mounted", async ({ page }) => {
   test.setTimeout(90_000);
   await installSyntheticEventStream(page);
-  let activationRequests = 0;
+  let failedGameReads = 0;
 
-  await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(activationRoot)));
-  // The shell's Chat reads take the Chat half's route (`readChatSnapshotPair`); the mount is the only
-  // aggregate read, and `/bootstrap` answered it above.
-  await page.route("**/api/tavern/v1/state", (route) => route.fulfill(jsonOk(activationRoot.chat)));
-  await page.route("**/api/composed-reference-game/v1/lifecycle/activate", (route) => {
-    activationRequests += 1;
+  await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(installedRoot)));
+  await page.route("**/api/tavern/v1/state", (route) => route.fulfill(jsonOk(installedRoot.chat)));
+  await page.route("**/api/composed-reference-game/v1/game", (route) => {
+    failedGameReads += 1;
     return route.fulfill({
       status: 409,
       contentType: "application/json",
-      body: JSON.stringify({ code: "unauthorized" }),
+      body: JSON.stringify({ code: "state_unavailable" }),
     });
   });
   await page.route("**/api/tavern/v1/draft", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, revision: 4, text: "A durable delegated draft." })),
-  );
-  await page.route("**/api/composed-reference-game/v1/game/stardew/cabins", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, choices: [] })),
   );
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
@@ -163,11 +158,10 @@ test("a Game refusal is drawn in the Game region and the conversation stays moun
   const panel = page.getByTestId("game-state-panel");
   await expect(panel).toBeVisible();
 
-  await panel.getByTestId("game-activate").click();
-  await expect.poll(() => activationRequests, { message: "the refusal was the game's own operation" }).toBe(1);
+  await panel.getByTestId("game-reread").click();
+  await expect.poll(() => failedGameReads, { message: "the refusal was the game's own read" }).toBe(1);
 
-  // The refusal is the game region's fact: no whole-window card, and the conversation is still the
-  // mounted Chat surface.
+  await expect(page.getByTestId("game-read-notice"), "the refusal stays in the Game region").toBeVisible();
   await expect(page.locator(".problem-view"), "a Game refusal may not replace the window").toHaveCount(0);
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(page.getByTestId("chat-surface")).toBeVisible();

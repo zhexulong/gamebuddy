@@ -126,30 +126,6 @@
       ]
     },
     {
-      "key": "attemptId|bootstrapId|exitCode|generation|guardianEpoch|guardianInstanceId|inventoryDigest|operation|protocolVersion|role|runtimeAdmissionSha256|schema",
-      "count": 12,
-      "files": [
-        "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
-        "tools/lib/guardian-role-broker.mjs"
-      ]
-    },
-    {
-      "key": "attemptId|guardianEpoch|guardianInstanceId|operation|role|schemaVersion",
-      "count": 6,
-      "files": [
-        "host/src/windows-bootstrap-guardian/protocol.ts",
-        "tools/lib/guardian-role-broker.mjs"
-      ]
-    },
-    {
-      "key": "attemptId|guardianEpoch|guardianInstanceId|operation|schemaVersion",
-      "count": 5,
-      "files": [
-        "host/src/windows-bootstrap-guardian/protocol.ts",
-        "tools/lib/guardian-role-broker.mjs"
-      ]
-    },
-    {
       "key": "availability|choiceHandle|displayLabel|expiresAtMs",
       "count": 4,
       "files": [
@@ -174,14 +150,6 @@
       ]
     },
     {
-      "key": "bootstrapId|generation|inventoryDigest|operation|protocolVersion|runtimeAdmissionSha256|schema|status",
-      "count": 8,
-      "files": [
-        "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
-        "tools/lib/guardian-role-broker.mjs"
-      ]
-    },
-    {
       "key": "BridgeToken|CompanionId|PipeName|PlayerId|SaveId|WorldId",
       "count": 6,
       "files": [
@@ -195,14 +163,6 @@
         "tools/run-stardew-native-local-player-wia-eat-interrupt-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-item-pickup-smoke.mjs",
         "tools/run-stardew-native-local-player-wia-tool-approach-smoke.mjs"
-      ]
-    },
-    {
-      "key": "candidate-invalid|gog-metadata-malformed|gog-metadata-unreadable|gog-unavailable|invalid-app-manifest|library-without-game|microsoft-store-install-not-mod-enabled|microsoft-store-root-unreadable|microsoft-store-unavailable|no-candidates|registry-unavailable|source-unavailable|vdf-malformed|vdf-unreadable",
-      "count": 14,
-      "files": [
-        "host/src/games/stardew/lifecycle/stardew-lifecycle-platform-ports.ts",
-        "host/src/windows-stardew-installation-discovery/internal.ts"
       ]
     },
     {

@@ -29,13 +29,7 @@ const MANIFEST = "integrations/stardew/bundle.manifest.json";
 /** A root carrying the real project and the real manifest, so a proof edits one of them and nothing else. */
 function tree(label) {
   const root = mkdtempSync(join(tmpdir(), `stardew-bundle-${label}-`));
-  for (const file of [
-    PROJECT,
-    MANIFEST,
-    "integrations/stardew/src/Core/GameBuddy.Stardew.Core.csproj",
-    // Carried because the recorded restatement's expiry is read from this tree, like any other reading here.
-    "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-  ]) {
+  for (const file of [PROJECT, MANIFEST, "integrations/stardew/src/Core/GameBuddy.Stardew.Core.csproj"]) {
     const path = join(root, file);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, readFileSync(join(REPO, file)));

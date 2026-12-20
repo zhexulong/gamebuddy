@@ -20,23 +20,23 @@ It also does not render: the presentation-admission file imports the renderers (
 `desktop-presentation-admission-owner.ts` (1,450 lines) and `companion-library-list.ts` are presentation composition sitting in a directory that is otherwise generic. They belong here on the current reading - the admission decision is a Host-lifetime child of this root exactly as the game owner is, and moving it would put the lifetime next to the transport it does not own - but the honest alternative is to move both under `tavern/**`, where the listeners they feed live. That is a 1,450-line relocation with its own verification, so it is recorded here as the open follow-up rather than done in passing. Nothing in this file may drift from that: if the move happens, this section goes with it.
 
 ## Dependency direction
-Composition consumes generic containment runtime/core and auth contracts, the platform capability modules it admits (for example the Windows folder picker), and exactly one selected game adapter; it is consumed by bootstrap wire. A game adapter receives platform capabilities only as opaque injected values and never imports them itself.
+Composition consumes the platform capability modules it admits (for example the Windows folder picker), the player-launched companion target and its preview, and exactly one selected game adapter; it is consumed by bootstrap wire. A game adapter receives platform capabilities only as opaque injected values and never imports them itself.
 
 Per ADR-0007 the direction is asymmetric, and the asymmetry is the point:
 
 ```text
-composition    → containment/runtime/core + one selected game adapter + platform modules
+composition    → one selected game adapter + platform modules
 bootstrap/**   → composition/private platform assembly only
-bootstrap/**, containment/runtime/** ─/→ any game, Mod, action or game recipe
-games/**       → containment/runtime/contract/game-runtime only
+bootstrap/** ─/→ any game, Mod, action or game recipe
+games/**       → no generic layer import
 ```
 
-So `composition` is the one generic layer that may reach a game adapter (it is the composition root and must bind the game's typed facts to the platform encoder and the authenticated session), while `bootstrap` and `containment` must stay game-free. The game side may import only the narrow containment contract: it must not import `runtime/core`, the auth transport, bootstrap roots, Desktop, Guardian, Windows or native modules, and it must not see `Uint8Array` or any other platform-frame representation.
+So `composition` is the one generic layer that may reach a game adapter (it is the composition root that binds the player-launched companion and its selected game adapter), while `bootstrap` must stay game-free. The game side may not import bootstrap, Desktop, Windows or native modules.
 
 ## Placement and move rule
-Put generic Host lifetime assembly and the platform-binding modules here (for example `composition/stardew/stardew-guardian-platform.ts`, which encodes typed game facts into the native Guardian frame). Do not place reusable protocol or game policy in this directory: a module belongs here only when its job is binding generic infrastructure to a selected adapter.
+Put generic Host lifetime assembly and the platform-binding modules here (for example `composition/stardew/player-launched-companion-target.ts`, which binds the player's own game to the companion's AI client). Do not place reusable protocol or game policy in this directory: a module belongs here only when its job is binding generic infrastructure to a selected adapter.
 
 The launch preparation is one of those bindings: `prepareDesktopHostLaunch` brings the player's installation to what this generation ships, and it lives here because this layer is the one that knows which adapter a launch selects. Bootstrap wire publishes the stage and the outcome it returns as two opaque tokens (`bootstrap/** ─/→ any game, Mod, action or game recipe` above), so the wire that must stay game-free never names the game it prepares.
 
 ## Required verification
-Bootstrap wire imports only this generic seam, `bootstrap` and `containment` have no game imports, the game side imports only the containment contract, and composition remains unreachable from public entry APIs. `node gates/product/check-host-game-physical-seam.mjs` enforces all of it.
+Bootstrap wire imports only this generic seam, `bootstrap` has no game imports, the game side imports no generic layer, and composition remains unreachable from public entry APIs. `node gates/product/check-host-game-physical-seam.mjs` enforces all of it.

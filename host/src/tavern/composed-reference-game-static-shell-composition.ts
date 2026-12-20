@@ -2,7 +2,6 @@ import { createServer, type Server } from "node:http";
 
 import {
   createComposedReferenceGameBrowserRequestHandler,
-  type ComposedReferenceGameBrowserLifecycleActivationAdmission,
   type ComposedReferenceGameBrowserLifecycleActivationBindingSink,
   type ComposedReferenceGameBrowserPlatformSeam,
   type ComposedReferenceGameBrowserReadContext,
@@ -33,12 +32,7 @@ import type {
   ComposedPlatformPreferenceV1,
   ComposedReferenceGameBrowserProfile,
 } from "../composed-browser-contract/index.js";
-import type {
-  GameBrowserStateV1,
-  GameLaunchCommandV1,
-  GameResumeCommandV1,
-  GameResumeResultV1,
-} from "../game-browser-contract/index.js";
+import type { GameBrowserStateV1 } from "../game-browser-contract/index.js";
 import type { TavernStateSnapshotV1 } from "./browser-contract/index.js";
 import {
   createTavernStaticArtifactRequestHandler,
@@ -133,83 +127,6 @@ export async function startComposedReferenceGameStaticShellComposition(
           ),
         }),
     ...(options.gameEventStream === undefined ? {} : { gameEventStream: options.gameEventStream }),
-    ...(options.lifecycleActivationBindingSink === undefined ||
-    options.lifecycleActivationBindingSink.activate === undefined
-      ? {}
-      : {
-          gameActivate: async (admission: ComposedReferenceGameBrowserLifecycleActivationAdmission): Promise<void> => {
-            // The owner's private activation snapshot stops here: the browser learns the
-            // staged state from the game state projection, not from a lifecycle DTO.
-            await options.lifecycleActivationBindingSink!.activate!(admission);
-          },
-        }),
-    ...(options.lifecycleActivationBindingSink?.setupPlayerHost === undefined
-      ? {}
-      : {
-          gameSetup: options.lifecycleActivationBindingSink.setupPlayerHost.bind(
-            options.lifecycleActivationBindingSink,
-          ),
-        }),
-    ...(options.lifecycleActivationBindingSink?.launchPlayerHost === undefined
-      ? {}
-      : {
-          gameLaunch: async (
-            admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
-            command: GameLaunchCommandV1,
-          ): Promise<void> => {
-            await options.lifecycleActivationBindingSink!.launchPlayerHost!(admission, command);
-          },
-        }),
-    ...(options.lifecycleActivationBindingSink?.stopGame === undefined
-      ? {}
-      : { gameStop: options.lifecycleActivationBindingSink.stopGame.bind(options.lifecycleActivationBindingSink) }),
-    ...(options.lifecycleActivationBindingSink?.disconnectGame === undefined
-      ? {}
-      : {
-          gameDisconnect: options.lifecycleActivationBindingSink.disconnectGame.bind(
-            options.lifecycleActivationBindingSink,
-          ),
-        }),
-    ...(options.lifecycleActivationBindingSink?.endgameGame === undefined
-      ? {}
-      : {
-          gameEndgame: options.lifecycleActivationBindingSink.endgameGame.bind(options.lifecycleActivationBindingSink),
-        }),
-    ...(options.lifecycleActivationBindingSink?.reopenActionAuthority === undefined
-      ? {}
-      : {
-          gameReopen: options.lifecycleActivationBindingSink.reopenActionAuthority.bind(
-            options.lifecycleActivationBindingSink,
-          ),
-        }),
-    // The composed wire command carries the durable Game session the player named
-    // (`gameSessionId`), so the coordinator resume seam resolves that session's
-    // registered world binding instead of failing closed on a session-less command.
-    // The adapter passes the command through unaltered: the browser has already
-    // validated it against the contract, and the owner re-verifies the handle
-    // against the store.
-    ...(options.lifecycleActivationBindingSink?.resume === undefined
-      ? {}
-      : {
-          gameResume: async (
-            admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
-            command: GameResumeCommandV1,
-          ): Promise<GameResumeResultV1> => options.lifecycleActivationBindingSink!.resume!(admission, command),
-        }),
-    ...(options.lifecycleActivationBindingSink?.createGameSession === undefined
-      ? {}
-      : {
-          gameCreate: options.lifecycleActivationBindingSink.createGameSession.bind(
-            options.lifecycleActivationBindingSink,
-          ),
-        }),
-    ...(options.lifecycleActivationBindingSink?.cancelResume === undefined
-      ? {}
-      : {
-          gameResumeCancel: options.lifecycleActivationBindingSink.cancelResume.bind(
-            options.lifecycleActivationBindingSink,
-          ),
-        }),
     ...(options.lifecycleActivationBindingSink?.gameDiscovery === undefined
       ? {}
       : {
@@ -231,30 +148,6 @@ export async function startComposedReferenceGameStaticShellComposition(
             ),
           }),
         }),
-    ...(options.lifecycleActivationBindingSink === undefined ||
-    (options.lifecycleActivationBindingSink.readCabinChoices === undefined &&
-      options.lifecycleActivationBindingSink.confirmCabinChoice === undefined &&
-      options.lifecycleActivationBindingSink.readCabinOccupancy === undefined)
-      ? {}
-      : options.lifecycleActivationBindingSink.readCabinChoices !== undefined &&
-          options.lifecycleActivationBindingSink.confirmCabinChoice !== undefined &&
-          options.lifecycleActivationBindingSink.readCabinOccupancy !== undefined
-        ? {
-            stardewCabins: Object.freeze({
-              read: options.lifecycleActivationBindingSink.readCabinChoices.bind(
-                options.lifecycleActivationBindingSink,
-              ),
-              confirm: options.lifecycleActivationBindingSink.confirmCabinChoice.bind(
-                options.lifecycleActivationBindingSink,
-              ),
-              occupancy: options.lifecycleActivationBindingSink.readCabinOccupancy.bind(
-                options.lifecycleActivationBindingSink,
-              ),
-            }),
-          }
-        : (() => {
-            throw new Error("composed_reference_game_cabin_operations_mismounted");
-          })()),
     ...(options.lifecycleActivationBindingSink === undefined ||
     (options.lifecycleActivationBindingSink.readPlayerSettings === undefined &&
       options.lifecycleActivationBindingSink.updatePlayerSettings === undefined)
@@ -462,9 +355,19 @@ function composedPlatformSeam(
   return Object.freeze({
     read: async () => project(await playerPreferenceStore.read()),
     updateAppearance: async (command) =>
-      project(await playerPreferenceStore.update(command.expectedRevision, { action: "setAppearance", appearance: command.appearance })),
+      project(
+        await playerPreferenceStore.update(command.expectedRevision, {
+          action: "setAppearance",
+          appearance: command.appearance,
+        }),
+      ),
     updateLocale: async (command) =>
-      project(await playerPreferenceStore.update(command.expectedRevision, { action: "setUiLocale", uiLocale: command.locale })),
+      project(
+        await playerPreferenceStore.update(command.expectedRevision, {
+          action: "setUiLocale",
+          uiLocale: command.locale,
+        }),
+      ),
     connection,
   });
 }

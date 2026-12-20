@@ -342,32 +342,6 @@ test("defect 1: a filled accent control and the current badge clear WCAG AA", as
   ).toBeLessThan(4.5);
 });
 
-// --- defect 2 -----------------------------------------------------------------
-
-/**
- * Defect 2. The Host serves cabin choices only while a Player Host instance it
- * launched is awaiting attestation; with no instance the read fails with
- * `stardew_cabin_handoff_unavailable` (host/src/games/stardew/stardew-production-lifecycle-coordinator.internal.ts).
- * The shell folds that into `unavailable`, and the panel renders it as a fault
- * with "reload the page" advice.
- *
- * The failure this catches: "you have not started a game yet" reads as "the read
- * broke", so the third guide step is a scare where the prerequisite belongs.
- */
-test("defect 2: a cabin read with no session reads as the prerequisite, not a fault", async ({ page }) => {
-  await mountShell(page, { cabinsUnavailable: true, root: composedRoot({ instanceStatus: "none" }) });
-  await openSurface(page, "游戏", "game-surface");
-  const handoff = page.locator(".stardew-cabin-handoff");
-  await expect(handoff).toBeVisible();
-  const text = (await handoff.innerText()) ?? "";
-  const tone = await handoff.locator("[data-tone]").first().getAttribute("data-tone");
-  console.log(`[defect-2] handoff tone=${tone} text=${JSON.stringify(text)}`);
-
-  expect(text, "the handoff says what has to happen first").toContain(ZH.cabinAwaitingSession);
-  expect(text, "the handoff does not advise reloading a page that is not broken").not.toContain(ZH.reloadAdvice);
-  expect(tone, "a state is not painted as a warning").toBe("info");
-});
-
 // --- defect 3 -----------------------------------------------------------------
 
 /**

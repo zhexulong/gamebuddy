@@ -238,16 +238,11 @@ void test("an unnamed failure says the fault is ours, and a retryable one says s
 void test("a game operation's failure line is the refusal's words, or the uncertainty", () => {
   const labels = messages("en");
   // The panel's own sentence for an operation whose effect the Host did not state.
-  const uncertain = labels.gameActivationFailed;
+  const uncertain = labels.gameStateUnavailable;
 
   // Refusals where the Host stated the command did not run: the panel prints those words,
   // not "the result is uncertain", and they are the same words the catalogue gives the code.
-  for (const code of [
-    "unauthorized",
-    "idempotency_conflict",
-    "game_operation_in_progress",
-    "game_storage_unavailable",
-  ]) {
+  for (const code of ["unauthorized", "idempotency_conflict", "idempotency_in_progress", "not_found"]) {
     const failure = gameOperationFailure(gameProblem(code), labels);
     assert.equal(failure.kind, "refused", code);
     const sentence = gameOperationFailureSentence(failure, uncertain);
@@ -256,13 +251,7 @@ void test("a game operation's failure line is the refusal's words, or the uncert
   }
 
   // Failures whose effect on the command the Host could not state: the panel says so.
-  for (const code of [
-    "game_unavailable",
-    "state_unavailable",
-    "game_runtime_unavailable",
-    "game_endgame_settlement_unavailable",
-    "stardew_manifest_handoff_uncertain",
-  ]) {
+  for (const code of ["game_unavailable", "state_unavailable"]) {
     const failure = gameOperationFailure(gameProblem(code), labels);
     assert.deepEqual(failure, { kind: "unsettled" }, code);
     assert.equal(gameOperationFailureSentence(failure, uncertain), uncertain);

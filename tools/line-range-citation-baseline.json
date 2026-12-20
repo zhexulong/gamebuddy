@@ -175,26 +175,6 @@
       "cited": "Program.cs:82-87"
     },
     {
-      "path": "host/src/composition/stardew/stardew-guardian-launch-native-parity.test.ts",
-      "cited": "GuardianSupervisor.cs:362-367"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-launch-native-parity.test.ts",
-      "cited": "GuardianSupervisor.cs:396-400"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-platform.test.ts",
-      "cited": "DesktopHostBootstrapBroker.cs:198-215"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-platform.ts",
-      "cited": "DesktopHostBootstrapBroker.cs:198-215"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-platform.ts",
-      "cited": "WindowsJobRecoveryClassifier.cs:33-40"
-    },
-    {
       "path": "host/src/event-pump.ts",
       "cited": "StardewSalientEventHooks.cs:196-207"
     },

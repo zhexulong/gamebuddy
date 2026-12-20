@@ -236,8 +236,8 @@ export function exportRouteIds(root) {
  * POPULATION 2: files whose PATH is ordinary but whose PAYLOAD carries a live secret.
  *
  * Population 1 finds its members by name because the name IS the fact (`auth.json`,
- * `tavern-connection-keys.json`). This one is different in kind: the Stardew composer writes an
- * ordinary `config.json` into a purpose-built attempt directory, and the credential is a field in
+ * `tavern-connection-keys.json`). This one is different in kind: the player-launched Stardew target
+ * writes an ordinary `config.json` into its staged ai-client profile, and the credential is a field in
  * the document (`BridgeToken`, `SessionToken`). A filename rule cannot see it, and adding
  * `config.json` to population 1 would be a hand-maintained list that reds the nine shipped modules
  * naming it for unrelated reasons.
@@ -260,8 +260,11 @@ const ENV_REFERENCE = /^"\$[A-Z0-9_]+"$/u;
 const STRING_CONSTANT = /(?:const|let)\s+([A-Za-z0-9_]+)\s*(?::[^=]+)?=\s*"([^"]+)";/gu;
 const JOIN_CHAIN = /(?:const|let)\s+([A-Za-z0-9_]+)\s*(?::[^=]+)?=\s*join\(([^;]+?)\);/gu;
 const PAYLOAD_CONSTANT = /(?:const|let)\s+(\w+)\s*(?::[^=]+)?=\s*JSON\.stringify\(/gu;
+const PAYLOAD_OBJECT_CONSTANT = /(?:const|let)\s+(\w+)\s*(?::[^=]+)?=\s*\{/gu;
 const PAYLOAD_WRITE =
   /(?:atomicWriteFile|writeManagedFile|writeFileSync|writeFile)\(\s*join\((.+?)\),\s*([A-Za-z0-9_]+)/gu;
+const PAYLOAD_WRITE_TEMPLATE =
+  /(?:atomicWriteFile|writeManagedFile|writeFileSync|writeFile)\(\s*join\(([^)]+)\),\s*`[^`]*\$\{JSON\.stringify\((\w+)\)\}/gu;
 
 /** The secret-shaped fields in `text` whose value is a live secret rather than an env reference. */
 export function liveSecretFields(text) {
@@ -296,26 +299,36 @@ export function credentialWrites(text) {
       match[2].split(",").map((part) => part.trim()),
     );
   const resolve = (name) => {
-    if (constants.has(name)) return [constants.get(name)];
-    const parts = chains.get(name);
-    return parts === undefined ? [`<${name}>`] : parts.flatMap((part) => resolve(part));
+    const trimmed = name.trim();
+    const quoted = /^"([^"]+)"$|^'([^']+)'$/u.exec(trimmed);
+    if (quoted !== null) return [quoted[1] ?? quoted[2]];
+    if (constants.has(trimmed)) return [constants.get(trimmed)];
+    const parts = chains.get(trimmed);
+    return parts === undefined ? [`<${trimmed}>`] : parts.flatMap((part) => resolve(part));
   };
 
   const payloads = new Set();
   PAYLOAD_CONSTANT.lastIndex = 0;
   for (let match = PAYLOAD_CONSTANT.exec(text); match !== null; match = PAYLOAD_CONSTANT.exec(text))
     payloads.add(match[1]);
+  PAYLOAD_OBJECT_CONSTANT.lastIndex = 0;
+  for (let match = PAYLOAD_OBJECT_CONSTANT.exec(text); match !== null; match = PAYLOAD_OBJECT_CONSTANT.exec(text)) {
+    const { body } = bracketBody(text, match.index + match[0].length - 1);
+    if (liveSecretFields(body).length > 0) payloads.add(match[1]);
+  }
 
   const writes = [];
-  PAYLOAD_WRITE.lastIndex = 0;
-  for (let match = PAYLOAD_WRITE.exec(text); match !== null; match = PAYLOAD_WRITE.exec(text)) {
-    if (!payloads.has(match[2])) continue;
-    const destination = match[1]
-      .split(",")
-      .map((part) => part.trim())
-      .flatMap((part) => resolve(part))
-      .join("/");
-    writes.push({ destination, payload: match[2] });
+  for (const pattern of [PAYLOAD_WRITE, PAYLOAD_WRITE_TEMPLATE]) {
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+      if (!payloads.has(match[2])) continue;
+      const destination = match[1]
+        .split(",")
+        .map((part) => part.trim())
+        .flatMap((part) => resolve(part))
+        .join("/");
+      writes.push({ destination, payload: match[2] });
+    }
   }
   return writes;
 }
@@ -548,8 +561,7 @@ function assemblerReason(source, routeIds) {
  * that is a derivation that silently stopped working, and it must fail rather than pass quietly.
  */
 const CREDENTIAL_STORE_MODULE = "host/src/tavern/connection-store.ts";
-const CREDENTIAL_PAYLOAD_MODULE =
-  "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts";
+const CREDENTIAL_PAYLOAD_MODULE = "host/src/composition/stardew/player-launched-companion-target.ts";
 
 /** True when `path` exists as a file under `root`. */
 function present(root, path) {
@@ -614,10 +626,13 @@ export function evaluate({ root = REPOSITORY_ROOT } = {}) {
       code: "credential_population_empty",
       detail: `${CREDENTIAL_STORE_MODULE} exists but declares no credential path builder; the two stores are declared by connectionAuthPath/connectionKeysPath. If they moved, fix this gate's PATH_BUILDER derivation - do not delete the gate`,
     });
-  if (payloadWrites.length === 0 && present(root, CREDENTIAL_PAYLOAD_MODULE))
+  if (
+    present(root, CREDENTIAL_PAYLOAD_MODULE) &&
+    !payloadWrites.some((write) => write.file === CREDENTIAL_PAYLOAD_MODULE)
+  )
     violations.push({
       code: "credential_payload_population_empty",
-      detail: `${CREDENTIAL_PAYLOAD_MODULE} exists but no write of a live-secret payload was found; it writes the Stardew Mod config with BridgeToken/SessionToken. If the payload moved, fix SECRET_FIELD/PAYLOAD_WRITE - do not delete the rule`,
+      detail: `${CREDENTIAL_PAYLOAD_MODULE} exists but no write of a live-secret payload was found in it; it writes the Stardew Mod ai-client config with BridgeToken/SessionToken. If the payload moved, fix SECRET_FIELD/PAYLOAD_WRITE - do not delete the rule`,
     });
   if (container === null)
     violations.push({

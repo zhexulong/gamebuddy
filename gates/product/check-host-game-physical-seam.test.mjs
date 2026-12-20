@@ -40,7 +40,7 @@ const roots = {
   "host/src/games/stardew/value.ts": "export const value = 1;\n",
 };
 
-test("passes the relocated production graph and allows the narrow Stardew containment contract", () => {
+test("passes the relocated production graph with no game-to-generic exemption", () => {
   const report = checkHostGamePhysicalSeam();
   assert.equal(report.verdict, "passed");
   assert.equal(report.violations.length, 0);
@@ -52,30 +52,6 @@ test("a host/src holding no production module is blocked, never passed over zero
     assert.equal(report.verdict, "blocked");
     assert.match(report.blocked[0], /host_game_physical_seam_read_nothing: examined 0 production module/u);
   });
-});
-
-test("allows the Stardew lifecycle process owner and approved provenance contract", async () => {
-  await withFixture(
-    {
-      "host/src/games/stardew/lifecycle/stardew-process-implementations.ts":
-        "import { spawn } from 'node:child_process';\nexport const owner = spawn;\n",
-      // The game layer legitimately reaches only the staging provenance contract.
-      // It must NOT reach the containment auth transport: that allowance was removed
-      // with the retired desktop-session guardian seam, so this fixture asserts the
-      // live graph rather than an inert permission.
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.internal.ts": [
-        "import { createProductionStagingDependencies } from '../../../bootstrap/roots/stardew-private-mod-profile-staging.js';",
-        "export const owner = { createProductionStagingDependencies };\n",
-      ].join("\n"),
-      "host/src/bootstrap/roots/stardew-private-mod-profile-staging.ts":
-        "export function createProductionStagingDependencies() {}\n",
-    },
-    (root) => {
-      const report = checkHostGamePhysicalSeam({ root });
-      assert.equal(report.verdict, "passed");
-      assert.equal(report.violations.length, 0);
-    },
-  );
 });
 
 // The removed allowance must not silently come back. A game-layer import of the
@@ -99,11 +75,11 @@ test("blocks a game-layer import of the containment auth transport", async () =>
   );
 });
 
-test("allows Stardew installation registration mutation only from its lifecycle owner facade consumer", async () => {
+test("allows Stardew installation registration mutation only from its player-launched owner", async () => {
   await withFixture(
     {
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts":
-        "import { withStardewLifecycleInstallationRegistrationOwner } from '../../../stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
+      "host/src/composition/stardew/player-launched-installation-owner.ts":
+        "import { withStardewLifecycleInstallationRegistrationOwner } from '../../games/stardew/stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
       "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
@@ -125,11 +101,11 @@ test("allows read-only Stardew installation registration from the player-launche
   );
 });
 
-test("rejects Stardew installation registration mutation outside its lifecycle composer", async () => {
+test("rejects Stardew installation registration mutation outside its player-launched owner", async () => {
   await withFixture(
     {
       "host/src/games/stardew/lifecycle/other.ts":
-        "import { withStardewLifecycleInstallationRegistrationOwner } from '../../../stardew-installation-registration.internal.js';\n",
+        "import { withStardewLifecycleInstallationRegistrationOwner } from '../stardew-installation-registration.internal.js';\n",
       "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
@@ -145,9 +121,9 @@ test("rejects detectable aliases and re-exports of the Stardew registration muta
   await withFixture(
     {
       "host/src/games/stardew/lifecycle/alias.ts":
-        "import { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../../../stardew-installation-registration.internal.js';\n",
+        "import { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../stardew-installation-registration.internal.js';\n",
       "host/src/games/stardew/lifecycle/reexport.ts":
-        "export { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../../../stardew-installation-registration.internal.js';\n",
+        "export { withStardewLifecycleInstallationRegistrationOwner as mutation } from '../stardew-installation-registration.internal.js';\n",
       "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
@@ -188,23 +164,6 @@ test("rejects the approved provenance exception outside the Stardew lifecycle", 
       const report = checkHostGamePhysicalSeam({ root });
       assert.equal(report.verdict, "blocked");
       assert.equal(report.violations[0].kind, "game_imports_generic_layer");
-    },
-  );
-});
-
-test("rejects Stardew process implementations under generic Windows containment", async () => {
-  await withFixture(
-    {
-      "host/src/games/stardew/lifecycle/stardew-process-implementations.ts": "export const forbidden = true;\n",
-    },
-    (root) => {
-      const report = checkHostGamePhysicalSeam({ root });
-      assert.equal(report.verdict, "blocked");
-      assert.equal(report.violations[0].kind, "stardew_implementation_in_generic_windows");
-      assert.equal(
-        report.violations[0].detail,
-        "stardew_process_implementations_must_live_under_games_stardew_lifecycle",
-      );
     },
   );
 });
@@ -443,7 +402,7 @@ test("inspects flat host/src producers and rejects a non-owner registration impo
   await withFixture(
     {
       "host/src/run-manifest.ts":
-        "import { withStardewLifecycleInstallationRegistrationOwner } from './stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
+        "import { withStardewLifecycleInstallationRegistrationOwner } from './games/stardew/stardew-installation-registration.internal.js';\nexport const owner = withStardewLifecycleInstallationRegistrationOwner;\n",
       "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },
@@ -588,9 +547,10 @@ const GAME_MODULE = /^host\/src\/games\//u;
 
 /** What `check:host-module-graph`'s rule says about a `games/** -> <module>` edge, read from its own rule. */
 function moduleGraphForbidsGameImport(module) {
+  const pathNot = moduleGraphBoundaryRule.to.pathNot;
   return (
     new RegExp(moduleGraphBoundaryRule.to.path, "u").test(module) &&
-    !new RegExp(moduleGraphBoundaryRule.to.pathNot, "u").test(module)
+    (pathNot === undefined || !new RegExp(pathNot, "u").test(module))
   );
 }
 

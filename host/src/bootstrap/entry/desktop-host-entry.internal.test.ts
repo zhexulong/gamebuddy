@@ -144,8 +144,6 @@ test("Host bootstrap reaches private composition construction for a valid root a
     // only the narrow facade the wire imports and fails loudly if construction is
     // reached, so the valid-root case proves the wire reached composition construction
     // while the invalid-root case proves it stopped at root validation first.
-    await mkdir(join(generationRoot, "containment", "auth"), { recursive: true });
-    await mkdir(join(generationRoot, "containment", "runtime", "contract"), { recursive: true });
     await writeFile(
       join(generationRoot, "composition", "desktop-host-composition.js"),
       'export async function prepareDesktopHostLaunch() { return Object.freeze({ stage: "companion-mod", outcome: "companion-mod-current" }); }\nexport async function createDesktopProductComposition() { throw new Error("fixture_composition_unexpectedly_constructed"); }\n',
@@ -182,14 +180,6 @@ test("Host bootstrap reaches private composition construction for a valid root a
     await cp(
       resolve(sourceDirectory, "..", "..", "composition", "desktop-host-reclamation.js"),
       join(generationRoot, "composition", "desktop-host-reclamation.js"),
-    );
-    await cp(
-      resolve(sourceDirectory, "..", "..", "containment", "auth", "desktop-guardian-session.internal.js"),
-      join(generationRoot, "containment", "auth", "desktop-guardian-session.internal.js"),
-    );
-    await cp(
-      resolve(sourceDirectory, "..", "..", "containment", "runtime", "contract", "game-runtime.js"),
-      join(generationRoot, "containment", "runtime", "contract", "game-runtime.js"),
     );
     // The wire resolves the native reparse inspector pair from the artifact root - the
     // generation directory that contains both `bootstrap` and `native` - exactly as the
@@ -279,7 +269,7 @@ test("Desktop bootstrap source consumes only frame facts before fresh root valid
     source,
     /node:crypto|createHash|readdir\(|readVerifiedArtifactFile|artifactPath|safeArtifactAncestors/,
   );
-  assert.match(source, /gamebuddy-desktop-guardian-session\/v1/);
+  assert.doesNotMatch(source, /gamebuddy-desktop-guardian-session\/v1/);
   // The private composition factory is invoked once, positionally, through the two
   // authorities it consumes; the call is asserted by its arguments rather than by the
   // line breaks the formatter chose between them.

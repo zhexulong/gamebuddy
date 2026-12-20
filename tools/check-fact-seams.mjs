@@ -325,25 +325,6 @@ export const SEAMS = Object.freeze([
     },
     owner: "the cabin-occupancy lane",
   },
-  {
-    fact: "stardew cabin quarantine releases",
-    authority: {
-      file: "host/src/game-browser-contract/stardew-cabin-quarantine-releases.generated.ts",
-      name: "StardewCabinQuarantineReleaseV1",
-    },
-    readers: [
-      {
-        file: "dialogue-web/src/stardew-cabin-quarantine-releases.generated.ts",
-        name: "CABIN_QUARANTINE_RELEASES",
-      },
-    ],
-    derives: {
-      kind: "generated",
-      file: "contracts/stardew-cabin-quarantine-releases.v1.json",
-      generator: "tools/generate-vocabulary.mjs",
-    },
-    owner: "the cabin-quarantine lane",
-  },
   // ─── The tavern contract's vocabularies, held to the contract by the same drift gate ───
   //
   // These are the DEBT rows' neighbours on the other side: the crossing is the same one (the browser bundle has no

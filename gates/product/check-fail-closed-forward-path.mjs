@@ -130,10 +130,6 @@ export const SOURCES = {
     "continuity-semantic-production-coordinator",
     "continuity-semantic-production-coordinator.internal.ts",
   ),
-  // The Host's own record of the terminals no in-process transition leaves. `launch_quarantined`
-  // there is why `launch_failed` has a tray quit and no press, and it is the authority the one
-  // intervention-only debt entry rests on.
-  trappedTerminals: join(HOST_SRC, "games", "stardew", "lifecycle", "stardew-game-lifecycle-state.internal.ts"),
 };
 
 /**
@@ -177,17 +173,7 @@ const NO_STEP_REASONS = Object.freeze(["over_a_ceiling", "already_true", "not_th
  * terminal, so a press must exist). The entry is therefore deleted rather than kept, and it cannot
  * outlive its own reason.
  */
-export const INTERVENTION_ONLY_DEBT = Object.freeze([
-  Object.freeze({
-    phase: "launch_failed",
-    /** The Host terminal this phase is the surface's word for, read from the record that declares it. */
-    trapped: "launch_quarantined",
-    /** The in-system step the phase is owed, in the product's own words. */
-    needs:
-      "a recovery press for a launch that never created a runtime: the `never_spawned` proof kind, which " +
-      "releases the installation on evidence of non-existence (`STARDEW_GAME_LIFECYCLE_TRAPPED_TERMINALS`)",
-  }),
-]);
+export const INTERVENTION_ONLY_DEBT = Object.freeze([]);
 
 /**
  * What each reason owes, in the words of the failure a missing one is. A reason absent here has no
@@ -546,32 +532,13 @@ function unionTypeMembers(sourceFile, name) {
 }
 
 /**
- * The Host's own record of the lifecycle states no in-process transition leaves, by state.
- *
- * It is the authority the one intervention-only debt rests on: while `launch_quarantined` is trapped,
- * a launch whose outcome nobody knows has no egress inside the Host, so the surface's word for it
- * (`launch_failed`) can honestly name nothing but the tray quit. The record's entries are prose, so a
- * state present with a non-empty reason is what "still declared" means here.
- */
-function trappedTerminals() {
-  const file = parseFile(SOURCES.trappedTerminals);
-  const declaration = constantsOf(file).get("STARDEW_GAME_LIFECYCLE_TRAPPED_TERMINALS");
-  const properties = declaration === undefined ? null : objectProperties(declaration);
-  const trapped = new Map();
-  if (properties !== null)
-    for (const [state, initializer] of properties)
-      trapped.set(state, stringLiterals(initializer).join("").trim().length > 0);
-  return trapped;
-}
-
-/**
  * The declared debt, resolved against the tree it claims something about: the entries that still
  * excuse a phase, and the finding for every entry that does not.
  *
  * The three expiry directions are checked here rather than described, so "declared with an owner and
  * an expiry" is a reading of the product instead of a note beside it.
  */
-function resolvedDebt(phases, trapped) {
+function resolvedDebt(phases) {
   const byPhase = new Map();
   const findings = [];
   for (const entry of INTERVENTION_ONLY_DEBT) {
@@ -590,16 +557,6 @@ function resolvedDebt(phases, trapped) {
         finding(
           "stale_intervention_only_exemption",
           `${entry.phase} now names ${member.inSystemActions.join("/")}, so the debt is paid and the entry must go`,
-        ),
-      );
-      continue;
-    }
-    if (trapped.get(entry.trapped) !== true) {
-      findings.push(
-        finding(
-          "stale_intervention_only_exemption",
-          `${entry.phase} rests on the Host trapping ${entry.trapped}, which STARDEW_GAME_LIFECYCLE_TRAPPED_TERMINALS ` +
-            `no longer declares as a terminal no transition leaves - so a press must exist and the entry must go`,
         ),
       );
       continue;
@@ -940,7 +897,7 @@ export function checkForwardPath() {
   const catalogues = readCatalogues();
   const defaultCatalogue = catalogues.values().next().value ?? new Map();
   const phases = phaseMembers();
-  const debt = resolvedDebt(phases, trappedTerminals());
+  const debt = resolvedDebt(phases);
   const selfHeals = selfHealsEvidence();
   const members = [
     ...tavernMembers(),

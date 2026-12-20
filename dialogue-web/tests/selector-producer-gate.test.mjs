@@ -431,14 +431,6 @@ export function harnessWrittenNames(files = journeySources()) {
 export const ABSENCE_LEDGER = Object.freeze([
   Object.freeze({
     kind: "testid",
-    name: "game-guide-step-one-order",
-    wouldBeWrittenBy: "src/components/GameStatePanel.tsx",
-    why:
-      "the ordered sub-list of the two staging steps was replaced by one step plus a disclosure; the guide region that would render it again is `GameStatePanel`, and the name-free force beside the guard is `stepOneOrderedLists`, which counts `<ol>` inside step one itself",
-    assertedAt: "tests/game-start-guide-single-step.spec.ts",
-  }),
-  Object.freeze({
-    kind: "testid",
     name: "game-mod-loader-install",
     wouldBeWrittenBy: "src/components/StardewInstallationDiscovery.tsx",
     why:

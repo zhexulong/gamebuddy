@@ -20,14 +20,6 @@
     },
     {
       "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
-      "name": "the staged config stops carrying the window mode",
-      "target": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-      "find": "WindowMode: actionPolicy.WindowMode,",
-      "replace": "",
-      "expect": "settings_projection_dropped_in_composer:WindowMode"
-    },
-    {
-      "gate": "gates/product/check-stardew-player-settings-and-window-mode.mjs",
       "name": "the Mod stops implementing the product's default mode",
       "target": "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
       "find": "        \"background\",\n",

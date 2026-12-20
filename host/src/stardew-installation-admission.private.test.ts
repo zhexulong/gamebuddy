@@ -311,7 +311,7 @@ test("production source exposes no owner launch helper or raw launch input callb
   assert.match(coreSource, /later launch authority must inspect the path identity chain again/);
 });
 
-test("neutral admission core is imported only by the public facade, the private composer core, and the admission test", async () => {
+test("neutral admission core is imported only by the public facade and the admission test", async () => {
   const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "src");
   // The admission test is one of the three allowed importers; naming itself from the running module keeps that fact
   // true across a rename without loosening what the assertion forbids.
@@ -330,24 +330,13 @@ test("neutral admission core is imported only by the public facade, the private 
       controlledUseInFiles.push(leaf);
     }
   }
-  assert.deepEqual(
-    coreImporters.sort(),
-    [
-      "games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-      "games/stardew/stardew-installation-admission.ts",
-      thisTestLeaf,
-    ].sort(),
-  );
+  assert.deepEqual(coreImporters.sort(), ["games/stardew/stardew-installation-admission.ts", thisTestLeaf].sort());
   // The callback/raw-root/executable controlled use is declared only in the
-  // neutral core and imported only by the private composer core and the
-  // dedicated admission test adapter; no general production caller reaches it.
+  // neutral core and exercised by the dedicated admission test adapter; no
+  // general production caller reaches it.
   assert.deepEqual(
     controlledUseInFiles.sort(),
-    [
-      "games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-      "games/stardew/stardew-installation-admission.core.ts",
-      thisTestLeaf,
-    ].sort(),
+    ["games/stardew/stardew-installation-admission.core.ts", thisTestLeaf].sort(),
   );
 });
 

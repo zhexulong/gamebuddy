@@ -61,7 +61,10 @@ import { fileURLToPath } from "node:url";
 
 import process from "node:process";
 
-import { STARDEW_BUNDLE_BUILD, STARDEW_BUNDLE_MANIFEST_PATH } from "../../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
+import {
+  STARDEW_BUNDLE_BUILD,
+  STARDEW_BUNDLE_MANIFEST_PATH,
+} from "../../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
 import { vocabulariesIn } from "../../tools/check-fact-seams.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
@@ -204,16 +207,7 @@ export function evaluate(root, { out = console.log, err = console.error } = {}) 
  * that is not this one and the gate fails on `stale_stardew_bundle_restatement`, the same expiry the fact-seams ledger
  * uses - so a paid debt cannot outlive its payment or hide behind the record.
  */
-export const KNOWN_RESTATEMENTS = Object.freeze([
-  {
-    file: "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-    name: "PHASE_B_PACKAGE_ENTRIES",
-    marker: "const PHASE_B_PACKAGE_ENTRIES = Object.freeze([",
-    reason:
-      "this list orders the same four names and compares them with JSON.stringify, so the Host's own staging contract needs them as a compile-time tuple; host/tsconfig.json sets rootDir=src and does not enable resolveJsonModule, so the manifest cannot be imported from integrations/ without a build-config change. It is also invisible to the shared vocabulary reader (`Object.freeze([...] as const)` in a file whose brace depth that reader mis-reads), which is why the record checks its own marker",
-    owner: "the stardew lifecycle lane",
-  },
-]);
+export const KNOWN_RESTATEMENTS = Object.freeze([]);
 
 /** The roots a bundle name could be spelled as a list in. */
 const SCANNED_ROOTS = Object.freeze(["tools", "host/src", "dialogue-web/src"]);

@@ -7,7 +7,7 @@ Fixed Host entry, bootstrap wire parsing, and root validation.
 Stardew lifecycle policy or game-specific guardian behavior.
 
 ## Dependency direction
-Bootstrap depends on generic containment contracts and private composition seams.
+Bootstrap depends on private composition seams only.
 
 ## Placement and move rule
 Place fixed startup and bootstrap validation here; move game assembly to composition.

@@ -26,10 +26,9 @@
  * decision.
  *
  * red-proof: inject  (1) dropping `windowMode` from `writeMergingForeignKeys` ->
- *   `settings_field_dropped_in_store_write:windowMode`; (2) dropping `windowMode`
- *   from coordinator `updatePlayerSettings` -> `settings_field_dropped_in_coordinator:windowMode`;
- *   (3) dropping `WindowMode` from composer `aiClientConfig` ->
- *   `settings_projection_dropped_in_composer:WindowMode`; (4) dropping `background`
+ *   `settings_field_dropped_in_store_write:windowMode`; (2) dropping `WindowMode` from the
+ *   player-launched target's staged config -> `settings_field_dropped_in_player_launched_target:WindowMode`;
+ *   (3) dropping `background`
  *   from the generated C# vocabulary -> `window_mode_missing_in_mod:background`; (5) adding a player mode the Mod does
  *   not implement -> `window_mode_not_implemented_by_mod:<mode>`; (6) re-declaring the vocabulary in the Host contract
  *   -> `window_mode_redeclared_in_host`; (7) dropping the instance guard from the hide path ->
@@ -69,7 +68,6 @@ const PATHS = Object.freeze({
   playerSettingsStore: "host/src/games/stardew/stardew-player-settings.ts",
   actionPolicyProjection: "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
   playerLaunchedTarget: "host/src/composition/stardew/player-launched-companion-target.ts",
-  composer: "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   browserApi: "dialogue-web/src/composed-reference-game-browser-api.ts",
   browserSettingsPanel: "dialogue-web/src/components/GamePlayerSettings.tsx",
   browserCopy: "dialogue-web/src/i18n.ts",
@@ -393,7 +391,7 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   // …and every place that resolves a command for the live window must go through the instance-aware resolver.
   if (modCode.includes("int cmd = ResolveWindowCommand(mode)")) findings.push("window_mode_instance_guard_unused");
 
-  // ─── 7. Settings command fields <-> store <-> player-launched target <-> composer ───────
+  // ─── 7. Settings command fields <-> store <-> player-launched target ─────────────────────
   const commandKeys = extractStrictObjectKeys(files.gameContract, "StardewPlayerSettingsCommandV1Schema");
   if (!commandKeys || commandKeys.length === 0) return blocked("settings_command_schema_unreadable");
   const playerSettingFields = commandKeys.filter((k) => !ENVELOPE_COMMAND_FIELDS.has(k));
@@ -406,12 +404,6 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   const playerLaunchedConfigBlock =
     targetConfigStart >= 0 && targetConfigEnd > targetConfigStart
       ? stripComments(files.playerLaunchedTarget.slice(targetConfigStart, targetConfigEnd))
-      : "";
-  const composerAiConfigStart = files.composer.indexOf("const aiClientConfig = JSON.stringify(");
-  const composerAiConfigEnd = files.composer.indexOf("await writeManagedFile(", Math.max(0, composerAiConfigStart));
-  const composerAiConfigBlock =
-    composerAiConfigStart >= 0 && composerAiConfigEnd > composerAiConfigStart
-      ? stripComments(files.composer.slice(composerAiConfigStart, composerAiConfigEnd))
       : "";
   const policyProjectionBlock = extractBraceBlock(
     files.actionPolicyProjection,
@@ -434,12 +426,6 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
     }
     if (!policyProjectionBlock || !stripComments(policyProjectionBlock).includes(configKey)) {
       findings.push(`settings_projection_missing_in_policy_mapper:${configKey}`);
-    }
-    if (
-      !composerAiConfigBlock.includes(`${configKey}:`) ||
-      !composerAiConfigBlock.includes(`actionPolicy.${configKey}`)
-    ) {
-      findings.push(`settings_projection_dropped_in_composer:${configKey}`);
     }
   }
 
@@ -475,7 +461,6 @@ const RULES = Object.freeze([
   "settings_field_dropped_in_store_project",
   "settings_field_dropped_in_player_launched_target",
   "settings_projection_missing_in_policy_mapper",
-  "settings_projection_dropped_in_composer",
   "window_mode_missing_in_mod",
   "window_mode_mod_normalizer_missing",
   "window_mode_not_implemented_by_mod",

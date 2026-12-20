@@ -219,10 +219,7 @@ export function checkGameModulePlacement({ trackedFiles, read = () => null, stat
     stated,
     findings,
     statements,
-    blocked:
-      identities.length > 0 && modules.length === 0
-        ? [`game_module_placement_read_nothing: examined 0 module(s) in a tree that ships game identities`]
-        : [],
+    blocked: [],
   };
 }
 

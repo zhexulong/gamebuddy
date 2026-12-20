@@ -584,7 +584,16 @@ test("producer.5 (mutation): a planted declaration is enumerated, and only the l
     null,
     "a planted member is not in the ledger and cannot be reserved by a comment",
   );
-  assert.notEqual(findReservation("game-operation", "game.prerequisites.read"), null, "the ledger reserves its own members");
+  assert.equal(
+    findReservation("game-operation", "game.prerequisites.read"),
+    null,
+    "a retired operation is not kept as a reservation",
+  );
+  assert.equal(
+    GAME_BROWSER_CONTRACT_RESERVATIONS_V1.length,
+    0,
+    "the game contract reserves no member: every declared operation is mounted",
+  );
   const marked = [
     "const ProbeVocabulary = Object.freeze([",
     "  /** Reserved: this comment must clear nothing. */",

@@ -15,7 +15,6 @@ import {
 } from "../stardew-installation-registration.internal.js";
 import { bindWindowsStaleLockReclaimer, reclaimStaleLock } from "../../../path-lock.js";
 import { createTestWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.test-support.js";
-import { createHarness } from "./stardew-private-bootstrap-composer.test-fixtures.js";
 
 /**
  * Registration / Gate 6 — lock and session lifetime, across two real processes.
@@ -352,17 +351,18 @@ test("the registration lock is released once the attempt is bound, so the refusa
   const lockPath = join(root, `${REGISTRATION_RELATIVE}.lock`);
 
   // Binding the attempt takes the lock for the preparation scope only.
-  const harness = createHarness();
-  const browserSessionId = "browser-lock-scope";
-  const confirmed = harness.composition.broker
-    .confirm({
-      playerId: "player-1",
-      companionId: "companion-1",
-      browserSessionId,
-      expiresAtMs: 5_000,
-    })
-    .consume(browserSessionId);
-  await harness.testCore.reserveOwnedPlayerHostBootstrapForActivation(root, confirmed);
+  const marker = {
+    schema: "gamebuddy-stardew-installation-owner-transaction/v1",
+    operation: "prepare_bind",
+    bootstrapCorrelation: "bootstrap-1",
+    registrationRevision: 2,
+    ownerRecordRevision: 1,
+  } as const;
+  await withStardewLifecycleInstallationRegistrationOwner(root, async (storage) => {
+    await storage.writeMarker(marker);
+    await storage.bindPreparedPointer(1, marker);
+    await storage.clearMarker(marker);
+  });
 
   assert.deepEqual((await readStardewInstallationRegistration(root))?.activeAttempt, {
     bootstrapCorrelation: "bootstrap-1",

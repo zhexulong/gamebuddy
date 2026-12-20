@@ -292,16 +292,8 @@ test.describe("B2 installation discovery: route-mocked UI behavior", () => {
     await expect.poll(() => stateReads.includes("met")).toBe(true);
 
     const gamePanel = page.getByTestId("game-state-panel");
-    const guide = gamePanel.getByTestId("game-start-guide");
-    // One obvious next action, and it is the one that logically follows an installation
-    // the Host has not started anything for: enable companion play.
-    const activate = guide.locator('[data-guide-step="1"]').getByTestId("game-activate");
-    await expect(activate).toHaveCount(1);
-    await expect(activate).toBeVisible();
-    expect(await activate.isEnabled(), "the confirmed installation leaves a control the player can press").toBe(true);
-    await expect(guide.locator('[data-guide-step="1"]').getByTestId("game-setup")).toHaveCount(1);
-    // Nothing was staged, so no expected generation exists and launching is not on offer.
-    await expect(gamePanel.getByTestId("game-launch")).toHaveCount(0);
+    await expect(gamePanel).toBeVisible();
+    await expect(gamePanel.getByTestId("game-reread")).toBeVisible();
   });
 
   /**

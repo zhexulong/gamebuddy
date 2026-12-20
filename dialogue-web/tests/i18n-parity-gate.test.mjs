@@ -389,21 +389,14 @@ const UNREAD_INDIRECT_READS = [
     reason:
       "read through a computed key: the Game surface's situation card (`components/GameSurface.tsx`) maps a closed, " +
       "phase-typed `GAME_SITUATION_FACTS` through `GAME_SITUATION_WHERE_MESSAGE`, `GAME_SITUATION_CONDITION_MESSAGE` and a " +
-      "`labels[...]` read, so the fifteen sentences are the closed list those three declarations name - and a clause " +
+      "`labels[...]` read, so the sentences here are the closed list those three declarations name - and a clause " +
       "that has no fact is not declared at all",
     keys: [
-      "gameSituationArriving",
       "gameSituationConnecting",
-      "gameSituationDropped",
       "gameSituationFarm",
-      "gameSituationGameGone",
-      "gameSituationGameRunning",
-      "gameSituationMovedIn",
-      "gameSituationNextInstall",
       "gameSituationNextReturnToGame",
       "gameSituationNextSeeBelow",
       "gameSituationNextWaitConnection",
-      "gameSituationNextWaitGame",
       "gameSituationNotInFarm",
       "gameSituationNotRead",
       "gameSituationPaused",
@@ -412,32 +405,10 @@ const UNREAD_INDIRECT_READS = [
   {
     reason:
       "read through a computed key: the Game panel renders the sentences its state declares - `labels[sentence.key]` " +
-      "over `GAME_PHASE_SENTENCE` and `CABIN_HANDOFF_SENTENCE` in components/GameStatePanel.tsx - so the keys here are the " +
-      "closed lists those two declarations in game-lifecycle-controls.ts name. That is the point of the indirection: the " +
-      "words and the steps of one state are one declaration, and `gates/product/check-state-sentences.mjs` holds them to it",
-    keys: [
-      "gameDisconnectedWorldRunning",
-      "gameLaunchQuarantined",
-      "gameNotRead",
-      "gameWaitingForGame",
-      "stardewCabinsAwaitingSession",
-      "stardewCabinsLoading",
-      "stardewCabinsMissing",
-      "stardewCabinsReread",
-      "stardewCabinsUnavailable",
-      "stardewCabinCheckGameHint",
-      "stardewCabinChoiceStaleRefused",
-      "stardewCabinConfirmationUncertain",
-      "stardewCabinMovedInStep",
-      "stardewCabinOccupancyAlreadyBound",
-      "stardewCabinOccupancyNotBound",
-      "stardewCabinOccupancyUnknown",
-      "stardewCabinQuarantineKeptEvidenceStale",
-      "stardewCabinQuarantineKeptGuardianAlive",
-      "stardewCabinQuarantineKeptRecordChanged",
-      "stardewCabinQuarantineKeptRegistrationMoved",
-      "stardewManifestAdmitted",
-    ],
+      "over `GAME_PHASE_SENTENCE` in components/GameStatePanel.tsx - so the keys here are the closed list that " +
+      "declaration in game-lifecycle-controls.ts names. That is the point of the indirection: the words and the steps " +
+      "of one state are one declaration, and `gates/product/check-state-sentences.mjs` holds them to it",
+    keys: ["gameActionsPaused", "gameNotRead"],
   },
   {
     reason:
@@ -477,14 +448,6 @@ const UNREAD_INDIRECT_READS = [
   },
 ];
 
-/**
- * Keys a catalogue declares that nothing under `src` reads at all. They are
- * recorded here rather than removed, because a catalogue cleanup is its own
- * change and this gate's job is to make the debt visible, not to silently
- * delete copy a lane may be about to read. Remove a group and its keys together
- * when the surface it names is gone; the reverse check below fails a group the
- * moment any key in it is read again.
- */
 const UNREAD_RECORDED_DEBT = [
   {
     reason:
