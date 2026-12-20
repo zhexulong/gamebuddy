@@ -240,7 +240,9 @@ async function resolvedRegularRepositoryCommand(path, errorCode) {
     const state = await lstat(path);
     if (state.isSymbolicLink() || !state.isFile()) throw new Error(errorCode);
     const canonicalPath = await realpath(path);
-    if (!isContained(repositoryRoot, canonicalPath)) throw new Error(errorCode);
+    const canonicalRepositoryRoot = await realpath(repositoryRoot);
+    if (!isContained(repositoryRoot, canonicalPath) && !isContained(canonicalRepositoryRoot, canonicalPath))
+      throw new Error(errorCode);
     return assertCommandPath(canonicalPath, errorCode);
   } catch (error) {
     if (error?.message === errorCode) throw error;

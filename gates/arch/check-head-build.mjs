@@ -989,6 +989,7 @@ export function junctionPlan({ worktree, root = REPOSITORY_ROOT }) {
   return [
     { link: join(worktree, "node_modules"), target: join(root, "node_modules") },
     { link: join(worktree, "host", "node_modules"), target: join(root, "host", "node_modules") },
+    { link: join(worktree, "dialogue-web", "node_modules"), target: join(root, "dialogue-web", "node_modules") },
   ].filter((entry) => existsSync(entry.target));
 }
 
