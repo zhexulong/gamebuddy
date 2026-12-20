@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -131,6 +131,12 @@ test("Host bootstrap reaches private composition construction for a valid root a
         async (path) => await mkdir(path, { recursive: true }),
       ),
     );
+    ownAsCurrentUser([
+      rootLayout.programRoot,
+      rootLayout.dataRoot,
+      rootLayout.operationalRoot,
+      rootLayout.presentationRoot,
+    ]);
     await mkdir(join(generationRoot, "bootstrap", "entry"), { recursive: true });
     await mkdir(join(generationRoot, "bootstrap", "wire"), { recursive: true });
     await mkdir(join(generationRoot, "composition"), { recursive: true });
@@ -385,6 +391,14 @@ async function runEntry(
  * acknowledgement itself, so every document that reaches stdout here must be the
  * status schema - not the empty stdout this assertion predated the status channel with.
  */
+function ownAsCurrentUser(paths: readonly string[]): void {
+  const owner = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
+  for (const path of paths) {
+    const result = spawnSync("icacls.exe", [path, "/setowner", owner, "/Q"], { encoding: "utf8" });
+    assert.equal(result.status, 0, `icacls setowner failed for fixture root: ${result.stderr || result.stdout}`);
+  }
+}
+
 function assertStdoutCarriesNoAcknowledgement(stdout: Buffer): void {
   for (const line of stdout.toString("utf8").split(/\r?\n/)) {
     if (line.length === 0) continue;
