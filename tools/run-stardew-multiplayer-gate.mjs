@@ -63,6 +63,7 @@ import { randomUUID } from "node:crypto";
 
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { cleanOutputLines } from "./lib/subprocess-output.mjs";
+import { lifecycleOf } from "./lib/stardew-live-action-paired.mjs";
 import { runPairedLivePlayerGate } from "./lib/stardew-paired-live-player-launch.mjs";
 import { STARDEW_SHARED_WORLD_ACTION_SCENARIOS } from "./stardew-action-gate-descriptors.mjs";
 
@@ -94,11 +95,9 @@ const DEFAULT_RELEASE_DIR = join(REPOSITORY_ROOT, "integrations", "stardew", "bi
  */
 export const MULTIPLAYER_GATE_ACTIONS = Object.freeze({
   send_multiplayer_chat: Object.freeze({
-    experimental: true,
     runner: "run-stardew-native-local-player-send-multiplayer-chat-smoke.mjs",
   }),
   talk_to_npc: Object.freeze({
-    experimental: true,
     runner: "run-stardew-native-local-player-talk-to-npc-smoke.mjs",
   }),
   // `accompany_player` is the third action that is meaningless in a one-player world: the request names ANOTHER
@@ -106,7 +105,6 @@ export const MULTIPLAYER_GATE_ACTIONS = Object.freeze({
   // `accompany_player_no_farmer_at_tile`, which is correct and proves nothing about following. So its gate runs on the
   // same shared world the two above use.
   accompany_player: Object.freeze({
-    experimental: true,
     runner: "run-stardew-native-local-player-accompany-player-smoke.mjs",
   }),
 });
@@ -121,7 +119,7 @@ export function resolveMultiplayerGatePlan({ action, runner } = {}) {
   return Object.freeze({
     action,
     scenario,
-    experimental: entry.experimental,
+    experimental: lifecycleOf(action) === "experimental",
     runner: runner ?? entry.runner,
   });
 }
