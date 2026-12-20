@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { access, copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -40,9 +40,9 @@ const BUNDLED_RUNTIME = Object.freeze({
 const slash = (path) => path.replaceAll("\\", "/");
 const inside = (root, path) => { const value = relative(root, path); return value === "" || (!value.startsWith(`..${sep}`) && value !== ".." && !isAbsolute(value)); };
 const digest = (content) => createHash("sha256").update(content).digest("hex");
-const configuredEntry = (entryRoots, entry) => typeof entry === "string" && entryRoots.includes(entry) && basename(entry) === entry && !entry.includes("/") && !entry.includes("\\") && !entry.includes("..");
 const configuredVerificationRoot = (value) => typeof value === "string"
   && /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.js$/.test(value);
+const configuredEntry = (entryRoots, entry) => typeof entry === "string" && entryRoots.includes(entry) && configuredVerificationRoot(entry);
 /**
  * The verification roots a canonical config must declare, in order. Exported because two suites build a
  * fixture config and each used to keep its OWN copy of this list - and one of them kept seven entries

@@ -80,8 +80,9 @@ function patternOf(pattern) {
   const source = pattern
     .replace(/\\/gu, "/")
     .replace(special, "\\$&")
-    .replace(/\*\*\//gu, "(?:.*/)?")
-    .replace(/\*/gu, "[^/]*");
+    .replace(/\*\*\//gu, "\u0000")
+    .replace(/\*/gu, "[^/]*")
+    .replace(/\u0000/gu, "(?:.*/)?");
   const expression = new RegExp(`^${source}$`, "u");
   return (path) => expression.test(path);
 }

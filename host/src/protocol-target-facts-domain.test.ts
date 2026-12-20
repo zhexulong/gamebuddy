@@ -529,12 +529,6 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
     count: 1,
     reason: "a fence's health, floored above zero by the Host; the Mod publishes it from the live fence.",
   },
-  {
-    declaredType: "long",
-    accepts: "[0, int.MaxValue+)",
-    count: 1,
-    reason: "a player's `UniqueMultiplayerID`, a `long` the Host reads as a non-negative number.",
-  },
 ];
 
 const signatureOf = (declaredType: string, consumer: Interval): string => `${declaredType} ${renderInterval(consumer)}`;

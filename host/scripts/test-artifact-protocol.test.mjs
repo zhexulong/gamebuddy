@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { access, readFile, readdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, relative, resolve } from "node:path";
@@ -13,7 +14,10 @@ const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(hostRoot, "..");
 const manifestFileName = "verification-artifact-manifest.json";
 const pnpmCli = process.platform === "win32"
-  ? resolve(process.env.APPDATA ?? resolve(process.env.USERPROFILE ?? hostRoot, "AppData", "Roaming"), "npm", "node_modules", "pnpm", "bin", "pnpm.cjs")
+  ? [
+      process.env.npm_execpath,
+      resolve(process.env.APPDATA ?? resolve(process.env.USERPROFILE ?? hostRoot, "AppData", "Roaming"), "npm", "node_modules", "pnpm", "bin", "pnpm.cjs"),
+    ].find((candidate) => typeof candidate === "string" && candidate.length > 0 && existsSync(candidate))
   : undefined;
 /**
  * The Node a child of this suite must run under. The Host suite's coordinator publishes the Node it

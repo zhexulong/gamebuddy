@@ -29,9 +29,9 @@ export function createProductionChildEnvironment(entry, environment = process.en
   delete childEnvironment.GAMEBUDDY_D0_BOOTSTRAP_CHALLENGE_SHA256;
   delete childEnvironment.GAMEBUDDY_D0_TEST_PARENT_DELIVERY_NEVER_SETTLES;
   delete childEnvironment.GAMEBUDDY_LIVE_SOURCE_ATTESTATION_LAUNCH_BINDING_SHA256;
-  if (entry !== "main.js" && entry !== "farmhand-companion-preview.js") return childEnvironment;
+  if (entry !== "main.js" && entry !== "composition/stardew/farmhand-companion-preview.js") return childEnvironment;
 
-  if (entry === "farmhand-companion-preview.js") {
+  if (entry === "composition/stardew/farmhand-companion-preview.js") {
     if (liveSourceAttestationLaunchBindingSha256 === undefined) return childEnvironment;
     if (!BINDING.test(liveSourceAttestationLaunchBindingSha256)) throw new Error("live_source_attestation_binding_invalid");
     childEnvironment.GAMEBUDDY_LIVE_SOURCE_ATTESTATION_LAUNCH_BINDING_SHA256 = liveSourceAttestationLaunchBindingSha256;

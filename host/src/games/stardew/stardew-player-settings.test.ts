@@ -42,6 +42,7 @@ test("an absent record projects every family consented and a solo night", async 
     revision: 0,
     deniedActionFamilies: [],
     advanceDayMinimumOnlineFarmers: 1,
+    windowMode: "background",
   });
   assert.equal(DEFAULT_STARDEW_PLAYER_SETTINGS.revision, 0);
 });
@@ -57,6 +58,7 @@ test("one save advances the revision and both values", async () => {
     // Stored sorted, so two records with the same denials compare equal.
     deniedActionFamilies: ["animals_pets", "farming_crops"],
     advanceDayMinimumOnlineFarmers: 2,
+    windowMode: "background",
   });
   assert.deepEqual(await store.read(), saved);
 });
@@ -72,6 +74,7 @@ test("a stale revision is refused and changes nothing", async () => {
     revision: 1,
     deniedActionFamilies: ["farming_crops"],
     advanceDayMinimumOnlineFarmers: 1,
+    windowMode: "background",
   });
 });
 

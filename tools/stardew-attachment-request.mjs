@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { loadHostProductionModule } from "./lib/host-production-module.mjs";
 
-const { StardewAttachmentFlow } = await loadHostProductionModule("stardew-attachment.js");
+const { StardewAttachmentFlow } = await loadHostProductionModule("games/stardew/stardew-attachment.js");
 
 function option(name) {
   const index = process.argv.indexOf(name);

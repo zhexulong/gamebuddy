@@ -13,7 +13,7 @@ import { loadHostTestModule } from "./lib/host-test-module.mjs";
  * signing, response polling and manifest verification are unchanged, so this
  * grants no capability and weakens no verification.
  */
-const { StardewAttachmentFlow } = await loadHostTestModule("stardew-attachment.js");
+const { StardewAttachmentFlow } = await loadHostTestModule("games/stardew/stardew-attachment.js");
 
 function option(name) {
   const index = process.argv.indexOf(name);

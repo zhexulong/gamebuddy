@@ -17,9 +17,11 @@ export function presentationSentence(source: string, actionId: string): string {
   const table = source.indexOf("DECLARED_ACTION_TOOL_DESCRIPTIONS");
   assert.notEqual(table, -1, "game-tools.ts declares no sentence table, so no tool can mount with words");
   const escaped = actionId.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const row = new RegExp(`\\n {4}${escaped}:\\n {6}"((?:[^"\\\\]|\\\\.)*)"`, "u").exec(source.slice(table));
+  const row = new RegExp(`\\n {4}${escaped}:\\n\\s*(["'])((?:\\\\[\\s\\S]|(?!\\1)[^\\\\])*)\\1`, "u").exec(
+    source.slice(table),
+  );
   assert.ok(row !== null, `game-tools.ts declares no presentation for ${actionId}, so its tool mounts with no words`);
-  const sentence = row[1];
+  const sentence = row[2];
   assert.ok(sentence !== undefined, `the ${actionId} row carries words`);
   return sentence;
 }

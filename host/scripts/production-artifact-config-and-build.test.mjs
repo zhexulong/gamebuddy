@@ -207,7 +207,7 @@ test("production TypeScript emits exactly the two roots' reachable closure", asy
     });
     assert.equal(result.code, 0, result.stderr.toString("utf8"));
     const emitted = (await readdir(emittedRoot, { recursive: true })).map((path) => path.replaceAll("\\", "/"));
-    for (const root of ["main.js", "stardew-attachment.js", "farmhand-companion-preview.js", ...REQUIRED_VERIFICATION_ROOTS]) assert.ok(emitted.includes(root));
+    for (const root of ["main.js", "games/stardew/stardew-attachment.js", "composition/stardew/farmhand-companion-preview.js", ...REQUIRED_VERIFICATION_ROOTS]) assert.ok(emitted.includes(root));
     assert.ok(!emitted.includes("dialogue-web-main.js"), "removed entry must not be emitted");
     for (const required of [
       "tavern/player-turn-acceptance.internal.js",

@@ -2,8 +2,8 @@
   "schema": "gamebuddy-host-production-artifact-config/v3",
   "entryRoots": [
     "main.js",
-    "stardew-attachment.js",
-    "farmhand-companion-preview.js"
+    "games/stardew/stardew-attachment.js",
+    "composition/stardew/farmhand-companion-preview.js"
   ],
   "bundledRuntime": {
     "kind": "verified_host_bundled_node_runtime",

@@ -53,7 +53,7 @@ test("scope.5: every Host source type the project includes is checked, not only 
   const files = hostProjectFiles(["host/src/games/stardew/tools/game-tools.ts", "host/src/declaration-agreement.test.ts"]);
   assert.deepEqual(
     files,
-    ["src/game-tools.ts", "src/declaration-agreement.test.ts"],
+    ["src/games/stardew/tools/game-tools.ts", "src/declaration-agreement.test.ts"],
     "a type error does not care which suffix the file has",
   );
   t.diagnostic(`scope.5: ${files.length} file(s)`);

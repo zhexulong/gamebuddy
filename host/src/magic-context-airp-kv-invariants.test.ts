@@ -623,8 +623,7 @@ test("Chat authored volatile WorldBook, SillyTavern preset after/depth, and post
     const pass2 = await runtime.session.extensionRunner.emitContext(turn2);
     const presetBeforePass2 = textOf(pass2[0]);
     const m0Pass2 = textOf(pass2[1]);
-    const m1Pass2 = textOf(pass2[2]);
-    const tailText = pass2.slice(3).map(textOf).join("\n");
+    const tailText = pass2.slice(2).map(textOf).join("\n");
 
     assert.equal(
       sha256(presetBeforePass2),
@@ -636,7 +635,10 @@ test("Chat authored volatile WorldBook, SillyTavern preset after/depth, and post
       sha256(m0Pass1),
       "volatile WorldBook activation, preset after/depth changes, and post_history_instructions edits must preserve m[0]",
     );
-    assert.ok(m1Pass2.includes("VOLATILE-WORLDBOOK-LANTERN-88f2"), "triggered volatile WorldBook must ride in m[1]");
+    assert.ok(
+      tailText.includes("VOLATILE-WORLDBOOK-LANTERN-88f2"),
+      "triggered volatile WorldBook must ride in the live tail",
+    );
     assert.ok(!m0Pass2.includes("VOLATILE-WORLDBOOK-LANTERN-88f2"));
     assert.match(tailText, /DEPTH-TURN-2-99f5/);
     assert.match(tailText, /AFTER-TURN-2-66e4/);
