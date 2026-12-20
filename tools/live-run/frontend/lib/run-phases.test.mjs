@@ -47,7 +47,15 @@ import {
 import { worldInvocations } from "./world-invocations.mjs";
 
 const ROSTER = worldInvocations(DRIVERS);
-const SCHEDULE = roundSchedule(ROSTER);
+const SCHEDULE = roundSchedule({
+  shared: ["a-surfaces", "w-game-launch"],
+  invocations: [
+    { driver: "x-game-death", drivers: ["w-game-launch", "x-game-death"] },
+    { driver: "y-game-endgame", drivers: ["w-game-launch", "y-game-endgame"] },
+    { driver: "z-game-disconnect", drivers: ["w-game-launch", "z-game-disconnect"] },
+  ],
+  bringers: ["w-game-launch"],
+});
 const SHARED_CAPTURE = `${SCHEDULE.shared.drivers.join(",")}/capture`;
 
 /** What a fixture phase call is keyed by: the exact `--driver=` set it was given, then the phase. */

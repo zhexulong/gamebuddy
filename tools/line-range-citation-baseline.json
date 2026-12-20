@@ -759,10 +759,6 @@
       "cited": "HostFarmhandProvisioner.cs:572-580"
     },
     {
-      "path": "tools/live-run/frontend/capture/w-game-launch.cjs",
-      "cited": "HostFarmhandProvisioner.cs:572-580"
-    },
-    {
       "path": "tools/live-run/stardew/launch-ladder-live.mjs",
       "cited": "farmhandexecutioncontroller.lifecycleactions.cs:103-107"
     },

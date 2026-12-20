@@ -141,7 +141,7 @@ const bracketed = (line, pattern) => {
  * The caller reads the log BEFORE a capture invocation and again after it and takes the entry the invocation
  * appended, so an append-only log spanning several invocations (and several runs of the same `--out`) never
  * lends one invocation another one's totals. Entries are `key:reason`, which the capture phase writes from the
- * driver's own verdict (`capture/game-states-verdict.mjs`, `capture/game-launch-verdict.mjs`).
+ * driver's own verdict (`capture/game-launch-verdict.mjs`).
  */
 export function captureTotals(text) {
   const readings = [];

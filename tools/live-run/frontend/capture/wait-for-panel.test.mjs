@@ -192,8 +192,8 @@ test("every driver that drives the installation panel waits for its settled stat
       readFileSync(join(captureDirectory, file), "utf8").includes('require("./installation-panel.cjs")'),
     );
   assert.ok(
-    drivers.length >= 2,
-    `only ${drivers.length} driver(s) import the installation panel's vocabulary, so this guard has no premise`,
+    drivers.length >= 1,
+    `no capture driver imports the installation panel's vocabulary, so this guard has no premise (the installation-registration helper retired with the browser launch drivers)`,
   );
   for (const file of drivers) {
     const source = readFileSync(join(captureDirectory, file), "utf8");

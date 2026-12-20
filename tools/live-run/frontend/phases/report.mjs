@@ -437,55 +437,6 @@ function observationsFor(L, driverTexts) {
     [],
     "no driver read the runtime",
   );
-  section(
-    "GAME-LAUNCH",
-    "=== GAME-LAUNCH — the game surface: was the game opened, and did she answer in it ===",
-    [
-      "One line per run, from driver w, and it is the only line in this report about the product's",
-      "headline path: the player says one line in the Game surface and the companion answers while the",
-      "game is attached. `measured` means the launch reached instance=running/attachment=attached, a",
-      "line was sent and a non-empty companion row settled in the game surface; `not_measured` names",
-      "the prerequisite this machine did not hold (`guardian_pipe_unreachable` when no endpoint that",
-      "can arm is bound - see the driver's header); `blocked_by_product` names the step no launch of",
-      "this product can cross today (`PRODUCT_GAPS` in `capture/game-launch-verdict.mjs`: the instance",
-      "word never leaves `launching` for a GameBuddy-launched host, the first attachment waits on a native",
-      "save nothing triggers, and the farmhand a launched world's cabin needs is rolled back as",
-      "`farmhand_not_initialized` before any manifest exists) and is only printed when the run itself",
-      "proved that gap; `failed`",
-      "names a refusal the product owes an answer for. The line's `steps=` is the chain rung by rung -",
-      "how far the launch got, so a reader sees where it stopped without opening the logs.",
-      "A second line, `her agent is awake: ...`, is the Host's own `GAME_TURN_ACCOUNT` account read out of the",
-      "product entry's stderr after the attachment landed: how many of the turns it opened were opened by a",
-      "WORLD FACT, with the producers split, while the player said nothing (the `daily-agent-awake` step).",
-    ],
-    "the game-launch driver wrote no line",
-  );
-  section(
-    "GAME-STATES",
-    "=== GAME-STATES — the states a player meets after a launch: a death, the endgame, a disconnect ===",
-    [
-      "Three scenarios, one line each, each in the three-valued vocabulary the rest of this report uses.",
-      "Each line's driver brings the game up through the surface's own controls when the lifecycle holds no",
-      "instance, and a state it cannot cross is named rather than waited out: a lifecycle that is not activated is",
-      "activated, and an instance that already exists is never pressed for a second launch. An instance stuck at",
-      "`launching` under an attachment is the product gap `instance_status_never_running` - `blocked_by_product`,",
-      "in the same words driver w uses, never a pass and never a failure.",
-      "ONE MOUNTED HOST CARRIES ONE WORLD, so the run mounts once per scenario: `run.mjs` runs a `cleanup` +",
-      "`launch` + `capture` for each driver the roster marks `ownWorld` (`lib/world-invocations.mjs`, derived from",
-      "that flag), with driver w ahead of it on the same mount because w is the one that brings a world to",
-      "`attachment=attached`. A world that had ALREADY ENDED when a state driver arrived - a hand-run stepwise",
-      "invocation that put two of them on one Host - is neither a gap nor a failure: it reports `not_measured:",
-      "world_not_owned_by_this_driver`, the harness's own ordering named as the harness's.",
-      "`x-game-death` is the game dying under a turn: the exit code the Guardian reported reaches the state",
-      "read (`game.instance.playerHostExitCode`), the cabin read refuses with `stardew_player_host_exited`,",
-      "the panel names the code, and the turn in flight settles without claiming success. `y-game-endgame` is",
-      "invariant 506 after that death: the explicit endgame still settles the world in the same session",
-      "(`gameended`, and the pid is gone). `z-game-disconnect` is the surface letting go while the game keeps",
-      "running: the pid is still alive, the authority is paused rather than silently active, and the explicit",
-      "reopen is offered - an ordinary close never ends the player's world.",
-    ],
-    "the game-state drivers wrote no line",
-  );
   section("PAINT", "=== PAINT — first paint and first contentful paint ===", [], "no driver read the paint entries");
 }
 

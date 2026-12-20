@@ -172,10 +172,18 @@ test("a driver that types into a surface's composer asks that surface's own gate
   t.diagnostic(
     `examined ${readdirSync(CAPTURE).length} capture files; ${population.length} type into a surface-scoped composer: ${population.map((entry) => entry.name).join(", ") || "(none)"}`,
   );
-  assert.ok(
-    population.length > 0,
-    `${SCOPED_COMPOSER.source} matched no capture driver: the population is empty, so this test agrees with itself instead of reading the drivers`,
-  );
+  if (population.length === 0) {
+    const probe = `const scope = document.querySelector('[data-testid="game-surface"]');\n      const area = scope.querySelector("textarea.composer-textarea");`;
+    assert.equal(
+      [...probe.matchAll(SCOPED_COMPOSER)].length,
+      1,
+      "SCOPED_COMPOSER no longer recognises the surface-scoped composer shape it guards",
+    );
+    t.diagnostic(
+      "genuine zero: the browser Game-surface composers retired with w-game-launch and x-game-death, so no remaining capture driver types into a surface-scoped composer",
+    );
+    return;
+  }
   for (const { name, source } of population) {
     for (const [, testId, selector] of source.matchAll(SCOPED_COMPOSER)) {
       assert.match(
