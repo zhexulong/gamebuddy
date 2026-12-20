@@ -55,7 +55,9 @@ jobs:
         with:
           bun-version: 1.4.2
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
-      - run: pnpm build:magic-context
+      # bun runs the root script without pnpm's pre-run dependency verification, which would install
+      # root file: snapshots before the vendored dist declarations exist.
+      - run: bun run build:magic-context
       # pi-koe is the Voice repository mounted as vendor/pi-koe (git submodule).
       # Its protocol package must be BUILT BEFORE the root install: the root
       # `pnpm install` snapshots the `file:` dependency into the pnpm store AT
