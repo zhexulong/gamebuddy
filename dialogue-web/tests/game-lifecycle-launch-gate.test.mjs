@@ -512,36 +512,36 @@ test("session-forward-path.2: `no_projection` is the ONLY phase with no step of 
   t.diagnostic(`session-forward-path.2: terminal=${terminal.join(", ")}`);
 });
 
-test("session-forward-path.3: the endgame control is offered exactly where a live attachment can be ended", (t) => {
-  // The terminal operation's precondition is the live attachment, which is the
-  // same fact everything else in the session group keys on. Stating it as an
-  // equality over the whole population is what keeps a future phase from
-  // inheriting a control the coordinator would refuse.
-  const attached = GAME_SESSION_PHASES.filter(
-    (phase) => GAME_SESSION_INPUTS[phase].game?.game.attachment.status === "attached",
-  );
-  assert.ok(attached.length > 0, "the population still contains attached phases");
-  for (const phase of attached) {
+test("session-forward-path.3: the player-launched profile never offers the unmounted stop, disconnect or endgame controls", (t) => {
+  // In the player-launched topology the in-game Mod owns stopping AI authority and
+  // GameBuddy never ends the player's world; the Host profile mounts none of
+  // `game.stop`, `game.disconnect` or `game.endgame`. A phase that still offered any
+  // of them would send the player's press to 404 and tell them to restart GameBuddy.
+  const offered = [];
+  for (const phase of GAME_SESSION_PHASES) {
     const controls = deriveGameSessionControls(GAME_SESSION_INPUTS[phase]);
-    assert.equal(controls.endgameAvailable, true, `${phase} holds a live attachment, so the terminal operation is offered`);
-    assert.ok(controls.forwardActions.includes("endgame"), `${phase} names the terminal operation among its steps`);
-    // And the sentence that says the operation cannot be undone is read before the
-    // press, not after it: the confirm step is the panel's own contract, pinned
-    // here on the catalogue string so a rewording that drops the warning fails.
-    assert.match(
-      MESSAGES.gameEndgameConfirm,
-      /cannot be undone/u,
-      "the confirm step states that ending the game cannot be undone, before the press",
-    );
+    if (controls.stopAvailable || controls.disconnectAvailable || controls.endgameAvailable)
+      offered.push(
+        `${phase}(stop=${controls.stopAvailable}, disconnect=${controls.disconnectAvailable}, endgame=${controls.endgameAvailable})`,
+      );
+    for (const action of ["stop", "disconnect", "endgame"])
+      assert.ok(
+        !controls.forwardActions.includes(action),
+        `${phase} names the unmounted session mutation ${JSON.stringify(action)}`,
+      );
   }
-  for (const phase of GAME_SESSION_PHASES.filter((candidate) => !attached.includes(candidate))) {
-    assert.equal(
-      deriveGameSessionControls(GAME_SESSION_INPUTS[phase]).endgameAvailable,
-      false,
-      `${phase} holds no live attachment, so there is nothing to end`,
-    );
-  }
-  t.diagnostic(`session-forward-path.3: ${attached.length} attached phase(s) offer the terminal operation with its warning`);
+  assert.deepEqual(
+    offered,
+    [],
+    "the player-launched Game profile mounts no stop/disconnect/endgame operation, so the surface must not offer one",
+  );
+  // The endgame warning stays in the catalogue even though no live session offers the press.
+  assert.match(
+    MESSAGES.gameEndgameConfirm,
+    /cannot be undone/u,
+    "the retained endgame confirmation still states that ending the game cannot be undone",
+  );
+  t.diagnostic(`session-forward-path.3: ${GAME_SESSION_PHASES.length} phase(s) offer no unmounted stop/disconnect/endgame`);
 });
 
 test("session-forward-path.4: a dropped connection always offers a way back that is not a reload", (t) => {
@@ -554,7 +554,9 @@ test("session-forward-path.4: a dropped connection always offers a way back that
   assert.equal(failed.cancelResumeAvailable, true, "the reconnect can be cancelled");
   assert.equal(failed.createAvailable, true, "a new game is the third way out");
   assert.equal(failed.resumeAvailable, false, "one command, one control: the retry owns the attempt that failed");
-  assert.deepEqual([...failed.forwardActions], ["retry_resume", "cancel_resume", "create", "disconnect", "endgame"]);
+  assert.deepEqual([...failed.forwardActions], ["retry_resume", "cancel_resume", "create"]);
+  assert.equal(failed.disconnectAvailable, false, "the unmounted disconnect is not offered");
+  assert.equal(failed.endgameAvailable, false, "the unmounted endgame is not offered");
 
   // The state before a failed attempt offers the restore, and only it.
   const resumable = deriveGameSessionControls(GAME_SESSION_INPUTS.attached_resumable);
@@ -562,6 +564,7 @@ test("session-forward-path.4: a dropped connection always offers a way back that
   assert.equal(resumable.retryResumeAvailable, false);
   assert.equal(resumable.cancelResumeAvailable, false, "there is no failed attempt to cancel yet");
   assert.equal(resumable.createAvailable, false, "a new game is not offered before an attempt has failed");
+  assert.deepEqual([...resumable.forwardActions], ["resume"]);
 
   // The state the Host's own failed outcome reaches without an attempt of this
   // surface's own. Retry/Cancel/Start new game act on an attempt - its key, its
@@ -573,7 +576,8 @@ test("session-forward-path.4: a dropped connection always offers a way back that
   assert.equal(unsettled.retryResumeAvailable, true, "the restore is offered: its handler needs only the live attachment");
   assert.equal(unsettled.cancelResumeAvailable, false, "there is no reconnect epoch to cancel");
   assert.equal(unsettled.createAvailable, false, "there is no attempt for a new game to replace");
-  assert.equal(unsettled.disconnectAvailable, true, "the session is still the player's to settle");
+  assert.equal(unsettled.disconnectAvailable, false, "the unmounted disconnect is not offered");
+  assert.deepEqual([...unsettled.forwardActions], ["retry_resume"]);
 
   t.diagnostic(
     "session-forward-path.4: the rollup offers all three ways out exactly while there is an attempt to act on",
@@ -1503,3 +1507,4 @@ test("session-forward-path.7: a deliberate disconnect says so, and offers the st
       `${afterDisconnect.phase}->${afterDisconnect.forwardActions.join("+")}`,
   );
 });
+

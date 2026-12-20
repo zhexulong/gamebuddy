@@ -397,6 +397,18 @@ export type GameSessionControls = Readonly<{
 
 const RESUMABLE_CONNECTION_STATUSES: ReadonlySet<string> = new Set(["failed", "disconnected"]);
 
+/** Attached phases whose only in-system step is the mounted Game read instead of an unmounted session mutation. */
+const REREAD_STEP_PHASES: ReadonlySet<GameSessionPhase> = new Set([
+  "game_not_read",
+  "disconnected_world_running",
+  "attached_connected",
+  "attached_stopping",
+  "attached_stopped",
+  "attached_syncing",
+  "attached_reconnecting",
+  "attached_unconnected",
+]);
+
 /** The flags a phase sets beyond the ones `build` derives from the phase itself. */
 type GameSessionControlFlags = Partial<
   Omit<
@@ -466,7 +478,7 @@ export function deriveGameSessionControls(
       forwardActions: Object.freeze([...forwardActions]),
       waitingForGame: phase === "launching" || phase === "running_without_attachment",
       restartRequired: phase === "launch_failed",
-      rereadAvailable: phase === "game_not_read" || phase === "disconnected_world_running",
+      rereadAvailable: REREAD_STEP_PHASES.has(phase),
       disconnectedWorldRunning: phase === "disconnected_world_running",
     });
 
@@ -495,10 +507,14 @@ export function deriveGameSessionControls(
     ): GameSessionControls => build(phase, flags, forwardActions, true);
     if (connectionStatus === "connected_idle") {
       const reopenAvailable = actionAuthority === "paused";
+      // The player-launched topology mounts no `game.stop`, `game.disconnect` or
+      // `game.endgame`: in-game stop/disarm owns ending AI authority, and GameBuddy never
+      // ends the player's world. The read route is the only live-session step the surface
+      // owns, so connected-idle offers the authoritative reread rather than unmounted mutations.
       return inFarm(
         reopenAvailable ? "attached_actions_paused" : "attached_connected",
-        { stopAvailable: true, disconnectAvailable: true, endgameAvailable: true, reopenAvailable },
-        reopenAvailable ? ["reopen", "stop", "disconnect", "endgame"] : ["stop", "disconnect", "endgame"],
+        { reopenAvailable },
+        reopenAvailable ? ["reopen"] : ["reread_game"],
       );
     }
     if (RESUMABLE_CONNECTION_STATUSES.has(connectionStatus)) {
@@ -506,13 +522,11 @@ export function deriveGameSessionControls(
         return inFarm(
           "attached_resume_failed",
           {
-            disconnectAvailable: true,
-            endgameAvailable: true,
             retryResumeAvailable: true,
             cancelResumeAvailable: true,
             createAvailable: true,
           },
-          ["retry_resume", "cancel_resume", "create", "disconnect", "endgame"],
+          ["retry_resume", "cancel_resume", "create"],
         );
       if (view.resumeFailureSurface)
         // The Host's own failed outcome, with no attempt of this surface's own to
@@ -521,16 +535,8 @@ export function deriveGameSessionControls(
         // new game are not, because both handlers refuse with no attempt in hand
         // (`handleGameResumeCancel`, `handleGameCreate`) - offering them would be
         // controls that do nothing.
-        return inFarm(
-          "attached_unsettled",
-          { disconnectAvailable: true, endgameAvailable: true, retryResumeAvailable: true },
-          ["retry_resume", "disconnect", "endgame"],
-        );
-      return inFarm(
-        "attached_resumable",
-        { disconnectAvailable: true, endgameAvailable: true, resumeAvailable: true },
-        ["resume", "disconnect", "endgame"],
-      );
+        return inFarm("attached_unsettled", { retryResumeAvailable: true }, ["retry_resume"]);
+      return inFarm("attached_resumable", { resumeAvailable: true }, ["resume"]);
     }
     const phase: GameSessionPhase =
       connectionStatus === "stopping"
@@ -542,7 +548,7 @@ export function deriveGameSessionControls(
             : connectionStatus === "reconnecting"
               ? "attached_reconnecting"
               : "attached_unconnected";
-    return inFarm(phase, { disconnectAvailable: true, endgameAvailable: true }, ["disconnect", "endgame"]);
+    return inFarm(phase, {}, ["reread_game"]);
   }
 
   // No attachment: what the Player Host instance is doing decides the step, and

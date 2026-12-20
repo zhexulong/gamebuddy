@@ -92,8 +92,8 @@ function chatOf(state: HostState) {
 }
 
 /**
- * The Game half: one live attachment, connected and idle, which is the shape `game-stop` acts on.
- * Nothing here is the journeys' subject except that a Game command exists to press.
+ * The Game half: one live attachment, connected and idle, which offers the mounted read control as its step.
+ * Nothing here is the journeys' subject except that a Game read exists to take.
  */
 const game = {
   apiVersion: 1,
@@ -283,9 +283,9 @@ test("a send that lands inside a Game read is not erased by it", async ({ page }
   // player goes back to the conversation and sends into that window.
   await page.getByRole("button", { name: "Game", exact: true }).click();
   const panel = page.getByTestId("game-state-panel");
-  await expect(panel.getByTestId("game-stop")).toBeVisible();
+  await expect(panel.getByTestId("game-reread")).toBeVisible();
   host.holdNextState("game");
-  await panel.getByTestId("game-stop").click();
+  await panel.getByTestId("game-reread").click();
   await expect.poll(() => host.held.reading).toBe(true);
 
   await page.getByRole("button", { name: "Chat", exact: true }).click();
@@ -348,14 +348,14 @@ test("a Game read publishes no running turn without spending the preview the Cha
   // journey: the Host publishes the turn as over.
   await page.getByRole("button", { name: "Game", exact: true }).click();
   const panel = page.getByTestId("game-state-panel");
-  await expect(panel.getByTestId("game-stop")).toBeVisible();
+  await expect(panel.getByTestId("game-reread")).toBeVisible();
   state.turnState = "completed";
   state.companionLine = true;
-  const readsBeforeStop = host.stateReads();
-  const stop = panel.getByTestId("game-stop");
-  await expect(stop).toBeEnabled();
-  await stop.click();
-  await expect.poll(() => host.stateReads()).toBeGreaterThan(readsBeforeStop);
+  const readsBeforeReread = host.stateReads();
+  const reread = panel.getByTestId("game-reread");
+  await expect(reread).toBeEnabled();
+  await reread.click();
+  await expect.poll(() => host.stateReads()).toBeGreaterThan(readsBeforeReread);
   await page.waitForTimeout(100);
 
   // Back to the conversation. The arrival read is held open so the reading is taken before Chat's own

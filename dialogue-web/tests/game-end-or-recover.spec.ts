@@ -113,234 +113,36 @@ const openGame = async (page: Page): Promise<void> => {
 const panelOf = (page: Page) => page.getByTestId("game-state-panel");
 
 /* ==========================================================================
-   1. Endgame: the arm step, the confirm step, and what the surface says
-      between them. Confirming is irreversible, so the surface must say so
-      BEFORE the press, not after it.
+   1. The live player-launched session: the mounted read is the only step,
+      because the Host mounts no stop, disconnect or endgame operation.
    ========================================================================== */
 
-test("End the game arms a confirm that says it cannot be undone, and only the confirm sends it", async ({ page }) => {
-  let endgameRequests = 0;
-  let facts: GameFacts = ATTACHED_CONNECTED;
+test("a live attached player-launched session offers the mounted reread and none of the unmounted session mutations", async ({ page }) => {
+  const mutationRequests: string[] = [];
   await stubHost(page, ATTACHED_CONNECTED);
-  await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(composedRoot(facts))));
-  // The facts move when the terminal command is admitted, so both reads follow the same record: the
-  // newest registration is the one Playwright matches.
-  await page.route("**/api/composed-reference-game/v1/game", (route) => route.fulfill(jsonOk(gameProjection(facts))));
-  await page.route("**/api/composed-reference-game/v1/game/endgame", async (route) => {
-    endgameRequests += 1;
-    expect(route.request().postDataJSON()).toMatchObject({ confirm: true, expectedAttachmentGeneration: 1 });
-    facts = {
-      ...ATTACHED_CONNECTED,
-      attachment: { status: "none", generation: 0 },
-      connectionStatus: "stopped",
-      actionAuthority: "unavailable",
-      latestOutcome: "succeeded",
-    };
-    await route.fulfill(jsonOk({ apiVersion: 1, status: "gameended" }));
-  });
-
-  await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await openGame(page);
-  const panel = panelOf(page);
-
-  // The arm step: one control, named for what it does.
-  const open = panel.getByTestId("game-endgame-open");
-  await expect(open).toBeVisible();
-  await expect(open).toHaveText("End the game");
-  await open.click();
-
-  // What the surface shows BETWEEN the press and the command: the irreversible
-  // warning, and two controls - confirm and keep playing. Arming sends nothing.
-  const confirm = panel.getByTestId("game-endgame-confirm");
-  await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText("This ends and permanently closes the player's game world. This cannot be undone.");
-  await expect(confirm.getByTestId("game-endgame-confirm-yes")).toBeVisible();
-  await expect(confirm.getByTestId("game-endgame-confirm-no")).toHaveText("Keep playing");
-  expect(endgameRequests, "arming the confirm must not send the terminal command").toBe(0);
-
-  // The confirm is the one sender.
-  await confirm.getByTestId("game-endgame-confirm-yes").click();
-  await expect.poll(() => endgameRequests).toBe(1);
-  await expect(panel).toContainText("ConnectionStopped");
-  await expect(panel).toContainText("Last resultCompleted successfully");
-});
-
-test("Keep playing is the way back out of the armed Endgame confirmation", async ({ page }) => {
-  const endgameRequests: number[] = [];
-  await stubHost(page, ATTACHED_CONNECTED);
-  await page.route("**/api/composed-reference-game/v1/game/endgame", async (route) => {
-    endgameRequests.push(1);
-    await route.fulfill(jsonOk({ apiVersion: 1, status: "gameended" }));
-  });
-
-  await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await openGame(page);
-  const panel = panelOf(page);
-
-  await panel.getByTestId("game-endgame-open").click();
-  await expect(panel.getByTestId("game-endgame-confirm")).toBeVisible();
-
-  // Backing out returns the surface to exactly the state it armed from: the
-  // ordinary arm control is offered again and the destructive pair is gone.
-  await panel.getByTestId("game-endgame-confirm-no").click();
-  await expect(panel.getByTestId("game-endgame-confirm")).toHaveCount(0);
-  await expect(panel.getByTestId("game-endgame-open")).toBeVisible();
-  // And the session's other controls are still there: backing out is not a way of
-  // losing the way out of a live game.
-  await expect(panel.getByTestId("game-disconnect")).toBeVisible();
-  expect(endgameRequests, "backing out sends nothing").toEqual([]);
-});
-
-/* ==========================================================================
-   1b. The armed confirmation's keyboard path (D23): focus moves into it, and
-       Escape answers it rather than leaving the surface.
-   ========================================================================== */
-
-/**
- * Measured before this change: arming replaced the "End the game" control with the confirmation
- * and moved focus nowhere, so the press that replaced it dropped focus onto `<body>`; and Escape
- * then reached the shell's window handler (`composed-surface-route.ts:73-93`), which leaves the
- * whole Game surface - the player lost the session they were looking at, and the confirmation they
- * were answering was never answered.
- *
- * The keyboard path is `armed-confirmation.ts`, the same pair the Chats rows and the rename editor
- * take, so focus movement and Escape have one implementation.
- */
-test("the armed Endgame confirmation takes focus, answers Escape, and leaves the surface standing", async ({
-  page,
-}) => {
-  const endgameRequests: number[] = [];
-  await stubHost(page, ATTACHED_CONNECTED);
-  await page.route("**/api/composed-reference-game/v1/game/endgame", async (route) => {
-    endgameRequests.push(1);
-    await route.fulfill(jsonOk({ apiVersion: 1, status: "gameended" }));
-  });
-
-  await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await openGame(page);
-  const panel = panelOf(page);
-
-  /** What the browser is holding after a key, named by the control a player would recognise. */
-  const focused = async (): Promise<Readonly<{ tag: string; testId: string | null }>> =>
-    await page.evaluate(() => {
-      const active = document.activeElement as HTMLElement | null;
-      return {
-        tag: active === null ? "none" : active.tagName.toLowerCase(),
-        testId: active?.getAttribute("data-testid") ?? null,
-      };
+  for (const command of ["stop", "disconnect", "endgame"])
+    await page.route(`**/api/composed-reference-game/v1/game/${command}`, (route) => {
+      mutationRequests.push(command);
+      return route.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: JSON.stringify({ code: "not_found" }),
+      });
     });
-  const log: Record<string, Readonly<{ tag: string; testId: string | null }>> = {};
-
-  await panel.getByTestId("game-endgame-open").focus();
-  await page.keyboard.press("Enter");
-  const confirm = panel.getByTestId("game-endgame-confirm");
-  await expect(confirm).toBeVisible();
-  log.armed = await focused();
-
-  await page.keyboard.press("Escape");
-  await expect(confirm).toHaveCount(0);
-  log.dismissed = await focused();
-  console.log(`[endgame-keys] ${JSON.stringify(log)}`);
-
-  expect(log.armed.testId, "the confirmation's own keep-playing answer takes focus when it opens").toBe(
-    "game-endgame-confirm-no",
-  );
-  await expect(page.getByTestId("game-surface"), "Escape answers the confirmation, not the surface").toBeVisible();
-  await expect(panel.getByTestId("game-endgame-open"), "the arm control is offered again").toBeVisible();
-  expect(endgameRequests, "Escape sends nothing").toEqual([]);
-  expect(log.dismissed, "focus comes back to the control that armed it").toEqual({
-    tag: "button",
-    testId: "game-endgame-open",
-  });
-});
-
-/* ==========================================================================
-   2. Stop failure: what the player reads when stopping does not succeed, and
-      what they can still press.
-   ========================================================================== */
-
-test("a Stop that does not succeed says so and leaves the player a control that settles the session", async ({ page }) => {
-  let stopRequests = 0;
-  // The Host answers the stop with a refusal, and its projection lands in the
-  // degraded-but-attached shape a failed stop really produces.
-  const stopRefused: GameFacts = { ...ATTACHED_CONNECTED, connectionStatus: "failed" };
-  await stubHost(page, ATTACHED_CONNECTED);
-  await page.route("**/api/composed-reference-game/v1/state", (route) =>
-    route.fulfill(jsonOk(composedRoot(stopRequests === 0 ? ATTACHED_CONNECTED : stopRefused))),
-  );
-  // The stop's own confirmation read is the Game slice's, and it is what states the degraded-but-attached
-  // shape a failed stop really produces.
-  await page.route("**/api/composed-reference-game/v1/game", (route) =>
-    route.fulfill(jsonOk(gameProjection(stopRequests === 0 ? ATTACHED_CONNECTED : stopRefused))),
-  );
-  await page.route("**/api/composed-reference-game/v1/game/stop", async (route) => {
-    stopRequests += 1;
-    await route.fulfill({
-      status: 409,
-      contentType: "application/json",
-      body: JSON.stringify({ code: "state_unavailable" }),
-    });
-  });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openGame(page);
   const panel = panelOf(page);
-
-  const stop = panel.getByTestId("game-stop");
-  await expect(stop).toBeVisible();
-  await stop.click();
-  await expect.poll(() => stopRequests).toBe(1);
-
-  // What the player reads: the honest uncertainty, not a claim of success and not
-  // a raw code.
-  await expect(panel).toContainText("The game stop result is uncertain. The latest authoritative game state is shown.");
-  await expect(panel).toContainText("ConnectionConnection failed");
-  await expect(panel).not.toContainText("state_unavailable");
-
-  // What they can press: the Stop itself is gone, because the connection is no
-  // longer the connected shape a stop may act on - and the recovery group is what
-  // replaces it. Disconnect is still offered, so the session is not a dead end.
-  await expect(stop).toHaveCount(0);
-  await expect(panel.getByTestId("game-disconnect")).toBeVisible();
-  await expect(panel.getByTestId("game-resume")).toBeVisible();
-});
-
-/* ==========================================================================
-   3. Disconnect failure: the same shape, and its own sentence.
-   ========================================================================== */
-
-test("a Disconnect that does not succeed says the attachment was kept, and offers the retry", async ({ page }) => {
-  let disconnectRequests = 0;
-  await stubHost(page, ATTACHED_CONNECTED);
-  await page.route("**/api/composed-reference-game/v1/game/disconnect", async (route) => {
-    disconnectRequests += 1;
-    await route.fulfill({
-      status: 409,
-      contentType: "application/json",
-      body: JSON.stringify({ code: "state_unavailable" }),
-    });
-  });
-
-  await page.goto(`#profile=composed-reference-game&boot=${token}`);
-  await openGame(page);
-  const panel = panelOf(page);
-
-  const disconnect = panel.getByTestId("game-disconnect");
-  await expect(disconnect).toBeVisible();
-  await disconnect.click();
-  await expect.poll(() => disconnectRequests).toBe(1);
-
-  // The sentence names the consequence that matters - the attachment was kept -
-  // rather than a generic failure.
-  await expect(panel).toContainText("The game could not be disconnected. Its attachment was retained.");
-  await expect(panel).not.toContainText("state_unavailable");
-
-  // And the control is still there to press: a failed disconnect that withdrew
-  // its own control would strand a live attachment.
-  await expect(disconnect).toBeVisible();
-  await expect(disconnect).toBeEnabled();
-  await disconnect.click();
-  await expect.poll(() => disconnectRequests).toBe(2);
+  await expect(panel.getByTestId("game-stop")).toHaveCount(0);
+  await expect(panel.getByTestId("game-disconnect")).toHaveCount(0);
+  await expect(panel.getByTestId("game-endgame")).toHaveCount(0);
+  await expect(panel.getByTestId("game-endgame-open")).toHaveCount(0);
+  const reread = panel.getByTestId("game-reread");
+  await expect(reread).toBeVisible();
+  await reread.click();
+  await page.waitForTimeout(100);
+  expect(mutationRequests, "no unmounted session mutation is sent").toEqual([]);
+  await expect(panel).toContainText("ConnectionConnected");
 });
 
 /* ==========================================================================

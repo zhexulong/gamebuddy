@@ -14,8 +14,8 @@
  *
  * There are two such Chat reads and each has its own journey. The first is the shell's own reread (a surface
  * arrival). The second is the fallback poll, the reader that settles a turn no stream is delivering - and the panel
- * lost, with it, the controls that belong to the newer projection (`Stop game`, `Disconnect game`), because those
- * are drawn from the same Game slice.
+ * lost, with it, the mounted read control that belongs to the newer projection (`Read my game again`), because it
+ * is drawn from the same Game slice.
  */
 import { expect, test } from "./frontend-coverage";
 import { composeGameEvent, gameStreamCursor } from "./game-stream-fixtures";
@@ -188,8 +188,9 @@ test("the fallback poll's hop does not put the panel back on the projection it r
     gameStreamCursor(SESSION_EPOCH, 1),
   );
   await expect(panel(page)).toContainText("ConnectionConnected");
-  // ...and with it the controls that belong to this projection, so a regression is visible as more than a word.
-  await expect(panel(page).getByRole("button", { name: "Stop game" })).toBeVisible();
+  // ...and with it the mounted read control that belongs to this projection, so a regression is visible as more
+  // than a word.
+  await expect(panel(page).getByTestId("game-reread")).toBeVisible();
 
   // The held hop answers the projection from before the move. The panel the player is looking at is the fact
   // under test.
@@ -198,5 +199,5 @@ test("the fallback poll's hop does not put the panel back on the projection it r
   await page.waitForTimeout(1_500);
   await expect(panel(page)).toContainText("ConnectionConnected");
   await expect(panel(page)).not.toContainText("ConnectionNo game connection");
-  await expect(panel(page).getByRole("button", { name: "Stop game" })).toBeVisible();
+  await expect(panel(page).getByTestId("game-reread")).toBeVisible();
 });

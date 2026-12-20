@@ -295,14 +295,12 @@ test("an activation refusal stays a drawer fact with its own reason, and an unmo
 
 
 /**
- * The one terminal operation (`game.endgame`). It is deliberately not a routine
- * session control: the player must confirm it, and only the confirm sends the
- * command. This journey drives it the way a player would, over the real shell
- * against the composed routes, and asserts both directions of the honesty:
- * the confirm step happens before the POST, and the control is absent - not a
- * disabled lookalike - when no live session can be ended.
+/**
+ * A live player-launched session is read-only over the mounted Game profile: the in-game Mod owns
+ * stopping AI authority and GameBuddy never ends the player's world, so Stop, Disconnect and
+ * Endgame are absent rather than buttons hitting unmounted routes.
  */
-test("Game endgame requires an explicit confirm before the POST and reaches the terminal route once", async ({ page }) => {
+test("a live player-launched session offers only the mounted Game reread and never unmounted stop, disconnect or endgame", async ({ page }) => {
   const attachedGame = {
     ...game,
     game: {
@@ -311,70 +309,31 @@ test("Game endgame requires an explicit confirm before the POST and reaches the 
       connectionStatus: "connected_idle",
     },
   };
-  const endedGame = {
-    ...attachedGame,
-    game: {
-      ...attachedGame.game,
-      attachment: { status: "none", generation: 0 },
-      connectionStatus: "stopped",
-      actionAuthority: "unavailable",
-      latestOutcome: "succeeded",
-    },
-  };
-  let endgameRequests = 0;
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) =>
     route.fulfill(jsonOk({ ...root, game: attachedGame })),
   );
   await page.route("**/api/composed-reference-game/v1/game/stardew/cabins", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, choices: [] })),
   );
-  await page.route("**/api/composed-reference-game/v1/game/endgame", async (route) => {
-    endgameRequests += 1;
-    expect(route.request().method()).toBe("POST");
-    expect(route.request().headers()["x-csrf-token"]).toBe(csrfToken);
-    expect(route.request().postDataJSON()).toEqual({
-      apiVersion: 1,
-      idempotencyKey: expect.stringMatching(/^[A-Za-z0-9_-]{22}$/),
-      expectedAttachmentGeneration: 1,
-      confirm: true,
-    });
-    // A slow confirmation proves in-flight single-flight: the button stays
-    // disabled and a double activation is still one command.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await route.fulfill(jsonOk({ apiVersion: 1, status: "gameended" }));
-  });
   await page.route("**/api/composed-reference-game/v1/state", (route) =>
     route.fulfill(jsonOk({ ...root, game: attachedGame })),
   );
-  const gameRead = await stubGameRead(page, () => (endgameRequests === 0 ? attachedGame : endedGame));
-  await page.route("**/api/tavern/v1/draft", (route) =>
-    route.fulfill(jsonOk(draft)),
-  );
+  const gameRead = await stubGameRead(page, attachedGame);
+  await page.route("**/api/tavern/v1/draft", (route) => route.fulfill(jsonOk(draft)));
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openGameDrawer(page);
   const panel = page.getByRole("region", { name: "Game state" });
-  const endgame = panel.getByTestId("game-endgame");
-  await expect(endgame).toBeVisible();
-
-  // Step one only arms the confirm: no command has been sent yet.
-  await endgame.getByTestId("game-endgame-open").click();
-  const confirm = panel.getByTestId("game-endgame-confirm");
-  await expect(confirm).toBeVisible();
-  expect(endgameRequests, "arming the confirm must not send the terminal command").toBe(0);
-
-  // The confirm is the one and only sender, and it is single-flight.
-  await confirm.getByTestId("game-endgame-confirm-yes").dblclick();
-  await expect.poll(() => endgameRequests).toBe(1);
-  // The terminal command's own confirmation read of the Game slice, and the projection it states: the
-  // ended session, drawn from the authority rather than from the transport's word.
-  await expect.poll(() => gameRead.reads()).toBe(1);
-  await expect(endgame).toHaveCount(0);
-  await expect(panel).toContainText("ConnectionStopped");
-  await expect(panel).not.toContainText("The game could not be ended");
+  await expect(panel.getByTestId("game-reread")).toBeVisible();
+  await expect(panel.getByTestId("game-stop")).toHaveCount(0);
+  await expect(panel.getByTestId("game-disconnect")).toHaveCount(0);
+  await expect(panel.getByTestId("game-endgame")).toHaveCount(0);
+  await expect(panel.getByTestId("game-endgame-open")).toHaveCount(0);
+  const before = gameRead.reads();
+  await panel.getByTestId("game-reread").click();
+  await expect.poll(() => gameRead.reads()).toBeGreaterThan(before);
+  await expect(panel).toContainText("ConnectionConnected");
 });
-
-
 test("Game endgame control is absent when no live session can be ended", async ({ page }) => {
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) =>
     route.fulfill(jsonOk(root)),
