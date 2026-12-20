@@ -233,15 +233,11 @@ test("no Game channel-rule sentence reaches the Chat prompt", () => {
   );
 });
 
-test("the Chat prompt still names the one action syntax its renderer draws", () => {
-  // The other direction, and the reason the defect was visible at all: Chat draws `<em>` for the
-  // single-asterisk form and nothing else, so a Chat prompt that loses this sentence loses the
-  // action beat. Measured consequence of the leak: `em.message-action` at 0.
-  assert.ok(
-    CHAT_PROMPT.includes(COMPANION_ACTION_SYNTAX),
-    "the Chat prompt must still name the asterisk syntax the Chat renderer draws",
-  );
-  assert.match(CHAT_PROMPT, /draws that asterisk form as the action beat/u);
+test("the Chat prompt forbids the stage-direction syntax its renderer no longer asks for", () => {
+  assert.ok(CHAT_PROMPT.includes(COMPANION_ACTION_SYNTAX), "the Chat prompt must name the asterisk syntax it forbids");
+  assert.match(CHAT_PROMPT, /Reply as pure spoken lines/u);
+  assert.match(CHAT_PROMPT, /never write stage directions or narration/u);
+  assert.doesNotMatch(CHAT_PROMPT, /draws that asterisk form as the action beat/u);
 });
 
 /*

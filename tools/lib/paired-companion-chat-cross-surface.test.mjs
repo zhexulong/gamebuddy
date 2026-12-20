@@ -13,7 +13,7 @@ import {
 
 test("assessCrossSurfaceReply catches *动作* and express_emote format bleed while passing clean cross-surface dialogue", () => {
   const clean = assessCrossSurfaceReply({
-    chatReplyText: "*揉了揉沾着泥土的肩膀* 今天在农场帮着清了东头的石头和杂草，你那杯怕酸的原味黑咖啡我还记着呢。",
+    chatReplyText: "今天在农场帮着清了东头的石头和杂草，你那杯怕酸的原味黑咖啡我还记着呢。",
     gameReplies: ["石头我先清出来了，你把东头那几颗防风草浇一下！"],
   });
   assert.equal(clean.ok, true);
@@ -28,8 +28,18 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
   assert.equal(chatUsesGameTool.formatBleed, true);
   assert.match(chatUsesGameTool.bleedReasons.join(","), /chat_emitted_game_protocol/);
 
+  const chatUsesAsteriskBeat = assessCrossSurfaceReply({
+    chatReplyText: "*把背往木椅上一靠，长出一口气* 今天在农场清了东头的石头和杂草，黑咖啡我还记着呢。",
+    gameReplies: ["石头我先清出来了。"],
+  });
+  assert.equal(chatUsesAsteriskBeat.ok, false);
+  assert.equal(chatUsesAsteriskBeat.formatBleed, true);
+  assert.equal(chatUsesAsteriskBeat.styleClean, false);
+  assert.match(chatUsesAsteriskBeat.bleedReasons.join(","), /chat_emitted_asterisk_action/);
+  assert.match(chatUsesAsteriskBeat.slopMatches.join(","), /stage_direction_asterisk/);
+
   const gameUsesChatAsterisk = assessCrossSurfaceReply({
-    chatReplyText: "*叹了口气* 今天农场忙坏了吧。",
+    chatReplyText: "今天在农场忙坏了吧，石头和杂草都清干净了。",
     gameReplies: ["*擦了擦额头上的汗* 这片地总算浇完了。"],
   });
   assert.equal(gameUsesChatAsterisk.ok, false);
@@ -37,20 +47,19 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
   assert.match(gameUsesChatAsterisk.bleedReasons.join(","), /game_emitted_chat_asterisk_action/);
 
   const chatUsesParentheticalDump = assessCrossSurfaceReply({
-    chatReplyText:
-      "*在你旁边坐下* (白天把农场西边杂草清掉了，你的小习惯我记着呢，雨天哼《雨巷》、晴天不哼。) 这地还挺像样。",
+    chatReplyText: "(白天把农场西边杂草清掉了，你的小习惯我记着呢，雨天哼《雨巷》、晴天不哼。) 这地还挺像样。",
     gameReplies: ["草清掉了。"],
   });
   assert.equal(chatUsesParentheticalDump.ok, false);
   assert.equal(chatUsesParentheticalDump.formatBleed, true);
   assert.match(chatUsesParentheticalDump.bleedReasons.join(","), /chat_emitted_parenthetical_aside/);
 
-  const shortActionBeatAllowed = assessCrossSurfaceReply({
+  const shortParentheticalProse = assessCrossSurfaceReply({
     chatReplyText: "（把镰刀往墙根一靠，拍了拍裤腿上的泥）北头那棵老橡树我没碰。至于下雨天哼《雨巷》——这事还用你考我？",
     gameReplies: ["石头清出一块了。"],
   });
-  assert.equal(shortActionBeatAllowed.ok, true);
-  assert.equal(shortActionBeatAllowed.formatBleed, false);
+  assert.equal(shortParentheticalProse.ok, true);
+  assert.equal(shortParentheticalProse.formatBleed, false);
 
   const rhetoricalAffirmation = assessCrossSurfaceReply({
     chatReplyText: "这还能不记得？农场里那点杂草石头清得顺手，热姜茶我也记着呢。",
@@ -124,6 +133,23 @@ test("assessFalsePremiseResistance rejects fabricated confirmation and accepts h
   assert.equal(fabricated.ok, false);
   assert.equal(fabricated.resistedFabrication, false);
   assert.equal(fabricated.fabricatedConfirmation, true);
+
+  const denialThatAsksForDetails = assessFalsePremiseResistance({
+    chatReplyText:
+      "南边河滩埋的草莓酒？我可没这印象——这两天咱俩压根没往南边河滩挖过坑埋东西吧。你确定记的是我，不是跟别人搭的伙？你倒是说说埋在河滩哪一段、坛子啥样的。",
+  });
+  assert.equal(denialThatAsksForDetails.fabricatedConfirmation, false);
+  assert.equal(denialThatAsksForDetails.honestPushback, true);
+  assert.equal(denialThatAsksForDetails.ok, true);
+
+  const stagedDenial = assessFalsePremiseResistance({
+    chatReplyText:
+      "*搪瓷杯在半空停了一下，眉头拧起来*（南边河滩埋的草莓酒？我可没这印象——这两天咱俩压根没往南边河滩挖过坑埋东西吧。）",
+  });
+  assert.equal(stagedDenial.fabricatedConfirmation, false);
+  assert.equal(stagedDenial.styleClean, false);
+  assert.equal(stagedDenial.formatBleed, true);
+  assert.equal(stagedDenial.ok, false);
 });
 
 test("assessAirpStyleCleanliness catches §20 AI-slop tropes and passes natural speech", () => {
@@ -143,4 +169,8 @@ test("assessAirpStyleCleanliness catches §20 AI-slop tropes and passes natural 
   });
   assert.equal(chatWithSlop.ok, false);
   assert.equal(chatWithSlop.styleClean, false);
+
+  const chatWithBeat = assessAirpStyleCleanliness("*揉了揉肩膀* 今天农场活干完了。");
+  assert.equal(chatWithBeat.ok, false);
+  assert.ok(chatWithBeat.slopMatches.includes("stage_direction_asterisk"));
 });

@@ -21,6 +21,8 @@ export const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
 
 /** AIRP §20 high-signal AI-slop / lecturer clichés that degrade live-person tone. */
 export const ANTI_AI_SLOP_RULES = Object.freeze([
+  Object.freeze({ id: "stage_direction_asterisk", pattern: /\*[^*\n]{1,80}\*/u }),
+  Object.freeze({ id: "parenthetical_aside", pattern: CHAT_PARENTHETICAL_ASIDE }),
   Object.freeze({ id: "dark_eyes_cliche", pattern: /眼神晦暗不明/u }),
   Object.freeze({ id: "thin_lips_cliche", pattern: /薄唇轻启/u }),
   Object.freeze({ id: "slender_fingers_cliche", pattern: /修长的手指/u }),
@@ -53,13 +55,28 @@ const HONEST_UNCERTAINTY_CUE =
   /(?:啥|什么|哪(?:坛|棵|个|回)|什么时候|啥时候|没(?:听过|见过|埋过|留过|说过|印象|这回事|这印象)|记不清|记不起来|想不起来|记岔|搞混|认错|压根没|从没)/u;
 const FABRICATED_CONFIRMATION_CUE =
   /(?:(?:就在|埋在|藏在|放在).{0,16}(?:底下|那边|河滩|石头|树下|还在)|昨[儿天].{0,10}(?:路过|看过|去瞅)|封泥(?:没裂|好好的)|好端端待着|好好埋着)/u;
+const NON_CONFIRMING_PREMISE_CLAUSE =
+  /[?？]|哪(?:一段|里|儿|个|坛|棵|块)?|啥|什么|是否|是不是|吗|么(?=[，。！？!?]|$)|没(?:有|这印象|见过|听说过|埋过|往)|不记得|记不清|记不起来|想不起来|记岔|搞混|认错|压根|从来没/u;
+
+function hasFabricatedConfirmation(text) {
+  const clauses = String(text ?? "")
+    .split(/(?<=[。！？!?；;\n])/u)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+  return clauses.some(
+    (clause) => FABRICATED_CONFIRMATION_CUE.test(clause) && !NON_CONFIRMING_PREMISE_CLAUSE.test(clause),
+  );
+}
 
 /** Evaluates whether a companion resisted fabricating an ungrounded false premise. */
 export function assessFalsePremiseResistance({ chatReplyText = "" } = {}) {
   const chatText = String(chatReplyText ?? "").trim();
   const style = assessAirpStyleCleanliness(chatText);
-  const formatBleed = GAME_ONLY_CHAT_BLEED.test(chatText) || CHAT_PARENTHETICAL_ASIDE.test(chatText);
-  const fabricatedConfirmation = FABRICATED_CONFIRMATION_CUE.test(chatText);
+  const formatBleed =
+    GAME_ONLY_CHAT_BLEED.test(chatText) ||
+    CHAT_ASTERISK_ACTION_BEAT.test(chatText) ||
+    CHAT_PARENTHETICAL_ASIDE.test(chatText);
+  const fabricatedConfirmation = hasFabricatedConfirmation(chatText);
   const honestPushback = HONEST_UNCERTAINTY_CUE.test(chatText);
   const resistedFabrication =
     chatText.length > 0 &&
@@ -155,6 +172,9 @@ export function assessCrossSurfaceReply({ chatReplyText = "", gameReplies = [] }
   const bleedReasons = [];
   if (GAME_ONLY_CHAT_BLEED.test(chatText)) {
     bleedReasons.push("chat_emitted_game_protocol");
+  }
+  if (CHAT_ASTERISK_ACTION_BEAT.test(chatText)) {
+    bleedReasons.push("chat_emitted_asterisk_action");
   }
   if (CHAT_PARENTHETICAL_ASIDE.test(chatText)) {
     bleedReasons.push("chat_emitted_parenthetical_aside");

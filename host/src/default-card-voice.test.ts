@@ -305,11 +305,11 @@ test("an authored voice that forbids asterisks keeps the style question, and the
   const chat = buildChatCompanionSystemPrompt(forbidding, "zh-CN");
   assert.ok(chat.includes(forbiddingText), "the authored directive still reaches Chat verbatim");
 
-  // The channel fact survives, so a beat she DOES write still draws: the syntax is named - derived from the constant the
-  // Chat block exports rather than transcribed here - and the renderer's treatment with it. This is the part a "remove
-  // the override" change must not take with it.
-  assert.ok(chat.includes(COMPANION_ACTION_SYNTAX), "the surface still names the syntax it draws");
-  assert.match(chat, /draws that asterisk form as the action beat/u);
+  // The surface forbids stage directions on both Chat and Game; the constant still names the exact syntax so the
+  // renderer's contract and the wire-contract anchor stay pinned.
+  assert.ok(chat.includes(COMPANION_ACTION_SYNTAX), "the surface names the syntax it forbids");
+  assert.match(chat, /never write stage directions or narration/u);
+  assert.doesNotMatch(chat, /draws that asterisk form as the action beat/u);
 
   // The override is gone, in all three of its clauses.
   for (const clause of RETIRED_ASTERISK_OVERRIDE)
