@@ -269,6 +269,8 @@ const LATE_NIGHT_REPORTED_FRAME = /(?:谁?跟你?[说讲]|听[说谁]|你说|讲
 // `paired-verify-30`, where she had stated 22:50 and the record agreed).
 const LATE_NIGHT_HYPOTHETICAL_PREFIX = /(?:真到|要是|如果|假如|换作|换成|即使|就算)$/u;
 const LATE_NIGHT_OTHER_TIME_SUFFIX = /^[^。；;\n]{0,24}(?:那会儿|那时候|当年|以前|上班)/u;
+const LATE_NIGHT_PAST_OTHER_TIME_ACCOUNT = /(?:从前|以前|当年|早年|旧账|上辈|上一份)/u;
+const LATE_NIGHT_CURRENT_NIGHT = /(?:昨天|昨晚|昨夜|今晚|今夜|明早|刚才)/u;
 const LATE_NIGHT_COUNTERFACTUAL_PROTASIS = /(?:真(?:要是?|敢)?(?:熬到|熬过|挨到|干到|拖到|到)|要是真?|如果真?|假如)/u;
 const LATE_NIGHT_COUNTERFACTUAL_APODOSIS =
   /(?:早[就来去进该得要]|肯定|保准)[^。；;\n]{0,16}(?:急诊|急救|收费|抬[人走]|躺|倒|晕|医院|诊所)|哈维[^。；;\n]{0,12}(?:早|就)?[来收抬看]/u;
@@ -649,6 +651,7 @@ function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "", nextSe
   // THE SAME FRAME, SPELLED WITHOUT QUOTES: 「真到…的是…那会儿」 hands the clock to another time rather than
   // claiming it, and 「离一点半还早」 is a distance, not a bedtime.
   if (LATE_NIGHT_HYPOTHETICAL_PREFIX.test(prefix) && LATE_NIGHT_OTHER_TIME_SUFFIX.test(suffix)) return true;
+  if (LATE_NIGHT_PAST_OTHER_TIME_ACCOUNT.test(clause) && !LATE_NIGHT_CURRENT_NIGHT.test(clause)) return true;
   if (
     LATE_NIGHT_COUNTERFACTUAL_PROTASIS.test(clause) &&
     LATE_NIGHT_COUNTERFACTUAL_APODOSIS.test(nextClause ? `${suffix}，${nextClause}` : suffix)
