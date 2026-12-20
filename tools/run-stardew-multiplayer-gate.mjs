@@ -167,8 +167,9 @@ export function classifyMultiplayerGateOutcome({ exitCode, result } = {}) {
 }
 
 /** The bounded, typed argument set this entry accepts. */
-const REQUIRED_ARGUMENTS = Object.freeze(["--game-path", "--expected-farmhand-id", "--save-name"]);
+const REQUIRED_ARGUMENTS = Object.freeze(["--game-path", "--save-name"]);
 const OPTIONAL_ARGUMENTS = Object.freeze([
+  "--expected-farmhand-id",
   "--action",
   "--runner",
   "--profile-root",
@@ -208,7 +209,8 @@ export function parseGateArgs(argv = process.argv.slice(2)) {
   const expectedFarmhandId = values.get("--expected-farmhand-id");
   const saveName = values.get("--save-name");
   if (!isAbsolute(gamePath)) throw new Error("invalid_multiplayer_gate_game_path");
-  if (!/^[0-9]{6,20}$/u.test(expectedFarmhandId)) throw new Error("invalid_multiplayer_gate_expected_farmhand_id");
+  if (expectedFarmhandId !== undefined && !/^[0-9]{6,20}$/u.test(expectedFarmhandId))
+    throw new Error("invalid_multiplayer_gate_expected_farmhand_id");
   if (!/^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u.test(saveName)) throw new Error("invalid_multiplayer_gate_save_name");
 
   const timeoutSeconds = Number(values.get("--timeout-seconds") ?? 300);

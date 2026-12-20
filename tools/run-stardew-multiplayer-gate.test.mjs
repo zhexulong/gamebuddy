@@ -120,6 +120,9 @@ test("the three parameters the topology cannot be started without are required",
   assert.equal(parsed.gamePath, "C:/game");
   assert.equal(parsed.expectedFarmhandId, "123456789");
   assert.equal(parsed.saveName, "GameBuddyFixture_Example");
+  const minting = parseGateArgs(["--game-path", "C:/game", "--save-name", "GameBuddyFixture_Example"]);
+  assert.equal(minting.expectedFarmhandId, undefined);
+  assert.equal(minting.saveName, "GameBuddyFixture_Example");
   // The chat gate is the default, and the timeout is bounded.
   assert.equal(parsed.action, "send_multiplayer_chat");
   assert.equal(parsed.timeoutSeconds, 300);
