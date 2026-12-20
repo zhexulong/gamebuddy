@@ -177,6 +177,22 @@ test("private profile copies deploy the release bundle to both Mod paths and wri
   }
 });
 
+test("the paired AI client environment preserves Windows-uppercase SystemRoot and WINDIR spellings", () => {
+  const environment = buildPairedLiveAiClientEnvironment({
+    launchGeneration: "pl_0123456789abcdef",
+    windowMode: "minimized",
+    baseEnvironment: {
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      USERPROFILE: "C:\\Users\\fixture",
+      GAMEBUDDY_STARDEW_LAUNCH_GENERATION: "stale",
+    },
+  });
+  assert.equal(environment.SystemRoot, "C:\\Windows");
+  assert.equal(environment.WINDIR, "C:\\Windows");
+  assert.equal(environment.GAMEBUDDY_STARDEW_LAUNCH_GENERATION, "pl_0123456789abcdef");
+});
+
 test("the AI client environment carries launch generation and window mode but no inherited probe state", () => {
   const environment = buildPairedLiveAiClientEnvironment({
     launchGeneration: "pl_0123456789abcdef",
