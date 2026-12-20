@@ -282,13 +282,14 @@ function readRunProvenance(root) {
       entry = null;
     }
   }
-  const hostBuildManifest = join(REPOSITORY_ROOT, "host", "dist-test", "build-manifest.json");
+  const verdict = entry?.artifact?.verdict ?? null;
   return Object.freeze({
     runtime: Object.freeze({
-      hostHead: readGitHead(),
-      hostBuildDetail: entry?.artifact?.verdict?.detail ?? null,
-      hostBuildManifestDigest: sha256FileIfPresent(hostBuildManifest),
+      hostBuildDetail: verdict?.detail ?? null,
+      hostBuildWitness: verdict?.inputs ?? null,
+      hostBuildTscExit: entry?.artifact?.tscExit ?? null,
     }),
+    collector: Object.freeze({ gitHead: readGitHead() }),
     mod: digestFileSet(root, [
       "input/host/Mods/GameBuddy/GameBuddy.Stardew.dll",
       "input/host/Mods/GameBuddy/GameBuddy.Stardew.Core.dll",
@@ -311,7 +312,7 @@ export function collectRunEvidence(runRoot) {
   const presentation = report.presentationDelivery ?? pair.presentationDelivery ?? null;
   return Object.freeze({
     runRoot: root,
-    gitHead: provenance.runtime.hostHead,
+    collectorGitHead: provenance.collector.gitHead,
     provenance,
     state: report.state ?? null,
     reasonCode: report.reasonCode ?? null,
@@ -379,7 +380,7 @@ export function renderEvidenceMarkdown(evidence) {
   const lines = [];
   lines.push(`# Companion rubric evidence (${evidence.length} run(s))`);
   lines.push("");
-  lines.push(`- runtime host HEAD: \`${evidence[0]?.gitHead ?? "unknown"}\``);
+  lines.push(`- collector revision (not the live run's own commit): \`${evidence[0]?.collectorGitHead ?? "unknown"}\``);
   for (const run of evidence) {
     lines.push("");
     lines.push(`## ${basename(run.runRoot)}`);
@@ -387,8 +388,11 @@ export function renderEvidenceMarkdown(evidence) {
       `- state: \`${run.state}\` · reason: \`${run.reasonCode}\` · daysRun: \`${run.daysRun}\` · duration: \`${run.durationSeconds}s\``,
     );
     lines.push(
-      `- runtime: hostBuildManifest=\`${run.provenance?.runtime?.hostBuildManifestDigest ?? "not_measured"}\` · hostBuild=\`${run.provenance?.runtime?.hostBuildDetail ?? "not_measured"}\``,
+      `- runtime host build: \`${run.provenance?.runtime?.hostBuildDetail ?? "not_measured"}\` · tscExit=\`${run.provenance?.runtime?.hostBuildTscExit ?? "not_measured"}\``,
     );
+    if (run.provenance?.runtime?.hostBuildWitness) {
+      lines.push(`- runtime host build witness: \`${JSON.stringify(run.provenance.runtime.hostBuildWitness)}\``);
+    }
     lines.push(`- mod digest: \`${run.provenance?.mod?.digest ?? "not_measured"}\``);
     lines.push(`- config digest: \`${run.provenance?.config?.digest ?? "not_measured"}\``);
     lines.push(

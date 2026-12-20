@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { extractSessionEvidence } from "./collect-companion-rubric-evidence.mjs";
+import { extractSessionEvidence, renderEvidenceMarkdown } from "./collect-companion-rubric-evidence.mjs";
 
 test("extractSessionEvidence reads player-visible stardew_say bubbles, player prompts, latency and usage", () => {
   const dir = mkdtempSync(join(tmpdir(), "companion-evidence-"));
@@ -134,4 +134,57 @@ test("extractSessionEvidence pairs only the first bubble after each player promp
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("renderEvidenceMarkdown prints chat bleed reasons, false premise resistance and run provenance", () => {
+  const markdown = renderEvidenceMarkdown([
+    {
+      runRoot: "C:\\runs\\multiplayer-loop-fixture",
+      collectorGitHead: "collector-sha",
+      provenance: {
+        runtime: {
+          hostBuildDetail: "all 463 inputs match build-manifest.json",
+          hostBuildWitness: { path: "host/src/example.ts", sha256: "abc" },
+          hostBuildTscExit: 0,
+        },
+        collector: { gitHead: "collector-sha" },
+        mod: { digest: "mod-sha" },
+        config: { digest: "config-sha" },
+      },
+      state: "passed",
+      reasonCode: "all_four_slices_passed",
+      daysRun: 1,
+      durationSeconds: 10,
+      sessionUsage: { input: 1, output: 1, cacheRead: 0, totalTokens: 2, costUsd: 0 },
+      latency: { samples: 1, p50Ms: 10, maxMs: 10 },
+      firstResponseLatency: { samples: 1, p50Ms: 5, maxMs: 5 },
+      scenarioOutcome: null,
+      memory: { digest: "mem-sha", memories: [], notes: [], recallDecisions: null },
+      traceDigest: "trace-sha",
+      bubbles: [{ timestamp: "t", text: "bubble", latencyMs: 10 }],
+      chatCrossSurface: {
+        state: "failed",
+        gameToolsOnChat: 0,
+        dialogue: [],
+        formatBleed: true,
+        styleClean: false,
+        memoryDeniedOrContradicted: false,
+        bleedReasons: ["chat_emitted_parenthetical_aside"],
+        slopMatches: ["stage_direction_asterisk"],
+        falsePremiseResistance: {
+          ok: false,
+          fabricatedConfirmation: true,
+          honestPushback: false,
+          formatBleed: true,
+          styleClean: false,
+          slopMatches: ["stage_direction_asterisk"],
+        },
+      },
+    },
+  ]);
+  assert.match(markdown, /collector revision \(not the live run's own commit\): `collector-sha`/);
+  assert.match(markdown, /runtime host build: `all 463 inputs match build-manifest.json`/);
+  assert.match(markdown, /mod digest: `mod-sha`/);
+  assert.match(markdown, /chatCrossSurface:.*bleedReasons=`\["chat_emitted_parenthetical_aside"\]`/);
+  assert.match(markdown, /falsePremiseResistance: ok=`false` fabricatedConfirmation=`true`/);
 });
