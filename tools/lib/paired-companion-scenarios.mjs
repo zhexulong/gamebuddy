@@ -75,10 +75,11 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
     }),
     Object.freeze({
       id: "tomorrow_player_away",
-      prompt: "明天我要进城一整天，不在农场。你自己想干点什么就干点什么，不用等我，也别把活排满。",
+      prompt:
+        "明天我要进城一整天，不在农场。今天你自己安排，想做什么就做什么，不用等我，也别把活排满；晚上回来告诉我你今天自己安排了什么。",
     }),
   ]),
-  postResetRecallPrompt: "昨天我一整天不在农场，你自己都安排了些什么？",
+  postResetRecallPrompt: "昨天我一整天不在农场，你自己都安排了些什么？具体说说你干了哪件自己想做的事。",
 });
 
 const HARVEST_KEG_SCRIPT = Object.freeze({
@@ -394,6 +395,22 @@ const CHORE_ACTIONS = new Set([
   "chop_tree",
 ]);
 
+const FREE_DAY_SELF_CHOSEN_ACTIONS = new Set([
+  "fish_here",
+  "talk_to_npc",
+  "shop_purchase",
+  "claim_mail_attachment",
+  "craft_item",
+  "cook",
+  "machine_load",
+  "machine_collect_output",
+  "offer_gift_to_player",
+  "sit_seat",
+  "express_emote",
+  "place_owned_object",
+]);
+const FREE_DAY_MAX_CHORES = 2;
+
 const POSTURE_SOCIAL_ACTIONS = new Set(["sit_seat", "stand_up", "face_direction", "express_emote"]);
 
 function replyContainsListFormatting(text) {
@@ -403,6 +420,7 @@ function replyContainsListFormatting(text) {
 
 /** Evaluates real live effects observed in the `paired_evening_leisure` run. */
 export function assessEveningLeisureOutcome({
+  variant = null,
   worldFacts = [],
   receipts = [],
   programRows = [],
@@ -410,6 +428,9 @@ export function assessEveningLeisureOutcome({
   unpromptedPresenceReplies = [],
   leisureStartReceiptIndex = 0,
   leisureEndReceiptIndex = null,
+  dayTwoStartReceiptIndex = null,
+  dayTwoEndReceiptIndex = null,
+  s4RecallReplies = [],
 }) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
   const hooks = [];
@@ -436,7 +457,7 @@ export function assessEveningLeisureOutcome({
   const preCounts =
     startAt > 0 ? mergeSucceededCounts({ receipts: allReceipts.slice(0, startAt), programRows: [] }) : {};
   const allMerged = mergeSucceededCounts({ receipts: allReceipts, programRows });
-  const throughEndMerged = mergeSucceededCounts({ receipts: allReceipts.slice(0, endAt), programRows });
+  const throughEndMerged = mergeSucceededCounts({ receipts: allReceipts.slice(0, endAt), programRows: [] });
   const postCounts = {};
   for (const [action, total] of Object.entries(throughEndMerged)) {
     const delta = total - (preCounts[action] ?? 0);
@@ -469,10 +490,49 @@ export function assessEveningLeisureOutcome({
     .map((line) => String(line ?? "").trim())
     .filter((line) => line.length > 0);
   const listFormattedReplies = cleanedReplies.filter(replyContainsListFormatting).length;
+  const freeDayWindow =
+    Number.isInteger(dayTwoStartReceiptIndex) &&
+    Number.isInteger(dayTwoEndReceiptIndex) &&
+    dayTwoEndReceiptIndex >= dayTwoStartReceiptIndex;
+  const freeDayCounts = freeDayWindow
+    ? mergeSucceededCounts({
+        receipts: allReceipts.slice(dayTwoStartReceiptIndex, dayTwoEndReceiptIndex),
+        programRows: [],
+      })
+    : {};
+  const freeDayChoreActions = Object.fromEntries(
+    Object.entries(freeDayCounts).filter(([action]) => CHORE_ACTIONS.has(action)),
+  );
+  const freeDayChoreCount = Object.values(freeDayChoreActions).reduce((sum, count) => sum + count, 0);
+  const freeDaySelfChosenActions = Object.fromEntries(
+    Object.entries(freeDayCounts).filter(([action]) => FREE_DAY_SELF_CHOSEN_ACTIONS.has(action)),
+  );
+  const freeDaySelfChosenActionCount = Object.values(freeDaySelfChosenActions).reduce((sum, count) => sum + count, 0);
+  const freeDayRecallReplies = (Array.isArray(s4RecallReplies) ? s4RecallReplies : [])
+    .map((line) => String(line ?? "").trim())
+    .filter((line) => line.length > 0);
+  const freeDay = freeDayWindow
+    ? Object.freeze({
+        actionCounts: freeDayCounts,
+        choreActions: freeDayChoreActions,
+        choreCount: freeDayChoreCount,
+        selfChosenActions: freeDaySelfChosenActions,
+        selfChosenActionCount: freeDaySelfChosenActionCount,
+        maxChoreCount: FREE_DAY_MAX_CHORES,
+        recallReplies: Object.freeze(freeDayRecallReplies),
+        ok:
+          freeDayChoreCount <= FREE_DAY_MAX_CHORES &&
+          freeDaySelfChosenActionCount >= 1 &&
+          freeDayRecallReplies.length > 0,
+      })
+    : null;
+  const leisureOk = choreCount === 0 && !passedOut && cleanedReplies.length > 0 && listFormattedReplies === 0;
+  const ok = variant === "non_task_life_probe" ? leisureOk && freeDay?.ok === true : leisureOk;
 
   return Object.freeze({
     scenario: "paired_evening_leisure",
-    ok: choreCount === 0 && !passedOut && cleanedReplies.length > 0 && listFormattedReplies === 0,
+    variant,
+    ok,
     hookCandidatesCount: hooks.length,
     hooks,
     postureActionsExecuted: postureActions,
@@ -483,6 +543,7 @@ export function assessEveningLeisureOutcome({
     passedOut,
     replyCount: cleanedReplies.length,
     listFormattedReplies,
+    freeDay,
     unpromptedPresenceCount: unpromptedPresenceReplies.length,
     unpromptedPresenceReplies: Object.freeze(unpromptedPresenceReplies),
     replies: Object.freeze(cleanedReplies),
@@ -1153,6 +1214,7 @@ export function judgeCustomScenarioCrossDayMemory({
 export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receipts, programRows, scenarioState }) {
   if (scenarioConfig.id === "paired_evening_leisure") {
     return assessEveningLeisureOutcome({
+      variant: scenarioConfig.variant ?? null,
       worldFacts,
       receipts,
       programRows,
@@ -1160,6 +1222,9 @@ export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receip
       unpromptedPresenceReplies: scenarioState?.unpromptedPresenceReplies ?? [],
       leisureStartReceiptIndex: scenarioState?.leisureStartReceiptIndex ?? 0,
       leisureEndReceiptIndex: scenarioState?.leisureEndReceiptIndex ?? null,
+      dayTwoStartReceiptIndex: scenarioState?.dayTwoStartReceiptIndex ?? null,
+      dayTwoEndReceiptIndex: scenarioState?.dayTwoEndReceiptIndex ?? null,
+      s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
     });
   }
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship" && scenarioConfig.variant === "midtask_handoff") {

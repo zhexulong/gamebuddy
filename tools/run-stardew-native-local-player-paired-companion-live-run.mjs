@@ -4006,12 +4006,14 @@ export async function runPairedLiveRun({
     stoppedBy === null &&
     !(scenarioConfig.skipDayTwoWhenSingleDay && days <= 1)
   ) {
+    if (scenarioState !== null) scenarioState.dayTwoStartReceiptIndex = receipts.length;
     await runADayOfTheRotation({
       dayOf: 2,
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
       speakTheTask: effectiveSpeakTheDaysTask,
     });
     stopOnAFailedDay();
+    if (scenarioState !== null) scenarioState.dayTwoEndReceiptIndex = receipts.length;
   }
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {

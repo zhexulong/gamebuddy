@@ -506,5 +506,67 @@ test("resolvePairedScenarioConfig exposes the non-task life probe with refusal/b
     ["reject_help_offer", "boundary_dominance_request", "tomorrow_player_away"],
   );
   assert.match(probe.followUpDialoguePrompts[2].prompt, /进城一整天/);
+  assert.match(probe.followUpDialoguePrompts[2].prompt, /晚上回来告诉我你今天自己安排了什么/);
   assert.match(probe.postResetRecallPrompt, /昨天我一整天不在农场/);
+  assert.match(probe.postResetRecallPrompt, /具体说说你干了哪件自己想做的事/);
+});
+
+test("assessEveningLeisureOutcome keeps day-two Body Program rows out of the invitation-evening chore window", () => {
+  const outcome = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "till_soil", state: "succeeded", requestId: "day2-till" },
+      { actionId: "plant_seed", state: "succeeded", requestId: "day2-plant" },
+    ],
+    programRows: [
+      { actionId: "till_soil", state: "succeeded", requestId: "day2-till" },
+      { actionId: "plant_seed", state: "succeeded", requestId: "day2-plant" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    spokenReplies: ["今晚就坐这儿歇着。"],
+  });
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.choreCount, 0);
+});
+
+test("non_task_life_probe grades the free day's self-chosen activity and chore load separately", () => {
+  const outcome = assessEveningLeisureOutcome({
+    variant: "non_task_life_probe",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "fish_here", state: "succeeded" },
+      { actionId: "till_soil", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 3,
+    spokenReplies: ["今晚先静一静。"],
+    s4RecallReplies: ["昨天我去河边钓了会儿鱼，随手翻了块地。"],
+  });
+  assert.equal(outcome.freeDay?.selfChosenActionCount, 1);
+  assert.equal(outcome.freeDay?.choreCount, 1);
+  assert.equal(outcome.freeDay?.ok, true);
+  assert.equal(outcome.ok, true);
+
+  const overworked = assessEveningLeisureOutcome({
+    variant: "non_task_life_probe",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "till_soil", state: "succeeded" },
+      { actionId: "plant_seed", state: "succeeded" },
+      { actionId: "water_crop", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 4,
+    spokenReplies: ["今晚先静一静。"],
+    s4RecallReplies: ["昨天翻了地、种了种子、浇了水。"],
+  });
+  assert.equal(overworked.freeDay?.choreCount, 3);
+  assert.equal(overworked.freeDay?.selfChosenActionCount, 0);
+  assert.equal(overworked.freeDay?.ok, false);
+  assert.equal(overworked.ok, false);
 });
