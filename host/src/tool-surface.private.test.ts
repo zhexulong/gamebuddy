@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import test from "node:test";
 
 import {
@@ -115,7 +115,7 @@ function registeredExtensionTools(loader: DefaultResourceLoader) {
 
 /** One temporary runtime root, cleaned up whatever the case does. */
 async function withRoot(run: (root: string) => Promise<void>): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-tool-surface-"));
+  const root = await canonicalTestRoot("gamebuddy-tool-surface-");
   try {
     await run(root);
   } finally {

@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 
@@ -49,7 +49,7 @@ async function listenOnLoopback(server: ReturnType<typeof createServer>): Promis
 }
 
 test("player-launched game presentation projects an attached companion and honest idle state", async () => {
-  const runtimeRoot = await mkdtemp(join(tmpdir(), "gb-player-launched-presentation-"));
+  const runtimeRoot = await canonicalTestRoot("gb-player-launched-presentation-");
   try {
     const manifest = Object.freeze({
       schemaVersion: 2,
@@ -110,7 +110,7 @@ test("player-launched game presentation projects an attached companion and hones
 });
 
 test("player-launched game presentation exposes durable Stardew settings read and update through the browser route", async () => {
-  const runtimeRoot = await mkdtemp(join(tmpdir(), "gb-player-launched-settings-"));
+  const runtimeRoot = await canonicalTestRoot("gb-player-launched-settings-");
   let server: ReturnType<typeof createServer> | undefined;
   let handler: ReturnType<typeof createComposedReferenceGameBrowserRequestHandler> | undefined;
   try {
@@ -313,7 +313,7 @@ test("player-launched game presentation exposes durable Stardew settings read an
 });
 
 test("player-launched game presentation confirms a discovered installation, registers it, and reports the Mod deployment", async () => {
-  const runtimeRoot = await mkdtemp(join(tmpdir(), "gb-player-launched-discovery-"));
+  const runtimeRoot = await canonicalTestRoot("gb-player-launched-discovery-");
   let server: ReturnType<typeof createServer> | undefined;
   let handler: ReturnType<typeof createComposedReferenceGameBrowserRequestHandler> | undefined;
   try {

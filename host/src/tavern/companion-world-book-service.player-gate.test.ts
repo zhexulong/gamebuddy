@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import test from "node:test";
 import { readWorldBook, validateWorldBook, writeWorldBook, type WorldBook, type WorldBookEntry } from "../worldbook.js";
 import type { UpdateCompanionWorldBookCommandV1 } from "./browser-contract/index.js";
@@ -67,7 +67,7 @@ const GREENHOUSE = 0;
 const SPRINKLER = 1;
 
 async function bookRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-world-book-player-gate-"));
+  const root = await canonicalTestRoot("gamebuddy-world-book-player-gate-");
   await writeWorldBook(PATH_OF(root), cardBook());
   return root;
 }

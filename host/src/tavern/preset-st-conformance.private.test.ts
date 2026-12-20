@@ -120,6 +120,7 @@ function repositoryRoot(start: string): string {
 }
 
 const REPOSITORY_ROOT = repositoryRoot(dirname(fileURLToPath(import.meta.url)));
+const HAS_SILLYTAVERN_PRESET = existsSync(join(REPOSITORY_ROOT, PRESET_FILES.st));
 
 /** The assembly's own facts: the companion card and the bound world book, as one Chat would supply them. */
 const MACROS = {
@@ -370,7 +371,13 @@ const DEFAULTS_PREFIX = Object.freeze([
   "dialogueExamples",
 ]);
 
-test("the store serves the file it was given, verbatim, for both real presets (design §2.1/§2.2)", async () => {
+test("the store serves the file it was given, verbatim, for both real presets (design §2.1/§2.2)", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st, amber }) => {
     for (const preset of [st, amber]) {
       assert.deepEqual(
@@ -386,7 +393,13 @@ test("the store serves the file it was given, verbatim, for both real presets (d
   });
 });
 
-test("assembly order is prompt_order's, never prompts[]'s (PromptManager.js:1516-1521, :1207-1209)", async () => {
+test("assembly order is prompt_order's, never prompts[]'s (PromptManager.js:1516-1521, :1207-1209)", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st, amber }) => {
     const assemble = (preset: MeasuredPreset): PresetAssembly =>
       assemblePreset(preset.document, { macros: MACROS, markers: SLOTS });
@@ -426,7 +439,13 @@ test("assembly order is prompt_order's, never prompts[]'s (PromptManager.js:1516
   });
 });
 
-test("Default.json's selected group partitions exactly: every row is sent, named, cut, off or blank, and no row is two of them", async () => {
+test("Default.json's selected group partitions exactly: every row is sent, named, cut, off or blank, and no row is two of them", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st }) => {
     const rows = assembledOrderRows(st.file);
     const expected = expectedPlacement(st.document, rows, SLOTS);
@@ -511,7 +530,13 @@ test("Default.json's selected group partitions exactly: every row is sent, named
   });
 });
 
-test("amber's 10 rows are 7 sent + 1 named (personaDescription) + 1 cut + 1 in-chat: jailbreak (position 1, depth 0) leaves the tail empty", async () => {
+test("amber's 10 rows are 7 sent + 1 named (personaDescription) + 1 cut + 1 in-chat: jailbreak (position 1, depth 0) leaves the tail empty", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ amber }) => {
     const rows = assembledOrderRows(amber.file);
     const expected = expectedPlacement(amber.document, rows, SLOTS);
@@ -591,7 +616,13 @@ test("amber's 10 rows are 7 sent + 1 named (personaDescription) + 1 cut + 1 in-c
   });
 });
 
-test("a marker is a slot: filled from the assembly and never emitted as the entry's own content (openai.js:1473-1493)", async () => {
+test("a marker is a slot: filled from the assembly and never emitted as the entry's own content (openai.js:1473-1493)", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st, amber }) => {
     for (const preset of [st, amber]) {
       // The population is the group the assembly READS, not a group named here: personaDescription is a marker
@@ -648,7 +679,13 @@ test("a marker is a slot: filled from the assembly and never emitted as the entr
   });
 });
 
-test("the sampler keys carried are exactly the ones each file declares, as sets (design §5/§8)", async () => {
+test("the sampler keys carried are exactly the ones each file declares, as sets (design §5/§8)", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st, amber }) => {
     /**
      * The keys the FILE declares out of the eight the family names, read from the file rather than from the
@@ -716,7 +753,13 @@ test("the sampler keys carried are exactly the ones each file declares, as sets 
   });
 });
 
-test("our shipped preset states no context budget, while an imported one that does is accepted and reported not_applied", async () => {
+test("our shipped preset states no context budget, while an imported one that does is accepted and reported not_applied", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st, amber }) => {
     // Direction 1 - the product's own file. A generation preset is the product's authored input, so a budget in it
     // is a second authority for "how much context this request has". How much that is belongs to the selected
@@ -758,7 +801,13 @@ test("our shipped preset states no context budget, while an imported one that do
   });
 });
 
-test("neither preset spells a conditional block, so design §4.3's {{if}} stays out of scope for these files", async () => {
+test("neither preset spells a conditional block, so design §4.3's {{if}} stays out of scope for these files", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st, amber }) => {
     for (const preset of [st, amber]) {
       for (const token of ["{{if", "{{#if", "{{else", "{{/if"]) {
@@ -804,7 +853,13 @@ function countOccurrences(text: string, token: string): number {
  * ladder that picked the legacy group would drop the persona slot from the request, and every assertion below
  * names that difference.
  */
-test("Default.json assembles ST 1.19's 100001 group: personaDescription is sent between worldInfoBefore and charDescription (openai.js:698; PromptManager.js:438,1207-1209)", async () => {
+test("Default.json assembles ST 1.19's 100001 group: personaDescription is sent between worldInfoBefore and charDescription (openai.js:698; PromptManager.js:438,1207-1209)", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st }) => {
     const stGroup = orderGroupRows(st.file, 100001).map((row) => row.identifier);
     const legacyGroup = orderGroupRows(st.file, 100000).map((row) => row.identifier);
@@ -860,7 +915,13 @@ test("Default.json assembles ST 1.19's 100001 group: personaDescription is sent 
  * refusal would make importing SillyTavern's own default preset fail for most players, and a silent drop would
  * hide a region the preset declares and this product could not fill.
  */
-test("a persona-less assembly names personaDescription and sends nothing for it (design §2.5)", async () => {
+test("a persona-less assembly names personaDescription and sends nothing for it (design §2.5)", async (t) => {
+  if (!HAS_SILLYTAVERN_PRESET) {
+    t.skip(
+      "SillyTavern reference preset ref/external/SillyTavern/default/content/presets/openai/Default.json is not mounted in this checkout",
+    );
+    return;
+  }
   await withRealPresets(({ st }) => {
     const assembly = assemblePreset(st.document, { macros: MACROS, markers: SLOTS });
 

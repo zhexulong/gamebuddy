@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { assertStatementOrder, functionBody } from "../../test-support/function-body-order.test-support.js";
 import { readSourceShape } from "../../test-support/source-shape.test-support.js";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const packageRoot = findPackageRoot(sourceDirectory);
@@ -116,7 +116,7 @@ test("a rejected bootstrap frame reports one bounded failure code on stderr", as
 test("Host bootstrap reaches private composition construction for a valid root and rejects an invalid root", async (t) => {
   if (process.platform !== "win32")
     return t.skip("Windows-only bootstrap root, reparse, and current-user ownership admission");
-  const fixtureRoot = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-desktop-bootstrap-"));
+  const fixtureRoot = await canonicalTestRoot("gamebuddy-desktop-bootstrap-");
   try {
     const generationRoot = join(fixtureRoot, "Programs", "GameBuddy", "generation");
     const rootLayout = {

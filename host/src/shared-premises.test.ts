@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
+import { canonicalTestRootSync } from "./test-support/canonical-test-root.test-support.js";
 import { after, before, test } from "node:test";
 
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
@@ -161,7 +160,7 @@ test("player > historian precedence, saveId isolation, and writtenAtTotalDays ro
 });
 
 test("SharedPremisesStore enforces canonical evidence, player immutability, rollback filter, and withdrawal", async () => {
-  const root = mkdtempSync(join(tmpdir(), "gb-premises-store-"));
+  const root = canonicalTestRootSync("gb-premises-store-");
   roots.push(root);
   const store = new SharedPremisesStore(sharedPremisesStorePath(root));
 

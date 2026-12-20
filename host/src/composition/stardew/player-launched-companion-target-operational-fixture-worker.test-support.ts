@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,6 +9,7 @@ import { publishStardewReadyInstallationRegistration } from "../../games/stardew
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
 import { createTestWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.test-support.js";
 import { createSimulatedHelperChild } from "../../test-fixtures/simulated-helper-child.js";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { failFixture, writeFixtureOutcome } from "./player-launched-fixture-worker-support.js";
 
 const scenario = process.argv[2] ?? "operational";
@@ -95,7 +95,7 @@ const material = Object.freeze({
 });
 
 async function main(): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-player-launched-target-"));
+  const root = await canonicalTestRoot("gamebuddy-player-launched-target-");
   const sessionRoot = join(root, "player-launched-sessions");
   const sessionDirectory = join(sessionRoot, "sessions", "session-fixture");
   await mkdir(sessionDirectory, { recursive: true });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import test from "node:test";
 import { validateWorldBook, readWorldBook, worldBookMetadata, writeWorldBook, type WorldBook } from "../worldbook.js";
 import { COMPANION_WORLD_BOOK_CONTENT_MAX_LENGTH } from "./browser-contract/index.js";
@@ -110,7 +110,7 @@ function cardBook(): WorldBook {
 
 /** A temp root holding one durable book (or raw bytes, or nothing at all). */
 async function bookRoot(book: WorldBook | null, raw?: string): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-world-book-edit-"));
+  const root = await canonicalTestRoot("gamebuddy-world-book-edit-");
   if (raw !== undefined) await writeFile(join(root, "worldbook.json"), raw, "utf8");
   else if (book !== null) await writeWorldBook(join(root, "worldbook.json"), book);
   return root;
@@ -408,7 +408,7 @@ test("an edited body over the browser's bound is refused by name rather than tru
   try {
     // The durable file keeps the author's text; an entry whose RENDERED form is longer than
     // the browser's own bound cannot be read back, so it cannot be edited either.
-    const root2 = await mkdtemp(join(tmpdir(), "gamebuddy-world-book-long-"));
+    const root2 = await canonicalTestRoot("gamebuddy-world-book-long-");
     await writeWorldBook(join(root2, "worldbook.json"), {
       ...cardBook(),
       entries: [
