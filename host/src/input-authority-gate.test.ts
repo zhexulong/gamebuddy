@@ -542,37 +542,43 @@ test("every writer obeys its declared input-authority boundary (Layer 3 / 4 / 5 
 
 test("synthetic falsifiers: boundary rules catch planted violations on Layer 3 / 4 / 5 / 7", () => {
   const badLayer4 = "save speech for answering the player directly after your tools finish.";
-  assert.ok(
+  assert.equal(
     LAYER4_PATTERNS.some((check) => check.pattern.test(badLayer4)),
+    true,
     "Layer 4 detector must catch speech-timing mandates in tool/assembly layers",
   );
 
   const badLayer7Mood = "这阵一块待着挺顺心";
-  assert.ok(
+  assert.equal(
     LAYER7_MOOD_STATE_TOKENS.some((check) => check.pattern.test(badLayer7Mood)),
+    true,
     "Layer 7 detector must catch Host-derived mood/warmth prose",
   );
 
   const badLayer7WorldState = "外头雨落下来了";
-  assert.ok(
+  assert.equal(
     LAYER7_WORLD_STATE_DUPLICATION_PATTERNS.some((check) => check.pattern.test(badLayer7WorldState)),
+    true,
     "Layer 7 detector must catch restating <world-state> weather inside world_fact cues",
   );
 
   const badLayer7Panel = "请打开记忆面板置顶";
-  assert.ok(
+  assert.equal(
     LAYER7_BEHAVIORAL_COMMAND_PATTERNS.some((check) => check.pattern.test(badLayer7Panel)),
+    true,
     "Layer 7 detector must catch UI/panel jargon leaked to companion context",
   );
 
   const badLayer3Command = "深夜01:30前必须停下手头农活赶回农舍休息";
-  assert.ok(
+  assert.equal(
     LAYER3_COMMAND_PATTERNS.some((check) => check.pattern.test(badLayer3Command)),
+    true,
     "Layer 3 detector must catch runtime behavioral mandates inside WorldBook entries",
   );
 
-  assert.ok(
+  assert.equal(
     LAYER5_PROSE_TEMPLATE_FORBIDDEN.test("Always speak in short warm sentences."),
+    true,
     "Layer 5 detector must reject prose rules invented inside forwarder templates",
   );
 });
