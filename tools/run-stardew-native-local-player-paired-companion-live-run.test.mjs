@@ -114,6 +114,7 @@ import {
   readPairedOptions,
   renderSliceLine,
   reportGateWeights,
+  requestedRotationDays,
   rotationDaysAfterOpeningDay,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
@@ -139,6 +140,12 @@ test("a run opening on day one schedules day two once and continues the night lo
   assert.deepEqual(rotationDaysAfterOpeningDay({ startDay: 2, days: 4 }), [3, 4]);
   assert.deepEqual(rotationDaysAfterOpeningDay({ startDay: 4, days: 6 }), [5, 6]);
   assert.deepEqual(rotationDaysAfterOpeningDay({ startDay: 4, days: 4 }), []);
+});
+
+test("evening leisure excludes its opening evening day from missing rotation-day records", () => {
+  assert.deepEqual(requestedRotationDays({ startDay: 1, days: 2, eveningLeisure: true }), [2]);
+  assert.deepEqual(requestedRotationDays({ startDay: 1, days: 2 }), [1, 2]);
+  assert.deepEqual(requestedRotationDays({ startDay: 2, days: 3, eveningLeisure: true }), [2, 3]);
 });
 
 /** The runner itself, spawned by the preflight cases at the end of this file as the process it really is. */

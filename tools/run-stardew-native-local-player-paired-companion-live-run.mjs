@@ -2284,6 +2284,15 @@ export function budgetExhausted({ elapsedMs, budgetMs }) {
   if (!Number.isFinite(elapsedMs) || elapsedMs < budgetMs) return null;
   return `run_budget_exhausted:${Math.round(elapsedMs / 1_000)}s_of_${Math.round(budgetMs / 1_000)}s`;
 }
+export function requestedRotationDays({ startDay, days, eveningLeisure = false }) {
+  const requested = [];
+  for (let day = startDay; day <= days; day += 1) {
+    if (eveningLeisure && startDay === 1 && day === 1) continue;
+    requested.push(day);
+  }
+  return requested;
+}
+
 export function rotationDaysAfterOpeningDay({ startDay, days }) {
   const first = Math.max(startDay + 1, 3);
   const scheduled = [];
@@ -3792,6 +3801,7 @@ export async function runPairedLiveRun({
       pollMs,
     });
   }
+  if (scenarioState !== null) scenarioState.leisureEndReceiptIndex = receipts.length;
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
   await runSlice("s2_claim", async (budgetMs) => {
     // S2'S SUBJECT COMES FROM THE SAME RECORD S1'S DID, not from her observation: S1 has just walked her to a person
@@ -3987,7 +3997,6 @@ export async function runPairedLiveRun({
       hostSleepStep: night.hostSleepStep,
     });
   });
-  if (scenarioState !== null) scenarioState.leisureEndReceiptIndex = receipts.length;
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
@@ -4627,15 +4636,22 @@ export async function runPairedLiveRun({
       ? `run_stopped_by:${stoppedBy.slice}:${stoppedBy.reasonCode}`
       : (budgetExhausted({ elapsedMs: now() - startedAtMs, budgetMs: totalBudgetMs ?? 0 }) ??
         `night_did_not_pass:${String(s3Result?.state ?? "s3_night_not_selected")}`);
+  const ranDayNumbers = new Set(judgedDays.map((entry) => entry.dayOf));
   const daysNotRun = Object.freeze(
-    Array.from({ length: Math.max(0, days - startDay + 1 - dayReports.length) }, (_, index) =>
-      Object.freeze({
-        dayOf: startDay + dayReports.length + index,
-        state: "not_run",
-        accepted: null,
-        reasonCode: notRunReasonCode,
-      }),
-    ),
+    requestedRotationDays({
+      startDay,
+      days,
+      eveningLeisure: scenarioConfig.id === "paired_evening_leisure",
+    })
+      .filter((day) => !ranDayNumbers.has(day))
+      .map((dayOf) =>
+        Object.freeze({
+          dayOf,
+          state: "not_run",
+          accepted: null,
+          reasonCode: notRunReasonCode,
+        }),
+      ),
   );
   const report = Object.freeze({
     state,
