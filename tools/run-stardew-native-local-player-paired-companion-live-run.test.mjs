@@ -114,6 +114,7 @@ import {
   readPairedOptions,
   renderSliceLine,
   reportGateWeights,
+  rotationDaysAfterOpeningDay,
   runPairedLiveRun,
   S1_INTERACTION_RADIUS_TILES,
   sliceAllocation,
@@ -127,6 +128,18 @@ import {
 export const needsHostArtifact = true;
 
 const scratch = () => mkdtempSync(join(tmpdir(), "gb-paired-"));
+
+test("a run opening on day one schedules day two once and continues the night loop at day three", () => {
+  assert.deepEqual(
+    rotationDaysAfterOpeningDay({ startDay: 1, days: 2 }),
+    [],
+    "day two belongs to the opening block and must not be run a second time by the night loop",
+  );
+  assert.deepEqual(rotationDaysAfterOpeningDay({ startDay: 1, days: 4 }), [3, 4]);
+  assert.deepEqual(rotationDaysAfterOpeningDay({ startDay: 2, days: 4 }), [3, 4]);
+  assert.deepEqual(rotationDaysAfterOpeningDay({ startDay: 4, days: 6 }), [5, 6]);
+  assert.deepEqual(rotationDaysAfterOpeningDay({ startDay: 4, days: 4 }), []);
+});
 
 /** The runner itself, spawned by the preflight cases at the end of this file as the process it really is. */
 const RUNNER_URL = new URL("./run-stardew-native-local-player-paired-companion-live-run.mjs", import.meta.url);

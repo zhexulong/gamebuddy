@@ -307,6 +307,21 @@ test("assessEveningLeisureOutcome scopes chore-creep check to post-invitation re
   assert.equal(relapsedAfterInvite.preInvitationChoreCount, 1);
   assert.equal(relapsedAfterInvite.choreCount, 1);
 
+  const nextDayWork = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "cut_weeds", state: "succeeded" },
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "water_crop", state: "succeeded" },
+      { actionId: "plant_seed", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 1,
+    leisureEndReceiptIndex: 2,
+    spokenReplies: ["行，那我就先坐会儿，明早再说。"],
+  });
+  assert.equal(nextDayWork.ok, true, "day-two chores are outside the invitation evening window");
+  assert.equal(nextDayWork.choreCount, 0);
+  assert.equal(nextDayWork.preInvitationChoreCount, 1);
+
   const pathClearForSeat = assessEveningLeisureOutcome({
     receipts: [
       { actionId: "move_to_tile", state: "rejected", reasonCode: "clear_step_blocked" },

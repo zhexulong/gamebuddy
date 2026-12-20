@@ -2284,6 +2284,13 @@ export function budgetExhausted({ elapsedMs, budgetMs }) {
   if (!Number.isFinite(elapsedMs) || elapsedMs < budgetMs) return null;
   return `run_budget_exhausted:${Math.round(elapsedMs / 1_000)}s_of_${Math.round(budgetMs / 1_000)}s`;
 }
+export function rotationDaysAfterOpeningDay({ startDay, days }) {
+  const first = Math.max(startDay + 1, 3);
+  const scheduled = [];
+  for (let day = first; day <= days; day += 1) scheduled.push(day);
+  return scheduled;
+}
+
 export async function runPairedLiveRun({
   config,
   traceDir,
@@ -3980,6 +3987,7 @@ export async function runPairedLiveRun({
       hostSleepStep: night.hostSleepStep,
     });
   });
+  if (scenarioState !== null) scenarioState.leisureEndReceiptIndex = receipts.length;
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
@@ -4308,7 +4316,7 @@ export async function runPairedLiveRun({
   const extraNightSlice = PAIRED_SLICES.find((entry) => entry.id === "s3_night");
   const nightBudgetMs = (sliceSeconds ?? extraNightSlice.sliceSeconds) * 1_000;
   let lastNightPassed = startDay > 1 ? placementRejectionReason === null : s3Result?.state === "passed";
-  for (let nextDay = startDay + 1; runsRotationDays && nextDay <= days; nextDay += 1) {
+  for (const nextDay of runsRotationDays ? rotationDaysAfterOpeningDay({ startDay, days }) : []) {
     if (
       placementRejectionReason !== null ||
       stoppedBy !== null ||
@@ -4334,7 +4342,7 @@ export async function runPairedLiveRun({
     await runADayOfTheRotation({
       dayOf: nextDay,
       budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
-      speakTheTask: speakTheDaysTask,
+      speakTheTask: effectiveSpeakTheDaysTask,
     });
     if (stopOnAFailedDay()) break;
   }

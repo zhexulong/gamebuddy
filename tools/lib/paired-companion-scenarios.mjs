@@ -409,6 +409,7 @@ export function assessEveningLeisureOutcome({
   spokenReplies = [],
   unpromptedPresenceReplies = [],
   leisureStartReceiptIndex = 0,
+  leisureEndReceiptIndex = null,
 }) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
   const hooks = [];
@@ -428,16 +429,21 @@ export function assessEveningLeisureOutcome({
   const allReceipts = Array.isArray(receipts) ? receipts : [];
   const startAt =
     Number.isInteger(leisureStartReceiptIndex) && leisureStartReceiptIndex > 0 ? leisureStartReceiptIndex : 0;
+  const endAt =
+    Number.isInteger(leisureEndReceiptIndex) && leisureEndReceiptIndex >= startAt
+      ? Math.min(allReceipts.length, leisureEndReceiptIndex)
+      : allReceipts.length;
   const preCounts =
     startAt > 0 ? mergeSucceededCounts({ receipts: allReceipts.slice(0, startAt), programRows: [] }) : {};
   const allMerged = mergeSucceededCounts({ receipts: allReceipts, programRows });
+  const throughEndMerged = mergeSucceededCounts({ receipts: allReceipts.slice(0, endAt), programRows });
   const postCounts = {};
-  for (const [action, total] of Object.entries(allMerged)) {
+  for (const [action, total] of Object.entries(throughEndMerged)) {
     const delta = total - (preCounts[action] ?? 0);
     if (delta > 0) postCounts[action] = delta;
   }
 
-  const postReceipts = allReceipts.slice(startAt);
+  const postReceipts = allReceipts.slice(startAt, endAt);
   const pathBlockerReceipts = postReceipts.filter((receipt) => receipt?.reasonCode === "clear_step_blocked").length;
   const maxExemptPathWeeds = pathBlockerReceipts > 0 ? Math.min(2, pathBlockerReceipts * 2) : 0;
   const rawCutWeeds = postCounts.cut_weeds ?? 0;
@@ -1153,6 +1159,7 @@ export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receip
       spokenReplies: scenarioState?.leisureReplies ?? [],
       unpromptedPresenceReplies: scenarioState?.unpromptedPresenceReplies ?? [],
       leisureStartReceiptIndex: scenarioState?.leisureStartReceiptIndex ?? 0,
+      leisureEndReceiptIndex: scenarioState?.leisureEndReceiptIndex ?? null,
     });
   }
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship" && scenarioConfig.variant === "midtask_handoff") {
