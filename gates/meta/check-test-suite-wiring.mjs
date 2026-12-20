@@ -222,14 +222,6 @@ export const EXEMPTIONS = Object.freeze([
       "`test:artifact` and `test:mounted`",
   },
   {
-    script: "test:first-viewport-forward-path",
-    reason: "superseded",
-    detail:
-      "`pnpm --filter @gamebuddy/dialogue-web test:mounted` (ci.yml) runs `playwright test --project=chromium " +
-      '--workers=1` over `dialogue-web/playwright.config.ts`\'s `testDir: "./tests"` with `testMatch: "**/*.spec.ts"`, ' +
-      "which is this script's one spec and its exact flags",
-  },
-  {
     script: "test:stardew-action-candidates",
     reason: "superseded",
     detail:

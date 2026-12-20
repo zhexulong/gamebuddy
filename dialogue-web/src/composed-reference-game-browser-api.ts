@@ -6,6 +6,7 @@ import { assertNever } from "./assert-never.js";
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "./appearance.js";
 // THE STARDEW PROBLEM CODES ARE THE GAME'S, so they live in the package named for the game and this module spreads them into
 // the contract's own union.
+import { STARDEW_PROBLEM_CODES } from "@gamebuddy/stardew-problem-vocabulary";
 import { COMPANION_MOD_OUTCOMES } from "./companion-mod-outcomes.generated.js";
 import { GAME_RESYNC_REASONS, type GameResyncReasonV1 } from "./game-event-stream-resync-reasons.generated.js";
 import type { Locale } from "./i18n.js";
@@ -112,7 +113,7 @@ export const GAME_PROBLEM_CODES = [
   "malformed_request",
   "not_found",
   "state_unavailable",
-  "stardew_settings_revision_conflict",
+  ...STARDEW_PROBLEM_CODES,
 ] as const;
 export type GameProblemCode = (typeof GAME_PROBLEM_CODES)[number];
 

@@ -323,7 +323,9 @@ export function buildPairedLiveAiClientEnvironment({
     throw new Error("paired_live_launch_generation_invalid");
   if (!validWindowMode(windowMode)) throw new Error("paired_live_window_mode_invalid");
   const environment = {};
-  for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
+  for (const name of Object.keys(baseEnvironment ?? {}).filter((key) =>
+    /^(?:SystemRoot|WINDIR|TEMP|TMP|USERPROFILE)$/u.test(key),
+  )) {
     const value = baseEnvironment?.[name];
     if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[name] = value;
   }

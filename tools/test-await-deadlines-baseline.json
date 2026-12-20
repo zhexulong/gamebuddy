@@ -6,7 +6,6 @@
     "await_without_deadline": "a listener promise awaited with no deadline: the runner's own budget is then the only ceiling, and a hang reports nothing. Held for the file's owner to race against a timer; the row goes when it does"
   },
   "recorded": [
-    "await_without_deadline::dialogue-web/tests/composed-reference-game-browser-api.test.mjs::new Promise((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", () => resolve()); })",
     "await_without_deadline::dialogue-web/tests/reference-pipeline-composed-browser.test.mjs::new Promise((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", resolve); })",
     "await_without_deadline::host/scripts/build-windows-reparse-inspector.test.mjs::new Promise((resolveRun, rejectRun) => { const script = \"& { param($link, $target) New-Item -ItemType Junction -Path $link -Target $target -ErrorAction Stop | Out-Null }\"; const child = spawn(\"powersh",
     "await_without_deadline::host/scripts/build-windows-stale-lock-reclaimer.test.mjs::done",

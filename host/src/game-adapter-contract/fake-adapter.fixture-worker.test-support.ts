@@ -23,7 +23,7 @@ import {
   type SideEffectRecord,
 } from "./adapter-conformance-fixture.js";
 import { validateAdapterCatalogPublish } from "./adapter-schema.js";
-import { GAME_ADAPTER_PROTOCOL, GAME_ADAPTER_PROTOCOL_VERSION, validateGameAdapterMessage } from "./protocol.js";
+import { GAME_ADAPTER_PROTOCOL, GAME_ADAPTER_PROTOCOL_VERSION, validateGameAdapterMessage } from "./contract.js";
 
 type WelcomeMessage = GameAdapterWireMessageOf<"welcome">;
 type SessionBindMessage = GameAdapterWireMessageOf<"session.bind">;

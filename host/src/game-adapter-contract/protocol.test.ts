@@ -17,7 +17,7 @@ import {
   GameAdapterSchemas,
   GameAdapterValidators,
   validateGameAdapterMessage,
-} from "./protocol.js";
+} from "./contract.js";
 
 const hello = Object.freeze({
   protocol: GAME_ADAPTER_PROTOCOL,

@@ -1,3 +1,4 @@
+// red-proof: mutation tests below remove a phase sentence or catalogue key and assert the named finding.
 export const gateDeclaration = {
   id: "check-state-sentences",
   domain: "product",

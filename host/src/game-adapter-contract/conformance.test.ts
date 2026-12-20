@@ -29,7 +29,7 @@ import {
   GameAdapterSchemas,
   GameAdapterValidators,
   validateGameAdapterMessage,
-} from "./protocol.js";
+} from "./contract.js";
 
 const GAME_SPECIFIC_TERMS = /stardew|farmhand|cabin|smapi|luanti|minetest/i;
 const KNOWN_HOST_REQUEST_TYPES = new Set([

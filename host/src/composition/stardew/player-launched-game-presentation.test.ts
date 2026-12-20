@@ -32,6 +32,22 @@ import { createPlayerLaunchedGamePresentation } from "./player-launched-game-pre
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 
+const LISTEN_TIMEOUT_MS = 5_000;
+
+async function listenOnLoopback(server: ReturnType<typeof createServer>): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("listen_timeout")), LISTEN_TIMEOUT_MS);
+    server.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    server.listen(0, "127.0.0.1", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 test("player-launched game presentation projects an attached companion and honest idle state", async () => {
   const runtimeRoot = await mkdtemp(join(tmpdir(), "gb-player-launched-presentation-"));
   try {
@@ -175,10 +191,7 @@ test("player-launched game presentation exposes durable Stardew settings read an
     server = createServer((request, response) =>
       handler!.handle(request, response, `http://127.0.0.1:${(server!.address() as { port: number }).port}`),
     );
-    await new Promise<void>((resolve, reject) => {
-      server!.once("error", reject);
-      server!.listen(0, "127.0.0.1", () => resolve());
-    });
+    await listenOnLoopback(server!);
     const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const initial = await fetch(`${origin}/api/composed-reference-game/v1/bootstrap`, {
       method: "POST",
@@ -405,10 +418,7 @@ test("player-launched game presentation confirms a discovered installation, regi
     server = createServer((request, response) =>
       handler!.handle(request, response, `http://127.0.0.1:${(server!.address() as { port: number }).port}`),
     );
-    await new Promise<void>((resolve, reject) => {
-      server!.once("error", reject);
-      server!.listen(0, "127.0.0.1", () => resolve());
-    });
+    await listenOnLoopback(server!);
     const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const initial = await fetch(`${origin}/api/composed-reference-game/v1/bootstrap`, {
       method: "POST",

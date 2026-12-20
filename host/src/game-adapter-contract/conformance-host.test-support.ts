@@ -18,7 +18,7 @@ import type {
   SpeechDeliverPayload,
   WelcomePayload,
 } from "./adapter-conformance-fixture.js";
-import { GAME_ADAPTER_PROTOCOL, validateGameAdapterMessage } from "./protocol.js";
+import { GAME_ADAPTER_PROTOCOL, validateGameAdapterMessage } from "./contract.js";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 const CHILD_CLOSE_TIMEOUT_MS = 2_000;
@@ -126,7 +126,7 @@ export class AdapterConformanceHost {
     const rootDirectory = await mkdtemp(join(tmpdir(), "gb-game-adapter-conformance-"));
     const journalPath = join(rootDirectory, "side-effects.jsonl");
     await writeFile(journalPath, "", "utf8");
-    const fixturePath = fileURLToPath(new URL("./fake-adapter.fixture-worker.js", import.meta.url));
+    const fixturePath = fileURLToPath(new URL("./fake-adapter.fixture-worker.test-support.js", import.meta.url));
     const child = spawn(process.execPath, [fixturePath, journalPath], {
       stdio: ["pipe", "pipe", "pipe"],
     });

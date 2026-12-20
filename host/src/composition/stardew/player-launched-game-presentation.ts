@@ -5,6 +5,7 @@ import {
 } from "../../composed-reference-game-browser.js";
 import {
   composeGameProfile,
+  GAME_BROWSER_OPERATION_IDS_V1,
   type StardewPlayerSettingsCommandV1,
   type StardewPlayerSettingsV1,
 } from "../../game-browser-contract/index.js";
@@ -56,16 +57,7 @@ export function createPlayerLaunchedGamePresentation(
   const gameProfile = composeGameProfile({
     profileId: "gamebuddy.game.preview",
     releaseTier: "game_preview",
-    operationIds: [
-      "game.state.read",
-      "game.installation.discovery.read",
-      "game.installation.discovery.confirm",
-      "game.installation.discovery.retry",
-      "game.installation.discovery.cancel",
-      "game.installation.discovery.manual_picker",
-      "game.stardew.settings.read",
-      "game.stardew.settings.update",
-    ],
+    operationIds: [...GAME_BROWSER_OPERATION_IDS_V1],
     navigationItemIds: ["game"],
   });
   const gameEventStream = createGameEventStream();

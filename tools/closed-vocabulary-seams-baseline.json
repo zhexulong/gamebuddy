@@ -101,14 +101,6 @@
       ]
     },
     {
-      "key": "apiVersion|choiceHandle|confirmed|idempotencyKey",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/composed-reference-game-browser-api.ts",
-        "host/src/composed-reference-game-browser-client.ts"
-      ]
-    },
-    {
       "key": "artifact|canonicalHash|revision|schemaVersion",
       "count": 4,
       "files": [
@@ -123,14 +115,6 @@
       "files": [
         "tools/lib/chat-run-audit.mjs",
         "tools/live-run/chat/chat-audit-contract.mjs"
-      ]
-    },
-    {
-      "key": "availability|choiceHandle|displayLabel|expiresAtMs",
-      "count": 4,
-      "files": [
-        "dialogue-web/src/composed-reference-game-browser-api.ts",
-        "host/src/composed-reference-game-browser-client.ts"
       ]
     },
     {

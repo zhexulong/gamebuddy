@@ -242,12 +242,11 @@ test("Host bootstrap reaches private composition construction for a valid root a
 });
 
 test("Desktop bootstrap source consumes only frame facts before fresh root validation and acknowledgement", async () => {
-  const { raw: source, shape: sourceShape } = readSourceShape(
-    resolve(sourceRoot, "bootstrap", "wire", "desktop-runtime-bootstrap.internal.ts"),
-  );
-  const { shape: entrySource } = readSourceShape(
-    resolve(sourceRoot, "bootstrap", "entry", "desktop-host-entry.internal.ts"),
-  );
+  const wireShape = readSourceShape(resolve(sourceRoot, "bootstrap", "wire", "desktop-runtime-bootstrap.internal.ts"));
+  const entryShape = readSourceShape(resolve(sourceRoot, "bootstrap", "entry", "desktop-host-entry.internal.ts"));
+  const source = wireShape.raw;
+  const sourceShape = wireShape.shape;
+  const entrySource = entryShape.shape;
 
   for (const forbidden of ["process.argv", "node:child_process", "spawn(", "console.", "current.json"])
     assert.equal(source.includes(forbidden), false, `forbidden bootstrap ingress: ${forbidden}`);

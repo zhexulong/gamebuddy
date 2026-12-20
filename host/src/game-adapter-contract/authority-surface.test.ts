@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.js";
 import { validateAdapterCatalogPublish } from "./adapter-schema.js";
-import { GAME_ADAPTER_PROTOCOL, GameAdapterValidators } from "./protocol.js";
+import { GAME_ADAPTER_PROTOCOL, GameAdapterValidators } from "./contract.js";
 
 const REPO_ROOT = new URL("../../../", import.meta.url);
 const ACTION_SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
@@ -142,8 +142,9 @@ test("authority catalog gate names an invalid action schema and a dropped resolv
   const first = invalid.actions[0] as { inputSchema: { properties: Record<string, Record<string, unknown>> } };
   first.inputSchema.properties.__mutated = { type: "any" };
   const invalidFindings = catalogProjectionFindings(executionActions, invalid);
-  assert.ok(
-    invalidFindings.some((finding) => finding.includes("adapter_schema_type_not_supported")),
+  assert.match(
+    invalidFindings.join("\n"),
+    /adapter_schema_type_not_supported/u,
     `invalid schema must be named by the authority gate, saw ${JSON.stringify(invalidFindings)}`,
   );
 
@@ -155,8 +156,9 @@ test("authority catalog gate names an invalid action schema and a dropped resolv
   for (const schema of Object.values(actionWithResolution.inputSchema.properties ?? {}))
     delete schema.resolvedAtExecution;
   const droppedFindings = catalogProjectionFindings(executionActions, dropped);
-  assert.ok(
-    droppedFindings.some((finding) => finding.includes("lost resolvedAtExecution declarations")),
+  assert.match(
+    droppedFindings.join("\n"),
+    /lost resolvedAtExecution declarations/u,
     `dropped resolvedAtExecution must be named, saw ${JSON.stringify(droppedFindings)}`,
   );
 });
@@ -234,6 +236,6 @@ test("authority receipt gate names an unclassified real field and an unknown ter
     { ...sample, state: "not_a_terminal_state" } as SourceReceipt,
   ];
   const findings = receiptProjectionFindings(tampered);
-  assert.ok(findings.some((finding) => finding.includes("unclassified receipt field mysteryField")));
-  assert.ok(findings.some((finding) => finding.includes("not_a_terminal_state is not a terminal execution state")));
+  assert.match(findings.join("\n"), /unclassified receipt field mysteryField/u);
+  assert.match(findings.join("\n"), /not_a_terminal_state is not a terminal execution state/u);
 });

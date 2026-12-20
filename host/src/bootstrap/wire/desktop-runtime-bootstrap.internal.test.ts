@@ -400,9 +400,11 @@ test("desktop bootstrap helper ignores an inbound IPC message and stays up until
 });
 
 test("desktop bootstrap helper remains private and has no entrypoint", async () => {
-  const { raw: source, shape: sourceShape } = readSourceShape(
+  const runtimeShape = readSourceShape(
     resolve(sourceRoot, "bootstrap", "wire", "desktop-runtime-bootstrap.internal.ts"),
   );
+  const source = runtimeShape.raw;
+  const sourceShape = runtimeShape.shape;
   assert.match(sourceShape, /export async function runDesktopHostBootstrap\(artifactRoot: string\)/);
   assert.doesNotMatch(source, /import\.meta\.main/);
   assert.doesNotMatch(source, /desktop-host-entry.internal.js/);

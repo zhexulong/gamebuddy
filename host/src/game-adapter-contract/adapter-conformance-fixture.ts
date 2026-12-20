@@ -1,7 +1,7 @@
 import type { Static } from "typebox";
 
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
-import type { GameAdapterSchemas } from "./protocol.js";
+import type { GameAdapterSchemas } from "./contract.js";
 
 type SchemaMap = typeof GameAdapterSchemas;
 type SchemaStatic<K extends keyof SchemaMap> = Static<SchemaMap[K]>;

@@ -30,7 +30,10 @@ type TargetFixtureResult = Readonly<{
 }>;
 
 function runTargetFixture(scenario: string): Promise<TargetFixtureResult> {
-  const fixturePath = resolve(testDirectory, "player-launched-companion-target-operational-fixture-worker.js");
+  const fixturePath = resolve(
+    testDirectory,
+    "player-launched-companion-target-operational-fixture-worker.test-support.js",
+  );
   return new Promise<TargetFixtureResult>((resolveResult, rejectResult) => {
     const child = spawn(process.execPath, ["--experimental-test-module-mocks", fixturePath, scenario], {
       stdio: ["ignore", "pipe", "pipe"],

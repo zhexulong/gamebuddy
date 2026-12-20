@@ -37,7 +37,6 @@
     "test:ast-grep-rules",
     "test:chat-quality-transcript",
     "test:delivery-truncation-bound",
-    "test:first-viewport-forward-path",
     "test:live-run-wire-capture",
     "test:sandbox-verdict",
     "test:sandbox-wiring",

@@ -867,7 +867,6 @@ const GAME_PROBLEM_VIEWS: Readonly<Record<GameProblemCode, GameProblemView>> = {
   // reads which sentence, and whether the code means "refused" or "unsettled", is the game's fact. A code the package adds is a
   // type error here until it has words, which is the exhaustiveness this table exists for.
   ...stardewProblemViews,
-  stardew_settings_revision_conflict: refused(revisionConflict),
 };
 
 /** The codes the game contract declares, for the untyped boundary below the map. */
