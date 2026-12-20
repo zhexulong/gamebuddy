@@ -142,7 +142,9 @@ export async function resolveTypeScriptInvocation({ root = hostRoot, project }) 
   } catch (error) {
     throw new Error("typescript_entry_unresolvable", { cause: error });
   }
-  if (!isContained(repositoryRoot, canonicalPath)) throw new Error("typescript_entry_escapes_repository_root");
+  const canonicalRepositoryRoot = await realpath(repositoryRoot);
+  if (!isContained(repositoryRoot, canonicalPath) && !isContained(canonicalRepositoryRoot, canonicalPath))
+    throw new Error("typescript_entry_escapes_repository_root");
   return Object.freeze({
     command: process.execPath,
     args: Object.freeze([canonicalPath, "--project", project]),

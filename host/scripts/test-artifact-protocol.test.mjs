@@ -15,8 +15,9 @@ const repositoryRoot = resolve(hostRoot, "..");
 const manifestFileName = "verification-artifact-manifest.json";
 const pnpmCli = process.platform === "win32"
   ? [
-      process.env.npm_execpath,
       resolve(process.env.APPDATA ?? resolve(process.env.USERPROFILE ?? hostRoot, "AppData", "Roaming"), "npm", "node_modules", "pnpm", "bin", "pnpm.cjs"),
+      process.env.PNPM_HOME === undefined ? undefined : resolve(process.env.PNPM_HOME, "..", "pnpm", "bin", "pnpm.cjs"),
+      process.env.npm_execpath,
     ].find((candidate) => typeof candidate === "string" && candidate.length > 0 && existsSync(candidate))
   : undefined;
 /**
