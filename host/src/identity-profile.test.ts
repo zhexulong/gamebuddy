@@ -316,10 +316,12 @@ test("the system prompt states the action syntax and no longer prescribes the tu
   // and no form rule may come back. Both are the Chat surface's statement of the
   // constructs declared in `dialogue-web/src/components/companion-reply-grammar.ts`.
   const chat = buildChatCompanionSystemPrompt(DEFAULT_IDENTITY_PROFILE);
-  assert.ok(chat.includes(COMPANION_ACTION_SYNTAX), "the prompt must name the exact asterisk syntax it forbids");
-  assert.match(chat, /Reply as pure spoken lines/u);
-  assert.match(chat, /never write stage directions or narration/u);
-  assert.doesNotMatch(chat, /draws that asterisk form as the action beat/);
+  assert.ok(
+    chat.includes(COMPANION_ACTION_SYNTAX),
+    "the prompt must name the exact asterisk syntax the renderer draws",
+  );
+  assert.match(chat, /draws that asterisk form as the action beat/);
+  assert.match(chat, /a full-width parenthesis that opens your reply as the prosody badge/);
   assert.doesNotMatch(chat, /a few sentences at most/);
   assert.doesNotMatch(chat, /rather than step-by-step actions/);
   assert.doesNotMatch(chat, /at most one short stage direction/);

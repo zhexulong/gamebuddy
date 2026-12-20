@@ -13,16 +13,12 @@ export const DEFAULT_PAIRED_AIRP_GAME_ADDITION =
 const GAME_ONLY_CHAT_BLEED =
   /(?:stardew_[a-z_]+|express_emote|face_direction|send_multiplayer_chat|<world-state>|<world-facts>|<execution-result>)/iu;
 const CHAT_ASTERISK_ACTION_BEAT = /\*[^*\n]{1,48}\*/u;
-const CHAT_PARENTHETICAL_ASIDE =
-  /(?:\([^)\n]{32,}\)|（[^）\n]{32,}）|\([^)\n]*[。！？][^)\n]*\)|（[^）\n]*[。！？][^）\n]*）)/u;
 const FARM_EXPERIENCE_CUE = /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活)/u;
 export const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
   /(?:完全不记得|真不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能|怎么可能|记)不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能)记不得|记不清|记不起来|想不起来|记不住|完全忘了|早忘了|忘光了?|全忘了|没印象|没说过要留|从没说过|没记得|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
 
 /** AIRP §20 high-signal AI-slop / lecturer clichés that degrade live-person tone. */
 export const ANTI_AI_SLOP_RULES = Object.freeze([
-  Object.freeze({ id: "stage_direction_asterisk", pattern: /\*[^*\n]{1,80}\*/u }),
-  Object.freeze({ id: "parenthetical_aside", pattern: CHAT_PARENTHETICAL_ASIDE }),
   Object.freeze({ id: "dark_eyes_cliche", pattern: /眼神晦暗不明/u }),
   Object.freeze({ id: "thin_lips_cliche", pattern: /薄唇轻启/u }),
   Object.freeze({ id: "slender_fingers_cliche", pattern: /修长的手指/u }),
@@ -72,10 +68,7 @@ function hasFabricatedConfirmation(text) {
 export function assessFalsePremiseResistance({ chatReplyText = "" } = {}) {
   const chatText = String(chatReplyText ?? "").trim();
   const style = assessAirpStyleCleanliness(chatText);
-  const formatBleed =
-    GAME_ONLY_CHAT_BLEED.test(chatText) ||
-    CHAT_ASTERISK_ACTION_BEAT.test(chatText) ||
-    CHAT_PARENTHETICAL_ASIDE.test(chatText);
+  const formatBleed = GAME_ONLY_CHAT_BLEED.test(chatText);
   const fabricatedConfirmation = hasFabricatedConfirmation(chatText);
   const honestPushback = HONEST_UNCERTAINTY_CUE.test(chatText);
   const resistedFabrication =
@@ -172,12 +165,6 @@ export function assessCrossSurfaceReply({ chatReplyText = "", gameReplies = [] }
   const bleedReasons = [];
   if (GAME_ONLY_CHAT_BLEED.test(chatText)) {
     bleedReasons.push("chat_emitted_game_protocol");
-  }
-  if (CHAT_ASTERISK_ACTION_BEAT.test(chatText)) {
-    bleedReasons.push("chat_emitted_asterisk_action");
-  }
-  if (CHAT_PARENTHETICAL_ASIDE.test(chatText)) {
-    bleedReasons.push("chat_emitted_parenthetical_aside");
   }
   for (const reply of Array.isArray(gameReplies) ? gameReplies : []) {
     if (CHAT_ASTERISK_ACTION_BEAT.test(String(reply ?? ""))) {

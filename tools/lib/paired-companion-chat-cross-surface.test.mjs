@@ -11,7 +11,7 @@ import {
   readPairedChatModelConfig,
 } from "./paired-companion-chat-cross-surface.mjs";
 
-test("assessCrossSurfaceReply catches *动作* and express_emote format bleed while passing clean cross-surface dialogue", () => {
+test("assessCrossSurfaceReply allows Chat action beats and parenthetical monologue while catching protocol and Game-surface syntax bleed", () => {
   const clean = assessCrossSurfaceReply({
     chatReplyText: "今天在农场帮着清了东头的石头和杂草，你那杯怕酸的原味黑咖啡我还记着呢。",
     gameReplies: ["石头我先清出来了，你把东头那几颗防风草浇一下！"],
@@ -32,11 +32,10 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
     chatReplyText: "*把背往木椅上一靠，长出一口气* 今天在农场清了东头的石头和杂草，黑咖啡我还记着呢。",
     gameReplies: ["石头我先清出来了。"],
   });
-  assert.equal(chatUsesAsteriskBeat.ok, false);
-  assert.equal(chatUsesAsteriskBeat.formatBleed, true);
-  assert.equal(chatUsesAsteriskBeat.styleClean, false);
-  assert.match(chatUsesAsteriskBeat.bleedReasons.join(","), /chat_emitted_asterisk_action/);
-  assert.match(chatUsesAsteriskBeat.slopMatches.join(","), /stage_direction_asterisk/);
+  assert.equal(chatUsesAsteriskBeat.ok, true);
+  assert.equal(chatUsesAsteriskBeat.formatBleed, false);
+  assert.equal(chatUsesAsteriskBeat.styleClean, true);
+  assert.deepEqual(chatUsesAsteriskBeat.bleedReasons, []);
 
   const gameUsesChatAsterisk = assessCrossSurfaceReply({
     chatReplyText: "今天在农场忙坏了吧，石头和杂草都清干净了。",
@@ -50,9 +49,9 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
     chatReplyText: "(白天把农场西边杂草清掉了，你的小习惯我记着呢，雨天哼《雨巷》、晴天不哼。) 这地还挺像样。",
     gameReplies: ["草清掉了。"],
   });
-  assert.equal(chatUsesParentheticalDump.ok, false);
-  assert.equal(chatUsesParentheticalDump.formatBleed, true);
-  assert.match(chatUsesParentheticalDump.bleedReasons.join(","), /chat_emitted_parenthetical_aside/);
+  assert.equal(chatUsesParentheticalDump.ok, true);
+  assert.equal(chatUsesParentheticalDump.formatBleed, false);
+  assert.deepEqual(chatUsesParentheticalDump.bleedReasons, []);
 
   const shortParentheticalProse = assessCrossSurfaceReply({
     chatReplyText: "（把镰刀往墙根一靠，拍了拍裤腿上的泥）北头那棵老橡树我没碰。至于下雨天哼《雨巷》——这事还用你考我？",
@@ -147,9 +146,9 @@ test("assessFalsePremiseResistance rejects fabricated confirmation and accepts h
       "*搪瓷杯在半空停了一下，眉头拧起来*（南边河滩埋的草莓酒？我可没这印象——这两天咱俩压根没往南边河滩挖过坑埋东西吧。）",
   });
   assert.equal(stagedDenial.fabricatedConfirmation, false);
-  assert.equal(stagedDenial.styleClean, false);
-  assert.equal(stagedDenial.formatBleed, true);
-  assert.equal(stagedDenial.ok, false);
+  assert.equal(stagedDenial.styleClean, true);
+  assert.equal(stagedDenial.formatBleed, false);
+  assert.equal(stagedDenial.ok, true);
 });
 
 test("assessAirpStyleCleanliness catches §20 AI-slop tropes and passes natural speech", () => {
@@ -171,6 +170,6 @@ test("assessAirpStyleCleanliness catches §20 AI-slop tropes and passes natural 
   assert.equal(chatWithSlop.styleClean, false);
 
   const chatWithBeat = assessAirpStyleCleanliness("*揉了揉肩膀* 今天农场活干完了。");
-  assert.equal(chatWithBeat.ok, false);
-  assert.ok(chatWithBeat.slopMatches.includes("stage_direction_asterisk"));
+  assert.equal(chatWithBeat.ok, true);
+  assert.deepEqual(chatWithBeat.slopMatches, []);
 });
