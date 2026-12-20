@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -33,6 +33,16 @@ export function recallDiagnostics(root: string, continuityId: string, needle: st
         "SELECT id, category, status, importance, length(content) AS contentLength FROM memories WHERE project_path = ? AND instr(content, ?) > 0 ORDER BY id",
       )
       .all(projectPath, needle);
+    let cjkNeedleMatch: unknown = null;
+    try {
+      const tokens: string[] = [];
+      for (const run of needle.match(/\p{Script=Han}+/gu) ?? [])
+        for (let index = 0; index <= run.length - 2; index += 1) tokens.push(run.slice(index, index + 2));
+      const expression = [...new Set(tokens)].map((token) => `"${token}"`).join(" OR ");
+      cjkNeedleMatch = db.prepare("SELECT rowid FROM memories_cjk_fts WHERE memories_cjk_fts MATCH ?").all(expression);
+    } catch (error) {
+      cjkNeedleMatch = String(error);
+    }
     const cjkRows = db.prepare("SELECT COUNT(*) AS count FROM memories_cjk_fts").get();
     const targetCjk = db
       .prepare(
@@ -45,6 +55,65 @@ export function recallDiagnostics(root: string, continuityId: string, needle: st
     } catch (error) {
       migrations = String(error);
     }
+    let projectConfig: unknown = null;
+    const projectConfigPath = join(root, ".cortexkit", "magic-context.jsonc");
+    try {
+      if (existsSync(projectConfigPath)) {
+        const parsed = JSON.parse(readFileSync(projectConfigPath, "utf8")) as Record<string, unknown>;
+        projectConfig = {
+          memory: parsed.memory,
+          language: parsed.language,
+          embedding: parsed.embedding,
+        };
+      } else {
+        projectConfig = "missing";
+      }
+    } catch (error) {
+      projectConfig = String(error);
+    }
+    let userConfig: unknown = null;
+    const userConfigPath = join(root, "config", "cortexkit", "magic-context.jsonc");
+    try {
+      if (existsSync(userConfigPath)) {
+        const parsed = JSON.parse(readFileSync(userConfigPath, "utf8")) as Record<string, unknown>;
+        userConfig = { language: parsed.language, embedding: parsed.embedding };
+      } else {
+        userConfig = "missing";
+      }
+    } catch (error) {
+      userConfig = String(error);
+    }
+    let sessionMeta: unknown = null;
+    try {
+      const columns = (db.prepare("PRAGMA table_info(session_meta)").all() as Array<{ name?: string }>).map(
+        (column) => column.name,
+      );
+      const selected = ["session_id", "auto_search_hint_decisions"].filter(
+        (name): name is string => typeof name === "string" && columns.includes(name),
+      );
+      sessionMeta = {
+        columns,
+        rows:
+          selected.length === 0
+            ? []
+            : db
+                .prepare(`SELECT ${selected.join(", ")} FROM session_meta LIMIT 8`)
+                .all()
+                .map((row) => {
+                  const record = row as Record<string, unknown>;
+                  return {
+                    sessionId: record.session_id,
+                    decisions: String(record.auto_search_hint_decisions ?? "").slice(0, 2000),
+                  };
+                }),
+      };
+    } catch (error) {
+      sessionMeta = String(error);
+    }
+    const sessionProjects = db.prepare("SELECT session_id, project_path FROM session_projects LIMIT 8").all();
+    const memoryProjectPaths = db
+      .prepare("SELECT project_path, COUNT(*) AS count FROM memories GROUP BY project_path LIMIT 8")
+      .all();
     return JSON.stringify({
       stage: "context_db_opened",
       node: process.versions.node,
@@ -53,9 +122,15 @@ export function recallDiagnostics(root: string, continuityId: string, needle: st
       projectPath,
       tables,
       targets,
+      cjkNeedleMatch,
       cjkRows,
       targetCjk,
       migrations,
+      projectConfig,
+      userConfig,
+      sessionMeta,
+      sessionProjects,
+      memoryProjectPaths,
     });
   } catch (error) {
     return JSON.stringify({ stage: "diagnostics_failed", error: String(error) });
