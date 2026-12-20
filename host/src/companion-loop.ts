@@ -1039,6 +1039,15 @@ export class CompanionLoop {
                     (suppressedByReason.get(outcome.suppression) ?? 0) + outcome.textParts,
                   );
               },
+              onAssistantMessageAccounted: (message) => {
+                if (!toolSpeechDelivered) return;
+                const content = (message as { content?: unknown }).content;
+                if (!Array.isArray(content)) return;
+                const kept = content.filter(
+                  (part) => typeof part !== "object" || part === null || (part as { type?: unknown }).type !== "text",
+                );
+                if (kept.length !== content.length) content.splice(0, content.length, ...kept);
+              },
               onRejected: (reason) => {
                 // `aborted`/`error` are the transport-level endings; the remaining reasons are
                 // content rejections (empty, tool-only, identity mismatch) that all mean the turn

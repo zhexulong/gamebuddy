@@ -270,6 +270,35 @@ test("stardew_say enforces one bubble per turn across repeated stardew_say calls
   assert.equal(fx.loop.lastTurnDelivery?.delivered, 1);
 });
 
+test("stardew_say removes duplicate trailing assistant text before it persists to the transcript", async () => {
+  let trailing: { readonly content: ReadonlyArray<unknown> } | undefined;
+  const fx = scriptedLoopSetup(async ({ emit, sayTool }) => {
+    const round1 = assistant([toolCallPart("c1", STARDEW_SAY_TOOL_NAME, { text: "好，我这就去收小桶。" })], "toolUse");
+    emit({ type: "message_start", message: round1 });
+    emit({ type: "message_end", message: round1 });
+    emit({ type: "tool_execution_start", toolCallId: "c1", toolName: STARDEW_SAY_TOOL_NAME, args: {} });
+    const said = await runTool(sayTool, "c1", { text: "好，我这就去收小桶。" });
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "c1",
+      toolName: STARDEW_SAY_TOOL_NAME,
+      result: said,
+      isError: false,
+    });
+    const round2 = assistant([textPart("我会把活干完，该说的也说了。")], "stop");
+    trailing = round2;
+    emit({ type: "message_start", message: round2 });
+    emit({ type: "message_end", message: round2 });
+  });
+  enqueuePlayerLine(fx.loop, "p-persist", "去看看小桶收了没");
+  await fx.loop.flush();
+  assert.equal(fx.bubbles.length, 1);
+  const textParts = (trailing?.content ?? []).filter(
+    (part) => typeof part === "object" && part !== null && (part as { type?: unknown }).type === "text",
+  );
+  assert.equal(textParts.length, 0);
+});
+
 test("stardew_say refuses blank, punctuation-only, or stage-direction-only lines without spending the bubble slot", async () => {
   const rejected: string[] = [];
   const fx = scriptedLoopSetup(async ({ emit, sayTool }) => {

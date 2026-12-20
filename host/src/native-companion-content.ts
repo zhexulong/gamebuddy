@@ -365,6 +365,8 @@ export type NativeCompanionContentSinks = Readonly<{
    * presents and withholds exactly the same text - what it loses is the count, not the delivery.
    */
   onMessageText?(outcome: NativeCompanionMessageText): void | Promise<void>;
+  /** Runs synchronously after a message's text accounting and before Pi persists it. */
+  onAssistantMessageAccounted?(message: unknown): void;
   /** No content is supplied to this sink. */
   onRejected(
     reason: "aborted" | "error" | "empty" | "empty_text" | "tool_only" | "unsupported_content" | "identity_mismatch",
@@ -890,129 +892,133 @@ export function attachNativeCompanionContent(
     if (event.type !== "message_end") return;
     const finalMessage = event.message;
     if (!isAssistantLifecycleMessage(finalMessage)) return;
-    // Pi delivers `message_end` serially after the matching assistant
-    // lifecycle. Provider metadata may be absent entirely, but when one was
-    // observed it must still match; a contradictory ID is foreign output.
-    if (tracked !== undefined && trackedIdentity !== undefined && !matchesIdentity(finalMessage, trackedIdentity)) {
-      tracked = undefined;
-      trackedIdentity = undefined;
-      trackedTextContentIndexes = new Set<number>();
-      clearRemarkTimer();
-      incrementalAccumulator = new IncrementalSpeechAccumulator();
-      pendingSentences = [];
-      dispatch(async () => await sinks.onRejected("identity_mismatch"));
-      return;
-    }
-    if (tracked !== undefined) {
-      // Capture the exact accumulator before resetting the binding: message_end
-      // must be able to flush the residual stream it never emitted as sentences.
-      const messageAccumulator = incrementalAccumulator;
-      const messageSentences = pendingSentences;
-      const messageSpoken = trackedMessageSpoken;
-      tracked = undefined;
-      trackedIdentity = undefined;
-      trackedTextContentIndexes = new Set<number>();
-      clearRemarkTimer();
-      incrementalAccumulator = new IncrementalSpeechAccumulator();
-      pendingSentences = [];
-      // Release the tail this message's last fragment boundary held back. A marker that never
-      // completed turned out to be ordinary prose, so it is previewed with the rest; text inside a
-      // frame that never closed stays dropped, because this stream saw it open. The turn's answer is
-      // previewed only through its own commit, so its tail is not sent twice.
-      const previewTail = previewProjection?.flush() ?? "";
-      if (previewTail.length > 0 && finalMessage.stopReason !== "toolUse")
-        dispatch(async () => await sinks.onPreviewDelta(previewTail));
-      // A refusal or a cancellation ends the message wherever the surface's unit is: its text is not
-      // the companion speaking, and the reason it is withheld is Pi's own classification.
-      const stopReason = readStopReason(finalMessage.stopReason);
-      if (stopReason === "aborted") {
-        reportMessageText(finalMessage, "aborted");
-        dispatch(async () => await sinks.onRejected("aborted"));
+    try {
+      // Pi delivers `message_end` serially after the matching assistant
+      // lifecycle. Provider metadata may be absent entirely, but when one was
+      // observed it must still match; a contradictory ID is foreign output.
+      if (tracked !== undefined && trackedIdentity !== undefined && !matchesIdentity(finalMessage, trackedIdentity)) {
+        tracked = undefined;
+        trackedIdentity = undefined;
+        trackedTextContentIndexes = new Set<number>();
+        clearRemarkTimer();
+        incrementalAccumulator = new IncrementalSpeechAccumulator();
+        pendingSentences = [];
+        dispatch(async () => await sinks.onRejected("identity_mismatch"));
         return;
       }
-      if (stopReason === "error") {
-        // The refusal's cause is read here and nowhere else. Pi has already folded the
-        // provider's status and body into `errorMessage`; only the class it supports
-        // may cross, because that body is arbitrary bytes from an endpoint the player
-        // chose.
-        const providerFailureClass = classifyProviderFailure(finalMessage.errorMessage);
-        reportMessageText(finalMessage, "provider_error");
-        dispatch(async () => await sinks.onRejected("error", providerFailureClass));
-        return;
-      }
-      if (turnUnit) {
-        recordTurnUnitMessageEnd(finalMessage, stopReason);
-        return;
-      }
-      // A tool-use assistant message is an intermediate agent-loop result, not the turn's answer:
-      // it may be followed by a typed Game action and another assistant message, so it must never
-      // terminalize this observer. Its text is the companion speaking while she works.
-      //
-      // MEASURED 2026-11-09 (round40 `multiday_routine`, 34 minutes): this branch released at most
-      // ONE piece per turn, taken from the first sentence of the first such message. 41 of that
-      // turn's 60 assistant text parts sat in tool-use messages and 2 of them reached presentation,
-      // while 11 of the 19 that ended a turn did - a companion silent exactly while she works, and
-      // silent about the day's outcome. Delivery is the rule: every message's text, in arrival
-      // order, whether or not the message also asks for a tool. The surface still withholds
-      // something here (a blank part, a beat it cannot draw, a lane with no mid-message channel),
-      // and it names that through `onMessageText` instead of letting it read as silence.
-      if (finalMessage.stopReason === "toolUse") {
-        if (!incrementalActive) {
-          // This lane's single-shot contract has nowhere to put a message that is not the answer.
-          reportMessageText(finalMessage, "intermediate_message");
+      if (tracked !== undefined) {
+        // Capture the exact accumulator before resetting the binding: message_end
+        // must be able to flush the residual stream it never emitted as sentences.
+        const messageAccumulator = incrementalAccumulator;
+        const messageSentences = pendingSentences;
+        const messageSpoken = trackedMessageSpoken;
+        tracked = undefined;
+        trackedIdentity = undefined;
+        trackedTextContentIndexes = new Set<number>();
+        clearRemarkTimer();
+        incrementalAccumulator = new IncrementalSpeechAccumulator();
+        pendingSentences = [];
+        // Release the tail this message's last fragment boundary held back. A marker that never
+        // completed turned out to be ordinary prose, so it is previewed with the rest; text inside a
+        // frame that never closed stays dropped, because this stream saw it open. The turn's answer is
+        // previewed only through its own commit, so its tail is not sent twice.
+        const previewTail = previewProjection?.flush() ?? "";
+        if (previewTail.length > 0 && finalMessage.stopReason !== "toolUse")
+          dispatch(async () => await sinks.onPreviewDelta(previewTail));
+        // A refusal or a cancellation ends the message wherever the surface's unit is: its text is not
+        // the companion speaking, and the reason it is withheld is Pi's own classification.
+        const stopReason = readStopReason(finalMessage.stopReason);
+        if (stopReason === "aborted") {
+          reportMessageText(finalMessage, "aborted");
+          dispatch(async () => await sinks.onRejected("aborted"));
           return;
         }
-        const paragraph = present([...messageSentences, messageAccumulator.flush()].join(""));
-        if (presentIsEmpty(paragraph)) {
-          // Nothing is left to present, and the message's parts are still accounted for exactly once: either the surface
-          // withheld them (and names why) or they already left as this turn's working remark. Reporting nothing here put
-          // a spoken part in no population at all, which the caller's delivery identity reads as a lost sentence.
-          reportMessageText(finalMessage, messageSpoken ? null : suppressionReasonFor(finalMessage));
+        if (stopReason === "error") {
+          // The refusal's cause is read here and nowhere else. Pi has already folded the
+          // provider's status and body into `errorMessage`; only the class it supports
+          // may cross, because that body is arbitrary bytes from an endpoint the player
+          // chose.
+          const providerFailureClass = classifyProviderFailure(finalMessage.errorMessage);
+          reportMessageText(finalMessage, "provider_error");
+          dispatch(async () => await sinks.onRejected("error", providerFailureClass));
           return;
         }
-        const pieces = splitForBudget(paragraph);
+        if (turnUnit) {
+          recordTurnUnitMessageEnd(finalMessage, stopReason);
+          return;
+        }
+        // A tool-use assistant message is an intermediate agent-loop result, not the turn's answer:
+        // it may be followed by a typed Game action and another assistant message, so it must never
+        // terminalize this observer. Its text is the companion speaking while she works.
+        //
+        // MEASURED 2026-11-09 (round40 `multiday_routine`, 34 minutes): this branch released at most
+        // ONE piece per turn, taken from the first sentence of the first such message. 41 of that
+        // turn's 60 assistant text parts sat in tool-use messages and 2 of them reached presentation,
+        // while 11 of the 19 that ended a turn did - a companion silent exactly while she works, and
+        // silent about the day's outcome. Delivery is the rule: every message's text, in arrival
+        // order, whether or not the message also asks for a tool. The surface still withholds
+        // something here (a blank part, a beat it cannot draw, a lane with no mid-message channel),
+        // and it names that through `onMessageText` instead of letting it read as silence.
+        if (finalMessage.stopReason === "toolUse") {
+          if (!incrementalActive) {
+            // This lane's single-shot contract has nowhere to put a message that is not the answer.
+            reportMessageText(finalMessage, "intermediate_message");
+            return;
+          }
+          const paragraph = present([...messageSentences, messageAccumulator.flush()].join(""));
+          if (presentIsEmpty(paragraph)) {
+            // Nothing is left to present, and the message's parts are still accounted for exactly once: either the surface
+            // withheld them (and names why) or they already left as this turn's working remark. Reporting nothing here put
+            // a spoken part in no population at all, which the caller's delivery identity reads as a lost sentence.
+            reportMessageText(finalMessage, messageSpoken ? null : suppressionReasonFor(finalMessage));
+            return;
+          }
+          const pieces = splitForBudget(paragraph);
+          reportMessageText(finalMessage, null);
+          dispatch(async () => {
+            await emitReaction();
+            for (const piece of pieces) await sinks.onIncrementalText!(piece);
+          });
+          return;
+        }
+        if (incrementalActive) {
+          // One finished reply is one paragraph. Emitting each held sentence
+          // separately put four bubbles in front of the player inside the same
+          // instant, which reads as a stutter rather than as speech; the only
+          // piece allowed to leave early is the working remark above. Joining the
+          // raw units before dehydrating keeps the space between two English
+          // sentences, which per-unit dehydration would trim off.
+          const paragraph = present([...messageSentences, messageAccumulator.flush()].join(""));
+          if (presentIsEmpty(paragraph)) {
+            reportMessageText(finalMessage, messageSpoken ? null : suppressionReasonFor(finalMessage));
+            return;
+          }
+          const pieces = splitForBudget(paragraph);
+          reportMessageText(finalMessage, null);
+          dispatch(async () => {
+            await emitReaction();
+            for (const piece of pieces.slice(0, -1)) await sinks.onIncrementalText!(piece);
+            await sinks.onFinalText(pieces[pieces.length - 1]!, stopReason);
+          });
+          return;
+        }
+        const text = readSafeAssistantText(finalMessage, stripStageDirection, dropScaffolding);
+        if (text === null) {
+          // The rejection below is this lane's name for an unreadable reply; a per-message reason here
+          // would spell the same fact twice.
+          const hasText = finalMessage.content.some(isTextContent);
+          const hasTool = finalMessage.content.some(
+            (entry) => typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "toolCall",
+          );
+          const reason = hasTool ? "tool_only" : hasText ? "unsupported_content" : "empty_text";
+          dispatch(async () => await sinks.onRejected(reason));
+          return;
+        }
         reportMessageText(finalMessage, null);
-        dispatch(async () => {
-          await emitReaction();
-          for (const piece of pieces) await sinks.onIncrementalText!(piece);
-        });
-        return;
+        dispatch(async () => await sinks.onFinalText(text, stopReason));
       }
-      if (incrementalActive) {
-        // One finished reply is one paragraph. Emitting each held sentence
-        // separately put four bubbles in front of the player inside the same
-        // instant, which reads as a stutter rather than as speech; the only
-        // piece allowed to leave early is the working remark above. Joining the
-        // raw units before dehydrating keeps the space between two English
-        // sentences, which per-unit dehydration would trim off.
-        const paragraph = present([...messageSentences, messageAccumulator.flush()].join(""));
-        if (presentIsEmpty(paragraph)) {
-          reportMessageText(finalMessage, messageSpoken ? null : suppressionReasonFor(finalMessage));
-          return;
-        }
-        const pieces = splitForBudget(paragraph);
-        reportMessageText(finalMessage, null);
-        dispatch(async () => {
-          await emitReaction();
-          for (const piece of pieces.slice(0, -1)) await sinks.onIncrementalText!(piece);
-          await sinks.onFinalText(pieces[pieces.length - 1]!, stopReason);
-        });
-        return;
-      }
-      const text = readSafeAssistantText(finalMessage, stripStageDirection, dropScaffolding);
-      if (text === null) {
-        // The rejection below is this lane's name for an unreadable reply; a per-message reason here
-        // would spell the same fact twice.
-        const hasText = finalMessage.content.some(isTextContent);
-        const hasTool = finalMessage.content.some(
-          (entry) => typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "toolCall",
-        );
-        const reason = hasTool ? "tool_only" : hasText ? "unsupported_content" : "empty_text";
-        dispatch(async () => await sinks.onRejected(reason));
-        return;
-      }
-      reportMessageText(finalMessage, null);
-      dispatch(async () => await sinks.onFinalText(text, stopReason));
+    } finally {
+      sinks.onAssistantMessageAccounted?.(finalMessage);
     }
   };
 

@@ -1796,8 +1796,13 @@ test("runtime loads only Magic Context and preserves a session partition", async
     );
     assert.equal(config.historian.thinking_level, DEFAULT_COMPANION_MODEL_CONFIG.thinkingLevel);
     // Owner ruling C4: the historian is tool-less by upstream's default, so the Host no longer writes
-    // `disallowed_tools` at all - the key survived only as a no-op, and `expand_tools` stays off.
+    // `disallowed_tools` at all - the key survived only as a no-op.
     assert.equal("disallowed_tools" in config.historian, false);
+    assert.deepEqual(config.historian.expand_tools, {
+      stardew_say: "${input.text}",
+      stardew_send_multiplayer_chat: "${input.text}",
+      stardew_plan_work: "${input.intent}",
+    });
     assert.deepEqual(config.todowrite, { enabled: false, overlay: false });
     // Owner ruling D: narrow-open Dreamer (memory hygiene only).
     assert.equal(config.dreamer.disable, false);
