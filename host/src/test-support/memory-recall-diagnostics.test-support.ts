@@ -114,6 +114,16 @@ export function recallDiagnostics(root: string, continuityId: string, needle: st
     const memoryProjectPaths = db
       .prepare("SELECT project_path, COUNT(*) AS count FROM memories GROUP BY project_path LIMIT 8")
       .all();
+    let embeddingRegistrations: unknown = null;
+    try {
+      embeddingRegistrations = db
+        .prepare(
+          "SELECT project_path, provider_identity, model_id, chunk_model_id, provenance_json FROM embedding_registrations LIMIT 8",
+        )
+        .all();
+    } catch (error) {
+      embeddingRegistrations = String(error);
+    }
     return JSON.stringify({
       stage: "context_db_opened",
       node: process.versions.node,
@@ -131,6 +141,7 @@ export function recallDiagnostics(root: string, continuityId: string, needle: st
       sessionMeta,
       sessionProjects,
       memoryProjectPaths,
+      embeddingRegistrations,
     });
   } catch (error) {
     return JSON.stringify({ stage: "diagnostics_failed", error: String(error) });
