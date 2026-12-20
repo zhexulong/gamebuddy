@@ -28,16 +28,27 @@ const GAME_MODEL_CONFIGURATION_UNAVAILABLE = "game_runtime_model_configuration_u
  * at a provider turn) and again before every companion turn (where the same absence refuses, because
  * a turn that ran without a model would be answered on the endpoint the player just left).
  */
-export async function readGameModelConfig(
-  input: Readonly<{ runtimeRoot: string; agentDir: string }>,
-): Promise<CompanionModelConfig | undefined> {
-  const selection = await resolveSurfaceModelSelection({
+async function readGameSurfaceModelSelection(input: Readonly<{ runtimeRoot: string; agentDir: string }>) {
+  return resolveSurfaceModelSelection({
     runtimeRoot: input.runtimeRoot,
     agentDir: input.agentDir,
     surface: "game",
   });
+}
+
+export async function readGameModelConfig(
+  input: Readonly<{ runtimeRoot: string; agentDir: string }>,
+): Promise<CompanionModelConfig | undefined> {
+  const selection = await readGameSurfaceModelSelection(input);
   if (selection.status === "no_model") return undefined;
   return requireSelectedModelConfig(selection, GAME_MODEL_CONFIGURATION_UNAVAILABLE);
+}
+
+export async function requirePreviewModelConfig(
+  input: Readonly<{ runtimeRoot: string; agentDir: string }>,
+): Promise<CompanionModelConfig> {
+  const selection = await readGameSurfaceModelSelection(input);
+  return requireSelectedModelConfig(selection, "farmhand_preview_model_configuration_unavailable");
 }
 
 /**

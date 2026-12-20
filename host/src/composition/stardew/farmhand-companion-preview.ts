@@ -28,7 +28,7 @@ import {
   type RuntimeSession,
 } from "../../runtime.js";
 import { resolveRuntimePaths } from "../../runtime-identity.js";
-import { requireSelectedModelConfig, resolveSurfaceModelSelection } from "../../settings/model-selection.js";
+import { requirePreviewModelConfig } from "./continuity-semantic-game-runtime-materializer/game-runtime-attachment.js";
 import { isExactReceiptRecoveryPort } from "../../games/stardew/stardew-execution-recovery-supervisor.js";
 import { STARDEW_REFUSAL_VOCABULARY } from "../../games/stardew/stardew-action-remedy.js";
 import {
@@ -437,12 +437,10 @@ export async function resolveFarmhandPreviewModelConfig(
 ): Promise<CompanionModelConfig> {
   // ONE MODULE PER SURFACE CONSULTS THE RULE. Preview asks with the Game surface's own profile and refuses every
   // outcome but `selected` by its own name: it has no Settings screen to send the player to.
-  const selection = await resolveSurfaceModelSelection({
+  return requirePreviewModelConfig({
     runtimeRoot: root,
     agentDir: resolveRuntimePaths(identity, root).agentDir,
-    surface: "game",
   });
-  return requireSelectedModelConfig(selection, "farmhand_preview_model_configuration_unavailable");
 }
 
 function productionDependencies(): FarmhandCompanionPreviewDependencies {
