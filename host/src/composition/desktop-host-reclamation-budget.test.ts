@@ -12,13 +12,36 @@ import {
   type DesktopHostReclamationStep,
   type DesktopHostReclamationStepBounds,
 } from "./desktop-host-reclamation.js";
-import { DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS } from "./stardew/stardew-guardian-platform.js";
-import {
-  STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS,
-  STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS,
-  STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS,
-  stardewFarmhandJoinBudgetMs,
-} from "./stardew/stardew-production-lifecycle-coordinator.internal.js";
+/**
+ * The player-launched target and its containment helper keep their windows private.
+ * Read the named constants from the source that owns them, so a moved bound reds here
+ * rather than silently measuring the old number.
+ */
+const SOURCE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "src");
+
+function readDeclaredMs(relativePath: string, name: string): number {
+  const sourcePath = resolve(SOURCE_ROOT, relativePath);
+  const source = readFileSync(sourcePath, "utf8");
+  const match = new RegExp(`\\b${name}\\s*(?::[^=\\n]*)?=\\s*([\\d_]+)\\b`, "u").exec(source);
+  if (match === null)
+    throw new Error(
+      `${sourcePath} no longer declares ${name} in the shape this gate reads: the operation this step waits on must be named here`,
+    );
+  const ms = Number(match[1]!.replaceAll("_", ""));
+  if (!Number.isSafeInteger(ms) || ms <= 0)
+    throw new Error(`${relativePath} ${name} is not a positive whole number of milliseconds`);
+  return ms;
+}
+
+const PLAYER_LAUNCHED_TARGET = "composition/stardew/player-launched-companion-target.ts";
+const PLAYER_LAUNCHED_CONTAINMENT = "player-launched-ai-client-containment.ts";
+const PLAYER_SESSION_WINDOW_MS = readDeclaredMs(PLAYER_LAUNCHED_TARGET, "PLAYER_SESSION_WINDOW_MS");
+const AI_CLIENT_START_WINDOW_MS = readDeclaredMs(PLAYER_LAUNCHED_TARGET, "AI_CLIENT_START_WINDOW_MS");
+const LAN_JOIN_WINDOW_MS = readDeclaredMs(PLAYER_LAUNCHED_TARGET, "LAN_JOIN_WINDOW_MS");
+const MANIFEST_TIMEOUT_MS = readDeclaredMs(PLAYER_LAUNCHED_TARGET, "MANIFEST_TIMEOUT_MS");
+const BRIDGE_CONNECT_WINDOW_MS = readDeclaredMs(PLAYER_LAUNCHED_TARGET, "BRIDGE_CONNECT_WINDOW_MS");
+const CONTAINMENT_START_TIMEOUT_MS = readDeclaredMs(PLAYER_LAUNCHED_CONTAINMENT, "START_TIMEOUT_MS");
+const CONTAINMENT_STOP_TIMEOUT_MS = readDeclaredMs(PLAYER_LAUNCHED_CONTAINMENT, "STOP_TIMEOUT_MS");
 
 /**
  * The gate over the exit reclamation's arithmetic.
@@ -33,44 +56,6 @@ import {
  * them (or from the measurement that closed them), and the table is total over the step union: a
  * new step is a type error here until it answers what it waits on.
  */
-
-/**
- * The one await no cancel epoch can reach: the create's cabin handoff admission.
- *
- * It is read from the module that owns it (`confirmAndAdmit` bounds the wait with
- * `Math.min(60_000, Math.max(1, facts.expiresAtMs - readClock()))`) rather than imported,
- * because that module is a private core with exactly three permitted importers - and a number
- * this table could not see is exactly how the step's bound drifted below its own operations
- * before. If the composer's number moves, this reading moves with it, or the gate names the line
- * it could not find instead of passing over an unexamined operation.
- */
-const MANIFEST_HANDOFF_ADMISSION_WAIT_BUDGET_MS = readManifestHandoffAdmissionWaitBudgetMs();
-
-function readManifestHandoffAdmissionWaitBudgetMs(): number {
-  // Same depth in `src/` and in `dist-test/`, so the reading works from either artifact.
-  const sourcePath = resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "..",
-    "src",
-    "games",
-    "stardew",
-    "lifecycle",
-    "stardew-private-bootstrap-composer.core.internal.ts",
-  );
-  const source = readFileSync(sourcePath, "utf8");
-  const match = /Math\.min\(([\d_]+),\s*Math\.max\(1,\s*facts\.expiresAtMs - readClock\(\)\)\)/u.exec(source);
-  if (match === null)
-    throw new Error(
-      `${sourcePath} no longer bounds its handoff admission wait in the shape this gate reads ` +
-        "(Math.min(<ms>, Math.max(1, facts.expiresAtMs - readClock()))): the create's own await must be named " +
-        "here, or this reading measured nothing",
-    );
-  const ms = Number(match[1]!.replaceAll("_", ""));
-  if (!Number.isSafeInteger(ms) || ms <= 0)
-    throw new Error(`the handoff admission wait ${match[1]!} is not a positive whole number of milliseconds`);
-  return ms;
-}
 
 /**
  * What a reclamation step can be waiting on, and the number its owner publishes for it.
@@ -88,32 +73,38 @@ const STEP_OWNED_OPERATIONS: Readonly<
   /** Ends the turn it was generating and releases the mounted lane: no operation budget of its own. */
   drain_chat_runtime: [],
   /**
-   * The only step that waits on budgeted operations. Each is a number its owner publishes; none of
-   * them is written here.
-   *
-   * The JOIN used to be in this table, and it was the reason the step's bound was 600 s: an ordinary
-   * close awaited an in-flight `game.create`/`game.resume` to the end of its join. The exit now asks
-   * both attempts to stop before it joins them, so what is left is the ONE await each of them can
-   * still be inside - which is what this table holds, and why the bound is 60 s.
+   * The only step that waits on budgeted operations. Its close stops the player-launched
+   * companion service: the session window, AI-client start, cabin manifest, bridge connect and
+   * containment helper windows are the bounded operations an in-flight attach can still be inside.
    */
   drain_game_lifecycle: [
     Object.freeze({
-      owner: "DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS (composition/stardew/stardew-guardian-platform.ts)",
-      ms: DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS,
+      owner: `PLAYER_SESSION_WINDOW_MS (${PLAYER_LAUNCHED_TARGET})`,
+      ms: PLAYER_SESSION_WINDOW_MS,
     }),
     Object.freeze({
-      owner:
-        "STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS (stardew-production-lifecycle-coordinator.internal.ts)",
-      ms: STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS,
+      owner: `AI_CLIENT_START_WINDOW_MS (${PLAYER_LAUNCHED_TARGET})`,
+      ms: AI_CLIENT_START_WINDOW_MS,
     }),
     Object.freeze({
-      owner: "STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS (stardew-production-lifecycle-coordinator.internal.ts)",
-      ms: STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS,
+      owner: `LAN_JOIN_WINDOW_MS (${PLAYER_LAUNCHED_TARGET})`,
+      ms: LAN_JOIN_WINDOW_MS,
     }),
     Object.freeze({
-      owner:
-        "the cabin handoff admission wait (games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts)",
-      ms: MANIFEST_HANDOFF_ADMISSION_WAIT_BUDGET_MS,
+      owner: `MANIFEST_TIMEOUT_MS (${PLAYER_LAUNCHED_TARGET})`,
+      ms: MANIFEST_TIMEOUT_MS,
+    }),
+    Object.freeze({
+      owner: `BRIDGE_CONNECT_WINDOW_MS (${PLAYER_LAUNCHED_TARGET})`,
+      ms: BRIDGE_CONNECT_WINDOW_MS,
+    }),
+    Object.freeze({
+      owner: `START_TIMEOUT_MS (${PLAYER_LAUNCHED_CONTAINMENT})`,
+      ms: CONTAINMENT_START_TIMEOUT_MS,
+    }),
+    Object.freeze({
+      owner: `STOP_TIMEOUT_MS (${PLAYER_LAUNCHED_CONTAINMENT})`,
+      ms: CONTAINMENT_STOP_TIMEOUT_MS,
     }),
   ],
   /** Records the one reflection the runtime root is owed: one marker file, no operation to wait on. */
@@ -221,50 +212,51 @@ test("the gate is red at a bound below the operations a step waits on, and it na
   assert.deepEqual(
     atTheOrdinaryBound.map((entry) => entry.ms),
     [
-      DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS,
-      STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS,
-      STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS,
-      MANIFEST_HANDOFF_ADMISSION_WAIT_BUDGET_MS,
+      PLAYER_SESSION_WINDOW_MS,
+      AI_CLIENT_START_WINDOW_MS,
+      LAN_JOIN_WINDOW_MS,
+      MANIFEST_TIMEOUT_MS,
+      BRIDGE_CONNECT_WINDOW_MS,
+      CONTAINMENT_START_TIMEOUT_MS,
+      CONTAINMENT_STOP_TIMEOUT_MS,
     ],
   );
 
-  // Lowered BELOW the connect budget: the three 60 s operations are named and the 45 s connect is
-  // not, so the gate still fails when a bound sits under an operation the step owns - and it names
-  // which one.
-  const atTheConnectBudget = stepsOutlivingTheirBound(
+  // Lowered one millisecond under the bridge-connect window: the three 45 s windows are
+  // named and the 30 s session window is not, so the gate still fails when a bound sits
+  // under an operation the step owns - and it names which one.
+  const belowBridgeConnect = BRIDGE_CONNECT_WINDOW_MS - 1;
+  const atTheBridgeWindow = stepsOutlivingTheirBound(
     DESKTOP_HOST_RECLAMATION_STEPS,
-    uniform(STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS),
+    uniform(belowBridgeConnect),
     STEP_OWNED_OPERATIONS,
   );
-  assert.deepEqual([...new Set(atTheConnectBudget.map((entry) => entry.step))], ["drain_game_lifecycle"]);
+  assert.deepEqual([...new Set(atTheBridgeWindow.map((entry) => entry.step))], ["drain_game_lifecycle"]);
   assert.deepEqual(
-    atTheConnectBudget.map((entry) => entry.owner),
+    atTheBridgeWindow.map((entry) => entry.owner),
     [
-      "DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS (composition/stardew/stardew-guardian-platform.ts)",
-      "STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS (stardew-production-lifecycle-coordinator.internal.ts)",
-      "the cabin handoff admission wait (games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts)",
+      `AI_CLIENT_START_WINDOW_MS (${PLAYER_LAUNCHED_TARGET})`,
+      `MANIFEST_TIMEOUT_MS (${PLAYER_LAUNCHED_TARGET})`,
+      `BRIDGE_CONNECT_WINDOW_MS (${PLAYER_LAUNCHED_TARGET})`,
     ],
   );
   assert.match(
-    DESCRIBE_OUTLIVING(atTheConnectBudget, uniform(STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS)),
-    /cabin handoff admission/,
+    DESCRIBE_OUTLIVING(atTheBridgeWindow, uniform(belowBridgeConnect)),
+    /BRIDGE_CONNECT_WINDOW_MS|MANIFEST_TIMEOUT_MS|AI_CLIENT_START_WINDOW_MS/,
   );
 });
 
-test("the exit no longer waits a join, so no bound has to cover one", () => {
-  // The number this replaced: 600 s, the ceiling of the join an ordinary close used to await. The
-  // declared bound must now be BELOW the smallest join a world can have, because the exit cancels
-  // both attempts before it joins them - a bound that still covered a join would mean the cancel
-  // stopped reaching the wait it was added for.
-  const smallestJoinMs = Math.min(600_000, stardewFarmhandJoinBudgetMs(0));
-  assert.equal(smallestJoinMs, STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS);
-  assert.ok(
-    DESKTOP_HOST_RECLAMATION_STEP_BOUND_MS.drain_game_lifecycle < smallestJoinMs,
-    `drain_game_lifecycle still spends ${DESKTOP_HOST_RECLAMATION_STEP_BOUND_MS.drain_game_lifecycle} ms, which only a join needs`,
-  );
-  // And it is exactly the largest operation the step still owns, so it is not merely small.
+test("the exit no longer waits a legacy join, so the game step bound covers only player-launched windows", () => {
+  // The old coordinator join envelope is gone; the bound still covers every bounded window in
+  // the player-launched close, and must stay far below the retired six-minute join ceiling.
   const ownedMs = STEP_OWNED_OPERATIONS.drain_game_lifecycle.map((operation) => operation.ms);
-  assert.equal(DESKTOP_HOST_RECLAMATION_STEP_BOUND_MS.drain_game_lifecycle, Math.max(...ownedMs));
+  const bound = DESKTOP_HOST_RECLAMATION_STEP_BOUND_MS.drain_game_lifecycle;
+  assert.deepEqual(
+    ownedMs.filter((ms) => ms > bound),
+    [],
+    `drain_game_lifecycle bound ${bound} does not cover every owned operation: ${ownedMs.join(", ")}`,
+  );
+  assert.equal(bound < 600_000, true, `drain_game_lifecycle still spends ${bound} ms, which only a legacy join needs`);
 });
 
 test("the gate refuses to pass over zero steps", () => {

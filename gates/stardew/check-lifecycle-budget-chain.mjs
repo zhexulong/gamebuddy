@@ -15,12 +15,9 @@
 // the code, so a copy of the numbers would go stale in silence.
 // source-expiry: delete a chain entry when its stages stop being nested (the parent no longer waits on the child), because then
 // the inequality is no longer a fact about anything.
-// red-proof: inject a lower `STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS` and the gate reds `timing_chain_inverted` naming both
-// sides - performed on the real tree at `90_000`, which produced
-// `parent=90000 < STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS=45000 + STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS=60000=105000`
-// and zero findings once restored. MEASURED 2026-12-08: `sleep` was suspected of inverting 30_000 against its Mod
-// `TimeoutSeconds = 120` and does not, because `LifecycleWatchdogMs = 600_000` is preferred over the fallback - the suspicion
-// compared two numbers whose relation had never been traced, which is what this gate replaces with a declared one.
+// red-proof: the pure rule is driven in the suite by a synthetic chain inverted from 105_000 to 90_000, producing
+// `parent=90000 < B=45000 + C=60000=105000`. The former coordinator join envelope this gate first measured was
+// retired with that topology; the remaining chains are read from the producers below.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,23 +32,6 @@ export const gateDeclaration = {
 };
 
 export const CHAINS = Object.freeze([
-  {
-    id: "farmhand_join_envelope",
-    parent: {
-      file: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      name: "STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS",
-    },
-    children: [
-      {
-        file: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-        name: "STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS",
-      },
-      {
-        file: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-        name: "STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS",
-      },
-    ],
-  },
   {
     // The Host clamps a Mod-published watchdog to this ceiling. A ceiling BELOW the Mod's own budget would silently shorten
     // every action to a wait the Mod was never told about, and the Mod would report a stage as running while the Host had

@@ -582,18 +582,20 @@ test("source exposes no browser, action-development, recovery, or independent fe
 });
 
 test("product registration and lifecycle composition do not accept legacy action-development profile authority", async () => {
-  const sources = await Promise.all([
-    readFile(new URL("./games/stardew/stardew-installation-registration.internal.js", import.meta.url), "utf8"),
-    readFile(new URL("./composition/stardew/stardew-production-lifecycle-coordinator.internal.js", import.meta.url), "utf8"),
-  ]);
+  const sources = await Promise.all(
+    [
+      "./games/stardew/stardew-installation-registration.internal.js",
+      "./composition/stardew/player-launched-companion-target.js",
+      "./composition/stardew/stardew-owned-farmhand-game-session-materializer.internal.js",
+      "./composition/stardew/player-launched-operational-gate.js",
+    ].map((path) => readFile(new URL(path, import.meta.url), "utf8")),
+  );
   const legacyProfileAuthority =
     /gamebuddy-action-target-profile\/v1|action-development(?:[\\/]|\b)|profileFile|gameInstallPath|modsPath|releaseDir|fixtureTransactionRoot|nativeFixtureRoot|runtimeLeaseRoot|runtimeLeaseIdentity|nativeClientConfigFile|--profile/;
-  for (const source of sources) assert.doesNotMatch(source, legacyProfileAuthority);
-  // `bootstrapId` is the current bootstrap owner record's own identity, read by
-  // the crashed-world-slot recovery path (`bootstrapFacts: { bootstrapId:
-  // holder.holderHandle }`, 0c798cb8/d78c142d); it is not legacy profile
-  // authority. The removed locator-replacement seam stays forbidden.
-  assert.doesNotMatch(sources[1], /replaceStardewInstallationRegistrationLocator/);
+  for (const source of sources) {
+    assert.doesNotMatch(source, legacyProfileAuthority);
+    assert.doesNotMatch(source, /replaceStardewInstallationRegistrationLocator/);
+  }
 });
 
 async function rejectsRedacted(work: () => Promise<unknown>, secret: string): Promise<void> {

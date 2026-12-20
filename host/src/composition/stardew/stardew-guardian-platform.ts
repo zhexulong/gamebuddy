@@ -30,6 +30,7 @@ import type {
 import {
   consumeStardewBootstrapGuardianOwnerBinding,
   createStardewBootstrapGuardianOwnerBinding,
+  finalizeRecoveredPlayerHostAiSettledRuntimeAttempt,
   finalizeRecoveredPlayerHostContainedRuntimeAttempt,
   settleOwnedPlayerHostContainedRuntimeAttempt,
   type StardewBootstrapOwnerRecoveryDrive,
@@ -346,6 +347,89 @@ export function readStardewOwnerRecoveryDriver(
 }
 
 /**
+ * Runtime containment horizon for one owned Player Host attempt. It is invoked
+ * only for roles launched through the contained runtime; the generic runtime
+ * rejects contain of a role it never launched.
+ */
+export type StardewContainedRuntimeTeardown = Readonly<{
+  containPlayerHost(owner: StardewOwnedPlayerHostBootstrap): Promise<void>;
+  containAiClient(owner: StardewOwnedPlayerHostBootstrap): Promise<void>;
+  settle(owner: StardewOwnedPlayerHostBootstrap): Promise<void>;
+  recover(
+    owner: StardewOwnedPlayerHostBootstrap,
+    request: StardewOwnerRecoveryRequest,
+  ): Promise<RedactedRecoveryOutcome>;
+  finalizeRecovered(owner: StardewOwnedPlayerHostBootstrap, request: StardewOwnerRecoveryRequest): Promise<void>;
+  finalizeRecoveredAiSettled(
+    owner: StardewOwnedPlayerHostBootstrap,
+    request: StardewOwnerRecoveryRequest,
+  ): Promise<void>;
+  close(owner: StardewOwnedPlayerHostBootstrap): Promise<void>;
+}>;
+
+/** The drive's own bounded refusal for a recovery whose native gate was HELD. */
+export const STARDEW_OWNER_RECOVERY_GATE_HELD_REFUSAL = "stardew_owner_recovery_gate_held";
+
+/** The drive's own bounded refusal for the AI-side recovery terminal. */
+export const STARDEW_OWNER_RECOVERY_AI_SETTLED_PLAYER_PRESERVED = "stardew_owner_recovery_ai_settled_player_preserved";
+
+/** Adapts the composition collaborator's per-owner runtime into the lifetime-owned containment seam. */
+export function containedRuntimeTeardownFromCollaborator(
+  runtimeLaunch: StardewPlayerHostRuntimeLaunchCollaborator,
+): StardewContainedRuntimeTeardown {
+  const recoveryDriver = readStardewOwnerRecoveryDriver(runtimeLaunch);
+  return Object.freeze({
+    containPlayerHost: async (owner) => {
+      const outcome = await runtimeLaunch.containPlayerHost(owner);
+      if (outcome.status !== "succeeded") throw new Error("stardew_contained_player_host_contain_failed");
+    },
+    containAiClient: async (owner) => {
+      const outcome = await runtimeLaunch.containAiClient(owner);
+      if (outcome.status !== "succeeded") throw new Error("stardew_contained_ai_client_contain_failed");
+    },
+    recover: async (owner, request) => {
+      if (recoveryDriver === undefined) throw new Error("stardew_contained_recovery_drive_unavailable");
+      return recoveryDriver.recover(owner, request);
+    },
+    finalizeRecovered: async (owner, request) => {
+      if (recoveryDriver === undefined) throw new Error("stardew_contained_recovery_drive_unavailable");
+      await recoveryDriver.finalizeRecovered(owner, request);
+    },
+    finalizeRecoveredAiSettled: async (owner, request) => {
+      if (recoveryDriver === undefined) throw new Error("stardew_contained_recovery_drive_unavailable");
+      await finalizeRecoveredPlayerHostAiSettledRuntimeAttempt(owner, request.recoveryInstanceId);
+    },
+    close: async (owner) => runtimeLaunch.close(owner),
+    settle: async (owner) => runtimeLaunch.settle(owner),
+  });
+}
+
+/**
+ * One bounded recovery of an attempt whose durable record is not terminal,
+ * closed out in the same step: drive the existing per-owner recovery seam, and
+ * when that recovery reached one of the two terminal outcomes the Host accepts
+ * - containment, or the AI-side terminal where the player's world was
+ * deliberately preserved - finalize it so the attempt's parent record becomes
+ * terminal and its registration pointer is released. A recovery that reached
+ * neither is not finalized at all.
+ */
+export async function driveStardewOwnedPlayerHostRecovery(
+  teardown: StardewContainedRuntimeTeardown | undefined,
+  owner: StardewOwnedPlayerHostBootstrap,
+  request: StardewOwnerRecoveryRequest,
+): Promise<void> {
+  if (teardown === undefined) throw new Error("stardew_owner_recovery_seam_unavailable");
+  const outcome = await teardown.recover(owner, request);
+  if (outcome.status === "gate_held") throw new Error(STARDEW_OWNER_RECOVERY_GATE_HELD_REFUSAL);
+  if (outcome.status === "ai_settled_player_preserved") {
+    await teardown.finalizeRecoveredAiSettled(owner, request);
+    throw new Error(STARDEW_OWNER_RECOVERY_AI_SETTLED_PLAYER_PRESERVED);
+  }
+  if (outcome.status !== "recovered") throw new Error("stardew_owner_recovery_unavailable");
+  await teardown.finalizeRecovered(owner, request);
+}
+
+/**
  * Builds the composition-owned contained launch seam for both roles. The
  * runtime binding uses the Stardew owner's Guardian correlation
  * (guardianInstanceId/guardianEpoch/attemptId) plus the composition's fixed
@@ -372,7 +456,7 @@ export function createStardewPlayerHostRuntimeLaunchCollaboratorFactory(
   // The Guardian owner binding is one-shot per owner; the contained runtime
   // for that owner is therefore bound once and retained here. A launch retry
   // after a pre-claim failure reuses the exact bound runtime, while a post-
-  // claim failure is terminal in the coordinator and never calls back here.
+  // claim failure is terminal in the owning lifecycle and never calls back here.
   const runtimesByOwner = new WeakMap<StardewOwnedPlayerHostBootstrap, RecoverableContainedGameRuntime>();
   // The arm frame the contained runtime needs and the durable transition port a
   // recovery drive needs are two halves of the same one-shot binding, so it is
@@ -661,7 +745,7 @@ export function createStardewPlayerHostRuntimeLaunchCollaboratorFactory(
      * Protected terminal settlement for the exact owner. The platform session is
      * released exactly once, then the durable Stardew owner attempt is advanced
      * to `contained` and the matching Guardian settlement proof releases the
-     * bound registration pointer. Only the coordinator's explicit endgame
+     * bound registration pointer. Only the lifecycle owner's explicit endgame
      * reaches this; ordinary close, AI crash and controller EOF never do.
      */
     async settle(owner: StardewOwnedPlayerHostBootstrap) {
@@ -701,13 +785,13 @@ export function createDesktopGuardianGameRuntimePlatform(
     if (exit.role === "player_host") playerHostRoleExit = exit;
   });
   // The platform session terminates exactly once per attempt. Settlement is the
-  // deliberate terminal operation and the coordinator's ordinary close may still run
+  // deliberate terminal operation and the lifecycle owner's ordinary close may still run
   // afterwards on the same attempt, so both go through this single latch rather
   // than racing two `close()` calls onto one authenticated session. `arm` resets it:
   // a new attempt owns a new session (ADR-0015 §5.1 U4b).
   //
   // The latch is set only AFTER the close succeeds: `session.close()` can reject,
-  // and the coordinator retries close (`close()` clears `closePromise` when the
+  // and the lifecycle owner retries close (`close()` clears `closePromise` when the
   // attempt rejected and the lifecycle is not yet `closed`). Latching before the
   // await would make that retry report success while the authenticated Guardian
   // session was still open, which the survival task forbids.

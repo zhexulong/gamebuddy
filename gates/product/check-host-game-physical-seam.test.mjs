@@ -113,11 +113,11 @@ test("allows Stardew installation registration mutation only from its lifecycle 
   );
 });
 
-test("allows read-only Stardew installation registration from the production lifecycle coordinator", async () => {
+test("allows read-only Stardew installation registration from the player-launched composition", async () => {
   await withFixture(
     {
-      "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts":
-        "import { readStardewInstallationRegistration } from './stardew-installation-registration.internal.js';\nexport const coordinator = readStardewInstallationRegistration;\n",
+      "host/src/composition/stardew/player-launched-game-presentation.ts":
+        "import { readStardewInstallationRegistration } from '../../games/stardew/stardew-installation-registration.internal.js';\nexport const owner = readStardewInstallationRegistration;\n",
       "host/src/games/stardew/stardew-installation-registration.internal.ts":
         "export function readStardewInstallationRegistration() {}\nexport function withStardewLifecycleInstallationRegistrationOwner() {}\n",
     },

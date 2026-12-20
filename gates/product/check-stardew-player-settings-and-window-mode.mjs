@@ -68,7 +68,7 @@ const PATHS = Object.freeze({
   gameContract: "host/src/game-browser-contract/index.ts",
   playerSettingsStore: "host/src/games/stardew/stardew-player-settings.ts",
   actionPolicyProjection: "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  coordinator: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+  playerLaunchedTarget: "host/src/composition/stardew/player-launched-companion-target.ts",
   composer: "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   browserApi: "dialogue-web/src/composed-reference-game-browser-api.ts",
   browserSettingsPanel: "dialogue-web/src/components/GamePlayerSettings.tsx",
@@ -300,7 +300,10 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
     findings.push("window_mode_duplicate_declaration:host/src/games/stardew/stardew-player-settings.ts:WINDOW_MODES");
 
   // One named read per mode: the catalogue gate can only follow a name, and a `labels[map[mode]]` lookup reads as unread.
-  const panelLabelBlock = extractBraceBlock(files.browserSettingsPanel, /const\s+windowModeLabels\s*=\s*Object\.freeze\(/u);
+  const panelLabelBlock = extractBraceBlock(
+    files.browserSettingsPanel,
+    /const\s+windowModeLabels\s*=\s*Object\.freeze\(/u,
+  );
   const namedLabelModes = new Set(
     [...stripComments(panelLabelBlock ?? "").matchAll(/^\s*([a-z][a-z0-9_]*)\s*:\s*labels\./gmu)].map((m) => m[1]),
   );
@@ -327,7 +330,6 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   // ─── 4. The per-field promise, from every end that states it ──────────────────
   const appliesReadings = [
     [PATHS.gameContract, windowModeLiterals(files.gameContract)],
-    [PATHS.coordinator, windowModeLiterals(files.coordinator)],
     [PATHS.browserApi, windowModeLiterals(files.browserApi)],
   ];
   const stated = new Set(appliesReadings.flatMap(([, values]) => values));
@@ -380,10 +382,7 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   }
 
   const guardBlock = extractBraceBlock(files.modWindowMode, /\bIsHumanPlayerInstance\s*\([^)]*\)\s*\{/u);
-  const hideBlock = extractBraceBlock(
-    files.modWindowMode,
-    /\bResolveWindowCommandForInstance\s*\([^)]*\)\s*\{/u,
-  );
+  const hideBlock = extractBraceBlock(files.modWindowMode, /\bResolveWindowCommandForInstance\s*\([^)]*\)\s*\{/u);
   const skipBlock = extractBraceBlock(files.modWindowMode, /\bShouldSkipRenderForInstance\s*\([^)]*\)\s*\{/u);
   if (guardBlock === null || hideBlock === null) findings.push("window_mode_hide_guard_missing");
   if (hideBlock !== null && !stripComments(hideBlock).includes("IsHumanPlayerInstance("))
@@ -392,10 +391,9 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   if (skipBlock !== null && !stripComments(skipBlock).includes("IsHumanPlayerInstance("))
     findings.push("window_mode_guard_is_two_spellings");
   // …and every place that resolves a command for the live window must go through the instance-aware resolver.
-  if (modCode.includes("int cmd = ResolveWindowCommand(mode)"))
-    findings.push("window_mode_instance_guard_unused");
+  if (modCode.includes("int cmd = ResolveWindowCommand(mode)")) findings.push("window_mode_instance_guard_unused");
 
-  // ─── 7. Settings command fields <-> store <-> coordinator <-> composer ───────
+  // ─── 7. Settings command fields <-> store <-> player-launched target <-> composer ───────
   const commandKeys = extractStrictObjectKeys(files.gameContract, "StardewPlayerSettingsCommandV1Schema");
   if (!commandKeys || commandKeys.length === 0) return blocked("settings_command_schema_unreadable");
   const playerSettingFields = commandKeys.filter((k) => !ENVELOPE_COMMAND_FIELDS.has(k));
@@ -403,12 +401,12 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   const storeUpdateBlock = extractBraceBlock(files.playerSettingsStore, /async\s+update\s*\(/u);
   const storeWriteBlock = extractBraceBlock(files.playerSettingsStore, /writeMergingForeignKeys\s*\(/u);
   const storeProjectBlock = extractBraceBlock(files.playerSettingsStore, /function\s+project\s*\(/u);
-  const coordinatorUpdateBlock = stripComments(
-    files.coordinator.slice(
-      Math.max(0, files.coordinator.indexOf("const updatePlayerSettings")),
-      Math.max(0, files.coordinator.indexOf("const activationOwner")),
-    ),
-  );
+  const targetConfigStart = files.playerLaunchedTarget.indexOf("const config = {");
+  const targetConfigEnd = files.playerLaunchedTarget.indexOf("await writeFile(", Math.max(0, targetConfigStart));
+  const playerLaunchedConfigBlock =
+    targetConfigStart >= 0 && targetConfigEnd > targetConfigStart
+      ? stripComments(files.playerLaunchedTarget.slice(targetConfigStart, targetConfigEnd))
+      : "";
   const composerAiConfigStart = files.composer.indexOf("const aiClientConfig = JSON.stringify(");
   const composerAiConfigEnd = files.composer.indexOf("await writeManagedFile(", Math.max(0, composerAiConfigStart));
   const composerAiConfigBlock =
@@ -430,10 +428,10 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
     if (!storeProjectBlock || !stripComments(storeProjectBlock).includes(`value.${field}`)) {
       findings.push(`settings_field_dropped_in_store_project:${field}`);
     }
-    if (!coordinatorUpdateBlock.includes(`command.${field}`)) {
-      findings.push(`settings_field_dropped_in_coordinator:${field}`);
-    }
     const configKey = toModConfigKey(field);
+    if (!playerLaunchedConfigBlock.includes(`policy.${configKey}`)) {
+      findings.push(`settings_field_dropped_in_player_launched_target:${configKey}`);
+    }
     if (!policyProjectionBlock || !stripComments(policyProjectionBlock).includes(configKey)) {
       findings.push(`settings_projection_missing_in_policy_mapper:${configKey}`);
     }
@@ -475,7 +473,7 @@ const RULES = Object.freeze([
   "settings_field_dropped_in_store_readback",
   "settings_field_unchecked_in_store_readback",
   "settings_field_dropped_in_store_project",
-  "settings_field_dropped_in_coordinator",
+  "settings_field_dropped_in_player_launched_target",
   "settings_projection_missing_in_policy_mapper",
   "settings_projection_dropped_in_composer",
   "window_mode_missing_in_mod",

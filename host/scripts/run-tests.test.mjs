@@ -21,7 +21,6 @@ import {
   runCompiledTests,
   runDiscoveredTests,
   runTestBatches,
-  ungroupedPlayerHostLifecycleFiles,
 } from "./run-tests.mjs";
 import { assertTestArtifactFreshness, assertTestArtifactInventory, writeTestArtifactInventory } from "./test-artifact-inventory.mjs";
 import { runBoundedChild } from "./child-process-tool.mjs";
@@ -677,34 +676,6 @@ test("names a silent live child before its budget ends, on a threshold derived f
       "the named-pipe coordinator must stay exclusive after it declares the internals it pins",
     );
 
-    // And the Player Host lifecycle file, for the same reason measured again on 2026-10-26: 117 tests pass alone in
-    // 34.5 s, while in a two-file batch it reported 21 and then went silent for 27 minutes - `silent_for_ms` showed
-    // silence rather than work, so the fix is grouping and not a larger budget.
-    assert.equal(
-      exclusiveGroupsFor("dist-test/stardew-production-lifecycle-coordinator.internal.test.js").length,
-      1,
-      "the Player Host lifecycle file must be declared exclusive",
-    );
-    // That measurement belongs to the seam, not to one file name: every group the file was split into drives the same
-    // real Player Host over the same named-pipe bridge, so each must be grouped too - and a file that names the family
-    // while matching no group must be refused (`ungrouped_heavy_suite`) rather than quietly rejoin the pool that
-    // produced the 27-minute silence.
-    assert.equal(
-      exclusiveGroupsFor("dist-test/stardew-production-lifecycle-coordinator-resume.internal.test.js").length,
-      1,
-      "a group the Player Host lifecycle file was split into must stay exclusive",
-    );
-    assert.deepEqual(ungroupedPlayerHostLifecycleFiles(["dist-test/stardew-production-lifecycle-coordinator.test.js"]), [
-      "dist-test/stardew-production-lifecycle-coordinator.test.js",
-    ]);
-    assert.deepEqual(
-      ungroupedPlayerHostLifecycleFiles([
-        "dist-test/stardew-production-lifecycle-coordinator-resume.internal.test.js",
-        "dist-test/runtime.test.js",
-      ]),
-      [],
-      "a grouped family member and an ordinary file are both left alone",
-    );
 
     let inFlight = 0;
     let mostConcurrent = 0;

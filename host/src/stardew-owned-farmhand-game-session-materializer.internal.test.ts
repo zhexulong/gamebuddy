@@ -113,7 +113,7 @@ test("Preview and operational gate sources do not import the product materialize
  *
  * The private generation-bound materializer is the ONE seam that may construct the
  * shipped Stardew Game facade, so exactly one production module may import it: the
- * lifecycle coordinator. Everything the plan names as forbidden — the shipped entry,
+ * player-launched owner. Everything the plan names as forbidden — the shipped entry,
  * semantic operator selection, the product catalog, Preview, Portfolio, and the
  * operational runner — must not reach it.
  *
@@ -121,7 +121,7 @@ test("Preview and operational gate sources do not import the product materialize
  * because a type-compatible duplicate wiring would pass a type check while still
  * creating a second construction path.
  */
-test("only the lifecycle coordinator imports the private Stardew materializer", async () => {
+test("only the player-launched owner imports the private Stardew materializer", async () => {
   const testDirectory = dirname(fileURLToPath(import.meta.url));
   const sourceRoot = testDirectory.endsWith("src") ? testDirectory : resolve(testDirectory, "..", "src");
   const repositoryRoot = resolve(sourceRoot, "..", "..");
@@ -140,11 +140,8 @@ test("only the lifecycle coordinator imports the private Stardew materializer", 
 
   assert.deepEqual(
     importers,
-    [
-      "host/src/composition/stardew/player-launched-companion-target.ts",
-      "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-    ],
-    "exactly the player-launched owner and the legacy lifecycle coordinator may import the private Stardew materializer",
+    ["host/src/composition/stardew/player-launched-companion-target.ts"],
+    "only the player-launched owner may import the private Stardew materializer",
   );
 
   // The forbidden surfaces must also not name the operator-config construction route

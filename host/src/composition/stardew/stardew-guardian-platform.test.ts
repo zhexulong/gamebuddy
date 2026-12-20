@@ -3,8 +3,10 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import {
+  containedRuntimeTeardownFromCollaborator,
   createDesktopGuardianGameRuntimePlatform,
   createStardewPlayerHostRuntimeLaunchCollaboratorFactory,
+  driveStardewOwnedPlayerHostRecovery,
   readStardewOwnerRecoveryDriver,
 } from "./stardew-guardian-platform.js";
 import type {
@@ -16,10 +18,6 @@ import type {
 } from "../../containment/auth/desktop-guardian-session.internal.js";
 import { STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS } from "./stardew-native-role-launch-plan.private.js";
 import type { TypedPrivateGameFacts } from "../../containment/runtime/contract/game-runtime.js";
-import {
-  containedRuntimeTeardownFromCollaborator,
-  driveStardewOwnedPlayerHostRecovery,
-} from "./stardew-production-lifecycle-coordinator.internal.js";
 import {
   consumeStardewBootstrapGuardianOwnerBinding,
   createStardewBootstrapGuardianOwnerBinding,
@@ -568,7 +566,7 @@ test("recovery refuses an owner record revision past int32 and accepts int32 max
 // A close that FAILED must stay retryable, and a successful close must be latched
 // so a later caller cannot race a second close onto the same authenticated session.
 // The previous latch set `sessionClosed = true` BEFORE awaiting `session.close()`,
-// so a rejected close was permanently latched and the coordinator's close retry
+// so a rejected close was permanently latched and the lifecycle owner's close retry
 // (which clears `closePromise` when the attempt rejected) reported full success
 // while the Guardian session was still open. The survival task forbids that.
 test("a failed platform close stays retryable and only a successful close latches", async () => {
@@ -810,7 +808,7 @@ type RecordedRecovery = Readonly<{
 
 /**
  * The lifecycle never sees the composition collaborator directly: it sees the
- * coordinator adapter's teardown seam. So the only test that proves the recovery
+ * platform adapter's teardown seam. So the only test that proves the recovery
  * drive is reachable from the product path must enter through that adapter, and
  * that is what this does — the drive is otherwise reachable only from the
  * collaborator's own unit test, which is exactly the gap it is here to close.
@@ -820,7 +818,7 @@ type RecordedRecovery = Readonly<{
  * and reads the durable record around the CAS, so the ordering asserted below is
  * observed rather than assumed.
  */
-test("the owner-held recovery is reachable through the coordinator adapter and drives the durable recovery CASes", async () => {
+test("the owner-held recovery is reachable through the platform adapter and drives the durable recovery CASes", async () => {
   // The durable record carries the immutable binding revision the native arm
   // binding was created with, which is a GUID in production and in the records
   // the platform encoder validates; the fixture default is a readable token.

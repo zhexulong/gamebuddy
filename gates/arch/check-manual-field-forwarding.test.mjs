@@ -1,4 +1,4 @@
-// red-proof: inject (1) dropping `windowMode` from `coordinator.updatePlayerSettings` -> `typed_forwarding_field_dropped:...windowMode`; (2) dropping `windowMode` from `writeMergingForeignKeys` -> `serialization_field_dropped:...windowMode`; (3) dropping `WindowMode` from composer `aiClientConfig` -> `serialization_field_dropped:...WindowMode`; (4) empty tree -> exit 2 (`blocked`).
+// red-proof: inject (1) dropping `windowMode` from `writeMergingForeignKeys` -> `serialization_field_dropped:...windowMode`; (2) dropping `WindowMode` from composer `aiClientConfig` -> `serialization_field_dropped:...WindowMode`; (3) empty tree -> exit 2 (`blocked`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -28,28 +28,6 @@ test("manual field forwarding gate passes on repository tree", () => {
   const result = evaluateManualFieldForwarding(REPO);
   assert.equal(result.status, "passed", JSON.stringify(result.findings));
   assert.ok(result.sitesExamined > 0);
-});
-
-test("red proof: dropping windowMode in coordinator.updatePlayerSettings triggers typed_forwarding_field_dropped", () => {
-  const root = createTempHostTree("coordinator-drop");
-  try {
-    const file = join(root, "host", "src", "stardew-production-lifecycle-coordinator.internal.ts");
-    const original = readFileSync(file, "utf8");
-    const mutated = original.replace(
-      "        ...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),",
-      "",
-    );
-    assert.notEqual(mutated, original);
-    writeFileSync(file, mutated, "utf8");
-    const result = evaluateManualFieldForwarding(root);
-    assert.equal(result.status, "failed");
-    assert.ok(
-      result.findings.some((f) => f.code === "typed_forwarding_field_dropped" && f.detail.includes("windowMode")),
-      JSON.stringify(result.findings),
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
 });
 
 test("red proof: dropping windowMode in writeMergingForeignKeys triggers serialization_field_dropped", () => {

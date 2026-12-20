@@ -148,21 +148,11 @@ const DESKTOP_HOST_ORDINARY_STEP_BOUND_MS = 90 * 2;
 /**
  * What `drain_game_lifecycle` may spend: the LONGEST single operation its close can still be waiting on.
  *
- * It used to be 600 s because an ordinary close awaited an in-flight `game.create`/`game.resume` to the end of its
- * join, and that join's deadline is `min(session expiry, now + Farmhand join budget)`, capped at ten minutes by the
- * browser admission lease. The exit now ASKS both attempts to stop before it joins them - the create's own cancel
- * epoch and the resume's - so each one ends at its next safe point and the join is left waiting on one operation, not
- * on the join:
- *
- * - the create's cabin handoff admission, `min(60_000, expiresAt - now)`: the one await no cancel epoch can reach
- *   (`stardew-private-bootstrap-composer.core.internal.ts`, `confirmAndAdmit`);
- * - one authenticated bridge connect attempt, `STARDEW_FARMHAND_BRIDGE_CONNECT_BUDGET_MS` (45 s), which used to be
- *   handed the whole join;
- * - one runtime operation of the composition, `DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS` (60 s), and the contained
- *   Player Host role launch, `STARDEW_PLAYER_HOST_ROLE_LAUNCH_OPERATION_BUDGET_MS` (60 s).
- *
- * The largest of them is 60 s, and a bound below any of them would name a step that is legitimately inside its own
- * bounded work as failed - which is the false failure this table exists to prevent.
+ * The step now closes the player-launched companion service. Its bounded windows are owned by the
+ * player-launched target and its containment helper (session, AI-client start, cabin manifest,
+ * bridge connect, containment start/stop); their largest is 45 s, and the 60 s bound also covers the
+ * containment helper's own stop wait. A bound below any of them would name a step that is legitimately
+ * inside its own bounded work as failed - which is the false failure this table exists to prevent.
  */
 const DESKTOP_HOST_GAME_STEP_BOUND_MS = 60_000;
 

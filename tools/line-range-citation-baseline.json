@@ -463,14 +463,6 @@
       "cited": "RouteReenteringBodyProgramExecutor.cs:301-305"
     },
     {
-      "path": "host/src/games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.ts",
-      "cited": "FarmhandProvisioningModels.cs:142-173"
-    },
-    {
-      "path": "host/src/games/stardew/stardew-owned-farmhand-game-world-creation-seam.internal.ts",
-      "cited": "HostFarmhandProvisioner.cs:646-702"
-    },
-    {
       "path": "host/src/stardew-settled-reason-read-gate.test.ts",
       "cited": "farmhandexecutioncontroller.modalactions.cs:92-98"
     },

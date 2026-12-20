@@ -570,55 +570,6 @@
       "value": 31
     },
     {
-      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
-      "language": "ts",
-      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#activateHeadlessOperationalGame",
-      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 4120,
-      "value": 59
-    },
-    {
-      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
-      "language": "ts",
-      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attachResumedWorld",
-      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3278,
-      "value": 49
-    },
-    {
-      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
-      "language": "ts",
-      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2",
-      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3410,
-      "value": 64
-    },
-    {
-      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
-      "language": "ts",
-      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#attempt#lambda2#2",
-      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 3595,
-      "value": 47
-    },
-    {
-      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
-      "language": "ts",
-      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#closeAttempt",
-      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 4296,
-      "value": 60,
-      "reason": "The 54 this entry carried was recorded at 72582adf (line 3279) and never re-recorded until this merge, and the growth is not the merge's: closeAttempt's body at HEAD and in the merged tree carries the same 25 `if (`, one `||` and eight `&&`, and the only difference between the two is the `activationState` -> `lifecycleState` rename the Game lifecycle state unification brought - no branch was added or removed. The 54 -> 60 is the 13 commits that touched this file in 72582adf..1e1462c4 (dbe8d84e, dab87336, 1045be81, de97a6f2, 12490460, 53db64d8, b5cbc3d1, 64b47000, 247d267d, 10596b5c, b7fb63aa, e074ae98, 38af38f2) accumulating over a file that grew from 3279 to 4031 lines, so 60 measures today's body and is not a rewrite. 60 is the ceiling now."
-    },
-    {
-      "id": "ts:host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
-      "language": "ts",
-      "name": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts#promise#lambda5",
-      "file": "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-      "line": 2585,
-      "value": 44
-    },
-    {
       "id": "ts:host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",
       "language": "ts",
       "name": "host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",

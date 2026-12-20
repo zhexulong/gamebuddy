@@ -1,7 +1,7 @@
 {
   "note": "Store-opening source lines per committed host/src test file. Update deliberately, in its own commit; a file with no entry has an allowance of zero.",
   "revision": "57e6b552",
-  "files": 49,
+  "files": 46,
   "openings": {
     "continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.private.test.ts": 3,
     "continuity-semantic-composition/continuity-semantic-composition.test.ts": 1,
@@ -15,11 +15,8 @@
     "continuity-semantic-store/continuity-semantic-production-store.private.test.ts": 24,
     "continuity-semantic-store/continuity-semantic-store-lock-budget.test.ts": 21,
     "continuity-semantic-store/second-chat-settlement.probe.test.ts": 1,
-    "game-browser/game-browser-world-binding-projection.test.ts": 1,
     "profile-backup/profile-backup-export.private.test.ts": 4,
     "prompt-field-delivery.private.test.ts": 1,
-    "stardew-owned-farmhand-game-world-binding-resolver.internal.test.ts": 3,
-    "stardew-recovery-integration.private.test.ts": 1,
     "tavern-management-dialogue-web.chat-select.private.test.ts": 1,
     "tavern-management-dialogue-web.delete-route.private.test.ts": 2,
     "tavern-management-dialogue-web.new-chat.private.test.ts": 1,

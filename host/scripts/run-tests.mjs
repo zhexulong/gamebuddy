@@ -59,46 +59,7 @@ export const EXCLUSIVE_FILE_GROUPS = Object.freeze([
     name: "named-pipe-real-time-coordinator",
     pattern: /gameplay-task-subagent(?:\.private)?\.test\.js$/u,
   }),
-  Object.freeze({
-    // The same signature, measured 2026-10-26 on CI: 117 tests pass alone in 34.5 s, and in a two-file batch the
-    // file reported 21 tests and then went silent for 27 minutes with no heartbeat and no failing test. It drives
-    // the real Player Host and a real named-pipe bridge, so its round trips degrade under company exactly as the
-    // group above does. Grouped by the runner rather than slowed by a bigger budget, because the reading that
-    // distinguished the two - a heartbeat age - measured the runner's own timer, not the child's work. See the
-    // silence threshold below for the reading that does distinguish them.
-    //
-    // The family, not one file: the measurement belongs to the seam every one of these files drives, so a group that
-    // named a single file would leave the other groups it was split into in the parallel pool.
-    name: "stardew-player-host-lifecycle",
-    pattern: /stardew-production-lifecycle-coordinator(?:-[a-z0-9]+)*\.internal\.test\.js$/u,
-  }),
 ]);
-
-/**
- * The compiled files whose name begins with this drive one real Player Host over one real named-pipe bridge, so every
- * one of them has to belong to a declared exclusive group. Declared once: the group's pattern above and the coverage
- * assertion below both read it, so a file added to the family cannot miss the group and quietly rejoin the pool that
- * produced the 27-minute silence.
- */
-export const PLAYER_HOST_LIFECYCLE_FAMILY = "stardew-production-lifecycle-coordinator";
-
-/**
- * The family's population in one reading: every `dist-test`-relative file that names the family, and the members
- * that belong to no exclusive group. The two counts come from one filter so a file that is ungrouped is also
- * counted as matched - a reading whose numerator and denominator could disagree is the defect it exists for.
- */
-export function playerHostLifecycleFamilyReading(relativePaths) {
-  const matched = relativePaths.filter((path) => {
-    const name = path.slice(path.lastIndexOf("/") + 1);
-    return name.startsWith(PLAYER_HOST_LIFECYCLE_FAMILY);
-  });
-  return { matched, ungrouped: matched.filter((path) => exclusiveGroupsFor(path).length === 0) };
-}
-
-/** The `dist-test`-relative files that name the family but belong to no exclusive group. */
-export function ungroupedPlayerHostLifecycleFiles(relativePaths) {
-  return playerHostLifecycleFamilyReading(relativePaths).ungrouped;
-}
 
 /** The declared exclusive groups a path belongs to, identified by its `dist-test`-relative shape. */
 export function exclusiveGroupsFor(relativePath) {
@@ -1094,16 +1055,6 @@ export async function runCompiledTests({
     // build-once step) must fail here rather than quietly keep serializing nothing.
     if (matched.length === 0) throw runnerError("exclusive_group_matches_nothing", group.name);
   }
-  // The other half of the same rule: a file that names the family but matched no group is a finding, not an ordinary
-  // file. A pattern nobody re-checks would come back as a 27-minute silence under company, so the name is worth
-  // nothing unless the runner refuses to run it ungrouped.
-  const family = playerHostLifecycleFamilyReading(relativeFiles);
-  // The reading before the assertion: "ungrouped=0" means nothing without the population it examined, and a leak
-  // that renamed a file out of the family would otherwise print nothing at all.
-  console.error(
-    `host_test_exclusive_group_reading:family_pattern_matched=${family.matched.length}:grouped=${family.matched.length - family.ungrouped.length}:ungrouped=${family.ungrouped.length}`,
-  );
-  if (family.ungrouped.length > 0) throw runnerError("ungrouped_heavy_suite", family.ungrouped.join(","));
   return await runTestBatches(files, {
     suite: "compiled",
     // A batch is a barrier: it ends when its slowest file ends, so every file a batch cannot hold is

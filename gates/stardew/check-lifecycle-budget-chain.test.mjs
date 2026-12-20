@@ -1,9 +1,5 @@
-// red-proof: inject a lower `STARDEW_FARMHAND_JOIN_BASE_BUDGET_MS` and the gate reds
-// `timing_chain_inverted:farmhand_join_envelope: parent=90000 < …CONNECT_BUDGET_MS=45000 + …LAUNCH_OPERATION_BUDGET_MS=60000=105000`,
-// naming both sides. Seen before the green was recorded; the same mutation on the committed tree was performed and reverted.
-// MEASURED 2026-12-08: `sleep` was SUSPECTED of inverting 30_000 against its Mod `TimeoutSeconds = 120`, and it does not - the
-// Mod publishes `LifecycleWatchdogMs = 600_000` and the Host prefers it. The suspicion came from comparing two numbers whose
-// relation had never been declared, which is what this gate replaces.
+// red-proof: the pure rule is driven with a synthetic chain whose inner stages sum to 105_000 while the parent holds 90_000,
+// producing `timing_chain_inverted:probe: parent=90000 < ...=105000`; the committed tree still declares the remaining chains.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -14,7 +10,7 @@ import { CHAINS, declaredMs, deriveChainVerdict } from "./check-lifecycle-budget
 
 const sources = (values) => (file) => values[file] ?? "";
 
-const PATH = "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts";
+const PATH = "host/src/composition/stardew/player-launched-companion-target.ts";
 
 test("a declared relation that holds is checked, not merely read", () => {
   const verdict = deriveChainVerdict({

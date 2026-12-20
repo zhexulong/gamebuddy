@@ -53,7 +53,6 @@
     "await_without_deadline::host/src/runtime.private.test.ts::new Promise<void>((resolve, reject) => server.listen(`\\\\\\\\.\\\\pipe\\\\${pipeName}`, () => resolve()).once(\"error\", reject), )",
     "await_without_deadline::host/src/stardew-integration-launcher-fact-failure.test.ts::new Promise<void>((resolvePromise, reject) => server.listen(`\\\\\\\\.\\\\pipe\\\\${pipeName}`, () => resolvePromise()).once(\"error\", reject), )",
     "await_without_deadline::host/src/stardew-integration-launcher.test.ts::new Promise<void>((resolvePromise, reject) => server.listen(`\\\\\\\\.\\\\pipe\\\\${pipeName}`, () => resolvePromise()).once(\"error\", reject), )",
-    "await_without_deadline::host/src/stardew-recovery-integration.private.test.ts::new Promise<void>((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", resolve); })",
     "await_without_deadline::host/src/tavern/chat-management/chat-management-service.test.ts::once(child, \"exit\")",
     "await_without_deadline::host/src/tavern/chat-pipeline-service.test.ts::once(child, \"exit\")",
     "await_without_deadline::host/src/tavern/chat-thread-store.wal-crash-recovery.test.ts::new Promise<void>((resolve) => child.once(\"exit\", () => resolve()))",

@@ -1,4 +1,4 @@
-// red-proof: inject a dropped store write -> `settings_field_dropped_in_store_write:windowMode`; a dropped forward -> `settings_field_dropped_in_coordinator:windowMode`; a dropped staged key -> `settings_projection_dropped_in_composer:WindowMode`; a mode the Mod cannot implement -> `window_mode_missing_in_mod:background`; a hide without the instance guard -> `window_mode_hide_guard_missing`; a default that is not the product's -> `window_mode_default_not_background:visible`
+// red-proof: inject a dropped store write -> `settings_field_dropped_in_store_write:windowMode`; a dropped staged policy forward -> `settings_field_dropped_in_player_launched_target:WindowMode`; a dropped staged key -> `settings_projection_dropped_in_composer:WindowMode`; a mode the Mod cannot implement -> `window_mode_missing_in_mod:background`; a hide without the instance guard -> `window_mode_hide_guard_missing`; a default that is not the product's -> `window_mode_default_not_background:visible`
 // names - a dropped settings field, a player mode the Mod cannot implement, a re-declared vocabulary, a lost instance
 // guard, a promise with no carrier, a default that is not the product's. The copy is real source, so the mechanism is
 // the gate's own and not a mock of it.
@@ -24,7 +24,7 @@ const FIXTURE_FILES = [
   "host/src/game-browser-contract/index.ts",
   "host/src/games/stardew/stardew-player-settings.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
+  "host/src/composition/stardew/player-launched-companion-target.ts",
   "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   "dialogue-web/src/composed-reference-game-browser-api.ts",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
@@ -87,16 +87,16 @@ test("red proof: dropping windowMode persistence in writeMergingForeignKeys fail
   );
 });
 
-test("red proof: dropping windowMode forwarding in coordinator updatePlayerSettings fails by name", () => {
+test("red proof: dropping WindowMode from the player-launched target staged config fails by name", () => {
   const findings = findingsAfter(
-    "coord-drop",
-    "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts",
-    "...(command.windowMode === undefined ? {} : { windowMode: command.windowMode }),",
+    "target-drop",
+    "host/src/composition/stardew/player-launched-companion-target.ts",
+    "      WindowMode: policy.WindowMode,\n",
     "",
   );
   assert.ok(
-    findings.includes("settings_field_dropped_in_coordinator:windowMode"),
-    `expected coordinator finding, got: ${findings.join(", ")}`,
+    findings.includes("settings_field_dropped_in_player_launched_target:WindowMode"),
+    `expected player-launched target finding, got: ${findings.join(", ")}`,
   );
 });
 

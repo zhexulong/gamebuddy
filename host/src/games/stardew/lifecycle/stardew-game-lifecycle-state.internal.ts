@@ -61,10 +61,9 @@ export type StardewGameLifecycleState =
 /**
  * Every transition this lifecycle may take, declared once.
  *
- * Each edge is one the code really takes; `transition()` in
- * `stardew-production-lifecycle-coordinator.internal.ts` consults exactly this record and
- * refuses an undeclared successor by name, so this is not documentation beside the code
- * but the authority the code runs through.
+ * Each edge is one the code really takes. The state table is consulted and refuses an
+ * undeclared successor by name, so this is not documentation beside the code but the
+ * authority the code runs through.
  *
  * `closing` is reachable from every non-closed state, including the failed ones: a close
  * that has already begun must have a legal successor, so the deliberate shutdown is
