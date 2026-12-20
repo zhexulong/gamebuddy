@@ -15,6 +15,77 @@
 import { loadHostTestModule } from "./host-test-module.mjs";
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
+const MATERIAL_KEYS = [
+  "sessionDirectory",
+  "sessionToken",
+  "companionId",
+  "saveId",
+  "worldId",
+  "playerId",
+  "launchGeneration",
+  "integrationVersion",
+];
+
+function hasMaterialTuple(material) {
+  return (
+    material !== null &&
+    typeof material === "object" &&
+    MATERIAL_KEYS.every((key) => typeof material[key] === "string" && material[key].length > 0)
+  );
+}
+
+/** Confirms one cabin with the live player Host and lets the Mod issue the signed join manifest. */
+export async function issuePairedFarmhandManifest(material, isActive = () => true, deps = {}) {
+  if (!hasMaterialTuple(material)) return false;
+  const loadModule = deps.loadModule ?? loadHostTestModule;
+  const attachment = await loadModule("games/stardew/stardew-attachment.js");
+  const flow = new attachment.StardewAttachmentFlow({
+    sessionDirectory: material.sessionDirectory,
+    sessionToken: material.sessionToken,
+    companionId: material.companionId,
+  });
+  const deadline = Date.now() + (deps.deadlineMs ?? 90_000);
+  const sleep = deps.sleep ?? ((ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms)));
+  while (isActive() && Date.now() < deadline) {
+    try {
+      const session = await flow.readLiveSession();
+      if (
+        session.saveId !== material.saveId ||
+        session.worldId !== material.worldId ||
+        session.hostPlayerId !== material.playerId ||
+        session.launchGeneration !== material.launchGeneration ||
+        session.integrationVersion !== material.integrationVersion
+      ) {
+        await sleep(100);
+        continue;
+      }
+      const chosen =
+        session.cabins.find((cabin) => cabin.boundCompanionId === material.companionId) ??
+        session.cabins.find((cabin) => cabin.boundCompanionId === "" && cabin.ownerFarmhandId === "" && !cabin.isBusy);
+      if (chosen === undefined) {
+        await sleep(100);
+        continue;
+      }
+      const choice = await flow.verifyCabinChoice(chosen.cabinId, material.launchGeneration);
+      const requestId = await flow.confirmAndRequest(choice, {
+        confirmed: true,
+        expectedFarmhandId: chosen.ownerFarmhandId,
+      });
+      while (isActive() && Date.now() < deadline) {
+        try {
+          await flow.waitForManifest(requestId, Math.min(2_000, Math.max(1, deadline - Date.now())));
+          return true;
+        } catch (error) {
+          if (error instanceof Error && error.message === "stardew_attachment_timeout") continue;
+          throw error;
+        }
+      }
+    } catch {
+      await sleep(200);
+    }
+  }
+  return false;
+}
 
 export async function defaultLoadHostServiceModules() {
   const session = await loadHostTestModule("player-launched-companion-session.js");
@@ -56,6 +127,7 @@ export async function startPairedLiveHostService({
   launchAiClient,
   stopAiClient = async () => undefined,
   loadModules = defaultLoadHostServiceModules,
+  issueManifest = issuePairedFarmhandManifest,
 } = {}) {
   if (typeof sessionRoot !== "string" || !sessionRoot || sessionRoot.includes("\0"))
     throw new Error("paired_live_host_session_root_invalid");
@@ -72,6 +144,7 @@ export async function startPairedLiveHostService({
     throw new Error("paired_live_host_service_modules_invalid");
 
   const active = new Map();
+  let closing = false;
   const target = Object.freeze({
     readSetupStatus: async () =>
       Object.freeze({
@@ -86,7 +159,13 @@ export async function startPairedLiveHostService({
       }),
     startAiClient: async (material) => {
       const result = await launchAiClient(material);
-      if (result?.ok === true) active.set(material.sessionId, material);
+      if (result?.ok === true) {
+        active.set(material.sessionId, material);
+        if (typeof issueManifest === "function")
+          void Promise.resolve()
+            .then(() => issueManifest(material, () => !closing && active.has(material.sessionId)))
+            .catch(() => undefined);
+      }
       return result;
     },
     stopAiClient: async (sessionId, reason) => {
@@ -112,6 +191,7 @@ export async function startPairedLiveHostService({
     discoveryPath,
     close: () => {
       if (closePromise !== undefined) return closePromise;
+      closing = true;
       closePromise = (async () => {
         let closed = true;
         try {

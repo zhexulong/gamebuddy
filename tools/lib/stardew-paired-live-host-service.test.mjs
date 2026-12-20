@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { startPairedLiveHostService } from "./stardew-paired-live-host-service.mjs";
+import { issuePairedFarmhandManifest, startPairedLiveHostService } from "./stardew-paired-live-host-service.mjs";
 
 function fakeModules({ failPipe = false } = {}) {
   const calls = [];
@@ -112,6 +112,111 @@ test("the service target reports setup ready from the harness companion and stop
   assert.deepEqual(stopped, [{ material, reason: "player_disarmed" }]);
   await service.close();
   assert.deepEqual(stopped, [{ material, reason: "player_disarmed" }]);
+});
+
+test("the harness issues one signed Farmhand manifest after the service becomes live", async () => {
+  const modules = fakeModules();
+  let capturedTarget;
+  const OriginalService = modules.PlayerLaunchedCompanionSessionService;
+  modules.PlayerLaunchedCompanionSessionService = class extends OriginalService {
+    constructor(options) {
+      super(options);
+      capturedTarget = options.target;
+    }
+  };
+  const issued = [];
+  const service = await startPairedLiveHostService({
+    sessionRoot: "/tmp/sessions",
+    discoveryPath: "/tmp/player-launched-service.json",
+    companion: {
+      id: "gamebuddy-paired-companion",
+      farmhandName: "GameBuddy",
+      favoriteThing: "Companion",
+      integrationVersion: "0.1.0",
+    },
+    launchAiClient: async () => ({ ok: true }),
+    issueManifest: async (material, isActive) => {
+      issued.push({ material, active: isActive() });
+      return true;
+    },
+    loadModules: async () => modules,
+  });
+  const material = {
+    sessionId: "session-1",
+    sessionDirectory: "/tmp/sessions/1",
+    sessionToken: "a".repeat(32),
+    companionId: "gamebuddy-paired-companion",
+    saveId: "1",
+    worldId: "2",
+    playerId: "3",
+    launchGeneration: "pl_1",
+    integrationVersion: "0.1.0",
+  };
+  await capturedTarget.startAiClient(material);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(issued, [{ material, active: true }]);
+  await service.close();
+});
+
+test("issuePairedFarmhandManifest confirms the chosen cabin and waits for the signed manifest", async () => {
+  const calls = [];
+  class FakeFlow {
+    constructor(options) {
+      calls.push(`construct:${options.sessionDirectory}`);
+    }
+    async readLiveSession() {
+      calls.push("session");
+      return {
+        saveId: "1",
+        worldId: "2",
+        hostPlayerId: "3",
+        launchGeneration: "pl_1",
+        integrationVersion: "0.1.0",
+        cabins: [
+          {
+            cabinId: "c1",
+            ownerFarmhandId: "44",
+            boundCompanionId: "gamebuddy-paired-companion",
+            isBusy: false,
+          },
+        ],
+      };
+    }
+    async verifyCabinChoice(cabinId, launchGeneration) {
+      calls.push(`verify:${cabinId}:${launchGeneration}`);
+      return { cabinId };
+    }
+    async confirmAndRequest(choice, confirmation) {
+      calls.push(`confirm:${choice.cabinId}:${confirmation.expectedFarmhandId}`);
+      return "request-1";
+    }
+    async waitForManifest(requestId, timeout) {
+      calls.push(`manifest:${requestId}:${timeout}`);
+      return { requestId };
+    }
+  }
+  const result = await issuePairedFarmhandManifest(
+    {
+      sessionDirectory: "/tmp/sessions/1",
+      sessionToken: "a".repeat(32),
+      companionId: "gamebuddy-paired-companion",
+      saveId: "1",
+      worldId: "2",
+      playerId: "3",
+      launchGeneration: "pl_1",
+      integrationVersion: "0.1.0",
+    },
+    () => true,
+    { loadModule: async () => ({ StardewAttachmentFlow: FakeFlow }), deadlineMs: 5_000 },
+  );
+  assert.equal(result, true);
+  assert.deepEqual(calls, [
+    "construct:/tmp/sessions/1",
+    "session",
+    "verify:c1:pl_1",
+    "confirm:c1:44",
+    "manifest:request-1:2000",
+  ]);
 });
 
 test("an invalid companion or unavailable pipe refuses by name and closes the service", async () => {
