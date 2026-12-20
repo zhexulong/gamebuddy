@@ -59,6 +59,14 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
   assert.equal(rhetoricalAffirmation.memoryDeniedOrContradicted, false);
   assert.equal(rhetoricalAffirmation.ok, true);
 
+  const echoQuestion = assessCrossSurfaceReply({
+    chatReplyText:
+      "晴天，地里那几垄花椰菜、防风草什么的，咱俩一块弄的，土干得快，浇完水还顺手归了归箱子。不过这问倒挺像查户口——还记不记得，我又没同你失忆。",
+    gameReplies: ["草清掉了。"],
+  });
+  assert.equal(echoQuestion.memoryDeniedOrContradicted, false);
+  assert.equal(echoQuestion.ok, true);
+
   for (const deniedReply of [
     "农场的事我完全不记得了。",
     "那棵树我砍了，没说过要留。",
