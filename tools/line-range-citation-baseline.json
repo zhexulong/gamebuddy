@@ -131,16 +131,8 @@
       "cited": "Ticked.cs:OnTick"
     },
     {
-      "path": "host/src/games/stardew/tools/action-registry.ts",
-      "cited": "BridgeProtocolModels.cs:150-158"
-    },
-    {
       "path": "host/src/body-program-packing.test.ts",
       "cited": "resourcetoolactions.cs:857-887"
-    },
-    {
-      "path": "host/src/games/stardew/tools/body-program-packing.ts",
-      "cited": "farmhandexecutioncontroller.resourcetoolactions.cs:857-887"
     },
     {
       "path": "host/src/body-program-script.test.ts",
@@ -151,52 +143,16 @@
       "cited": "farmhandexecutioncontroller.modalactions.cs:129-131"
     },
     {
-      "path": "host/src/games/stardew/tools/body-program-script.ts",
-      "cited": "FarmhandActionDefinitions.cs:746-762"
-    },
-    {
-      "path": "host/src/games/stardew/tools/body-program-script.ts",
-      "cited": "FarmhandBodyProgramCatalogProjection.cs:96-102"
-    },
-    {
-      "path": "host/src/games/stardew/tools/body-program-script.ts",
-      "cited": "farmhandexecutioncontroller.movementactions.cs:62-63"
-    },
-    {
-      "path": "host/src/games/stardew/tools/body-program-script.ts",
-      "cited": "file.cs:symbol"
-    },
-    {
-      "path": "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.test.ts",
-      "cited": "Program.cs:79-82"
-    },
-    {
-      "path": "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.test.ts",
-      "cited": "Program.cs:82-87"
+      "path": "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts",
+      "cited": "RouteReenteringBodyProgramExecutor.cs:301-305"
     },
     {
       "path": "host/src/event-pump.ts",
       "cited": "StardewSalientEventHooks.cs:196-207"
     },
     {
-      "path": "host/src/local-stardew-bridge-attestation.test.ts",
-      "cited": "RouteReenteringBodyProgramExecutor.cs:301-305"
-    },
-    {
-      "path": "host/src/protocol-target-facts-domain.test.ts",
-      "cited": "farmhandexecutioncontroller.cs:2846-2850"
-    },
-    {
-      "path": "host/src/protocol-target-facts-domain.test.ts",
-      "cited": "farmhandexecutioncontroller.fixedpoints.cs:58-65"
-    },
-    {
       "path": "host/src/games/stardew/bridge/protocol.ts",
       "cited": "FarmhandActionDefinitions.cs:290-291"
-    },
-    {
-      "path": "host/src/snapshot-projection-consumed-fields.test.ts",
-      "cited": "farmhandexecutioncontroller.cs:1408-1411"
     },
     {
       "path": "host/src/games/stardew/stardew-action-remedy.ts",
@@ -205,10 +161,6 @@
     {
       "path": "host/src/games/stardew/stardew-attachment.ts",
       "cited": "HostFarmhandProvisioner.cs:143-150"
-    },
-    {
-      "path": "host/src/stardew-completion-contract-mintability.test.ts",
-      "cited": "movementactions.cs:1321-1326"
     },
     {
       "path": "host/src/games/stardew/stardew-completion-contracts.ts",
@@ -391,6 +343,50 @@
       "cited": "SleepAndAdvanceDayLifecycle.cs:863-894"
     },
     {
+      "path": "host/src/games/stardew/tools/action-registry.ts",
+      "cited": "BridgeProtocolModels.cs:150-158"
+    },
+    {
+      "path": "host/src/games/stardew/tools/body-program-packing.ts",
+      "cited": "farmhandexecutioncontroller.resourcetoolactions.cs:857-887"
+    },
+    {
+      "path": "host/src/games/stardew/tools/body-program-script.ts",
+      "cited": "FarmhandActionDefinitions.cs:746-762"
+    },
+    {
+      "path": "host/src/games/stardew/tools/body-program-script.ts",
+      "cited": "FarmhandBodyProgramCatalogProjection.cs:96-102"
+    },
+    {
+      "path": "host/src/games/stardew/tools/body-program-script.ts",
+      "cited": "farmhandexecutioncontroller.movementactions.cs:62-63"
+    },
+    {
+      "path": "host/src/games/stardew/tools/body-program-script.ts",
+      "cited": "file.cs:symbol"
+    },
+    {
+      "path": "host/src/local-stardew-bridge-attestation.test.ts",
+      "cited": "RouteReenteringBodyProgramExecutor.cs:301-305"
+    },
+    {
+      "path": "host/src/protocol-target-facts-domain.test.ts",
+      "cited": "farmhandexecutioncontroller.cs:2846-2850"
+    },
+    {
+      "path": "host/src/protocol-target-facts-domain.test.ts",
+      "cited": "farmhandexecutioncontroller.fixedpoints.cs:58-65"
+    },
+    {
+      "path": "host/src/snapshot-projection-consumed-fields.test.ts",
+      "cited": "farmhandexecutioncontroller.cs:1408-1411"
+    },
+    {
+      "path": "host/src/stardew-completion-contract-mintability.test.ts",
+      "cited": "movementactions.cs:1321-1326"
+    },
+    {
       "path": "host/src/stardew-completion-evidence-coverage.test.ts",
       "cited": "farmhandexecutioncontroller.modalactions.cs:353-359"
     },
@@ -437,10 +433,6 @@
     {
       "path": "host/src/stardew-game-integration-adapter.test.ts",
       "cited": "movementactions.cs:56-61"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts",
-      "cited": "RouteReenteringBodyProgramExecutor.cs:301-305"
     },
     {
       "path": "host/src/stardew-settled-reason-read-gate.test.ts",
@@ -697,34 +689,6 @@
     {
       "path": "tools/lib/guardian-role-broker.mjs",
       "cited": "GuardianSupervisor.cs:143-162"
-    },
-    {
-      "path": "tools/lib/live-run-preflight.mjs",
-      "cited": "CurrentUserRootLayout.cs:134-139"
-    },
-    {
-      "path": "tools/lib/live-run-preflight.mjs",
-      "cited": "CurrentUserRootLayout.cs:85-100"
-    },
-    {
-      "path": "tools/lib/live-run-preflight.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:60-79"
-    },
-    {
-      "path": "tools/lib/live-run-preflight.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:63-67"
-    },
-    {
-      "path": "tools/lib/live-run-preflight.mjs",
-      "cited": "Program.cs:392-394"
-    },
-    {
-      "path": "tools/lib/live-run-preflight.mjs",
-      "cited": "Program.cs:392-394"
-    },
-    {
-      "path": "tools/lib/live-run-preflight.mjs",
-      "cited": "RuntimeSupervisor.cs:143-144"
     },
     {
       "path": "tools/lib/multiday-baseline.mjs",
