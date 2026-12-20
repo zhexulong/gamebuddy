@@ -155,6 +155,11 @@ function boundedConcreteName(value: unknown): string | null {
   return trimmed;
 }
 
+function concretePlaceName(value: unknown): string | null {
+  const name = boundedConcreteName(value);
+  return name !== null && !/[A-Za-z]/u.test(name) ? name : null;
+}
+
 function receiptEvidenceFields(evidence: unknown): Readonly<Record<string, string>> {
   const record = evidence && typeof evidence === "object" ? (evidence as { detail?: unknown }) : null;
   const detail = typeof record?.detail === "string" ? record.detail : "";
@@ -314,7 +319,8 @@ export function createStardewExperienceSummaryTracker(
     if (rawLocation.length > 0 && rawLocation !== "Farm" && rawLocation !== "FarmHouse") {
       const display = zh
         ? (LOCATION_LABELS_ZH[rawLocation] ??
-          (snapshot.locationDisplayName !== rawLocation ? boundedConcreteName(snapshot.locationDisplayName) : null))
+          concretePlaceName(snapshot.locationDisplayName) ??
+          concretePlaceName(rawLocation))
         : (boundedConcreteName(snapshot.locationDisplayName) ??
           (rawLocation.length <= 32 && !/^[A-Za-z_]+$/u.test(rawLocation) ? rawLocation : null));
       if (display !== null && display !== undefined) addBounded(visitedPlaces, display);

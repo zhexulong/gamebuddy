@@ -515,3 +515,31 @@ test("experience episodes keep bounded concrete places, fish, and items without 
   assert.match(content, /防风草/u);
   assert.doesNotMatch(content, /\(O\)\d+/u);
 });
+
+test("experience episodes keep localized live location names in concrete place nouns", async () => {
+  const written: Array<{ content: string }> = [];
+  const tracker = createStardewExperienceSummaryTracker({
+    continuityId: "cont_localized",
+    runtimeCwd: "C:/tmp/runtime-localized",
+    sourceSessionId: "game-localized",
+    locale: "zh-CN",
+    recorder: async (entry) => {
+      written.push(entry);
+      return { recorded: true, stateToken: "tok_localized", archivedCount: 0 };
+    },
+  });
+  const town = sampleSnapshot({
+    dayOfMonth: 6,
+    location: "鹈鹕镇",
+    locationDisplayName: "鹈鹕镇",
+    seedSupplyTargets: [{ qualifiedItemId: "(O)472", displayName: "防风草种子" }],
+  }) as unknown as Snapshot;
+  tracker.observeActionOutcome("shop_purchase", "succeeded", undefined, town, "exec_town", {
+    detail: "location=鹈鹕镇;item=(O)472;purchased=1;gained=1",
+  });
+  tracker.observeActionOutcome("water_crop", "succeeded", undefined, town, "exec_water");
+  assert.equal(await tracker.flush(), true);
+  const content = written[0]?.content ?? "";
+  assert.match(content, /去过地点：鹈鹕镇/u);
+  assert.match(content, /具体见闻：防风草种子/u);
+});
