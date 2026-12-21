@@ -39,7 +39,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptPath = fileURLToPath(import.meta.url);
-const repositoryRoot = resolve(dirname(scriptPath), "..");
+const repositoryRoot = resolve(dirname(scriptPath), "../..");
 const hostRoot = resolve(repositoryRoot, "host");
 const distRootDefault = join(hostRoot, "dist");
 
