@@ -151,8 +151,6 @@ test("a preamble with no blank line is one section, not a preamble nobody could 
   });
 });
 
-
-
 test("the tool list is each tool's name and full description, and the vocabulary block inside plan_work", () => {
   withTempRoot((root) => {
     const manifest = buildInputManifest({ sessionPath: writeSession(root, sessionFixture()) });

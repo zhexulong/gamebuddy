@@ -533,9 +533,7 @@ function describeViolation(violation) {
 }
 
 export function report(reading, { out = process.stdout, err = process.stderr } = {}) {
-  out.write(
-    `workflow_step_shape examined ${reading.examined} step(s) across ${reading.files} workflow file(s)\n`,
-  );
+  out.write(`workflow_step_shape examined ${reading.examined} step(s) across ${reading.files} workflow file(s)\n`);
   for (const violation of reading.violations) out.write(`  ${describeViolation(violation)}\n`);
   for (const problem of reading.problems)
     err.write(`workflow_step_shape_not_measured:${problem.file}:${problem.line}:${problem.reason} ${problem.detail}\n`);

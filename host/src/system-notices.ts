@@ -28,9 +28,7 @@ export type SystemNoticeKey =
  * The refusal vocabulary itself is `PlayerInputRefusalCode` in `host-service.ts`, and that file's mapping covers
  * it exhaustively - so a new refusal code with words fails the build instead of silently having no line.
  */
-export type PlayerInputRefusalNoticeKey =
-  | "system.player_input.not_delivered"
-  | "system.player_input.run_ended";
+export type PlayerInputRefusalNoticeKey = "system.player_input.not_delivered" | "system.player_input.run_ended";
 
 export type SystemNotice = Readonly<{
   key: SystemNoticeKey;

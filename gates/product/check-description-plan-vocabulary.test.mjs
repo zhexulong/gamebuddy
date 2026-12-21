@@ -101,7 +101,10 @@ test("the real tree: no description teaches a form or a vocabulary the compiler 
   const result = check();
   assert.deepEqual(codes(result), [], "no description names a refused word");
   assert.equal(result.status, "passed");
-  assert.ok(result.examined.descriptions > 100, `the population is ${String(result.examined.descriptions)} descriptions`);
+  assert.ok(
+    result.examined.descriptions > 100,
+    `the population is ${String(result.examined.descriptions)} descriptions`,
+  );
   assert.ok(
     result.examined.refusedVocabulary > 0,
     "the vocabulary is non-empty, so the pass is a reading rather than an empty set agreeing with itself",
@@ -112,7 +115,9 @@ test("the real tree: no description teaches a form or a vocabulary the compiler 
 test("the population covers the two sentences this gate was built for", () => {
   const result = check();
   const host = hostDescriptionPlaces(
-    ["host/src/games/stardew/tools/game-tools.ts", "host/src/games/stardew/tools/body-program-script.ts"].map((file) => [file, read(file)]),
+    ["host/src/games/stardew/tools/game-tools.ts", "host/src/games/stardew/tools/body-program-script.ts"].map(
+      (file) => [file, read(file)],
+    ),
   );
   assert.ok(
     host.places.some((place) => place.tool === "stardew_observe"),
@@ -129,10 +134,13 @@ test("the population covers the two sentences this gate was built for", () => {
 test("the schema sentence that shipped is refused, by site and by word", () => {
   const result = check({ [SCHEMA]: schemaWith("/$defs/tileAreaRow/properties/occupantKind", SHIPPED_OCCUPANT_KIND) });
   assert.equal(result.status, "failed");
-  assert.deepEqual(sites(result), [
-    `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaRow/properties/occupantKind/description:for_each`,
-    `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaRow/properties/occupantKind/description:where`,
-  ].sort());
+  assert.deepEqual(
+    sites(result),
+    [
+      `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaRow/properties/occupantKind/description:for_each`,
+      `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaRow/properties/occupantKind/description:where`,
+    ].sort(),
+  );
 });
 
 test("the observe clause that shipped is refused at the tool, not at the file", () => {
@@ -189,7 +197,11 @@ test("a word in prose is not a call: the position rule is what keeps English out
     "A rectangle has a SIZE limit",
     "It takes NO arguments: nothing to choose and nothing to name. A rectangle has a SIZE limit",
   );
-  assert.deepEqual(codes(check({ [GAME_TOOLS]: prose })), [], "`arguments:` in prose is not `` `arguments` `` in a call");
+  assert.deepEqual(
+    codes(check({ [GAME_TOOLS]: prose })),
+    [],
+    "`arguments:` in prose is not `` `arguments` `` in a call",
+  );
   const call = source.replace(
     "A rectangle has a SIZE limit",
     "There is no `arguments` here. A rectangle has a SIZE limit",
@@ -198,7 +210,11 @@ test("a word in prose is not a call: the position rule is what keeps English out
     "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:arguments",
   ]);
   assert.equal(wordPosition("for_each"), "anywhere", "a word no sentence spells is matched wherever it stands");
-  assert.equal(wordPosition("where"), "code", "an ordinary word is matched only where the description marks it as code");
+  assert.equal(
+    wordPosition("where"),
+    "code",
+    "an ordinary word is matched only where the description marks it as code",
+  );
   assert.ok(namesWord("a `for_each` filter", { word: "for_each", source: "plan_form_id" }));
   assert.ok(namesWord("`source.family`", { word: "for_each", source: "plan_form_id" }) === false);
 });
@@ -209,9 +225,7 @@ test("the vocabulary is derived from the refusals, and named with the code each 
     preflightSource: read(PREFLIGHT),
     formCatalogSource: read(FORM_CATALOG),
     formArgumentsSource: read(FORM_ARGUMENTS),
-    actionIds: new Set(
-      JSON.parse(read(ACTION_SURFACE)).actions.map((action) => action.actionId),
-    ),
+    actionIds: new Set(JSON.parse(read(ACTION_SURFACE)).actions.map((action) => action.actionId)),
   });
   const of = (word) => vocabulary.words.find((entry) => entry.word === word);
   assert.equal(of("for_each")?.code, "plan_script_unknown_action");
@@ -285,7 +299,9 @@ test("the report enumerates every rule and carries the verdict the harness reads
     RULES.map((rule) => rule.id),
     "a passing rule is enumerated beside a failing one, so the report is the gate's capability",
   );
-  const failing = reportOf(check({ [SCHEMA]: schemaWith("/$defs/tileAreaRow/properties/occupantKind", SHIPPED_OCCUPANT_KIND) }));
+  const failing = reportOf(
+    check({ [SCHEMA]: schemaWith("/$defs/tileAreaRow/properties/occupantKind", SHIPPED_OCCUPANT_KIND) }),
+  );
   assert.equal(failing.status, "failed");
   assert.deepEqual(
     failing.checks.filter((entry) => entry.status !== "passed").map((entry) => entry.id),

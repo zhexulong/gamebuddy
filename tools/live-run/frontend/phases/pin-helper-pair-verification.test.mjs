@@ -58,7 +58,10 @@ function seedPoisonedReclaimerPair(repo) {
   copyFileSync(DOTNET_SDK_LOCK, join(scripts, "dotnet-sdk-lock.mjs"));
   const pair = join(repo, "host", "native", "windows-stale-lock-reclaimer", ".dist", "win-x64");
   seedFile(join(pair, "GameBuddy.WindowsStaleLockReclaimer.exe"), "the helper some other publish wrote\n");
-  seedFile(join(pair, "GameBuddy.WindowsStaleLockReclaimer.pdb"), "a publish residue a single-file publish never writes\n");
+  seedFile(
+    join(pair, "GameBuddy.WindowsStaleLockReclaimer.pdb"),
+    "a publish residue a single-file publish never writes\n",
+  );
   seedFile(
     join(pair, "windows-stale-lock-reclaimer.manifest.json"),
     '{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStaleLockReclaimer.exe","sha256":"b10eddbfb18436d1a7fb6bb95ff0a078a4d7dbf801ff91026e2d0b7264e7a1c9"}\n',
@@ -136,7 +139,11 @@ test(
         `a pair its builder refuses must be named before the build phase pays for it; the pin said:\n${log.slice(-2000)}`,
       );
       assert.match(log, /DONE-PIN-FAIL \(a native helper pair did not survive the copy\)/u);
-      assert.equal(result.code, 1, `the pin must refuse a pair its builder rejects; it said:\n${result.output.slice(-1500)}`);
+      assert.equal(
+        result.code,
+        1,
+        `the pin must refuse a pair its builder rejects; it said:\n${result.output.slice(-1500)}`,
+      );
 
       // The refusal must arrive at the copy, not 137 s into a build: nothing downstream may have run.
       assert.doesNotMatch(log, /DONE-PIN$/mu, "the pin ended as a success with a helper its builder refuses");

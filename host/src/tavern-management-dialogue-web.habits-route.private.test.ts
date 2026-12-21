@@ -29,9 +29,7 @@ import { identityKey, resolveRuntimePaths, type CompanionIdentity } from "./runt
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import { type CompanionHabitsV1, composeTavernProfile } from "./tavern/browser-contract/index.js";
 import { projectCompanionHabits, updateMountedCompanionHabits } from "./tavern/companion-habits-service.js";
-import {
-  startTavernManagementDialogueWebServer,
-} from "./tavern-management-dialogue-web.js";
+import { startTavernManagementDialogueWebServer } from "./tavern-management-dialogue-web.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
 test.before(async () => {
@@ -284,7 +282,6 @@ function managementOptions(habitsService: ReturnType<typeof habitsServiceFor>) {
   };
 }
 
-
 test("her habits are read as lines and saved as the player's own switches", async () => {
   const root = await canonicalTestRoot("tavern-habits-route-");
   const seed = await seedProfile(root);
@@ -377,11 +374,17 @@ test("another companion's handle is 404, a write without CSRF is 403, and a malf
     assert.equal(foreignWrite.status, 404);
     assert.equal(await codeOf(foreignWrite), "companion_not_found");
 
-    const noCsrf = await callHabits(origin, handle, session, {
-      apiVersion: 1,
-      expectedProfileRevision: profileRevision,
-      disabledHookIds: [],
-    }, { csrf: false });
+    const noCsrf = await callHabits(
+      origin,
+      handle,
+      session,
+      {
+        apiVersion: 1,
+        expectedProfileRevision: profileRevision,
+        disabledHookIds: [],
+      },
+      { csrf: false },
+    );
     assert.equal(noCsrf.status, 403);
     assert.equal(await codeOf(noCsrf), "csrf_failed");
 

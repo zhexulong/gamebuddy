@@ -50,7 +50,13 @@ test("an empty answer is no game, not a zero-byte game", () => {
 });
 
 test("a single instance still reads as one, which is what every non-paired run produces", () => {
-  const single = JSON.stringify({ Id: 11, Responding: true, CPU: 2, WorkingSet64: 1024 * 1024, PrivateMemorySize64: 2 * 1024 * 1024 });
+  const single = JSON.stringify({
+    Id: 11,
+    Responding: true,
+    CPU: 2,
+    WorkingSet64: 1024 * 1024,
+    PrivateMemorySize64: 2 * 1024 * 1024,
+  });
   const reading = describeGameProcesses(single);
   assert.equal(reading.instances, 1, "Windows answers an object, not an array, when exactly one process matches");
   assert.equal(reading.workingSetMb, 1);

@@ -30,7 +30,12 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { analyzeSource, HOST_GLOBALS, PARSE_ERROR_RULE, SCOPE_REFERENCE_RULES } from "../../tools/lib/scope-reference-audit.mjs";
+import {
+  analyzeSource,
+  HOST_GLOBALS,
+  PARSE_ERROR_RULE,
+  SCOPE_REFERENCE_RULES,
+} from "../../tools/lib/scope-reference-audit.mjs";
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));

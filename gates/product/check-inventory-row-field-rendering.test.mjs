@@ -195,7 +195,9 @@ test("one composer dropping the pack slot is red, even while the sibling still p
 test("both composers dropping it names both, and the field as undelivered", (t) => {
   const root = fixtureTree(t);
   rewrite(root, "host/src/fact-brief.ts", (source) => source.replace(" 槽 ${String(row.slot)} ", ""));
-  rewrite(root, "host/src/games/stardew/bridge/snapshot-projection.ts", (source) => source.replace(" [slot ${String(row.slot)}]", ""));
+  rewrite(root, "host/src/games/stardew/bridge/snapshot-projection.ts", (source) =>
+    source.replace(" [slot ${String(row.slot)}]", ""),
+  );
   const reading = auditInventoryRowFields({ root });
   assert.deepEqual(codes(reading).sort(), [
     "inventory_row_field_dropped:slot:inventoryItemFacts:carryingText",

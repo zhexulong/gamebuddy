@@ -39,7 +39,11 @@ test("a status published from a finally is a claim made without knowing the outc
     // THE EXPECTATION IS THE LIST, not a count beside it: one planted publication is one entry in this array, so a second
     // finding fails on the length AND the first match still has to hold.
     const expectedFindings = [/#present publishes #publishCompanionStatus from a finally/u];
-    assert.equal(findings.length, expectedFindings.length, `one publication in one finally: ${JSON.stringify(findings)}`);
+    assert.equal(
+      findings.length,
+      expectedFindings.length,
+      `one publication in one finally: ${JSON.stringify(findings)}`,
+    );
     assert.match(findings[0], expectedFindings[0]);
   } finally {
     rmSync(root, { recursive: true, force: true });

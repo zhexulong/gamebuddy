@@ -196,7 +196,9 @@ async function filingOf(fact: WorldFact): Promise<Filing> {
  */
 function wakes(fact: WorldFact): boolean {
   const kind = fact.semanticKind;
-  return fact.kind === "world_fact" && kind !== undefined && (kind in SALIENT_WAKE_KINDS || kind in PUMP_MINTED_WAKE_KINDS);
+  return (
+    fact.kind === "world_fact" && kind !== undefined && (kind in SALIENT_WAKE_KINDS || kind in PUMP_MINTED_WAKE_KINDS)
+  );
 }
 
 /** One receipt, filed at two instants: the only variation left once the pump lost its in-flight reading. */

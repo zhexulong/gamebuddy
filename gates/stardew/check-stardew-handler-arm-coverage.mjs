@@ -94,7 +94,9 @@ export function checkHandlerArmCoverage({ catalogSource, handlerSources, readOnl
 
 function readOnlyIdsFromArtifact(root) {
   const artifact = JSON.parse(readFileSync(join(root, SURFACE_ARTIFACT), "utf8"));
-  return new Set((artifact.actions ?? []).filter((action) => action.kind === "read_only").map((action) => action.actionId));
+  return new Set(
+    (artifact.actions ?? []).filter((action) => action.kind === "read_only").map((action) => action.actionId),
+  );
 }
 
 export function auditHandlerArmCoverage(root = ROOT) {

@@ -489,7 +489,10 @@ test("relaunch rejects a different game identity before opening a new binding", 
     /farmhand_preview_relaunch_identity_mismatch/,
   );
   assert.deepEqual(events, []);
-  assert.deepEqual(uncertain().map((dispatch) => dispatch.requestId), ["request_recovery_01"]);
+  assert.deepEqual(
+    uncertain().map((dispatch) => dispatch.requestId),
+    ["request_recovery_01"],
+  );
 });
 
 test("relaunch fails closed before recovery when the new launch is not receipt-backed", async () => {
@@ -509,7 +512,11 @@ test("relaunch fails closed before recovery when the new launch is not receipt-b
     relaunchFarmhandCompanionPreviewForTest(predecessor, config, dependencies(events, launch)),
     /receipt_backed_integration_launch_required/,
   );
-  assert.deepEqual(uncertain().map((dispatch) => dispatch.requestId), ["request_recovery_01"], "a failed authoritative launch must never invoke recovery");
+  assert.deepEqual(
+    uncertain().map((dispatch) => dispatch.requestId),
+    ["request_recovery_01"],
+    "a failed authoritative launch must never invoke recovery",
+  );
   assert.deepEqual(events, ["launch", "revoke", "close"]);
 });
 
@@ -529,7 +536,11 @@ test("relaunch rejects a new binding without the narrow receiptRecovery capabili
     relaunchFarmhandCompanionPreviewForTest(predecessor, config, dependencies(events, launch)),
     /farmhand_preview_receipt_recovery_capability_unavailable/,
   );
-  assert.deepEqual(uncertain().map((dispatch) => dispatch.requestId), ["request_recovery_01"], "no recovery may run without the validated capability");
+  assert.deepEqual(
+    uncertain().map((dispatch) => dispatch.requestId),
+    ["request_recovery_01"],
+    "no recovery may run without the validated capability",
+  );
   assert.deepEqual(events, ["launch", "revoke", "close"]);
 });
 
@@ -544,7 +555,11 @@ test("one explicit relaunch launches once, recovers the private coordinator once
       events.push("close");
     },
   };
-  assert.deepEqual(uncertain().map((dispatch) => dispatch.requestId), ["request_recovery_01"], "the predecessor coordinator must hold one uncertain dispatch");
+  assert.deepEqual(
+    uncertain().map((dispatch) => dispatch.requestId),
+    ["request_recovery_01"],
+    "the predecessor coordinator must hold one uncertain dispatch",
+  );
   const queries: Array<{ requestId: string; idempotencyKey: string }> = [];
   let actionExecuted = false;
   const base = handle();

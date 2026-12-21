@@ -97,7 +97,10 @@ test("① round66 reads 37 positioned events · 647 tiles · 38 tiles/action · 
     /body position carried by approach 17, arrival 23, settlement 4/u,
     "the account names WHICH facts carried a position, and the three counts sum to the 44",
   );
-  assert.equal(RECORD.carriers["approach:placed"] + RECORD.carriers["arrival:placed"] + RECORD.carriers["settlement:placed"], RECORD.placed);
+  assert.equal(
+    RECORD.carriers["approach:placed"] + RECORD.carriers["arrival:placed"] + RECORD.carriers["settlement:placed"],
+    RECORD.placed,
+  );
 });
 
 test("① the CLI agrees with the record, exit 0 on the pinned history", () => {
@@ -114,9 +117,7 @@ test("① the three crops walk 13 tiles where the best order walks 8 - the hand 
     ["60,10", "58,14", "60,9"],
     "the run harvested three crops, in this order",
   );
-  const walked = crops
-    .slice(1)
-    .reduce((sum, crop, index) => sum + manhattanLeg(crops[index], crop), 0);
+  const walked = crops.slice(1).reduce((sum, crop, index) => sum + manhattanLeg(crops[index], crop), 0);
   assert.equal(walked, 13, "60,10 → 58,14 → 60,9 is 6 + 7 tiles");
   const optimal = bestOrderFromStart(crops);
   assert.equal(optimal, 8, "the best order of the same three crops walks 8: 60,10 → 60,9 → 58,14");
@@ -133,7 +134,10 @@ test("① the three crops walk 13 tiles where the best order walks 8 - the hand 
 // ---------------------------------------------------------------------------------------------------------------------
 
 test("② walked / longest / excess are the legs they claim to be", () => {
-  assert.equal(RECORD.walked, RECORD.legs.reduce((sum, leg) => sum + leg, 0));
+  assert.equal(
+    RECORD.walked,
+    RECORD.legs.reduce((sum, leg) => sum + leg, 0),
+  );
   assert.equal(RECORD.longest, Math.max(...RECORD.legs));
   assert.equal(RECORD.excess, RECORD.walked - RECORD.bound);
   assert.equal(RECORD.legs.length, RECORD.positioned - 1, "n positions make n-1 legs");
@@ -210,10 +214,9 @@ test("③ THE FALSIFIER: a log whose positions are stripped is BLOCKED, not walk
 });
 
 test("③ THE FALSIFIER: one restored arrival turns the same log from BLOCKED into a reading", () => {
-  const one = readWalking(
-    logOf([receipt("move_to_tile", "target_reached", "tile=4,5;target=4,5;arrival=exact")]),
-    { source: "one arrival" },
-  );
+  const one = readWalking(logOf([receipt("move_to_tile", "target_reached", "tile=4,5;target=4,5;arrival=exact")]), {
+    source: "one arrival",
+  });
   assert.equal(auditWalkingMeasurement(one, "one arrival").verdict, "measured");
   assert.equal(one.positioned, 1);
   assert.equal(one.walked, 0);
@@ -236,10 +239,7 @@ test("③ a settlement that names its subject and no tile is COUNTED, and placin
   assert.equal(withoutTile?.total, 9, "seven chops, one cut weed and one broken rock name an id, not a tile");
   const chopped = TEXT.split("\n").find((line) => line.includes("tree_source_chopped"));
   assert.ok(chopped !== undefined);
-  const withTile = chopped.replace(
-    /"detail":"target=([^;"]+)/u,
-    '"detail":"tile=56,31;target=$1',
-  );
+  const withTile = chopped.replace(/"detail":"target=([^;"]+)/u, '"detail":"tile=56,31;target=$1');
   assert.notEqual(withTile, chopped, "the injected position has to land in the detail");
   const after = readWalking(TEXT.replace(chopped, withTile), { source: "one chop placed" });
   assert.equal(after.placed, RECORD.placed + 1, "the row was read all along; only its position was missing");
@@ -269,7 +269,7 @@ test("④ the run's own account reports 0 of 6 walking readings - the gap this r
   assert.match(ACCOUNT, /walking in the run's own account: 0 of 6 readings over 3 GAME_TURN_ACCOUNT line\(s\)/u);
   const withWalking = readWalking(
     `${logOf([receipt("move_to_tile", "target_reached", "tile=4,5;target=4,5")])}\n` +
-      'GAME_TURN_ACCOUNT turns opened 1 · walked 9 tiles · positioned events 2 · longest walk 9 tiles\n',
+      "GAME_TURN_ACCOUNT turns opened 1 · walked 9 tiles · positioned events 2 · longest walk 9 tiles\n",
     { source: "an account that reports its walking" },
   );
   assert.equal(withWalking.sessionAccount.readings, 3, "the three fields the account carried are counted as present");
@@ -305,10 +305,9 @@ test("④ THE FALSIFIER: a reading declared and never rendered fails on the next
 test("⑤ a destination is counted as `not the body` and does not move the walk", () => {
   const accepted = RECORD.carriers.destination;
   assert.ok(accepted > 0, "round66 accepted receipts state where the body is going");
-  const destinationOnly = readWalking(
-    logOf([receipt("move_to_tile", "accepted", "route_revision=1;target=3,11")]),
-    { source: "destination only" },
-  );
+  const destinationOnly = readWalking(logOf([receipt("move_to_tile", "accepted", "route_revision=1;target=3,11")]), {
+    source: "destination only",
+  });
   assert.equal(destinationOnly.placed, 0);
   assert.equal(destinationOnly.placement.counts[0].key, "not the body");
 });

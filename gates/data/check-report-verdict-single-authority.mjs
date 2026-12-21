@@ -69,7 +69,9 @@ export function verdictExpressions(source) {
 
 /** The identifier a value reads through: `verdict.state` and `verdict.reasonCode` share a root. */
 function rootOf(text) {
-  const cleaned = String(text).replace(/[;,]+$/u, "").trim();
+  const cleaned = String(text)
+    .replace(/[;,]+$/u, "")
+    .trim();
   const dotted = /^([A-Za-z0-9_$]+)\s*(?:\?\.|\.)/u.exec(cleaned);
   if (dotted !== null) return dotted[1];
   if (/^[A-Za-z0-9_$]+$/u.test(cleaned)) return cleaned;
@@ -145,7 +147,11 @@ export function checkVerdictSingleAuthority(root = ".") {
       const rawLineStart = raw.lastIndexOf("\n", at) + 1;
       const rawLineEnd = raw.indexOf("\n", at) === -1 ? raw.length : raw.indexOf("\n", at);
       const annotationWindow = raw.slice(rawLineStart, Math.min(raw.length, rawLineEnd + 200));
-      if (/\/\/\s*constant-outcome:/u.test(raw.slice(rawLineStart, rawLineEnd)) || /\/\/\s*constant-outcome:/u.test(annotationWindow)) continue;
+      if (
+        /\/\/\s*constant-outcome:/u.test(raw.slice(rawLineStart, rawLineEnd)) ||
+        /\/\/\s*constant-outcome:/u.test(annotationWindow)
+      )
+        continue;
       const owner = enclosingFunctionName(source, at);
       if (owner === null || !PROJECTION_NAME.test(owner)) continue;
       findings.push({

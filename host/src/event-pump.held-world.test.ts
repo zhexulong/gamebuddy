@@ -274,8 +274,7 @@ test("a_blocked_world_is_not_a_missing_surface: a kind that holds the world open
         fact.kind === "world_fact" &&
         kind !== undefined &&
         (kind in SALIENT_WAKE_KINDS || kind in PUMP_MINTED_WAKE_KINDS);
-      if (!wakesByItself)
-        findings.push(`${label}: opened a turn with no waking kind and no declaration to justify it`);
+      if (!wakesByItself) findings.push(`${label}: opened a turn with no waking kind and no declaration to justify it`);
       continue;
     }
     assert.equal(outcome.kind, "not_owed", `${label}: a fact either opens a turn or is answered not-owed`);

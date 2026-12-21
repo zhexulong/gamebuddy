@@ -255,7 +255,11 @@ test("a_turn_is_opened_where_a_fact_wakes_her", async () => {
     assert.equal(flushed.reason, NOT_OWED.noWakeKind, `${label}: the answer names the wake, not a re-statement`);
     assert.equal(turns.batches.length, 0, `${label}: no batch is composed for a call that owes no turn`);
     const account = pump.turnAccount;
-    assert.equal(account.notOwed[NOT_OWED.noWakeKind], 1, `${label}: the refusal is counted once, under its own reason`);
+    assert.equal(
+      account.notOwed[NOT_OWED.noWakeKind],
+      1,
+      `${label}: the refusal is counted once, under its own reason`,
+    );
     assert.deepEqual(
       account.noWakeKind,
       { [label === "world_fact" ? "world_fact:modal_presented" : label]: 1 },
@@ -272,7 +276,11 @@ test("a_turn_is_opened_where_a_fact_wakes_her", async () => {
     const next = await pump.flush(turns.sink);
     assert.equal(next.kind, "opened", `${label}: the next waking fact must open the turn the carried fact waits for`);
     const batch = turns.batches.at(-1)!;
-    assert.equal(pump.carriedInto(ticket), batch.batchId, `${label}: the ticket resolves to the batch that consumed it`);
+    assert.equal(
+      pump.carriedInto(ticket),
+      batch.batchId,
+      `${label}: the ticket resolves to the batch that consumed it`,
+    );
     const declined = batch.facts.filter((entry) => entry.semanticKind !== "time_milestone");
     assert.equal(
       declined.length,
@@ -319,7 +327,10 @@ test("a_turn_is_opened_where_a_fact_wakes_her", async () => {
     Object.keys(PUMP_MINTED_WAKE_KINDS).length,
     `${tally}: a declared wake must open its turn - it is the look, not the line, and waiting is how a stall goes unanswered`,
   );
-  assert.ok(opened.length > 0, `${tally}: no salient kind opened a turn, so the opened half of this gate proves nothing`);
+  assert.ok(
+    opened.length > 0,
+    `${tally}: no salient kind opened a turn, so the opened half of this gate proves nothing`,
+  );
   assert.ok(carried.length > 0, `${tally}: no shape was carried, so the carried half of this gate proves nothing`);
 });
 

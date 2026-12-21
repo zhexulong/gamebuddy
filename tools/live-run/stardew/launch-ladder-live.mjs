@@ -41,14 +41,23 @@ import {
   stampReclamation,
   writeKilledRunRecord,
 } from "../../lib/live-run-teardown.mjs";
-import { firstToLeaveLine, mergeChildren, openChildRoster, readChildRecord, writeChildRecord } from "../../lib/live-run-child-roster.mjs";
+import {
+  firstToLeaveLine,
+  mergeChildren,
+  openChildRoster,
+  readChildRecord,
+  writeChildRecord,
+} from "../../lib/live-run-child-roster.mjs";
 import { EVIDENCE_BUNDLE_FILES } from "../../lib/evidence-bundle.mjs";
 import { judgeResultFreshness, supersedePreviousResult } from "../core/result-freshness.mjs";
 import { waitForFixtureRootFree } from "../core/fixture-wait.mjs";
 import { resolveLiveRunRoot, runDirectoryName } from "../../lib/live-run-capture.mjs";
 import { openRunClosure } from "../../lib/live-run-closure.mjs";
 import { assertPromptSurfaceFresh } from "../core/prompt-surface-freshness.mjs";
-import { announceStardewFixtureRoots, resolveStardewFixtureRoots } from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import {
+  announceStardewFixtureRoots,
+  resolveStardewFixtureRoots,
+} from "../../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import { STARDEW_MOD_FOLDER } from "../../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { normalizeLiveRunWindowMode } from "../../lib/stardew-live-run.mjs";
 import { createLaunchPhaseLog, writeLaunchPhaseHandover } from "../core/launch-phase.mjs";
@@ -600,7 +609,8 @@ childSettled = new Promise((resolve) => {
   });
   markPhase("orchestrator_spawned");
   closureFacts.childPid = Number.isInteger(child.pid) ? child.pid : null;
-  if (Number.isInteger(child.pid)) childRoster.started({ role: "orchestrator", pid: child.pid, startedAtMs: launchedAtMs });
+  if (Number.isInteger(child.pid))
+    childRoster.started({ role: "orchestrator", pid: child.pid, startedAtMs: launchedAtMs });
   // stdio is inherited now (the orchestrator and SMAPI need a real console), so there
   // are no pipes to collect. The orchestrator writes its own diagnostics to the
   // terminal and to its runner log; nothing here fabricates a stdout artefact from a

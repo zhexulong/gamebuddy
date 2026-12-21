@@ -137,7 +137,8 @@ test("an empty population is blocked, not passed", () => {
 test("a gitignored build output is not a missing commit", () => {
   const root = makeRepository({
     ".gitignore": "dist/\n",
-    "tools/runner.mjs": 'import { generated } from "../../tools/dist/generated.mjs";\n\nexport const value = generated;\n',
+    "tools/runner.mjs":
+      'import { generated } from "../../tools/dist/generated.mjs";\n\nexport const value = generated;\n',
     "tools/dist/generated.mjs": "export const generated = 1;\n",
   });
   commit(root, [".gitignore", "tools/runner.mjs"]);

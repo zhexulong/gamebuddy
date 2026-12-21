@@ -164,13 +164,13 @@ export function CompanionInspectorDrawer({
         <p data-companion-inspector-unavailable>{labels.companionInspectorUnavailable}</p>
       ) : (
         <CompanionProfileBody
-                  profile={view.profile}
-                  labels={labels}
-                  handle={companion.handle}
-                  api={api}
-                  csrfToken={csrfToken}
-                  locale={locale}
-                />
+          profile={view.profile}
+          labels={labels}
+          handle={companion.handle}
+          api={api}
+          csrfToken={csrfToken}
+          locale={locale}
+        />
       )}
     </ContextDrawer>
   );

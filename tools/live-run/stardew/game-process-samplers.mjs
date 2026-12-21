@@ -79,9 +79,7 @@ export function describeGameProcesses(text) {
   const trimmed = String(text ?? "").trim();
   if (trimmed === "") return null;
   const parsed = JSON.parse(trimmed);
-  const all = (Array.isArray(parsed) ? parsed : [parsed]).filter(
-    (row) => row !== null && typeof row === "object",
-  );
+  const all = (Array.isArray(parsed) ? parsed : [parsed]).filter((row) => row !== null && typeof row === "object");
   if (all.length === 0) return null;
   const sum = (key) =>
     all.some((row) => typeof row[key] === "number")

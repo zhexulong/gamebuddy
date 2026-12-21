@@ -105,7 +105,11 @@ const BASE_SNAPSHOT: Snapshot = {
   weather: "sunny",
 };
 
-function compile(script: string, overrides: Partial<Snapshot> = {}, tileWorkspace?: StardewTileWorkspace): CompiledPlan {
+function compile(
+  script: string,
+  overrides: Partial<Snapshot> = {},
+  tileWorkspace?: StardewTileWorkspace,
+): CompiledPlan {
   return compilePlanScript(
     { script },
     {

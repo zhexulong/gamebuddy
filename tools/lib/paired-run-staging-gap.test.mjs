@@ -12,7 +12,9 @@ test("both ways the world can fail to hold her where she was put are a staging g
     true,
   );
   assert.equal(
-    S1_STAGING_UNAVAILABLE.test("s1_placement_reported_but_she_moved:44,10:placed=45,9:attempts=9:first=91ms:within=3067ms"),
+    S1_STAGING_UNAVAILABLE.test(
+      "s1_placement_reported_but_she_moved:44,10:placed=45,9:attempts=9:first=91ms:within=3067ms",
+    ),
     true,
   );
   assert.equal(S1_STAGING_UNAVAILABLE.test("paired_companion_world_givens_unavailable"), true);

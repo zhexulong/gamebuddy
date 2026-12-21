@@ -30,11 +30,17 @@ export const CONFIRMATION_READINGS = 2;
  *
  * Answers `null` while the run is still alive, and a named code when it is not.
  */
-export function livenessVerdict({ gameProcesses, silentForMs, readingsSayingTheSame, stalledAfterMs = STALLED_AFTER_MS }) {
+export function livenessVerdict({
+  gameProcesses,
+  silentForMs,
+  readingsSayingTheSame,
+  stalledAfterMs = STALLED_AFTER_MS,
+}) {
   if (!Number.isFinite(gameProcesses) || !Number.isFinite(silentForMs)) return null;
   const confirmed = readingsSayingTheSame >= CONFIRMATION_READINGS;
   if (gameProcesses === 0) return confirmed ? "runtime_ended:no_game_process" : null;
-  if (silentForMs >= stalledAfterMs) return confirmed ? `runtime_stalled:no_timeline_write_for_${String(Math.round(silentForMs / 1000))}s` : null;
+  if (silentForMs >= stalledAfterMs)
+    return confirmed ? `runtime_stalled:no_timeline_write_for_${String(Math.round(silentForMs / 1000))}s` : null;
   return null;
 }
 
@@ -54,7 +60,10 @@ export function readRunLiveness({ runRoot, nowMs = Date.now(), stalledAfterMs = 
     .map((path) => statSync(path).mtimeMs)
     .filter((ms) => Number.isFinite(ms));
   if (written.length === 0)
-    return Object.freeze({ verdict: "not_measured", detail: `${String(files.length)} file(s) looked for, none written` });
+    return Object.freeze({
+      verdict: "not_measured",
+      detail: `${String(files.length)} file(s) looked for, none written`,
+    });
   const silentForMs = Math.max(0, nowMs - Math.max(...written));
   const seconds = String(Math.round(silentForMs / 1000));
   return Object.freeze({

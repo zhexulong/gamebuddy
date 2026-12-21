@@ -2,10 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { resolve, sep, win32 } from "node:path";
 
-import {
-  readPublishedStardewModPackageContract,
-  verifyPublishedStardewModPackage,
-} from "../mod-package-contract.js";
+import { readPublishedStardewModPackageContract, verifyPublishedStardewModPackage } from "../mod-package-contract.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { createPublishedWindowsReparseInspector } from "../windows-reparse-inspector/index.js";
 import { probeStardewGameRoot } from "./discovery.js";

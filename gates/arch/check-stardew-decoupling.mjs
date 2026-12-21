@@ -45,7 +45,8 @@ const checks = [
     status: passed === null || failed === null ? "failed" : "passed",
     detail:
       passed === null || failed === null
-        ? "the suite printed no tally, so nothing here is evidence: " + output.split("\n").slice(-6).join(" / ").slice(0, 400)
+        ? "the suite printed no tally, so nothing here is evidence: " +
+          output.split("\n").slice(-6).join(" / ").slice(0, 400)
         : `${String(passed + failed)} case(s): ${String(passed)} passed, ${String(failed)} failed`,
   },
   {

@@ -202,6 +202,10 @@ test("a_silent_terminator_does_not_speak: world-opened swallows the line by name
   const line = `turns examined ${String(driven.length)} · world-opened ${String(worldOpened)} · swallowed ${String(swallowed)} · player-opened ${String(playerOpened)} · presented ${String(presented)}`;
   process.stderr.write(`${line}\n`);
   assert.deepEqual(findings, [], `${line}\n${findings.join("\n")}`);
-  assert.equal(swallowed, worldOpened, `${line}: every world-opened turn with only an expression call must be swallowed`);
+  assert.equal(
+    swallowed,
+    worldOpened,
+    `${line}: every world-opened turn with only an expression call must be swallowed`,
+  );
   assert.equal(presented, playerOpened, `${line}: every player-opened turn with the same shape must be presented`);
 });

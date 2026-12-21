@@ -125,12 +125,7 @@ function refusalFields(sentence: string): Readonly<Record<string, string>> {
 }
 
 function submissionRefusal(nodes: unknown, connection: GameConnection): Readonly<Record<string, string>> {
-  const refusal = bodyProgramSubmissionRefusal(
-    connection,
-    DEFAULT_INTEGRATION_ACTION_POLICY,
-    POLICY_IDENTITY,
-    nodes,
-  );
+  const refusal = bodyProgramSubmissionRefusal(connection, DEFAULT_INTEGRATION_ACTION_POLICY, POLICY_IDENTITY, nodes);
   assert.ok(refusal !== null, "the fixture must be refused, or this case asserts nothing");
   return refusalFields(refusal);
 }

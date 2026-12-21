@@ -754,7 +754,9 @@ export function checkPlatformRoutePurity({ root = REPOSITORY_ROOT, scope = WEB_S
       clients: reach.length,
       replaces: row.replaces.length,
     });
-    reading.reaches.push(...reach.map((site) => ({ concern: row.concern, at: `${site.file}:${site.line}`, text: row.path })));
+    reading.reaches.push(
+      ...reach.map((site) => ({ concern: row.concern, at: `${site.file}:${site.line}`, text: row.path })),
+    );
     if (reach.length === 0)
       reading.violations.push({
         code: "platform_route_unread",
@@ -877,7 +879,9 @@ export function renderGameMountReport(result, out = process.stdout) {
       `browser client(s) ${result.reaches.length} · retired Chat-half spelling(s) ${result.retired.length}\n`,
   );
   for (const row of result.debtRows)
-    out.write(`  platform ${row.method} ${row.path} (${row.concern}): ${row.clients} client(s), ${row.replaces} retired\n`);
+    out.write(
+      `  platform ${row.method} ${row.path} (${row.concern}): ${row.clients} client(s), ${row.replaces} retired\n`,
+    );
   for (const row of result.retired)
     out.write(`  retired ${row.concern}: ${row.needle} - ${row.sites} remaining site(s)\n`);
   for (const violation of result.violations) out.write(`✖ ${violation.code}: ${violation.at} - ${violation.detail}\n`);

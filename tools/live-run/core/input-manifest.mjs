@@ -56,7 +56,6 @@ export function inputManifestPathForResult(resultPath) {
   return `${stem}${MANIFEST_SUFFIX}`;
 }
 
-
 /** Every entry of a Pi session record, with a half-written last line skipped rather than repaired. */
 export function readSessionEntries(sessionPath) {
   if (typeof sessionPath !== "string" || sessionPath.length === 0) return null;
@@ -125,9 +124,18 @@ export function preambleSections(preamble) {
   if (blocks.length === 0) return [];
   const surface = blocks[0];
   const sections = [
-    { id: "prompt:surface_block", text: lines.slice(surface.from, surface.to + 1).join("\n").trim() },
+    {
+      id: "prompt:surface_block",
+      text: lines
+        .slice(surface.from, surface.to + 1)
+        .join("\n")
+        .trim(),
+    },
   ];
-  const authored = lines.slice(surface.to + 1).join("\n").trim();
+  const authored = lines
+    .slice(surface.to + 1)
+    .join("\n")
+    .trim();
   if (authored.length > 0) sections.push({ id: "prompt:authored", text: authored });
   return sections;
 }

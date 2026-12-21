@@ -377,7 +377,9 @@ test("the launcher's steps say what it reaped and by which pid, and what it rest
 
   // A row whose handle never reported an exit is `unknown`, and never `code=0`.
   const unobservedExit = launcherReclamationSteps({
-    record: { children: [{ role: "game", pid: 4321, startedAtMs: 1_000, exit: { code: null, signal: null, atMs: null } }] },
+    record: {
+      children: [{ role: "game", pid: 4321, startedAtMs: 1_000, exit: { code: null, signal: null, atMs: null } }],
+    },
     survivors: [],
     fixtureRestore: { ok: true, error: null },
   });

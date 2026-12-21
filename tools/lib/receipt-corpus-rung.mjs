@@ -36,7 +36,8 @@ export function receiptCorpusRung({
     { cwd: REPO, encoding: "utf8", timeout: timeoutMs },
   );
   const ms = Date.now() - startedAt;
-  if (outcome.error?.code === "ETIMEDOUT") return { status: "failed", ms, examined: 0, reason: `timeout:${timeoutMs}ms` };
+  if (outcome.error?.code === "ETIMEDOUT")
+    return { status: "failed", ms, examined: 0, reason: `timeout:${timeoutMs}ms` };
   const output = `${outcome.stdout ?? ""}${outcome.stderr ?? ""}`;
   const tests = Number(/^ℹ tests (\d+)$/mu.exec(output)?.[1] ?? "0");
   const pass = Number(/^ℹ pass (\d+)$/mu.exec(output)?.[1] ?? "0");
@@ -46,7 +47,11 @@ export function receiptCorpusRung({
       status: "failed",
       ms,
       examined: tests,
-      firstError: output.split("\n").find((line) => /^✖ /u.test(line))?.trim() ?? "receipt_corpus_gate_without_failure_line",
+      firstError:
+        output
+          .split("\n")
+          .find((line) => /^✖ /u.test(line))
+          ?.trim() ?? "receipt_corpus_gate_without_failure_line",
     };
   return { status: "passed", ms, examined: tests };
 }

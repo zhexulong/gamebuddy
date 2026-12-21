@@ -94,7 +94,10 @@ test("a stale artifact names the input, its mtime, the build stamp and that the 
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}input /u),
-      new RegExp(`^ {2}input host/src/games/stardew/bridge/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `, "u"),
+      new RegExp(
+        `^ {2}input host/src/games/stardew/bridge/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `,
+        "u",
+      ),
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}artifact /u),

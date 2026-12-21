@@ -13,7 +13,12 @@
  * </p>
  */
 import { type ActionPolicyCatalogue, actionPolicyCatalogue } from "../action-policy/action-policy.js";
-import { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, listBehaviourHabits, validateBehaviourHooks } from "../behaviour-hooks.js";
+import {
+  cancelSafeHookActionIdsFromAdapters,
+  effectiveBehaviourHooks,
+  listBehaviourHabits,
+  validateBehaviourHooks,
+} from "../behaviour-hooks.js";
 import type { IdentityProfile } from "../identity-profile.js";
 import { type CompanionProfileBindingRefresh, writeMountedIdentityProfile } from "./mounted-identity-profile-write.js";
 
@@ -38,7 +43,8 @@ export function projectCompanionHabits(
   const verdict = validateBehaviourHooks(profile?.behaviourHooks, {
     cancelSafeActionIds: cancelSafeHookActionIdsFromAdapters(catalogue.adapters),
   });
-  if (!verdict.ok) return Object.freeze({ present: false, items: Object.freeze([]), staleDisabledIds: Object.freeze([]) });
+  if (!verdict.ok)
+    return Object.freeze({ present: false, items: Object.freeze([]), staleDisabledIds: Object.freeze([]) });
   const disabled = profile?.disabledBehaviourHooks ?? [];
   const effective = effectiveBehaviourHooks(verdict.hooks, disabled);
   return Object.freeze({

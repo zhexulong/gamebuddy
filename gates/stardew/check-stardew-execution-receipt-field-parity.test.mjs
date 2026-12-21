@@ -91,10 +91,7 @@ test("parses the Mod ledger record LocalExecutionReceipt into the authority's fi
   const declared = DOCUMENTED_EXTRAS["BridgeProtocolModels.cs/LocalExecutionReceipt"];
   assert.deepEqual(
     sorted(ledger.wire),
-    sorted([
-      ...AUTHORITY_FIELDS.filter((field) => !(field in DOCUMENTED_LEDGER_OMISSIONS)),
-      ...declared,
-    ]),
+    sorted([...AUTHORITY_FIELDS.filter((field) => !(field in DOCUMENTED_LEDGER_OMISSIONS)), ...declared]),
   );
 });
 

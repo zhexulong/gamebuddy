@@ -323,11 +323,7 @@ test("Stardew launcher does not broadcast a receipt whose answer the model alrea
       await mod.stop();
     }
   }
-  assert.deepEqual(
-    findings,
-    [],
-    "receipts examined " + String(cases.length) + ": " + findings.join("; "),
-  );
+  assert.deepEqual(findings, [], "receipts examined " + String(cases.length) + ": " + findings.join("; "));
 });
 
 function frame(value: unknown): Buffer {

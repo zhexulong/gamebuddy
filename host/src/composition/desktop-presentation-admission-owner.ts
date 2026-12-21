@@ -487,14 +487,14 @@ function createTavernManagementDomains(
    * as her directive - the same record, one member over - and the same repin, because a Chat
    * that mounts against this profile mounts against all of it.
    */
-/**
- * The mounted companion's habits, and the player's switches on them.
- *
- * The rules live on the identity profile the runtime pushes from (`behaviourHooks`), and the switches are the
- * `disabledBehaviourHooks` override on that same record - so this pair is addressed and CASed exactly like her
- * directive and her examples: the mounted companion's handle resolves, any other handle is null (404), and a save
- * against a revision the panel did not see is refused by name rather than overwriting another panel's edit.
- */
+  /**
+   * The mounted companion's habits, and the player's switches on them.
+   *
+   * The rules live on the identity profile the runtime pushes from (`behaviourHooks`), and the switches are the
+   * `disabledBehaviourHooks` override on that same record - so this pair is addressed and CASed exactly like her
+   * directive and her examples: the mounted companion's handle resolves, any other handle is null (404), and a save
+   * against a revision the panel did not see is refused by name rather than overwriting another panel's edit.
+   */
   const companionHabitsService = Object.freeze({
     async read(handle: string) {
       if (handle !== companionHandleFor(currentCompanionId)) return null;

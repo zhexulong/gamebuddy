@@ -433,12 +433,17 @@ test("one refused call costs only itself, measured on every per-call refusal sit
   assert.equal(current.status, 0, `the tree under review has to pass this gate:\n${output.slice(0, 4000)}`);
   const reading = output.split("\n").find((line) => line.startsWith("plan_legal_fixpoint refused_call_cost "));
   assert.ok(reading, `the refusing-cost population was not printed:\n${output.slice(0, 4000)}`);
-  const counted = /sites examined (\d+) · per-call (\d+) · transition-orphaned (\d+) · whole-batch (\d+)$/u.exec(reading);
+  const counted = /sites examined (\d+) · per-call (\d+) · transition-orphaned (\d+) · whole-batch (\d+)$/u.exec(
+    reading,
+  );
   assert.ok(counted, `the population line has to name all four counts: ${reading}`);
   assert.ok(Number(counted[1]) > 0, "a population of zero is blocked, never green");
   // THE DECLARED EXCEPTION IS COUNTED BESIDE THE RULE, not subtracted from it: every site is either a per-call cost or a
   // refused transition whose successor is orphaned, and the population refuses to pass if the exception vanishes.
-  assert.ok(Number(counted[3]) > 0, `the declared transitions are published, so their sites must be measured: ${reading}`);
+  assert.ok(
+    Number(counted[3]) > 0,
+    `the declared transitions are published, so their sites must be measured: ${reading}`,
+  );
   assert.equal(
     Number(counted[2]) + Number(counted[3]),
     Number(counted[1]),

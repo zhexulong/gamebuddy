@@ -80,11 +80,11 @@ export class IncrementalSpeechAccumulator {
  * closer. The name pattern is the tool-id alphabet, so ordinary dialogue containing `<` is untouched.
  */
 // Scaffolding is excluded here for the same reason it is excluded from the open pattern: the accumulator has its own, older
-  // handling for `<thinking>`/`<thought>`, and an existing case pins that it still reaches the presenter's text.
-  const TOOL_INVOCATION_BLOCK = /<(?!thinking\b|thought\b)([a-z][a-z0-9_]*)\b[^>]*>[\s\S]*?<\/\1>/gu;
+// handling for `<thinking>`/`<thought>`, and an existing case pins that it still reaches the presenter's text.
+const TOOL_INVOCATION_BLOCK = /<(?!thinking\b|thought\b)([a-z][a-z0-9_]*)\b[^>]*>[\s\S]*?<\/\1>/gu;
 // `<thinking>` and `<thought>` are scaffolding with their own handling below; they are NOT tool ids, and matching them here truncated
-  // the buffer at the first block (measured: the suite's own "does not close a sentence inside an open thinking block" went red).
-  const TOOL_INVOCATION_OPEN = /<(?!thinking\b|thought\b)[a-z][a-z0-9_]*\b[^>]*>/u;
+// the buffer at the first block (measured: the suite's own "does not close a sentence inside an open thinking block" went red).
+const TOOL_INVOCATION_OPEN = /<(?!thinking\b|thought\b)[a-z][a-z0-9_]*\b[^>]*>/u;
 
 /** Removes every complete tool-invocation block: those bytes are a call, never a line the player should read. */
 export function stripToolInvocationBlocks(text: string): string {

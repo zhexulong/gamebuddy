@@ -18,7 +18,8 @@ import { percentile } from "../../gates/data/check-live-run-game-thread-cost.mjs
 /** The wall clock between two receipts, in milliseconds, from the timeline's own ordering. */
 export function interReceiptGaps(receiptTimesMs) {
   const gaps = [];
-  for (let index = 1; index < receiptTimesMs.length; index++) gaps.push(receiptTimesMs[index] - receiptTimesMs[index - 1]);
+  for (let index = 1; index < receiptTimesMs.length; index++)
+    gaps.push(receiptTimesMs[index] - receiptTimesMs[index - 1]);
   return gaps;
 }
 
@@ -54,7 +55,11 @@ export function timeAttribution({ events = [], receiptTimesMs = [], refusals = n
     refusals:
       refusals === null
         ? null
-        : Object.freeze({ examined: refusals.examined ?? 0, loops: (refusals.loops ?? []).length, codes: refusals.reason ?? null }),
+        : Object.freeze({
+            examined: refusals.examined ?? 0,
+            loops: (refusals.loops ?? []).length,
+            codes: refusals.reason ?? null,
+          }),
     mainThread:
       mainThread === null
         ? null
@@ -97,7 +102,10 @@ export function formatTimeAttribution(reading) {
     reading.mainThread === null || reading.mainThread.length === 0
       ? "game thread: not_measured (no Mod trace read)"
       : `game thread worst ${reading.mainThread
-          .map((family) => `${family.family} x${String(family.count)} ${String(family.totalMs)} ms max ${String(family.maxMs)} ms`)
+          .map(
+            (family) =>
+              `${family.family} x${String(family.count)} ${String(family.totalMs)} ms max ${String(family.maxMs)} ms`,
+          )
           .join(" · ")} (Mod trace)`,
   );
   return lines;

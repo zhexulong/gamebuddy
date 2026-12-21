@@ -129,9 +129,16 @@ test("a run the provider starved says so, once, in the player's language", () =>
   });
   const english = resolveProviderTerminatedSystemNotice("en-US");
   assert.match(english.text, /run has ended/u);
-  assert.doesNotMatch(english.text, /provider_empty_completion/u, "the artifact's code is not something a player reads");
+  assert.doesNotMatch(
+    english.text,
+    /provider_empty_completion/u,
+    "the artifact's code is not something a player reads",
+  );
   assert.ok(english.text.length <= 256);
-  assert.throws(() => resolvePlayerInputRefusalNotice("system.player_input.not_delivered", "zh_CN"), /invalid_system_notice_locale/);
+  assert.throws(
+    () => resolvePlayerInputRefusalNotice("system.player_input.not_delivered", "zh_CN"),
+    /invalid_system_notice_locale/,
+  );
 });
 
 /**
@@ -140,9 +147,9 @@ test("a run the provider starved says so, once, in the player's language", () =>
  * nobody produces is dead vocabulary a reader would have to keep in step by hand. This crosses the two.
  */
 test("the schema carries exactly the keys these resolvers can produce", () => {
-  const schema = JSON.parse(
-    readFileSync(new URL("../../protocol/bridge-v1.schema.json", import.meta.url), "utf8"),
-  ) as { $defs: { systemNoticeRequest: { properties: { key: { enum: readonly string[] } } } } };
+  const schema = JSON.parse(readFileSync(new URL("../../protocol/bridge-v1.schema.json", import.meta.url), "utf8")) as {
+    $defs: { systemNoticeRequest: { properties: { key: { enum: readonly string[] } } } };
+  };
   const declared = schema.$defs.systemNoticeRequest.properties.key.enum;
 
   const produced = new Set<string>();

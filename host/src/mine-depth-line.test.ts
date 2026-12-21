@@ -54,7 +54,11 @@ test("inside the mine the floor prints, and so does what the elevator reaches", 
 });
 
 test("a floor deeper than anything reached is still the floor she is on", () => {
-  assert.equal(formatMineDepth(withDepth(20, 15), false), "floor 20 of the mines", "the ladder goes further than the elevator");
+  assert.equal(
+    formatMineDepth(withDepth(20, 15), false),
+    "floor 20 of the mines",
+    "the ladder goes further than the elevator",
+  );
   assert.equal(formatMineDepth(withDepth(20, null), true), "矿洞第 20 层");
 });
 

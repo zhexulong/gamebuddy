@@ -272,15 +272,14 @@ test("a pass runs the published table, and --only selects exactly the named gate
   );
   assert.equal(selectGates([PASSING_GATE])[0].terminalReasonCode, TERMINAL_REASON_CODE.get(PASSING_GATE));
   assert.throws(() => selectGates(["not_an_action"]), /unknown_gate_action:not_an_action/);
-  assert.throws(
-    () => selectGates([PASSING_GATE, PASSING_GATE]),
-    new RegExp(`duplicate_gate_action:${PASSING_GATE}`),
-  );
+  assert.throws(() => selectGates([PASSING_GATE, PASSING_GATE]), new RegExp(`duplicate_gate_action:${PASSING_GATE}`));
 });
 
 test("a logical save name leaves the template name to the bootstrap-observed slot", () => {
   const { args, env } = batchRequest({ only: [PASSING_GATE] });
-  const logicalArgs = args.map((value) => (value === "GameBuddyFixtureBatch_445094166" ? "GameBuddyFixtureBatch" : value));
+  const logicalArgs = args.map((value) =>
+    value === "GameBuddyFixtureBatch_445094166" ? "GameBuddyFixtureBatch" : value,
+  );
   const request = parseBatchArgs(logicalArgs, env);
   assert.equal(request.saveName, "GameBuddyFixtureBatch");
   assert.equal(
@@ -339,7 +338,9 @@ test("the precheck reuses the two existing runner-can-open gates rather than re-
   );
   for (const gate of RUNNER_CAN_OPEN_GATES) {
     const raw = gate.nodeArguments.at(-1);
-    const script = raw.startsWith("tools/") ? new URL(`./${raw.slice("tools/".length)}`, import.meta.url) : new URL(`../${raw}`, import.meta.url);
+    const script = raw.startsWith("tools/")
+      ? new URL(`./${raw.slice("tools/".length)}`, import.meta.url)
+      : new URL(`../${raw}`, import.meta.url);
     assert.ok(existsSync(script), `${gate.name} must name a real gate`);
   }
 });
@@ -510,7 +511,10 @@ test("a contract-route gate runs through runContractGate and never the launcher 
   ]);
 
   const blocked = await runBatch({
-    argv: batchRequest({ only: [CONTRACT_GATE.actionId], runDir: mkdtempSync(join(tmpdir(), "action-gate-batch-contract-blocked-")) }).args,
+    argv: batchRequest({
+      only: [CONTRACT_GATE.actionId],
+      runDir: mkdtempSync(join(tmpdir(), "action-gate-batch-contract-blocked-")),
+    }).args,
     env,
     runPrecheck: () => PRECHECK_PASS,
     runGate: async () => {

@@ -132,7 +132,11 @@ test("with pacing on, a short sound is heard before the words it introduces", as
       false,
       `the sound must not say \`${claim}\`: ${JSON.stringify(sound)}`,
     );
-  assert.deepEqual(finals, ["我先去看看东边那片。"], "the committed reply lands once, and it is the reply that was streamed");
+  assert.deepEqual(
+    finals,
+    ["我先去看看东边那片。"],
+    "the committed reply lands once, and it is the reply that was streamed",
+  );
 });
 
 test("pacing loses no text: the pieces plus the committed reply carry the whole answer", async () => {

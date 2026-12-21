@@ -381,11 +381,7 @@ test("a player line refused by a finished run is announced once, in the player's
     "and its identity is the player's own event id, so a bridge retry cannot say it twice",
   );
   assert.match(refusals[0]!.text, /已经结束/u, "the line says why, in the player's own language");
-  assert.doesNotMatch(
-    refusals[0]!.text,
-    /player_input_run_terminated|[a-z]+_[a-z]+/u,
-    "and never the wire code",
-  );
+  assert.doesNotMatch(refusals[0]!.text, /player_input_run_terminated|[a-z]+_[a-z]+/u, "and never the wire code");
 
   service.close();
 });
@@ -411,11 +407,7 @@ test("a turn that answered settles the capsule back to idle", async () => {
   // settled - the pairing no reader could get from silence.
   const busyIndex = states.indexOf("thinking");
   assert.notEqual(busyIndex, -1, "the turn itself was drawn as busy");
-  assert.equal(
-    states[busyIndex + 1],
-    "idle",
-    `the turn that returned settles the capsule: ${JSON.stringify(states)}`,
-  );
+  assert.equal(states[busyIndex + 1], "idle", `the turn that returned settles the capsule: ${JSON.stringify(states)}`);
 
   service.close();
 });

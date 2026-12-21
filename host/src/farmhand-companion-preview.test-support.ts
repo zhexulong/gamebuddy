@@ -3,7 +3,10 @@ import { createCompanionLiveEvidenceArtifact } from "./companion-live-evidence-a
 import { createLiveSourceAttester } from "./companion-live-source-attestation.js";
 import type { CompanionLoop } from "./companion-loop.js";
 import type { FarmhandPresentationBridge } from "./games/stardew/farmhand-companion-presentation.js";
-import { createFarmhandCompanionStatusPresenter, createFarmhandSystemNoticePresenter } from "./games/stardew/farmhand-companion-presentation.js";
+import {
+  createFarmhandCompanionStatusPresenter,
+  createFarmhandSystemNoticePresenter,
+} from "./games/stardew/farmhand-companion-presentation.js";
 import type { CompanionHostService } from "./host-service.js";
 import { GameTurnLineageTracker } from "./host-service.js";
 import {

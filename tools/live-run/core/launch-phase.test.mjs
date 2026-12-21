@@ -36,12 +36,20 @@ test("a_second_handover_replaces_the_first_whole", (t) => {
   const directory = scratch();
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, "phases.json");
-  writeLaunchPhaseHandover({ path, startedAtMs: 1_000, records: [{ phase: "launcher_start", elapsedMs: 0, atMs: 1_000 }] });
+  writeLaunchPhaseHandover({
+    path,
+    startedAtMs: 1_000,
+    records: [{ phase: "launcher_start", elapsedMs: 0, atMs: 1_000 }],
+  });
   const second = writeLaunchPhaseHandover({
     path,
     startedAtMs: 2_000,
     records: [{ phase: "game_launched", elapsedMs: 5, atMs: 2_005 }],
   });
-  assert.deepEqual(readLaunchPhaseHandover(path), second, "the reader sees the second document, not a merge of the two");
+  assert.deepEqual(
+    readLaunchPhaseHandover(path),
+    second,
+    "the reader sees the second document, not a merge of the two",
+  );
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).records, second.records, "one document, whole");
 });

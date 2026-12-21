@@ -185,7 +185,10 @@ test("fails closed on non-relative static imports without traversing unsafe spec
     (root) => {
       const report = checkHostProductionImportBoundary({ root, roots });
       assert.equal(report.verdict, "blocked");
-      assert.deepEqual(report.inspectedFiles, ["host/src/composition/stardew/farmhand-companion-preview.ts", "host/src/main.ts"]);
+      assert.deepEqual(report.inspectedFiles, [
+        "host/src/composition/stardew/farmhand-companion-preview.ts",
+        "host/src/main.ts",
+      ]);
       assert.deepEqual(report.violations, [
         {
           kind: "unresolved_nonrelative_import",
@@ -239,7 +242,10 @@ test("blocks relative paths that escape canonical host/src before traversal, inc
     },
     (root) => {
       const report = checkHostProductionImportBoundary({ root, roots });
-      assert.deepEqual(report.inspectedFiles, ["host/src/composition/stardew/farmhand-companion-preview.ts", "host/src/main.ts"]);
+      assert.deepEqual(report.inspectedFiles, [
+        "host/src/composition/stardew/farmhand-companion-preview.ts",
+        "host/src/main.ts",
+      ]);
       assert.deepEqual(report.violations, [
         {
           kind: "relative_import_escapes_host_source",
@@ -590,12 +596,12 @@ test("traverses default node:module createRequire imports in transitive sources"
         },
       ]);
       assert.deepEqual(report.inspectedFiles, [
-      "host/src/composition/stardew/farmhand-companion-preview.ts",
-      "host/src/continuity.ts",
-      "host/src/main.ts",
-      "host/src/nested.ts",
-      "host/src/relay.ts",
-    ]);
+        "host/src/composition/stardew/farmhand-companion-preview.ts",
+        "host/src/continuity.ts",
+        "host/src/main.ts",
+        "host/src/nested.ts",
+        "host/src/relay.ts",
+      ]);
     },
   );
 });
@@ -625,12 +631,12 @@ test("traverses factory-produced CommonJS relative imports in transitive sources
         },
       ]);
       assert.deepEqual(report.inspectedFiles, [
-      "host/src/composition/stardew/farmhand-companion-preview.ts",
-      "host/src/continuity.ts",
-      "host/src/main.ts",
-      "host/src/nested.ts",
-      "host/src/relay.ts",
-    ]);
+        "host/src/composition/stardew/farmhand-companion-preview.ts",
+        "host/src/continuity.ts",
+        "host/src/main.ts",
+        "host/src/nested.ts",
+        "host/src/relay.ts",
+      ]);
     },
   );
 });
@@ -659,11 +665,11 @@ test("blocks module.require aliases in transitive CommonJS sources", async () =>
         },
       ]);
       assert.deepEqual(report.inspectedFiles, [
-      "host/src/composition/stardew/farmhand-companion-preview.ts",
-      "host/src/continuity.ts",
-      "host/src/main.ts",
-      "host/src/relay.ts",
-    ]);
+        "host/src/composition/stardew/farmhand-companion-preview.ts",
+        "host/src/continuity.ts",
+        "host/src/main.ts",
+        "host/src/relay.ts",
+      ]);
     },
   );
 });
@@ -1101,7 +1107,10 @@ test("does not mistake comments, ordinary strings, or unrooted tests for imports
       const report = checkHostProductionImportBoundary({ root, roots });
       assert.equal(report.verdict, "passed");
       assert.deepEqual(report.violations, []);
-      assert.deepEqual(report.inspectedFiles, ["host/src/composition/stardew/farmhand-companion-preview.ts", "host/src/main.ts"]);
+      assert.deepEqual(report.inspectedFiles, [
+        "host/src/composition/stardew/farmhand-companion-preview.ts",
+        "host/src/main.ts",
+      ]);
     },
   );
 });

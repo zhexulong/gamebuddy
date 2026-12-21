@@ -158,7 +158,11 @@ test("a wire whose declarations disagree blocks, because no bound can be judged 
 
 test("a Host declaration nothing reads is a finding, or the copy is prose", () => {
   const injected = REAL["host/src/games/stardew/bridge/protocol.ts"].replaceAll(TRANSPORT_CONSTANT, "4_000");
-  assert.notEqual(injected, REAL["host/src/games/stardew/bridge/protocol.ts"], "the fixture must really restate the number beside it");
+  assert.notEqual(
+    injected,
+    REAL["host/src/games/stardew/bridge/protocol.ts"],
+    "the fixture must really restate the number beside it",
+  );
   withFixtureRoot({ "host/src/games/stardew/bridge/protocol.ts": injected }, (root) => {
     const reading = readDeliveryBounds(root);
     assert.ok(

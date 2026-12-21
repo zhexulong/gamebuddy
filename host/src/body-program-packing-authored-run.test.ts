@@ -4,8 +4,16 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { footprintTiles, packAreaSteps, TOOL_FOOTPRINT_TILES_BY_CHARGE } from "./games/stardew/tools/body-program-packing.js";
-import { type CompiledPlan, compilePlanScript, planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
+import {
+  footprintTiles,
+  packAreaSteps,
+  TOOL_FOOTPRINT_TILES_BY_CHARGE,
+} from "./games/stardew/tools/body-program-packing.js";
+import {
+  type CompiledPlan,
+  compilePlanScript,
+  planActionsFromRegistrations,
+} from "./games/stardew/tools/body-program-script.js";
 import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**

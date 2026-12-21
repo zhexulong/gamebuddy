@@ -4,7 +4,11 @@ import test from "node:test";
 import { commitVerdictFrom, MIN_FREE_COMMIT_BYTES, readCommitCharge } from "./memory-headroom.mjs";
 
 test("a machine with commit to spare passes, and the code says how much was left when it does not", () => {
-  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: MIN_FREE_COMMIT_BYTES }), null, "exactly at the threshold is room");
+  assert.equal(
+    commitVerdictFrom({ state: "measured", freeBytes: MIN_FREE_COMMIT_BYTES }),
+    null,
+    "exactly at the threshold is room",
+  );
   assert.equal(commitVerdictFrom({ state: "measured", freeBytes: MIN_FREE_COMMIT_BYTES + 1 }), null);
   assert.equal(
     commitVerdictFrom({ state: "measured", freeBytes: 8.29 * 1024 ** 3 }),
@@ -19,7 +23,11 @@ test("a machine with commit to spare passes, and the code says how much was left
     "commit_below_threshold:4.5",
     "the measured peak of a real round is below the floor: a run starting there would have no headroom for a spike",
   );
-  assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 5.2 * 1024 ** 3 }), null, "1.5 GiB of headroom is enough");
+  assert.equal(
+    commitVerdictFrom({ state: "measured", freeBytes: 5.2 * 1024 ** 3 }),
+    null,
+    "1.5 GiB of headroom is enough",
+  );
   assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 4.2 * 1024 ** 3 }), "commit_below_threshold:4.2");
   assert.equal(commitVerdictFrom({ state: "measured", freeBytes: 0 }), "commit_below_threshold:0.0");
 });

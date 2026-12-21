@@ -12,7 +12,10 @@ import type { ProductionChatRuntimePermit } from "../../../continuity-semantic-s
 import { DEFAULT_IDENTITY_PROFILE, identityProfileMetadata, writeIdentityProfile } from "../../../identity-profile.js";
 import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";
 import { identityKey, resolveRuntimePaths } from "../../../runtime-identity.js";
-import { createChatThreadStore, createProfileAwareChatThreadCreationCapability } from "../../../tavern/chat-thread-store.js";
+import {
+  createChatThreadStore,
+  createProfileAwareChatThreadCreationCapability,
+} from "../../../tavern/chat-thread-store.js";
 import { connectionAuthPath, connectionDocumentPath, TavernConnectionStore } from "../../../tavern/connection-store.js";
 import { modelProviderEntry } from "../../../tavern/pi-provider-store.js";
 import { catalogProvider } from "../../../tavern/provider-catalog.js";

@@ -359,7 +359,9 @@ test("a rule nobody could judge is not a green gate", () => {
   writeFileSync(
     join(dir, "trace", "paired-report.json"),
     JSON.stringify({
-      readings: { presentationDelivery: { cadence: { state: "measured", bubbles: 4, shortestGapMs: 30_000, gaps: [30_000] } } },
+      readings: {
+        presentationDelivery: { cadence: { state: "measured", bubbles: 4, shortestGapMs: 30_000, gaps: [30_000] } },
+      },
       multiplayer: {},
     }),
   );

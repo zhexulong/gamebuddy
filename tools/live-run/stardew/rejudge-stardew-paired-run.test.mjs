@@ -151,9 +151,13 @@ test("the CLI still refuses a directory it cannot read, and never rewrites the r
     JSON.stringify({ state: "failed", reasonCode: "x", days: [], readings: {}, multiplayer: {} }),
   );
   const before = readFileSync(reportPath, "utf8");
-  const run = spawnSync(process.execPath, [join("tools", "live-run", "stardew", "rejudge-stardew-paired-run.mjs"), dir], {
-    encoding: "utf8",
-  });
+  const run = spawnSync(
+    process.execPath,
+    [join("tools", "live-run", "stardew", "rejudge-stardew-paired-run.mjs"), dir],
+    {
+      encoding: "utf8",
+    },
+  );
   assert.equal(run.status, 2, "a run whose dialogue and observation cannot be read is not_measured, exit 2");
   const printed = JSON.parse(run.stdout);
   assert.notEqual(printed.dialogue?.state, "measured");

@@ -139,7 +139,14 @@ export function auditEntrySeams({ root, directories, readFile = readFileSync }) 
       // gate, because the line is green.
       text = String(readFile(file, "utf8"));
     } catch (error) {
-      findings.push(Object.freeze({ file, line: 0, call: "unreadable", why: error instanceof Error ? error.message : String(error) }));
+      findings.push(
+        Object.freeze({
+          file,
+          line: 0,
+          call: "unreadable",
+          why: error instanceof Error ? error.message : String(error),
+        }),
+      );
       continue;
     }
     findings.push(...asksWithoutALook(text, file));
@@ -169,7 +176,11 @@ const SELF_CHECK = [
   ["a call that names the look through a parameter passes", "await port.observe(look, asker);", false],
   ["a call through .call names the look and passes", 'observe.call(input.connection, look, "launcher")', false],
   ["the launcher facade that swallowed its caller is caught", "observe: () => bridge.observe(),", true],
-  ["observeFresh is the harness API, not this rule's population", "const snapshot = await observeFresh(client);", false],
+  [
+    "observeFresh is the harness API, not this rule's population",
+    "const snapshot = await observeFresh(client);",
+    false,
+  ],
   ["observeFresh naming the look passes", "await observeFresh(client, { look, actionable: true });", false],
 ];
 
@@ -208,4 +219,5 @@ const main = () => {
   process.exit(reading.verdict === "passed" ? 0 : 1);
 };
 
-if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/"))) main();
+if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/")))
+  main();

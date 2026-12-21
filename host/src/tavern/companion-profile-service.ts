@@ -135,7 +135,7 @@ export function createCompanionProfileService(
           ),
         }),
         worldBook: await projectRenderedCompanionWorldBook(runtimePaths.runtimeCwd, macros),
-      habits: projectCompanionHabits(identityProfile),
+        habits: projectCompanionHabits(identityProfile),
       });
     },
   });
@@ -176,4 +176,3 @@ function renderProfileLabel(text: string, macros: MacroTable): string {
  * whose hooks are invalid produces NO list rather than a list of things that will never happen.
  * </p>
  */
-

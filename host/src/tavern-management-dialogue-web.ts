@@ -479,9 +479,7 @@ const uiLanguagePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernUiLanguagePreferenceCommandV1Schema,
 );
 const createCompanionValidator = Compile(TavernBrowserContractV1.schemas.CreateCompanionCommandV1Schema);
-const updateCompanionHabitsValidator = Compile(
-  TavernBrowserContractV1.schemas.UpdateCompanionHabitsCommandV1Schema,
-);
+const updateCompanionHabitsValidator = Compile(TavernBrowserContractV1.schemas.UpdateCompanionHabitsCommandV1Schema);
 const updateCompanionExamplesValidator = Compile(
   TavernBrowserContractV1.schemas.UpdateCompanionExamplesCommandV1Schema,
 );
@@ -639,25 +637,19 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * any other handle is reported 404 rather than projected as a different identity.
    */
   companionHabitsService?: Readonly<{
-    read(handle: string): Promise<
-      | Readonly<{
-        profileRevision: number;
-        items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
-        staleDisabledIds: readonly string[];
-      }>
-      | null
-    >;
+    read(handle: string): Promise<Readonly<{
+      profileRevision: number;
+      items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+      staleDisabledIds: readonly string[];
+    }> | null>;
     update(
       handle: string,
       command: UpdateCompanionHabitsCommandV1,
-    ): Promise<
-      | Readonly<{
-        profileRevision: number;
-        items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
-        staleDisabledIds: readonly string[];
-      }>
-      | null
-    >;
+    ): Promise<Readonly<{
+      profileRevision: number;
+      items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+      staleDisabledIds: readonly string[];
+    }> | null>;
   }>;
   companionExamplesService?: Readonly<{
     read(handle: string): Promise<Readonly<{
@@ -2639,10 +2631,7 @@ export function createTavernManagementDialogueWebRequestHandler(
             return sendProblem(response, 404, "profile_operation_unavailable");
           const body = await readJsonBody(request, MAX_BODY_BYTES);
           if (!updateCompanionHabitsValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
-          const saved = await companionHabitsService.update(
-            habitsHandle,
-            body as UpdateCompanionHabitsCommandV1,
-          );
+          const saved = await companionHabitsService.update(habitsHandle, body as UpdateCompanionHabitsCommandV1);
           if (saved === null) return sendProblem(response, 404, "companion_not_found");
           const result: CompanionHabitsV1 = Object.freeze({
             apiVersion: TAVERN_BROWSER_API_VERSION,
@@ -3197,7 +3186,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_P9_ROUTES,
     MANAGEMENT_CHARACTER_VOICE_ROUTES,
     MANAGEMENT_CHARACTER_EXAMPLES_ROUTES,
-  MANAGEMENT_CHARACTER_HABITS_ROUTES,
+    MANAGEMENT_CHARACTER_HABITS_ROUTES,
     MANAGEMENT_IMPORT_ROUTES,
     MANAGEMENT_CHAT_OPENING_ROUTES,
     MANAGEMENT_CHAT_CREATE_ROUTES,
@@ -3230,7 +3219,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_P9_ROUTES,
     MANAGEMENT_CHARACTER_VOICE_ROUTES,
     MANAGEMENT_CHARACTER_EXAMPLES_ROUTES,
-  MANAGEMENT_CHARACTER_HABITS_ROUTES,
+    MANAGEMENT_CHARACTER_HABITS_ROUTES,
     MANAGEMENT_IMPORT_ROUTES,
     MANAGEMENT_CHAT_OPENING_ROUTES,
     MANAGEMENT_CHAT_CREATE_ROUTES,

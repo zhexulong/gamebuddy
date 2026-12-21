@@ -38,14 +38,18 @@ function handlerSource(arms) {
   ].join("\n");
 }
 
-const FULL = new Map([["integrations/stardew/Handlers/ExpressionActionHandler.cs", handlerSource(["sit_seat", "stand_up"])]]);
+const FULL = new Map([
+  ["integrations/stardew/Handlers/ExpressionActionHandler.cs", handlerSource(["sit_seat", "stand_up"])],
+]);
 
 test("a registered action with no handler arm fails by name", () => {
   const report = checkHandlerArmCoverage({
     catalogSource: CATALOG,
     // THE ONE DEFECT THIS GATE EXISTS FOR: the catalog publishes the action, the surface publishes its descriptor, the Host
     // mounts its tool - and every call answers `unsupported_action` because no switch arm was written.
-    handlerSources: new Map([["integrations/stardew/Handlers/ExpressionActionHandler.cs", handlerSource(["sit_seat"])]]),
+    handlerSources: new Map([
+      ["integrations/stardew/Handlers/ExpressionActionHandler.cs", handlerSource(["sit_seat"])],
+    ]),
     readOnlyActionIds: new Set(),
   });
   assert.deepEqual(report.findings, ["handler_arm_missing:stand_up"]);
@@ -56,7 +60,10 @@ test("an arm no registration reaches fails by name, with its file", () => {
   const report = checkHandlerArmCoverage({
     catalogSource: CATALOG,
     handlerSources: new Map([
-      ["integrations/stardew/Handlers/ExpressionActionHandler.cs", handlerSource(["sit_seat", "stand_up", "sit_seatt"])],
+      [
+        "integrations/stardew/Handlers/ExpressionActionHandler.cs",
+        handlerSource(["sit_seat", "stand_up", "sit_seatt"]),
+      ],
     ]),
     readOnlyActionIds: new Set(),
   });
@@ -80,7 +87,11 @@ test("two families answering one id is ambiguous, because only one of them can r
 });
 
 test("an arm inside a comment is not an arm, and the live arm beside it still is", () => {
-  const report = checkHandlerArmCoverage({ catalogSource: CATALOG, handlerSources: FULL, readOnlyActionIds: new Set() });
+  const report = checkHandlerArmCoverage({
+    catalogSource: CATALOG,
+    handlerSources: FULL,
+    readOnlyActionIds: new Set(),
+  });
   assert.deepEqual(report.findings, []);
   assert.equal(report.arms, 2);
   const commented = handlerArmIds(
@@ -103,6 +114,10 @@ test("an arm inside a comment is not an arm, and the live arm beside it still is
 });
 
 test("an empty population is a blocked reading, not a pass", () => {
-  const report = checkHandlerArmCoverage({ catalogSource: "// nothing", handlerSources: FULL, readOnlyActionIds: new Set() });
+  const report = checkHandlerArmCoverage({
+    catalogSource: "// nothing",
+    handlerSources: FULL,
+    readOnlyActionIds: new Set(),
+  });
   assert.ok(report.findings.includes("handler_arm_population_empty"));
 });

@@ -9,7 +9,14 @@ import { readGameSurfaceMount, enforceBodyProgramMount } from "./companion-mount
 function runWithManifests(manifests) {
   const root = mkdtempSync(join(tmpdir(), "gb-mount-"));
   for (const [index, mounted] of manifests.entries()) {
-    const session = join(root, "runtime-root", "contexts", `context-${String(index)}`, "surface-sessions", `game-${String(index)}`);
+    const session = join(
+      root,
+      "runtime-root",
+      "contexts",
+      `context-${String(index)}`,
+      "surface-sessions",
+      `game-${String(index)}`,
+    );
     mkdirSync(session, { recursive: true });
     writeFileSync(join(session, "companion-run-manifest.json"), JSON.stringify({ mountedTools: mounted }), "utf8");
   }
@@ -55,7 +62,12 @@ test("the run stops on a surface that was never offered a plan tool, and names i
   const root = runWithManifests([["stardew_observe", "stardew_express_emote"]]);
   const traced = [];
   assert.throws(
-    () => enforceBodyProgramMount({ traceDir: join(root, "trace"), at: () => 1, timeline: (payload) => traced.push(payload) }),
+    () =>
+      enforceBodyProgramMount({
+        traceDir: join(root, "trace"),
+        at: () => 1,
+        timeline: (payload) => traced.push(payload),
+      }),
     /body_program_mount_failed:plan_family_missing:stardew_plan_work,stardew_plan_shape/u,
   );
   assert.equal(traced.length, 1, "the decision is published before the run ends, so the artifact says why");

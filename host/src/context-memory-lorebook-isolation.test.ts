@@ -4,7 +4,10 @@ import test from "node:test";
 import { buildGameCompanionSystemPrompt } from "./game-surface-prompt-floor.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
 import { candidateToIdentityProfile, previewStCard } from "./st-card-import.js";
-import { MAX_GAME_SNAPSHOT_PROJECTION_BYTES, projectGameSnapshotContext } from "./games/stardew/bridge/snapshot-projection.js";
+import {
+  MAX_GAME_SNAPSHOT_PROJECTION_BYTES,
+  projectGameSnapshotContext,
+} from "./games/stardew/bridge/snapshot-projection.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 test("reviewed ST-card scenario and WorldBook remain candidates and cannot cross into profile or Chat/Game prompts", () => {

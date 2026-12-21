@@ -973,7 +973,8 @@ export function measureHeadTests({
   base.failed = judged.findings.filter((finding) => finding.code === "head_tests_failed_file").length;
   // A DECLARATION THE GRAPH DOES NOT CONFIRM IS A RED OF ITS OWN KIND, kept out of `failed=` because that count is about
   // files that ran: the line asks for a compile that nothing it covers needs, and the next person to trust it pays for one.
-  const outcome = deadline !== null || judged.findings.length > 0 || artifactNeed.stale.length > 0 ? "failed" : "passed";
+  const outcome =
+    deadline !== null || judged.findings.length > 0 || artifactNeed.stale.length > 0 ? "failed" : "passed";
   return { ...base, outcome, ...(deadline === null ? {} : { reason: deadline }) };
 }
 
@@ -1310,7 +1311,11 @@ export function headTestsLines(tests) {
     return [`head_tests population=0 reason=<derived: the commit touched no test file> examined=${tests.examined}`];
   const skipped = [...tests.skipped, ...tests.unmapped].map((row) => `head_tests_skipped: ${row.path} ${row.reason}`);
   if (tests.outcome === "blocked")
-    return [`head_tests_blocked: ${tests.code} - ${tests.detail}`, ...artifactNeedLines(tests.artifactNeed), ...skipped];
+    return [
+      `head_tests_blocked: ${tests.code} - ${tests.detail}`,
+      ...artifactNeedLines(tests.artifactNeed),
+      ...skipped,
+    ];
   const recorded = new Set(tests.baselined ?? []);
   const unrecorded = tests.rows
     .filter((row) => row.outcome === "failed" && !recorded.has(row.path))

@@ -11,7 +11,11 @@ import {
   type SettledProgramAnswer,
   watchProgramSettlement,
 } from "../../../program-settlement-digest.js";
-import { isTerminalProgramStatus, type PlanAnswerNode, waitForTerminalProgramStatus } from "../../../program-status-wait.js";
+import {
+  isTerminalProgramStatus,
+  type PlanAnswerNode,
+  waitForTerminalProgramStatus,
+} from "../../../program-status-wait.js";
 import { ROOT } from "../../../wire-declaration.test-support.js";
 import { planSelfWaitDecision } from "./continuity-semantic-game-runtime-materializer.js";
 

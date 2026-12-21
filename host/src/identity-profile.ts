@@ -202,9 +202,9 @@ function canonicalIdentityProfile(profile: IdentityProfile): string {
     // edit invisible to the revision and dropped from the written file - the `serialization_field_dropped` finding this
     // field's gate exists for.
     ...(profile.disabledBehaviourHooks === undefined
-    ? {}
-    : { disabledBehaviourHooks: [...profile.disabledBehaviourHooks] }),
-  ...(profile.behaviourHooks === undefined
+      ? {}
+      : { disabledBehaviourHooks: [...profile.disabledBehaviourHooks] }),
+    ...(profile.behaviourHooks === undefined
       ? {}
       : {
           behaviourHooks: profile.behaviourHooks.map((hook) => ({
@@ -361,13 +361,14 @@ export function validateIdentityProfile(value: unknown): IdentityProfile {
  */
 function isBehaviourHookShape(value: unknown): boolean {
   if (!Array.isArray(value)) return false;
-  return value.every((hook: unknown) =>
-    isRecord(hook) &&
-    typeof hook.point === "string" &&
-    typeof hook.actionId === "string" &&
-    (hook.edge === "enter" || hook.edge === "leave") &&
-    Number.isSafeInteger(hook.debounceMs) &&
-    (hook.debounceMs as number) > 0,
+  return value.every(
+    (hook: unknown) =>
+      isRecord(hook) &&
+      typeof hook.point === "string" &&
+      typeof hook.actionId === "string" &&
+      (hook.edge === "enter" || hook.edge === "leave") &&
+      Number.isSafeInteger(hook.debounceMs) &&
+      (hook.debounceMs as number) > 0,
   );
 }
 

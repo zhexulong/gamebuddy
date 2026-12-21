@@ -27,7 +27,10 @@ const run = (overrides) => ({
 test("a run that used several tools while publishing one hand fails, naming both sides", () => {
   const verdict = heldToolVerdict(run({}));
   assert.equal(verdict.state, "failed");
-  assert.match(verdict.reasons.join(" "), /one_hand_for_several_tools: used axe,hoe,watering_can · published hand \(T\)Axe@0/u);
+  assert.match(
+    verdict.reasons.join(" "),
+    /one_hand_for_several_tools: used axe,hoe,watering_can · published hand \(T\)Axe@0/u,
+  );
 });
 
 test("a run whose hand moved stays green", () => {

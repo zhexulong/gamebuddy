@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { ARMED_PROFILE_ROLES, MODULE_FILE_NAME, deployedModuleCopies, deployedModuleVerdict } from "./deployed-module-identity.mjs";
+import {
+  ARMED_PROFILE_ROLES,
+  MODULE_FILE_NAME,
+  deployedModuleCopies,
+  deployedModuleVerdict,
+} from "./deployed-module-identity.mjs";
 
 /**
  * WHICH DIRECTORY THE GAME LOADS FROM, which is not the one the first version of this check measured.

@@ -13,8 +13,22 @@ import test from "node:test";
 import { auditGameThreadCost, dispatchFamily, familyCosts, percentile } from "./check-live-run-game-thread-cost.mjs";
 
 const trace = (events) => JSON.stringify({ displayTimeUnit: "ms", traceEvents: events });
-const dispatch = (type, durUs, ts = 1) => ({ name: "mod.dispatch", ph: "X", ts, dur: durUs, cat: "mod", args: { type } });
-const execute = (action, durUs, ts = 1) => ({ name: `mod.execute.${action}`, ph: "X", ts, dur: durUs, cat: "mod", args: {} });
+const dispatch = (type, durUs, ts = 1) => ({
+  name: "mod.dispatch",
+  ph: "X",
+  ts,
+  dur: durUs,
+  cat: "mod",
+  args: { type },
+});
+const execute = (action, durUs, ts = 1) => ({
+  name: `mod.execute.${action}`,
+  ph: "X",
+  ts,
+  dur: durUs,
+  cat: "mod",
+  args: {},
+});
 
 function withTrace(body) {
   const root = mkdtempSync(join(tmpdir(), "game-thread-cost-"));
@@ -38,7 +52,9 @@ test("a dispatch family over either budget is named, and one inside both stays q
   assert.equal(red.verdict, "failed");
   assert.match(red.reason, /^observe_request:x1:total=400ms/u);
 
-  const green = auditGameThreadCost({ root: withTrace(trace([dispatch("observe_request", 20_000), dispatch("hello", 500)])) });
+  const green = auditGameThreadCost({
+    root: withTrace(trace([dispatch("observe_request", 20_000), dispatch("hello", 500)])),
+  });
   assert.equal(green.verdict, "passed");
   assert.match(green.reason, /every family inside/u);
   for (const path of [red, green].map((reading) => reading.families).values()) void path;

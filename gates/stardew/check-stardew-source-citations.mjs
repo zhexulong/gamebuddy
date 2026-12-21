@@ -109,7 +109,12 @@ const SELF_REFERENTIAL = `/${BASELINE_PATH}`;
  * quote citations from runs, and a walk would make a lane's scratch output part of the gate's population.
  */
 export function trackedTextFiles({ root = ROOT, git = spawnSync } = {}) {
-  const listed = git("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20, windowsHide: true });
+  const listed = git("git", ["ls-files", "-z"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 << 20,
+    windowsHide: true,
+  });
   if (listed.status !== 0 || typeof listed.stdout !== "string") return null;
   const sources = [];
   const skipped = [];
@@ -204,8 +209,7 @@ export function citationReading({ sources, ownNames, engineNames, readSource, ba
     if (site.authority === "unheld") {
       if (takeRow(pending, site.path, site.cited) === null)
         findings.push({
-          code:
-            site.kind === "range" ? "citation_is_a_line_range" : "citation_names_a_file_the_tree_does_not_hold",
+          code: site.kind === "range" ? "citation_is_a_line_range" : "citation_names_a_file_the_tree_does_not_hold",
           site: site.site,
           detail: `\`${site.cited}\` names a file neither this repository nor ${DECOMPILED_ROOT} holds, so nothing about it can be checked`,
         });
@@ -317,18 +321,32 @@ export function buildReport({ reading, blocked = null }) {
 /** The reading over the real tree, or the reason it could not be taken. One function, so the CLI and its suite agree. */
 export function auditCitations({ root = ROOT, git = spawnSync, engine = indexEngineSources({ root }) } = {}) {
   const listed = trackedTextFiles({ root, git });
-  if (listed === null) return { blocked: "citation_population_not_measured", reading: { examined: 0, counts: empty(), findings: [], recorded: [] } };
-  if (engine === null) return { blocked: "stardew_decompile_root_missing", reading: { examined: 0, counts: empty(), findings: [], recorded: [] } };
+  if (listed === null)
+    return {
+      blocked: "citation_population_not_measured",
+      reading: { examined: 0, counts: empty(), findings: [], recorded: [] },
+    };
+  if (engine === null)
+    return {
+      blocked: "stardew_decompile_root_missing",
+      reading: { examined: 0, counts: empty(), findings: [], recorded: [] },
+    };
   const baseline = readBaseline({ root });
-  if (baseline === null) return { blocked: "citation_baseline_not_measured", reading: { examined: 0, counts: empty(), findings: [], recorded: [] } };
+  if (baseline === null)
+    return {
+      blocked: "citation_baseline_not_measured",
+      reading: { examined: 0, counts: empty(), findings: [], recorded: [] },
+    };
   const ownPaths = listed.sources.map((source) => source.path).filter((path) => path.endsWith(".cs"));
   const engineNames = sourceNames([...engine.keys()]);
   const ownNames = sourceNames(ownPaths);
   const ownByPath = new Map(ownPaths.map((path) => [path.toLowerCase().split("/").pop(), resolve(root, path)]));
   const readSource = (citedFile) => {
     const name = citedFile.toLowerCase();
-    for (const [key, absolute] of ownByPath) if (name === key || key.endsWith(`.${name}`)) return readFileSync(absolute, "utf8");
-    for (const [key, absolute] of engine) if (name === key.toLowerCase() || key.toLowerCase().endsWith(`.${name}`)) return readFileSync(absolute, "utf8");
+    for (const [key, absolute] of ownByPath)
+      if (name === key || key.endsWith(`.${name}`)) return readFileSync(absolute, "utf8");
+    for (const [key, absolute] of engine)
+      if (name === key.toLowerCase() || key.toLowerCase().endsWith(`.${name}`)) return readFileSync(absolute, "utf8");
     return null;
   };
   const reading = citationReading({ sources: listed.sources, ownNames, engineNames, readSource, baseline });
@@ -376,7 +394,10 @@ function main(argv) {
       process.stdout.write(`citation_baseline_not_written: ${result.blocked}\n`);
       return 2;
     }
-    writeFileSync(resolve(ROOT, BASELINE_PATH), `${JSON.stringify(baselineDocument(result.reading.recorded), null, 2)}\n`);
+    writeFileSync(
+      resolve(ROOT, BASELINE_PATH),
+      `${JSON.stringify(baselineDocument(result.reading.recorded), null, 2)}\n`,
+    );
     process.stdout.write(
       `citation_baseline: recorded ${String(result.reading.recorded.length)} line-range citation(s) in ${BASELINE_PATH}\n`,
     );

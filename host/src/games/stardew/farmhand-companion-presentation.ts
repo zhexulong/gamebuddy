@@ -1,6 +1,10 @@
 import type { CompanionInterruption, InterruptionSnapshot } from "../../companion-interruption.js";
 import { stripInlineAudioTags } from "../../companion-speech-dehydration.js";
-import type { CompanionTextPort, GameCompanionTextExpression, PresentationCommitAdmission } from "../../presentation.js";
+import type {
+  CompanionTextPort,
+  GameCompanionTextExpression,
+  PresentationCommitAdmission,
+} from "../../presentation.js";
 import { RUN_SPAN_NAMES, type RunTrace } from "../../run-trace.js";
 import type { SystemNotice } from "../../system-notices.js";
 import type { CompanionStatusRequest } from "./bridge/protocol.js";

@@ -408,10 +408,7 @@ test("a run whose deliveries nobody could present says how many it lost and why"
   assert.equal(account.bubbles.lost, 3);
   assert.deepEqual(account.bubbles.lostReasons, { no_native_presenter: 3 });
   assert.equal(account.speech.lost, 3);
-  assert.match(
-    describeSpeechFrequency(account.speech),
-    /· turns 17 · spoke 14 · lost 3 \{no_native_presenter: 3\}$/u,
-  );
+  assert.match(describeSpeechFrequency(account.speech), /· turns 17 · spoke 14 · lost 3 \{no_native_presenter: 3\}$/u);
   // A turn that carried nothing is neither one that spoke nor one that lost: the three populations are not a partition
   // of the turns, and saying so is what stops `spoke + lost === turns` from being believed.
   const withSilent = summarizeDeliveryAccount({

@@ -171,12 +171,16 @@ export function retiredMigrationFamiliesFromSource(registrySource) {
   const marker = "export const RETIRED_ACTION_POLICY_MIGRATIONS = Object.freeze({";
   const start = registrySource.indexOf(marker);
   if (start < 0) {
-    throw new Error("host/src/games/stardew/tools/action-registry.ts no longer declares RETIRED_ACTION_POLICY_MIGRATIONS.");
+    throw new Error(
+      "host/src/games/stardew/tools/action-registry.ts no longer declares RETIRED_ACTION_POLICY_MIGRATIONS.",
+    );
   }
   const bodyStart = start + marker.length;
   const bodyEnd = registrySource.indexOf("\n});", bodyStart);
   if (bodyEnd < 0) {
-    throw new Error("RETIRED_ACTION_POLICY_MIGRATIONS has no closing brace in host/src/games/stardew/tools/action-registry.ts.");
+    throw new Error(
+      "RETIRED_ACTION_POLICY_MIGRATIONS has no closing brace in host/src/games/stardew/tools/action-registry.ts.",
+    );
   }
   const families = new Map();
   for (const match of registrySource

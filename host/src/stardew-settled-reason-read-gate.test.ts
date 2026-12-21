@@ -445,38 +445,38 @@ function measure(contractsText: string, treeContractsText: string = readFileSync
         blocked.push(`${site} prints the evidence field and cannot be attributed to one action: ${action.blocked}`);
         continue;
       }
-        const named = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(
-          member.text,
-        );
-        if (named?.groups !== undefined) {
-          record({
-            actionId: action.actionId,
-            reasonCode,
-            warrant: `engine_flag:${named.groups.field}=${named.groups.value}`,
-            site,
-          });
-          continue;
-        }
-        // THE OTHER WARRANT A SETTLEMENT CAN PRINT: the work is already done. The water path settles a tile that holds the
-        // outcome through `RememberTerminal` and prints `ConsumesFor("water_crop")` - not an engine flag, because the fact is
-        // "this row already holds what the action would make", and what that row consumes is the warrant. Reading only the
-        // flag made a settlement the receipt states plainly look unreadable.
-        const consumes = /TileTargetSettledBy\.ConsumesFor\(\s*"(?<action>[a-z0-9_]+)"\s*\)/u.exec(member.text);
-        if (consumes?.groups !== undefined) {
-          const earned = consumesFor(consumes.groups.action ?? "", families);
-          if ("blocked" in earned) {
-            blocked.push(`${site} ${earned.blocked}`);
-            continue;
-          }
-          if (reasonCode === undefined) {
-            blocked.push(`${site} prints the evidence field under no reason code this gate can read`);
-            continue;
-          }
-          record({ actionId: action.actionId, reasonCode, warrant: earned.warrant, site });
-          continue;
-        }
-        blocked.push(`${site} prints the evidence field from no engine flag this gate can read`);
+      const named = /TileTargetSettledBy\.EngineFlag\(\s*"(?<field>[^"]*)"\s*,\s*"(?<value>[^"]*)"\s*\)/u.exec(
+        member.text,
+      );
+      if (named?.groups !== undefined) {
+        record({
+          actionId: action.actionId,
+          reasonCode,
+          warrant: `engine_flag:${named.groups.field}=${named.groups.value}`,
+          site,
+        });
         continue;
+      }
+      // THE OTHER WARRANT A SETTLEMENT CAN PRINT: the work is already done. The water path settles a tile that holds the
+      // outcome through `RememberTerminal` and prints `ConsumesFor("water_crop")` - not an engine flag, because the fact is
+      // "this row already holds what the action would make", and what that row consumes is the warrant. Reading only the
+      // flag made a settlement the receipt states plainly look unreadable.
+      const consumes = /TileTargetSettledBy\.ConsumesFor\(\s*"(?<action>[a-z0-9_]+)"\s*\)/u.exec(member.text);
+      if (consumes?.groups !== undefined) {
+        const earned = consumesFor(consumes.groups.action ?? "", families);
+        if ("blocked" in earned) {
+          blocked.push(`${site} ${earned.blocked}`);
+          continue;
+        }
+        if (reasonCode === undefined) {
+          blocked.push(`${site} prints the evidence field under no reason code this gate can read`);
+          continue;
+        }
+        record({ actionId: action.actionId, reasonCode, warrant: earned.warrant, site });
+        continue;
+      }
+      blocked.push(`${site} prints the evidence field from no engine flag this gate can read`);
+      continue;
     }
   }
 
@@ -559,7 +559,9 @@ test("TheGateIsRedOnTheSettlementsTheModAlreadyMinted", () => {
     .replace(/"rock_source_gone"/gu, '"unread_settlement"')
     .replace(/"tree_chop_source_gone"/gu, '"unread_settlement"')
     .replace(/"wild_tree_sapling_target_gone"/gu, '"unread_settlement"');
-  const missingArm = measure(withoutArms, withoutArmsTree).unread.map((finding) => finding.slice(0, finding.indexOf(" at ")));
+  const missingArm = measure(withoutArms, withoutArmsTree).unread.map((finding) =>
+    finding.slice(0, finding.indexOf(" at ")),
+  );
   assert.deepEqual(
     [...missingArm].sort(),
     expected,

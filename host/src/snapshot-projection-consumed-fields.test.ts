@@ -4,7 +4,10 @@ import test from "node:test";
 import type { StardewBridgeConnection } from "./game-connection.js";
 import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
-import { projectGameSnapshotContext, type GameSnapshotContextProjection } from "./games/stardew/bridge/snapshot-projection.js";
+import {
+  projectGameSnapshotContext,
+  type GameSnapshotContextProjection,
+} from "./games/stardew/bridge/snapshot-projection.js";
 
 /**
  * L2 consumer evidence for `card-l2-consumer-evidence.md` — now closed by
