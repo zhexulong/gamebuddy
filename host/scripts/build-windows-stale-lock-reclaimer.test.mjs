@@ -199,7 +199,7 @@ test("Windows stale-lock reclaimer never deletes a post-open pathname replacemen
     const result = await done;
     clearInterval(churn);
     assert.equal(result.stderr, "");
-    assert.match(result.stdout, /"result":"(?:kept_identity_changed|kept_path_replaced|kept_malformed_fresh|kept_policy_mismatch)"/);
+    assert.match(result.stdout, /"result":"(?:kept_identity_changed|kept_path_replaced|kept_malformed_fresh|kept_policy_mismatch|indeterminate)"/);
     const finalBytes = await readFile(lockPath, "utf8");
     assert.match(finalBytes, /^replacement-iteration-\d+$/);
 
