@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type {
   ProductionGamePermit,
   ProductionGameTerminalReceipt,
@@ -169,7 +168,6 @@ function finalizeMaterializedGameRuntime(
 ): MaterializedGameRuntime {
   assertRuntimeDisposal(runtime);
   const receipt = mintGameRuntimeReceipt(enterPermit, "runtime_bootstrapped");
-  let hostStopRequested = false;
   const connected =
     runtime.connected === undefined
       ? undefined
@@ -184,21 +182,7 @@ function finalizeMaterializedGameRuntime(
           markClosing: runtime.connected.markClosing,
           activateIngress: runtime.connected.activateIngress,
           dispatchPromptDefinedTask: createPromptDefinedTaskDispatcher(runtime.gameplaySubagent),
-          cancelPromptDefinedTask: () => {
-            runtime.gameplaySubagent?.dispose();
-            if (hostStopRequested) return;
-            hostStopRequested = true;
-            try {
-              const stopped = runtime.connected!.host.stopAll({
-                stopId: `prompt_task_stop_${randomUUID()}`,
-                sourceEventId: `prompt_task_source_${randomUUID()}`,
-                reasonCode: "prompt_defined_task_cancelled",
-              });
-              void stopped.settled.catch(() => undefined);
-            } catch {
-              // The Host may already be closed during reverse teardown.
-            }
-          },
+          cancelPromptDefinedTask: () => runtime.gameplaySubagent?.dispose(),
         });
   let state: "live" | "tearing_down" | "closed" = "live";
   let closePromise: Promise<void> | undefined;

@@ -134,7 +134,6 @@ async function runOperationalGate(deploymentManifestRef: string, operationalNonc
 
     const completeTask = (async () => {
       await taskIngress!.task;
-      lease.cancelPromptDefinedTask();
       await emitGameOperationalGateEvidence(
         { piSessionId: lease!.piSessionId },
         operationalNonceSha256,

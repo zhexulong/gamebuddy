@@ -972,50 +972,6 @@ test("connected runtime privately dispatches one exact prompt-defined task and d
   }
 });
 
-test("connected prompt cancellation seals one Host stop so the operational gate can observe stopSettled", async () => {
-  const stops: Array<{ stopId: string; sourceEventId: string; reasonCode: string }> = [];
-  const materializer = createTestGameRuntimeMaterializer(async () =>
-    Object.freeze({
-      session: Object.freeze({ dispose: () => undefined }),
-      connected: Object.freeze({
-        host: Object.freeze({
-          close: () => undefined,
-          stopAll: (input: { stopId: string; sourceEventId: string; reasonCode: string }) => {
-            stops.push(input);
-            return { admission: { accepted: true }, outcome: "active_turn_cancelled", settled: Promise.resolve() };
-          },
-        }) as never,
-        lifecycleSnapshot: () =>
-          Object.freeze({
-            availability: "available" as const,
-            surface: "active" as const,
-            freshness: "current" as const,
-            availableCapabilities: Object.freeze({ category: "none" as const, count: 0 }),
-            activeExecution: "none" as const,
-            latestAuthoritativeReceipt: "none" as const,
-          }),
-        markClosing: () => undefined,
-        activateIngress: () => undefined,
-      }),
-    }),
-  );
-  const runtimeBinding = await binding();
-  try {
-    const result = await inActiveBinding(runtimeBinding, (execution, reservation) =>
-      materializer.materializeEnter(reservation, permit(execution)),
-    );
-    assert.ok(result.connected);
-    result.connected.cancelPromptDefinedTask();
-    result.connected.cancelPromptDefinedTask();
-    assert.equal(stops.length, 1);
-    assert.match(stops[0]!.stopId, /^prompt_task_stop_/);
-    assert.match(stops[0]!.sourceEventId, /^prompt_task_source_/);
-    assert.equal(stops[0]!.reasonCode, "prompt_defined_task_cancelled");
-  } finally {
-    await runtimeBinding.close();
-  }
-});
-
 test("connected dispatch validates Unicode scalar text and fails closed when no worker exists", async () => {
   let calls = 0;
   const materializer = createTestGameRuntimeMaterializer(async () =>
