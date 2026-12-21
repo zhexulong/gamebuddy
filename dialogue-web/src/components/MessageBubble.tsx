@@ -1087,7 +1087,7 @@ export const MessageBubble = memo(function MessageBubble({
       <button
         ref={actPair.triggerRef}
         type="button"
-        className="action-btn act-btn rewind-btn"
+        className="action-btn act-btn"
         data-testid="message-rewind"
         disabled={busy}
         onClick={() => onActFromHere?.(message.handle, message.order)}
@@ -1114,7 +1114,7 @@ export const MessageBubble = memo(function MessageBubble({
     forkOffered && !stripReplaced ? (
       <button
         type="button"
-        className="action-btn act-btn fork-btn"
+        className="action-btn act-btn"
         data-testid="message-fork"
         disabled={busy}
         {...(pending === "fork" ? { "data-busy": "true" as const } : {})}

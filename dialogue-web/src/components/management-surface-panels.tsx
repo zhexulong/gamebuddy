@@ -2558,21 +2558,17 @@ export function SettingsSurfacePanel({
         {selectedTab.label}
       </p>
       <SettingsTabPanel id="connection" selected={settingsTab === "connection"}>
-        <div className="settings-tracks" data-settings-tracks>
+        <div data-settings-tracks>
           {/* The channel, and the models it runs: one fact decides whether a reply can happen at all, and
               the two profiles beside it say what that reply is asked with. */}
-          <div className="settings-track" data-settings-track="channel">
-            {connectionRegion}
-          </div>
-          <div className="settings-track" data-settings-track="models">
-            {modelProfilesRegion}
-          </div>
+          <div data-settings-track="channel">{connectionRegion}</div>
+          <div data-settings-track="models">{modelProfilesRegion}</div>
         </div>
       </SettingsTabPanel>
       <SettingsTabPanel id="preferences" selected={settingsTab === "preferences"}>
-        <div className="settings-tracks" data-settings-tracks>
+        <div data-settings-tracks>
           {/* How the companion reads to this player, and how the product is drawn around her. */}
-          <div className="settings-track" data-settings-track="language">
+          <div data-settings-track="language">
             <LanguageSettingsPanel
               languageView={languageView}
               uiLanguageView={uiLanguageView}
@@ -2582,7 +2578,7 @@ export function SettingsSurfacePanel({
               onSelectUiLanguage={mutateUiLocale}
             />
           </div>
-          <div className="settings-track" data-settings-track="appearance">
+          <div data-settings-track="appearance">
             <AppearanceSettingsPanel
               appearanceView={appearanceView}
               labels={labels}
@@ -2592,10 +2588,10 @@ export function SettingsSurfacePanel({
         </div>
       </SettingsTabPanel>
       <SettingsTabPanel id="advanced" selected={settingsTab === "advanced"}>
-        <div className="settings-tracks" data-settings-tracks>
+        <div data-settings-tracks>
           {/* What a player changes about how the model is asked: the game's supplementary instruction and the
               sampler temperature, both open because both are read whenever a request is composed. */}
-          <div className="settings-track" data-settings-track="instructions">
+          <div data-settings-track="instructions">
             <GamePromptAdditionPanel
               view={promptAdditionView}
               draft={promptAddition.value}
@@ -2620,7 +2616,7 @@ export function SettingsSurfacePanel({
             of the rest instead of a thousand pixels below it. A closed row keeps its fields mounted, so a
             half-typed instruction or a chosen device is still there when it is opened again.
           */}
-          <div className="settings-track" data-settings-track="machine">
+          <div data-settings-track="machine">
             <VoiceSettingsPanel
               voiceView={voiceView}
               labels={labels}
