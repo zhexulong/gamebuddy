@@ -414,6 +414,17 @@ jobs:
       # the derived `test:tool-corpus` aggregate before anything named it, which is why "named" and "run" are two different
       # questions this gate reports separately.
       - run: pnpm run test:test-suite-wiring
+      # THE FIVE LADDER GATES NO `check:` SCRIPT NAMED. `gates/meta/check-ci-coverage.mjs` derives its
+      # population from `package.json`'s gate names, so a prelive ladder gate whose only spelling is its
+      # path was invisible to it; `local-ci-parity` caught them as UNCOVERED ladder members. They are
+      # static: no game, no decompiled tree, no `design/` mount, no built generation. Their falsifier
+      # suites ride the host job's `test:tool-corpus` derivation (or, for the two delegating gates, the
+      # suite each one runs as a child), so each suite still runs on the push.
+      - run: node gates/arch/check-stardew-decoupling.mjs
+      - run: node gates/product/check-agent-input-hygiene.mjs
+      - run: node gates/product/check-evaluation-spec-isolation.mjs
+      - run: node gates/product/check-oracle-isolation.mjs
+      - run: node gates/stardew/check-stardew-action-gates-batch.mjs
       - run: node gates/meta/check-ci-coverage.mjs
       # `check-ci-coverage` asks whether a gate script runs in a workflow. This asks the neighbouring
       # question about the LADDER a developer runs (`pnpm prelive`): the ladder's members are read from
