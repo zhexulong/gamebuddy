@@ -93,6 +93,12 @@ const EXEMPTIONS = Object.freeze([
     expression: "text.split(field).length",
     reason: "a predicate over one request's text ('the card appears once'), with no enumerable population",
   }),
+  Object.freeze({
+    file: "tools/live-run/stardew/spatial-tacit-multiday.mjs",
+    expression: "String(text).split(needle).length",
+    reason:
+      "a predicate over one authored probe greeting's text ('the agreement line is spoken once'), not a run reading",
+  }),
 ]);
 
 function toPosix(path) {
