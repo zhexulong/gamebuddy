@@ -21,7 +21,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPOSITORY_ROOT = resolve(fileURLToPath(import.meta.url), "../..");
+const REPOSITORY_ROOT = resolve(fileURLToPath(import.meta.url), "../../..");
 const DEFAULT_ROOTS = ["integrations/stardew"];
 const SOURCE_EXTENSIONS = new Set([".cs", ".ts"]);
 const EXCLUDED_PARTS = new Set(["bin", "obj", "tests", "__tests__"]);
@@ -129,12 +129,32 @@ function sourcePath(path) {
   return relative(REPOSITORY_ROOT, path).replaceAll("\\", "/");
 }
 
+/** Locals assigned a `new Stack<Point>()`, the first argument of the precomputed-path overload. */
+function stackPathLocals(clean) {
+  const names = new Set();
+  for (const match of clean.matchAll(/\b(\w+)\s*=\s*new\s+Stack\s*<\s*Point\s*>\s*\(/gu)) names.add(match[1]);
+  for (const match of clean.matchAll(/\bStack\s*<\s*Point\s*>\s+(\w+)\b/gu)) names.add(match[1]);
+  return names;
+}
+
+/** The current member's text from its declaration line through the call site. */
+function memberTextTo(source, offset) {
+  const before = source.slice(0, offset);
+  const declarations = [
+    ...before.matchAll(/\n[ \t]*(?:private|internal|public|protected)\s[^\n]*\([^;{}]*\)\s*(?:\n[ \t]*\{)?/gu),
+  ];
+  const last = declarations.at(-1);
+  return last === undefined ? before : before.slice(last.index);
+}
+
 function inspectSource(path, source) {
   const clean = stripComments(source);
   const findings = [];
+  const stackPaths = stackPathLocals(clean);
   const callPattern = /new\s+PathFindController\s*\(/gu;
   let match;
   let callCount = 0;
+  let guardedPrecomputedPath = false;
   while ((match = callPattern.exec(clean)) !== null) {
     callCount += 1;
     const open = clean.indexOf("(", match.index);
@@ -149,6 +169,23 @@ function inspectSource(path, source) {
     }
     const args = splitArguments(clean.slice(open + 1, close));
     const line = lineNumber(clean, match.index);
+    // `PathFindController(Stack<Point> pathToEndPoint, GameLocation, Character, Point endPoint)` stores the
+    // caller's plan and performs no search at all - it has no goal predicate parameter and no coordinate
+    // `isAtEndPoint` branch. What it requires instead is that the supplied plan is not empty.
+    if (args.length === 4 && stackPaths.has(args[0])) {
+      const guarded = /\.(?:Count|Length)\s*(?:==|<=|<)\s*0/u.test(memberTextTo(clean, match.index));
+      if (!guarded) {
+        findings.push({
+          path: sourcePath(path),
+          line,
+          code: "native_pathfinder_precomputed_path_unchecked",
+          detail: args[0],
+        });
+      } else {
+        guardedPrecomputedPath = true;
+      }
+      continue;
+    }
     const goal = args[2] ?? "";
     const ownedPredicate = goal.includes("=>") || /\b(?:IsArrivalTile|IsAtEnd|Arrival)\s*\(/u.test(goal);
     if (!ownedPredicate || /\bisAtEndPoint\b|PathFindController\.isAtEnd/u.test(goal)) {
@@ -162,9 +199,12 @@ function inspectSource(path, source) {
   }
 
   // Call-site evidence is intentionally source-local. A future caller cannot
-  // satisfy this by pointing to an unrelated planner's receipt elsewhere.
+  // satisfy this by pointing to an unrelated planner's receipt elsewhere. A
+  // precomputed-path construction carries its own non-empty stack plan instead
+  // of a native search, so its guard is the plan evidence.
   if (
     callCount > 0 &&
+    !guardedPrecomputedPath &&
     !/(pathToEndPoint|planned_tiles\s*=|bed_walk_unplanned|no_native_path|path_unplanned|movement_refused)/u.test(clean)
   ) {
     findings.push({
