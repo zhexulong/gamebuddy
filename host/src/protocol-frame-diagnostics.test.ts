@@ -78,5 +78,5 @@ test("diagnoseBridgeMessage names the nested failing clause for semantic_event a
     now,
   );
   assert.equal(validateBridgeMessage(badReceipt, SCOPE, now), "invalid_receipt");
-  assert.equal(diagnoseBridgeMessage(badReceipt, SCOPE, now), "invalid_receipt:chore");
+  assert.equal(diagnoseBridgeMessage(badReceipt, SCOPE, now), "invalid_receipt:keys_unexpected:chore");
 });
