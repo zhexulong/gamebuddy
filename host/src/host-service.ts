@@ -689,6 +689,8 @@ export class CompanionHostService {
     private readonly runTrace?: RunTrace,
     /** Detach any blocking plan-wait when player input/urgent steer interrupts the running turn. */
     private readonly detachPlanWaits?: () => void,
+    /** Optional observer for Host-minted world facts (`companion_arrival`, `partner_presence_edge`, etc.). */
+    private readonly onHostMintedFact?: (fact: WorldFact, producedBy: FactProducer) => void,
   ) {
     this.#unsubscribe = events.onFact((fact) => this.acceptIntegrationFact(fact));
     this.#unsubscribeConnection = events.onLifecycle((event) => this.acceptLifecycleEvent(event));
@@ -1311,10 +1313,19 @@ export class CompanionHostService {
   public acceptHostMintedFact(fact: WorldFact, producedBy: FactProducer): void {
     if (this.#closed) return;
     this.loop.pump.enqueueFact(fact, producedBy);
+    this.#notifyHostMintedFact(fact, producedBy);
     this.#publishStallFact();
     // A held fact (`isSettledPlanDigest`) does not set `hasPendingDelivery` on its own, so this flush delivers it with
     // whatever else is queued and starts no turn of its own.
     void this.flushSoon().catch(() => undefined);
+  }
+
+  #notifyHostMintedFact(fact: WorldFact, producedBy: FactProducer): void {
+    try {
+      this.onHostMintedFact?.(fact, producedBy);
+    } catch {
+      /* intentionally observational */
+    }
   }
 
   private acceptIntegrationFact(fact: WorldFact): void {
@@ -1461,6 +1472,7 @@ export class CompanionHostService {
       this.#onSaveVisitTotalDays?.(currentTotalDays);
     }
     this.loop.pump.enqueueFact(arrival, FACT_PRODUCER.companionArrival);
+    this.#notifyHostMintedFact(arrival, FACT_PRODUCER.companionArrival);
   }
 
   /** Admits this receipt's unseen native notices onto the same session-level pump as every other fact. */

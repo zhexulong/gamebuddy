@@ -3220,6 +3220,11 @@ export type HostGameRuntimeMaterializerOptions = Readonly<{
    */
   onCompanionTextPresented?: (text: string, locale: string) => void;
   /**
+   * Optional fire-and-forget observer for Host-minted world facts
+   * (`companion_arrival`, `partner_presence_edge`, etc.). Never alters control flow.
+   */
+  onHostMintedFact?: (fact: WorldFact, producedBy: FactProducer) => void;
+  /**
    * Cross-surface BaseIdentityProfile plus reviewed persona, assembled by the
    * Host from the same canonical identity-profile source the Chat surface
    * consumes. Absent keeps the default companion profile; the system never
@@ -3679,6 +3684,7 @@ export function createHostGameRuntimeMaterializer(
                 }),
           runTrace,
           planWaitController.detachAll,
+          options.onHostMintedFact,
         );
         // The settled digest rides the pump from here on. `host` is the only layer that owns it, which is why the
         // tools' sink was left unbound until this line.

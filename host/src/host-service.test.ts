@@ -2737,3 +2737,67 @@ test("time_milestone arriving before Pi starts streaming does not steer into an 
     await service.close();
   }
 });
+
+test("onHostMintedFact forwards companion_arrival (with daysAbsent) and acceptHostMintedFact facts", async () => {
+  const adapter = eventHarness();
+  const loop = new CompanionLoop(reducedSession(async () => undefined) as never);
+  const minted: Array<{ semanticKind: string | undefined; daysAbsent: unknown }> = [];
+  const service = new CompanionHostService(
+    loop,
+    adapter.events,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    (fact) => {
+      minted.push({ semanticKind: fact.semanticKind, daysAbsent: fact.payload.daysAbsent });
+    },
+  );
+  service.setSaveVisitTimeline(1, () => undefined);
+  service.acceptInitialFacts([]);
+  adapter.emit({
+    source: "stardew_mod",
+    kind: "snapshot",
+    eventId: "snapshot_reunion_check",
+    occurredAtMs: Date.now(),
+    correlationId: "snapshot_reunion_check",
+    revision: 1,
+    payload: {
+      revision: 1,
+      presentationLocale: "zh-CN",
+      timeOfDay: 900,
+      dayOfMonth: 4,
+      seasonIndex: 0,
+      year: 1,
+      weather: "sunny",
+      location: "Farm",
+      actorDispositionKind: "idle",
+    },
+  });
+  service.acceptHostMintedFact(
+    {
+      source: "host_game_session",
+      kind: "world_fact",
+      eventId: "partner_presence_edge_test",
+      sourceEventId: "partner_presence_edge_test",
+      correlationId: "partner_presence_edge_test",
+      revision: 1,
+      occurredAtMs: Date.now(),
+      semanticKind: "partner_presence_edge",
+      payload: { kind: "partner_presence_edge", timeOfDay: 1810 },
+    },
+    "partner_presence_edge" as never,
+  );
+  await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 20));
+  service.close();
+  assert.deepEqual(minted, [
+    { semanticKind: "companion_arrival", daysAbsent: 3 },
+    { semanticKind: "partner_presence_edge", daysAbsent: undefined },
+  ]);
+});

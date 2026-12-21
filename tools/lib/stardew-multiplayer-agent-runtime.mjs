@@ -362,6 +362,21 @@ export async function openAgentDrivenSession({
       manifestPath,
       companionLocale,
       onCompanionTextPresented,
+      onHostMintedFact:
+        typeof onFact === "function"
+          ? (fact) => {
+              const kind = fact?.payload?.kind ?? fact?.semanticKind ?? fact?.kind;
+              onFact({
+                type: "world_fact",
+                payload: {
+                  ...(fact?.payload ?? {}),
+                  kind,
+                  semanticKind: fact?.semanticKind ?? kind,
+                  source: fact?.source ?? null,
+                },
+              });
+            }
+          : undefined,
       onLaunchCreated,
       loadHostBuild: async () => host,
       hostBuild: host,
@@ -462,6 +477,7 @@ export async function materializeGameRuntime({
   manifestPath,
   companionLocale,
   onCompanionTextPresented,
+  onHostMintedFact = undefined,
   onLaunchCreated = undefined,
   // THE SUBAGENT IS THE CALLER'S DECISION, threaded through to the options below.
   gameplaySubagentEnabled = true,
@@ -518,6 +534,7 @@ export async function materializeGameRuntime({
           gameOperationalGateNonceSha256: "a".repeat(64),
           companionLocale,
           onCompanionTextPresented,
+          onHostMintedFact,
           // THE SUBAGENT IS THE CALLER'S DECISION: it is the path that turns her intent into bridge execution, and a
           // caller that drives `client.execute` itself (the channel smoke) must not mount it - it refuses to construct
           // without a model config and a live integration. Measured 2026-11-26 with it off on the daily run: one slice

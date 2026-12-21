@@ -664,3 +664,41 @@ test("single-edge presence and reunion probes block instead of passing when the 
   assert.equal(blockedGate.notMeasuredGates[0].reason, "probe_not_measured_no_calm_edge_delivery");
   assert.equal(blockedGate.failedGate, null);
 });
+
+test("awaitCalmCompanionWindow waits until both Stardew body disposition and host COMPANION_ACTIVITY settle idle", async () => {
+  const { awaitCalmCompanionWindow } = await import("./paired-companion-scenarios.mjs");
+  assert.equal(typeof awaitCalmCompanionWindow, "function");
+  let ticks = 0;
+  let nowMs = 0;
+  const result = await awaitCalmCompanionWindow({
+    observeFn: async () => ({ actorDispositionKind: "idle" }),
+    hostStderrTextFn: () => {
+      ticks += 1;
+      if (ticks <= 2) {
+        return 'COMPANION_ACTIVITY {"state":"thinking","atMs":1000}\nCOMPANION_ACTIVITY {"state":"working","atMs":2000}\n';
+      }
+      return 'COMPANION_ACTIVITY {"state":"thinking","atMs":1000}\nCOMPANION_ACTIVITY {"state":"idle","atMs":3000}\n';
+    },
+    now: () => {
+      nowMs += 600;
+      return nowMs;
+    },
+    pollMs: 1,
+    timeoutMs: 10_000,
+  });
+  assert.equal(result, true);
+  assert.ok(ticks >= 4, `expected at least 4 polls (2 busy + 2 consecutive calm), got ${ticks}`);
+
+  let busyNow = 0;
+  const stillBusy = await awaitCalmCompanionWindow({
+    observeFn: async () => ({ actorDispositionKind: "idle" }),
+    hostStderrTextFn: () => 'COMPANION_ACTIVITY {"state":"thinking","atMs":1000}\n',
+    now: () => {
+      busyNow += 600;
+      return busyNow;
+    },
+    pollMs: 1,
+    timeoutMs: 1_500,
+  });
+  assert.equal(stillBusy, false);
+});

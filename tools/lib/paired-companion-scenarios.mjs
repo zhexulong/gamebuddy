@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
+import { readActivityPoints } from "./companion-activity.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
@@ -951,13 +952,31 @@ export async function walkHostNearPlacedCompanion({
   }).catch(() => ({ timedOut: true, records: [] }));
 }
 
-async function awaitCalmCompanionWindow({ observeFn, now = Date.now, pollMs = 250, timeoutMs = 45_000 }) {
+export async function awaitCalmCompanionWindow({
+  observeFn,
+  hostStderrTextFn = null,
+  now = Date.now,
+  pollMs = 250,
+  timeoutMs = 95_000,
+}) {
   if (typeof observeFn !== "function") return null;
   const deadline = now() + timeoutMs;
   const interval = Math.max(pollMs, 500);
+  let consecutiveCalmPolls = 0;
   while (now() < deadline) {
     const snap = await observeFn().catch(() => null);
-    if (snap?.actorDispositionKind === "idle") return true;
+    const bodyIdle = snap?.actorDispositionKind === "idle";
+    let hostActivityIdle = true;
+    if (typeof hostStderrTextFn === "function") {
+      const { records } = readActivityPoints(hostStderrTextFn());
+      hostActivityIdle = records.length > 0 && records[records.length - 1]?.state === "idle";
+    }
+    if (bodyIdle && hostActivityIdle) {
+      consecutiveCalmPolls += 1;
+      if (consecutiveCalmPolls >= 2) return true;
+    } else {
+      consecutiveCalmPolls = 0;
+    }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, interval));
   }
   return false;
@@ -973,6 +992,7 @@ export async function runEveningLeisureFocusPhase({
   awaitHostPlayerRecords,
   askAndWait,
   observeFn = null,
+  hostStderrTextFn = null,
   worldFacts = [],
   receipts = [],
   presentationPieces = [],
@@ -1013,7 +1033,8 @@ export async function runEveningLeisureFocusPhase({
   let probeIntegrity = null;
   if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
     const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
-    const calmBeforeStimulus = stimulus === "none" ? null : await awaitCalmCompanionWindow({ observeFn, now, pollMs });
+    const calmBeforeStimulus =
+      stimulus === "none" ? null : await awaitCalmCompanionWindow({ observeFn, hostStderrTextFn, now, pollMs });
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
     const rBeforeHat = receipts.length;
     const pBeforeHat = presentationPieces.length;
@@ -1204,6 +1225,8 @@ export async function runPairedScenarioPhase({
     }).catch(() => null);
     const placedTile = earlyPlacement?.placedTile ?? null;
     if (scenarioConfig.id === "paired_evening_leisure") {
+      const hostStderrTextFn =
+        typeof session?.artifacts?.hostStderrText === "function" ? () => session.artifacts.hostStderrText() : null;
       const leisure = await runEveningLeisureFocusPhase({
         scenarioConfig,
         placedTile,
@@ -1213,6 +1236,7 @@ export async function runPairedScenarioPhase({
         awaitHostPlayerRecords,
         askAndWait: askScenarioTurnAndCollect,
         observeFn,
+        hostStderrTextFn,
         worldFacts,
         receipts,
         presentationPieces,
