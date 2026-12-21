@@ -18,7 +18,7 @@ const artifact = {
   messages: GameAdapterSchemas,
 };
 
-const target = new URL("../src/game-adapter-contract/generated/game-adapter.schema.v1.json", import.meta.url);
+const target = new URL("../contracts/game-adapter.schema.v1.json", import.meta.url);
 mkdirSync(fileURLToPath(new URL(".", target)), { recursive: true });
 writeFileSync(target, `${JSON.stringify(artifact, null, 2)}\n`, "utf8");
 process.stdout.write(`wrote ${fileURLToPath(target)}\n`);

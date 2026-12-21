@@ -23,10 +23,7 @@ type SchemaArtifact = Readonly<{
 }>;
 
 const ARTIFACT = JSON.parse(
-  readFileSync(
-    new URL("../../src/game-adapter-contract/generated/game-adapter.schema.v1.json", import.meta.url),
-    "utf8",
-  ),
+  readFileSync(new URL("../../contracts/game-adapter.schema.v1.json", import.meta.url), "utf8"),
 ) as SchemaArtifact;
 
 const observationFrame = Object.freeze({
