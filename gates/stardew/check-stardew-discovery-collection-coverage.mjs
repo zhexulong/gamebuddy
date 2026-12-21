@@ -268,13 +268,12 @@ export const DISCOVERY_COLLECTIONS = Object.freeze({
 
   // Characters and animals.
   DiscoverNpcRelationshipTargets: { mustRead: ["characters"] },
-  DiscoverPetTargets: { mustRead: ["characters"] },
+  // One `pet_animal` family covers both creature kinds: household pets live in `location.characters`, farm animals in
+  // `location.animals`, and both collections are read by this discovery's body.
+  DiscoverPetTargets: { mustRead: ["characters", "animals"] },
   DiscoverHorseTargets: { mustRead: ["characters"] },
   DiscoverShopTargets: { mustRead: ["characters"], via: ["EnumerateShopCounters"] },
   DiscoverAnimalProductTargets: { mustRead: ["animals"] },
-  // The farm animals themselves, read from the same `location.animals` collection the produce family walks - a barn's
-  // stock lives there, not in `characters` (that is the household Pet's collection, which `pet_animal` publishes).
-  DiscoverFarmAnimalPetTargets: { mustRead: ["animals"] },
   DiscoverVillagerWhereabouts: {
     mustRead: [],
     why: "enumerates villagers through the game's own villager index (`Utility.ForEachVillager`), which spans every location's `characters` instead of reading one location's collection",
