@@ -253,7 +253,10 @@ function readerFor(ast, typescript) {
         const list = typescript.isArrayLiteralExpression(unwrapExpression(argument, typescript))
           ? unwrapExpression(argument, typescript).elements
           : [argument];
-        return list.some((element) => callsMatching(element, (call) => buildsTimer(call), typescript));
+        return list.some(
+          (element) =>
+            hasDeadline(element, depth + 1) || callsMatching(element, (call) => buildsTimer(call), typescript),
+        );
       });
     }
     return false;

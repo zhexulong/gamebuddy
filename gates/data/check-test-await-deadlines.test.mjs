@@ -97,6 +97,21 @@ test("a listener await raced against a setTimeout deadline is not a finding", ()
   assert.equal(reading.withDeadline, 1);
 });
 
+/** A timeout promise the test assigned to an identifier is still the timer raced beside the listener promise. */
+test("a deadline promise held in an identifier bounds the race it sits in", () => {
+  const reading = readingFor({
+    "host/src/identifier-timeout.test.ts": [
+      ...LISTENER_PROMISE,
+      "const timeout = new Promise((_resolve, reject) =>",
+      '  setTimeout(() => reject(new Error("fact_timeout")), 1_000),',
+      ");",
+      "await Promise.race([disconnected, timeout]);",
+    ].join("\n"),
+  });
+  assert.deepEqual(reading.findings, []);
+  assert.equal(reading.withDeadline, 1);
+});
+
 /** A promise that sets its own timeout at construction already bounds itself: nothing to race. */
 test("a new Promise that sets its own timeout while it waits is not a finding", () => {
   const reading = readingFor({
