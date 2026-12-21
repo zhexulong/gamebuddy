@@ -296,7 +296,7 @@ internal sealed class Probe
   );
   assert.deepEqual(
     joined.clauses.map((entry) => `${entry.member}:${String(entry.ok)}`),
-    ["DescribeSoilGroundRefusal:true"],
+    ["DescribeSoilGroundRefusal:true", "DescribeTileLayer:true"],
   );
   assert.equal(joined.verdict, "passed");
 
@@ -308,7 +308,7 @@ internal sealed class Probe
   );
   assert.deepEqual(
     orphaned.clauses.map((entry) => `${entry.member}:${String(entry.ok)}`),
-    ["DescribeSoilGroundRefusal:false"],
+    ["DescribeSoilGroundRefusal:false", "DescribeTileLayer:true"],
   );
   assert.equal(orphaned.verdict, "blocked");
 });
@@ -371,4 +371,43 @@ internal static partial class FarmhandTargetDiscovery
     true,
     "an uncorroborated caller reusing IsAddressableTile must fail RED",
   );
+});
+
+test("the tile-layer clause is corroborated only while both callers continue to the collision-backed constraint", () => {
+  const tileWalk = (terrainConstraintCall) => `
+internal sealed class Probe
+{
+    private static bool DescribeTileLayer(GameLocation farm, int x, int y)
+    {
+        return farm.isTilePassable(new Vector2(x, y));
+    }
+
+    private static bool DescribeTargetOccupant(GameLocation farm, int x, int y)
+    {
+        if (DescribeTileLayer(farm, x, y)) return true;
+        return DescribeLocationConstraint(farm, x, y);
+    }
+
+    private static bool DescribeTerrainLayer(GameLocation farm, int x, int y)
+    {
+        if (DescribeTileLayer(farm, x, y)) return true;
+        ${terrainConstraintCall}
+    }
+}
+`;
+  const joined = checkStardewOpenGroundClaims({
+    sources: withAuthority(tileWalk("return DescribeLocationConstraint(farm, x, y);")),
+  });
+  assert.deepEqual(joined.findings, []);
+  assert.equal(joined.verdict, "passed");
+
+  const orphaned = checkStardewOpenGroundClaims({
+    sources: withAuthority(tileWalk("return false;")),
+  });
+  assert.deepEqual(
+    orphaned.findings.map((finding) => finding.member),
+    ["DescribeTileLayer"],
+    "a caller that stopped asking the collision-backed constraint leaves the map-only layer standing alone",
+  );
+  assert.equal(orphaned.verdict, "blocked");
 });
