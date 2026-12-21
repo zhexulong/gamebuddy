@@ -122,7 +122,7 @@ test("a catch that says nothing and one that answers undefined are findings", ()
   );
 });
 
-test("the four shapes that do report are not findings", () => {
+test("the shapes that do report are not findings", () => {
   const readout = readPlant(
     [
       "export async function a(): Promise<void> {",
@@ -139,6 +139,9 @@ test("the four shapes that do report are not findings", () => {
       "}",
       "export function e(): boolean {",
       "  try { return run(); } catch { return false; }",
+      "}",
+      "export async function f(): Promise<void> {",
+      "  try { run(); } catch (error) { commitChatProblem(error); }",
       "}",
       "",
     ].join("\n"),
