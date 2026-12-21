@@ -282,8 +282,8 @@ async function loadArtifact({ mintReclaimer = (reclaimer) => reclaimer.createBui
   let reclaimer;
   try {
     [store, document, pathLock, reclaimer] = await Promise.all([
-      import(new URL(`../${STORE_MODULE}`, import.meta.url).href),
-      import(new URL(`../${DOCUMENT_MODULE}`, import.meta.url).href),
+      import(new URL(STORE_MODULE, import.meta.url).href),
+      import(new URL(DOCUMENT_MODULE, import.meta.url).href),
       import(new URL("../../host/dist-test/path-lock.js", import.meta.url).href),
       import(new URL("../../host/dist-test/windows-stale-lock-reclaimer/index.js", import.meta.url).href),
     ]);
