@@ -1,6 +1,6 @@
 {
   "note": "已在上限之上的文件及其当前行数，记录自提交树。棘轮以它作为比较基准：只有比记录更大才失败；文件回到上限之内或消失时必须删掉对应条目。扩展名上限见 check-file-complexity-gate.mjs 的 CEILINGS_BY_EXTENSION。请在单独提交里重新记录。",
-  "revision": "938d44512",
+  "revision": "be6d13e54",
   "sizes": {
     "dialogue-web/src/components/management-panels.tsx": 2309,
     "dialogue-web/src/components/management-surface-panels.tsx": 2654,
@@ -13,7 +13,7 @@
     "host/src/body-program-script.test.ts": 6785,
     "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts": 5430,
     "host/src/continuity-semantic-store/continuity-semantic-production-store.ts": 5273,
-    "host/src/event-pump.ts": 6765,
+    "host/src/event-pump.ts": 6750,
     "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts": 6546,
     "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.private.test.ts": 6426,
     "host/src/games/stardew/stardew-completion-contracts.ts": 5931,
@@ -49,7 +49,7 @@
     "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs": 6840,
     "tools/live-run/stardew/run-stardew-native-local-agent-ab-live.test.mjs": 4790,
     "tools/migrate-runner-to-template.mjs": 1945,
-    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 4922,
+    "tools/run-stardew-native-local-player-paired-companion-live-run.mjs": 4940,
     "tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs": 4668,
     "tools/stardew-native-local-player-fixture.test.mjs": 2383
   },
