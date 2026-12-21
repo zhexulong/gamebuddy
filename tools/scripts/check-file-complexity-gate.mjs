@@ -209,8 +209,9 @@ export function measure(root, { ceilings = CEILINGS_BY_EXTENSION } = {}) {
     let stat;
     try {
       stat = statSync(join(root, file));
-    } catch {
-      continue; // 已删除但仍在索引里
+    } catch (error) {
+      if (error?.code === "ENOENT") continue; // 已删除但仍在索引里
+      throw error;
     }
     if (!stat.isFile()) continue;
     sizes.set(file, readFileSync(join(root, file), "utf8").split("\n").length);

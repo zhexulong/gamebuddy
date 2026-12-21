@@ -96,13 +96,8 @@ export const NO_TURN_DELIVERY_RECORD =
 /** Every `*.log` the driver redirected under `<runRoot>/probe/logs`, sorted - the two game consoles it captures. */
 export function probeLogFiles(root) {
   const directory = join(root, "probe", "logs");
-  let names;
-  try {
-    names = readdirSync(directory);
-  } catch {
-    return [];
-  }
-  return names
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
     .filter((name) => name.endsWith(".log"))
     .sort()
     .map((name) => join(directory, name));

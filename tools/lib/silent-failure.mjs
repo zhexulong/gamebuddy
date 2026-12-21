@@ -356,6 +356,9 @@ function parameterNames(parameters) {
     const match = /^\s*(?:\.\.\.)?\s*([A-Za-z_$][\w$]*)/u.exec(part);
     if (match !== null) names.add(match[1]);
   }
+  for (const match of parameters.matchAll(/(?:^|[{,(\[])\s*(?:\.\.\.)?([A-Za-z_$][\w$]*)\s*(?=[,}=])/gu)) {
+    names.add(match[1]);
+  }
   return names;
 }
 
@@ -681,23 +684,111 @@ const DECLARED = Object.freeze([
   }),
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/live-action.mjs",
-    symbol: "closeSession",
-    reason:
-      "closing a bridge that is already gone owes no unsubscribe, and the session is dropped either way so the next action opens a fresh one",
-    witness: "a bridge that is already gone owes no unsubscribe",
-    sites: 1,
-  }),
-  Object.freeze({
-    kind: "silent-catch",
-    path: "tools/live-program.mjs",
+    path: "tools/lib/stardew-native-smoke-harness-v1.mjs",
     symbol: "closeSession",
     witness: "/* a bridge that is already gone owes no unsubscribe */",
     sites: 1,
     reason:
-      "this is the teardown of a run that already decided its verdict: `restore` carries what the teardown " +
-      "actually managed, and a close failure here would replace that measured line with a second one about a " +
-      "session the run is finished with",
+      "closing a bridge that is already gone owes no unsubscribe, and the session is dropped either way so the next action opens a fresh one",
+  }),
+  Object.freeze({
+    kind: "early-return",
+    path: "host/src/host-service.ts",
+    symbol: "announceRunTermination",
+    reason:
+      "said once by design: the stderr line written just below carries the same instant and the player notice is delivered once, so a repeat has nothing new to say",
+    witness: "if (this.#runTerminationAnnounced) return;",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/conformance/desktop/world.mjs",
+    symbol: "dispose",
+    reason:
+      "test-suite teardown of the registration key and install tree: an already-absent key is the requested outcome, and a tree still held open is reported by the next run's registration guard",
+    witness: "// A registration already gone is the state this teardown wanted.",
+    sites: 2,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/conformance/desktop/world.mjs",
+    symbol: "teardownRecords",
+    reason:
+      "a corrupt teardown record is returned as record:null under its file name, so the reading names it and does not count it as a teardown record",
+    witness: "return { name, record: null };",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/lib/companion-narrative-telemetry.mjs",
+    symbol: "classifyThinkingLanguages",
+    reason:
+      "a session line that is not JSON cannot carry a thinking block; the count is returned as unparsedLines, so the reading states how many lines it could not parse",
+    witness: "unparsedLines += 1;",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/lib/live-run-closure.mjs",
+    symbol: "closeRunClosure",
+    reason:
+      "the closure write is documented as never throwing: this process is on its way out and a failed diagnostic write must not change how it leaves; null is the answer that nothing was written",
+    witness: "return null;",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/lib/stardew-action-gate-groups.mjs",
+    symbol: "inspectTemplate",
+    reason:
+      "the catch returns a named templateProblem (`template_unreadable`/`template_incomplete`) in the inspection result the caller refuses on; ENOENT means no template is armed yet",
+    witness: 'templateProblem: "template_unreadable"',
+    sites: 2,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/live-run/slices/outdoor-sleep.mjs",
+    symbol: "measureOutdoorSleep",
+    reason:
+      "the after-read is best-effort; `describeBodyFreedom` still reports the body state from the last snapshot, so the slice's verdict is over a reported state",
+    witness: "/* the world is not free;",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/live-run/stardew/paired-session-speech-gate.mjs",
+    symbol: "inspectSessionPromptDelivery",
+    reason:
+      "a session JSONL line that is not JSON cannot carry a timestamped prompt record; the scan keeps the readable lines and reports not-delivered for what it could not read",
+    witness: "return null;",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/run-game-operational-gate.mjs",
+    symbol: "closeExternalGame",
+    reason:
+      "the caller turns false into blocked(`teardown_failure`), so a failed close never leaves a passed gate standing",
+    witness: "return false;",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "tools/run-stardew-multiplayer-live-loop.mjs",
+    symbol: "shutdownBuildServers",
+    reason:
+      "stopping .NET build servers is best-effort cleanup before the headroom verdict; a machine without the SDK has no server to stop and the verdict read afterwards is the honest one",
+    witness: "// A box without the SDK has no server to stop",
+    sites: 1,
+  }),
+  Object.freeze({
+    kind: "silent-catch",
+    path: "gates/data/check-live-run-observe-bill.mjs",
+    symbol: "observeDurations",
+    reason:
+      "the catch returns { unreadable: <trace name and parse error> }, which gradeObserveDurations turns into verdict unreadable rather than not_measured or passed",
+    witness: "unreadable: `${trace.name}:",
+    sites: 1,
   }),
 ]);
 
