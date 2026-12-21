@@ -470,7 +470,7 @@ internal sealed class HostPlayerScriptChannel
         GameLocation? location = Game1.player.currentLocation;
         if (location is null)
             return "walk_no_location";
-        if (this.WaitForADrivableBody() is { } waitReason)
+        if (this.WaitForADrivableBody(dismissNonSleepDialogue: true) is { } waitReason)
         {
             this.NoteWait(waitReason);
             return null;
@@ -535,7 +535,9 @@ internal sealed class HostPlayerScriptChannel
             _ => "player_in_event",
         };
 
-    private string? WaitForADrivableBody()
+    private string? WaitForADrivableBody() => this.WaitForADrivableBody(dismissNonSleepDialogue: false);
+
+    private string? WaitForADrivableBody(bool dismissNonSleepDialogue)
     {
         if (Game1.isWarping)
             return "player_is_warping";
@@ -576,7 +578,7 @@ internal sealed class HostPlayerScriptChannel
             // (measured 2026-11-27: the mock player was "stuck talking to an NPC" while the day`s steps never advanced). Closing it is the
             // engine`s own exit, said once per instance so a stream of bystanders cannot turn the log into a wall.
             if (Game1.activeClickableMenu is StardewValley.Menus.DialogueBox bystanders)
-                return HostPlayerStandingDialogue.Handle(bystanders, ref this.dismissedDialogue, this.monitor);
+                return HostPlayerStandingDialogue.Handle(bystanders, ref this.dismissedDialogue, this.monitor, dismissNonSleepDialogue);
 
             return "player_in_menu";
         }
@@ -818,7 +820,7 @@ internal sealed class HostPlayerScriptChannel
             return null;
         }
 
-        if (this.WaitForADrivableBody() is { } waitReason)
+        if (this.WaitForADrivableBody(dismissNonSleepDialogue: true) is { } waitReason)
         {
             this.NoteWait(waitReason);
             return null;
@@ -1179,31 +1181,66 @@ internal static class HostPlayerStandingDialogue
         Hold,
         DismissBystander,
         AcceptGiftProposal,
+        DismissOrphanedDialogue,
     }
 
     internal static StandingDialogueAction Classify(
         bool isQuestion,
         bool hasCharacterDialogue,
         bool hasIncomingGiftProposal)
+        => Classify(
+            isQuestion,
+            hasCharacterDialogue,
+            hasIncomingGiftProposal,
+            isOrphanedProposalQuestion: false,
+            dismissNonSleepDialogue: false,
+            isNativeSleepPrompt: false);
+
+    internal static StandingDialogueAction Classify(
+        bool isQuestion,
+        bool hasCharacterDialogue,
+        bool hasIncomingGiftProposal,
+        bool isOrphanedProposalQuestion,
+        bool dismissNonSleepDialogue,
+        bool isNativeSleepPrompt)
     {
         if (isQuestion && !hasCharacterDialogue && hasIncomingGiftProposal)
             return StandingDialogueAction.AcceptGiftProposal;
         if (!isQuestion && hasCharacterDialogue)
             return StandingDialogueAction.DismissBystander;
+        if ((isOrphanedProposalQuestion || dismissNonSleepDialogue) && !isNativeSleepPrompt)
+            return StandingDialogueAction.DismissOrphanedDialogue;
         return StandingDialogueAction.Hold;
+    }
+
+    private static bool IsTeamProposalCallback(GameLocation.afterQuestionBehavior? afterQuestion)
+    {
+        Type? declaring = afterQuestion?.Method.DeclaringType;
+        return declaring is not null && (declaring == typeof(FarmerTeam) || declaring.DeclaringType == typeof(FarmerTeam));
     }
 
     internal static string? Handle(
         DialogueBox bystanders,
         ref DialogueBox? dismissedDialogue,
-        IMonitor monitor)
+        IMonitor monitor,
+        bool dismissNonSleepDialogue = false)
     {
         Proposal? incomingProposal = Game1.player.team?.GetIncomingProposal();
         bool hasGiftProposal = incomingProposal is { proposalType.Value: ProposalType.Gift };
+        bool hasCharacterDialogue = bystanders.characterDialogue is not null;
+        bool isNativeSleepPrompt = NativeSleepPrompt.IsStanding(bystanders);
+        bool isOrphanedProposalQuestion = bystanders.isQuestion
+            && !hasCharacterDialogue
+            && !hasGiftProposal
+            && !isNativeSleepPrompt
+            && IsTeamProposalCallback(Game1.currentLocation?.afterQuestion);
         StandingDialogueAction action = Classify(
             bystanders.isQuestion,
-            bystanders.characterDialogue is not null,
-            hasGiftProposal);
+            hasCharacterDialogue,
+            hasGiftProposal,
+            isOrphanedProposalQuestion,
+            dismissNonSleepDialogue,
+            isNativeSleepPrompt);
         if (action == StandingDialogueAction.AcceptGiftProposal)
         {
             Response? accept = bystanders.responses?.FirstOrDefault(r => string.Equals(r.responseKey, "Yes", StringComparison.Ordinal));
@@ -1225,6 +1262,22 @@ internal static class HostPlayerStandingDialogue
                 bystanders.closeDialogue();
                 monitor.Log(
                     $"GameBuddy HostPlayerScript dismissed a bystander conversation;speaker={speaker};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
+                    LogLevel.Info);
+            }
+        }
+        else if (action == StandingDialogueAction.DismissOrphanedDialogue)
+        {
+            if (!ReferenceEquals(dismissedDialogue, bystanders))
+            {
+                dismissedDialogue = bystanders;
+                if (bystanders.isQuestion && Game1.currentLocation is { } currentLocation)
+                    currentLocation.afterQuestion = null;
+                Game1.currentObjectDialogue?.Clear();
+                bystanders.closeDialogue();
+                if (ReferenceEquals(Game1.activeClickableMenu, bystanders))
+                    bystanders.exitThisMenu(false);
+                monitor.Log(
+                    $"GameBuddy HostPlayerScript dismissed an orphaned dialogue;is_question={bystanders.isQuestion};is_orphaned_proposal={isOrphanedProposalQuestion};dismiss_non_sleep={dismissNonSleepDialogue};day={Game1.dayOfMonth};time={Game1.timeOfDay}.",
                     LogLevel.Info);
             }
         }

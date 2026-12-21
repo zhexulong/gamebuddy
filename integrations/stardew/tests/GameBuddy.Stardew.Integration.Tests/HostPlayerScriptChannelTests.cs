@@ -647,5 +647,32 @@ public sealed class HostPlayerScriptChannelTests
                 hasCharacterDialogue: true,
                 hasIncomingGiftProposal: false)
             .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.DismissBystander);
+
+        HostPlayerStandingDialogue.Classify(
+                isQuestion: true,
+                hasCharacterDialogue: false,
+                hasIncomingGiftProposal: false,
+                isOrphanedProposalQuestion: true,
+                dismissNonSleepDialogue: false,
+                isNativeSleepPrompt: false)
+            .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.DismissOrphanedDialogue);
+
+        HostPlayerStandingDialogue.Classify(
+                isQuestion: false,
+                hasCharacterDialogue: false,
+                hasIncomingGiftProposal: false,
+                isOrphanedProposalQuestion: false,
+                dismissNonSleepDialogue: true,
+                isNativeSleepPrompt: false)
+            .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.DismissOrphanedDialogue);
+
+        HostPlayerStandingDialogue.Classify(
+                isQuestion: true,
+                hasCharacterDialogue: false,
+                hasIncomingGiftProposal: false,
+                isOrphanedProposalQuestion: false,
+                dismissNonSleepDialogue: true,
+                isNativeSleepPrompt: true)
+            .Should().Be(HostPlayerStandingDialogue.StandingDialogueAction.Hold);
     }
 }
