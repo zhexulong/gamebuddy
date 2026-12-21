@@ -9,5 +9,4 @@ export const BrowserEventResyncReasonV1Schema = Type.Union([
   Type.Literal("restart"),
   Type.Literal("ambiguous_cursor"),
 ]);
-/** @public */
 export type BrowserEventResyncReasonV1 = Static<typeof BrowserEventResyncReasonV1Schema>;

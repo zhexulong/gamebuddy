@@ -8,5 +8,4 @@ export const GAME_OPERATIONAL_GATE_TRANSITION_KEYS = [
 ] as const;
 
 /** The four exact wire keys of the transitions summary nested inside game operational gate terminal evidence. */
-/** @public */
 export type GameOperationalGateTransitionKey = (typeof GAME_OPERATIONAL_GATE_TRANSITION_KEYS)[number];

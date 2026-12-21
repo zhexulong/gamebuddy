@@ -9,5 +9,4 @@ export const BrowserTurnProblemCodeV1Schema = Type.Union([
   Type.Literal("runtime_unavailable"),
   Type.Literal("storage_unavailable"),
 ]);
-/** @public */
 export type BrowserTurnProblemCodeV1 = Static<typeof BrowserTurnProblemCodeV1Schema>;
