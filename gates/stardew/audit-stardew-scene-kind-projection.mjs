@@ -155,8 +155,16 @@ function intSwitchMap(contractsSource, helperName) {
   );
   if (!block) throw new Error(`scene_kind_audit_int_switch_not_found:${helperName}`);
   const map = {};
-  for (const match of block[1].matchAll(/SceneAffordanceKind\.(\w+)\s*=>\s*(-?\d+)/g)) {
-    map[match[1]] = Number.parseInt(match[2], 10);
+  // One arm may group several kinds with `or` before its single `=> value`, so read every member
+  // named on the left of the arrow rather than only the identifier touching it.
+  for (const arm of block[1].split(",")) {
+    const arrow = arm.indexOf("=>");
+    if (arrow < 0) continue;
+    const value = /^\s*(-?\d+)\s*$/u.exec(arm.slice(arrow + 2));
+    if (value === null) continue;
+    for (const member of arm.slice(0, arrow).matchAll(/SceneAffordanceKind\.(\w+)/gu)) {
+      map[member[1]] = Number.parseInt(value[1], 10);
+    }
   }
   return map;
 }
@@ -205,16 +213,10 @@ export function auditSceneKindProjection({ root = DEFAULT_ROOT } = {}) {
       findings.push({ kind: member, hop: "IsDefined", detail: "enum member is not accepted by IsDefined" });
     if (refPrefixByMember[member] === undefined)
       findings.push({ kind: member, hop: "ToRefPrefix", detail: "enum member has no ref prefix" });
-    if (
-      priorityByMember[member] === undefined &&
-      (densityCappedMembers.has(member) || priorityByMember[member] !== 0)
-    ) {
-      // Dense kinds must carry an explicit demotion; sparse kinds default to 0.
-    }
     if (densityCappedMembers.has(member) && priorityByMember[member] === undefined) {
       findings.push({ kind: member, hop: "DefaultPriority", detail: "density-capped kind has no explicit priority" });
     }
-    if (!densityCappedMembers.has(member) && priorityByMember[member] !== undefined) {
+    if (!densityCappedMembers.has(member) && priorityByMember[member] !== undefined && priorityByMember[member] !== 0) {
       findings.push({ kind: member, hop: "IsDensityCapped", detail: "demoted kind is not density-capped" });
     }
 

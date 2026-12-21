@@ -242,3 +242,19 @@ test("a runner that enumerates a subset of the truncation reasons is reported", 
     "audit must name the omitted reason",
   );
 });
+
+test("a priority arm grouped with `or` is read member by member", () => {
+  const box = sandbox();
+  const original = box.original(CONTRACTS);
+  const mutated = original.replace(
+    "SceneAffordanceKind.Tree or SceneAffordanceKind.Animal or SceneAffordanceKind.Weed or SceneAffordanceKind.Stone => 1",
+    "SceneAffordanceKind.Animal or SceneAffordanceKind.Weed or SceneAffordanceKind.Stone => 1",
+  );
+  assert.notEqual(mutated, original, "mutation must remove Tree from its grouped priority arm");
+  box.write(CONTRACTS, mutated);
+  const named = box
+    .audit()
+    .findings.filter((finding) => finding.hop === "DefaultPriority")
+    .map((finding) => finding.kind);
+  assert.deepEqual(named, ["Tree"]);
+});
