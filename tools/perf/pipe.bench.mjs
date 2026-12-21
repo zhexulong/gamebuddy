@@ -20,6 +20,7 @@ import { loadHostModule, measure, measureRatio, report, reportScaling, scalingRe
 const CASE = "pipe.frame";
 
 const { NamedPipeTransport } = await loadHostModule("named-pipe.js");
+const { serializeBounded } = await loadHostModule("games/stardew/bridge/protocol.js");
 
 /** `MAX_MESSAGE_BYTES` is 128 KiB; the large frame is a snapshot-sized quarter of it. */
 const SIZES = Object.freeze([
@@ -78,7 +79,7 @@ async function caseFor({ size, bodyBytes }) {
     peer = socket;
   });
   await new Promise((resolve, reject) => server.listen(`\\\\.\\pipe\\${pipeName}`, resolve).once("error", reject));
-  const transport = await NamedPipeTransport.connect(pipeName);
+  const transport = await NamedPipeTransport.connect(pipeName, serializeBounded);
   const payload = { type: "snapshot", body: "x".repeat(bodyBytes) };
   const frameJson = JSON.stringify(payload);
   let settleEcho = () => {};
