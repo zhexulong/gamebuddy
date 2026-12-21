@@ -153,9 +153,14 @@ test("red proof: a production bootstrap that names a fixture probe fails by name
 test("red proof: a deployment field no bootstrap injects fails by name", async () => {
   // EVERY spelling of the name: the property is "the composer injects this field", so renaming one occurrence would leave
   // the gate reading a field it still injects.
-  const { detail } = await findingsAfter("uninjected", (root) =>
-    editFile(root, "FarmhandProvisioner", "ProvisionerBinding", { all: true }),
-  );
+  const { detail } = await findingsAfter("uninjected", (root) => {
+    for (const file of [
+      "host/src/composition/stardew/player-launched-companion-target.ts",
+      "tools/provision-stardew-multiplayer-profiles.mjs",
+      "tools/lib/stardew-paired-live-player-launch.mjs",
+    ])
+      editFile(root, file, "FarmhandProvisioner", "ProvisionerBinding", { all: true });
+  });
   assert.ok(
     detail.some((finding) => finding.startsWith("deployment_only_not_injected:FarmhandProvisioner")),
     `expected an uninjected finding, got: ${detail.join(", ")}`,
