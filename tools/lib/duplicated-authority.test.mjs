@@ -145,9 +145,33 @@ test("the bridge-pipe rule catches a hardcoded pipe name, not a different pipe n
   );
 });
 
+test("the bridge-pipe rule exempts a test pinning the pipe name, not a source spelling", () => {
+  const root = makeRepo({
+    "tools/probe.mjs": 'const a = { PipeName: "gamebuddy-stardew" };\n',
+    "tools/probe.test.mjs": 'assert.equal(document.PipeName, "gamebuddy-stardew");\n',
+  });
+  const findings = findDuplicatedAuthorities(root, [rule("stardew-bridge-pipe-name")]);
+  assert.deepEqual(
+    findings.map((finding) => finding.path),
+    ["tools/probe.mjs"],
+  );
+});
+
 test("the transient-window rule catches a re-declared window number", () => {
   const root = makeRepo({
     "host/probe.ts": 'const windowMs = evidenceField(detail, "retry_window_ms") ?? "2000";\n',
+  });
+  const findings = findDuplicatedAuthorities(root, [rule("world-transient-retry-window-ms")]);
+  assert.deepEqual(
+    findings.map((finding) => finding.path),
+    ["host/probe.ts"],
+  );
+});
+
+test("the transient-window rule exempts a test asserting the published window, not a source spelling", () => {
+  const root = makeRepo({
+    "host/probe.ts": 'const windowMs = evidenceField(detail, "retry_window_ms") ?? "2000";\n',
+    "host/probe.test.ts": 'assert.equal(evidence, "emote_busy;retry_window_ms=2000;next_step=wait");\n',
   });
   const findings = findDuplicatedAuthorities(root, [rule("world-transient-retry-window-ms")]);
   assert.deepEqual(
@@ -161,6 +185,19 @@ test("the published-action-id-list rule catches a hand-written id list, not a si
     "tools/probe.mjs":
       'const IDS = ["move_to_tile", "equip_tool", "travel", "till_soil", "water_crop"];\n' +
       'if (action === "equip_tool") return true;\n',
+  });
+  const findings = findDuplicatedAuthorities(root, [rule("published-action-id-list")]);
+  assert.deepEqual(
+    findings.map((finding) => finding.path),
+    ["tools/probe.mjs"],
+  );
+});
+
+test("the published-action-id-list rule exempts a test naming its actions, not a source list", () => {
+  const root = makeRepo({
+    "tools/probe.mjs": 'const IDS = ["move_to_tile", "equip_tool", "travel", "till_soil", "water_crop"];\n',
+    "tools/probe.test.mjs":
+      'assert.deepEqual(ids, ["move_to_tile", "equip_tool", "travel", "till_soil", "water_crop"]);\n',
   });
   const findings = findDuplicatedAuthorities(root, [rule("published-action-id-list")]);
   assert.deepEqual(

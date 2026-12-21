@@ -217,12 +217,19 @@ export const DECLARED = Object.freeze([
       "launcher listen on another (2026-10-19, surfaced 150 s later as stardew_pipe_not_listening).",
     ownerPath: "integrations/stardew/config.example.json",
     valuePattern: "gamebuddy-stardew",
+    assertionsInTestFilesOnly: true,
     allowedOtherPaths: Object.freeze([
       {
         path: "integrations/stardew/ModConfig.cs",
         reason:
           "the Mod's config schema default; a config that omits PipeName makes the launcher refuse " +
           "(bridge_pipe_name_invalid) instead of listening on this guess",
+      },
+      {
+        path: "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ModConfigBoundaryTests.cs",
+        reason:
+          "the C# boundary test deserialises the composer's config document, so it has to spell the pipe name " +
+          "the Mod binds; it asserts the binding rather than publishing a second default",
       },
       SELF_EXEMPTION,
       SELF_TESTS_EXEMPTION,
@@ -236,11 +243,8 @@ export const DECLARED = Object.freeze([
       "told (`retry_window_ms`) drift from the wait the body loop actually performs.",
     ownerPath: "integrations/stardew/WorldModel.cs",
     valuePattern: TRANSIENT_RETRY_WINDOW_PATTERN,
+    assertionsInTestFilesOnly: true,
     allowedOtherPaths: Object.freeze([
-      {
-        path: "host/src/stardew-action-remedy.test.ts",
-        reason: "a Host test asserting the published retry_window_ms has to name the number it expects",
-      },
       {
         path: "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/BodyHoldAttributionTests.cs",
         reason: "an integration test asserting the window the Mod publishes, and the owner constant itself",
@@ -248,6 +252,18 @@ export const DECLARED = Object.freeze([
       {
         path: "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/WorldInterruptionTests.cs",
         reason: "an integration test asserting the published config value has to name it",
+      },
+      {
+        path: "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/RefusalForANonChangingActionGateTests.cs",
+        reason:
+          "an integration test supplies the refusal evidence string the census parses, so it names the published " +
+          "retry_window_ms in its fixture; it asserts the parser, not the window",
+      },
+      {
+        path: "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/TransientRefusalNamesItsHolderTests.cs",
+        reason:
+          "its Round86Evidence is the measured evidence string from the round86 run, checked against the Mod's " +
+          "holder rules; it pins an observed fixture rather than declaring a second window",
       },
       SELF_EXEMPTION,
       SELF_TESTS_EXEMPTION,
@@ -263,15 +279,8 @@ export const DECLARED = Object.freeze([
       "names actions, it does not re-declare the list.",
     ownerPath: "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs",
     valuePattern: ACTION_ID_LIST_PATTERN,
+    assertionsInTestFilesOnly: true,
     allowedOtherPaths: Object.freeze([
-      {
-        path: "integrations/stardew/action-development/tests/stardew-branch-writeset.test.mjs",
-        reason:
-          "names five actions historically bound to one native seam (Object.placementAction) and asserts each is " +
-          "STILL bound to it. It is not a copy of the published surface: nothing here would become wrong if the Mod " +
-          "added or promoted an action, which is the drift this rule exists to catch. Removing an id from this list " +
-          "is a real regression, and the assertion says so by name",
-      },
       {
         path: "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs",
         reason:
