@@ -136,11 +136,12 @@ function readCommitFileSet(repositoryRoot, revision) {
 
 /** The paths git is configured never to commit: a build output or a fixture directory is not a missing commit. */
 function readIgnored(repositoryRoot, paths) {
-  if (paths.length === 0) return new Set();
+  const inside = paths.filter((path) => !posix.normalize(path).startsWith("../") && path !== "..");
+  if (inside.length === 0) return new Set();
   try {
     const ignored = git(repositoryRoot, ["check-ignore", "-z", "--stdin"], {
       encoding: "utf8",
-      input: `${paths.join("\0")}\0`,
+      input: `${inside.join("\0")}\0`,
     });
     return new Set(ignored.split("\0").filter(Boolean));
   } catch (error) {
@@ -181,8 +182,10 @@ export function candidateTargets(specifier, importer) {
   const base = posix.normalize(posix.join(posix.dirname(importer), specifier));
   if (base.endsWith(".js")) return [`${base.slice(0, -3)}.ts`, `${base.slice(0, -3)}.tsx`, base];
   if (base.endsWith(".mjs") || base.endsWith(".cjs")) return [base];
-  if (posix.extname(base) !== "") return [base];
+  const extension = posix.extname(base);
+  if (extension === ".ts" || extension === ".tsx") return [base];
   return [
+    base,
     `${base}.ts`,
     `${base}.tsx`,
     `${base}.js`,
@@ -269,13 +272,11 @@ export function auditHeadSelfContained({ repositoryRoot = REPOSITORY_ROOT, revis
     }
   }
   const onDisk = (candidates) => candidates.find((candidate) => existsSync(join(repositoryRoot, candidate)));
-  const resolved = missing.map((entry) => ({ ...entry, candidate: onDisk(entry.candidates) }));
-  const ignored = readIgnored(repositoryRoot, [
-    ...new Set(resolved.flatMap(({ candidate }) => (candidate === undefined ? [] : [candidate]))),
-  ]);
-  const violations = resolved.flatMap(({ importer, specifier, candidate }) => {
+  const ignored = readIgnored(repositoryRoot, [...new Set(missing.flatMap(({ candidates }) => candidates))]);
+  const violations = missing.flatMap(({ importer, specifier, candidates }) => {
+    if (candidates.some((candidate) => ignored.has(candidate))) return [];
+    const candidate = onDisk(candidates);
     if (candidate === undefined) return [`missing_from_head:${importer}:${specifier}`];
-    if (ignored.has(candidate)) return [];
     return [`untracked_import_target:${importer}:${specifier}:${candidate}`];
   });
   violations.sort();
