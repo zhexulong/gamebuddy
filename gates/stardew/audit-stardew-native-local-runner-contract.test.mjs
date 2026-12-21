@@ -15,7 +15,7 @@
 // restore. Copying removes that hazard entirely and is also why the audit takes an
 // injectable toolsRoot.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { auditRunnerContracts } from "./audit-stardew-native-local-runner-contract.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const FIXTURE = path.join(ROOT, "tools/lib/stardew-native-local-player-fixture.mjs");
+const FIXTURE = path.join(ROOT, "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs");
 
 const workspaces = [];
 after(() => {
@@ -36,7 +36,10 @@ function sandbox() {
   const dir = mkdtempSync(path.join(tmpdir(), "runner-contract-"));
   workspaces.push(dir);
   cpSync(path.join(ROOT, "tools"), path.join(dir, "tools"), { recursive: true });
-  const fixtureCopy = path.join(dir, "tools/lib/stardew-native-local-player-fixture.mjs");
+  cpSync(path.join(ROOT, "packages/stardew-tooling/src"), path.join(dir, "packages/stardew-tooling/src"), {
+    recursive: true,
+  });
+  const fixtureCopy = path.join(dir, "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs");
   return {
     toolsRoot: path.join(dir, "tools"),
     fixturePath: fixtureCopy,
@@ -48,7 +51,7 @@ function sandbox() {
 // The baseline-conforming set is the reference shape; use one that is unpinned in
 // neither direction so "the audit works" is distinguishable from "the change was
 // exempt".
-const CONFORMING_RUNNER = "npc-relationship";
+const CONFORMING_RUNNER = "advance-day";
 
 // The retired shape, written out here rather than borrowed from a live runner:
 // the migration is retiring every such runner, so a real one would disappear and
@@ -65,7 +68,11 @@ const RETIRED_SHAPE_SOURCE = [
 test("the current runner set has no regression and no new retired-shape runner", () => {
   const report = auditRunnerContracts();
   assert.deepEqual(report.findings, [], "no runner may regress out of the baseline-conforming set");
-  assert.ok(report.runnerCount >= 50, `expected the full runner set, saw ${report.runnerCount}`);
+  const runnerFiles = readdirSync(path.join(ROOT, "tools")).filter((name) =>
+    /^run-stardew-native-local-player-.*-smoke\.mjs$/.test(name),
+  ).length;
+  assert.equal(report.runnerCount, runnerFiles, "the audit must read every runner file on disk");
+  assert.ok(report.runnerCount > 0, "at least one runner must exist");
   assert.ok(report.conformingCount > 0, "at least some runners must already conform");
 });
 
