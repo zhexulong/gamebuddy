@@ -80,14 +80,14 @@ const SCOPES = Object.freeze([
   {
     root: "host/src",
     // Tests and their scaffolding are not policy: a fixture chooses a value to prove a bound, and a support module exists
-    // only to serve one. The `-test-fixtures.ts` / `-fixture-worker.ts` spellings are scaffolding that lives outside a
-    // `test-support/` directory, which is why the directory patterns alone left them in.
+    // only to serve one. The `-test-fixtures.ts`, `.test-support.ts` and `-fixture-worker.ts` spellings are scaffolding that
+    // lives outside a `test-support/` directory, which is why the directory patterns alone left them in.
     exclude: [
       /\.test\.ts$/u,
       /(?:^|\/)test-fixtures\//u,
       /(?:^|\/)test-support\//u,
       /-test-fixtures\.ts$/u,
-      /-test-support\.ts$/u,
+      /[-.]test-support\.ts$/u,
       /-fixture-worker\.ts$/u,
     ],
   },
