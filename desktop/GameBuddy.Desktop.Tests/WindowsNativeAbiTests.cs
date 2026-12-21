@@ -49,7 +49,7 @@ public sealed class WindowsNativeAbiTests
         Directory.CreateDirectory(directory);
         try
         {
-            var executable = Path.Combine(directory, "RoleRootFixture.exe");
+            var executable = Path.Combine(directory, "WindowsAbiReportFixture.exe");
             File.Copy(DisposableFixtureExecutable(), executable);
             var report = Path.Combine(directory, "report.txt");
             using var admitted = WindowsNative.CreateFile(
@@ -171,7 +171,7 @@ public sealed class WindowsNativeAbiTests
 
     private static string DisposableFixtureExecutable()
     {
-        var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "host", "native", "windows-bootstrap-guardian", ".dist", "fixtures", "RoleRootFixture.exe"));
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "WindowsAbiReportFixture", "WindowsAbiReportFixture.exe");
         Assert.True(File.Exists(path), $"The Windows-native ABI fixture is unavailable: {path}");
         return path;
     }

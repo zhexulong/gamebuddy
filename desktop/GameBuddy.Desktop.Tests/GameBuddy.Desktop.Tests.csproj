@@ -21,6 +21,7 @@
     <Compile Remove="Fixtures\ExactChildBootstrapFixture\**\*.cs" />
     <Compile Remove="Fixtures\DesktopHostRuntimeFixture\**\*.cs" />
     <Compile Remove="Fixtures\DevBrowserNominatedProgramFixture\**\*.cs" />
+    <Compile Remove="Fixtures\WindowsAbiReportFixture\**\*.cs" />
     <ProjectReference Include="..\GameBuddy.Desktop\GameBuddy.Desktop.csproj" />
     <!-- The installer declares `InternalsVisibleTo` for this assembly, so the payload's
          extract -> verify half is driven in process instead of through a built Setup.exe
@@ -32,9 +33,11 @@
          test's claim about how the entry crosses the process boundary is only worth something if
          a real process received it. It is built beside the tests and never published. -->
     <ProjectReference Include="Fixtures\DevBrowserNominatedProgramFixture\DevBrowserNominatedProgramFixture.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="Fixtures\WindowsAbiReportFixture\WindowsAbiReportFixture.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="PublishExactChildBootstrapFixture" AfterTargets="Build" Condition="'$(SkipFixturePublish)' != 'true'">
     <MSBuild Projects="Fixtures\ExactChildBootstrapFixture\ExactChildBootstrapFixture.csproj" Targets="Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true;PublishDir=$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\Fixtures\ExactChildBootstrapFixture\" />
     <MSBuild Projects="Fixtures\DesktopHostRuntimeFixture\DesktopHostRuntimeFixture.csproj" Targets="Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true;PublishDir=$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\Fixtures\DesktopHostRuntimeFixture\" />
+    <MSBuild Projects="Fixtures\WindowsAbiReportFixture\WindowsAbiReportFixture.csproj" Targets="Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=false;PublishSingleFile=true;PublishDir=$(MSBuildProjectDirectory)\bin\$(Configuration)\$(TargetFramework)\Fixtures\WindowsAbiReportFixture\" />
   </Target>
 </Project>
