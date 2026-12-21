@@ -584,14 +584,14 @@ function createBodyProgramTools(
           // by NAME here, before the port is asked: the Mod would otherwise hold two programmes against each other and
           // both rows would talk over each other in `<world-facts>` (measured `cadc09cb`). `stopActive: true` is the
           // caller's "replace it", and the branch below then stops the running plan first.
-          const inFlight = activePlanInFlightRefusal(params, programId);
+          const inFlight = activePlanInFlightRefusal(params, programId, nodes);
           if (inFlight !== null) {
             span.end({ reasonCode: "active_plan_in_flight" });
             return activePlanInFlightResponse(inFlight, programId, compiled.snapshotRevision, nodes.length);
           }
           const effectivePriority = resolveSubmittedPriority(params, waitControl, programId, nodes.length);
           try {
-            if (isRecord(params) && params.stopActive === true)
+            if (shouldStopActivePlan(params, programId, nodes))
               await stopBodyPrograms(mountedBodyProgramPort, nextLocalProgramStopEpoch + 1);
             const submitted = await submitProgram({
               programId,
@@ -2211,8 +2211,52 @@ function unsettledActivePlan(): Readonly<{ programId: string; remaining: number 
  * `stopActive: true` is the caller saying "replace it", and the tool's own path then stops the running programme before
  * it submits (measured `cadc09cb`: the alternative was two programmes holding each other).
  */
-export function activePlanInFlightRefusal(params: unknown, candidateProgramId: string): string | null {
+function passiveGiftProposalsOnly(candidateProgramId: string): boolean {
+  const running = programStatusProgress.inFlight().programmes.filter((programme) => programme.remaining > 0);
+  if (running.length === 0) return false;
+  return running.every(
+    (programme) =>
+      programme.programId !== candidateProgramId &&
+      programme.omitted === 0 &&
+      programme.nodes.length > 0 &&
+      programme.nodes.every(
+        (node) =>
+          node.state === "succeeded" ||
+          node.state === "failed" ||
+          node.state === "cancelled" ||
+          node.state === "skipped" ||
+          node.actionId === "offer_gift_to_player",
+      ),
+  );
+}
+
+function shouldStopActivePlan(
+  params: unknown,
+  candidateProgramId: string,
+  candidateNodes: readonly Readonly<{ actionId?: string }>[],
+): boolean {
+  return (
+    (isRecord(params) && params.stopActive === true) || shouldAutoReplaceActivePlan(candidateProgramId, candidateNodes)
+  );
+}
+
+/** Whether the running plan(s) are purely awaiting a teammate's response to an offer_gift_to_player proposal and may be cleanly superseded by non-gift work. */
+export function shouldAutoReplaceActivePlan(
+  candidateProgramId: string,
+  candidateNodes?: readonly Readonly<{ actionId?: string }>[],
+): boolean {
+  if (candidateNodes === undefined || candidateNodes.length === 0) return false;
+  if (!candidateNodes.some((node) => node.actionId !== "offer_gift_to_player")) return false;
+  return passiveGiftProposalsOnly(candidateProgramId);
+}
+
+export function activePlanInFlightRefusal(
+  params: unknown,
+  candidateProgramId: string,
+  candidateNodes?: readonly Readonly<{ actionId?: string }>[],
+): string | null {
   if (isRecord(params) && params.stopActive === true) return null;
+  if (shouldAutoReplaceActivePlan(candidateProgramId, candidateNodes)) return null;
   const active = unsettledActivePlan();
   if (active === null) return null;
   // THE SAME PROGRAMME RE-SUBMITTED IS NOT A SECOND ONE. The id is derived from the session, the snapshot revision and the

@@ -203,4 +203,39 @@ public sealed class OfferGiftBoundaryTests
         Game1.player.team.GetOutgoingProposal().Should().BeNull(
             "an expired gift proposal must be removed from FarmerTeam instead of staying live indefinitely");
     }
+
+    [Fact]
+    public void CancellingActiveGiftProposalClearsTeamProposalAndSettlesCancelled()
+    {
+        using TargetFamilyWorld world = WorldWithGiftInHand();
+        Farmer teammate = world.AddOtherFarmer(Teammate, TargetX, TargetY);
+        ExecutionManager manager = world.NewExecutionManager("offer_gift_to_player");
+
+        Game1.player.team.SendProposal(teammate, ProposalType.Gift, null);
+        typeof(GiftProposalAuthority)
+            .GetField("outgoingGift", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(
+                manager.GiftProposals,
+                Activator.CreateInstance(
+                    typeof(GiftProposalAuthority).GetNestedType("OutgoingGift", System.Reflection.BindingFlags.NonPublic)!,
+                    "req_cancel_gift",
+                    "exec_cancel_gift",
+                    Game1.player.UniqueMultiplayerID.ToString(CultureInfo.InvariantCulture),
+                    Teammate.ToString(CultureInfo.InvariantCulture),
+                    teammate.Name ?? string.Empty,
+                    "(O)200",
+                    60_000L,
+                    10L));
+
+        LocalExecutionReceipt wrongReq = manager.Cancel("wrong_req", "exec_cancel_gift", "superseded");
+        wrongReq.ReasonCode.Should().Be("execution_mismatch");
+        Game1.player.team.GetOutgoingProposal().Should().NotBeNull(
+            "a mismatched cancel must leave the live team proposal untouched");
+
+        LocalExecutionReceipt cancelled = manager.Cancel("req_cancel_gift", "exec_cancel_gift", "superseded");
+        cancelled.State.Should().Be(ExecutionState.Cancelled);
+        cancelled.ReasonCode.Should().Be("superseded");
+        Game1.player.team.GetOutgoingProposal().Should().BeNull(
+            "cancelling an unanswered gift proposal must withdraw it from FarmerTeam immediately");
+    }
 }

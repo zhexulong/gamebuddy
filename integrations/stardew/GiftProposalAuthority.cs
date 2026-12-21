@@ -126,6 +126,68 @@ internal sealed class GiftProposalAuthority
             $"proposal_id={proposalId};recipient_player_id={expectedRecipientPlayerId};recipient_name={recipient.Name};qualified_item_id={expectedQualifiedItemId};stack={held.Item.Stack.ToString(CultureInfo.InvariantCulture)};slot={held.Slot.ToString(CultureInfo.InvariantCulture)};sent_at={nowMs.ToString(CultureInfo.InvariantCulture)}");
     }
 
+    internal bool TryHandleCancel(
+        ExecutionManager manager,
+        string requestId,
+        string executionId,
+        string reasonCode,
+        Func<long> bumpRevision,
+        out LocalExecutionReceipt receipt)
+    {
+        if (this.outgoingGift is not { } gift)
+        {
+            receipt = default!;
+            return false;
+        }
+        if (!string.Equals(gift.RequestId, requestId, StringComparison.Ordinal)
+            || !string.Equals(gift.ExecutionId, executionId, StringComparison.Ordinal))
+        {
+            receipt = new(executionId, requestId, ExecutionState.Rejected, "execution_mismatch", ((IExecutionLedger)manager).CurrentRevision, null);
+            return true;
+        }
+        bumpRevision();
+        receipt = this.CancelOutgoing(manager, gift, reasonCode, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        return true;
+    }
+
+    internal bool TryCancelActive(ExecutionManager manager, string reasonCode, out LocalExecutionReceipt receipt)
+    {
+        if (this.outgoingGift is not { } gift)
+        {
+            receipt = default!;
+            return false;
+        }
+        receipt = this.CancelOutgoing(manager, gift, reasonCode, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        return true;
+    }
+
+    private LocalExecutionReceipt CancelOutgoing(ExecutionManager manager, OutgoingGift gift, string reasonCode, long nowMs)
+    {
+        this.outgoingGift = null;
+        Proposal? proposal = Game1.player.team.GetOutgoingProposal();
+        if (proposal is not null)
+        {
+            proposal.canceled.Value = true;
+            Game1.player.team.RemoveOutgoingProposal();
+        }
+        if (Game1.activeClickableMenu is StardewValley.Menus.PendingProposalDialog pendingDialog)
+            pendingDialog.closeDialog(Game1.player);
+        this.giftLedger.TryRecord(
+            gift.ProposalId,
+            "to",
+            gift.RecipientPlayerId,
+            gift.RecipientName,
+            gift.QualifiedItemId,
+            "cancelled",
+            nowMs);
+        return manager.RememberTerminal(
+            gift.RequestId,
+            gift.ExecutionId,
+            ExecutionState.Cancelled,
+            reasonCode,
+            $"proposal_id={gift.ProposalId};recipient_player_id={gift.RecipientPlayerId};recipient_name={gift.RecipientName};qualified_item_id={gift.QualifiedItemId};sent_at={gift.SentAtMs.ToString(CultureInfo.InvariantCulture)};answered_at={nowMs.ToString(CultureInfo.InvariantCulture)};result=cancelled");
+    }
+
     /// <summary>
     /// What the recipient decided, read from the team's own proposal rather than from anything this Mod remembers: an accepted gift is
     /// <c>Accepted</c> with the gift taken (`FarmerTeam.cs:1417-1420`), a declined one is <c>Rejected</c>, and a proposal whose deadline

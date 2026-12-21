@@ -190,6 +190,9 @@ function modalGuidanceLine(snapshot: Snapshot, movement: MovementContextProjecti
   if (modal === "ReadyCheckDialog") {
     return `${prefix}multiplayer sleep/ready barrier waiting for the other farmer(s) to confirm — wait without calling answer_dialogue, dismiss_modal, or cancelling your active sleep program`;
   }
+  if (modal === "PendingProposalDialog") {
+    return `${prefix}waiting for teammate to answer your gift offer — wait briefly, or submit a new plan (move/farm/sleep) to withdraw the unanswered offer cleanly`;
+  }
   if (DISMISSIBLE_MODAL_TYPES.has(modal)) {
     return `${prefix}dismiss_modal closes an informational or operation menu, answer_dialogue answers a question (sleep ends the day if it is the bed prompt)`;
   }

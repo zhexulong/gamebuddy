@@ -791,6 +791,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         if (this.activePedestalTaking is not null)
             this.SettlePedestalTakingUncertain("pedestal_take_halted_after_native_start");
         ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Uncertain, "container_lock_halted", () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
+        this.GiftProposals.TryCancelActive(this, reasonCode, out _);
         this.slots.ToolApproach.Clear();
     }
 
@@ -923,9 +924,8 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             if (this.active is not null || this.controller.HasActiveExecution)
             {
                 this.controller.Cancel(reasonCode);
-                return this.receiptsByRequestId.TryGetValue(itemPickupSpec.RequestId, out LocalExecutionReceipt? controllerReceipt)
-                    ? controllerReceipt
-                    : this.RememberTerminal(itemPickupSpec.RequestId, itemPickupSpec.ExecutionId, ExecutionState.Uncertain, "cancellation_receipt_missing", null);
+                return this.receiptsByRequestId.GetValueOrDefault(itemPickupSpec.RequestId)
+                    ?? this.RememberTerminal(itemPickupSpec.RequestId, itemPickupSpec.ExecutionId, ExecutionState.Uncertain, "cancellation_receipt_missing", null);
             }
 
             this.slots.ItemPickup.Clear();
@@ -953,12 +953,13 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             ExecutionState cancelledState = fishingSpec.Phase == LocalFishingPhase.AwaitingCredit ? ExecutionState.Uncertain : ExecutionState.Cancelled;
             this.SettleFishingCast(fishingSpec, cancelledState, reasonCode,
                 $"location={fishingSpec.Location};target={fishingSpec.TargetId};tile={fishingSpec.TargetX},{fishingSpec.TargetY};phase={fishingSpec.Phase}");
-            return this.receiptsByRequestId.TryGetValue(requestId, out LocalExecutionReceipt? fishingReceipt)
-                ? fishingReceipt
-                : new(executionId, requestId, cancelledState, reasonCode, this.revision, null);
+            return this.receiptsByRequestId.GetValueOrDefault(requestId)
+                ?? new(executionId, requestId, cancelledState, reasonCode, this.revision, null);
         }
 
         ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Cancelled, reasonCode, () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
+        if (this.GiftProposals.TryHandleCancel(this, requestId, executionId, reasonCode, () => ++this.revision, out LocalExecutionReceipt cancelledGift))
+            return cancelledGift;
         if (this.active is null)
         {
             if (this.receiptsByRequestId.TryGetValue(requestId, out LocalExecutionReceipt? terminal) && terminal.ExecutionId == executionId)
@@ -968,32 +969,23 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
 
         LocalMoveSpec specification = this.active;
         this.controller.Cancel(reasonCode);
-        return this.receiptsByRequestId.TryGetValue(specification.RequestId, out LocalExecutionReceipt? receipt)
-            ? receipt
-            : this.RememberTerminal(specification.RequestId, specification.ExecutionId, ExecutionState.Uncertain, "cancellation_receipt_missing", null);
+        return this.receiptsByRequestId.GetValueOrDefault(specification.RequestId)
+            ?? this.RememberTerminal(specification.RequestId, specification.ExecutionId, ExecutionState.Uncertain, "cancellation_receipt_missing", null);
     }
 
     public LocalExecutionReceipt CancelActiveExecution(string reasonCode)
     {
         if (this.pendingLevelUpMounts.Peek() is { } pendingLevelUp) return this.Cancel(pendingLevelUp.Request.RequestId, pendingLevelUp.ExecutionId, reasonCode);
-        if (this.activeNavigate is not null)
-            return this.Cancel(this.activeNavigate.RequestId, this.activeNavigate.ExecutionId, reasonCode);
-        if (this.activeMountTransport is not null)
-            return this.Cancel(this.activeMountTransport.RequestId, this.activeMountTransport.ExecutionId, reasonCode);
-        if (this.activeTravel is not null)
-            return this.Cancel(this.activeTravel.RequestId, this.activeTravel.ExecutionId, reasonCode);
-        if (this.activePet is not null)
-            return this.Cancel(this.activePet.RequestId, this.activePet.ExecutionId, reasonCode);
-        if (this.activeAnimalProduct is not null)
-            return this.Cancel(this.activeAnimalProduct.RequestId, this.activeAnimalProduct.ExecutionId, reasonCode);
-        if (this.activeItemUse is not null)
-            return this.Cancel(this.activeItemUse.RequestId, this.activeItemUse.ExecutionId, reasonCode);
-        if (this.activeToolApproach is not null)
-            return this.Cancel(this.activeToolApproach.RequestId, this.activeToolApproach.ExecutionId, reasonCode);
-        if (this.activeFishing is not null)
-            return this.Cancel(this.activeFishing.RequestId, this.activeFishing.ExecutionId, reasonCode);
-        if (this.activeItemPickup is not null)
-            return this.Cancel(this.activeItemPickup.RequestId, this.activeItemPickup.ExecutionId, reasonCode);
+        if (this.activeNavigate is not null) return this.Cancel(this.activeNavigate.RequestId, this.activeNavigate.ExecutionId, reasonCode);
+        if (this.activeMountTransport is not null) return this.Cancel(this.activeMountTransport.RequestId, this.activeMountTransport.ExecutionId, reasonCode);
+        if (this.activeTravel is not null) return this.Cancel(this.activeTravel.RequestId, this.activeTravel.ExecutionId, reasonCode);
+        if (this.activePet is not null) return this.Cancel(this.activePet.RequestId, this.activePet.ExecutionId, reasonCode);
+        if (this.activeAnimalProduct is not null) return this.Cancel(this.activeAnimalProduct.RequestId, this.activeAnimalProduct.ExecutionId, reasonCode);
+        if (this.activeItemUse is not null) return this.Cancel(this.activeItemUse.RequestId, this.activeItemUse.ExecutionId, reasonCode);
+        if (this.activeToolApproach is not null) return this.Cancel(this.activeToolApproach.RequestId, this.activeToolApproach.ExecutionId, reasonCode);
+        if (this.activeFishing is not null) return this.Cancel(this.activeFishing.RequestId, this.activeFishing.ExecutionId, reasonCode);
+        if (this.activeItemPickup is not null) return this.Cancel(this.activeItemPickup.RequestId, this.activeItemPickup.ExecutionId, reasonCode);
+        if (this.GiftProposals.TryCancelActive(this, reasonCode, out LocalExecutionReceipt cancelledActiveGift)) { this.revision++; return cancelledActiveGift; }
         ContainerLockOperations.AbortActive(this.slots.ContainerLock, ExecutionState.Cancelled, reasonCode, () => this.revision++, (reqId, execId, state, rc, ev) => this.RememberTerminal(reqId, execId, state, rc, ev));
         if (this.active is null)
             return new(string.Empty, string.Empty, ExecutionState.Cancelled, "no_active_execution", this.revision, null);

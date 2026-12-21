@@ -1155,6 +1155,14 @@ export function remedyForRefusal(reasonCode: string | null, detail: string | nul
           "The farmhand is unconscious (exhausted or past the forced end of day), so nothing can be done " +
           "until the next in-game day begins. Do not retry the request.",
       };
+    case "gift_unanswered":
+    case "gift_declined":
+      return {
+        action: null,
+        guidance:
+          "The teammate did not answer or declined this gift offer, so the item stayed in your pack. " +
+          "Move on rather than re-offering the same gift right away.",
+      };
     // THE GAME'S OWN CANNOT-ACT FLAG, which is the code's whole meaning: `RefusalFacts` declares it for `move_to_tile`
     // (the walk's `CanMove` went false mid-step) and `cookingactions.cs` mints it for the cookout kit a carried object
     // blocks. The holder differs per producer and each one publishes it as `held_by=`, so the sentence reads the holder
@@ -1347,6 +1355,8 @@ const STANDALONE_BLOCKERS: Readonly<Record<string, RefusalBlockerClass>> = Objec
   target_off_map: "precondition",
   undeclared_native_writer: "precondition",
   program_stopped_with_unknown_dispatch: "precondition",
+  gift_unanswered: "precondition",
+  gift_declined: "precondition",
   // Her own body: exhausted, and past the forced end of the day there is nothing left to spend.
   actor_passed_out: "resource",
   insufficient_money: "resource",

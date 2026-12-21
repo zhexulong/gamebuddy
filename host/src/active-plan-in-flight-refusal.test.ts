@@ -36,13 +36,18 @@ import test from "node:test";
 import {
   activePlanInFlightRefusal,
   activePlanInFlightResponse,
+  shouldAutoReplaceActivePlan,
   stopSingleBodyProgram,
 } from "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js";
 import { PLAN_REFUSAL_SHAPES, planRefusalAnswer } from "./games/stardew/tools/plan-refusal-shape.js";
 import { programStatusProgress } from "./program-status-wait.js";
 
 /** One `body_program_status` frame, in the shape `readPlanProgressSource` reads. */
-function statusFrame(programId: string, states: readonly string[]): Record<string, unknown> {
+function statusFrame(
+  programId: string,
+  states: readonly string[],
+  actionId: string = "water_crop",
+): Record<string, unknown> {
   return {
     code: "found",
     programs: null,
@@ -52,7 +57,7 @@ function statusFrame(programId: string, states: readonly string[]): Record<strin
       state: "active",
       nodes: states.map((state, index) => ({
         nodeId: `n${String(index + 1)}`,
-        actionId: "water_crop",
+        actionId,
         state,
       })),
     },
@@ -140,4 +145,24 @@ test("explicit stop via stopSingleBodyProgram retires the stopped plan immediate
     null,
     "a succeeded explicit stop must retire the plan so subsequent work is not refused active_plan_in_flight",
   );
+});
+
+test("passive unanswered offer_gift_to_player yields cleanly to non-gift work without active_plan_in_flight", () => {
+  programStatusProgress.observe(statusFrame("plan_passive_gift", ["running"], "offer_gift_to_player"));
+  const sleepNodes = [{ nodeId: "n1", actionId: "sleep" }];
+  assert.equal(
+    activePlanInFlightRefusal({}, "plan_sleep", sleepNodes),
+    null,
+    "a sole passive gift proposal waiting on a teammate must not block sleeping or farm work",
+  );
+  assert.equal(shouldAutoReplaceActivePlan("plan_sleep", sleepNodes), true);
+
+  const repeatGiftNodes = [{ nodeId: "n1", actionId: "offer_gift_to_player" }];
+  assert.notEqual(
+    activePlanInFlightRefusal({}, "plan_gift_again", repeatGiftNodes),
+    null,
+    "another offer_gift_to_player beside an unanswered proposal still refuses without stopActive:true",
+  );
+
+  programStatusProgress.observe(statusFrame("plan_passive_gift", ["cancelled"], "offer_gift_to_player"));
 });
