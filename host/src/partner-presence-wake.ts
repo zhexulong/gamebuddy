@@ -87,7 +87,7 @@ export type PartnerPresenceWakeReading = Readonly<{
 
 export type PartnerPresenceState = { asked: number; notBeforeMs: number };
 
-const FARM_OR_INDOOR_RE = /^(?:Farm|FarmHouse|Cabin|Greenhouse)\b/i;
+const FARM_OR_INDOOR_RE = /^(?:Farm|FarmHouse|Cabin|Greenhouse)\b|(?:农场|农舍|小屋|温室)$/u;
 
 function isLowDropExertionEdge(edge: ObservationEdge): boolean {
   return edge.kind === "exertion" && (edge.to === "low" || edge.detail.endsWith("->low"));

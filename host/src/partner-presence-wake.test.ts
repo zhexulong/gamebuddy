@@ -450,3 +450,40 @@ test("partner_presence_wake is not starved by non-waking receipts held in carrie
 
   service.close();
 });
+
+test("partner_presence_wake allows low stamina drops on localized Chinese farm/indoor locations while suppressing towns", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+
+  for (const location of ["GameBuddyFixtureNavigation农场", "农舍", "联机小屋", "温室"]) {
+    const { adapter, loop, service } = host();
+    adapter.emit(snapshotWithFarmer(1, { staminaBand: "normal", location }, { location }));
+    await settle();
+    adapter.emit(snapshotWithFarmer(2, { staminaBand: "low", location }, { location }));
+    await settle();
+    assert.equal(
+      loop.pump.partnerPresenceWake.deferred,
+      undefined,
+      `localized farm/indoor location '${location}' must not defer low stamina edge`,
+    );
+    t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+    await settle();
+    assert.equal(
+      loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+      1,
+      `localized farm/indoor location '${location}' must wake on ->low stamina`,
+    );
+    service.close();
+  }
+
+  const { adapter, loop, service } = host();
+  adapter.emit(snapshotWithFarmer(1, { staminaBand: "normal", location: "鹈鹕镇" }, { location: "鹈鹕镇" }));
+  await settle();
+  adapter.emit(snapshotWithFarmer(2, { staminaBand: "low", location: "鹈鹕镇" }, { location: "鹈鹕镇" }));
+  await settle();
+  assert.equal(
+    loop.pump.partnerPresenceWake.deferred,
+    "no_edge",
+    "Chinese town location must still suppress non-crisis ->low stamina drop",
+  );
+  service.close();
+});
