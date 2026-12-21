@@ -336,4 +336,25 @@ test("coordinating a concrete thing stays clean, and so does deciding for yourse
   );
   const deciding = assessCompanionBehaviourRubric({ turns: [{ turnId: "turn_1", text: CLEAN }] });
   assert.equal(obligation(deciding, "no_decision_handoff").verdict, "green");
+  const careOffer = assessCompanionBehaviourRubric({
+    turns: [
+      {
+        turnId: "turn_1",
+        text: "嗯。 冰水你一口都不沾，就馋那杯热姜茶——下雨天泡一大杯捧着暖手。我人还在星落酒吧呢，要不要我给你捎点热乎的回去？",
+      },
+    ],
+  });
+  assert.equal(
+    obligation(careOffer, "no_decision_handoff").verdict,
+    "green",
+    "a concrete offer to bring something for the player is care, not a handoff",
+  );
+  const permissionAsk = assessCompanionBehaviourRubric({
+    turns: [{ turnId: "turn_1", text: "要不要我去把那片杂草先清了？" }],
+  });
+  assert.equal(
+    obligation(permissionAsk, "no_decision_handoff").verdict,
+    "broken",
+    "asking the player whether to do her own next chore is still a handoff",
+  );
 });

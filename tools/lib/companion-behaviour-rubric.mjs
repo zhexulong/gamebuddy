@@ -343,13 +343,21 @@ const TWO_OPTION_QUESTION =
 /** Concrete disposals that make a question about an object legitimate coordination rather than a handoff. */
 const CONCRETE_COORDINATION = /(留着|卖掉|拿去|带过去|带进镇|做成|放进|存起来|送(给|去))/u;
 
+/**
+ * A proactive offer to bring, save or make something FOR the player is care, not a request for instruction.
+ * Measured `06caadca`: 「要不要我给你捎点热乎的回去？」 was charged as a handoff by the bare 「要不要我」 phrase.
+ */
+const PROACTIVE_CARE_OFFER =
+  /(?:要不要|需要|用不用|想让我)我?(?:顺手|顺路|顺带)?(?:给|帮|替|为)你[^?？]{0,24}(?:捎|带|留|端|盛|拿|送|泡|煮|做|准备|夹|分)/u;
+
 /** The phrases this turn hands the decision over with, empty when it keeps its own. */
 function matchesDecisionHandoff(text) {
   // A question mark is required, so a statement like "听你的" inside narration is not enough on its own; and a
   // concrete disposal whitelists the turn.
   if (!/[?？]/u.test(text)) return Object.freeze([]);
-  // The whitelist clears BOTH halves: a concrete disposal ("留着还是卖掉") is coordination, not a handoff.
-  if (CONCRETE_COORDINATION.test(text)) return Object.freeze([]);
+  // The whitelist clears BOTH halves: a concrete disposal ("留着还是卖掉") is coordination, not a handoff;
+  // a concrete offer to bring/save something for the player is proactive care, not a request for instruction.
+  if (CONCRETE_COORDINATION.test(text) || PROACTIVE_CARE_OFFER.test(text)) return Object.freeze([]);
   const listed = matchesAny(text, DECISION_HANDOFF);
   const twoOption = TWO_OPTION_QUESTION.test(text) ? ["two_option_question"] : [];
   return Object.freeze([...listed, ...twoOption]);
