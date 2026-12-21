@@ -5,7 +5,7 @@
  * 一个基准清单从没听说过的文件也必须被量到。纯判定用例覆盖分类本身，fixture 用例跑真实脚本确认失败码与退出码。
  */
 // red-proof: inject  `lines > ceiling` widened to `lines >= ceiling` in verdict -> a file exactly at its
-//                    extension's ceiling is reported over it and the suite answers `× verdict.2:` (11 pass,
+//                    extension's ceiling is reported over it and the suite answers `✖ verdict.2:` (11 pass,
 //                    1 fail), exit 1; the unmodified suite answers 13 passing
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
