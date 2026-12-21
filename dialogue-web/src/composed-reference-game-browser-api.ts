@@ -28,6 +28,7 @@ const COMPOSED_REFERENCE_GAME_BROWSER_API_VERSION = 1 as const;
 const COMPOSED_REFERENCE_GAME_PROFILE_ID = "gamebuddy.composed.reference-game" as const;
 const COMPOSED_REFERENCE_GAME_TAVERN_PROFILE_ID = "gamebuddy.chat-core.reference-pipeline" as const;
 const COMPOSED_REFERENCE_GAME_PROFILE_ID_GAME = "gamebuddy.game.preview" as const;
+const GAME_EVENTS_PATH = "/api/composed-reference-game/v1/events";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const OPAQUE_HANDLE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
@@ -1320,7 +1321,7 @@ export function createComposedReferenceGameBrowserApi(
       if (options.cursor !== undefined && !isOpaqueHandle(options.cursor))
         throw new ComposedReferenceGameProtocolError("invalid_game_events_cursor");
       const query = options.cursor === undefined ? "" : `?cursor=${encodeURIComponent(options.cursor)}`;
-      const source = new EventSource(`/api/composed-reference-game/v1/events${query}`, { withCredentials: true });
+      const source = new EventSource(`${GAME_EVENTS_PATH}${query}`, { withCredentials: true });
       const handle = (raw: Event): void => {
         const message = raw as MessageEvent<string>;
         try {
