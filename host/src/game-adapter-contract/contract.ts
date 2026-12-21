@@ -323,6 +323,26 @@ export const GameAdapterSchemas = Object.freeze({
     },
     { additionalProperties: false },
   ),
+  Observation: Type.Object(
+    {
+      protocol: Protocol,
+      type: Type.Literal("observation"),
+      requestId: RequestId,
+      sessionId: SessionId,
+      seq: PositiveInt,
+      payload: Type.Object(
+        {
+          kind: QueryKind,
+          worldRevision: NonNegativeInt,
+          observedAt: IsoTimestamp,
+          data: JsonValue,
+          rendered: Type.Optional(Type.String({ minLength: 1, maxLength: 16_384 })),
+        },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
   SpeechDeliver: Type.Object(
     {
       protocol: Protocol,
@@ -415,6 +435,7 @@ export const GAME_ADAPTER_MESSAGE_DIRECTIONS: Readonly<
   StopSettled: "adapter_to_host",
   ObservationQuery: "host_to_adapter",
   ObservationResult: "adapter_to_host",
+  Observation: "adapter_to_host",
   SpeechDeliver: "host_to_adapter",
   SpeechDelivered: "adapter_to_host",
   Error: "both",

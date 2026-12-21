@@ -194,6 +194,41 @@ test("action and stop receipts accept exactly the generated terminal state vocab
   );
 });
 
+const observationEvent = Object.freeze({
+  protocol: GAME_ADAPTER_PROTOCOL,
+  type: "observation",
+  requestId: "evt_observation_1",
+  sessionId: "ses_probe",
+  seq: 42,
+  payload: {
+    kind: "probe_cells",
+    worldRevision: 11,
+    observedAt: "2026-12-20T00:00:00Z",
+    data: { cells: ["a1", "a2"] },
+    rendered: "world event: a1,a2",
+  },
+});
+
+test("adapter-initiated observation events carry session, sequence, revision and bounded rendered text", () => {
+  const result = validateGameAdapterMessage(observationEvent);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.ok && result.type, "observation");
+  assert.equal(GameAdapterValidators.Observation.Check(observationEvent), true);
+  assert.equal(validateGameAdapterMessage({ ...observationEvent, sessionId: undefined }).ok, false);
+  assert.equal(validateGameAdapterMessage({ ...observationEvent, seq: 0 }).ok, false);
+  assert.equal(
+    validateGameAdapterMessage({ ...observationEvent, payload: { ...observationEvent.payload, extra: true } }).ok,
+    false,
+  );
+  assert.equal(
+    validateGameAdapterMessage({
+      ...observationEvent,
+      payload: { ...observationEvent.payload, observedAt: "yesterday" },
+    }).ok,
+    false,
+  );
+});
+
 test("observation query/result and speech delivery keep protocol-only envelopes", () => {
   const query = {
     protocol: GAME_ADAPTER_PROTOCOL,
