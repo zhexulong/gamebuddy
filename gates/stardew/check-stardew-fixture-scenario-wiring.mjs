@@ -74,7 +74,10 @@ const MOD_ENTRY_PARTIALS = fs
 /**
  * The tools-side authority for "which scenario will this run arm".
  */
-const FIXTURE_LIBRARY = path.join(repositoryRoot, "tools/lib/stardew-native-local-player-fixture.mjs");
+const FIXTURE_LIBRARY = path.join(
+  repositoryRoot,
+  "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs",
+);
 
 /** The row type whose static factories each name one scenario. */
 const SCENARIO_ROW_TYPE = "NativeLocalFixtureScenarioRow";
