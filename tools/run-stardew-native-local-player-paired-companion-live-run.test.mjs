@@ -4676,7 +4676,15 @@ test("non_task_life_probe does not inject default coop chore prompts on its free
       dayOf: 2,
       scenarioConfig: resolvePairedScenarioConfig("paired_evening_leisure", {}),
     }),
+    false,
+    "a scripted scenario that disables default coop prompts does so on every day, not only day one",
+  );
+  assert.equal(
+    allowDefaultCoopPromptChores({
+      dayOf: 2,
+      scenarioConfig: resolvePairedScenarioConfig(null, {}),
+    }),
     true,
-    "existing leisure scenarios keep their day-two coop lines",
+    "the default paired scenario keeps its day-two coop lines",
   );
 });

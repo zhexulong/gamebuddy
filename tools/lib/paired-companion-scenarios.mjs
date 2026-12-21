@@ -1336,7 +1336,7 @@ export function deliverPairedDayTimeline({
   now,
   startedAtMs,
 }) {
-  if (dayOf <= 1 && !scenarioConfig.allowDefaultDayTimeline) return;
+  if (!scenarioConfig.allowDefaultDayTimeline) return;
   for (const entry of dayTimelineOf(hostWalkTile, chestTile)) {
     if (hhmm < entry.atHhmm || armed.has(entry.atHhmm)) continue;
     armed.add(entry.atHhmm);

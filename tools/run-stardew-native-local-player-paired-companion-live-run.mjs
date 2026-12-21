@@ -1906,8 +1906,9 @@ export function shouldEndPairedDayWindow({ dayOf, hhmm, achieved, gatesDone = fa
 }
 
 export function allowDefaultCoopPromptChores({ dayOf, scenarioConfig }) {
+  if (scenarioConfig?.allowDefaultCoopPrompts !== true) return false;
   if (dayOf > 1) return scenarioConfig?.suppressSecondDayCoopPrompts !== true;
-  return scenarioConfig?.allowDefaultCoopPrompts === true;
+  return true;
 }
 
 /**
@@ -4915,7 +4916,9 @@ export function crossSurfaceGateEntry(gate) {
   const reasonCode = gate.reasonCode ?? null;
   const tail = typeof reasonCode === "string" ? reasonCode.slice(reasonCode.indexOf(":") + 1) : "";
   const reasons = tail.split(",").filter(Boolean);
-  const blocking = reasons.some((reason) => BLOCKING_CROSS_SURFACE_REASONS.some((prefix) => reason === prefix || reason.startsWith(`${prefix}:`)));
+  const blocking = reasons.some((reason) =>
+    BLOCKING_CROSS_SURFACE_REASONS.some((prefix) => reason === prefix || reason.startsWith(`${prefix}:`)),
+  );
   return Object.freeze({
     gateId: gate.gateId,
     judged: Object.freeze({ pass: false, reason: reasonCode, severity: blocking ? "blocking" : "advisory" }),
