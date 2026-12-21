@@ -37,7 +37,6 @@ test("blind pairwise swap reconciler detects agreements and position bias", () =
  */
 test("the brief a scene quotes is the morning the paired runner composes for that day", async () => {
   const { pairedMorningPromptLines } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
-  const CHAT_PREFIX = "玩家在游戏聊天里对你说：";
   const declared = REAL_PAIRED_SCENES.filter((scene) => scene.pairedMorning !== undefined);
   assert.ok(
     declared.length > 0,
@@ -46,10 +45,8 @@ test("the brief a scene quotes is the morning the paired runner composes for tha
   const drifted = [];
   for (const scene of declared) {
     const composed = [...pairedMorningPromptLines(scene.pairedMorning)];
-    const quoted = scene.userMessage
-      .split("\n")
-      .filter((line) => line.startsWith(CHAT_PREFIX))
-      .map((line) => line.slice(CHAT_PREFIX.length));
+    const beforeWorld = scene.userMessage.split(/\n?<world-(?:state|facts)>/u)[0] ?? "";
+    const quoted = beforeWorld.split("\n").filter((line) => line.length > 0);
     const same = quoted.length === composed.length && quoted.every((line, index) => line === composed[index]);
     if (!same)
       drifted.push(

@@ -16,23 +16,21 @@ export function lobbyLineAnchorSentence(payload: Readonly<Record<string, unknown
   };
   const location = read("speakerLocation");
   const tile = read("anchorTile");
-  const tick = read("anchorTick");
-  if (location === null || tile === null) return "（发话位置未测）";
+  if (location === null || tile === null) return "（位置未测）";
   const facingWords: Readonly<Record<string, string>> = { up: "北", right: "东", down: "南", left: "西" };
   const facing = read("anchorFacing");
   const facingTile = read("anchorFacingTile");
   const facingText =
     facing === null ? "" : ` 面朝${facingWords[facing] ?? facing}${facingTile === null ? "" : ` (${facingTile})`}`;
   const relation = payload.sameLocationAsListener === "false" ? "（与你不同图）" : "";
-  return ` [发话位置${tick === null ? "" : `(tick ${tick})`}] 在 ${location} (${tile})${facingText}${relation}`;
+  return ` [在 ${location} (${tile})${facingText}${relation}]`;
 }
 
-/** The one text a lobby chat line renders into `PlayerInput.text`, speaker and receipt-time anchor together. */
+/** The one text a lobby chat line renders into `PlayerInput.text`, speaker text and receipt-time anchor together. */
 export function lobbyChatInputText(
-  named: string | null,
+  _named: string | null,
   rawText: string,
   payload: Readonly<Record<string, unknown>>,
 ): string {
-  const prefix = named === null ? `有人对你说：${rawText}` : `玩家「${named}」在游戏聊天里对你说：${rawText}`;
-  return `${prefix}${lobbyLineAnchorSentence(payload)}`;
+  return `${rawText}${lobbyLineAnchorSentence(payload)}`;
 }

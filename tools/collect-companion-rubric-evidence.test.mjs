@@ -69,7 +69,7 @@ test("extractSessionEvidence pairs only the first bubble after each player promp
           content: [
             {
               type: "text",
-              text: "玩家「MockPlayer」在游戏聊天里对你说：去镇上办两件事。 <world-state>天气：晴天</world-state>",
+              text: "去镇上办两件事。 [在 Farm (64,15) 面朝南 (64,16)] <world-state>天气：晴天</world-state>",
             },
           ],
         },
@@ -109,7 +109,7 @@ test("extractSessionEvidence pairs only the first bubble after each player promp
           content: [
             {
               type: "text",
-              text: "玩家「MockPlayer」在游戏聊天里对你说：进展怎么样了？ <world-state>天气：晴天</world-state>",
+              text: "进展怎么样了？ <world-state>天气：晴天</world-state>",
             },
           ],
         },

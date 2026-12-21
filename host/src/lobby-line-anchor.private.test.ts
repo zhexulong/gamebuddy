@@ -31,7 +31,7 @@ test("a lobby line carries the speaker's anchor at the moment they spoke", () =>
     123456,
   );
   assert.ok(input);
-  assert.match(input.text, /\[发话位置\(tick 12450\)\] 在 Farm \(64,14\) 面朝东 \(65,14\)/u);
+  assert.equal(input.text, "蓝色箱子里有铜矿 [在 Farm (64,14) 面朝东 (65,14)]");
   for (const field of ["speakerLocation", "anchorTile", "anchorFacing", "anchorTick"]) {
     assert.equal(input.text.includes(field), false, `the sentence never prints field ${field}`);
   }
@@ -53,8 +53,8 @@ test("the anchor stays with that one line and does not leak into the next input"
   );
   const second = playerInputFromLobbyLine(chatFact({ speaker: "MockPlayer", text: "另一个问题" }), 2);
   assert.ok(first && second);
-  assert.match(first.text, /发话位置/u);
-  assert.equal(second.text.includes("发话位置"), false, "the anchor is consumed by the line that carried it");
+  assert.match(first.text, /\[在 Farm \(64,14\) 面朝东 \(65,14\)\]/u);
+  assert.equal(second.text.includes("[在 "), false, "the anchor is consumed by the line that carried it");
 });
 
 test("unreadable anchor says not measured and cross-map is named", () => {
@@ -63,7 +63,7 @@ test("unreadable anchor says not measured and cross-map is named", () => {
     1,
   );
   assert.ok(unread);
-  assert.match(unread.text, /发话位置未测/u);
+  assert.match(unread.text, /（位置未测）/u);
   const cross = playerInputFromLobbyLine(
     chatFact({
       speaker: "MockPlayer",
@@ -78,5 +78,5 @@ test("unreadable anchor says not measured and cross-map is named", () => {
     2,
   );
   assert.ok(cross);
-  assert.match(cross.text, /面朝西 \(63,14\)（与你不同图）/u);
+  assert.equal(cross.text, "在农场 [在 Farm (64,14) 面朝西 (63,14)（与你不同图）]");
 });

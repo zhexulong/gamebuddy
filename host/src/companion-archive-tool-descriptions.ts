@@ -41,7 +41,7 @@ export const COMPANION_ARCHIVE_TOOL_DESCRIPTIONS: Readonly<
   ctx_memory: Object.freeze({
     why: "the durable companion memory writer and manager aligned with ongoing-interaction categories",
     description:
-      "Persistent cross-session memory archive rendered in `<project-memory>` as `#id: fact` lines.\n\nEach record holds one standalone fact under `SEMANTIC_MEMORY` or `INTERACTION_EPISODE` (deferred turn reminders belong in `ctx_note`).\n\nActions:\n- write: new memory (content + category: SEMANTIC_MEMORY | INTERACTION_EPISODE).\n- update: rewrite one memory (ids: [one], content; category optional).\n- archive: retire stale or wrong memories (ids: [one or more], optional reason).\n- merge: collapse duplicates into one (ids: [two or more], content).\n- get: fetch by id (ids: 1-20), readable in every status.",
+      "Persistent cross-session memory archive rendered in `<project-memory>` as `#id: fact` lines.\n\nEach record holds one standalone fact under `SEMANTIC_MEMORY` or `INTERACTION_EPISODE` (deferred turn reminders belong in `ctx_note`). Phrase `content` directly in first/second person ('我'/'你'), without speaker attribution prefixes or third-person pronouns.\n\nActions:\n- write: new memory (content + category: SEMANTIC_MEMORY | INTERACTION_EPISODE).\n- update: rewrite one memory (ids: [one], content; category optional).\n- archive: retire stale or wrong memories (ids: [one or more], optional reason).\n- merge: collapse duplicates into one (ids: [two or more], content).\n- get: fetch by id (ids: 1-20), readable in every status.",
   }),
   ctx_note: Object.freeze({
     why: "the session and project scratchpad schema for unfinished multi-turn and deferred entries",

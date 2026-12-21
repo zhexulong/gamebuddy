@@ -2963,7 +2963,7 @@ test("waitForCompanionSpeech skips pre-gate presentation pieces emitted before t
           timestamp: gateUserAt,
           message: {
             role: "user",
-            content: [{ type: "text", text: `玩家「MockPlayer」在游戏聊天里对你说：${gatePrompt}` }],
+            content: [{ type: "text", text: `${gatePrompt} [在 Farm (64,15) 面朝南 (64,16)]` }],
           },
         }),
         JSON.stringify({

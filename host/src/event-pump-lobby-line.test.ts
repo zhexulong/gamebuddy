@@ -22,7 +22,7 @@ function chatFact(payload: Readonly<Record<string, unknown>>, eventId = "multipl
   });
 }
 
-test("a_named_speaker_becomes_player_input_naming_them_and_their_words", () => {
+test("a_named_speaker_becomes_player_input_carrying_their_words_directly", () => {
   const input = playerInputFromLobbyLine(
     chatFact({ speaker: "Player", text: "今天先把东边那片草清了" }),
     1_700_000_000_000,
@@ -30,20 +30,20 @@ test("a_named_speaker_becomes_player_input_naming_them_and_their_words", () => {
   assert.notEqual(input, null);
   assert.equal(input?.source, "player_text");
   assert.equal(input?.inputId, "multiplayer_chat_7f3a");
-  assert.equal(input?.text, "玩家「Player」在游戏聊天里对你说：今天先把东边那片草清了");
-  assert.doesNotMatch(String(input?.text), /只有写在游戏聊天里/u);
+  assert.equal(input?.text, "今天先把东边那片草清了");
+  assert.doesNotMatch(String(input?.text), /在游戏聊天里对你说|只有写在游戏聊天里/u);
   assert.equal(input?.timestampMs, 1_700_000_000_000);
 });
 
-test("an_unmeasured_speaker_reads_as_somebody_rather_than_the_machines_word", () => {
+test("an_unmeasured_speaker_keeps_the_spoken_line_without_boilerplate", () => {
   const input = playerInputFromLobbyLine(chatFact({ speaker: "not_measured", text: "在吗" }), 5);
-  assert.equal(input?.text, "有人对你说：在吗");
+  assert.equal(input?.text, "在吗");
 });
 
 test("a_line_break_in_a_remote_text_cannot_forge_a_second_line", () => {
   const input = playerInputFromLobbyLine(chatFact({ speaker: "Player", text: "第一行\n第二行" }), 5);
   assert.equal(input?.text?.includes("\n"), false);
-  assert.match(String(input?.text), /^玩家「Player」在游戏聊天里对你说：第一行 第二行/u);
+  assert.equal(input?.text, "第一行 第二行");
 });
 
 test("a_world_fact_that_is_not_a_lobby_line_is_not_player_input", () => {

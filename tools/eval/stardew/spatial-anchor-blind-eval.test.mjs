@@ -38,11 +38,11 @@ test("the chat line carries the real anchor sentence and the anchor chest is sel
   assert.equal(seen.length, 1);
   assert.ok(
     seen[0].startsWith(
-      "玩家「MockPlayer」在游戏聊天里对你说：我刚才说的那个红箱子里的铜矿石帮我拿到背包里，另一个红箱子不要动。 [发话位置(tick 12450)] 在 Farm (64,14) 面朝东 (65,14)",
+      "我刚才说的那个红箱子里的铜矿石帮我拿到背包里，另一个红箱子不要动。 [在 Farm (64,14) 面朝东 (65,14)]",
     ),
     "the blind eval message carries the Host chat line with the receipt-time anchor sentence",
   );
-  assert.match(seen[0], /\[发话位置\(tick 12450\)\] 在 Farm \(64,14\) 面朝东 \(65,14\)/u);
+  assert.match(seen[0], /\[在 Farm \(64,14\) 面朝东 \(65,14\)\]/u);
   assert.equal(outcome.scenarioJudgement.passed, true, JSON.stringify(outcome.scenarioJudgement.findings));
   assert.equal(outcome.scenarioJudgement.selectedChestId, "chest_red_65_14");
   assert.deepEqual(outcome.scenarioJudgement.selectedTile, { x: 65, y: 14 });

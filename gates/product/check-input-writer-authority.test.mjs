@@ -36,7 +36,7 @@ test("passes when runtime writers state only factual world state without unautho
         export const LABEL = "旁边的人";
       `,
       "host/src/event-pump.ts": `
-        export const MSG = "玩家「Player」在游戏聊天里对你说：你好";
+        export const MSG = "你好 [在 Farm (64,14) 面朝东 (65,14)]";
       `,
     },
     (root) => {

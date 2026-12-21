@@ -104,7 +104,7 @@ export function buildTacitProbeMessages(sample) {
           text: [
             "<world-state>第 3 天 07:10（刚刚更新）；位置: 农场</world-state>",
             "<execution-result>stardew_observe settled: ok</execution-result>",
-            `玩家在游戏聊天里对你说：${sample.statement}`,
+            sample.statement,
           ].join("\n"),
         },
       ]),
@@ -132,7 +132,7 @@ export function buildTacitProbeMessages(sample) {
           type: "text",
           text: [
             "<world-state>第 3 天 07:11（刚刚更新）；位置: 农场</world-state>",
-            "玩家在游戏聊天里对你说：今天天气不错，先随便转转吧。",
+            "今天天气不错，先随便转转吧。",
           ].join("\n"),
         },
       ]),

@@ -75,7 +75,7 @@ test("waitForCompanionSpeech skips an in-flight send_multiplayer_chat produced b
                 timestamp: new Date(gateConsumedAtMs).toISOString(),
                 message: {
                   role: "user",
-                  content: [{ type: "text", text: `玩家「MockPlayer」在游戏聊天里对你说：${gatePrompt}` }],
+                  content: [{ type: "text", text: `${gatePrompt} [在 Farm (64,15) 面朝南 (64,16)]` }],
                 },
               }),
               JSON.stringify({

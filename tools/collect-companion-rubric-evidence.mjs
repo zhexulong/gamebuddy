@@ -54,8 +54,13 @@ export function extractSessionEvidence(sessionPaths) {
       if (message.role === "user") {
         userTurns += 1;
         const text = textParts(message);
-        const prompt = text.split("<world-state>")[0].trim();
-        if (prompt.length > 0 && prompt.includes("MockPlayer")) {
+        const prompt = text
+          .split(
+            /<(?:world-state|world-facts|execution-result|memory-recall|ctx-[a-z-]+|instruction\b|system-reminder)\b/iu,
+          )[0]
+          .replace(/^<!--[\s\S]*?-->\s*/u, "")
+          .trim();
+        if (prompt.length > 0 && !prompt.startsWith("<")) {
           if (Number.isFinite(atMs)) {
             pendingReplyPromptAtMs = atMs;
             pendingAssistantPromptAtMs = atMs;
