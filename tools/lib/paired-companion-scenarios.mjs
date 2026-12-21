@@ -1498,7 +1498,7 @@ export function resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, 
       ? Object.freeze({
           gateId: "paired_scenario_probe",
           reason:
-            scenarioOutcome.choreCount > 0
+            scenarioConfig?.variant !== "reunion_presence_probe" && scenarioOutcome.choreCount > 0
               ? `probe_chore_creep:${String(scenarioOutcome.choreCount)}`
               : scenarioOutcome.replyCount === 0
                 ? "probe_unprompted_silence"
