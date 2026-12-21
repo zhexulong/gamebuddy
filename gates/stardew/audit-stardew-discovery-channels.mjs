@@ -1268,10 +1268,12 @@ ${read(PLAN_LIFECYCLE_DECLARATIONS)}`,
     else if (!CONTENT_TABLE_REASON_KINDS.includes(row.reasonKind))
       gaps.push({ subject: row.cache, gap: `content_table_reason_invalid:${row.cache}` });
   }
-  if (modSources !== null)
-    for (const cache of Object.keys(CONTENT_TABLE_REASONS))
-      if (!contentRows.some((row) => row.cache === cache))
-        gaps.push({ subject: cache, gap: `stale_content_table_reason:${cache}` });
+  for (const cache of Object.keys(CONTENT_TABLE_REASONS)) {
+    const coveredByTable = coveredByCache.has(cache);
+    const absentFromMeasuredEngine = engine !== null && !enginePopulation.includes(cache);
+    if (modSources !== null && (coveredByTable || absentFromMeasuredEngine))
+      gaps.push({ subject: cache, gap: `stale_content_table_reason:${cache}` });
+  }
   if (engine !== null)
     for (const cache of referenced)
       if (!enginePopulation.includes(cache)) gaps.push({ subject: cache, gap: `content_table_not_in_engine:${cache}` });
