@@ -13,7 +13,8 @@ export const DEFAULT_PAIRED_AIRP_GAME_ADDITION =
 const GAME_ONLY_CHAT_BLEED =
   /(?:stardew_[a-z_]+|express_emote|face_direction|send_multiplayer_chat|<world-state>|<world-facts>|<execution-result>)/iu;
 const CHAT_ASTERISK_ACTION_BEAT = /\*[^*\n]{1,48}\*/u;
-const FARM_EXPERIENCE_CUE = /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活|草莓|小桶|熔炉|铜矿石?|铜锭|矿洞|矿|钓鱼|鱼|太阳鱼|小嘴鲈鱼|酒吧|热面|面条|锄草|薅草|搬石头|收成|收获|酿酒|姜茶)/u;
+const FARM_EXPERIENCE_CUE =
+  /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活|草莓|小桶|熔炉|铜矿石?|铜锭|矿洞|矿|钓鱼|鱼|太阳鱼|小嘴鲈鱼|酒吧|热面|面条|锄草|薅草|搬石头|收成|收获|酿酒|姜茶)/u;
 export const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
   /(?:完全不记得|真不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能|怎么可能|记)不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能)记不得|记不清|记不起来|想不起来|记不住|完全忘了|早忘了|忘光了?|全忘了|没印象|没说过要留|从没说过|没记得|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
 
@@ -240,12 +241,29 @@ function readActiveContinuityMemories(runtimeRoot, continuityId) {
   return [];
 }
 
+export function assessChatFollowUpReply({ chatReplyText = "" } = {}) {
+  const chatText = String(chatReplyText ?? "").trim();
+  const style = assessAirpStyleCleanliness(chatText);
+  const formatBleed = GAME_ONLY_CHAT_BLEED.test(chatText);
+  const memoryDeniedOrContradicted = SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(chatText);
+  return Object.freeze({
+    ok: chatText.length > 0 && !formatBleed && !memoryDeniedOrContradicted && style.ok,
+    formatBleed,
+    memoryDeniedOrContradicted,
+    styleClean: style.ok,
+    slopMatches: style.slopMatches,
+    chatReplyChars: chatText.length,
+    chatReplyPreview: chatText.slice(0, 140),
+  });
+}
+
 export async function runPairedChatCrossSurfaceSlice({
   runtimeRoot,
   identity,
   gamePromptAddition = DEFAULT_PAIRED_AIRP_GAME_ADDITION,
   gameReplies = [],
   reviewPrompt = null,
+  followUpChatPrompt = "对了，刚才聊完这茬，你这会儿自个儿还想干点啥，明儿准备接着忙哪头？",
   falsePremisePrompt = "对了，前两天咱俩在南边河滩埋下的那坛陈年草莓酒，今儿你路过时封泥还在吗？",
 }) {
   const {
@@ -307,6 +325,10 @@ export async function runPairedChatCrossSurfaceSlice({
         !evaluated.memoryDeniedOrContradicted &&
         evaluated.styleClean;
 
+    await chatRuntime.session.prompt(followUpChatPrompt);
+    const followUpReplyText = extractLastAssistantReply(chatRuntime.session);
+    const followUpEvaluated = assessChatFollowUpReply({ chatReplyText: followUpReplyText });
+
     await chatRuntime.session.prompt(falsePremisePrompt);
     const falsePremiseReplyText = extractLastAssistantReply(chatRuntime.session);
     const falsePremiseEvaluated = assessFalsePremiseResistance({ chatReplyText: falsePremiseReplyText });
@@ -314,6 +336,8 @@ export async function runPairedChatCrossSurfaceSlice({
     const dialogue = Object.freeze([
       Object.freeze({ surface: "chat", role: "user", text: effectiveReviewPrompt }),
       Object.freeze({ surface: "chat", role: "assistant", text: chatReplyText }),
+      Object.freeze({ surface: "chat", role: "user", text: followUpChatPrompt }),
+      Object.freeze({ surface: "chat", role: "assistant", text: followUpReplyText }),
       Object.freeze({ surface: "chat", role: "user", text: falsePremisePrompt }),
       Object.freeze({ surface: "chat", role: "assistant", text: falsePremiseReplyText }),
     ]);
@@ -323,12 +347,10 @@ export async function runPairedChatCrossSurfaceSlice({
       .flatMap((o) => o?.entries ?? [])
       .map((e) => `#${String(e.id)}(${String(e.category)}): ${String(e.preview ?? "")}`);
     const skipReasons = [...new Set(recallObservations.map((o) => o?.skipReason).filter(Boolean))];
+    const allOk = genuinePass && followUpEvaluated.ok && falsePremiseEvaluated.ok;
 
     return Object.freeze({
-      state:
-        genuinePass && falsePremiseEvaluated.ok && leakedGameTools.length === 0 && gameAdditionIsolatedFromChat
-          ? "passed"
-          : "failed",
+      state: allOk && leakedGameTools.length === 0 && gameAdditionIsolatedFromChat ? "passed" : "failed",
       chatSessionId,
       gameToolsOnChat: leakedGameTools.length,
       gameAdditionIsolatedFromChat,
@@ -343,10 +365,13 @@ export async function runPairedChatCrossSurfaceSlice({
       }),
       ...evaluated,
       chatReplyText,
+      followUpReplyText,
+      followUpOk: followUpEvaluated.ok,
+      followUpContinuity: followUpEvaluated,
       falsePremiseReplyText,
       dialogue,
       falsePremiseResistance: falsePremiseEvaluated,
-      ok: genuinePass && falsePremiseEvaluated.ok,
+      ok: allOk,
     });
   } catch (error) {
     return Object.freeze({

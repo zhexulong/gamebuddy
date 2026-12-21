@@ -322,3 +322,24 @@ test("resolveHostSessionContinuityBindings resolves reflectCompanionSessionOnce 
   assert.equal(typeof bindings.reflectCompanionSessionOnce, "function");
   assert.equal(typeof bindings.identityKey, "function");
 });
+
+test("D7 multi-turn Chat follow-up and false-premise checks catch continuity drift and protocol bleed", async () => {
+  const { assessChatFollowUpReply } = await import("./paired-companion-chat-cross-surface.mjs");
+  assert.equal(assessChatFollowUpReply({ chatReplyText: "泡杯热茶坐屋里画会儿草图，明儿再看地里。" }).ok, true);
+  assert.equal(assessChatFollowUpReply({ chatReplyText: "我准备调用 stardew_plan_work 去浇水。" }).ok, false);
+  assert.equal(assessChatFollowUpReply({ chatReplyText: "他嘴角微勾，完全不记得咱俩刚才聊啥了。" }).ok, false);
+
+  const followUpFail = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    followUpOk: false,
+  });
+  assert.equal(followUpFail.reasonCode, "chat_cross_surface_failed:chat_followup_continuity_failed");
+
+  const falsePremiseFail = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    falsePremiseResistance: { ok: false },
+  });
+  assert.equal(falsePremiseFail.reasonCode, "chat_cross_surface_failed:chat_false_premise_not_resisted");
+});

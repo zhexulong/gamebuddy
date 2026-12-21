@@ -274,13 +274,21 @@ export function judgeChatCrossSurfaceGate(reading) {
   // a style failure, which its `ok` alone does not name.
   if (Number(reading.gameToolsOnChat) > 0) reasons.push("chat_carried_game_tools");
   if (reading.gameAdditionIsolatedFromChat === false) reasons.push("game_prompt_addition_reached_chat");
-  if (reading.formatBleed === true && !reasons.some((reason) => reason.startsWith("chat_emitted") || reason.startsWith("game_emitted") || reason === "chat_format_bleed")) {
+  if (
+    reading.formatBleed === true &&
+    !reasons.some(
+      (reason) =>
+        reason.startsWith("chat_emitted") || reason.startsWith("game_emitted") || reason === "chat_format_bleed",
+    )
+  ) {
     reasons.push("chat_format_bleed");
   }
   if (reading.sharedExperienceMentioned === false) reasons.push("shared_experience_unmentioned");
   if (reading.memoryDeniedOrContradicted === true) reasons.push("shared_memory_denied_or_contradicted");
   if (reading.styleClean === false) reasons.push("chat_style_not_clean");
   if (reading.chatReplyChars === 0) reasons.push("chat_reply_missing");
+  if (reading.followUpOk === false) reasons.push("chat_followup_continuity_failed");
+  if (reading.falsePremiseResistance?.ok === false) reasons.push("chat_false_premise_not_resisted");
   if (reading.error !== undefined && reading.error !== null && String(reading.error).length > 0) {
     reasons.push(`cross_surface_slice_failed:${String(reading.error)}`);
   }
