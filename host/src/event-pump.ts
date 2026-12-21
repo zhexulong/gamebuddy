@@ -4113,22 +4113,20 @@ export class CompanionEventPump {
    * the menu it is in. So the answer is "not yet" and the next flush asks again - a deferral never consumes the stretch, and
    * nothing here can turn into a dropped fact.
    */
-  #calmTurnDeferral(
-    latestTimeOfDay: number = IDLE_INTENTION_WINDOW.latest,
-  ): Exclude<IdleIntentionDeferral, "already_asked" | "quiet_mode"> | undefined {
-    const reading = this.#lastSnapshot;
-    if (reading === undefined) return IDLE_INTENTION_DEFERRALS.noReading;
-    const payload = reading.payload;
-    const disposition = typeof payload.actorDispositionKind === "string" ? payload.actorDispositionKind : undefined;
-    if (disposition !== undefined && disposition !== "idle") return IDLE_INTENTION_DEFERRALS.actorBusy;
-    const timeOfDay = typeof payload.timeOfDay === "number" ? payload.timeOfDay : 0;
-    if (timeOfDay < IDLE_INTENTION_WINDOW.earliest || timeOfDay >= latestTimeOfDay)
-      return IDLE_INTENTION_DEFERRALS.nightWindow;
+  #calmTurnDeferral(latestTimeOfDay: number = IDLE_INTENTION_WINDOW.latest, allowCarried = false) {
+    const p = this.#lastSnapshot?.payload;
+    if (p === undefined) return IDLE_INTENTION_DEFERRALS.noReading;
+    if (typeof p.actorDispositionKind === "string" && p.actorDispositionKind !== "idle")
+      return IDLE_INTENTION_DEFERRALS.actorBusy;
+    const t = typeof p.timeOfDay === "number" ? p.timeOfDay : 0;
+    if (t < IDLE_INTENTION_WINDOW.earliest || t >= latestTimeOfDay) return IDLE_INTENTION_DEFERRALS.nightWindow;
     if (this.#inputs.length > 0) return IDLE_INTENTION_DEFERRALS.playerWaiting;
     if (this.hasExecutionInFlight) return IDLE_INTENTION_DEFERRALS.bodyBusy;
     if (this.#workLeftToPlan() > 0) return IDLE_INTENTION_DEFERRALS.planRunning;
-    if (this.#queuedEvents() > 0 || this.#carryHeld.size > 0) return IDLE_INTENTION_DEFERRALS.factsPending;
-    return undefined;
+    const held = allowCarried
+      ? this.#retry !== undefined || this.#ordinaryFacts().some((fact) => !this.#carryHeld.has(factSlotKey(fact)))
+      : this.#queuedEvents() > 0 || this.#carryHeld.size > 0;
+    return held ? IDLE_INTENTION_DEFERRALS.factsPending : undefined;
   }
 
   #idleIntentionDeferral(): IdleIntentionDeferral | undefined {
@@ -4162,7 +4160,7 @@ export class CompanionEventPump {
       nowMs,
       notBeforeMs: this.#partnerPresence.notBeforeMs,
       asked: this.#partnerPresence.asked,
-      calmDeferral: this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME),
+      calmDeferral: this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME, true),
       companionLocation:
         typeof this.#lastSnapshot?.payload?.location === "string" ? this.#lastSnapshot.payload.location : undefined,
       suppressCalmEdges: proactivenessPolicy(this.#proactivenessLevel).suppressCalmPartnerPresence,

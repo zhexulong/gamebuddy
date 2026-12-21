@@ -408,3 +408,45 @@ test("partner_presence_wake: weather shifts stay in world-state while low stamin
 
   service.close();
 });
+
+test("partner_presence_wake is not starved by non-waking receipts held in carried backlog", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, loop, service } = host();
+
+  adapter.emit(snapshotWithFarmer(1, { location: "Farm" }, { location: "Farm" }));
+  await settle();
+
+  // Companion completes a non-waking action; the receipt stays in #carryHeld waiting for CARRIED_BACKLOG_BOUND_MS.
+  adapter.emit({
+    source: "stardew_mod",
+    kind: "execution_receipt",
+    eventId: "receipt_break_rock_settled",
+    correlationId: "receipt_break_rock_settled",
+    revision: 2,
+    executionId: "exec_break_rock_settled",
+    payload: {
+      state: "succeeded",
+      actionId: "break_rock",
+      reasonCode: "rock_source_broken",
+    },
+  } as never);
+  await settle();
+  assert.equal(loop.pump.carriedBacklog.held > 0, true, "completed non-waking receipt sits in #carryHeld");
+
+  // Partner equips a hat shortly after: partner_presence_edge must still wake in PARTNER_PRESENCE_SETTLE_MS
+  // instead of being blocked by #carryHeld for 42s and swallowed by carried_backlog.
+  adapter.emit(snapshotWithFarmer(3, { location: "Farm", hatDisplayName: "草帽" }, { location: "Farm" }));
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.deferred, undefined);
+  assert.equal(loop.pump.partnerPresenceWake.dueInMs, PARTNER_PRESENCE_SETTLE_MS);
+
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    1,
+    "hat edge wakes cleanly even when non-waking receipts are in #carryHeld",
+  );
+
+  service.close();
+});

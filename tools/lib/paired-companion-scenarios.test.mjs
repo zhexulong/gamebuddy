@@ -671,7 +671,10 @@ test("awaitCalmCompanionWindow waits until both Stardew body disposition and hos
   let ticks = 0;
   let nowMs = 0;
   const result = await awaitCalmCompanionWindow({
-    observeFn: async () => ({ actorDispositionKind: "idle" }),
+    observeFn: async () => {
+      if (ticks === 0) return { actorDispositionKind: "idle", activeExecution: { action: "break_rock" } };
+      return { actorDispositionKind: "idle", activeExecution: null };
+    },
     hostStderrTextFn: () => {
       ticks += 1;
       if (ticks <= 2) {
@@ -687,7 +690,20 @@ test("awaitCalmCompanionWindow waits until both Stardew body disposition and hos
     timeoutMs: 10_000,
   });
   assert.equal(result, true);
-  assert.ok(ticks >= 4, `expected at least 4 polls (2 busy + 2 consecutive calm), got ${ticks}`);
+  assert.ok(ticks >= 5, `expected at least 5 polls (2 busy + 3 consecutive calm), got ${ticks}`);
+
+  let busyExecNow = 0;
+  const busyExec = await awaitCalmCompanionWindow({
+    observeFn: async () => ({ actorDispositionKind: "idle", activeExecution: { action: "harvest_crop" } }),
+    hostStderrTextFn: () => 'COMPANION_ACTIVITY {"state":"idle","atMs":3000}\n',
+    now: () => {
+      busyExecNow += 600;
+      return busyExecNow;
+    },
+    pollMs: 1,
+    timeoutMs: 1_500,
+  });
+  assert.equal(busyExec, false);
 
   let busyNow = 0;
   const stillBusy = await awaitCalmCompanionWindow({

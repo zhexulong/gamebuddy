@@ -965,7 +965,7 @@ export async function awaitCalmCompanionWindow({
   let consecutiveCalmPolls = 0;
   while (now() < deadline) {
     const snap = await observeFn().catch(() => null);
-    const bodyIdle = snap?.actorDispositionKind === "idle";
+    const bodyIdle = snap?.actorDispositionKind === "idle" && (snap?.activeExecution ?? null) === null;
     let hostActivityIdle = true;
     if (typeof hostStderrTextFn === "function") {
       const { records } = readActivityPoints(hostStderrTextFn());
@@ -973,7 +973,7 @@ export async function awaitCalmCompanionWindow({
     }
     if (bodyIdle && hostActivityIdle) {
       consecutiveCalmPolls += 1;
-      if (consecutiveCalmPolls >= 2) return true;
+      if (consecutiveCalmPolls >= 3) return true;
     } else {
       consecutiveCalmPolls = 0;
     }
