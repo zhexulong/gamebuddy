@@ -236,6 +236,46 @@ test("an unreadable authority is named in the refusal", async () => {
   }
 });
 
+test("export succeeds when multiple authorities hold open WAL SQLite databases simultaneously", async () => {
+  const f = await fixture();
+  const chatDbPath = join(f.root, "tavern", "v3", "continuities", identityKey(f.identity), "tavern.sqlite");
+  const memoryDbPath = join(
+    f.root,
+    "contexts",
+    identityKey(f.identity),
+    "data",
+    "cortexkit",
+    "magic-context",
+    "context.db",
+  );
+  await mkdir(join(f.root, "contexts", identityKey(f.identity), "data", "cortexkit", "magic-context"), {
+    recursive: true,
+  });
+  const chatDb = new DatabaseSync(chatDbPath);
+  const memoryDb = new DatabaseSync(memoryDbPath);
+  try {
+    chatDb.exec(
+      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS bk_probe (id INTEGER PRIMARY KEY); INSERT INTO bk_probe DEFAULT VALUES;",
+    );
+    memoryDb.exec(
+      "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, content TEXT); INSERT INTO memories (content) VALUES ('warm tea');",
+    );
+    const exported = await exportProfileBackup({ deployment: f.deployment });
+    assert.equal(
+      exported.status,
+      "saved",
+      `expected saved backup across multiple WAL databases, got ${JSON.stringify(exported)}`,
+    );
+    const doc = documentOf(exported);
+    const memAuth = doc.authorities.find((a) => a.id === "memory");
+    assert.ok(memAuth !== undefined && memAuth.entries.some((e) => e.path.endsWith("/context.db")));
+  } finally {
+    memoryDb.close();
+    chatDb.close();
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 /** Every file under the root, with its size and a digest of its bytes. */
 async function fingerprintTree(root: string): Promise<Map<string, string>> {
   const fingerprints = new Map<string, string>();

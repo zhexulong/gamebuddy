@@ -100,11 +100,11 @@ export async function exportProfileBackup(options: {
   const unreadable: ProfileBackupAuthorityId[] = [];
   const records: ProfileBackupAuthorityRecord[] = [];
   const scratch = await mkdtemp(join(tmpdir(), "gamebuddy-profile-backup-"));
+  const snapshots = new ProfileBackupSnapshots(scratch);
   try {
     for (const { authority, files } of await discoverProfileBackupSources(root)) {
       const entries: ProfileBackupEntry[] = [];
       try {
-        const snapshots = new ProfileBackupSnapshots(scratch);
         for (const relative of files) {
           const read = await snapshots.read(join(root, ...relative.split("/")), authority.id);
           if (read === null) continue;
