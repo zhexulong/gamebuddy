@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -542,33 +542,45 @@ function recordedSchedule(run) {
  * handed them. Read by the pillar rule, two of the three name the defect the criteria lane measured, and the third shows
  * the other half of the old list's shape - two `any` days - which the rule deliberately permits.
  */
-test("the_recorded_runs_that_measured_one_pillar_twice_are_named", (t) => {
-  const runs = [95, 96, 97].map((run) => ({
-    run,
-    scheduled: recordedSchedule(run),
-    ...readPillarWindows({ scheduled: recordedSchedule(run) }),
-  }));
-  assert.ok(
-    runs.every((entry) => entry.scheduled.length >= 2),
-    `every run examined has at least two days on record; got ${runs.map((entry) => `${String(entry.run)}:${String(entry.scheduled.length)}`).join(",")}`,
-  );
-  const findingsOf = (run) => runs.find((entry) => entry.run === run)?.findings ?? [];
-  assert.deepEqual(
-    findingsOf(96),
-    ["task_pillar_repeats_in_three_day_run:farm:day2=clear_and_plant_long_patch->day3=buy_seeds_and_expand_plot"],
-    "round96 is the run the criteria lane measured: two of its three days were the farm pillar",
-  );
-  assert.deepEqual(
-    findingsOf(97),
-    ["task_pillar_repeats_in_three_day_run:farm:day1=clear_and_plant_long_patch->day2=buy_seeds_and_expand_plot"],
-    "round97 opened on the same pair, on the two days it lived",
-  );
-  assert.deepEqual(findingsOf(95), [], "round95's two repeated days were the fallback group, not a pillar");
-  for (const entry of runs) t.diagnostic(`round${String(entry.run)} ${describeScheduledPillars(entry.scheduled)}`);
-  // THE CHANGE, SIDE BY SIDE: the same three-day run under the walk says which pillar each day drew.
-  const taskForDay = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact });
-  t.diagnostic(`pillar walk ${describeScheduledPillars([1, 2, 3].map((day) => ({ day, task: taskForDay(day) })))}`);
-});
+const recordedRunUrl = (run) => new URL(`../_multiday_routine-round${String(run)}.result.json`, import.meta.url);
+const missingRecordedRuns = [95, 96, 97].filter((run) => !existsSync(recordedRunUrl(run)));
+
+test(
+  "the_recorded_runs_that_measured_one_pillar_twice_are_named",
+  {
+    skip:
+      missingRecordedRuns.length === 0
+        ? false
+        : `recorded live-run artifacts absent: ${missingRecordedRuns.map((run) => recordedRunUrl(run).pathname).join(", ")}`,
+  },
+  (t) => {
+    const runs = [95, 96, 97].map((run) => ({
+      run,
+      scheduled: recordedSchedule(run),
+      ...readPillarWindows({ scheduled: recordedSchedule(run) }),
+    }));
+    assert.ok(
+      runs.every((entry) => entry.scheduled.length >= 2),
+      `every run examined has at least two days on record; got ${runs.map((entry) => `${String(entry.run)}:${String(entry.scheduled.length)}`).join(",")}`,
+    );
+    const findingsOf = (run) => runs.find((entry) => entry.run === run)?.findings ?? [];
+    assert.deepEqual(
+      findingsOf(96),
+      ["task_pillar_repeats_in_three_day_run:farm:day2=clear_and_plant_long_patch->day3=buy_seeds_and_expand_plot"],
+      "round96 is the run the criteria lane measured: two of its three days were the farm pillar",
+    );
+    assert.deepEqual(
+      findingsOf(97),
+      ["task_pillar_repeats_in_three_day_run:farm:day1=clear_and_plant_long_patch->day2=buy_seeds_and_expand_plot"],
+      "round97 opened on the same pair, on the two days it lived",
+    );
+    assert.deepEqual(findingsOf(95), [], "round95's two repeated days were the fallback group, not a pillar");
+    for (const entry of runs) t.diagnostic(`round${String(entry.run)} ${describeScheduledPillars(entry.scheduled)}`);
+    // THE CHANGE, SIDE BY SIDE: the same three-day run under the walk says which pillar each day drew.
+    const taskForDay = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact });
+    t.diagnostic(`pillar walk ${describeScheduledPillars([1, 2, 3].map((day) => ({ day, task: taskForDay(day) })))}`);
+  },
+);
 
 test("the_schedule_prints_the_pillar_each_day_drew", () => {
   const taskForDay = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact });

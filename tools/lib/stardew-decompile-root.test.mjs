@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
 import {
   assertStardewDecompileRoot,
@@ -19,8 +18,6 @@ import {
  * tests pin the two halves of that contract: a usable tree resolves, and every unusable tree
  * (absent, a file, empty) throws with the exact path it looked for and the restore recipe.
  */
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const CANONICAL_ROOT = path.join(REPO_ROOT, ...STARDEW_DECOMPILE_ROOT_RELATIVE_PATH.split("/"));
 
 function withTempRepo(build) {
   const dir = mkdtempSync(path.join(tmpdir(), "stardew-decompile-root-"));
@@ -33,8 +30,20 @@ function withTempRepo(build) {
   return dir;
 }
 
-test("resolves the committed decompiled tree when it is present", () => {
-  assert.equal(resolveStardewDecompileRoot({ repositoryRoot: REPO_ROOT, env: {} }), CANONICAL_ROOT);
+test("resolves the canonical decompiled tree location when it is present", () => {
+  const repo = withTempRepo((dir) => {
+    const canonical = path.join(dir, ...STARDEW_DECOMPILE_ROOT_RELATIVE_PATH.split("/"));
+    mkdirSync(canonical, { recursive: true });
+    writeFileSync(path.join(canonical, "Game1.cs"), "namespace StardewValley { internal class Game1 {} }\n", "utf8");
+  });
+  try {
+    assert.equal(
+      resolveStardewDecompileRoot({ repositoryRoot: repo, env: {} }),
+      path.join(repo, ...STARDEW_DECOMPILE_ROOT_RELATIVE_PATH.split("/")),
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("fails closed, naming the path and the restore recipe, when the root is absent", () => {
@@ -110,6 +119,16 @@ test("an explicit root wins over the environment and is verified the same way", 
 });
 
 test("assertStardewDecompileRoot returns the usable root unchanged", () => {
-  assert.equal(assertStardewDecompileRoot(CANONICAL_ROOT), CANONICAL_ROOT);
-  assert.throws(() => assertStardewDecompileRoot(""), { code: "stardew_decompile_root_missing" });
+  const repo = withTempRepo((dir) => {
+    const usable = path.join(dir, "usable");
+    mkdirSync(usable, { recursive: true });
+    writeFileSync(path.join(usable, "Game1.cs"), "namespace StardewValley { internal class Game1 {} }\n", "utf8");
+  });
+  const usable = path.join(repo, "usable");
+  try {
+    assert.equal(assertStardewDecompileRoot(usable), usable);
+    assert.throws(() => assertStardewDecompileRoot(""), { code: "stardew_decompile_root_missing" });
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
