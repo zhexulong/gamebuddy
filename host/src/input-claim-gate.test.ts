@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -205,6 +205,59 @@ function assetUnits(file: string): readonly Unit[] {
   return units;
 }
 
+function walkFiles(dir: string, predicate: (rel: string) => boolean): string[] {
+  const results: string[] = [];
+  const visit = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = join(current, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "dist-test") continue;
+        visit(full);
+      } else if (entry.isFile()) {
+        const rel = relative(REPOSITORY_ROOT, full).replaceAll("\\", "/");
+        if (predicate(rel)) results.push(rel);
+      }
+    }
+  };
+  visit(dir);
+  return results.sort();
+}
+
+function discoverHostClaimFiles(): readonly string[] {
+  return walkFiles(
+    join(REPOSITORY_ROOT, "host", "src"),
+    (rel) =>
+      rel.endsWith(".ts") &&
+      !rel.endsWith(".test.ts") &&
+      !rel.endsWith(".test-support.ts") &&
+      !rel.endsWith(".generated.ts") &&
+      !rel.includes("/test-fixtures/") &&
+      !rel.includes("/test-support/") &&
+      !rel.startsWith("host/src/game-adapter-contract/") &&
+      !rel.startsWith("host/src/tavern/browser-contract/"),
+  ).filter((file) => {
+    const text = readFileSync(join(REPOSITORY_ROOT, file), "utf8");
+    return (
+      /\bdefineTool\s*[<(]/u.test(text) ||
+      /kind:\s*"world_fact"/u.test(text) ||
+      /<<<[A-Z][A-Z _-]+/u.test(text) ||
+      /export\s+const\s+(?:GAME_SURFACE_INPUT_HEADER|GAME_DELIVERY_READING_RULE|CHAT_SURFACE_DIVERGENCE|COMPANION_ARCHIVE_TOOL_DESCRIPTIONS|DEFAULT_IDENTITY_PROFILE|WORLD_FACT_KIND_ZH)\b/u.test(
+        text,
+      ) ||
+      /\bexport\s+function\s+(?:lobbyChatInputText|partnerPresenceWake|stardewExperienceSummary)\b/u.test(text) ||
+      file === "host/src/partner-presence-wake.ts" ||
+      file === "host/src/composition/stardew/stardew-experience-summary.ts"
+    );
+  });
+}
+
+function discoverTopLevelPresetAssets(): readonly string[] {
+  return readdirSync(join(REPOSITORY_ROOT, "assets", "tavern", "presets"), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .map((entry) => `assets/tavern/presets/${entry.name}`)
+    .sort();
+}
+
 /** The writers of model input this gate examines, derived from the declarations each layer owns. */
 function population(): readonly Unit[] {
   const units: Unit[] = [];
@@ -218,37 +271,8 @@ function population(): readonly Unit[] {
     );
   for (const [index, text] of surfaceLines.entries())
     units.push(Object.freeze({ writer: `game-surface-prompt-floor.ts:input_header_line_${String(index)}`, text }));
-  for (const file of [
-    "host/src/identity-profile.ts",
-    "host/src/companion-prompt-assembly.ts",
-    "host/src/chat-surface-block.ts",
-    "host/src/game-surface-prompt-floor.ts",
-    "host/src/fact-brief.ts",
-    "host/src/companion-arrival-fact.ts",
-    "host/src/native-notice-fact.ts",
-    "host/src/host-service.ts",
-    "host/src/event-pump.ts",
-    "host/src/shared-premises-proposal.ts",
-    "host/src/tavern/preset-tail-block.ts",
-    "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts",
-    "host/src/composition/stardew/stardew-experience-summary.ts",
-    "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-    "host/src/companion-archive-tool-descriptions.ts",
-    "host/src/companion-speech-tool.ts",
-    "host/src/games/stardew/tools/game-tools.ts",
-    "host/src/gameplay-task-subagent.ts",
-    "host/src/runtime-core.internal.ts",
-    "host/src/knowledge.ts",
-    "host/src/worldbook.ts",
-  ])
-    units.push(...literalsOf(file));
-  for (const file of [
-    "assets/tavern/presets/amber-game.json",
-    "assets/tavern/presets/amber-chat.json",
-    "assets/tavern/presets/worldbook-game.json",
-    "assets/tavern/presets/worldbook-chat.json",
-  ])
-    units.push(...assetUnits(file));
+  for (const file of discoverHostClaimFiles()) units.push(...literalsOf(file));
+  for (const file of discoverTopLevelPresetAssets()) units.push(...assetUnits(file));
   return units;
 }
 

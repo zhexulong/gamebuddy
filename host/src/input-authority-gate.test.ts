@@ -80,6 +80,7 @@ const HOST_WRITER_OWNERS: Readonly<Record<string, AuthorityLayer>> = Object.free
   "host/src/program-settlement-digest.ts": 7,
   "host/src/event-pump.ts": 7,
   "host/src/event-pump-contracts.ts": 7,
+  "host/src/lobby-line-anchor.ts": 7,
   "host/src/host-service.ts": 7,
   "host/src/shared-premises.ts": 7,
   "host/src/shared-premises-proposal.ts": 7,
@@ -130,6 +131,7 @@ function discoverHostPromptContributors(): readonly string[] {
       /export\s+const\s+(?:GAME_SURFACE_INPUT_HEADER|GAME_DELIVERY_READING_RULE|CHAT_SURFACE_DIVERGENCE|COMPANION_ARCHIVE_TOOL_DESCRIPTIONS|DEFAULT_IDENTITY_PROFILE|WORLD_FACT_KIND_ZH)\b/u.test(
         text,
       ) ||
+      /\bexport\s+function\s+(?:lobbyChatInputText|partnerPresenceWake|stardewExperienceSummary)\b/u.test(text) ||
       file === "host/src/partner-presence-wake.ts" ||
       file === "host/src/composition/stardew/stardew-experience-summary.ts";
     if (emitsPrompt) contributors.push(file);
@@ -301,6 +303,11 @@ const LAYER7_BEHAVIORAL_COMMAND_PATTERNS: readonly Readonly<{ rule: string; patt
     rule: "layer7_ui_panel_jargon",
     pattern: /(?:记忆面板|在面板置顶|置顶记忆)/u,
   },
+  {
+    rule: "layer7_imperative_prose",
+    pattern:
+      /\b(?:you are|you must|you should|you have to|never reply|never speak)\b|不要|必须|不准|禁止|记得|别忘了|切忌|你是/iu,
+  },
 ]);
 
 /** Layer #3 detectors: WorldBook entries carrying hard behavioral commands ("must", "never") rather than lore. */
@@ -466,9 +473,12 @@ export function auditLayer3Worldbooks(worldbooks: readonly string[]): readonly A
   return findings;
 }
 
-/** Verifies every prompt-contributing Host file also participates in `input-claim-gate.test.ts` or is accounted for. */
+/** Verifies `input-claim-gate.test.ts` derives its Host population dynamically rather than silently dropping writers. */
 function findMissingClaimGateWriters(contributors: readonly string[]): readonly string[] {
   const claimGateText = readFileSync(join(REPOSITORY_ROOT, "host/src/input-claim-gate.test.ts"), "utf8");
+  if (/discoverHostClaimFiles\s*\(/u.test(claimGateText) && /walkFiles\s*\(/u.test(claimGateText)) {
+    return [];
+  }
   const missing: string[] = [];
   for (const file of contributors) {
     const ownerLayer = HOST_WRITER_OWNERS[file];

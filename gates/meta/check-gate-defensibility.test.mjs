@@ -294,3 +294,43 @@ test("catches a hand-maintained member enumeration RED and leaves the sanctioned
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("catches frozen source-file path enumerations RED while leaving RED_PROOF_FILES clean", () => {
+  const paths = ["host/src/a.ts", "host/src/b.ts", "host/src/c.ts", "host/src/d.ts", "host/src/e.ts"];
+  const { root, baselinePath } = gateFixture({
+    "gates/product/check-hand-listed-files.mjs": [
+      'import { readFileSync } from "node:fs";',
+      `const WRITER_FILES = Object.freeze(${JSON.stringify(paths)});`,
+      "export function scan(path) {",
+      '  return WRITER_FILES.map((file) => readFileSync(file, "utf8"));',
+      "}",
+    ].join("\n"),
+    "gates/product/check-falsifier-files.mjs": [
+      'import { readFileSync } from "node:fs";',
+      `const RED_PROOF_FILES = Object.freeze(${JSON.stringify(paths)});`,
+      "export function scan() {",
+      '  return RED_PROOF_FILES.map((file) => readFileSync(file, "utf8"));',
+      "}",
+    ].join("\n"),
+  });
+  try {
+    const verdict = checkGateDefensibility({ root, baselinePath });
+    assert.equal(verdict.status, "failed");
+    assert.ok(
+      verdict.findings.some(
+        (f) =>
+          f.key === "gates/product/check-hand-listed-files.mjs::gate_hand_maintained_member_enumeration::WRITER_FILES",
+      ),
+      JSON.stringify(verdict.findings),
+    );
+    assert.ok(
+      !verdict.findings.some(
+        (f) =>
+          f.rule === "gate_hand_maintained_member_enumeration" &&
+          f.key.startsWith("gates/product/check-falsifier-files.mjs"),
+      ),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

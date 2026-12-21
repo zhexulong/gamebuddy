@@ -72,8 +72,10 @@ const SILENT_CATCH_RESULT = /^(?:null|undefined|\{\}|\[\]|false|0)$/u;
 const RAISES = /\bthrow\b/u;
 /** The arrays this rule reads: an UPPER_CASE name, minus the falsifier kinds a suite legitimately enumerates. */
 const FALSIFIER_NAME = /RED_PROOF|FIXTURE|CASES|EXPECTED/u;
-/** One member/action/family spelling: `move_to_tile` (this tree's actions) or `moveToTile` (its identifiers). */
+/** One member/action/family spelling: `move_to_tile` (this tree's actions), `moveToTile` (its identifiers), or a repo source file path. */
 const MEMBER_SPELLING = /^(?:[a-z][a-z0-9]*(?:_[a-z0-9]+)+|[a-z][a-zA-Z0-9]*[A-Z][A-Za-z0-9]*)$/u;
+const SOURCE_FILE_SPELLING =
+  /^(?:host|dialogue-web|integrations|gates|tools|packages|assets)\/.+\.(?:ts|tsx|mts|cts|js|mjs|cjs|cs|json)$/u;
 /** A narrow subdirectory written as a literal: two or more path segments, no file extension. */
 const DIRECTORY_LITERAL = /^[\w.-]+\/[\w.-]+$/u;
 /** The calls that read a directory, so a literal list is a scope only where one of them walks it. */
@@ -176,24 +178,53 @@ function silentParseSkips(sf) {
   return skips;
 }
 
-/** The `const NAME = ["a", "b", …]` enumerations in a gate, with the name, the members and the line, for the third rule. */
+function unwrapStaticCollection(init, sf) {
+  let current = init;
+  for (let depth = 0; depth < 3 && current !== undefined; depth += 1) {
+    if (typescript.isArrayLiteralExpression(current)) return current;
+    if (
+      typescript.isCallExpression(current) &&
+      current.expression.getText(sf) === "Object.freeze" &&
+      current.arguments.length === 1
+    ) {
+      current = current.arguments[0];
+      continue;
+    }
+    if (
+      typescript.isNewExpression(current) &&
+      current.expression.getText(sf) === "Set" &&
+      current.arguments !== undefined &&
+      current.arguments.length === 1
+    ) {
+      current = current.arguments[0];
+      continue;
+    }
+    return null;
+  }
+  return null;
+}
+
+/** The `const NAME = ["a", "b", …]` / `Object.freeze([...])` enumerations in a gate, with the name, the members and the line, for the third rule. */
 function upperCaseEnumerations(sf) {
   const found = [];
   const visit = (node) => {
     if (typescript.isVariableDeclaration(node) && typescript.isIdentifier(node.name)) {
       const name = node.name.text;
-      const init = node.initializer;
+      const collection = unwrapStaticCollection(node.initializer, sf);
       if (
         /^[A-Z][A-Z0-9_]*$/u.test(name) &&
         !FALSIFIER_NAME.test(name) &&
-        init !== undefined &&
-        typescript.isArrayLiteralExpression(init) &&
-        init.elements.length >= 5 &&
-        init.elements.every((element) => typescript.isStringLiteralLike(element) && MEMBER_SPELLING.test(element.text))
+        collection !== null &&
+        collection.elements.length >= 5 &&
+        collection.elements.every(
+          (element) =>
+            typescript.isStringLiteralLike(element) &&
+            (MEMBER_SPELLING.test(element.text) || SOURCE_FILE_SPELLING.test(element.text)),
+        )
       )
         found.push({
           name,
-          members: init.elements.map((element) => element.text),
+          members: collection.elements.map((element) => element.text),
           line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
         });
     }

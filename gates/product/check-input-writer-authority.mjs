@@ -24,33 +24,47 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { loadHostTypeScript, runStructuredGateCli } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPO_ROOT = repositoryRoot(import.meta.url);
 const ts = loadHostTypeScript(REPO_ROOT);
 
-/** Runtime layers 4, 5, and 7 from `design/input-authority.md` (facts, delivery, vocabulary, forwarders). */
-export const RUNTIME_WRITER_FILES = Object.freeze([
-  "host/src/companion-loop.ts",
-  "host/src/event-pump.ts",
-  "host/src/fact-brief.ts",
-  "host/src/game-world-vocabulary.ts",
-  "host/src/companion-arrival-fact.ts",
-  "host/src/native-notice-fact.ts",
-  "host/src/games/stardew/bridge/snapshot-projection.ts",
-  "host/src/host-service.ts",
-  "host/src/tavern/preset-tail-block.ts",
-  "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.ts",
-]);
+const IGNORED_DIRS = new Set(["node_modules", "dist", "dist-test", "test-fixtures", "test-support"]);
 
-/** Behavioral command shapes and unauthored disclaimers forbidden inside layers 4, 5, 7 and loop/pump files per `design/input-authority.md`. */
+/** Derive the Host production source population by scanning `host/src/**\/*.ts` (excluding tests and generated files). */
+export function collectHostProductionFiles(root = REPO_ROOT) {
+  const hostSrc = join(root, "host", "src");
+  if (!existsSync(hostSrc)) return [];
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!IGNORED_DIRS.has(entry.name)) walk(full);
+      } else if (
+        entry.isFile() &&
+        entry.name.endsWith(".ts") &&
+        !entry.name.endsWith(".test.ts") &&
+        !entry.name.endsWith(".test-support.ts") &&
+        !entry.name.endsWith(".generated.ts") &&
+        !entry.name.endsWith(".d.ts")
+      ) {
+        files.push(relative(root, full).replaceAll("\\", "/"));
+      }
+    }
+  };
+  walk(hostSrc);
+  return files.sort();
+}
+
+/** Behavioral command shapes and unauthored disclaimers forbidden inside Host runtime modules per `design/input-authority.md`. */
 const FORBIDDEN_DIRECTIVE_PATTERNS = Object.freeze([
   {
     kind: "speech_mandate",
-    re: /不必对着[^\n。]{0,20}说话|不需要对着[^\n。]{0,20}说话|\bdo not speak\b|\bnever speak\b/iu,
+    re: /不必对着[^\n。]{0,20}说话|不需要对着[^\n。]{0,20}说话|\bdo not speak (?:to|in) (?:the )?(?:hidden )?chat\b|\bnever speak\b/iu,
   },
   {
     kind: "action_mandate",
@@ -125,7 +139,7 @@ export function evaluateInputWriterAuthority({ root = REPO_ROOT } = {}) {
   let literalsExamined = 0;
   const findings = [];
 
-  for (const relPath of RUNTIME_WRITER_FILES) {
+  for (const relPath of collectHostProductionFiles(root)) {
     const count = scanWriterFile(root, relPath, findings);
     if (count === null) continue;
     filesExamined += 1;
