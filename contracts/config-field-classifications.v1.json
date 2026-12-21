@@ -39,6 +39,12 @@
     },
     {
       "source": "modConfig",
+      "name": "InviteKey",
+      "class": "player_setting",
+      "domain": "controls"
+    },
+    {
+      "source": "modConfig",
       "name": "PipeName",
       "class": "runtime_binding"
     },
