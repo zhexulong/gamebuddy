@@ -69,7 +69,9 @@ function caseFor({ text }) {
     async presentCompanionText() {},
     async presentSystemNotice() {},
   });
-  const port = createFarmhandCompanionPresentationPort(bridge, epochAdmission);
+  const port = createFarmhandCompanionPresentationPort(bridge, epochAdmission, undefined, undefined, {
+    minIntervalMs: 0,
+  });
   const expression = Object.freeze({
     surface: "game",
     expressionId: "expression-1",
