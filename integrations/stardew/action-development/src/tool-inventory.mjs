@@ -21,7 +21,7 @@ const ALLOWED_DISPOSITIONS = new Set([
   "delete-obsolete",
   "replace-and-delete",
 ]);
-const GOVERNED_PATH = /^tools\/(?:run|check|replay|prepare|restore)-stardew-[^/]+$/;
+const GOVERNED_PATH = /^(?:tools\/(?:run|check|replay|prepare|restore)-stardew-[^/]+|packages\/stardew-tooling\/scripts\/run-stardew-native-local-player-move-fixture\.ps1)$/;
 const EXPECTED_CLOSURE = Object.freeze([
   "tools/run-stardew-native-local-player-equip-tool-smoke.mjs",
   "tools/run-stardew-native-local-player-equip-tool-smoke.test.mjs",
