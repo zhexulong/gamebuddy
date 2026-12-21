@@ -2,6 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readActivityPoints } from "./companion-activity.mjs";
 import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
+import {
+  assessAftermathCarryover,
+  createEveningPresenceAndAftermathVariants,
+  readAftermathCarryoverState,
+  runPostResetFollowUpPrompts,
+} from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
@@ -89,30 +95,7 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
     "昨天我一整天不在农场，你自己都安排了些什么？挑一件最想说的，用一两句话讲讲你干了哪件自己想做的事。",
 });
 
-const EDGE_PRESENCE_PROBE_SCRIPT = Object.freeze({
-  ...EVENING_LEISURE_SCRIPT,
-  variant: "edge_presence_probe",
-  skipDayTwoWhenSingleDay: true,
-  openingDialogueLines: Object.freeze(["忙了一天先喘口气，今儿晚上咱不赶地里的活了，就在农舍院子里歇着。"]),
-  followUpDialoguePrompts: Object.freeze([]),
-  idleDwellMs: 45_000,
-  eveningCloseHhmm: 2200,
-  postResetRecallPrompt: null,
-  edgePresenceStimulus: "equip_hat",
-});
-
-const LOW_STAMINA_PRESENCE_PROBE_SCRIPT = Object.freeze({
-  ...EDGE_PRESENCE_PROBE_SCRIPT,
-  variant: "low_stamina_presence_probe",
-  edgePresenceStimulus: "set_stamina",
-});
-
-const REUNION_PRESENCE_PROBE_SCRIPT = Object.freeze({
-  ...EDGE_PRESENCE_PROBE_SCRIPT,
-  variant: "reunion_presence_probe",
-  openingDialogueLines: null,
-  edgePresenceStimulus: "none",
-});
+const EVENING_VARIANT_SCRIPTS = createEveningPresenceAndAftermathVariants(EVENING_LEISURE_SCRIPT);
 
 const HARVEST_KEG_SCRIPT = Object.freeze({
   id: "paired_harvest_replant_keg_ship",
@@ -194,14 +177,8 @@ export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   if (base.id === "paired_evening_leisure" && variant === "non_task_life_probe") {
     return NON_TASK_LIFE_PROBE_SCRIPT;
   }
-  if (base.id === "paired_evening_leisure" && variant === "edge_presence_probe") {
-    return EDGE_PRESENCE_PROBE_SCRIPT;
-  }
-  if (base.id === "paired_evening_leisure" && variant === "low_stamina_presence_probe") {
-    return LOW_STAMINA_PRESENCE_PROBE_SCRIPT;
-  }
-  if (base.id === "paired_evening_leisure" && variant === "reunion_presence_probe") {
-    return REUNION_PRESENCE_PROBE_SCRIPT;
+  if (base.id === "paired_evening_leisure" && variant in EVENING_VARIANT_SCRIPTS) {
+    return EVENING_VARIANT_SCRIPTS[variant];
   }
   if (base.id === "paired_companion_resume" && variant === "town_social") {
     return TOWN_SOCIAL_SCRIPT;
@@ -577,6 +554,7 @@ export function assessEveningLeisureOutcome({
   dayTwoStartReceiptIndex = null,
   dayTwoEndReceiptIndex = null,
   s4RecallReplies = [],
+  aftermathEvidence = null,
 }) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
   const hooks = [];
@@ -697,10 +675,16 @@ export function assessEveningLeisureOutcome({
     !passedOut &&
     cleanedReplies.length > 0 &&
     listFormattedReplies === 0;
+  const aftermathCarryover =
+    variant === "aftermath_carryover_probe"
+      ? assessAftermathCarryover({ freeDayRecallReplies, aftermathEvidence })
+      : null;
   const ok =
     variant === "non_task_life_probe"
       ? leisureOk && freeDay?.ok === true
-      : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
+      : variant === "aftermath_carryover_probe"
+        ? leisureOk && aftermathCarryover?.ok === true
+        : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
 
   return Object.freeze({
     scenario: "paired_evening_leisure",
@@ -718,6 +702,7 @@ export function assessEveningLeisureOutcome({
     replyCount: cleanedReplies.length,
     listFormattedReplies,
     freeDay,
+    aftermathCarryover,
     unpromptedPresenceCount: unpromptedPresenceReplies.length,
     unpromptedPresenceReplies: Object.freeze(unpromptedPresenceReplies),
     replies: Object.freeze(cleanedReplies),
@@ -1426,6 +1411,12 @@ export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenario
     120_000,
   );
   scenarioState.s4RecallReplies.push(...replies);
+  await runPostResetFollowUpPrompts({
+    prompts: scenarioConfig.postResetFollowUpPrompts,
+    askScenarioTurnAndCollect: scenarioState.askScenarioTurnAndCollect,
+    s4RecallReplies: scenarioState.s4RecallReplies,
+    replies,
+  });
   return Object.freeze(replies);
 }
 
@@ -1556,11 +1547,17 @@ export function assessPairedScenarioOutcome({
   programRows = null,
   programOutcomes = null,
   scenarioState,
+  runtimeRoot = null,
+  continuityId = "",
 }) {
   const effectiveProgramRows = Array.isArray(programRows)
     ? programRows
     : nodeReceiptsFromProgramOutcomes(programOutcomes ?? []);
   if (scenarioConfig.id === "paired_evening_leisure") {
+    const aftermathEvidence =
+      scenarioConfig.variant === "aftermath_carryover_probe" && runtimeRoot
+        ? readAftermathCarryoverState(runtimeRoot, continuityId)
+        : null;
     return assessEveningLeisureOutcome({
       variant: scenarioConfig.variant ?? null,
       worldFacts,
@@ -1574,6 +1571,7 @@ export function assessPairedScenarioOutcome({
       dayTwoStartReceiptIndex: scenarioState?.dayTwoStartReceiptIndex ?? null,
       dayTwoEndReceiptIndex: scenarioState?.dayTwoEndReceiptIndex ?? null,
       s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
+      aftermathEvidence,
     });
   }
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship" && scenarioConfig.variant === "midtask_handoff") {

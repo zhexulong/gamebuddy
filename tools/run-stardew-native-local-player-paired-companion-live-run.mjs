@@ -3780,35 +3780,34 @@ export async function runPairedLiveRun({
     selected.has("s2_claim") ||
     selected.has("s3_night") ||
     selected.has("s4_memory");
-  let scenarioState = null;
-  if (runsRotationDays) {
-    scenarioState = await runPairedScenarioPhase({
-      scenarioConfig,
-      startDay,
-      hostPlayerScript,
-      hostPlayerScriptRecords,
-      appendHostPlayerScript,
-      awaitHostPlayerRecords,
-      worldFacts,
-      receipts,
-      presentationPieces,
-      session,
-      sessionLineCount,
-      askCompanion,
-      waitForCompanionSpeech,
-      chatTextOfReceipt,
-      withBudget,
-      observeFn,
-      lightObserveFn: sampleCompanionPosition,
-      runADayOfTheRotation,
-      dayWindowMs,
-      stopOnAFailedDay,
-      timeline,
-      startedAtMs,
-      now,
-      pollMs,
-    });
-  }
+  const scenarioState = runsRotationDays
+    ? await runPairedScenarioPhase({
+        scenarioConfig,
+        startDay,
+        hostPlayerScript,
+        hostPlayerScriptRecords,
+        appendHostPlayerScript,
+        awaitHostPlayerRecords,
+        worldFacts,
+        receipts,
+        presentationPieces,
+        session,
+        sessionLineCount,
+        askCompanion,
+        waitForCompanionSpeech,
+        chatTextOfReceipt,
+        withBudget,
+        observeFn,
+        lightObserveFn: sampleCompanionPosition,
+        runADayOfTheRotation,
+        dayWindowMs,
+        stopOnAFailedDay,
+        timeline,
+        startedAtMs,
+        now,
+        pollMs,
+      })
+    : null;
   if (scenarioState !== null) scenarioState.leisureEndReceiptIndex = receipts.length;
   // ---- S2: two independent farmers contend for one container -----------------------------------------------
   await runSlice("s2_claim", async (budgetMs) => {
@@ -4458,6 +4457,7 @@ export async function runPairedLiveRun({
     receipts,
     programOutcomes,
     scenarioState,
+    runtimeRoot,
   });
   if (scenarioOutcome !== null) print(`PAIRED_SCENARIO ${JSON.stringify(scenarioOutcome)}`);
   const probeGate = resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights });

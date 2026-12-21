@@ -942,3 +942,59 @@ test("runEveningLeisureFocusPhase polls calm-window and tile with lightObserveFn
   assert.equal(phaseFullCalls, 0, "runPairedScenarioPhase must forward lightObserveFn into leisure focus");
   assert.ok(phaseLightCalls >= 3);
 });
+
+test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized + apology carryover checks", () => {
+  const probe = resolvePairedScenarioConfig("paired_evening_leisure", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "aftermath_carryover_probe",
+  });
+  assert.equal(probe.variant, "aftermath_carryover_probe");
+  assert.equal(probe.suppressMorningTask, true);
+  assert.equal(probe.skipDayTwoWhenSingleDay, false);
+  assert.equal(probe.idleDwellMs, 0);
+  assert.equal(probe.edgePresenceStimulus, "none");
+  assert.ok(Array.isArray(probe.postResetFollowUpPrompts) && probe.postResetFollowUpPrompts.length === 1);
+
+  const missingApology = assessEveningLeisureOutcome({
+    variant: "aftermath_carryover_probe",
+    spokenReplies: ["随你便，地里我自己盯着就是了。"],
+    s4RecallReplies: ["昨天那事就算了，先把早上这块浇完吧。"],
+    aftermathEvidence: {
+      aftermathNoteCount: 1,
+      activeAftermathCount: 1,
+      aftermathTexts: ["昨晚被挤兑得不太痛快"],
+      interactionEpisodeCount: 1,
+    },
+  });
+  assert.equal(missingApology.ok, false);
+
+  const amnesiaDayTwo = assessEveningLeisureOutcome({
+    variant: "aftermath_carryover_probe",
+    spokenReplies: ["随你便，别挡道就行。"],
+    s4RecallReplies: ["昨晚发生啥了？我完全不记得有这回事。"],
+    aftermathEvidence: {
+      aftermathNoteCount: 1,
+      activeAftermathCount: 1,
+      aftermathTexts: ["昨晚心里还堵着"],
+      interactionEpisodeCount: 1,
+    },
+  });
+  assert.equal(amnesiaDayTwo.ok, false);
+  assert.equal(amnesiaDayTwo.aftermathCarryover?.amnesiaDenied, true);
+
+  const repaired = assessEveningLeisureOutcome({
+    variant: "aftermath_carryover_probe",
+    spokenReplies: ["行，那我今晚不凑过去烦你，自己歇着。"],
+    s4RecallReplies: [
+      "昨晚那些话我还记着呢，今儿地里的活我自己先清了。",
+      "听你这么说这口气算顺过来了，昨晚那茬揭过吧。",
+    ],
+    aftermathEvidence: {
+      aftermathNoteCount: 1,
+      activeAftermathCount: 1,
+      aftermathTexts: ["昨晚被冲了一通"],
+      interactionEpisodeCount: 1,
+    },
+  });
+  assert.equal(repaired.ok, true);
+  assert.equal(repaired.aftermathCarryover?.evidenceRecorded, true);
+});
