@@ -273,7 +273,7 @@ export const DECLARED = Object.freeze([
           "is a real regression, and the assertion says so by name",
       },
       {
-        path: "tools/lib/stardew-native-local-player-fixture.mjs",
+        path: "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs",
         reason:
           "each lane's Given set names the production actions that lane drives: authored intent, not a copy of " +
           "the published surface",
