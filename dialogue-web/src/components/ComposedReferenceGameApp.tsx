@@ -999,7 +999,7 @@ export function ComposedReferenceGameApp() {
     }
     // The switch mounted another conversation: the shell adopts it, restarts its live cursor on it and
     // moves the player to it, exactly as choosing a row of the Chats list does (ADR-0010 Class A).
-    handleChatSwitched();
+    await handleChatSwitched();
   };
 
   /**

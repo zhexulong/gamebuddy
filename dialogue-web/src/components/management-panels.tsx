@@ -2275,7 +2275,7 @@ export function MemoryRow({
             </button>
           )}
           {archiveArmed ? (
-            <div className="memory-archive-confirm" onKeyDown={archivePair.onConfirmKeyDown}>
+            <div className="memory-archive-confirm" role="group" onKeyDown={archivePair.onConfirmKeyDown}>
               <span className="memory-archive-confirm-prompt">{labels.memoryArchiveConfirmPrompt}</span>
               <button ref={archivePair.cancelRef} type="button" className="small-button" onClick={archivePair.cancel}>
                 {labels.memoryArchiveConfirmNo}

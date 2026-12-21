@@ -2531,7 +2531,13 @@ export function SettingsSurfacePanel({
   return (
     <>
       <SurfaceNotice notice={inline} />
-      <div className="settings-tablist" role="tablist" aria-label={labels.settingsPanel} onKeyDown={moveBetweenTabs}>
+      <div
+        className="settings-tablist"
+        role="tablist"
+        tabIndex={0}
+        aria-label={labels.settingsPanel}
+        onKeyDown={moveBetweenTabs}
+      >
         {tabs.map((entry) => (
           <button
             key={entry.id}

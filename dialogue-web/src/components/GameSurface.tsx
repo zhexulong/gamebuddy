@@ -33,7 +33,6 @@ export function GameSurface({
   companionDigest,
   readView,
   commit,
-  isCancelled,
   composedApi,
   managementApi,
   arrivalNotice,
