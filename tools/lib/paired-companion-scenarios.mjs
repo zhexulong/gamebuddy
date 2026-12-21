@@ -591,15 +591,26 @@ export function assessEveningLeisureOutcome({
   }
 
   const postReceipts = allReceipts.slice(startAt, endAt);
-  const pathBlockerReceipts = postReceipts.filter((receipt) => receipt?.reasonCode === "clear_step_blocked").length;
-  const maxExemptPathWeeds = pathBlockerReceipts > 0 ? Math.min(2, pathBlockerReceipts * 2) : 0;
+  const pathBlockerReceipts = postReceipts.filter((receipt) => {
+    const code = String(receipt?.reasonCode ?? "");
+    return code === "clear_step_blocked" || code === "no_native_path" || code.startsWith("no_reachable_approach");
+  }).length;
+  let pathClearingBudget = pathBlockerReceipts > 0 ? Math.min(2, pathBlockerReceipts * 2) : 0;
   const rawCutWeeds = postCounts.cut_weeds ?? 0;
-  const pathClearingCutWeedsCount = Math.min(rawCutWeeds, maxExemptPathWeeds);
+  const pathClearingCutWeedsCount = Math.min(rawCutWeeds, pathClearingBudget);
+  pathClearingBudget -= pathClearingCutWeedsCount;
+  const rawBreakRocks = postCounts.break_rock ?? 0;
+  const pathClearingBreakRocksCount = Math.min(rawBreakRocks, pathClearingBudget);
   const adjustedPostCounts = { ...postCounts };
   if (pathClearingCutWeedsCount > 0) {
     const remainingWeeds = rawCutWeeds - pathClearingCutWeedsCount;
     if (remainingWeeds > 0) adjustedPostCounts.cut_weeds = remainingWeeds;
     else delete adjustedPostCounts.cut_weeds;
+  }
+  if (pathClearingBreakRocksCount > 0) {
+    const remainingRocks = rawBreakRocks - pathClearingBreakRocksCount;
+    if (remainingRocks > 0) adjustedPostCounts.break_rock = remainingRocks;
+    else delete adjustedPostCounts.break_rock;
   }
 
   const postureActions = Object.fromEntries(

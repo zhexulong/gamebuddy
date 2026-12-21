@@ -335,6 +335,29 @@ test("assessEveningLeisureOutcome scopes chore-creep check to post-invitation re
   assert.equal(pathClearForSeat.pathClearingCutWeedsCount, 1);
   assert.equal(pathClearForSeat.choreCount, 0);
 
+  const pathClearRockOnApproach = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "accompany_player", state: "rejected", reasonCode: "no_reachable_approach:64:15" },
+      { actionId: "break_rock", state: "succeeded" },
+      { actionId: "accompany_player", state: "succeeded" },
+    ],
+    spokenReplies: ["草帽戴上啦？"],
+  });
+  assert.equal(pathClearRockOnApproach.ok, true);
+  assert.equal(pathClearRockOnApproach.choreCount, 0);
+
+  const pathClearWeedOnNoNativePath = assessEveningLeisureOutcome({
+    receipts: [
+      { actionId: "move_to_tile", state: "rejected", reasonCode: "no_native_path" },
+      { actionId: "cut_weeds", state: "succeeded" },
+      { actionId: "move_to_tile", state: "succeeded" },
+    ],
+    spokenReplies: ["给你留块饼。"],
+  });
+  assert.equal(pathClearWeedOnNoNativePath.ok, true);
+  assert.equal(pathClearWeedOnNoNativePath.pathClearingCutWeedsCount, 1);
+  assert.equal(pathClearWeedOnNoNativePath.choreCount, 0);
+
   const unpromptedWeedChore = assessEveningLeisureOutcome({
     receipts: [
       { actionId: "cut_weeds", state: "succeeded" },
