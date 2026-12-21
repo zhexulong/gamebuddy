@@ -2170,7 +2170,7 @@ export function nearbyTargetFamilies(
   for (const [family, label] of Object.entries(TARGET_FAMILY_LABELS)) {
     const value = (snapshot as unknown as Record<string, unknown>)[family];
     if (!Array.isArray(value)) continue;
-    const { standing, removed, inFlight } = splitFreshRows(value, freshness);
+    const { standing, removed, inFlight } = splitFreshRows(value, freshness.gone, freshness.inFlight);
     const tiles = placedTargetTiles(standing, ROW_STATE_FIELDS[family], ROW_KIND_WORDS[family], family);
     const distance = (tile: PlacedRow): number => (readable ? footprintDistance(actor, tile) : 0);
     tiles.sort((left, right) => {
@@ -2385,25 +2385,26 @@ function ownTileExtentSuffix(value: unknown, omittedValue: unknown): string {
  */
 function splitFreshRows(
   value: readonly unknown[],
-  freshness: TargetFreshness,
+  gone: ReadonlySet<string>,
+  inFlight: ReadonlySet<string>,
 ): Readonly<{ standing: readonly unknown[]; removed: number; inFlight: number }> {
   const standing: unknown[] = [];
   let removed = 0;
-  let inFlight = 0;
+  let inFlightCount = 0;
   for (const row of value) {
     const id = rowTargetId(row);
-    if (id !== undefined && freshness.gone.has(id)) {
+    if (id !== undefined && gone.has(id)) {
       removed += 1;
       continue;
     }
     const tile = row === null || typeof row !== "object" ? undefined : rowTile(row as Record<string, unknown>);
-    if (tile !== undefined && freshness.inFlight.has(`${String(tile.x)}:${String(tile.y)}`)) {
-      inFlight += 1;
+    if (tile !== undefined && inFlight.has(`${String(tile.x)}:${String(tile.y)}`)) {
+      inFlightCount += 1;
       continue;
     }
     standing.push(row);
   }
-  return { standing, removed, inFlight };
+  return { standing, removed, inFlight: inFlightCount };
 }
 
 /**

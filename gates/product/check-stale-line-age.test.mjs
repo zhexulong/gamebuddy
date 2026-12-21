@@ -20,7 +20,7 @@ import { auditStaleLines, COMPOSER_SOURCE, PROTOCOL_SOURCE, VOCABULARY_SOURCE } 
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-stale-line-age.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "product", "check-stale-line-age.mjs");
 
 const readReal = (relative) => readFileSync(join(REPOSITORY_ROOT, ...relative.split("/")), "utf8");
 
@@ -192,16 +192,19 @@ test("red: a row reader that ignores the delivery's proof is named by the line i
   // THE TARGET-FAMILY HORN, on the real defect: this is `round78`'s line reading the reading's rows instead of the
   // delivery's proof - eight stones printed under a receipt block naming six of them broken.
   const before = readReal(VOCABULARY_SOURCE);
-  const wired = "splitProvedGone(value, freshness.gone)";
+  const wired = "splitFreshRows(value, freshness.gone, freshness.inFlight)";
   assert.ok(before.includes(wired), "the family reader consults the delivery's own proof today");
-  withVocabulary(before.replace(wired, "splitProvedGone(value, NO_TARGET_FRESHNESS.gone)"), (root) => {
-    const { status, codes } = runGate(root);
-    assert.equal(status, 1, "the gate fails on a reader that prints the reading's rows");
-    assert.ok(
-      codes.includes("a_line_can_go_stale_without_saying_so:renderTargetFamily"),
-      `the violation names the renderer: ${codes.join(", ")}`,
-    );
-  });
+  withVocabulary(
+    before.replace(wired, "splitFreshRows(value, NO_TARGET_FRESHNESS.gone, NO_TARGET_FRESHNESS.inFlight)"),
+    (root) => {
+      const { status, codes } = runGate(root);
+      assert.equal(status, 1, "the gate fails on a reader that prints the reading's rows");
+      assert.ok(
+        codes.includes("a_line_can_go_stale_without_saying_so:renderTargetFamily"),
+        `the violation names the renderer: ${codes.join(", ")}`,
+      );
+    },
+  );
 });
 
 test("red: a sentence that names the proof but states nothing about it is still the silence", () => {
