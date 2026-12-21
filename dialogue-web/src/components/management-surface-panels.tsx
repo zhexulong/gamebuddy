@@ -32,58 +32,56 @@
  */
 import { Archive, ChevronRight, Download, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
 import {
-  type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
   useEffect,
   useRef,
   useState,
 } from "react";
-import type { Locale, Messages } from "../i18n";
-import { problemTextWithCode } from "../composed-problem-view";
-import { useArmedConfirmation } from "./armed-confirmation";
 import type { AppearanceChoice } from "../appearance";
 import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated";
-import { ContextDrawer } from "./ContextDrawer";
-import { isImeProcessingKey } from "./ime-composition";
-import { MarkdownMessage } from "./MarkdownMessage";
-import { openingVariantName } from "./opening-variant-labels";
-import { useChoiceDraft, useDraft, useDraftOverAuthority } from "./surface-drafts";
 import { type ChatModelRoute, readChatModelRoute } from "../chat-model-route";
+import { problemTextWithCode } from "../composed-problem-view";
+import type { Locale, Messages } from "../i18n";
 import {
+  type ChatExportV1,
   type ChatTitleV1,
   createManagementPipelineApi,
-  type ManagementPipelineApi,
   MAX_GAME_PROMPT_ADDITION_CHARS,
+  type ManagementPipelineApi,
+  type MemoryReadV1,
   SAMPLING_TEMPERATURE_MAX,
   SAMPLING_TEMPERATURE_MIN,
-  type MemoryReadV1,
-  TavernProblemError,
-  TavernProtocolError,
-  type ChatExportV1,
   type TavernAppearancePreferenceV1,
+  type TavernConnectionProviderV1,
   type TavernConnectionStateV1,
   type TavernConnectionThinkingLevelV1,
-  type TavernConnectionProviderV1,
   type TavernGamePromptAdditionV1,
   type TavernModelProfilesV1,
+  TavernProblemError,
+  TavernProtocolError,
   type TavernSamplerPreferenceV1,
   type TavernUiLanguagePreferenceV1,
   type TavernVoiceDevicesV1,
 } from "../management-pipeline-api";
+import { useArmedConfirmation } from "./armed-confirmation";
+import { ContextDrawer } from "./ContextDrawer";
+import { isImeProcessingKey } from "./ime-composition";
+import { MarkdownMessage } from "./MarkdownMessage";
 import {
   AppearanceSettingsPanel,
   type AppearanceView,
-  companionLocaleForUiLocale,
-  ConnectionSettingsPanel,
   type ConnectionForm,
+  ConnectionSettingsPanel,
   type ConnectionView,
+  companionLocaleForUiLocale,
   connectionProblemText,
   LanguageSettingsPanel,
   type LanguageView,
-  MemoryPanel,
   type MemoryMutationOutcome,
+  MemoryPanel,
   type MemoryView,
   ModelProfilesPanel,
   type ModelProfilesView,
@@ -92,6 +90,8 @@ import {
   VoiceSettingsPanel,
   type VoiceView,
 } from "./management-panels";
+import { openingVariantName } from "./opening-variant-labels";
+import { useChoiceDraft, useDraft, useDraftOverAuthority } from "./surface-drafts";
 
 /**
  * The management wire client, re-exported so a shell has one entry point for the
@@ -1228,13 +1228,15 @@ export function ChatsSurfacePanel({
 }
 
 function memoryViewOf(result: MemoryReadV1): MemoryView {
+  const sharedPremises = result.sharedPremises ?? [];
   return result.memories.length === 0
-    ? { kind: "empty", projectionRevision: result.projectionRevision, chapters: result.chapters }
+    ? { kind: "empty", projectionRevision: result.projectionRevision, chapters: result.chapters, sharedPremises }
     : {
         kind: "ready",
         rows: result.memories,
         projectionRevision: result.projectionRevision,
         chapters: result.chapters,
+        sharedPremises,
       };
 }
 
@@ -1320,7 +1322,10 @@ export function MemorySurfacePanel({
       | Readonly<{ operation: "update"; handle: string; content: string }>
       | Readonly<{ operation: "archive"; handle: string }>
       | Readonly<{ operation: "update_chapter"; handle: string; content: string }>
-      | Readonly<{ operation: "delete_chapter"; handle: string }>,
+      | Readonly<{ operation: "delete_chapter"; handle: string }>
+      | Readonly<{ operation: "shared_premises_edit"; saveId: string; content: string }>
+      | Readonly<{ operation: "shared_premises_pause"; saveId: string; paused: boolean }>
+      | Readonly<{ operation: "shared_premises_lock"; saveId: string; locked: boolean }>,
   ): Promise<MemoryMutationOutcome> => {
     const projectionRevision = view.kind === "ready" || view.kind === "empty" ? view.projectionRevision : null;
     // Nothing to CAS on means the write was never sent: the caller's field must keep the text for

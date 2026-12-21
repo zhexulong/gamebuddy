@@ -1,32 +1,33 @@
-import { type ReactElement, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { assertNever } from "../assert-never";
+import { type ReactElement, useEffect, useState } from "react";
 import { type AppearanceChoice, isAppearanceChoice } from "../appearance";
-import { CONNECTION_THINKING_LEVELS as MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS } from "../model-thinking-levels.generated";
+import { assertNever } from "../assert-never";
+import type { ChatModelRoute } from "../chat-model-route";
 import { problemTextWithCode } from "../composed-problem-view";
 import { type Locale, type messages, recordLabel, thinkingLevelDisplayLabel } from "../i18n";
-import { useArmedConfirmation } from "./armed-confirmation";
-import { fieldError } from "./field-error";
-import { memoryNotebookLabels, type MemoryNotebookLabels } from "./memory-notebook-labels";
 import {
   CONNECTION_API_SHAPES,
   type MemoryChapterV1,
   type MemoryItemV1,
-  TavernProblemError,
+  type MemorySharedPremiseV1,
   type TavernConnectionApiShapeV1,
   type TavernConnectionStateV1,
   type TavernConnectionThinkingLevelV1,
   type TavernConnectionV1,
-  type TavernModelProfileV1,
   type TavernModelProfilesV1,
+  type TavernModelProfileV1,
+  TavernProblemError,
   type TavernVoiceDevicesV1,
   type TavernVoicePreferenceV1,
 } from "../management-pipeline-api";
-import type { ChatModelRoute } from "../chat-model-route";
-import { connectionModelOptions } from "./connection-model-options";
+import { CONNECTION_THINKING_LEVELS as MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS } from "../model-thinking-levels.generated";
+import { useArmedConfirmation } from "./armed-confirmation";
 import { CONNECTION_API_SHAPE_LABELS } from "./connection-api-shape-labels";
+import { connectionModelOptions } from "./connection-model-options";
+import { fieldError } from "./field-error";
 import { isImeProcessingKey, preventImeFormSubmit } from "./ime-composition";
-import { useChoiceDraft, useDraft, useDraftOverAuthority, useOpenDraft, type DraftField } from "./surface-drafts";
+import { type MemoryNotebookLabels, memoryNotebookLabels } from "./memory-notebook-labels";
+import { type DraftField, useChoiceDraft, useDraft, useDraftOverAuthority, useOpenDraft } from "./surface-drafts";
 
 /**
  * One required field's press, and the sentence it says when the press cannot go out.
@@ -264,12 +265,14 @@ export type MemoryView =
       projectionRevision: string;
       /** The continuity's narrative chapters; they exist independently of the Memory rows. */
       chapters: readonly MemoryChapterV1[];
+      sharedPremises: readonly MemorySharedPremiseV1[];
     }>
   | Readonly<{
       kind: "ready";
       rows: readonly MemoryItemV1[];
       projectionRevision: string;
       chapters: readonly MemoryChapterV1[];
+      sharedPremises: readonly MemorySharedPremiseV1[];
     }>;
 
 /**
@@ -1681,7 +1684,10 @@ export function MemoryPanel({
       | { operation: "update"; handle: string; content: string }
       | { operation: "archive"; handle: string }
       | { operation: "update_chapter"; handle: string; content: string }
-      | { operation: "delete_chapter"; handle: string },
+      | { operation: "delete_chapter"; handle: string }
+      | { operation: "shared_premises_edit"; saveId: string; content: string }
+      | { operation: "shared_premises_pause"; saveId: string; paused: boolean }
+      | { operation: "shared_premises_lock"; saveId: string; locked: boolean },
   ) => Promise<MemoryMutationOutcome>;
 }>): ReactElement {
   const statusText = (status: string, pinned: boolean, origin: string): string => {
@@ -1712,6 +1718,7 @@ export function MemoryPanel({
   const chapterEditOpen = useChoiceDraft<string>("memory.chapter-open", "");
   const rows = memoryView.kind === "ready" ? memoryView.rows : [];
   const chapters = memoryView.kind === "ready" || memoryView.kind === "empty" ? memoryView.chapters : [];
+  const sharedPremises = memoryView.kind === "ready" || memoryView.kind === "empty" ? memoryView.sharedPremises : [];
   /** The chapter whose correction is open, or `null` when no row is (or its row is gone). */
   const openChapter = chapters.find((chapter) => chapter.handle === chapterEditOpen.value) ?? null;
   const correctingHandle = openChapter === null ? null : openChapter.handle;
@@ -1782,6 +1789,12 @@ export function MemoryPanel({
           {notebookReading.text}
         </p>
       </aside>
+      <SharedPremisesSection
+        entries={sharedPremises}
+        locale={locale}
+        mutationAvailable={mutationAvailable}
+        onMutate={onMutate}
+      />
       {chapters.length > 0 && (
         <section className="memory-chapters" aria-label={labels.memoryChapters} data-memory-chapters>
           <h3 className="memory-chapters-title">{labels.memoryChapters}</h3>
@@ -2052,6 +2065,164 @@ export function MemoryPanel({
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Per-(Continuity x save) shared premises: visible in the Memory surface so the player can read,
+ * edit and lock what the companion treats as shared ground for one save, and can pause automatic
+ * rewriting without editing the text.
+ */
+function SharedPremisesSection({
+  entries,
+  locale,
+  mutationAvailable,
+  onMutate,
+}: Readonly<{
+  entries: readonly MemorySharedPremiseV1[];
+  locale: Locale;
+  mutationAvailable: boolean;
+  onMutate: (
+    input:
+      | Readonly<{ operation: "shared_premises_edit"; saveId: string; content: string }>
+      | Readonly<{ operation: "shared_premises_pause"; saveId: string; paused: boolean }>
+      | Readonly<{ operation: "shared_premises_lock"; saveId: string; locked: boolean }>,
+  ) => Promise<MemoryMutationOutcome>;
+}>): ReactElement {
+  const zh = locale === "zh-CN";
+  return (
+    <section
+      className="memory-shared-premises"
+      aria-label={zh ? "共同约定" : "Shared promises"}
+      data-memory-shared-premises
+    >
+      <h3 className="memory-chapters-title">{zh ? "共同约定" : "Shared promises"}</h3>
+      <p className="memory-chapters-hint">
+        {zh
+          ? "绑定 Continuity × 存档：每份存档各有一条共同约定；改动后以你的文字为准（已锁定），自动改写可单独暂停。"
+          : "Bound to this Continuity × one save: each save carries its own shared promise. Your edit becomes authoritative (locked); automatic rewrites can be paused separately."}
+      </p>
+      {entries.length === 0 ? (
+        <p className="memory-chapters-hint" data-memory-shared-premises-empty>
+          {zh ? "这份连续性还没有存档级共同约定。" : "No save-bound shared promise exists for this continuity yet."}
+        </p>
+      ) : (
+        entries.map((entry) => (
+          <SharedPremisesRow
+            key={entry.saveId}
+            entry={entry}
+            zh={zh}
+            mutationAvailable={mutationAvailable}
+            onMutate={onMutate}
+          />
+        ))
+      )}
+    </section>
+  );
+}
+
+function SharedPremisesRow({
+  entry,
+  zh,
+  mutationAvailable,
+  onMutate,
+}: Readonly<{
+  entry: MemorySharedPremiseV1;
+  zh: boolean;
+  mutationAvailable: boolean;
+  onMutate: (
+    input:
+      | Readonly<{ operation: "shared_premises_edit"; saveId: string; content: string }>
+      | Readonly<{ operation: "shared_premises_pause"; saveId: string; paused: boolean }>
+      | Readonly<{ operation: "shared_premises_lock"; saveId: string; locked: boolean }>,
+  ) => Promise<MemoryMutationOutcome>;
+}>): ReactElement {
+  const draft = useDraftOverAuthority(`memory.shared-premises.${entry.saveId}`, entry.premisesText ?? "");
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const run = async (
+    input:
+      | Readonly<{ operation: "shared_premises_edit"; saveId: string; content: string }>
+      | Readonly<{ operation: "shared_premises_pause"; saveId: string; paused: boolean }>
+      | Readonly<{ operation: "shared_premises_lock"; saveId: string; locked: boolean }>,
+  ) => {
+    const outcome = await onMutate(input);
+    setRefusal(outcome.kind === "saved" ? null : (outcome.text ?? (zh ? "保存失败" : "Save failed")));
+    if (outcome.kind === "saved" && input.operation === "shared_premises_edit") draft.release(draft.value);
+  };
+  return (
+    <div className="memory-shared-premise" data-memory-shared-premise={entry.saveId}>
+      <div className="memory-chapter-head">
+        <strong>
+          {zh ? "存档" : "Save"}: {entry.saveId}
+        </strong>
+        <span data-shared-premises-origin={entry.origin}>
+          {entry.origin === "player" ? (zh ? "由你定" : "Player word") : zh ? "历史学家整理" : "Historian"}
+        </span>
+        <span data-shared-premises-locked={String(entry.playerLocked)}>
+          {entry.playerLocked ? (zh ? "已锁定" : "Locked") : zh ? "未锁定" : "Unlocked"}
+        </span>
+        <span data-shared-premises-paused={String(entry.autoUpdatePaused)}>
+          {entry.autoUpdatePaused
+            ? zh
+              ? "自动改写已暂停"
+              : "Auto-update paused"
+            : zh
+              ? "自动改写开启"
+              : "Auto-update on"}
+        </span>
+      </div>
+      <label className="field-label">
+        {zh ? "共同约定正文" : "Shared promise text"}
+        <textarea
+          className="field-input"
+          value={draft.value}
+          disabled={!mutationAvailable}
+          aria-label={zh ? `共同约定：${entry.saveId}` : `Shared promise: ${entry.saveId}`}
+          onChange={(event) => draft.type(event.target.value)}
+        />
+      </label>
+      {refusal !== null && (
+        <p className="field-error" role="alert">
+          {refusal}
+        </p>
+      )}
+      <div className="memory-shared-premise-actions">
+        <button
+          type="button"
+          className="small-button"
+          disabled={!mutationAvailable || draft.value.trim().length === 0}
+          onClick={() => void run({ operation: "shared_premises_edit", saveId: entry.saveId, content: draft.value })}
+        >
+          {zh ? "保存约定并锁定" : "Save promise & lock"}
+        </button>
+        <button
+          type="button"
+          className="small-button"
+          disabled={!mutationAvailable}
+          onClick={() =>
+            void run({ operation: "shared_premises_lock", saveId: entry.saveId, locked: !entry.playerLocked })
+          }
+        >
+          {entry.playerLocked ? (zh ? "解锁" : "Unlock") : zh ? "锁定" : "Lock"}
+        </button>
+        <button
+          type="button"
+          className="small-button"
+          disabled={!mutationAvailable}
+          onClick={() =>
+            void run({ operation: "shared_premises_pause", saveId: entry.saveId, paused: !entry.autoUpdatePaused })
+          }
+        >
+          {entry.autoUpdatePaused
+            ? zh
+              ? "恢复自动改写"
+              : "Resume auto-update"
+            : zh
+              ? "暂停自动改写"
+              : "Pause auto-update"}
+        </button>
+      </div>
+    </div>
   );
 }
 

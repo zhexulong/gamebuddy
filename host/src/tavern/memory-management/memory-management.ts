@@ -6,11 +6,13 @@ import {
 } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import { resolveRuntimePaths } from "../../runtime.js";
+import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premises-store.js";
 import {
   type ComposedTavernProfile,
   isComposedTavernProfile,
   type MemoryItemV1,
   type MemoryChapterV1,
+  type MemorySharedPremiseV1,
   type MemoryMutationCommandV1,
   type MemoryReadV1,
   TAVERN_BROWSER_API_VERSION,
@@ -64,6 +66,7 @@ export function createMemoryManagementService(
     options.manifest.runtimeRoot,
     options.lease.chatSurfaceSessionId,
   ).runtimeCwd;
+  const sharedPremisesStore = new SharedPremisesStore(sharedPremisesStorePath(runtimeCwd));
   const mutationEnabled =
     options.profile.routeIds.includes("memory.mutate") && options.profile.operationIds.includes("memory.mutate");
   const lease = options.lease;
@@ -173,7 +176,23 @@ export function createMemoryManagementService(
       });
     });
 
-  const projectRows = (rows: readonly MemoryRowView[], chapters: readonly MemoryChapterV1[]): MemoryReadV1 => {
+  const projectSharedPremises = async (): Promise<readonly MemorySharedPremiseV1[]> =>
+    (await sharedPremisesStore.list()).map(({ saveId, record }) =>
+      Object.freeze({
+        saveId,
+        premisesText: record.premisesText,
+        origin: record.origin,
+        playerLocked: record.playerLocked,
+        autoUpdatePaused: record.autoUpdatePaused,
+        revision: record.revision,
+      }),
+    );
+
+  const projectRows = (
+    rows: readonly MemoryRowView[],
+    chapters: readonly MemoryChapterV1[],
+    sharedPremises: readonly MemorySharedPremiseV1[] = [],
+  ): MemoryReadV1 => {
     const memories: MemoryItemV1[] = rows.map((row) => {
       if (
         typeof row.stateToken !== "string" ||
@@ -206,12 +225,13 @@ export function createMemoryManagementService(
     // function of the content - keyed on the process, one unchanged projection produced a different revision
     // after every remount, so the CAS refused writes for rows nobody had touched. Continuity scoping comes in
     // through the handles it hashes and through the derivation itself.
-    const projectionRevision = project("projection", JSON.stringify({ memories, chapters }));
+    const projectionRevision = project("projection", JSON.stringify({ memories, chapters, sharedPremises }));
     const result: MemoryReadV1 = Object.freeze({
       apiVersion: TAVERN_BROWSER_API_VERSION,
       projectionRevision,
       memories: Object.freeze(memories),
       chapters: Object.freeze(chapters),
+      sharedPremises: Object.freeze([...sharedPremises]),
     });
     if (!TavernBrowserValidatorsV1.MemoryReadV1Schema.Check(result)) throw unavailable();
     return result;
@@ -234,7 +254,7 @@ export function createMemoryManagementService(
       assertOpen();
       inFlight += 1;
       try {
-        return projectRows(await readRows(), projectChapters(await readChapters()));
+        return projectRows(await readRows(), projectChapters(await readChapters()), await projectSharedPremises());
       } catch (error) {
         throw mapReadError(error);
       } finally {
@@ -258,16 +278,39 @@ export function createMemoryManagementService(
                 // Host - the browser only ever sees the projected handle.
                 const chapterRows = await readChapters();
                 const chapters = projectChapters(chapterRows);
-                const before = projectRows(rows, chapters);
+                const sharedPremises = await projectSharedPremises();
+                const before = projectRows(rows, chapters, sharedPremises);
                 if (before.projectionRevision !== command.expectedProjectionRevision) throw conflict();
-                const vendor = await facade();
-                assertMutationFacade(vendor);
                 if (
-                  command.operation !== "archive" &&
-                  command.operation !== "delete_chapter" &&
+                  (command.operation === "create" ||
+                    command.operation === "update" ||
+                    command.operation === "update_chapter" ||
+                    command.operation === "shared_premises_edit") &&
                   !isMemoryContent(command.content)
                 )
                   throw unavailable();
+                if (
+                  command.operation === "shared_premises_edit" ||
+                  command.operation === "shared_premises_pause" ||
+                  command.operation === "shared_premises_lock"
+                ) {
+                  if (!sharedPremises.some((entry) => entry.saveId === command.saveId)) throw conflict();
+                  if (command.operation === "shared_premises_edit") {
+                    await sharedPremisesStore.applyPlayerEdit(command.saveId, command.content);
+                  } else if (command.operation === "shared_premises_pause") {
+                    await sharedPremisesStore.setAutoUpdatePaused(command.saveId, command.paused);
+                  } else {
+                    await sharedPremisesStore.setPlayerLocked(command.saveId, command.locked);
+                  }
+                  assertOpen();
+                  return projectRows(
+                    await readRows(),
+                    projectChapters(await readChapters()),
+                    await projectSharedPremises(),
+                  );
+                }
+                const vendor = await facade();
+                assertMutationFacade(vendor);
                 // Chapter commands address a chapter, not a memory row, so they resolve their own
                 // handle and never touch the Memory store.
                 if (command.operation === "update_chapter" || command.operation === "delete_chapter") {
@@ -289,7 +332,11 @@ export function createMemoryManagementService(
                       chapterId: chapter.chapterId,
                     });
                   assertOpen();
-                  return projectRows(await readRows(), projectChapters(await readChapters()));
+                  return projectRows(
+                    await readRows(),
+                    projectChapters(await readChapters()),
+                    await projectSharedPremises(),
+                  );
                 }
 
                 if (command.operation === "create") {
@@ -307,7 +354,11 @@ export function createMemoryManagementService(
                   else await vendor.archive({ continuityId, ...profileBinding, stateToken: row.stateToken });
                 }
                 assertOpen();
-                return projectRows(await readRows(), projectChapters(await readChapters()));
+                return projectRows(
+                  await readRows(),
+                  projectChapters(await readChapters()),
+                  await projectSharedPremises(),
+                );
               };
               const queued = mutationQueue.then(operation, operation);
               mutationQueue = queued.catch(() => {});

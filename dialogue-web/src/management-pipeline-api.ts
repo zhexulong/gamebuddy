@@ -41,29 +41,17 @@
  * mock anywhere in this module.
  */
 
-import { APPEARANCE_CHOICES, type AppearanceChoice } from "./tavern-appearance-choices.generated";
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
 // declares, and `i18n-parity-gate` holds the two to each other.
 import type { Locale } from "./i18n";
+import { CONNECTION_THINKING_LEVELS, type TavernConnectionThinkingLevelV1 } from "./model-thinking-levels.generated";
 import {
   PLAYER_PREFERENCE_CONSENT_STATES,
   type PlayerPreferenceConsentState,
 } from "./player-preference-consent-states.generated";
-import { ST_CARD_ADMISSION_TIERS, type StCardAdmissionTier } from "./st-card-admission-tiers.generated";
-import {
-  ST_CARD_FIELD_CLASSIFICATIONS,
-  type StCardFieldClassification,
-} from "./st-card-field-classifications.generated";
-import {
-  ST_CARD_INTERCHANGE_CLASSIFICATIONS,
-  type StCardInterchangeClassification,
-} from "./st-card-interchange-classifications.generated";
-import { CONNECTION_THINKING_LEVELS, type TavernConnectionThinkingLevelV1 } from "./model-thinking-levels.generated";
-import { NAVIGATION_ITEM_IDS } from "./tavern-navigation-item-ids.generated";
 import { PROVIDER_FAILURES, type ProviderFailureV1 } from "./provider-failure-classes.generated";
-import { TURN_PROBLEM_CODES, type TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
 import {
   CHAT_COMPANION_KEYS,
   CHAT_DRAFT_KEYS,
@@ -91,6 +79,18 @@ import {
   WORLD_INFO_ITEM_KEYS,
   WORLD_INFO_KEYS,
 } from "./reference-pipeline-api";
+import { ST_CARD_ADMISSION_TIERS, type StCardAdmissionTier } from "./st-card-admission-tiers.generated";
+import {
+  ST_CARD_FIELD_CLASSIFICATIONS,
+  type StCardFieldClassification,
+} from "./st-card-field-classifications.generated";
+import {
+  ST_CARD_INTERCHANGE_CLASSIFICATIONS,
+  type StCardInterchangeClassification,
+} from "./st-card-interchange-classifications.generated";
+import { APPEARANCE_CHOICES, type AppearanceChoice } from "./tavern-appearance-choices.generated";
+import { NAVIGATION_ITEM_IDS } from "./tavern-navigation-item-ids.generated";
+import { TURN_PROBLEM_CODES, type TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
 
 const TAVERN_BROWSER_API_VERSION = 1 as const;
 const TAVERN_BROWSER_CONTRACT = "tavern_browser_api/v1" as const;
@@ -1115,12 +1115,23 @@ export type MemoryChapterV1 = Readonly<{
   editedByPlayer: boolean;
 }>;
 
+export type MemorySharedPremiseV1 = Readonly<{
+  saveId: string;
+  premisesText: string | null;
+  origin: "player" | "historian";
+  playerLocked: boolean;
+  autoUpdatePaused: boolean;
+  revision: number;
+}>;
+
 export type MemoryReadV1 = Readonly<{
   apiVersion: 1;
   projectionRevision: string;
   memories: readonly MemoryItemV1[];
   /** The continuity's chapters, oldest first. */
   chapters: readonly MemoryChapterV1[];
+  /** Per-save shared premises bound to this continuity; absent on older mounts. */
+  sharedPremises?: readonly MemorySharedPremiseV1[];
 }>;
 
 export type MemoryMutationCommandV1 =
@@ -1140,7 +1151,28 @@ export type MemoryMutationCommandV1 =
       handle: string;
       content: string;
     }>
-  | Readonly<{ apiVersion: 1; operation: "delete_chapter"; expectedProjectionRevision: string; handle: string }>;
+  | Readonly<{ apiVersion: 1; operation: "delete_chapter"; expectedProjectionRevision: string; handle: string }>
+  | Readonly<{
+      apiVersion: 1;
+      operation: "shared_premises_edit";
+      expectedProjectionRevision: string;
+      saveId: string;
+      content: string;
+    }>
+  | Readonly<{
+      apiVersion: 1;
+      operation: "shared_premises_pause";
+      expectedProjectionRevision: string;
+      saveId: string;
+      paused: boolean;
+    }>
+  | Readonly<{
+      apiVersion: 1;
+      operation: "shared_premises_lock";
+      expectedProjectionRevision: string;
+      saveId: string;
+      locked: boolean;
+    }>;
 
 export type TavernProblemV1 = Readonly<{
   type: string;
@@ -1634,6 +1666,15 @@ const SET_WORLD_INFO_BINDING_COMMAND_KEYS = [
 ] as const;
 const MEMORY_ITEM_KEYS = ["handle", "title", "content", "category", "status", "origin", "pinned"] as const;
 const MEMORY_READ_KEYS = ["apiVersion", "projectionRevision", "memories", "chapters"] as const;
+const MEMORY_READ_OPTIONAL_KEYS = [...MEMORY_READ_KEYS, "sharedPremises"] as const;
+const MEMORY_SHARED_PREMISE_KEYS = [
+  "saveId",
+  "premisesText",
+  "origin",
+  "playerLocked",
+  "autoUpdatePaused",
+  "revision",
+] as const;
 const MEMORY_MUTATION_CREATE_KEYS = ["apiVersion", "operation", "expectedProjectionRevision", "content"] as const;
 const MEMORY_MUTATION_UPDATE_KEYS = [
   "apiVersion",
@@ -1656,6 +1697,27 @@ const MEMORY_MUTATION_DELETE_CHAPTER_KEYS = [
   "handle",
 ] as const;
 const MEMORY_MUTATION_ARCHIVE_KEYS = ["apiVersion", "operation", "expectedProjectionRevision", "handle"] as const;
+const MEMORY_MUTATION_SHARED_PREMISES_EDIT_KEYS = [
+  "apiVersion",
+  "operation",
+  "expectedProjectionRevision",
+  "saveId",
+  "content",
+] as const;
+const MEMORY_MUTATION_SHARED_PREMISES_PAUSE_KEYS = [
+  "apiVersion",
+  "operation",
+  "expectedProjectionRevision",
+  "saveId",
+  "paused",
+] as const;
+const MEMORY_MUTATION_SHARED_PREMISES_LOCK_KEYS = [
+  "apiVersion",
+  "operation",
+  "expectedProjectionRevision",
+  "saveId",
+  "locked",
+] as const;
 const MEMORY_CATEGORIES = ["semantic", "interaction"] as const;
 const MEMORY_STATUSES = ["active", "permanent", "archived"] as const;
 const MEMORY_ORIGINS = ["player", "companion"] as const;
@@ -1835,6 +1897,17 @@ function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]):
     if (!ownKeys.includes(key)) return false;
   }
   return true;
+}
+
+function hasExactKeysWithOptional(
+  record: Record<string, unknown>,
+  allowed: readonly string[],
+  required: readonly string[],
+): boolean {
+  const ownKeys = Object.keys(record);
+  if (ownKeys.length < required.length || ownKeys.length > allowed.length) return false;
+  if (!ownKeys.every((key) => allowed.includes(key))) return false;
+  return required.every((key) => ownKeys.includes(key));
 }
 
 function isNonNegativeSafeInteger(value: unknown): value is number {
@@ -3051,10 +3124,23 @@ function isMemoryChapter(value: unknown): value is MemoryChapterV1 {
   );
 }
 
+function isMemorySharedPremise(value: unknown): value is MemorySharedPremiseV1 {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, MEMORY_SHARED_PREMISE_KEYS) &&
+    isLengthBoundedString(value.saveId, 1, 256) &&
+    (value.premisesText === null || isBoundedText(value.premisesText, MAX_MEMORY_TEXT_UTF8_BYTES)) &&
+    isOneOf(value.origin, ["player", "historian"] as const) &&
+    typeof value.playerLocked === "boolean" &&
+    typeof value.autoUpdatePaused === "boolean" &&
+    isNonNegativeSafeInteger(value.revision)
+  );
+}
+
 function isMemoryRead(value: unknown): value is MemoryReadV1 {
   return (
     isRecord(value) &&
-    hasExactKeys(value, MEMORY_READ_KEYS) &&
+    hasExactKeysWithOptional(value, MEMORY_READ_OPTIONAL_KEYS, MEMORY_READ_KEYS) &&
     value.apiVersion === TAVERN_BROWSER_API_VERSION &&
     isOpaqueHandle(value.projectionRevision) &&
     Array.isArray(value.memories) &&
@@ -3062,7 +3148,11 @@ function isMemoryRead(value: unknown): value is MemoryReadV1 {
     value.memories.every(isMemoryItem) &&
     Array.isArray(value.chapters) &&
     value.chapters.length <= MAX_MEMORY_ITEMS &&
-    value.chapters.every(isMemoryChapter)
+    value.chapters.every(isMemoryChapter) &&
+    (value.sharedPremises === undefined ||
+      (Array.isArray(value.sharedPremises) &&
+        value.sharedPremises.length <= MAX_MEMORY_ITEMS &&
+        value.sharedPremises.every(isMemorySharedPremise)))
   );
 }
 
@@ -3558,6 +3648,24 @@ function isMemoryMutationCommand(value: unknown): value is MemoryMutationCommand
     );
   if (value.operation === "delete_chapter")
     return hasExactKeys(value, MEMORY_MUTATION_DELETE_CHAPTER_KEYS) && isOpaqueHandle(value.handle);
+  if (value.operation === "shared_premises_edit")
+    return (
+      hasExactKeys(value, MEMORY_MUTATION_SHARED_PREMISES_EDIT_KEYS) &&
+      isLengthBoundedString(value.saveId, 1, 256) &&
+      isBoundedText(value.content, MAX_MEMORY_TEXT_UTF8_BYTES)
+    );
+  if (value.operation === "shared_premises_pause")
+    return (
+      hasExactKeys(value, MEMORY_MUTATION_SHARED_PREMISES_PAUSE_KEYS) &&
+      isLengthBoundedString(value.saveId, 1, 256) &&
+      typeof value.paused === "boolean"
+    );
+  if (value.operation === "shared_premises_lock")
+    return (
+      hasExactKeys(value, MEMORY_MUTATION_SHARED_PREMISES_LOCK_KEYS) &&
+      isLengthBoundedString(value.saveId, 1, 256) &&
+      typeof value.locked === "boolean"
+    );
   return (
     value.operation === "archive" && hasExactKeys(value, MEMORY_MUTATION_ARCHIVE_KEYS) && isOpaqueHandle(value.handle)
   );

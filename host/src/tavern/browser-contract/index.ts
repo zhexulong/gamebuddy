@@ -489,12 +489,22 @@ export const MemoryChapterV1Schema = strictObject({
  * fingerprint of the projected rows so a client can detect a changed set;
  * it is not a storage revision and never carries a durable identifier.
  */
+export const MemorySharedPremiseV1Schema = strictObject({
+  saveId: Type.String({ minLength: 1, maxLength: 256 }),
+  premisesText: Type.Union([MemoryText, Type.Null()]),
+  origin: Type.Union([Type.Literal("player"), Type.Literal("historian")]),
+  playerLocked: Type.Boolean(),
+  autoUpdatePaused: Type.Boolean(),
+  revision: Type.Integer({ minimum: 0 }),
+});
 export const MemoryReadV1Schema = strictObject({
   apiVersion: ApiVersion,
   projectionRevision: OpaqueHandle,
   memories: Type.Array(MemoryItemV1Schema),
   /** The continuity's narrative chapters, oldest first. Continuity-scoped, like every other panel read. */
   chapters: Type.Array(MemoryChapterV1Schema),
+  /** Per-save shared premises bound to this continuity; optional so older readers of the projection stay valid. */
+  sharedPremises: Type.Optional(Type.Array(MemorySharedPremiseV1Schema)),
 });
 /**
  * Player-authored ordinary Memory CRUD. The browser provides only opaque
@@ -536,6 +546,27 @@ export const MemoryMutationCommandV1Schema = Type.Union([
     operation: Type.Literal("delete_chapter"),
     expectedProjectionRevision: OpaqueHandle,
     handle: OpaqueHandle,
+  }),
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("shared_premises_edit"),
+    expectedProjectionRevision: OpaqueHandle,
+    saveId: Type.String({ minLength: 1, maxLength: 256 }),
+    content: MemoryText,
+  }),
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("shared_premises_pause"),
+    expectedProjectionRevision: OpaqueHandle,
+    saveId: Type.String({ minLength: 1, maxLength: 256 }),
+    paused: Type.Boolean(),
+  }),
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("shared_premises_lock"),
+    expectedProjectionRevision: OpaqueHandle,
+    saveId: Type.String({ minLength: 1, maxLength: 256 }),
+    locked: Type.Boolean(),
   }),
 ]);
 /**
@@ -3896,30 +3927,30 @@ const RouteDescriptors = Object.freeze([
     request: UpdateCompanionExamplesCommandV1Schema,
     success: { status: 200, contentType: "application/json", schema: CompanionExamplesV1Schema },
   }),
-// Her habits, and the player's switches on them: the same mounted record, so the same addressing and the same CAS.
-route({
-  routeId: "character.habits.read",
-  method: "GET",
-  path: "/api/tavern/v1/companions/:companionHandle/habits",
-  operationId: "character.habits.read",
-  ...BrowserSessionCompanionRouteFields,
-  success: { status: 200, contentType: "application/json", schema: CompanionHabitsV1Schema },
-}),
-route({
-  routeId: "character.habits.update",
-  method: "PUT",
-  path: "/api/tavern/v1/companions/:companionHandle/habits",
-  operationId: "character.habits.update",
-  auth: "browser_session",
-  origin: "same-origin",
-  csrf: "required",
-  idempotency: "none",
-  headers: CsrfHeaders,
-  pathParams: CompanionPath,
-  query: noQuery,
-  request: UpdateCompanionHabitsCommandV1Schema,
-  success: { status: 200, contentType: "application/json", schema: CompanionHabitsV1Schema },
-}),
+  // Her habits, and the player's switches on them: the same mounted record, so the same addressing and the same CAS.
+  route({
+    routeId: "character.habits.read",
+    method: "GET",
+    path: "/api/tavern/v1/companions/:companionHandle/habits",
+    operationId: "character.habits.read",
+    ...BrowserSessionCompanionRouteFields,
+    success: { status: 200, contentType: "application/json", schema: CompanionHabitsV1Schema },
+  }),
+  route({
+    routeId: "character.habits.update",
+    method: "PUT",
+    path: "/api/tavern/v1/companions/:companionHandle/habits",
+    operationId: "character.habits.update",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: CompanionPath,
+    query: noQuery,
+    request: UpdateCompanionHabitsCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: CompanionHabitsV1Schema },
+  }),
   route({
     routeId: "character.import.stage",
     method: "POST",
@@ -4253,6 +4284,7 @@ export const TavernBrowserContractV1 = Object.freeze({
     RenameChatTitleCommandV1Schema,
     ChatTitleV1Schema,
     MemoryItemV1Schema,
+    MemorySharedPremiseV1Schema,
     MemoryReadV1Schema,
     MemoryMutationCommandV1Schema,
     TavernConnectionSetupFieldV1Schema,
@@ -4317,8 +4349,8 @@ export const TavernBrowserContractV1 = Object.freeze({
     CompanionExamplePairV1Schema,
     CompanionExamplesV1Schema,
     UpdateCompanionExamplesCommandV1Schema,
-  CompanionHabitsV1Schema,
-  UpdateCompanionHabitsCommandV1Schema,
+    CompanionHabitsV1Schema,
+    UpdateCompanionHabitsCommandV1Schema,
     CreateCompanionCommandV1Schema,
     StCardImportFieldSummaryV1Schema,
     StCardImportDispositionV1Schema,
@@ -4438,6 +4470,7 @@ export type RenameChatTitleCommandV1 = Static<typeof RenameChatTitleCommandV1Sch
 export type ChatTitleV1 = Static<typeof ChatTitleV1Schema>;
 export type MemoryItemV1 = Static<typeof MemoryItemV1Schema>;
 export type MemoryChapterV1 = Static<typeof MemoryChapterV1Schema>;
+export type MemorySharedPremiseV1 = Static<typeof MemorySharedPremiseV1Schema>;
 export type MemoryMutationCommandV1 = Static<typeof MemoryMutationCommandV1Schema>;
 export type WorldInfoStateV1 = Static<typeof WorldInfoStateV1Schema>;
 export type SetWorldInfoBindingCommandV1 = Static<typeof SetWorldInfoBindingCommandV1Schema>;
@@ -4578,6 +4611,8 @@ export type MemoryReadV1 = Readonly<{
   apiVersion: typeof TAVERN_BROWSER_API_VERSION;
   projectionRevision: string;
   memories: readonly MemoryItemV1[];
+  chapters?: readonly MemoryChapterV1[];
+  sharedPremises?: readonly MemorySharedPremiseV1[];
 }>;
 /**
  * The character inspector's projection, hand-written for the same reason

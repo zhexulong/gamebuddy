@@ -116,6 +116,30 @@ export class SharedPremisesStore {
     return record;
   }
 
+  public async list(): Promise<readonly Readonly<{ saveId: string; record: SaveScopedPremisesRecord }>[]> {
+    let file: StoreFile;
+    try {
+      file = parseStoreFile(await readFile(this.#filePath, "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw error;
+    }
+    return Object.entries(file.entries)
+      .map(([saveId, record]) => Object.freeze({ saveId, record }))
+      .sort((left, right) => left.saveId.localeCompare(right.saveId));
+  }
+
+  public async setPlayerLocked(saveId: string, locked: boolean): Promise<SaveScopedPremisesRecord> {
+    const key = assertSaveId(saveId);
+    return await this.#mutate(key, (current) =>
+      Object.freeze({
+        ...current,
+        playerLocked: locked,
+        revision: current.revision + 1,
+      }),
+    );
+  }
+
   public async applyHistorianUpdate(
     saveId: string,
     candidate: Readonly<{

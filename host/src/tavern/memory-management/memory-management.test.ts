@@ -1009,3 +1009,71 @@ test("a failed mutation reports one bounded reason on stderr", async () => {
     .filter((line) => line.startsWith("[memory] mutation failed: "));
   assert.deepEqual(reasons, ["[memory] mutation failed: memory_read_service_unavailable"]);
 });
+
+test("mounted memory service exposes save-bound shared premises and applies player edit, lock and pause through memory.mutate", async () => {
+  const results = await mounted(`
+    const runtime = await import(new URL("../../runtime.js", serviceUrl).href);
+    const { SharedPremisesStore, sharedPremisesStorePath } = await import(new URL("../../shared-premises-store.js", serviceUrl).href);
+    const actualRuntimeCwd = runtime.resolveRuntimePaths(manifest.principal, manifest.runtimeRoot, lease.chatSurfaceSessionId).runtimeCwd;
+    const store = new SharedPremisesStore(sharedPremisesStorePath(actualRuntimeCwd));
+    await store.applyHistorianUpdate("save_ui", {
+      premisesText: "靠窗那张木椅傍晚留给两个人歇脚。",
+      canonicalEvidenceIds: ["world_fact:wf_rain"],
+      latestEvidenceAtMs: 1,
+      writtenAtTotalDays: 5,
+    });
+    const service = createMemoryManagementService({ manifest, lease, profile });
+    const read = await service.read();
+    const edited = await service.mutate({
+      apiVersion: 1,
+      operation: "shared_premises_edit",
+      expectedProjectionRevision: read.projectionRevision,
+      saveId: "save_ui",
+      content: "木椅留给傍晚歇脚，工具别堆上面。",
+    });
+    const paused = await service.mutate({
+      apiVersion: 1,
+      operation: "shared_premises_pause",
+      expectedProjectionRevision: edited.projectionRevision,
+      saveId: "save_ui",
+      paused: false,
+    });
+    const unlocked = await service.mutate({
+      apiVersion: 1,
+      operation: "shared_premises_lock",
+      expectedProjectionRevision: paused.projectionRevision,
+      saveId: "save_ui",
+      locked: false,
+    });
+    const stale = await run(async () => await service.mutate({
+      apiVersion: 1,
+      operation: "shared_premises_pause",
+      expectedProjectionRevision: read.projectionRevision,
+      saveId: "save_ui",
+      paused: true,
+    }));
+    process.stdout.write(JSON.stringify({
+      read: read.sharedPremises,
+      edited: edited.sharedPremises,
+      paused: paused.sharedPremises,
+      unlocked: unlocked.sharedPremises,
+      stale,
+    }));
+    await service.close();
+    await lease.close();
+    await authority.close();
+  `);
+  const first = (results.read as Array<Record<string, unknown>>)[0];
+  assert.equal(first?.saveId, "save_ui");
+  assert.equal(first?.origin, "historian");
+  assert.equal(first?.playerLocked, false);
+  assert.equal(first?.autoUpdatePaused, false);
+  const edited = (results.edited as Array<Record<string, unknown>>)[0];
+  assert.equal(edited?.premisesText, "木椅留给傍晚歇脚，工具别堆上面。");
+  assert.equal(edited?.origin, "player");
+  assert.equal(edited?.playerLocked, true);
+  assert.equal(edited?.autoUpdatePaused, true);
+  assert.equal((results.paused as Array<Record<string, unknown>>)[0]?.autoUpdatePaused, false);
+  assert.equal((results.unlocked as Array<Record<string, unknown>>)[0]?.playerLocked, false);
+  assert.equal((results.stale as { ok?: boolean }).ok, false);
+});
