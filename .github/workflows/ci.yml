@@ -362,6 +362,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
       # The same prerequisite chain the `host` job runs, in the same order - and the order is the point.
       # `build:test` compiles the test project, which imports `@gamebuddy/voice-protocol`; that package is a
       # `file:` dependency into `vendor/pi-koe`, a submodule with its own lockfile and a gitignored `dist/`.
