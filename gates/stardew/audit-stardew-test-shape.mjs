@@ -86,12 +86,84 @@ const NOT_A_METHOD = new Set([
   "fixed",
 ]);
 
+/**
+ * Keywords that can precede an identifier and a `(` at a CALL site: `new Foo(`, `return Foo(`, `await Foo(`. They are
+ * never a return type, so an identifier after one is not a declaration.
+ */
+const CALL_CONTEXT_KEYWORDS = new Set([
+  "new",
+  "return",
+  "await",
+  "throw",
+  "yield",
+  "else",
+  "in",
+  "is",
+  "as",
+  "when",
+  "where",
+  "nameof",
+  "typeof",
+  "sizeof",
+  "default",
+  "case",
+  "do",
+  "using",
+  "lock",
+  "if",
+  "for",
+  "foreach",
+  "while",
+  "switch",
+  "catch",
+  "not",
+  "and",
+  "or",
+  "select",
+  "from",
+  "let",
+  "orderby",
+  "group",
+  "join",
+  "on",
+  "equals",
+  "into",
+  "stackalloc",
+]);
+
+/**
+ * Whether the identifier at `index` is a METHOD DECLARATION rather than a call site.
+ *
+ * The scanner used to take the first `name(` match in the file as the body, so a test that CALLED a helper declared
+ * below it registered the call site instead - and when that call sat in an argument list whose lambda contained `=>`,
+ * the lambda became the helper's body and the real declaration was never read. A declaration is preceded by its return
+ * type (a word, or a type closed by `>`, `]` or `?`); a call is preceded by `(`, `.`, `,`, `=`, an operator or a
+ * call-context keyword like `new` / `return` / `await`.
+ */
+function isMethodDeclaration(stripped, index) {
+  let before = index - 1;
+  while (before >= 0 && /\s/.test(stripped[before])) before--;
+  if (before < 0) return false;
+  const previous = stripped[before];
+  if (/[A-Za-z0-9_]/.test(previous)) {
+    let start = before;
+    while (start >= 0 && /[A-Za-z0-9_]/.test(stripped[start])) start--;
+    return !CALL_CONTEXT_KEYWORDS.has(stripped.slice(start + 1, before + 1));
+  }
+  if (previous === ">" || previous === "]" || previous === "?") {
+    // `List<string> Name(` / `string[] Name(` / `string? Name(`: the marker binds to the type, with no space before it.
+    return before > 0 && !/\s/.test(stripped[before - 1]);
+  }
+  return false;
+}
+
 /** `name -> body` for every method declared in one file. The first declaration of a name wins. */
 export function methodBodies(stripped) {
   const bodies = new Map();
   for (const match of stripped.matchAll(/([A-Za-z_]\w*)\s*(?:<[^;{}<>]*>)?\s*\(/g)) {
     const name = match[1];
     if (NOT_A_METHOD.has(name)) continue;
+    if (!isMethodDeclaration(stripped, match.index)) continue;
     let index = match.index + match[0].length - 1;
     let parens = 0;
     for (; index < stripped.length; index++) {

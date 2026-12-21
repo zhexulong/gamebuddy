@@ -36,7 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// seam the engine's customization writes, and the refusal when the initialization cannot run.
 /// </para>
 /// </summary>
-[Trait("kind", "source-shape")]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the source's construction initialisation order while its behaviour tests build farmhand objects through the real factories, so both halves stay beside the seam they guard
 public sealed class FarmhandConstructionInitializationGateTests
 {
     /// <summary>

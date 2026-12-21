@@ -39,7 +39,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// budget: a named site that disappears fails this gate, and so does a sixth pair anywhere in the partials.
 /// </para>
 /// </summary>
-public sealed class VerdictConstructionTests
+[Trait("kind", "source-shape")]
+public sealed class VerdictConstructionSourceShapeTests
 {
     /// <summary>The one derivation of the pair. Renaming or deleting it fails this gate rather than exempting nothing.</summary>
     private const string VerdictDeclaration = "private static (ExecutionState State, string ReasonCode) PostconditionVerdict(";

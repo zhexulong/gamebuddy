@@ -36,6 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Collection(HeadlessGameWorld.Collection)]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the sweep stance approach source while its behaviour tests drive real stance, so the source guard and the stance cases stay together
 public sealed class SweepStanceApproachTests
 {
     private readonly ITestOutputHelper output;

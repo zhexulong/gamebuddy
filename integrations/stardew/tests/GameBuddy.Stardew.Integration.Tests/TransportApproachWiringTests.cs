@@ -28,6 +28,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// body reached both in range and on arrival, which re-reads the world because the walk takes ticks.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the transport approach wiring source while its behaviour tests drive real transport targets, keeping the wiring guard beside the behaviour it protects
 public sealed class TransportApproachWiringTests
 {
     private const string TransportFile = "integrations/stardew/farmhandexecutioncontroller.transportactions.cs";

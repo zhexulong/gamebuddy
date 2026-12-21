@@ -43,7 +43,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// is driven in <c>RockSourceAlreadyGoneTests</c>, through the production handler. The body-side re-read after a walk
 /// (<c>ExecuteBreakRock</c> answers a stone that left mid-approach with the same <c>rock_source_gone</c>) is not a
 /// <c>Settled</c> call site, so it is outside this population by construction rather than by exemption - its answer
-/// belongs to <c>TargetThatMovedIsNotARefusalGateTests</c>, which reads settlements and refusals together.
+/// belongs to <c>TargetThatMovedIsNotARefusalSourceShapeTests</c>, which reads settlements and refusals together.
 /// </para>
 /// </summary>
 public sealed class SettlementSaysWhatMakesItOneGateTests

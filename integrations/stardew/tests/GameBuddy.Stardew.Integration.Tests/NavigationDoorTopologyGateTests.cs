@@ -42,6 +42,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Collection(HeadlessGameWorld.Collection)]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the navigation door topology source while its behaviour tests drive real door edges, keeping the topology guard beside the traversal behaviour it protects
 public sealed class NavigationDoorTopologyGateTests
 {
     private const string WorldSourceRelativePath = "integrations/stardew/navigation/game1navigationworldsource.cs";

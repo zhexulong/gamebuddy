@@ -52,7 +52,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// separates them.
 /// </para>
 /// </summary>
-public sealed class AParameterTheAgentSuppliesHasAProducerGateTests
+[Trait("kind", "source-shape")]
+public sealed class AParameterTheAgentSuppliesHasAProducerSourceShapeTests
 {
     /// <summary>Which debt an argument carries, and therefore which owner fixes it.</summary>
     private enum Production
@@ -135,7 +136,7 @@ public sealed class AParameterTheAgentSuppliesHasAProducerGateTests
 
     private readonly ITestOutputHelper output;
 
-    public AParameterTheAgentSuppliesHasAProducerGateTests(ITestOutputHelper output) => this.output = output;
+    public AParameterTheAgentSuppliesHasAProducerSourceShapeTests(ITestOutputHelper output) => this.output = output;
 
     [Fact]
     public void EveryArgumentTheCatalogRequiresIsProducedBySomethingTheProductPublishes()

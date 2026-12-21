@@ -315,7 +315,7 @@ internal sealed partial class ExecutionManager
     /// <para>
     /// <paramref name="notFoundCode"/> and <paramref name="changedCode"/> stay separate on purpose: "there is nothing
     /// there" and "a different thing stands there" tell a caller different things, and one word for both is the defect
-    /// <c>TargetThatMovedIsNotARefusalGateTests</c> exists for.
+    /// <c>TargetThatMovedIsNotARefusalSourceShapeTests</c> exists for.
     /// </para>
     /// </summary>
     private static bool TryResolvePlacedPiece(

@@ -144,3 +144,42 @@ test("every real file that states its mix above the class is accepted for it", (
     );
   }
 });
+
+/**
+ * A helper declared BELOW the test that calls it.
+ *
+ * WHY (measured against the gate): `methodBodies` matched `name(` anywhere, so the first match for `Source` was the
+ * CALL inside the test, not the declaration below it. Because that call sat in an argument list whose lambda contains
+ * `=>`, the scanner read the lambda as the helper's expression body, never saw `File.ReadAllText`, and classified a
+ * genuine source-shape file as behaviour-only - whose `[Trait("kind", "source-shape")]` then failed as misdescribing.
+ * The body map must be built from declarations only; a call site is not a declaration however much follows it.
+ */
+test("a helper declared below the test that calls it is still followed", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "stardew-test-shape-"));
+  workspaces.push(directory);
+  const source = `using System;
+using System.IO;
+using FluentAssertions;
+using Xunit;
+
+namespace Fixture;
+
+[Trait("kind", "source-shape")]
+public sealed class LaterHelperSourceShapeTests
+{
+    [Fact]
+    public void PinsThroughAHelperDeclaredAfterTheCall()
+    {
+        Inspect(Source(), value => value.Should().Contain("closed"));
+    }
+
+    private static void Inspect(string text, Action<string> check) => check(text);
+
+    private static string Source() => File.ReadAllText("Mod.cs");
+}
+`;
+  writeFileSync(path.join(directory, "LaterHelperSourceShapeTests.cs"), source);
+  const report = auditStardewTestShape({ directory });
+  assert.equal(report.rows[0].kind, "shape-only", JSON.stringify(report.rows[0]));
+  assert.deepEqual(report.findings, []);
+});

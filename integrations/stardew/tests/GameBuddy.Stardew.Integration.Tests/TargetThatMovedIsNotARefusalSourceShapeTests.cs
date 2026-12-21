@@ -58,7 +58,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// <c>PickupRetriesATileTheItemHasLeftTests</c>.
 /// </para>
 /// </summary>
-public sealed class TargetThatMovedIsNotARefusalGateTests
+[Trait("kind", "source-shape")]
+public sealed class TargetThatMovedIsNotARefusalSourceShapeTests
 {
     private const string ModDirectory = "integrations/stardew";
     private const string HandlersDirectory = "integrations/stardew/Handlers";
@@ -129,7 +130,7 @@ public sealed class TargetThatMovedIsNotARefusalGateTests
 
     private readonly ITestOutputHelper output;
 
-    public TargetThatMovedIsNotARefusalGateTests(ITestOutputHelper output)
+    public TargetThatMovedIsNotARefusalSourceShapeTests(ITestOutputHelper output)
     {
         this.output = output;
     }

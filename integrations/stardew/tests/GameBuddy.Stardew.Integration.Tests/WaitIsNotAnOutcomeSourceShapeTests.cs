@@ -36,7 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Trait("kind", "source-shape")]
-public sealed class WaitIsNotAnOutcomeGateTests
+public sealed class WaitIsNotAnOutcomeSourceShapeTests
 {
     private const string RepositoryRelativeRoot = "../../../../../../../";
 
@@ -50,7 +50,7 @@ public sealed class WaitIsNotAnOutcomeGateTests
 
     private readonly ITestOutputHelper output;
 
-    public WaitIsNotAnOutcomeGateTests(ITestOutputHelper output) => this.output = output;
+    public WaitIsNotAnOutcomeSourceShapeTests(ITestOutputHelper output) => this.output = output;
 
     [Fact]
     public void A_wait_is_never_published_as_an_outcome()

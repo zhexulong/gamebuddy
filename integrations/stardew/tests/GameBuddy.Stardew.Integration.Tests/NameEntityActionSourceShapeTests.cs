@@ -26,7 +26,8 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// world read-back, and the wiring the lane's manifest declares. The native naming itself and the
 /// already-named negative belong to the native-local fixture gate.
 /// </summary>
-public sealed class NameEntityActionTests
+[Trait("kind", "source-shape")]
+public sealed class NameEntityActionSourceShapeTests
 {
     private const string HandlerFile = "farmhandexecutioncontroller.nameentityactions.cs";
     private const string FixtureFile = "ModEntry.Fixtures.NameEntity.cs";

@@ -36,6 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Collection(BodyHoldLedgerGates.Name)]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the hold probe body as repository source while its behaviour tests drive real hold decisions, so the source pin and the execution cases stay beside each other
 public sealed class BodyHoldProbeTests
 {
     private const string HarmonyId = "gamebuddy.body-hold-gate";

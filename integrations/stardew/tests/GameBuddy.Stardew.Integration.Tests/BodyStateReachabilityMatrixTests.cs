@@ -88,6 +88,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// <c>modal_kind_names_no_step:LevelUpMenu:kind=Menu;declared_answer=respond_level_up</c>. The escape's OWN receipt has
 /// its falsifier in <c>ThePreFixReceiptCannotSayWhoseModalTheEscapeClosed</c>, over the `round95` vocabulary.
 /// </para>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the state reachability matrix source text while its behaviour tests drive real state transitions, so the matrix guard and its execution coverage stay together
 public sealed class BodyStateReachabilityMatrixTests
 {
     private const string Gate = "every_body_state_has_a_bounded_forward_path";
