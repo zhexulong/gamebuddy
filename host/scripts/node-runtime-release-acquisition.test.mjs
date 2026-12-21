@@ -49,6 +49,7 @@ test("release workflow supplies only bounded identity facts and keeps acquisitio
   assert.match(workflow, /environment: gamebuddy-production-release/);
   assert.match(workflow, /GAMEBUDDY_RELEASE_ENVIRONMENT: gamebuddy-production-release/);
   assert.match(workflow, /GAMEBUDDY_RELEASE_REF: \$\{\{ github\.ref \}\}/);
+  assert.match(workflow, /uses: actions\/checkout@v4\n\s+with:\n\s+submodules: recursive\n\s+fetch-depth: 0/);
   assert.match(workflow, /pnpm --dir host build:release/);
   // No runtime acquisition input is supplied here at all: the module owns the fixed URL, digest, archive root and
   // scratch location, so any spelling of one in this file is a caller override. Signing is not that - the artifact
@@ -65,6 +66,7 @@ test("release workflow supplies only bounded identity facts and keeps acquisitio
   const uploaded = [...workflow.matchAll(/uses: actions\/upload-artifact@v4\n\s+with:\n\s+name: ([a-z0-9-]+)/g)].map((match) => match[1]).sort();
   const downloaded = [...workflow.matchAll(/uses: actions\/download-artifact@v4\n\s+with:\n\s+name: ([a-z0-9-]+)/g)].map((match) => match[1]);
   assert.deepEqual(uploaded, ["gamebuddy-host-dist", "gamebuddy-player-release", "tavern-browser-journey-failures", "tavern-frontend-conformance"]);
+  assert.match(workflow, /name: gamebuddy-host-dist\n\s+if-no-files-found: error\n\s+include-hidden-files: true\n\s+path: host\/dist/);
   assert.deepEqual(downloaded, ["gamebuddy-player-release"], "the assembled release is consumed by the publishing job and by nothing else");
   assert.equal([...workflow.matchAll(/^\s+contents: write$/gm)].length, 1, "exactly one job may write the repository: the one that publishes");
   assert.doesNotMatch(ordinaryCi, /build:release|node-runtime-release-acquisition|gamebuddy-production-release/i);
