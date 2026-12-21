@@ -42,6 +42,9 @@ const DESCRIPTOR_OPTIONAL_KEYS = Object.freeze([
   // the Host owns it, and a descriptor carrying `description` is refused here and by the Host's exact-key gate.
   "label",
   "targetKinds",
+  // Which world occupants an action's own postcondition clears (published by the Mod and admitted by
+  // the Host wire validator, the surface reader and the projection-parity table).
+  "clears",
 ]);
 // `description` is the Mod's own words for what an argument MEANS, published per argument so the companion is not told
 // a Host-side sentence about a shared argument name that is false for the action it is calling. The Host's registration

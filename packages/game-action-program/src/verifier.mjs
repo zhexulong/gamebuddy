@@ -100,7 +100,8 @@ function validateNode(node, index, catalog, nodes, adjacency, add) {
   }
   if (validArgs) {
     const actual = Object.keys(node.args);
-    if (actual.some((arg) => !expected.includes(arg)) || expected.some((arg) => !actual.includes(arg) && !bindingArgs.has(arg))) add("argument_schema_mismatch", `/nodes/${index}/args`, node.nodeId, "Arguments plus bindings must exactly satisfy the descriptor schema.");
+    const required = expected.filter((arg) => descriptor.argumentSchema[arg]?.resolvedAtExecution !== true);
+    if (actual.some((arg) => !expected.includes(arg)) || required.some((arg) => !actual.includes(arg) && !bindingArgs.has(arg))) add("argument_schema_mismatch", `/nodes/${index}/args`, node.nodeId, "Arguments plus bindings must satisfy every descriptor argument the body does not resolve at execution.");
     for (const [arg, value] of Object.entries(node.args)) if (descriptor.argumentSchema[arg] && !matchesType(value, descriptor.argumentSchema[arg].type)) add("argument_type_mismatch", `/nodes/${index}/args/${escapePointer(arg)}`, node.nodeId, "Argument does not match the descriptor type.");
   }
   for (let i = 0; validGuards && i < node.guards.length; i += 1) {
