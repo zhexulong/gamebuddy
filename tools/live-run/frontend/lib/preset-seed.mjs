@@ -97,6 +97,7 @@ export async function seedRunPreset({ artifactRoot, runtimeRoot, principal }) {
  * `presetId` is what the binding named, and `null` means there was nothing to clear - a different fact from
  * a failed clear, which is why the failure has its own kind.
  */
+/** @public */
 export async function clearRunPreset({ artifactRoot, runtimeRoot, principal }) {
   try {
     const { binding } = await openPresetRoot({ artifactRoot, runtimeRoot, principal });

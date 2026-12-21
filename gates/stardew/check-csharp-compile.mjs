@@ -85,6 +85,12 @@ export const EXCLUSIONS = Object.freeze([
   },
   {
     project:
+      "integrations/stardew/tests/GameBuddy.Stardew.HeadlessActionRunner/GameBuddy.Stardew.HeadlessActionRunner.csproj",
+    refusal: "The mod build package can't find your game folder",
+    cost: "the headless action runner is not compile-checked here; it inherits the Mod's prerequisite through its project reference",
+  },
+  {
+    project:
       "tools/stardew-navigation-multisource-characterization/StardewNavigationMultiSourceCharacterization.csproj",
     refusal: "ProductionModBuildPath is required",
     cost: "the multisource characterization probe is not compile-checked here",

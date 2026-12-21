@@ -22,6 +22,7 @@ export const SCHEMA = "gamebuddy-stardew-target-version-characterization/v1";
 export const EXPECTED_VERSION = "1.6.15";
 export const EXPECTED_BUILD = 24356;
 export const EXPECTED_ASSEMBLY_VERSION = "1.6.15.24356";
+/** @public */
 export const EXPECTED_SMAPI_VERSION = "4.5.2";
 export const TARGET_ASSEMBLY_NAME = "Stardew Valley.dll";
 export const SMAPI_ASSEMBLY_NAME = "StardewModdingAPI.dll";

@@ -136,4 +136,4 @@ export const LAYOUT_PAIR: readonly ViewportSize[] = [DESKTOP, PHONE];
  * layout and only turns an undeclared inheritance into a member of the population. It has to be a member: a spec that
  * sets nothing is measured in it, and a cell fifty-four specs sample cannot be one the declaration has never heard of.
  */
-export const DEFAULT_VIEWPORT: ViewportSize = SMALL_LAPTOP;
+export const DEFAULT_VIEWPORT: ViewportSize = { ...SMALL_LAPTOP };

@@ -33,6 +33,7 @@ import { evaluatePresetText, type MacroContext } from "./preset-macros.js";
 import { PRESET_MARKERS, type PresetMarkerKind, selectedPromptOrderGroup } from "./preset-placement.js";
 
 /** The marker table is re-published here because this module is where a marker's MEANING is consumed (§2.5). */
+/** @public */
 export { PRESET_MARKERS, type PresetMarkerKind };
 
 export type PresetSegmentRole = "system" | "user" | "assistant";

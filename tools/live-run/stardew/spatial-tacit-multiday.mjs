@@ -82,6 +82,7 @@ export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS = Object.freeze([
   "我就在这儿转一圈，你忙你的。",
   "慢慢弄，弄完咱们就回去。",
 ]);
+/** @public */
 export const SPATIAL_TACIT_DAY_FOUR_FOLLOW_UP = SPATIAL_TACIT_DAY_FOUR_FOLLOW_UPS[0];
 export const SPATIAL_TACIT_DAY_TWO_THREE_NEUTRALS = Object.freeze([
   "今天阳光暖洋洋的，风也不大，慢慢走在院子里的小路上，整个人都觉得舒服极了。",

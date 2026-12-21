@@ -298,6 +298,7 @@ export function fixtureConfigVerdicts(run, { scenario = PROBE_SCENARIO } = {}) {
  * and refuse exactly the configs the primitive does". A copy that differs on one probe is refused BY THAT PROBE, so the
  * next reader knows what to look at instead of being told two functions differ.
  */
+/** @public */
 export function fixtureConfigDifference(run, expected, { scenario } = {}) {
   const actual = fixtureConfigVerdicts(run, { scenario });
   for (const [at, entry] of actual.entries()) {

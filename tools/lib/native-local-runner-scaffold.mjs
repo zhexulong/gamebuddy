@@ -395,6 +395,7 @@ async function submitNegative({
  * own entry gate requires each registered runner's source to declare an entry point, and a runner that cannot be started
  * exits 0 while doing nothing, which the batch reads as PASS.
  */
+/** @public */
 export async function runSmokeScenarioMain(scenario, { connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS } = {}) {
   const config = await readNativeClientConfig();
   const session = await connectWithRetry(config, connectTimeoutMs);

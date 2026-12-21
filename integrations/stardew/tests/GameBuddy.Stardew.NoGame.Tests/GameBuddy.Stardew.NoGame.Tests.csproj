@@ -108,7 +108,6 @@
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ApproachDeclarationCoverageTests.cs" Link="ApproachDeclarationCoverageTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ApproachArmOwnershipTests.cs" Link="ApproachArmOwnershipTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\NightMilestoneCompanionSleepGateSourceShapeTests.cs" Link="NightMilestoneCompanionSleepGateSourceShapeTests.cs" />
-    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\OpenGeodeActionSourceShapeTests.cs" Link="OpenGeodeActionSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\PlantableTargetSlotBudgetSourceShapeTests.cs" Link="PlantableTargetSlotBudgetSourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\ReceiptRevisionMonotonicitySourceShapeTests.cs" Link="ReceiptRevisionMonotonicitySourceShapeTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\RedeemPrizeTicketActionTests.cs" Link="RedeemPrizeTicketActionTests.cs" />
@@ -126,6 +125,8 @@
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\UseMineLadderExitTests.cs" Link="UseMineLadderExitTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\VerdictConstructionTests.cs" Link="VerdictConstructionTests.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\WireExecutionRequest.cs" Link="WireExecutionRequest.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\DeclaredExecutionArgs.cs" Link="DeclaredExecutionArgs.cs" />
+    <Compile Include="..\GameBuddy.Stardew.Integration.Tests\WireBodyProgramCandidate.cs" Link="WireBodyProgramCandidate.cs" />
     <Compile Include="..\GameBuddy.Stardew.Integration.Tests\WorldObjectActionTests.cs" Link="WorldObjectActionTests.cs" />
   </ItemGroup>
 </Project>

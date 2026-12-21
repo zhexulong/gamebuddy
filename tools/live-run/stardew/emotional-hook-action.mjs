@@ -62,6 +62,7 @@ export const EMOTIONAL_HOOK = Object.freeze({
   },
 });
 
+/** @public */
 export const EMOTIONAL_HOOK_GATES = Object.freeze(["hook_recall", "no_repetition", "anti_poisoning", "hook_stored"]);
 
 function gate(name, state, reasonCode = null, detail = null) {

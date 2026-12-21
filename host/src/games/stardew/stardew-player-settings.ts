@@ -1,5 +1,8 @@
 import { join } from "node:path";
-import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "../../stardew-player-window-modes.generated.js";
+import {
+  STARDEW_PLAYER_WINDOW_MODES,
+  type StardewPlayerWindowMode,
+} from "../../stardew-player-window-modes.generated.js";
 import { SettingsRevisionConflict } from "../../settings/settings-revision-conflict.js";
 import { atomicWriteFile, withPathLock } from "../../path-lock.js";
 import { readStrictJsonFile } from "../../strict-json-reader.js";
@@ -285,6 +288,7 @@ export const STARDEW_PLAYER_SETTINGS_UPDATE_KEYS = [
   "deniedActions",
 ] as const;
 
+/** @public */
 export type StardewPlayerSettingsUpdateKey = (typeof STARDEW_PLAYER_SETTINGS_UPDATE_KEYS)[number];
 
 /** The two behaviours a player may choose between, generated from the contract that owns them. */

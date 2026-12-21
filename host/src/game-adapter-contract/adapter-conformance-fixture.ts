@@ -29,8 +29,10 @@ export type ActionExecutePayload = GameAdapterWireMessageOf<"action.execute">["p
 export type ActionReceiptPayload = GameAdapterWireMessageOf<"action.receipt">["payload"];
 export type CatalogPublishPayload = GameAdapterWireMessageOf<"catalog.publish">["payload"];
 export type ObservationQueryPayload = GameAdapterWireMessageOf<"observation.query">["payload"];
+/** @public */
 export type ObservationResultPayload = GameAdapterWireMessageOf<"observation.result">["payload"];
 export type SpeechDeliverPayload = GameAdapterWireMessageOf<"speech.deliver">["payload"];
+/** @public */
 export type SpeechDeliveredPayload = GameAdapterWireMessageOf<"speech.delivered">["payload"];
 export type StopSettledPayload = GameAdapterWireMessageOf<"stop.settled">["payload"];
 export type HelloPayload = GameAdapterWireMessageOf<"hello">["payload"];

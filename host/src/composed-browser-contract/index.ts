@@ -192,6 +192,7 @@ export const ComposedPlatformStateV1Schema = strictObject({
 export type ComposedPlatformStateV1 = Static<typeof ComposedPlatformStateV1Schema>;
 
 /** The public platform concerns: one per fact the shell reads from this member or from its routes. */
+/** @public */
 export type ComposedPlatformConcernV1 = "appearance" | "locale";
 
 /**

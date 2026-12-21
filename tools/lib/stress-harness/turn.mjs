@@ -18,6 +18,7 @@ import { loadHost, macroTableFor, readCompanionWorldBook } from "./common.mjs";
  */
 
 /** Builds the real services and a reviewed companion, then opens one Chat. */
+/** @public */
 export async function buildCompanionChat(root, id, options) {
   const { openServices, writeProfile, writeCompanionWorldBook } = await import("./common.mjs");
   const services = await openServices(root, id);

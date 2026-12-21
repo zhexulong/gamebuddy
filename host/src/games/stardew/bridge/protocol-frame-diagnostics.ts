@@ -165,6 +165,7 @@ export function playerControlFault(value: Record<string, unknown>): string | nul
   return null;
 }
 
+/** @public */
 export function validatePlayerControl(value: Record<string, unknown>): string | null {
   return playerControlFault(value) === null ? null : "invalid_player_control";
 }
@@ -179,6 +180,7 @@ export function stopObservationFault(value: Record<string, unknown>): string | n
   return null;
 }
 
+/** @public */
 export function validateStopObservation(value: Record<string, unknown>): string | null {
   return stopObservationFault(value) === null ? null : "invalid_stop_observation";
 }
@@ -205,6 +207,7 @@ export function bodyTraceFault(value: Record<string, unknown>): string | null {
   return null;
 }
 
+/** @public */
 export function validateBodyTrace(value: Record<string, unknown>): string | null {
   return bodyTraceFault(value) === null ? null : "invalid_body_trace";
 }

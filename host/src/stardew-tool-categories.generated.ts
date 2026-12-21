@@ -16,4 +16,5 @@ export const STARDEW_TOOL_CATEGORIES = [
 ] as const;
 
 /** The twelve canonical tool categories published by the Mod and accepted by the Host wire. */
+/** @public */
 export type StardewToolCategory = (typeof STARDEW_TOOL_CATEGORIES)[number];

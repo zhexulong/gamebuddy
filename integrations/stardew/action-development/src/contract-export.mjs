@@ -35,6 +35,7 @@ function run(command, args) {
   });
 }
 
+/** @public */
 export async function readGeneratedPickupItemContract({ runExport, readArtifact } = {}) {
   const exportContract = runExport ?? (async () => {
     await run("dotnet", ["build", EXPORT_PROJECT, "--nologo"]);

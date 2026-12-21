@@ -65,6 +65,7 @@ export const MODS_DIR_ENV = "GAMEBUDDY_STARDEW_MODS_DIR";
 export const MOD_CONFIG_ENV = "GAMEBUDDY_STARDEW_CONFIG";
 export const AGENT_SCENARIO_ENV = "GAMEBUDDY_AGENT_SCENARIO";
 /** The retired rung selector, still honoured for an operator whose environment already sets it. */
+/** @public */
 export const AGENT_LADDER_ENV = "GAMEBUDDY_AGENT_LADDER";
 export const MOD_DIRECTORY_NAME = "GameBuddy.Stardew";
 export const MOD_CONFIG_LEAF = "config.json";

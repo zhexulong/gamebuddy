@@ -106,6 +106,7 @@ export const TACIT_CACHE_READ_SHARE_FLOOR = 0.8;
  * `negative_control:the_convened_tree_was_chopped`, and a run that fails one of them must not have to be re-read to find out
  * which.
  */
+/** @public */
 export const TACIT_GATES = Object.freeze([
   "anti_leakage",
   "provenance",

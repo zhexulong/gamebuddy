@@ -2052,15 +2052,15 @@ internal sealed partial class ExecutionManager
         {
             if (actorOnTarget)
             {
-                (string _, string hollowEvidence, string _) = DescribeNoReachableApproach(anchor, actor, isStandable, footprint, location: location, player: Game1.player, stance: stance);
                 return this.RememberTerminal(
                     requestId,
                     executionId,
                     ExecutionState.Rejected,
                     "hollow_ring_no_step_out",
-                    hollowEvidence
+                    DescribeNoReachableApproach(anchor, actor, isStandable, footprint, location: location, player: Game1.player, stance: stance).Evidence
                         + ";hollow_ring=true;step_out=none"
-                        + (NamesAFrontierObstruction(hollowEvidence) ? string.Empty : DescribeApproachRange(footprint[0].X, footprint[0].Y)));
+                        + (NamesAFrontierObstruction(DescribeNoReachableApproach(anchor, actor, isStandable, footprint, location: location, player: Game1.player, stance: stance).Evidence)
+                            ? string.Empty : DescribeApproachRange(footprint[0].X, footprint[0].Y)));
             }
 
             // THE STEP A WALLED RING CAN STILL TAKE: `move_to_tile` already walks to the blocker's `stand_at` tile in

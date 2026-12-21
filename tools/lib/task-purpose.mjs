@@ -38,10 +38,18 @@ import {
 import { inTownMap, TASK_PURPOSE_CRITERIA, TOWN_MAP_ANSWERS } from "./task-purpose-criteria.mjs";
 import { bestWindow, largestFilledRectangle, windowHoldsAll } from "./tile-patch.mjs";
 
-export { heldSeedShortfall, purposeReceipts, seedSupplyUnused, toolRefusalExclusions, unreachableTiles } from "./day-shortfall-facts.mjs";
+/** @public */
+export {
+  heldSeedShortfall,
+  purposeReceipts,
+  seedSupplyUnused,
+  toolRefusalExclusions,
+  unreachableTiles,
+} from "./day-shortfall-facts.mjs";
 export {
   CARRIED_ITEM_ACTIONS,
   CARRIED_ITEM_SPEND_ACTIONS,
+  /** @public */
   CARRIED_ITEM_USE_ACTIONS,
   inTownMap,
   MOVEMENT_ACTIONS_WITHOUT_ARRIVAL,
@@ -341,7 +349,9 @@ function patchTally(taskId, receipts, reading, area, observations = null) {
       (unreachable.tiles.length === 0
         ? ""
         : ` · unreachable=${String(unreachable.tiles.length)} (${unreachable.tiles
-            .map((entry) => `${entry.actionId}:${entry.reasonCode}${entry.tile === null ? "" : `@${tileKey(entry.tile)}`}`)
+            .map(
+              (entry) => `${entry.actionId}:${entry.reasonCode}${entry.tile === null ? "" : `@${tileKey(entry.tile)}`}`,
+            )
             .join(",")})`),
   });
 }

@@ -447,4 +447,5 @@ export function createCompanionWorldDriveTracker(weights: WorldDriveTraitWeights
   });
 }
 
+/** @public */
 export { IDLE_INTENTION_SEMANTIC_KIND };

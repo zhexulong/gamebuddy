@@ -18,6 +18,7 @@ import { PRESET_NAME_CHARS } from "./browser-contract/index.js";
  * The prompt-entry fields A4 §2.2 documents. This is a reading aid for callers that must name or recognise one
  * (`marker`, `injection_position`), never a filter: an entry carrying only some of them, or more, is preserved whole.
  */
+/** @public */
 export const PRESET_PROMPT_FIELDS = Object.freeze([
   "identifier",
   "name",
@@ -85,6 +86,7 @@ export function validatePresetDocument(value: unknown): PresetDocument {
 }
 
 /** Every prompt entry, in the document's own order - the population a reader or a gate iterates. */
+/** @public */
 export function promptEntries(document: PresetDocument): readonly PresetPrompt[] {
   return document.prompts;
 }

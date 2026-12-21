@@ -8,6 +8,7 @@ export const COMPANION_PROACTIVENESS_LEVELS = Object.freeze(["chatty", "normal",
 
 export type CompanionProactivenessLevel = (typeof COMPANION_PROACTIVENESS_LEVELS)[number];
 
+/** @public */
 export const COMPANION_PROACTIVENESS_LABELS: Readonly<Record<CompanionProactivenessLevel, string>> = Object.freeze({
   chatty: "话多",
   normal: "正常",

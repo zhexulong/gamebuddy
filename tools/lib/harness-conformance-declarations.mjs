@@ -1088,7 +1088,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
     reason:
       "reads the published generation's own inventory and the current production-artifact.config.json, so its " +
       "default run needs `host/dist` - absent in CI, where it reports `not_measured` and exits 0 rather than " +
-      "passing; its falsifier is tools/check-release-generation-self-contained.test.mjs, which plants a module " +
+      "passing; its falsifier is gates/product/check-release-generation-self-contained.test.mjs, which plants a module " +
       "the source declares and the generation lacks, a module deleted from the generation, a computed dynamic " +
       "argument and an anchored path composition, and the gate's own red-proof markers name them",
   },

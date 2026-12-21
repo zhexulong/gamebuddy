@@ -66,6 +66,7 @@ export function wireCaptureRequested(env = process.env) {
  * The ONE spelling lives in `wire-contract.mjs`, which is the module that reads message text for a judgement;
  * this harness re-exports it so its own readers keep one import site.
  */
+/** @public */
 export { wireMessageText } from "./wire-contract.mjs";
 
 const AUTHORED_CONTEXT_MARKER = '<gamebuddy-authored-context version="v2"';

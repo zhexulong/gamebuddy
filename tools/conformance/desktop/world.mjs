@@ -267,6 +267,7 @@ function processIdentityOrNull(pid, attempts = 40) {
 }
 
 /** A process that is alive and is nobody's: the harness's own stand-in for a foreign owner. */
+/** @public */
 export function startStandinProcess() {
   const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: "ignore", windowsHide: true });
   return child;
@@ -321,6 +322,7 @@ export function isRunning(pid) {
  * Whether a named pipe answers a connection right now, bounded: the only reading of "is that channel
  * still being served" available to a process that is not the peer the product admits.
  */
+/** @public */
 export async function pipeReachable(name, boundMs = 1_500) {
   return await new Promise((resolveReading) => {
     const socket = net.connect(name);
@@ -658,11 +660,13 @@ export async function launchDesktop(world, scenario) {
 }
 
 /** The facts a peer wrote, read from its transcript by a case that needs them before the launch ends. */
+/** @public */
 export function transcriptFacts(path) {
   return readTranscript(path);
 }
 
 /** The bootstrap id a peer read out of the one frame the launcher writes, or `null` before it has. */
+/** @public */
 export function bootstrapIdIn(facts) {
   return (
     facts.find((entry) => entry.fact === FACTS.bootstrapFrame && typeof entry.bootstrapId === "string")?.bootstrapId ??
