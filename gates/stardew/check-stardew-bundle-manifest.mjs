@@ -179,7 +179,7 @@ export function evaluate(root, { out = console.log, err = console.error } = {}) 
     );
     if (known === undefined) {
       findings.push(
-        `stardew_bundle_name_restated:${declaration.file}:${declaration.line}:${declaration.name} (${declaration.members.join(", ")}) - import tools/lib/stardew-mod-bundle.mjs instead`,
+        `stardew_bundle_name_restated:${declaration.file}:${declaration.line}:${declaration.name} (${declaration.members.join(", ")}) - import packages/stardew-tooling/src/stardew-mod-bundle.mjs instead`,
       );
     }
   }
@@ -213,7 +213,10 @@ export const KNOWN_RESTATEMENTS = Object.freeze([]);
 const SCANNED_ROOTS = Object.freeze(["tools", "host/src", "dialogue-web/src"]);
 
 /** The two readers, which are the files allowed to hold the names without importing one. */
-const READERS = Object.freeze(["tools/lib/stardew-mod-bundle.mjs", "host/src/stardew-mod-bundle.test-support.ts"]);
+const READERS = Object.freeze([
+  "packages/stardew-tooling/src/stardew-mod-bundle.mjs",
+  "host/src/stardew-mod-bundle.test-support.ts",
+]);
 
 /**
  * Every file that declares a module-level list of two or more of the bundle's names without reading the manifest.

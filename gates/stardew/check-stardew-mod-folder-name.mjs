@@ -80,7 +80,7 @@ const report = (path, message) => findings.push({ path, message });
 /** The four named authorities, with the labels a finding quotes. */
 const NAMED_SOURCES = Object.freeze([
   ["integrations/stardew/GameBuddy.Stardew.csproj", PROJECT],
-  ["tools/lib/stardew-fixture-profile.mjs", PROFILE],
+  ["packages/stardew-tooling/src/stardew-fixture-profile.mjs", PROFILE],
   ["tools/live-run/stardew/launch-ladder-live.mjs", LAUNCHER],
   ["tools/lib/stardew-mod-config.ps1", POWERSHELL_HELPER],
 ]);
@@ -111,7 +111,7 @@ if (declared === null) {
 }
 
 for (const [label, source] of [
-  ["tools/lib/stardew-fixture-profile.mjs", profile],
+  ["packages/stardew-tooling/src/stardew-fixture-profile.mjs", profile],
   ["tools/live-run/stardew/launch-ladder-live.mjs", launcher],
 ]) {
   if (!source.includes("STARDEW_MOD_FOLDER")) {

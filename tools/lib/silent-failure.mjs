@@ -557,7 +557,7 @@ const DECLARED = Object.freeze([
   // reported fact, and the caller refuses on it. Nothing is swallowed.
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/lib/stardew-fixture-profile.mjs",
+    path: "packages/stardew-tooling/src/stardew-fixture-profile.mjs",
     symbol: "inspectTransactionLock",
     reason: "the catch returns state:invalid with the lock path, which is what the caller refuses on",
     witness: 'return Object.freeze({ state: "invalid", path: lockDir });',
@@ -565,7 +565,7 @@ const DECLARED = Object.freeze([
   }),
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/lib/stardew-fixture-profile.mjs",
+    path: "packages/stardew-tooling/src/stardew-fixture-profile.mjs",
     symbol: "inspectFixtureBackup",
     reason: "the catch returns state:invalid with a named reasonCode, entries and the backup path",
     witness: 'reasonCode: "fixture_backup_manifest_unreadable"',
@@ -575,7 +575,7 @@ const DECLARED = Object.freeze([
   // fails must not abort the run, and the run's own artifacts carry the real state.
   Object.freeze({
     kind: "early-return",
-    path: "tools/lib/stardew-fixture-roots.mjs",
+    path: "packages/stardew-tooling/src/stardew-fixture-roots.mjs",
     symbol: "announceStardewFixtureRoots",
     reason: "console announcement only; the fixture run's artifacts are the authority, not this banner",
     witness: "return;",
@@ -628,7 +628,7 @@ const DECLARED = Object.freeze([
   // Same idempotence, different frame: this one announces once per sink.
   Object.freeze({
     kind: "early-return",
-    path: "tools/lib/stardew-fixture-roots.mjs",
+    path: "packages/stardew-tooling/src/stardew-fixture-roots.mjs",
     symbol: "announceStardewFixtureRoots",
     reason: "announces once per sink; a repeated call has nothing new to say",
     witness: "if (announcedSinks.has(sink)) return;",

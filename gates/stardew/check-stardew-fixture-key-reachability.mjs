@@ -96,7 +96,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(here, "..", "..");
 
 /** The tools-side table that decides both halves of a lane: its capability set and the world it arms. */
-export const FIXTURE_LIBRARY = "tools/lib/stardew-native-local-player-fixture.mjs";
+export const FIXTURE_LIBRARY = "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 /** The one runner-binding table no descriptor owns: the non-gate runners and the lane each is keyed on. */
 export const RUNNER_CONTRACT = "tools/stardew-native-local-runner-fixture-contract.test.mjs";
 /** Directories whose committed source is the second half of the reachability reading. */
