@@ -75,6 +75,17 @@ internal static class HostPlayerScriptCoopActions
             reason = string.Empty;
             return true;
         }
+        if (action == HostScriptStepNames.SetStaminaStep)
+        {
+            if (!entry.TryGetProperty("stamina", out JsonElement staminaEl) || staminaEl.ValueKind != JsonValueKind.Number || !staminaEl.TryGetInt32(out int stamina) || stamina < 0)
+            {
+                reason = $"step={stepId};field=stamina";
+                return false;
+            }
+            step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.SetStamina, string.Empty, stamina, 0, false, string.Empty, optional);
+            reason = string.Empty;
+            return true;
+        }
         reason = string.Empty;
         return false;
     }
@@ -94,6 +105,7 @@ internal static class HostPlayerScriptCoopActions
         {
             HostPlayerScriptStepKind.ClearTile => TryClearTile(step),
             HostPlayerScriptStepKind.EquipHat => TryEquipHat(step),
+            HostPlayerScriptStepKind.SetStamina => TrySetStamina(step),
             HostPlayerScriptStepKind.ChestPut => TryDepositToChest(step),
             HostPlayerScriptStepKind.WalkToTile
                 or HostPlayerScriptStepKind.Emote
@@ -185,6 +197,16 @@ internal static class HostPlayerScriptCoopActions
         {
             chest.GetMutex().ReleaseLock();
         }
+    }
+
+    internal static (string? Refusal, string? SettledReason) TrySetStamina(HostPlayerScriptStep step)
+    {
+        if (Game1.player is null)
+            return ("set_stamina_no_player", null);
+        if (step.X > (int)Game1.player.MaxStamina)
+            return ($"set_stamina_above_max:{step.X}:{(int)Game1.player.MaxStamina}", null);
+        Game1.player.Stamina = step.X;
+        return (null, $"stamina_set:{step.X}");
     }
 
     internal static (string? Refusal, string? SettledReason) TryEquipHat(HostPlayerScriptStep step)

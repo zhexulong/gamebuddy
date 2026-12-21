@@ -97,6 +97,19 @@ const EDGE_PRESENCE_PROBE_SCRIPT = Object.freeze({
   idleDwellMs: 45_000,
   eveningCloseHhmm: 2200,
   postResetRecallPrompt: null,
+  edgePresenceStimulus: "equip_hat",
+});
+
+const LOW_STAMINA_PRESENCE_PROBE_SCRIPT = Object.freeze({
+  ...EDGE_PRESENCE_PROBE_SCRIPT,
+  variant: "low_stamina_presence_probe",
+  edgePresenceStimulus: "set_stamina",
+});
+
+const REUNION_PRESENCE_PROBE_SCRIPT = Object.freeze({
+  ...EDGE_PRESENCE_PROBE_SCRIPT,
+  variant: "reunion_presence_probe",
+  edgePresenceStimulus: "none",
 });
 
 const HARVEST_KEG_SCRIPT = Object.freeze({
@@ -181,6 +194,12 @@ export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   }
   if (base.id === "paired_evening_leisure" && variant === "edge_presence_probe") {
     return EDGE_PRESENCE_PROBE_SCRIPT;
+  }
+  if (base.id === "paired_evening_leisure" && variant === "low_stamina_presence_probe") {
+    return LOW_STAMINA_PRESENCE_PROBE_SCRIPT;
+  }
+  if (base.id === "paired_evening_leisure" && variant === "reunion_presence_probe") {
+    return REUNION_PRESENCE_PROBE_SCRIPT;
   }
   if (base.id === "paired_companion_resume" && variant === "town_social") {
     return TOWN_SOCIAL_SCRIPT;
@@ -914,10 +933,16 @@ export async function runEveningLeisureFocusPhase({
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
     const rBeforeHat = receipts.length;
     const pBeforeHat = presentationPieces.length;
-    const armedHat = appendHostPlayerScript(hostPlayerScript, [
-      { stepId: "evening_equip_hat", action: "equip_hat", qualifiedItemId: "(H)4", optional: true },
-    ]);
-    if (armedHat?.ok) {
+    const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
+    const probeSteps =
+      stimulus === "set_stamina"
+        ? [{ stepId: "evening_set_stamina", action: "set_stamina", stamina: 5, optional: true }]
+        : stimulus === "none"
+          ? []
+          : [{ stepId: "evening_equip_hat", action: "equip_hat", qualifiedItemId: "(H)4", optional: true }];
+    const armedHat =
+      probeSteps.length === 0 ? { ok: true, seqs: [] } : appendHostPlayerScript(hostPlayerScript, probeSteps);
+    if (armedHat?.ok && Array.isArray(armedHat.seqs) && armedHat.seqs.length > 0) {
       await awaitHostPlayerRecords({
         path: hostPlayerScriptRecords,
         seqs: armedHat.seqs,
