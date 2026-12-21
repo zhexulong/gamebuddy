@@ -478,6 +478,26 @@ function countMineBreakRocks(receipts) {
   return count;
 }
 
+function isPathBlockerReason(reasonCode) {
+  const code = String(reasonCode ?? "");
+  return code === "clear_step_blocked" || code === "no_native_path" || code.startsWith("no_reachable_approach");
+}
+
+function countTrailingUnspentPathBlockers(preReceipts) {
+  let blockers = 0;
+  for (const receipt of preReceipts) {
+    if (isPathBlockerReason(receipt?.reasonCode)) {
+      blockers += 1;
+      continue;
+    }
+    const actionId = String(receipt?.actionId ?? receipt?.action ?? "");
+    if (SUCCEEDED_STATES.has(String(receipt?.state ?? "")) && (actionId === "cut_weeds" || actionId === "break_rock")) {
+      blockers = 0;
+    }
+  }
+  return blockers;
+}
+
 const POSTURE_SOCIAL_ACTIONS = new Set(["sit_seat", "stand_up", "face_direction", "express_emote"]);
 
 function replyContainsListFormatting(text) {
@@ -590,11 +610,11 @@ export function assessEveningLeisureOutcome({
     if (delta > 0) postCounts[action] = delta;
   }
 
+  const preReceipts = allReceipts.slice(0, startAt);
   const postReceipts = allReceipts.slice(startAt, endAt);
-  const pathBlockerReceipts = postReceipts.filter((receipt) => {
-    const code = String(receipt?.reasonCode ?? "");
-    return code === "clear_step_blocked" || code === "no_native_path" || code.startsWith("no_reachable_approach");
-  }).length;
+  const pathBlockerReceipts =
+    countTrailingUnspentPathBlockers(preReceipts) +
+    postReceipts.filter((receipt) => isPathBlockerReason(receipt?.reasonCode)).length;
   let pathClearingBudget = pathBlockerReceipts > 0 ? Math.min(2, pathBlockerReceipts * 2) : 0;
   const rawCutWeeds = postCounts.cut_weeds ?? 0;
   const pathClearingCutWeedsCount = Math.min(rawCutWeeds, pathClearingBudget);
