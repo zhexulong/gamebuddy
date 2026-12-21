@@ -30,7 +30,7 @@
  * empty allocation means "do whatever you think is worth doing".
  */
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,6 +67,7 @@ async function loadHostBuild() {
     { readIdentityProfile },
     { STARDEW_ACTION_ADAPTERS },
     { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, validateBehaviourHooks },
+    { CompanionProactivenessStore, companionProactivenessStorePath },
   ] = await Promise.all([
     loadHostTestModule("games/stardew/local-stardew-bridge.js"),
     loadHostTestModule("games/stardew/stardew-game-integration-adapter.js"),
@@ -87,6 +88,7 @@ async function loadHostBuild() {
     loadHostTestModule("identity-profile.js"),
     loadHostTestModule("games/stardew/tools/action-registry.js"),
     loadHostTestModule("behaviour-hooks.js"),
+    loadHostTestModule("companion-proactiveness.js"),
   ]);
   return Object.freeze({
     LocalStardewBridgeClient,
@@ -107,6 +109,8 @@ async function loadHostBuild() {
     cancelSafeHookActionIdsFromAdapters,
     effectiveBehaviourHooks,
     validateBehaviourHooks,
+    CompanionProactivenessStore,
+    companionProactivenessStorePath,
   });
 }
 
@@ -165,7 +169,7 @@ async function ensurePairedModelProfile(runtimeRoot) {
   );
   const needsGap = (surface) =>
     existing === null || existing[surface]?.providerId === undefined || existing[surface]?.modelId === undefined;
-  if (!needsGap("chat") && !needsGap("game")) return false;
+  if (!(needsGap("chat") || needsGap("game"))) return false;
   await writeFile(
     path,
     JSON.stringify({
@@ -284,6 +288,7 @@ export async function openAgentDrivenSession({
   // client and NOT the subagent, which refuses to construct without a model config and a live integration.
   gameplaySubagentEnabled = true,
   continuityId = `multiplayer-loop-${Date.now()}`,
+  seedLastVisitedTotalDays = process.env.GAMEBUDDY_PAIRED_SCENARIO_VARIANT === "reunion_presence_probe" ? 1 : null,
 }) {
   const host = await loadHostBuild();
   const stderrChunks = [];
@@ -350,6 +355,15 @@ export async function openAgentDrivenSession({
     // compares it with the cwd it was handed. The ladder does the same thing at its own call site.
     const personaCwd = join(runtimeRoot, "contexts", host.identityKey(identity));
     await mkdir(personaCwd, { recursive: true });
+    if (Number.isSafeInteger(seedLastVisitedTotalDays) && seedLastVisitedTotalDays > 0) {
+      const storePath = host.companionProactivenessStorePath(personaCwd);
+      if (!existsSync(storePath)) {
+        await new host.CompanionProactivenessStore(storePath).recordSaveVisitTotalDays(
+          config.SaveId,
+          seedLastVisitedTotalDays,
+        );
+      }
+    }
     await provisionLiveRunPersona(personaCwd, { identity, root: runtimeRoot });
     const personaMounted = await assertLiveRunPersonaMounted(personaCwd, { identity, root: runtimeRoot });
     if (!personaMounted.ok) throw new Error(`live_run_persona_not_mounted:${personaMounted.problems.join(",")}`);

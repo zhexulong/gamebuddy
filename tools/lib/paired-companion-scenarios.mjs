@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
 import { readActivityPoints } from "./companion-activity.mjs";
+import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
@@ -93,7 +93,7 @@ const EDGE_PRESENCE_PROBE_SCRIPT = Object.freeze({
   ...EVENING_LEISURE_SCRIPT,
   variant: "edge_presence_probe",
   skipDayTwoWhenSingleDay: true,
-  openingDialogueLines: null,
+  openingDialogueLines: Object.freeze(["忙了一天先喘口气，今儿晚上咱不赶地里的活了，就在农舍院子里歇着。"]),
   followUpDialoguePrompts: Object.freeze([]),
   idleDwellMs: 45_000,
   eveningCloseHhmm: 2200,
@@ -110,6 +110,7 @@ const LOW_STAMINA_PRESENCE_PROBE_SCRIPT = Object.freeze({
 const REUNION_PRESENCE_PROBE_SCRIPT = Object.freeze({
   ...EDGE_PRESENCE_PROBE_SCRIPT,
   variant: "reunion_presence_probe",
+  openingDialogueLines: null,
   edgePresenceStimulus: "none",
 });
 
@@ -513,11 +514,11 @@ function evaluateEveningProbeIntegrity({ variant, worldFacts, probeIntegrity }) 
     };
     const edges = Number(base.partnerPresenceEdgesDelivered ?? deliveredFromFacts);
     const applied = base.stimulusApplied !== false;
-    const reasonCode = !applied
-      ? "probe_stimulus_not_applied"
-      : edges === 0
+    const reasonCode = applied
+      ? edges === 0
         ? "probe_not_measured_no_calm_edge_delivery"
-        : null;
+        : null
+      : "probe_stimulus_not_applied";
     return Object.freeze({
       stimulus: base.stimulus ?? (variant === "low_stamina_presence_probe" ? "set_stamina" : "equip_hat"),
       calmBeforeStimulus: base.calmBeforeStimulus ?? null,
@@ -1033,6 +1034,22 @@ export async function runEveningLeisureFocusPhase({
   let probeIntegrity = null;
   if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
     const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
+    if (stimulus !== "none") {
+      await awaitCalmCompanionWindow({ observeFn, hostStderrTextFn, now, pollMs });
+      const liveSnap = typeof observeFn === "function" ? await observeFn().catch(() => null) : null;
+      const liveTile = liveSnap?.tile ?? placedTile;
+      if (liveSnap?.location === "Farm" && Number.isSafeInteger(liveTile?.x) && Number.isSafeInteger(liveTile?.y)) {
+        await walkHostNearPlacedCompanion({
+          hostPlayerScript,
+          hostPlayerScriptRecords,
+          placedTile: liveTile,
+          appendHostPlayerScript,
+          awaitHostPlayerRecords,
+          now,
+          pollMs,
+        });
+      }
+    }
     const calmBeforeStimulus =
       stimulus === "none" ? null : await awaitCalmCompanionWindow({ observeFn, hostStderrTextFn, now, pollMs });
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
