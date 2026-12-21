@@ -102,10 +102,28 @@ jobs:
       - run: pnpm --dir host test
         env:
           GAMEBUDDY_BUN_EXECUTABLE: ${{ steps.bun.outputs.bun-path }}
-      # The release artifact packages the native Stardew Mod from its Release
-      # build output; without this step build:release fails copying
-      # integrations/stardew/bin/Release/net6.0/GameBuddy.Stardew.dll.
-      - run: dotnet build integrations/stardew/GameBuddy.Stardew.csproj -c Release
+      # Compile the Mod from pinned official reference assemblies instead of a
+      # licensed Stardew Valley + SMAPI install. Reference assemblies carry API
+      # metadata only; the production artifact still packages only the
+      # allowlisted entries in host/production-artifact.config.json.
+      - name: Check out pinned Stardew Mod reference assemblies
+        uses: actions/checkout@v4
+        with:
+          repository: StardewModders/mod-reference-assemblies
+          ref: 0141355fecb8536715ecff22f99374b5e632cbed
+          path: .tmp/stardew-mod-reference-assemblies
+          persist-credentials: false
+      - name: Build Stardew Mod against pinned reference assemblies
+        shell: pwsh
+        run: |
+          $gamePath = Join-Path $env:GITHUB_WORKSPACE '.tmp/stardew-mod-reference-assemblies'
+          dotnet build integrations/stardew/GameBuddy.Stardew.csproj -c Release "-p:GamePath=$gamePath"
+      - name: Verify reference assemblies did not enter the Mod output
+        shell: pwsh
+        run: |
+          $referenceHashes = @(Get-ChildItem '.tmp/stardew-mod-reference-assemblies' -Recurse -File -Filter '*.dll' | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash })
+          $leaked = @(Get-ChildItem 'integrations/stardew/bin/Release/net6.0' -File -Filter '*.dll' | Where-Object { $referenceHashes -contains (Get-FileHash $_.FullName -Algorithm SHA256).Hash })
+          if ($leaked.Count -gt 0) { throw "reference_assembly_leaked_into_mod_output:$($leaked.Name -join ',')" }
       # This is the sole network-acquisition entry. It fails closed unless the
       # protected workflow identity, tag grammar, Windows x64 runner and release
       # environment marker all match.
