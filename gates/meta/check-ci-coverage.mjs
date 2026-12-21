@@ -122,6 +122,12 @@ const REGISTER = Object.freeze([
     detail: "reads design/references/tavern/st-semantic-references-v1.json; measured ENOENT on a checkout",
   },
   {
+    script: "check:generated-artifact-reproducibility",
+    reason: "environment",
+    detail:
+      "native-multiplayer-sensitivity.v1.json needs the gitignored ref/external/StardewValleyDecompiled tree, and action-surface/deadline-windows/handler-groups need the built actiondevelopmentactionsurfaceexport assembly; a hosted checkout has neither, so the gate exits 2 with generated_artifact_producer_unavailable. With both inputs present it reproduces all 64 derivable artefacts with 0 mismatches",
+  },
+  {
     script: "check:stardew-loop-closure",
     reason: "environment",
     detail: "measured stardew_decompile_root_missing: ref/external/StardewValleyDecompiled is gitignored",

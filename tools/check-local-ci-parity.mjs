@@ -129,6 +129,18 @@ export const EXEMPTIONS = Object.freeze([
       "measured red at HEAD on 2026-11-14: `every_match_reads_the_normalised_shape: failed (2 match(es) read the raw bytes)` over 136 matches and 543 reads · expires when it exits 0 and its `check:source-shape-readers` registration in tools/check-ci-coverage.mjs is deleted with it",
   },
   {
+    id: "gates/stardew/check-stardew-source-citations.mjs",
+    reason: "environment",
+    detail:
+      "reads ref/external/StardewValleyDecompiled to resolve engine citations; the tree is gitignored, so a hosted checkout exits 2 stardew_decompile_root_missing and a game-attached local lane is where its comparison runs · expires when a checkout step supplies the decompiled tree",
+  },
+  {
+    id: "gates/data/check-generated-artifact-reproducibility.mjs",
+    reason: "environment",
+    detail:
+      "native-multiplayer-sensitivity.v1.json needs the gitignored ref/external/StardewValleyDecompiled tree, and the three action exports need the built actiondevelopmentactionsurfaceexport assembly; with both inputs present the gate reproduces 64 artefacts with 0 mismatches, while a hosted checkout cannot supply either · expires when a checkout step supplies the tree and builds the export assembly before the gates job runs",
+  },
+  {
     id: "gates/stardew/check-stardew-actor-admissibility.mjs",
     reason: "environment",
     detail:
