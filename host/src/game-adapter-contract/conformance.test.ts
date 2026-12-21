@@ -158,6 +158,29 @@ test("handshake, exact session claim and catalog publication are closed and sche
   });
 });
 
+test("Adapter observation events push session-bound revisions without a Host request", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    const receipt = await host.executeAction({
+      actionId: PROBE_ACTION_IDS.emitObservation,
+      actionVersion: 1,
+      catalogRevision: catalog.catalogRevision,
+      arguments: {},
+      actionIdempotencyKey: "act_emit_observation_1",
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    assert.equal(receipt.payload.status, "succeeded");
+    const event = await host.nextEvent("observation");
+    assert.equal(event.sessionId, FAKE_ADAPTER_SESSION_ID);
+    assert.equal(event.seq, 1);
+    assert.equal(event.payload.kind, PROBE_OBSERVATION_KIND);
+    assert.equal(event.payload.worldRevision, 10);
+    assert.equal(event.payload.observedAt, "2026-12-20T00:00:00Z");
+    assert.deepEqual(event.payload.data, { cells: ["event-a"] });
+    assert.equal(event.payload.rendered, "world event: event-a");
+  });
+});
+
 test("Host DAG scheduler sends one action.execute per node in dependency order", async () => {
   await withBoundHost(async ({ host, catalog }) => {
     const result = await runHostProgram(host, catalog, "dag-ok", [

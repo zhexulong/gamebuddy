@@ -19,6 +19,7 @@ import {
   type GameAdapterWireMessage,
   type GameAdapterWireMessageOf,
   PROBE_ACTION_IDS,
+  PROBE_OBSERVATION_KIND,
   PROBE_RESOLVED_TARGET,
   type SideEffectRecord,
 } from "./adapter-conformance-fixture.js";
@@ -57,6 +58,7 @@ let speechLimitChars = FAKE_ADAPTER_LIMITS.maxSpeechChars;
 let worldRevision = 10;
 let catalogRevision: number | undefined;
 let catalogSequence = 0;
+let observationSequence = 0;
 type PendingAction = Readonly<{
   message: ActionExecuteMessage;
   behavior: "stall" | "late_receipt";
@@ -280,6 +282,26 @@ function handleActionExecute(message: ActionExecuteMessage): void {
     };
     return;
   }
+  if (payload.actionId === PROBE_ACTION_IDS.emitObservation) {
+    if (boundSessionId === undefined) {
+      sendError(message.requestId, "invalid_state", "observation event requires the bound session");
+      return;
+    }
+    observationSequence += 1;
+    writeFrame({
+      ...frameBase("observation"),
+      requestId: nextEventId(),
+      sessionId: boundSessionId,
+      seq: observationSequence,
+      payload: {
+        kind: PROBE_OBSERVATION_KIND,
+        worldRevision,
+        observedAt: "2026-12-20T00:00:00Z",
+        data: { cells: ["event-a"] },
+        rendered: "world event: event-a",
+      },
+    });
+  }
   if (payload.actionId === PROBE_ACTION_IDS.crash) {
     recordSideEffect({
       actionId: payload.actionId,
@@ -352,6 +374,15 @@ function buildReceiptForAction(payload: ActionExecutePayload): ActionReceiptPayl
       code: "probe_action_failed",
       evidence: { nativeEvent: "probe_probe_fail" },
       postcondition: { satisfied: false },
+      worldRevision,
+    };
+  }
+  if (payload.actionId === PROBE_ACTION_IDS.emitObservation) {
+    return {
+      ...base,
+      status: "succeeded",
+      evidence: { nativeEvent: "probe_emit_observation" },
+      postcondition: { satisfied: true },
       worldRevision,
     };
   }

@@ -71,6 +71,7 @@ export const PROBE_ACTION_IDS = Object.freeze({
   uncertain: "probe_uncertain",
   lateReceipt: "probe_late_receipt",
   republish: "probe_republish_catalog",
+  emitObservation: "probe_emit_observation",
   crash: "probe_crash",
 } as const);
 
@@ -184,6 +185,15 @@ export const FAKE_ADAPTER_ACTIONS: readonly ActionDescriptorDeclaration[] = [
       additionalProperties: false,
       properties: { catalogRevision: { type: "integer", minimum: 1 } },
     },
+    policyTags: [],
+  },
+  {
+    id: PROBE_ACTION_IDS.emitObservation,
+    version: 1,
+    title: "Emit an observation event",
+    description: "Pushes one session-bound observation event before returning its receipt.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
     policyTags: [],
   },
   {

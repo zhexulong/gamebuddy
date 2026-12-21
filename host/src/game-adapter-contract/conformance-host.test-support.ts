@@ -23,7 +23,7 @@ import { GAME_ADAPTER_PROTOCOL, validateGameAdapterMessage } from "./contract.js
 const REQUEST_TIMEOUT_MS = 5_000;
 const CHILD_CLOSE_TIMEOUT_MS = 2_000;
 
-type AdapterInitiatedType = "hello" | "session.claim" | "catalog.publish";
+type AdapterInitiatedType = "hello" | "session.claim" | "catalog.publish" | "observation";
 type ObservationReply = GameAdapterWireMessageOf<"observation.result"> | GameAdapterWireMessageOf<"error">;
 
 type PendingRequest = Readonly<{
@@ -378,7 +378,12 @@ export class AdapterConformanceHost {
       pending.resolve(message);
       return;
     }
-    if (message.type !== "hello" && message.type !== "session.claim" && message.type !== "catalog.publish") {
+    if (
+      message.type !== "hello" &&
+      message.type !== "session.claim" &&
+      message.type !== "catalog.publish" &&
+      message.type !== "observation"
+    ) {
       this.#fail(new Error(`unexpected_adapter_frame:${message.type}`));
       return;
     }
