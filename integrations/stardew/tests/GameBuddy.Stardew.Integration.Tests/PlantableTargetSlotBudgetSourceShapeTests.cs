@@ -89,9 +89,7 @@ public sealed class PlantableTargetSlotBudgetSourceShapeTests
     {
         string root = System.IO.Path.GetDirectoryName(RepositoryFile())!;
         return string.Join(
-            "
-
-",
+            "\n",
             System.IO.Directory.EnumerateFiles(root, "farmhandexecutioncontroller*.cs")
                 .Concat(System.IO.Directory.EnumerateFiles(root, "farmhandtargetdiscovery*.cs"))
                 .OrderBy(path => path, StringComparer.Ordinal)
