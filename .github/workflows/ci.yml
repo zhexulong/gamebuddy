@@ -382,6 +382,13 @@ jobs:
       # which is what `assertLiveRunArtifactFresh` in the harness loader requires.
       - run: pnpm --dir host build:test
         timeout-minutes: 15
+      # The tools/lib suites read the compiled Host test artifact, the built vendor packages and the two fixed native
+      # helper pairs (`windows-stale-lock-reclaimer` / `windows-reparse-inspector`); the host job builds the same
+      # pairs before its compiled suite for the identical reason.
+      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
+      - run: node host/scripts/build-windows-reparse-inspector.mjs
+      - name: the tools/lib suites, whose runner nothing invoked
+        run: pnpm run test:tools-lib
       # `check-release-generation-self-contained` asks whether the generation on disk holds every module it names AND
       # every module the current `production-artifact.config.json` declares - measured 2026-11-07 it did not hold
       # `composition/companion-session-reflection.js`, whose import lives in a source file emitted a day after the
@@ -559,8 +566,6 @@ jobs:
           pnpm run test:game-action-program
           pnpm run test:stardew-nogame
           pnpm run test:stardew-action-surface-export
-      - name: the tools/lib suites, whose runner nothing invoked
-        run: pnpm run test:tools-lib
       # THE SUITE STEPS BELOW CARRY `!cancelled()`, and that is not decoration. Every step in this
       # job can fail ahead of them - the install, the restore, the compile gate just above - and a
       # skipped step is indistinguishable from a passing one in the job's own verdict: the run says
