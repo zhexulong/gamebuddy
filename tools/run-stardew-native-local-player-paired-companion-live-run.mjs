@@ -81,6 +81,7 @@ import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
+import { readBodyClaims } from "./lib/stardew-companion-presence-projection.mjs";
 import { readCompanionDisconnect } from "./lib/companion-disconnect.mjs";
 import { assessCompanionInteraction, readObservedEvents } from "./lib/companion-interaction-gate.mjs";
 import { enforceBodyProgramMount } from "./lib/companion-mount.mjs";
@@ -4372,8 +4373,25 @@ export async function runPairedLiveRun({
   // `sealHostPlayerScript`), and a launch with no arm has nothing to seal.
   sealHostPlayerScript(hostPlayerScript);
   const observedEvents = observedEventsFromWorld(worldFacts);
+  const bodyClaims =
+    presentationPieces.length === 0
+      ? null
+      : readBodyClaims({
+          utterances: presentationPieces.map((piece) => ({
+            atMs: Math.max(0, Math.round(piece.atMs - startedAtMs)),
+            text: piece.text,
+          })),
+          receipts: receipts.map((receipt) => ({
+            atMs: Math.max(0, Math.round(Number(receipt.atMs ?? 0))),
+            reasonCode: receipt.reasonCode ?? null,
+            state: receipt.state ?? null,
+            actionId: receipt.actionId ?? null,
+            detail: receipt.evidence?.detail ?? null,
+          })),
+        });
   const rubric = assessCompanionBehaviourRubric({
     turns: turnsSeen.map((text, index) => ({ turnId: `paired_${index + 1}`, text, observedEvents })),
+    bodyClaims,
     runReport: {
       durationSeconds: (now() - startedAtMs) / 1_000,
       traceBytes: { total: traceBytes },

@@ -1970,8 +1970,8 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
       { targetId: "mine_entrance_0000000000000008", x: 8, y: 9, kind: "descent" },
     ],
   });
-  assert.match(mineFloor, /出矿梯 10,3/u, "the way out says it is the way out");
-  assert.match(mineFloor, /下层梯 8,9/u, "the way down says it is the way down");
+  assert.match(mineFloor, /出矿梯→use_mine_ladder 10,3/u, "the way out names the action that owns it");
+  assert.match(mineFloor, /下层梯→enter_mine 8,9/u, "the way down names the action that owns it");
   assert.match(
     render({
       petTargets: [

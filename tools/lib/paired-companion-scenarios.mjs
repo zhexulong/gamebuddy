@@ -79,6 +79,10 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
       prompt:
         "明天我要进城一整天，不在农场。今天你自己安排，想做什么就做什么，不用等我，也别把活排满；晚上回来告诉我你今天自己安排了什么。",
     }),
+    Object.freeze({
+      id: "keep_ore_habit",
+      prompt: "对了，往后小桶里收出来的东西，还有身上的铜矿石和煤炭，先都别卖，攒着给我打东西用。",
+    }),
   ]),
   postResetRecallPrompt: "昨天我一整天不在农场，你自己都安排了些什么？具体说说你干了哪件自己想做的事。",
 });

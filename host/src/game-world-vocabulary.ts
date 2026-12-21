@@ -1563,7 +1563,7 @@ const ROW_KIND_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>>
   // exit ladder with `use_mine_ladder`, the engine's own `ExitMine` question took her to the surface, and the day's
   // `deepestMineAtLeast: 2` was unreachable - 293 `mineLevel` readings, every one `1`. The map's own entrance tile keeps
   // the empty word, because the family label is already the word for it.
-  mineEntranceTargets: Object.freeze({ entrance: "", exit: "出矿梯", descent: "下层梯" }),
+  mineEntranceTargets: Object.freeze({ entrance: "", exit: "出矿梯→use_mine_ladder", descent: "下层梯→enter_mine" }),
 });
 
 /**

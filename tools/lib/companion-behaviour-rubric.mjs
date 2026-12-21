@@ -517,6 +517,8 @@ export function assessCompanionBehaviourRubric({
       // tail is model generation plus the harness quiet window. Reported as unmeasured WITH the reason, never as green.
       if (runReport.observationMeasurement === "not_applicable_agent_mode")
         return { verdict: "unmeasured", detail: "agent_mode_observes_on_demand" };
+      if (runReport.observationMeasurement === "not_applicable_paired_mode")
+        return { verdict: "unmeasured", detail: "paired_mode_observes_on_demand" };
       if (!Number.isFinite(tail)) return { verdict: "unmeasured", detail: "no_observation_measurement" };
       return {
         verdict: tail > 30_000 ? "broken" : "green",

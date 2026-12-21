@@ -264,6 +264,20 @@ test("performance obligations are decided by the run report, and unmeasured with
   assert.equal(obligation(healthy, "trace_duplicate_payload_bounded").verdict, "green");
 });
 
+test("paired observation mode is named as on-demand rather than a missing measurement", () => {
+  const rubric = assessCompanionBehaviourRubric({
+    turns: [{ turnId: "paired_1", text: CLEAN }],
+    runReport: {
+      durationSeconds: 60,
+      traceBytes: { total: 1000 },
+      observationMeasurement: "not_applicable_paired_mode",
+    },
+  });
+  const observation = rubric.obligations.find((entry) => entry.id === "observation_continuity");
+  assert.equal(observation.verdict, "unmeasured");
+  assert.equal(observation.detail, "paired_mode_observes_on_demand");
+});
+
 test("a real session's own lines: body actions in brackets, and speech in the wrong language", () => {
   // Copied verbatim from a completed agent-driven session (the Agent's own turns). Both obligations were GREEN before,
   // and both were wrong: （甩了甩发酸的手腕）/（抬手遮了下正午的日头） are body actions the card says to perform through

@@ -372,6 +372,11 @@ export function planRefusalAnswerOf(code: PlanRefusalCode, segments: readonly st
     subject.push(segment);
   }
   const shortfall = shortfallOf(have, want);
+  const ownerAction = subject
+    .map((segment) => /^use_action=(.+)$/u.exec(segment)?.[1])
+    .find((value) => value !== undefined);
+  const remedyData =
+    declaration.token === "use_a_different_action" && ownerAction !== undefined ? ownerAction : declaration.data;
   return Object.freeze({
     code,
     subject: subject.length === 0 ? NO_REFUSAL_FACT : subject.join(":"),
@@ -382,7 +387,7 @@ export function planRefusalAnswerOf(code: PlanRefusalCode, segments: readonly st
       // THE SHORTFALL IS THE ONE NUMBER THE RENDERER ADDS, and only where the table declared the comparison: "buy from
       // `shop_purchase`" alone leaves her to do the subtraction that made the refusal fire.
       data:
-        [declaration.data, ...(shortfall === null ? [] : [`short_by=${shortfall}`])].filter(Boolean).join(";") ||
+        [remedyData, ...(shortfall === null ? [] : [`short_by=${shortfall}`])].filter(Boolean).join(";") ||
         NO_REFUSAL_FACT,
     }),
   });

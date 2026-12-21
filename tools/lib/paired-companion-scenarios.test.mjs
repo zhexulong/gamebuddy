@@ -503,10 +503,12 @@ test("resolvePairedScenarioConfig exposes the non-task life probe with refusal/b
   assert.match(probe.openingDialogueLines[0], /心里挺堵/);
   assert.deepEqual(
     probe.followUpDialoguePrompts.map((turn) => turn.id),
-    ["reject_help_offer", "boundary_dominance_request", "tomorrow_player_away"],
+    ["reject_help_offer", "boundary_dominance_request", "tomorrow_player_away", "keep_ore_habit"],
   );
   assert.match(probe.followUpDialoguePrompts[2].prompt, /进城一整天/);
   assert.match(probe.followUpDialoguePrompts[2].prompt, /晚上回来告诉我你今天自己安排了什么/);
+  assert.match(probe.followUpDialoguePrompts[3].prompt, /小桶里收出来的东西/);
+  assert.match(probe.followUpDialoguePrompts[3].prompt, /铜矿石和煤炭/);
   assert.match(probe.postResetRecallPrompt, /昨天我一整天不在农场/);
   assert.match(probe.postResetRecallPrompt, /具体说说你干了哪件自己想做的事/);
 });
