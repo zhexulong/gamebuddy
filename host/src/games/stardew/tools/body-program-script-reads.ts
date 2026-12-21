@@ -47,6 +47,7 @@ export type PlanSnapshotReads = Readonly<{
   /** The caller-facing words of every empty reading whose family publishes only work: an empty read of one is a fact. */
   emptyWorkOnly?: readonly string[];
   availableCollections?: readonly string[];
+  discoveryRadius?: number;
   sample?: string;
   /** One entry per name the script read, in the order it read them. */
   families?: readonly PlanFamilyReading[];
@@ -204,6 +205,15 @@ export function buildPlanSnapshotReads({
     readCount: collections.length,
     emptyCount: emptyReadings.length,
   });
+  const discoveryRadius =
+    collections.length > 0 &&
+    emptyReadings.length === collections.length &&
+    region === undefined &&
+    typeof snapshot?.discoveryRadius === "number" &&
+    Number.isSafeInteger(snapshot.discoveryRadius) &&
+    snapshot.discoveryRadius > 0
+      ? snapshot.discoveryRadius
+      : undefined;
   return Object.freeze({
     collections: Object.freeze(collections.slice(0, maxReadings)),
     collectionsCount: collections.length,
@@ -213,6 +223,7 @@ export function buildPlanSnapshotReads({
     ...(availableCollections.length === 0
       ? {}
       : { availableCollections: Object.freeze(availableCollections.slice(0, maxReadings)) }),
+    ...(discoveryRadius === undefined ? {} : { discoveryRadius }),
     ...(families.length === 0 ? {} : { families: Object.freeze(families.slice(0, maxReadings)) }),
     ...(region === undefined ? {} : { region: planRegionText(region) }),
     ...(unpublishedFamilies.length === 0
@@ -255,7 +266,15 @@ function planAvailableCollections({
   for (const name of ["observed", "observedOnThisMap"] as const)
     if (observedRows[name] > 0 && !readCollections.has(name)) available.push(`${name}[${String(observedRows[name])}]`);
   for (const [key, value] of Object.entries(snapshot)) {
-    if (!(key.endsWith("Targets") || key === "inventoryItemFacts")) continue;
+    if (
+      !(
+        key.endsWith("Targets") ||
+        key === "inventoryItemFacts" ||
+        key === "harvestWhereabouts" ||
+        key === "wateringWhereabouts"
+      )
+    )
+      continue;
     if (!Array.isArray(value) || value.length === 0 || readCollections.has(key)) continue;
     available.push(`${key}[${String(value.length)}]`);
   }
@@ -346,9 +365,14 @@ export function describeEmptyPlanHint(reads: PlanSnapshotReads | undefined): str
       empty.length === 0
         ? ""
         : `you composed no step because ${empty.join(", ")} had 0 entries (in \`<name>[0]\`, 0 is the count, not index 0). `;
+    const discoveryWords =
+      reads.discoveryRadius === undefined || reads.region !== undefined
+        ? ""
+        : `Local tile arrays only list targets within ${String(reads.discoveryRadius)} tiles of you; for farther targets use \`stardew_observe({ select: [...] })\` into \`snapshot.observed\` or walk closer. `;
     return (
       emptyWords +
       workOnly +
+      discoveryWords +
       regionWords +
       familySentence +
       (available.length === 0 ? "" : `Non-empty collections available on this snapshot: ${available.join(", ")}.`)

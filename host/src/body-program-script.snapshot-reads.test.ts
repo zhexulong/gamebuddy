@@ -952,3 +952,22 @@ test("a script guarding on t.targetId over snapshot.observed records missing tar
   assert.equal(clean.status, "compiled");
   assert.equal((clean as { observedTargetIdReads?: number }).observedTargetIdReads, 0);
 });
+
+test("an_empty_cropTargets_read_beside_farther_crops_names_discoveryRadius_whereabouts_and_observe", () => {
+  const refused = compile(
+    "for (const c of snapshot.cropTargets) {\n  if (c.watered === false) builder.water_crop({ x: c.x, y: c.y, charge: 0 });\n}",
+    {
+      enabledActionIds: ["water_crop", "harvest_crop"],
+      tile: { x: 45, y: 9 },
+      discoveryRadius: 6,
+      cropTargets: [],
+      harvestWhereabouts: [{ location: "Farm", readyForHarvestCount: 2, nearestX: 52, nearestY: 12 }],
+    },
+  );
+  assert.equal(refusalOf(refused), "plan_script_empty_no_builder_call:rows=cropTargets:0");
+  const hint = describeEmptyPlanHint(readsOf(refused)) ?? "";
+  assert.match(hint, /cropTargets had 0 entries/u);
+  assert.match(hint, /harvestWhereabouts\[1\]/u);
+  assert.match(hint, /6 tiles/u);
+  assert.match(hint, /stardew_observe/u);
+});
