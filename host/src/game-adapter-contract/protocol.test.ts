@@ -4,6 +4,7 @@ import test from "node:test";
 import { TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.js";
 import {
   validateAdapterCatalogPublish,
+  validateAdapterData,
   validateAdapterDeclaration,
   validateAdapterObservationKinds,
 } from "./adapter-schema.js";
@@ -374,6 +375,39 @@ test("adapter declarations enforce the supported closed schema subset", () => {
     ],
   });
   assert.deepEqual(observation, []);
+});
+
+test("adapter runtime data validation catches undeclared shapes after the schema subset passes", () => {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["cells"],
+    properties: {
+      cells: {
+        type: "array",
+        minItems: 1,
+        maxItems: 2,
+        items: { type: "string", minLength: 1, maxLength: 8 },
+      },
+      count: { type: "integer", minimum: 1, maximum: 4 },
+      mode: { type: "string", enum: ["a", "b"] },
+    },
+  };
+  assert.deepEqual(validateAdapterData(schema, { cells: ["ok"], count: 2, mode: "a" }), []);
+  const invalid = validateAdapterData(schema, { cells: [], count: 1.5, mode: "c", extra: true });
+  assert.deepEqual(
+    invalid.map((entry) => entry.code).sort(),
+    [
+      "adapter_data_additional_property",
+      "adapter_data_enum_mismatch",
+      "adapter_data_min_items",
+      "adapter_data_type_mismatch",
+    ].sort(),
+  );
+  assert.deepEqual(
+    validateAdapterData(schema, { count: 1 }).map((entry) => entry.code),
+    ["adapter_data_required_missing"],
+  );
 });
 
 test("catalog.publish payload and adapter hello observation kinds use the same closed subset", () => {

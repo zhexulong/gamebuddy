@@ -181,6 +181,24 @@ test("Adapter observation events push session-bound revisions without a Host req
   });
 });
 
+test("Host refuses adapter observation data that violates the declared result schema", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    await assert.rejects(
+      () =>
+        host.executeAction({
+          actionId: PROBE_ACTION_IDS.emitInvalidObservation,
+          actionVersion: 1,
+          catalogRevision: catalog.catalogRevision,
+          arguments: {},
+          actionIdempotencyKey: "act_emit_invalid_observation_1",
+          deadlineMs: 2_000,
+          stopEpoch: 0,
+        }),
+      /adapter_frame_schema_invalid:\$\.payload\.data\.cells:adapter_data_type_mismatch/u,
+    );
+  });
+});
+
 test("Host DAG scheduler sends one action.execute per node in dependency order", async () => {
   await withBoundHost(async ({ host, catalog }) => {
     const result = await runHostProgram(host, catalog, "dag-ok", [

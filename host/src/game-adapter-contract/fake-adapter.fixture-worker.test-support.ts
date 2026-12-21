@@ -302,6 +302,22 @@ function handleActionExecute(message: ActionExecuteMessage): void {
       },
     });
   }
+  if (payload.actionId === PROBE_ACTION_IDS.emitInvalidObservation) {
+    if (boundSessionId !== undefined) {
+      writeFrame({
+        ...frameBase("observation"),
+        requestId: nextEventId(),
+        sessionId: boundSessionId,
+        seq: observationSequence + 1,
+        payload: {
+          kind: PROBE_OBSERVATION_KIND,
+          worldRevision,
+          observedAt: "2026-12-20T00:00:00Z",
+          data: { cells: "not-an-array" },
+        },
+      });
+    }
+  }
   if (payload.actionId === PROBE_ACTION_IDS.crash) {
     recordSideEffect({
       actionId: payload.actionId,

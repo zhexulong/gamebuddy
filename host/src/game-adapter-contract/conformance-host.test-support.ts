@@ -18,6 +18,7 @@ import type {
   SpeechDeliverPayload,
   WelcomePayload,
 } from "./adapter-conformance-fixture.js";
+import { validateAdapterData } from "./adapter-schema.js";
 import { GAME_ADAPTER_PROTOCOL, validateGameAdapterMessage } from "./contract.js";
 
 const REQUEST_TIMEOUT_MS = 5_000;
@@ -96,6 +97,8 @@ export class AdapterConformanceHost {
   readonly #eventQueue: GameAdapterWireMessage[] = [];
   readonly #sentFrames: GameAdapterWireMessage[] = [];
   readonly #receivedFrames: GameAdapterWireMessage[] = [];
+  readonly #observationKinds = new Map<string, unknown>();
+  readonly #catalogActions = new Map<string, CatalogPublishPayload["actions"][number]>();
   #requestSequence = 0;
   #boundSessionId: string | undefined;
   #stderr = "";
@@ -351,6 +354,41 @@ export class AdapterConformanceHost {
     return message;
   }
 
+  #acceptAdapterDeclarationsAndValidateData(message: GameAdapterWireMessage): Error | undefined {
+    if (message.type === "hello") {
+      this.#observationKinds.clear();
+      for (const kind of message.payload.observationKinds) this.#observationKinds.set(kind.kind, kind.result);
+      return undefined;
+    }
+    if (message.type === "catalog.publish") {
+      this.#catalogActions.clear();
+      for (const action of message.payload.actions) this.#catalogActions.set(`${action.id}@${action.version}`, action);
+      return undefined;
+    }
+    const issueError = (issues: ReturnType<typeof validateAdapterData>): Error | undefined =>
+      issues.length === 0
+        ? undefined
+        : new Error(
+            `adapter_frame_schema_invalid:${issues
+              .slice(0, 4)
+              .map((entry) => `${entry.path}:${entry.code}`)
+              .join(",")}`,
+          );
+    if (message.type === "observation" || message.type === "observation.result") {
+      const resultSchema = this.#observationKinds.get(message.payload.kind);
+      if (resultSchema === undefined) return new Error(`adapter_observation_kind_undeclared:${message.payload.kind}`);
+      return issueError(validateAdapterData(resultSchema, message.payload.data, "$.payload.data"));
+    }
+    if (message.type === "action.receipt") {
+      const descriptor = this.#catalogActions.get(`${message.payload.actionId}@${message.payload.actionVersion}`);
+      if (descriptor === undefined)
+        return new Error(`adapter_action_undeclared:${message.payload.actionId}@${message.payload.actionVersion}`);
+      if (message.payload.result === undefined) return undefined;
+      return issueError(validateAdapterData(descriptor.resultSchema, message.payload.result, "$.payload.result"));
+    }
+    return undefined;
+  }
+
   #handleLine(line: string): void {
     let parsed: unknown;
     try {
@@ -365,6 +403,11 @@ export class AdapterConformanceHost {
       return;
     }
     const message = parsed as GameAdapterWireMessage;
+    const validationError = this.#acceptAdapterDeclarationsAndValidateData(message);
+    if (validationError !== undefined) {
+      this.#fail(validationError);
+      return;
+    }
     this.#receivedFrames.push(message);
     const replyTo = "replyTo" in message ? message.replyTo : undefined;
     if (replyTo !== undefined) {

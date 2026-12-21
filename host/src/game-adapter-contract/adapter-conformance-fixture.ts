@@ -72,6 +72,7 @@ export const PROBE_ACTION_IDS = Object.freeze({
   lateReceipt: "probe_late_receipt",
   republish: "probe_republish_catalog",
   emitObservation: "probe_emit_observation",
+  emitInvalidObservation: "probe_emit_invalid_observation",
   crash: "probe_crash",
 } as const);
 
@@ -192,6 +193,15 @@ export const FAKE_ADAPTER_ACTIONS: readonly ActionDescriptorDeclaration[] = [
     version: 1,
     title: "Emit an observation event",
     description: "Pushes one session-bound observation event before returning its receipt.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
+    policyTags: [],
+  },
+  {
+    id: PROBE_ACTION_IDS.emitInvalidObservation,
+    version: 1,
+    title: "Emit invalid observation event",
+    description: "Pushes observation data that violates the declared result schema for Host refusal testing.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
     resultSchema: { type: "object", additionalProperties: false, properties: {} },
     policyTags: [],
