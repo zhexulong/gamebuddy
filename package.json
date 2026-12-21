@@ -146,7 +146,7 @@
     "check:observation-signal-value": "node gates/product/check-observation-signal-value.mjs",
     "check:observe-asker-vocabulary": "node gates/product/check-observe-asker-vocabulary.mjs",
     "check:observe-entry-seams": "node gates/data/check-observe-entry-seams.mjs",
-    "check:packages-boundaries": "depcruise --config .dependency-cruiser.packages.cjs packages",
+    "check:packages-boundaries": "node node_modules/dependency-cruiser/bin/dependency-cruise.mjs --config .dependency-cruiser.packages.cjs packages",
     "check:packages-boundaries-ratchet": "node gates/arch/check-packages-boundaries.mjs",
     "check:parser-agreement": "node gates/arch/check-parser-agreement.mjs",
     "check:patched-engine-members-covered": "node gates/stardew/check-patched-engine-members-covered.mjs",
