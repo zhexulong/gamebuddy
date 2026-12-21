@@ -25,8 +25,8 @@
  * witness a surface would make that surface look covered by a file that is not in the commit. Both
  * directions are the same rule, so it is applied once, here.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { cleanOutputLines } from "./subprocess-output.mjs";
 
@@ -36,6 +36,19 @@ const toPosix = (path) => path.split(sep).join("/");
 
 /** Files git reports as untracked; a directory that is not a worktree reports none. */
 export function untrackedFiles(root) {
+  const topLevel = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" });
+  if (topLevel.status !== 0) return new Set();
+  const canonical = (value) => {
+    const resolved = realpathSync(resolve(value)).replaceAll("\\", "/").replace(/\/$/u, "");
+    return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  };
+  let rootPath;
+  try {
+    rootPath = canonical(root);
+  } catch {
+    return new Set();
+  }
+  if (canonical(String(topLevel.stdout).trim()) !== rootPath) return new Set();
   const result = spawnSync("git", ["ls-files", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" });
   if (result.status !== 0) return new Set();
   return new Set(cleanOutputLines(result.stdout).filter(Boolean).map(toPosix));

@@ -102,6 +102,17 @@ test("a changed test file runs itself, and a changed module runs the suites name
   ]);
 });
 
+test("a deleted test file is not selected as one of the commit's runnable tests", () => {
+  const files = {
+    "tools/keep.test.mjs": "",
+  };
+  const derived = derive({ changedPaths: ["tools/removed.test.mjs", "tools/keep.test.mjs"], files });
+  assert.deepEqual(
+    derived.tests.map((entry) => entry.path),
+    ["tools/keep.test.mjs"],
+  );
+});
+
 test("a changed module runs the suites that import it, and only those", () => {
   const files = {
     "host/src/games/stardew/bridge/protocol.ts": "export const frame = 1;\n",
@@ -235,10 +246,7 @@ test("prose naming the artifact is not a load, and a code line naming it is", ()
   assert.equal(artifactReference(" * The lane executes `host/dist-test/games/x.js` on purpose.\n"), null);
   assert.equal(artifactReference("// host/dist-test is gitignored\n"), null);
   assert.equal(artifactReference("/*\n * host/dist-test/x.js\n */\n"), null);
-  assert.match(
-    artifactReference('const ARTIFACT = "host/dist-test/games/x.js";\n'),
-    /host\/dist-test\/games\/x\.js/u,
-  );
+  assert.match(artifactReference('const ARTIFACT = "host/dist-test/games/x.js";\n'), /host\/dist-test\/games\/x\.js/u);
   // The gate that matters: a suite whose only mention is its own header is not derived, so the compile it does not need is
   // never asked for on the strength of a sentence.
   const need = deriveArtifactNeed({
@@ -305,7 +313,10 @@ test("the artifact walk is bounded, and a budget it spent is a reading rather th
 });
 
 test("a derivation that read no module is not a derivation that found no artifact", () => {
-  const need = deriveArtifactNeed({ tests: [{ path: "tools/a.test.mjs" }, { path: "tools/b.test.mjs" }], read: () => null });
+  const need = deriveArtifactNeed({
+    tests: [{ path: "tools/a.test.mjs" }, { path: "tools/b.test.mjs" }],
+    read: () => null,
+  });
   assert.equal(need.examined, 2);
   assert.equal(need.modules, 0);
   assert.deepEqual(need.reached, []);

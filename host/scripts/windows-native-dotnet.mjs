@@ -5,7 +5,7 @@ import { parseSdkLock, sdkVersionSatisfiesLock } from "./dotnet-sdk-lock.mjs";
 
 function minimalDotnetEnvironment(repositoryRoot, temporaryDirectoryName) {
   const temporaryRoot = resolve(repositoryRoot, ".tmp", temporaryDirectoryName);
-  return {
+  const environment = {
     SystemRoot: "C:\Windows",
     WINDIR: "C:\Windows",
     ComSpec: "C:\Windows\System32\cmd.exe",
@@ -20,11 +20,12 @@ function minimalDotnetEnvironment(repositoryRoot, temporaryDirectoryName) {
     APPDATA: resolve(temporaryRoot, "appdata"),
     LOCALAPPDATA: resolve(temporaryRoot, "localappdata"),
     DOTNET_CLI_HOME: resolve(temporaryRoot, "dotnet-home"),
-    NUGET_PACKAGES: resolve(temporaryRoot, "nuget-packages"),
+    NUGET_PACKAGES: process.env.NUGET_PACKAGES ?? resolve(process.env.USERPROFILE ?? repositoryRoot, ".nuget", "packages"),
     DOTNET_CLI_TELEMETRY_OPTOUT: "1",
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
     DOTNET_NOLOGO: "1",
   };
+  return environment;
 }
 
 export async function runBoundedDotnet(command, args, options) {
