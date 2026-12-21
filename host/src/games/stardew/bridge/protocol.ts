@@ -3842,9 +3842,6 @@ function receiptRefusalClause(value: Record<string, unknown>): string | null {
   if ("observation" in value) allowedKeys.push("observation");
   if ("piggybackedScene" in value) allowedKeys.push("piggybackedScene");
   if ("nativeNotices" in value) allowedKeys.push("nativeNotices");
-  if ("ownerKind" in value) allowedKeys.push("ownerKind");
-  if ("interruptible" in value) allowedKeys.push("interruptible");
-  if ("chore" in value) allowedKeys.push("chore");
   if (!hasExactKeys(value, allowedKeys))
     return `keys_unexpected:${
       Object.keys(value)
@@ -3860,10 +3857,6 @@ function receiptRefusalClause(value: Record<string, unknown>): string | null {
   if (validateExecutionOrigin(value.origin) !== null) return "origin";
   if (!Number.isSafeInteger(value.revision)) return "revision";
   if (value.evidence !== null && !isRecord(value.evidence)) return "evidence";
-  if (value.ownerKind !== undefined && (typeof value.ownerKind !== "string" || value.ownerKind.length > 128))
-    return "owner_kind";
-  if (value.interruptible !== undefined && typeof value.interruptible !== "boolean") return "interruptible";
-  if ("chore" in value && value.chore !== null && typeof value.chore !== "string") return "chore";
   if ("observation" in value && value.observation !== null && validateLocalObservation(value.observation) !== null)
     return "observation";
   if (
