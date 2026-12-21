@@ -37,6 +37,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          # The complexity ratchet re-reads every baseline row at its recorded `revision`
+          # (`tools/scripts/file-complexity-baseline.json`). actions/checkout defaults to depth 1,
+          # where `git rev-parse --verify <revision>^{commit}` finds nothing and the gate stops with
+          # `status=blocked baseline_revision_unreadable:<rev>`; the full history is the gate's input.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 11.1.3
