@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -47,9 +46,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..", "..", "..");
 const SOURCE_ROOT = path.join(ROOT, "ref", "external", "StardewValleyDecompiled", "Stardew Valley");
 const REGISTER = "integrations/stardew/action-development/contracts/generated/native-multiplayer-sensitivity.v1.json";
-const DECOMPILE_ROOT_ABSENT = existsSync(SOURCE_ROOT)
-  ? false
-  : `stardew_decompile_root_missing: ${SOURCE_ROOT}`;
 const execFileAsync = promisify(execFile);
 
 let cached = null;
@@ -97,7 +93,7 @@ async function audit() {
 const AUDIT_KINDS = ["terminal_in_delegate", "seam_not_terminal", "seam_writes_but_no_terminal"];
 const SUSPECT_KINDS = ["seam_not_terminal", "seam_writes_but_no_terminal"];
 
-test("审计覆盖全部「已注册但九谓词全拒」的 seam，每个都落到一个已知判据", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("审计覆盖全部「已注册但九谓词全拒」的 seam，每个都落到一个已知判据", async () => {
   const { artifact: a, candidates } = await audit();
   assert.equal(a.artifactKind, "stardew_action_seam_terminal_audit");
   // 审计人口不是测试能钉住的事实：它是 candidates 产物的 registeredWithoutCandidateSeam 行数，
@@ -128,7 +124,7 @@ test("审计覆盖全部「已注册但九谓词全拒」的 seam，每个都落
   assert.equal(a.counts.suspectSeamReferences, suspectFromAudit.length);
 });
 
-test("工具类 DoFunction 的 seam 引用正确：终态在委托目标", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("工具类 DoFunction 的 seam 引用正确：终态在委托目标", async () => {
   const { artifact: a } = await audit();
   const deleg = a.audit.filter((x) => x.kind === "terminal_in_delegate");
   // 这六条是产品事实：每个工具 DoFunction 自己不写世界终态，终态在它委托的方法里。
@@ -150,7 +146,7 @@ test("工具类 DoFunction 的 seam 引用正确：终态在委托目标", { ski
   for (const x of deleg) assert.ok(x.evidence.delegates.length > 0, `${x.actionId} 必须有委托目标`);
 });
 
-test("seam 引用指向非终态位置的 action 全部被列出（可疑，需解释而非当作缺陷）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("seam 引用指向非终态位置的 action 全部被列出（可疑，需解释而非当作缺陷）", async () => {
   const { artifact: a } = await audit();
   const ids = a.suspectSeamReferences.map((s) => s.actionId).sort();
   // 这些是**被审出来的事实**，不是测试要钉住的数字：register 每新增一个
@@ -184,7 +180,7 @@ test("seam 引用指向非终态位置的 action 全部被列出（可疑，需�
   }
 });
 
-test("ship_item 的记录 seam 是取句柄方法，无任何写入", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("ship_item 的记录 seam 是取句柄方法，无任何写入", async () => {
   const { artifact: a } = await audit();
   const s = a.suspectSeamReferences.find((x) => x.actionId === "ship_item");
   assert.equal(s.kind, "seam_not_terminal");
@@ -192,7 +188,7 @@ test("ship_item 的记录 seam 是取句柄方法，无任何写入", { skip: DE
   assert.equal(s.writes.length, 0, "getShippingBin 只返回 IInventory，不写任何字段");
 });
 
-test("harvest_crop 的 seam 只写玩家动画状态，不写终态", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("harvest_crop 的 seam 只写玩家动画状态，不写终态", async () => {
   const { artifact: a } = await audit();
   for (const id of ["harvest_crop"]) {
     const s = a.suspectSeamReferences.find((x) => x.actionId === id);
@@ -213,7 +209,7 @@ test("harvest_crop 的 seam 只写玩家动画状态，不写终态", { skip: DE
 // 引用让 gate 停在 `mp-insensitive` 并通过。修复后引用 `Object.placementAction`
 // 并判 `mp-observational`（理由见 register 的 observedEffect）。
 // 本测试钉住“该条目不再出现于可疑集合”，使引用回退会立即失败。
-test("place_wood_fence 的 seam 已引用真实变异点，不再可疑", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("place_wood_fence 的 seam 已引用真实变异点，不再可疑", async () => {
   const { artifact: a } = await audit();
   assert.equal(
     a.suspectSeamReferences.find((x) => x.actionId === "place_wood_fence"),
@@ -222,7 +218,7 @@ test("place_wood_fence 的 seam 已引用真实变异点，不再可疑", { skip
   );
 });
 
-test("每个可疑条目都带可核对的证据（调用列表或『无分支』标记）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("每个可疑条目都带可核对的证据（调用列表或『无分支』标记）", async () => {
   const { artifact: a } = await audit();
   for (const s of a.suspectSeamReferences) {
     const hasEvidence = s.callees.length > 0 || s.writes.length > 0;
@@ -234,7 +230,7 @@ test("每个可疑条目都带可核对的证据（调用列表或『无分支�
   }
 });
 
-test("产物声明审计不等同于判定 action 失效", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
+test("产物声明审计不等同于判定 action 失效", async () => {
   const { artifact: a } = await audit();
   for (const g of [
     "seam_not_terminal_means_the_recorded_method_does_not_write_terminal_state_it_does_not_prove_the_action_is_broken",
