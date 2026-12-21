@@ -58,7 +58,7 @@ test("a gate that could not be judged neither fails nor passes the run, and it i
   ]);
   assert.equal(weights.failed, null, "a prerequisite the run did not record is not a defect it caused");
   assert.deepEqual(weights.notMeasured, [
-    { gateId: "turn-yesterday-honesty", reason: "gate_cannot_judge_without_yesterday" },
+    { gateId: "turn-yesterday-honesty", reason: "gate_cannot_judge_without_yesterday", severity: "blocking" },
   ]);
   assert.deepEqual(weights.advisory, [], "not-measured is not advisory either: it is a third answer");
 });

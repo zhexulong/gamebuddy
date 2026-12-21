@@ -8,7 +8,6 @@ import {
   decideArtifactCopy,
   describeMissingMounts,
   LANE_MOUNTS,
-  LANE_NATIVE_PAIR_ROOT,
   modulesOutsideLane,
   planLaneMounts,
   planVendoredDistCopies,
@@ -115,17 +114,20 @@ test("a mount the main tree lacks is refused by name, because the gate that need
  * says where it looks. If the launcher's path changes - or leaves `native/` and the copy becomes unnecessary - this
  * fails rather than letting the scaffold publish to a directory nobody reads.
  */
-test("the native pair is placed where the live-run launcher checks for it", async () => {
+test("the native pair is built by the same publisher the live-run launcher imports", async () => {
   const launcher = fileURLToPath(
     new URL("../tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs", import.meta.url),
   );
   const source = await readFile(launcher, "utf8");
   const declared = /new URL\(\s*"([^"]*windows-stale-lock-reclaimer[^"]*)"\s*,\s*import\.meta\.url\s*\)/u.exec(source);
-  assert.notEqual(declared, null, "the launcher's pair root must be a URL the scaffold can resolve");
+  assert.notEqual(declared, null, "the launcher's builder URL must be a URL the scaffold can resolve");
   const checked = relative(resolve("."), fileURLToPath(new URL(declared[1], pathToFileURL(launcher))))
     .split(sep)
     .join("/");
-  assert.equal(checked, LANE_NATIVE_PAIR_ROOT);
+  assert.equal(checked, "host/scripts/build-windows-stale-lock-reclaimer.mjs");
+  const scaffold = await readFile(new URL("./new-lane-worktree.mjs", import.meta.url), "utf8");
+  assert.match(scaffold, /NATIVE_PAIR_PUBLISHER = "host\/scripts\/build-windows-stale-lock-reclaimer\.mjs"/u);
+  assert.doesNotMatch(scaffold, /native\/windows-stale-lock-reclaimer/);
 });
 
 test("the lane creator installs its own dependencies instead of linking another tree's", async () => {

@@ -54,21 +54,21 @@ internal sealed class InstalledGenerationSelection : IDisposable, IAsyncDisposab
                     !InstalledGenerationPaths.ValidGeneration(root.GetProperty("generation").GetString()) ||
                     !InstalledGenerationPaths.ValidDigest(root.GetProperty("inventoryDigest").GetString()) ||
                     !InstalledGenerationPaths.ValidDigest(root.GetProperty("runtimeAdmissionSha256").GetString()))
-                    throw new GuardianLaunchUnavailableException();
+                    throw new HostLaunchUnavailableException();
 
                 var generation = root.GetProperty("generation").GetString()!;
                 var runtimeAdmissionSha256 = root.GetProperty("runtimeAdmissionSha256").GetString()!;
                 var generationRoot = InstalledGenerationPaths.ChildDirectory(InstalledGenerationPaths.ChildDirectory(programRoot, "generations"), generation);
                 var runtimeAdmissionBytes = File.ReadAllBytes(InstalledGenerationPaths.ChildFile(generationRoot, "host-runtime-admission.json"));
-                if (!StringComparer.Ordinal.Equals(Digest(runtimeAdmissionBytes), runtimeAdmissionSha256)) throw new GuardianLaunchUnavailableException();
+                if (!StringComparer.Ordinal.Equals(Digest(runtimeAdmissionBytes), runtimeAdmissionSha256)) throw new HostLaunchUnavailableException();
                 return new InstalledGenerationSelection(pointerLock, programRoot, generation, root.GetProperty("inventoryDigest").GetString()!, runtimeAdmissionSha256, generationRoot, runtimeAdmissionBytes);
             }
             catch { pointerLock.Dispose(); throw; }
         }
-        catch (GuardianLaunchUnavailableException) { throw; }
+        catch (HostLaunchUnavailableException) { throw; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
         {
-            throw new GuardianLaunchUnavailableException(innerException: exception);
+            throw new HostLaunchUnavailableException(innerException: exception);
         }
     }
 
@@ -103,7 +103,7 @@ internal static class InstalledGenerationPaths
     internal static string ChildDirectory(string root, string relative)
     {
         var target = Path.GetFullPath(Path.Combine(root, relative));
-        if (!IsInside(root, target)) throw new GuardianLaunchUnavailableException();
+        if (!IsInside(root, target)) throw new HostLaunchUnavailableException();
         EnsureOrdinaryAncestors(root, target);
         EnsureOrdinaryDirectory(target);
         return target;
@@ -112,9 +112,9 @@ internal static class InstalledGenerationPaths
     internal static string ChildFile(string root, string relative)
     {
         var target = Path.GetFullPath(Path.Combine(root, relative));
-        if (!IsInside(root, target)) throw new GuardianLaunchUnavailableException();
+        if (!IsInside(root, target)) throw new HostLaunchUnavailableException();
         EnsureOrdinaryAncestors(root, target);
-        if (!File.Exists(target) || (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) throw new GuardianLaunchUnavailableException();
+        if (!File.Exists(target) || (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0) throw new HostLaunchUnavailableException();
         return target;
     }
 
@@ -128,7 +128,7 @@ internal static class InstalledGenerationPaths
     {
         EnsureOrdinaryDirectory(root);
         var relative = Path.GetRelativePath(root, target);
-        if (Path.IsPathFullyQualified(relative) || relative == ".." || relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) throw new GuardianLaunchUnavailableException();
+        if (Path.IsPathFullyQualified(relative) || relative == ".." || relative.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)) throw new HostLaunchUnavailableException();
         var current = root;
         var segments = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         for (var index = 0; index < segments.Length - 1; index++)
@@ -140,5 +140,5 @@ internal static class InstalledGenerationPaths
     }
 
     private static bool IsInside(string root, string candidate) => candidate.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    private static void EnsureOrdinaryDirectory(string path) { if (!Directory.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new GuardianLaunchUnavailableException(); }
+    private static void EnsureOrdinaryDirectory(string path) { if (!Directory.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new HostLaunchUnavailableException(); }
 }

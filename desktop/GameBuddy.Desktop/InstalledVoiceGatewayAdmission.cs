@@ -31,7 +31,7 @@ internal sealed class InstalledVoiceGatewayAdmission
                 value.GetProperty("nodeVersion").GetString() != NodeVersion ||
                 value.GetProperty("platform").GetString() != Platform ||
                 value.GetProperty("arch").GetString() != Arch)
-                throw new GuardianLaunchUnavailableException();
+                throw new HostLaunchUnavailableException();
 
             var entryRelative = value.GetProperty("entryPath").GetString();
             var entryDigest = value.GetProperty("entrySha256").GetString();
@@ -39,18 +39,18 @@ internal sealed class InstalledVoiceGatewayAdmission
             var protocolDigest = value.GetProperty("protocolSha256").GetString();
             if (!InstalledGenerationPaths.ValidRelativeFile(entryRelative) || !InstalledGenerationPaths.ValidDigest(entryDigest) ||
                 !InstalledGenerationPaths.ValidRelativeFile(protocolRelative) || !InstalledGenerationPaths.ValidDigest(protocolDigest))
-                throw new GuardianLaunchUnavailableException();
+                throw new HostLaunchUnavailableException();
 
             var entryPath = InstalledGenerationPaths.ChildFile(generationRoot, entryRelative!.Replace('/', Path.DirectorySeparatorChar));
             var protocolPath = InstalledGenerationPaths.ChildFile(generationRoot, protocolRelative!.Replace('/', Path.DirectorySeparatorChar));
             if (!Digest(entryPath).Equals(entryDigest, StringComparison.Ordinal) || !Digest(protocolPath).Equals(protocolDigest, StringComparison.Ordinal))
-                throw new GuardianLaunchUnavailableException();
+                throw new HostLaunchUnavailableException();
             return new AdmittedVoiceGateway(entryPath, protocolPath);
         }
-        catch (GuardianLaunchUnavailableException) { throw; }
+        catch (HostLaunchUnavailableException) { throw; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
         {
-            throw new GuardianLaunchUnavailableException(innerException: exception);
+            throw new HostLaunchUnavailableException(innerException: exception);
         }
     }
 

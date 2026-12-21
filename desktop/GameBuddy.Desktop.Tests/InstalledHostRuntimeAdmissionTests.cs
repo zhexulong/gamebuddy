@@ -9,10 +9,10 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [Fact]
     public async Task Selection_rejects_sidecar_digest_mismatch()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         await WritePointerAsync(generation, runtimeAdmissionSha256: new string('0', 64));
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => InstalledGenerationSelection.Acquire(generation.ProgramRoot));
+        Assert.Throws<HostLaunchUnavailableException>(() => InstalledGenerationSelection.Acquire(generation.ProgramRoot));
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [Fact]
     public async Task Selection_sidecar_copies_cannot_mutate_the_frozen_admission_input()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
         var first = selection.RuntimeAdmissionBytesCopy();
@@ -58,23 +58,10 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [Fact]
     public async Task Selection_rejects_legacy_or_malformed_pointer()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         await File.WriteAllTextAsync(generation.CurrentPointerPath, $"{{\"schema\":\"gamebuddy-host-production-current/v1\",\"generation\":\"{generation.GenerationId}\",\"inventoryDigest\":\"{new string('a', 64)}\"}}");
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => InstalledGenerationSelection.Acquire(generation.ProgramRoot));
-    }
-
-    [Fact]
-    public async Task Guardian_and_runtime_use_the_same_frozen_generation_selection()
-    {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
-        await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
-
-        using var runtime = new InstalledHostRuntimeAdmission().Admit(selection);
-        Assert.Equal(Path.Combine(generation.GenerationRoot, "bootstrap", "entry", "desktop-host-entry.internal.js"), runtime.BootstrapPath);
-        runtime.VerifyStillLocked();
-        await using var image = await new InstalledGenerationAdmission(generation.ProgramRoot).AdmitGuardianAsync(selection, CancellationToken.None);
-        Assert.Equal(generation.GenerationId, image.GenerationId);
+        Assert.Throws<HostLaunchUnavailableException>(() => InstalledGenerationSelection.Acquire(generation.ProgramRoot));
     }
 
     [Theory]
@@ -82,17 +69,17 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [InlineData("bootstrap/entry/desktop-host-entry.internal.js")]
     public async Task Admit_rejects_runtime_or_bootstrap_tamper(string admittedFile)
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         await File.AppendAllTextAsync(Path.Combine(generation.GenerationRoot, admittedFile.Replace('/', Path.DirectorySeparatorChar)), "tamper");
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => new InstalledHostRuntimeAdmission().Admit(selection));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledHostRuntimeAdmission().Admit(selection));
     }
 
     [Fact]
     public async Task Admit_rejects_legacy_bootstrap_path_in_admission_contract()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         var sidecarPath = Path.Combine(generation.GenerationRoot, "host-runtime-admission.json");
         var currentEntry = Path.Combine(generation.GenerationRoot, "bootstrap", "entry", "desktop-host-entry.internal.js");
         var obsoleteEntry = Path.Combine(generation.GenerationRoot, "desktop-runtime-bootstrap.internal.js");
@@ -103,7 +90,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
         await WritePointerAsync(generation);
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => new InstalledHostRuntimeAdmission().Admit(selection));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledHostRuntimeAdmission().Admit(selection));
     }
 
     [Fact]
@@ -116,7 +103,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
         // admission hash and the launch, the hash would be decorative. The lock is
         // a share-mode lock (FileReadData|FileExecute with FileShareRead only), so
         // the OS refuses the mutation rather than a second hash re-check catching it.
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
         using var admitted = new InstalledHostRuntimeAdmission().Admit(selection);
 
@@ -147,7 +134,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
             $"expected the share-mode lock to reject the mutation, got {exception?.GetType().Name ?? "no exception"}");
     }
 
-    private static async Task WritePointerAsync(DisposableInstalledGuardianGeneration generation, string? runtimeAdmissionSha256 = null)
+    private static async Task WritePointerAsync(DisposableInstalledGeneration generation, string? runtimeAdmissionSha256 = null)
     {
         var sidecar = await File.ReadAllBytesAsync(Path.Combine(generation.GenerationRoot, "host-runtime-admission.json"));
         using var inventory = JsonDocument.Parse(await File.ReadAllBytesAsync(Path.Combine(generation.GenerationRoot, "production-inventory.json")));

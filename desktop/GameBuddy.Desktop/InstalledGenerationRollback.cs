@@ -42,7 +42,7 @@ internal static class InstalledGenerationRollback
             {
                 rollbackPath = InstalledGenerationPaths.ChildFile(programRoot, RollbackPointerFileName);
             }
-            catch (GuardianLaunchUnavailableException)
+            catch (HostLaunchUnavailableException)
             {
                 return Result.NothingToRollBack;
             }
@@ -55,7 +55,7 @@ internal static class InstalledGenerationRollback
             WriteThroughTemporary(rollbackPath, currentBytes);
             return Result.Restored;
         }
-        catch (GuardianLaunchUnavailableException) { return Result.TargetUnavailable; }
+        catch (HostLaunchUnavailableException) { return Result.TargetUnavailable; }
         catch (UnauthorizedAccessException) { return Result.PointerBusy; }
         catch (IOException) { return Result.PointerBusy; }
     }
@@ -91,7 +91,7 @@ internal static class InstalledGenerationRollback
         catch (JsonException) { return false; }
         catch (KeyNotFoundException) { return false; }
         catch (InvalidOperationException) { return false; }
-        catch (GuardianLaunchUnavailableException) { return false; }
+        catch (HostLaunchUnavailableException) { return false; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }

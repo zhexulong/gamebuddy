@@ -199,7 +199,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             // unconditionally. It is handed to the lease below and released by its quit, not here.
             var ack = await ReadAcknowledgementAsync(parentStdoutReader, selection, bootstrapId, timeout.Token, watchdog, (stage) => lastStage = stage).ConfigureAwait(false);
             if (!WindowsNative.GetExitCodeProcess(process, out _) ||
-                WindowsNative.WaitForSingleObject(process, 0) != WindowsNative.WaitTimeout) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+                WindowsNative.WaitForSingleObject(process, 0) != WindowsNative.WaitTimeout) throw new HostLaunchUnavailableException("host_runtime_unavailable");
             parentStdoutReader.Dispose();
             parentStdoutReader = null;
 
@@ -222,7 +222,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             process = null;
             return lease;
         }
-        catch (GuardianLaunchUnavailableException exception)
+        catch (HostLaunchUnavailableException exception)
         {
             await AttachBootstrapDiagnosticsAsync(exception, childStderr, lastStage).ConfigureAwait(false);
             throw;
@@ -233,7 +233,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             // first means the launch was abandoned, the second means the child stopped
             // progressing and the silence watch named it. Reporting both as the generic runtime
             // failure is what hid the old whole-startup budget's expiry.
-            var unavailable = new GuardianLaunchUnavailableException(
+            var unavailable = new HostLaunchUnavailableException(
                 cancellationToken.IsCancellationRequested ? "host_runtime_unavailable" : BootstrapTimeoutCategory,
                 exception);
             await AttachBootstrapDiagnosticsAsync(unavailable, childStderr, lastStage).ConfigureAwait(false);
@@ -241,7 +241,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or OutOfMemoryException or JsonException)
         {
-            var unavailable = new GuardianLaunchUnavailableException("host_runtime_unavailable", exception);
+            var unavailable = new HostLaunchUnavailableException("host_runtime_unavailable", exception);
             await AttachBootstrapDiagnosticsAsync(unavailable, childStderr, lastStage).ConfigureAwait(false);
             throw unavailable;
         }
@@ -280,7 +280,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
     /// actually observed, and a capture that retained nothing says so instead of pretending
     /// the child was silent. It runs at most once per exception.
     /// </summary>
-    private static async Task AttachBootstrapDiagnosticsAsync(GuardianLaunchUnavailableException exception, ChildStderrCapture? capture, string? lastStage)
+    private static async Task AttachBootstrapDiagnosticsAsync(HostLaunchUnavailableException exception, ChildStderrCapture? capture, string? lastStage)
     {
         if (exception.Diagnostic is not null || (capture is null && lastStage is null)) return;
         var excerpt = capture is null ? null : await capture.ExcerptAsync().ConfigureAwait(false);
@@ -342,12 +342,12 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
         // the Desktop only fails closed when the provisioning-written file is provably absent,
         // so a launch that can never enter composition fails before the handshake starts.
         var manifestPath = Path.Combine(layout.OperationalRoot, DeploymentManifestFileName);
-        if (!File.Exists(manifestPath)) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        if (!File.Exists(manifestPath)) throw new HostLaunchUnavailableException("host_runtime_unavailable");
         if (options.Surface is not (HostBootstrapEnvironmentOptions.ComposedReferenceGameSurface or HostBootstrapEnvironmentOptions.ChatOnlySurface or HostBootstrapEnvironmentOptions.ManagementSurface))
-            throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            throw new HostLaunchUnavailableException("host_runtime_unavailable");
         var nonce = options.TavernNarrativeGateNonceSha256;
         if (nonce is not null && !ValidTavernNarrativeGateNonceSha256(nonce))
-            throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            throw new HostLaunchUnavailableException("host_runtime_unavailable");
         // Voice is an optional capability delivered to the Host wire
         // (connectOptionalVoiceSurface) as a strictly paired port/token pair:
         // both absent means pure text, one absent is a composition bug and
@@ -355,11 +355,11 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
         var voicePort = options.VoicePort;
         var voiceToken = options.VoiceToken;
         if (voicePort is null != voiceToken is null)
-            throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            throw new HostLaunchUnavailableException("host_runtime_unavailable");
         if (voicePort is not null && (voicePort < 1 || voicePort > 65_535))
-            throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            throw new HostLaunchUnavailableException("host_runtime_unavailable");
         if (voiceToken is not null && !ValidVoiceToken(voiceToken))
-            throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            throw new HostLaunchUnavailableException("host_runtime_unavailable");
 
         // The child environment is a DECLARED block, not the launcher's environment:
         // the admitted bundled Host receives exactly the frozen wire environment plus
@@ -434,7 +434,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
     private static string RequiredEnvironment(string name)
     {
         var value = Environment.GetEnvironmentVariable(name);
-        if (string.IsNullOrWhiteSpace(value) || value.Contains('\0')) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        if (string.IsNullOrWhiteSpace(value) || value.Contains('\0')) throw new HostLaunchUnavailableException("host_runtime_unavailable");
         return value;
     }
 
@@ -450,12 +450,12 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
 
     private static void VerifyCreatedProcessBeforeFrame(WindowsNative.SafeProcessHandle process, uint expectedProcessId, string admittedRuntimePath)
     {
-        if (WindowsNative.GetProcessId(process) != expectedProcessId) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        if (WindowsNative.GetProcessId(process) != expectedProcessId) throw new HostLaunchUnavailableException("host_runtime_unavailable");
         var buffer = new char[32768];
         uint length = (uint)buffer.Length;
         if (!WindowsNative.QueryFullProcessImageName(process, 0, buffer, ref length) || length == 0 ||
             !StringComparer.OrdinalIgnoreCase.Equals(Path.GetFullPath(new string(buffer, 0, checked((int)length))), Path.GetFullPath(admittedRuntimePath)))
-            throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            throw new HostLaunchUnavailableException("host_runtime_unavailable");
         VerifySameCurrentUserSid(process);
     }
 
@@ -473,7 +473,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
                 {
                     currentSid = ReadTokenUserSid(currentToken);
                     childSid = ReadTokenUserSid(childToken);
-                    if (!WindowsNative.EqualSid(currentSid, childSid)) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+                    if (!WindowsNative.EqualSid(currentSid, childSid)) throw new HostLaunchUnavailableException("host_runtime_unavailable");
                 }
                 finally
                 {
@@ -494,7 +494,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             if (!WindowsNative.GetTokenInformation(token, WindowsNative.TokenUser, buffer, required, out var written) || written != required) WindowsNative.ThrowLastError("host_runtime_unavailable");
             var tokenUser = Marshal.PtrToStructure<WindowsNative.TokenUserInformation>(buffer);
             var sidLength = tokenUser.User.Sid == IntPtr.Zero ? 0 : WindowsNative.GetLengthSid(tokenUser.User.Sid);
-            if (sidLength == 0) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            if (sidLength == 0) throw new HostLaunchUnavailableException("host_runtime_unavailable");
             var sid = Marshal.AllocHGlobal(checked((int)sidLength));
             var bytes = new byte[checked((int)sidLength)];
             Marshal.Copy(tokenUser.User.Sid, bytes, 0, bytes.Length);
@@ -555,7 +555,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             writer.WriteEndObject();
         }
         var document = bytes.ToArray().Append((byte)'\n').ToArray();
-        if (document.Length > MaxWireBytes || document.Contains((byte)'\r') || document.Contains((byte)0)) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        if (document.Length > MaxWireBytes || document.Contains((byte)'\r') || document.Contains((byte)0)) throw new HostLaunchUnavailableException("host_runtime_unavailable");
         return document;
     }
 
@@ -588,7 +588,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
         }, cancellationToken).ConfigureAwait(false);
         // No acknowledgement before the end of the stream is the child closing its own handshake,
         // which is exactly the failure an empty read reported before.
-        return acknowledgement ?? throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        return acknowledgement ?? throw new HostLaunchUnavailableException("host_runtime_unavailable");
     }
 
     /// <summary>
@@ -604,11 +604,11 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
         ValidateOneWireDocument(frame);
         using var document = JsonDocument.Parse(frame[..^1]);
         var value = document.RootElement;
-        if (value.ValueKind != JsonValueKind.Object) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        if (value.ValueKind != JsonValueKind.Object) throw new HostLaunchUnavailableException("host_runtime_unavailable");
         var schema = value.TryGetProperty("schema", out var schemaValue) && schemaValue.ValueKind == JsonValueKind.String ? schemaValue.GetString() : null;
         if (schema == StatusSchema)
         {
-            if (!TryReadStatus(value, out var stage, out var waitingForPlayerInput)) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            if (!TryReadStatus(value, out var stage, out var waitingForPlayerInput)) throw new HostLaunchUnavailableException("host_runtime_unavailable");
             // The child proved it is progressing. A frame that names the player decision it is
             // about to wait for suspends the silence watch; the next frame that does not arms it
             // again.
@@ -620,7 +620,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
             acknowledgement = new HostBootstrapResult(drainDeadlineMs, stepHangDeadlineMs);
             return null;
         }
-        throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        throw new HostLaunchUnavailableException("host_runtime_unavailable");
     }
 
     /// <summary>
@@ -711,7 +711,7 @@ internal sealed class RuntimeSupervisor : IAsyncDisposable
     private static void ValidateOneWireDocument(byte[] bytes)
     {
         if (bytes.Length == 0 || bytes.Length > MaxWireBytes || bytes[0] == 0xEF && bytes.Length >= 3 && bytes[1] == 0xBB && bytes[2] == 0xBF || bytes.Contains((byte)0) || bytes.Contains((byte)'\r') || bytes[^1] != (byte)'\n' || bytes[..^1].Contains((byte)'\n'))
-            throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+            throw new HostLaunchUnavailableException("host_runtime_unavailable");
     }
 
     private static string Quote(string value) => $"\"{value.Replace("\"", "\\\"")}\"";
@@ -808,7 +808,7 @@ internal static class HostBootstrapPipeIo
                 for (var index = 0; index < count; index++)
                 {
                     frame.WriteByte(buffer[index]);
-                    if (frame.Length > maximumFrameBytes) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+                    if (frame.Length > maximumFrameBytes) throw new HostLaunchUnavailableException("host_runtime_unavailable");
                     if (buffer[index] != (byte)'\n') continue;
                     var complete = frame.ToArray();
                     frame.SetLength(0);
@@ -905,7 +905,14 @@ internal static class HostBootstrapPipeIo
             }
         }
 
-        public void Dispose() => Cancel();
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                endpoint = null;
+                worker = null;
+            }
+        }
     }
 }
 

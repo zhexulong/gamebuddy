@@ -1549,19 +1549,6 @@ export const KEY_SEQUENCES = Object.freeze([
     },
     owner: "the release publication lane",
   },
-  {
-    fact: "guardian session hello",
-    reader: {
-      file: "tools/lib/guardian-role-broker.mjs",
-      schema: "gamebuddy-desktop-guardian-session/v1",
-    },
-    authority: "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
-    derives: {
-      kind: "json",
-      file: "host/src/bootstrap/wire/desktop-guardian-session-hello.keys.json",
-    },
-    owner: "the desktop guardian lane",
-  },
 ]);
 
 /** The gate's own command: print the reading, then the findings, then the verdict. */

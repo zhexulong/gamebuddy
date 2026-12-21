@@ -282,7 +282,7 @@ public sealed class VoicePreferenceFileReaderTests
         Assert.DoesNotContain("File.Copy", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Environment", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RuntimeSupervisor", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("GuardianLaunchUnavailableException", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("HostLaunchUnavailableException", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DesktopHostBootstrapBroker", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Program", source, StringComparison.Ordinal);
         Assert.DoesNotContain("v2", source, StringComparison.Ordinal);

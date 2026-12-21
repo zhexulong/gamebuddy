@@ -131,7 +131,10 @@ test("denying an experimental action also closes its opt-in path", () => {
 test("the fixtures write the derived policy shape and none of the retired fields", () => {
   // The retired fields are what the runners used to assert. Keeping them out of
   // the fixtures is what makes the whole suite stop breaking on a lifecycle move.
-  const fixture = readFileSync(resolve(ROOT, "tools/lib/stardew-native-local-player-fixture.mjs"), "utf8");
+  const fixture = readFileSync(
+    resolve(ROOT, "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"),
+    "utf8",
+  );
   assert.match(fixture, /result\.DeniedActions = \[\];/);
   assert.match(fixture, /result\.DeniedActionFamilies = \[\];/);
   assert.match(fixture, /result\.ExperimentalActions = actions\.filter/);

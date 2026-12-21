@@ -31,20 +31,20 @@ public sealed class InstalledVoiceGatewayAdmissionTests
         root.Write("entry.js", "entry");
         root.Write("protocol.js", "protocol");
         root.WriteSidecar("g", "d", "entry.js", root.Digest("entry.js"), "protocol.js", root.Digest("protocol.js"));
-        Assert.Throws<GuardianLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, field == "generation" ? "other" : "g", field == "inventoryDigest" ? "other" : "d"));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, field == "generation" ? "other" : "g", field == "inventoryDigest" ? "other" : "d"));
     }
 
     [Fact]
     public void Admit_rejects_missing_sidecar_or_file_and_digest_mismatch()
     {
         using var root = TemporaryRoot.Create();
-        Assert.Throws<GuardianLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
         var entry = root.Write("entry.js", "entry");
         var protocol = root.Write("protocol.js", "protocol");
         root.WriteSidecar("g", "d", "entry.js", root.Digest("entry.js"), "missing.js", "0".PadLeft(64, '0'));
-        Assert.Throws<GuardianLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
         root.WriteSidecar("g", "d", "entry.js", "0".PadLeft(64, '0'), "protocol.js", root.Digest("protocol.js"));
-        Assert.Throws<GuardianLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class InstalledVoiceGatewayAdmissionTests
         root.Write("entry.js", "entry");
         root.Write("protocol.js", "protocol");
         root.WriteSidecar("g", "d", "../entry.js", root.Digest("entry.js"), "protocol.js", root.Digest("protocol.js"), unknown: true);
-        Assert.Throws<GuardianLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
     }
 
     private sealed class TemporaryRoot : IDisposable

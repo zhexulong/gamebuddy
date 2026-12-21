@@ -27,9 +27,6 @@
  * A provider that cannot answer is the failure that costs the most wall clock for the least evidence - two runs ended
  * `503 auth_unavailable` with zero tokens, and nothing in their results said the provider had never been asked.
  *
- * The Guardian session was retired from the Host bootstrap path (Stage 1): the Host no longer connects a
- * `GameBuddy.HostGuardian.*` endpoint during bootstrap, so absence of one is no longer a preflight prerequisite.
- * `probeGuardianPipe` and `probeDesktopSupervisor` remain exported as read-only diagnostics for the live-run capture
  * harnesses; they do not refuse a run.
  *
  * Every check therefore reports one of three verdicts, not two: `passed`, `blocked` (a condition this host fails) and
@@ -315,46 +312,12 @@ export function providerReadinessRefusal(readiness) {
   return `provider_not_ready:${readiness.provider}:${readiness.model ?? "unknown"}:${readiness.reason}`;
 }
 
-/* ------------------------------------------------------------------ the Desktop guardian endpoint */
-
-/**
- * The endpoint prefix of the retired native Guardian session, kept for the read-only capture diagnostics.
- *
- * The Host bootstrap no longer connects this endpoint; the native Desktop broker remains in the tree for
- * Stage 2 retirement and still names `GameBuddy.HostGuardian.<bootstrapId>`.
- */
-export const GUARDIAN_ENDPOINT_PREFIX = "GameBuddy.HostGuardian.";
-
-const WINDOWS_NAMED_PIPE_DIRECTORY = "\\\\.\\pipe\\";
-
-/**
- * Whether a Desktop guardian endpoint is bound on this machine right now, read without launching anything.
- *
- * Legacy diagnostic only: the Host bootstrap no longer depends on this endpoint. Read-only, and deliberately
- * never connects.
- */
-export function probeGuardianPipe({
-  readPipeDirectory = () => readdirSync(WINDOWS_NAMED_PIPE_DIRECTORY),
-  prefix = GUARDIAN_ENDPOINT_PREFIX,
-} = {}) {
-  let names;
-  try {
-    names = readPipeDirectory();
-  } catch (error) {
-    const code = typeof error?.code === "string" ? error.code : String(error?.message ?? error);
-    return Object.freeze({ endpoints: Object.freeze([]), examined: 0, unreadable: code });
-  }
-  const endpoints = [...names]
-    .map((name) => String(name))
-    .filter((name) => name.startsWith(prefix))
-    .sort();
-  return Object.freeze({ endpoints: Object.freeze(endpoints), examined: names.length, unreadable: null });
-}
+/* ------------------------------------------------------------------ the Desktop supervisor diagnostic */
 
 /**
  * Whether the native Desktop supervisor is installed for this user, read from the file system alone.
  *
- * Legacy diagnostic for the capture harnesses; the Host bootstrap no longer requires a supervisor.
+ * Read-only diagnostic for the capture harnesses.
  */
 export function probeDesktopSupervisor({ localAppData = process.env.LOCALAPPDATA ?? null, exists = existsSync } = {}) {
   if (typeof localAppData !== "string" || localAppData.length === 0)

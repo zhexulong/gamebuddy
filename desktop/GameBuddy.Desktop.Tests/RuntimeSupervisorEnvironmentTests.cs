@@ -105,7 +105,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         using var layout = CreateLayout();
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
     }
 
     [Theory]
@@ -118,7 +118,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { Surface = surface }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { Surface = surface }));
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { TavernNarrativeGateNonceSha256 = nonce }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { TavernNarrativeGateNonceSha256 = nonce }));
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
         {
             VoicePort = port,
             VoiceToken = "vGQf7mKx2LpR9sBw4Aa1",
@@ -192,7 +192,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
         {
             VoicePort = 49731,
             VoiceToken = token,
@@ -206,8 +206,8 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoicePort = 49731 }));
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoiceToken = "vGQf7mKx2LpR9sBw4Aa1" }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoicePort = 49731 }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoiceToken = "vGQf7mKx2LpR9sBw4Aa1" }));
     }
 
     [Fact]

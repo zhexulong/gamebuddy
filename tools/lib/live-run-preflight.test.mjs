@@ -3,17 +3,15 @@
 // A gate nobody can make fail is decoration, which is why each case below builds the exact tree shape that check exists
 // for and asserts the code it must report. The good tree is the control.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import {
-  GUARDIAN_ENDPOINT_PREFIX,
   importsWithoutStarting,
   preflightLiveRun,
   probeDesktopSupervisor,
-  probeGuardianPipe,
   probeProviderReadiness,
   providerReadinessRefusal,
 } from "./live-run-preflight.mjs";
@@ -317,37 +315,6 @@ test("a root whose profile names no model is refused before anything can be aske
   }
 });
 
-// ── The Desktop guardian endpoint (legacy diagnostic) ──
-//
-// The Guardian session was retired from the Host bootstrap path (Stage 1), so absence of a
-// `GameBuddy.HostGuardian.*` endpoint no longer refuses a run. The probes remain exported as read-only
-// diagnostics for the live-run capture harnesses; these cases pin the probe readings and the boundary
-// that the preflight no longer blocks on them.
-
-/** A pipe-directory reader standing in for the OS namespace: the names it would list. */
-const pipeDirectory =
-  (...names) =>
-  () =>
-    names;
-
-const GUARDIAN_ENDPOINT = `${GUARDIAN_ENDPOINT_PREFIX}${"a".repeat(64)}`;
-
-test("an absent guardian endpoint no longer refuses preflight and is reported only as a legacy diagnostic", () => {
-  withRoot("preflight-guardian-absent-", (root) => {
-    const guardian = probeGuardianPipe({ readPipeDirectory: pipeDirectory("InitShutdown", "lsass", "edge") });
-    assert.deepEqual(guardian.endpoints, []);
-    assert.equal(guardian.examined, 3);
-
-    const result = preflightLiveRun({ ...freshGoodTree(root), guardian });
-    assert.equal(result.ok, true, JSON.stringify(result.checks));
-    assert.equal(
-      result.checks.some((entry) => entry.code === "guardian_pipe_reachable"),
-      false,
-    );
-    assert.deepEqual(failureCodes(result), []);
-  });
-});
-
 test("the supervisor probe reads the per-user program root from LOCALAPPDATA and nothing else", () => {
   const asked = [];
   const absent = probeDesktopSupervisor({
@@ -364,69 +331,3 @@ test("the supervisor probe reads the per-user program root from LOCALAPPDATA and
   });
   assert.deepEqual(probeDesktopSupervisor({ localAppData: null }), { programRoot: null, installed: null });
 });
-
-test("an unreadable pipe namespace is reported by the probe and never blocks preflight", () => {
-  withRoot("preflight-guardian-unreadable-", (root) => {
-    const guardian = probeGuardianPipe({
-      readPipeDirectory: () => {
-        const error = new Error("no such file or directory");
-        error.code = "ENOENT";
-        throw error;
-      },
-    });
-    assert.deepEqual(guardian, { endpoints: [], examined: 0, unreadable: "ENOENT" });
-    const result = preflightLiveRun({ ...freshGoodTree(root), guardian });
-    assert.equal(result.ok, true, JSON.stringify(result.checks));
-    assert.deepEqual(failureCodes(result), []);
-  });
-});
-
-test("a bound guardian endpoint is a probe reading the diagnostic names", () => {
-  const guardian = probeGuardianPipe({ readPipeDirectory: pipeDirectory("lsass", GUARDIAN_ENDPOINT) });
-  assert.deepEqual(guardian.endpoints, [GUARDIAN_ENDPOINT]);
-  assert.equal(guardian.examined, 2);
-});
-
-test("a stale artifact still fails preflight regardless of a legacy guardian reading", () => {
-  withRoot("preflight-guardian-order-", (root) => {
-    const tree = freshGoodTree(root);
-    touch(join(tree.releaseDir, "GameBuddy.Stardew.dll"), new Date(Date.now() - 120_000));
-    touch(join(tree.modRoot, "src", "Thing.cs"), new Date());
-    assert.equal(preflightLiveRun(tree).firstFailure.code, "mod_bundle_fresh");
-    const result = preflightLiveRun({
-      ...tree,
-      guardian: probeGuardianPipe({ readPipeDirectory: pipeDirectory("lsass") }),
-    });
-    assert.equal(result.firstFailure.code, "mod_bundle_fresh");
-  });
-});
-
-// The prefix in this module is a copy of the one legacy endpoint owner's spelling, and a copy is only safe
-// while it still matches. The Host bootstrap no longer connects it; the legacy broker and broker source do.
-const GUARDIAN_ENDPOINT_SPELLERS = Object.freeze([
-  "desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs",
-  "tools/lib/guardian-role-broker.mjs",
-  "tools/lib/guardian-role-broker.test.mjs",
-]);
-
-test("the guardian endpoint prefix is still the spelling its legacy owners use", () => {
-  const drifted = GUARDIAN_ENDPOINT_SPELLERS.filter(
-    (path) => !readFileSync(path, "utf8").includes(GUARDIAN_ENDPOINT_PREFIX),
-  );
-  assert.deepEqual(
-    drifted,
-    [],
-    `these files no longer spell "${GUARDIAN_ENDPOINT_PREFIX}", so the legacy diagnostic would silently examine nothing`,
-  );
-});
-
-test(
-  "the default probe reads this machine's own pipe namespace",
-  { skip: process.platform !== "win32" ? "the named-pipe namespace is a Windows fact" : false },
-  () => {
-    const guardian = probeGuardianPipe();
-    assert.equal(guardian.unreadable, null, JSON.stringify(guardian));
-    assert.ok(guardian.examined > 0, `examined ${String(guardian.examined)} named pipe(s)`);
-    assert.ok(Array.isArray(guardian.endpoints));
-  },
-);

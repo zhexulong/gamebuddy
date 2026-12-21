@@ -246,21 +246,6 @@ export async function addCanonicalWindowsStardewFolderPicker(fixtureRoot) {
   await writeFile(join(pairRoot, windowsStardewFolderPickerDescriptor.manifest), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStardewFolderPicker.exe","sha256":"${helperSha256}"}\n`);
 }
 
-export const windowsBootstrapGuardianDescriptor = {
-  kind: "verified_windows_bootstrap_guardian",
-  destination: "native/windows-bootstrap-guardian/win-x64",
-  helper: "GameBuddy.WindowsBootstrapGuardian.exe",
-  manifest: "windows-bootstrap-guardian.manifest.json",
-};
-export async function addCanonicalWindowsBootstrapGuardian(fixtureRoot) {
-  const pairRoot = join(fixtureRoot, "native", "windows-bootstrap-guardian", ".dist", "win-x64");
-  const helper = Buffer.from("canonical Windows bootstrap Guardian");
-  const helperSha256 = createHash("sha256").update(helper).digest("hex");
-  await mkdir(pairRoot, { recursive: true });
-  await writeFile(join(pairRoot, windowsBootstrapGuardianDescriptor.helper), helper);
-  await writeFile(join(pairRoot, windowsBootstrapGuardianDescriptor.manifest), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsBootstrapGuardian.exe","sha256":"${helperSha256}"}\n`);
-}
-
 export async function addBrowserArtifact(root, emitted, { extra = false, assetPath = "assets/app-abcdef12.js", profileId = "gamebuddy.tavern.browser.v1", schemaVersion = 1 } = {}) {
   const browserRoot = join(emitted, "browser", "tavern", "v1");
   const content = Buffer.from("console.log('browser artifact');\n");

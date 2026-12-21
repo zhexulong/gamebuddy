@@ -3,10 +3,6 @@
   "note": "Line-range citations of source code, recorded from a real scan by `node gates/stardew/check-stardew-source-citations.mjs --update` and never by hand. Each row is `{ path, cited }`: the file the claim is written in and the citation text, with no line number. A row whose citation is converted stops matching and reds the gate until it is deleted; a range that is not recorded here is red the moment it lands. Converting a citation changes the tree, then `--update` records what is left.",
   "rows": [
     {
-      "path": "desktop/GameBuddy.Desktop.Tests/GuardianPerAttemptTopologyTests.cs",
-      "cited": "WindowsNative.cs:95-97"
-    },
-    {
       "path": "dialogue-web/tests/i18n.test.mjs",
       "cited": "CompanionCabinProvisioning.cs:250-258"
     },
@@ -673,22 +669,6 @@
     {
       "path": "tools/lib/action-breadth.mjs",
       "cited": "farmhandexecutioncontroller.targetdiscovery.cs:1068-1080"
-    },
-    {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:245-252"
-    },
-    {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:268-286"
-    },
-    {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:60-79"
-    },
-    {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "GuardianSupervisor.cs:143-162"
     },
     {
       "path": "tools/lib/multiday-baseline.mjs",

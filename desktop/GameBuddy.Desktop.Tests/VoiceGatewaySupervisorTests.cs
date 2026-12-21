@@ -398,7 +398,7 @@ public sealed class VoiceGatewaySupervisorTests
         var source = File.ReadAllText(Source());
 
         Assert.DoesNotContain("GuardianSupervisor", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("GuardianLaunchUnavailableException", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("HostLaunchUnavailableException", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RuntimeSupervisor", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DesktopHostBootstrapBroker", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Program", source, StringComparison.Ordinal);

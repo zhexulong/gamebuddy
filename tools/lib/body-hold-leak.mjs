@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -130,21 +130,84 @@ export function readBodySlotActions({ slotsPath = SLOTS_PATH } = {}) {
   const members = [...source.matchAll(/internal\s+BodySlot<[^>]+>\s+(\w+)\s*\{\s*get;\s*\}/gu)].map(
     (match) => match[1],
   );
-  const rows = source.match(/new\s+SlotRow\(/gu)?.length ?? 0;
-  // The owner row's third argument: a literal action word, or the spec member the slot carries at runtime.
-  const ownerArguments = [...source.matchAll(/new\s+OwnerRow\(\s*code\s*,\s*[^,]+,\s*([^,]+),/gu)].map((match) =>
-    match[1].trim(),
-  );
-  const activityArguments = [
-    ...source.matchAll(/ActivityOwner\(\s*code\s*,\s*[^,]+,\s*"([a-z][a-z0-9_]{1,127})"\s*\)/gu),
-  ].map((match) => match[1]);
-  const actionIds = new Set([
-    ...ownerArguments.flatMap((argument) =>
-      /^"([a-z][a-z0-9_]{1,127})"$/u.test(argument) ? [argument.slice(1, -1)] : [],
-    ),
-    ...activityArguments,
-  ]);
-  const specCarried = ownerArguments.filter((argument) => /\.Action(?:Id)?$/u.test(argument));
+  const chunks = source.split(/new\s+SlotRow\(/u).slice(1);
+  const rows = chunks.length;
+  const actionIds = new Set();
+  const specCarried = [];
+  const callArguments = (text, name) => {
+    const at = text.indexOf(`${name}(`);
+    if (at < 0) return null;
+    let depth = 0;
+    const args = [];
+    let current = "";
+    for (let index = at + name.length; index < text.length; index += 1) {
+      const char = text[index];
+      if (char === "(") {
+        depth += 1;
+        if (depth === 1) continue;
+      } else if (char === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          args.push(current.trim());
+          return args;
+        }
+      } else if (char === "," && depth === 1) {
+        args.push(current.trim());
+        current = "";
+        continue;
+      }
+      current += char;
+    }
+    return null;
+  };
+  const methodBody = (name) => {
+    const at = source.indexOf(` ${name}(string code)`);
+    if (at < 0) return null;
+    let end = source.length;
+    for (const marker of ["\n    private ", "\n    internal ", "\n    ///", "\n}"]) {
+      const next = source.indexOf(marker, at);
+      if (next >= 0 && next < end) end = next;
+    }
+    return source.slice(at, end);
+  };
+  const classify = (argument) => {
+    const literal = /^"([a-z][a-z0-9_]{1,127})"$/u.exec(argument.trim());
+    if (literal !== null) return { actionId: literal[1] };
+    const fallback = /\?\?\s*"([a-z][a-z0-9_]{1,127})"$/u.exec(argument.trim());
+    if (fallback !== null) return { actionId: fallback[1] };
+    const constant = /\b(\w+ActionId)\b/u.exec(argument);
+    if (constant !== null) {
+      const declared = new RegExp(`const\\s+string\\s+${constant[1]}\\s*=\\s*"([a-z][a-z0-9_]{1,127})"`, "u");
+      const sources = readdirSync(resolve(slotsPath, ".."))
+        .filter((name) => name.endsWith(".cs"))
+        .map((name) => readFileSync(resolve(slotsPath, "..", name), "utf8"));
+      for (const text of sources) {
+        const match = declared.exec(text);
+        if (match !== null) return { actionId: match[1] };
+      }
+    }
+    const carried = /\b(\w+\.Action(?:Id)?)\b/u.exec(argument);
+    if (carried !== null) return { specCarried: carried[1] };
+    return null;
+  };
+  for (const chunk of chunks) {
+    const ownerMatch = /Owner:\s*([^\n]+)/u.exec(chunk);
+    if (ownerMatch === null) fail(`slot_table_owner_unreadable:${slotsPath}`);
+    const owner = ownerMatch[1].trim().replace(/\),?$/u, "");
+    let argument = null;
+    const method = /^this\.(Peek\w+Owner)$/u.exec(owner);
+    if (method !== null) {
+      const body = methodBody(method[1]);
+      if (body !== null) argument = callArguments(body, "new OwnerRow")?.[2] ?? null;
+    } else if (owner.startsWith("code => ActivityOwner")) {
+      argument = callArguments(owner, "ActivityOwner")?.[2] ?? null;
+    }
+    if (argument === null) fail(`slot_table_owner_argument_unreadable:${slotsPath}:${owner}`);
+    const classified = classify(argument);
+    if (classified === null) fail(`slot_table_owner_action_unreadable:${slotsPath}:${argument}`);
+    if (classified.actionId !== undefined) actionIds.add(classified.actionId);
+    else specCarried.push(classified.specCarried);
+  }
   if (rows === 0 || members.length === 0 || actionIds.size === 0)
     fail(`slot_table_unreadable:${slotsPath}: rows=${rows} members=${members.length} actions=${actionIds.size}`);
   return Object.freeze({

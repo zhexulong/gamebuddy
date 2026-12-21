@@ -14,14 +14,12 @@ namespace GameBuddy.Desktop.Tests.Fixtures;
 /// only about the launcher needs. There is no fallback between the two: a fixture path that is set but
 /// unusable fails closed, so a misconfigured harness can never hide behind a fresh build.
 /// </remarks>
-internal sealed class DisposableInstalledGuardianGeneration : IAsyncDisposable
+internal sealed class DisposableInstalledGeneration : IAsyncDisposable
 {
     /// <summary>
     /// Optional path to a directory shaped like the publisher's output root: `current.json` plus exactly
     /// one `generations/&lt;id&gt;/`. Point it at the output of
     /// `node host/scripts/build-desktop-launcher-test-generation.mjs &lt;root&gt; &lt;runtime&gt; --full-runtime-tree`.
-    /// The native guardian fixture pair under `host/native/windows-bootstrap-guardian/.dist/fixtures` must
-    /// already exist (that is a .NET artifact of this repository's own helper, not a Host source artifact).
     /// </summary>
     internal const string PrebuiltGenerationRootEnvironmentVariable = "GAMEBUDDY_DESKTOP_TEST_GENERATION_ROOT";
 
@@ -30,29 +28,24 @@ internal sealed class DisposableInstalledGuardianGeneration : IAsyncDisposable
     private string? generationsJunction;
     private string? generationsTarget;
 
-    private DisposableInstalledGuardianGeneration(string root) => this.root = root;
+    private DisposableInstalledGeneration(string root) => this.root = root;
 
     internal string LocalApplicationData => root;
     internal string ProgramRoot => Path.Combine(root, "Programs", "GameBuddy");
     internal string CurrentPointerPath => Path.Combine(ProgramRoot, "current.json");
     internal string GenerationRoot => Directory.GetDirectories(Path.Combine(ProgramRoot, "generations")).Single();
-    internal string GuardianPairRoot => Path.Combine(GenerationRoot, "native", "windows-bootstrap-guardian", "win-x64");
-    internal string GuardianExePath => Path.Combine(GuardianPairRoot, "GameBuddy.WindowsBootstrapGuardian.exe");
-    internal string TestGuardianExePath => Path.Combine(root, "fixtures", "GameBuddy.WindowsBootstrapGuardian.Test.exe");
     internal string ExactChildReportPath => Path.Combine(GenerationRoot, "runtime", "exact-child-bootstrap-report.json");
     internal string ExactChildRuntimePath => Path.Combine(GenerationRoot, "runtime", "node.exe");
     internal string HostRuntimeFixturePath => Path.Combine(AppContext.BaseDirectory, "Fixtures", "DesktopHostRuntimeFixture", "DesktopHostRuntimeFixture.exe");
     internal string GenerationId => Path.GetFileName(GenerationRoot);
 
-    internal static async Task<DisposableInstalledGuardianGeneration> BuildAsync()
+    internal static async Task<DisposableInstalledGeneration> BuildAsync()
     {
-        var fixture = new DisposableInstalledGuardianGeneration(Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", Guid.NewGuid().ToString("N")));
+        var fixture = new DisposableInstalledGeneration(Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", Guid.NewGuid().ToString("N")));
         try
         {
             Directory.CreateDirectory(fixture.root);
             CopyDirectory(await CanonicalProgramRoot.Value.ConfigureAwait(false), fixture.ProgramRoot);
-            Directory.CreateDirectory(Path.GetDirectoryName(fixture.TestGuardianExePath)!);
-            File.Copy(Path.Combine(await CanonicalFixtureRoot.Value.ConfigureAwait(false), "GameBuddy.WindowsBootstrapGuardian.Test.exe"), fixture.TestGuardianExePath);
             if (!File.Exists(fixture.HostRuntimeFixturePath)) throw new InvalidOperationException("The Desktop Host runtime fixture was not published.");
             return fixture;
         }
@@ -61,21 +54,6 @@ internal sealed class DisposableInstalledGuardianGeneration : IAsyncDisposable
             await fixture.DisposeAsync().ConfigureAwait(false);
             throw;
         }
-    }
-
-    private static readonly Lazy<Task<string>> CanonicalFixtureRoot = new(BuildCanonicalFixtureRootAsync);
-
-    private static Task<string> BuildCanonicalFixtureRootAsync()
-    {
-        // The guardian fixture pair is this repository's own native helper built by
-        // `buildWindowsBootstrapGuardian()`, which the canonical publisher runs for its own Host build and
-        // the prebuilt-generation path deliberately does not. It is a .NET artifact of the helper's
-        // sources, not of the Host TypeScript closure, so it does not couple a run to other lanes' Host
-        // edits either way; it only has to exist.
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "host", "native", "windows-bootstrap-guardian", ".dist", "fixtures"));
-        if (!File.Exists(Path.Combine(root, "GameBuddy.WindowsBootstrapGuardian.Test.exe")))
-            throw new InvalidOperationException($"desktop_test_guardian_fixture_missing:{root} (run `node host/scripts/build-windows-bootstrap-guardian.mjs`)");
-        return Task.FromResult(root);
     }
 
     private static async Task<string> BuildCanonicalProgramRootAsync()

@@ -57,7 +57,7 @@ public sealed class BootstrapStatusChannelTests
             silenceTimeout: Silence);
 
         var stopwatch = Stopwatch.StartNew();
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
         stopwatch.Stop();
 
@@ -97,7 +97,7 @@ public sealed class BootstrapStatusChannelTests
             statusPlan: BootstrapHandshakeHarness.StatusPlan([Status("setup", "installation-folder-picker"), Status("provisioning")], holdMs: 1_600),
             silenceTimeout: Silence);
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal(RuntimeSupervisor.BootstrapTimeoutCategory, failure.Category);
@@ -116,7 +116,7 @@ public sealed class BootstrapStatusChannelTests
             statusPlan: BootstrapHandshakeHarness.StatusPlan(["""{ "schema":"gamebuddy-desktop-host-bootstrap-status/v1","protocolVersion":1,"stage":"PROVISIONING"}"""]),
             silenceTimeout: TimeSpan.FromSeconds(30));
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         // Refused as a frame, not waited out until the watch expired and not accepted.
@@ -134,7 +134,7 @@ public sealed class BootstrapStatusChannelTests
             statusPlan: BootstrapHandshakeHarness.StatusPlan(["""{ "schema":"gamebuddy-desktop-host-bootstrap-status/v1","protocolVersion":1,"stage":"provisioning","status":"accepted","bootstrapId":"0","generation":"g","inventoryDigest":"d","runtimeAdmissionSha256":"r","rootLayoutSchema":"gamebuddy-windows-root-layout/v1"}"""]),
             silenceTimeout: TimeSpan.FromSeconds(30));
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal("host_runtime_unavailable", failure.Category);
@@ -149,7 +149,7 @@ public sealed class BootstrapStatusChannelTests
             statusPlan: BootstrapHandshakeHarness.StatusPlan([Status("provisioning")], acknowledgement: false),
             silenceTimeout: TimeSpan.FromSeconds(30));
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal("host_runtime_unavailable", failure.Category);

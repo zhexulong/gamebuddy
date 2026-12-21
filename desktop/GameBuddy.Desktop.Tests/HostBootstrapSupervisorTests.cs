@@ -12,7 +12,7 @@ public sealed class HostBootstrapSupervisorTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         Assert.True(OperatingSystem.IsWindows());
 
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         var registration = new CurrentUserRootRegistrationRecord(
             CurrentUserRootRegistration.SchemaVersion,
             generation.ProgramRoot);

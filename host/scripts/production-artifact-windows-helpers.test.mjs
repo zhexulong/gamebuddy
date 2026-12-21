@@ -23,14 +23,11 @@ import {
   addCanonicalWindowsStaleLockReclaimer,
   windowsStardewFolderPickerDescriptor,
   addCanonicalWindowsStardewFolderPicker,
-  windowsBootstrapGuardianDescriptor,
-  addCanonicalWindowsBootstrapGuardian,
 } from "./production-artifact-fixtures.test-support.mjs";
 import { recheckTestArtifactEntry, resolveTestArtifactEntry } from "./production-artifact-test-support.mjs";
 import {
   verifyWindowsReparseInspectorPair,
   verifyWindowsStaleLockReclaimerPair,
-  verifyWindowsBootstrapGuardianPair,
   verifyWindowsStardewFolderPickerPair,
 } from "./production-artifact.mjs";
 
@@ -67,21 +64,6 @@ test("Windows Stardew folder-picker provenance accepts only the fixed binary and
     assert.equal((await verifyWindowsStardewFolderPickerPair({ root, descriptor })).helperSha256, hash);
     await writeFile(join(pair, descriptor.manifest), "tampered\n");
     await assert.rejects(verifyWindowsStardewFolderPickerPair({ root, descriptor }), /windows_stardew_folder_picker_pair_invalid/);
-  } finally { await rm(root, { recursive: true, force: true }); }
-});
-
-
-test("Windows bootstrap Guardian provenance accepts only the fixed binary and canonical manifest", async () => {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-bootstrap-guardian-provenance-"));
-  const descriptor = { kind: "verified_windows_bootstrap_guardian", destination: "native/windows-bootstrap-guardian/win-x64", helper: "GameBuddy.WindowsBootstrapGuardian.exe", manifest: "windows-bootstrap-guardian.manifest.json" };
-  try {
-    const pair = join(root, descriptor.destination); await mkdir(pair, { recursive: true });
-    const binary = Buffer.from("fixed bootstrap guardian"); const hash = createHash("sha256").update(binary).digest("hex");
-    await writeFile(join(pair, descriptor.helper), binary);
-    await writeFile(join(pair, descriptor.manifest), `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"${descriptor.helper}","sha256":"${hash}"}\n`);
-    assert.equal((await verifyWindowsBootstrapGuardianPair({ root, descriptor })).helperSha256, hash);
-    await writeFile(join(pair, descriptor.manifest), "tampered\n");
-    await assert.rejects(verifyWindowsBootstrapGuardianPair({ root, descriptor }), /windows_bootstrap_guardian_pair_invalid/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -202,35 +184,3 @@ test("recheck reconstructs fixed Windows Stardew folder-picker origins and rejec
     await assert.rejects(recheckTestArtifactEntry({ hostRoot: root, selected }), /windows_stardew_folder_picker_pair_invalid/);
   });
 });
-
-
-test("recheck reconstructs fixed Windows bootstrap Guardian origins and rejects helper tampering", async (t) => {
-  if (process.platform !== "win32") {
-    t.skip("Windows-specific production helper provenance");
-    return;
-  }
-  await withFixture(async (root) => {
-    await addCanonicalWindowsBootstrapGuardian(root);
-    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({
-      entryRoots: ["main.js"],
-      resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }],
-      windowsBootstrapGuardian: windowsBootstrapGuardianDescriptor,
-      externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
-    })));
-    const outputRoot = join(root, "dist");
-    await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root), outputRoot });
-    const selected = await resolveTestArtifactEntry({ hostRoot: root, outputRoot, entry: "main.js" });
-    const helperPath = `${windowsBootstrapGuardianDescriptor.destination}/${windowsBootstrapGuardianDescriptor.helper}`;
-    assert.deepEqual(selected.entries.find((entry) => entry.path === helperPath)?.origin, {
-      kind: windowsBootstrapGuardianDescriptor.kind,
-      destination: windowsBootstrapGuardianDescriptor.destination,
-      helper: windowsBootstrapGuardianDescriptor.helper,
-      manifest: windowsBootstrapGuardianDescriptor.manifest,
-      helperSha256: createHash("sha256").update(Buffer.from("canonical Windows bootstrap Guardian")).digest("hex"),
-    });
-    await assert.doesNotReject(recheckTestArtifactEntry({ hostRoot: root, selected }));
-    await writeFile(join(selected.artifactRoot, windowsBootstrapGuardianDescriptor.destination, windowsBootstrapGuardianDescriptor.helper), "tampered helper");
-    await assert.rejects(recheckTestArtifactEntry({ hostRoot: root, selected }), /windows_bootstrap_guardian_pair_invalid/);
-  });
-});
-

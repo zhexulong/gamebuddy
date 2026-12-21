@@ -19,7 +19,7 @@ public sealed class VoiceLaunchCoordinatorPackedGenerationTests
     [Fact]
     public async Task Resolve_admits_the_packed_voice_gateway_from_the_real_generation()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
         // The published generation must carry the admission sidecar next to
@@ -71,7 +71,7 @@ public sealed class VoiceLaunchCoordinatorPackedGenerationTests
     [Fact]
     public async Task Resolve_declines_voice_when_the_real_generation_matches_but_consent_is_not_accepted()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
         var preferencePath = Path.Combine(generation.LocalApplicationData, "GameBuddy", "data", "settings", "player-preference.json");

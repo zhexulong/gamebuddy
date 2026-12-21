@@ -8,9 +8,5 @@
     "test_file_runner_ambiguous": "two reachable runners name the same file, so it runs twice per push and the two lists drift apart; deleting one of them is its owner's change",
     "test_file_runner_unreachable": "the file's only runner is a script no workflow step and no reachable script invokes, so the run exists in package.json and happens nowhere; wiring it is that package's change"
   },
-  "recorded": [
-    "test_file_runner_unreachable::gates/arch/check-publint.test.mjs::scripts.test:tools-extras",
-    "test_file_runner_unreachable::gates/product/audit-preset-macro-frequency.test.mjs::scripts.test:tools-extras",
-    "test_file_runner_unreachable::gates/product/check-contrast-tokens.test.mjs::scripts.test:tools-extras"
-  ]
+  "recorded": []
 }

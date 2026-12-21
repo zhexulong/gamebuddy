@@ -47,7 +47,15 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOST_STATUS_MODULE = join(repositoryRoot, "host", "dist-test", "program-status-wait.js");
-const HOST_SCRIPT_MODULE = join(repositoryRoot, "host", "dist-test", "games", "stardew", "tools", "body-program-script.js");
+const HOST_SCRIPT_MODULE = join(
+  repositoryRoot,
+  "host",
+  "dist-test",
+  "games",
+  "stardew",
+  "tools",
+  "body-program-script.js",
+);
 const SURFACE_PATH = join(
   repositoryRoot,
   "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
@@ -217,7 +225,7 @@ test("the plan names the world a fixture key arms, and refuses a key no fixture 
         { env },
       );
       assert.equal(plan.scenario, "native_water_crop_v1", "the key selects the world the Mod arms");
-      assert.deepEqual([...plan.actions], ["move_to_tile", "travel", "equip_tool", "water_crop"]);
+      assert.deepEqual([...plan.actions], ["move_to_tile", "enter_exit", "equip_tool", "water_crop"]);
       assert.equal(plan.saveName, SLOT);
       assert.equal(plan.backupName, "native-local-program-water-crop-fixture-backup");
       assert.equal(plan.settleMs, 120_000);
@@ -294,7 +302,7 @@ test("the loop's families come from the compiled nodes, in the snapshot's own sp
         loop: {
           type: "loop",
           source: { family: "cropTargets" },
-          then: [{ do: { action: "water_crop" } }, { do: { action: "pickup_forage" } }],
+          then: [{ do: { action: "water_crop" } }, { do: { action: "pickup_item" } }],
         },
       },
     },
@@ -302,15 +310,15 @@ test("the loop's families come from the compiled nodes, in the snapshot's own sp
   const families = programFamilies(nodes, ["for_each"]);
   assert.deepEqual(
     families.map((family) => family.field).sort(),
-    ["cropTargets", "forageTargets"],
+    ["cropTargets", "itemTargets"],
     "a row action's family is the field the snapshot publishes, never the action id",
   );
   const crop = families.find((family) => family.field === "cropTargets");
   assert.deepEqual([...crop.actionIds], ["water_crop"]);
-  const forage = families.find((family) => family.field === "forageTargets");
+  const item = families.find((family) => family.field === "itemTargets");
   assert.deepEqual(
-    [...forage.actionIds],
-    ["pickup_forage"],
+    [...item.actionIds],
+    ["pickup_item"],
     "a family-sourced loop names the family, its rows name the action",
   );
   assert.deepEqual(programFamilies([nodes[0]], ["for_each"]), [], "an ordinary node reads no loop family");
@@ -674,6 +682,7 @@ const FARM = Object.freeze({
   enabledActionIds: Object.freeze([]),
   capabilities: Object.freeze([]),
   weedTargets: Object.freeze([]),
+  npcRelationshipTargets: Object.freeze([]),
 });
 
 const STRIP_TILE = "30,4";
@@ -684,8 +693,8 @@ function sessionWith(read) {
     client: {
       state: {
         connected: true,
-        catalogRegistrations: Object.freeze([registrationOf("cut_weeds")]),
-        ...(read === null ? {} : { tileRead: read }),
+        catalogRegistrations: Object.freeze([registrationOf("talk_to_npc")]),
+        ...(read === null ? {} : { tileWorkspace: workspaceOf(read) }),
       },
       observe: async () => FARM,
     },
@@ -702,11 +711,20 @@ function readOf({ x, y, w, h }) {
   return Object.freeze({ location: "Farm", revision: 11, x, y, w, h, reads: 1, rows: Object.freeze(rows) });
 }
 
+/** The workspace the bridge retains from one answered rectangle. */
+function workspaceOf(read) {
+  return Object.freeze({
+    reads: read.reads,
+    maps: Object.freeze([{ location: read.location, rectangles: Object.freeze([read]), droppedRectangles: 0 }]),
+    droppedMaps: 0,
+  });
+}
+
 const PLAN = Object.freeze({
-  scenarioKey: "crop_research",
-  scenario: "native_crop_research_v1",
-  actions: Object.freeze(["cut_weeds"]),
-  script: `builder.cut_weeds({ x: 30, y: 4 });`,
+  scenarioKey: "npc_research",
+  scenario: "native_npc_research_v1",
+  actions: Object.freeze(["talk_to_npc"]),
+  script: `builder.talk_to_npc({ x: 30, y: 4 });`,
   scriptPath: null,
   settleMs: 5_000,
 });
@@ -731,17 +749,17 @@ test(
 
     assert.equal(
       await compileRefusalOf(sessionWith(null), modules),
-      `live_program_script_not_compiled:plan_script_target_outside_the_read:weedTargets:${STRIP_TILE}:read_covers=0`,
+      `live_program_script_not_compiled:plan_script_target_outside_the_read:npcRelationshipTargets:${STRIP_TILE}:read_covers=0`,
       "no read at all is the count 0, and that is the one claim the old behaviour could make",
     );
     assert.equal(
       await compileRefusalOf(sessionWith(readOf({ x: 40, y: 40, w: 3, h: 3 })), modules),
-      `live_program_script_not_compiled:plan_script_target_outside_the_read:weedTargets:${STRIP_TILE}:read_covers=9`,
+      `live_program_script_not_compiled:plan_script_target_outside_the_read:npcRelationshipTargets:${STRIP_TILE}:read_covers=9`,
       "a read of ANOTHER rectangle names the tiles it covered, never 0 - the two absences are not one word",
     );
     assert.equal(
       await compileRefusalOf(sessionWith(readOf({ x: 30, y: 4, w: 3, h: 20 })), modules),
-      `live_program_script_not_compiled:plan_script_reading_outside_the_submitted_snapshot:cut_weeds.slot:weedTargets:${STRIP_TILE}`,
+      `live_program_script_not_compiled:plan_script_reading_outside_the_submitted_snapshot:talk_to_npc.expectedTargetId:npcRelationshipTargets:${STRIP_TILE}`,
       "the tile IS proved by the session's own read: what refuses now is the declaration that must copy a value",
     );
   },

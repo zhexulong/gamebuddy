@@ -690,24 +690,6 @@ const DECLARED = Object.freeze([
   }),
   Object.freeze({
     kind: "silent-catch",
-    path: "tools/live-run/stardew/stardew-world-survival-live.mjs",
-    symbol: "observeWorld",
-    reason:
-      "a connection that could not observe is closed best-effort; the reading this function returns is the observation or the named last error, so a close failure changes no claim",
-    witness: "A connection that could not observe is closed best-effort",
-    sites: 1,
-  }),
-  Object.freeze({
-    kind: "silent-catch",
-    path: "tools/live-run/stardew/stardew-world-survival-live.mjs",
-    symbol: "teardownWorld",
-    reason:
-      "a failed reclamation is reported through note(...) and then judged by the survivor list below it; throwing here would replace that measurement with an exception",
-    witness: "reclamation of the ",
-    sites: 1,
-  }),
-  Object.freeze({
-    kind: "silent-catch",
     path: "tools/live-program.mjs",
     symbol: "closeSession",
     witness: "/* a bridge that is already gone owes no unsubscribe */",

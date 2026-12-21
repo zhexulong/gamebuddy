@@ -29,19 +29,19 @@ internal sealed class AdmittedHostRuntime : IDisposable, IAsyncDisposable
 
     // These values originate only in the verified fixed admission contract and
     // are consumed by the Desktop-only native bootstrap supervisor.
-    internal string RuntimePath => runtime?.RuntimePath ?? throw new GuardianLaunchUnavailableException();
-    internal string BootstrapPath => bootstrap?.RuntimePath ?? throw new GuardianLaunchUnavailableException();
+    internal string RuntimePath => runtime?.RuntimePath ?? throw new HostLaunchUnavailableException();
+    internal string BootstrapPath => bootstrap?.RuntimePath ?? throw new HostLaunchUnavailableException();
 
     internal void VerifyStillLocked()
     {
-        (runtime ?? throw new GuardianLaunchUnavailableException()).VerifyStillLocked();
-        (bootstrap ?? throw new GuardianLaunchUnavailableException()).VerifyStillLocked();
+        (runtime ?? throw new HostLaunchUnavailableException()).VerifyStillLocked();
+        (bootstrap ?? throw new HostLaunchUnavailableException()).VerifyStillLocked();
     }
 
     internal (AdmittedRuntimeFile Runtime, AdmittedRuntimeFile Bootstrap) TransferLocks()
     {
-        var admittedRuntime = Interlocked.Exchange(ref runtime, null) ?? throw new GuardianLaunchUnavailableException();
-        var admittedBootstrap = Interlocked.Exchange(ref bootstrap, null) ?? throw new GuardianLaunchUnavailableException();
+        var admittedRuntime = Interlocked.Exchange(ref runtime, null) ?? throw new HostLaunchUnavailableException();
+        var admittedBootstrap = Interlocked.Exchange(ref bootstrap, null) ?? throw new HostLaunchUnavailableException();
         return (admittedRuntime, admittedBootstrap);
     }
 }
@@ -61,7 +61,7 @@ internal sealed class InstalledHostRuntimeAdmission
         try
         {
             var bytes = selection.RuntimeAdmissionBytesCopy();
-            if (bytes.Length == 0) throw new GuardianLaunchUnavailableException();
+            if (bytes.Length == 0) throw new HostLaunchUnavailableException();
             using var document = JsonDocument.Parse(bytes);
             var value = document.RootElement;
             // The sidecar's key sequence is declared beside the publisher that writes it (host/scripts/host-runtime-admission.keys.json).
@@ -72,7 +72,7 @@ internal sealed class InstalledHostRuntimeAdmission
                 value.GetProperty("schema").GetString() != AdmissionSchema || value.GetProperty("inventoryDigest").GetString() != selection.InventoryDigest || value.GetProperty("generation").GetString() != selection.Generation ||
                 value.GetProperty("runtimePath").GetString() != RuntimePath || !InstalledGenerationPaths.ValidDigest(value.GetProperty("runtimeSha256").GetString()) || value.GetProperty("bootstrapPath").GetString() != BootstrapPath || !InstalledGenerationPaths.ValidDigest(value.GetProperty("bootstrapSha256").GetString()) ||
                 value.GetProperty("runtimeVersion").GetString() != RuntimeVersion || value.GetProperty("runtimePlatform").GetString() != RuntimePlatform || value.GetProperty("runtimeArch").GetString() != RuntimeArch || !ValidRuntimeClosure(value.GetProperty("runtimeClosure")))
-                throw new GuardianLaunchUnavailableException();
+                throw new HostLaunchUnavailableException();
 
             var runtimeSha256 = value.GetProperty("runtimeSha256").GetString()!;
             var runtime = AdmitFile(selection.GenerationRoot, RuntimePath, runtimeSha256);
@@ -83,10 +83,10 @@ internal sealed class InstalledHostRuntimeAdmission
             }
             catch { runtime.Dispose(); throw; }
         }
-        catch (GuardianLaunchUnavailableException) { throw; }
+        catch (HostLaunchUnavailableException) { throw; }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
         {
-            throw new GuardianLaunchUnavailableException(innerException: exception);
+            throw new HostLaunchUnavailableException(innerException: exception);
         }
     }
 
@@ -103,10 +103,10 @@ internal sealed class InstalledHostRuntimeAdmission
         if (handle.IsInvalid) WindowsNative.ThrowLastError("host_runtime_unavailable");
         try
         {
-            if (!WindowsNative.GetFileInformationByHandle(handle, out var identity) || (identity.FileAttributes & (uint)FileAttributes.ReparsePoint) != 0) throw new GuardianLaunchUnavailableException();
+            if (!WindowsNative.GetFileInformationByHandle(handle, out var identity) || (identity.FileAttributes & (uint)FileAttributes.ReparsePoint) != 0) throw new HostLaunchUnavailableException();
             var admitted = new AdmittedRuntimeFile(handle, path, identity);
             admitted.VerifyStillLocked();
-            if (!StringComparer.Ordinal.Equals(DigestHandle(handle, identity), expectedDigest)) throw new GuardianLaunchUnavailableException();
+            if (!StringComparer.Ordinal.Equals(DigestHandle(handle, identity), expectedDigest)) throw new HostLaunchUnavailableException();
             admitted.VerifyStillLocked();
             return admitted;
         }
@@ -121,7 +121,7 @@ internal sealed class InstalledHostRuntimeAdmission
         for (long offset = 0; offset < length;)
         {
             var count = RandomAccess.Read(handle, buffer.AsSpan(0, (int)Math.Min(buffer.Length, length - offset)), offset);
-            if (count == 0) throw new GuardianLaunchUnavailableException();
+            if (count == 0) throw new HostLaunchUnavailableException();
             hash.AppendData(buffer, 0, count);
             offset += count;
         }
@@ -147,11 +147,11 @@ internal sealed class AdmittedRuntimeFile : IDisposable
     internal void VerifyStillLocked()
     {
         if (Handle.IsInvalid || !WindowsNative.GetFileInformationByHandle(Handle, out var current) || current.VolumeSerialNumber != identity.VolumeSerialNumber || current.FileIndexHigh != identity.FileIndexHigh || current.FileIndexLow != identity.FileIndexLow || (current.FileAttributes & (uint)FileAttributes.ReparsePoint) != 0)
-            throw new GuardianLaunchUnavailableException();
+            throw new HostLaunchUnavailableException();
         var buffer = new char[32768];
         var length = WindowsNative.GetFinalPathNameByHandle(Handle, buffer, (uint)buffer.Length, 0);
         var finalPath = length == 0 || length >= buffer.Length ? null : new string(buffer, 0, (int)length);
-        if (finalPath is null || !StringComparer.OrdinalIgnoreCase.Equals(Normalize(finalPath), Normalize(path))) throw new GuardianLaunchUnavailableException();
+        if (finalPath is null || !StringComparer.OrdinalIgnoreCase.Equals(Normalize(finalPath), Normalize(path))) throw new HostLaunchUnavailableException();
     }
 
     public void Dispose() => Handle.Dispose();

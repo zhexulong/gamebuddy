@@ -22,8 +22,6 @@ import {
   publishTestArtifactForFixture,
   withProductionRuntimeContractProbe,
   emit,
-  windowsBootstrapGuardianDescriptor,
-  addCanonicalWindowsBootstrapGuardian,
 } from "./production-artifact-fixtures.test-support.mjs";
 import {
   assertCompleteTestArtifact,
@@ -313,34 +311,3 @@ test("synthetic publisher recheck fails closed for fixed runtime/bootstrap mutat
     await assert.rejects(assertCompleteTestArtifact({ hostRoot: root, outputRoot: dist }), /production_inventory_mismatch_or_orphan|test_runtime_admission_invalid|production_module_lexical_parse_failed/);
   }
 }));
-
-
-test("Host atomically emits the fixed Guardian admission contract after pair verification",  async (t) => {
-  if (process.platform !== "win32") return t.skip("Windows-specific Guardian admission publication");
-  await withFixture(async (root) => {
-    await addCanonicalWindowsBootstrapGuardian(root);
-    await writeFile(join(root, "production-artifact.config.json"), JSON.stringify(productionConfig({
-      entryRoots: ["main.js"],
-      resources: [{ source: "resources/windows-named-mutex-broker.ps1", destination: "windows-named-mutex-broker.ps1" }],
-      windowsBootstrapGuardian: windowsBootstrapGuardianDescriptor,
-      externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
-    })));
-    const outputRoot = join(root, "dist");
-    const published = await publishTestArtifactForFixture({ hostRoot: root, emittedRoot: await emit(root), outputRoot });
-    const contract = JSON.parse(await readFile(join(outputRoot, "test-generations", published.generation, "guardian-admission.json"), "utf8"));
-    const helperSha256 = createHash("sha256").update(Buffer.from("canonical Windows bootstrap Guardian")).digest("hex");
-    assert.deepEqual(contract, {
-      schema: "gamebuddy-host-guardian-admission/v1",
-      inventoryDigest: published.digest,
-      helperPath: "native/windows-bootstrap-guardian/win-x64/GameBuddy.WindowsBootstrapGuardian.exe",
-      manifestPath: "native/windows-bootstrap-guardian/win-x64/windows-bootstrap-guardian.manifest.json",
-      helperSha256,
-      manifestSha256: createHash("sha256").update(Buffer.from(`{\"schemaVersion\":1,\"protocolVersion\":1,\"rid\":\"win-x64\",\"helperFileName\":\"GameBuddy.WindowsBootstrapGuardian.exe\",\"sha256\":\"${helperSha256}\"}\n`)).digest("hex"),
-      manifestSchemaVersion: 1,
-      manifestProtocolVersion: 1,
-      manifestRid: "win-x64",
-      manifestHelperFileName: "GameBuddy.WindowsBootstrapGuardian.exe",
-    });
-  });
-});
-

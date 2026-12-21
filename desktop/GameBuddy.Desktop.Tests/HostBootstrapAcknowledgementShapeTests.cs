@@ -57,7 +57,7 @@ public sealed class HostBootstrapAcknowledgementShapeTests
             acknowledgementPlan: """{ "omit": [ "rootLayoutSchema" ] }""",
             silenceTimeout: Silence);
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal("host_runtime_unavailable", failure.Category);
@@ -75,7 +75,7 @@ public sealed class HostBootstrapAcknowledgementShapeTests
             acknowledgementPlan: """{ "rewrite": { "protocolVersion": "1" } }""",
             silenceTimeout: Silence);
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal("host_runtime_unavailable", failure.Category);

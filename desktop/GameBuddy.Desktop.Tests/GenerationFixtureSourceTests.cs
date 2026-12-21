@@ -19,7 +19,7 @@ public sealed class GenerationFixtureSourceTests
             builder.WriteGeneration("g-fixture-1", hostRuntimeAdmission: true, runtimeNode: true);
         });
 
-        Assert.Equal(root.Path, DisposableInstalledGuardianGeneration.RequirePublishedGenerationRoot(root.Path));
+        Assert.Equal(root.Path, DisposableInstalledGeneration.RequirePublishedGenerationRoot(root.Path));
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public sealed class GenerationFixtureSourceTests
 
         Assert.Contains(
             "desktop_test_generation_fixture_current_pointer_missing",
-            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGuardianGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
+            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
             StringComparison.Ordinal);
     }
 
@@ -45,7 +45,7 @@ public sealed class GenerationFixtureSourceTests
 
         Assert.Contains(
             "desktop_test_generation_fixture_generation_count:2",
-            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGuardianGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
+            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
             StringComparison.Ordinal);
     }
 
@@ -60,7 +60,7 @@ public sealed class GenerationFixtureSourceTests
 
         Assert.Contains(
             "desktop_test_generation_fixture_host_runtime_admission_missing",
-            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGuardianGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
+            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
             StringComparison.Ordinal);
     }
 
@@ -75,7 +75,7 @@ public sealed class GenerationFixtureSourceTests
 
         Assert.Contains(
             "desktop_test_generation_fixture_runtime_missing",
-            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGuardianGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
+            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGeneration.RequirePublishedGenerationRoot(root.Path)).Message,
             StringComparison.Ordinal);
     }
 
@@ -84,7 +84,7 @@ public sealed class GenerationFixtureSourceTests
     {
         Assert.Contains(
             "desktop_test_generation_fixture_path_empty",
-            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGuardianGeneration.RequirePublishedGenerationRoot("   ")).Message,
+            Assert.Throws<InvalidOperationException>(() => DisposableInstalledGeneration.RequirePublishedGenerationRoot("   ")).Message,
             StringComparison.Ordinal);
     }
 

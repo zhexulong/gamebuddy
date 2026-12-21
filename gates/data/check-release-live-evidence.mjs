@@ -93,7 +93,6 @@ const REASON = /^([a-z][a-z0-9_]*): \S/u;
 export const EVIDENCE_SURFACES = Object.freeze([
   { surface: "memory", file: "memory.json" },
   { surface: "tavern", file: "tavern.json" },
-  { surface: "player-survival", file: "player-survival.json" },
 ]);
 
 function git(cwd, args) {

@@ -15,7 +15,7 @@ namespace GameBuddy.Desktop.Tests.Fixtures;
 /// </summary>
 internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
 {
-    private BootstrapHandshakeHarness(DisposableInstalledGuardianGeneration generation, CurrentUserRootLayout layout, InstalledGenerationSelection selection, AdmittedHostRuntime runtime, RuntimeSupervisor supervisor)
+    private BootstrapHandshakeHarness(DisposableInstalledGeneration generation, CurrentUserRootLayout layout, InstalledGenerationSelection selection, AdmittedHostRuntime runtime, RuntimeSupervisor supervisor)
     {
         Generation = generation;
         Layout = layout;
@@ -24,7 +24,7 @@ internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
         Supervisor = supervisor;
     }
 
-    internal DisposableInstalledGuardianGeneration Generation { get; }
+    internal DisposableInstalledGeneration Generation { get; }
     internal CurrentUserRootLayout Layout { get; }
     internal InstalledGenerationSelection Selection { get; }
     internal AdmittedHostRuntime Runtime { get; }
@@ -43,7 +43,7 @@ internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
     /// </summary>
     internal static async Task<BootstrapHandshakeHarness> CreateAsync(string? refusal = null, string? statusPlan = null, TimeSpan? silenceTimeout = null, string? acknowledgementPlan = null, string? reclamationPlan = null)
     {
-        var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        var generation = await DisposableInstalledGeneration.BuildAsync();
         try
         {
             generation.ReplaceHostRuntimeWithFixture();

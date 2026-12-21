@@ -236,10 +236,10 @@ internal static class WindowsNative
         return absolutePath.StartsWith(@"\\?\", StringComparison.Ordinal) ? absolutePath : @"\\?\" + absolutePath;
     }
 
-    internal static void ThrowLastError(string category) => throw new GuardianLaunchUnavailableException(category, new Win32Exception(Marshal.GetLastWin32Error()));
+    internal static void ThrowLastError(string category) => throw new HostLaunchUnavailableException(category, new Win32Exception(Marshal.GetLastWin32Error()));
 }
 
-internal sealed class GuardianLaunchUnavailableException : Exception
+internal sealed class HostLaunchUnavailableException : Exception
 {
     /// <summary>
     /// The category every throw that names no reason of its own carries. The
@@ -247,9 +247,9 @@ internal sealed class GuardianLaunchUnavailableException : Exception
     /// and does not report this one, because it names no reason beyond the failure
     /// the primary code already names.
     /// </summary>
-    internal const string DefaultCategory = "guardian_launch_unavailable";
+    internal const string DefaultCategory = "host_launch_unavailable";
 
-    internal GuardianLaunchUnavailableException(string category = DefaultCategory, Exception? innerException = null)
+    internal HostLaunchUnavailableException(string category = DefaultCategory, Exception? innerException = null)
         : base(category, innerException) { }
 
     /// <summary>

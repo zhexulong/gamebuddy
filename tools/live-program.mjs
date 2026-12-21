@@ -450,7 +450,7 @@ export function planVocabulary(client) {
  * Absent is a session that never asked, and `null` is what the compiler's dependency is written for.
  */
 export function planTileRead(client) {
-  return client?.state?.tileRead ?? null;
+  return client?.state?.tileWorkspace ?? null;
 }
 
 /**
@@ -570,7 +570,7 @@ export async function runOneProgram({ plan, session, modules, context = emptyCon
     typeof plan.scriptForSnapshot === "function" ? plan.scriptForSnapshot(snapshotBefore) : plan.script;
   const compiled = modules.script.compilePlanScript(
     { script: scriptText },
-    { snapshot: snapshotBefore, actions, tileRead: planTileRead(session.client) },
+    { snapshot: snapshotBefore, actions, tileWorkspace: planTileRead(session.client) },
   );
   context.compiled = compiled;
   // `status` IS THE COMPILER'S ANSWER, and it has three values that are three different answers (`CompiledPlan`):

@@ -86,7 +86,7 @@ test("the runner publishes the derived pair, on the run's base, and keeps no sec
   );
   assert.match(
     source,
-    /firstPieceTtfbMs: presentationPieces\.length > 0 \? presentationPieces\[0\]\.sinceTurnStartMs/u,
+    /presentationPieces\.push\(Object\.freeze\(\{ index: presentationPieces\.length, text, locale, \.\.\.pieceTime\.piece \}\)\)/u,
   );
   assert.doesNotMatch(
     source,

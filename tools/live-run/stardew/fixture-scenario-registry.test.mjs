@@ -1,7 +1,7 @@
 // The two container-deposit lanes: a scenario id that EXISTS, a Given that is armed on its own, and a route the
 // coverage gate can see.
 //
-// WHY THIS FILE LIVES HERE. The registry it holds is `tools/lib/stardew-native-local-player-fixture.mjs`, whose two
+// WHY THIS FILE LIVES HERE. The registry it holds is `packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs`, whose two
 // tables answer the whole chain a run starts from: `--action` -> the enabled capability set (`fixtureActions`) -> the
 // `NativeLocalPlayerFixture.FixtureScenario` the fixture writes (`fixtureScenario`) -> the world a
 // `NativeLocalFixtureScenarioRow` builds. Nothing tied a lane to the Mod row it names, so a scenario that no `--action`
@@ -19,7 +19,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { resolveStardewActionGateRoute } from "../../lib/stardew-action-gate-route.mjs";
-import { fixtureActions, fixtureScenario } from "../../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
+import {
+  fixtureActions,
+  fixtureScenario,
+} from "../../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import {
   CATALOG_PATH,
   checkLiveRunnerCoverage,
@@ -75,7 +78,10 @@ test("every container-deposit lane arms its own Given and nothing else", () => {
 test("neither container-deposit world is reachable from another lane", () => {
   // A scenario that a SECOND lane also selects would make the `--action` that armed it ambiguous: the run would build a
   // world for an action it is not testing, and the lane's own Given would never arm. Every lane key is tried.
-  const lanes = readFileSync(resolve(ROOT, "tools/lib/stardew-native-local-player-fixture.mjs"), "utf8");
+  const lanes = readFileSync(
+    resolve(ROOT, "packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs"),
+    "utf8",
+  );
   const declared = [...lanes.matchAll(/if \(action === "([a-z0-9_]+)"\) return \[([^\]]*)\];/gu)].map((match) => ({
     lane: match[1],
     actions: [...match[2].matchAll(/"([a-z0-9_]+)"/gu)].map((id) => id[1]),

@@ -79,7 +79,7 @@ internal sealed class DesktopPresentationHandoff : IAsyncDisposable
     /// </summary>
     internal static DesktopPresentationHandoff Create(string bootstrapId)
     {
-        if (!IsHex(bootstrapId)) throw new GuardianLaunchUnavailableException("host_runtime_unavailable");
+        if (!IsHex(bootstrapId)) throw new HostLaunchUnavailableException("host_runtime_unavailable");
         return new DesktopPresentationHandoff(bootstrapId);
     }
 

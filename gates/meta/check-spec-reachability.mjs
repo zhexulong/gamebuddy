@@ -61,7 +61,7 @@ export const gateDeclaration = {
   kind: "totality",
 };
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { untrackedFiles } from "../../tools/lib/journey-source.mjs";
@@ -168,17 +168,78 @@ function invocations(command) {
   return found;
 }
 
-/** The paths one `node --test` command names, resolved against the directory it runs in. */
-function testPaths(command, packageDir) {
-  const tokens = command.split(/\s+/u).filter((token) => token !== "");
-  if (tokens[0] !== "node" && tokens[0] !== "nodejs") return [];
-  const testFlag = tokens.indexOf("--test");
-  if (testFlag < 0) return [];
-  return tokens
-    .slice(testFlag + 1)
-    .filter((token) => !token.startsWith("-"))
-    .map((token) => (packageDir === "" ? token : `${packageDir}/${token}`))
-    .filter((token) => !/[&|]$/u.test(token));
+/** Tokens of one script command, keeping quoted arguments whole. */
+function shellTokens(command) {
+  const tokens = [];
+  const pattern = /(?:[^\s"']+|"[^"]*"|'[^']*')+/gu;
+  for (const match of command.matchAll(pattern)) {
+    const raw = match[0];
+    const unquoted =
+      (raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'")) ? raw.slice(1, -1) : raw;
+    if (unquoted !== "") tokens.push(unquoted);
+  }
+  return tokens;
+}
+
+/** Every file under one directory, as repository-relative POSIX paths. */
+function filesUnder(root, directory) {
+  const directoryPath = directory === "" ? "." : directory;
+  let state;
+  try {
+    state = statSync(resolve(root, directoryPath));
+  } catch {
+    return [];
+  }
+  if (state.isFile()) return [toPosix(relative(root, resolve(root, directoryPath)))];
+  const files = [];
+  for (const entry of readdirSync(resolve(root, directoryPath), { withFileTypes: true })) {
+    const child = directory === "" ? entry.name : `${directory}/${entry.name}`;
+    if (entry.isDirectory()) files.push(...filesUnder(root, child));
+    else if (entry.isFile()) files.push(child);
+  }
+  return files;
+}
+
+/** One file/directory/glob argument a test runner would execute, expanded against the tree. */
+function runnerTargets(root, packageDir, argument) {
+  const relativePath = packageDir === "" ? argument : `${packageDir}/${argument}`;
+  const normalised = relativePath.replace(/^\.\//u, "").replace(/\/$/u, "");
+  if (normalised === "" || normalised.startsWith("../") || normalised === "..") return [];
+  const expansion = /[*?[{]/u.test(normalised);
+  if (!expansion) {
+    try {
+      if (statSync(resolve(root, normalised)).isDirectory()) return filesUnder(root, normalised);
+    } catch {
+      return [normalised];
+    }
+    return [normalised];
+  }
+  const base = normalised.split(/[*?[{]/u)[0].replace(/\/[^/]*$/u, "") || ".";
+  const pattern = globToRegExp(normalised);
+  return filesUnder(root, base).filter((file) => pattern.test(file));
+}
+
+/**
+ * The paths one test runner command names, resolved against the directory it runs in.
+ * Both `node --test` and `bun test` execute suites, and a directory/glob argument names
+ * every suite under it, so the reading derives the files from the tree the runner reads.
+ */
+function testPaths(command, packageDir, root) {
+  const tokens = shellTokens(command);
+  const runner =
+    tokens[0] === "node" || tokens[0] === "nodejs"
+      ? tokens.indexOf("--test")
+      : tokens[0] === "bun" && tokens[1] === "test"
+        ? 1
+        : -1;
+  if (runner < 0) return [];
+  const files = [];
+  for (const token of tokens.slice(runner + 1)) {
+    if (token.startsWith("-")) continue;
+    if (/[&|]$/u.test(token)) continue;
+    for (const file of runnerTargets(root, packageDir, token)) files.push(file);
+  }
+  return files;
 }
 
 /**
@@ -212,7 +273,7 @@ export function reachableCommands({ root, packages, workflow }) {
 
   const visit = (command, from) => {
     commands.push(command);
-    for (const path of testPaths(command, from.dir)) testCommands.push(path);
+    for (const path of testPaths(command, from.dir, root)) testCommands.push(path);
     for (const invocation of invocations(command)) {
       const target = resolveTarget(invocation, from);
       if (target === null || target === undefined) {

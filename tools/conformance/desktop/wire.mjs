@@ -15,9 +15,6 @@
  * answers with.
  */
 
-/** Schema of the authenticated Guardian session the launcher serves on its named pipe. */
-export const GUARDIAN_SESSION_SCHEMA = "gamebuddy-desktop-guardian-session/v1";
-
 /** Schema of the one-shot acknowledgement the Host writes on its own standard output. */
 const HOST_BOOTSTRAP_SCHEMA = "gamebuddy-desktop-host-bootstrap/v1";
 
@@ -33,24 +30,11 @@ const PRIMARY_INTENT_SCHEMA = "gamebuddy-desktop-primary-intent/v1";
 /** The broker's one frame ceiling, in bytes, excluding the terminating LF. */
 export const FRAME_CAP_BYTES = 16_384;
 
-/** Pipe the launcher creates for the authenticated Host session; suffixed with the bootstrap id. */
-export const GUARDIAN_PIPE_PREFIX = "GameBuddy.HostGuardian.";
-
 /** Pipe the launcher creates for the Host's one presentation entry; suffixed with the bootstrap id. */
 export const PRESENTATION_PIPE_PREFIX = "GameBuddy.DesktopPresentationHandoff.";
 
 /** Pipe a second invocation addresses; suffixed with the Windows session id. */
 export const PRIMARY_INTENT_PIPE_PREFIX = "GameBuddy.Desktop.PrimaryIntent.v1.";
-
-/** The launcher's own record of the Guardian attempt it has armed, as the next launch reads it. */
-export const GUARDIAN_ATTEMPT_RECORD = Object.freeze({
-  directory: "guardian-attempt",
-  file: "guardian-attempt.json",
-  schema: "gamebuddy-desktop-guardian-attempt/v1",
-  version: 1,
-  settledUnverified: "guardian_settle_unverified",
-  pidBelongsToAnotherProcess: "guardian_pid_belongs_to_another_process",
-});
 
 /** The launcher's own record of a Host child it had to terminate, with the two numbers a quit reports. */
 export const HOST_TEARDOWN_RECORD = Object.freeze({
@@ -99,26 +83,6 @@ export const BEHAVIOURS = Object.freeze({
   hang: "hang",
   environment: "environment",
 });
-
-/** The bounded code a launch that never got a Host session ends with. */
-export const GUARDIAN_LAUNCH_UNAVAILABLE = "guardian_launch_unavailable";
-
-/**
- * The one frame shape a hello may have: seven keys, in this order, and no eighth wherever the
- * product refuses an exact key sequence. The launcher's reader demands the exact set, so the
- * harness writes exactly that set.
- */
-export function helloFrame({ bootstrapId, generation, inventoryDigest, runtimeAdmissionSha256 }) {
-  return {
-    schema: GUARDIAN_SESSION_SCHEMA,
-    protocolVersion: 1,
-    operation: "hello",
-    bootstrapId,
-    generation,
-    inventoryDigest,
-    runtimeAdmissionSha256,
-  };
-}
 
 /** The acknowledgement the launcher accepts as readiness, with the two numbers a quit is bounded by. */
 export function acknowledgmentFrame({

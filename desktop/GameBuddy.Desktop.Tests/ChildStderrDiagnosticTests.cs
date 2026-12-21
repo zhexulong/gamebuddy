@@ -65,14 +65,14 @@ public sealed class ChildStderrDiagnosticTests
     public void The_operator_line_keeps_both_codes_and_appends_the_childs_own_words_last()
     {
         Assert.Equal(
-            "guardian_launch_unavailable:host_runtime_unavailable host_child_stderr: host refused: manifest rejected",
-            Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable, "host_runtime_unavailable", "host_child_stderr: host refused: manifest rejected"));
+            "host_launch_unavailable:host_runtime_unavailable host_child_stderr: host refused: manifest rejected",
+            Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable, "host_runtime_unavailable", "host_child_stderr: host refused: manifest rejected"));
         // A launch that never created a child appends nothing at all, and a reason that
         // is not a bounded code is still withheld.
-        Assert.Equal("guardian_launch_unavailable", Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable));
+        Assert.Equal("host_launch_unavailable", Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable));
         Assert.Equal(
-            "guardian_launch_unavailable host_child_stderr: (captured nothing)",
-            Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable, "GuardianLaunchUnavailable", ChildStderrExcerpt.NothingCaptured));
+            "host_launch_unavailable host_child_stderr: (captured nothing)",
+            Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable, "HostLaunchUnavailable", ChildStderrExcerpt.NothingCaptured));
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class ChildStderrDiagnosticTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         await using var harness = await BootstrapHandshakeHarness.CreateAsync("host refused: the deployment manifest declares an unsupported schemaVersion");
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         // The primary code and the appended category are exactly what they were.
@@ -91,8 +91,8 @@ public sealed class ChildStderrDiagnosticTests
         Assert.Contains("the deployment manifest declares an unsupported schemaVersion", failure.Diagnostic!, StringComparison.Ordinal);
         // And the line the operator finally sees carries all three facts.
         Assert.Equal(
-            "guardian_launch_unavailable:host_runtime_unavailable " + failure.Diagnostic,
-            Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable, failure.Category, failure.Diagnostic));
+            "host_launch_unavailable:host_runtime_unavailable " + failure.Diagnostic,
+            Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable, failure.Category, failure.Diagnostic));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class ChildStderrDiagnosticTests
         const string secret = "cpaoai-9F3bC1dE5aB7c9D0e2F4a6B8c0D2e4F6";
         await using var harness = await BootstrapHandshakeHarness.CreateAsync($"provider refused: CPA_OAI_API_KEY={secret} rejected");
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.NotNull(failure.Diagnostic);
@@ -117,7 +117,7 @@ public sealed class ChildStderrDiagnosticTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         await using var harness = await BootstrapHandshakeHarness.CreateAsync(string.Empty);
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal("host_runtime_unavailable", failure.Category);
@@ -135,7 +135,7 @@ public sealed class ChildStderrDiagnosticTests
         await using var harness = await BootstrapHandshakeHarness.CreateAsync(new string('x', 200_000) + " refusal-tail");
 
         var stopwatch = Stopwatch.StartNew();
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
         stopwatch.Stop();
 

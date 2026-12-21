@@ -660,7 +660,7 @@ public sealed class PresentationShellTests
         Assert.DoesNotContain("Presentation.Open()", source, StringComparison.Ordinal);
         Assert.Contains("DesktopBrowserPresenter Presentation { get; init; } = new();", source, StringComparison.Ordinal);
         Assert.Contains("if (presentation.LaunchUrl is not null)", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("throw new GuardianLaunchUnavailableException(presentation", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("throw new HostLaunchUnavailableException(presentation", source, StringComparison.Ordinal);
     }
 
     [Fact]
