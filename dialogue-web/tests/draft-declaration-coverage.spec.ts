@@ -187,23 +187,29 @@ async function barSurfaces(page: Page): Promise<BarSurface[]> {
 async function mount(
   page: Page,
   surface: BarSurface,
-): Promise<{ region: Locator; onArrival: string[]; revealers: string[] }> {
+): Promise<{
+  region: Locator;
+  onArrival: string[];
+  inventory: ReadonlyArray<{ key: string }>;
+  revealers: string[];
+}> {
   const region = await openSurface(page, surface);
   await prepareSurface(page, surface, region);
   // The declarations are read BEFORE they are consumed: a revealer replaces itself when pressed, so
   // the only moment its own identity is on screen is the moment the player arrives.
+  const inventory = new Map<string, { key: string }>();
   const revealers = await forEachTabCollect(region, async () => {
     const found = await revealerKeys(region);
     await revealEditors(region);
     await openDisclosures(region);
+    for (const control of await textControls(await enumerateControls(region))) inventory.set(control.key, control);
     return found;
   });
   // The arrival population is the union over the surface's tabs, for the same reason the retention
   // journey's is: the groups on the other tabs carry fields a player can type into, and an arrival
   // population read off one tab would call their editors undeclared.
-  const onArrival: string[] = [];
-  for (const key of await textKeys(region)) if (!onArrival.includes(key)) onArrival.push(key);
-  return { region, onArrival, revealers };
+  const onArrival = [...inventory.keys()];
+  return { region, onArrival, inventory: [...inventory.values()], revealers };
 }
 
 /** Run `visit` on every tab, and return the union of what it found, first-seen order first. */
@@ -334,7 +340,12 @@ test.describe("every text field the product renders is a declared draft surface"
     for (const surface of surfaces) {
       const exemptReason = SURFACE_EXEMPTIONS[surface.label];
       const startedAtMs = Date.now();
-      let mounted: { region: Locator; onArrival: string[]; revealers: string[] };
+      let mounted: {
+        region: Locator;
+        onArrival: string[];
+        inventory: ReadonlyArray<{ key: string }>;
+        revealers: string[];
+      };
       try {
         mounted = await mount(page, surface);
       } catch (error) {
@@ -346,8 +357,7 @@ test.describe("every text field the product renders is a declared draft surface"
         console.log(`unassessed: ${surface.name} — ${reason}`);
         continue;
       }
-      const { region, onArrival, revealers } = mounted;
-      const inventory = await textControls(await enumerateControls(region));
+      const { region, onArrival, inventory, revealers } = mounted;
       console.log(
         `INVENTORY ${surface.name}: ${JSON.stringify(inventory.map((control) => control.key))} ` +
           `revealers=${JSON.stringify(revealers)} onArrival=${String(onArrival.length)}`,
