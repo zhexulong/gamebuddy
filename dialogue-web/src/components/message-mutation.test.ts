@@ -101,7 +101,7 @@ async function press(kind: ChatMutationKind, view = ready()) {
   return { h, outcome };
 }
 
-test("message-mutation.1: the removal family tells the player where the removed words still live", async (t) => {
+void test("message-mutation.1: the removal family tells the player where the removed words still live", async (t) => {
   assert.notEqual(FOLD_REACHING_REMOVAL_KINDS.length, 0, "the family must not be empty");
   let checked = 0;
   for (const locale of ["en", "zh-CN"] as const) {
@@ -122,7 +122,7 @@ test("message-mutation.1: the removal family tells the player where the removed 
   t.diagnostic(`message-mutation.1: ${checked} landed removal press(es) said the sentence, both locales`);
 });
 
-test("message-mutation.2: no other mutation says it, and none of them says anything", async (t) => {
+void test("message-mutation.2: no other mutation says it, and none of them says anything", async (t) => {
   const others = CHAT_MUTATION_KINDS.filter(
     (kind) => !(FOLD_REACHING_REMOVAL_KINDS as readonly ChatMutationKind[]).includes(kind),
   );
@@ -135,7 +135,7 @@ test("message-mutation.2: no other mutation says it, and none of them says anyth
   t.diagnostic(`message-mutation.2: ${others.length} non-removal kind(s) said nothing`);
 });
 
-test("message-mutation.3: a refused removal says the refusal and not the limit", async () => {
+void test("message-mutation.3: a refused removal says the refusal and not the limit", async () => {
   // The sentence is true only of a press that LANDED. A refused rewind took nothing away, so saying
   // the words are gone would be the second lie on the same row.
   for (const kind of FOLD_REACHING_REMOVAL_KINDS) {
@@ -160,7 +160,7 @@ test("message-mutation.3: a refused removal says the refusal and not the limit",
   }
 });
 
-test("message-mutation.4: the family names only kinds the envelope knows, once each", () => {
+void test("message-mutation.4: the family names only kinds the envelope knows, once each", () => {
   const declared = new Set<ChatMutationKind>(CHAT_MUTATION_KINDS);
   assert.equal(new Set(FOLD_REACHING_REMOVAL_KINDS).size, FOLD_REACHING_REMOVAL_KINDS.length, "no duplicates");
   for (const kind of FOLD_REACHING_REMOVAL_KINDS) assert.ok(declared.has(kind), `${kind} is not a mutation kind`);

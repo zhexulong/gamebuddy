@@ -178,7 +178,7 @@ void test("the Host's own note becomes the player's sentence, never the Host's E
   assert.equal(installationHintLabel(labels, "another producer sentence"), sentence);
 });
 
-test("the capability board states the published facts, and waits when nothing is measured", () => {
+void test("the capability board states the published facts, and waits when nothing is measured", () => {
   const labels = messages("en");
   const projection = (
     capabilitySummary:
