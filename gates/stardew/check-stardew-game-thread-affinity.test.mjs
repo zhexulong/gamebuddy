@@ -202,6 +202,76 @@ internal sealed class Second
   }
 });
 
+test("a qualified BCL call in a worker lambda does not seed a same-named Mod method", async () => {
+  const tree = fixture({
+    "PipeWorker.cs": `namespace GameBuddy.Stardew;
+
+internal sealed class PipeWorker
+{
+    private int counter;
+
+    internal PipeWorker()
+    {
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+            int value = Volatile.Read(ref this.counter);
+        });
+    }
+
+    private void Read() { Game1.player.stamina = 0f; }
+
+    private void Guard() { _ = this.counter; }
+}
+`,
+  });
+  try {
+    const reading = await readAffinity({ root: tree.root, declarationsPath: tree.declarationsPath });
+    assert.deepEqual(codesOf(reading), []);
+    assert.equal(reading.touching, 1);
+    assert.equal(reading.onLoop, 1);
+  } finally {
+    tree.clean();
+  }
+});
+
+test("a qualified call to one Mod type is resolved to that type, not its same-named sibling", async () => {
+  const tree = fixture({
+    "PipeWorker.cs": `namespace GameBuddy.Stardew;
+
+internal sealed class PipeWorker
+{
+    internal PipeWorker()
+    {
+        _ = Task.Run(this.Handle);
+    }
+
+    private void Handle() { Helper.Twiddle(); }
+
+    private void Idle() { }
+}
+
+internal static class Helper
+{
+    internal static void Twiddle() { }
+}
+
+internal static class Other
+{
+    internal static void Twiddle() => Game1.player.stamina = 0f;
+}
+`,
+  });
+  try {
+    const reading = await readAffinity({ root: tree.root, declarationsPath: tree.declarationsPath });
+    assert.deepEqual(codesOf(reading), []);
+    assert.equal(reading.touching, 1);
+    assert.equal(reading.onLoop, 1);
+  } finally {
+    tree.clean();
+  }
+});
+
 test("a tree with no thread hop is a blocked reading, never a green one", () => {
   const tree = fixture({
     "GameLoopOnly.cs": `namespace GameBuddy.Stardew;
