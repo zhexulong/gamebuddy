@@ -143,6 +143,18 @@ const REGISTER = Object.freeze([
     detail: "reads the gitignored decompiled tree; it also reports 2 seam-call mismatches where the tree exists",
   },
   {
+    script: "check:stardew-source-citations",
+    reason: "environment",
+    detail:
+      "reads the gitignored ref/external/StardewValleyDecompiled tree; a hosted checkout exits 2 stardew_decompile_root_missing",
+  },
+  {
+    script: "check:agent-overrides",
+    reason: "environment",
+    detail:
+      "resolves the pi-subagents package layer under the user's Pi agent directory, which a hosted checkout does not have",
+  },
+  {
     script: "check:live-run-artifact-freshness",
     reason: "environment",
     detail: "compares live-run outputs against source age; there is no run to judge on a push",
