@@ -426,10 +426,11 @@ test("content-free PASSED report with action counts is exclusively writable", as
   }
 });
 
-test("gate window-mode validation accepts only the frozen five modes", () => {
-  for (const mode of ["visible", "foreground", "minimized", "hidden", "background"]) {
+test("gate window-mode validation accepts only the frozen four modes", () => {
+  for (const mode of ["visible", "foreground", "minimized", "background"]) {
     assert.equal(validateGateWindowMode(mode), true);
   }
+  assert.equal(validateGateWindowMode("hidden"), false);
   assert.equal(validateGateWindowMode("foregrounded"), false);
   assert.equal(validateGateWindowMode(""), false);
   assert.equal(validateGateWindowMode(undefined), false);
