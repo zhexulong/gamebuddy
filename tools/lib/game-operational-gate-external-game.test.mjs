@@ -52,9 +52,12 @@ test("external game config accepts only bounded launch and attach shapes", () =>
   assert.equal(launch.serviceHoldMs, 300_000);
   assert.equal(launch.probeDelayMs, undefined);
 
-  const timed = parseExternalGameConfig(validLaunchConfig({ probeDelayMs: 6_000, serviceHoldMs: 120_000 }));
+  const timed = parseExternalGameConfig(
+    validLaunchConfig({ probeDelayMs: 6_000, serviceHoldMs: 120_000, stopAfterMs: 8_000 }),
+  );
   assert.equal(timed.probeDelayMs, 6_000);
   assert.equal(timed.serviceHoldMs, 120_000);
+  assert.equal(timed.stopAfterMs, 8_000);
 
   const attach = parseExternalGameConfig({
     mode: "attach",
@@ -100,6 +103,7 @@ test("external game config accepts only bounded launch and attach shapes", () =>
     [validLaunchConfig({ probeDelayMs: 1.5 }), /external_game_timing_invalid/],
     [validLaunchConfig({ serviceHoldMs: -1 }), /external_game_timing_invalid/],
     [validLaunchConfig({ serviceHoldMs: 3_600_001 }), /external_game_timing_invalid/],
+    [validLaunchConfig({ stopAfterMs: 0 }), /external_game_timing_invalid/],
   ];
   for (const [value, pattern] of invalidCases) {
     assert.throws(() => parseExternalGameConfig(value), pattern);
@@ -107,7 +111,9 @@ test("external game config accepts only bounded launch and attach shapes", () =>
 });
 
 test("probe environment uses the Mod service-mode contract and strips inherited probe and control state", () => {
-  const config = parseExternalGameConfig(validLaunchConfig({ probeDelayMs: 6_000, serviceHoldMs: 240_000 }));
+  const config = parseExternalGameConfig(
+    validLaunchConfig({ probeDelayMs: 6_000, serviceHoldMs: 240_000, stopAfterMs: 8_000 }),
+  );
   const environment = buildExternalGameProbeEnvironment(config, {
     windowMode: "background",
     baseEnvironment: {
@@ -128,6 +134,7 @@ test("probe environment uses the Mod service-mode contract and strips inherited 
   assert.equal(environment.GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_EVIDENCE, config.evidencePath);
   assert.equal(environment.GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_DISCOVERY, config.discoveryPath);
   assert.equal(environment.GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_SERVICE_HOLD_MS, "240000");
+  assert.equal(environment.GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_STOP_AFTER_MS, "8000");
   assert.equal(environment.GAMEBUDDY_STARDEW_PLAYER_LAUNCH_PROBE_DELAY_MS, "6000");
   assert.equal(environment.GAMEBUDDY_WINDOW_MODE, "background");
   assert.equal(environment.GAMEBUDDY_CONTROL_PIPE, undefined);

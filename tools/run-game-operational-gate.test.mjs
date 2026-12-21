@@ -135,6 +135,22 @@ test("production IPC dispatches exactly one natural-language task and accepts on
   assert.equal(h.terminateCalls, 1);
 });
 
+test("a disconnect while the runner is closing an already passed child does not revoke the result", async () => {
+  const h = transportHarness({ terminateResult: true });
+  const resultPromise = runOperationalGateIpc({
+    transport: h.transport,
+    task: "inspect the chest",
+    nonceSha256: nonce,
+    timeoutMs: 200,
+    teardownTimeoutMs: 200,
+  });
+  h.emit(ready);
+  await new Promise((resolve) => setImmediate(resolve));
+  h.emit(terminal);
+  h.disconnect();
+  assert.equal((await resultPromise).state, "PASSED");
+});
+
 test("malformed, foreign, duplicate, stdout-forged, timeout, disconnect, and teardown failures fail closed", async () => {
   const cases = [
     ["malformed ready", (h) => h.emit({ ...ready, extra: true }), "game_task_ready_invalid"],
