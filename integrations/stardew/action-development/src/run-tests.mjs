@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertStardewDecompileRoot, STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 const PACKAGE_DIRECTORY = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const TEST_DIRECTORY = path.join(PACKAGE_DIRECTORY, "tests");
@@ -21,6 +22,9 @@ const SAFE_TEST_FILE = /^[a-z0-9][a-z0-9-]*\.test\.mjs$/u;
  * month on hosted runners for a reason that had nothing to do with the code it checks.
  */
 const GAME_FOLDER_MARKER = /^\s*\/\/\s*requires-game-folder:\s*(\S.*)$/u;
+const DECOMPILED_REFERENCE_MARKER = /^\s*\/\/\s*requires-decompiled-reference:\s*(\S.*)$/u;
+const REPOSITORY_ROOT = path.resolve(PACKAGE_DIRECTORY, "../../..");
+const DECOMPILED_REFERENCE_ROOT = path.join(REPOSITORY_ROOT, ...STARDEW_DECOMPILE_ROOT_RELATIVE_PATH.split("/"));
 
 function fail(code) {
   throw new Error(`stardew_action_test_launcher_${code}`);
@@ -31,6 +35,15 @@ async function gameFolderIsUsable(environment) {
   if (typeof configured !== "string" || configured.trim().length === 0) return false;
   try {
     await readFile(path.join(configured, "Stardew Valley.dll"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function decompiledReferenceIsUsable() {
+  try {
+    assertStardewDecompileRoot(DECOMPILED_REFERENCE_ROOT);
     return true;
   } catch {
     return false;
@@ -55,13 +68,22 @@ export async function listPackageTests({ environment = process.env } = {}) {
   if (names.length === 0) fail("tests_missing");
 
   const gameFolder = await gameFolderIsUsable(environment);
+  const decompiledReference = decompiledReferenceIsUsable();
   const runnable = [];
   const blocked = [];
   for (const name of names) {
     const source = await readFile(path.join(TEST_DIRECTORY, name), "utf8");
-    const declared = GAME_FOLDER_MARKER.exec(source.split("\n").find((line) => GAME_FOLDER_MARKER.test(line)) ?? "");
+    const lines = source.split("\n");
+    const declared = GAME_FOLDER_MARKER.exec(lines.find((line) => GAME_FOLDER_MARKER.test(line)) ?? "");
     if (declared !== null && !gameFolder) {
       blocked.push(Object.freeze({ entry: `tests/${name}`, reason: declared[1].trim() }));
+      continue;
+    }
+    const decompileDeclared = DECOMPILED_REFERENCE_MARKER.exec(
+      lines.find((line) => DECOMPILED_REFERENCE_MARKER.test(line)) ?? "",
+    );
+    if (decompileDeclared !== null && !decompiledReference) {
+      blocked.push(Object.freeze({ entry: `tests/${name}`, reason: decompileDeclared[1].trim() }));
       continue;
     }
     runnable.push(`tests/${name}`);
