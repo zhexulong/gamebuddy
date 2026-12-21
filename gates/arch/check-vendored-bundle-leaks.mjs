@@ -44,7 +44,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptPath = fileURLToPath(import.meta.url);
-const repositoryRoot = resolve(dirname(scriptPath), "..");
+const repositoryRoot = resolve(dirname(scriptPath), "../..");
 
 /** Bundle text that is shipped to a player. A source map carries the same strings, so it is examined too. */
 const BUNDLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".map"]);
