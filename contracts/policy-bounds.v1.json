@@ -55,12 +55,12 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
+      "key": "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
+      "key": "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
@@ -123,11 +123,6 @@
       "key": "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "host/src/games/stardew/bridge/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
-      "bucket": "heuristic_retry",
-      "evidence": "the granularity that turns a frame byte budget into a tile cap: a chosen trade-off, not computable and not a platform fact"
     },
     {
       "key": "host/src/games/stardew/bridge/protocol.ts::COMPANION_STATUS_MAX_TTL_MS=120000",
@@ -290,11 +285,6 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "integrations/stardew/TileAreaQuery.cs::BytesPerTileBudget=300",
-      "bucket": "heuristic_retry",
-      "evidence": "the Mod-side twin of TILE_AREA_BYTES_PER_TILE_BUDGET, chosen rather than derived"
-    },
-    {
       "key": "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -316,8 +306,8 @@
       "host/src/composition/companion-session-reflection.ts::DEFAULT_REFLECTION_TIMEOUT_MS=60000",
       "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=250",
       "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
-      "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
-      "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
+      "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
+      "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
       "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts::CHAT_RUNTIME_BOOTSTRAP_MATERIALIZATION_DEADLINE_MS=120000",
       "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts::PROVIDER_INVOCATION_ADMISSION_DEADLINE_MS=120000",
       "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::maxRetries=5",
@@ -329,7 +319,6 @@
       "host/src/observation-compressor.ts::EDGE_TTL_MS=180000",
       "host/src/path-lock.ts::LOCK_TIMEOUT_MS=10000",
       "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
-      "host/src/games/stardew/bridge/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
       "host/src/shared-premises.ts::SHARED_PREMISES_MAX_CHARS=600",
       "host/src/stardew-game-install/gog-source.ts::timeout=10000",
       "host/src/strict-json-reader.ts::STRICT_JSON_READER_DEFAULT_BUDGET_BYTES=65536",
@@ -356,7 +345,6 @@
       "integrations/stardew/SleepModalProbe.cs::TimeoutSeconds=60",
       "integrations/stardew/StardewBodyController.CharacterDetour.cs::CharacterDetourBfsBudget=256",
       "integrations/stardew/StardewBodyController.cs::NativePathNodeBudget=40000",
-      "integrations/stardew/TileAreaQuery.cs::BytesPerTileBudget=300",
       "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
       "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
       "integrations/stardew/farmhandexecutioncontroller.tailoringactions.cs::TailoringPairScanBudget=512",
