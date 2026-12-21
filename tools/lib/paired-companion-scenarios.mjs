@@ -1048,6 +1048,7 @@ export async function runEveningLeisureFocusPhase({
   awaitHostPlayerRecords,
   askAndWait,
   observeFn = null,
+  lightObserveFn = null,
   hostStderrTextFn = null,
   worldFacts = [],
   receipts = [],
@@ -1090,10 +1091,11 @@ export async function runEveningLeisureFocusPhase({
   leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
   let probeIntegrity = null;
   if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
+    const statusObserveFn = lightObserveFn ?? observeFn;
     const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
     if (stimulus !== "none") {
-      await awaitCalmCompanionWindow({ observeFn, hostStderrTextFn, now, pollMs });
-      const liveSnap = typeof observeFn === "function" ? await observeFn().catch(() => null) : null;
+      await awaitCalmCompanionWindow({ observeFn: statusObserveFn, hostStderrTextFn, now, pollMs });
+      const liveSnap = typeof statusObserveFn === "function" ? await statusObserveFn().catch(() => null) : null;
       const liveTile = liveSnap?.tile ?? placedTile;
       if (liveSnap?.location === "Farm" && Number.isSafeInteger(liveTile?.x) && Number.isSafeInteger(liveTile?.y)) {
         await walkHostNearPlacedCompanion({
@@ -1108,7 +1110,9 @@ export async function runEveningLeisureFocusPhase({
       }
     }
     const calmBeforeStimulus =
-      stimulus === "none" ? null : await awaitCalmCompanionWindow({ observeFn, hostStderrTextFn, now, pollMs });
+      stimulus === "none"
+        ? null
+        : await awaitCalmCompanionWindow({ observeFn: statusObserveFn, hostStderrTextFn, now, pollMs });
     if (stimulus !== "none") {
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
     }
@@ -1248,6 +1252,7 @@ export async function runPairedScenarioPhase({
   chatTextOfReceipt,
   withBudget,
   observeFn,
+  lightObserveFn = null,
   runADayOfTheRotation,
   dayWindowMs,
   stopOnAFailedDay,
@@ -1325,6 +1330,7 @@ export async function runPairedScenarioPhase({
         awaitHostPlayerRecords,
         askAndWait: askScenarioTurnAndCollect,
         observeFn,
+        lightObserveFn,
         hostStderrTextFn,
         worldFacts,
         receipts,

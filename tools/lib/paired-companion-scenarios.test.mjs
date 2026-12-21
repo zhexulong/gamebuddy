@@ -8,6 +8,8 @@ import {
   resolvePairedProbeGateInputs,
   resolvePairedScenarioConfig,
   resolvePairedScenarioOpening,
+  runEveningLeisureFocusPhase,
+  runPairedScenarioPhase,
 } from "./paired-companion-scenarios.mjs";
 
 test("countFarmReadyCrops handles localized Stardew farm names in harvestWhereabouts", () => {
@@ -842,4 +844,101 @@ test("awaitCalmCompanionWindow waits until both Stardew body disposition and hos
     timeoutMs: 1_500,
   });
   assert.equal(stillBusy, false);
+});
+
+test("runEveningLeisureFocusPhase polls calm-window and tile with lightObserveFn rather than full observeFn", async () => {
+  let fullObsCalls = 0;
+  let lightObsCalls = 0;
+  const fullObserve = async () => {
+    fullObsCalls += 1;
+    return { location: "Farm", tile: { x: 64, y: 15 }, actorDispositionKind: "idle" };
+  };
+  const lightObserve = async () => {
+    lightObsCalls += 1;
+    return { location: "Farm", tile: { x: 64, y: 15 }, actorDispositionKind: "idle" };
+  };
+  const res = await runEveningLeisureFocusPhase({
+    scenarioConfig: {
+      id: "paired_evening_leisure",
+      variant: "edge_presence_probe",
+      edgePresenceStimulus: "equip_hat",
+      openingDialogueLines: [],
+      followUpDialoguePrompts: [],
+      idleDwellMs: 1,
+    },
+    placedTile: { x: 64, y: 15 },
+    hostPlayerScript: "fake-script.json",
+    hostPlayerScriptRecords: "fake-records.jsonl",
+    appendHostPlayerScript: (_path, steps) => ({ ok: true, seqs: steps.map((_, i) => i + 1) }),
+    awaitHostPlayerRecords: async ({ seqs }) => ({
+      timedOut: false,
+      records: seqs.map((seq) => ({ seq, stepId: "evening_equip_hat", state: "succeeded" })),
+    }),
+    askAndWait: async () => [],
+    observeFn: fullObserve,
+    lightObserveFn: lightObserve,
+    hostStderrTextFn: () => `COMPANION_ACTIVITY {"state":"idle","atMs":${String(Date.now())}}\n`,
+    timeline: () => {},
+    startedAtMs: 0,
+    pollMs: 1,
+  });
+  assert.equal(fullObsCalls, 0, "evening calm polling must not trigger full-census observe_bill rebuilds");
+  assert.ok(lightObsCalls >= 3, `expected lightObserveFn calls >= 3, got ${String(lightObsCalls)}`);
+  assert.equal(res.probeIntegrity?.stimulusApplied, true);
+
+  let phaseFullCalls = 0;
+  let phaseLightCalls = 0;
+  await runPairedScenarioPhase({
+    scenarioConfig: {
+      id: "paired_evening_leisure",
+      variant: "edge_presence_probe",
+      walkNearCompanionOnStart: true,
+      edgePresenceStimulus: "equip_hat",
+      openingDialogueLines: [],
+      followUpDialoguePrompts: [],
+      idleDwellMs: 1,
+      skipDayTwoWhenSingleDay: true,
+      dailyTasks: [],
+    },
+    startDay: 1,
+    hostPlayerScript: "fake-script.json",
+    hostPlayerScriptRecords: "fake-records.jsonl",
+    appendHostPlayerScript: (_path, steps) => ({ ok: true, seqs: steps.map((_, i) => i + 1) }),
+    awaitHostPlayerRecords: async ({ seqs }) => ({
+      timedOut: false,
+      records: seqs.map((seq) => ({
+        seq,
+        stepId: "evening_equip_hat",
+        state: "succeeded",
+        placedTile: { x: 64, y: 15 },
+      })),
+    }),
+    worldFacts: [],
+    receipts: [],
+    presentationPieces: [],
+    session: {
+      artifacts: { hostStderrText: () => `COMPANION_ACTIVITY {"state":"idle","atMs":${String(Date.now())}}\n` },
+    },
+    sessionLineCount: () => 0,
+    askCompanion: async () => {},
+    waitForCompanionSpeech: async () => [],
+    chatTextOfReceipt: () => null,
+    withBudget: (_name, fn) => fn(10_000),
+    observeFn: async () => {
+      phaseFullCalls += 1;
+      return { location: "Farm", tile: { x: 64, y: 15 }, actorDispositionKind: "idle" };
+    },
+    lightObserveFn: async () => {
+      phaseLightCalls += 1;
+      return { location: "Farm", tile: { x: 64, y: 15 }, actorDispositionKind: "idle" };
+    },
+    runADayOfTheRotation: async () => ({}),
+    dayWindowMs: 60_000,
+    stopOnAFailedDay: false,
+    timeline: () => {},
+    startedAtMs: 0,
+    pollMs: 1,
+  });
+  assert.equal(phaseFullCalls, 0, "runPairedScenarioPhase must forward lightObserveFn into leisure focus");
+  assert.ok(phaseLightCalls >= 3);
 });

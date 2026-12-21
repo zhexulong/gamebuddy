@@ -2657,8 +2657,7 @@ export async function runPairedLiveRun({
     // EVERY OBSERVATION IS THE BEST ANSWER TO "WHICH WORLD DAY IS THIS LINE BEING SAID ON": a line is attributed by the
     // world's own clock rather than by the run's day number, so a probe whose night crosses into a new day cannot scan the
     // wrong day's words.
-    const worldDay = Number.isFinite(reading?.dayOfMonth) ? reading.dayOfMonth : null;
-    if (worldDay !== null) observedWorldDay = worldDay;
+    if (Number.isFinite(reading?.dayOfMonth)) observedWorldDay = reading.dayOfMonth;
     return reading;
   };
   // THE POSITION SAMPLER ASKS FOR A BODY SYNC. It reads { x, y, location } while a turn runs - 200-400 ms apart - and
@@ -3800,6 +3799,7 @@ export async function runPairedLiveRun({
       chatTextOfReceipt,
       withBudget,
       observeFn,
+      lightObserveFn: sampleCompanionPosition,
       runADayOfTheRotation,
       dayWindowMs,
       stopOnAFailedDay,
