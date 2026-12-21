@@ -100,23 +100,68 @@ export const EDGE_FIELD_GROUPS: readonly EdgeFieldGroup[] = Object.freeze([
     kind: "outfit",
     mode: "transition",
     fields: Object.freeze([
-      Object.freeze({ field: "hatDisplayName", label: "hat" }),
-      Object.freeze({ field: "shirtDisplayName", label: "shirt" }),
-      Object.freeze({ field: "pantsDisplayName", label: "pants" }),
-      Object.freeze({ field: "bootsDisplayName", label: "boots" }),
+      Object.freeze({ field: "hatDisplayName", label: "帽子" }),
+      Object.freeze({ field: "shirtDisplayName", label: "上衣" }),
+      Object.freeze({ field: "pantsDisplayName", label: "裤子" }),
+      Object.freeze({ field: "bootsDisplayName", label: "靴子" }),
     ]),
   }),
   Object.freeze({
     kind: "exertion",
     mode: "transition",
-    fields: Object.freeze([Object.freeze({ field: "staminaBand", label: "stamina" })]),
+    fields: Object.freeze([Object.freeze({ field: "staminaBand", label: "体力" })]),
   }),
   Object.freeze({
     kind: "social_witness",
     mode: "occurrence",
-    fields: Object.freeze([Object.freeze({ field: "witnessedNpcEvents", label: "witness" })]),
+    fields: Object.freeze([Object.freeze({ field: "witnessedNpcEvents", label: "目击" })]),
   }),
 ]);
+
+const STAMINA_BAND_GLOSS: Readonly<Record<string, string>> = Object.freeze({
+  normal: "充足(normal)",
+  low: "偏低(low)",
+  exhausted: "透支(exhausted)",
+});
+
+function formatTransitionFieldValue(field: string, value: string): string {
+  if (field === "hatDisplayName" && value === "none") return "未戴";
+  if (
+    (field === "shirtDisplayName" || field === "pantsDisplayName" || field === "bootsDisplayName") &&
+    value === "none"
+  )
+    return "未穿";
+  if (field === "staminaBand") return STAMINA_BAND_GLOSS[value] ?? value;
+  return value;
+}
+
+function buildTransitionGroupEdge(
+  name: string,
+  group: EdgeFieldGroup,
+  prevValues: Readonly<Record<string, string | undefined>>,
+  nextValues: Readonly<Record<string, string | undefined>>,
+  nowMs: number,
+): ObservationEdge | null {
+  const changes: string[] = [];
+  let lastAfter: string | undefined;
+  for (const reading of group.fields) {
+    const before = prevValues[reading.field];
+    const after = nextValues[reading.field];
+    if (before === undefined || after === undefined || before === after) continue;
+    lastAfter = after;
+    changes.push(
+      `${reading.label} ${formatTransitionFieldValue(reading.field, before)}->${formatTransitionFieldValue(reading.field, after)}`,
+    );
+  }
+  if (changes.length === 0) return null;
+  return {
+    atMs: nowMs,
+    actor: name,
+    kind: group.kind,
+    detail: changes.join(" · "),
+    ...(changes.length === 1 && lastAfter !== undefined ? { to: lastAfter } : {}),
+  };
+}
 
 /** Every edge kind this module can emit: the base set plus the groups' own kinds. */
 export const EDGE_KINDS: readonly EdgeKind[] = Object.freeze([
@@ -129,6 +174,8 @@ export type ObservationEdge = Readonly<{
   actor: string;
   kind: EdgeKind;
   detail: string;
+  /** Raw post-transition value for policy-driven wakes, decoupled from display formatting. */
+  to?: string;
 }>;
 
 export interface ObservationCompressor {
@@ -373,15 +420,8 @@ export function createObservationCompressor(
     if (prev === undefined) return;
     for (const group of EDGE_FIELD_GROUPS) {
       if (group.mode === "transition") {
-        const changes: string[] = [];
-        for (const reading of group.fields) {
-          const before = prev.values[reading.field];
-          const after = next.values[reading.field];
-          if (before === undefined || after === undefined || before === after) continue;
-          changes.push(`${reading.label} ${before}->${after}`);
-        }
-        if (changes.length > 0)
-          pushEdge({ atMs: nowMs, actor: name, kind: group.kind, detail: changes.join(" · ") }, nowMs);
+        const edge = buildTransitionGroupEdge(name, group, prev.values, next.values, nowMs);
+        if (edge !== null) pushEdge(edge, nowMs);
         continue;
       }
       const known = new Set(prev.events);

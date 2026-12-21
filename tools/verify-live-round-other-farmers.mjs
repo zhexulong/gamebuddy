@@ -189,9 +189,12 @@ const EDGE_GRAMMAR = Object.freeze([
   Object.freeze({ kind: "location", matches: (detail) => detail.startsWith("->") }),
   Object.freeze({ kind: "emote", matches: (detail) => detail.startsWith("emote:") }),
   Object.freeze({ kind: "doing", matches: (detail) => /^(using_tool|sitting)@/u.test(detail) }),
-  Object.freeze({ kind: "outfit", matches: (detail) => /^(hat|shirt|pants|boots) /u.test(detail) }),
-  Object.freeze({ kind: "exertion", matches: (detail) => detail.startsWith("stamina ") }),
-  Object.freeze({ kind: "social_witness", matches: (detail) => detail.startsWith("witness ") }),
+  Object.freeze({
+    kind: "outfit",
+    matches: (detail) => /^(?:帽子|上衣|裤子|靴子|hat|shirt|pants|boots) /u.test(detail),
+  }),
+  Object.freeze({ kind: "exertion", matches: (detail) => /^(?:体力|stamina) /u.test(detail) }),
+  Object.freeze({ kind: "social_witness", matches: (detail) => /^(?:目击|witness) /u.test(detail) }),
 ]);
 
 /** Every `edges:` entry of one digest, split into its kind. */

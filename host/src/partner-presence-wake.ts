@@ -90,7 +90,7 @@ export type PartnerPresenceState = { asked: number; notBeforeMs: number };
 const FARM_OR_INDOOR_RE = /^(?:Farm|FarmHouse|Cabin|Greenhouse)\b/i;
 
 function isLowDropExertionEdge(edge: ObservationEdge): boolean {
-  return edge.kind === "exertion" && edge.detail.endsWith("->low");
+  return edge.kind === "exertion" && (edge.to === "low" || edge.detail.endsWith("->low"));
 }
 
 function allowExertionEdge(
@@ -99,7 +99,7 @@ function allowExertionEdge(
   companionLocation: string | undefined,
 ): boolean {
   if (edge.kind !== "exertion") return true;
-  if (edge.detail.endsWith("->exhausted")) return true;
+  if (edge.to === "exhausted" || edge.detail.endsWith("->exhausted")) return true;
   if (!isLowDropExertionEdge(edge)) return false;
   if (suppressLowExertion) return false;
   return companionLocation === undefined || companionLocation.length === 0 || FARM_OR_INDOOR_RE.test(companionLocation);

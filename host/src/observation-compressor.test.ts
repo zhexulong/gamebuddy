@@ -301,7 +301,7 @@ test("a worn hat is one outfit edge on the frame it changed, and nothing on the 
   compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ hatDisplayName: "Knight's Helmet" })]), 2_000);
   const digest = compressor.formatDigest(2_000);
   assert.equal(compressor.pendingEdgeCount, 1, "one garment is one edge");
-  assert.ok(digest.includes("hat Straw Hat->Knight's Helmet"), `the edge names the change: ${digest}`);
+  assert.ok(digest.includes("帽子 Straw Hat->Knight's Helmet"), `the edge names the change: ${digest}`);
 
   compressor.markTurnDelivered(2_000);
   compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ hatDisplayName: "Knight's Helmet" })]), 3_000);
@@ -327,7 +327,7 @@ test("changing every garment at once is ONE edge, so a full change of clothes ca
   );
   const digest = compressor.formatDigest(2_000);
   assert.equal(compressor.pendingEdgeCount, 1, `four garments are one act: ${digest}`);
-  for (const label of ["hat ", "shirt ", "pants ", "boots "]) assert.ok(digest.includes(label), digest);
+  for (const label of ["帽子 ", "上衣 ", "裤子 ", "靴子 "]) assert.ok(digest.includes(label), digest);
 });
 
 test("an exertion band is an edge only where it crosses, never where a number drifts", () => {
@@ -339,7 +339,10 @@ test("an exertion band is an edge only where it crosses, never where a number dr
 
   compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ staminaBand: "exhausted" })]), 3_000);
   assert.equal(compressor.pendingEdgeCount, 1, "crossing two band edges in one frame is still one edge");
-  assert.ok(compressor.formatDigest(3_000).includes("stamina normal->exhausted"), compressor.formatDigest(3_000));
+  assert.ok(
+    compressor.formatDigest(3_000).includes("体力 充足(normal)->透支(exhausted)"),
+    compressor.formatDigest(3_000),
+  );
 });
 
 test("a measured gap is not a crossing: not_measured on either side emits nothing", () => {
@@ -355,7 +358,7 @@ test("a witnessed gift is one edge, and the same counter held at one never re-re
   compressor.observeSnapshot(farmerSnapshot(1, [farmerRow()]), 1_000);
   compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ witnessedNpcEvents: [gift] })]), 2_000);
   assert.equal(compressor.pendingEdgeCount, 1, "one moment is one edge");
-  assert.ok(compressor.formatDigest(2_000).includes("witness gift->Penny"), compressor.formatDigest(2_000));
+  assert.ok(compressor.formatDigest(2_000).includes("目击 gift->Penny"), compressor.formatDigest(2_000));
 
   compressor.markTurnDelivered(2_000);
   // The frame after the moment carries an empty list, and a frame that repeats it (a bridge that re-sent one) reports
@@ -372,5 +375,5 @@ test("otherFarmers outfit/presence changes are observed even when action revisio
   // Companion stood idle so action revision remained 15, while the partner put on a Straw Hat.
   compressor.observeSnapshot(farmerSnapshot(15, [farmerRow({ hatDisplayName: "草帽" })]), 3_000);
   assert.equal(compressor.pendingEdgeCount, 1, "partner outfit change at same action revision must not be dropped");
-  assert.ok(compressor.formatDigest(3_000).includes("hat none->草帽"), compressor.formatDigest(3_000));
+  assert.ok(compressor.formatDigest(3_000).includes("帽子 未戴->草帽"), compressor.formatDigest(3_000));
 });

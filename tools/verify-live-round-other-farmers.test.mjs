@@ -73,9 +73,9 @@ test("an admitted round reads every number the product actually printed", (t) =>
     digests: [
       "同伴动态: edges: -0s MockPlayer @Farm(54,12); spans: MockPlayer@Farm(54,12) idle 0s",
       "同伴动态: edges: -0s MockPlayer left Farm",
-      "同伴动态: edges: 3s MockPlayer stamina normal->low",
-      "同伴动态: edges: 3s MockPlayer hat none->草帽; shirt none->经典背带裤",
-      "同伴动态: edges: 4s MockPlayer witness gift->Penny",
+      "同伴动态: edges: 3s MockPlayer 体力 充足(normal)->偏低(low)",
+      "同伴动态: edges: 3s MockPlayer 帽子 未戴->草帽; 上衣 未穿->经典背带裤",
+      "同伴动态: edges: 4s MockPlayer 目击 gift->Penny",
       "同伴动态: edges: 5s MockPlayer ->Town(12,4)",
     ],
   });

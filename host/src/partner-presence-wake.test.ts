@@ -270,7 +270,7 @@ test("partner_presence_wake: partner_presence semantic_event triggers a light ob
     initialCount + 1,
     "partner_presence wakes without waiting for a clock milestone",
   );
-  assert.match(scripted.prompts.at(-1) ?? "", /hat none->草帽/u);
+  assert.match(scripted.prompts.at(-1) ?? "", /帽子 未戴->草帽/u);
 
   service.close();
 });

@@ -1256,7 +1256,7 @@ const WORLD_FACT_KIND_ZH: Readonly<Record<string, string>> = Object.freeze({
   world_state_stale: "世界观察旧了",
   world_state_refresh_refused: "世界观察刷新被拒绝",
   idle_intention: "空闲时段（当前无等待或提问）",
-  partner_presence_edge: "同伴动态变化（见下方[同伴动态]）",
+  partner_presence_edge: "同伴动态变化（见[同伴动态]）",
   hook_candidate: "当前场合触发的可选身姿动作",
 });
 
