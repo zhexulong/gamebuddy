@@ -35,6 +35,7 @@ import {
   declaredStateFields,
   declaredTilePairs,
   demandedRowFields,
+  familyReaders,
   interpolations,
   printsField,
   READER_DISPOSITIONS,
@@ -227,6 +228,24 @@ test("a declared value the wire does not publish is red rather than quietly skip
   const reading = auditInventoryRowFields({ root });
   assert.equal(reading.status, "failed");
   assert.deepEqual(codes(reading), ["inventory_row_state_field_unpublished:colorTargets:colour"]);
+});
+
+test("a family name in prose, a comment or a template's text is not a field-position read", (t) => {
+  const root = fixtureTree(t);
+  const path = "host/src/description-only.ts";
+  writeFileSync(
+    join(root, path),
+    [
+      "// snapshot.inventoryItemFacts mentioned in a comment",
+      'export const description = "read `snapshot.inventoryItemFacts` from the payload";',
+      "export const template = `also snapshot.inventoryItemFacts here`;",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    familyReaders(root).filter((candidate) => candidate === path),
+    [],
+    "prose that names the family must not be counted as a module reading it",
+  );
 });
 
 test("a module that starts reading the pack family has to be declared", (t) => {
