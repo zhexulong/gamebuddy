@@ -276,6 +276,9 @@ export function surfaceComponents(root) {
   // A surface rendered unconditionally and told which one is selected is the same fact, written once.
   for (const match of source.matchAll(/<(\w+)\s[^>]*?selected=\{shownSurface === (\w+_PANEL)\}/gu))
     note(match[2], match[1]);
+  // A surface kept mounted in a parked slot selects itself through the slot's class ternary.
+  for (const match of source.matchAll(/className=\{shownSurface === (\w+_PANEL) \?[^}]*\}\s*>\s*<([A-Z][\w$]*)/gu))
+    note(match[1], match[2]);
   for (const [constant, names] of rendered) {
     if (names.size === 1) components.set(constant, [...names][0]);
     else ambiguous.set(constant, [...names].sort());
