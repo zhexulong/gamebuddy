@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   loadToolFamilySources,
+  STARDEW_EXHAUSTION_FAMILY,
+  STARDEW_NATIVE_ANIMATION_FAMILY,
   STARDEW_NATIVE_TOOL_USE_SEAM,
   STARDEW_TOOL_EVIDENCE_FILES,
   STARDEW_TOOL_FAMILY,
@@ -34,14 +36,12 @@ function seamRows(failures) {
 }
 
 /**
- * The four rows the shipped tree still owes, and the decision they are waiting on. `STARDEW_EXHAUSTION_FAMILY` still
- * demands the direct-dispatch seam (`UseNativeToolOnTile(`) from four handlers that have moved to the engine's animated
- * swing (`StartManagedToolSwing` -> `BeginUsingTool` -> `FredFarmer.useTool`, which is where `checkForExhaustion` runs
- * for them), so each reports a bypass that does not exist. Reclassifying the family is a decision about which seam
- * carries the consequence, not about this walk: the ceiling is pinned both ways, so a fifth row fails here and so does
- * one of the four going quiet without the decision being recorded.
+ * The four handlers that carry the exhaustion consequence through the engine's animated swing
+ * (`StartManagedToolSwing` -> `BeginUsingTool` -> `FredFarmer.useTool`, where `checkForExhaustion` runs) rather than
+ * through the direct-dispatch seam (`UseNativeToolOnTile`). They belong to the native-animation family and must not
+ * appear in the direct-dispatch exhaustion family, whose seam invariant would name a bypass that does not exist.
  */
-const MANAGED_SWING_EXHAUSTION_ROWS = Object.freeze([
+const MANAGED_SWING_HANDLERS = Object.freeze([
   "RequestLocalDigArtifactSpot",
   "RequestLocalRefillWateringCan",
   "RequestLocalTillSoil",
@@ -184,11 +184,29 @@ test("every tool-family receipt on the shipped tree reports the stamina half", a
   assert.deepEqual(staminaRows(validateToolFamilyStaminaEvidence(await loadToolFamilySources())), []);
 });
 
-test("the exhaustion-family rows the shipped tree still owes are the four managed-swing ones", async () => {
-  // A ceiling with its reason beside it, not an allow-list: see `MANAGED_SWING_EXHAUSTION_ROWS`.
-  assert.deepEqual(seamRows(validateToolFamilyStaminaEvidence(await loadToolFamilySources())), [
-    ...MANAGED_SWING_EXHAUSTION_ROWS,
-  ]);
+test("the shipped tree has no direct-dispatch handler bypassing the seam", async () => {
+  const failures = validateToolFamilyStaminaEvidence(await loadToolFamilySources());
+  assert.deepEqual(seamRows(failures), []);
+});
+
+test("the managed-swing handlers are animation-driven and outside the direct-dispatch exhaustion family", () => {
+  for (const handler of MANAGED_SWING_HANDLERS) {
+    assert.ok(
+      STARDEW_NATIVE_ANIMATION_FAMILY.includes(handler),
+      `${handler} runs its swing through the engine animation, so it belongs to STARDEW_NATIVE_ANIMATION_FAMILY`,
+    );
+    assert.ok(
+      !STARDEW_EXHAUSTION_FAMILY.includes(handler),
+      `${handler} is not a direct-dispatch handler, so requiring UseNativeToolOnTile from it names a bypass that does not exist`,
+    );
+  }
+  for (const handler of STARDEW_EXHAUSTION_FAMILY) {
+    assert.equal(
+      STARDEW_TOOL_FAMILY[handler]?.dispatch,
+      "DoFunction",
+      `${handler} is in the direct-dispatch exhaustion family only while its dispatch is a direct DoFunction`,
+    );
+  }
 });
 
 test("a handler body is read whole past a brace inside a string or character literal", () => {

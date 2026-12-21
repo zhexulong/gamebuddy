@@ -27,10 +27,11 @@
  * receipt without this gate.
  *
  * red-proof: inject  dropping `checkForExhaustion(` from the shared `UseNativeToolOnTile` seam adds exactly one
- *                    violation naming that seam step (`5 violation(s)` instead of `4`, exit 1 either way); the stamina
- *                    half is falsified in the sibling test (`a settlement formatter that stops writing it is reported`,
- *                    `a nullable execution body is the same body, not a missing one`). The unmodified tree reports the
- *                    four recorded `STARDEW_EXHAUSTION_FAMILY` rows and no stamina row
+ *                    violation naming that seam step (exit 1); the stamina half is falsified in the sibling tests
+ *                    (`a settlement formatter that stops writing it is reported`, `a nullable execution body is the
+ *                    same body, not a missing one`). The unmodified tree reports no violation: the direct-dispatch
+ *                    family is the `DoFunction` subset, and the four managed-swing handlers carry the consequence
+ *                    through native `BeginUsingTool` -> `Farmer.useTool`
  *                    (gates/stardew/check-stardew-tool-family-stamina-evidence.test.mjs)
  */
 
@@ -171,17 +172,11 @@ export function toolDrivingHandlers(sources) {
 const STAMINA_EVIDENCE_ALL = /stamina_before/;
 const STAMINA_EVIDENCE_FIELDS = ["stamina_before", "stamina_after", "stamina_delta", "expected_stamina_cost"];
 
-export const STARDEW_EXHAUSTION_FAMILY = Object.freeze([
-  "RequestLocalChopTreeSource",
-  "RequestLocalChopStump",
-  "RequestLocalBreakRockSource",
-  "RequestLocalClearHoeDirt",
-  "RequestLocalDigArtifactSpot",
-  "RequestLocalTillSoil",
-  "RequestLocalWaterCrop",
-  "RequestLocalRefillWateringCan",
-  "RequestLocalBreakResourceClump",
-]);
+export const STARDEW_EXHAUSTION_FAMILY = Object.freeze(
+  Object.entries(TOOL_FAMILY)
+    .filter(([, entry]) => entry.dispatch === "DoFunction")
+    .map(([handler]) => handler),
+);
 
 /**
  * The one shared native tool-use seam. Every direct-dispatch tool-family handler
@@ -201,9 +196,15 @@ const SEAM_REQUIRED_STEPS = Object.freeze(["DoFunction(", "lastClick = Vector2.Z
  * game run the swing animation. The native frame ends in `Farmer.useTool`, which
  * calls `checkForExhaustion` for them -- so, unlike the direct-dispatch family,
  * they must NOT hand-roll it. They are exempt from the seam half of the exhaustion
- * invariant by being absent from `STARDEW_EXHAUSTION_FAMILY`.
+ * invariant by being absent from `STARDEW_EXHAUSTION_FAMILY`; both lists are
+ * projections of `TOOL_FAMILY.dispatch` so a moved handler cannot leave a stale
+ * family row naming a bypass that no longer exists.
  */
-export const STARDEW_NATIVE_ANIMATION_FAMILY = Object.freeze(["RequestLocalCollectAnimalProduct"]);
+export const STARDEW_NATIVE_ANIMATION_FAMILY = Object.freeze(
+  Object.entries(TOOL_FAMILY)
+    .filter(([, entry]) => entry.dispatch === "StartManagedToolSwing")
+    .map(([handler]) => handler),
+);
 
 /**
  * The three return types the stamina half of a receipt travels through, and the type of the seam.
