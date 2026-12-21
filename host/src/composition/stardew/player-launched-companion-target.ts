@@ -112,9 +112,9 @@ const ATTACH_RETRY_MS = 250;
 const PLAYER_SESSION_WINDOW_MS = 30_000;
 const AI_CLIENT_START_WINDOW_MS = 45_000;
 const LAN_JOIN_WINDOW_MS = 20_000;
-const MANIFEST_TIMEOUT_MS = 45_000;
-const BRIDGE_CONNECT_WINDOW_MS = 45_000;
 const BRIDGE_RETRY_MS = 100;
+const MANIFEST_TIMEOUT_MS = 45_000; // policy-anchor: integrations/stardew/ModConfig.cs FarmhandProvisionerConfig TimeoutSeconds
+const BRIDGE_CONNECT_WINDOW_MS = 45_000;
 
 export function createPlayerLaunchedCompanionTarget(
   options: PlayerLaunchedCompanionTargetOptions,
@@ -418,7 +418,7 @@ export function createPlayerLaunchedCompanionTarget(
         ManifestPath: manifestPath,
         SessionToken: material.sessionToken,
         IntegrationVersion: material.integrationVersion,
-        TimeoutSeconds: 45,
+        TimeoutSeconds: 45, // policy-anchor: integrations/stardew/ModConfig.cs FarmhandProvisionerConfig TimeoutSeconds
       },
     };
     await writeFile(join(modDir, "config.json"), `${JSON.stringify(config)}\n`, {

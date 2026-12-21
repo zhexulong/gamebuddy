@@ -16,8 +16,8 @@ type LaunchSpec = Readonly<{
   environment: Readonly<Record<string, string>>;
 }>;
 
-const START_TIMEOUT_MS = 15_000;
-const STOP_TIMEOUT_MS = 5_000;
+const START_TIMEOUT_MS = 15_000; // policy-anchor: host/src/composition/desktop-host-reclamation-budget.test.ts START_TIMEOUT_MS
+const STOP_TIMEOUT_MS = 5_000; // policy-anchor: host/src/composition/desktop-host-reclamation-budget.test.ts STOP_TIMEOUT_MS
 
 /**
  * Starts the isolated AI client inside a Windows Job Object whose only owner is

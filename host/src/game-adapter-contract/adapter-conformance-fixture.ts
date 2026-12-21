@@ -59,7 +59,7 @@ export const FAKE_ADAPTER_LIMITS: WelcomePayload["limits"] = Object.freeze({
   maxSpeechChars: 12,
 });
 export const FAKE_ADAPTER_CATALOG_LIMITS: CatalogPublishPayload["limits"] = Object.freeze({
-  maxConcurrentActions: 1,
+  maxConcurrentActions: 1, // policy-anchor: host/src/game-adapter-contract/contract.ts maxConcurrentActions
   maxInputBytes: 65_536,
 });
 

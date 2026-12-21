@@ -293,6 +293,61 @@
       "key": "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/companion-loop.ts::DEFAULT_PROVIDER_IDLE_TIMEOUT_MS=90000",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen provider-idle watchdog ceiling; no outer contract or engine fact states it, so it starts in the strict bucket and is recorded as debt"
+    },
+    {
+      "key": "host/src/companion-speech-tool.ts::STARDEW_SAY_MAX_CHARS=400",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen per-utterance speech tool cap; not computable from a transport or engine fact and no behavioural cost test pins it, so it is recorded as debt"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::ATTACH_RETRY_MS=250",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen attach polling interval inside the declared launcher windows; no inequality or external owner states it, so it is recorded as debt"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::MANIFEST_TIMEOUT_MS=45000",
+      "bucket": "domain_chain",
+      "evidence": "the manifest wait matches the Mod FarmhandProvisionerConfig.TimeoutSeconds=45 in integrations/stardew/ModConfig.cs; the Mod provisioner timeout owns the outer stage the Host waits on"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::BRIDGE_RETRY_MS=100",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen bridge-connect polling interval inside BridgeConnectWindow; no inequality or external owner states it, so it is recorded as debt"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::TimeoutSeconds=45",
+      "bucket": "domain_chain",
+      "evidence": "the generated Mod config mirrors FarmhandProvisionerConfig.TimeoutSeconds=45 in integrations/stardew/ModConfig.cs; the Mod config bounds the accepted provisioner timeout"
+    },
+    {
+      "key": "host/src/game-adapter-contract/adapter-conformance-fixture.ts::maxConcurrentActions=1",
+      "bucket": "domain_chain",
+      "evidence": "the fake adapter publishes the minimum 1 of the adapter contract maxConcurrentActions range 1..64 declared in host/src/game-adapter-contract/contract.ts and the schema"
+    },
+    {
+      "key": "host/src/player-launched-ai-client-containment.ts::START_TIMEOUT_MS=15000",
+      "bucket": "domain_chain",
+      "evidence": "desktop-host-reclamation-budget.test.ts checks the drain_game_lifecycle reclamation bound covers this containment helper start wait as one owned operation"
+    },
+    {
+      "key": "host/src/player-launched-ai-client-containment.ts::STOP_TIMEOUT_MS=5000",
+      "bucket": "domain_chain",
+      "evidence": "desktop-host-reclamation-budget.test.ts checks the drain_game_lifecycle reclamation bound covers this containment helper stop wait as one owned operation"
+    },
+    {
+      "key": "integrations/stardew/src/Core/BombEscapePolicy.cs::DefaultExpansionBudget=256",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded TerrainReach cell-expansion ceiling for the bomb escape precheck; BombEscapePolicyTests asserts an exhausted search is refused by name rather than read as no path"
+    },
+    {
+      "key": "integrations/stardew/src/Core/CombatBodyArbitration.cs::DefaultExpansionBudget=64",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded TerrainReach cell-expansion ceiling for hazard evade; CombatBodyArbitrationTests asserts CellsExamined stays within HazardEvadePolicy.DefaultExpansionBudget"
     }
   ],
   "ratchet": {
@@ -348,7 +403,11 @@
       "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
       "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
       "integrations/stardew/farmhandexecutioncontroller.tailoringactions.cs::TailoringPairScanBudget=512",
-      "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256"
+      "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256",
+      "host/src/companion-loop.ts::DEFAULT_PROVIDER_IDLE_TIMEOUT_MS=90000",
+      "host/src/companion-speech-tool.ts::STARDEW_SAY_MAX_CHARS=400",
+      "host/src/composition/stardew/player-launched-companion-target.ts::ATTACH_RETRY_MS=250",
+      "host/src/composition/stardew/player-launched-companion-target.ts::BRIDGE_RETRY_MS=100"
     ]
   }
 }

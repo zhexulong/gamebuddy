@@ -77,7 +77,7 @@ public static class BombEscapePolicy
     /// The bounded number of cells the precheck may examine. A Cherry Bomb's three-step escape is decided well inside
     /// this; an exhausted search is refused as "not proven", never read as "no such road".
     /// </summary>
-    public const int DefaultExpansionBudget = 256;
+    public const int DefaultExpansionBudget = 256; // policy-anchor: integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BombEscapePolicyTests.cs ExpansionBudget
 
     /// <summary>The evidence key that marks a fuse whose replan found no safe route.</summary>
     public const string EscapeBlockedField = "escape_blocked";

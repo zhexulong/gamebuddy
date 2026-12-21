@@ -163,7 +163,7 @@ public static class CombatBodyArbitration
 /// </summary>
 public static class HazardEvadePolicy
 {
-    public const int DefaultExpansionBudget = 64;
+    public const int DefaultExpansionBudget = 64; // policy-anchor: integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/CombatBodyArbitrationTests.cs DefaultExpansionBudget
     public const string NoSafeCellReason = "no_safe_cell_within_budget";
     public const int DangerRadiusTiles = 1;
 
