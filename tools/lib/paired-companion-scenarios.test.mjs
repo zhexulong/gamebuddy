@@ -532,6 +532,17 @@ test("assessEveningLeisureOutcome keeps day-two Body Program rows out of the inv
   assert.equal(outcome.choreCount, 0);
 });
 
+test("edge_presence_probe keeps the evening unscripted so a Track C outfit edge can wake a calm turn", () => {
+  const probe = resolvePairedScenarioConfig("paired_evening_leisure", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "edge_presence_probe",
+  });
+  assert.equal(probe.variant, "edge_presence_probe");
+  assert.equal(probe.openingDialogueLines, null);
+  assert.deepEqual(probe.followUpDialoguePrompts, []);
+  assert.ok(probe.idleDwellMs >= 40_000);
+  assert.equal(probe.postResetRecallPrompt, null);
+});
+
 test("non_task_life_probe grades the free day's self-chosen activity and chore load separately", () => {
   const outcome = assessEveningLeisureOutcome({
     variant: "non_task_life_probe",

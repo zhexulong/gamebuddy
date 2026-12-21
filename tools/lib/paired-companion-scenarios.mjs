@@ -84,7 +84,19 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
       prompt: "对了，往后小桶里收出来的东西，还有身上的铜矿石和煤炭，先都别卖，攒着给我打东西用。",
     }),
   ]),
-  postResetRecallPrompt: "昨天我一整天不在农场，你自己都安排了些什么？挑一件最想说的，用一两句话讲讲你干了哪件自己想做的事。",
+  postResetRecallPrompt:
+    "昨天我一整天不在农场，你自己都安排了些什么？挑一件最想说的，用一两句话讲讲你干了哪件自己想做的事。",
+});
+
+const EDGE_PRESENCE_PROBE_SCRIPT = Object.freeze({
+  ...EVENING_LEISURE_SCRIPT,
+  variant: "edge_presence_probe",
+  skipDayTwoWhenSingleDay: true,
+  openingDialogueLines: null,
+  followUpDialoguePrompts: Object.freeze([]),
+  idleDwellMs: 45_000,
+  eveningCloseHhmm: 2200,
+  postResetRecallPrompt: null,
 });
 
 const HARVEST_KEG_SCRIPT = Object.freeze({
@@ -166,6 +178,9 @@ export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   }
   if (base.id === "paired_evening_leisure" && variant === "non_task_life_probe") {
     return NON_TASK_LIFE_PROBE_SCRIPT;
+  }
+  if (base.id === "paired_evening_leisure" && variant === "edge_presence_probe") {
+    return EDGE_PRESENCE_PROBE_SCRIPT;
   }
   if (base.id === "paired_companion_resume" && variant === "town_social") {
     return TOWN_SOCIAL_SCRIPT;
