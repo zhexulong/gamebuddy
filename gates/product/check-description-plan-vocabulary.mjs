@@ -5,7 +5,7 @@
  * WHY. Two strings the Game surface hands the model still taught a form the product deleted, in the form's own
  * vocabulary, after the compiler had stopped accepting it:
  *
- *   protocol/bridge-v1.schema.json `tileAreaRow.occupantKind`
+ *   protocol/bridge-v1.schema.json `tileAreaCell.occupantKind`
  *     "What stands on this tile in the words a `for_each` `where: [{ occupant: ... }]` filter and an action's `Clears`
  *      declaration use - ..."
  *   host/src/games/stardew/tools/game-tools.ts `stardew_observe`
@@ -31,7 +31,7 @@
  *   protocol/bridge-v1.schema.json       every `description` string, by JSON pointer.
  *
  * Both measured sites are ANCHORS (`MEASURED_SITES`): a run that no longer finds a description attributed to
- * `stardew_observe` or the pointer `#/$defs/tileAreaRow/properties/occupantKind` is `description_population_unanchored`,
+ * `stardew_observe` or the pointer `#/$defs/tileAreaCell/properties/occupantKind` is `description_population_unanchored`,
  * blocked - a population that quietly stopped covering the sentences this gate exists for would otherwise print green.
  * A description is attributed to a TOOL by the `defineTool({ ... })` literal it sits in, so a reformat or a file move
  * keeps the anchor and only a removal loses it.
@@ -83,7 +83,7 @@
  * red-proof: inject  the shipped `occupantKind` sentence read back from this tree before the fix - "What stands on this
  *   tile in the words a `for_each` `where: [{ occupant: ... }]` filter and an action's `Clears` declaration use" - into
  *   `protocol/bridge-v1.schema.json` -> two findings under `descriptions examined 193 · refused vocabulary 27`,
- *   `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaRow/properties/occupantKind/description:for_each`
+ *   `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaCell/properties/occupantKind/description:for_each`
  *   and `...:occupantKind/description:where`, failed, exit 1; asserted by
  *   tools/check-description-plan-vocabulary.test.mjs "the schema sentence that shipped is refused, by site and by word"
  * red-proof: inject  the shipped `stardew_observe` clause - "the very words a for_each `where: [{ occupant: ... }]` filter
@@ -147,7 +147,7 @@ const REFUSAL_CODES = Object.freeze([
  */
 const MEASURED_SITES = Object.freeze([
   Object.freeze({ site: "stardew_observe", kind: "tool" }),
-  Object.freeze({ site: "#/$defs/tileAreaRow/properties/occupantKind", kind: "schema" }),
+  Object.freeze({ site: "#/$defs/tileAreaCell/properties/occupantKind", kind: "schema" }),
 ]);
 
 /** How many passed-through and unreadable places are named in the report, so a wide file cannot spend the answer. */
