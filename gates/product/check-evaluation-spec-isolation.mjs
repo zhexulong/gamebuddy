@@ -80,7 +80,7 @@
  * red-proof: history  the same commit's runner half shipped `连片最大的一块现在是 ${w}x${h} 格` in `morningStallNudgeLines`,
  *   read off the criterion field `largestRectangle`; the sentence injected into a copy of a scanned file is refused as
  *   `criterion_field_in_the_product_layer` AND `declared_dimension_in_the_product_layer` for the `3x20` it also states
- * red-proof: tree     the thirteen `3x20`/`20x3` comments in `host/src` (`game-connection.ts`, `game-world-vocabulary.ts`,
+ * red-proof: history  the thirteen `3x20`/`20x3` comments in `host/src` (`game-connection.ts`, `game-world-vocabulary.ts`,
  *   `local-stardew-bridge.ts`, `stardew-action-remedy.ts`, `body-program-packing.ts`, `body-program-script.ts`), the
  *   `3-wide, 20-long` phrase in `game-world-vocabulary.ts`, `mine_ladder_to_depth`/`town_market`, and
  *   `admittedActionIds` in `stardew-completion-contracts.ts` are findings on this tree's own bytes - twenty of them,

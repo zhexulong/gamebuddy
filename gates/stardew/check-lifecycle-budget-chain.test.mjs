@@ -1,4 +1,4 @@
-// red-proof: the pure rule is driven with a synthetic chain whose inner stages sum to 105_000 while the parent holds 90_000,
+// red-proof: fixture  the pure rule is driven with a synthetic chain whose inner stages sum to 105_000 while the parent holds 90_000,
 // producing `timing_chain_inverted:probe: parent=90000 < ...=105000`; the committed tree still declares the remaining chains.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

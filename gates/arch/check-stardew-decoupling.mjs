@@ -10,10 +10,12 @@
  * The suite keeps its place in `tools/migrations/` because that is where a migration's evidence lives. What changes here is that
  * nothing watches it: a red-first suite that nobody runs is a document, not a gate.
  *
- * red-proof: synthetic injection - appending one failing `node:test` case to the suite was measured red (see the conditional
+ * red-proof: inject  appending one failing `node:test` case to the suite was measured red (see the conditional
  * falsifier entry in `tools/lib/harness-conformance-declarations.mjs`); no pre-fix revision can leave this gate red because it
  * did not exist until all seven cases had closed.
  */
+// red-proof-debt: the injection appended a failing case to tools/migrations/stardew-decoupling-red.test.mjs by hand; no committed fixture makes that suite fail while this gate reports the tally
+// red-proof-expiry: when a committed case injects a failing decoupling case and asserts this gate names it
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 

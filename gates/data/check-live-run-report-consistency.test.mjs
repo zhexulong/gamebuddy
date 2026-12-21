@@ -1,4 +1,4 @@
-// red-proof: the fixtures below carry the two contradictions b7aa8017 published (state=blocked beside reasonCode=all_four_slices_passed, and a handed passedOut=false beside actor_passed_out receipts) and their removal; the real run is the gate's own red proof.
+// red-proof: history  the fixtures below carry the two contradictions b7aa8017 published (state=blocked beside reasonCode=all_four_slices_passed, and a handed passedOut=false beside actor_passed_out receipts) and their removal; the real run is the gate's own red proof.
 /**
  * THE REPORT `multiplayer-loop-b7aa8017` PUBLISHED, and the same report with each contradiction removed.
  *

@@ -1,4 +1,4 @@
-// red-proof: each case builds a producer/renderer pair whose drift the gate must name; the tree-level red proof is d097daf88^'s renderer under --root.
+// red-proof: inject  each case builds a producer/renderer pair whose drift the gate must name; the tree-level red proof is d097daf88^'s renderer under --root.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

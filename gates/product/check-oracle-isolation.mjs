@@ -49,6 +49,8 @@
 //   judge's reading" that a compiler could hold in this tree's `.mjs` harness.
 // source-expiry: when the paired harness takes its spoken lines from a typed composer that accepts only the fact
 //   module's own return type, retire this source scan and let the type carry the rule.
+// red-proof-debt: the history claim was measured by hand against 794c6c5f2 with --root; no committed suite replays that tree or drives a receiver mutation
+// red-proof-expiry: when a committed suite replays 794c6c5f2 through --root and asserts the named findings, or adds a receiver mutation
 // red-proof: history  `794c6c5f2`'s runner, read through `--root` -> `examined 1 (owner 1 · receivers 0) · findings
 //   9`, `oracle_isolation_judge_vocabulary` on `limitingFactors` at lines 1649, 1651, 3426, 3452, 3456, 4721 and 4722
 //   (the three wire sites are 3426, 3452 and 3456), exit 1; the same tree with `judgeTaskPurpose` imported into

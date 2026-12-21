@@ -1,5 +1,5 @@
 /**
-// red-proof: this producer with the PRE-FIX renderer materialised under --root
+// red-proof: history  this producer with the PRE-FIX renderer materialised under --root
 //   (`git show d097daf88^:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`) -> exit 1 naming
 //   `unmapped_authority_fact:nothing_bought`, `:nothing_sown`, `:plot_short`, `:tile_proof_refused`; on this tree -> passed
 //   (examined 8 fact kind(s) · handled 10)

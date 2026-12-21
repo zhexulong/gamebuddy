@@ -1,7 +1,7 @@
 /**
  * The falsifier suite for `gates/product/check-scenario-overfit.mjs`.
  *
- * red-proof: tree     clean product tree (`host/src/**` minus tests + `assets/tavern/presets/**`) passes with examined > 0
+ * Control (not a red proof): clean product tree (`host/src/**` minus tests + `assets/tavern/presets/**`) passes with examined > 0
  * red-proof: inject   paired-fixture coordinate literal `(50,11)` in `host/src/fact-brief.ts` ->
  *   `fixture_coordinate_in_product` naming that file, line, and term
  * red-proof: inject   false-premise scenario phrase `陈年草莓酒` in `assets/tavern/presets/amber-game.json` ->

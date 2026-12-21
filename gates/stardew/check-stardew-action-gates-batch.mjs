@@ -10,6 +10,8 @@
  * (`one blocked and one missing gate make the rollup red and are named`, `a pass whose gates all pass is green`);
  * the gate reports that suite's own non-zero exit and tally as `failed`.
  */
+// red-proof-debt: the pre-gate red was observed by hand in the delegated suite; no committed case makes that suite fail while exercising this gate
+// red-proof-expiry: when a case injects a failing batch case into the delegated suite and asserts this gate reports failure
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 

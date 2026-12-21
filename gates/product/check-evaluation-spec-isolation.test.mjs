@@ -7,7 +7,7 @@
  * `largestRectangle`. A text that is present in this tree cannot be made present twice by describing it, so the
  * injections hand the gate an override rather than writing into the tree.
  *
- * red-proof: tree     `checkEvaluationSpecIsolation()` is green over this tree at `examined 437 file(s) · 71 term(s)`,
+ * red-proof: history  `checkEvaluationSpecIsolation()` is green over this tree at `examined 437 file(s) · 71 term(s)`,
  *   and the same reading was twenty findings and `blocked` on the bytes before this lane reworded them
  * red-proof: inject  `clear_and_plant_long_patch` into a description literal of a scanned Host file ->
  *   `task_id_in_the_product_layer` naming `file:line:term`, the term reported BY its line

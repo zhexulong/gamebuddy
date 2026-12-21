@@ -15,7 +15,7 @@
 // the code, so a copy of the numbers would go stale in silence.
 // source-expiry: delete a chain entry when its stages stop being nested (the parent no longer waits on the child), because then
 // the inequality is no longer a fact about anything.
-// red-proof: the pure rule is driven in the suite by a synthetic chain inverted from 105_000 to 90_000, producing
+// red-proof: fixture  the pure rule is driven in the suite by a synthetic chain inverted from 105_000 to 90_000, producing
 // `parent=90000 < B=45000 + C=60000=105000`. The former coordinator join envelope this gate first measured was
 // retired with that topology; the remaining chains are read from the producers below.
 import { readFileSync } from "node:fs";

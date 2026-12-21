@@ -757,7 +757,7 @@ test("every shortfall fact the day can state is said in words, and a repeated fa
  * bought. The window is the last eight readings and all eight were farm readings, where the family publishes no rows.
  * </p>
  *
- * red-proof: on the pre-fix runner the day handed the producer the window alone, so there was no reading that carried rows and
+ * red-proof: history  on the pre-fix runner the day handed the producer the window alone, so there was no reading that carried rows and
  * the fact was `not_observed` - the second assertion below is the one that would have failed.
  */
 test("a shop reading the window rolled past still answers where the seed is sold", async () => {

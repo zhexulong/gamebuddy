@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// red-proof: mutation tests below remove a phase sentence or catalogue key and assert the named finding.
+// red-proof: inject  mutation tests below remove a phase sentence or catalogue key and assert the named finding.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
