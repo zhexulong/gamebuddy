@@ -8,18 +8,18 @@
  * cells the shipped card cannot - a sentence with no example, and a row that is a fossil.
  *
  * red-proof: history  `6107a8dd`, the card that shipped before the permission was written: its examples demonstrate
- *                     `这泥巴比水泥还黏靴子` and `震得我手腕生疼` while no sentence in the corpus states that either is
- *                     said -> exit 1 with the two findings below, and the second finding shape
- *                     `behaviour_claim_unmatched:comforts_with_her_own_scar:…` on the same run
- *                     (tools/check-persona-example-behaviours.test.mjs)
- * red-proof: inject   the incident replayed, twice, because the 2026-11-17 reversal left the two rows tied to two
- *                     different sentences: the clause `但对手头东西的评价不用回执，直接说` removed from a copied
- *                     `card.json`'s `data.system_prompt` -> exit 1 naming all three demonstrations of
- *                     `evaluates_the_thing_in_hand`; the clause `只用来调侃活计和工具` removed -> exit 1 naming both
- *                     demonstrations of `complains_about_a_tool`; writing the bytes back after either -> exit 0. A
- *                     `{{char}}` turn appended to a copied `mes_example`, carrying no declared sample ->
+ *                     the red-line rule with `急诊费` while no sentence in the corpus states the current claim ->
+ *                     exit 1 with `example_demonstrates_a_behaviour_no_claim_permits:急诊费:honors_the_0130_red_line:…`
+ *                     and `behaviour_claim_unmatched:comforts_with_her_own_scar:…` on the same run
+ *                     (gates/product/check-persona-example-behaviours.test.mjs)
+ * red-proof: inject   the incident replayed, twice, because the two rows are tied to two different sentences in the
+ *                     copied `card.json`: the `常驻好恶：…` sentence removed from `data.system_prompt` -> exit 1 naming
+ *                     all five demonstrations of `evaluates_the_thing_in_hand`; the clause
+ *                     `冷幽默只调侃活计和天气` removed -> exit 1 naming the demonstration of
+ *                     `complains_about_a_tool`; writing the bytes back after either -> exit 0. A `{{char}}` turn
+ *                     appended to a copied `mes_example`, carrying no declared sample ->
  *                     `example_unclassified:早啊，粥在锅里温着，自己盛。`, which is the population being derived rather
- *                     than listed (tools/check-persona-example-behaviours.test.mjs)
+ *                     than listed (gates/product/check-persona-example-behaviours.test.mjs)
  */
 
 import assert from "node:assert/strict";
@@ -83,7 +83,7 @@ const censusOf = (stdout) => stdout.trim().split("\n")[0];
 /** A minimal card document, for the arms that are about the derivation rather than the shipped prose. */
 const cardDocument = (examples) => ({ data: { system_prompt: "一句话。", mes_example: examples } });
 
-test("the shipped card's 15 example turns are all claimed by the shipped vocabulary", () => {
+test("the shipped card's example turns are all claimed by the shipped vocabulary", () => {
   const result = runCheck({ root: REPOSITORY_ROOT });
   assert.equal(result.status, "passed", result.lines.join("\n"));
   assert.deepEqual(result.findings, []);
@@ -281,13 +281,9 @@ test("red (history): the card that shipped before the permission wrote examples 
   assert.equal(result.status, 1, result.stdout);
   // The expected sentence comes from the row that owns it, not from a second copy written here: the historical card has
   // no permitting sentence at all, so the gate prints the row's current `claim` and this reading must agree with it.
-  const missing = rowFor("evaluates_the_thing_in_hand").claim;
-  assert.ok(result.lines.includes(`${VIOLATION}:这泥巴比水泥还黏靴子:evaluates_the_thing_in_hand:${missing}`));
-  assert.ok(
-    result.lines.includes(
-      `${VIOLATION}:震得我手腕生疼:complains_about_a_tool:${rowFor("complains_about_a_tool").claim}`,
-    ),
-  );
+  const redLine = rowFor("honors_the_0130_red_line");
+  assert.ok(redLine.samples.includes("急诊费"), "the historical card demonstrates the red-line row through 急诊费");
+  assert.ok(result.lines.includes(`${VIOLATION}:急诊费:${redLine.behaviour}:${redLine.claim}`));
   // The second finding shape is reachable on real history too, so it is not a branch that only a fixture can enter.
   assert.ok(result.lines.some((line) => line.startsWith("behaviour_claim_unmatched:comforts_with_her_own_scar:")));
 });
