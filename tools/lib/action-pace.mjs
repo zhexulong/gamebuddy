@@ -357,7 +357,6 @@ const ACTION_ANIMATION_CLASS = Object.freeze({
     "open_geode",
     // Warps and transit: the cost is a fade or a ride, not a swing or a walk.
     "enter_exit",
-    "travel",
     "navigate_to_destination",
     "enter_mine",
     "use_mine_ladder",
