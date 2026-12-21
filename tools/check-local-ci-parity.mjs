@@ -152,12 +152,6 @@ export const EXEMPTIONS = Object.freeze([
     detail:
       "compares every numeric admission bound against the engine's own line in ref/external/StardewValleyDecompiled, which a hosted checkout has not got; it also has no `package.json` script, so `tools/check-ci-coverage.mjs`'s name-derived population cannot see it at all · expires when a checkout step supplies the tree and a gate script names it",
   },
-  {
-    id: "gates/stardew/check-stardew-source-citations.mjs",
-    reason: "environment",
-    detail:
-      "reads the gitignored ref/external/StardewValleyDecompiled tree, so a hosted checkout exits 2 stardew_decompile_root_missing and is registered environment-only in tools/check-ci-coverage.mjs · expires when a checkout step supplies the tree and the source-citations registration is deleted with it",
-  },
   ...[
     [
       "prep",
