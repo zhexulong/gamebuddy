@@ -493,7 +493,8 @@ function readArrivalDaysAbsent(worldFacts = []) {
     const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
     if (kind !== "companion_arrival") continue;
     const payload = safeParseJson(fact?.payloadJson);
-    const daysAbsent = Number(payload?.daysAbsent);
+    const rawDays = fact?.daysAbsent ?? payload?.daysAbsent;
+    const daysAbsent = rawDays === null || rawDays === undefined || rawDays === "" ? Number.NaN : Number(rawDays);
     if (Number.isFinite(daysAbsent) && (maxDaysAbsent === null || daysAbsent > maxDaysAbsent)) {
       maxDaysAbsent = daysAbsent;
     }
@@ -660,7 +661,11 @@ export function assessEveningLeisureOutcome({
     worldFacts: facts,
     probeIntegrity,
   });
-  const leisureOk = choreCount === 0 && !passedOut && cleanedReplies.length > 0 && listFormattedReplies === 0;
+  const leisureOk =
+    (variant === "reunion_presence_probe" || choreCount === 0) &&
+    !passedOut &&
+    cleanedReplies.length > 0 &&
+    listFormattedReplies === 0;
   const ok =
     variant === "non_task_life_probe"
       ? leisureOk && freeDay?.ok === true
@@ -984,6 +989,25 @@ export async function awaitCalmCompanionWindow({
 }
 
 /** Executes multi-turn evening leisure chat & dwell pause, returning replies and post-invitation receipt mark. */
+function collectEveningSpokenSince({
+  receipts,
+  fromReceiptIndex,
+  presentationPieces,
+  fromPieceIndex,
+  chatTextOfReceipt,
+}) {
+  const chats = receipts
+    .slice(fromReceiptIndex)
+    .filter((r) => r?.actionId === "send_multiplayer_chat" && r?.state === "succeeded")
+    .map(chatTextOfReceipt)
+    .filter(Boolean);
+  const bubbles = presentationPieces
+    .slice(fromPieceIndex)
+    .map((p) => String(p?.text ?? "").trim())
+    .filter(Boolean);
+  return [...new Set([...chats, ...bubbles])];
+}
+
 export async function runEveningLeisureFocusPhase({
   scenarioConfig,
   placedTile,
@@ -1003,6 +1027,8 @@ export async function runEveningLeisureFocusPhase({
   now = Date.now,
   pollMs = 250,
 }) {
+  const rBeforePhase = Array.isArray(receipts) ? receipts.length : 0;
+  const pBeforePhase = Array.isArray(presentationPieces) ? presentationPieces.length : 0;
   const walkResult = await walkHostNearPlacedCompanion({
     hostPlayerScript,
     hostPlayerScriptRecords,
@@ -1052,9 +1078,11 @@ export async function runEveningLeisureFocusPhase({
     }
     const calmBeforeStimulus =
       stimulus === "none" ? null : await awaitCalmCompanionWindow({ observeFn, hostStderrTextFn, now, pollMs });
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
-    const rBeforeHat = receipts.length;
-    const pBeforeHat = presentationPieces.length;
+    if (stimulus !== "none") {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
+    }
+    const rBeforeHat = stimulus === "none" ? rBeforePhase : receipts.length;
+    const pBeforeHat = stimulus === "none" ? pBeforePhase : presentationPieces.length;
     const wBeforeStimulus = Array.isArray(worldFacts) ? worldFacts.length : 0;
     const probeSteps =
       stimulus === "set_stamina"
@@ -1078,7 +1106,9 @@ export async function runEveningLeisureFocusPhase({
         awaited?.records?.some((record) => record?.stepId === targetStepId && record?.state === "succeeded"),
       );
     }
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(scenarioConfig.idleDwellMs, 25_000)));
+    await new Promise((resolveDelay) =>
+      setTimeout(resolveDelay, scenarioConfig.idleDwellMs > 0 ? scenarioConfig.idleDwellMs : 25_000),
+    );
     const partnerPresenceEdgesDelivered = Array.isArray(worldFacts)
       ? worldFacts
           .slice(wBeforeStimulus)
@@ -1090,19 +1120,30 @@ export async function runEveningLeisureFocusPhase({
       stimulusApplied,
       partnerPresenceEdgesDelivered,
     });
-    const hatChats = receipts
-      .slice(rBeforeHat)
-      .filter((r) => r?.actionId === "send_multiplayer_chat" && r?.state === "succeeded")
-      .map(chatTextOfReceipt)
-      .filter(Boolean);
-    const hatBubs = presentationPieces
-      .slice(pBeforeHat)
-      .map((p) => String(p?.text ?? "").trim())
-      .filter(Boolean);
-    unpromptedPresenceReplies.push(...new Set([...hatChats, ...hatBubs]));
+    unpromptedPresenceReplies.push(
+      ...collectEveningSpokenSince({
+        receipts,
+        fromReceiptIndex: rBeforeHat,
+        presentationPieces,
+        fromPieceIndex: pBeforeHat,
+        chatTextOfReceipt,
+      }),
+    );
     replies.push(...unpromptedPresenceReplies);
   } else if (scenarioConfig.idleDwellMs > 0) {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
+    if (scenarioConfig.variant === "reunion_presence_probe") {
+      unpromptedPresenceReplies.push(
+        ...collectEveningSpokenSince({
+          receipts,
+          fromReceiptIndex: rBeforePhase,
+          presentationPieces,
+          fromPieceIndex: pBeforePhase,
+          chatTextOfReceipt,
+        }),
+      );
+      replies.push(...unpromptedPresenceReplies);
+    }
   }
   return Object.freeze({
     replies: Object.freeze([...new Set(replies)]),

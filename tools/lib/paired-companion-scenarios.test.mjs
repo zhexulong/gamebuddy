@@ -670,6 +670,63 @@ test("single-edge presence and reunion probes block instead of passing when the 
   assert.equal(blockedGate.notMeasuredGates.length, 1);
   assert.equal(blockedGate.notMeasuredGates[0].reason, "probe_not_measured_no_calm_edge_delivery");
   assert.equal(blockedGate.failedGate, null);
+
+  const realHostArrival = assessEveningLeisureOutcome({
+    variant: "reunion_presence_probe",
+    worldFacts: [
+      { kind: "companion_arrival", daysAbsent: 4, semanticKind: "companion_arrival", source: "host_game_session" },
+    ],
+    receipts: [{ actionId: "water_crop", state: "succeeded" }],
+    spokenReplies: ["哟，四天不见人影。"],
+    unpromptedPresenceReplies: ["哟，四天不见人影。"],
+  });
+  assert.equal(realHostArrival.probeIntegrity?.daysAbsent, 4);
+  assert.equal(realHostArrival.probeIntegrity?.stimulusApplied, true);
+  assert.equal(realHostArrival.probeIntegrity?.ok, true);
+  assert.equal(realHostArrival.probeIntegrity?.reasonCode, null);
+  assert.equal(realHostArrival.ok, true);
+
+  const nullArrival = assessEveningLeisureOutcome({
+    variant: "reunion_presence_probe",
+    worldFacts: [{ kind: "companion_arrival", daysAbsent: null, semanticKind: "companion_arrival" }],
+    receipts: [],
+    spokenReplies: ["来了。"],
+  });
+  assert.equal(nullArrival.probeIntegrity?.daysAbsent, null);
+  assert.equal(nullArrival.probeIntegrity?.ok, false);
+  assert.equal(nullArrival.probeIntegrity?.reasonCode, "probe_not_measured_no_reunion_absence_gap");
+});
+
+test("runEveningLeisureFocusPhase captures unprompted arrival speech for reunion_presence_probe", async () => {
+  const { resolvePairedScenarioConfig, runEveningLeisureFocusPhase } = await import("./paired-companion-scenarios.mjs");
+  const cfg = {
+    ...resolvePairedScenarioConfig("paired_evening_leisure", {
+      GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "reunion_presence_probe",
+    }),
+    idleDwellMs: 5,
+  };
+  const pieces = [];
+  const res = await runEveningLeisureFocusPhase({
+    scenarioConfig: cfg,
+    placedTile: { x: 45, y: 9 },
+    hostPlayerScript: "host-script.json",
+    hostPlayerScriptRecords: "host-records.jsonl",
+    appendHostPlayerScript: async () => {
+      pieces.push({ text: "几天不见人影，总算回来了。" });
+      return { seq: 1, stepId: "scenario_walk_near_companion" };
+    },
+    awaitHostPlayerRecords: async () => [{ stepId: "scenario_walk_near_companion", state: "succeeded" }],
+    askAndWait: async () => [],
+    worldFacts: [],
+    receipts: [],
+    presentationPieces: pieces,
+    timeline: () => {},
+    startedAtMs: 0,
+    now: () => 10,
+    pollMs: 1,
+  });
+  assert.deepEqual(res.unpromptedPresenceReplies, ["几天不见人影，总算回来了。"]);
+  assert.deepEqual(res.replies, ["几天不见人影，总算回来了。"]);
 });
 
 test("awaitCalmCompanionWindow waits until both Stardew body disposition and host COMPANION_ACTIVITY settle idle", async () => {
