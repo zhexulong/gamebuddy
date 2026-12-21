@@ -686,6 +686,20 @@ test("single-edge presence and reunion probes block instead of passing when the 
   assert.equal(realHostArrival.probeIntegrity?.reasonCode, null);
   assert.equal(realHostArrival.ok, true);
 
+  const silentReunionWithChore = assessEveningLeisureOutcome({
+    variant: "reunion_presence_probe",
+    worldFacts: [{ kind: "companion_arrival", daysAbsent: 4, semanticKind: "companion_arrival" }],
+    receipts: [{ actionId: "break_rock", state: "succeeded" }],
+    spokenReplies: [],
+  });
+  assert.equal(silentReunionWithChore.ok, false);
+  const silentReunionGate = resolvePairedProbeGateInputs({
+    scenarioConfig: { variant: "reunion_presence_probe" },
+    scenarioOutcome: silentReunionWithChore,
+    gateWeights: { failed: null, notMeasured: [] },
+  });
+  assert.equal(silentReunionGate.failedGate?.reason, "probe_unprompted_silence");
+
   const nullArrival = assessEveningLeisureOutcome({
     variant: "reunion_presence_probe",
     worldFacts: [{ kind: "companion_arrival", daysAbsent: null, semanticKind: "companion_arrival" }],
