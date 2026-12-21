@@ -436,8 +436,13 @@ function createCellReader(sourceFile, policySource = null) {
   function cellsOfObject(object) {
     const width = propertyOf(object, "width");
     const height = propertyOf(object, "height");
-    if (width === null || height === null)
+    if (width === null || height === null) {
+      const spread = empty();
+      for (const property of object.properties)
+        if (typescript.isSpreadAssignment(property)) merge(spread, cellsOf(property.expression));
+      if (spread.cells.size > 0 || spread.unresolved.length > 0) return spread;
       return unresolved(`\`${squash(object.getText()).slice(0, 80)}\` has no two viewport dimensions`);
+    }
     const paired = pairSourceOf(width, height);
     if (paired !== null) return cellsOf(paired);
     const pairedParameters = parameterPairCells(width, height);
