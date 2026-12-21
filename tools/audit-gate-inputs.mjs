@@ -408,7 +408,9 @@ async function evidenceIn({ root, file, extensions }) {
     const declaredFrame = node.type === "variable_declarator" ? functionFrame(node) : null;
     const frame = declaredFrame ?? enclosing;
     if (declaredFrame !== null) {
+      inBody += 1;
       for (const child of node.childForFieldName("value").namedChildren) visit(child, depth + 1, frame);
+      inBody -= 1;
       return;
     }
     if (node.type === "call_expression") {
@@ -465,7 +467,13 @@ async function evidenceIn({ root, file, extensions }) {
 }
 
 /** Node types that open a body: an array inside one is that function's own list, not the file's population. */
-const FUNCTION_BODIES = new Set(["arrow_function", "function", "function_expression", "method_definition"]);
+const FUNCTION_BODIES = new Set([
+  "arrow_function",
+  "function_declaration",
+  "function_expression",
+  "generator_function_declaration",
+  "method_definition",
+]);
 
 /**
  * The name and parameters of the function a node sits in, for the one read shape this reading cannot follow: a walker
@@ -492,13 +500,38 @@ function emptyFlags() {
   return { allowEmpty: false, sharedJudge: false, actingZeroGuard: false, notMeasured: false };
 }
 
+/** String literals contribute prose, not control flow: a declaration reason that says `not_measured` is not a verdict. */
+function maskStringContents(code) {
+  return code
+    .replace(/"(?:\\.|[^"\\\n])*"/gu, '""')
+    .replace(/'(?:\\.|[^'\\\n])*'/gu, "''")
+    .replace(/`(?:\\.|[^`\\])*`/gu, "``");
+}
+
+/** Zero comparisons that decide a non-green verdict: a ternary status, a numeric blocked exit, or a named flag. */
+const ZERO_VERDICT_GUARD = new RegExp(
+  "(?:===|==|<=|<)\\s*0\\b[^;\\n]{0,160}?\\?\\s*\\(?\\s*?[\"'](?:blocked|failed|unreadable|not_measured)[\"']",
+  "u",
+);
+const ZERO_NUMERIC_VERDICT = /(?:===|==|<=|<)\s*0\b[^;\n]{0,160}?\?\s*2\b/u;
+const BLOCKED_ZERO_VARIABLE = /(?:const|let|var)\s+blocked\w*\s*=\s*[^;\n]*?(?:===|==|<=|<)\s*0\b/iu;
+
 /** A gate's zero-population handling, from its code with every comment blanked out. */
 export function zeroReadFlags(code) {
+  const withoutStrings = maskStringContents(code);
+  const exactNotMeasured = /(["'`])not_measured\1/u.test(code);
+  const actingZeroGuard =
+    ACTING_ZERO_GUARD.test(code) ||
+    POPULATION_ZERO_REPORT.test(withoutStrings) ||
+    ZERO_VERDICT_GUARD.test(code) ||
+    ZERO_NUMERIC_VERDICT.test(code) ||
+    BLOCKED_ZERO_VARIABLE.test(code) ||
+    /\bisBlocked\s*:/u.test(withoutStrings);
   return {
-    allowEmpty: /\ballowEmpty\b/u.test(code),
-    sharedJudge: /\bassertNonVacuous\b|\breportBlockedInput\b/u.test(code),
-    actingZeroGuard: ACTING_ZERO_GUARD.test(code),
-    notMeasured: /\bnot_measured\b/u.test(code),
+    allowEmpty: /\ballowEmpty\b/u.test(withoutStrings),
+    sharedJudge: /\bassertNonVacuous\b|\breportBlockedInput\b/u.test(withoutStrings),
+    actingZeroGuard,
+    notMeasured: /\bnot_measured\b/u.test(withoutStrings) || exactNotMeasured,
   };
 }
 
@@ -509,7 +542,14 @@ export function zeroReadFlags(code) {
  */
 const ACTING_ZERO_GUARD = new RegExp(
   "\\bif\\s*\\([^)]{0,160}?(?:===|==|<=|<)\\s*0\\b[^)]{0,80}?\\)\\s*[{]?[\\s\\S]{0,240}?" +
-    "(?:process\\.exitCode\\s*=|process\\.exit\\(|\\bthrow\\b|\\bblocked\\b|\\bnot_measured\\b)",
+    "(?:process\\.exitCode\\s*=|process\\.exit\\(|\\bthrow\\b|\\bblocked\\b|\\bnot_measured\\b|\\breturn\\s+2\\b|exitCode\\s*:\\s*[12])",
+  "u",
+);
+
+/** A zero population comparison whose branch records a finding, fails, or returns a blocked/failed verdict. */
+const POPULATION_ZERO_REPORT = new RegExp(
+  "\\bif\\s*\\([^)]*?(?:[A-Za-z_$][\\w$]*\\.)*(?:population|sites?|files?|rows?|entries|members?|modules?|registries|connections?|locks?|budgets?|discoveries|registrations?|examined|authority|count|runnerCount|scripts?|checked)(?:\\.[\\w$]+)*?\\s*(?:===|==|<=|<)\\s*0\\b[^)]{0,80}?\\)\\s*[{]?[\\s\\S]{0,240}?" +
+    "(?:(?:findings|violations|reasons|problems)\\.push\\(|\\bfail\\s*\\(|verdict:\\s*[\"'](?:failed|blocked|unreadable)[\"']|status:\\s*[\"'](?:failed|blocked)[\"']|\\breturn\\s+2\\b|exitCode\\s*:\\s*[12]|process\\.exitCode\\s*=)",
   "u",
 );
 
@@ -669,6 +709,14 @@ export function zeroReadVerdict({ source, flags }) {
 async function judgeGate({ root, gate, cache, extensions }) {
   const entry = gate.entryFiles[0] ?? null;
   const base = { id: gate.id, kind: gate.kind, command: gate.command, entry, closure: [] };
+  if (entry !== null && entry.split(/[\\/]/u).includes("node_modules"))
+    return {
+      ...base,
+      source: "external",
+      because: `installed_dependency_not_repository_source:${entry}`,
+      reads: [],
+      zeroRead: "unseen",
+    };
   if (entry === null || !existsSync(join(root, entry)))
     return {
       ...base,

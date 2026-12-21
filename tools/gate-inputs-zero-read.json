@@ -8,12 +8,6 @@
       "because": "`await readFile(resolve(auditPath), \"utf8\")` — the transcript path is the caller's. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
     },
     {
-      "gate": "audit:run-reading-shape",
-      "class": "reader-blind",
-      "blind": "root",
-      "because": "`readdirSync(absoluteDirectory)` in `walk` (tools/audit-run-reading-shape.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
-    },
-    {
       "gate": "audit:stardew-action-seam-terminals",
       "class": "unmeasurable",
       "because": "`JSON.parse(await readFile(options.candidates, \"utf8\"))` — the candidates file is the caller's. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
@@ -26,25 +20,10 @@
       "because": "tools/audit-stardew-discovery-channels.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
-      "gate": "audit:stardew-fixture-scenario-wiring",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan of `integrations/stardew` yields no file",
-      "because": "tools/check-stardew-fixture-scenario-wiring.mjs enumerates `integrations/stardew` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "audit:stardew-native-local-runner-contract",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/audit-stardew-native-local-runner-contract.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "audit:stardew-open-ground-claims",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/audit-stardew-open-ground-claims.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "audit:stardew-fixture-key-reachability",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`fs.readdirSync(directory, ...)` in the fixture-key walker (gates/stardew/check-stardew-fixture-key-reachability.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
       "gate": "audit:stardew-receipt-transition-provenance",
@@ -92,18 +71,10 @@
       "because": "`readdirSync(directory)` in `walk` (tools/check-cognitive-complexity.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
-      "gate": "check:contrast-tokens",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-contrast-tokens.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "check:credential-export-isolation",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-credential-export-isolation.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "check:curfew-mechanism",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readdirSync(current)` in `walk` (gates/product/check-curfew-mechanism-agreement.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
       "gate": "check:dependency-risk",
@@ -118,10 +89,9 @@
       "because": "`git diff --check --no-ext-diff HEAD` judges the diff, and an empty diff is the healthy reading: no changed line can carry a trailing space, a tab or a conflict marker. Over zero lines the gate's `git_diff_check_passed` is right, not vacuous."
     },
     {
-      "gate": "check:error-identity-classification",
-      "class": "reader-blind",
-      "blind": "root",
-      "because": "`readdirSync(directory)` in `walk` (tools/check-error-identity-classification.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
+      "gate": "check:dist-runtime-exports",
+      "class": "unmeasurable",
+      "because": "the gate imports built `vendor/magic-context/packages/pi-plugin/dist/index.js` and `dist/tavern/index.js`, which are generated artifacts not carried in this checkout; a missing import throws rather than printing a green over nothing. What would settle it: the built dist artifact."
     },
     {
       "gate": "check:eval-instruments",
@@ -129,10 +99,22 @@
       "because": "one fixed input (`package.json`), read directly: a missing one fails the read or the pointer rather than printing a green over nothing, so the green-over-zero case cannot be constructed. What would settle it: delete the input and watch the gate refuse."
     },
     {
+      "gate": "check:game-context-pressure",
+      "class": "unguarded-population",
+      "area": "tools",
+      "guard": "must print `examined 0` and exit 2 when --run-dir holds no session directory and when no session carries a token reading",
+      "because": "gates/product/check-game-context-pressure.mjs enumerates session directories under the run dir and reports status passed with only an `unmeasured` field when `judged` is empty, so an empty run reads as green."
+    },
+    {
       "gate": "check:game-historian-rubric",
       "class": "reader-blind",
       "blind": "root",
       "because": "`readdirSync(directory)` in `visit` (tools/check-game-historian-rubric.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
+    },
+    {
+      "gate": "check:git-config-sane",
+      "class": "unmeasurable",
+      "because": "`git config --get-all core.worktree` and `core.bare` read the checkout's git environment, not a tree-owned population: the census cannot settle it from the index, and absent keys are a legitimately clean reading. What would settle it: the checkout's git config."
     },
     {
       "gate": "check:host-diagnostic-output",
@@ -155,18 +137,21 @@
       "because": "`readdirSync(directory)` in `visit` (tools/check-live-run-isolation.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
-      "gate": "check:live-run-silence",
-      "class": "unguarded-population",
-      "area": "live-run",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-live-run-silence.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "check:live-run-stalled-execution",
+      "class": "unmeasurable",
+      "because": "`--run-dir` names a finished run's own `trace/timeline.jsonl` (`existsSync(path)` / `readFileSync(path)`); the census cannot settle whether it exists, and the gate itself prints `not_measured` when it does not. What would settle it: the run artifact the caller names."
     },
     {
-      "gate": "check:parser-agreement",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-parser-agreement.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "check:observe-asker-vocabulary",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readFileSync(path)` through the injected reader (root is path, a parameter of an anonymous function) in gates/product/check-observe-asker-vocabulary.mjs reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
+    },
+    {
+      "gate": "check:observe-entry-seams",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readdirSync(directory)` in `walk` (gates/data/check-observe-entry-seams.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
       "gate": "check:production-pack-load",
@@ -197,6 +182,12 @@
       "area": "tools",
       "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
       "because": "tools/check-spec-reachability.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+    },
+    {
+      "gate": "check:stardew-catalog-references",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readdirSync(dir)` in `sources` (gates/stardew/check-stardew-catalog-references.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
       "gate": "check:stardew-companion-production-admission",
@@ -230,12 +221,6 @@
       "gate": "check:stardew-native-normal-player-ingress-register",
       "class": "unmeasurable",
       "because": "`readFile(filePath, …)` and `readFile(path.join(root, source.relativePath), …)` are the register's inputs. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
-    },
-    {
-      "gate": "check:stardew-native-notice-coverage",
-      "class": "reader-blind",
-      "blind": "root",
-      "because": "`readdirSync(directory)` in `visit` (tools/check-stardew-native-notice-coverage.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
       "gate": "check:stardew-native-pathfinder-source",
@@ -305,13 +290,6 @@
       "because": "`readdirSync(current)` in `walk` (tools\\lib\\unreported-catch.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
-      "gate": "check:vendor-build-artifacts",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-vendor-build-artifacts.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
       "gate": "dependency-audit",
       "class": "unmeasurable",
       "because": "`loadPolicy(root, policyPath, read = readFile)` reads a descriptor the caller passes. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
@@ -320,6 +298,35 @@
       "gate": "format:check",
       "class": "empty-is-correct",
       "because": "scan() runs \biome format and returns the files it reports; \files in this gate IS the debt, not the population, so zero of them is the healthy reading and \format_ratchet_ok over it is right (measured: checked=1876 on this checkout). The population the ratchet actually judges is checked, which scan throws over when biome reports no count."
+    },
+    {
+      "gate": "gates/product/check-model-tool-text-efficiency.mjs",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readdirSync(dir)` in `collectHostTsFiles` (gates/product/check-model-tool-text-efficiency.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
+    },
+    {
+      "gate": "gates/stardew/audit-stardew-nogame-subset.mjs",
+      "class": "unguarded-population",
+      "area": "stardew",
+      "guard": "must print `examined 0` and exit 2 when the integration suite holds no file or the partition is empty",
+      "because": "gates/stardew/audit-stardew-nogame-subset.mjs derives the no-game subset from the compiler and the shared partition and reports passed when both sides hold no file; the census sees the tree-owned derivation and no zero branch."
+    },
+    {
+      "gate": "gates/stardew/check-action-coverage.mjs",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readdirSync(root)` in `listRuns` (gates/stardew/check-action-coverage.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
+    },
+    {
+      "gate": "gates/stardew/check-stardew-dialogue-stream.mjs",
+      "class": "unmeasurable",
+      "because": "`readFileSync(path)` reads the result JSON the caller names on argv; the census cannot settle whether it exists, and the gate returns blocked when it cannot be read. What would settle it: the run result artifact."
+    },
+    {
+      "gate": "gates/stardew/check-stardew-wia-agent-loop.mjs",
+      "class": "unmeasurable",
+      "because": "`readFileSync(path.resolve(resultPath), \"utf8\")` reads the result JSON the caller names on argv; the census cannot settle whether it exists, and a missing file throws rather than printing a green. What would settle it: the ladder6 result artifact."
     },
     {
       "gate": "lint",
@@ -341,18 +348,16 @@
       "because": "tools/check-action-surface-parity.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
+      "gate": "test:ast-grep-rules",
+      "class": "unmeasurable",
+      "because": "the suite drives the installed `@ast-grep/cli` binary over temporary fixture trees using `sgconfig.yml`; its population is the tooling install and the fixtures it writes, not a committed file set the census can empty. What would settle it: the installed tool and its config."
+    },
+    {
       "gate": "test:audit-totality",
       "class": "unguarded-population",
       "area": "tools",
       "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
       "because": "tools/audit-totality.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "test:catalog-fact-ownership",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/lib/catalog-fact-ownership.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
       "gate": "test:chat-quality-transcript",
@@ -377,6 +382,13 @@
       "because": "one fixed input (`cognitive-complexity-baseline.json`), read directly: a missing one fails the read or the pointer rather than printing a green over nothing, so the green-over-zero case cannot be constructed. What would settle it: delete the input and watch the gate refuse."
     },
     {
+      "gate": "test:declared-deleted-facts",
+      "class": "unguarded-population",
+      "area": "tools",
+      "guard": "must refuse by name when either committed fixture log or the authority tree is absent, rather than reporting a green over zero facts",
+      "because": "gates/product/check-declared-deleted-facts.test.mjs reads the two committed round66 fixture logs and the authority fixture tree (`design/fact-authority.md`, `host/src/event-pump.ts`) and has no explicit zero-population branch of its own."
+    },
+    {
       "gate": "test:dependency-risk",
       "class": "unguarded-population",
       "area": "tools",
@@ -389,22 +401,9 @@
       "because": "one fixed input (`package.json`), read directly: a missing one fails the read or the pointer rather than printing a green over nothing, so the green-over-zero case cannot be constructed. What would settle it: delete the input and watch the gate refuse."
     },
     {
-      "gate": "test:duplicated-authority",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/lib/duplicated-authority.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "test:error-identity-classification",
-      "class": "reader-blind",
-      "blind": "root",
-      "because": "`readdirSync(directory)` in `walk` (tools\\check-error-identity-classification.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
-    },
-    {
-      "gate": "test:eval",
+      "gate": "test:fact-authority",
       "class": "unmeasurable",
-      "because": "one fixed input (`package.json`), read directly: a missing one fails the read or the pointer rather than printing a green over nothing, so the green-over-zero case cannot be constructed. What would settle it: delete the input and watch the gate refuse."
+      "because": "one fixed input (`protocol/bridge-v1.schema.json`), read directly: a missing schema fails the read or the pointer rather than printing a green over nothing, so the green-over-zero case cannot be constructed. What would settle it: delete the input and watch the gate refuse."
     },
     {
       "gate": "test:format-ratchet",
@@ -419,30 +418,46 @@
       "because": "`worldbookPath` is the capture run's own artifact. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
     },
     {
-      "gate": "test:lane-diagnosis",
+      "gate": "test:frontend-companion-names",
       "class": "unmeasurable",
-      "because": "tools/lib/lane-diagnosis.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
+      "because": "tools/live-run/frontend/capture/companion-names.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a test that reads no file is not a population gate."
     },
     {
-      "gate": "test:live-run-analysis",
-      "class": "unguarded-population",
-      "area": "live-run",
-      "guard": "must refuse when none of the paths it wrote down exists, and name them",
-      "because": "tools/live-run/analysis/session-reading.test.mjs enumerates `live.jsonl`, `session-1.jsonl` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "test:frontend-fixture-world",
+      "class": "unmeasurable",
+      "because": "one fixed input (`prepared.json`), read directly under the test's staged fixture root: a missing fixture fails the read or assertion rather than printing a green over nothing. What would settle it: the fixture the test names."
     },
     {
-      "gate": "test:parser-agreement",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/lib/parser-agreement.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "test:frontend-observation-window",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readFileSync(file)` through the injected `read` (root is file, a parameter of `readCapturedRequests`) in tools/live-run/frontend/capture/observation.cjs reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
-      "gate": "test:pre-commit",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when the index names no file in its scope",
-      "because": "tools/scripts/pre-commit.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "test:frontend-run-records",
+      "class": "unmeasurable",
+      "because": "the suite requires its subject module (`run-records.cjs`) and drives it with fixture objects and literals in its own source; there is no tree-owned member set whose emptiness would be a green. What would settle it: the fixture records the test writes."
+    },
+    {
+      "gate": "test:frontend-submit-answer",
+      "class": "unmeasurable",
+      "because": "tools/live-run/frontend/capture/submit-answer.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a test that reads no file is not a population gate."
+    },
+    {
+      "gate": "test:frontend-turn-account",
+      "class": "unmeasurable",
+      "because": "the suite requires its subject module (`turn-account.cjs`) and drives it with fixture strings and stderr records in its own source; there is no tree-owned member set whose emptiness would be a green. What would settle it: the fixture records the test writes."
+    },
+    {
+      "gate": "test:frontend-world-book-entry",
+      "class": "unmeasurable",
+      "because": "one fixed contract file (`CONTRACT`) is read directly through `readFileSync`; a missing contract throws rather than printing a green over nothing. What would settle it: the contract fixture the test names."
+    },
+    {
+      "gate": "test:observe-asker-vocabulary",
+      "class": "reader-blind",
+      "blind": "root",
+      "because": "`readFileSync(path)` through the injected reader (root is path, a parameter of an anonymous function) in gates/product/check-observe-asker-vocabulary.mjs reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
       "gate": "test:production-pack-load",
@@ -457,20 +472,9 @@
       "because": "tools/check-refusal-detail-state-parity.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
-      "gate": "test:run-scenarios",
-      "class": "unmeasurable",
-      "because": "`RUNNER_PATH` is the launcher the scenario drives. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
-    },
-    {
       "gate": "test:scope-references",
       "class": "unmeasurable",
       "because": "the test reads `filePath` through the scope audit's own reader. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
-    },
-    {
-      "gate": "test:silent-failure",
-      "class": "reader-blind",
-      "blind": "root",
-      "because": "`readdirSync(directory)` in `walk` (tools\\lib\\silent-failure.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
       "gate": "test:smoke-syntax",
@@ -497,33 +501,24 @@
       "because": "the test reads `out` from the CLI it drove, a file it created itself. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
     },
     {
-      "gate": "test:stardew-action-gate-descriptors",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/stardew-action-gate-descriptors.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
       "gate": "test:stardew-action-seam-terminals",
       "class": "unmeasurable",
       "because": "the test reads `auditPath`, the file its subprocess wrote. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
     },
     {
-      "gate": "test:stardew-admission-hold-codes",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must refuse when none of the paths it wrote down exists, and name them",
-      "because": "tools/lib/stardew-admission-hold-codes.test.mjs enumerates `WorldModel.cs`, `farmhandexecutioncontroller.cs` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "test:stardew-action-surface-artifact",
+      "class": "unmeasurable",
+      "because": "the suite copies the shipped artifact into its own temporary root and reads that staged copy; the input is the test's own fixture, not a tree population whose empty case the census can settle."
+    },
+    {
+      "gate": "test:stardew-action-surface-export",
+      "class": "unmeasurable",
+      "because": "`GENERATED_ARTIFACT`, the deadline-window table and the handler-group table are fixed generated artifacts read through constants; missing reads throw and the test also builds the exporter, so no green-over-zero can be constructed."
     },
     {
       "gate": "test:stardew-branch-writeset",
       "class": "unmeasurable",
       "because": "`JSON.parse(await readFile(REGISTER, …))` is the generated writeset register. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
-    },
-    {
-      "gate": "test:stardew-completion-evidence",
-      "class": "unmeasurable",
-      "because": "host/src/stardew-completion-evidence-coverage.test.ts reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
     },
     {
       "gate": "test:stardew-dialogue-stream",
@@ -546,11 +541,9 @@
       "because": "`readdirSync(directory)` in `walk` (integrations\\stardew\\action-development\\src\\analysis\\stardew-mod-csharp-source.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
-      "gate": "test:stardew-fixture-action-coverage",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must refuse when none of the paths it wrote down exists, and name them",
-      "because": "tools/lib/fixture-action-coverage.test.mjs enumerates `../../integrations/stardew/action-development/contracts/generated/action-surface.v1.json`, `./stardew-native-local-player-fixture.mjs` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "gate": "test:stardew-fixture-key-reachability",
+      "class": "unmeasurable",
+      "because": "the suite writes its fixture library and contract sources into its own temporary root and reads them back through the gate's `readFileSync`; the census cannot settle a test-owned fixture."
     },
     {
       "gate": "test:stardew-fixture-profile",
@@ -565,13 +558,6 @@
       "area": "stardew",
       "guard": "must refuse when none of the paths it wrote down exists, and name them",
       "because": "tools/stardew-fixture-roots.test.mjs enumerates `launch-ladder-live.mjs`, `launch-stardew-navigation-fixture.ps1`, `start-farmhand-launcher.ps1` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "test:stardew-fixture-scenario-wiring",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan of `integrations/stardew` yields no file",
-      "because": "tools/check-stardew-fixture-scenario-wiring.test.mjs enumerates `integrations/stardew` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
       "gate": "test:stardew-fixture-transaction-inspector",
@@ -622,6 +608,11 @@
       "because": "integrations/stardew/action-development/tests/stardew-method-resolution.mutation.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
+      "gate": "test:stardew-multi-day-smoke-mutation",
+      "class": "unmeasurable",
+      "because": "the mutation runner reads one fixed `RUNNER` file it mutates and restores; a missing runner throws rather than printing a green over nothing. What would settle it: the runner file it names."
+    },
+    {
       "gate": "test:stardew-native-completion-event-register",
       "class": "unmeasurable",
       "because": "tools/stardew-native-completion-event-register.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
@@ -640,11 +631,6 @@
       "gate": "test:stardew-native-field-continuation-trace",
       "class": "unmeasurable",
       "because": "tools/stardew-native-field-continuation-trace.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
-    },
-    {
-      "gate": "test:stardew-native-local-runner-entry",
-      "class": "unmeasurable",
-      "because": "`readFileSync(path.join(ROOT, \"tools\", name), …)` over runner names the test itself enumerates. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
     },
     {
       "gate": "test:stardew-native-mechanism-family-register",
@@ -725,16 +711,17 @@
       "because": "tools/stardew-native-virtual-receiver-register.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
     },
     {
-      "gate": "test:stardew-observation-gap",
-      "class": "unmeasurable",
-      "because": "the test reads the summary file it staged. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
+      "gate": "test:stardew-nogame",
+      "class": "reader-blind",
+      "blind": "member_predicate",
+      "because": "integrations/stardew/tests/GameBuddy.Stardew.NoGame.Tests/run-nogame-tests.test.mjs scans the suite through tools/lib/nogame-partition.mjs and asserts `reading.examined > 0`, but the reading does not model that assertion, so it reports the test as an unguarded green over zero."
     },
     {
-      "gate": "test:stardew-open-ground-claims",
+      "gate": "test:stardew-nogame-subset",
       "class": "unguarded-population",
       "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/audit-stardew-open-ground-claims.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
+      "guard": "must print `examined 0` and exit 2 when the integration suite holds no file",
+      "because": "gates/stardew/audit-stardew-nogame-subset.test.mjs reads the integration suite through the gate's own helpers and has no zero-population branch beyond the compiler derivation it asserts against; the census sees the suite as its population."
     },
     {
       "gate": "test:stardew-player-command-equivalence-audit",
@@ -794,16 +781,6 @@
       "because": "one fixed input (`./stardew-soil-itm-canary.model.json`), read directly: a missing one fails the read or the pointer rather than printing a green over nothing, so the green-over-zero case cannot be constructed. What would settle it: delete the input and watch the gate refuse."
     },
     {
-      "gate": "test:stardew-static-companion-admission",
-      "class": "unmeasurable",
-      "because": "the test reads `output`, the file the admission run wrote. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
-    },
-    {
-      "gate": "test:stardew-static-companion-evidence",
-      "class": "unmeasurable",
-      "because": "tools/lib/stardew-companion-live-evidence.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
-    },
-    {
       "gate": "test:stardew-static-companion-fixture",
       "class": "unguarded-population",
       "area": "stardew",
@@ -839,25 +816,11 @@
       "because": "integrations/stardew/action-development/tests/stardew-uncovered-exit-table.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
     },
     {
-      "gate": "test:stardew-wire-agreement",
-      "class": "unguarded-population",
-      "area": "host",
-      "guard": "must refuse when none of the paths it wrote down exists, and name them",
-      "because": "host/src/protocol-catalog-agreement.test.ts enumerates `bridge-v1.schema.json`, `integrations/stardew/action-development/contracts/generated/action-surface.v1.json` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
       "gate": "test:stardew:all",
       "class": "unguarded-population",
       "area": "stardew",
       "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
       "because": "tools/test-stardew-all.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "test:surface-journeys",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-surface-journeys.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
       "gate": "test:tavern-presets",
@@ -872,94 +835,11 @@
       "because": "one fixed input (`package.json`), read directly: a missing one fails the read or the pointer rather than printing a green over nothing, so the green-over-zero case cannot be constructed. What would settle it: delete the input and watch the gate refuse."
     },
     {
-      "gate": "test:tools-lib",
-      "class": "unmeasurable",
-      "because": "tools/lib/action-cadence.test.mjs reads no file through any call this census models: its population is fixture objects and literals in its own source, so there is no empty set to construct. What would settle it: nothing - a gate that reads no file is not a population gate, and this row leaves the population the day it reads one."
-    },
-    {
       "gate": "test:unreported-catch",
       "class": "unguarded-population",
       "area": "tools",
       "guard": "must print `examined 0` and exit 2 when the index names no file in its scope",
       "because": "tools/check-unreported-catch.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "test:vendor-build-artifacts",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must refuse when none of the paths it wrote down exists, and name them",
-      "because": "tools/check-vendor-build-artifacts.test.mjs enumerates `dist/index.d.ts`, `dist/index.js`, `dist/tavern/index.d.ts` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "test:windows-process-tree",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must refuse when none of the paths it wrote down exists, and name them",
-      "because": "tools/lib/windows-process-tree.test.mjs enumerates `secret.txt`, `sentinel.txt` and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "tools/audit-preset-macro-frequency.mjs",
-      "class": "reader-blind",
-      "blind": "root",
-      "because": "`readdirSync(directory)` in `walk` (tools/audit-preset-macro-frequency.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
-    },
-    {
-      "gate": "tools/audit-stardew-handler-actor-guard.mjs",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when the index names no file in its scope",
-      "because": "tools/audit-stardew-handler-actor-guard.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "tools/audit-stardew-nogame-subset.mjs",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/audit-stardew-nogame-subset.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "tools/check-action-coverage.mjs",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-action-coverage.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "tools/check-dist-runtime-exports.mjs",
-      "class": "unmeasurable",
-      "because": "the population is a module loaded at start (`tools/check-dist-runtime-exports.mjs:import`): an absent one throws inside the load and the gate exits non-zero, so it cannot pass over nothing. What would settle it: remove the loaded artifact and the gate refuses."
-    },
-    {
-      "gate": "tools/check-game-context-pressure.mjs",
-      "class": "unguarded-population",
-      "area": "tools",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-game-context-pressure.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "tools/check-live-run-verdict-guards.mjs",
-      "class": "reader-blind",
-      "blind": "root",
-      "because": "`readdirSync(directory)` in `walk` (tools/check-live-run-verdict-guards.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
-    },
-    {
-      "gate": "tools/check-stardew-dialogue-stream.mjs",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-stardew-dialogue-stream.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "tools/check-stardew-discovery-exclusions.mjs",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-stardew-discovery-exclusions.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
-    },
-    {
-      "gate": "tools/check-stardew-wia-agent-loop.mjs",
-      "class": "unmeasurable",
-      "because": "`path.resolve(resultPath)` is the result file the runner names. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
     }
   ]
 }
