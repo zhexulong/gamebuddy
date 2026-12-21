@@ -130,7 +130,11 @@ const artifact = {
     callees: a.evidence.callees,
     terminalCandidateInSameFile: a.evidence.terminalCandidateInSameFile,
   })),
-  nonGuarantees: censusNonGuarantees("seam_not_terminal_means_the_recorded_method_does_not_write_terminal_state_it_does_not_prove_the_action_is_broken", "audit_covers_only_seams_present_in_the_supplied_candidates_artifact"),
+  nonGuarantees: censusNonGuarantees(
+    "seam_not_terminal_means_the_recorded_method_does_not_write_terminal_state_it_does_not_prove_the_action_is_broken",
+    "terminalCandidateInSameFile_is_a_candidate_not_a_confirmed_replacement_seam",
+    "audit_covers_only_seams_present_in_the_supplied_candidates_artifact",
+  ),
 };
 
 await emitAnalysisArtifact({

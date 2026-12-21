@@ -175,7 +175,7 @@ test("protocol/schema drift restricts the executable intersection", () => {
 
 test("gate metadata does not suppress Host-supported executable actions", () => {
   const withoutEquipGate = sources.gate_descriptors.replace(
-    '  gate("equip_tool", 1, "run-stardew-native-local-player-equip-tool-smoke.mjs", "tool_equipped"),\n',
+    '  gate("equip_tool", 1, null, "tool_equipped", null, "contract"),\n',
     "",
   );
   assert.notEqual(withoutEquipGate, sources.gate_descriptors, "equip_tool gate anchor must match");
@@ -197,63 +197,54 @@ test("runner and fixture parity drift is rejected from mutated actual sources", 
   assert.notEqual(serializeActionSourceProjection(fixtureProjection), artifactText);
 
   const missingRunner = structuredClone(runnerSources);
-  delete missingRunner.files["run-stardew-native-local-player-equip-tool-smoke.mjs"];
+  delete missingRunner.files["run-stardew-native-local-player-respond-level-up-smoke.mjs"];
   expectRejectionNaming(
     () => deriveWith({ runner_sources: JSON.stringify(missingRunner) }),
-    "a_runner_missing:equip_tool",
+    "a_runner_missing:respond_level_up",
     1,
   );
 
   const wrongImport = structuredClone(runnerSources);
-  wrongImport.files["run-stardew-native-local-player-equip-tool-smoke.mjs"] = wrongImport.files[
-    "run-stardew-native-local-player-equip-tool-smoke.mjs"
+  wrongImport.files["run-stardew-native-local-player-respond-level-up-smoke.mjs"] = wrongImport.files[
+    "run-stardew-native-local-player-respond-level-up-smoke.mjs"
   ].replace("./lib/stardew-native-smoke-harness-v1.mjs", "./lib/wrong-harness.mjs");
   assert.notEqual(
-    wrongImport.files["run-stardew-native-local-player-equip-tool-smoke.mjs"],
-    runnerSources.files["run-stardew-native-local-player-equip-tool-smoke.mjs"],
+    wrongImport.files["run-stardew-native-local-player-respond-level-up-smoke.mjs"],
+    runnerSources.files["run-stardew-native-local-player-respond-level-up-smoke.mjs"],
     "harness import anchor must match",
   );
   expectRejectionNaming(
     () => deriveWith({ runner_sources: JSON.stringify(wrongImport) }),
-    "a_runner_shares_the_harness:equip_tool",
+    "a_runner_shares_the_harness:respond_level_up",
     1,
   );
 
-  // The regression that stopped `prelive` at L0 (2026-11-21): ten runners drive the harness through the shared layer
+  // The regression that stopped `prelive` at L0 (2026-11-21): a runner drives the harness through the shared layer
   // (`lib/native-local-runner-scaffold.mjs`, whose own imports include `lib/native-local-runner-primitives.mjs`), so the
-  // shared layer's harness edge IS their edge. The expectation is derived from the same source map - the runners that do
-  // not name the harness themselves - rather than from a list of the ten, which would go stale on the next migration.
+  // shared layer's harness edge IS the runner's edge. The current runner-route actions import the harness directly, so
+  // a shared-layer-only runner is supplied here to keep that edge tested.
   const scaffolded = structuredClone(runnerSources);
-  for (const [modulePath, moduleSource] of Object.entries(scaffolded.shared)) {
-    scaffolded.shared[modulePath] = moduleSource.replaceAll(
-      '"./stardew-native-smoke-harness-v1.mjs"',
-      '"./a-harness-nobody-imports.mjs"',
-    );
-  }
-  const sharedLayerOnlyRunners = new Set(
-    Object.entries(runnerSources.files)
-      .filter(([, source]) => !source.includes('"./lib/stardew-native-smoke-harness-v1.mjs"'))
-      .map(([runner]) => runner),
-  );
-  const expectedNames = deriveWith({}).runnerFixtureParity.actions
-    .filter((action) => action.runner !== null && sharedLayerOnlyRunners.has(action.runner))
-    .map((action) => action.actionId);
-  assert.ok(expectedNames.length > 0, "some declared action must reach the harness only through the shared layer");
+  const sharedRunner = "run-stardew-native-local-player-respond-level-up-smoke.mjs";
+  scaffolded.files[sharedRunner] = 'import "./lib/native-local-runner-scaffold.mjs";\n';
+  scaffolded.shared["lib/native-local-runner-scaffold.mjs"] = 'import "./stardew-native-smoke-harness-v1.mjs";\n';
+  const scaffoldedProjection = deriveWith({ runner_sources: JSON.stringify(scaffolded) });
+  assert.equal(scaffoldedProjection.runnerFixtureParity.sharing.missing, 0);
+  scaffolded.shared["lib/native-local-runner-scaffold.mjs"] = 'import "./a-harness-nobody-imports.mjs";\n';
   assert.throws(
     () => deriveWith({ runner_sources: JSON.stringify(scaffolded) }),
     (error) =>
       error instanceof Error
-      && expectedNames.every((actionId) => error.message.includes(`a_runner_shares_the_harness:${actionId}`))
-      && (error.message.match(/a_runner_shares_the_harness:/gu) ?? []).length === expectedNames.length
-      && new RegExp(`· missing ${expectedNames.length} \\(gate route contract: \\d+\\)$`, "u").test(error.message),
-    `the shared layer's harness edge is the runners' edge (${expectedNames.join(",")})`,
+      && error.message.includes("a_runner_shares_the_harness:respond_level_up")
+      && (error.message.match(/a_runner_shares_the_harness:/gu) ?? []).length === 1
+      && new RegExp(`· missing 1 \\(gate route contract: \\d+\\)$`, "u").test(error.message),
+    "the shared layer's harness edge is the runner's edge",
   );
 
   const legacyRoute = structuredClone(runnerSources);
-  legacyRoute.files["run-stardew-native-local-player-equip-tool-smoke.mjs"] += "\n// host-production-module\n";
+  legacyRoute.files["run-stardew-native-local-player-respond-level-up-smoke.mjs"] += "\n// host-production-module\n";
   expectRejection(
     () => deriveWith({ runner_sources: JSON.stringify(legacyRoute) }),
-    "runner_legacy_host_route_present:equip_tool",
+    "runner_legacy_host_route_present:respond_level_up",
   );
 
   const obsoleteRoute = structuredClone(runnerSources);

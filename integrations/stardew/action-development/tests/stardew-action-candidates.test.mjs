@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -29,6 +30,9 @@ const REGISTER = path.join(
   "generated",
   "native-multiplayer-sensitivity.v1.json",
 );
+const DECOMPILE_ROOT_ABSENT = existsSync(SOURCE_ROOT)
+  ? false
+  : `stardew_decompile_root_missing: ${SOURCE_ROOT}`;
 const execFileAsync = promisify(execFile);
 
 let cached = null;
@@ -54,7 +58,7 @@ async function derive() {
   return cached;
 }
 
-test("单位是 (出口, 实现类)，不是原生方法", async () => {
+test("单位是 (出口, 实现类)，不是原生方法", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const a = await derive();
   assert.equal(a.artifactKind, "stardew_action_candidate_derivation");
   assert.equal(a.unit, "(native_exit, implementing_class)");
@@ -76,7 +80,7 @@ test("单位是 (出口, 实现类)，不是原生方法", async () => {
   assert.equal(placementRejected.length, 4);
 });
 
-test("已注册的 36 个 native seam 全部进入枚举（不得再漏）", async () => {
+test("已注册的 36 个 native seam 全部进入枚举（不得再漏）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const a = await derive();
   const register = JSON.parse(await readFile(REGISTER, "utf8"));
   const seams = new Set();
@@ -93,7 +97,7 @@ test("已注册的 36 个 native seam 全部进入枚举（不得再漏）", asy
   assert.deepEqual(missing, [], `这些已注册 seam 未进入枚举：${missing.join(", ")}`);
 });
 
-test("三类输出互斥且覆盖全部被考虑的实现", async () => {
+test("三类输出互斥且覆盖全部被考虑的实现", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const a = await derive();
   const { counts } = a;
   assert.equal(
@@ -108,13 +112,13 @@ test("三类输出互斥且覆盖全部被考虑的实现", async () => {
   );
 });
 
-test("已注册但九谓词拒的 seam 都被列出，供解释而非当作缺陷", async () => {
+test("已注册但九谓词拒的 seam 都被列出，供解释而非当作缺陷", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const a = await derive();
   assert.ok(a.registeredWithoutCandidateSeam.length > 0, "应存在此类条目");
   const ids = a.registeredWithoutCandidateSeam.map((r) => r.actionId);
   // 已知的内部方法直调型 action
   // 已知的终态跨委托型 action（P1 修正后 pet_animal 的戴帽分支成为候选，故已移出此列）
-  for (const expected of ["till_soil", "chop_tree_source", "ship_item"])
+  for (const expected of ["till_soil", "chop_tree", "ship_item"])
     assert.ok(ids.includes(expected), `${expected} 应在此列（终态跨委托或 Mod 直调内部方法）`);
   // 每个都要带 member 与 file，便于打开核对
   for (const r of a.registeredWithoutCandidateSeam) {
@@ -122,7 +126,7 @@ test("已注册但九谓词拒的 seam 都被列出，供解释而非当作缺�
   }
 });
 
-test("被拒单元都带可追溯的理由（谓词或 no_branch）", async () => {
+test("被拒单元都带可追溯的理由（谓词或 no_branch）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const a = await derive();
   for (const r of a.rejectedUnits) {
     const hasReason = r.rejectedBy.length > 0 || r.rejectedByFallback !== null || r.extractionError !== null;
@@ -134,7 +138,7 @@ test("被拒单元都带可追溯的理由（谓词或 no_branch）", async () =
   for (const r of noBranch) assert.deepEqual(r.rejectedBy, []);
 });
 
-test("未匹配候选带源码锚点与写入字段，供审查", async () => {
+test("未匹配候选带源码锚点与写入字段，供审查", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const a = await derive();
   for (const c of a.unmatchedCandidates) {
     assert.ok(c.file.endsWith(".cs"), `${c.member} 必须有源码文件`);
@@ -150,7 +154,7 @@ test("未匹配候选带源码锚点与写入字段，供审查", async () => {
   );
 });
 
-test("产物声明候选不是要做的 action", async () => {
+test("产物声明候选不是要做的 action", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const a = await derive();
   for (const g of [
     "no_action_identity_inferred",

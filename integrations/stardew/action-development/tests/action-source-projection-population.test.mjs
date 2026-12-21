@@ -21,7 +21,6 @@ const SHARED_HARNESS = "lib/stardew-native-smoke-harness-v1.mjs";
 const DECLARATION = /export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object\.freeze\(\[([\s\S]*?)\] as const\);/u;
 const declaredDescriptorDerived = [...sources.host_registry.match(DECLARATION)?.[1].matchAll(/"([a-z0-9_]+)"/gu) ?? []]
   .map((match) => match[1]);
-const declaredAction = (actionId) => projection.runnerFixtureParity.actions.find((entry) => entry.actionId === actionId);
 
 test("every action the gate table declares is examined, and the census accounts for each one", () => {
   const { actions, sharing, sharedHarnessModule } = projection.runnerFixtureParity;
@@ -36,27 +35,29 @@ test("every action the gate table declares is examined, and the census accounts 
 });
 
 test("a runner whose only harness edge is the shared layer still shares the harness", () => {
-  // The regression `prelive` reported at L0: `machine_load` imports the lifecycle from the scaffold, the scaffold imports
+  // The regression `prelive` reported at L0: a runner imports the lifecycle from the scaffold, the scaffold imports
   // the harness, and a reader that looks for the import line in the RUNNER's own bytes sees a runner that lost it.
-  const machineLoad = declaredAction("machine_load");
-  assert.ok(machineLoad.runner !== null, "machine_load's gate must be a runner");
+  // Current runner-route actions import the harness directly, so the shared-layer edge is exercised through a
+  // runner source that reaches the harness only through the shared module.
+  const runnerEntry = projection.runnerFixtureParity.actions.find((entry) => entry.runner !== null);
+  assert.ok(runnerEntry, "the table must still declare runner-route actions");
+  const sharedOnly = structuredClone(runnerSources);
+  sharedOnly.files[runnerEntry.runner] = 'import "./lib/native-local-runner-scaffold.mjs";\n';
+  sharedOnly.shared["lib/native-local-runner-scaffold.mjs"] = 'import "./stardew-native-smoke-harness-v1.mjs";\n';
+  const derived = deriveActionSourceProjection({ ...sources, runner_sources: JSON.stringify(sharedOnly) });
+  assert.equal(derived.runnerFixtureParity.sharing.missing, 0);
   assert.equal(
-    runnerSources.files[machineLoad.runner].includes(SHARED_HARNESS),
-    false,
-    "this runner must NOT name the harness itself, or the test proves nothing",
-  );
-  assert.ok(
-    runnerSources.shared["lib/native-local-runner-scaffold.mjs"].includes('"./stardew-native-smoke-harness-v1.mjs"'),
-    "the scaffold is the runner's harness edge",
+    derived.runnerFixtureParity.sharing.sharesHarness,
+    projection.runnerFixtureParity.sharing.sharesHarness,
   );
 });
 
 test("a runner with no harness reach and a runner that is absent are different findings", () => {
-  const equipTool = declaredAction("equip_tool");
-  assert.ok(equipTool.runner !== null);
+  const runnerEntry = projection.runnerFixtureParity.actions.find((entry) => entry.runner !== null);
+  assert.ok(runnerEntry, "the table must still declare runner-route actions");
 
   const stranded = structuredClone(runnerSources);
-  stranded.files[equipTool.runner] = stranded.files[equipTool.runner].replace(
+  stranded.files[runnerEntry.runner] = stranded.files[runnerEntry.runner].replace(
     '"./lib/stardew-native-smoke-harness-v1.mjs"',
     '"./lib/stardew-native-smoke-harness-v1-renamed.mjs"',
   );
@@ -68,10 +69,10 @@ test("a runner with no harness reach and a runner that is absent are different f
       return error.message;
     }
   })();
-  assert.ok(strandedMessage.includes(`a_runner_shares_the_harness:${equipTool.actionId}`), strandedMessage);
+  assert.ok(strandedMessage.includes(`a_runner_shares_the_harness:${runnerEntry.actionId}`), strandedMessage);
 
   const absent = structuredClone(runnerSources);
-  delete absent.files[equipTool.runner];
+  delete absent.files[runnerEntry.runner];
   const absentMessage = (() => {
     try {
       deriveActionSourceProjection({ ...sources, runner_sources: JSON.stringify(absent) });
@@ -80,7 +81,7 @@ test("a runner with no harness reach and a runner that is absent are different f
       return error.message;
     }
   })();
-  assert.ok(absentMessage.includes(`a_runner_missing:${equipTool.actionId}`), absentMessage);
+  assert.ok(absentMessage.includes(`a_runner_missing:${runnerEntry.actionId}`), absentMessage);
   assert.equal(absentMessage.includes("a_runner_shares_the_harness"), false, "a missing runner is not a lost import");
 });
 

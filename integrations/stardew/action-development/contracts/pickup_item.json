@@ -2,7 +2,7 @@
   "schema": "gamebuddy-action-development-contract/v2",
   "gameId": "stardew",
   "actionId": "pickup_item",
-  "familyId": "resource_gathering",
+  "familyId": "inventory_items",
   "identityVersion": 1,
   "lifecycle": "published",
   "kind": "execution",
