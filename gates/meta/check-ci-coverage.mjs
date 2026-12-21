@@ -148,6 +148,11 @@ const REGISTER = Object.freeze([
     detail: "compares live-run outputs against source age; there is no run to judge on a push",
   },
   {
+    script: "check:live-run-report-consistency",
+    reason: "arguments",
+    detail: "requires --run-dir or --run-root naming a finished run's artefacts",
+  },
+  {
     script: "check:production-pack-load",
     reason: "environment",
     detail: "measured pointer_missing: host/dist/current.json, a generation only the release lane assembles",
