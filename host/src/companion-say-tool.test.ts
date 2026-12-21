@@ -534,3 +534,11 @@ test("stardew_say + work settled with an empty final message needs no trailing s
     "stardew_say description must state single-bubble turn-slot mechanics",
   );
 });
+
+test("stardew_say tells the companion to speak after at most one parallel retrieval round when the player is waiting", () => {
+  const bridge = createCompanionTurnSpeechBridge();
+  const tool = createStardewSayTool(bridge.speak) as unknown as ExecutableTool;
+  assert.match(tool.description, /WHEN THE TURN OPENS WITH THE PLAYER'S OWN WORDS/);
+  assert.match(tool.description, /at most ONE parallel round of memory\/lookup tools/);
+  assert.match(tool.description, /call `stardew_say` on the next step/);
+});

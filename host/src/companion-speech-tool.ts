@@ -85,7 +85,10 @@ export function createStardewSayTool(speak: (rawText: string) => Promise<Compani
         "must execute in this turn. " +
         "(2) Each turn renders AT MOST ONE bubble (1 turn = 1 bubble): after `stardew_say` succeeds, subsequent calls return " +
         "`already_delivered`; calling `stardew_say` before a read tool resolves consumes this turn's 1 bubble slot before seeing " +
-        "read output; once your tools finish, end with an empty reply (no `stardew_yield_turn` needed).",
+        "read output; once your tools finish, end with an empty reply (no `stardew_yield_turn` needed). " +
+        "WHEN THE TURN OPENS WITH THE PLAYER'S OWN WORDS: do at most ONE parallel round of memory/lookup tools " +
+        "(ctx_search plus any needed ctx_expand/ctx_note), then call `stardew_say` on the next step; never chain " +
+        "several retrieval rounds while the player is waiting for your answer.",
       parameters,
       execute: async (_toolCallId, params) => {
         if (typeof params !== "object" || params === null || Array.isArray(params)) {
