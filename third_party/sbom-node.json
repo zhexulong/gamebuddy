@@ -47,7 +47,7 @@
       },
       {
         "name": "gamebuddy:generator-input-lockfile-sha256",
-        "value": "d07f17a570c977250651f8082016922c2db65f5de4fce257a94eed65d2a74ef8"
+        "value": "fc0e0e709fcc71d43f5c0473347f88010464cfae3fbb7fe841b3b70da86fbd15"
       }
     ]
   },
@@ -6389,7 +6389,7 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.8",
+      "version": "11.0.10",
       "licenses": [
         {
           "license": {
@@ -7739,7 +7739,7 @@
     {
       "type": "library",
       "name": "semver",
-      "version": "7.7.3,7.8.5",
+      "version": "7.8.6",
       "licenses": [
         {
           "license": {
