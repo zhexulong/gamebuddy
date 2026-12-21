@@ -7,4 +7,5 @@ export const ST_CARD_ADMISSION_TIERS = [
 ] as const;
 
 /** The three admission eligibility tiers classifying how ST-card fields enter candidate vs explicit-review profile state. */
+/** @public */
 export type StCardAdmissionTier = (typeof ST_CARD_ADMISSION_TIERS)[number];

@@ -8,4 +8,5 @@ export const TURN_PROBLEM_CODES = [
 ] as const;
 
 /** The four closed problemCode values a failed Chat turn can carry across the store, wire contract, and browser UI. */
+/** @public */
 export type TurnProblemCodeV1 = (typeof TURN_PROBLEM_CODES)[number];

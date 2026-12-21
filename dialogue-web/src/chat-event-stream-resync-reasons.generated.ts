@@ -3,4 +3,5 @@
 export const RESYNC_REASONS = ["gap", "epoch_changed", "restart", "ambiguous_cursor"] as const;
 
 /** The four closed reasons the Chat browser SSE channel emits a stream.resync_required frame. */
+/** @public */
 export type ChatResyncReasonV1 = (typeof RESYNC_REASONS)[number];

@@ -7,4 +7,5 @@ export const ST_CARD_INTERCHANGE_CLASSIFICATIONS = [
 ] as const;
 
 /** How Tavern interchange import/export classifies each field in chat JSONL and world-book interchange payloads. */
+/** @public */
 export type StCardInterchangeClassification = (typeof ST_CARD_INTERCHANGE_CLASSIFICATIONS)[number];

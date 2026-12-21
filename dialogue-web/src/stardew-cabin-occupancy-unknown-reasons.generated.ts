@@ -13,4 +13,5 @@ export const CABIN_OCCUPANCY_UNKNOWN_REASONS = [
 ] as const;
 
 /** Every way the Mod's own session document can fail to decide whether this save holds the companion: each member names the layer that failed, and `manifest_farmhand_unavailable` is the one that is about the manifest rather than the document. */
+/** @public */
 export type CabinOccupancyUnknownReason = (typeof CABIN_OCCUPANCY_UNKNOWN_REASONS)[number];

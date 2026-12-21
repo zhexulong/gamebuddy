@@ -13,4 +13,5 @@ export const TERMINAL_EXECUTION_STATES = [
 ] as const;
 
 /** The nine terminal execution states after which a Mod-owned execution never resumes, shared between the Host correlation ledger and live-run tools. */
+/** @public */
 export type TerminalExecutionState = (typeof TERMINAL_EXECUTION_STATES)[number];

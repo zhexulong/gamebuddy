@@ -8,4 +8,5 @@ export const TavernAppearanceChoiceV1Schema = Type.Union([
   Type.Literal("light"),
   Type.Literal("dark"),
 ]);
+/** @public */
 export type TavernAppearanceChoiceV1 = Static<typeof TavernAppearanceChoiceV1Schema>;

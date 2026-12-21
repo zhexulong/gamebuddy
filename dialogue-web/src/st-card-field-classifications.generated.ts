@@ -8,4 +8,5 @@ export const ST_CARD_FIELD_CLASSIFICATIONS = [
 ] as const;
 
 /** How the inert ST-card importer and compatibility manifest classify each incoming raw card field. */
+/** @public */
 export type StCardFieldClassification = (typeof ST_CARD_FIELD_CLASSIFICATIONS)[number];

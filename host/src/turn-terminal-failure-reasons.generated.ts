@@ -8,4 +8,5 @@ export const TURN_TERMINAL_FAILURE_REASONS = [
 ] as const;
 
 /** The four closed problemCode values a failed Chat turn can carry across the store, wire contract, and browser UI. */
+/** @public */
 export type TurnTerminalFailureReason = (typeof TURN_TERMINAL_FAILURE_REASONS)[number];

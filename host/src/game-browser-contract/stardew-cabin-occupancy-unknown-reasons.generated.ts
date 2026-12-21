@@ -14,4 +14,5 @@ export const StardewCabinOccupancyUnknownReasonV1 = Type.Union([
   Type.Literal("session_protocol_mismatch"),
   Type.Literal("manifest_farmhand_unavailable"),
 ]);
+/** @public */
 export type StardewCabinOccupancyUnknownReasonV1 = Static<typeof StardewCabinOccupancyUnknownReasonV1>;

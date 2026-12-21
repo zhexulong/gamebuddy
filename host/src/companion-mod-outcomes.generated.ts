@@ -19,4 +19,5 @@ export const COMPANION_GAME_MOD_DEPLOYMENT_OUTCOMES = [
 ] as const;
 
 /** The closed set of outcomes emitted by companion Mod deployment across launcher, lifecycle, contract, and browser UI. */
+/** @public */
 export type CompanionGameModDeploymentOutcome = (typeof COMPANION_GAME_MOD_DEPLOYMENT_OUTCOMES)[number];
