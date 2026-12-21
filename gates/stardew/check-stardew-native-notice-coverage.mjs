@@ -87,6 +87,40 @@ function sourceFiles(root) {
   return found;
 }
 
+if (!statSync(DECOMPILED, { throwIfNoEntry: false })?.isDirectory()) {
+  process.stdout.write(
+    `stardew_native_notice_coverage_skipped: needs ref/external/StardewValleyDecompiled - native notice producer ` +
+      "call sites are counted in the engine's own source\n",
+  );
+  process.stdout.write(
+    `${JSON.stringify({
+      gate: "stardew_native_notice_coverage/v1",
+      status: "blocked",
+      examined: 0,
+      allowEmpty:
+        "ref/external/StardewValleyDecompiled is absent from this checkout, so native notice producer call sites cannot be counted",
+      families: PRODUCER_FAMILIES.map((family) => ({
+        family: family.id,
+        surface: family.surface,
+        callSites: 0,
+        files: 0,
+        readers: [],
+        declaredUnrouted: null,
+      })),
+      checks: [
+        "hud_producers_exist",
+        "hud_chain_is_routed",
+        "chat_producers_exist",
+        "chat_exception_still_true",
+        "hud_observer_reads_the_field_live",
+        "hud_observer_does_not_capture_the_list_once",
+      ].map((id) => ({ id, status: "not_measured" })),
+      violations: [],
+    })}\n`,
+  );
+  process.exit(2);
+}
+
 const decompiled = sourceFiles(DECOMPILED).map((path) => ({ path, text: withoutComments(readFileSync(path, "utf8")) }));
 const mod = sourceFiles(MOD)
   .filter((path) => !path.includes("tests"))

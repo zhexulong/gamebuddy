@@ -28,8 +28,10 @@ import {
   analyze,
   blockedReason,
   engineReadingAt,
+  reportLine,
   ruleChecks,
 } from "./check-stardew-invented-gates.mjs";
+import { assertNonVacuous } from "../../tools/lib/assert-non-vacuous.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
@@ -242,6 +244,17 @@ test("a debt entry matches a live constant, and a re-valued one expires it", () 
     revalued.findings.includes(`debt_expired:${fixtureDebt[0].path}:${entry.symbol}=${entry.value}`),
     "a re-valued constant leaves the entry matching nothing, so the gate goes red",
   );
+});
+
+test("an absent decompile mount states its reason so the census reads not_measured, while an empty population stays blocked", () => {
+  const missingMount = JSON.parse(reportLine({ blocked: "stardew_decompile_root_missing" }));
+  assert.equal(missingMount.status, "blocked");
+  assert.equal(missingMount.examined, 0);
+  assert.match(missingMount.allowEmpty, /ref\/external\/StardewValleyDecompiled/u);
+  assert.equal(assertNonVacuous(missingMount).status, "not_measured");
+  const emptyPopulation = JSON.parse(reportLine({ blocked: "invented_gates_no_population" }));
+  assert.equal(emptyPopulation.allowEmpty, undefined);
+  assert.equal(assertNonVacuous(emptyPopulation).status, "blocked");
 });
 
 test("an empty population blocks instead of passing", () => {

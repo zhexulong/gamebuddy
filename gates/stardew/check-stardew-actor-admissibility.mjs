@@ -102,6 +102,26 @@ if (!existsSync(GAME_ROOT)) {
     `stardew_actor_admissibility_skipped: needs ref/external/StardewValleyDecompiled - IFACE-1 reads, FACT-4 releases ` +
       "and IFACE-2 holds are all decided against the engine's own source\n",
   );
+  console.log(
+    JSON.stringify({
+      gate: "stardew_actor_admissibility/v1",
+      status: "blocked",
+      examined: 0,
+      allowEmpty:
+        "ref/external/StardewValleyDecompiled is absent from this checkout, so the engine's own source cannot be read",
+      checks: [
+        "FACT-1 population",
+        "FACT-2 publishes",
+        "FACT-3 named",
+        "IFACE-1 reads resolve",
+        "FACT-4 release",
+        "IFACE-2 hold sufficiency",
+        "DECISION-1 sites",
+        "DECISION-2 derived inputs",
+        "DECISION-3 owed",
+      ].map((id) => ({ id, status: "blocked" })),
+    }),
+  );
   process.exit(2);
 }
 const worldModel = readFileSync(join(ROOT, WORLD_MODEL), "utf8");
