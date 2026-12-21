@@ -7,20 +7,12 @@
       "title": "the copy control is offered on every settled message"
     },
     {
-      "file": "dialogue-web/tests/game-lifecycle-controls.spec.ts",
-      "title": "Game endgame control is absent when no live session can be ended"
-    },
-    {
       "file": "dialogue-web/tests/first-screen.spec.ts",
       "title": "a profile store the Host cannot serve reads the same way, because the player's next step is the same"
     },
     {
       "file": "dialogue-web/tests/first-screen.spec.ts",
       "title": "every control and data hook the connection group had is still there"
-    },
-    {
-      "file": "dialogue-web/tests/runtime-frontend-gates.spec.ts",
-      "title": "game.3: while disconnected the start guide presents the existing controls in three steps"
     },
     {
       "file": "dialogue-web/tests/ui-hygiene-runtime.spec.ts",
