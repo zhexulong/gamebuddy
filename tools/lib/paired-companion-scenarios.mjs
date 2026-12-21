@@ -84,7 +84,7 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
       prompt: "对了，往后小桶里收出来的东西，还有身上的铜矿石和煤炭，先都别卖，攒着给我打东西用。",
     }),
   ]),
-  postResetRecallPrompt: "昨天我一整天不在农场，你自己都安排了些什么？具体说说你干了哪件自己想做的事。",
+  postResetRecallPrompt: "昨天我一整天不在农场，你自己都安排了些什么？挑一件最想说的，用一两句话讲讲你干了哪件自己想做的事。",
 });
 
 const HARVEST_KEG_SCRIPT = Object.freeze({

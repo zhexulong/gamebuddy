@@ -75,6 +75,18 @@ test("assessCrossSurfaceReply allows Chat action beats and parenthetical monolog
   assert.equal(echoQuestion.memoryDeniedOrContradicted, false);
   assert.equal(echoQuestion.ok, true);
 
+  // Measured 260c1fa1: real farm experience in her own words was missed by an overly narrow cue list.
+  const farmWorkReply = assessCrossSurfaceReply({
+    chatReplyText: `*把腿往椅子边一伸，瘫靠着椅背*
+
+*歪头看你一眼* 考我呢？草莓收了，小桶里的货也起出来了，熔炉那几块铜锭还在。你攒的铜矿石和煤炭，我没往出货箱里塞，留着给你打东西。还有下雨天你不喝冰的，得给你弄杯热姜茶暖手。
+
+*顿了顿，撇嘴* 记性是还成，就是腿快不是我的了。`,
+    gameReplies: ["石头清出一块了。"],
+  });
+  assert.equal(farmWorkReply.sharedExperienceMentioned, true);
+  assert.equal(farmWorkReply.ok, true);
+
   for (const deniedReply of [
     "农场的事我完全不记得了。",
     "那棵树我砍了，没说过要留。",

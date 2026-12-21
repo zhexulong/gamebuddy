@@ -510,7 +510,7 @@ test("resolvePairedScenarioConfig exposes the non-task life probe with refusal/b
   assert.match(probe.followUpDialoguePrompts[3].prompt, /小桶里收出来的东西/);
   assert.match(probe.followUpDialoguePrompts[3].prompt, /铜矿石和煤炭/);
   assert.match(probe.postResetRecallPrompt, /昨天我一整天不在农场/);
-  assert.match(probe.postResetRecallPrompt, /具体说说你干了哪件自己想做的事/);
+  assert.match(probe.postResetRecallPrompt, /用一两句话讲讲你干了哪件自己想做的事/);
 });
 
 test("assessEveningLeisureOutcome keeps day-two Body Program rows out of the invitation-evening chore window", () => {

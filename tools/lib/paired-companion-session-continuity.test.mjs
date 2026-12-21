@@ -106,6 +106,31 @@ test("judgeChatCrossSurfaceGate separates not_measured, failed and passed, and n
   assert.equal(unnamed.ok, false);
   assert.equal(unnamed.reasonCode, "chat_cross_surface_failed:no_reason_named");
 
+  const unmentioned = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    sharedExperienceMentioned: false,
+    formatBleed: false,
+    memoryDeniedOrContradicted: false,
+    styleClean: true,
+    chatReplyChars: 133,
+  });
+  assert.equal(unmentioned.ok, false);
+  assert.equal(
+    unmentioned.reasonCode,
+    "chat_cross_surface_failed:shared_experience_unmentioned",
+    "a failed condition must be named rather than reported as no_reason_named",
+  );
+  const denied = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    sharedExperienceMentioned: true,
+    memoryDeniedOrContradicted: true,
+    styleClean: true,
+    chatReplyChars: 20,
+  });
+  assert.equal(denied.reasonCode, "chat_cross_surface_failed:shared_memory_denied_or_contradicted");
+
   const clean = judgeChatCrossSurfaceGate({ state: "passed", ok: true, bleedReasons: [] });
   assert.equal(clean.state, "passed", "a clean reading is the only pass");
   assert.equal(clean.ok, true);

@@ -3894,6 +3894,21 @@ test("a failed cross-surface reading joins advisoryGates instead of sitting in t
   );
   assert.equal(weights.failed, null, "the aside is a preference, not a denial");
 
+  const hard = crossSurfaceGateEntry({
+    gateId: "chat_cross_surface",
+    state: "failed",
+    ok: false,
+    reasonCode: "chat_cross_surface_failed:shared_memory_denied_or_contradicted",
+  });
+  assert.equal(hard.judged.severity, "blocking", "a denied shared memory must fail the run, not sit advisory");
+  const soft = crossSurfaceGateEntry({
+    gateId: "chat_cross_surface",
+    state: "failed",
+    ok: false,
+    reasonCode: "chat_cross_surface_failed:shared_experience_unmentioned",
+  });
+  assert.equal(soft.judged.severity, "advisory", "wording-shape failures remain advisory");
+
   assert.equal(
     crossSurfaceGateEntry({ gateId: "chat_cross_surface", state: "passed", ok: true, reasonCode: null }),
     null,

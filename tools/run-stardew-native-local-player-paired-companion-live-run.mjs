@@ -4902,11 +4902,23 @@ if (import.meta.main) {
  * either: a reading nobody took is already named on the gate itself (`chat_cross_surface_not_measured`), and a failure list
  * is not the place to say that.
  */
+const BLOCKING_CROSS_SURFACE_REASONS = Object.freeze([
+  "chat_carried_game_tools",
+  "game_prompt_addition_reached_chat",
+  "chat_emitted_game_protocol",
+  "game_emitted_chat_asterisk_action",
+  "shared_memory_denied_or_contradicted",
+  "cross_surface_slice_failed",
+]);
 export function crossSurfaceGateEntry(gate) {
   if (gate === null || gate === undefined || gate.state !== "failed") return null;
+  const reasonCode = gate.reasonCode ?? null;
+  const tail = typeof reasonCode === "string" ? reasonCode.slice(reasonCode.indexOf(":") + 1) : "";
+  const reasons = tail.split(",").filter(Boolean);
+  const blocking = reasons.some((reason) => BLOCKING_CROSS_SURFACE_REASONS.some((prefix) => reason === prefix || reason.startsWith(`${prefix}:`)));
   return Object.freeze({
     gateId: gate.gateId,
-    judged: Object.freeze({ pass: false, reason: gate.reasonCode ?? null, severity: "advisory" }),
+    judged: Object.freeze({ pass: false, reason: reasonCode, severity: blocking ? "blocking" : "advisory" }),
   });
 }
 /**
