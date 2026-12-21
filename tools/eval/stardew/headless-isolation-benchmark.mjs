@@ -55,7 +55,7 @@ export async function benchmarkIsolation({ isolatedRuns = 3, warmObserves = 50 }
     try {
       await runner.initializeScenario(OBSERVE_SCENARIO);
       await runner.authenticate();
-      await runner.observe();
+      await runner.observe({ light: false });
     } finally {
       await runner.stop();
     }
@@ -77,7 +77,7 @@ export async function benchmarkIsolation({ isolatedRuns = 3, warmObserves = 50 }
     await warm.initializeScenario(OBSERVE_SCENARIO);
     await warm.authenticate();
     const observeStarted = performance.now();
-    for (let index = 0; index < warmObserves; index += 1) await warm.observe();
+    for (let index = 0; index < warmObserves; index += 1) await warm.observe({ light: false });
     warmMs = performance.now() - observeStarted;
   } finally {
     await warm.stop();
