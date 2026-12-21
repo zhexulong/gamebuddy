@@ -5,6 +5,7 @@ import {
   assessMidgameHarvestKegCoplay,
   countFarmReadyCrops,
   nodeReceiptsFromProgramOutcomes,
+  resolvePairedProbeGateInputs,
   resolvePairedScenarioConfig,
   resolvePairedScenarioOpening,
 } from "./paired-companion-scenarios.mjs";
@@ -608,4 +609,58 @@ test("non_task_life_probe counts mine exploration as self-chosen and does not gr
   assert.equal(outcome.freeDay?.selfChosenActionCount, 2);
   assert.equal(outcome.freeDay?.ok, true);
   assert.equal(outcome.ok, true);
+});
+
+test("single-edge presence and reunion probes block instead of passing when the stimulus or gap was never delivered", () => {
+  const missedEdge = assessEveningLeisureOutcome({
+    variant: "low_stamina_presence_probe",
+    worldFacts: [],
+    receipts: [],
+    spokenReplies: ["收到，这就进屋睡。"],
+    probeIntegrity: {
+      stimulus: "set_stamina",
+      calmBeforeStimulus: false,
+      stimulusApplied: true,
+      partnerPresenceEdgesDelivered: 0,
+    },
+  });
+  assert.equal(missedEdge.probeIntegrity?.ok, false);
+  assert.equal(missedEdge.probeIntegrity?.reasonCode, "probe_not_measured_no_calm_edge_delivery");
+  assert.equal(missedEdge.ok, false);
+
+  const missedReunion = assessEveningLeisureOutcome({
+    variant: "reunion_presence_probe",
+    worldFacts: [{ kind: "companion_arrival", payloadJson: JSON.stringify({ daysAbsent: 0 }) }],
+    receipts: [],
+    spokenReplies: ["我先去忙了。"],
+  });
+  assert.equal(missedReunion.probeIntegrity?.ok, false);
+  assert.equal(missedReunion.probeIntegrity?.reasonCode, "probe_not_measured_no_reunion_absence_gap");
+  assert.equal(missedReunion.ok, false);
+
+  const deliveredEdge = assessEveningLeisureOutcome({
+    variant: "low_stamina_presence_probe",
+    worldFacts: [{ semanticKind: "partner_presence_edge" }],
+    receipts: [],
+    spokenReplies: ["你脸色看着不太好，先歇会儿吧。"],
+    unpromptedPresenceReplies: ["你脸色看着不太好，先歇会儿吧。"],
+    probeIntegrity: {
+      stimulus: "set_stamina",
+      calmBeforeStimulus: true,
+      stimulusApplied: true,
+      partnerPresenceEdgesDelivered: 1,
+    },
+  });
+  assert.equal(deliveredEdge.probeIntegrity?.ok, true);
+  assert.equal(deliveredEdge.probeIntegrity?.reasonCode, null);
+  assert.equal(deliveredEdge.ok, true);
+
+  const blockedGate = resolvePairedProbeGateInputs({
+    scenarioConfig: { variant: "low_stamina_presence_probe" },
+    scenarioOutcome: missedEdge,
+    gateWeights: { failed: null, notMeasured: [] },
+  });
+  assert.equal(blockedGate.notMeasuredGates.length, 1);
+  assert.equal(blockedGate.notMeasuredGates[0].reason, "probe_not_measured_no_calm_edge_delivery");
+  assert.equal(blockedGate.failedGate, null);
 });

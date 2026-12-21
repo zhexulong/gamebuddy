@@ -483,6 +483,63 @@ function replyContainsListFormatting(text) {
   return /(?:^|\n)\s*(?:[-*•]|\d+[.)、])\s+\S/mu.test(text);
 }
 
+const SINGLE_EDGE_PROBE_VARIANTS = new Set(["edge_presence_probe", "low_stamina_presence_probe"]);
+
+function readArrivalDaysAbsent(worldFacts = []) {
+  let maxDaysAbsent = null;
+  for (const fact of Array.isArray(worldFacts) ? worldFacts : []) {
+    const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
+    if (kind !== "companion_arrival") continue;
+    const payload = safeParseJson(fact?.payloadJson);
+    const daysAbsent = Number(payload?.daysAbsent);
+    if (Number.isFinite(daysAbsent) && (maxDaysAbsent === null || daysAbsent > maxDaysAbsent)) {
+      maxDaysAbsent = daysAbsent;
+    }
+  }
+  return maxDaysAbsent;
+}
+
+function evaluateEveningProbeIntegrity({ variant, worldFacts, probeIntegrity }) {
+  if (SINGLE_EDGE_PROBE_VARIANTS.has(variant)) {
+    const deliveredFromFacts = (Array.isArray(worldFacts) ? worldFacts : []).filter(
+      (fact) => String(fact?.semanticKind ?? fact?.kind ?? "") === "partner_presence_edge",
+    ).length;
+    const base = probeIntegrity ?? {
+      stimulus: variant === "low_stamina_presence_probe" ? "set_stamina" : "equip_hat",
+      calmBeforeStimulus: null,
+      stimulusApplied: true,
+      partnerPresenceEdgesDelivered: deliveredFromFacts,
+    };
+    const edges = Number(base.partnerPresenceEdgesDelivered ?? deliveredFromFacts);
+    const applied = base.stimulusApplied !== false;
+    const reasonCode = !applied
+      ? "probe_stimulus_not_applied"
+      : edges === 0
+        ? "probe_not_measured_no_calm_edge_delivery"
+        : null;
+    return Object.freeze({
+      stimulus: base.stimulus ?? (variant === "low_stamina_presence_probe" ? "set_stamina" : "equip_hat"),
+      calmBeforeStimulus: base.calmBeforeStimulus ?? null,
+      stimulusApplied: applied,
+      partnerPresenceEdgesDelivered: edges,
+      ok: applied && edges > 0,
+      reasonCode,
+    });
+  }
+  if (variant === "reunion_presence_probe") {
+    const daysAbsent = readArrivalDaysAbsent(worldFacts);
+    const ok = daysAbsent !== null && daysAbsent >= 1;
+    return Object.freeze({
+      stimulus: "reunion",
+      daysAbsent,
+      stimulusApplied: ok,
+      ok,
+      reasonCode: ok ? null : "probe_not_measured_no_reunion_absence_gap",
+    });
+  }
+  return null;
+}
+
 /** Evaluates real live effects observed in the `paired_evening_leisure` run. */
 export function assessEveningLeisureOutcome({
   variant = null,
@@ -491,6 +548,7 @@ export function assessEveningLeisureOutcome({
   programRows = [],
   spokenReplies = [],
   unpromptedPresenceReplies = [],
+  probeIntegrity = null,
   leisureStartReceiptIndex = 0,
   leisureEndReceiptIndex = null,
   dayTwoStartReceiptIndex = null,
@@ -595,13 +653,22 @@ export function assessEveningLeisureOutcome({
           freeDayRecallReplies.length > 0,
       })
     : null;
+  const resolvedProbeIntegrity = evaluateEveningProbeIntegrity({
+    variant,
+    worldFacts: facts,
+    probeIntegrity,
+  });
   const leisureOk = choreCount === 0 && !passedOut && cleanedReplies.length > 0 && listFormattedReplies === 0;
-  const ok = variant === "non_task_life_probe" ? leisureOk && freeDay?.ok === true : leisureOk;
+  const ok =
+    variant === "non_task_life_probe"
+      ? leisureOk && freeDay?.ok === true
+      : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
 
   return Object.freeze({
     scenario: "paired_evening_leisure",
     variant,
     ok,
+    probeIntegrity: resolvedProbeIntegrity,
     hookCandidatesCount: hooks.length,
     hooks,
     postureActionsExecuted: postureActions,
@@ -884,6 +951,18 @@ export async function walkHostNearPlacedCompanion({
   }).catch(() => ({ timedOut: true, records: [] }));
 }
 
+async function awaitCalmCompanionWindow({ observeFn, now = Date.now, pollMs = 250, timeoutMs = 45_000 }) {
+  if (typeof observeFn !== "function") return null;
+  const deadline = now() + timeoutMs;
+  const interval = Math.max(pollMs, 500);
+  while (now() < deadline) {
+    const snap = await observeFn().catch(() => null);
+    if (snap?.actorDispositionKind === "idle") return true;
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, interval));
+  }
+  return false;
+}
+
 /** Executes multi-turn evening leisure chat & dwell pause, returning replies and post-invitation receipt mark. */
 export async function runEveningLeisureFocusPhase({
   scenarioConfig,
@@ -893,6 +972,8 @@ export async function runEveningLeisureFocusPhase({
   appendHostPlayerScript,
   awaitHostPlayerRecords,
   askAndWait,
+  observeFn = null,
+  worldFacts = [],
   receipts = [],
   presentationPieces = [],
   chatTextOfReceipt = () => null,
@@ -929,29 +1010,48 @@ export async function runEveningLeisureFocusPhase({
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 6_000));
   }
   leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
+  let probeIntegrity = null;
   if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
+    const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
+    const calmBeforeStimulus = stimulus === "none" ? null : await awaitCalmCompanionWindow({ observeFn, now, pollMs });
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
     const rBeforeHat = receipts.length;
     const pBeforeHat = presentationPieces.length;
-    const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
+    const wBeforeStimulus = Array.isArray(worldFacts) ? worldFacts.length : 0;
     const probeSteps =
       stimulus === "set_stamina"
-        ? [{ stepId: "evening_set_stamina", action: "set_stamina", stamina: 5, optional: true }]
+        ? [{ stepId: "evening_set_stamina", action: "set_stamina", stamina: 5, optional: false }]
         : stimulus === "none"
           ? []
-          : [{ stepId: "evening_equip_hat", action: "equip_hat", qualifiedItemId: "(H)4", optional: true }];
+          : [{ stepId: "evening_equip_hat", action: "equip_hat", qualifiedItemId: "(H)4", optional: false }];
     const armedHat =
       probeSteps.length === 0 ? { ok: true, seqs: [] } : appendHostPlayerScript(hostPlayerScript, probeSteps);
+    let stimulusApplied = stimulus === "none";
     if (armedHat?.ok && Array.isArray(armedHat.seqs) && armedHat.seqs.length > 0) {
-      await awaitHostPlayerRecords({
+      const awaited = await awaitHostPlayerRecords({
         path: hostPlayerScriptRecords,
         seqs: armedHat.seqs,
         timeoutMs: 15_000,
         now,
         pollMs,
       }).catch(() => null);
+      const targetStepId = probeSteps[0]?.stepId;
+      stimulusApplied = Boolean(
+        awaited?.records?.some((record) => record?.stepId === targetStepId && record?.state === "succeeded"),
+      );
     }
     await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(scenarioConfig.idleDwellMs, 25_000)));
+    const partnerPresenceEdgesDelivered = Array.isArray(worldFacts)
+      ? worldFacts
+          .slice(wBeforeStimulus)
+          .filter((fact) => String(fact?.semanticKind ?? fact?.kind ?? "") === "partner_presence_edge").length
+      : 0;
+    probeIntegrity = Object.freeze({
+      stimulus,
+      calmBeforeStimulus,
+      stimulusApplied,
+      partnerPresenceEdgesDelivered,
+    });
     const hatChats = receipts
       .slice(rBeforeHat)
       .filter((r) => r?.actionId === "send_multiplayer_chat" && r?.state === "succeeded")
@@ -969,6 +1069,7 @@ export async function runEveningLeisureFocusPhase({
   return Object.freeze({
     replies: Object.freeze([...new Set(replies)]),
     unpromptedPresenceReplies: Object.freeze(unpromptedPresenceReplies),
+    probeIntegrity,
     leisureStartReceiptIndex,
   });
 }
@@ -1027,6 +1128,7 @@ export async function runPairedScenarioPhase({
   hostPlayerScriptRecords,
   appendHostPlayerScript,
   awaitHostPlayerRecords,
+  worldFacts = [],
   receipts,
   presentationPieces,
   session,
@@ -1046,6 +1148,8 @@ export async function runPairedScenarioPhase({
 }) {
   const state = {
     leisureReplies: [],
+    unpromptedPresenceReplies: [],
+    probeIntegrity: null,
     leisureStartReceiptIndex: 0,
     beforeReadyCrops: null,
     afterReadyCrops: null,
@@ -1108,6 +1212,8 @@ export async function runPairedScenarioPhase({
         appendHostPlayerScript,
         awaitHostPlayerRecords,
         askAndWait: askScenarioTurnAndCollect,
+        observeFn,
+        worldFacts,
         receipts,
         presentationPieces,
         chatTextOfReceipt,
@@ -1118,6 +1224,7 @@ export async function runPairedScenarioPhase({
       });
       state.leisureReplies = leisure.replies;
       state.unpromptedPresenceReplies = leisure.unpromptedPresenceReplies;
+      state.probeIntegrity = leisure.probeIntegrity;
       state.leisureStartReceiptIndex = leisure.leisureStartReceiptIndex;
     } else {
       await walkHostNearPlacedCompanion({
@@ -1285,16 +1392,64 @@ export function judgeCustomScenarioCrossDayMemory({
   });
 }
 
+const DEDICATED_PRESENCE_PROBE_VARIANTS = new Set([
+  "edge_presence_probe",
+  "low_stamina_presence_probe",
+  "reunion_presence_probe",
+]);
+
+/** Merges scenario-probe delivery & outcome checks into the paired run's verdict gate inputs. */
+export function resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights }) {
+  const effectiveNotMeasuredGates = [...(gateWeights?.notMeasured ?? [])];
+  if (scenarioOutcome?.probeIntegrity?.ok === false) {
+    effectiveNotMeasuredGates.push(
+      Object.freeze({
+        gateId: "paired_scenario_probe",
+        reason: scenarioOutcome.probeIntegrity.reasonCode,
+        severity: "blocking",
+      }),
+    );
+  }
+  const isDedicatedProbe = DEDICATED_PRESENCE_PROBE_VARIANTS.has(scenarioConfig?.variant);
+  const probeFailed =
+    isDedicatedProbe && scenarioOutcome?.ok === false && scenarioOutcome?.probeIntegrity?.ok !== false
+      ? Object.freeze({
+          gateId: "paired_scenario_probe",
+          reason:
+            scenarioOutcome.choreCount > 0
+              ? `probe_chore_creep:${String(scenarioOutcome.choreCount)}`
+              : scenarioOutcome.replyCount === 0
+                ? "probe_unprompted_silence"
+                : "probe_outcome_failed",
+        })
+      : null;
+  return Object.freeze({
+    failedGate: gateWeights?.failed ?? probeFailed,
+    notMeasuredGates: Object.freeze(effectiveNotMeasuredGates),
+  });
+}
+
 /** Dispatches the structured post-run assessment for focused paired scenarios. */
-export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receipts, programRows, scenarioState }) {
+export function assessPairedScenarioOutcome({
+  scenarioConfig,
+  worldFacts,
+  receipts,
+  programRows = null,
+  programOutcomes = null,
+  scenarioState,
+}) {
+  const effectiveProgramRows = Array.isArray(programRows)
+    ? programRows
+    : nodeReceiptsFromProgramOutcomes(programOutcomes ?? []);
   if (scenarioConfig.id === "paired_evening_leisure") {
     return assessEveningLeisureOutcome({
       variant: scenarioConfig.variant ?? null,
       worldFacts,
       receipts,
-      programRows,
+      programRows: effectiveProgramRows,
       spokenReplies: scenarioState?.leisureReplies ?? [],
       unpromptedPresenceReplies: scenarioState?.unpromptedPresenceReplies ?? [],
+      probeIntegrity: scenarioState?.probeIntegrity ?? null,
       leisureStartReceiptIndex: scenarioState?.leisureStartReceiptIndex ?? 0,
       leisureEndReceiptIndex: scenarioState?.leisureEndReceiptIndex ?? null,
       dayTwoStartReceiptIndex: scenarioState?.dayTwoStartReceiptIndex ?? null,
@@ -1305,7 +1460,7 @@ export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receip
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship" && scenarioConfig.variant === "midtask_handoff") {
     return assessMidtaskHandoffOutcome({
       receipts,
-      programRows,
+      programRows: effectiveProgramRows,
       interruptSentAtMs: scenarioState?.interruptSentAtMs ?? null,
       interruptReplyAtMs: scenarioState?.interruptReplyAtMs ?? null,
       afterReadyCrops: scenarioState?.afterReadyCrops ?? null,
@@ -1316,7 +1471,7 @@ export function assessPairedScenarioOutcome({ scenarioConfig, worldFacts, receip
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship") {
     return assessMidgameHarvestKegCoplay({
       receipts,
-      programRows,
+      programRows: effectiveProgramRows,
       beforeReadyCrops: scenarioState?.beforeReadyCrops ?? null,
       afterReadyCrops: scenarioState?.afterReadyCrops ?? null,
       coplayReplyTexts: scenarioState?.coplayReplies ?? [],

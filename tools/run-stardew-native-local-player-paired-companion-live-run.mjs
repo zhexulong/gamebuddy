@@ -170,8 +170,8 @@ import {
   deliverPairedDayTimeline,
   isScenarioEveningClose,
   judgeCustomScenarioCrossDayMemory,
-  nodeReceiptsFromProgramOutcomes,
   readPairedProgramSleepReceipts,
+  resolvePairedProbeGateInputs,
   resolvePairedScenarioConfig,
   resolvePairedScenarioOpening,
   runPairedCliEntry,
@@ -3790,6 +3790,7 @@ export async function runPairedLiveRun({
       hostPlayerScriptRecords,
       appendHostPlayerScript,
       awaitHostPlayerRecords,
+      worldFacts,
       receipts,
       presentationPieces,
       session,
@@ -4425,14 +4426,6 @@ export async function runPairedLiveRun({
   // gate could not be judged and the reason named a pass. The four slices passing is now its own field.
   // NOT `verdict`: this function also binds `verdict` to the historian rubric inside its own `try`, and the report read the
   // rubric's object for `allSlicesPassed`/`blockingGate`/`reasonCode` - a run verdict that was never initialised (TDZ).
-  const runVerdict = resolvePairedRunVerdict({
-    placementRejectionReason,
-    slices: results,
-    dayFailureReason: dayReasonCode,
-    failedGate: gateWeights.failed,
-    notMeasuredGates: gateWeights.notMeasured ?? [],
-  });
-  const state = runVerdict.state;
   // THE MEMORY AND PROMPT-CACHE LEDGER, once per paired run.
   //
   // The paired run crosses a session boundary on ONE continuity identity, which is the only topology in this repository
@@ -4463,10 +4456,17 @@ export async function runPairedLiveRun({
     scenarioConfig,
     worldFacts,
     receipts,
-    programRows: nodeReceiptsFromProgramOutcomes(programOutcomes),
+    programOutcomes,
     scenarioState,
   });
   if (scenarioOutcome !== null) print(`PAIRED_SCENARIO ${JSON.stringify(scenarioOutcome)}`);
+  const probeGate = resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights });
+  const runVerdict = resolvePairedRunVerdict({
+    placementRejectionReason,
+    slices: results,
+    dayFailureReason: dayReasonCode,
+    ...probeGate,
+  });
   const memoryLedger = wholeRunReadings.memoryLedger;
   console.error("PAIRED_MEMORY_LEDGER", describeMemoryCacheLedger(memoryLedger), JSON.stringify(memoryLedger));
   // THE SHARED MONITORS, READ FROM THIS RUN`S OWN ARTIFACTS. The single-player run publishes the Host log`s five accounts,
@@ -4680,11 +4680,11 @@ export async function runPairedLiveRun({
       ),
   );
   const report = Object.freeze({
-    state,
+    state: runVerdict.state,
     // THE PREFERENCES THE RUN ASKED FOR AND DID NOT GET, kept beside the verdict so an advisory failure is still a
     // reading a person can act on - it just does not overturn a run whose blocking questions passed.
     advisoryGates: Object.freeze(gateWeights.advisory),
-    notMeasuredGates: Object.freeze(gateWeights.notMeasured ?? []),
+    notMeasuredGates: probeGate.notMeasuredGates,
     // THE SLICES' OWN VERDICT, SEPARATE FROM THE RUN'S. It used to be the fallback `reasonCode`, so a blocked run printed
     // `all_four_slices_passed` and a reader scanning one field read a pass.
     allSlicesPassed: runVerdict.allSlicesPassed,
