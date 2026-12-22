@@ -111,7 +111,7 @@ test("binding service rejects forged leases, non-composed profiles and profiles 
 });
 
 const mountPreamble = `
-  const [serviceUrl, coordinatorUrl, deploymentUrl, storeUrl, runtimeUrl, contractUrl, repoUrl, root] = process.argv.slice(1);
+  const [serviceUrl, coordinatorUrl, deploymentUrl, storeUrl, runtimeUrl, contractUrl, repoUrl, root, mountSettleArg] = process.argv.slice(1);
   const { writeFile } = await import("node:fs/promises");
   const principal = { playerId: "player_01", companionId: "companion_01", continuityId: "continuity_01" };
   const manifestPath = root + "/manifest.json";
@@ -149,7 +149,7 @@ const mountPreamble = `
   const profile = composeTavernProfile({ profileId: "gamebuddy.tavern-management.world-info-binding", releaseTier: "tavern_management", routeIds: ["bootstrap", "state.read", "chat.list", "chat.rename", "world-info.read", "world-info.bind"], operationIds: ["chat.rename", "world-info.bind"], navigationItemIds: ["chat"] });
   const authority = await createFreshSemanticChatRuntimeProductionAuthorityFromDeploymentManifest(manifest);
   const lease = await authority.startMountedChatRuntime();
-  const mountSettle = process.env.GAMEBUDDY_MOUNT_SETTLE === "1";
+  const mountSettle = mountSettleArg === "1";
   const service = createWorldInfoBindingManagementService({
     manifest,
     lease,
@@ -162,7 +162,7 @@ const mountPreamble = `
   const generation = lease.browserProjection.selectionGeneration;
 `;
 
-async function runMountedChild(body: string, root: string): Promise<Record<string, unknown>> {
+async function runMountedChild(body: string, root: string, mountSettle: boolean): Promise<Record<string, unknown>> {
   const serviceUrl = new URL("./world-info-binding-management-service.js", import.meta.url).href;
   const coordinatorUrl = new URL(
     "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js",
@@ -187,12 +187,9 @@ async function runMountedChild(body: string, root: string): Promise<Record<strin
       contractUrl,
       repoUrl,
       root,
+      mountSettle ? "1" : "0",
     ],
-    {
-      stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
-      env: { ...process.env, GAMEBUDDY_MOUNT_SETTLE: process.env.GAMEBUDDY_MOUNT_SETTLE ?? "0" },
-    },
+    { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
   );
   const output: Buffer[] = [];
   const errors: Buffer[] = [];
@@ -203,10 +200,12 @@ async function runMountedChild(body: string, root: string): Promise<Record<strin
   return JSON.parse(Buffer.concat(output).toString("utf8")) as Record<string, unknown>;
 }
 
-async function mounted(body: string): Promise<Record<string, unknown>> {
+type MountedOptions = Readonly<{ mountSettle?: boolean }>;
+
+async function mounted(body: string, options: MountedOptions = {}): Promise<Record<string, unknown>> {
   const root = await canonicalTestRoot("gamebuddy-world-info-service-");
   try {
-    return await runMountedChild(body, root);
+    return await runMountedChild(body, root, options.mountSettle === true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -796,10 +795,9 @@ describe("concurrent cases", { concurrency: 3 }, () => {
   });
 
   test("mounted binding service settles a pristine bind immediately when the coordinator settle entry is wired", async () => {
-    const previous = process.env.GAMEBUDDY_MOUNT_SETTLE;
-    process.env.GAMEBUDDY_MOUNT_SETTLE = "1";
-    try {
-      const results = await mounted(`
+    const [results, unwired] = await Promise.all([
+      mounted(
+        `
       // Pristine means MESSAGE-LESS, and the seeded default companion opens on its
       // greeting: clear the opening through the public store seam so the exact case
       // under test - a pristine bind with the settle entry wired - exists.
@@ -808,19 +806,29 @@ describe("concurrent cases", { concurrency: 3 }, () => {
       const item = first.items[0];
       const bind = await service.setBinding({ apiVersion: 1, selectionGeneration: generation, expectedRevision: first.revision, sourceHandle: item.handle });
       const durable = await store().resumeThread(lease.chatThreadId, lease.chatSurfaceSessionId);
-      process.stdout.write(JSON.stringify({ bindState: bind.state, bindSelected: bind.items[0].selected, bindPending: bind.items[0].pending, applied: durable.thread.appliedManagedWorldInfoBinding }));
+      process.stdout.write(JSON.stringify({ mountSettle, bindState: bind.state, bindSelected: bind.items[0].selected, bindPending: bind.items[0].pending, applied: durable.thread.appliedManagedWorldInfoBinding }));
       await service.close();
       await lease.close();
       await authority.close();
-    `);
-      assert.equal(results.bindState, "selected");
-      assert.equal(results.bindSelected, true);
-      assert.equal(results.bindPending, false);
-      assert.ok(results.applied);
-      assert.equal((results.applied as { source: string }).source, "managed_world_info");
-    } finally {
-      if (previous === undefined) delete process.env.GAMEBUDDY_MOUNT_SETTLE;
-      else process.env.GAMEBUDDY_MOUNT_SETTLE = previous;
-    }
+    `,
+        { mountSettle: true },
+      ),
+      mounted(
+        `
+      process.stdout.write(JSON.stringify({ mountSettle }));
+      await service.close();
+      await lease.close();
+      await authority.close();
+    `,
+        { mountSettle: false },
+      ),
+    ]);
+    assert.equal(results.mountSettle, true, "the settle case did not receive its own settle wiring");
+    assert.equal(unwired.mountSettle, false, "a sibling mounted case inherited the settle wiring");
+    assert.equal(results.bindState, "selected");
+    assert.equal(results.bindSelected, true);
+    assert.equal(results.bindPending, false);
+    assert.ok(results.applied);
+    assert.equal((results.applied as { source: string }).source, "managed_world_info");
   });
 });
