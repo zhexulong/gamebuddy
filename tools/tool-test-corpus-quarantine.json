@@ -8,11 +8,6 @@
       "reason": "the committed evidence satisfies the declared shape, and leaves no finding — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
-      "file": "gates/meta/check-gate-premises.test.mjs",
-      "owner": "meta gate owners",
-      "reason": "the deletion commit's own gate text names the file it deleted, for both gates — AssertionError [ERR_ASSERTION]: the commit that deleted the HUD is the reading this gate exists to produce"
-    },
-    {
       "file": "gates/product/check-model-tool-text-efficiency.test.mjs",
       "owner": "product gate owners",
       "reason": "the repository itself is clean: every mounted tool's text is inside the budget — AssertionError [ERR_ASSERTION]: the mounted tools on this tree break the text budget the model pays for on every turn"
