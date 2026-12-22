@@ -53,6 +53,9 @@ import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
 import { REPO_BINDING_ENV_KEYS } from "./lib/index-tree.mjs";
 import { runWhenEntry } from "./scripts/cli-entry.mjs";
 
+/** Ignored machine/build trees copied into the snapshot so module paths stay inside the measured worktree. */
+const COPY_DEPENDENCY_TREES = Object.freeze(["host/dist-test"]);
+
 /** The machine dependency trees a snapshot may borrow from the source checkout after the committed tree is proven. */
 const DEPENDENCY_TREES = Object.freeze([
   "node_modules",
@@ -205,6 +208,19 @@ function linkDependencyTrees({ root, worktree }) {
     if (createJunction(source, link)) links.push(link);
   }
   return links;
+}
+
+function copyDependencyTrees({ root, worktree }) {
+  const copied = [];
+  for (const relative of COPY_DEPENDENCY_TREES) {
+    const source = join(root, relative);
+    if (!existsSync(source)) continue;
+    const destination = join(worktree, relative);
+    mkdirSync(dirname(destination), { recursive: true });
+    cpSync(source, destination, { recursive: true, force: true });
+    copied.push(destination);
+  }
+  return copied;
 }
 
 function linkPinnedSubmodules({ root, worktree, revision, git }) {
@@ -362,6 +378,7 @@ export function runCleanSnapshot({
     } else {
       links.push(...linkDependencyTrees({ root: repoRoot, worktree }));
       links.push(...linkPinnedSubmodules({ root: repoRoot, worktree, revision: sha, git }));
+      copyDependencyTrees({ root: repoRoot, worktree });
       if (typeof onSnapshotReady === "function") onSnapshotReady({ ...base, links: links.length });
       const child = runSnapshotChild({ command, args, worktree, env, spawn, stdio });
       result = withBase(child.refused ?? child.result, base, links.length);

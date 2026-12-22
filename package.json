@@ -303,7 +303,7 @@
     "mutate:host-protocol": "node tools/mutation/run-host-protocol-mutation.mjs",
     "pre-commit": "node tools/scripts/pre-commit.mjs",
     "prelive": "node tools/prelive.mjs --no-game",
-    "prelive:clean": "node tools/verify-clean.mjs -- node tools/run-prelive-clean.mjs",
+    "prelive:clean": "node tools/verify-clean.mjs -- node tools/prelive.mjs --no-game",
     "verify": "node tools/verify-changed.mjs",
     "reconcile:stardew-action-inventory": "node integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs",
     "reconcile:stardew-reachable-exits": "node integrations/stardew/action-development/src/analysis/stardew-reachable-exit-reconciliation.mjs",
