@@ -117,6 +117,12 @@ const REGISTER = Object.freeze([
     detail: "reads design/gameplay-capability-catalog.json from the design/ mount",
   },
   {
+    script: "check:gate-premises",
+    reason: "environment",
+    detail:
+      "reads design/ mount documents and the gitignored ref/external/StardewValleyDecompiled tree; a hosted checkout has neither",
+  },
+  {
     script: "check:tavern-references",
     reason: "environment",
     detail: "reads design/references/tavern/st-semantic-references-v1.json; measured ENOENT on a checkout",
