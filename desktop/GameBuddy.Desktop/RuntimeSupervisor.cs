@@ -1068,11 +1068,13 @@ internal sealed class HostBootstrapWatchdog : IDisposable
 {
     private readonly CancellationTokenSource cancellation;
     private readonly TimeSpan silence;
-    private readonly Timer silenceTimer;
-    private readonly Timer ceilingTimer;
+    private readonly TimeSpan ceiling;
     private readonly object gate = new();
-    private long lastProgress = Stopwatch.GetTimestamp();
+    private readonly long startedAt;
+    private readonly Thread worker;
+    private long lastProgress;
     private bool waitingForPlayerInput;
+    private bool stopped;
 
     internal HostBootstrapWatchdog(CancellationTokenSource cancellation, TimeSpan silenceTimeout, TimeSpan ceiling)
     {
@@ -1081,10 +1083,13 @@ internal sealed class HostBootstrapWatchdog : IDisposable
         if (ceiling <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(ceiling));
         this.cancellation = cancellation;
         silence = silenceTimeout;
+        this.ceiling = ceiling;
         // Armed before the launcher writes its own frame: a child that never starts, never reads
         // the frame or never answers is silent in exactly the same way as one that wedges later.
-        silenceTimer = new Timer(OnSilenceExpired, null, silenceTimeout, Timeout.InfiniteTimeSpan);
-        ceilingTimer = new Timer(OnCeilingExpired, null, ceiling, Timeout.InfiniteTimeSpan);
+        startedAt = Stopwatch.GetTimestamp();
+        lastProgress = startedAt;
+        worker = new Thread(Watch) { IsBackground = true, Name = nameof(HostBootstrapWatchdog) };
+        worker.Start();
     }
 
     /// <summary>
@@ -1096,32 +1101,61 @@ internal sealed class HostBootstrapWatchdog : IDisposable
     {
         lock (gate)
         {
-            if (cancellation.IsCancellationRequested) return;
+            if (stopped || cancellation.IsCancellationRequested) return;
             lastProgress = Stopwatch.GetTimestamp();
             this.waitingForPlayerInput = waitingForPlayerInput;
-            silenceTimer.Change(waitingForPlayerInput ? Timeout.InfiniteTimeSpan : silence, Timeout.InfiniteTimeSpan);
+            Monitor.PulseAll(gate);
         }
     }
 
-    private void OnSilenceExpired(object? state)
+    /// <summary>
+    /// Waits on its own thread rather than a thread-pool timer: a saturated shared pool must not
+    /// be able to postpone the deadline a wedged child is bounded by. Each wake recomputes both
+    /// remaining intervals from the monotonic clock, so an early wakeup re-arms for the remainder
+    /// and a frame that moved the progress mark is judged in the child's favour.
+    /// </summary>
+    private void Watch()
     {
-        // The elapsed check decides in the child's favour: a frame that reached the launcher between
-        // this timer's expiry and this callback moved the progress mark, so the child that just
-        // spoke is not killed for a silence it already ended.
-        var expired = false;
-        lock (gate) expired = !waitingForPlayerInput && Stopwatch.GetElapsedTime(lastProgress) >= silence;
-        if (expired) cancellation.Cancel();
+        var expire = false;
+        lock (gate)
+        {
+            while (true)
+            {
+                if (stopped || cancellation.IsCancellationRequested) return;
+                var ceilingRemaining = ceiling - Stopwatch.GetElapsedTime(startedAt);
+                var silenceRemaining = waitingForPlayerInput ? Timeout.InfiniteTimeSpan : silence - Stopwatch.GetElapsedTime(lastProgress);
+                if (ceilingRemaining <= TimeSpan.Zero || (!waitingForPlayerInput && silenceRemaining <= TimeSpan.Zero))
+                {
+                    stopped = true;
+                    expire = true;
+                    break;
+                }
+                var wait = ceilingRemaining;
+                if (!waitingForPlayerInput && silenceRemaining < wait) wait = silenceRemaining;
+                Monitor.Wait(gate, wait);
+            }
+        }
+        if (expire) CancelSafely();
     }
 
-    private void OnCeilingExpired(object? state)
+    private void CancelSafely()
     {
-        // Deliberately unconditional: the ceiling is the last resort, not a progress measurement.
-        cancellation.Cancel();
+        try
+        {
+            cancellation.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
     }
 
     public void Dispose()
     {
-        silenceTimer.Dispose();
-        ceilingTimer.Dispose();
+        lock (gate)
+        {
+            stopped = true;
+            Monitor.PulseAll(gate);
+        }
+        if (worker != Thread.CurrentThread) worker.Join(TimeSpan.FromSeconds(1));
     }
 }

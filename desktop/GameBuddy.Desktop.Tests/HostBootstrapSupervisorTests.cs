@@ -308,8 +308,9 @@ public sealed class HostBootstrapSupervisorTests
         Assert.DoesNotContain("BootstrapTimeout = TimeSpan.FromSeconds", source, StringComparison.Ordinal);
         Assert.Contains("private static readonly TimeSpan BootstrapSilenceTimeout", source, StringComparison.Ordinal);
         Assert.Contains("private static readonly TimeSpan BootstrapCeiling", source, StringComparison.Ordinal);
-        Assert.Contains("silenceTimer.Change(waitingForPlayerInput ? Timeout.InfiniteTimeSpan : silence, Timeout.InfiniteTimeSpan)", source, StringComparison.Ordinal);
-        Assert.Contains("!waitingForPlayerInput && Stopwatch.GetElapsedTime(lastProgress) >= silence", source, StringComparison.Ordinal);
+        var watchdogSource = source[source.IndexOf("internal sealed class HostBootstrapWatchdog", StringComparison.Ordinal)..];
+        Assert.Contains("var silenceRemaining = waitingForPlayerInput ? Timeout.InfiniteTimeSpan : silence - Stopwatch.GetElapsedTime(lastProgress)", watchdogSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("new Timer(", watchdogSource, StringComparison.Ordinal);
         Assert.Contains("watchdog.ObserveFrame(waitingForPlayerInput)", source, StringComparison.Ordinal);
 
         // The loop stops at the acknowledgement instead of at the end of the child's standard
