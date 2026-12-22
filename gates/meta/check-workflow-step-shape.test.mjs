@@ -21,7 +21,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -260,7 +260,10 @@ test("this repository's own workflows have a shape, and the reading is not vacuo
   const reading = await auditWorkflowStepShape({ root: REPOSITORY_ROOT });
   assert.equal(reading.status, "passed", JSON.stringify(reading.violations));
   assert.deepEqual(reading.problems, []);
-  assert.equal(reading.files, 4);
+  const workflowFiles = readdirSync(join(REPOSITORY_ROOT, ".github", "workflows")).filter((name) =>
+    /\.ya?ml$/u.test(name),
+  ).length;
+  assert.equal(reading.files, workflowFiles);
   assert.ok(reading.examined > 100, `examined ${reading.examined}`);
   // Every step runs a command or uses an action - the partition the rules rest on, asserted on the real tree.
   const { steps } = parseWorkflowSteps({

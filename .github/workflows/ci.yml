@@ -13,22 +13,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   host:
     runs-on: windows-latest
-    # Bounded so a hang is one loud, named failure instead of an unbounded job
-    # that both blocks every later step's signal and holds a runner. Measured
-    # 2026-10-16: `test:mounted` hung for 106 minutes with an empty log (its
-    # first real execution - earlier gates had always been red), while the
-    # identical command finishes locally in 1.8m.
-    #
-    # Sized on the WORK, not on that hazard. Measured 2026-10-17: the job spends
-    # ~20 minutes on the 43 steps before `pnpm test` (including the 3.4-minute
-    # mounted zone, the native builds and the C# restore), and the host suite
-    # itself runs 45-60 minutes locally - so a 60-minute job bound would cut a
-    # healthy run at the last step. The hazard it guards is still bounded at the
-    # step that has it (`test:mounted`, 25 minutes), which is the tighter and
-    # more meaningful limit.
+    # Bounded so a hung step fails by name instead of holding a runner; the host suite alone
+    # takes about 23 minutes on the hosted Windows runner and the preceding gates add about 15.
     timeout-minutes: 120
     steps:
       # vendor/magic-context and vendor/pi-koe are git submodules (d8bf059,
@@ -55,6 +48,11 @@ jobs:
           bun-version: 1.4.2
       # Build the vendored source before pnpm packages the local dependency.
       # Host production build hashes the packaged artifact against this output.
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('vendor/magic-context/bun.lock') }}
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       # NOT `pnpm build:magic-context`. pnpm 11 verifies and completes dependencies before it runs a script, so that
       # spelling installed the whole workspace FIRST (measured 2026-11-07, run 42463460197: 08:35:39 `Scope: all 5
@@ -200,35 +198,12 @@ jobs:
       # builders, in the same order, that this job already ran before `pnpm test`.
       - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
       - run: node host/scripts/build-windows-reparse-inspector.mjs
-      # The three frontend gate zones, named explicitly. dialogue-web's own `test`
-      # is only its static zone and root `pnpm test` runs the vendored and
-      # companion-host suites, so an aggregate command leaves the artifact and
-      # mounted zones running nowhere - a gate that stops running is worse than a
-      # gate that fails. The step that used to run the frontend suites was dropped
-      # because the old aggregate needed a freshly assembled Host production
-      # generation; no zone does (static reads source, the artifact zone builds its
-      # own private staging copy, the mounted zone drives the vite dev server).
+      # The two product-critical frontend gate zones, named explicitly. The frozen Chat/Tavern
+      # mounted journeys run in frozen-tavern-mounted.yml, outside push CI.
       - run: pnpm --filter @gamebuddy/dialogue-web test:static
       - run: pnpm --filter @gamebuddy/dialogue-web test:artifact
-      # Chat/Tavern are frozen optional surfaces and their mounted journey assertions are known
-      # red on the current tree (111 of 672 in run 50831437906). They stay executed and uploaded as
-      # evidence, but do not block the Host release gate until that surface is unfrozen; the
-      # product-critical Game/static/artifact zones remain blocking.
-      - name: Install the frontend journeys' Chromium
-        run: pnpm --dir dialogue-web exec playwright install --with-deps chromium
-      - name: Mounted frontend journeys (frozen Chat/Tavern debt, non-blocking)
-        run: pnpm --filter @gamebuddy/dialogue-web test:mounted
-        timeout-minutes: 25
-        continue-on-error: true
-      # The host suite's compiled-test bootstrap mints fixed Windows helper pairs
-      # and REFUSES to run without them: `compiled-test-bootstrap.mjs` imports
-      # `createBuildWindowsStaleLockReclaimer()`, which throws
-      # `windows_stale_lock_reclaimer_unavailable` when `native/**/.dist` is
-      # absent - measured as `pnpm test`'s first failure once the mounted hang was
-      # fixed and this step finally executed (the job had never reached it before).
-      # The same two builders already ran above, before the frontend zones (the parity table builds the
-      # real runtime too); these are idempotent rebuilds kept here so `pnpm test` does not depend on that
-      # ordering, and the SDK comes from global.json, exactly as release-windows.yml's setup-dotnet does.
+      # The host suite's compiled-test bootstrap refuses to run without the two native helper pairs;
+      # these idempotent rebuilds keep `pnpm test` independent of the frontend-zone ordering above.
       - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
       - run: node host/scripts/build-windows-reparse-inspector.mjs
       - uses: actions/setup-dotnet@v4
@@ -282,45 +257,95 @@ jobs:
       # without anything noticing, which is exactly how a composed session silently lost its fold.
       - name: Composed runtime contract gate
         run: node --test tools/desktop-composition-launch.test.mjs
-      # The rest of the `tools/` suite corpus: 67 `test:` scripts over 72 files that no job ran. The runner
-      # derives that set from package.json each run (so a new suite is wired by existing), runs it as one
-      # concurrent `node --test`, skips the suites whose prerequisite (the `design/` mount, the gitignored
-      # decompile) a checkout does not create, and names the suites that are still red - with owner and
-      # reason - in tools/tool-test-corpus-quarantine.json. It fails if one of those starts passing, so an
-      # exclusion cannot outlive its defect.
-      - run: pnpm test:tool-corpus
       - run: pnpm dependency-audit
       - run: pnpm check:dependency-risk
       - run: pnpm test:dependency-risk
       - run: git diff --exit-code -- third_party/sbom-node.json
-      # The Windows launcher's own suite runs HERE, not in a job of its own, because it needs
-      # this job's workspace: its fixture publishes a Host production generation through the
-      # canonical publisher (the Host closure, the dialogue-web browser build, artifact
-      # verification). Measured 2026-10-19: the fixture's default path shares that publish as one
-      # Lazy task, so a publisher failure is inherited by every fixture-backed case at once - the
-      # 2026-09-20 run of this suite reports 26 failures that are all the same
-      # `stardew-mod-package-contract.js` publisher error, and a lane part-way through an
-      # unrelated Host edit fails the same way. So the generation is built once here, as its own
-      # named step, and handed to the suite through the door the fixture documents
-      # (`GAMEBUDDY_DESKTOP_TEST_GENERATION_ROOT`), which the fixture validates before use.
-      #
-      # The order is the fixture's own: the tests project publishes the self-contained exact-child
-      # runtime fixture that the generation build takes as its runtime tree.
+  tool-corpus:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        id: bun
+        with:
+          bun-version: 1.4.2
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('vendor/magic-context/bun.lock') }}
+      - run: bun install --cwd vendor/magic-context --frozen-lockfile
+      - run: node tools/build-magic-context.mjs
+      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
+      - run: pnpm run build
+        working-directory: vendor/pi-koe/packages/voice-protocol
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
+      - run: node host/scripts/build-windows-reparse-inspector.mjs
+      - run: pnpm --dir host build:test
+      - run: pnpm test:tool-corpus
+
+  desktop-tests:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        id: bun
+        with:
+          bun-version: 1.4.2
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('vendor/magic-context/bun.lock') }}
+      - run: bun install --cwd vendor/magic-context --frozen-lockfile
+      - run: node tools/build-magic-context.mjs
+      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
+      - run: pnpm run build
+        working-directory: vendor/pi-koe/packages/voice-protocol
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamebuddy/dialogue-web build
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+      - run: dotnet restore GameBuddy.sln --locked-mode
       - run: dotnet build desktop/GameBuddy.Desktop.Tests -c Debug
       - run: node host/scripts/build-desktop-launcher-test-generation.mjs "${{ runner.temp }}/desktop-launcher-generation" desktop/GameBuddy.Desktop.Tests/bin/Debug/net10.0-windows/Fixtures/ExactChildBootstrapFixture
-      # Bounded on the measured work: the whole suite runs 15.7 minutes on a warm developer machine
-      # (`测试总数: 306`), and every fixture-backed case spawns real launcher/guardian/Host children at
-      # 15-70 seconds each, so a hosted runner's slower disk is the variable this number covers.
       - run: dotnet test desktop/GameBuddy.Desktop.Tests -c Debug --no-build
         timeout-minutes: 45
         env:
           GAMEBUDDY_DESKTOP_TEST_GENERATION_ROOT: ${{ runner.temp }}/desktop-launcher-generation
-      # The launcher's language-neutral conformance suite: it drives the REAL installed executable
-      # against a mock Host over its real pipes and asserts on the wire alone, so a rewrite of the
-      # launcher is proven equivalent by pointing `--binary` at it. It takes the generation
-      # published two steps above through the same door the product's own desktop tests use, and
-      # it publishes the launcher itself (Release), which is why it runs here rather than in a job
-      # of its own.
       - run: pnpm test:conformance:desktop
         timeout-minutes: 20
         env:
@@ -366,6 +391,11 @@ jobs:
       # The root `pnpm install` snapshots the `file:` dependency into the pnpm store *at resolution time*, so
       # the protocol package has to be BUILT before that install runs, or the snapshot has no `dist/` and the
       # compile fails with `Cannot find module '@gamebuddy/voice-protocol'`.
+      - name: Cache Bun install cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('vendor/magic-context/bun.lock') }}
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       # See the `host` job: `pnpm build:magic-context` installs the workspace before the build it depends on.
       - run: node tools/build-magic-context.mjs
@@ -444,6 +474,11 @@ jobs:
       # `check:draft-declaration-coverage` drives a mounted zone, and the prerequisite it declares is a Chromium the
       # checkout does not create. Without this the gate refuses with `playwright_browser_missing`, which reads in the
       # summary exactly like a real finding - the shape this repo keeps paying for.
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/AppData/Local/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml', 'dialogue-web/package.json') }}
       - run: pnpm --dir dialogue-web exec playwright install --with-deps chromium
         timeout-minutes: 10
       - run: node gates/meta/check-ci-coverage.mjs --run

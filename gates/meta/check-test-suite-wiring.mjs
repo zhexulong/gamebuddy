@@ -210,16 +210,16 @@ export const EXEMPTIONS = Object.freeze([
     reason: "superseded",
     detail:
       "its two halves run as their own steps: `pnpm test` (ci.yml, the host job) and the three `--filter " +
-      "@gamebuddy/dialogue-web test:static|test:artifact|test:mounted` steps that are `test:dialogue-web`'s whole " +
-      "command. The aggregate itself has no caller, and `pnpm --dir vendor/pi-koe run test:all` is another package's " +
-      "script of the same name",
+      "@gamebuddy/dialogue-web test:static|test:artifact|test:mounted` steps across ci.yml and frozen-tavern-mounted.yml " +
+      "that are `test:dialogue-web`'s whole command. The aggregate itself has no caller, and `pnpm --dir vendor/pi-koe " +
+      "run test:all` is another package's script of the same name",
   },
   {
     script: "test:dialogue-web",
     reason: "superseded",
     detail:
-      "its three parts are three ci.yml steps of their own: `pnpm --filter @gamebuddy/dialogue-web test:static`, " +
-      "`test:artifact` and `test:mounted`",
+      "its three parts are separate steps of their own: `pnpm --filter @gamebuddy/dialogue-web test:static` and " +
+      "`test:artifact` in ci.yml, and `test:mounted` in frozen-tavern-mounted.yml",
   },
   {
     script: "test:stardew-action-candidates",
