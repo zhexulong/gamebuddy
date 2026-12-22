@@ -1,6 +1,5 @@
 import {
   HOST_MINTED_FACT_SOURCE,
-  isHighSalienceEdgeKind,
   MEASURED_TURN_CADENCE_MS,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
   PARTNER_PRESENCE_PING_SEMANTIC_KIND,
@@ -113,15 +112,13 @@ export function computePartnerPresenceWakeReading(
     asked: number;
     calmDeferral: Exclude<PartnerPresenceDeferral, "no_edge" | "cooldown"> | undefined;
     companionLocation?: string | undefined;
-    suppressCalmEdges?: boolean | undefined;
     suppressLowExertion?: boolean | undefined;
   }>,
 ): PartnerPresenceWakeReading {
   const salientEdges = input.edges.filter(
     (edge) =>
       isPartnerPresenceWakeEdge(edge, input.companionLocation) &&
-      allowExertionEdge(edge, input.suppressLowExertion === true, input.companionLocation) &&
-      (input.suppressCalmEdges !== true || isHighSalienceEdgeKind(edge.kind)),
+      allowExertionEdge(edge, input.suppressLowExertion === true, input.companionLocation),
   );
   if (salientEdges.length === 0) {
     return Object.freeze({

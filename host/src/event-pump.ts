@@ -22,12 +22,6 @@ import {
   type Snapshot,
 } from "./bridge-protocol/index.js";
 import { COMPANION_ARRIVAL_SEMANTIC_KIND } from "./companion-arrival-fact.js";
-import {
-  type CompanionProactivenessLevel,
-  DEFAULT_COMPANION_PROACTIVENESS,
-  proactivenessPolicy,
-  scaleProactiveDelay,
-} from "./companion-proactiveness.js";
 import type { EnvironmentFactsRecordPort } from "./environment-facts-record.js";
 import {
   buildIdleIntentionReading,
@@ -2546,7 +2540,6 @@ export class CompanionEventPump {
   #lowExertionSurfacedDayKey: string | undefined;
   #partnerPresenceRefreshInFlight = false;
   #agedRefreshInFlight = 0;
-  #proactivenessLevel: CompanionProactivenessLevel = DEFAULT_COMPANION_PROACTIVENESS;
   /** The carried facts nobody took, by the shape that could not present (`factShapeName`). */
   readonly #carryLostByShape: Record<string, number> = {};
   /** Bubbles a delivered turn committed to the player, and the text no projection ever saw, by reason. */
@@ -4089,18 +4082,10 @@ export class CompanionEventPump {
    * what lets the gate drive each blocking state in turn without a second list of conditions.
    * </p>
    */
-  public get proactivenessLevel(): CompanionProactivenessLevel {
-    return this.#proactivenessLevel;
-  }
-  public setProactivenessLevel(level: CompanionProactivenessLevel): void {
-    this.#proactivenessLevel = level;
-  }
-
   public get idleIntention(): IdleIntentionReading {
-    const gapMs = scaleProactiveDelay(this.#proactivenessLevel, IDLE_INTENTION_GAP_MS);
     return buildIdleIntentionReading(
       Math.max(0, this.#now() - this.#lastActivityAtMs),
-      gapMs,
+      IDLE_INTENTION_GAP_MS,
       this.#idleIntentionDeferral(),
       this.#idleIntentionAsked,
     );
@@ -4132,8 +4117,6 @@ export class CompanionEventPump {
   #idleIntentionDeferral(): IdleIntentionDeferral | undefined {
     const blocked = this.#calmTurnDeferral();
     if (blocked !== undefined) return blocked;
-    if (proactivenessPolicy(this.#proactivenessLevel).suppressCalmIdleIntention)
-      return IDLE_INTENTION_DEFERRALS.quietMode;
     if (this.#gameClockOfLastReading() < this.#idleIntentionNotBeforeMinute)
       return IDLE_INTENTION_DEFERRALS.alreadyAsked;
     return undefined;
@@ -4163,7 +4146,6 @@ export class CompanionEventPump {
       calmDeferral: this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME, true),
       companionLocation:
         typeof this.#lastSnapshot?.payload?.location === "string" ? this.#lastSnapshot.payload.location : undefined,
-      suppressCalmEdges: proactivenessPolicy(this.#proactivenessLevel).suppressCalmPartnerPresence,
       suppressLowExertion: dayKey !== undefined && this.#lowExertionSurfacedDayKey === dayKey,
     });
   }
@@ -4178,7 +4160,7 @@ export class CompanionEventPump {
       timeOfDay: this.#gameClockOfLastReading(),
       nowMs,
       revision: this.#lastSnapshot?.revision ?? 0,
-      cooldownMs: scaleProactiveDelay(this.#proactivenessLevel, PARTNER_PRESENCE_COOLDOWN_MS),
+      cooldownMs: PARTNER_PRESENCE_COOLDOWN_MS,
     });
     if (fact !== undefined) {
       this.#lastActivityAtMs = nowMs;
@@ -4223,7 +4205,7 @@ export class CompanionEventPump {
       occurredAtMs: this.#now(),
       timeOfDay,
       quietMs,
-      gapMs: scaleProactiveDelay(this.#proactivenessLevel, IDLE_INTENTION_GAP_MS),
+      gapMs: IDLE_INTENTION_GAP_MS,
       asked: this.#idleIntentionAsked,
     });
   }

@@ -133,3 +133,23 @@ test("catches behavioral directives even inside newly added unlisted host/src mo
     },
   );
 });
+
+test("catches external proactiveness wrapper dials that govern companion talkativeness in code", () => {
+  withSyntheticWriters(
+    {
+      "host/src/companion-proactiveness.ts": `
+        export const PROACTIVENESS_LEVELS = ["chatty", "normal", "quiet"] as const;
+        export const cadenceMultiplier = 0.6;
+        export function suppressCalmIdleIntention() { return "quiet_mode"; }
+      `,
+    },
+    (root) => {
+      const report = evaluateInputWriterAuthority({ root });
+      const kinds = new Set(report.findings.map((f) => f.kind));
+      assert.ok(kinds.has("behavioral_wrapper_dial"));
+      assert.ok(report.findings.some((f) => f.match === "cadenceMultiplier"));
+      assert.ok(report.findings.some((f) => f.match === "suppressCalmIdleIntention"));
+      assert.ok(report.findings.some((f) => f.match === "quiet_mode"));
+    },
+  );
+});

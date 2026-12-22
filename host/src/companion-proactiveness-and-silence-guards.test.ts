@@ -3,21 +3,10 @@ import { rm } from "node:fs/promises";
 import test from "node:test";
 
 import { CompanionLoop, isProviderEmptyCompletion, isProviderThinkingOnlyNoAnswer } from "./companion-loop.js";
-import {
-  CompanionProactivenessRevisionConflict,
-  CompanionProactivenessStore,
-  companionProactivenessStorePath,
-} from "./companion-proactiveness.js";
-import {
-  CompanionEventPump,
-  FACT_PRODUCER,
-  IDLE_INTENTION_GAP_MS,
-  IDLE_INTENTION_SEMANTIC_KIND,
-  PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
-} from "./event-pump.js";
+import { SaveVisitStore, saveVisitStorePath } from "./save-visit-store.js";
+import { FACT_PRODUCER, IDLE_INTENTION_SEMANTIC_KIND, PARTNER_PRESENCE_EDGE_SEMANTIC_KIND } from "./event-pump.js";
 import { createExpressionTurnGate } from "./expression-turn-gate.js";
 import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
-import { PARTNER_PRESENCE_COOLDOWN_MS } from "./partner-presence-wake.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 
 function makeThinkingOnlySession(options: {
@@ -241,97 +230,29 @@ test("high-salience world wake (low-stamina exertion / gift / pass-out / 3d+ reu
   assert.match(outcome.resultText, /^silent_turn_owes_the_player:/u);
 });
 
-test("CompanionProactivenessStore isolates continuity x save entries and enforces revision conflicts", async () => {
-  const root = await canonicalTestRoot("gb-proactiveness-store-");
+test("SaveVisitStore isolates continuity x save entries and enforces high-water totalDays", async () => {
+  const root = await canonicalTestRoot("gb-save-visit-store-");
   try {
-    const store = new CompanionProactivenessStore(companionProactivenessStorePath(root));
+    const store = new SaveVisitStore(saveVisitStorePath(root));
     const initialA = await store.read("save_alpha");
-    assert.equal(initialA.level, "normal");
-    assert.equal(initialA.revision, 0);
+    assert.equal(initialA.lastVisitedTotalDays, null);
 
-    const updatedA = await store.update("save_alpha", 0, "quiet");
-    assert.equal(updatedA.level, "quiet");
-    assert.equal(updatedA.revision, 1);
-
-    await assert.rejects(() => store.update("save_alpha", 0, "chatty"), CompanionProactivenessRevisionConflict);
+    const firstA = await store.recordSaveVisitTotalDays("save_alpha", 5);
+    assert.equal(firstA.daysAbsent, 0);
+    assert.equal(firstA.previousTotalDays, null);
+    assert.equal((await store.read("save_alpha")).lastVisitedTotalDays, 5);
 
     const readB = await store.read("save_beta");
-    assert.equal(readB.level, "normal", "save_beta must stay isolated at default normal when save_alpha changes");
-    const updatedB = await store.update("save_beta", 0, "chatty");
-    assert.equal(updatedB.level, "chatty");
-    assert.equal((await store.read("save_alpha")).level, "quiet");
+    assert.equal(readB.lastVisitedTotalDays, null, "save_beta must stay isolated when save_alpha updates");
+
+    const reloadEarlier = await store.recordSaveVisitTotalDays("save_alpha", 3);
+    assert.equal(reloadEarlier.daysAbsent, 0);
+    assert.equal((await store.read("save_alpha")).lastVisitedTotalDays, 5, "save reloads never lower high-water mark");
+
+    const reunion = await store.recordSaveVisitTotalDays("save_alpha", 9);
+    assert.equal(reunion.daysAbsent, 4);
+    assert.equal((await store.read("save_alpha")).lastVisitedTotalDays, 9);
   } finally {
     await rm(root, { recursive: true, force: true }).catch(() => undefined);
   }
-});
-
-test("proactiveness dial quiet/normal/chatty governs calm wakes while preserving urgent & high-salience wakes", () => {
-  let now = 10_000;
-  const pump = new CompanionEventPump(undefined, () => now);
-  const baseSnapshot = (revision: number, farmerPatch: Record<string, unknown> = {}) => ({
-    source: "stardew_mod",
-    kind: "snapshot" as const,
-    eventId: `snap_${revision}`,
-    correlationId: `snap_${revision}`,
-    revision,
-    occurredAtMs: now,
-    payload: {
-      revision,
-      timeOfDay: 1200,
-      dayOfMonth: 5,
-      seasonIndex: 0,
-      year: 1,
-      weather: "sunny",
-      location: "Farm",
-      actorDispositionKind: "idle",
-      stamina: 250,
-      maxStamina: 270,
-      otherFarmers: [
-        {
-          name: "Player",
-          location: "Farm",
-          x: 10,
-          y: 12,
-          doing: "idle",
-          hatDisplayName: "none",
-          staminaBand: "normal",
-          witnessedNpcEvents: [],
-          ...farmerPatch,
-        },
-      ],
-    },
-  });
-
-  pump.enqueueFact(baseSnapshot(1), FACT_PRODUCER.adapterIngress);
-  now += 2_000;
-  pump.enqueueFact(baseSnapshot(2, { hatDisplayName: "StrawHat" }), FACT_PRODUCER.adapterIngress);
-  now += 2_000;
-
-  pump.setProactivenessLevel("quiet");
-  assert.equal(pump.idleIntention.deferred, "quiet_mode", "quiet mode suppresses calm idle intention wakes");
-  assert.equal(pump.partnerPresenceWake.deferred, "no_edge", "quiet mode filters calm outfit co-presence edge");
-
-  pump.enqueueFact(
-    baseSnapshot(3, { hatDisplayName: "StrawHat", staminaBand: "exhausted" }),
-    FACT_PRODUCER.adapterIngress,
-  );
-  now += 2_000;
-  const highSalienceWake = pump.partnerPresenceWake;
-  assert.equal(highSalienceWake.deferred, undefined, "quiet mode never suppresses high-salience exertion edges");
-  assert.ok(highSalienceWake.edges.some((edge) => edge.kind === "exertion"));
-
-  pump.setProactivenessLevel("chatty");
-  assert.equal(pump.idleIntention.gapMs, Math.round(IDLE_INTENTION_GAP_MS * 0.6));
-  const fact = pump.takePartnerPresenceEdgeFact();
-  assert.ok(fact !== undefined);
-  assert.equal(pump.partnerPresenceWake.deferred, "cooldown");
-  assert.equal(pump.partnerPresenceWake.dueInMs, Math.round(PARTNER_PRESENCE_COOLDOWN_MS * 0.6));
-  // Advancing by 0.6x cooldown releases the next wake.
-  pump.enqueueFact(
-    baseSnapshot(4, { hatDisplayName: "TopHat", staminaBand: "exhausted" }),
-    FACT_PRODUCER.adapterIngress,
-  );
-  now += Math.round(PARTNER_PRESENCE_COOLDOWN_MS * 0.6) + 1;
-  assert.equal(pump.partnerPresenceWake.deferred, undefined);
-  assert.equal(pump.partnerPresenceWake.dueInMs, 0);
 });

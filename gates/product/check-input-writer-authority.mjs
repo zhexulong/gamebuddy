@@ -78,6 +78,20 @@ const FORBIDDEN_DIRECTIVE_PATTERNS = Object.freeze([
     kind: "unauthored_disclaimer",
     re: /不是动作的目标|不能把他当作动作目标|已经在做了|已在队列中|对方才听得到|这一回合你的话不会显示给玩家|<\/?speech-surface>/u,
   },
+  {
+    kind: "behavioral_wrapper_dial",
+    re: /\b(?:proactiveness-by-save|quiet_mode|companion_proactiveness_)\b/u,
+  },
+]);
+
+const FORBIDDEN_WRAPPER_IDENTIFIERS = new Set([
+  "COMPANION_PROACTIVENESS_LEVELS",
+  "proactivenessPolicy",
+  "scaleProactiveDelay",
+  "suppressCalmIdleIntention",
+  "suppressCalmPartnerPresence",
+  "setProactivenessLevel",
+  "cadenceMultiplier",
 ]);
 
 function isRegexOrPropertyKey(node) {
@@ -119,6 +133,15 @@ function scanWriterFile(root, relPath, findings) {
 
   function visit(node) {
     if (isRegexOrPropertyKey(node)) return;
+    if (ts.isIdentifier(node) && FORBIDDEN_WRAPPER_IDENTIFIERS.has(node.text)) {
+      findings.push({
+        code: "input_writer_declares_an_owner",
+        file: relPath,
+        line: lineNumber(sourceFile, node),
+        kind: "behavioral_wrapper_dial",
+        match: node.text,
+      });
+    }
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       checkText(node, node.text);
     } else if (ts.isTemplateExpression(node)) {

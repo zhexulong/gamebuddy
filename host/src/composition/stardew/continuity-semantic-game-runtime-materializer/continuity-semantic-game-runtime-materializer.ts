@@ -15,7 +15,7 @@ import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
 import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
 import { createCompanionTurnSpeechBridge, createStardewSayTool } from "../../../companion-speech-tool.js";
-import { CompanionProactivenessStore, companionProactivenessStorePath } from "../../../companion-proactiveness.js";
+import { SaveVisitStore, saveVisitStorePath } from "../../../save-visit-store.js";
 import {
   createEnvironmentFactsRecord,
   type EnvironmentFactsRecordPort,
@@ -3453,10 +3453,7 @@ export function createGameDayStartedHandler(
   };
 }
 
-function createSaveVisitRecorder(
-  store: CompanionProactivenessStore,
-  saveId: string,
-): (observedTotalDays: number) => void {
+function createSaveVisitRecorder(store: SaveVisitStore, saveId: string): (observedTotalDays: number) => void {
   return (observedTotalDays) => {
     void store.recordSaveVisitTotalDays(saveId, observedTotalDays).catch(() => undefined);
   };
@@ -3668,11 +3665,8 @@ export function createHostGameRuntimeMaterializer(
         });
         planWaitController.bindLoop(loop);
         speechBridge.bindLoop(loop);
-        const proactivenessStore = new CompanionProactivenessStore(
-          companionProactivenessStorePath(runtime.paths.runtimeCwd),
-        );
-        const proactiveness = await proactivenessStore.read(execution.world.saveId);
-        loop.pump.setProactivenessLevel(proactiveness.level);
+        const saveVisitStore = new SaveVisitStore(saveVisitStorePath(runtime.paths.runtimeCwd));
+        const saveVisitRecord = await saveVisitStore.read(execution.world.saveId);
         const lifecycle = new IntegrationLifecycleSnapshot(execution.connection.module, execution.connection);
         const host = new CompanionHostService(
           loop,
@@ -3733,8 +3727,8 @@ export function createHostGameRuntimeMaterializer(
         // The settled digest rides the pump from here on. `host` is the only layer that owns it, which is why the
         // tools' sink was left unbound until this line.
         host.setSaveVisitTimeline(
-          proactiveness.lastVisitedTotalDays,
-          createSaveVisitRecorder(proactivenessStore, execution.world.saveId),
+          saveVisitRecord.lastVisitedTotalDays,
+          createSaveVisitRecorder(saveVisitStore, execution.world.saveId),
         );
         announceHostFact = experienceBridge.wrapHostFactAcceptor(host.acceptHostMintedFact);
         // Attach telemetry AFTER CompanionHostService subscribes to `launch.events.onFact` so

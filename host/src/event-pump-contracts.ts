@@ -77,7 +77,6 @@ export const IDLE_INTENTION_DEFERRALS = Object.freeze({
   bodyBusy: "body_busy",
   planRunning: "plan_running",
   factsPending: "facts_pending",
-  quietMode: "quiet_mode",
   alreadyAsked: "already_asked",
 } as const);
 
@@ -110,8 +109,7 @@ export function isHighSalienceEdgeKind(edgeKind: string): boolean {
 
 /**
  * Returns true when a world batch carries a high-salience moment with zero silence tolerance
- * (exhausted return, gift received, pass-out/curfew/danger, or >= 3 game-day reunion),
- * regardless of the player's proactiveness dial.
+ * (exhausted return, gift received, pass-out/curfew/danger, or >= 3 game-day reunion).
  */
 export function isHighSalienceTurnFacts(facts: readonly WorldFact[]): boolean {
   for (const fact of facts) {

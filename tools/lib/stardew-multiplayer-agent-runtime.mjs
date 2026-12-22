@@ -67,7 +67,7 @@ async function loadHostBuild() {
     { readIdentityProfile },
     { STARDEW_ACTION_ADAPTERS },
     { cancelSafeHookActionIdsFromAdapters, effectiveBehaviourHooks, validateBehaviourHooks },
-    { CompanionProactivenessStore, companionProactivenessStorePath },
+    { SaveVisitStore, saveVisitStorePath },
   ] = await Promise.all([
     loadHostTestModule("games/stardew/local-stardew-bridge.js"),
     loadHostTestModule("games/stardew/stardew-game-integration-adapter.js"),
@@ -88,7 +88,7 @@ async function loadHostBuild() {
     loadHostTestModule("identity-profile.js"),
     loadHostTestModule("games/stardew/tools/action-registry.js"),
     loadHostTestModule("behaviour-hooks.js"),
-    loadHostTestModule("companion-proactiveness.js"),
+    loadHostTestModule("save-visit-store.js"),
   ]);
   return Object.freeze({
     LocalStardewBridgeClient,
@@ -109,8 +109,8 @@ async function loadHostBuild() {
     cancelSafeHookActionIdsFromAdapters,
     effectiveBehaviourHooks,
     validateBehaviourHooks,
-    CompanionProactivenessStore,
-    companionProactivenessStorePath,
+    SaveVisitStore,
+    saveVisitStorePath,
   });
 }
 
@@ -356,12 +356,9 @@ export async function openAgentDrivenSession({
     const personaCwd = join(runtimeRoot, "contexts", host.identityKey(identity));
     await mkdir(personaCwd, { recursive: true });
     if (Number.isSafeInteger(seedLastVisitedTotalDays) && seedLastVisitedTotalDays > 0) {
-      const storePath = host.companionProactivenessStorePath(personaCwd);
+      const storePath = host.saveVisitStorePath(personaCwd);
       if (!existsSync(storePath)) {
-        await new host.CompanionProactivenessStore(storePath).recordSaveVisitTotalDays(
-          config.SaveId,
-          seedLastVisitedTotalDays,
-        );
+        await new host.SaveVisitStore(storePath).recordSaveVisitTotalDays(config.SaveId, seedLastVisitedTotalDays);
       }
     }
     await provisionLiveRunPersona(personaCwd, { identity, root: runtimeRoot });
