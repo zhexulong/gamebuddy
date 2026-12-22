@@ -2729,3 +2729,59 @@ test("fishingAdmitsHere=false explains map-wide non-fishability instead of listi
   assert.match(withheld, /无可行走抵达的站立岸边/u);
   assert.doesNotMatch(withheld, /这一带没有：[^\n]*可下竿的水面/u);
 });
+
+test("partner_presence_edge surfaces specific micro-edges in <world-facts> instead of an opaque reference", () => {
+  const fromFactEdges = composeFactBrief({
+    inputs: [],
+    snapshot: { snapshot: world, revision: 20, ageTurns: 0, ageMs: 0, contentAgeMs: 0 },
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "partner_presence_edge_1",
+        semanticKind: "partner_presence_edge",
+        payload: {
+          kind: "partner_presence_edge",
+          timeOfDay: 1810,
+          edgeKinds: ["stamina_drop"],
+          actors: ["MockPlayer"],
+          edges: ["MockPlayer 体力 充足(normal)->偏低(low)"],
+          asked: 1,
+        },
+        gameTime: "1810",
+        revision: 20,
+      }),
+    ],
+    partnerObservationDigest:
+      "edges: -2s MockPlayer 体力 充足(normal)->偏低(low); spans: MockPlayer@Farm(10,12) idle 12s",
+    locale: "zh-CN",
+  });
+  const worldFactsSection = fromFactEdges.slice(
+    fromFactEdges.indexOf("<world-facts>"),
+    fromFactEdges.indexOf("</world-facts>"),
+  );
+  assert.match(worldFactsSection, /MockPlayer 体力 充足\(normal\)->偏低\(low\)/u);
+  assertReportsWithoutInstructing(worldFactsSection, "partner_presence_edge world-facts");
+
+  const fallbackFromDigest = composeFactBrief({
+    inputs: [],
+    snapshot: { snapshot: world, revision: 21, ageTurns: 0, ageMs: 0, contentAgeMs: 0 },
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "partner_presence_edge_2",
+        semanticKind: "partner_presence_edge",
+        payload: { kind: "partner_presence_edge", timeOfDay: 1820 },
+        gameTime: "1820",
+        revision: 21,
+      }),
+    ],
+    partnerObservationDigest: "edges: -3s MockPlayer 帽子 未戴->草帽; spans: MockPlayer@Farm(10,12) idle 8s",
+    locale: "zh-CN",
+  });
+  const fallbackSection = fallbackFromDigest.slice(
+    fallbackFromDigest.indexOf("<world-facts>"),
+    fallbackFromDigest.indexOf("</world-facts>"),
+  );
+  assert.match(fallbackSection, /MockPlayer 帽子 未戴->草帽/u);
+  assertReportsWithoutInstructing(fallbackSection, "partner_presence_edge fallback world-facts");
+});

@@ -55,6 +55,7 @@ import {
   type HeldWorldDeclaration,
   HOOK_CANDIDATE_SEMANTIC_KIND,
   heldWorldOf,
+  PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
   type PlayerInput,
   type WorldFact,
 } from "./event-pump-contracts.js";
@@ -398,7 +399,12 @@ export function composeFactBrief(input: FactBriefInput): string {
   if (state !== "") blocks.push(state);
   const settlements = input.events.filter((fact) => fact.semanticKind === PROGRAM_SETTLED);
   const facts = input.events.filter((fact) => fact.semanticKind !== PROGRAM_SETTLED);
-  const factBlock = composeWorldFacts(facts, worldBeside(input.snapshot, facts), vocabulary);
+  const factBlock = composeWorldFacts(
+    facts,
+    worldBeside(input.snapshot, facts),
+    vocabulary,
+    input.partnerObservationDigest,
+  );
   if (factBlock !== "") blocks.push(factBlock);
   const resultBlock = composeExecutionResult(settlements, input.snapshot, vocabulary);
   if (resultBlock !== "") blocks.push(resultBlock);
@@ -1309,9 +1315,10 @@ function composeWorldFacts(
   events: readonly WorldFact[],
   world: number | undefined,
   vocabulary: RefusalVocabulary,
+  partnerObservationDigest?: string,
 ): string {
   const rendered = events.flatMap((fact) => {
-    const rendering = factLine(fact, vocabulary);
+    const rendering = factLine(fact, vocabulary, partnerObservationDigest);
     return rendering === null ? [] : [{ fact, rendering }];
   });
   if (rendered.length === 0) return "";
@@ -1521,7 +1528,11 @@ function worldMark(revision: number, world: number | undefined): string {
   return ` ·at_revision=${String(revision)};stale_because=revision ${String(world)}`;
 }
 
-function factLine(fact: WorldFact, vocabulary: RefusalVocabulary): FactRendering | null {
+function factLine(
+  fact: WorldFact,
+  vocabulary: RefusalVocabulary,
+  partnerObservationDigest?: string,
+): FactRendering | null {
   const at = clockOf(fact);
   switch (fact.kind) {
     case "snapshot":
@@ -1552,7 +1563,7 @@ function factLine(fact: WorldFact, vocabulary: RefusalVocabulary): FactRendering
       return sentence(`- ${at}${state}${reason}`);
     }
     case "world_fact":
-      return worldFactLine(fact, at, vocabulary);
+      return worldFactLine(fact, at, vocabulary, partnerObservationDigest);
     default:
       return assertNever(fact.kind);
   }
@@ -1754,7 +1765,12 @@ function tileNamedBy(evidence: string): string | null {
  * nullable and `composeWorldFacts` drops the null, so the absence is stated where it is produced instead of a rendering
  * being invented here for a fact that has no words.
  */
-function worldFactLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering | null {
+function worldFactLine(
+  fact: WorldFact,
+  at: string,
+  vocabulary: RefusalVocabulary,
+  partnerObservationDigest?: string,
+): FactRendering | null {
   const kind = fact.semanticKind ?? "";
   switch (kind) {
     // THE FROG SHE CUT THE GRASS FOR. `7dbd15c43` publishes one `noticed_critter` per game day per species per map; until
@@ -1874,11 +1890,38 @@ function worldFactLine(fact: WorldFact, at: string, vocabulary: RefusalVocabular
       if (reason !== "") parts.push(`原因 ${reason}`);
       return sentence(`- ${at}${action} 卡住不动了${parts.length === 0 ? "" : `（${parts.join("，")}）`}`);
     }
+    case PARTNER_PRESENCE_EDGE_SEMANTIC_KIND:
+      return partnerPresenceEdgeLine(fact, at, partnerObservationDigest);
     case HOOK_CANDIDATE_SEMANTIC_KIND:
       return hookCandidateLine(fact, at, vocabulary);
     default:
       return sentence(genericWorldFactLine(fact, at, kind));
   }
+}
+
+function partnerPresenceEdgeLine(fact: WorldFact, at: string, partnerObservationDigest?: string): FactRendering | null {
+  const payloadEdges = Array.isArray(fact.payload.edges)
+    ? fact.payload.edges.filter((edge): edge is string => typeof edge === "string" && edge.trim().length > 0)
+    : [];
+  const digestEdges =
+    payloadEdges.length > 0 || typeof partnerObservationDigest !== "string"
+      ? []
+      : extractPartnerDigestEdgeSummaries(partnerObservationDigest);
+  const edges = payloadEdges.length > 0 ? payloadEdges : digestEdges;
+  if (edges.length > 0) {
+    return sentence(`- ${at}同伴动态变化：${edges.join("；")}`);
+  }
+  return sentence(genericWorldFactLine(fact, at, PARTNER_PRESENCE_EDGE_SEMANTIC_KIND));
+}
+
+function extractPartnerDigestEdgeSummaries(digest: string): string[] {
+  const match = digest.match(/^edges:\s*([^;]+(?:;\s*-\d+[smh]\s+[^;]+)*)/u);
+  if (!match?.[1]) return [];
+  const spansBoundary = match[1].split(/;\s*spans:/u)[0] ?? "";
+  return spansBoundary
+    .split(";")
+    .map((entry) => entry.replace(/^\s*-\d+[smh]\s+/u, "").trim())
+    .filter((entry) => entry.length > 0);
 }
 
 function hookCandidateLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering | null {

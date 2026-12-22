@@ -193,6 +193,7 @@ export function takePartnerPresenceWakeFact(
       timeOfDay: input.timeOfDay,
       edgeKinds: Object.freeze([...new Set(input.reading.edges.map((edge) => edge.kind))]),
       actors: Object.freeze([...new Set(input.reading.edges.map((edge) => edge.actor))]),
+      edges: Object.freeze(input.reading.edges.map((edge) => `${edge.actor} ${edge.detail}`)),
       asked: input.state.asked,
     }),
   });
