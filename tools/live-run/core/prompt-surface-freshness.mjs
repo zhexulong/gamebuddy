@@ -76,7 +76,7 @@ import { fileURLToPath } from "node:url";
 export const PRODUCT_REFS = Object.freeze(["origin/main", "main"]);
 
 const TEST_PATH = /(?:\.test|\.private\.test|\.test-support|\.spec)\.[cm]?[jt]s$/u;
-const PROMPT_MODULE_ROOTS = Object.freeze(["host/src/", "tools/live-run/core/"]);
+const PROMPT_MODULE_ROOTS = Object.freeze(["host/src/", "tools/live-run/core/", "tools/lib/"]);
 const PROMPT_MODULE_SUFFIX = /\.(?:ts|mts|mjs)$/u;
 const GAME_PROMPT_TEXT = /^host\/src\/games\/[^/]+\/prompt\/.+\.(?:ts|mjs)$/u;
 const PRESET_TEXT = "assets/tavern/presets/";

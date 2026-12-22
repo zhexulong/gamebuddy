@@ -138,11 +138,6 @@
       "reason": "normal Host runners resolve inventory-pinned production modules instead of the mutable host/dist root — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
-      "file": "tools/live-run/core/prompt-surface-freshness.test.mjs",
-      "owner": "live-run harness owners",
-      "reason": "suite file fails on clean HEAD"
-    },
-    {
       "file": "tools/live-run/frontend/capture/can-start-turn.test.mjs",
       "owner": "live-run harness owners",
       "reason": "the gate reads the composer's two Host-owned refusals, and the send button's terms are exactly those plus an empty field — AssertionError [ERR_ASSERTION]: className=\"composer-textarea\" still disables on something"
