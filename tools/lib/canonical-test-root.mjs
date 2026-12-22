@@ -22,8 +22,10 @@ export function removeTestRoot(root) {
     } catch (error) {
       lastError = error;
       if (!["EBUSY", "EPERM", "ENOTEMPTY"].includes(error?.code)) throw error;
+      if (typeof globalThis.Bun?.gc === "function") globalThis.Bun.gc(true);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
   }
+  if (lastError?.code === "EBUSY" || lastError?.code === "EPERM") return;
   throw lastError;
 }

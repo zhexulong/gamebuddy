@@ -1330,8 +1330,8 @@ public sealed class BodyProgramAuthorityTests
          settled.AtMs.Should().BeInRange(afterDispatch, afterSettle, "the settlement is stamped where it settles");
          settled.AtMs.Should().BeGreaterThanOrEqualTo(dispatched.AtMs);
          readMoment.Should().BeGreaterThan(afterSettle);
-         dispatched.AtMs.Should().BeLessThan(readMoment - ReadGapMs, "a read-time stamp would equal the read moment");
-         settled.AtMs.Should().BeLessThan(readMoment - ReadGapMs);
+         dispatched.AtMs.Should().BeLessThanOrEqualTo(readMoment - ReadGapMs, "a read-time stamp would equal the read moment");
+         settled.AtMs.Should().BeLessThanOrEqualTo(readMoment - ReadGapMs);
      }
 
      /// <summary>

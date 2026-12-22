@@ -32,6 +32,7 @@ const path = require("node:path");
  */
 const SRC = "dialogue-web/src";
 const ENTRY = "main.tsx";
+const OTHER_LAYERS = "^(?:host|integrations|tools)/";
 
 /** The declaration a module makes about itself, on its first line. */
 const CONTRACT_DECLARATION = /^\/\/ @zone contract:(chat|platform)$/;
@@ -115,6 +116,7 @@ const ZONES = {
 module.exports = {
   SRC,
   ZONES,
+  OTHER_LAYERS,
   assembler: ASSEMBLER,
   contracts: CONTRACTS,
   sourceModules,
