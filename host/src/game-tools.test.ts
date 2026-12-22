@@ -3093,3 +3093,11 @@ test("stardew_observe and stardew_look_up descriptions route map-wide questions 
   assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.accompany_player, /LIVE `x` and `y`/u);
   assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.accompany_player, /accompany_player_no_farmer_at_tile/u);
 });
+
+test("offer_gift_to_player states its blocking 60s confirmation dialog cost so it is not treated as casual speech", () => {
+  const description = DECLARED_ACTION_TOOL_DESCRIPTIONS.offer_gift_to_player;
+  assert.match(description, /otherFarmers/u);
+  assert.match(description, /60\s*s/iu);
+  assert.match(description, /blocking/iu);
+  assert.match(description, /PendingProposalDialog/u);
+});

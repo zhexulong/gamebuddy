@@ -613,6 +613,20 @@ test("the Game floor anchors the partner's turn nowhere, and the card states it 
   assert.match(card, /不当对讲机/u, "and the ban on telemetry in her voice, which 2026-11-22 left to the card");
 });
 
+test("amber-game preset permits relaxed standing conversation without inventing unnecessary gift or physical tool calls", () => {
+  const gamePresetMain = presetMainText("amber-game.json");
+  assert.match(
+    gamePresetMain,
+    /聊天打趣.*不需要.*送人/u,
+    "main must explicitly clarify that casual standing speech needs no forced gift/action tool call",
+  );
+  const jailbreak =
+    JSON.parse(
+      readFileSync(new URL("../../assets/tavern/presets/amber-game.json", import.meta.url), "utf8"),
+    ).prompts.find((prompt: { identifier?: string }) => prompt.identifier === "jailbreak")?.content ?? "";
+  assert.match(jailbreak, /不必硬凑多余动作或递礼物/u, "jailbreak must mirror relaxed chat without forced gift/action");
+});
+
 test("IdentityProfile rejects malformed or control-bearing content", () => {
   assert.throws(
     () => validateIdentityProfile({ ...DEFAULT_IDENTITY_PROFILE, revision: 0 }),

@@ -431,7 +431,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "offer_gift_to_player",
     "Offer a gift to a teammate",
-    "Offer one carried item to a teammate through the game own team proposal (Farmer.SendProposal with ProposalType.Gift). It is a PROPOSAL, not a transfer: the other player accepts or declines on their own screen, so `accepted` here means the offer was made and the receipt that follows is the answer. Name the teammate with their multiplayer id from the `otherFarmers` projection, and the item by the slot and wire identity the most recent observe result shows.",
+    "Offer one carried item to a teammate through the game own team proposal (Farmer.SendProposal with ProposalType.Gift). It is a BLOCKING MODAL PROPOSAL (up to 60 s via `PendingProposalDialog`), not a transfer or subtle gesture: the other player accepts or declines on their own screen, so `accepted` means the popup was opened and the receipt that follows is the answer. Name the teammate with their multiplayer id from the `otherFarmers` projection, and the item by the slot and wire identity the most recent observe result shows.",
     ["gift", "multiplayer"],
   ),
   actionAdapter(
