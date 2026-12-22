@@ -123,6 +123,81 @@ async function writeSelections(root: string, paths: ReturnType<typeof resolveTav
   );
 }
 
+const selectionCases = [
+  {
+    kind: "persona",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.playerRoot, "personas", "persona"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      personaId: "wrong-persona",
+      name: "Wrong",
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+      chatThreadId: "thread",
+      chatSurfaceSessionId: "surface",
+      personaId: "persona",
+      opening: { kind: "blank" },
+    }),
+    error: /invalid_tavern_selection/,
+  },
+  {
+    kind: "scenario",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.companionRoot, "scenarios", "scenario"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      scenarioId: "wrong-scenario",
+      name: "Wrong scenario",
+      description: "A mismatched scenario fixture.",
+      text: "Wrong",
+      provenance: "authored" as const,
+      owner: "chat_override" as const,
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+      chatThreadId: "thread",
+      chatSurfaceSessionId: "surface",
+      scenarioId: "scenario",
+      opening: { kind: "blank" },
+    }),
+    error: /invalid_tavern_selection/,
+  },
+  {
+    kind: "dialogue examples",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) =>
+      join(paths.companionRoot, "dialogue-examples", "examples"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      examplesId: "wrong-examples",
+      blocks: ["Wrong"],
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+      chatThreadId: "thread",
+      chatSurfaceSessionId: "surface",
+      dialogueExamplesId: "examples",
+      opening: { kind: "blank" },
+    }),
+    error: /invalid_tavern_selection/,
+  },
+  {
+    kind: "greeting",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.companionRoot, "greetings", "greetings"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      greetingSetId: "wrong-greetings",
+      variants: [{ variantId: "alternate", text: "Wrong" }],
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+      chatThreadId: "thread",
+      chatSurfaceSessionId: "surface",
+      opening: { kind: "greeting", greetingSetId: "greetings", variantId: "alternate" },
+    }),
+    error: /invalid_tavern_greeting/,
+  },
+] as const;
+
 describe("concurrent cases", { concurrency: 3 }, () => {
   test("Companion Library persists inert selected companion metadata and Manage Chats opens exact threads", async () => {
     const { root, paths, artifacts, service, threads } = await setup();
@@ -202,116 +277,39 @@ describe("concurrent cases", { concurrency: 3 }, () => {
     }
   });
 
-  test("New Chat rejects corrupt, mismatched, and junk revisions on each Library selection path without lower fallback", async () => {
-    const selections = [
-      {
-        kind: "persona",
-        directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.playerRoot, "personas", "persona"),
-        artifact: (revision: number) => ({
-          schemaVersion: 1 as const,
-          revision,
-          personaId: "wrong-persona",
-          name: "Wrong",
-        }),
-        request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
-          chatThreadId: "thread",
-          chatSurfaceSessionId: "surface",
-          personaId: "persona",
-          opening: { kind: "blank" },
-        }),
-        error: /invalid_tavern_selection/,
-      },
-      {
-        kind: "scenario",
-        directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.companionRoot, "scenarios", "scenario"),
-        artifact: (revision: number) => ({
-          schemaVersion: 1 as const,
-          revision,
-          scenarioId: "wrong-scenario",
-          name: "Wrong scenario",
-          description: "A mismatched scenario fixture.",
-          text: "Wrong",
-          provenance: "authored" as const,
-          owner: "chat_override" as const,
-        }),
-        request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
-          chatThreadId: "thread",
-          chatSurfaceSessionId: "surface",
-          scenarioId: "scenario",
-          opening: { kind: "blank" },
-        }),
-        error: /invalid_tavern_selection/,
-      },
-      {
-        kind: "dialogue examples",
-        directory: (paths: ReturnType<typeof resolveTavernPaths>) =>
-          join(paths.companionRoot, "dialogue-examples", "examples"),
-        artifact: (revision: number) => ({
-          schemaVersion: 1 as const,
-          revision,
-          examplesId: "wrong-examples",
-          blocks: ["Wrong"],
-        }),
-        request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
-          chatThreadId: "thread",
-          chatSurfaceSessionId: "surface",
-          dialogueExamplesId: "examples",
-          opening: { kind: "blank" },
-        }),
-        error: /invalid_tavern_selection/,
-      },
-      {
-        kind: "greeting",
-        directory: (paths: ReturnType<typeof resolveTavernPaths>) =>
-          join(paths.companionRoot, "greetings", "greetings"),
-        artifact: (revision: number) => ({
-          schemaVersion: 1 as const,
-          revision,
-          greetingSetId: "wrong-greetings",
-          variants: [{ variantId: "alternate", text: "Wrong" }],
-        }),
-        request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
-          chatThreadId: "thread",
-          chatSurfaceSessionId: "surface",
-          opening: { kind: "greeting", greetingSetId: "greetings", variantId: "alternate" },
-        }),
-        error: /invalid_tavern_greeting/,
-      },
-    ] as const;
-    for (const selection of selections) {
-      for (const invalid of ["corrupt-highest", "mismatched-highest", "junk-filename"] as const) {
-        await test(`${selection.kind} selection rejects ${invalid}`, async () => {
-          const { root, paths, service, threads } = await setup();
-          try {
-            await service.createNewCompanion({
-              companionId: "companion",
-              continuityId: "continuity",
-              name: "Buddy",
-              profileId: "profile",
-              profileRevision: 1,
-              profileHash: hash,
-            });
-            await writeSelections(root, paths);
-            const revisions = join(selection.directory(paths), "revisions");
-            if (invalid === "corrupt-highest") await writeFile(join(revisions, "3.json"), "{ corrupt", "utf8");
-            if (invalid === "mismatched-highest") {
-              const artifact = selection.artifact(3);
-              await writeFile(
-                join(revisions, "3.json"),
-                canonicalJson({ schemaVersion: 1, revision: 3, canonicalHash: canonicalHash(artifact), artifact }),
-                "utf8",
-              );
-            }
-            if (invalid === "junk-filename") await writeFile(join(revisions, "notes.txt"), "junk", "utf8");
-            await assert.rejects(service.createNewChat(selection.request()), selection.error);
-          } finally {
-            threads.close?.();
-            await rm(root, { recursive: true, force: true });
+  for (const selection of selectionCases) {
+    for (const invalid of ["corrupt-highest", "mismatched-highest", "junk-filename"] as const) {
+      test(`${selection.kind} selection rejects ${invalid}`, async () => {
+        const { root, paths, service, threads } = await setup();
+        try {
+          await service.createNewCompanion({
+            companionId: "companion",
+            continuityId: "continuity",
+            name: "Buddy",
+            profileId: "profile",
+            profileRevision: 1,
+            profileHash: hash,
+          });
+          await writeSelections(root, paths);
+          const revisions = join(selection.directory(paths), "revisions");
+          if (invalid === "corrupt-highest") await writeFile(join(revisions, "3.json"), "{ corrupt", "utf8");
+          if (invalid === "mismatched-highest") {
+            const artifact = selection.artifact(3);
+            await writeFile(
+              join(revisions, "3.json"),
+              canonicalJson({ schemaVersion: 1, revision: 3, canonicalHash: canonicalHash(artifact), artifact }),
+              "utf8",
+            );
           }
-        });
-      }
+          if (invalid === "junk-filename") await writeFile(join(revisions, "notes.txt"), "junk", "utf8");
+          await assert.rejects(service.createNewChat(selection.request()), selection.error);
+        } finally {
+          threads.close?.();
+          await rm(root, { recursive: true, force: true });
+        }
+      });
     }
-  });
+  }
 
   test("Library companion enumeration and current companion fail closed for corrupt companion records", async () => {
     const { root, paths, service, threads } = await setup();
