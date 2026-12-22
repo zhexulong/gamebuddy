@@ -46,18 +46,23 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   cpSync,
   existsSync,
+  linkSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readlinkSync,
   rmdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
 import { REPO_BINDING_ENV_KEYS } from "./lib/index-tree.mjs";
@@ -66,11 +71,11 @@ import { runWhenEntry } from "./scripts/cli-entry.mjs";
 /** Ignored machine/build trees copied into the snapshot so module paths stay inside the measured worktree. */
 const COPY_DEPENDENCY_TREES = Object.freeze(["host/dist-test"]);
 
-/** The machine dependency trees a snapshot may borrow from the source checkout after the committed tree is proven. */
+/** Dependency trees hard-linked into the snapshot so real paths remain inside the measured worktree. */
+const HARDLINK_DEPENDENCY_TREES = Object.freeze(["node_modules", "host/node_modules", "dialogue-web/node_modules"]);
+
+/** Reference trees a snapshot may borrow from the source checkout after the committed tree is proven. */
 const DEPENDENCY_TREES = Object.freeze([
-  "node_modules",
-  "host/node_modules",
-  "dialogue-web/node_modules",
   "ref",
   "design",
   "integrations/stardew/tests/actiondevelopmentactionsurfaceexport/bin",
@@ -234,6 +239,58 @@ function copyDependencyTrees({ root, worktree }) {
   return copied;
 }
 
+function cloneTreeWithLinks(sourceRoot, destinationRoot, source, destination) {
+  const state = lstatSync(source);
+  if (state.isSymbolicLink()) {
+    const link = readlinkSync(source);
+    const resolvedSource = resolve(dirname(source), link);
+    const insideSource = resolvedSource === sourceRoot || resolvedSource.startsWith(sourceRoot + sep);
+    const rewritten =
+      isAbsolute(link) && insideSource ? join(destinationRoot, relative(sourceRoot, resolvedSource)) : link;
+    const target = resolve(dirname(destination), rewritten);
+    let directory = false;
+    try {
+      directory = statSync(source).isDirectory();
+    } catch {}
+    if (process.platform === "win32" && directory) {
+      symlinkSync(target, destination, "junction");
+    } else {
+      try {
+        symlinkSync(rewritten, destination, directory ? "dir" : "file");
+      } catch {
+        if (directory) throw new Error("clean_snapshot_dependency_link_failed");
+        copyFileSync(source, destination);
+      }
+    }
+    return;
+  }
+  if (state.isDirectory()) {
+    mkdirSync(destination, { recursive: true });
+    for (const entry of readdirSync(source)) {
+      cloneTreeWithLinks(sourceRoot, destinationRoot, join(source, entry), join(destination, entry));
+    }
+    return;
+  }
+  try {
+    linkSync(source, destination);
+  } catch {
+    copyFileSync(source, destination);
+  }
+}
+
+function hardlinkDependencyTrees({ root, worktree }) {
+  const copied = [];
+  for (const name of HARDLINK_DEPENDENCY_TREES) {
+    const source = join(root, name);
+    if (!existsSync(source)) continue;
+    const destination = join(worktree, name);
+    mkdirSync(dirname(destination), { recursive: true });
+    cloneTreeWithLinks(root, worktree, source, destination);
+    copied.push(destination);
+  }
+  return copied;
+}
+
 function linkPinnedSubmodules({ root, worktree, revision, git }) {
   const links = [];
   const tree = git(["ls-tree", "-r", revision], root);
@@ -389,6 +446,7 @@ export function runCleanSnapshot({
     } else {
       links.push(...linkDependencyTrees({ root: repoRoot, worktree }));
       links.push(...linkPinnedSubmodules({ root: repoRoot, worktree, revision: sha, git }));
+      hardlinkDependencyTrees({ root: repoRoot, worktree });
       copyDependencyTrees({ root: repoRoot, worktree });
       if (typeof onSnapshotReady === "function") onSnapshotReady({ ...base, links: links.length });
       const child = runSnapshotChild({ command, args, worktree, env, spawn, stdio });
