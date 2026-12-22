@@ -45,6 +45,7 @@ import test from "node:test";
 
 import {
   headTestsLines,
+  junctionPlan,
   measureHeadTests,
   missingRestoreAssets,
   renderReport,
@@ -742,4 +743,21 @@ test("an artifact reading that read no module of the graph is blocked, never ans
   assert.equal(reading.code, "head_tests_artifact_need_not_measured");
   assert.equal(reading.artifactNeed.modules, 0);
   assert.match(headTestsLines(reading)[0], /^head_tests_blocked: head_tests_artifact_need_not_measured - /u);
+});
+
+test("junctionPlan includes dialogue-web/node_modules when present so head_tests browser suites resolve playwright and vite", () => {
+  const root = scratch("junction-root");
+  const worktree = scratch("junction-wt");
+  mkdirSync(join(root, "node_modules"), { recursive: true });
+  mkdirSync(join(root, "host", "node_modules"), { recursive: true });
+  mkdirSync(join(root, "dialogue-web", "node_modules"), { recursive: true });
+  const plan = junctionPlan({ worktree, root });
+  assert.deepEqual(
+    plan.map((entry) => entry.link),
+    [
+      join(worktree, "node_modules"),
+      join(worktree, "host", "node_modules"),
+      join(worktree, "dialogue-web", "node_modules"),
+    ],
+  );
 });

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -8,9 +10,24 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const HOST_TEST_BUILD = join(REPO_ROOT, "host", "dist-test");
-const DIALOGUE_WEB_DIST = join(REPO_ROOT, "dialogue-web", "dist");
-const requireFromDialogueWeb = createRequire(join(REPO_ROOT, "dialogue-web", "package.json"));
+const HOST_TEST_BUILD = join(REPO_ROOT, "host/dist-test/");
+const DIALOGUE_WEB_DIR = join(REPO_ROOT, "dialogue-web");
+const DIALOGUE_WEB_DIST = join(DIALOGUE_WEB_DIR, "dist");
+const requireFromDialogueWeb = createRequire(join(DIALOGUE_WEB_DIR, "package.json"));
+
+function ensureDialogueWebDist() {
+  if (existsSync(join(DIALOGUE_WEB_DIST, "tavern-browser-artifact-manifest.json"))) return;
+  const viteEntry = join(DIALOGUE_WEB_DIR, "node_modules", "vite", "bin", "vite.js");
+  const built = spawnSync(process.execPath, [viteEntry, "build"], {
+    cwd: DIALOGUE_WEB_DIR,
+    encoding: "utf8",
+    windowsHide: true,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  if (built.status !== 0 || !existsSync(join(DIALOGUE_WEB_DIST, "tavern-browser-artifact-manifest.json"))) {
+    throw new Error(`dialogue_web_build_failed:${String(built.status)}:${String(built.stderr || built.stdout).trim()}`);
+  }
+}
 
 async function loadModules() {
   const hostModule = (relPath) => import(pathToFileURL(join(HOST_TEST_BUILD, relPath)).href);
@@ -66,6 +83,7 @@ export async function runMemoryDesktopRealE2E() {
   const manifestPath = join(workRoot, "deployment-manifest.json");
   await mkdir(runtimeRoot, { recursive: true });
   await mkdir(browserArtifactDir, { recursive: true });
+  ensureDialogueWebDist();
   await cp(DIALOGUE_WEB_DIST, browserArtifactDir, { recursive: true });
 
   const principal = Object.freeze({
