@@ -37,7 +37,7 @@ import { join, resolve, sep } from "node:path";
 export const UNCOMMITTED_MEASUREMENT = "baseline_would_record_uncommitted_measurements";
 
 /** Environment keys by which git redirects a child git process back to the parent hook's repository/index. */
-const REPO_BINDING_ENV_KEYS = Object.freeze([
+export const REPO_BINDING_ENV_KEYS = Object.freeze([
   "GIT_DIR",
   "GIT_WORK_TREE",
   "GIT_INDEX_FILE",

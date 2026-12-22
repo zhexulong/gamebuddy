@@ -45,25 +45,23 @@
  *                    any command runs; an unresolvable revision or non-repository exits 2 naming its code
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, rmdirSync, symlinkSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
+import { REPO_BINDING_ENV_KEYS } from "./lib/index-tree.mjs";
 import { runWhenEntry } from "./scripts/cli-entry.mjs";
 
-/** Environment keys by which a parent hook redirects a child's git process back to the parent repository/index. */
-const GIT_BINDING_KEYS = Object.freeze([
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_INDEX_FILE",
-  "GIT_COMMON_DIR",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-]);
-
 /** The machine dependency trees a snapshot may borrow from the source checkout after the committed tree is proven. */
-const DEPENDENCY_TREES = Object.freeze(["node_modules", "host/node_modules", "dialogue-web/node_modules"]);
+const DEPENDENCY_TREES = Object.freeze([
+  "node_modules",
+  "host/node_modules",
+  "dialogue-web/node_modules",
+  "ref",
+  "host/dist-test",
+  "integrations/stardew/tests/actiondevelopmentactionsurfaceexport/bin",
+]);
 
 const GITLINK_RECORD = /^160000 commit ([0-9a-f]{40})\t(.+)$/u;
 const OUTPUT_BUFFER_BYTES = 64 * 1024 * 1024;
@@ -78,7 +76,7 @@ function firstLine(text) {
 
 function isolatedEnvironment(base = process.env) {
   const env = { ...base };
-  for (const key of GIT_BINDING_KEYS) delete env[key];
+  for (const key of REPO_BINDING_ENV_KEYS) delete env[key];
   return containedChildEnvironment(env);
 }
 
@@ -186,6 +184,17 @@ function createJunction(source, link) {
   mkdirSync(dirname(link), { recursive: true });
   symlinkSync(source, link, "junction");
   return true;
+}
+
+/** Put a snapshot on the repository drive when the OS temp directory is on another Windows drive, so
+ * dependency-cruiser's resolution of absolute pnpm links does not concatenate a C: cwd with E: paths. */
+export function defaultSnapshotContainer(repoRoot) {
+  const repoDrive = /^([A-Za-z]:)/u.exec(resolve(repoRoot))?.[1]?.toLowerCase();
+  const temp = tmpdir();
+  const tempDrive = /^([A-Za-z]:)/u.exec(resolve(temp))?.[1]?.toLowerCase();
+  if (process.platform === "win32" && repoDrive !== undefined && tempDrive !== undefined && repoDrive !== tempDrive)
+    return join(repoRoot, ".tmp", "verify-clean-snapshots");
+  return temp;
 }
 
 function linkDependencyTrees({ root, worktree }) {
@@ -325,7 +334,7 @@ export function runCleanSnapshot({
   rev = "HEAD",
   command,
   args = [],
-  container = tmpdir(),
+  container = null,
   keep = false,
   env = process.env,
   spawn = spawnSync,
@@ -337,7 +346,7 @@ export function runCleanSnapshot({
   const target = prepareSnapshotTarget({ root, rev, env, spawn });
   if (target.refused !== undefined) return target.refused;
   const { git, repoRoot, delta, sha } = target;
-  const worktree = uniqueWorktreePath(container);
+  const worktree = uniqueWorktreePath(container ?? defaultSnapshotContainer(repoRoot));
   const base = { root: repoRoot, rev, revision: sha, delta, worktree, command, args };
   const added = git(["worktree", "add", "--detach", worktree, sha], repoRoot);
   if (added.status !== 0) {

@@ -60,16 +60,17 @@ import {
   type WorldFact,
 } from "./event-pump-contracts.js";
 import { ADAPTER_OBSERVATION_SEMANTIC_KIND } from "./game-adapter-host/observation-admission.js";
+import { formatLandmarkTopology } from "./game-landmark-topology.js";
 import { isStaticCarriedGear, prioritizeActionableInventoryRows } from "./game-lookup.js";
 import {
-  chestDisplayName,
   COUNTED_AFTER_THE_STEP,
+  chestDisplayName,
   formatBodyState,
   formatGameClock,
   formatGameEnvironmentFacts,
   formatRipeCrops,
-  MAX_COUNTED_FAMILIES_NAMED,
   isSceneHoldDisposition,
+  MAX_COUNTED_FAMILIES_NAMED,
   MAX_TARGET_FAMILIES_SHOWN,
   NO_TARGET_FRESHNESS,
   nearbyTargetFamilies,
@@ -84,7 +85,6 @@ import type { ExecutionState, Snapshot } from "./games/stardew/bridge/protocol.j
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
-import { formatLandmarkTopology } from "./game-landmark-topology.js";
 import { isolateUntrustedPromptText, sanitizeUntrustedPromptText } from "./untrusted-prompt-content.js";
 
 /** One adapter observation field's share of a `<world-facts>` line, from the delivery byte bound and line cap. */
@@ -1895,7 +1895,7 @@ function worldFactLine(fact: WorldFact, at: string, vocabulary: RefusalVocabular
 function adapterObservationLine(fact: WorldFact, at: string): FactRendering | null {
   const payload = fact.payload;
   const rawKind = typeof payload.kind === "string" && payload.kind.length > 0 ? payload.kind : "observation";
-  const kind = sanitizeUntrustedPromptText(rawKind, 64) || "observation";
+  const kind = sanitizeUntrustedPromptText(rawKind, MAX_ADAPTER_OBSERVATION_FIELD_CHARS) || "observation";
   const rendered = typeof payload.rendered === "string" ? payload.rendered : "";
   let content = rendered;
   if (content.trim() === "" && payload.data !== undefined) {

@@ -12,7 +12,7 @@
 export const ADAPTER_OBSERVATION_OPEN = "<<<ADAPTER OBSERVATION";
 export const ADAPTER_OBSERVATION_CLOSE = "ADAPTER OBSERVATION>>>";
 
-export function sanitizeUntrustedPromptText(value: string, maxChars: number): string {
+export function sanitizeUntrustedPromptText(value: string, characterLimit: number): string {
   const cleaned = value
     .replace(/[\u0000-\u001f\u007f]+/gu, " ")
     .replace(/[<>]/gu, (character) => (character === "<" ? "＜" : "＞"))
@@ -20,13 +20,13 @@ export function sanitizeUntrustedPromptText(value: string, maxChars: number): st
     .trim();
   if (cleaned.length === 0) return "";
   const characters = Array.from(cleaned);
-  if (characters.length <= maxChars) return cleaned;
-  return `${characters.slice(0, Math.max(0, maxChars - 1)).join("")}…`;
+  if (characters.length <= characterLimit) return cleaned;
+  return `${characters.slice(0, Math.max(0, characterLimit - 1)).join("")}…`;
 }
 
 /** Wrap one untrusted fragment in Host-owned markers, returning "" when it has no printable content. */
-export function isolateUntrustedPromptText(value: string, maxChars: number): string {
-  const sanitized = sanitizeUntrustedPromptText(value, maxChars);
+export function isolateUntrustedPromptText(value: string, characterLimit: number): string {
+  const sanitized = sanitizeUntrustedPromptText(value, characterLimit);
   if (sanitized === "") return "";
   return `${ADAPTER_OBSERVATION_OPEN} ${sanitized} ${ADAPTER_OBSERVATION_CLOSE}`;
 }
