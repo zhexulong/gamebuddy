@@ -286,6 +286,56 @@ test("export succeeds when multiple authorities hold open WAL SQLite databases s
   }
 });
 
+test("export ignores transient path-lock and atomic-write sidecars across concurrent settings updates", async () => {
+  const f = await fixture();
+  const settingsDir = join(f.root, "settings");
+  const prefPath = playerPreferencePath(f.root);
+  const store = new PlayerPreferenceStore(prefPath);
+  const strayLock = `${prefPath}.lock`;
+  const strayTemp = `${prefPath}.${String(process.pid)}.00000000-0000-4000-8000-000000000000.tmp`;
+  try {
+    await mkdir(settingsDir, { recursive: true });
+    await writeFile(strayLock, '{"token":"test","pid":999999,"createdAtMs":1}', "utf8");
+    await writeFile(strayTemp, '{"incomplete":true', "utf8");
+
+    const exported = await exportProfileBackup({ deployment: f.deployment });
+    assert.equal(exported.status, "saved");
+    const doc = documentOf(exported);
+    const settingsAuth = doc.authorities.find((a) => a.id === "settings");
+    const paths = (settingsAuth?.entries ?? []).map((e) => e.path);
+    assert.equal(
+      paths.some((p) => p.endsWith(".lock") || p.endsWith(".tmp")),
+      false,
+      `transient sidecars must never enter backup archive: ${paths.join(", ")}`,
+    );
+    await rm(strayLock, { force: true });
+    await rm(strayTemp, { force: true });
+
+    const stopUpdates = { value: false };
+    const writerLoop = (async () => {
+      let revision = (await store.read()).revision;
+      while (!stopUpdates.value) {
+        const next = await store.update(revision, {
+          action: "setUiLocale",
+          uiLocale: revision % 2 === 0 ? "zh-CN" : "en",
+        });
+        revision = next.revision;
+      }
+    })();
+    try {
+      for (let i = 0; i < 15; i += 1) {
+        const result = await exportProfileBackup({ deployment: f.deployment });
+        assert.equal(result.status, "saved", `concurrent export #${String(i)} refused: ${JSON.stringify(result)}`);
+      }
+    } finally {
+      stopUpdates.value = true;
+      await writerLoop;
+    }
+  } finally {
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 /** Every file under the root, with its size and a digest of its bytes. */
 async function fingerprintTree(root: string): Promise<Map<string, string>> {
   const fingerprints = new Map<string, string>();

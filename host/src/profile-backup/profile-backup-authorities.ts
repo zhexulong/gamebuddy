@@ -145,6 +145,10 @@ async function identityRoots(root: string): Promise<readonly string[]> {
   return Object.freeze(roots);
 }
 
+export function isTransientOperationalSidecar(entryName: string): boolean {
+  return entryName.endsWith(".lock") || /\.tmp$/iu.test(entryName);
+}
+
 async function collectRegularFiles(
   root: string,
   relative: string,
@@ -165,7 +169,10 @@ async function collectRegularFiles(
   } catch (error) {
     throw new ProfileBackupAuthorityUnreadable(authorityId, absolute, error);
   }
-  for (const entry of [...entries].sort()) await collectRegularFiles(root, `${relative}/${entry}`, authorityId, files);
+  for (const entry of [...entries].sort()) {
+    if (isTransientOperationalSidecar(entry)) continue;
+    await collectRegularFiles(root, `${relative}/${entry}`, authorityId, files);
+  }
 }
 
 /** `null` for a path that does not exist; the authority's own refusal for anything else. */
