@@ -207,6 +207,17 @@ async function mounted(body: string, options: MountedOptions = {}): Promise<Reco
   }
 }
 
+test("binding service source keeps store, resolver, lease and coordinator authority private", async () => {
+  const { shape: source } = readSourceShape(new URL("./world-info-binding-management-service.js", import.meta.url));
+  assert.match(source, /from "\.\/managed-world-info-binding\.js"/);
+  assert.match(source, /from "\.\.\/chat-thread-store\.js"/);
+  assert.doesNotMatch(
+    source,
+    /continuity-semantic-production-coordinator\.internal|transitionMountedProviderStart|transitionMountedPresentation/,
+  );
+  assert.doesNotMatch(source, /from ["'][^"']*(node:http|express|router|fetch)[^"']*["']/);
+});
+
 const realWindowsMount = {
   skip:
     process.platform !== "win32"
@@ -569,17 +580,6 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     const durableCompanion = results.durableCompanion as { worldBookId: string };
     assert.equal(durableCompanion.worldBookId, "gamebuddy-worldbook-default-companion");
     assert.equal(results.durableMessages, 1);
-  });
-
-  test("binding service source keeps store, resolver, lease and coordinator authority private", async () => {
-    const { shape: source } = readSourceShape(new URL("./world-info-binding-management-service.js", import.meta.url));
-    assert.match(source, /from "\.\/managed-world-info-binding\.js"/);
-    assert.match(source, /from "\.\.\/chat-thread-store\.js"/);
-    assert.doesNotMatch(
-      source,
-      /continuity-semantic-production-coordinator\.internal|transitionMountedProviderStart|transitionMountedPresentation/,
-    );
-    assert.doesNotMatch(source, /from ["'][^"']*(node:http|express|router|fetch)[^"']*["']/);
   });
 
   test("mounted binding service rejects a frozen structural profile clone before any durable I/O", async () => {

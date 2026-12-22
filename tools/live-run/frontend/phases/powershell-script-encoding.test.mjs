@@ -51,7 +51,9 @@ function parseScripts(scripts) {
   }
 }
 
-test("every live-run PowerShell script parses when Windows PowerShell decodes it as ANSI", () => {
+const nonWindows = { skip: process.platform !== "win32" ? "Windows PowerShell 5.1 is only present on Windows" : false };
+
+test("every live-run PowerShell script parses when Windows PowerShell decodes it as ANSI", nonWindows, () => {
   const scripts = powershellScripts(FRONTEND_ROOT).map((path) => ({ path, name: path.replace(/.*[\\/]/u, "") }));
   assert.ok(scripts.length > 0, `no PowerShell script found under ${FRONTEND_ROOT}`);
   const result = parseScripts(scripts);
@@ -67,7 +69,7 @@ test("every live-run PowerShell script parses when Windows PowerShell decodes it
   assert.equal(okLines.length, scripts.length, `every script must be reported OK:\n${result.stdout}`);
 });
 
-test("the ANSI parse check refuses a script whose em dash decodes to a smart closing quote", () => {
+test("the ANSI parse check refuses a script whose em dash decodes to a smart closing quote", nonWindows, () => {
   const root = canonicalTestRoot("ps-script-encoding-falsifier-");
   try {
     const bad = join(root, "bad.ps1");
