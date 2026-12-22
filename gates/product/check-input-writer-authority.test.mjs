@@ -153,3 +153,20 @@ test("catches external proactiveness wrapper dials that govern companion talkati
     },
   );
 });
+
+test("catches English Layer 4 list formatting and line-phrase bans placed in Host code", () => {
+  withSyntheticWriters(
+    {
+      "host/src/game-surface-prompt-floor.ts": `
+        export const RULE = "No bulleted or numbered lists, and cutscenes never enter her lines.";
+      `,
+    },
+    (root) => {
+      const report = evaluateInputWriterAuthority({ root });
+      assert.equal(
+        report.findings.some((f) => f.kind === "persona_command" && f.file === "host/src/game-surface-prompt-floor.ts"),
+        true,
+      );
+    },
+  );
+});

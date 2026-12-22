@@ -72,7 +72,7 @@ const FORBIDDEN_DIRECTIVE_PATTERNS = Object.freeze([
   },
   {
     kind: "persona_command",
-    re: /必须主动开口|一定要回复|禁止写[^\n。]{0,12}旁白|\byou must (?:reply|speak|respond)\b/iu,
+    re: /必须主动开口|一定要回复|禁止写[^\n。]{0,12}旁白|\byou must (?:reply|speak|respond)\b|\bno bulleted or numbered lists\b|\bnever enter her lines\b/iu,
   },
   {
     kind: "unauthored_disclaimer",

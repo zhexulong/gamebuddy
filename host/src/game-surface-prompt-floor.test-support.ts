@@ -257,6 +257,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       "Removed partner-first conversational conduct clause from `GAME_DELIVERY_READING_RULE` in `game-surface-prompt-floor.ts` (relocated to `amber-game.json` main under `design/input-authority.md`; replaced archive-search turn rule with epistemic memory-grounding channel rule; -276 ASCII chars & JSON UTF-8 bytes vs `4,188`), moving `systemChars` 4,188 -> 3,912 and `charShareOfSystemPrompt` to 162 / 3,912 = 0.0414. Then added the outfit/appearance-change observation bullet to `DEFAULT_COMPANION_PRESET` (`card-source.json` -> `card.json` `system_prompt`: +67 rendered chars after `{{user}}` placeholder substitution / +194 raw UTF-8 bytes), moving `systemChars` 3,912 -> 3,979 and `charShareOfSystemPrompt` to 162 / 3,979 = 0.0407; envelopeChars (23,840 -> 23,907) and envelopeBytes (34,311 -> 34,500) follow the measured prompt delta; tokens remain unchanged under `remeasured_2026_11_05`.",
     remeasured_2026_12_22:
       "Rewrote the outfit/fatigue observation bullet in `DEFAULT_COMPANION_PRESET` (`card-source.json` -> `card.json` `system_prompt`) in natural character voice (`眼尖心热`) removing `同伴动态` runtime jargon and rubric reply bans (-10 rendered chars / -17 raw chars / -29 raw UTF-8 bytes vs `3,979`), moving `systemChars` 3,979 -> 3,969 and `charShareOfSystemPrompt` to 162 / 3,969 = 0.0408. Then scoped `card-source.json` gift-sharing copy away from idle filler impulses (+23 rendered chars vs `3,969`), moving `systemChars` 3,969 -> 3,992 and `charShareOfSystemPrompt` to 162 / 3,992 = 0.0406; tokens remain unchanged under `remeasured_2026_11_05`.",
+    remeasured_2026_12_22_b:
+      "Removed duplicated Layer 4 formatting/wording bans from `GAME_DELIVERY_READING_RULE` in `game-surface-prompt-floor.ts` (list bans and cutscene/route wording already owned by `amber-game.json`, while preserving the `*…*` surface-channel notice and `<project-memory>`/`ctx_search` card floor; -202 ASCII chars vs `3,992`), moving `systemChars` 3,992 -> 3,790 and `charShareOfSystemPrompt` to 162 / 3,790 = 0.0427; tokens remain unchanged under `remeasured_2026_11_05`.",
   }),
   floor: Object.freeze({
     // The plan-builder-only measurement: 13 tools. The surface a Game session is handed now carries 15, because the two
@@ -277,7 +279,7 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN')`, not summed by hand.
     // The INPUT HEADER the conduct column measures is untouched, so that column stays 162 and its share is re-derived:
     // 162 / 4,481 = 0.0362.
-    systemChars: 3992,
+    systemChars: 3790,
     systemTokens: 5119,
     toolsTokens: 3552,
     // The recorded envelope plus this change's measured JSON-escaped delta (-276 chars vs remeasured_2026_12_17).
@@ -291,8 +293,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // list; the name is kept because the pair-budget gate reads this column, and what it measures is stated here.
     chars: 162,
     tokens: 1227,
-    // The measured slice over the measured prompt: 162 / 3,992.
-    charShareOfSystemPrompt: 0.0406,
+    // The measured slice over the measured prompt: 162 / 3,790.
+    charShareOfSystemPrompt: 0.0427,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([

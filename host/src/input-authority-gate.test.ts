@@ -262,6 +262,10 @@ const LAYER4_PATTERNS: readonly Readonly<{ rule: string; pattern: RegExp }>[] = 
     pattern: /\b(?:Use notes for|Don't use notes for|Keep Magic Context's standard restraint)\b/iu,
   },
   {
+    rule: "layer4_style_or_phrase_ban",
+    pattern: /\bno bulleted or numbered lists\b|\bnever enter her lines\b/iu,
+  },
+  {
     rule: "layer4_host_hardcoded_persona_fallback",
     pattern: /\bDEFAULT_IDENTITY_PROFILE\b|Speaks in short spoken turns|never lectures; treats the player/iu,
   },
@@ -556,6 +560,13 @@ test("synthetic falsifiers: boundary rules catch planted violations on Layer 3 /
     LAYER4_PATTERNS.some((check) => check.pattern.test(badLayer4)),
     true,
     "Layer 4 detector must catch speech-timing mandates in tool/assembly layers",
+  );
+  assert.equal(
+    LAYER4_PATTERNS.some((check) =>
+      check.pattern.test("no bulleted or numbered lists, and execution steps never enter her lines."),
+    ),
+    true,
+    "Layer 4 detector must catch English list formatting and line-phrase bans in Host layers",
   );
 
   const badLayer7Mood = "这阵一块待着挺顺心";
