@@ -149,9 +149,11 @@ test("an unreadable record line is kept and named, and normalizeHostRecord drops
   try {
     writeFileSync(recordsPath, "not-json\n\n", "utf8");
     const records = readHostPlayerRecords(recordsPath);
-    assert.equal(records.length, 1, "an unparsable line is not silently dropped");
-    assert.equal(records[0].state, "unreadable");
-    assert.equal(records[0].reasonCode, "host_player_record_unreadable");
+    assert.deepEqual(
+      records.map((record) => [record.state, record.reasonCode]),
+      [["unreadable", "host_player_record_unreadable"]],
+      "an unparsable line is kept as one unreadable record, not silently dropped",
+    );
 
     const normalized = normalizeHostRecord({ seq: 1.5, x: 2.5, y: 3, action: "walk_to_tile" });
     assert.equal(normalized.seq, null, "a non-safe-integer sequence is not matched by position");
