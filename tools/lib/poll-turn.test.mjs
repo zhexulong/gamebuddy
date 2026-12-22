@@ -40,6 +40,13 @@ test("a named interval waits on a timer, and only an explicit zero polls on the 
 
   const unnamed = await spyOnTurns(undefined);
   assert.equal(unnamed.immediate, 1, "an unnamed interval polls the same way a zero one does");
+
+  const negative = await spyOnTurns(-5);
+  assert.deepEqual(negative.timer, [], "a negative interval is not passed to setTimeout");
+  assert.equal(negative.immediate, 1, "a negative interval polls on the loop's own turn");
+  const nonFinite = await spyOnTurns(Number.NaN);
+  assert.deepEqual(nonFinite.timer, [], "a non-finite interval is not passed to setTimeout");
+  assert.equal(nonFinite.immediate, 1, "a non-finite interval polls on the loop's own turn");
 });
 
 test("a wait polling on the loop's own turn still reads a record written while it waits", async () => {
