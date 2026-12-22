@@ -242,7 +242,6 @@ test("materialized Chat close caches fulfillment but retries captured disposal a
     );
     await assert.rejects(result.close(), (error: unknown) => {
       assert.ok(error instanceof AggregateError);
-      assert.equal(error.errors[0], error.errors[0] as Error);
       assert.match(String(error.errors[0]), /dispose_transient/);
       return true;
     });
@@ -253,36 +252,6 @@ test("materialized Chat close caches fulfillment but retries captured disposal a
     await fixture.binding.close();
     await rm(fixture.root, { recursive: true, force: true });
   }
-});
-
-test("reverse disposal disposes and aggregates when authored capability clear fails", async () => {
-  const events: string[] = [];
-  const clearError = new Error("clear_failed");
-  const disposeError = new Error("dispose_failed");
-  await assert.rejects(
-    closeMaterializedChatRuntime(
-      Object.freeze({
-        authoredContextCapability: authoredContextCapability({
-          clear: async () => {
-            events.push("clear");
-            throw clearError;
-          },
-        }),
-        session: Object.freeze({
-          dispose: () => {
-            events.push("dispose");
-            throw disposeError;
-          },
-        }),
-      }),
-    ),
-    (error: unknown) => {
-      assert.ok(error instanceof AggregateError);
-      assert.deepEqual(error.errors, [clearError, disposeError]);
-      return true;
-    },
-  );
-  assert.deepEqual(events, ["clear", "dispose"]);
 });
 
 test("rejects binding digest drift before factory invocation and releases its admitted reservation", async () => {

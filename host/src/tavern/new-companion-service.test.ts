@@ -190,7 +190,6 @@ test("New Companion renders macros inside reviewed examples and writes them into
       assert.match(prompt, /GameBuddy Companion is always up for it\./u);
       assert.match(prompt, /You: User tired\?/u);
       assert.doesNotMatch(prompt, /\{\{|<BOT>/u);
-      assert.equal(identityProfileHash(created.profile), identityProfileHash(created.profile));
     } finally {
       threadStore.close?.();
     }

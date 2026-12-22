@@ -69,10 +69,6 @@ test("a location label names the drive and the library, never the path", () => {
     installationLocationLabel("C:\\Steam\\steamapps\\common\\Stardew Valley"),
     installationLocationLabel("D:\\SteamLibrary\\steamapps\\common\\Stardew Valley"),
   );
-  assert.equal(
-    installationLocationLabel("C:\\Steam\\steamapps\\common\\Stardew Valley"),
-    installationLocationLabel("C:\\Steam\\steamapps\\common\\Stardew Valley"),
-  );
   // The folder's own spelling is what a player recognises; the label never rewrites it.
   assert.equal(installationLocationLabel("C:\\SteamLibrary\\steamapps\\common\\Stardew Valley"), "C: · SteamLibrary");
   // Nothing past the library root, and no executable name.
