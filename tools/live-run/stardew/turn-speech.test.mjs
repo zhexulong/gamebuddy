@@ -141,21 +141,31 @@ test("a one-letter word is a word in its own language: `I am` is speech, and a l
   assert.equal(bubbleFragment("哦", "zh-CN"), null, "a single character of her own script is an answer");
 });
 
-test("the refused bubble is round89's own, when that bundle is still on this machine", () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-  const path = join(root, ".live-runs/game-ladder/2026-11-21T20-38-52-354Z-multiday_routine/result.json");
-  if (!existsSync(path)) return;
-  const bundle = JSON.parse(readFileSync(path, "utf8"));
-  const delivered = bundle.presentation.pieces[17];
-  assert.equal(delivered.text, ROUND89_FRAGMENT_BUBBLE);
-  assert.equal(
-    bubbleFragment(delivered.text, delivered.locale),
-    "bubble_carried_a_fragment:b 十五包防风草种子到手，兜里还剩七百六",
-  );
-  // The window it was attributed to is the bundle's own turn record: day 2's turn, index 17 in its 11..25 range.
-  const turn = bundle.sessionTurns.find((entry) => entry.spokenFromIndex <= 17 && entry.spokenToIndex > 17);
-  assert.equal(turn.day, 2);
-});
+const ROUND89_BUNDLE = join(
+  resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", ".."),
+  ".live-runs/game-ladder/2026-11-21T20-38-52-354Z-multiday_routine/result.json",
+);
+
+test(
+  "the refused bubble is round89's own, when that bundle is still on this machine",
+  {
+    skip: existsSync(ROUND89_BUNDLE)
+      ? false
+      : `round89's result.json is machine-local (${ROUND89_BUNDLE}), so the recorded bubble was not compared`,
+  },
+  () => {
+    const bundle = JSON.parse(readFileSync(ROUND89_BUNDLE, "utf8"));
+    const delivered = bundle.presentation.pieces[17];
+    assert.equal(delivered.text, ROUND89_FRAGMENT_BUBBLE);
+    assert.equal(
+      bubbleFragment(delivered.text, delivered.locale),
+      "bubble_carried_a_fragment:b 十五包防风草种子到手，兜里还剩七百六",
+    );
+    // The window it was attributed to is the bundle's own turn record: day 2's turn, index 17 in its 11..25 range.
+    const turn = bundle.sessionTurns.find((entry) => entry.spokenFromIndex <= 17 && entry.spokenToIndex > 17);
+    assert.equal(turn.day, 2);
+  },
+);
 
 test("a cadence says how close together the bubbles came", () => {
   // paired-verify-66 delivered 13 bubbles whose shortest gap was 6,681 ms while the single lane's was 47,360 ms, and no
