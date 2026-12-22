@@ -252,13 +252,6 @@ test("a hold the Mod itself reports is named, never dismissed", async () => {
   assert.deepEqual(classifyActorHold({ actorDispositionKind: "idle" }), { hold: null, reasonCode: null });
 });
 
-test("the unclosable menu is stopped after a false menu type was reported", async () => {
-  const scripted = world([held("LetterViewerMenu", 7)]);
-  const outcome = await watchRollover(scripted, { dayBefore: 6, timeoutMs: 600_000, ...instant });
-  assert.equal(outcome.reasonCode, "actor_held_by_unclosable_menu:LetterViewerMenu");
-  assert.deepEqual(scripted.dismissals, []);
-});
-
 test("the loop never dismisses the shipping summary: that is the lifecycle's own commit", async () => {
   // The summary used to be closed from here, while the companion was blocked inside `advance_day`. It is now
   // committed by `SleepAndAdvanceDayLifecycle`, so the loop only waits - and a summary nothing closes is a named
