@@ -26,6 +26,7 @@ import { fileURLToPath } from "node:url";
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const STALE_LOCK_RECLAIMER_BUILDER = join(REPO_ROOT, "host", "scripts", "build-windows-stale-lock-reclaimer.mjs");
+const WINDOWS_NATIVE_DOTNET = join(REPO_ROOT, "host", "scripts", "windows-native-dotnet.mjs");
 const DOTNET_SDK_LOCK = join(REPO_ROOT, "host", "scripts", "dotnet-sdk-lock.mjs");
 
 /** A file the pin's materialization steps look for, committed so the worktree checks it out. */
@@ -56,6 +57,7 @@ function seedPoisonedReclaimerPair(repo) {
   mkdirSync(scripts, { recursive: true });
   copyFileSync(STALE_LOCK_RECLAIMER_BUILDER, join(scripts, "build-windows-stale-lock-reclaimer.mjs"));
   copyFileSync(DOTNET_SDK_LOCK, join(scripts, "dotnet-sdk-lock.mjs"));
+  copyFileSync(WINDOWS_NATIVE_DOTNET, join(scripts, "windows-native-dotnet.mjs"));
   const pair = join(repo, "host", "native", "windows-stale-lock-reclaimer", ".dist", "win-x64");
   seedFile(join(pair, "GameBuddy.WindowsStaleLockReclaimer.exe"), "the helper some other publish wrote\n");
   seedFile(
@@ -114,6 +116,7 @@ test(
 
     mkdirSync(repo, { recursive: true });
     execFileSync("git", ["init", "-q", repo], { windowsHide: true });
+    execFileSync("git", ["-C", repo, "config", "core.autocrlf", "false"], { windowsHide: true });
     seedMaterialization(repo);
     seedPoisonedReclaimerPair(repo);
     execFileSync("git", ["-C", repo, "add", "-A", "--force"], { windowsHide: true });
