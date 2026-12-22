@@ -8,11 +8,6 @@
       "reason": "the runner predicate is the family's own population, and the template is not in it — AssertionError [ERR_ASSERTION]: the family has members: 49"
     },
     {
-      "file": "gates/arch/check-tools-host-import-exports.test.mjs",
-      "owner": "architecture gate owners",
-      "reason": "MUTATION: moving or deleting a Host export breaks static ESM callers by name and line — AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
-    },
-    {
       "file": "gates/data/check-baseline-paths.test.mjs",
       "owner": "data gate owners",
       "reason": "the real tree: no baseline names a file the index does not carry — AssertionError [ERR_ASSERTION]: a baseline names a file the index does not carry - the tool that owns that baseline records the shrink (`node tools/prelive.mjs --record-shri"
@@ -28,11 +23,6 @@
       "reason": "the committed evidence satisfies the declared shape, and leaves no finding — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
-      "file": "gates/data/check-stub-subject-collision.test.mjs",
-      "owner": "data gate owners",
-      "reason": "routes stubbed by an imported helper belong to the spec that imports it — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
-    },
-    {
       "file": "gates/meta/check-fixture-splices-are-live.test.mjs",
       "owner": "meta gate owners",
       "reason": "the real tree passes, over a population it prints — AssertionError [ERR_ASSERTION]: measured 36 needle(s)"
@@ -41,11 +31,6 @@
       "file": "gates/meta/check-gate-premises.test.mjs",
       "owner": "meta gate owners",
       "reason": "the deletion commit's own gate text names the file it deleted, for both gates — AssertionError [ERR_ASSERTION]: the commit that deleted the HUD is the reading this gate exists to produce"
-    },
-    {
-      "file": "gates/product/check-description-plan-vocabulary.test.mjs",
-      "owner": "product gate owners",
-      "reason": "the schema sentence that shipped is refused, by site and by word — TypeError: Cannot read properties of undefined (reading 'properties')"
     },
     {
       "file": "gates/product/check-inventory-row-field-rendering.test.mjs",
@@ -78,11 +63,6 @@
       "reason": "real tree is red: refusal_names_an_action_the_catalog_lacks:owning_action=:none_this_action_can_name is reported at integrations/stardew/farmhandexecutioncontroller.modalactions.cs:312"
     },
     {
-      "file": "gates/product/check-stale-line-age.test.mjs",
-      "owner": "product gate owners",
-      "reason": "red: dropping the proof from the composition is its own member, not covered by the renderer — AssertionError [ERR_ASSERTION]: the composition hands the proof to the block today"
-    },
-    {
       "file": "gates/registry.test.mjs",
       "owner": "gate registry owners",
       "reason": "the real tree: every gate file is either declared or named, and the reading adds up — AssertionError [ERR_ASSERTION]: undeclared: gates/arch/check-stardew-decoupling.mjs, gates/data/check-live-run-game-thread-cost.mjs, gates/data/check-live"
@@ -113,11 +93,6 @@
       "reason": "the one tile an edge exit names is compared, not skipped — AssertionError [ERR_ASSERTION]: travel.x must be in the hand-written population: it is the defect this gate is for"
     },
     {
-      "file": "gates/stardew/check-action-deadline-agreement.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "a runner that writes a wider window is red, and the line names both numbers — AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
-    },
-    {
       "file": "gates/stardew/check-stardew-crop-row-derivation.test.mjs",
       "owner": "stardew gate owners",
       "reason": "the two populations are read from source, and every worker field is reachable or reasoned — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
@@ -136,11 +111,6 @@
       "file": "tools/check-host-production-module-loader.test.mjs",
       "owner": "tools gate owners",
       "reason": "normal Host runners resolve inventory-pinned production modules instead of the mutable host/dist root — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
-    },
-    {
-      "file": "tools/perf/action-pace.test.mjs",
-      "owner": "performance harness owners",
-      "reason": "one swing, one tile of work, and the engine's own branches decide the floor — AssertionError [ERR_ASSERTION]: a hand pick has no animation gate"
     },
     {
       "file": "tools/perf/program-pace.test.mjs",
@@ -166,11 +136,6 @@
       "file": "tools/replay-stardew-navigation-operation.test.mjs",
       "owner": "stardew tooling owners",
       "reason": "replay: a completed navigation lineage is valid, one terminal, and green — AssertionError [ERR_ASSERTION]: false == true"
-    },
-    {
-      "file": "tools/run-stardew-automation-cadence.test.mjs",
-      "owner": "stardew tooling owners",
-      "reason": "a cadence's steps are the plan's cadence table — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
       "file": "tools/stardew-native-local-runner-entry.test.mjs",
