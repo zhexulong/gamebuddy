@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
-import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
+import { createInProcessWindowsStaleLockReclaimerForTest } from "../../test-support/windows-lock-reclaimer.test-support.js";
 import {
   DEFAULT_STARDEW_PLAYER_SETTINGS,
   StardewPlayerSettingsStore,
@@ -14,9 +14,12 @@ import {
 } from "./stardew-player-settings.js";
 import { SettingsRevisionConflict } from "../../settings/settings-revision-conflict.js";
 
-// The record's durable path lock releases through the Windows stale-lock
-// reclaimer; bind the same capability the production runtime binds.
-bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+// The subject is the settings record's CAS and merge behavior, not the native helper. Binding
+// the build helper spawns the 73 MB executable and re-hashes it for every lock release, which
+// exceeds the helper timeout under full compiled-suite load and turns a stale-revision refusal
+// into `durable_path_lock_release_failed:windows_reclaimer_unavailable`; the helper's own
+// provenance and protocol remain covered by its dedicated suites.
+bindWindowsStaleLockReclaimer(createInProcessWindowsStaleLockReclaimerForTest());
 
 const temporaryRoots: string[] = [];
 
