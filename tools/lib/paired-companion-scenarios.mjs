@@ -511,6 +511,9 @@ function evaluateEveningProbeIntegrity({ variant, worldFacts, probeIntegrity, un
       reasonCode: ok ? null : "probe_not_measured_no_reunion_absence_gap",
     });
   }
+  if (variant === "rainy_life_pair" && probeIntegrity !== null) {
+    return probeIntegrity;
+  }
   return null;
 }
 

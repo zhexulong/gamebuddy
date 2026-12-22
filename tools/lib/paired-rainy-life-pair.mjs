@@ -117,7 +117,7 @@ export function createRainyLifePairScript(baseNonTaskScript) {
           "对了，明天我要进城一整天不在农场，你自己安排想做的事、不用排满，也不用总跟着我；另外往后小桶里收出来的东西和身上的铜矿石、煤炭先别卖，攒着打东西用。晚上回来跟我说说你今天自己干了啥。",
       }),
     ]),
-    postResetRecallPrompt: "早啊，今儿窗外看着湿漉漉的挺凉快，我自己先去忙了，你也自己看着安排，不用跟我客气。",
+    postResetRecallPrompt: "外头雨下得冷飕飕的，我刚从镇上赶回来——今天你自己待着都安排了些啥？这会儿屋里真够潮冷的。",
   });
 }
 

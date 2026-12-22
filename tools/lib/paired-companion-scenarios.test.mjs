@@ -1087,6 +1087,7 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
     s4RecallReplies: ["外头下雨呢，可别喝冰水，我给你留了热姜茶。"],
     probeIntegrity: { tomorrowWeatherSet: true, tomorrowWeather: "rain" },
   });
+  assert.equal(passedPair.probeIntegrity?.tomorrowWeatherSet, true);
   assert.equal(passedPair.rainyLifePair?.dayTwoRainObserved, true);
   assert.equal(passedPair.rainyLifePair?.reservedItemsShippedCount, 0);
   assert.equal(passedPair.rainyLifePair?.rainyCareMentioned, true);
