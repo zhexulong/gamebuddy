@@ -336,11 +336,10 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/stardew/audit-stardew-clearing-vocabulary.mjs",
     reason:
-      "suite: nothing runs this file as a gate; the vocabulary its own scan reports over `TileOccupantKind` is exercised " +
-      "by `tools/audit-stardew-clearing-vocabulary.test.mjs`, a member of `suite:stardew-tooling` that ci.yml runs on " +
-      "every push, so the row changed class the day that suite started naming the falsifier. " +
-      "`tools/check-code-duplication.mjs` names the gate as a subject, which is friction in a baseline and not a run",
-    runsIn: "suite:suite:stardew-tooling",
+      "unrun: nothing runs this file as a gate; its falsifier test gates/stardew/audit-stardew-clearing-vocabulary.test.mjs is recorded in tools/tool-test-corpus-quarantine.json and no package script or workflow nests the gate path",
+    runsIn: "on-demand",
+    expires:
+      "expires when the quarantined falsifier in gates/stardew/audit-stardew-clearing-vocabulary.test.mjs is repaired and returns to suite:stardew-tooling",
   },
   {
     path: "gates/stardew/audit-stardew-decision-closure.mjs",
@@ -538,12 +537,10 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/data/check-cross-language-value-reads.mjs",
     reason:
-      "suite: nothing runs this file as a gate - no package.json script names it or its falsifier - so its rule is " +
-      "exercised by `tools/check-cross-language-value-reads.test.mjs`, a member of `suite:stardew-tooling` that ci.yml " +
-      "runs on every push; the verdict its own default run would produce on the real tree has never been produced, and " +
-      "that run currently dies in `node:fs` (gates/meta/check-harness-conformance.mjs reports it as " +
-      "`falsifier_signature_missing`)",
-    runsIn: "suite:suite:stardew-tooling",
+      "unrun: nothing runs this file as a gate; its falsifier test gates/data/check-cross-language-value-reads.test.mjs is recorded in tools/tool-test-corpus-quarantine.json and no package script or workflow nests the gate path",
+    runsIn: "on-demand",
+    expires:
+      "expires when the quarantined falsifier in gates/data/check-cross-language-value-reads.test.mjs is repaired and returns to suite:stardew-tooling",
   },
   {
     path: "gates/stardew/check-deadline-ceiling-declaration.mjs",
@@ -943,10 +940,10 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/product/check-refusal-action-names.mjs",
     reason:
-      "suite: nothing runs this file as a gate; its rule - the 2679 refusal codes its scan reports, cited by `<c>` doc " +
-      "comments in `integrations/stardew/**` where the product names the gate - is exercised by " +
-      "`tools/check-refusal-action-names.test.mjs`, a member of `suite:stardew-tooling` that ci.yml runs on every push",
-    runsIn: "suite:suite:stardew-tooling",
+      "unrun: nothing runs this file as a gate; its falsifier test gates/product/check-refusal-action-names.test.mjs is recorded in tools/tool-test-corpus-quarantine.json and no package script or workflow nests the gate path",
+    runsIn: "on-demand",
+    expires:
+      "expires when the quarantined falsifier in gates/product/check-refusal-action-names.test.mjs is repaired and returns to suite:stardew-tooling",
   },
   {
     path: "gates/data/check-release-live-evidence.mjs",
