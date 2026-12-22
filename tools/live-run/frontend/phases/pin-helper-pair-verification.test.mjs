@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
+const NON_WINDOWS = process.platform !== "win32" ? "pin.ps1 is a Windows PowerShell script" : false;
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const STALE_LOCK_RECLAIMER_BUILDER = join(REPO_ROOT, "host", "scripts", "build-windows-stale-lock-reclaimer.mjs");
 const WINDOWS_NATIVE_DOTNET = join(REPO_ROOT, "host", "scripts", "windows-native-dotnet.mjs");
@@ -106,7 +107,7 @@ function runPin({ repo, stageRoot, worktree, logPath }) {
 
 test(
   "a poisoned helper pair in the main checkout refuses the pin by name instead of being copied",
-  { timeout: 180_000 },
+  { skip: NON_WINDOWS, timeout: 180_000 },
   async () => {
     const root = canonicalTestRoot("gb-pin-helper-pair-");
     const repo = join(root, "repo");

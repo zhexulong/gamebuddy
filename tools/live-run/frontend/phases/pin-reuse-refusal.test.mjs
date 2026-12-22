@@ -16,10 +16,11 @@ import { fileURLToPath } from "node:url";
 import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
+const NON_WINDOWS = process.platform !== "win32" ? "pin.ps1 is a Windows PowerShell script" : false;
 
 test(
   "a reused --out refuses with previous_worktree_not_cleared:<path> and the remedy",
-  { timeout: 120_000 },
+  { skip: NON_WINDOWS, timeout: 120_000 },
   async () => {
     const root = canonicalTestRoot("gb-pin-reuse-");
     const repo = join(root, "repo");

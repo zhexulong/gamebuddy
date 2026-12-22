@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
+const NON_WINDOWS = process.platform !== "win32" ? "pin.ps1 and its junctions are Windows-only" : false;
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const HOST_TYPESCRIPT = join(REPO_ROOT, "host", "node_modules", "typescript");
 const DOTNET_SDK_LOCK = join(REPO_ROOT, "host", "scripts", "dotnet-sdk-lock.mjs");
@@ -206,7 +207,7 @@ function runPin(fixture) {
 
 test(
   "an empty submodule is named before any build, and the supply at the recorded commit then succeeds",
-  { timeout: 300_000 },
+  { skip: NON_WINDOWS, timeout: 300_000 },
   async () => {
     const root = canonicalTestRoot("gb-pin-submodule-");
     let fixture;
@@ -297,7 +298,7 @@ test(
 
 test(
   "a submodule at a commit the pin does not record is refused with both commits named",
-  { timeout: 300_000 },
+  { skip: NON_WINDOWS, timeout: 300_000 },
   async () => {
     const root = canonicalTestRoot("gb-pin-submodule-sha-");
     let fixture;
@@ -335,7 +336,7 @@ test(
 
 test(
   "a pin run FROM a bare worktree takes the install and the dist from the main worktree, by proof",
-  { timeout: 300_000 },
+  { skip: NON_WINDOWS, timeout: 300_000 },
   async () => {
     const root = canonicalTestRoot("gb-pin-from-worktree-");
     let fixture;
