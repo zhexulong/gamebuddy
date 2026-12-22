@@ -177,9 +177,9 @@ import {
   runPairedCliEntry,
   runPairedPostResetScenarioProbe,
   runPairedScenarioPhase,
-  shouldRunDayTwoBeforePostReset,
   usesNonCovenantCrossDayScenario,
 } from "./lib/paired-companion-scenarios.mjs";
+import { trackWeather } from "./lib/paired-rainy-life-pair.mjs";
 import {
   collectMemoryRecallSpansFromRunTraces,
   crossPairedS4SessionBoundary,
@@ -3049,6 +3049,7 @@ export async function runPairedLiveRun({
   // day-end call is deep inside the day window while the assembled report is outside it. The map is what carries
   // the fact across that boundary; without it the same day is judged against a different world.
   const dayObservations = new Map();
+  const dayWeathers = new Map();
   /** The world day the last run day opened on, so a run day that did not cross cannot pretend to be a new day. */
   let lastWorldDaySeen = null;
   // THE RUN'S OWN DAY, not the save's: the schedule's gates and tasks are declared for day 1, 2, 3 of a RUN, while this
@@ -3285,6 +3286,7 @@ export async function runPairedLiveRun({
      * </p>
      */
     let lastSupplyReadingOfDay = null;
+    const weatherOfThisDay = new Set();
     // THIS DAY`S GATES, not the run`s: a cumulative list made day two report day one`s question as its own (measured 2026-11-27).
     const gatesBefore = dialogueResults.length;
     // THE WINDOW OPENS WHEN THE TASK IS SPOKEN, never when the delivery wait returns (`dayWindowStart`).
@@ -3393,6 +3395,7 @@ export async function runPairedLiveRun({
             // (measured multiplayer-loop-8c2aa04d: the sentence named the two shops and no hour at all).
             hhmm,
             location: reading?.location ?? null,
+            weather: trackWeather(weatherOfThisDay, reading),
             soilTiles: reading?.soilTiles ?? null,
             cropTargets: Array.isArray(reading?.cropTargets) ? reading.cropTargets.length : null,
             treeTiles: Array.isArray(reading?.treeChopSourceTargets)
@@ -3657,6 +3660,7 @@ export async function runPairedLiveRun({
     const dayReceipts = receipts.slice(startMark);
     const purpose = judgeTaskPurpose(taskId, dayReceipts, observations);
     dayObservations.set(dayOf, Object.freeze([...observations]));
+    dayWeathers.set(dayOf, Object.freeze([...weatherOfThisDay]));
     // A DAY WHOSE CLOCK DID NOT MOVE IS ITS OWN READING, and it is computed BEFORE the report is frozen: a frozen field reassigned
     // afterwards is a field nobody wrote (measured by review 2026-11-27: `endedBy` stayed `"budget"` while the local said otherwise).
     const endedByTheClock = endedBy === "budget" && armed.size === 0 && finalGameTime === openedGameTime;
@@ -4008,16 +4012,14 @@ export async function runPairedLiveRun({
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
-  if (shouldRunDayTwoBeforePostReset({ startDay, runsRotationDays, stoppedBy, scenarioConfig, days })) {
-    if (scenarioState !== null) scenarioState.dayTwoStartReceiptIndex = receipts.length;
-    await runADayOfTheRotation({
-      dayOf: 2,
-      budgetMs: Math.min(dayWindowMs, SECOND_DAY_WINDOW_MS),
-      speakTheTask: effectiveSpeakTheDaysTask,
-    });
-    stopOnAFailedDay();
-    if (scenarioState !== null) scenarioState.dayTwoEndReceiptIndex = receipts.length;
-  }
+  await scenarioState?.runDayTwo?.({
+    runsRotationDays,
+    stoppedBy,
+    days,
+    dayWeathers,
+    secondDayWindowMs: SECOND_DAY_WINDOW_MS,
+    speakTheTask: effectiveSpeakTheDaysTask,
+  });
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {
     // THE DAY ROLLED IS HER OWN NIGHT'S ANSWER, IN BOTH SPELLINGS. `day_started` facts never arrive on this client - measured across runs 104-106, its

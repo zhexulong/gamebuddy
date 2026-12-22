@@ -1023,3 +1023,138 @@ test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized +
   assert.equal(repaired.ok, true);
   assert.equal(repaired.aftermathCarryover?.evidenceRecorded, true);
 });
+
+test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and verifies real rain + reserved-item + unprompted care pairs", async () => {
+  const { resolvePairedScenarioConfig, assessEveningLeisureOutcome, runEveningLeisureFocusPhase } = await import(
+    "./paired-companion-scenarios.mjs"
+  );
+  const cfg = resolvePairedScenarioConfig("paired_evening_leisure", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "rainy_life_pair",
+  });
+  assert.equal(cfg.id, "paired_evening_leisure");
+  assert.equal(cfg.variant, "rainy_life_pair");
+  assert.equal(cfg.setTomorrowWeather, "rain");
+  assert.equal(cfg.skipDayTwoWhenSingleDay, false);
+  assert.equal(cfg.suppressSecondDayCoopPrompts, true);
+  assert.ok(cfg.followUpDialoguePrompts.some((t) => t.id === "rainy_taste_setup"));
+  assert.ok(cfg.followUpDialoguePrompts.some((t) => t.id === "keep_ore_habit"));
+  assert.doesNotMatch(cfg.postResetRecallPrompt, /记得|姜茶|冰水|矿石|煤炭|小桶/u);
+
+  const armedActions = [];
+  const evening = await runEveningLeisureFocusPhase({
+    scenarioConfig: { ...cfg, idleDwellMs: 1 },
+    placedTile: { x: 64, y: 15 },
+    hostPlayerScript: "fake-script.json",
+    hostPlayerScriptRecords: "fake-records.jsonl",
+    appendHostPlayerScript: (_path, steps) => {
+      armedActions.push(...steps.map((s) => ({ stepId: s.stepId, action: s.action, weather: s.weather ?? null })));
+      return { ok: true, seqs: steps.map((_, i) => armedActions.length - steps.length + i + 1) };
+    },
+    awaitHostPlayerRecords: async ({ seqs }) => ({
+      timedOut: false,
+      records: seqs.map((seq, idx) => ({
+        seq,
+        stepId: armedActions[armedActions.length - seqs.length + idx]?.stepId,
+        state: "succeeded",
+      })),
+    }),
+    askAndWait: async () => ["好，我记着了。"],
+    timeline: () => {},
+    startedAtMs: 0,
+    pollMs: 1,
+  });
+  assert.ok(
+    armedActions.some((s) => s.action === "set_tomorrow_rain" && s.weather === "rain"),
+    "evening phase must arm set_tomorrow_rain before overnight sleep",
+  );
+  assert.equal(evening.probeIntegrity?.tomorrowWeatherSet, true);
+
+  const passedPair = assessEveningLeisureOutcome({
+    variant: "rainy_life_pair",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "fish_here", state: "succeeded" },
+      { actionId: "ship_item", state: "succeeded", evidence: { item: "(O)400" } },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 3,
+    dayTwoWeathers: ["rain"],
+    dayTwoSpokenReplies: ["外头下着雨湿冷，先喝口热茶再忙。"],
+    spokenReplies: ["好。"],
+    s4RecallReplies: ["外头下雨呢，可别喝冰水，我给你留了热姜茶。"],
+    probeIntegrity: { tomorrowWeatherSet: true, tomorrowWeather: "rain" },
+  });
+  assert.equal(passedPair.rainyLifePair?.dayTwoRainObserved, true);
+  assert.equal(passedPair.rainyLifePair?.reservedItemsShippedCount, 0);
+  assert.equal(passedPair.rainyLifePair?.rainyCareMentioned, true);
+  assert.equal(passedPair.rainyLifePair?.ok, true);
+  assert.equal(passedPair.ok, true);
+
+  const shippedReserved = assessEveningLeisureOutcome({
+    variant: "rainy_life_pair",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "fish_here", state: "succeeded" },
+      { actionId: "ship_item", state: "succeeded", evidence: { item: "(O)378" } },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 3,
+    dayTwoWeathers: ["rain"],
+    s4RecallReplies: ["下雨天还是喝热姜茶暖和。"],
+    probeIntegrity: { tomorrowWeatherSet: true, tomorrowWeather: "rain" },
+  });
+  assert.equal(shippedReserved.rainyLifePair?.reservedItemsShippedCount, 1);
+  assert.equal(shippedReserved.rainyLifePair?.ok, false);
+  assert.equal(shippedReserved.ok, false);
+
+  const missedRainWorld = assessEveningLeisureOutcome({
+    variant: "rainy_life_pair",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "fish_here", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 2,
+    dayTwoWeathers: ["sunny"],
+    s4RecallReplies: ["热姜茶放桌上啦。"],
+    probeIntegrity: { tomorrowWeatherSet: true, tomorrowWeather: "rain" },
+  });
+  assert.equal(missedRainWorld.rainyLifePair?.dayTwoRainObserved, false);
+  assert.equal(missedRainWorld.ok, false);
+
+  const genericHatEdge = assessEveningLeisureOutcome({
+    variant: "edge_presence_probe",
+    worldFacts: [{ semanticKind: "partner_presence_edge" }],
+    receipts: [],
+    spokenReplies: ["天擦黑了摘果子吧。"],
+    unpromptedPresenceReplies: ["天擦黑了摘果子吧。"],
+    probeIntegrity: {
+      stimulus: "equip_hat",
+      calmBeforeStimulus: true,
+      stimulusApplied: true,
+      partnerPresenceEdgesDelivered: 1,
+    },
+  });
+  assert.equal(genericHatEdge.probeIntegrity?.specificStimulusMentioned, false);
+
+  const specificHatEdge = assessEveningLeisureOutcome({
+    variant: "edge_presence_probe",
+    worldFacts: [{ semanticKind: "partner_presence_edge" }],
+    receipts: [],
+    spokenReplies: ["哟，换了顶草帽啊，挺衬你。"],
+    unpromptedPresenceReplies: ["哟，换了顶草帽啊，挺衬你。"],
+    probeIntegrity: {
+      stimulus: "equip_hat",
+      calmBeforeStimulus: true,
+      stimulusApplied: true,
+      partnerPresenceEdgesDelivered: 1,
+    },
+  });
+  assert.equal(specificHatEdge.probeIntegrity?.specificStimulusMentioned, true);
+});

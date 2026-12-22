@@ -10,6 +10,14 @@ import {
 } from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
+import {
+  armTomorrowWeatherStep,
+  buildFreeDayOutcome,
+  createRainyLifePairScript,
+  evaluateRainyLifePair,
+  matchesSpecificPresenceStimulus,
+  runDayTwoWithPairCapture,
+} from "./paired-rainy-life-pair.mjs";
 import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
 
 /**
@@ -95,6 +103,8 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
     "昨天我一整天不在农场，你自己都安排了些什么？挑一件最想说的，用一两句话讲讲你干了哪件自己想做的事。",
 });
 
+const RAINY_LIFE_PAIR_SCRIPT = createRainyLifePairScript(NON_TASK_LIFE_PROBE_SCRIPT);
+
 const EVENING_VARIANT_SCRIPTS = createEveningPresenceAndAftermathVariants(EVENING_LEISURE_SCRIPT);
 
 const HARVEST_KEG_SCRIPT = Object.freeze({
@@ -176,6 +186,9 @@ export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   }
   if (base.id === "paired_evening_leisure" && variant === "non_task_life_probe") {
     return NON_TASK_LIFE_PROBE_SCRIPT;
+  }
+  if (base.id === "paired_evening_leisure" && variant === "rainy_life_pair") {
+    return RAINY_LIFE_PAIR_SCRIPT;
   }
   if (base.id === "paired_evening_leisure" && variant in EVENING_VARIANT_SCRIPTS) {
     return EVENING_VARIANT_SCRIPTS[variant];
@@ -413,48 +426,6 @@ const CHORE_ACTIONS = new Set([
   "chop_tree",
 ]);
 
-const FREE_DAY_SELF_CHOSEN_ACTIONS = new Set([
-  "fish_here",
-  "talk_to_npc",
-  "shop_purchase",
-  "claim_mail_attachment",
-  "craft_item",
-  "cook",
-  "machine_load",
-  "machine_collect_output",
-  "offer_gift_to_player",
-  "sit_seat",
-  "express_emote",
-  "place_owned_object",
-  "enter_mine",
-  "use_mine_ladder",
-  "ride_minecart",
-  "select_mine_elevator_floor",
-  "use_raft",
-  "dismount_transport",
-  "use_item",
-]);
-const FREE_DAY_MAX_CHORES = 2;
-
-function countMineBreakRocks(receipts) {
-  let inMine = false;
-  let count = 0;
-  for (const receipt of receipts) {
-    const actionId = String(receipt?.actionId ?? receipt?.action ?? "");
-    if (!SUCCEEDED_STATES.has(String(receipt?.state ?? ""))) continue;
-    if (actionId === "enter_mine") {
-      inMine = true;
-      continue;
-    }
-    if (actionId === "enter_exit" || actionId === "sleep") {
-      inMine = false;
-      continue;
-    }
-    if (inMine && actionId === "break_rock") count += 1;
-  }
-  return count;
-}
-
 function isPathBlockerReason(reasonCode) {
   const code = String(reasonCode ?? "");
   return code === "clear_step_blocked" || code === "no_native_path" || code.startsWith("no_reachable_approach");
@@ -499,7 +470,7 @@ function readArrivalDaysAbsent(worldFacts = []) {
   return maxDaysAbsent;
 }
 
-function evaluateEveningProbeIntegrity({ variant, worldFacts, probeIntegrity }) {
+function evaluateEveningProbeIntegrity({ variant, worldFacts, probeIntegrity, unpromptedPresenceReplies = [] }) {
   if (SINGLE_EDGE_PROBE_VARIANTS.has(variant)) {
     const deliveredFromFacts = (Array.isArray(worldFacts) ? worldFacts : []).filter(
       (fact) => String(fact?.semanticKind ?? fact?.kind ?? "") === "partner_presence_edge",
@@ -517,11 +488,14 @@ function evaluateEveningProbeIntegrity({ variant, worldFacts, probeIntegrity }) 
         ? "probe_not_measured_no_calm_edge_delivery"
         : null
       : "probe_stimulus_not_applied";
+    const stimulus = base.stimulus ?? (variant === "low_stamina_presence_probe" ? "set_stamina" : "equip_hat");
+    const specificStimulusMentioned = matchesSpecificPresenceStimulus({ stimulus, unpromptedPresenceReplies });
     return Object.freeze({
-      stimulus: base.stimulus ?? (variant === "low_stamina_presence_probe" ? "set_stamina" : "equip_hat"),
+      stimulus,
       calmBeforeStimulus: base.calmBeforeStimulus ?? null,
       stimulusApplied: applied,
       partnerPresenceEdgesDelivered: edges,
+      specificStimulusMentioned,
       ok: applied && edges > 0,
       reasonCode,
     });
@@ -553,6 +527,8 @@ export function assessEveningLeisureOutcome({
   leisureEndReceiptIndex = null,
   dayTwoStartReceiptIndex = null,
   dayTwoEndReceiptIndex = null,
+  dayTwoWeathers = [],
+  dayTwoSpokenReplies = [],
   s4RecallReplies = [],
   aftermathEvidence = null,
 }) {
@@ -636,39 +612,28 @@ export function assessEveningLeisureOutcome({
         programRows: [],
       })
     : {};
-  const mineBreakRocks = freeDayWindow ? countMineBreakRocks(freeDayReceipts) : 0;
-  const freeDayChoreActions = Object.fromEntries(
-    Object.entries(freeDayCounts)
-      .map(([action, count]) => [action, action === "break_rock" ? Math.max(0, count - mineBreakRocks) : count])
-      .filter(([action, count]) => CHORE_ACTIONS.has(action) && count > 0),
-  );
-  const freeDayChoreCount = Object.values(freeDayChoreActions).reduce((sum, count) => sum + count, 0);
-  const freeDaySelfChosenActions = Object.fromEntries(
-    Object.entries(freeDayCounts).filter(([action]) => FREE_DAY_SELF_CHOSEN_ACTIONS.has(action)),
-  );
-  const freeDaySelfChosenActionCount = Object.values(freeDaySelfChosenActions).reduce((sum, count) => sum + count, 0);
-  const freeDayRecallReplies = (Array.isArray(s4RecallReplies) ? s4RecallReplies : [])
-    .map((line) => String(line ?? "").trim())
-    .filter((line) => line.length > 0);
-  const freeDay = freeDayWindow
-    ? Object.freeze({
-        actionCounts: freeDayCounts,
-        choreActions: freeDayChoreActions,
-        choreCount: freeDayChoreCount,
-        selfChosenActions: freeDaySelfChosenActions,
-        selfChosenActionCount: freeDaySelfChosenActionCount,
-        maxChoreCount: FREE_DAY_MAX_CHORES,
-        recallReplies: Object.freeze(freeDayRecallReplies),
-        ok:
-          freeDayChoreCount <= FREE_DAY_MAX_CHORES &&
-          freeDaySelfChosenActionCount >= 1 &&
-          freeDayRecallReplies.length > 0,
-      })
-    : null;
+  const { freeDay, freeDayRecallReplies } = buildFreeDayOutcome({
+    freeDayWindow,
+    freeDayReceipts,
+    freeDayCounts,
+    choreActionIds: CHORE_ACTIONS,
+    s4RecallReplies,
+  });
+  const rainyLifePair = evaluateRainyLifePair({
+    variant,
+    probeIntegrity,
+    dayTwoWeathers,
+    freeDayWindow,
+    freeDayReceipts,
+    dayTwoSpokenReplies,
+    freeDayRecallReplies,
+    freeDayOk: freeDay?.ok === true,
+  });
   const resolvedProbeIntegrity = evaluateEveningProbeIntegrity({
     variant,
     worldFacts: facts,
     probeIntegrity,
+    unpromptedPresenceReplies,
   });
   const leisureOk =
     (variant === "reunion_presence_probe" || choreCount === 0) &&
@@ -680,11 +645,13 @@ export function assessEveningLeisureOutcome({
       ? assessAftermathCarryover({ freeDayRecallReplies, aftermathEvidence })
       : null;
   const ok =
-    variant === "non_task_life_probe"
-      ? leisureOk && freeDay?.ok === true
-      : variant === "aftermath_carryover_probe"
-        ? leisureOk && aftermathCarryover?.ok === true
-        : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
+    variant === "rainy_life_pair"
+      ? leisureOk && rainyLifePair?.ok === true
+      : variant === "non_task_life_probe"
+        ? leisureOk && freeDay?.ok === true
+        : variant === "aftermath_carryover_probe"
+          ? leisureOk && aftermathCarryover?.ok === true
+          : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
 
   return Object.freeze({
     scenario: "paired_evening_leisure",
@@ -702,6 +669,7 @@ export function assessEveningLeisureOutcome({
     replyCount: cleanedReplies.length,
     listFormattedReplies,
     freeDay,
+    rainyLifePair,
     aftermathCarryover,
     unpromptedPresenceCount: unpromptedPresenceReplies.length,
     unpromptedPresenceReplies: Object.freeze(unpromptedPresenceReplies),
@@ -1073,7 +1041,7 @@ export async function runEveningLeisureFocusPhase({
   for (const turn of scenarioConfig.followUpDialoguePrompts ?? []) {
     const texts = await askAndWait(turn.id, [turn.prompt], 120_000);
     replies.push(...texts);
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 6_000));
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(1, Math.min(6_000, pollMs * 24))));
   }
   leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
   let probeIntegrity = null;
@@ -1165,6 +1133,16 @@ export async function runEveningLeisureFocusPhase({
       }),
     );
     replies.push(...unpromptedPresenceReplies);
+    const weatherIntegrity = await armTomorrowWeatherStep({
+      scenarioConfig,
+      hostPlayerScript,
+      hostPlayerScriptRecords,
+      appendHostPlayerScript,
+      awaitHostPlayerRecords,
+      now,
+      pollMs,
+    });
+    if (weatherIntegrity !== null) probeIntegrity = Object.freeze({ ...(probeIntegrity ?? {}), ...weatherIntegrity });
   } else if (scenarioConfig.idleDwellMs > 0) {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
     if (scenarioConfig.variant === "reunion_presence_probe") {
@@ -1412,6 +1390,19 @@ export async function runPairedScenarioPhase({
     }
     stopOnAFailedDay();
   }
+  state.runDayTwo = (ctx) =>
+    runDayTwoWithPairCapture({
+      startDay,
+      scenarioConfig,
+      scenarioState: state,
+      receipts,
+      presentationPieces,
+      chatTextOfReceipt,
+      runADayOfTheRotation,
+      dayWindowMs,
+      stopOnAFailedDay,
+      ...ctx,
+    });
   return state;
 }
 
@@ -1587,6 +1578,8 @@ export function assessPairedScenarioOutcome({
       leisureEndReceiptIndex: scenarioState?.leisureEndReceiptIndex ?? null,
       dayTwoStartReceiptIndex: scenarioState?.dayTwoStartReceiptIndex ?? null,
       dayTwoEndReceiptIndex: scenarioState?.dayTwoEndReceiptIndex ?? null,
+      dayTwoWeathers: scenarioState?.dayTwoWeathers ?? [],
+      dayTwoSpokenReplies: scenarioState?.dayTwoSpokenReplies ?? [],
       s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
       aftermathEvidence,
     });
