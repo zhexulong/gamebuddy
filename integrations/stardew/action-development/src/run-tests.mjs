@@ -6,7 +6,7 @@ import { assertStardewDecompileRoot, STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from
 
 const PACKAGE_DIRECTORY = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const TEST_DIRECTORY = path.join(PACKAGE_DIRECTORY, "tests");
-const SAFE_TEST_FILE = /^[a-z0-9][a-z0-9-]*\.test\.mjs$/u;
+export const SAFE_TEST_FILE = /^[a-z0-9][a-z0-9_-]*\.test\.mjs$/u;
 
 /*
  * A test that cannot run without a licensed game folder says so in its own header:
@@ -54,17 +54,20 @@ function decompiledReferenceIsUsable() {
  * Split the package's tests into the ones that can run here and the ones that declare a prerequisite
  * this machine does not meet, with the reason each gave.
  */
-export async function listPackageTests({ environment = process.env } = {}) {
+export async function listPackageTests({ environment = process.env, directory = TEST_DIRECTORY } = {}) {
   let entries;
   try {
-    entries = await readdir(TEST_DIRECTORY, { withFileTypes: true });
+    entries = await readdir(directory, { withFileTypes: true });
   } catch {
     fail("tests_unreadable");
   }
-  const names = entries
-    .filter((entry) => entry.isFile() && SAFE_TEST_FILE.test(entry.name))
+  const discovered = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".test.mjs"))
     .map((entry) => entry.name)
     .sort();
+  const unsafe = discovered.filter((name) => !SAFE_TEST_FILE.test(name));
+  if (unsafe.length > 0) fail("unsafe_test_name:" + unsafe.join(","));
+  const names = discovered;
   if (names.length === 0) fail("tests_missing");
 
   const gameFolder = await gameFolderIsUsable(environment);
@@ -72,7 +75,7 @@ export async function listPackageTests({ environment = process.env } = {}) {
   const runnable = [];
   const blocked = [];
   for (const name of names) {
-    const source = await readFile(path.join(TEST_DIRECTORY, name), "utf8");
+    const source = await readFile(path.join(directory, name), "utf8");
     const lines = source.split("\n");
     const declared = GAME_FOLDER_MARKER.exec(lines.find((line) => GAME_FOLDER_MARKER.test(line)) ?? "");
     if (declared !== null && !gameFolder) {
