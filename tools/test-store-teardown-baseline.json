@@ -1,7 +1,7 @@
 {
   "note": "Store-opening source lines per committed host/src test file. Update deliberately, in its own commit; a file with no entry has an allowance of zero.",
-  "revision": "7137296fb",
-  "files": 63,
+  "revision": "fb3ec04a6",
+  "files": 62,
   "openings": {
     "composition/companion-session-reflection.test.ts": 1,
     "composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.private.test.ts": 1,
@@ -23,7 +23,6 @@
     "continuity-semantic-store/continuity-semantic-production-store.chat-selection.test.ts": 1,
     "continuity-semantic-store/continuity-semantic-production-store.private.test.ts": 24,
     "continuity-semantic-store/continuity-semantic-store-lock-budget.test.ts": 21,
-    "continuity-semantic-store/second-chat-settlement.probe.test.ts": 1,
     "game-relationship-tone-mount.private.test.ts": 2,
     "magic-context-airp-kv-invariants.test.ts": 1,
     "magic-context-memory-roundtrip.private.test.ts": 2,
