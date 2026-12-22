@@ -47,7 +47,7 @@ import {
 } from "./check-frontend-reads-have-producers.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-frontend-reads-have-producers.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "product", "check-frontend-reads-have-producers.mjs");
 
 /** A throwaway tree written at the real relative paths, so the gate's own scope rules decide what is read. */
 function withFixtureRoot(specs, run) {

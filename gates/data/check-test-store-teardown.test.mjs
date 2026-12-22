@@ -12,7 +12,11 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const GATE = join(REPOSITORY_ROOT, "gates", "data", "check-test-store-teardown.mjs");
-const REAL_OPENERS = ["createChatThreadStore", "migrateProductionContinuityStoreSchema", "openProductionContinuityStore"];
+const REAL_OPENERS = [
+  "createChatThreadStore",
+  "migrateProductionContinuityStoreSchema",
+  "openProductionContinuityStore",
+];
 
 function withFixtureTree(build, run) {
   const root = mkdtempSync(join(tmpdir(), "gb-store-teardown-"));

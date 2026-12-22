@@ -19,6 +19,7 @@ import { inspectFixtureTransaction } from "../packages/stardew-tooling/src/stard
 
 const execFile = promisify(execFileCallback);
 const TOOLS_DIR = fileURLToPath(new URL(".", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 function restoreEnv(name, previous) {
   if (previous === undefined) delete process.env[name];
@@ -128,7 +129,7 @@ test("the CLI prints the process environment's roots as JSON", async () => {
   delete env[STARDEW_FIXTURE_ROOT_ENV];
   const { stdout } = await execFile(
     process.execPath,
-    [join(TOOLS_DIR, "packages", "stardew-tooling", "src", "stardew-fixture-roots.mjs"), "--print-json"],
+    [join(REPO_ROOT, "packages", "stardew-tooling", "src", "stardew-fixture-roots.mjs"), "--print-json"],
     {
       env,
       windowsHide: true,

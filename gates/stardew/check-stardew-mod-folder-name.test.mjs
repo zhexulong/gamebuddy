@@ -16,7 +16,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
  */
 
 const REPO = repositoryRoot(import.meta.url);
-const CHECK = join(REPO, "tools", "check-stardew-mod-folder-name.mjs");
+const CHECK = join(REPO, "gates", "stardew", "check-stardew-mod-folder-name.mjs");
 
 function runCheck(...args) {
   try {
@@ -39,7 +39,10 @@ async function agreeingTree() {
     "integrations/stardew/GameBuddy.Stardew.csproj",
     "<Project><PropertyGroup><ModFolderName>GameBuddy</ModFolderName></PropertyGroup></Project>\n",
   );
-  await write("tools/lib/stardew-fixture-profile.mjs", "export const modRoot = join(mods, STARDEW_MOD_FOLDER);\n");
+  await write(
+    "packages/stardew-tooling/src/stardew-fixture-profile.mjs",
+    "export const modRoot = join(mods, STARDEW_MOD_FOLDER);\n",
+  );
   await write("tools/lib/stardew-mod-config.ps1", "function Get-GameBuddyStardewModConfigPath([string]$ModsPath) {}\n");
   await write(
     "tools/live-run/stardew/launch-ladder-live.mjs",
@@ -89,7 +92,7 @@ test("a JavaScript seam that spells the folder under Mods is named", async () =>
   const root = await agreeingTree();
   try {
     await writeFile(
-      join(root, "tools/lib/stardew-fixture-profile.mjs"),
+      join(root, "packages/stardew-tooling/src/stardew-fixture-profile.mjs"),
       'export const config = join(profile, "Mods", "GameBuddy.Stardew", "config.json");\n',
       "utf8",
     );

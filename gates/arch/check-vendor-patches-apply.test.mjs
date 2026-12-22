@@ -38,7 +38,7 @@ import { assertNonVacuous } from "../../tools/lib/assert-non-vacuous.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-vendor-patches-apply.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "arch", "check-vendor-patches-apply.mjs");
 const PATCH_DIRECTORY = join(REPOSITORY_ROOT, "patches", "vendor-magic-context");
 const SEAM_FILE = "packages/pi-plugin/src/context-handler.ts";
 /** The context line the shipped patch's second hunk anchors on: one edit here is one drifted line, nothing more. */

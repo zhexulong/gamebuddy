@@ -92,5 +92,5 @@ function cliMain(argv) {
   process.exitCode = 2;
 }
 
-const isCli = process.argv[1]?.replaceAll("\\", "/").endsWith("tools/lib/stardew-fixture-roots.mjs") === true;
+const isCli = process.argv[1]?.replaceAll("\\", "/").endsWith("stardew-fixture-roots.mjs") === true;
 if (isCli) cliMain(process.argv.slice(2));

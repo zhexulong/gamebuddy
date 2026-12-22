@@ -39,7 +39,7 @@ import { cleanOutputLines } from "../../tools/lib/subprocess-output.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CHECKER = path.join(HERE, "check-child-output-parsing.mjs");
-const FIXTURES = path.join(HERE, "fixtures", "child-output");
+const FIXTURES = path.join(HERE, "..", "..", "tools", "fixtures", "child-output");
 const PRE_FIX_GATE = path.join(FIXTURES, "draft-coverage-before-3005803c.txt");
 const REAL_CAPTURE = path.join(FIXTURES, "draft-coverage-line-report.txt");
 
