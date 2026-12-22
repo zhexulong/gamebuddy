@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { CompanionLoop } from "./companion-loop.js";
 import { MAGIC_CONTEXT_REFUSED_TURN_ENTRY_TYPE } from "./companion-turn-refusal.js";
 import { programSettledDigest } from "./program-settlement-digest.js";
@@ -20,24 +19,13 @@ import {
 } from "./event-pump.js";
 
 /**
- * What the player receives for one Game turn: ONE bubble - the turn's reaction sound at its head, then the words.
- *
- * WHICH SOUND IS DELIBERATELY NOT PREDICTED. It is seeded by the turn's own identity (`selectReactionSound`), and since
- * 2026-12-07 that identity is the pump-minted `batchId`: the authenticated source event mints no presentation identity at
- * all, which is the whole of this unit. So the assertion names the shape the player hears - one declared sound in their own
- * language, then her words verbatim - and the bubble's identity is the turn, never the fact that opened it.
+ * What the player receives for one Game turn: ONE bubble carrying the companion's own words verbatim, with zero
+ * Host-prepended interjection or synthetic text.
  */
-function assertOnePresentedBubble(presented: readonly unknown[], locale: string, words: string): void {
+function assertOnePresentedBubble(presented: readonly unknown[], _locale: string, words: string): void {
   assert.equal(presented.length, 1, `the turn presents exactly one bubble (got ${String(presented.length)})`);
   const text = (presented[0] as { text: string }).text;
-  const suffix = ` ${words}`;
-  assert.ok(text.endsWith(suffix), `the bubble carries her words verbatim at the end (got ${JSON.stringify(text)})`);
-  const sound = text.slice(0, text.length - suffix.length);
-  const vocabulary = GAME_DELIVERY_PACING.reaction?.byLanguage[locale.split("-")[0] ?? ""] ?? [];
-  assert.ok(
-    vocabulary.includes(sound),
-    `the bubble opens with a declared reaction sound (got ${JSON.stringify(sound)})`,
-  );
+  assert.equal(text, words, `the bubble carries her words verbatim without Host prefix (got ${JSON.stringify(text)})`);
 }
 
 type SessionEvent = {

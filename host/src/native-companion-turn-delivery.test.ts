@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { GAME_DELIVERY_PACING, selectReactionSound } from "./companion-delivery-pacing.js";
+import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { CompanionLoop, NO_NATIVE_PRESENTER, SILENT_TERMINATOR, silentTerminatorReason } from "./companion-loop.js";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import { FACT_PRODUCER, TURN_OPENINGS } from "./event-pump.js";
@@ -99,7 +99,6 @@ function attachBubble(fx: ReturnType<typeof fakeSession>, sinks: NativeCompanion
     stageDirection: NATIVE_BUBBLE_STAGE_DIRECTION,
     scaffolding: NATIVE_BUBBLE_SCAFFOLDING,
     pacing: GAME_DELIVERY_PACING,
-    turn: { id: "player_source_1", locale: "zh-CN" },
   });
   observer.open();
   observer.openPreviews();
@@ -133,13 +132,6 @@ function streamMessage(
   fx.emit({ type: "message_end", message: final });
 }
 
-/** The turn's own opening sound, read from the same authority the delivery reads it from. */
-function soundOf(turnId = "player_source_1"): string {
-  const sound = selectReactionSound(turnId, "zh-CN", GAME_DELIVERY_PACING.reaction!);
-  assert.notEqual(sound, null, "this case states the sound as the bubble's head, so it must exist");
-  return sound!;
-}
-
 /**
  * The bubble one delivery committed, or a failure that names what withheld it.
  *
@@ -155,7 +147,6 @@ test("a turn that also calls tools says everything it said in ONE bubble, in ord
   const fx = fakeSession();
   const recorded = record();
   const observer = attachBubble(fx, recorded.sinks);
-  const sound = soundOf();
 
   // Three assistant messages: the first two speak and then act (the shape a live run lost), the last one is the
   // answer. One prompt turn produced all three, so the player gets one bubble.
@@ -171,8 +162,8 @@ test("a turn that also calls tools says everything it said in ONE bubble, in ord
 
   assert.deepEqual(
     recorded.bubbles,
-    [`${sound} 先出门去农场。 种子得先去买。回头再浇水。 都弄好了。`],
-    "one delivery, the sound at its head and every message in arrival order",
+    ["先出门去农场。 种子得先去买。回头再浇水。 都弄好了。"],
+    "one delivery, every message in arrival order without Host-prepended words",
   );
   // THE PROPERTY, not the string: the bubble contains each contributing message's own text. Keeping only the last
   // message would satisfy a delivery-equals-one-bubble check and fail this one.
@@ -226,7 +217,7 @@ test("a part the surface deliberately withholds is named with a countable reason
   observer.deliverTurn();
   await observer.close();
 
-  assert.deepEqual(recorded.bubbles, [`${soundOf()} 我回来了。`]);
+  assert.deepEqual(recorded.bubbles, ["我回来了。"]);
   assert.deepEqual(recorded.messages, [
     { textParts: 1, suppression: "blank_text" },
     { textParts: 1, suppression: "empty_after_projection" },
@@ -274,7 +265,7 @@ test("a 108-character turn arrives whole: nothing below the transport is cut", a
   await observer.close();
 
   const delivered = recorded.bubbles[0]!;
-  assert.deepEqual(recorded.bubbles, [`${soundOf()} ${speech}`], "the turn reaches the line exactly as she said it");
+  assert.deepEqual(recorded.bubbles, [speech], "the turn reaches the line exactly as she said it");
   assert.equal(
     bubble.truncatedChars,
     0,
@@ -296,17 +287,16 @@ test("a turn past the transport's ceiling is cut there, and the bubble's own rec
   const bubble = deliveredBubble(observer.deliverTurn());
   await observer.close();
 
-  const sound = soundOf();
   const delivered = recorded.bubbles[0]!;
   assert.equal(delivered.length, MAX_COMPANION_PRESENTATION_TEXT_CHARS, "cut at the wire's own bound, not below it");
   assert.equal(
     bubble.truncatedChars,
-    oneLongSentence.length - (MAX_COMPANION_PRESENTATION_TEXT_CHARS - sound.length - 1),
+    oneLongSentence.length - MAX_COMPANION_PRESENTATION_TEXT_CHARS,
     "the characters the wire refused are counted on the record the caller reads",
   );
   assert.ok(bubble.truncatedChars > 0, "this case must actually truncate, or the naming is never exercised");
   assert.equal(bubble.sentencesDropped, 0, "no complete sentence fitted, so none was dropped whole");
-  assert.ok(delivered.startsWith(`${sound} `));
+  assert.ok(delivered.startsWith("这"));
 });
 
 test("a revoked turn speaks nothing, and one turn cannot deliver twice", async () => {
@@ -369,7 +359,7 @@ test("a provider refusal is a refusal, not a bubble", async () => {
   assert.deepEqual(rejections, ["error"]);
   // The refusal withheld the failing message; the turn's earlier sentence is still speech the player has not heard,
   // so the bubble carries it rather than dropping the whole turn on the provider's refusal.
-  assert.deepEqual(recorded.bubbles, [`${soundOf()} 先出门去农场。`]);
+  assert.deepEqual(recorded.bubbles, ["先出门去农场。"]);
   assert.equal(bubble.delivered, 1);
 });
 
@@ -383,7 +373,7 @@ test("the bubble's parts report stays per message, because the delivery account 
 
   assert.deepEqual(recorded.messages, [{ textParts: 2, suppression: null }]);
   assert.equal(recorded.bubbles.length, 1);
-  assert.deepEqual(recorded.bubbles[0], `${soundOf()} 一。二。`);
+  assert.deepEqual(recorded.bubbles[0], "一。二。");
 });
 
 /** The type this file also pins: `deliverTurn` reports the bubble, and nothing else. */
@@ -563,7 +553,6 @@ test("turn_withheld_entirely_never_settles: every delivery names what reached th
     stageDirection: NATIVE_BUBBLE_STAGE_DIRECTION,
     scaffolding: NATIVE_BUBBLE_SCAFFOLDING,
     pacing: GAME_DELIVERY_PACING,
-    turn: { id: "player_source_1", locale: "zh-CN" },
   });
   messageUnitObserver.open();
   const messageUnitAnswer = messageUnitObserver.deliverTurn();
@@ -800,7 +789,6 @@ async function driveTurn(turn: DrivenTurn): Promise<BubbleObservation> {
       stageDirection: NATIVE_BUBBLE_STAGE_DIRECTION,
       scaffolding: NATIVE_BUBBLE_SCAFFOLDING,
       pacing: GAME_DELIVERY_PACING,
-      turn: { id: "player_source_1", locale: "zh-CN" },
     },
   );
   observer.open();
@@ -916,11 +904,6 @@ function markerOnlyTexts(): readonly string[] {
  */
 const SPOKEN_TEXTS = Object.freeze(["嗯。", "？", "？？", "。嗯", "…… 好吧", "我回来了。"]);
 
-/** The bubble's speech, with the turn's own opening sound removed: the sound is a word, so leaving it in hides the defect. */
-function speechOf(bubble: string, sound: string): string {
-  return bubble.startsWith(`${sound} `) ? bubble.slice(sound.length + 1) : bubble;
-}
-
 test("a bubble is a thing said: a turn of dots delivers nothing and says why, and a dotted sentence still speaks", async () => {
   // `round79`'s own three deliveries, replayed: `chars 5 / 5 / 2`, every one of them ellipses.
   const replayed = [];
@@ -963,7 +946,7 @@ test("a bubble is a thing said: a turn of dots delivers nothing and says why, an
   streamSaid(mixed.emit, ["我回来了。"]);
   const mixedBubble = deliveredBubble(mixedObserver.deliverTurn());
   await mixedObserver.close();
-  assert.deepEqual(mixedRecord.bubbles, [`${soundOf()} 我回来了。`], "the turn delivers its line and nothing else");
+  assert.deepEqual(mixedRecord.bubbles, ["我回来了。"], "the turn delivers its line and nothing else");
   assert.equal(mixedBubble.chars, mixedRecord.bubbles[0]!.length);
   assert.deepEqual(mixedRecord.messages, [
     { textParts: 1, suppression: punctuationOnlyReason(2) },
@@ -971,7 +954,7 @@ test("a bubble is a thing said: a turn of dots delivers nothing and says why, an
   ]);
 });
 
-test("deliverTurn omits the reaction interjection on bracket-only text so stripInlineAudioTags leaves no lone sound bubble", async () => {
+test("deliverTurn passes bracket-only text through untouched so bubble projection collapses it to empty", async () => {
   const { stripInlineAudioTags } = await import("./companion-speech-dehydration.js");
   for (const paren of ["（蹲在地头等锄头过完这一截，没吭声）", "（水壶灌满了，一垄一垄往下浇）"]) {
     const turn = await driveTurn({ site: `paren:${paren}`, said: [paren] });
@@ -979,13 +962,11 @@ test("deliverTurn omits the reaction interjection on bracket-only text so stripI
     assert.equal(stripInlineAudioTags(turn.bubbles[0]!), "", `${turn.site}: bubble projection must collapse to empty`);
   }
   const mixed = await driveTurn({ site: "mixed_tag", said: ["（轻声）种子我已经帮你种好啦。"] });
-  assert.equal(mixed.bubbles.length, 1);
-  assert.ok(mixed.bubbles[0]!.startsWith(`${soundOf()} `));
-  assert.equal(stripInlineAudioTags(mixed.bubbles[0]!), `${soundOf()} 种子我已经帮你种好啦。`);
+  assert.deepEqual(mixed.bubbles, ["（轻声）种子我已经帮你种好啦。"]);
+  assert.equal(stripInlineAudioTags(mixed.bubbles[0]!), "种子我已经帮你种好啦。");
 });
 
 test("a_bubble_is_a_thing_said: every withheld name is examined, and no delivered bubble lacks a word", async () => {
-  const sound = soundOf();
   const observations: BubbleObservation[] = [];
   const findings: string[] = [];
   const examined: string[] = [];
@@ -1044,9 +1025,9 @@ test("a_bubble_is_a_thing_said: every withheld name is examined, and no delivere
   let deliveredWithoutWords = 0;
   for (const observation of observations)
     for (const bubble of observation.bubbles)
-      if (isSilenceOnly(speechOf(bubble, sound))) {
+      if (isSilenceOnly(bubble)) {
         deliveredWithoutWords += 1;
-        findings.push(`a_bubble_is_a_thing_said:${observation.site}:${JSON.stringify(speechOf(bubble, sound))}`);
+        findings.push(`a_bubble_is_a_thing_said:${observation.site}:${JSON.stringify(bubble)}`);
       }
 
   assert.ok(
@@ -1056,10 +1037,6 @@ test("a_bubble_is_a_thing_said: every withheld name is examined, and no delivere
   // THE READERS ARE PROVEN LIVE, so a green line is not a blind detector's silence.
   assert.equal(isSilenceOnly("……"), true, "the silence reader does not fire on the text `round79` delivered");
   assert.equal(isSilenceOnly("？"), false, "the silence reader would swallow a lone question mark, which is speech");
-  assert.ok(
-    isSilenceOnly(speechOf(`${sound} ……`, sound)),
-    "the bubble's own speech is not read: with the sound left in, a dots bubble would pass as a word",
-  );
 
   process.stdout.write(
     `\na_bubble_is_a_thing_said: reasons examined ${String(WITHHELD_KINDS.length)} · named ${String(named)} · ` +

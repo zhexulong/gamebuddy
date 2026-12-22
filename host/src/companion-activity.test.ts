@@ -7,7 +7,6 @@ import {
   type CompanionActivityPoint,
   type CompanionActivityState,
 } from "./companion-activity.js";
-import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { CompanionLoop } from "./companion-loop.js";
 import { FACT_PRODUCER } from "./event-pump.js";
 
@@ -256,10 +255,8 @@ test("no published state reaches the prompt Pi receives or the text the player i
   // spelling, so a later refactor that renamed points could not slip one in as a JSON fragment.
   for (const batch of run.batches)
     assert.equal(batch.includes(COMPANION_ACTIVITY_LINE), false, "the prompt carries no activity channel");
-  // The presented path: every bubble is this surface's registered reaction sound followed by her own words, one
-  // bubble per turn. A state that reached the bubble would be a segment nobody wrote, which is what rule "never in her
-  // voice" forbids.
-  const vocabulary = GAME_DELIVERY_PACING.reaction!.byLanguage.zh!;
+  // The presented path: every bubble carries only her own words, one bubble per turn. A state that reached the
+  // bubble would be a segment nobody wrote, which is what rule "never in her voice" forbids.
   const herWords = ["先出门去农场。", "水浇好了。", "还有三块地。"];
   assert.equal(
     run.presented.length > 0,
@@ -273,11 +270,8 @@ test("no published state reaches the prompt Pi receives or the text the player i
   );
   for (const bubble of run.presented) {
     const segments = bubble.split(" ");
-    // A turn whose batch carried no locale has no vocabulary to speak, so the sound is optional and its absence is not a
-    // missing piece - the rest of the check is about what the bubble says.
-    const said = vocabulary.includes(segments[0]!) ? segments.slice(1) : segments;
-    assert.equal(said.length > 0, true, `the bubble carried her words: ${JSON.stringify(bubble)}`);
-    for (const part of said)
+    assert.equal(segments.length > 0, true, `the bubble carried her words: ${JSON.stringify(bubble)}`);
+    for (const part of segments)
       assert.equal(
         herWords.includes(part),
         true,

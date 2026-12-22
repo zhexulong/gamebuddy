@@ -66,7 +66,6 @@ async function firstPieceDelayMs(opening: string, pacing: typeof CHAT_PACED_DELI
     stageDirection: CHAT_TRANSCRIPT_STAGE_DIRECTION,
     scaffolding: CHAT_TRANSCRIPT_SCAFFOLDING,
     pacing,
-    turn: { id: "turn_first_piece_bound", locale: "zh" },
   });
   observer.open();
   observer.openPreviews();
@@ -88,10 +87,9 @@ async function firstPieceDelayMs(opening: string, pacing: typeof CHAT_PACED_DELI
   fx.emit({ type: "message_end", message: assistant([text(opening)]) });
   for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
   await observer.close();
-  // The first piece is the sound; the opening sentence is the one that carries
-  // the player's text, whatever its length.
-  if (pieces.length < 2) return null;
-  return pieces[1]!.at;
+  // Without synthetic reaction prefixes, the first incremental piece IS the opening sentence itself.
+  if (pieces.length === 0) return null;
+  return pieces[0]!.at;
 }
 
 test("a long opening sentence is still spoken within the flat beat, not after its own typing time", async () => {
