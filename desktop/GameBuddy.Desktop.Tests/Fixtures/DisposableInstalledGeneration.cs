@@ -173,7 +173,7 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
         Directory.Move(generations, replacement);
         generationsJunction = generations;
         generationsTarget = replacement;
-        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{generations}\" \"{replacement}\"")
+        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /J \"{generations}\" \"{replacement}\"")
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -241,7 +241,7 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{linkPath}\" \"{targetPath}\"")
+            using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c mklink /J \"{linkPath}\" \"{targetPath}\"")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
