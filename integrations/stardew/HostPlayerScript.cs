@@ -682,14 +682,26 @@ internal sealed class HostPlayerScriptChannel
         return null;
     }
 
-    private static Vector2[] NeighbourThenTile(int x, int y) => new[]
+    private static Vector2[] NeighbourThenTile(int x, int y)
     {
-        new Vector2(x, y + 1),
-        new Vector2(x + 1, y),
-        new Vector2(x - 1, y),
-        new Vector2(x, y - 1),
-        new Vector2(x, y),
-    };
+        var tiles = new List<Vector2>(25)
+        {
+            new(x, y + 1),
+            new(x + 1, y),
+            new(x - 1, y),
+            new(x, y - 1),
+            new(x, y),
+        };
+        for (int dy = -2; dy <= 2; dy++)
+        {
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != 2) continue;
+                tiles.Add(new Vector2(x + dx, y + dy));
+            }
+        }
+        return tiles.ToArray();
+    }
 
     /// <summary>
     /// Raise one balloon through the engine's PLAYER-emote entry, <c>Farmer.netDoEmote</c> - the call the engine's own

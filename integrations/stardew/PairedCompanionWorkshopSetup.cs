@@ -607,6 +607,48 @@ internal static class PairedCompanionWorkshopSetup
         return reserved;
     }
 
+    internal static Vector2? SelectWalkableCompanionStandingTile(
+        StardewValley.Farm farm,
+        Vector2 cropTile,
+        int separationMin,
+        int separationMax,
+        Func<Vector2, bool> isStandable,
+        Func<Point, bool>? isDoorWalkable,
+        IReadOnlyList<Point> cardinalSteps)
+    {
+        List<Vector2> candidates = Enumerable.Range(-separationMax, separationMax * 2 + 1)
+            .SelectMany(offsetX => Enumerable.Range(-separationMax, separationMax * 2 + 1)
+                .Select(offsetY => new Vector2(cropTile.X + offsetX, cropTile.Y + offsetY)))
+            .Where(tile => farm.isTileOnMap(tile)
+                && !farm.objects.ContainsKey(tile)
+                && !farm.terrainFeatures.ContainsKey(tile)
+                && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
+                && Math.Max(Math.Abs(tile.X - cropTile.X), Math.Abs(tile.Y - cropTile.Y)) >= separationMin
+                && Math.Max(Math.Abs(tile.X - cropTile.X), Math.Abs(tile.Y - cropTile.Y)) <= separationMax
+                && isStandable(tile))
+            .OrderBy(tile => Math.Max(Math.Abs(tile.X - cropTile.X), Math.Abs(tile.Y - cropTile.Y)))
+            .ThenBy(tile => tile.X)
+            .ThenBy(tile => tile.Y)
+            .ToList();
+        if (candidates.Count == 0)
+            return null;
+        if (isDoorWalkable is not null)
+        {
+            foreach (Vector2 tile in candidates)
+            {
+                if (isDoorWalkable(new Point((int)tile.X, (int)tile.Y))
+                    && cardinalSteps.Count(step => isDoorWalkable(new Point((int)tile.X + step.X, (int)tile.Y + step.Y))) >= 2)
+                    return tile;
+            }
+            foreach (Vector2 tile in candidates)
+            {
+                if (cardinalSteps.Any(step => isDoorWalkable(new Point((int)tile.X + step.X, (int)tile.Y + step.Y))))
+                    return tile;
+            }
+        }
+        return candidates[0];
+    }
+
     private static bool CanPlaceMachineAt(StardewValley.Farm farm, Vector2 tile) =>
         farm.isTileOnMap(tile)
         && !farm.isWaterTile((int)tile.X, (int)tile.Y)

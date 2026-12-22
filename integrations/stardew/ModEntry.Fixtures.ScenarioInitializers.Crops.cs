@@ -589,21 +589,14 @@ public sealed partial class ModEntry
         // HER TILE FIRST, then the container beside it: she is placed outside the six tiles that used to carry other
         // farmers, and the container is a subject her OWN observation has to carry for S2 - so the container is the
         // thing that moves with her, never the other way round.
-        Vector2? companionTile = Enumerable.Range(-PairedCompanionSeparationMaximumTiles, PairedCompanionSeparationMaximumTiles * 2 + 1)
-            .SelectMany(offsetX => Enumerable.Range(-PairedCompanionSeparationMaximumTiles, PairedCompanionSeparationMaximumTiles * 2 + 1)
-                .Select(offsetY => new Vector2(cropTile.X + offsetX, cropTile.Y + offsetY)))
-            .Where(tile => farm.isTileOnMap(tile)
-                && !farm.objects.ContainsKey(tile)
-                && !farm.terrainFeatures.ContainsKey(tile)
-                && !farm.warps.Any(warp => warp.X == (int)tile.X && warp.Y == (int)tile.Y)
-                && ChebyshevTileDistance(tile, cropTile) >= PairedCompanionSeparationMinimumTiles
-                && ChebyshevTileDistance(tile, cropTile) <= PairedCompanionSeparationMaximumTiles
-                && StardewBodyController.IsStandableTile(farm, witness, tile))
-            .OrderBy(tile => ChebyshevTileDistance(tile, cropTile))
-            .ThenBy(tile => tile.X)
-            .ThenBy(tile => tile.Y)
-            .Cast<Vector2?>()
-            .FirstOrDefault();
+        Vector2? companionTile = PairedCompanionWorkshopSetup.SelectWalkableCompanionStandingTile(
+            farm,
+            cropTile,
+            PairedCompanionSeparationMinimumTiles,
+            PairedCompanionSeparationMaximumTiles,
+            tile => StardewBodyController.IsStandableTile(farm, witness, tile),
+            hostDoor is { } companionDoor ? target => NativeLocalMultiDayWalkableFrom(farm, companionDoor, target) : null,
+            NativeLocalMultiDaySteps);
         if (companionTile is null)
             throw new InvalidOperationException("fixture_native_paired_companion_standing_missing");
 
