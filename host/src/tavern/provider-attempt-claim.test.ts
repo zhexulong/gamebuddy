@@ -6,9 +6,6 @@ import test, { describe } from "node:test";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import { readSourceShape } from "../test-support/source-shape.test-support.js";
 
-if (process.platform !== "win32")
-  throw new Error("Provider attempt claim durable attempt claim requires real Windows production mounting");
-
 const script = async (body: string) => {
   const root = await canonicalTestRoot("gamebuddy-p4b-");
   const facadeUrl = new URL("./provider-attempt-claim.js", import.meta.url).href;
@@ -71,7 +68,11 @@ test("Provider attempt claim facade is limited to private bridge and never impor
   );
 });
 
-describe("concurrent cases", { concurrency: 3 }, () => {
+const realWindowsMount = {
+  skip: process.platform !== "win32" ? "Provider attempt claim requires real Windows production mounting" : false,
+};
+
+describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
   test("provider attempt claimer claims exactly one durable generation-one attempt and reopening preserves it", async () => {
     const result = await script(`${mountPreamble}
   const first = await attempt.claim();
