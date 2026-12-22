@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -76,7 +76,7 @@ async function removeFixtureTree(directory) {
 }
 
 async function fixture(callback) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "equip-lifecycle-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "equip-lifecycle-"));
   const projectRoot = path.join(root, "project");
   const releaseDir = path.join(root, "release");
   const modsPath = path.join(root, "game", "Mods");

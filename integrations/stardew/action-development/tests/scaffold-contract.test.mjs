@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -42,7 +42,7 @@ async function writeFixtureFile(modRoot, relativePath, content) {
 }
 
 async function withScaffoldFixture(mutate = async () => {}) {
-  const fixtureRoot = await mkdtemp(path.join(os.tmpdir(), "gamebuddy-stardew-scaffold-"));
+  const fixtureRoot = await mkdtemp(path.join(await realpath(os.tmpdir()), "gamebuddy-stardew-scaffold-"));
   const modRoot = path.join(fixtureRoot, "integrations", "stardew");
   try {
     await writeFixtureFile(

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 import { materializeIndexTree } from "./index-tree.mjs";
 
 function runGit(cwd, args, env = process.env) {
@@ -12,7 +12,7 @@ function runGit(cwd, args, env = process.env) {
 }
 
 test("materializeIndexTree with repository: true never corrupts parent .git/config when hook GIT_* env is set", () => {
-  const repo = mkdtempSync(join(tmpdir(), "index-tree-parent-"));
+  const repo = canonicalTestRoot("index-tree-parent-");
   const prevEnv = {
     GIT_DIR: process.env.GIT_DIR,
     GIT_WORK_TREE: process.env.GIT_WORK_TREE,
@@ -56,6 +56,6 @@ test("materializeIndexTree with repository: true never corrupts parent .git/conf
       else process.env[k] = v;
     }
     tree?.dispose?.();
-    rmSync(repo, { recursive: true, force: true });
+    removeTestRoot(repo);
   }
 });

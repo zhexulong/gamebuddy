@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rmdir } from "node:fs/promises";
+import { mkdtemp, readdir, realpath, rmdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -28,7 +28,7 @@ for (const [mode, pattern, timeoutMs] of [
   ["hang", /child_failed/, 100],
 ]) {
   test(`fails closed when fake child ${mode}`, async () => {
-    const root = await mkdtemp(path.join(os.tmpdir(), "stardew-deterministic-result-"));
+    const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "stardew-deterministic-result-"));
     try {
       await assert.rejects(runDeterministicScenario({ identity, mode, timeoutMs, privateResultRoot: root }), pattern);
       assert.deepEqual(await readdir(root), []);

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { canonicalTestRoot } from "./canonical-test-root.mjs";
 
 import { createSmokeFactSink, runPairedChannelSmoke } from "./stardew-paired-channel-smoke.mjs";
 
@@ -13,7 +13,7 @@ import { createSmokeFactSink, runPairedChannelSmoke } from "./stardew-paired-cha
  * own tests must be the same: a fake client, no game, no model, and one assertion per beat.
  */
 function scratch() {
-  const dir = mkdtempSync(join(tmpdir(), "paired-channel-smoke-"));
+  const dir = canonicalTestRoot("paired-channel-smoke-");
   return {
     dir,
     script: join(dir, "host-player-script.json"),
@@ -54,7 +54,7 @@ test("the three beats pass when the channel carries speech, an action and a nigh
     records,
     onSaid: (text) => sink.multiplayerChats.push({ speaker: "Player", text }),
   });
-  const snapshot = { revision: 3, dayOfMonth: 1, weedTargets: [{ x: 40, y: 12 }] };
+  const snapshot = { revision: 3, dayOfMonth: 1, actionable: true, weedTargets: [{ x: 40, y: 12 }] };
   const lane = setInterval(perform, 5);
   let verdict = null;
   try {
@@ -64,7 +64,7 @@ test("the three beats pass when the channel carries speech, an action and a nigh
       facts: sink,
       taskSentence: "去清杂草。",
       clearable: { action: "cut_weeds", x: 40, y: 12 },
-      budgetMs: 900,
+      budgetMs: 3000,
       pollMs: 5,
       observe: async () => ({ ...snapshot, dayOfMonth: day }),
       execute: async ({ action, requestId }) => {

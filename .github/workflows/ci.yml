@@ -377,6 +377,8 @@ jobs:
       - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
       - run: pnpm run build
         working-directory: vendor/pi-koe/packages/voice-protocol
+      - run: pnpm run build
+        working-directory: vendor/pi-koe
       - run: pnpm install --frozen-lockfile
       # See the `host` job: the gate reads the installed copy, which the install above creates.
       - run: node gates/arch/check-vendor-build-artifacts.mjs

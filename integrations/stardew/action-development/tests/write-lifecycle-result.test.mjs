@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -44,7 +44,7 @@ test("serializer rejects completed with phase/code and failed with invalid phase
 });
 
 test("writer requires a fresh absolute private file", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "equip-lifecycle-result-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "equip-lifecycle-result-"));
   try {
     const resultFile = path.join(root, "result.json");
     await writeStardewClosureBackendResult(resultFile, { state: "completed" });

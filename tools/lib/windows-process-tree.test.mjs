@@ -12,10 +12,10 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 
 import {
   assertNoSurvivingStardewProcesses,
@@ -79,7 +79,7 @@ test("surviving processes are reported as a fact, split into ours and not ours",
 });
 
 test("the reclamation walk detaches links and leaves the real target alone", { skip: !IS_WINDOWS }, () => {
-  const root = mkdtempSync(join(tmpdir(), "gb-reclaim-"));
+  const root = canonicalTestRoot("gb-reclaim-");
   try {
     const canary = join(root, "canary-real");
     const sandbox = join(root, "sandbox");
@@ -112,12 +112,12 @@ test("the reclamation walk detaches links and leaves the real target alone", { s
     assert.equal(existsSync(join(canary, "sentinel.txt")), true);
     assert.equal(readFileSync(join(canary, "sentinel.txt"), "utf8"), "sentinel");
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
 test("a sandbox with no links still deletes, and reports no detach", { skip: !IS_WINDOWS }, () => {
-  const root = mkdtempSync(join(tmpdir(), "gb-reclaim-plain-"));
+  const root = canonicalTestRoot("gb-reclaim-plain-");
   try {
     const sandbox = join(root, "sandbox");
     mkdirSync(join(sandbox, "a", "b"), { recursive: true });
@@ -126,7 +126,7 @@ test("a sandbox with no links still deletes, and reports no detach", { skip: !IS
     assert.deepEqual(result.detached, []);
     assert.equal(existsSync(sandbox), false);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
@@ -134,7 +134,7 @@ test("a link is never descended into, so its target's FILES are never even enume
   // The canary check above proves the target survived. This proves WHY: the walk does not treat the link as a
   // directory. A walk that descended would still delete the link afterwards, so the canary alone would pass while
   // an inner unlink of the target's own files had already happened.
-  const root = mkdtempSync(join(tmpdir(), "gb-reclaim-walk-"));
+  const root = canonicalTestRoot("gb-reclaim-walk-");
   try {
     const target = join(root, "target-with-secret");
     const sandbox = join(root, "sandbox");
@@ -159,7 +159,7 @@ test("a link is never descended into, so its target's FILES are never even enume
     assert.equal(existsSync(join(target, "inside", "secret.txt")), true);
     assert.equal(existsSync(join(target, "inside")), true);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 

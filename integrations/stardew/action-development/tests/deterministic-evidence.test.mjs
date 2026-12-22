@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -16,7 +16,7 @@ const identity = Object.freeze({
 });
 
 async function withEvidenceRoot(callback) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "stardew-deterministic-evidence-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "stardew-deterministic-evidence-"));
   try { await callback(root); } finally { await rm(root, { recursive: true, force: true }); }
 }
 

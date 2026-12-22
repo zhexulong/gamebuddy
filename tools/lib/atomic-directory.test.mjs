@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readdir, rmdir, unlink, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { lstat, mkdir, readdir, rmdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { cleanupAtomicDirectory, commitAtomicDirectory, prepareAtomicDirectory } from "./atomic-directory.mjs";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 
 async function cleanup(root) {
   const stack = [{ path: root, visited: false }];
@@ -22,11 +22,12 @@ async function cleanup(root) {
   }
 }
 async function withRoot(run) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "atomic-directory-"));
+  const root = canonicalTestRoot("atomic-directory-");
   try {
     await run(root);
   } finally {
     await cleanup(root);
+    removeTestRoot(root);
   }
 }
 

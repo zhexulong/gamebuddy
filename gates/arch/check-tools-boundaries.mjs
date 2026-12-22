@@ -28,7 +28,7 @@ export const gateDeclaration = {
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { posix as pathPosix, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
@@ -50,12 +50,20 @@ export function violationKey(entry) {
   return `${rule}|${from}|${to}`;
 }
 
+function normalizeModulePath(value, from) {
+  const normalized = normalizeSlashes(value);
+  if (!normalized.startsWith("./") && !normalized.startsWith("../")) return normalized;
+  const fromDir = normalizeSlashes(from).split("/").slice(0, -1).join("/");
+  return normalizeSlashes(pathPosix.normalize(`${fromDir}/${normalized}`));
+}
+
 export function toBaselineEntry(violation) {
+  const from = normalizeSlashes(violation?.from);
   return {
     rule: violation?.rule?.name ?? "unknown",
     severity: violation?.rule?.severity ?? "unknown",
-    from: normalizeSlashes(violation?.from),
-    to: normalizeSlashes(violation?.to),
+    from,
+    to: normalizeModulePath(violation?.to, from),
   };
 }
 

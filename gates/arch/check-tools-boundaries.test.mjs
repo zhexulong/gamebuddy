@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateToolsBoundaries, loadBaseline, runDepcruiseJson } from "./check-tools-boundaries.mjs";
+import { evaluateToolsBoundaries, loadBaseline, runDepcruiseJson, toBaselineEntry } from "./check-tools-boundaries.mjs";
 
 test("blocks when zero modules are examined", () => {
   const result = evaluateToolsBoundaries({ modules: [], summary: { violations: [] } }, []);
@@ -49,6 +49,15 @@ test("fails when a new generic-to-game warning or boundary error appears", () =>
   assert.equal(result.verdict, "failed");
   assert.equal(result.newViolations.length, 2);
   assert.equal(result.staleBaseline.length, 0);
+});
+
+test("normalizes unresolved relative specifiers to repo-relative baseline paths", () => {
+  const entry = toBaselineEntry({
+    rule: { name: "tools-must-not-import-disposable-host-test-artifacts", severity: "error" },
+    from: "tools/lib/paired-companion-session-continuity.mjs",
+    to: "../../host/dist-test/runtime-identity.js",
+  });
+  assert.equal(entry.to, "host/dist-test/runtime-identity.js");
 });
 
 test("fails when a baseline entry is resolved and becomes stale", () => {

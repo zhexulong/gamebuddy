@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -288,7 +288,7 @@ test("case ⊂ case 仍被吞（Object.checkForAction 的内层 switch 不独立
 // ---- 产物自我约束 ---------------------------------------------------------
 
 test("提取产物声明它不做什么", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "branch-writeset-"));
+  const dir = await mkdtemp(path.join(await realpath(tmpdir()), "branch-writeset-"));
   try {
     await writeFile(path.join(dir, "Fixture.cs"), "public class Fixture { public void Run() { this.value = 1; } }");
     const out = path.join(dir, "artifact.json");

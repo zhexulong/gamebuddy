@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, readdir, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -202,7 +202,7 @@ test("non-passing exact proof is incomplete even after successful cleanup", asyn
 });
 
 test("real immutable binding and Devkit claims turn missing cleanup receipt into one incomplete outer finalization", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "equip-tool-live-real-failure-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "equip-tool-live-real-failure-"));
   const releaseDir = path.join(root, "release");
   const modsPath = path.join(root, "game", "Mods");
   const runtimeLeaseRoot = path.join(root, "lease");

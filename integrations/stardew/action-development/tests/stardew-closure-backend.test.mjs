@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -36,7 +36,7 @@ async function removeFixtureTree(directory) {
 }
 
 async function fixture(callback) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "stardew-closure-backend-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "stardew-closure-backend-"));
   const projectRoot = path.join(root, "project");
   const releaseDir = path.join(root, "release");
   await mkdir(projectRoot);

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 import {
   assessAirpStyleCleanliness,
   assessCrossSurfaceReply,
@@ -86,7 +86,7 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
 });
 
 test("readPairedChatModelConfig reads surface=chat config and provisionPairedAirpCustomizations stores custom instruction", async () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-airp-cfg-"));
+  const root = canonicalTestRoot("paired-airp-cfg-");
   try {
     mkdirSync(join(root, "settings"), { recursive: true });
     writeFileSync(
@@ -107,7 +107,7 @@ test("readPairedChatModelConfig reads surface=chat config and provisionPairedAir
     assert.equal(applied.ok, true);
     assert.equal(applied.gamePromptAddition, "今天收工前顺口问一句矿车修好了没。");
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 

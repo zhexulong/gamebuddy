@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { validateToolInventory } from "../src/tool-inventory.mjs";
@@ -71,7 +71,7 @@ test("rejects closure expansion or case-folded duplication", () => {
 });
 
 test("rejects a closure dependency outside the frozen tools closure and accepts an in-closure dependency", async () => {
-  const root = await mkdtemp(join(tmpdir(), "stardew-tool-inventory-"));
+  const root = await mkdtemp(join(await realpath(tmpdir()), "stardew-tool-inventory-"));
   await mkdir(join(root, "tools", "lib"), { recursive: true });
   await mkdir(join(root, "host", "scripts"), { recursive: true });
   const files = new Map([
