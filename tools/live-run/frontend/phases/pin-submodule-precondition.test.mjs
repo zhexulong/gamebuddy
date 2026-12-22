@@ -91,6 +91,7 @@ async function seedPinnedRepo(root) {
 
   mkdirSync(repo, { recursive: true });
   git(repo, ["init", "-q"]);
+  git(repo, ["config", "core.autocrlf", "false"]);
 
   // §1, §3, §4, §4b: the placeholders the pin junctions or copies.
   seedFile(join(repo, "node_modules", ".gitkeep"));
