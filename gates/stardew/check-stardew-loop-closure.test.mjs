@@ -49,6 +49,7 @@ const decompileSkipReason = (() => {
 // exit 0 a measured suite prints. Say which of the two this checkout is, before the runner reports either.
 if (decompileSkipReason !== false) {
   process.stdout.write(`loop_closure_not_measured:${decompileSkipReason}\n`);
+  process.exitCode = 0;
 }
 
 async function run(extraArgs = [], env = {}) {

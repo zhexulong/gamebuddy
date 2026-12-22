@@ -664,9 +664,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/meta/check-gate-premises.mjs",
     reason:
-      "elsewhere: static gate over the inputs each source gate DECLARES - it reads the gate files, the modules they " +
-      "spawn or import, and a stat of every derived path, so it runs in the derived CI gates job on every push; its " +
-      "own suite replays the deletion commit (`213cde50`) that left two gates red on a file that was already gone",
+      "environment: reads design/ mount documents and the gitignored ref/external/StardewValleyDecompiled tree; a hosted checkout has neither",
     runsIn: "pnpm check:gate-premises",
   },
   {

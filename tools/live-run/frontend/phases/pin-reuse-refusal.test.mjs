@@ -8,6 +8,7 @@
 // worktree directory is held open by a live child, which is the shape a survivor produces.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,6 +90,7 @@ test(
       assert.match(log, /DONE-PIN-FAIL \(previous worktree could not be cleared\)/u);
     } finally {
       survivor.kill("SIGKILL");
+      if (survivor.exitCode === null && survivor.signalCode === null) await once(survivor, "exit");
       rmSync(root, { recursive: true, force: true });
     }
   },
