@@ -377,14 +377,23 @@ const detail = (run) =>
 /** Bounded lines after the failing test name, so a member's own assertion message is not lost in the captured output. */
 const failureClues = (run) => {
   const lines = cleanOutputLines(run.output);
+  const failingTests = lines.findIndex((line) => line.trim() === "✖ failing tests:");
   const failureIndex = lines.findIndex((line) => line.startsWith("✖"));
   if (failureIndex < 0) return [];
-  return lines
-    .slice(failureIndex + 1, failureIndex + 12)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .slice(0, 3)
-    .map((line) => (line.length > 500 ? `${line.slice(0, 500)}…` : line));
+  const start = failingTests >= 0 ? failingTests + 1 : failureIndex + 1;
+  const testLine = lines.findIndex((line, index) => index >= start && line.startsWith("✖"));
+  if (testLine < 0) return [];
+  const clues = [];
+  for (let index = testLine; index < lines.length && clues.length < 4; index += 1) {
+    const line = lines[index].trim();
+    if (line.length === 0) {
+      if (clues.length > 0) break;
+      continue;
+    }
+    if (line.startsWith("test at ")) continue;
+    clues.push(line.length > 500 ? `${line.slice(0, 500)}…` : line);
+  }
+  return clues;
 };
 
 async function main(argv) {
