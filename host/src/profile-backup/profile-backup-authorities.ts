@@ -1,6 +1,8 @@
 import { lstat, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { SHARED_PREMISES_STORE_FILE } from "../shared-premises-store.js";
+
 /**
  * Every durable authority a whole-profile backup must contain, declared once.
  *
@@ -69,7 +71,11 @@ export const PROFILE_BACKUP_AUTHORITIES: readonly ProfileBackupAuthority[] = Obj
     roots: Object.freeze([]),
     perIdentity: Object.freeze([".gamebuddy-semantic-continuity-v1"]),
   }),
-  Object.freeze({ id: "memory", roots: Object.freeze([]), perIdentity: Object.freeze(["data/cortexkit"]) }),
+  Object.freeze({
+    id: "memory",
+    roots: Object.freeze([]),
+    perIdentity: Object.freeze(["data/cortexkit", SHARED_PREMISES_STORE_FILE]),
+  }),
 ] as const);
 
 /**

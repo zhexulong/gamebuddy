@@ -19,6 +19,7 @@ import { createWorldInfoManagementRepository } from "../tavern/world-info-manage
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import { PROFILE_BACKUP_AUTHORITIES, type ProfileBackupAuthorityId } from "./profile-backup-authorities.js";
 import { exportProfileBackup, type ProfileBackupDocument } from "./profile-backup-export.js";
+import { SharedPremisesStore, sharedPremisesStorePath, SHARED_PREMISES_STORE_FILE } from "../shared-premises-store.js";
 
 const playerId = "profile_backup_player";
 
@@ -85,6 +86,11 @@ async function fixture(): Promise<Fixture> {
   } finally {
     memory.close();
   }
+
+  await new SharedPremisesStore(sharedPremisesStorePath(runtime.runtimeCwd)).applyPlayerEdit(
+    "save_bk",
+    "大雨天把防风草种子收进蓝箱子。",
+  );
 
   return Object.freeze({
     root,
@@ -269,6 +275,10 @@ test("export succeeds when multiple authorities hold open WAL SQLite databases s
     const doc = documentOf(exported);
     const memAuth = doc.authorities.find((a) => a.id === "memory");
     assert.ok(memAuth !== undefined && memAuth.entries.some((e) => e.path.endsWith("/context.db")));
+    assert.ok(
+      memAuth !== undefined && memAuth.entries.some((e) => e.path.endsWith(`/${SHARED_PREMISES_STORE_FILE}`)),
+      `memory backup authority must include ${SHARED_PREMISES_STORE_FILE}`,
+    );
   } finally {
     memoryDb.close();
     chatDb.close();

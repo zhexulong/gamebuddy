@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -221,6 +222,46 @@ export async function runMemoryDesktopRealE2E() {
       throw new Error("invalid_profile_backup_download");
     }
 
+    const memoryAuthority = backupDoc.authorities.find((entry) => entry?.id === "memory");
+    const memoryEntries = Array.isArray(memoryAuthority?.entries) ? memoryAuthority.entries : [];
+    for (const entry of memoryEntries) {
+      const rawBytes = Buffer.from(String(entry?.content ?? ""), "base64");
+      const actualSha = createHash("sha256").update(rawBytes).digest("hex");
+      if (rawBytes.length !== entry?.bytes || actualSha !== entry?.sha256) {
+        throw new Error(`backup_entry_checksum_mismatch:${String(entry?.path)}`);
+      }
+    }
+    const dbBackupEntry = memoryEntries.find((entry) => String(entry?.path ?? "").endsWith("/context.db"));
+    if (!dbBackupEntry) throw new Error("backup_missing_memory_context_db");
+    const restoredDbPath = join(workRoot, "restored-context.db");
+    await writeFile(restoredDbPath, Buffer.from(dbBackupEntry.content, "base64"));
+    const restoredDb = new DatabaseSync(restoredDbPath, { readOnly: true });
+    let backedUpMemoryCount = 0;
+    try {
+      const rows = restoredDb
+        .prepare("SELECT content, status FROM memories WHERE content LIKE '%雨天先泡黑糖姜茶再下矿%'")
+        .all();
+      backedUpMemoryCount = rows.length;
+      if (rows.length === 0 || rows[0]?.status !== "archived") {
+        throw new Error(`backup_memory_content_missing_or_wrong_status:${JSON.stringify(rows)}`);
+      }
+    } finally {
+      restoredDb.close();
+    }
+    const premisesBackupEntry = memoryEntries.find((entry) =>
+      String(entry?.path ?? "").endsWith("/shared-premises-by-save.json"),
+    );
+    if (!premisesBackupEntry) throw new Error("backup_missing_shared_premises");
+    const backedUpPremises = JSON.parse(Buffer.from(premisesBackupEntry.content, "base64").toString("utf8"));
+    const backedUpSave = backedUpPremises?.entries?.save_e2e;
+    if (
+      backedUpSave?.premisesText !== "木椅留给傍晚歇脚，矿镐别堆上面。" ||
+      backedUpSave?.playerLocked !== true ||
+      backedUpSave?.autoUpdatePaused !== true
+    ) {
+      throw new Error(`backup_shared_premises_roundtrip_mismatch:${JSON.stringify(backedUpSave)}`);
+    }
+
     // 8. Verify SharedPremisesStore durable disk record matches UI mutations.
     const diskEntries = await new mods.SharedPremisesStore(storePath).list();
     const savedEntry = diskEntries.find((entry) => entry.saveId === "save_e2e");
@@ -240,6 +281,8 @@ export async function runMemoryDesktopRealE2E() {
       sharedPremisesRevision: savedEntry.record.revision,
       backupAuthorities: backupDoc.authorities.length,
       backupFilename: download.suggestedFilename(),
+      backedUpMemoryCount,
+      backedUpSharedPremisesVerified: true,
     });
   } finally {
     await browser?.close().catch(() => {});
