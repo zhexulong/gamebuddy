@@ -26,11 +26,11 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { canonicalTestRoot } from "../../tools/lib/canonical-test-root.mjs";
 
 import {
   BIOME_COMPLEXITY_SATURATION,
@@ -472,7 +472,7 @@ test("ratchet: a recorded function that grows into Biome's ceiling is red, and i
 
 /** A throwaway root with the two producers' own inputs; the caller adds what each case is about. */
 function fixtureRoot({ index = true } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "gb-cognitive-"));
+  const root = canonicalTestRoot("gb-cognitive-");
   mkdirSync(join(root, "host", "src"), { recursive: true });
   mkdirSync(join(root, "integrations", "stardew"), { recursive: true });
   // `--update` records the INDEX, so a fixture that records anything has to have one - and a fixture without one is the

@@ -8,11 +8,6 @@
       "reason": "the runner predicate is the family's own population, and the template is not in it — AssertionError [ERR_ASSERTION]: the family has members: 49"
     },
     {
-      "file": "gates/arch/check-dotnet-target-and-language.test.mjs",
-      "owner": "architecture gate owners",
-      "reason": "reports not_measured when the tree is not a checkout — AssertionError [ERR_ASSERTION]: The input did not match the regular expression /not_measured · git ls-files failed/u. Input:"
-    },
-    {
       "file": "gates/arch/check-manual-field-forwarding.test.mjs",
       "owner": "architecture gate owners",
       "reason": "red proof: dropping windowMode in writeMergingForeignKeys triggers serialization_field_dropped — AssertionError [ERR_ASSERTION]: Expected \"actual\" to be strictly unequal to:"
@@ -21,11 +16,6 @@
       "file": "gates/arch/check-tools-host-import-exports.test.mjs",
       "owner": "architecture gate owners",
       "reason": "MUTATION: moving or deleting a Host export breaks static ESM callers by name and line — AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
-    },
-    {
-      "file": "gates/arch/check-vendor-patches-apply.test.mjs",
-      "owner": "architecture gate owners",
-      "reason": "a checkout with no parent git at all is not_measured for the pinned reading, not passed — AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
     },
     {
       "file": "gates/data/check-baseline-paths.test.mjs",
@@ -143,11 +133,6 @@
       "reason": "a runner that writes a wider window is red, and the line names both numbers — AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
     },
     {
-      "file": "gates/stardew/check-gameplay-capability-catalog.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "catalog seed covers every published registry action without claiming completeness — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
-    },
-    {
       "file": "gates/stardew/check-stardew-crop-row-derivation.test.mjs",
       "owner": "stardew gate owners",
       "reason": "the two populations are read from source, and every worker field is reachable or reasoned — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
@@ -161,11 +146,6 @@
       "file": "gates/stardew/check-stardew-observation-consumers.test.mjs",
       "owner": "stardew gate owners",
       "reason": "a family the per-turn text names answers its pairs, and their baseline entries become stale — TypeError: Cannot read properties of undefined (reading 'classification')"
-    },
-    {
-      "file": "tools/audit-gate-inputs.test.mjs",
-      "owner": "tools gate owners",
-      "reason": "each source is read from code, not from a label — TypeError: Cannot read properties of undefined (reading 'source')"
     },
     {
       "file": "tools/check-hand-written-schema-constants.test.mjs",

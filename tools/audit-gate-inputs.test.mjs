@@ -28,7 +28,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -48,6 +48,8 @@ import {
   zeroReadFlags,
   zeroReadVerdict,
 } from "./audit-gate-inputs.mjs";
+
+process.env.GIT_CEILING_DIRECTORIES = realpathSync(tmpdir());
 
 const TOOL = fileURLToPath(new URL("./audit-gate-inputs.mjs", import.meta.url));
 

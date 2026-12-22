@@ -447,12 +447,6 @@ export const EXEMPTIONS = Object.freeze([
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
-    script: "test:dotnet-target-and-language",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:fact-authority",
     reason: "debt",
     detail:
@@ -466,18 +460,6 @@ export const EXEMPTIONS = Object.freeze([
   },
   {
     script: "test:frontend-turn-gate",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:gameplay-capability-catalog",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:gate-inputs",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
@@ -616,12 +598,6 @@ export const EXEMPTIONS = Object.freeze([
   },
   {
     script: "test:tools-host-import-exports",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:vendor-patches-apply",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",

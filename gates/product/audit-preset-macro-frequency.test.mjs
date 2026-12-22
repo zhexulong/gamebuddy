@@ -15,6 +15,7 @@
 // `$varName`) and `every declared-unimplemented macro a preset spells is named` (`missing: ["$varName"]`, so the one
 // unimplemented shorthand went unreported). Restored, green.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -185,11 +186,13 @@ test("the walk skips transient directories and reads only .json", (context) => {
   context.diagnostic(`${documents.length} json document(s) under ${root}`);
 });
 
-test("SillyTavern's own prompt-manager preset is in the population, and its texts are the ones counted", async () => {
-  const result = await presetMacroFrequency({
-    roots: ["ref/external/SillyTavern/default/content/presets"],
-    table: PRESET_MACROS,
-  });
+test("SillyTavern's own prompt-manager preset is in the population, and its texts are the ones counted", async (t) => {
+  const roots = ["ref/external/SillyTavern/default/content/presets"];
+  if (!existsSync(roots[0])) {
+    t.skip("ref/external/SillyTavern is not present; this checkout cannot read its preset population");
+    return;
+  }
+  const result = await presetMacroFrequency({ roots, table: PRESET_MACROS });
   assert.equal(result.examined, 1, "exactly one JSON in that directory carries a top-level `prompts` array");
   assert.equal(result.rejected > 100, true, "the context/instruct/kobold templates are not prompt-manager presets");
   assert.deepEqual(

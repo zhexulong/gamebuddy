@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { glob, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { glob, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,6 +13,7 @@ import {
   RULES,
 } from "../../../gates/product/check-live-run-preset-surface.mjs";
 import { assertNonVacuous } from "../../lib/assert-non-vacuous.mjs";
+import { canonicalTestRoot } from "../../lib/canonical-test-root.mjs";
 import {
   assertLiveRunPersonaMounted,
   LIVE_RUN_PERSONA_DIR,
@@ -54,7 +54,7 @@ const REQUIRES_HOST_BUILD = BUILD_ROOT === null ? "requires a built Host (host/d
 
 /** One runtime root per test, with the product's own path shape (`<root>/contexts/<identityKey>`). */
 async function runtimeRoot() {
-  const root = await mkdtemp(path.join(tmpdir(), "persona-run-"));
+  const root = canonicalTestRoot("persona-run-");
   const identity = Object.freeze({
     playerId: "player-live-test",
     companionId: "companion-live-test",
@@ -128,7 +128,7 @@ mounts it, and these declare none: [${censusOf(declarations.filter(declaresNothi
 });
 
 test("the binding refuses a directory where its surface is declared twice, and one where it is declared nowhere", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "persona-presets-"));
+  const dir = canonicalTestRoot("persona-presets-");
   const write = (name, document) => writeFile(path.join(dir, name), JSON.stringify(document), "utf8");
   const preset = (name) => ({ name, description: "", prompts: [], prompt_order: [] });
   try {
@@ -330,7 +330,7 @@ test("provisioning seeds the scenario record the character panel reads", { skip:
 });
 
 test("an unmounted run is a failure that names itself, never a bland companion", async () => {
-  const cwd = await mkdtemp(path.join(tmpdir(), "persona-empty-"));
+  const cwd = canonicalTestRoot("persona-empty-");
   try {
     const mounted = await assertLiveRunPersonaMounted(cwd);
     assert.equal(mounted.ok, false);
@@ -344,7 +344,7 @@ test("a valid profile that is NOT this card's fails the mount assertion by name"
   // The pre-fix state was not a missing profile but a placeholder one: `readOrCreateIdentityProfile`
   // wrote DEFAULT_IDENTITY_PROFILE and locked it in. A profile that is merely valid must therefore
   // not pass; the assert compares the name the Host will present against the card's.
-  const cwd = await mkdtemp(path.join(tmpdir(), "persona-placeholder-"));
+  const cwd = canonicalTestRoot("persona-placeholder-");
   try {
     await writeFile(
       path.join(cwd, "card.json"),
@@ -414,7 +414,7 @@ const preset = (name, description = "") =>
 const worldbook = () => JSON.stringify({ schemaVersion: 1, entries: [] }, null, 2);
 
 async function syntheticPresets(files) {
-  const dir = await mkdtemp(path.join(tmpdir(), "preset-surface-"));
+  const dir = canonicalTestRoot("preset-surface-");
   for (const [name, text] of Object.entries(files)) await writeFile(path.join(dir, name), text, "utf8");
   return dir;
 }

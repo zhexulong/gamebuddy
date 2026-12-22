@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
+import { canonicalTestRoot } from "../lib/canonical-test-root.mjs";
 import { loadHostTestModule } from "../lib/host-test-module.mjs";
 import { verifySevenNightStorageInvariants } from "./companion-seven-night-sim.mjs";
 
@@ -13,7 +13,7 @@ test("seven-night adversarial storage invariants reject biased fake summaries, e
     loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
   ]);
   bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
-  const runtimeCwd = await mkdtemp(join(tmpdir(), "gb-seven-night-unit-"));
+  const runtimeCwd = canonicalTestRoot("gb-seven-night-unit-");
   await mkdir(join(runtimeCwd, "data", "cortexkit", "magic-context"), { recursive: true });
   try {
     const report = await verifySevenNightStorageInvariants({

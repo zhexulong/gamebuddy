@@ -22,12 +22,14 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+
+process.env.GIT_CEILING_DIRECTORIES = realpathSync(tmpdir());
 
 const GATE = resolve(dirname(fileURLToPath(import.meta.url)), "check-dotnet-target-and-language.mjs");
 const roots = [];
