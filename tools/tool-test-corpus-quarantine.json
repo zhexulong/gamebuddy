@@ -3,16 +3,6 @@
   "note": "Suites in the tools/ corpus that are red for a reason this step did not fix. Each entry must name a corpus file, an owner and the concrete reason; the runner fails if a listed suite stops failing, so an entry cannot outlive its defect. Remove your entry when the defect is fixed.",
   "exclusions": [
     {
-      "file": "gates/data/check-baseline-paths.test.mjs",
-      "owner": "data gate owners",
-      "reason": "the real tree: no baseline names a file the index does not carry — AssertionError [ERR_ASSERTION]: a baseline names a file the index does not carry - the tool that owns that baseline records the shrink (`node tools/prelive.mjs --record-shri"
-    },
-    {
-      "file": "gates/data/check-cross-language-value-reads.test.mjs",
-      "owner": "data gate owners",
-      "reason": "real tree is red: 8 unrecorded value read sites (value_read_from_another_languages_source) and 10 stale baseline entries (value_read_baseline_stale), e.g. host/src/stardew-action-remedy.test.ts:group_1 and tools/check-surface-journeys.mjs:group_1"
-    },
-    {
       "file": "gates/data/check-release-live-evidence.test.mjs",
       "owner": "data gate owners",
       "reason": "the committed evidence satisfies the declared shape, and leaves no finding — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
@@ -33,69 +23,9 @@
       "reason": "the tree passes, and the population comes from the wire and the Mod's own producers — AssertionError [ERR_ASSERTION]: blocked: no engine fact was examined for any class a category field names, so rule two judged nothing"
     },
     {
-      "file": "gates/product/check-plan-legal-fixpoint.test.mjs",
-      "owner": "product gate owners",
-      "reason": "a refusal that names no remedy is a dead end even when one exists by hand — AssertionError [ERR_ASSERTION]: the transition pair has to be named: plan_legal_fixpoint examined 95 pairs (Y=1 talk_to_npc, X=95 published) · accepted 0 · repaired"
-    },
-    {
-      "file": "gates/product/check-refusal-action-names.test.mjs",
-      "owner": "product gate owners",
-      "reason": "real tree is red: refusal_names_an_action_the_catalog_lacks:owning_action=:none_this_action_can_name is reported at integrations/stardew/farmhandexecutioncontroller.modalactions.cs:312"
-    },
-    {
       "file": "gates/registry.test.mjs",
       "owner": "gate registry owners",
       "reason": "the real tree: every gate file is either declared or named, and the reading adds up — AssertionError [ERR_ASSERTION]: undeclared: gates/arch/check-stardew-decoupling.mjs, gates/data/check-live-run-game-thread-cost.mjs, gates/data/check-live"
-    },
-    {
-      "file": "gates/stardew/audit-stardew-clearing-vocabulary.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "the tree this suite runs in answers every published kind, and the census is not empty — AssertionError [ERR_ASSERTION]: partial_clearing_exclusion_stale:tree:already_tapped partial_clearing_exclusion_stale:tree:dead"
-    },
-    {
-      "file": "gates/stardew/audit-stardew-receipt-transition-fields.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "red: `before = \"none\"` in till_soil is reported at its own line — AssertionError [ERR_ASSERTION]: the fix this proof reverts must still be the one in place"
-    },
-    {
-      "file": "gates/stardew/audit-stardew-state-coverage.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "the shipped table is clean against a synthetic engine that holds exactly its states — AssertionError [ERR_ASSERTION]: a table that agrees with the engine reports nothing"
-    },
-    {
-      "file": "gates/stardew/check-action-argument-bound-parity.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "the one tile an edge exit names is compared, not skipped — AssertionError [ERR_ASSERTION]: travel.x must be in the hand-written population: it is the defect this gate is for"
-    },
-    {
-      "file": "gates/stardew/check-stardew-lifecycle-pins.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "the real tests tree holds no pin outside the recorded debt — AssertionError [ERR_ASSERTION]: a pin that is not in the baseline must be derived, and a paid entry deleted"
-    },
-    {
-      "file": "gates/stardew/check-stardew-observation-consumers.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "a family the per-turn text names answers its pairs, and their baseline entries become stale — TypeError: Cannot read properties of undefined (reading 'classification')"
-    },
-    {
-      "file": "tools/perf/program-pace.test.mjs",
-      "owner": "performance harness owners",
-      "reason": "round99's own programs replay as a reading, not as a pass or a failure — AssertionError [ERR_ASSERTION]: ten of them are priceable schedules; the rest are excluded by name"
-    },
-    {
-      "file": "tools/replay-gate-on-history.test.mjs",
-      "owner": "tools gate owners",
-      "reason": "suite file fails on clean HEAD"
-    },
-    {
-      "file": "tools/stardew-native-local-runner-entry.test.mjs",
-      "owner": "stardew tooling owners",
-      "reason": "every gate route's script declares a CLI entry point — AssertionError [ERR_ASSERTION]: a script without an entry point exits 0 while doing nothing, which the harness reads as PASS"
-    },
-    {
-      "file": "tools/verify-stardew-scaffold.test.mjs",
-      "owner": "stardew tooling owners",
-      "reason": "scaffold checker accepts the intentional partial ModEntry declaration — AssertionError [ERR_ASSERTION]: Stardew embodiment contains forbidden Phase 1 surface: Game1.otherFarmers"
     }
   ]
 }

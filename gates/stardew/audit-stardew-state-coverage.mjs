@@ -175,7 +175,7 @@ export const STATE_COVERAGE = Object.freeze([
       { file: SNAPSHOT_FILE, fragment: "ActorDispositionKind: WorldModel.KindForWire(this.disposition.Kind)" },
       {
         file: SNAPSHOT_FILE,
-        fragment: "ActorDispositionDetail: this.disposition.ModalType ?? this.disposition.TransientKind",
+        fragment: "ActorDispositionDetail: WorldModel.PublishedDetail(this.disposition)",
       },
     ],
     read: [

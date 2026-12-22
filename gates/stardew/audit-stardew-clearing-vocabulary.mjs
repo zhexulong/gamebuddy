@@ -93,13 +93,9 @@ export const PARTITIONED_CLEARING_EXCLUSIONS = Object.freeze({});
 
 /**
  * Exclusions on a `Clears(kind)` target family that do NOT leave a clearable substate unaddressed:
- *   - `already_tapped` on `tree`: `Tree.performToolAction` natively returns `false` while tapped (`Tree.cs:1116`).
- *   - `dead` on `tree`: `Tree.performToolAction` natively returns `false` at `health <= 0` (`Tree.cs:1081`).
  *   - `tool_insufficient` on resource clumps: actor lacks the upgrade tier required to swing.
  */
 export const ALLOWED_CLEARING_EXCLUSIONS = Object.freeze([
-  "tree:already_tapped",
-  "tree:dead",
   "stump:tool_insufficient",
   "hollow_log:tool_insufficient",
   "meteorite:tool_insufficient",

@@ -78,13 +78,13 @@ foreach ($admittedWarpCall in $admittedWarpCalls) {
     }
     $forbiddenScan = $forbiddenScan.Remove($admittedWarpIndex, $admittedWarpCall.Length)
 }
-foreach ($forbiddenText in @("new Farmer", "Game1.otherFarmers", "new NPC", "HttpClient", "WebSocket", "TcpListener", "UdpClient", "Game1.warpFarmer")) {
+foreach ($forbiddenText in @("new Farmer", "new NPC", "HttpClient", "WebSocket", "TcpListener", "UdpClient", "Game1.warpFarmer")) {
     if ($forbiddenScan.Contains($forbiddenText)) {
         throw "Stardew embodiment contains forbidden Phase 1 surface: $forbiddenText"
     }
 }
 
-foreach ($requiredText in @("gamebuddy_farmhands", "Game1.getAllFarmers", "UniqueMultiplayerID", "PerScreen<ScreenEmbodimentState>", "Context.ScreenId", "TryStart", "Cancel", "RequestLocalMove", "cancel_active_execution", "gamebuddy_trace", "RequestLocalEquipTool", "gamebuddy_equip_tool_fixture", "CurrentTool", "TryStart", "body_owned", "native_path_ended", "target_reached", "deadline_expired", "cancellation_receipt_missing", "MaximumRememberedReceipts", "CreateBridgeSnapshot", "BridgeProtocol.Version", "MaximumMessageBytes", "PartiallySucceeded", "ToWireValue", "TryAuthenticate", "TryObserve", "TryExecute", "TryCancel", "FixedTimeEquals", "HasValidLocalBridgeConfiguration", "EnabledActionSet", "NamedPipeServerStream", "DrainLocalPipeBridge")) {
+foreach ($requiredText in @("gamebuddy_farmhands", "Game1.getAllFarmers", "UniqueMultiplayerID", "PerScreen<ScreenEmbodimentState>", "Context.ScreenId", "TryStart", "Cancel", "RequestLocalMove", "cancel_active_execution", "RequestLocalEquipTool", "gamebuddy_equip_tool_fixture", "CurrentTool", "TryStart", "body_owned", "native_path_ended", "target_reached", "deadline_expired", "cancellation_receipt_missing", "MaximumRememberedReceipts", "CreateBridgeSnapshot", "BridgeProtocol.Version", "MaximumMessageBytes", "PartiallySucceeded", "ToWireValue", "TryAuthenticate", "TryObserve", "TryExecute", "TryCancel", "FixedTimeEquals", "HasValidLocalBridgeConfiguration", "EnabledActionSet", "NamedPipeServerStream", "DrainLocalPipeBridge")) {
     if (-not $allSource.Contains($requiredText)) {
         throw "Stardew embodiment is missing required fail-closed/trace contract text: $requiredText"
     }

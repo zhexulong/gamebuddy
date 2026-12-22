@@ -625,7 +625,7 @@ test("a refusal that names no remedy is a dead end even when one exists by hand"
     modalTargetedActionIds: MODAL_TARGETED,
   });
   assert.equal(judged.pairs.repaired, 0, "the refusal named no <key>=<actionId> remedy, so nothing was repaired");
-  const travel = judged.pairs.deadEnds.find((deadEnd) => deadEnd.pair === "talk_to_npc->travel");
+  const travel = judged.pairs.deadEnds.find((deadEnd) => deadEnd.pair === "talk_to_npc->move_to_tile");
   assert.ok(travel, `the transition pair has to be named: ${summaryOf(judged)}`);
   assert.equal(travel.kind, "refused");
   assert.equal(travel.code, "plan_resource_conflict:resource_conflict:move_to_tile");

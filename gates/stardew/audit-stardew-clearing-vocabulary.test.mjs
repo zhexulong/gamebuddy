@@ -278,9 +278,10 @@ const REAL = Object.freeze({
 });
 
 test("a parse that read no declaration is BLOCKED, not a catalogue finding for every kind", () => {
-  // THE FALSIFIER, and the incident it replays: the wrapper's declaration is put back to its five-parameter shape while the
-  // call sites carry four arguments - the drift that made `.slice(4)` read zero declarations and report FIFTEEN
-  // `published_kind_no_action_clears` findings about the catalogue instead of one blocked reading about the parser.
+  // THE FALSIFIER, and the incident it replays: the wrapper's declaration is put back to a wider parameter shape
+  // while the call sites still carry the current arguments - the drift that made a positional slice read zero
+  // declarations and report catalogue findings instead of one blocked reading about the parser. The wrapper is made
+  // wider than the longest current call site (chop_tree's three occupants) so no argument can still look like one.
   const result = checkStardewClearingVocabulary({
     read: (relative) => {
       const source = REAL[relative];
@@ -288,14 +289,14 @@ test("a parse that read no declaration is BLOCKED, not a catalogue finding for e
       return relative === "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs"
         ? source.replace(
             "private static FarmhandActionDescriptor Clears(FarmhandActionDescriptor descriptor, string tool, bool destructive, params string[] occupants)",
-            "private static FarmhandActionDescriptor Clears(FarmhandActionDescriptor descriptor, string tool, bool destructive, string? refusalDetail, params string[] occupants)",
+            "private static FarmhandActionDescriptor Clears(FarmhandActionDescriptor descriptor, string tool, bool destructive, string? refusalDetail, int? driftA, bool? driftB, params string[] occupants)",
           )
         : source;
     },
   });
 
   assert.equal(result.verdict, "blocked", "a reader that found nothing has not measured anything");
-  assert.equal(result.occupantsPosition, 4, "and it names the position it looked at");
+  assert.equal(result.occupantsPosition, 6, "and it names the position it looked at");
   assert.ok(
     result.findings.some((finding) => /^clearing_declarations_unparsed:.*declarations=0/u.test(finding)),
     `the reading names itself: ${result.findings.join(" ")}`,

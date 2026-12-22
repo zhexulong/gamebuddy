@@ -20,12 +20,6 @@
       "count": 1
     },
     {
-      "file": "GameBuddy.Stardew.Core.Tests/FarmAnimalPetActionSurfaceTests.cs",
-      "actionId": "pet_farm_animal",
-      "lifecycle": "LiveVerified",
-      "count": 1
-    },
-    {
       "file": "GameBuddy.Stardew.Core.Tests/farmhandactionsurfaceexporttests.cs",
       "actionId": "observe_scene",
       "lifecycle": "Published",

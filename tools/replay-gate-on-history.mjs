@@ -98,7 +98,7 @@ import {
 } from "node:fs";
 import { builtinModules } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
@@ -398,7 +398,7 @@ function linkPackage(treeDir, fromDir, packageName, linked, missing) {
 
 function resolveGatePath(gate) {
   const repoRelative = relative(REPOSITORY_ROOT, resolve(process.cwd(), gate)).replace(/\\/gu, "/");
-  return repoRelative.startsWith("..") ? null : repoRelative;
+  return repoRelative.startsWith("..") || isAbsolute(repoRelative) ? null : repoRelative;
 }
 
 /** The modules a registered command loads through its own flags (`--import tsx`, `--require x`). */

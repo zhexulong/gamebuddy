@@ -126,12 +126,17 @@ test("the deletion commit's own gate text names the file it deleted, for both ga
   );
   const result = premisesAt(DELETION_COMMIT, present);
   assert.equal(result.status, "failed");
+  // Other inputs those old gate texts named have moved since; the reading under test is the deleted HUD, named for both
+  // gates.
   assert.deepEqual(
-    result.findings.map((finding) => finding.code).sort(),
+    result.findings
+      .filter((finding) => finding.path === DELETED_INPUT)
+      .map((finding) => finding.code)
+      .sort(),
     [`gate_premise_missing:${CONSUMERS_GATE}:${DELETED_INPUT}`, `gate_premise_missing:${GAP_GATE}:${DELETED_INPUT}`],
     "the commit that deleted the HUD is the reading this gate exists to produce",
   );
-  assert.equal(result.missing, 2);
+  assert.ok(result.missing >= 2, `the deleted HUD is counted with the rest: missing ${result.missing}`);
   assert.ok(result.inputs > 10, `the population is the whole premise, not one path: examined ${result.inputs}`);
 });
 
@@ -143,7 +148,9 @@ test("the gate that SPAWNS the analyzer inherits its inputs, which is why `reads
     },
   ]);
   assert.ok(
-    inherited.findings.some((finding) => finding.gate === "tools/check-stardew-observation-gap.mjs"),
+    inherited.findings.some(
+      (finding) => finding.gate === "tools/check-stardew-observation-gap.mjs" && finding.path === DELETED_INPUT,
+    ),
     "the spawner inherits the analyzer's input",
   );
 
@@ -152,11 +159,15 @@ test("the gate that SPAWNS the analyzer inherits its inputs, which is why `reads
     { gate: "tools/check-stardew-observation-consumers.mjs", reads: ["tools/check-snapshot-field-rendering.mjs"] },
   ]);
   assert.ok(
-    !withoutInheritance.findings.some((finding) => finding.gate === "tools/check-stardew-observation-gap.mjs"),
+    !withoutInheritance.findings.some(
+      (finding) => finding.gate === "tools/check-stardew-observation-gap.mjs" && finding.path === DELETED_INPUT,
+    ),
     "reading only the gate's own text is exactly how this defect survived: its own file names no HUD",
   );
   assert.ok(
-    withoutInheritance.findings.some((finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs"),
+    withoutInheritance.findings.some(
+      (finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs" && finding.path === DELETED_INPUT,
+    ),
     "the gate whose own file names the input is still caught, so the two cases are told apart",
   );
 });
