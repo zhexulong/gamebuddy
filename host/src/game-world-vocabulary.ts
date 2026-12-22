@@ -17,6 +17,7 @@
  */
 
 import type { InFlightProgramme, InFlightProgrammeReading } from "./program-status-wait.js";
+import { sanitizeUntrustedPromptText } from "./untrusted-prompt-content.js";
 import type {
   FarmerDoing,
   FarmerFacing,
@@ -422,16 +423,8 @@ export const MAX_SIGN_TEXT_CHARS = 24;
  */
 export function signTextLabel(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  const cleaned = value
-    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
-    .replace(/[<>]/gu, (character) => (character === "<" ? "＜" : "＞"))
-    .replace(/\s+/gu, " ")
-    .trim();
-  if (cleaned.length === 0) return undefined;
-  const characters = Array.from(cleaned);
-  return characters.length <= MAX_SIGN_TEXT_CHARS
-    ? cleaned
-    : `${characters.slice(0, MAX_SIGN_TEXT_CHARS - 1).join("")}…`;
+  const cleaned = sanitizeUntrustedPromptText(value, MAX_SIGN_TEXT_CHARS);
+  return cleaned === "" ? undefined : cleaned;
 }
 
 function boundedName(value: string): string {

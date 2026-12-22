@@ -47,12 +47,14 @@ import {
   MAX_BATCH_BYTES,
   MEASURED_TURN_CADENCE_MS,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
+  isWorldFactSourceLabel,
   type PlayerInput,
   playerInputFromLobbyLine,
   type WorldFact,
   withoutWorldStateBlock,
 } from "./event-pump-contracts.js";
 import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
+import type { GameAdapterObservationAdmission } from "./game-adapter-host/observation-admission.js";
 import {
   composeFactBrief,
   type WorldStateReading,
@@ -308,6 +310,8 @@ export const FACT_PRODUCER = Object.freeze({
   idleIntention: "idle_intention",
   /** `HostService.#armPartnerPresenceWake`: unprompted salient partner appearance, exertion, or social-witness cues during calm idle. */
   partnerPresenceEdge: "partner_presence_edge",
+  /** `CompanionEventPump.admitAdapterObservation`: one Contract observation frame admitted through the Host admission seam. */
+  adapterObservation: "adapter_observation_ingress",
 });
 
 export const FACT_PRODUCERS = Object.freeze(Object.values(FACT_PRODUCER));
@@ -2673,6 +2677,21 @@ export class CompanionEventPump {
   }
 
   /**
+   * Admit one Contract observation frame through the Host's production admission seam.
+   *
+   * <p>
+   * The admission object owns the Contract handshake, session binding and declared result schema; this entrance only
+   * names the producer and sends the admitted fact through the pump's one door. A refused frame throws before anything
+   * reaches the pump.
+   * </p>
+   */
+  public admitAdapterObservation(admission: GameAdapterObservationAdmission, frame: unknown): WorldFact {
+    const fact = admission.admit(frame);
+    this.enqueueFact(fact, FACT_PRODUCER.adapterObservation);
+    return fact;
+  }
+
+  /**
    * Admit one fact, naming the entrance it came in through.
    *
    * <p>
@@ -2682,8 +2701,7 @@ export class CompanionEventPump {
    * </p>
    */
   public enqueueFact(fact: WorldFact, producedBy: FactProducer): void {
-    if (typeof fact.source !== "string" || !/^[a-z][a-z0-9_-]{0,63}$/.test(fact.source))
-      throw new Error("invalid_world_fact_source");
+    if (!isWorldFactSourceLabel(fact.source)) throw new Error("invalid_world_fact_source");
     if (fact.source === "host_local_transport" && (fact.kind !== "lifecycle" || fact.revision !== 0))
       throw new Error("invalid_local_transport_fact");
     const frozen = Object.freeze({ ...fact });

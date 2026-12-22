@@ -55,9 +55,11 @@ import {
   type HeldWorldDeclaration,
   HOOK_CANDIDATE_SEMANTIC_KIND,
   heldWorldOf,
+  MAX_BATCH_BYTES,
   type PlayerInput,
   type WorldFact,
 } from "./event-pump-contracts.js";
+import { ADAPTER_OBSERVATION_SEMANTIC_KIND } from "./game-adapter-host/observation-admission.js";
 import { isStaticCarriedGear, prioritizeActionableInventoryRows } from "./game-lookup.js";
 import {
   chestDisplayName,
@@ -83,7 +85,10 @@ import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
 import { formatLandmarkTopology } from "./game-landmark-topology.js";
+import { isolateUntrustedPromptText, sanitizeUntrustedPromptText } from "./untrusted-prompt-content.js";
 
+/** One adapter observation field's share of a `<world-facts>` line, from the delivery byte bound and line cap. */
+const MAX_ADAPTER_OBSERVATION_FIELD_CHARS = Math.floor(MAX_BATCH_BYTES / MAX_WORLD_FACT_LINES);
 /**
  * The closed set of block names a delivery may use.
  *
@@ -1878,11 +1883,30 @@ function worldFactLine(fact: WorldFact, at: string, vocabulary: RefusalVocabular
       if (reason !== "") parts.push(`原因 ${reason}`);
       return sentence(`- ${at}${action} 卡住不动了${parts.length === 0 ? "" : `（${parts.join("，")}）`}`);
     }
+    case ADAPTER_OBSERVATION_SEMANTIC_KIND:
+      return adapterObservationLine(fact, at);
     case HOOK_CANDIDATE_SEMANTIC_KIND:
       return hookCandidateLine(fact, at, vocabulary);
     default:
       return sentence(genericWorldFactLine(fact, at, kind));
   }
+}
+
+function adapterObservationLine(fact: WorldFact, at: string): FactRendering | null {
+  const payload = fact.payload;
+  const rawKind = typeof payload.kind === "string" && payload.kind.length > 0 ? payload.kind : "observation";
+  const kind = sanitizeUntrustedPromptText(rawKind, 64) || "observation";
+  const rendered = typeof payload.rendered === "string" ? payload.rendered : "";
+  let content = rendered;
+  if (content.trim() === "" && payload.data !== undefined) {
+    try {
+      content = JSON.stringify(payload.data) ?? "";
+    } catch {
+      content = "";
+    }
+  }
+  const isolated = isolateUntrustedPromptText(content, MAX_ADAPTER_OBSERVATION_FIELD_CHARS);
+  return sentence(`- ${at}适配器观察（${kind}）：${isolated === "" ? "（无内容）" : isolated}`);
 }
 
 function hookCandidateLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering | null {
