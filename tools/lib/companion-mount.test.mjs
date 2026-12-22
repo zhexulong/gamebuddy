@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 
 import { readGameSurfaceMount, enforceBodyProgramMount } from "./companion-mount.mjs";
 
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
+function scratchRoot(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  testRoots.push(root);
+  return root;
+}
+
 function runWithManifests(manifests) {
-  const root = mkdtempSync(join(tmpdir(), "gb-mount-"));
+  const root = scratchRoot("gb-mount-");
   for (const [index, mounted] of manifests.entries()) {
     const session = join(
       root,
@@ -50,7 +61,7 @@ test("the last game session is the one that describes this run", () => {
 });
 
 test("a run that kept no manifest says so instead of publishing a zero", () => {
-  const root = mkdtempSync(join(tmpdir(), "gb-mount-empty-"));
+  const root = scratchRoot("gb-mount-empty-");
   const reading = readGameSurfaceMount(root);
   assert.equal(reading.state, "not_measured");
   assert.equal(reading.reason, "no_game_surface_manifest");
@@ -79,7 +90,7 @@ test("a fitted surface runs, and a run with no manifest yet is not failed", () =
   assert.doesNotThrow(() =>
     enforceBodyProgramMount({ traceDir: join(fitted, "trace"), at: () => 1, timeline: () => {} }),
   );
-  const empty = mkdtempSync(join(tmpdir(), "gb-mount-none-"));
+  const empty = scratchRoot("gb-mount-none-");
   assert.doesNotThrow(
     () => enforceBodyProgramMount({ traceDir: join(empty, "trace"), at: () => 1, timeline: () => {} }),
     "a session that has not opened yet is not_measured, and not_measured must never fail a run",

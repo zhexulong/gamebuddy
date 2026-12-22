@@ -44,10 +44,10 @@
  * durable row, and no row here was ever folded. Nothing in this file stands in for the fold.
  */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { describeClaims, presetSamplingCallers, readClaimsFromCaptureFile } from "./injection-claims.mjs";
 
@@ -113,9 +113,20 @@ function bodyOf({ memory = null, entry = null, temperature = null, history = "",
   };
 }
 
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
+function scratchRoot(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  testRoots.push(root);
+  return root;
+}
+
 /** A capture file written by the same shape the recording proxy appends. */
 function captureFile(records) {
-  const directory = mkdtempSync(join(tmpdir(), "injection-claims-"));
+  const directory = scratchRoot("injection-claims-");
   const file = join(directory, "wire-requests.jsonl");
   writeFileSync(
     file,
@@ -821,7 +832,7 @@ test("the probe's own diagnostic sentence in a request body is named, never read
  * root is "not measured" rather than "nothing calls it".
  */
 test("a planted caller of the preset-sampling seam is named, and the seam's own file is not its caller", () => {
-  const root = mkdtempSync(join(tmpdir(), "preset-seam-"));
+  const root = scratchRoot("preset-seam-");
   mkdirSync(join(root, "tavern"), { recursive: true });
   writeFileSync(
     join(root, "tavern", "preset-sampling.ts"),

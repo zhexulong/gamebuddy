@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 
 import { describeEvidenceBundle } from "./evidence-bundle.mjs";
 
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
 function runRoot(files) {
   const root = mkdtempSync(join(tmpdir(), "paired-evidence-"));
+  testRoots.push(root);
   for (const [relative, contents] of Object.entries(files)) {
     const path = join(root, relative);
     mkdirSync(join(path, ".."), { recursive: true });

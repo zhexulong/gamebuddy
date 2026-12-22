@@ -9,10 +9,10 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import {
   bodyProgramJournalPath,
   createBodyProgramJournalFallback,
@@ -22,6 +22,17 @@ import { oneSubmissionPerProgram } from "../../lib/live-run-execution-trace.mjs"
 import { programNodeOutcomes } from "./program-node-outcomes.mjs";
 
 const RUNNER_SOURCE = readFileSync(new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url), "utf8");
+
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
+function scratchRoot(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  testRoots.push(root);
+  return root;
+}
 
 /**
  * Evaluate one named top-level async function of the runner in isolation, the same way the runner's own test file does:
@@ -105,7 +116,7 @@ function journalWith(programId) {
 }
 
 function writeJournalOnDisk(programId) {
-  const dataPath = mkdtempSync(join(tmpdir(), "gb-outcome-fallback-"));
+  const dataPath = scratchRoot("gb-outcome-fallback-");
   const scope = {
     saveId: "451844707",
     worldId: "-7866265671321385885",
@@ -243,7 +254,7 @@ test("a journal-sourced node outcome carries the same reason, action and tile th
   // (`rejectionCode`, `failureCode`) and the candidate the Host submitted holds WHICH action and WHERE - and the two
   // are joined on `nodeId`, never on position.
   const programId = "plan_16_a93f3dbf3576006d";
-  const dataPath = mkdtempSync(join(tmpdir(), "gb-outcome-reasons-"));
+  const dataPath = scratchRoot("gb-outcome-reasons-");
   const scope = {
     saveId: "451844707",
     worldId: "-7866265671321385885",
