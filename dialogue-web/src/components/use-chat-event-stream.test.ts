@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { ComposedReferenceGameBrowserRootV1 } from "../composed-reference-game-browser-api";
@@ -39,6 +39,12 @@ import type { ComposedPreviewV1 } from "./use-composed-bootstrap";
 const CSRF = "csrf-token";
 const EPOCH = "epoch-1";
 const CURSOR = "cursor-1";
+const ORIGINAL_WINDOW = Object.getOwnPropertyDescriptor(globalThis, "window");
+
+afterEach(() => {
+  if (ORIGINAL_WINDOW === undefined) Reflect.deleteProperty(globalThis, "window");
+  else Object.defineProperty(globalThis, "window", ORIGINAL_WINDOW);
+});
 
 /** The smallest snapshot a session accepts, with the live cursor the stream arms from. */
 function snapshot(
@@ -497,4 +503,12 @@ void test("the shell has no second copy of the stream", () => {
   assert.doesNotMatch(shell, /createSerialDrain/u);
   assert.doesNotMatch(shell, /window\.setTimeout/u);
   assert.doesNotMatch(shell, /const recover =/u);
+});
+
+void test("a stream test that replaces the host window restores it afterwards", () => {
+  assert.equal(
+    Object.hasOwn(globalThis, "window"),
+    false,
+    "the fake window is test-local and must not leak into whatever runs after this file",
+  );
 });
