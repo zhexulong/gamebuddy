@@ -552,13 +552,9 @@ test("a candidate's own line carries where it is, so two installations are not o
   // With a location the row states it, and the parentheses are the locale's own.
   assert.equal(installationCandidateLabel(en, "D: · SteamLibrary"), "Stardew Valley (D: · SteamLibrary)");
   assert.equal(installationCandidateLabel(zh, "D: · SteamLibrary"), "《星露谷物语》（D: · SteamLibrary）");
-  // The property two rows depend on: equal when they agree, different when they do not.
+  // The property two rows depend on: different locations stay different rows.
   assert.notEqual(
     installationCandidateLabel(en, "C: · Steam"),
-    installationCandidateLabel(en, "D: · SteamLibrary"),
-  );
-  assert.equal(
-    installationCandidateLabel(en, "D: · SteamLibrary"),
     installationCandidateLabel(en, "D: · SteamLibrary"),
   );
 });

@@ -40,14 +40,29 @@ export function extensionPersonaIds(source) {
   return ids;
 }
 
+/** The picker-vs-extension set comparison, so the mutation case runs the gate's own rule. */
+export function personaSetDrift(pickerIds, extensionIds) {
+  const extensionSet = new Set(extensionIds);
+  const pickerSet = new Set(pickerIds);
+  const missing = extensionIds.filter((id) => !pickerSet.has(id));
+  const extra = pickerIds.filter((id) => !extensionSet.has(id));
+  if (missing.length === 0 && extra.length === 0) return null;
+  return (
+    `voice persona picker diverges from the extension: missing [${missing.join(", ") || "none"}], ` +
+    `extra [${extra.join(", ") || "none"}]`
+  );
+}
+
 test("persona-catalogue.1: the picker's persona set is exactly the extension's", (t) => {
   const extensionIds = extensionPersonaIds(readFileSync(EXTENSION_MIMO, "utf8"));
   const pickerIds = [...MIMO_PERSONA_IDS];
   t.diagnostic(`persona-catalogue.1: extension=${extensionIds.join(",")} picker=${pickerIds.join(",")}`);
-  assert.deepEqual(
-    [...pickerIds].sort(),
-    [...extensionIds].sort(),
-    "the voice persona picker offers exactly the personas the vendored extension resolves; adding one on either side must update the other",
+  const drift = personaSetDrift(pickerIds, extensionIds);
+  assert.equal(
+    drift,
+    null,
+    drift ??
+      "the voice persona picker offers exactly the personas the vendored extension resolves; adding one on either side must update the other",
   );
 });
 
@@ -56,8 +71,10 @@ test("persona-catalogue.2 (mutation): a diverging picker set is reported", () =>
   // Plant a picker set that is missing a real persona and carries an invented one:
   // the comparison must reject both directions rather than only a subset.
   const planted = [...extensionIds.slice(1), "invented_persona"];
-  assert.notDeepEqual([...planted].sort(), [...extensionIds].sort());
-  assert.deepEqual([...extensionIds].sort(), [...extensionIds].sort());
+  const drift = personaSetDrift(planted, extensionIds);
+  assert.notEqual(drift, null, "a diverging picker set must produce a finding");
+  assert.match(drift, new RegExp(`missing \\[${extensionIds[0]}\\]`), "the missing real persona is named");
+  assert.match(drift, /extra \[invented_persona\]/, "the invented persona is named");
 });
 
 /**
