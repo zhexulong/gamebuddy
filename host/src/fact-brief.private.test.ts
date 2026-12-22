@@ -2872,6 +2872,8 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
   assert.deepEqual(recall.triggers, ["player_input", "partner_presence_edge"]);
   assert.equal(recall.companionBusy, false);
   assert.equal(recall.playerText, "我回来啦，你今天怎么样");
+  assert.equal(recall.sceneFresh, true);
+  assert.ok(recall.sceneCues.includes("草莓"));
   assert.ok(recall.weatherCues.includes("雨天"));
   assert.ok(recall.weatherCues.includes("下雨"));
   assert.ok(recall.cues.includes("镇上"));
@@ -2881,4 +2883,29 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
   assert.ok(recall.cues.includes("潘妮"));
   assert.equal(recall.cues.includes("罗宾"), false);
   assert.equal(recall.cues.includes("晴雨帽"), false);
+
+  const axeRecall = composeTurnRecallContext({
+    inputs: [],
+    snapshot: {
+      snapshot: {
+        ...world,
+        otherFarmers: [
+          {
+            ...world.otherFarmers![0]!,
+            heldQualifiedItemId: "(T)CopperAxe",
+            heldDisplayName: "铜斧",
+          },
+        ],
+      } as unknown as Snapshot,
+      revision: 31,
+      ageTurns: 1,
+      ageMs: 1000,
+      contentAgeMs: 1000,
+    },
+    events: [],
+    locale: "zh-CN",
+  });
+  assert.equal(axeRecall.sceneFresh, false);
+  assert.ok(axeRecall.cues.includes("铜斧"));
+  assert.ok(axeRecall.cues.includes("斧头"));
 });

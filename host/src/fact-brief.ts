@@ -80,6 +80,7 @@ import {
   signTextLabel,
   TARGET_FAMILY_LABELS,
   type TargetFreshness,
+  toolRecallCuesFromQualifiedId,
   weatherRecallCues,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
 } from "./game-world-vocabulary.js";
@@ -400,6 +401,8 @@ export type TurnRecallContext = Readonly<{
   weatherCues: readonly string[];
   companionBusy: boolean;
   playerText: string;
+  sceneCues: readonly string[];
+  sceneFresh: boolean;
 }>;
 
 const RECALL_TRIGGER_BY_SEMANTIC_KIND: Readonly<Record<string, TurnRecallTrigger>> = Object.freeze({
@@ -430,12 +433,21 @@ function collectRecallTriggers(hasPlayerSpeech: boolean, events: readonly WorldF
   return Object.freeze(triggers);
 }
 
-function collectSnapshotRecallCues(world: Snapshot, zh: boolean, cues: string[], seen: Set<string>): void {
+function collectSnapshotRecallCues(
+  world: Snapshot,
+  zh: boolean,
+  sceneCues: readonly string[],
+  cues: string[],
+  seen: Set<string>,
+): void {
   appendRecallCue(cues, seen, gameLocationName(world.location, zh, world.locationDisplayName));
-  for (const cue of sceneCuesOf(world)) appendRecallCue(cues, seen, cue);
+  for (const cue of sceneCues) appendRecallCue(cues, seen, cue);
   for (const farmer of Array.isArray(world.otherFarmers) ? world.otherFarmers : []) {
     if (farmer?.location !== undefined && world.location !== undefined && farmer.location !== world.location) continue;
     appendRecallCue(cues, seen, farmer?.heldDisplayName);
+    for (const toolCue of toolRecallCuesFromQualifiedId(farmer?.heldQualifiedItemId, zh)) {
+      appendRecallCue(cues, seen, toolCue);
+    }
   }
   for (const villager of Array.isArray(world.villagerWhereabouts) ? world.villagerWhereabouts : []) {
     if (villager?.inCurrentLocation !== true) continue;
@@ -479,9 +491,11 @@ export function composeTurnRecallContext(
   const zh = !input.locale.toLowerCase().startsWith("en");
   const world = input.snapshot?.snapshot;
   const hasWorldObject = world !== undefined && world !== null && typeof world === "object";
+  const sceneCues = hasWorldObject ? sceneCuesOf(world) : Object.freeze([]);
+  const sceneFresh = input.snapshot !== undefined && input.snapshot.ageTurns === 0;
   const cues: string[] = [];
   const seen = new Set<string>();
-  if (hasWorldObject) collectSnapshotRecallCues(world, zh, cues, seen);
+  if (hasWorldObject) collectSnapshotRecallCues(world, zh, sceneCues, cues, seen);
   collectEdgeRecallCues(input.pendingEdges, cues, seen);
 
   return Object.freeze({
@@ -490,6 +504,8 @@ export function composeTurnRecallContext(
     weatherCues: hasWorldObject ? weatherRecallCues(world.weather, zh) : Object.freeze([]),
     companionBusy: isBodyBusyForRecall(world, input.inFlightProgrammes),
     playerText,
+    sceneCues,
+    sceneFresh,
   });
 }
 

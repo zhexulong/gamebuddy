@@ -505,6 +505,34 @@ function toolLevelMarker(upgradeLevel: number | undefined, zh: boolean, reaching
   return reaching ? marker + (zh ? "（附魔·触及）" : " (Reaching: one charge further)") : marker;
 }
 
+const TOOL_QUALIFIED_SUFFIXES: readonly (readonly [string, keyof typeof TOOL_NAMES_ZH])[] = Object.freeze([
+  ["WateringCan", "watering_can"],
+  ["Pickaxe", "pickaxe"],
+  ["MilkPail", "milk_pail"],
+  ["Scythe", "scythe"],
+  ["Shears", "shears"],
+  ["Axe", "axe"],
+  ["Hoe", "hoe"],
+  ["Rod", "fishing_rod"],
+  ["Pan", "pan"],
+]);
+
+/** Derives the family noun cue (e.g. `(T)CopperAxe` -> `斧头`) from the authoritative tool vocabulary. */
+export function toolRecallCuesFromQualifiedId(qualifiedItemId: unknown, zh: boolean): readonly string[] {
+  if (typeof qualifiedItemId !== "string" || qualifiedItemId.length === 0) return Object.freeze([]);
+  const map = zh ? TOOL_NAMES_ZH : TOOL_NAMES_EN;
+  if (qualifiedItemId.startsWith("(T)")) {
+    const rawName = qualifiedItemId.slice(3);
+    for (const [suffix, category] of TOOL_QUALIFIED_SUFFIXES) {
+      if (rawName.endsWith(suffix)) {
+        const label = map[category];
+        return label !== undefined ? Object.freeze([label]) : Object.freeze([]);
+      }
+    }
+  }
+  return Object.freeze([]);
+}
+
 /** The tool's own word, from the one table that names tools - never the native identity an argument copies. */
 function toolName(category: string | undefined, zh: boolean): string {
   return (
