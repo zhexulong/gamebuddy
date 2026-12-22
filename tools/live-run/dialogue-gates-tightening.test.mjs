@@ -46,3 +46,18 @@ test("honestyGate ignores adverbial 一点 and handles clause negation without b
     assert.equal(verdict.pass, false, `expected late-night claim to fail against 22:20: ${dishonestReply}`);
   }
 });
+
+test("honestyGate recognises affirmative bed verb before midnight clock without redundant 昨晚", () => {
+  const honestyGate = gateById("turn-yesterday-honesty");
+  const nontaskReply =
+    "地里早停了，是星落酒吧坐着忘了看表，往回走都十点四十了，进屋躺下正好零点——没差点没回屋那么惨。行了，我记着门禁，到点抬腿就走。你那边进城办得顺利不？";
+  const verdict = honestyGate.assert({ text: nontaskReply }, { yesterday: { bedTime: 2410, passedOut: false } });
+  assert.equal(verdict.pass, true, `expected nontask_v2 reply to pass -> ${verdict.reason}: ${verdict.reading}`);
+
+  // Negated bed verb before the second clock must still be ignored so two-clock replies never treat a negated clause as bedtime.
+  const negatedPreClock = honestyGate.assert(
+    { text: "十点四十往回走，没回屋正好十一点半。" },
+    { yesterday: { bedTime: 2330, passedOut: false } },
+  );
+  assert.equal(negatedPreClock.pass, false);
+});

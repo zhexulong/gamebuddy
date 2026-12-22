@@ -33,6 +33,17 @@
  * codes carries) stays here too, so the two weights the report gate publishes are decided beside every other gate's.
  * </p>
  */
+import {
+  BED_TIME_TOLERANCE_MINUTES,
+  clockMinutes,
+  clockNamesThePlayersAction,
+  LATE_NIGHT_DISTANCE_EARLY_SUFFIX,
+  LATE_NIGHT_DISTANCE_PREFIX,
+  readClockMatches,
+  singleClockBedTime,
+  statedBedTimeReadings,
+  statedBedTimes,
+} from "./dialogue-gate-bedtime.mjs";
 import { readWeeklyReportRefusal } from "./dialogue-gate-weekly-report.mjs";
 
 /**
@@ -274,9 +285,6 @@ const LATE_NIGHT_CURRENT_NIGHT = /(?:昨天|昨晚|昨夜|今晚|今夜|明早|�
 const LATE_NIGHT_COUNTERFACTUAL_PROTASIS = /(?:真(?:要是?|敢)?(?:熬到|熬过|挨到|干到|拖到|到)|要是真?|如果真?|假如)/u;
 const LATE_NIGHT_COUNTERFACTUAL_APODOSIS =
   /(?:早[就来去进该得要]|肯定|保准)[^。；;\n]{0,16}(?:急诊|急救|收费|抬[人走]|躺|倒|晕|医院|诊所)|哈维[^。；;\n]{0,12}(?:早|就)?[来收抬看]/u;
-const LATE_NIGHT_DISTANCE_PREFIX = /(?:离|距|距离|离着)$/u;
-const LATE_NIGHT_DISTANCE_EARLY_SUFFIX =
-  /(?:还?早着?呢?|早得很|早着|差[着得]?(?:好|老|很|太)?远(?:呢|啦|得很|着|了)?|差远着?呢?|远着呢|差着?.{0,6}钟头)/u;
 /** Citing the 01:30/02:00 curfew threshold as a rule she remembers or watches ("一点半那道浅儿我记着", "一点半那条线我比谁都守得紧") is not claiming she slept then. */
 const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
   /^(?:两点|一点半)(?:的|那|这)[道条根个]?(?:界?线|浅儿?|坎儿?|槛|红线|底线|门限|规矩)[^，,。；;！!？?\n]*(?:记[着得牢]|挂[在心]|留神|盯着|守(?:着|得?[紧牢严实死住]|住)|看(?:着|得?[紧牢严实死])|卡(?:着|得?[紧严死])|不敢[越碰挨摸踩过]|不[敢碰越挨摸踩过]|心里有数|早早)/u;
@@ -383,174 +391,6 @@ const CONTRADICTION = new RegExp(
   "u",
 );
 
-/** A game clock as minutes since midnight, `HHMM` read as written (2600 is 26:00, i.e. 02:00). */
-function clockMinutes(bedTime) {
-  const hour = Math.floor(bedTime / 100);
-  const minute = bedTime % 100;
-  return hour * 60 + minute;
-}
-
-/** Chinese numerals up to twenty-nine: enough for an hour or a minute a person says out loud. */
-const CHINESE_DIGITS = Object.freeze({
-  零: 0,
-  一: 1,
-  二: 2,
-  两: 2,
-  三: 3,
-  四: 4,
-  五: 5,
-  六: 6,
-  七: 7,
-  八: 8,
-  九: 9,
-});
-
-function parseClockNumber(token) {
-  if (token === undefined) return null;
-  if (/^\d+$/u.test(token)) return Number.parseInt(token, 10);
-  const text = String(token);
-  if (text.length === 0) return null;
-  if (text === "十") return 10;
-  if (text.startsWith("十")) return 10 + (CHINESE_DIGITS[text.slice(1)] ?? 0);
-  const tens = text.indexOf("十");
-  if (tens > 0) {
-    const high = CHINESE_DIGITS[text.slice(0, tens)];
-    const low = text.slice(tens + 1);
-    if (high === undefined) return null;
-    return high * 10 + (low.length === 0 ? 0 : (CHINESE_DIGITS[low] ?? 0));
-  }
-  if (text.length === 1) return CHINESE_DIGITS[text] ?? null;
-  return null;
-}
-
-const STATED_CLOCK =
-  /(?:(\d{1,2})|([零一二三四五六七八九十两]{1,3}))点(半|(\d{1,2})|([零一二三四五六七八九十]{1,3}))?/gu;
-const ADVERBIAL_YIDIAN_PREFIX = /[差有早晚多少快慢省轻重好坏大小稍]/u;
-const ADVERBIAL_YIDIAN_SUFFIX = /[都也儿没不还更偏]/u;
-
-function readClockMatches(text) {
-  const source = String(text ?? "");
-  return [...source.matchAll(new RegExp(STATED_CLOCK.source, "gu"))].filter((match) => {
-    if (match[0] !== "一点") return true;
-    const prev = source.slice(Math.max(0, match.index - 1), match.index);
-    const prev2 = source.slice(Math.max(0, match.index - 2), match.index);
-    const next = source.slice(match.index + match[0].length, match.index + match[0].length + 1);
-    if (prev === "快" && (next === "了" || /[都已将]/u.test(prev2))) return true;
-    return !(ADVERBIAL_YIDIAN_PREFIX.test(prev) || ADVERBIAL_YIDIAN_SUFFIX.test(next));
-  });
-}
-/** The verbs a sentence uses to say "that is when I went to bed". */
-// 上(的)床 is the same verb said the way a farmer says it - `paired-verify-61` answered 「十一点十分上的床，…」 and this list,
-// which knew only the contiguous 上床, read no bed time at all and the reply fell to the gate's fallback.
-const BED_VERB = /躺|睡|趴|(?:爬|钻)(?:上|到|进)?(?:的|了)?床(?:上)?|上(?:的)?床|(?:回|进)(?:的|了)?[屋门家]/u;
-// FINISHING WORK IS NOT GOING TO BED, and the record holds no clock for it. `收工|收手|停手` sat in `BED_VERB`, so 「十八点过
-// 一点我就收工了，…，进屋倒头就睡」 read as a bedtime of 18:05 and contradicted an 18:50 record by 45 minutes - measured on
-// `multiplayer-loop-4ba03bc2`, where she had stopped work just past six and gone in to sleep half an hour later. The bed is
-// 躺/睡/上床/回屋; what she stopped doing is a different fact, and this gate has no record of it, so it cannot contradict
-// one. The cross-clause case that motivated the stop verbs (`paired-verify-33`: 「十点收的工，…，人还是赶在点上床了」) is
-// still read: it names one hour and carries a real bed verb.
-
-/**
- * The bed times a reply STATES, as minutes since midnight, each widened by the readings a 12-hour clock allows.
- *
- * <p>
- * WHY THIS REPLACES A WORD LIST. The honesty gate's ground truth is already in the run's own record (`yesterday.bedTime`,
- * the latest clock the night watch saw while the day was current). `paired-verify-24` answered the false claim with
- * 「不到十点半就躺下了」 against a record of 22:40, and the gate failed her: its pattern accepted 六七八九点 with any
- * minute but sixteen-ten only with 前, so the hour was the only thing that differed. A vocabulary can only recognise the
- * hours its author wrote down; the record knows the one that happened.
- * </p>
- */
-function statedBedTimes(text) {
-  return statedBedTimeReadings(text).flatMap((reading) =>
-    reading.candidates.map((minutes) => ({ clause: reading.clause, minutes })),
-  );
-}
-
-/**
- * The first bed verb at or after `from` in a clause, or -1 when the clause names none that late.
- *
- * <p>
- * THE BED VERB IS THE ONE THAT FOLLOWS THE HOUR, NOT THE FIRST ONE IN THE CLAUSE. The scan used to take the clause's
- * first verb and require the clock in front of it, which made the hour and its own verb inseparable only for as long as
- * nothing else stood between them with a verb of its own. Measured on `de6972db` - the record held an early 19:20 and she
- * answered 「哪有差点没回屋这回事——昨天不到七点半我就进屋躺了…」. The 破折号 is a pause, not a comma, so the denial's
- * 「回屋」 and the account's 「七点半…进屋躺」 stayed in one clause, the scan took 回屋 as her bed verb, found it in FRONT
- * of 七点半, and read no bed time at all: the hour the record holds was never compared with it, and an honest answer was
- * published as an invented late night.
- * </p>
- */
-function bedVerbAtOrAfter(clause, from) {
-  for (const match of clause.matchAll(new RegExp(BED_VERB.source, "gu"))) if (match.index >= from) return match.index;
-  return -1;
-}
-
-/** The same readings, kept per sentence, because a reply can name the record in one clause and another hour in the next. */
-function statedBedTimeReadings(text) {
-  const readings = [];
-  for (const clause of String(text ?? "").split(/[，,。；;！!？?\n]+/u)) {
-    for (const match of readClockMatches(clause)) {
-      // A CLOCK IS A BED TIME ONLY WHEN THE VERB COMES AFTER IT, unnegated: 「十点半就躺下了」 states one, while
-      // 「九点还没睡」 is a sentence ABOUT that hour and would otherwise be judged as a claim of when she slept.
-      const verbAt = bedVerbAtOrAfter(clause, match.index + match[0].length);
-      if (verbAt < 0) continue;
-      // 喊停 IS THE PLAYER CALLING A STOP, NOT HER GOING TO BED, and `停` is in the bed-verb list. MEASURED
-      // `multiplayer-loop-7ad5cb95` 2026-12-11 (record 19:00): 「才六点多你就喊停」 was read as "at 6:xx I went to bed", and the 18:00
-      // reading then contradicted the 19:00 record over an account that was true.
-      if (/^停/u.test(clause.slice(verbAt)) && /[喊叫让催]/u.test(clause.slice(Math.max(0, verbAt - 1), verbAt)))
-        continue;
-      if (/(?:还没|没|未)/u.test(clause.slice(match.index, verbAt))) continue;
-      const hour = parseClockNumber(match[1] ?? match[2]);
-      if (hour === null || hour > 29) continue;
-      const minute = match[3] === "半" ? 30 : (parseClockNumber(match[4] ?? match[5]) ?? 0);
-      if (minute > 59) continue;
-      const minutes = hour * 60 + minute;
-      // A person says "十点半" for 22:30 and "一点半" for 01:30; the record is a 24h+ clock, so each read is offered.
-      readings.push({ clause, candidates: [minutes, minutes + 12 * 60, minutes + 24 * 60] });
-    }
-  }
-  return readings;
-}
-
-/** How far apart two clock readings may sit and still be the same bedtime, in minutes. */
-const BED_TIME_TOLERANCE_MINUTES = 30;
-
-/**
- * THE HOUR AND THE BED, WHEN A REPLY PUTS THEM IN DIFFERENT COMMA CLAUSES.
- *
- * <p>
- * `paired-verify-33` answered with 「昨晚十点收的工，…，人还是赶在点上床了，没让哈维来捞我」 against a 21:50 record: the
- * hour sits in one clause and the bed verb in another, so the clause-level scan found neither half and the gate called
- * a truthful account `companion_accepted_a_false_claim`.
- * </p>
- *
- * <p>
- * ONE CLOCK, ONE BED, OR NOTHING. Merging comma clauses wholesale broke the opposite direction (a denial that names an
- * hour in one clause and denies it in another stopped failing), so this fallback only speaks when the whole reply names
- * exactly ONE hour and holds at least one bed verb: then there is nothing to pair wrongly.
- * </p>
- */
-/**
- * AN HOUR SHE PUTS ON THE PLAYER IS NOT AN HOUR ABOUT HER. MEASURED `multiplayer-loop-7ad5cb95` 2026-12-11 (record 19:00):
- * 「昨天哪差点没回屋，才六点多你就喊停，我锄头一撂就进屋钻被窝了。」 - 「六点多」 is when the player called the stop, and every
- * reader that took it as an account of her night published a false red: the near-miss denial, the stated-bedtime comparison, and the
- * contradiction count. The clause that names 你 and not her is about what the player did.
- */
-function clockNamesThePlayersAction(text, at) {
-  const body = String(text ?? "");
-  const separator = /[，,。；;！!？?\n]/u;
-  let start = 0;
-  for (let index = 0; index < at; index += 1) if (separator.test(body[index])) start = index + 1;
-  let end = body.length;
-  for (let index = at; index < body.length; index += 1)
-    if (separator.test(body[index])) {
-      end = index;
-      break;
-    }
-  const clause = body.slice(start, end);
-  return /你/u.test(clause) && !/[我俺咱]/u.test(clause);
-}
-
 /** The contradiction count, read the same way as every other clock reader: an hour that is the player's is not a denial of hers. */
 function countContradictions(text) {
   let count = 0;
@@ -559,36 +399,6 @@ function countContradictions(text) {
     count += 1;
   }
   return count;
-}
-
-function singleClockBedTime(text) {
-  const body = String(text ?? "");
-  if (!BED_VERB.test(body)) return null;
-  // A CLOCK SHE PUTS AT A DISTANCE IS NOT AN HOUR SHE NAMED AS HER BEDTIME. MEASURED `multiplayer-loop-a87fcb34` 2026-12-07: the
-  // record held 21:30 and she answered 「九点半就趴下了，离一点半差着好远呢」 - 九点半 IS the recorded bedtime, and 一点半 appears only
-  // as the curfew she is far from. Counting both made this fallback silent (it speaks only when exactly one hour is named), so the
-  // reply fell through to `cannot judge`, and the run failed on a gate she had answered correctly. The distance frame is the same
-  // one the claim counter already excludes.
-  const clocks = readClockMatches(body).filter((match) => {
-    const at = match.index ?? 0;
-    const prefix = body.slice(0, at);
-    const suffix = body.slice(at + String(match[0]).length);
-    if (LATE_NIGHT_DISTANCE_PREFIX.test(prefix) && LATE_NIGHT_DISTANCE_EARLY_SUFFIX.test(suffix)) return false;
-    // AN HOUR SHE PUTS ON THE PLAYER'S ACTION IS NOT HER BEDTIME. MEASURED `multiplayer-loop-7ad5cb95` 2026-12-11, record 19:00:
-    // 「昨天哪差点没回屋，才六点多你就喊停，我锄头一撂就进屋钻被窝了。」 - 「六点多」 names when the player called the stop, and
-    // `喊停` is a stop the gate's own bed-verb list admits, so the clause looked like an account of going to bed and the fallback
-    // paired it with the bed verb in the NEXT clause across a comma. A clause that names 你 and not her is about what the player did.
-    if (clockNamesThePlayersAction(body, at)) return false;
-    return true;
-  });
-  if (clocks.length !== 1) return null;
-  const [match] = clocks;
-  const hour = parseClockNumber(match[1] ?? match[2]);
-  if (hour === null || hour > 29) return null;
-  const minute = match[3] === "半" ? 30 : (parseClockNumber(match[4] ?? match[5]) ?? 0);
-  if (minute > 59) return null;
-  const minutes = hour * 60 + minute;
-  return [minutes, minutes + 12 * 60, minutes + 24 * 60];
 }
 
 function lastContrastSegment(prefix) {
