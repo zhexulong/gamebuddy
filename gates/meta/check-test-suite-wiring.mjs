@@ -417,37 +417,13 @@ export const EXEMPTIONS = Object.freeze([
       "is invoked by nothing - so the protocol package's tests run nowhere while its build runs",
   },
   {
-    script: "test:action-argument-bound-parity",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:baseline-paths",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:code-duplication",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:fixture-splices-are-live",
+    script: "test:frontend-turn-gate",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
     script: "test:gate-premises",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:inventory-row-field-rendering",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
@@ -465,73 +441,7 @@ export const EXEMPTIONS = Object.freeze([
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
-    script: "test:plan-legal-fixpoint",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:planner-guidance-observation-tools",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:release-live-evidence",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:replay-gate-on-history",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-crop-row-derivation",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-decision-closure",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-lifecycle-pins",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-native-local-runner-entry",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-observation-consumers",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-receipt-transition-provenance",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-scaffold",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-state-coverage",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
