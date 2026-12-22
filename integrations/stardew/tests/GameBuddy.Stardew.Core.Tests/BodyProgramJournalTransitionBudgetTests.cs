@@ -75,8 +75,12 @@ public sealed class BodyProgramJournalTransitionBudgetTests
         warm.TryBeginNativeDispatch(warmGrant.Value!, Execution(warmGrant.Value!))
             .Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
 
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
         double saturated = double.MaxValue;
-        for (int sample = 0; sample < 3; sample++)
+        for (int sample = 0; sample < 5; sample++)
         {
             string target = ProgramId(SaturatedPrograms + sample);
             authority.Submit(Program(target, LongProgramNodes)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
