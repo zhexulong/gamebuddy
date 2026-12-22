@@ -462,7 +462,7 @@ test("FALSIFIER a wrapper whose catch publishes a bare code is named with its li
   const finding = report.findings.find((entry) => entry.code === "a_listener_failure_does_not_name_its_fact");
   assert.ok(finding, codes(report).join(", "));
   // The site is the DISPATCH loop's own line, so the next reader is sent to the throw site rather than to a file.
-  assert.match(finding.id, /^host\/src\/local-stardew-bridge\.ts:\d+$/u);
+  assert.match(finding.id, /^host\/src\/games\/stardew\/local-stardew-bridge\.ts:\d+$/u);
   assert.match(finding.detail, /`fact_listener_failed`/u);
   assert.match(finding.detail, /factListenerFailureReasonCode/u);
   assert.equal(report.checks.a_listener_failure_does_not_name_its_fact.namesOnlyFailure, 1);

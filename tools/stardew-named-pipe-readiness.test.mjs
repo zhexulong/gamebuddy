@@ -11,7 +11,7 @@ test("native-local launchers use a non-invasive named-pipe namespace lookup inst
   assert.doesNotMatch(helper, /NamedPipeClientStream|\.Connect\(|Write|ReadFrame|BridgeToken|navigation_read_request/);
 
   for (const launcher of [
-    "./run-stardew-native-local-player-move-fixture.ps1",
+    "../packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1",
     "./run-stardew-native-local-player-navigation-read-only-fixture.ps1",
   ]) {
     const source = await readFile(new URL(launcher, import.meta.url), "utf8");

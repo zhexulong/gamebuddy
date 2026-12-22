@@ -30,7 +30,7 @@ const HEAD_SOURCE = readFileSync(join(REPOSITORY_ROOT, SOURCE), "utf8");
 /** A throwaway root carrying one `host/src/games/stardew/tools/game-tools.ts`, so a fixture can be a file and never a live edit. */
 function fixtureRoot(source) {
   const root = mkdtempSync(join(tmpdir(), "schema-constants-"));
-  mkdirSync(join(root, "host", "src"), { recursive: true });
+  mkdirSync(join(root, dirname(SOURCE)), { recursive: true });
   writeFileSync(join(root, SOURCE), source, "utf8");
   return root;
 }
@@ -105,8 +105,8 @@ test("the committed tree declares every shared bound exactly once and restates n
  */
 test("a pasted bound is red even though every constant is still declared and used", () => {
   const injected = HEAD_SOURCE.replace(
-    "x: TILE_COORDINATE_SCHEMA,\n          y: TILE_COORDINATE_SCHEMA,",
-    "x: Type.Integer({ minimum: 0, maximum: 1000 }),\n          y: TILE_COORDINATE_SCHEMA,",
+    "      parameters: Type.Object({\n        x: TILE_COORDINATE_SCHEMA,\n        y: TILE_COORDINATE_SCHEMA,\n        // THE WALK MAY NOT CLEAR ANYTHING UNLESS ASKED.",
+    "      parameters: Type.Object({\n        x: Type.Integer({ minimum: 0, maximum: 1000 }),\n        y: TILE_COORDINATE_SCHEMA,\n        // THE WALK MAY NOT CLEAR ANYTHING UNLESS ASKED.",
   );
   assert.notEqual(injected, HEAD_SOURCE, "the fixture injection matched");
   const reading = readingOf(injected);

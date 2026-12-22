@@ -32,9 +32,9 @@ function makeTree(files) {
       "",
     ].join("\n"),
     "dialogue-web/src/components/ComposedReferenceGameApp.tsx": [
-      'import { CHAT_PANEL, GAME_PANEL } from "../../composed-surface-route";',
-      'import { ChatSurface } from "../../tools/ChatSurface";',
-      'import { GameSurface } from "../../tools/GameSurface";',
+      'import { CHAT_PANEL, GAME_PANEL } from "../composed-surface-route";',
+      'import { ChatSurface } from "./ChatSurface";',
+      'import { GameSurface } from "./GameSurface";',
       "",
       "export function App({ shownSurface }) {",
       "  return (",
@@ -90,10 +90,10 @@ const MEMORY_SURFACE = {
     "",
   ].join("\n"),
   "dialogue-web/src/components/ComposedReferenceGameApp.tsx": [
-    'import { CHAT_PANEL, GAME_PANEL, MEMORY_PANEL } from "../../composed-surface-route";',
-    'import { ChatSurface } from "../../tools/ChatSurface";',
-    'import { GameSurface } from "../../tools/GameSurface";',
-    'import { MemorySurface } from "../../tools/MemorySurface";',
+    'import { CHAT_PANEL, GAME_PANEL, MEMORY_PANEL } from "../composed-surface-route";',
+    'import { ChatSurface } from "./ChatSurface";',
+    'import { GameSurface } from "./GameSurface";',
+    'import { MemorySurface } from "./MemorySurface";',
     "",
     "export function App({ shownSurface }) {",
     "  return (",
@@ -199,9 +199,9 @@ test("a panel the shell never renders is a declared surface with no way in", () 
 /** The shell's guard line for a surface, in the conjunction shape the product actually writes. */
 const guardedChat = (condition) =>
   [
-    'import { CHAT_PANEL, GAME_PANEL } from "../../composed-surface-route";',
-    'import { ChatSurface } from "../../tools/ChatSurface";',
-    'import { GameSurface } from "../../tools/GameSurface";',
+    'import { CHAT_PANEL, GAME_PANEL } from "../composed-surface-route";',
+    'import { ChatSurface } from "./ChatSurface";',
+    'import { GameSurface } from "./GameSurface";',
     "",
     "export function App({ shownSurface }) {",
     "  return (",
@@ -255,9 +255,9 @@ test("a surface two components guard is named ambiguous rather than guessed", ()
   const reading = auditSurfaceJourneys({
     root: makeTree({
       "dialogue-web/src/components/ComposedReferenceGameApp.tsx": [
-        'import { CHAT_PANEL, GAME_PANEL } from "../../composed-surface-route";',
-        'import { ChatSurface } from "../../tools/ChatSurface";',
-        'import { GameSurface } from "../../tools/GameSurface";',
+        'import { CHAT_PANEL, GAME_PANEL } from "../composed-surface-route";',
+        'import { ChatSurface } from "./ChatSurface";',
+        'import { GameSurface } from "./GameSurface";',
         "",
         "export function App({ shownSurface }) {",
         "  return (",
@@ -281,9 +281,9 @@ test("a guard that renders a call instead of an element names no component, and 
     root: makeTree({
       // Deliberately not read: the component's identity is in the callee, and following it would be a guess.
       "dialogue-web/src/components/ComposedReferenceGameApp.tsx": [
-        'import { CHAT_PANEL, GAME_PANEL } from "../../composed-surface-route";',
-        'import { ChatSurface } from "../../tools/ChatSurface";',
-        'import { GameSurface } from "../../tools/GameSurface";',
+        'import { CHAT_PANEL, GAME_PANEL } from "../composed-surface-route";',
+        'import { ChatSurface } from "./ChatSurface";',
+        'import { GameSurface } from "./GameSurface";',
         "",
         "export function App({ shownSurface }) {",
         "  return (",
@@ -304,9 +304,9 @@ test("the guard comparison changed to another surface is still the defect this g
   const reading = auditSurfaceJourneys({
     root: makeTree({
       "dialogue-web/src/components/ComposedReferenceGameApp.tsx": [
-        'import { CHAT_PANEL, GAME_PANEL } from "../../composed-surface-route";',
-        'import { ChatSurface } from "../../tools/ChatSurface";',
-        'import { GameSurface } from "../../tools/GameSurface";',
+        'import { CHAT_PANEL, GAME_PANEL } from "../composed-surface-route";',
+        'import { ChatSurface } from "./ChatSurface";',
+        'import { GameSurface } from "./GameSurface";',
         "",
         "export function App({ shownSurface }) {",
         "  return (",
@@ -366,7 +366,7 @@ test("a panel union that cannot be read is a finding, not a silent pass", () => 
 test("the gate prints how many surfaces it examined, and never passes on none", () => {
   // A gate that says "0 violations" without "examined N" is a table, not a verdict: the reading is only as wide
   // as the population it printed. The empty union above is the other half of the same rule - it exits 1.
-  const run = spawnSync(process.execPath, [GATE], { cwd: join(REPOSITORY_ROOT, "tools"), encoding: "utf8" });
+  const run = spawnSync(process.execPath, [GATE], { cwd: REPOSITORY_ROOT, encoding: "utf8" });
   assert.match(run.stdout, /^surface_journeys surfaces examined \d+ reached=\d+ unreached=\d+ shared_ids=\d+$/mu);
   const examined = Number(/^surface_journeys surfaces examined (\d+)/mu.exec(run.stdout)[1]);
   assert.ok(examined > 0, "the gate examined no surface, so its verdict is about nothing");

@@ -30,7 +30,7 @@ import test from "node:test";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-cross-language-value-reads.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "data", "check-cross-language-value-reads.mjs");
 const BASELINE = "tools/baselines/value-read-from-source.json";
 const HISTORY = "1b7d933d";
 const HISTORY_FILE = "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/SweepTargetRefusalNamingTests.cs";

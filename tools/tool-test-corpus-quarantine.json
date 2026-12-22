@@ -8,11 +8,6 @@
       "reason": "the runner predicate is the family's own population, and the template is not in it — AssertionError [ERR_ASSERTION]: the family has members: 49"
     },
     {
-      "file": "gates/arch/check-manual-field-forwarding.test.mjs",
-      "owner": "architecture gate owners",
-      "reason": "red proof: dropping windowMode in writeMergingForeignKeys triggers serialization_field_dropped — AssertionError [ERR_ASSERTION]: Expected \"actual\" to be strictly unequal to:"
-    },
-    {
       "file": "gates/arch/check-tools-host-import-exports.test.mjs",
       "owner": "architecture gate owners",
       "reason": "MUTATION: moving or deleting a Host export breaks static ESM callers by name and line — AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"
@@ -25,7 +20,7 @@
     {
       "file": "gates/data/check-cross-language-value-reads.test.mjs",
       "owner": "data gate owners",
-      "reason": "the class fires on the commit before its fix, naming the file and the value — SyntaxError: Unexpected end of JSON input"
+      "reason": "real tree is red: 8 unrecorded value read sites (value_read_from_another_languages_source) and 10 stale baseline entries (value_read_baseline_stale), e.g. host/src/stardew-action-remedy.test.ts:group_1 and tools/check-surface-journeys.mjs:group_1"
     },
     {
       "file": "gates/data/check-release-live-evidence.test.mjs",
@@ -51,11 +46,6 @@
       "file": "gates/product/check-description-plan-vocabulary.test.mjs",
       "owner": "product gate owners",
       "reason": "the schema sentence that shipped is refused, by site and by word — TypeError: Cannot read properties of undefined (reading 'properties')"
-    },
-    {
-      "file": "gates/product/check-fact-authority.test.mjs",
-      "owner": "product gate owners",
-      "reason": "FALSIFIER a wrapper whose catch publishes a bare code is named with its line and the code it publishes — AssertionError [ERR_ASSERTION]: The input did not match the regular expression /^host\\/src\\/local-stardew-bridge\\.ts:\\d+$/u. Input:"
     },
     {
       "file": "gates/product/check-inventory-row-field-rendering.test.mjs",
@@ -85,17 +75,12 @@
     {
       "file": "gates/product/check-refusal-action-names.test.mjs",
       "owner": "product gate owners",
-      "reason": "the pre-fix blobs of 9c539da8 are red, and both missing names are the same action — AssertionError [ERR_ASSERTION]: the pre-fix replay must be measured, not blocked"
+      "reason": "real tree is red: refusal_names_an_action_the_catalog_lacks:owning_action=:none_this_action_can_name is reported at integrations/stardew/farmhandexecutioncontroller.modalactions.cs:312"
     },
     {
       "file": "gates/product/check-stale-line-age.test.mjs",
       "owner": "product gate owners",
       "reason": "red: dropping the proof from the composition is its own member, not covered by the renderer — AssertionError [ERR_ASSERTION]: the composition hands the proof to the block today"
-    },
-    {
-      "file": "gates/product/check-surface-journeys.test.mjs",
-      "owner": "product gate owners",
-      "reason": "every declared surface the shell renders and a journey asserts on is reached — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
       "file": "gates/registry.test.mjs",
@@ -148,11 +133,6 @@
       "reason": "a family the per-turn text names answers its pairs, and their baseline entries become stale — TypeError: Cannot read properties of undefined (reading 'classification')"
     },
     {
-      "file": "tools/check-hand-written-schema-constants.test.mjs",
-      "owner": "tools gate owners",
-      "reason": "a pasted bound is red even though every constant is still declared and used — AssertionError [ERR_ASSERTION]: the fixture injection matched"
-    },
-    {
       "file": "tools/check-host-production-module-loader.test.mjs",
       "owner": "tools gate owners",
       "reason": "normal Host runners resolve inventory-pinned production modules instead of the mutable host/dist root — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
@@ -171,11 +151,6 @@
       "file": "tools/perf/action-pace.test.mjs",
       "owner": "performance harness owners",
       "reason": "one swing, one tile of work, and the engine's own branches decide the floor — AssertionError [ERR_ASSERTION]: a hand pick has no animation gate"
-    },
-    {
-      "file": "tools/perf/artifact-readiness.test.mjs",
-      "owner": "performance harness owners",
-      "reason": "a tree whose artifact matches its sources is ready to measure — Error: ENOENT: no such file or directory, stat 'C:\\Users\\long\\AppData\\Local\\Temp\\gamebuddy-perf-artifact-lgb6Gz\\host\\resources\\windows-current-user-control-pipe.ps1'"
     },
     {
       "file": "tools/perf/program-pace.test.mjs",
@@ -208,19 +183,9 @@
       "reason": "a cadence's steps are the plan's cadence table — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
-      "file": "tools/stardew-named-pipe-readiness.test.mjs",
-      "owner": "stardew tooling owners",
-      "reason": "native-local launchers use a non-invasive named-pipe namespace lookup instead of opening the single-client bridge — Error: ENOENT: no such file or directory, open 'E:\\projects\\ai-game-companion\\tools\\run-stardew-native-local-player-move-fix"
-    },
-    {
       "file": "tools/stardew-native-local-runner-entry.test.mjs",
       "owner": "stardew tooling owners",
       "reason": "every gate route's script declares a CLI entry point — AssertionError [ERR_ASSERTION]: a script without an entry point exits 0 while doing nothing, which the harness reads as PASS"
-    },
-    {
-      "file": "tools/stardew-stop-chat-notice.test.mjs",
-      "owner": "stardew tooling owners",
-      "reason": "native /stop does not display a transport acknowledgement before Host settlement — AssertionError [ERR_ASSERTION]: Expected \"actual\" to be strictly unequal to: -1"
     },
     {
       "file": "tools/verify-stardew-scaffold.test.mjs",

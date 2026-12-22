@@ -35,10 +35,7 @@ test("red proof: dropping windowMode in writeMergingForeignKeys triggers seriali
   try {
     const file = join(root, "host", "src", "games", "stardew", "stardew-player-settings.ts");
     const original = readFileSync(file, "utf8");
-    const mutated = original.replace(
-      "      ...(next.windowMode === undefined ? {} : { windowMode: next.windowMode }),",
-      "",
-    );
+    const mutated = original.replace("      windowMode: next.windowMode,\n", "");
     assert.notEqual(mutated, original);
     writeFileSync(file, mutated, "utf8");
     const result = evaluateManualFieldForwarding(root);
