@@ -37,7 +37,21 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 Remove-Item $Log -Force -ErrorAction SilentlyContinue
-function Log($t) { Write-Output $t; Add-Content -Path $Log -Value $t -Encoding utf8 }
+function Log($t) {
+  Write-Output $t
+  for ($attempt = 0; $attempt -lt 20; $attempt++) {
+    try {
+      Add-Content -Path $Log -Value $t -Encoding utf8 -ErrorAction Stop
+      return
+    } catch {
+      if ($attempt -eq 19) {
+        Write-Output ("pin_log_write_failed: " + $_.FullyQualifiedErrorId + " " + $_.Exception.Message)
+        return
+      }
+      Start-Sleep -Milliseconds 25
+    }
+  }
+}
 
 Log "=== PIN: detached worktree at $Commit (NO OVERLAY EVER) ==="
 $resolved = (git -C $Repo rev-parse --verify "$Commit^{commit}" 2>&1)

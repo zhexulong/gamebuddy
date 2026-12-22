@@ -17,11 +17,11 @@
 // repository the pin reads.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { canonicalTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -108,7 +108,7 @@ test(
   "a poisoned helper pair in the main checkout refuses the pin by name instead of being copied",
   { timeout: 180_000 },
   async () => {
-    const root = mkdtempSync(join(tmpdir(), "gb-pin-helper-pair-"));
+    const root = canonicalTestRoot("gb-pin-helper-pair-");
     const repo = join(root, "repo");
     const stageRoot = join(root, "shots.stage");
     const worktree = join(stageRoot, "worktree");
@@ -134,7 +134,7 @@ test(
       assert.match(
         log,
         /windows-stale-lock-reclaimer \.dist copied; win-x64 entries=\[/u,
-        `the pin must have reached its helper-pair copy step; it said:\n${log.slice(-2000)}`,
+        `the pin must have reached its helper-pair copy step; exit=${result.code}; it said:\n${log.slice(-2000)}\noutput:\n${result.output.slice(-2000)}`,
       );
       assert.match(
         log,
