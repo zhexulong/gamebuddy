@@ -68,6 +68,18 @@ public sealed class BodyProgramJournalTransitionBudgetTests
         BodyProgramControllerResult<NodeAdmissionChallenge> challenge = authority.TryCreateAdmissionChallenge(target);
         challenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
 
+        // Warm the grant and dispatch paths outside the timed window so the absolute budget
+        // measures journal work rather than one-time JIT compilation on a cold CI runner.
+        MemoryStore warmStore = new();
+        OpenBodyProgramJournalAuthority warm = Open(warmStore);
+        warm.Submit(Program("budget_warm_0", 4)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        BodyProgramControllerResult<NodeAdmissionChallenge> warmChallenge = warm.TryCreateAdmissionChallenge("budget_warm_0");
+        warmChallenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        BodyProgramControllerResult<HostAdmissionGrant> warmGrant = warm.TryConsumeHostGrant(Grant(warmChallenge.Value!));
+        warmGrant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        warm.TryBeginNativeDispatch(warmGrant.Value!, Execution(warmGrant.Value!))
+            .Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+
         Stopwatch stopwatch = Stopwatch.StartNew();
         BodyProgramControllerResult<HostAdmissionGrant> grant = authority.TryConsumeHostGrant(Grant(challenge.Value!));
         grant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
