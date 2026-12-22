@@ -343,6 +343,18 @@ jobs:
         with:
           dotnet-version: 6.0.x
       - run: dotnet restore GameBuddy.sln --locked-mode
+      - name: Check out pinned Stardew Mod reference assemblies
+        uses: actions/checkout@v4
+        with:
+          repository: StardewModders/mod-reference-assemblies
+          ref: 0141355fecb8536715ecff22f99374b5e632cbed
+          path: .tmp/stardew-mod-reference-assemblies
+          persist-credentials: false
+      - name: Build Stardew Mod against pinned reference assemblies
+        shell: pwsh
+        run: |
+          $gamePath = Join-Path $env:GITHUB_WORKSPACE '.tmp/stardew-mod-reference-assemblies'
+          dotnet build integrations/stardew/GameBuddy.Stardew.csproj -c Release "-p:GamePath=$gamePath"
       - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
       - run: node host/scripts/build-windows-reparse-inspector.mjs
       - run: dotnet build desktop/GameBuddy.Desktop.Tests -c Debug
