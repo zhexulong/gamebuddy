@@ -185,9 +185,11 @@ export async function materializeCiSnapshot({
     await git(dirname(transaction.stagingPath), [
       "clone",
       "--no-local",
+      "--no-checkout",
       pathToFileURL(repository).href,
       transaction.stagingPath,
     ]);
+    await git(transaction.stagingPath, ["config", "core.autocrlf", "false"]);
     await git(transaction.stagingPath, ["checkout", "--detach", manifest.baseCommit]);
     await git(transaction.stagingPath, ["apply", "--index", "--binary", patchPath]);
     await copyVerifiedRequiredInputs({

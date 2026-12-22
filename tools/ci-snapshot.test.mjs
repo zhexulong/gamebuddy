@@ -31,6 +31,7 @@ async function fixture() {
   await git(root, ["init", "--initial-branch=main"]);
   await git(root, ["config", "user.name", "Snapshot Test"]);
   await git(root, ["config", "user.email", "snapshot@example.invalid"]);
+  await git(root, ["config", "core.autocrlf", "false"]);
   await mkdir(join(root, ".ci"), { recursive: true });
   await mkdir(join(root, "src"), { recursive: true });
   await writeFile(join(root, "README.md"), "base\n");
