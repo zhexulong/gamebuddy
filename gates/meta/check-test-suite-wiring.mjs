@@ -447,12 +447,6 @@ export const EXEMPTIONS = Object.freeze([
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
-    script: "test:fact-authority",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:fixture-splices-are-live",
     reason: "debt",
     detail:
@@ -471,19 +465,7 @@ export const EXEMPTIONS = Object.freeze([
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
-    script: "test:hand-written-schema-constants",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:inventory-row-field-rendering",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:manual-field-forwarding",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
@@ -586,12 +568,6 @@ export const EXEMPTIONS = Object.freeze([
   },
   {
     script: "test:stub-subject-collision",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:surface-journeys",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
