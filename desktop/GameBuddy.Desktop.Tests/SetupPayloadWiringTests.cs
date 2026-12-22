@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using GameBuddy.Setup;
 
 namespace GameBuddy.Desktop.Tests;
@@ -24,6 +25,13 @@ public sealed class SetupPayloadWiringTests
         Assert.True(File.Exists(Path.Combine(layout.ProgramRoot, SetupLayout.LauncherEntryRelativePath)));
         Assert.True(File.Exists(Path.Combine(layout.ProgramRoot, SetupLayout.PointerFileName)));
         Assert.True(Directory.Exists(Path.Combine(layout.ProgramRoot, SetupLayout.GenerationsDirectoryName, "gen-1")));
+        // The installed release record is written last so the launcher's update check has the
+        // release this install actually laid down, without inventing a second version authority.
+        var release = Path.Combine(layout.ProgramRoot, GameBuddy.Release.ReleaseRecord.FileName);
+        Assert.True(File.Exists(release));
+        using var document = JsonDocument.Parse(File.ReadAllBytes(release));
+        Assert.Equal(GameBuddy.Release.ReleaseRecord.Schema, document.RootElement.GetProperty("schema").GetString());
+        Assert.Equal(InstalledReleaseRecord.Version(), document.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -60,6 +68,8 @@ public sealed class SetupPayloadWiringTests
     {
         var exception = Assert.Throws<SetupException>(() => GameBuddy.Setup.Program.LayPayloadIntoProgramRoot(payload, layout));
         Assert.Equal(SetupFailure.PayloadUnavailable, exception.Failure);
+        Assert.False(File.Exists(Path.Combine(layout.ProgramRoot, GameBuddy.Release.ReleaseRecord.FileName)),
+            "a payload refused by verification must not leave an installed release record beside it");
     }
 
     private static MemoryStream SealedPayload(

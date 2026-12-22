@@ -148,6 +148,25 @@ public sealed class UpgradeRetentionTests
     }
 
     [Fact]
+    public void Restore_refuses_a_rollback_pointer_that_is_not_a_pointer_and_changes_nothing()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        File.WriteAllText(scratch.RollbackPointerPath, "{ not a pointer");
+        var currentBefore = File.ReadAllBytes(Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName));
+        var rollbackBefore = File.ReadAllBytes(scratch.RollbackPointerPath);
+
+        Assert.Equal(
+            InstalledGenerationRollback.Result.TargetUnavailable,
+            InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+
+        Assert.Equal(GenerationTwo, scratch.SelectedGeneration());
+        Assert.Equal(currentBefore, File.ReadAllBytes(Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName)));
+        Assert.Equal(rollbackBefore, File.ReadAllBytes(scratch.RollbackPointerPath));
+    }
+
+    [Fact]
     public void Restore_reports_pointer_busy_when_the_current_pointer_cannot_be_replaced()
     {
         using var scratch = new ScratchProgramRoot();

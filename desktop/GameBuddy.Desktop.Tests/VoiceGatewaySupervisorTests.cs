@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using GameBuddy.Desktop.Tests.Fixtures;
 
@@ -187,18 +188,24 @@ public sealed class VoiceGatewaySupervisorTests
         var plan = VoiceGatewaySupervisor.BuildLaunchPlan(TestNodeRuntime.ResolveExecutable(), new AdmittedVoiceGateway(entry, root.Protocol()), 49731, ValidToken, cloudTtsAdmitted: false);
         await using var supervisor = new VoiceGatewaySupervisor();
         await using var lease = await supervisor.StartAsync(plan, CancellationToken.None);
-        var environmentPath = System.IO.Path.Combine(root.Path, "voice", "environment.txt");
+        var environmentPath = System.IO.Path.Combine(root.Path, "voice", "environment.json");
         var exit = lease.WaitForExitAsync(CancellationToken.None);
 
         await WaitForFileAsync(environmentPath, exit, TimeSpan.FromSeconds(20));
 
-        var observed = (await File.ReadAllLinesAsync(environmentPath)).OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
-        var expected = plan.Environment.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).ToArray();
+        using var observedDocument = JsonDocument.Parse(await File.ReadAllTextAsync(environmentPath));
+        var observed = observedDocument.RootElement.EnumerateObject().ToDictionary(
+            property => property.Name,
+            property => property.Value.GetString()!,
+            StringComparer.OrdinalIgnoreCase);
+        var expected = plan.Environment;
         Assert.True(
-            observed.SequenceEqual(expected, StringComparer.OrdinalIgnoreCase),
-            $"the child environment was [{string.Join(",", observed)}], expected [{string.Join(",", expected)}]");
-        Assert.DoesNotContain(observed, key => key.Equals("PATH", StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain(observed, key => key.Equals("APPDATA", StringComparison.OrdinalIgnoreCase));
+            observed.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).SequenceEqual(expected.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase),
+            $"the child environment was [{string.Join(",", observed.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase))}], expected [{string.Join(",", expected.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase))}]");
+        foreach (var pair in expected)
+            Assert.Equal(pair.Value, observed[pair.Key]);
+        Assert.DoesNotContain(observed.Keys, key => key.Equals("PATH", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(observed.Keys, key => key.Equals("APPDATA", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -517,7 +524,7 @@ public sealed class VoiceGatewaySupervisorTests
             File.WriteAllText(path, """
                 const { writeFileSync } = require("node:fs");
                 const { join } = require("node:path");
-                writeFileSync(join(__dirname, "environment.txt"), Object.keys(process.env).join("\n"));
+                writeFileSync(join(__dirname, "environment.json"), JSON.stringify(process.env));
                 """);
             return path;
         }
