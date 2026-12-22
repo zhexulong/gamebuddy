@@ -7,10 +7,9 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const HOST_TEST_BUILD = join(REPO_ROOT, "host/dist-test/");
 const DIALOGUE_WEB_DIR = join(REPO_ROOT, "dialogue-web");
 const DIALOGUE_WEB_DIST = join(DIALOGUE_WEB_DIR, "dist");
 const requireFromDialogueWeb = createRequire(join(DIALOGUE_WEB_DIR, "package.json"));
@@ -30,7 +29,7 @@ function ensureDialogueWebDist() {
 }
 
 async function loadModules() {
-  const hostModule = (relPath) => import(pathToFileURL(join(HOST_TEST_BUILD, relPath)).href);
+  const hostModule = (relPath) => import(`../../../host/dist-test/${relPath}`);
   const [
     { bindWindowsStaleLockReclaimer },
     { createBuildWindowsStaleLockReclaimer },
