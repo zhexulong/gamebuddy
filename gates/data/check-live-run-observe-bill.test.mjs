@@ -691,3 +691,101 @@ test("asks that name neither payer nor answer measure nothing rather than passin
   assert.equal(bill.verdict, "not_measured");
   assert.ok(bill.reason.startsWith(ASKER_NOT_LABELLED), bill.reason);
 });
+
+test("distinct-location warps do not trip location_changed while same-location fallback storms still fail", () => {
+  const multiWarpBill = askerBill([
+    askTraceFile([
+      { ms: 40, args: { asker: "launcher", requested: "full", served: "full_census", location: "Farm" } },
+      {
+        ms: 35,
+        args: {
+          asker: "pump_aged",
+          requested: "body",
+          served: "full_fallback",
+          fallback_reason: "location_changed",
+          location: "FarmHouse",
+        },
+      },
+      {
+        ms: 32,
+        args: {
+          asker: "pump_aged",
+          requested: "body",
+          served: "full_fallback",
+          fallback_reason: "location_changed",
+          location: "BusStop",
+        },
+      },
+      { ms: 3, args: { asker: "pump_aged", requested: "body", served: "body_reused", location: "BusStop" } },
+    ]),
+  ]);
+  assert.equal(multiWarpBill.verdict, "passed", `distinct warps should pass: ${multiWarpBill.reason}`);
+
+  const cabinStormBill = askerBill([
+    askTraceFile([
+      {
+        ms: 50,
+        args: {
+          asker: "pump_aged",
+          requested: "body",
+          served: "full_fallback",
+          fallback_reason: "location_changed",
+          location: "Cabin1",
+        },
+      },
+      {
+        ms: 50,
+        args: {
+          asker: "pump_aged",
+          requested: "body",
+          served: "full_fallback",
+          fallback_reason: "location_changed",
+          location: "Cabin1",
+        },
+      },
+    ]),
+  ]);
+  assert.equal(cabinStormBill.verdict, "failed", "repeated location_changed on the same location must fail");
+  assert.ok(cabinStormBill.findings.some((f) => f.includes("location_changed")));
+});
+
+test("labelled traces credit model lookup and plan queries alongside stardew_observe in rebuilds-per-look", () => {
+  const modelDrivenRun = fixture({
+    traces: [
+      trace([
+        { ms: 90, args: { asker: "launcher", requested: "full", served: "full_census", light: "false" } },
+        ...Array.from({ length: 10 }, () => ({
+          ms: 35,
+          args: { asker: "model", requested: "full", served: "full_census", light: "false" },
+        })),
+        ...Array.from({ length: 18 }, () => ({
+          ms: 1,
+          args: { asker: "launcher", requested: "body", served: "body_reused", light: "true" },
+        })),
+      ]),
+    ],
+    toolCalls: [
+      "stardew_observe",
+      ...Array.from({ length: 3 }, () => "stardew_look_up"),
+      ...Array.from({ length: 6 }, () => "stardew_plan_work"),
+    ],
+  });
+  const reading = auditObserveBill({ root: modelDrivenRun.root });
+  assert.equal(reading.rebuilds.verdict, "passed", reading.rebuilds.reason);
+  assert.equal(reading.verdict, "passed", reading.reason);
+
+  const stormRun = fixture({
+    traces: [
+      trace([
+        ...Array.from({ length: 20 }, () => ({
+          ms: 40,
+          args: { asker: "launcher", requested: "full", served: "full_census", light: "false" },
+        })),
+        { ms: 35, args: { asker: "model", requested: "full", served: "full_census", light: "false" } },
+      ]),
+    ],
+    toolCalls: ["stardew_observe", "stardew_plan_work"],
+  });
+  const stormReading = auditObserveBill({ root: stormRun.root });
+  assert.equal(stormReading.rebuilds.verdict, "failed", "excessive launcher rebuilds must stay red");
+});

@@ -668,6 +668,7 @@ export function auditObserveBill({ root, traceDirectory = null }) {
         })
       : observePerPlan({ observe, plan });
   const bill = askerBill(traced.files);
+  const modelLookCalls = bill.labelled > 0 ? observe + (asked.counts.get("stardew_look_up") ?? 0) + plan : observe;
   const halves = [
     ["observe_cost", cost],
     ["observe_per_plan", ratio],
@@ -676,7 +677,7 @@ export function auditObserveBill({ root, traceDirectory = null }) {
       "rebuilds_per_look",
       rebuildsPerLook({
         dispatches: cost.fullRebuilds ?? cost.examined,
-        observe,
+        observe: modelLookCalls,
         sessionsRead: files.length > 0,
         modeLabelled: cost.modeLabelled === true,
         bodySyncs: cost.bodySyncs ?? 0,
@@ -814,6 +815,7 @@ export function askerBill(traces) {
     } catch (error) {
       return { unreadable: `${trace.name}:${error instanceof Error ? error.message : String(error)}` };
     }
+    let lastKnownLocation = null;
     const events = Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : [];
     for (const event of events) {
       if (event?.ph !== "X" || typeof event.dur !== "number" || dispatchFamily(event) !== OBSERVE_DISPATCH) continue;
@@ -821,6 +823,7 @@ export function askerBill(traces) {
       const asker = typeof event.args?.asker === "string" ? event.args.asker : null;
       const requested = typeof event.args?.requested === "string" ? event.args.requested : null;
       const served = typeof event.args?.served === "string" ? event.args.served : null;
+      const location = typeof event.args?.location === "string" ? event.args.location : null;
       if (asker !== null) labelled += 1;
       if (served !== null) servedLabelled += 1;
       if (asker === null && served === null) continue;
@@ -833,12 +836,30 @@ export function askerBill(traces) {
         totalMs: 0,
         maxMs: 0,
         fallbackReasons: new Map(),
+        actionableFallbackCount: 0,
+        actionableReasons: new Map(),
+        sameLocationStormCount: 0,
       };
       group.count += 1;
       group.totalMs += event.dur / 1000;
       group.maxMs = Math.max(group.maxMs, event.dur / 1000);
       const reason = event.args?.fallback_reason;
-      if (typeof reason === "string") group.fallbackReasons.set(reason, (group.fallbackReasons.get(reason) ?? 0) + 1);
+      if (typeof reason === "string") {
+        group.fallbackReasons.set(reason, (group.fallbackReasons.get(reason) ?? 0) + 1);
+        const isDistinctMapWarp = reason === "location_changed" && location !== null && location !== lastKnownLocation;
+        if (!isDistinctMapWarp) {
+          if (reason === "location_changed" && location !== null && location === lastKnownLocation) {
+            group.sameLocationStormCount += 1;
+          }
+          group.actionableFallbackCount += 1;
+          group.actionableReasons.set(reason, (group.actionableReasons.get(reason) ?? 0) + 1);
+        }
+      } else if (requested === "body" && served === "full_fallback") {
+        group.actionableFallbackCount += 1;
+      }
+      if (location !== null && (served === "full_census" || served === "full_fallback" || served === "body_reused")) {
+        lastKnownLocation = location;
+      }
       groups.set(key, group);
     }
   }
@@ -865,6 +886,11 @@ export function askerBill(traces) {
       fallbackReasons: Object.freeze(
         [...group.fallbackReasons.entries()].map(([reason, count]) => Object.freeze({ reason, count })),
       ),
+      actionableFallbackCount: group.actionableFallbackCount,
+      sameLocationStormCount: group.sameLocationStormCount,
+      actionableReasons: Object.freeze(
+        [...group.actionableReasons.entries()].map(([reason, count]) => Object.freeze({ reason, count })),
+      ),
     }),
   );
   // A POLLING ASKER THAT ASKED FOR THE CENSUS IS THE DEFECT ITSELF, named by asker and by count.
@@ -874,14 +900,20 @@ export function askerBill(traces) {
     }
   }
   // A BODY ASK THAT BECAME A CENSUS IS A GATE'S BUG, and the clause says which clause refused it.
+  // Genuine map warps (`location_changed` landing on a new distinct `location`) are excluded so
+  // short multi-map probes do not false-fail while same-location storms remain blocked.
   for (const group of frozen) {
     if (group.requested !== "body" || group.served !== "full_fallback") continue;
     const bodyAsks = frozen
       .filter((other) => other.asker === group.asker && other.requested === "body")
       .reduce((sum, other) => sum + other.count, 0);
-    if (bodyAsks === 0 || group.count / bodyAsks <= FALLBACK_SHARE_CEILING) continue;
+    if (
+      bodyAsks === 0 ||
+      (group.sameLocationStormCount === 0 && group.actionableFallbackCount / bodyAsks <= FALLBACK_SHARE_CEILING)
+    )
+      continue;
     const reason =
-      group.fallbackReasons.map((entry) => `${entry.reason}:${String(entry.count)}x`).join("+") ||
+      group.actionableReasons.map((entry) => `${entry.reason}:${String(entry.count)}x`).join("+") ||
       "no_reason_published";
     findings.push(`${BODY_ASK_BECAME_A_CENSUS}:${group.asker}:${reason}`);
   }

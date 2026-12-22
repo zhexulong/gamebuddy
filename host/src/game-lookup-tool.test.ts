@@ -112,11 +112,11 @@ const snapshotWithMapFamilies: Snapshot = {
  */
 function integration(
   admitted: Snapshot | null = snapshot,
-  observeCalls: { count: number } = { count: 0 },
+  observeCalls: { count: number; looks?: string[] } = { count: 0 },
   surface: Readonly<{ registrations?: readonly ActionRegistration[]; capabilities?: readonly string[] }> = {},
 ) {
   const capabilities = surface.capabilities ?? [];
-  const connection: StardewBridgeConnection & { observe: () => Promise<Snapshot> } = {
+  const connection: StardewBridgeConnection & { observe: (look?: string) => Promise<Snapshot> } = {
     scope,
     module: {} as StardewBridgeConnection["module"],
     state: {
@@ -130,8 +130,9 @@ function integration(
       latestReceipt: null,
       latestReasonCode: null,
     },
-    observe: async () => {
+    observe: async (look?: string) => {
       observeCalls.count++;
+      if (look !== undefined) observeCalls.looks?.push(look);
       return admitted ?? snapshot;
     },
   };
@@ -245,10 +246,36 @@ test("a lookup refreshes the world at entry, because it answers about the world 
   // and a companion that had just cleared a batch of trees then read the pre-clear world: `tile_target_absent`,
   // `grass_target_changed` and `seed_target_unavailable` on the very next call were all that same staleness. A lookup IS a
   // question about the world now, so it buys one observation at entry - exactly one, not one per subject.
-  const calls = { count: 0 };
+  const calls = { count: 0, looks: [] as string[] };
   const { body } = await ask(integration(snapshot, calls), { subject: "crops" });
   assert.equal(calls.count, 1, "one observation at entry, and the answer is read from what it left behind");
+  assert.deepEqual(calls.looks, ["full"]);
   assert.equal(body.source.family, "wateringWhereabouts");
+});
+
+test("live-body subjects (players, calendar) use light body sync and static data skips map census", async () => {
+  const playersCalls = { count: 0, looks: [] as string[] };
+  await ask(integration(snapshotWithMapFamilies, playersCalls), { subject: "players" });
+  assert.deepEqual(playersCalls.looks, ["light"]);
+
+  const calendarCalls = { count: 0, looks: [] as string[] };
+  await ask(integration(snapshot, calendarCalls), { subject: "calendar" });
+  assert.deepEqual(calendarCalls.looks, ["light"]);
+
+  const dataCalls = { count: 0, looks: [] as string[] };
+  const conn = integration(snapshot, dataCalls) as StardewBridgeConnection & {
+    dataQuery?: (req: { table: string; key: string | null }) => Promise<unknown>;
+  };
+  conn.dataQuery = async () => ({
+    status: "index",
+    table: "FarmAnimals",
+    population: 1,
+    ids: ["Chicken"],
+    row: null,
+    detail: null,
+  });
+  await ask(conn, { subject: "data", table: "FarmAnimals" });
+  assert.equal(dataCalls.count, 0, "static game data queries must not pay for a map snapshot");
 });
 
 test("a refresh that fails rides back in details, and the cached world is never passed off as current", async () => {

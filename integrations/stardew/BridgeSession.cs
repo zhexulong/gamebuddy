@@ -356,8 +356,8 @@ string? bodyProgramUnavailableReason = null,
             if (delta is not null) { deltaResponse = Reply("snapshot_delta", envelope.CorrelationId, delta with { PresentationLocale = locale }); reasonCode = "accepted"; return true; }
             snapshotResponse = Reply("snapshot", envelope.CorrelationId, Sensory.PartnerPresenceObserver.WithLiveOtherFarmers(full!) with { PresentationLocale = locale }); reasonCode = "accepted"; return true;
         }
-        this.LastObserveServed = new ExecutionManager.BridgeObservationServed("full_census", null, 0);
-        snapshotResponse = Reply("snapshot", envelope.CorrelationId, this.executions.CreateBridgeSnapshot() with { PresentationLocale = locale }); reasonCode = "accepted"; return true;
+        BridgeSnapshot freshCensus = this.executions.CreateFullBridgeSnapshot(out ExecutionManager.BridgeObservationServed fullServed) with { PresentationLocale = locale }; this.LastObserveServed = fullServed;
+        snapshotResponse = Reply("snapshot", envelope.CorrelationId, freshCensus); reasonCode = "accepted"; return true;
     }
 
     /// <summary>

@@ -138,6 +138,14 @@ public sealed class PlaceLabelNamesThePlaceTests
                 "location_changed",
                 "two cabins share the word `Cabin` and are different maps, so their identities are what may differ");
     }
+
+    [Fact]
+    public void BridgeObservationServedCarriesSnapshotRevisionAndLocationOnFallback()
+    {
+        var served = new ExecutionManager.BridgeObservationServed("full_fallback", "location_changed", 17, "FarmHouse");
+        served.SpatialRevision.Should().Be(17);
+        served.UniqueLocation.Should().Be("FarmHouse");
+    }
 }
 
 /// <summary>

@@ -40,6 +40,16 @@ internal static class BridgeObserveTelemetry
         span?.SetTag("delta", isDelta ? "1" : "0");
     }
 
+    internal static void PublishServed(Activity? span, string json, ExecutionManager.BridgeObservationServed served)
+    {
+        if (span is null) return;
+        span.SetTag("requested", RequestsBodySync(json) ? "body" : "full");
+        span.SetTag("served", served.Served);
+        span.SetTag("spatial_revision", served.SpatialRevision.ToString(CultureInfo.InvariantCulture));
+        if (served.FallbackReason is not null) span.SetTag("fallback_reason", served.FallbackReason);
+        if (served.UniqueLocation is not null) span.SetTag("location", served.UniqueLocation);
+    }
+
     internal static void RecordMsValue(Activity? span, string key, long ticks)
     {
         if (span is null) return;

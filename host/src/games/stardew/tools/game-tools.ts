@@ -638,6 +638,7 @@ type ObservationRefresh = Readonly<{ kind: "fresh" | "cached"; error: string | n
  */
 async function refreshObservation(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
+  look: typeof OBSERVATION_LOOK.full | typeof OBSERVATION_LOOK.light = OBSERVATION_LOOK.full,
 ): Promise<ObservationRefresh> {
   if (typeof integration.observe !== "function") return { kind: "cached", error: null };
   try {
@@ -645,7 +646,7 @@ async function refreshObservation(
     // be able to tell that apart from the launcher's own refreshes. MEASURED round 95e6d4a2: every one of the 1242 censuses in
     // that run was billed to `launcher`, so the line could not say who bought them - and `model` was already in the closed
     // vocabulary for exactly this call site.
-    await integration.observe(OBSERVATION_LOOK.full, "model");
+    await integration.observe(look, "model");
     return { kind: "fresh", error: null };
   } catch (error) {
     return { kind: "cached", error: String(error instanceof Error ? error.message : String(error)) };
@@ -1395,6 +1396,29 @@ export function createStardewObservationTools(
       ...(refreshError === null ? {} : { refreshError }),
     },
   });
+  const executeDataLookup = async (rawTable: unknown, rawKey: unknown) => {
+    const connected = integration.state.connected;
+    const table = typeof rawTable === "string" ? rawTable.trim() : "";
+    if (table.length === 0)
+      return lookupResult(
+        dataQueryUnavailable("`data` needs a `table`: the engine table to read, e.g. FarmAnimals"),
+        connected,
+      );
+    const reader = (integration as Partial<DataQueryReadIntegration>).dataQuery;
+    if (typeof reader !== "function")
+      return lookupResult(dataQueryUnavailable("this session has no content-data reader"), connected);
+    const key = typeof rawKey === "string" && rawKey.trim().length > 0 ? rawKey.trim() : null;
+    try {
+      return lookupResult(dataTable(await reader({ table, key }), key), connected);
+    } catch (error) {
+      return lookupResult(
+        dataQueryUnavailable(
+          `the content table could not be read: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+        connected,
+      );
+    }
+  };
   const lookup = defineTool({
     name: STARDEW_LOOK_UP_TOOL_NAME,
     label: "Look Up Stardew",
@@ -1419,40 +1443,14 @@ export function createStardewObservationTools(
         table?: unknown;
         key?: unknown;
       }>;
-      // THE ENTRY REFRESH, because a lookup is a question about the world RIGHT NOW. Until this was here, `stardew_look_up`
-      // answered from whatever cache the last event-pump look or the last manual `stardew_observe` had left behind, so a
-      // companion that had just cleared a batch of trees read the pre-clear world and collided with `tile_target_absent`,
-      // `grass_target_changed` and `seed_target_unavailable` on the very next call. A failed refresh is NOT a licence to serve
-      // the cache as if it were current (`g43cross`: three 60-second timeouts and revision 383 served as today's world), so the
-      // failure rides back in `details.refreshError` and the caller can tell "this is the world" from "nobody could look".
-      const refreshed = await refreshObservation(integration);
+      if (String(asked.subject) === "data") return await executeDataLookup(asked.table, asked.key);
+      // THE ENTRY REFRESH, because a lookup is a question about the world RIGHT NOW. Live-body subjects (`players`,
+      // `calendar`) reuse cached spatial rows via a light body sync while keeping teammate tiles and clock live.
       const state = integration.state;
+      const lookupLook =
+        asked.subject === "players" || asked.subject === "calendar" ? OBSERVATION_LOOK.light : OBSERVATION_LOOK.full;
+      const refreshed = await refreshObservation(integration, lookupLook);
       const snapshot = state.connected ? state.snapshot : null;
-      // `data` is answered by the game's own content tables, which no snapshot carries: the tables are engine state and
-      // publishing them in every observation would turn an observation into a dump.
-      if (String(asked.subject) === "data") {
-        const table = typeof asked.table === "string" ? asked.table.trim() : "";
-        if (table.length === 0)
-          return lookupResult(
-            dataQueryUnavailable("`data` needs a `table`: the engine table to read, e.g. FarmAnimals"),
-            state.connected,
-          );
-        const reader = (integration as Partial<DataQueryReadIntegration>).dataQuery;
-        if (typeof reader !== "function")
-          return lookupResult(dataQueryUnavailable("this session has no content-data reader"), state.connected);
-        const key = typeof asked.key === "string" && asked.key.trim().length > 0 ? asked.key.trim() : null;
-        try {
-          const result = await (integration as DataQueryReadIntegration).dataQuery({ table, key });
-          return lookupResult(dataTable(result, key), state.connected);
-        } catch (error) {
-          return lookupResult(
-            dataQueryUnavailable(
-              `the content table could not be read: ${error instanceof Error ? error.message : String(error)}`,
-            ),
-            state.connected,
-          );
-        }
-      }
       const answer =
         snapshot === null
           ? noSnapshot(state.latestReasonCode ?? "integration_not_ready")

@@ -7,6 +7,13 @@ namespace GameBuddy.Stardew;
 
 internal sealed partial class ExecutionManager
 {
+    internal BridgeSnapshot CreateFullBridgeSnapshot(out BridgeObservationServed served)
+    {
+        BridgeSnapshot fresh = this.CreateBridgeSnapshot();
+        served = new BridgeObservationServed("full_census", null, fresh.Revision, Game1.player?.currentLocation?.NameOrUniqueName);
+        return fresh;
+    }
+
     internal BridgeSnapshot CreateLightBridgeSnapshot(out BridgeObservationServed served)
     {
         BridgeSnapshot? full = this.CreateLightBridgeObservation(null, out _, out served);
@@ -21,13 +28,15 @@ internal sealed partial class ExecutionManager
         delta = null;
         SpatialReading? reuse = this.fullObservation;
         string? refusal = reuse is null ? "no_cached_observation" : this.SpatialReuseRefusal(reuse.Value);
+        string? locationId = Game1.player?.currentLocation?.NameOrUniqueName;
         if (reuse is null || refusal is not null)
         {
-            served = new BridgeObservationServed("full_fallback", refusal, 0);
-            return this.CreateBridgeSnapshot();
+            BridgeSnapshot fresh = this.CreateBridgeSnapshot();
+            served = new BridgeObservationServed("full_fallback", refusal, fresh.Revision, locationId);
+            return fresh;
         }
         long baseRevision = reuse.Value.Snapshot.Revision;
-        served = new BridgeObservationServed("body_reused", null, baseRevision);
+        served = new BridgeObservationServed("body_reused", null, baseRevision, locationId);
         if (knownSpatialRevision.HasValue && knownSpatialRevision.Value == baseRevision && !Sensory.PartnerPresenceObserver.HasPresenceChangedSince(reuse.Value.Snapshot))
         {
             delta = this.CreateBridgeBodyDelta(baseRevision);

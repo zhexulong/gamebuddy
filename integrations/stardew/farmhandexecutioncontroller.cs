@@ -1568,7 +1568,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     internal readonly record struct SpatialReading(BridgeSnapshot Snapshot, string? UniqueLocation);
 
     /// <summary>What one observation actually served, beside what was asked for.</summary>
-    internal readonly record struct BridgeObservationServed(string Served, string? FallbackReason, long SpatialRevision);
+    internal readonly record struct BridgeObservationServed(string Served, string? FallbackReason, long SpatialRevision, string? UniqueLocation = null);
 
     /// <summary>
     /// WHY the cached spatial families cannot be reused, or null when they can.

@@ -3103,13 +3103,7 @@ public sealed partial class ModEntry : Mod
         string? response = this.HandleObserve(state, generation, json, dispatchSpan);
         BridgeObserveTelemetry.SetElapsedTag(dispatchSpan, "handler_ms", handlerStart);
         if (state.BridgeSession is not null)
-        {
-            ExecutionManager.BridgeObservationServed served = state.BridgeSession.LastObserveServed;
-            dispatchSpan?.SetTag("requested", BridgeObserveTelemetry.RequestsBodySync(json) ? "body" : "full");
-            dispatchSpan?.SetTag("served", served.Served);
-            dispatchSpan?.SetTag("spatial_revision", served.SpatialRevision.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            if (served.FallbackReason is not null) dispatchSpan?.SetTag("fallback_reason", served.FallbackReason);
-        }
+            BridgeObserveTelemetry.PublishServed(dispatchSpan, json, state.BridgeSession.LastObserveServed);
         return response;
     }
 
