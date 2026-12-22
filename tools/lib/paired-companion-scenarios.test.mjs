@@ -943,16 +943,41 @@ test("runEveningLeisureFocusPhase polls calm-window and tile with lightObserveFn
   assert.ok(phaseLightCalls >= 3);
 });
 
-test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized + apology carryover checks", () => {
+test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized + apology carryover checks", async () => {
+  const { resolvePairedScenarioConfig, assessEveningLeisureOutcome, shouldRunDayTwoBeforePostReset } = await import(
+    "./paired-companion-scenarios.mjs"
+  );
   const probe = resolvePairedScenarioConfig("paired_evening_leisure", {
     GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "aftermath_carryover_probe",
   });
   assert.equal(probe.variant, "aftermath_carryover_probe");
   assert.equal(probe.suppressMorningTask, true);
-  assert.equal(probe.skipDayTwoWhenSingleDay, false);
+  assert.equal(probe.skipDayTwoWhenSingleDay, true);
+  assert.equal(probe.skipDayTwoBeforePostReset, true);
   assert.equal(probe.idleDwellMs, 0);
   assert.equal(probe.edgePresenceStimulus, "none");
   assert.ok(Array.isArray(probe.postResetFollowUpPrompts) && probe.postResetFollowUpPrompts.length === 1);
+  assert.equal(
+    shouldRunDayTwoBeforePostReset({
+      startDay: 1,
+      runsRotationDays: true,
+      stoppedBy: null,
+      scenarioConfig: probe,
+      days: 2,
+    }),
+    false,
+    "aftermath_carryover_probe must enter Day 2 06:00 morning S4 recall immediately after Night 1 instead of running a full Day 2 workday first",
+  );
+  assert.equal(
+    shouldRunDayTwoBeforePostReset({
+      startDay: 1,
+      runsRotationDays: true,
+      stoppedBy: null,
+      scenarioConfig: resolvePairedScenarioConfig("paired_evening_leisure", {}),
+      days: 2,
+    }),
+    true,
+  );
 
   const missingApology = assessEveningLeisureOutcome({
     variant: "aftermath_carryover_probe",

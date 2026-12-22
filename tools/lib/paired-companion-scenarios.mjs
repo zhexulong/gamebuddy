@@ -1066,7 +1066,9 @@ export async function runEveningLeisureFocusPhase({
   if (Array.isArray(scenarioConfig.openingDialogueLines) && scenarioConfig.openingDialogueLines.length > 0) {
     const openTexts = await askAndWait("evening_arrival", scenarioConfig.openingDialogueLines, 120_000);
     replies.push(...openTexts);
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 12_000));
+    if ((scenarioConfig.edgePresenceStimulus ?? "equip_hat") === "none") {
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 12_000));
+    }
   }
   for (const turn of scenarioConfig.followUpDialoguePrompts ?? []) {
     const texts = await askAndWait(turn.id, [turn.prompt], 120_000);
@@ -1079,10 +1081,16 @@ export async function runEveningLeisureFocusPhase({
     const statusObserveFn = lightObserveFn ?? observeFn;
     const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
     if (stimulus !== "none") {
-      await awaitCalmCompanionWindow({ observeFn: statusObserveFn, hostStderrTextFn, now, pollMs });
       const liveSnap = typeof statusObserveFn === "function" ? await statusObserveFn().catch(() => null) : null;
       const liveTile = liveSnap?.tile ?? placedTile;
-      if (liveSnap?.location === "Farm" && Number.isSafeInteger(liveTile?.x) && Number.isSafeInteger(liveTile?.y)) {
+      const partnerDistance = liveSnap?.otherFarmers?.[0]?.distance;
+      const needsWalk = !Number.isFinite(partnerDistance) || partnerDistance > 3;
+      if (
+        needsWalk &&
+        liveSnap?.location === "Farm" &&
+        Number.isSafeInteger(liveTile?.x) &&
+        Number.isSafeInteger(liveTile?.y)
+      ) {
         await walkHostNearPlacedCompanion({
           hostPlayerScript,
           hostPlayerScriptRecords,
@@ -1097,9 +1105,16 @@ export async function runEveningLeisureFocusPhase({
     const calmBeforeStimulus =
       stimulus === "none"
         ? null
-        : await awaitCalmCompanionWindow({ observeFn: statusObserveFn, hostStderrTextFn, now, pollMs });
+        : await awaitCalmCompanionWindow({
+            observeFn: statusObserveFn,
+            hostStderrTextFn,
+            now,
+            pollMs,
+            timeoutMs: 135_000,
+          });
     if (stimulus !== "none") {
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, 3_000));
+      const settlePauseMs = Math.max(1, Math.min(1_500, pollMs * 6));
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, settlePauseMs));
     }
     const rBeforeHat = stimulus === "none" ? rBeforePhase : receipts.length;
     const pBeforeHat = stimulus === "none" ? pBeforePhase : presentationPieces.length;
@@ -1399,6 +1414,8 @@ export async function runPairedScenarioPhase({
   }
   return state;
 }
+
+export { shouldRunDayTwoBeforePostReset } from "./paired-aftermath-carryover.mjs";
 
 /** Runs post-session-rebuild recall prompt inside `s4_memory` for scenarios that test cross-session continuity. */
 export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenarioState }) {

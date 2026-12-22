@@ -177,6 +177,7 @@ import {
   runPairedCliEntry,
   runPairedPostResetScenarioProbe,
   runPairedScenarioPhase,
+  shouldRunDayTwoBeforePostReset,
   usesNonCovenantCrossDayScenario,
 } from "./lib/paired-companion-scenarios.mjs";
 import {
@@ -4007,12 +4008,7 @@ export async function runPairedLiveRun({
   // ---- DAY TWO: the same window, the rotation's next task, and the gates day two declares ----------------
   // THE DAY STILL RUNS WHEN THE TASK IS NOT SPOKEN: it carries the scheduled dialogue gates, and skipping it would drop them.
   // What changes is the task - `speakTheTask` - and the judgement that follows from it.
-  if (
-    startDay <= 2 &&
-    runsRotationDays &&
-    stoppedBy === null &&
-    !(scenarioConfig.skipDayTwoWhenSingleDay && days <= 1)
-  ) {
+  if (shouldRunDayTwoBeforePostReset({ startDay, runsRotationDays, stoppedBy, scenarioConfig, days })) {
     if (scenarioState !== null) scenarioState.dayTwoStartReceiptIndex = receipts.length;
     await runADayOfTheRotation({
       dayOf: 2,

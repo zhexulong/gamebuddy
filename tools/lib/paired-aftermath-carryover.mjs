@@ -49,7 +49,8 @@ export function createEveningPresenceAndAftermathVariants(baseEveningScript) {
   const aftermathCarryoverProbe = Object.freeze({
     ...baseEveningScript,
     variant: "aftermath_carryover_probe",
-    skipDayTwoWhenSingleDay: false,
+    skipDayTwoWhenSingleDay: true,
+    skipDayTwoBeforePostReset: true,
     suppressSecondDayCoopPrompts: true,
     idleDwellMs: 0,
     edgePresenceStimulus: "none",
@@ -138,4 +139,14 @@ export function assessAftermathCarryover({ freeDayRecallReplies = [], aftermathE
     evidenceRecorded,
     ok,
   });
+}
+
+export function shouldRunDayTwoBeforePostReset({ startDay, runsRotationDays, stoppedBy, scenarioConfig, days }) {
+  return Boolean(
+    startDay <= 2 &&
+      runsRotationDays &&
+      stoppedBy === null &&
+      !(scenarioConfig?.skipDayTwoWhenSingleDay && days <= 1) &&
+      scenarioConfig?.skipDayTwoBeforePostReset !== true,
+  );
 }
