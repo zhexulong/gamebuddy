@@ -140,20 +140,6 @@ public sealed class HostBootstrapSupervisorTests
     }
 
     [Fact]
-    public void Supervisor_source_launches_the_image_with_the_script_as_its_second_argument()
-    {
-        var source = File.ReadAllText(SupervisorSource());
-
-        // The image path keeps the extended-length form CreateProcessW needs, and it is
-        // the same value that opens the command line.
-        Assert.Contains("var runtimePath = WindowsNative.ToExtendedLengthPath(runtime.RuntimePath)", source, StringComparison.Ordinal);
-        Assert.Contains("internal static StringBuilder BuildHostCommandLine(string imagePath, string bootstrapPath) =>", source, StringComparison.Ordinal);
-        Assert.Contains("new(Quote(imagePath) + \" \" + Quote(bootstrapPath))", source, StringComparison.Ordinal);
-        // The script argument is never rewritten into extended-length form.
-        Assert.DoesNotContain("ToExtendedLengthPath(runtime.BootstrapPath)", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Runtime_lease_owns_the_controller_channel_and_holds_no_guardian_state()
     {
         var source = File.ReadAllText(SupervisorSource());

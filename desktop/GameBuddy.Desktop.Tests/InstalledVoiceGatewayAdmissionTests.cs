@@ -48,12 +48,22 @@ public sealed class InstalledVoiceGatewayAdmissionTests
     }
 
     [Fact]
-    public void Admit_rejects_traversal_and_unknown_keys()
+    public void Admit_rejects_an_entry_path_that_escapes_the_generation()
     {
         using var root = TemporaryRoot.Create();
         root.Write("entry.js", "entry");
         root.Write("protocol.js", "protocol");
-        root.WriteSidecar("g", "d", "../entry.js", root.Digest("entry.js"), "protocol.js", root.Digest("protocol.js"), unknown: true);
+        root.WriteSidecar("g", "d", "../entry.js", root.Digest("entry.js"), "protocol.js", root.Digest("protocol.js"));
+        Assert.Throws<HostLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
+    }
+
+    [Fact]
+    public void Admit_rejects_an_unknown_sidecar_key()
+    {
+        using var root = TemporaryRoot.Create();
+        root.Write("entry.js", "entry");
+        root.Write("protocol.js", "protocol");
+        root.WriteSidecar("g", "d", "entry.js", root.Digest("entry.js"), "protocol.js", root.Digest("protocol.js"), unknown: true);
         Assert.Throws<HostLaunchUnavailableException>(() => new InstalledVoiceGatewayAdmission().Admit(root.Path, "g", "d"));
     }
 

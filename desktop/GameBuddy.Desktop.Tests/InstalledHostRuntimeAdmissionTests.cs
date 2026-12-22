@@ -16,16 +16,24 @@ public sealed class InstalledHostRuntimeAdmissionTests
     }
 
     [Fact]
-    public void Runtime_admission_consumes_the_selection_frozen_sidecar_bytes_without_rereading_the_sidecar()
+    public async Task Admission_consumes_the_selection_snapshot_when_the_sidecar_on_disk_changes()
     {
-        var selectionSource = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "InstalledGenerationSelection.cs")));
-        var admissionSource = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "InstalledHostRuntimeAdmission.cs")));
+        await using var generation = await DisposableInstalledGeneration.BuildForMutationAsync();
+        await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
+        var sidecarPath = Path.Combine(generation.GenerationRoot, "host-runtime-admission.json");
+        var original = await File.ReadAllBytesAsync(sidecarPath);
+        await File.WriteAllTextAsync(sidecarPath, "{ this is no longer an admitted sidecar");
 
-        Assert.Contains("var runtimeAdmissionBytes = File.ReadAllBytes(InstalledGenerationPaths.ChildFile(generationRoot, \"host-runtime-admission.json\"));", selectionSource, StringComparison.Ordinal);
-        Assert.Contains("Digest(runtimeAdmissionBytes), runtimeAdmissionSha256", selectionSource, StringComparison.Ordinal);
-        Assert.Contains("var bytes = selection.RuntimeAdmissionBytesCopy();", admissionSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("File.ReadAllBytes", admissionSource, StringComparison.Ordinal);
-        Assert.DoesNotContain("ChildFile(selection.GenerationRoot, \"host-runtime-admission.json\")", admissionSource, StringComparison.Ordinal);
+        using var admitted = new InstalledHostRuntimeAdmission().Admit(selection);
+
+        // The sidecar on disk is gone, so admission can only have succeeded from the snapshot the
+        // selection took before it was mutated.
+        Assert.NotEqual(original, await File.ReadAllBytesAsync(sidecarPath));
+        using var frozen = JsonDocument.Parse(selection.RuntimeAdmissionBytesCopy());
+        Assert.Equal("host-runtime-admission/v1", frozen.RootElement.GetProperty("schema").GetString());
+        Assert.Equal(selection.Generation, frozen.RootElement.GetProperty("generation").GetString());
+        Assert.True(File.Exists(admitted.RuntimePath));
+        Assert.True(File.Exists(admitted.BootstrapPath));
     }
 
     [Fact]
@@ -43,16 +51,6 @@ public sealed class InstalledHostRuntimeAdmissionTests
         Assert.NotEqual(first[0], later[0]);
         using var sidecar = JsonDocument.Parse(later);
         Assert.Equal("host-runtime-admission/v1", sidecar.RootElement.GetProperty("schema").GetString());
-    }
-
-    [Fact]
-    public void Selection_source_does_not_expose_its_runtime_admission_backing_array()
-    {
-        var source = File.ReadAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "InstalledGenerationSelection.cs")));
-
-        Assert.Contains("private readonly byte[] runtimeAdmissionBytes;", source, StringComparison.Ordinal);
-        Assert.Contains("internal byte[] RuntimeAdmissionBytesCopy() => (byte[])runtimeAdmissionBytes.Clone();", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ReadOnlyMemory<byte> RuntimeAdmissionBytes", source, StringComparison.Ordinal);
     }
 
     [Fact]

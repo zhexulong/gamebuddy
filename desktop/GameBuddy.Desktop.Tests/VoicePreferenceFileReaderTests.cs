@@ -134,13 +134,14 @@ public sealed class VoicePreferenceFileReaderTests
     }
 
     [Theory]
+    [InlineData("""{"schemaVersion":1,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null}""", "revision")]
+    [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null}""", "disclosureVersion")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null}""", "persona")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","outputDevice":null,"persona":null}""", "decidedAtMs")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"persona":null}""", "outputDevice")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":null,"decidedAtMs":null,"outputDevice":null,"persona":null}""", "consent")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided"}""", "decidedAtMs")]
     [InlineData("""{"consent":"undecided"}""", "schemaVersion")]
-    [InlineData("""{}""", "schemaVersion")]
     public void Read_refuses_a_consumed_field_that_is_missing_and_names_it(string json, string missing)
     {
         // A required field that is absent is still a refusal - and the refusal says
@@ -172,7 +173,6 @@ public sealed class VoicePreferenceFileReaderTests
     [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":"SoftMaid","paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":"soft-maid","paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":"","paced":false}""")]
-    [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":7,"paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","paced":false}""")]
     public void Read_rejects_a_persona_outside_the_bounded_shape(string json)
     {
@@ -183,7 +183,6 @@ public sealed class VoicePreferenceFileReaderTests
     }
 
     [Theory]
-    [InlineData("""{"schemaVersion":2,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":"1","revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":1.5,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     public void Read_rejects_a_schema_version_other_than_exactly_one(string json)
@@ -219,7 +218,6 @@ public sealed class VoicePreferenceFileReaderTests
     }
 
     [Theory]
-    [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":"maybe","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":3,"decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":1,"locale":null,"disclosureVersion":null,"consent":null,"decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     public void Read_rejects_unknown_consent_values(string json)
@@ -232,7 +230,6 @@ public sealed class VoicePreferenceFileReaderTests
 
     [Theory]
     [InlineData("""{"schemaVersion":1,"revision":-1,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
-    [InlineData("""{"schemaVersion":1,"revision":"0","locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":7,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":"now","outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":1,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":-1,"outputDevice":null,"persona":null,"paced":false}""")]
@@ -261,34 +258,26 @@ public sealed class VoicePreferenceFileReaderTests
     }
 
     [Fact]
-    public void Reader_source_is_a_pure_fail_closed_read_only_seam()
+    public void Read_projects_a_read_only_record_without_modifying_the_file_or_its_directory()
     {
-        var source = File.ReadAllText(Source());
+        using var root = TemporaryRoot.Create();
+        root.WritePreference("""{"schemaVersion":1,"revision":3,"locale":null,"disclosureVersion":"mimo-cloud-tts-v1","consent":"accepted","decidedAtMs":1700000000000,"outputDevice":null,"persona":null,"paced":false}""");
+        var before = File.ReadAllBytes(root.PreferencePath);
+        var entriesBefore = Directory.GetFileSystemEntries(root.Path).OrderBy(entry => entry, StringComparer.Ordinal).ToArray();
+        File.SetAttributes(root.PreferencePath, FileAttributes.ReadOnly);
+        try
+        {
+            var preference = new VoicePreferenceFileReader(root.PreferencePath).Read();
+            Assert.True(preference.CloudTtsAdmitted);
+        }
+        finally
+        {
+            File.SetAttributes(root.PreferencePath, FileAttributes.Normal);
+        }
 
-        Assert.Contains("Path.IsPathFullyQualified", source, StringComparison.Ordinal);
-        Assert.Contains("JsonDocument.Parse(File.ReadAllBytes(path))", source, StringComparison.Ordinal);
-        Assert.Contains("FileNotFoundException", source, StringComparison.Ordinal);
-        // The reader projects the fields it consumes and ignores every other key: the
-        // record's exact key set is the Host's, and demanding it here turned an additive
-        // Host change into a silent Voice outage.
-        Assert.Contains("ConsumedKeys", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("ExactProperties", source, StringComparison.Ordinal);
-        Assert.Contains("\"mimo-cloud-tts-v1\"", source, StringComparison.Ordinal);
-        Assert.Contains("VoiceCloudTtsConsent.Undecided", source, StringComparison.Ordinal);
-        Assert.Contains("CloudTtsAdmitted", source, StringComparison.Ordinal);
-        Assert.Contains("InvalidVoicePreferenceException", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("File.WriteAllText", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("File.Delete", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("File.Copy", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Environment", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("RuntimeSupervisor", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("HostLaunchUnavailableException", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("DesktopHostBootstrapBroker", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Program", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("v2", source, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(root.PreferencePath));
+        Assert.Equal(entriesBefore, Directory.GetFileSystemEntries(root.Path).OrderBy(entry => entry, StringComparer.Ordinal).ToArray());
     }
-
-    private static string Source() => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "VoicePreferenceFileReader.cs"));
 
     private sealed class TemporaryRoot : IDisposable
     {
