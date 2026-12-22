@@ -207,7 +207,14 @@ async function mounted(body: string, options: MountedOptions = {}): Promise<Reco
   }
 }
 
-describe("concurrent cases", { concurrency: 3 }, () => {
+const realWindowsMount = {
+  skip:
+    process.platform !== "win32"
+      ? "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs."
+      : false,
+};
+
+describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
   test("mounted binding service binds and unbinds the exact immutable revision with durable read-back", async () => {
     const results = await mounted(`
     const first = await service.read();

@@ -218,7 +218,14 @@ async function mounted(body: string): Promise<Record<string, unknown>> {
   }
 }
 
-describe("concurrent cases", { concurrency: 3 }, () => {
+const realWindowsMount = {
+  skip:
+    process.platform !== "win32"
+      ? "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs."
+      : false,
+};
+
+describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
   test("mounted memory service projects only safe DTOs for the exact continuity", async () => {
     const results = await mounted(`
     const { TavernBrowserValidatorsV1 } = await import(contractUrl);
