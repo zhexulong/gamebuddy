@@ -48,3 +48,52 @@ test("D0 verifier rejects duplicate, wrong correlation, leaks, mutation, and is 
     );
   assert.equal(blockedDeterministicBootstrapComposition(), "deterministic_bootstrap_composition_blocked");
 });
+
+test("D0 verifier refuses shape drift, non-redacted visibility leaks and null input", () => {
+  const validInput = valid();
+  const evidence = validInput.evidence;
+  const handoff = validInput.handoffs[0];
+  const cases = [
+    null,
+    { ...validInput, challengeSha256: "not-a-sha", evidence: { ...evidence, challengeSha256: "not-a-sha" } },
+    { ...validInput, handoffs: [{ ...handoff, schema: "other" }] },
+    { ...validInput, handoffs: [{ ...handoff, protocolVersion: 2 }] },
+    { ...validInput, handoffs: [{ ...handoff, pipeName: null }] },
+    { ...validInput, handoffs: [{ ...handoff, launchToken: null }] },
+    {
+      ...validInput,
+      handoffs: [{ ...handoff, launchBinding: "short" }],
+      evidence: { ...evidence, launchBindingSha256: "short" },
+    },
+    { ...validInput, evidence: { ...evidence, schema: "other" } },
+    { ...validInput, evidence: { ...evidence, evidenceClass: "live" } },
+    { ...validInput, evidence: { ...evidence, protocolVersion: 2 } },
+    { ...validInput, evidence: { ...evidence, controlReady: false } },
+    { ...validInput, evidence: { ...evidence, runtimeInstanceSha256: "short" } },
+    { ...validInput, evidence: { ...evidence, launchBindingSha256: "c".repeat(64) } },
+    { ...validInput, evidence: { ...evidence, extra: "x" } },
+  ];
+  for (const [index, input] of cases.entries())
+    assert.equal(
+      verifyDeterministicBootstrapComposition(input),
+      "deterministic_bootstrap_composition_failed",
+      `case ${index} must be refused`,
+    );
+
+  assert.equal(
+    verifyDeterministicBootstrapComposition({
+      ...validInput,
+      handoffs: [{ ...handoff, launchToken: evidence.runtimeInstanceSha256 }],
+    }),
+    "deterministic_bootstrap_composition_failed",
+    "a launch token that appears verbatim in the public evidence is a leak",
+  );
+  assert.equal(
+    verifyDeterministicBootstrapComposition({
+      ...validInput,
+      handoffs: [{ ...handoff, pipeName: evidence.challengeSha256 }],
+    }),
+    "deterministic_bootstrap_composition_failed",
+    "a pipe name that appears verbatim in the public evidence is a leak",
+  );
+});
