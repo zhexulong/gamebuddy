@@ -374,6 +374,18 @@ const detail = (run) =>
   run.timedOut
     ? "killed at the 5m ceiling"
     : `exit ${run.status === null ? "none" : run.status} · ${firstFailingLine(run.output)}`;
+/** Bounded lines after the failing test name, so a member's own assertion message is not lost in the captured output. */
+const failureClues = (run) => {
+  const lines = cleanOutputLines(run.output);
+  const failureIndex = lines.findIndex((line) => line.startsWith("✖"));
+  if (failureIndex < 0) return [];
+  return lines
+    .slice(failureIndex + 1, failureIndex + 12)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .slice(0, 3)
+    .map((line) => (line.length > 500 ? `${line.slice(0, 500)}…` : line));
+};
 
 async function main(argv) {
   const rootIndex = argv.indexOf("--root");
@@ -466,7 +478,13 @@ async function main(argv) {
   const reds = runs.filter(failed);
   process.stdout.write(`members_failed:${reds.length}\n`);
   if (reds.length > 0) process.stdout.write(`corpus_responsible:${reds.map((run) => run.name).join(",")}\n`);
-  for (const run of reds.slice(0, MEMBER_DETAIL_LIMIT)) process.stdout.write(`  member ${run.name} · ${detail(run)}\n`);
+  for (const run of reds.slice(0, MEMBER_DETAIL_LIMIT)) {
+    process.stdout.write(`  member ${run.name} · ${detail(run)}
+`);
+    for (const clue of failureClues(run))
+      process.stdout.write(`    clue: ${clue}
+`);
+  }
   if (reds.length > MEMBER_DETAIL_LIMIT)
     process.stdout.write(`  … and ${reds.length - MEMBER_DETAIL_LIMIT} more members failed, run them individually\n`);
 

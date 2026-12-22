@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test from "node:test";
+import test, { describe } from "node:test";
 import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
@@ -218,8 +218,9 @@ async function mounted(body: string): Promise<Record<string, unknown>> {
   }
 }
 
-test("mounted memory service projects only safe DTOs for the exact continuity", async () => {
-  const results = await mounted(`
+describe("concurrent cases", { concurrency: 3 }, () => {
+  test("mounted memory service projects only safe DTOs for the exact continuity", async () => {
+    const results = await mounted(`
     const { TavernBrowserValidatorsV1 } = await import(contractUrl);
     const stub = Object.freeze({
       listMemories: async (input) => {
@@ -263,33 +264,33 @@ test("mounted memory service projects only safe DTOs for the exact continuity", 
     await lease.close();
     await authority.close();
   `);
-  const result = results.result as {
-    apiVersion: number;
-    memories: ReadonlyArray<Readonly<Record<string, unknown>>>;
-  };
-  assert.equal(result.apiVersion, 1);
-  assert.equal(result.memories.length, 3);
-  assert.equal(results.hasPermanent, true);
-  assert.equal(results.hasActiveUnpinned, true);
-  assert.equal(results.hasArchivedUnpinned, true);
-  assert.equal(results.leakedRaw, false);
-  assert.equal(results.contentLeak, true);
-  assert.equal(results.stableRevision, true);
-  assert.equal(results.schemaOk, true);
-  // Every fixture row is a system-written row, so the projection must call it the companion's - the
-  // mapping is the whole point of carrying provenance at all.
-  assert.deepEqual(results.origins, ["companion", "companion", "companion"]);
-  // Exposure is exactly the bounded player-managed browser DTO, nothing else.
-  for (const keys of results.exposedKeys as readonly (readonly string[])[]) {
-    assert.deepEqual(keys, ["category", "content", "handle", "origin", "pinned", "status", "title"]);
-  }
-  assert.equal(results.projectionRevisionLen, 43);
-  assert.equal((results.afterClose as { ok: boolean }).ok, false);
-  assert.equal(results.continuityId, "continuity_01");
-});
+    const result = results.result as {
+      apiVersion: number;
+      memories: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    };
+    assert.equal(result.apiVersion, 1);
+    assert.equal(result.memories.length, 3);
+    assert.equal(results.hasPermanent, true);
+    assert.equal(results.hasActiveUnpinned, true);
+    assert.equal(results.hasArchivedUnpinned, true);
+    assert.equal(results.leakedRaw, false);
+    assert.equal(results.contentLeak, true);
+    assert.equal(results.stableRevision, true);
+    assert.equal(results.schemaOk, true);
+    // Every fixture row is a system-written row, so the projection must call it the companion's - the
+    // mapping is the whole point of carrying provenance at all.
+    assert.deepEqual(results.origins, ["companion", "companion", "companion"]);
+    // Exposure is exactly the bounded player-managed browser DTO, nothing else.
+    for (const keys of results.exposedKeys as readonly (readonly string[])[]) {
+      assert.deepEqual(keys, ["category", "content", "handle", "origin", "pinned", "status", "title"]);
+    }
+    assert.equal(results.projectionRevisionLen, 43);
+    assert.equal((results.afterClose as { ok: boolean }).ok, false);
+    assert.equal(results.continuityId, "continuity_01");
+  });
 
-test("mounted memory service projects a chapter's lifecycle and its provenance as two separate facts", async () => {
-  const results = await mounted(`
+  test("mounted memory service projects a chapter's lifecycle and its provenance as two separate facts", async () => {
+    const results = await mounted(`
     const { TavernBrowserValidatorsV1 } = await import(contractUrl);
     const chapter = (chapterId, status, editedAt, content) => ({
       chapterId,
@@ -328,34 +329,34 @@ test("mounted memory service projects a chapter's lifecycle and its provenance a
     await lease.close();
     await authority.close();
   `);
-  const chapters = results.chapters as ReadonlyArray<{
-    status: string;
-    editedByPlayer: boolean;
-    content: string;
-  }>;
-  assert.equal(results.schemaOk, true);
-  assert.equal(chapters.length, 3);
-  // The lifecycle answers "is this chapter still in her long story": a correction does not take it out, only a
-  // removal does. Reading the store's status verbatim made a corrected chapter report itself as `edited`, which
-  // is not a lifecycle at all - nothing could then tell a corrected chapter from a missing one.
-  assert.deepEqual(
-    chapters.map((entry) => entry.status),
-    ["sealed", "sealed", "deleted"],
-  );
-  // The provenance answers "whose words are these": the fold's on the untouched chapter, the player's on the
-  // correction, and the player's removal on the tombstone.
-  assert.deepEqual(
-    chapters.map((entry) => entry.editedByPlayer),
-    [false, true, true],
-  );
-  assert.equal(chapters[1]?.content, "She wrote this one; you corrected it.");
-  // Exposure stays the bounded browser DTO: no chapter id, no timestamp, nothing durable.
-  assert.deepEqual(results.keys, ["content", "editedByPlayer", "handle", "span", "status", "title"]);
-  assert.equal(results.handleCount, 3);
-});
+    const chapters = results.chapters as ReadonlyArray<{
+      status: string;
+      editedByPlayer: boolean;
+      content: string;
+    }>;
+    assert.equal(results.schemaOk, true);
+    assert.equal(chapters.length, 3);
+    // The lifecycle answers "is this chapter still in her long story": a correction does not take it out, only a
+    // removal does. Reading the store's status verbatim made a corrected chapter report itself as `edited`, which
+    // is not a lifecycle at all - nothing could then tell a corrected chapter from a missing one.
+    assert.deepEqual(
+      chapters.map((entry) => entry.status),
+      ["sealed", "sealed", "deleted"],
+    );
+    // The provenance answers "whose words are these": the fold's on the untouched chapter, the player's on the
+    // correction, and the player's removal on the tombstone.
+    assert.deepEqual(
+      chapters.map((entry) => entry.editedByPlayer),
+      [false, true, true],
+    );
+    assert.equal(chapters[1]?.content, "She wrote this one; you corrected it.");
+    // Exposure stays the bounded browser DTO: no chapter id, no timestamp, nothing durable.
+    assert.deepEqual(results.keys, ["content", "editedByPlayer", "handle", "span", "status", "title"]);
+    assert.equal(results.handleCount, 3);
+  });
 
-test("mounted memory service projects every injected Memory row and fingerprints changes beyond row 500", async () => {
-  const results = await mounted(`
+  test("mounted memory service projects every injected Memory row and fingerprints changes beyond row 500", async () => {
+    const results = await mounted(`
     const { TavernBrowserValidatorsV1 } = await import(contractUrl);
     let changed = false;
     const stub = Object.freeze({
@@ -385,31 +386,31 @@ test("mounted memory service projects every injected Memory row and fingerprints
     await lease.close();
     await authority.close();
   `);
-  const first = results.first as { memories: ReadonlyArray<{ content: string }>; projectionRevision: string };
-  const same = results.same as { memories: ReadonlyArray<{ content: string }>; projectionRevision: string };
-  const changedRead = results.changedRead as {
-    memories: ReadonlyArray<{ content: string }>;
-    projectionRevision: string;
-  };
-  assert.equal(first.memories.length, 800);
-  assert.equal(same.memories.length, 800);
-  assert.equal(changedRead.memories.length, 800);
-  assert.equal(
-    first.memories.some((memory) => memory.content === "row 500"),
-    true,
-  );
-  assert.equal(
-    changedRead.memories.some((memory) => memory.content === "changed row 500"),
-    true,
-  );
-  assert.equal(results.firstSchemaOk, true);
-  assert.equal(results.changedSchemaOk, true);
-  assert.equal(first.projectionRevision, same.projectionRevision);
-  assert.notEqual(first.projectionRevision, changedRead.projectionRevision);
-});
+    const first = results.first as { memories: ReadonlyArray<{ content: string }>; projectionRevision: string };
+    const same = results.same as { memories: ReadonlyArray<{ content: string }>; projectionRevision: string };
+    const changedRead = results.changedRead as {
+      memories: ReadonlyArray<{ content: string }>;
+      projectionRevision: string;
+    };
+    assert.equal(first.memories.length, 800);
+    assert.equal(same.memories.length, 800);
+    assert.equal(changedRead.memories.length, 800);
+    assert.equal(
+      first.memories.some((memory) => memory.content === "row 500"),
+      true,
+    );
+    assert.equal(
+      changedRead.memories.some((memory) => memory.content === "changed row 500"),
+      true,
+    );
+    assert.equal(results.firstSchemaOk, true);
+    assert.equal(results.changedSchemaOk, true);
+    assert.equal(first.projectionRevision, same.projectionRevision);
+    assert.notEqual(first.projectionRevision, changedRead.projectionRevision);
+  });
 
-test("mounted memory service reads the exact embedded runtime's vendor Memory partition", async () => {
-  const results = await mounted(`
+  test("mounted memory service reads the exact embedded runtime's vendor Memory partition", async () => {
+    const results = await mounted(`
     const runtime = await import(new URL("../../runtime.js", serviceUrl).href);
     const { pathToFileURL } = await import("node:url");
     const actualRuntimeCwd = runtime.resolveRuntimePaths(
@@ -450,17 +451,17 @@ test("mounted memory service reads the exact embedded runtime's vendor Memory pa
     await lease.close();
     await authority.close();
   `);
-  assert.notEqual(results.actualRuntimeCwd, results.rootRuntimeCwd);
-  assert.equal(
-    (results.read as { memories: Array<{ content: string }> }).memories.some(
-      (memory) => memory.content === "Memory created in the exact mounted runtime",
-    ),
-    true,
-  );
-});
+    assert.notEqual(results.actualRuntimeCwd, results.rootRuntimeCwd);
+    assert.equal(
+      (results.read as { memories: Array<{ content: string }> }).memories.some(
+        (memory) => memory.content === "Memory created in the exact mounted runtime",
+      ),
+      true,
+    );
+  });
 
-test("a memory the player writes through the panel reads as the player's, and the companion's own reads as hers", async () => {
-  const results = await mounted(`
+  test("a memory the player writes through the panel reads as the player's, and the companion's own reads as hers", async () => {
+    const results = await mounted(`
     // The panel's create, over the real vendor store: this is the row the defect made indistinguishable
     // from the companion's own, because the store records it as an agent-path write.
     const service = createMemoryManagementService({ manifest, lease, profile });
@@ -496,16 +497,16 @@ test("a memory the player writes through the panel reads as the player's, and th
     await lease.close();
     await authority.close();
   `);
-  // The defect: this read was ["companion"], so the panel said "She remembers this" about the player's
-  // own sentence and the "I told her this" filter chip was always empty.
-  assert.deepEqual(results.reread, [{ content: "I told her: the farmer likes blueberries.", origin: "player" }]);
-  // The mutation's own reread agrees with the next read, so the row does not change author on the way out.
-  assert.deepEqual(results.written, results.reread);
-  assert.deepEqual(results.companion, [{ content: "She remembers: the mill opens at nine.", origin: "companion" }]);
-});
+    // The defect: this read was ["companion"], so the panel said "She remembers this" about the player's
+    // own sentence and the "I told her this" filter chip was always empty.
+    assert.deepEqual(results.reread, [{ content: "I told her: the farmer likes blueberries.", origin: "player" }]);
+    // The mutation's own reread agrees with the next read, so the row does not change author on the way out.
+    assert.deepEqual(results.written, results.reread);
+    assert.deepEqual(results.companion, [{ content: "She remembers: the mill opens at nine.", origin: "companion" }]);
+  });
 
-test("mounted memory service mutates only after projection CAS and always returns a fresh safe reread", async () => {
-  const results = await mounted(`
+  test("mounted memory service mutates only after projection CAS and always returns a fresh safe reread", async () => {
+    const results = await mounted(`
     let rows = [{ playerAuthored: false, stateToken: "tok_original", content: "Original", category: "semantic", status: "active" }];
     const writes = [];
     const stub = Object.freeze({
@@ -540,23 +541,23 @@ test("mounted memory service mutates only after projection CAS and always return
     await lease.close();
     await authority.close();
   `);
-  assert.deepEqual(results.writes, [
-    { operation: "create", content: "Created" },
-    { operation: "update", stateToken: "tok_created", content: "Updated" },
-    { operation: "archive", stateToken: "tok_updated" },
-  ]);
-  assert.equal(
-    (results.archived as { memories: Array<{ content: string; status: string }> }).memories.find(
-      (row) => row.content === "Updated",
-    )?.status,
-    "archived",
-  );
-  assert.equal((results.stale as { ok: boolean }).ok, false);
-  assert.match((results.stale as { error: string }).error, /memory_mutation_conflict/);
-});
+    assert.deepEqual(results.writes, [
+      { operation: "create", content: "Created" },
+      { operation: "update", stateToken: "tok_created", content: "Updated" },
+      { operation: "archive", stateToken: "tok_updated" },
+    ]);
+    assert.equal(
+      (results.archived as { memories: Array<{ content: string; status: string }> }).memories.find(
+        (row) => row.content === "Updated",
+      )?.status,
+      "archived",
+    );
+    assert.equal((results.stale as { ok: boolean }).ok, false);
+    assert.match((results.stale as { error: string }).error, /memory_mutation_conflict/);
+  });
 
-test("a projection the browser holds still verifies after the service is rebuilt, because it is the row's and not the process's", async () => {
-  const results = await mounted(`
+  test("a projection the browser holds still verifies after the service is rebuilt, because it is the row's and not the process's", async () => {
+    const results = await mounted(`
     const row = (stateToken, content) => ({ playerAuthored: false, stateToken, content, category: "semantic", status: "active" });
     let rows = [row("tok_keep", "The farmer loves blueberries.")];
     const writes = [];
@@ -592,30 +593,30 @@ test("a projection the browser holds still verifies after the service is rebuilt
     await lease.close();
     await authority.close();
   `);
-  const held = results.held as {
-    projectionRevision: string;
-    memories: ReadonlyArray<{ handle: string; content: string }>;
-  };
-  const rebuilt = results.rebuilt as {
-    projectionRevision: string;
-    memories: ReadonlyArray<{ handle: string; content: string }>;
-  };
-  const outcome = results.outcome as { ok: boolean; error?: string; value?: { projectionRevision: string } };
-  // The write the browser sends from its held projection lands. Keyed on a per-construction secret it did not:
-  // the next service had never minted these values, so the CAS and the handle lookup both refused a row nobody
-  // had touched (`memory_mutation_conflict`).
-  assert.equal(outcome.ok, true, `the write from the held projection was refused: ${outcome.error ?? "no error"}`);
-  assert.deepEqual(results.writes, [{ stateToken: "tok_keep", content: "The farmer loves strawberries." }]);
-  // The projection is a function of the rows: a rebuild over unchanged rows reproduces both the handle and the
-  // revision, which is what makes the projection the panel holds a value the next service can verify.
-  assert.equal(rebuilt.memories[0]!.handle, held.memories[0]!.handle);
-  assert.equal(rebuilt.projectionRevision, held.projectionRevision);
-  // And the revision is still a CAS: the row it changed now projects a different one.
-  assert.notEqual(outcome.value!.projectionRevision, held.projectionRevision);
-});
+    const held = results.held as {
+      projectionRevision: string;
+      memories: ReadonlyArray<{ handle: string; content: string }>;
+    };
+    const rebuilt = results.rebuilt as {
+      projectionRevision: string;
+      memories: ReadonlyArray<{ handle: string; content: string }>;
+    };
+    const outcome = results.outcome as { ok: boolean; error?: string; value?: { projectionRevision: string } };
+    // The write the browser sends from its held projection lands. Keyed on a per-construction secret it did not:
+    // the next service had never minted these values, so the CAS and the handle lookup both refused a row nobody
+    // had touched (`memory_mutation_conflict`).
+    assert.equal(outcome.ok, true, `the write from the held projection was refused: ${outcome.error ?? "no error"}`);
+    assert.deepEqual(results.writes, [{ stateToken: "tok_keep", content: "The farmer loves strawberries." }]);
+    // The projection is a function of the rows: a rebuild over unchanged rows reproduces both the handle and the
+    // revision, which is what makes the projection the panel holds a value the next service can verify.
+    assert.equal(rebuilt.memories[0]!.handle, held.memories[0]!.handle);
+    assert.equal(rebuilt.projectionRevision, held.projectionRevision);
+    // And the revision is still a CAS: the row it changed now projects a different one.
+    assert.notEqual(outcome.value!.projectionRevision, held.projectionRevision);
+  });
 
-test("a read parked inside the service when it is closed is refused by name, and the handle it was holding still addresses the row", async () => {
-  const results = await mounted(`
+  test("a read parked inside the service when it is closed is refused by name, and the handle it was holding still addresses the row", async () => {
+    const results = await mounted(`
     const { withInFlightTeardownCheck } = await import(teardownCheckUrl);
     let rows = [{ playerAuthored: false, stateToken: "tok_keep", content: "The farmer loves blueberries.", category: "semantic", status: "active" }];
     const writes = [];
@@ -661,17 +662,17 @@ test("a read parked inside the service when it is closed is refused by name, and
     await lease.close();
     await authority.close();
   `);
-  // The read that was inside the closed service ends: it is refused by the service's own code, not by a
-  // closed storage handle and not by hanging.
-  assert.equal((results.reading as { outcome: string }).outcome, "refused");
-  assert.equal((results.reading as { refusal: string }).refusal, "memory_read_service_unavailable");
-  // And the handle the refused read held still addresses the row for the service that replaced it.
-  assert.equal((results.outcome as { ok: boolean }).ok, true, (results.outcome as { error?: string }).error);
-  assert.deepEqual(results.writes, [{ stateToken: "tok_keep", content: "The farmer loves strawberries." }]);
-});
+    // The read that was inside the closed service ends: it is refused by the service's own code, not by a
+    // closed storage handle and not by hanging.
+    assert.equal((results.reading as { outcome: string }).outcome, "refused");
+    assert.equal((results.reading as { refusal: string }).refusal, "memory_read_service_unavailable");
+    // And the handle the refused read held still addresses the row for the service that replaced it.
+    assert.equal((results.outcome as { ok: boolean }).ok, true, (results.outcome as { error?: string }).error);
+    assert.deepEqual(results.writes, [{ stateToken: "tok_keep", content: "The farmer loves strawberries." }]);
+  });
 
-test("a handle minted for another continuity never resolves here, even over the same row", async () => {
-  const results = await mounted(`
+  test("a handle minted for another continuity never resolves here, even over the same row", async () => {
+    const results = await mounted(`
     const rows = [{ playerAuthored: false, stateToken: "tok_shared", content: "The farmer loves blueberries.", category: "semantic", status: "active" }];
     const writes = [];
     const stub = Object.freeze({
@@ -716,26 +717,26 @@ test("a handle minted for another continuity never resolves here, even over the 
     await lease.close();
     await authority.close();
   `);
-  // One durable row, two continuities: the handle is a function of both, so it differs.
-  assert.notEqual(results.mineHandle, results.elsewhereHandle);
-  assert.notEqual(results.mineRevision, results.elsewhereRevision);
-  // A command carrying the other continuity's projection is refused...
-  assert.equal((results.stolen as { ok: boolean }).ok, false);
-  assert.match((results.stolen as { error: string }).error, /memory_mutation_conflict/);
-  // ...and the same command from the continuity that owns the row lands, so the refusal is the scope and
-  // not a writer that refuses everything.
-  assert.equal((results.own as { ok: boolean }).ok, true);
-  assert.deepEqual(
-    (results.writes as ReadonlyArray<{ continuityId: string; content: string }>).map((write) => ({
-      continuityId: write.continuityId,
-      content: write.content,
-    })),
-    [{ continuityId: "continuity_01", content: "written by this continuity" }],
-  );
-});
+    // One durable row, two continuities: the handle is a function of both, so it differs.
+    assert.notEqual(results.mineHandle, results.elsewhereHandle);
+    assert.notEqual(results.mineRevision, results.elsewhereRevision);
+    // A command carrying the other continuity's projection is refused...
+    assert.equal((results.stolen as { ok: boolean }).ok, false);
+    assert.match((results.stolen as { error: string }).error, /memory_mutation_conflict/);
+    // ...and the same command from the continuity that owns the row lands, so the refusal is the scope and
+    // not a writer that refuses everything.
+    assert.equal((results.own as { ok: boolean }).ok, true);
+    assert.deepEqual(
+      (results.writes as ReadonlyArray<{ continuityId: string; content: string }>).map((write) => ({
+        continuityId: write.continuityId,
+        content: write.content,
+      })),
+      [{ continuityId: "continuity_01", content: "written by this continuity" }],
+    );
+  });
 
-test("mounted memory service rejects concurrent creates sharing the same projection revision", async () => {
-  const results = await mounted(`
+  test("mounted memory service rejects concurrent creates sharing the same projection revision", async () => {
+    const results = await mounted(`
     let rows = [];
     const stub = Object.freeze({
       listMemories: async () => rows,
@@ -769,16 +770,16 @@ test("mounted memory service rejects concurrent creates sharing the same project
     await lease.close();
     await authority.close();
   `);
-  assert.equal((results.second as { ok: boolean }).ok, false);
-  assert.match((results.second as { error: string }).error, /memory_mutation_conflict/);
-  assert.deepEqual(
-    (results.reread as { memories: Array<{ content: string }> }).memories.map((memory) => memory.content),
-    ["First concurrent create"],
-  );
-});
+    assert.equal((results.second as { ok: boolean }).ok, false);
+    assert.match((results.second as { error: string }).error, /memory_mutation_conflict/);
+    assert.deepEqual(
+      (results.reread as { memories: Array<{ content: string }> }).memories.map((memory) => memory.content),
+      ["First concurrent create"],
+    );
+  });
 
-test("mounted memory service maps a vendor CAS conflict to 409 without a stale success projection", async () => {
-  const results = await mounted(`
+  test("mounted memory service maps a vendor CAS conflict to 409 without a stale success projection", async () => {
+    const results = await mounted(`
     let rows = [{ playerAuthored: false, stateToken: "tok_original", content: "Original", category: "semantic", status: "active" }];
     const stub = Object.freeze({
       listMemories: async () => rows,
@@ -809,16 +810,16 @@ test("mounted memory service maps a vendor CAS conflict to 409 without a stale s
     await lease.close();
     await authority.close();
   `);
-  assert.equal((results.outcome as { ok: boolean }).ok, false);
-  assert.match((results.outcome as { error: string }).error, /memory_mutation_conflict/);
-  assert.deepEqual(
-    (results.reread as { memories: Array<{ content: string }> }).memories.map((row) => row.content),
-    ["Concurrent writer won"],
-  );
-});
+    assert.equal((results.outcome as { ok: boolean }).ok, false);
+    assert.match((results.outcome as { error: string }).error, /memory_mutation_conflict/);
+    assert.deepEqual(
+      (results.reread as { memories: Array<{ content: string }> }).memories.map((row) => row.content),
+      ["Concurrent writer won"],
+    );
+  });
 
-test("mounted memory service fails closed on continuity mismatch without exposing partial state", async () => {
-  const results = await mounted(`
+  test("mounted memory service fails closed on continuity mismatch without exposing partial state", async () => {
+    const results = await mounted(`
     const errorStub = Object.freeze({
       listMemories: async () => { throw new Error("gamebuddy_memory_continuity_mismatch"); },
       // Chapters: this stub holds none - a valid history for a continuity before its first fold.
@@ -831,12 +832,12 @@ test("mounted memory service fails closed on continuity mismatch without exposin
     await lease.close();
     await authority.close();
   `);
-  assert.equal((results.outcome as { ok: boolean }).ok, false);
-  assert.match((results.outcome as { error: string }).error, /memory_read_unavailable/);
-});
+    assert.equal((results.outcome as { ok: boolean }).ok, false);
+    assert.match((results.outcome as { error: string }).error, /memory_read_unavailable/);
+  });
 
-test("mounted memory service fails closed on storage errors and after lease revocation", async () => {
-  const results = await mounted(`
+  test("mounted memory service fails closed on storage errors and after lease revocation", async () => {
+    const results = await mounted(`
     const storageStub = Object.freeze({
       listMemories: async () => { throw new Error("sqlite: database disk image is malformed"); },
       // Chapters: this stub holds none - a valid history for a continuity before its first fold.
@@ -851,15 +852,15 @@ test("mounted memory service fails closed on storage errors and after lease revo
     await service.close();
     await authority.close();
   `);
-  const storageOutcome = results.storageOutcome as { ok: boolean; error: string };
-  assert.equal(storageOutcome.ok, false);
-  assert.match(storageOutcome.error, /memory_read_storage_unavailable/);
-  assert.equal((results.revokedOutcome as { ok: boolean }).ok, false);
-  assert.match((results.revokedOutcome as { error: string }).error, /memory_read_service_unavailable/);
-});
+    const storageOutcome = results.storageOutcome as { ok: boolean; error: string };
+    assert.equal(storageOutcome.ok, false);
+    assert.match(storageOutcome.error, /memory_read_storage_unavailable/);
+    assert.equal((results.revokedOutcome as { ok: boolean }).ok, false);
+    assert.match((results.revokedOutcome as { error: string }).error, /memory_read_service_unavailable/);
+  });
 
-test("mounted memory service rejects malformed or oversized vendor content before it reaches the browser projection", async () => {
-  const results = await mounted(`
+  test("mounted memory service rejects malformed or oversized vendor content before it reaches the browser projection", async () => {
+    const results = await mounted(`
     const oversizedStub = Object.freeze({
       listMemories: async () => [{
         playerAuthored: false,
@@ -878,12 +879,12 @@ test("mounted memory service rejects malformed or oversized vendor content befor
     await lease.close();
     await authority.close();
   `);
-  assert.equal((results.outcome as { ok: boolean }).ok, false);
-  assert.match((results.outcome as { error: string }).error, /memory_read_service_unavailable/);
-});
+    assert.equal((results.outcome as { ok: boolean }).ok, false);
+    assert.match((results.outcome as { error: string }).error, /memory_read_service_unavailable/);
+  });
 
-test("mounted memory service retains all rows when the projected set exceeds 200 items", async () => {
-  const results = await mounted(`
+  test("mounted memory service retains all rows when the projected set exceeds 200 items", async () => {
+    const results = await mounted(`
     const { TavernBrowserValidatorsV1 } = await import(contractUrl);
     const largeStub = Object.freeze({
       listMemories: async () => Array.from({ length: 201 }, (_, i) => ({
@@ -906,12 +907,12 @@ test("mounted memory service retains all rows when the projected set exceeds 200
     await lease.close();
     await authority.close();
   `);
-  assert.equal((results.result as { memories: unknown[] }).memories.length, 201);
-  assert.equal(results.schemaOk, true);
-});
+    assert.equal((results.result as { memories: unknown[] }).memories.length, 201);
+    assert.equal(results.schemaOk, true);
+  });
 
-test("mounted memory service uses fixed category labels that never derive from content", async () => {
-  const results = await mounted(`
+  test("mounted memory service uses fixed category labels that never derive from content", async () => {
+    const results = await mounted(`
     const longStub = Object.freeze({
       listMemories: async () => [{
         playerAuthored: false,
@@ -930,11 +931,11 @@ test("mounted memory service uses fixed category labels that never derive from c
     await lease.close();
     await authority.close();
   `);
-  assert.equal(results.title, "Semantic memory");
-});
+    assert.equal(results.title, "Semantic memory");
+  });
 
-test("a failed read reports one bounded reason on stderr: no stack, no unbounded vendor text", async () => {
-  const results = await mounted(`
+  test("a failed read reports one bounded reason on stderr: no stack, no unbounded vendor text", async () => {
+    const results = await mounted(`
     const mismatched = Object.freeze({
       listMemories: async () => {
         throw new Error("gamebuddy_memory_continuity_mismatch\\n    at MemoryStore.list (store.js:1:1)");
@@ -955,21 +956,21 @@ test("a failed read reports one bounded reason on stderr: no stack, no unbounded
     await lease.close();
     await authority.close();
   `);
-  assert.match((results.mismatch as { error: string }).error, /memory_read_unavailable/);
-  assert.match((results.truncated as { error: string }).error, /memory_read_storage_unavailable/);
-  const reasons = (results.stderr as string).split("\n").filter((line) => line.startsWith("[memory] read failed: "));
-  assert.equal(reasons.length, 2);
-  // The vendor message's newline is collapsed, so one failure is exactly one line and never a stack.
-  assert.match(
-    reasons[0]!,
-    /^\[memory\] read failed: gamebuddy_memory_continuity_mismatch\s+at MemoryStore\.list \(store\.js:1:1\)$/u,
-  );
-  // The reason is bounded, so a vendor message cannot grow this channel without limit.
-  assert.equal(reasons[1], `[memory] read failed: sqlite_outage_marker_${"x".repeat(279)}`);
-});
+    assert.match((results.mismatch as { error: string }).error, /memory_read_unavailable/);
+    assert.match((results.truncated as { error: string }).error, /memory_read_storage_unavailable/);
+    const reasons = (results.stderr as string).split("\n").filter((line) => line.startsWith("[memory] read failed: "));
+    assert.equal(reasons.length, 2);
+    // The vendor message's newline is collapsed, so one failure is exactly one line and never a stack.
+    assert.match(
+      reasons[0]!,
+      /^\[memory\] read failed: gamebuddy_memory_continuity_mismatch\s+at MemoryStore\.list \(store\.js:1:1\)$/u,
+    );
+    // The reason is bounded, so a vendor message cannot grow this channel without limit.
+    assert.equal(reasons[1], `[memory] read failed: sqlite_outage_marker_${"x".repeat(279)}`);
+  });
 
-test("a failed mutation reports one bounded reason on stderr", async () => {
-  const results = await mounted(`
+  test("a failed mutation reports one bounded reason on stderr", async () => {
+    const results = await mounted(`
     const incomplete = Object.freeze({
       listMemories: async () => [{
         playerAuthored: false,
@@ -995,17 +996,18 @@ test("a failed mutation reports one bounded reason on stderr", async () => {
     await lease.close();
     await authority.close();
   `);
-  assert.equal((results.outcome as { ok: boolean }).ok, false);
-  assert.match((results.outcome as { error: string }).error, /memory_read_service_unavailable/);
-  // The client still sees only the canonical code; the reason that distinguishes this from a
-  // storage outage is the one bounded line on the diagnostic channel, and nothing else.
-  //
-  // The child's stderr is shared with the other channels a mounted runtime writes to (the
-  // narrative-gate reporter, for one), so this selects the memory channel's own lines exactly as
-  // the read test above does. The force is unchanged: exactly one bounded memory-mutation line,
-  // and it carries the reason.
-  const reasons = (results.stderr as string)
-    .split("\n")
-    .filter((line) => line.startsWith("[memory] mutation failed: "));
-  assert.deepEqual(reasons, ["[memory] mutation failed: memory_read_service_unavailable"]);
+    assert.equal((results.outcome as { ok: boolean }).ok, false);
+    assert.match((results.outcome as { error: string }).error, /memory_read_service_unavailable/);
+    // The client still sees only the canonical code; the reason that distinguishes this from a
+    // storage outage is the one bounded line on the diagnostic channel, and nothing else.
+    //
+    // The child's stderr is shared with the other channels a mounted runtime writes to (the
+    // narrative-gate reporter, for one), so this selects the memory channel's own lines exactly as
+    // the read test above does. The force is unchanged: exactly one bounded memory-mutation line,
+    // and it carries the reason.
+    const reasons = (results.stderr as string)
+      .split("\n")
+      .filter((line) => line.startsWith("[memory] mutation failed: "));
+    assert.deepEqual(reasons, ["[memory] mutation failed: memory_read_service_unavailable"]);
+  });
 });
