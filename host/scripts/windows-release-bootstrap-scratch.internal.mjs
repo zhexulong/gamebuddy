@@ -20,6 +20,18 @@ function validIdentity(value) {
     && value.isReparsePoint === false && typeof value.volumeIdentity === "string" && hex64.test(value.volumeIdentity)
     && typeof value.fileId === "string" && hex128.test(value.fileId);
 }
+async function removeExact(path) {
+  let last;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    try { await rm(path, { recursive: true, force: false }); return; }
+    catch (error) {
+      last = error;
+      if (error?.code === "ENOENT") throw error;
+      await new Promise((settle) => setTimeout(settle, 50));
+    }
+  }
+  throw last;
+}
 function expectedCount(path) { return path.length === 3 ? 1 : path.slice(3).split("\\").length + 1; }
 async function inspectChain(executable, path) {
   if (!/^[A-Za-z]:\\(?:[^\\/:*?<>"|\0]+\\)*[^\\/:*?<>"|\0]*$/.test(path)) throw unavailable();
@@ -65,7 +77,7 @@ async function withFreshInspector(callback) {
       || (await readFile(pair.manifestPath, "utf8")) !== canonicalManifest(createHash("sha256").update(binary).digest("hex"))) throw unavailable();
     return await callback(pair.helperPath);
   } finally {
-    await rm(pair.pairRoot, { recursive: true, force: false }).catch(() => { throw new Error("runtime_acquisition_cleanup_failed"); });
+    await removeExact(pair.pairRoot).catch(() => { throw new Error("runtime_acquisition_cleanup_failed"); });
   }
 }
 function releaseRunIdentity(env = process.env) {
@@ -94,7 +106,7 @@ export async function createWindowsReleaseBootstrapScratch({ env = process.env }
       await writeFile(win32.join(scratch, releaseScratchMarker), identity.marker, { flag: "wx" });
       await verifyOwnedScratch(executable, scratch, identity);
     } catch (error) {
-      await rm(scratch, { recursive: true, force: false }).catch(() => { throw new Error("runtime_acquisition_cleanup_failed"); });
+      await removeExact(scratch).catch(() => { throw new Error("runtime_acquisition_cleanup_failed"); });
       throw error;
     }
   });
@@ -110,7 +122,7 @@ export async function cleanupWindowsReleaseOwnedScratch({ env = process.env } = 
   try { await lstat(scratch); } catch (error) { if (error?.code === "ENOENT") return; throw unavailable(); }
   await withFreshInspector(async (executable) => {
     await verifyOwnedScratch(executable, scratch, identity);
-    await rm(scratch, { recursive: true, force: false });
+    await removeExact(scratch);
     try { await lstat(scratch); throw unavailable(); } catch (error) { if (error?.code !== "ENOENT") throw error; }
   });
 }
