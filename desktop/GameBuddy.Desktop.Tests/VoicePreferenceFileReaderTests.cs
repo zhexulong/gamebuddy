@@ -183,6 +183,24 @@ public sealed class VoicePreferenceFileReaderTests
     }
 
     [Theory]
+    [InlineData("Speakers")]
+    [InlineData("C:/devices/speakers")]
+    [InlineData("waveout:")]
+    [InlineData("waveout:12345")]
+    [InlineData("waveout:-1")]
+    [InlineData("waveout:3 ")]
+    public void Read_rejects_an_output_device_outside_the_frozen_shape(string outputDevice)
+    {
+        using var root = TemporaryRoot.Create();
+        root.WritePreference($$"""
+            {"schemaVersion":1,"revision":3,"locale":null,"disclosureVersion":"mimo-cloud-tts-v1","consent":"accepted","decidedAtMs":1700000000000,"outputDevice":"{{outputDevice}}","persona":null,"paced":false}
+            """);
+
+        var exception = Assert.Throws<InvalidVoicePreferenceException>(() => new VoicePreferenceFileReader(root.PreferencePath).Read());
+        Assert.Equal("invalid_player_preference_store:invalid_output_device", exception.Message);
+    }
+
+    [Theory]
     [InlineData("""{"schemaVersion":"1","revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     [InlineData("""{"schemaVersion":1.5,"revision":0,"locale":null,"disclosureVersion":null,"consent":"undecided","decidedAtMs":null,"outputDevice":null,"persona":null,"paced":false}""")]
     public void Read_rejects_a_schema_version_other_than_exactly_one(string json)
@@ -243,18 +261,19 @@ public sealed class VoicePreferenceFileReaderTests
     }
 
     [Theory]
-    [InlineData("not json")]
-    [InlineData("")]
-    [InlineData("{missing")]
-    [InlineData("\uFEFF{\"schemaVersion\":1,\"revision\":0,\"locale\":null,\"disclosureVersion\":null,\"consent\":\"undecided\",\"decidedAtMs\":null,\"outputDevice\":null}")]
-    [InlineData("[]")]
-    [InlineData("null")]
-    public void Read_rejects_non_json_documents(string json)
+    [InlineData("not json", "unreadable_document")]
+    [InlineData("", "unreadable_document")]
+    [InlineData("{missing", "unreadable_document")]
+    [InlineData("\uFEFF{\"schemaVersion\":1,\"revision\":0,\"locale\":null,\"disclosureVersion\":\"mimo-cloud-tts-v1\",\"consent\":\"accepted\",\"decidedAtMs\":1700000000000,\"outputDevice\":null,\"persona\":null,\"paced\":false}", "unreadable_document")]
+    [InlineData("[]", "not_an_object")]
+    [InlineData("null", "not_an_object")]
+    public void Read_rejects_non_json_documents(string json, string reason)
     {
         using var root = TemporaryRoot.Create();
         root.WritePreference(json);
 
-        Assert.Throws<InvalidVoicePreferenceException>(() => new VoicePreferenceFileReader(root.PreferencePath).Read());
+        var exception = Assert.Throws<InvalidVoicePreferenceException>(() => new VoicePreferenceFileReader(root.PreferencePath).Read());
+        Assert.Equal($"invalid_player_preference_store:{reason}", exception.Message);
     }
 
     [Fact]

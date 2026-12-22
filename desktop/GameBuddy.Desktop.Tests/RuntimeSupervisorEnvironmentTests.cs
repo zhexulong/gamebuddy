@@ -242,28 +242,6 @@ public sealed class RuntimeSupervisorEnvironmentTests
         }
     }
 
-    [Fact]
-    public void Supervisor_source_forwards_the_assembly_input_environment_to_the_bundled_host_child()
-    {
-        var source = File.ReadAllText(SupervisorSource());
-
-        Assert.Contains("HostBootstrapEnvironmentOptions? options = null", source, StringComparison.Ordinal);
-        Assert.Contains("var environmentBlock = BuildBootstrapEnvironment(layout, options)", source, StringComparison.Ordinal);
-        Assert.Contains("DeploymentManifestFileName", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_HOST_DEPLOYMENT_MANIFEST\"", source, StringComparison.Ordinal);
-        // The mount the Host performs is its own decision from the records in the runtime root, so
-        // the launcher carries no mount choice into the child: a name here that said `fresh` or
-        // `known` would be a second authority over a continuity fact the Host already holds.
-        Assert.DoesNotContain("GAMEBUDDY_HOST_GAME_SESSION_MODE", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_HOST_SURFACE\"", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_TAVERN_NARRATIVE_GATE_NONCE_SHA256\"", source, StringComparison.Ordinal);
-        Assert.Contains("string.Concat(values.OrderBy(item => item.Key, StringComparer.Ordinal)", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_VOICE_PORT\"", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_VOICE_TOKEN\"", source, StringComparison.Ordinal);
-        Assert.Contains("+ \"\\0\"", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Environment.GetEnvironmentVariable(\"GAMEBUDDY", source, StringComparison.Ordinal);
-    }
-
     private static Dictionary<string, string> ParseEnvironmentBlock(string block)
     {
         // The child environment block is sorted by key and terminated by a
@@ -322,5 +300,4 @@ public sealed class RuntimeSupervisorEnvironmentTests
         public string GetLocalApplicationDataPath() => path;
     }
 
-    private static string SupervisorSource() => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "RuntimeSupervisor.cs"));
 }

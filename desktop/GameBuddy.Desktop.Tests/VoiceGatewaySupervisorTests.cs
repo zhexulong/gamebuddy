@@ -345,6 +345,26 @@ public sealed class VoiceGatewaySupervisorTests
     }
 
     [Fact]
+    public async Task CloseAsync_kills_a_child_that_ignores_the_owner_channel_and_observes_it_exit()
+    {
+        using var root = TemporaryRoot.Create();
+        var entry = root.StubbornEntry("voice/entry.js");
+        var plan = VoiceGatewaySupervisor.BuildLaunchPlan(TestNodeRuntime.ResolveExecutable(), new AdmittedVoiceGateway(entry, root.Protocol()), 49731, ValidToken, cloudTtsAdmitted: false);
+        var supervisor = new VoiceGatewaySupervisor();
+        await using var lease = await supervisor.StartAsync(plan, CancellationToken.None);
+        var serving = System.IO.Path.Combine(root.Path, "voice", "serving");
+        var exit = lease.WaitForExitAsync(CancellationToken.None);
+        await WaitForFileAsync(serving, exit, TimeSpan.FromSeconds(20));
+        var pid = int.Parse((await File.ReadAllTextAsync(serving)).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+
+        await supervisor.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await supervisor.DisposeAsync();
+        await supervisor.CloseAsync(CancellationToken.None);
+
+        Assert.True(await WaitForProcessExitAsync(pid, TimeSpan.FromSeconds(5)), $"the voice child {pid} was still running after CloseAsync returned");
+    }
+
+    [Fact]
     public async Task CloseAsync_and_DisposeAsync_are_idempotent_without_a_started_child()
     {
         var supervisor = new VoiceGatewaySupervisor();
@@ -376,34 +396,23 @@ public sealed class VoiceGatewaySupervisorTests
         }
     }
 
-    [Fact]
-    public void Supervisor_source_closes_once_kills_the_exact_tree_and_observes_child_exit()
+    private static async Task<bool> WaitForProcessExitAsync(int pid, TimeSpan timeout)
     {
-        var source = File.ReadAllText(Source());
-        var close = source.IndexOf("internal async ValueTask CloseAsync", StringComparison.Ordinal);
-
-        Assert.True(close >= 0);
-        Assert.Contains("Interlocked.Exchange(ref closed, 1) != 0) return;", source[close..], StringComparison.Ordinal);
-        Assert.Contains("Interlocked.Exchange(ref process, null)", source[close..], StringComparison.Ordinal);
-        Assert.Contains("child.Kill(entireProcessTree: true)", source[close..], StringComparison.Ordinal);
-        Assert.Contains("await child.WaitForExitAsync(cancellationToken)", source[close..], StringComparison.Ordinal);
-        Assert.Contains("public ValueTask DisposeAsync() => CloseAsync(CancellationToken.None)", source, StringComparison.Ordinal);
-        Assert.Contains("internal sealed class VoiceGatewayLease", source, StringComparison.Ordinal);
-        Assert.Contains("internal Task WaitForExitAsync(CancellationToken cancellationToken = default) => supervisor.WaitForExitAsync(cancellationToken)", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Supervisor_source_hands_the_child_an_owner_channel_and_closes_it_before_the_kill()
-    {
-        var source = File.ReadAllText(Source());
-
-        Assert.Contains("RedirectStandardInput = true", source, StringComparison.Ordinal);
-        Assert.Contains("Interlocked.Exchange(ref ownerChannel, child.StandardInput)", source, StringComparison.Ordinal);
-        Assert.Contains("OwnerWatchPreload", source, StringComparison.Ordinal);
-        var close = source.IndexOf("internal async ValueTask CloseAsync", StringComparison.Ordinal);
-        var channelClose = source.IndexOf("CloseOwnerChannel();", close, StringComparison.Ordinal);
-        var kill = source.IndexOf("child.Kill(entireProcessTree: true)", close, StringComparison.Ordinal);
-        Assert.True(channelClose >= 0 && channelClose < kill, "the owner channel is released before the child is killed");
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                if (process.HasExited) return true;
+            }
+            catch (ArgumentException)
+            {
+                return true;
+            }
+            await Task.Delay(25);
+        }
+        return false;
     }
 
     [Fact]
@@ -509,6 +518,20 @@ public sealed class VoiceGatewaySupervisorTests
                 const { writeFileSync } = require("node:fs");
                 const { join } = require("node:path");
                 writeFileSync(join(__dirname, "environment.txt"), Object.keys(process.env).join("\n"));
+                """);
+            return path;
+        }
+        internal string StubbornEntry(string relative)
+        {
+            var path = System.IO.Path.Combine(Path, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, """
+                const { writeFileSync } = require("node:fs");
+                const { join } = require("node:path");
+                process.stdin.removeAllListeners("end");
+                process.stdin.pause();
+                writeFileSync(join(__dirname, "serving"), String(process.pid));
+                setInterval(() => {}, 1000);
                 """);
             return path;
         }

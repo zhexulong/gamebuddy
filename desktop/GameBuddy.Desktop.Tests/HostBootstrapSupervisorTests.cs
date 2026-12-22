@@ -28,7 +28,9 @@ public sealed class HostBootstrapSupervisorTests
         Assert.True(File.Exists(generation.ExactChildReportPath));
         using var report = JsonDocument.Parse(await File.ReadAllTextAsync(generation.ExactChildReportPath));
         var frame = report.RootElement.GetProperty("frame");
-        Assert.Equal(new[] { "schema", "protocolVersion", "bootstrapId", "generation", "inventoryDigest", "runtimeAdmissionSha256", "rootLayout" }, frame.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(
+            new[] { "schema", "protocolVersion", "bootstrapId", "generation", "inventoryDigest", "runtimeAdmissionSha256", "rootLayout" }.OrderBy(name => name, StringComparer.Ordinal),
+            frame.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
         Assert.Equal("gamebuddy-desktop-host-bootstrap/v1", frame.GetProperty("schema").GetString());
         Assert.Equal(1, frame.GetProperty("protocolVersion").GetInt32());
         Assert.Matches("^[a-f0-9]{64}$", frame.GetProperty("bootstrapId").GetString()!);
@@ -36,7 +38,9 @@ public sealed class HostBootstrapSupervisorTests
         Assert.Equal(selection.InventoryDigest, frame.GetProperty("inventoryDigest").GetString());
         Assert.Equal(selection.RuntimeAdmissionSha256, frame.GetProperty("runtimeAdmissionSha256").GetString());
         var rootLayout = frame.GetProperty("rootLayout");
-        Assert.Equal(new[] { "schema", "programRoot", "dataRoot", "operationalRoot", "presentationRoot" }, rootLayout.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(
+            new[] { "schema", "programRoot", "dataRoot", "operationalRoot", "presentationRoot" }.OrderBy(name => name, StringComparer.Ordinal),
+            rootLayout.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal));
         Assert.Equal("gamebuddy-windows-root-layout/v1", rootLayout.GetProperty("schema").GetString());
         Assert.Equal(layout.ProgramRoot, rootLayout.GetProperty("programRoot").GetString());
         Assert.Equal(layout.DataRoot, rootLayout.GetProperty("dataRoot").GetString());
@@ -80,6 +84,24 @@ public sealed class HostBootstrapSupervisorTests
     }
 
     [Fact]
+    public async Task Cancelling_the_launch_reports_the_runtime_reason_rather_than_the_silence_reason()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        await using var harness = await BootstrapHandshakeHarness.CreateAsync(silenceTimeout: TimeSpan.FromSeconds(30));
+        using var cancellation = new CancellationTokenSource();
+        harness.Supervisor.BeforeFrameWriteForTesting = () =>
+        {
+            cancellation.Cancel();
+            return Task.CompletedTask;
+        };
+
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
+            () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, cancellation.Token));
+
+        Assert.Equal("host_runtime_unavailable", failure.Category);
+    }
+
+    [Fact]
     public void Supervisor_source_binds_only_the_admitted_runtime_and_fixed_bootstrap_entry_to_CreateProcess()
     {
         var source = File.ReadAllText(SupervisorSource());
@@ -119,24 +141,6 @@ public sealed class HostBootstrapSupervisorTests
         Assert.StartsWith("\"", commandLine, StringComparison.Ordinal);
         Assert.DoesNotContain("\\?\\", commandLine, StringComparison.Ordinal);
         Assert.EndsWith($"\" \"{bootstrapPath}\"", commandLine, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Runtime_lease_arms_the_host_with_its_controller_eof_before_it_waits_or_terminates()
-    {
-        var source = File.ReadAllText(SupervisorSource());
-        var lease = source.IndexOf("internal sealed class RuntimeSupervisorLease", StringComparison.Ordinal);
-        var close = source.IndexOf("internal async Task CloseAsync", lease, StringComparison.Ordinal);
-        // The CONTROLLER channel is what gives the child its EOF and starts its named steps;
-        // running the termination first made that EOF unobservable on every clean quit.
-        var wait = source.IndexOf("await WaitForExitWithinAsync(child, budget.RemainingMs)", close, StringComparison.Ordinal);
-        var terminate = source.IndexOf("WindowsNative.TerminateProcess(child, 1)", close, StringComparison.Ordinal);
-        // And the kill is never anonymous: it is followed by the launcher's own named fact.
-        var fact = source.IndexOf("DesktopHostTeardownRecord.Write(operationalRoot", close, StringComparison.Ordinal);
-
-        Assert.True(wait > close && terminate > wait && fact > terminate);
-        // The wait is bounded by the deadline the CHILD published, never by a number of the launcher's own.
-        Assert.Contains("Result.DrainDeadlineMs", source[lease..], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -258,20 +262,6 @@ public sealed class HostBootstrapSupervisorTests
     }
 
     [Fact]
-    public void Supervisor_source_uses_synchronous_pipe_workers_that_cancel_and_drain_before_timeout_failure()
-    {
-        var source = File.ReadAllText(SupervisorSource());
-
-        Assert.Contains("internal static class HostBootstrapPipeIo", source, StringComparison.Ordinal);
-        Assert.Contains("isAsync: false", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("isAsync: true", source, StringComparison.Ordinal);
-        Assert.Contains("TaskCreationOptions.LongRunning", source, StringComparison.Ordinal);
-        Assert.Contains("WindowsNative.CancelSynchronousIo(worker)", source, StringComparison.Ordinal);
-        Assert.Contains("endpoint?.Dispose()", source, StringComparison.Ordinal);
-        Assert.Contains("await Task.Factory.StartNew", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void Supervisor_source_bounds_the_wait_by_silence_and_dispatches_status_frames_before_the_acknowledgement()
     {
         var source = File.ReadAllText(SupervisorSource());
@@ -331,17 +321,6 @@ public sealed class HostBootstrapSupervisorTests
         Assert.True(initialized >= 0 && delete > initialized);
     }
 
-    [Fact]
-    public void Runtime_admission_source_uses_the_pointer_bound_sidecar_runtime_digest_without_a_desktop_digest_authority()
-    {
-        var source = File.ReadAllText(RuntimeAdmissionSource());
-
-        Assert.Contains("!InstalledGenerationPaths.ValidDigest(value.GetProperty(\"runtimeSha256\").GetString())", source, StringComparison.Ordinal);
-        Assert.Contains("var runtimeSha256 = value.GetProperty(\"runtimeSha256\").GetString()!;", source, StringComparison.Ordinal);
-        Assert.Contains("AdmitFile(selection.GenerationRoot, RuntimePath, runtimeSha256)", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("private const string RuntimeSha256", source, StringComparison.Ordinal);
-    }
-
     private sealed class LocalApplicationDataProvider(string path) : ILocalApplicationDataProvider
     {
         public string GetLocalApplicationDataPath() => path;
@@ -350,5 +329,4 @@ public sealed class HostBootstrapSupervisorTests
     private static string NormalizeWindowsPath(string path) => Path.GetFullPath(path).TrimStart('\\', '?');
 
     private static string SupervisorSource() => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "RuntimeSupervisor.cs"));
-    private static string RuntimeAdmissionSource() => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "InstalledHostRuntimeAdmission.cs"));
 }

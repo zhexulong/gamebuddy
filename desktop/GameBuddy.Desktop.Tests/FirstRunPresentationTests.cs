@@ -32,6 +32,27 @@ public sealed class FirstRunPresentationTests
     }
 
     [Fact]
+    public void A_marker_that_cannot_be_written_is_reported_as_not_opened()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gb-first-run-presentation-" + Guid.NewGuid().ToString("N"));
+        var blocker = Path.Combine(root, "blocker");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(blocker, "not a directory");
+        var marker = Path.Combine(blocker, FirstRunPresentation.MarkerFileName);
+        var opens = 0;
+        try
+        {
+            Assert.False(FirstRunPresentation.OpenIfFirstRun(marker, hasEntry: true, () => { opens++; return true; }));
+            Assert.Equal(1, opens);
+            Assert.Equal("not a directory", File.ReadAllText(blocker));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void An_existing_marker_never_opens_the_browser_again()
     {
         var root = Path.Combine(Path.GetTempPath(), "gb-first-run-presentation-" + Guid.NewGuid().ToString("N"));

@@ -35,13 +35,13 @@ public sealed class PresentationShellTests
         using var workspace = new TestWorkspace();
         await using var handoff = DesktopPresentationHandoff.Create(BootstrapId);
         var framePath = workspace.WriteFrame($"{{\"schema\":\"{DesktopPresentationHandoff.FrameSchema}\",\"protocolVersion\":1,\"bootstrapId\":\"{BootstrapId}\",\"launchUrl\":\"{Entry}\"}}");
-        using var child = StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath);
-        using var childHandle = ChildHandle(child);
+        using var child = new OwnedProcess(StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath));
+        using var childHandle = ChildHandle(child.Process);
 
         var outcome = await handoff.ReadEntryAsync(childHandle, TimeSpan.FromSeconds(20), CancellationToken.None);
 
         Assert.True(outcome.Category == DesktopPresentationHandoffOutcome.Accepted,
-            $"category={outcome.Category} child_stderr={ChildStderr(child)}");
+            $"category={outcome.Category} child_stderr={ChildStderr(child.Process)}");
         Assert.NotNull(outcome.LaunchUrl);
         Assert.Equal(Entry, outcome.LaunchUrl!.AbsoluteUri);
         // The category is what the launcher records and shows; it is a fixed token and can never
@@ -689,13 +689,13 @@ public sealed class PresentationShellTests
         using var workspace = new TestWorkspace();
         await using var handoff = DesktopPresentationHandoff.Create(BootstrapId);
         var framePath = workspace.WriteFrame(frame);
-        using var child = StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath);
-        using var childHandle = ChildHandle(child);
+        using var child = new OwnedProcess(StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath));
+        using var childHandle = ChildHandle(child.Process);
 
         var outcome = await handoff.ReadEntryAsync(childHandle, TimeSpan.FromSeconds(20), CancellationToken.None);
 
         Assert.True(outcome.Category == DesktopPresentationHandoffOutcome.FrameRefused,
-            $"category={outcome.Category} child_stderr={ChildStderr(child)}");
+            $"category={outcome.Category} child_stderr={ChildStderr(child.Process)}");
         Assert.Null(outcome.LaunchUrl);
     }
 

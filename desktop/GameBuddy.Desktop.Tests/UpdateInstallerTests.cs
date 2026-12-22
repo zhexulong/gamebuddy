@@ -154,6 +154,88 @@ public sealed class UpdateInstallerTests
         Assert.Equal(UpdateInstaller.Outcome.NotNewer, result.Outcome);
     }
 
+    [Fact]
+    public async Task A_download_that_returns_nothing_is_reported_and_never_handed_off()
+    {
+        using var root = new ScratchProgramRoot();
+        root.InstallRecord("0.1.0");
+        var manifest = root.WriteManifest("0.2.0", new byte[] { 1, 2, 3 });
+        var handedOff = false;
+
+        var result = await UpdateInstaller.ApplyAsync(
+            root.Path,
+            manifest,
+            CancellationToken.None,
+            _ => Task.FromResult<byte[]?>(null),
+            _ => handedOff = true);
+
+        Assert.Equal(UpdateInstaller.Outcome.DownloadFailed, result.Outcome);
+        Assert.Equal("unreachable", result.Reason);
+        Assert.False(handedOff);
+        Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+    }
+
+    [Fact]
+    public async Task A_download_that_throws_is_reported_and_never_handed_off()
+    {
+        using var root = new ScratchProgramRoot();
+        root.InstallRecord("0.1.0");
+        var manifest = root.WriteManifest("0.2.0", new byte[] { 1, 2, 3 });
+        var handedOff = false;
+
+        var result = await UpdateInstaller.ApplyAsync(
+            root.Path,
+            manifest,
+            CancellationToken.None,
+            _ => Task.FromException<byte[]?>(new HttpRequestException("network unavailable")),
+            _ => handedOff = true);
+
+        Assert.Equal(UpdateInstaller.Outcome.DownloadFailed, result.Outcome);
+        Assert.Contains("network unavailable", result.Reason ?? string.Empty, StringComparison.Ordinal);
+        Assert.False(handedOff);
+        Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+    }
+
+    [Fact]
+    public async Task A_staging_failure_is_reported_and_never_handed_off()
+    {
+        using var root = new ScratchProgramRoot();
+        root.InstallRecord("0.1.0");
+        var body = new byte[] { 1, 2, 3 };
+        var manifest = root.WriteManifest("0.2.0", body);
+        File.WriteAllText(Path.Combine(root.Path, ".updates"), "occupied");
+        var handedOff = false;
+
+        var result = await UpdateInstaller.ApplyAsync(
+            root.Path,
+            manifest,
+            CancellationToken.None,
+            _ => Task.FromResult<byte[]?>(body),
+            _ => handedOff = true);
+
+        Assert.Equal(UpdateInstaller.Outcome.StagingFailed, result.Outcome);
+        Assert.False(handedOff);
+    }
+
+    [Fact]
+    public async Task A_missing_manifest_is_unusable_and_never_handed_off()
+    {
+        using var root = new ScratchProgramRoot();
+        root.InstallRecord("0.1.0");
+        var handedOff = false;
+
+        var result = await UpdateInstaller.ApplyAsync(
+            root.Path,
+            Path.Combine(root.Path, "absent.json"),
+            CancellationToken.None,
+            _ => Task.FromResult<byte[]?>(new byte[] { 1 }),
+            _ => handedOff = true);
+
+        Assert.Equal(UpdateInstaller.Outcome.Unusable, result.Outcome);
+        Assert.False(handedOff);
+        Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+    }
+
     private sealed class ScratchProgramRoot : IDisposable
     {
         internal ScratchProgramRoot()

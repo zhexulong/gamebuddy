@@ -1,18 +1,24 @@
 using GameBuddy.Desktop.Tests.Fixtures;
+using Xunit.Sdk;
 
 namespace GameBuddy.Desktop.Tests;
 
 public sealed class CurrentUserRootLayoutTests
 {
     [Fact]
-    public async Task DeriveLayout_rejects_reparse_overlap_and_program_root_adoption()
+    public async Task DeriveLayout_rejects_reparse_overlap()
     {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         await using var fixture = await DisposableRootFixture.CreateAsync();
         fixture.ReplaceDataBoundaryWithReparsePoint();
 
         Assert.Throws<RootLayoutUnavailableException>(() => CurrentUserRootLayout.DeriveForTesting(fixture.Registration, fixture));
+    }
 
-        fixture.RestoreCanonicalBoundaries();
+    [Fact]
+    public async Task DeriveLayout_rejects_program_root_adoption()
+    {
+        await using var fixture = await DisposableRootFixture.CreateAsync();
         fixture.AdoptDataRootAsProgramRoot();
 
         Assert.Throws<RootLayoutUnavailableException>(() => CurrentUserRootLayout.DeriveForTesting(fixture.Registration, fixture));
@@ -21,6 +27,7 @@ public sealed class CurrentUserRootLayoutTests
     [Fact]
     public async Task DeriveLayout_rejects_reparse_ancestor_when_the_root_leaf_is_ordinary()
     {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         await using var fixture = await DisposableRootFixture.CreateAsync();
         fixture.ReplaceProgramsAncestorWithReparsePoint();
 

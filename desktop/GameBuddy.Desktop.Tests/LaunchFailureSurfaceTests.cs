@@ -14,7 +14,7 @@ namespace GameBuddy.Desktop.Tests;
 /// `host_launch_unavailable:host_runtime_unavailable`, and the entry wrote one stderr line and
 /// returned - no tray (it only starts after the acknowledgement), no dialog, no record.
 /// </summary>
-public sealed class LaunchFailureSurfaceTests
+public sealed class LaunchFailureSurfaceTests : IDisposable
 {
     private const string CompositionFailureCode = "semantic_chat_liveness_unrecoverable";
     private const string ChildCategory = "host_runtime_unavailable";
@@ -22,8 +22,23 @@ public sealed class LaunchFailureSurfaceTests
     private const string StatusSchema = "gamebuddy-desktop-host-bootstrap-status/v1";
 
     private readonly ITestOutputHelper output;
+    private readonly List<string> scratchRoots = [];
 
     public LaunchFailureSurfaceTests(ITestOutputHelper output) => this.output = output;
+
+    public void Dispose()
+    {
+        foreach (var root in scratchRoots)
+        {
+            try
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
 
     [Fact]
     public void A_composition_failure_is_told_and_recorded()
@@ -277,10 +292,11 @@ public sealed class LaunchFailureSurfaceTests
     private static string Status(string stage) =>
         JsonSerializer.Serialize(new Dictionary<string, object> { ["schema"] = StatusSchema, ["protocolVersion"] = 1, ["stage"] = stage });
 
-    private static string ScratchOperationalRoot()
+    private string ScratchOperationalRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), "gamebuddy-launch-failure-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
+        scratchRoots.Add(root);
         return root;
     }
 

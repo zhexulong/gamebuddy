@@ -147,6 +147,27 @@ public sealed class UpgradeRetentionTests
             InstalledGenerationRollback.Restore(scratch.ProgramRoot));
     }
 
+    [Fact]
+    public void Restore_reports_pointer_busy_when_the_current_pointer_cannot_be_replaced()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        var currentPath = Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName);
+        var currentBefore = File.ReadAllBytes(currentPath);
+        var rollbackBefore = File.ReadAllBytes(scratch.RollbackPointerPath);
+
+        using (new FileStream(currentPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(
+                InstalledGenerationRollback.Result.PointerBusy,
+                InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+        }
+
+        Assert.Equal(currentBefore, File.ReadAllBytes(currentPath));
+        Assert.Equal(rollbackBefore, File.ReadAllBytes(scratch.RollbackPointerPath));
+    }
+
     private static string PointerFor(string generation, string? admissionSha256 = null) =>
         $"{{\"schema\":\"{SetupLayout.PointerSchema}\",\"generation\":\"{generation}\"," +
         $"\"inventoryDigest\":\"{new string('b', 64)}\"," +

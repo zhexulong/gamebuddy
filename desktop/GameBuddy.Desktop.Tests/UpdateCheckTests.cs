@@ -14,9 +14,24 @@ namespace GameBuddy.Desktop.Tests;
 /// What is deliberately NOT tested: downloading and running an installer. Those are a separate decision about what vouches
 /// for the bytes, and proving them here would imply a trust model that does not exist yet.
 /// </summary>
-public sealed class UpdateCheckTests
+public sealed class UpdateCheckTests : IDisposable
 {
     private const string Repository = "zhexulong/gamebuddy";
+    private readonly List<string> manifestDirectories = [];
+
+    public void Dispose()
+    {
+        foreach (var directory in manifestDirectories)
+        {
+            try
+            {
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
 
     [Fact]
     public async Task A_newer_manifest_is_offered_with_the_download_url_it_names()
@@ -126,10 +141,11 @@ public sealed class UpdateCheckTests
     /// A manifest at the shape the release lane writes. `overrides` replaces a whole top-level member, so a test states the
     /// one fact it is changing.
     /// </summary>
-    private static string ManifestPath(string version, Dictionary<string, string>? overrides = null)
+    private string ManifestPath(string version, Dictionary<string, string>? overrides = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", "update-check", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
+        manifestDirectories.Add(directory);
         var payload = "{\"sha256\":\"" + new string('b', 64) + "\",\"bytes\":4096}";
         var installer = InstallerBlock(bytes: 8192);
         var members = new Dictionary<string, string>(StringComparer.Ordinal)
