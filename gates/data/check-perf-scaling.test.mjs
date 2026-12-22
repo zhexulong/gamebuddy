@@ -117,9 +117,9 @@ test("a quadratic path on the measured axis reads outside the band, and a linear
         { size: "small", input: { items: from }, run: closureFor(from, { quadratic }) },
         { size: "large", input: { items: to }, run: closureFor(to, { quadratic }) },
       ],
-      rounds: 3,
+      rounds: 5,
       warmupMs: 0,
-      windowMs: 60,
+      windowMs: 150,
     });
   };
 
