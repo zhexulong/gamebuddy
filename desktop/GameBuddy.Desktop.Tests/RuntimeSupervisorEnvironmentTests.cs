@@ -242,6 +242,83 @@ public sealed class RuntimeSupervisorEnvironmentTests
         }
     }
 
+    [Fact]
+    public void BuildBootstrapEnvironment_forwards_proxy_settings_only_when_present()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var layout = CreateLayout();
+        TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
+
+        var names = new[] { "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY" };
+        var previous = names.ToDictionary(name => name, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
+        try
+        {
+            Environment.SetEnvironmentVariable("HTTP_PROXY", "http://proxy.invalid:8080");
+            Environment.SetEnvironmentVariable("HTTPS_PROXY", "https://proxy.invalid:8443");
+            Environment.SetEnvironmentVariable("NO_PROXY", "localhost;127.0.0.1");
+            var withProxy = ParseEnvironmentBlock(RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+            Assert.Equal("http://proxy.invalid:8080", withProxy["HTTP_PROXY"]);
+            Assert.Equal("https://proxy.invalid:8443", withProxy["HTTPS_PROXY"]);
+            Assert.Equal("localhost;127.0.0.1", withProxy["NO_PROXY"]);
+            AssertDeclaredBlock(withProxy);
+
+            // A blank or absent proxy name is not carried as an empty variable.
+            Environment.SetEnvironmentVariable("HTTP_PROXY", "   ");
+            Environment.SetEnvironmentVariable("HTTPS_PROXY", string.Empty);
+            Environment.SetEnvironmentVariable("NO_PROXY", null);
+            var withoutProxy = ParseEnvironmentBlock(RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+            foreach (var name in names) Assert.False(withoutProxy.ContainsKey(name), $"{name} was carried when absent or blank");
+            AssertDeclaredBlock(withoutProxy);
+        }
+        finally
+        {
+            foreach (var (name, value) in previous) Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    [Fact]
+    public void BuildBootstrapEnvironment_accepts_the_management_surface()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var layout = CreateLayout();
+        TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
+
+        var environment = ParseEnvironmentBlock(RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
+        {
+            Surface = HostBootstrapEnvironmentOptions.ManagementSurface,
+        }));
+
+        Assert.Equal("management", environment["GAMEBUDDY_HOST_SURFACE"]);
+        AssertDeclaredBlock(environment);
+    }
+
+    [Theory]
+    [InlineData("PATH", null)]
+    [InlineData("WINDIR", null)]
+    [InlineData("WINDIR", "   ")]
+    [InlineData("USERPROFILE", null)]
+    [InlineData("SystemRoot", null)]
+    [InlineData("TEMP", null)]
+    [InlineData("TMP", null)]
+    [InlineData("LOCALAPPDATA", null)]
+    public void BuildBootstrapEnvironment_fails_closed_when_a_required_environment_variable_is_missing_or_blank(string name, string? blankValue)
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var layout = CreateLayout();
+        TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
+        var previous = Environment.GetEnvironmentVariable(name);
+        Assert.False(string.IsNullOrWhiteSpace(previous), $"the test host does not provide {name}; the case cannot observe a refusal");
+        try
+        {
+            Environment.SetEnvironmentVariable(name, blankValue);
+            Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, previous);
+        }
+    }
+
     private static Dictionary<string, string> ParseEnvironmentBlock(string block)
     {
         // The child environment block is sorted by key and terminated by a
