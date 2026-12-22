@@ -48,7 +48,7 @@ const OWN_MODS = `${STAGE}\\root\\GameBuddy\\data\\stardew-private-bootstrap\\77
 const OWN_WORLD = "GameBuddyFarm_455317305";
 
 /** Another lane's mods path, and the world its save line names. */
-const OTHER_MODS = "E:\\projects\\ai-game-companion\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
+const OTHER_MODS = "E:\\gb-fixtures\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
 const OTHER_WORLD = "GameBuddyFixturePaired_453048112";
 
 /** SMAPI's header for a session started with `--mods-path`, plus the lines a run's own game writes. */

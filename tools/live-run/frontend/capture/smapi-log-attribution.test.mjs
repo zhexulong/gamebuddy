@@ -54,7 +54,7 @@ const OWN_MODS = `${DATA_ROOT}\\stardew-private-bootstrap\\131eb164-0000\\player
 const OWN_WORLD = "GameBuddyFarm_455241764";
 
 /** Another lane's mods path, as that lane's `--mods-path` wrote it into the same file. */
-const OTHER_MODS = "E:\\projects\\ai-game-companion\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
+const OTHER_MODS = "E:\\gb-fixtures\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
 const OTHER_WORLD = "GameBuddyFixturePaired_453048112";
 
 /** A file as `readLogFile` shapes it; the fs path is exercised separately below. */

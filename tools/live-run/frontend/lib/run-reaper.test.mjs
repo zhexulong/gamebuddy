@@ -26,8 +26,8 @@ import {
   writeReaperReading,
 } from "./run-reaper.mjs";
 
-const STAGE = "E:\\projects\\ai-game-companion\\.tmp\\reaper.stage";
-const OTHER_STAGE = "E:\\projects\\ai-game-companion\\.tmp\\other-lane.stage";
+const STAGE = "E:\\gb-fixtures\\.tmp\\reaper.stage";
+const OTHER_STAGE = "E:\\gb-fixtures\\.tmp\\other-lane.stage";
 const START = "2026-11-16T16:27:17.1722400+08:00";
 const REUSED = "2026-11-16T17:41:02.0000000+08:00";
 const RUN_MODS = `${STAGE}\\root\\GameBuddy\\data\\stardew-private-bootstrap\\x\\player-host\\Mods`;

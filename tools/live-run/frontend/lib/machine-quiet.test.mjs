@@ -69,13 +69,13 @@ test("another lane's game refuses by name, pid, image and OS start time", () => 
         10612,
         39524,
         "StardewModdingAPI.exe",
-        `"D:\\Steam\\steamapps\\common\\Stardew Valley\\StardewModdingAPI.exe" --mods-path "E:\\projects\\ai-game-companion\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host"`,
+        `"D:\\Steam\\steamapps\\common\\Stardew Valley\\StardewModdingAPI.exe" --mods-path "E:\\gb-fixtures\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host"`,
       ),
       row(
         33696,
         39524,
         "StardewModdingAPI.exe",
-        `"D:\\Steam\\steamapps\\common\\Stardew Valley\\StardewModdingAPI.exe" --mods-path "E:\\projects\\ai-game-companion\\.tmp\\multiplayer-loop-0c58ace1\\probe\\ai"`,
+        `"D:\\Steam\\steamapps\\common\\Stardew Valley\\StardewModdingAPI.exe" --mods-path "E:\\gb-fixtures\\.tmp\\multiplayer-loop-0c58ace1\\probe\\ai"`,
         "2026-11-26T03:29:20.1234567+08:00",
       ),
     ]),
@@ -200,14 +200,14 @@ test("a sibling lane's game and a sibling lane's driver are two different other 
     23736,
     1,
     "node.exe",
-    `"C:\\Program Files\\nodejs\\node.exe" "E:\\projects\\ai-game-companion\\tools\\live-run\\frontend\\phases\\capture.mjs" "E:\\projects\\ai-game-companion\\.live-runs\\other.stage\\state\\run.json"`,
+    `"C:\\Program Files\\nodejs\\node.exe" "E:\\gb-fixtures\\tools\\live-run\\frontend\\phases\\capture.mjs" "E:\\gb-fixtures\\.live-runs\\other.stage\\state\\run.json"`,
   );
   // A sibling's game: SMAPI with ITS mods path, and the client under it carrying no arguments at all.
   const loader = row(
     43032,
     40940,
     "StardewModdingAPI.exe",
-    `"D:\\Steam\\steamapps\\common\\Stardew Valley\\StardewModdingAPI.exe" --mods-path "E:\\projects\\ai-game-companion\\.live-runs\\other.stage\\root\\GameBuddy\\data\\primary\\player-host\\Mods"`,
+    `"D:\\Steam\\steamapps\\common\\Stardew Valley\\StardewModdingAPI.exe" --mods-path "E:\\gb-fixtures\\.live-runs\\other.stage\\root\\GameBuddy\\data\\primary\\player-host\\Mods"`,
   );
   const client = row(43100, 43032, "Stardew Valley.exe", "");
 
