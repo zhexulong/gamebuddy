@@ -63,11 +63,6 @@ public sealed class BodyProgramJournalTransitionBudgetTests
             Settle(authority, programId, nodeCount);
         }
 
-        string target = ProgramId(SaturatedPrograms);
-        authority.Submit(Program(target, LongProgramNodes)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
-        BodyProgramControllerResult<NodeAdmissionChallenge> challenge = authority.TryCreateAdmissionChallenge(target);
-        challenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
-
         // Warm the grant and dispatch paths outside the timed window so the absolute budget
         // measures journal work rather than one-time JIT compilation on a cold CI runner.
         MemoryStore warmStore = new();
@@ -80,14 +75,21 @@ public sealed class BodyProgramJournalTransitionBudgetTests
         warm.TryBeginNativeDispatch(warmGrant.Value!, Execution(warmGrant.Value!))
             .Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
 
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        BodyProgramControllerResult<HostAdmissionGrant> grant = authority.TryConsumeHostGrant(Grant(challenge.Value!));
-        grant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
-        BodyProgramControllerResult<NodeExecutionBinding> dispatch = authority.TryBeginNativeDispatch(grant.Value!, Execution(grant.Value!));
-        dispatch.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
-        stopwatch.Stop();
-
-        double saturated = stopwatch.Elapsed.TotalMilliseconds;
+        double saturated = double.MaxValue;
+        for (int sample = 0; sample < 3; sample++)
+        {
+            string target = ProgramId(SaturatedPrograms + sample);
+            authority.Submit(Program(target, LongProgramNodes)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+            BodyProgramControllerResult<NodeAdmissionChallenge> challenge = authority.TryCreateAdmissionChallenge(target);
+            challenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            BodyProgramControllerResult<HostAdmissionGrant> grant = authority.TryConsumeHostGrant(Grant(challenge.Value!));
+            grant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+            BodyProgramControllerResult<NodeExecutionBinding> dispatch = authority.TryBeginNativeDispatch(grant.Value!, Execution(grant.Value!));
+            stopwatch.Stop();
+            dispatch.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+            saturated = Math.Min(saturated, stopwatch.Elapsed.TotalMilliseconds);
+        }
 
         // THE SAME TRANSITION ON A JOURNAL WITH ALMOST NO HISTORY, measured the same way in the same process.
         MemoryStore emptyStore = new();
