@@ -27,7 +27,7 @@ function planDriver(script, seen) {
 test("the chat line carries the real anchor sentence and the anchor chest is selected first", async () => {
   const scenario = BLIND_EVAL_SCENARIOS.spatial_anchor_red_chest;
   const surface = await buildBlindEvalToolSurface({ scenario });
-  assert.match(surface.initialWorldStateText, /红色箱子 \(65,14\)/u);
+  assert.match(surface.initialWorldStateText, /红色箱子\(1件\) \(65,14\)/u);
   assert.match(surface.initialWorldStateText, /旁边的人 \(75,20\) MockPlayer/u);
   const seen = [];
   const outcome = await runBlindEvalLoop({
