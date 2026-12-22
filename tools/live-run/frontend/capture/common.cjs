@@ -133,18 +133,19 @@ window.__shots = {
 /**
  * Whether this mount can start a turn at all - the one rule every turn-dependent driver asks.
  *
- * The question is the composer's own two refusals, and NOT the send button's `disabled` attribute.
+ * The question is the composer's own refusals, and NOT the send button's `disabled` attribute.
  * `Composer.tsx` refuses that button on `sendRefused(uiState.send) || !value.trim()`: the second term
  * is the field being empty, which is the state every driver is in when it asks, because it has not
  * typed yet. Reading the button therefore answered "this mount cannot send" on every mount, including
  * one with a seeded, active connection - three drivers took a named skip, and the run reported a green
  * `DONE-CAPTURE` with a whole family of screenshots missing.
  *
- * The two refusals are read where the product states them: `fieldLocked(uiState.send)` is the
- * textarea's own `disabled` (the Host would not accept a submission now, or this surface is
- * rewriting the transcript), and `replyHasNoModel(uiState.send)` is the standing
- * `[data-chat-no-model]` banner (the surface's `ChatModelRoute = none`). Send is refused for either,
- * which is `sendRefused`. The credential flag is a third, separate fact the drivers already check.
+ * The refusals are read where the product renders them: the composer's field is never disabled
+ * (`Composer.tsx` explicitly keeps it writable while a reply streams, so the next line can be typed),
+ * a turn already in flight or a held submission renders the busy slot (`[data-composer-busy]`) or
+ * the Stop control (`.stop-button`) in the action slot where the send button would otherwise be, and
+ * `replyHasNoModel(uiState.send)` is the standing `[data-chat-no-model]` banner (the surface's
+ * `ChatModelRoute = none`). The credential flag is a third, separate fact the drivers already check.
  *
  * `surface` scopes the question to one `[data-testid=...]` region. It is required whenever the driver
  * acts on that region rather than on the mount's conversation: the Chat surface always mounts a
@@ -160,9 +161,11 @@ async function canStartTurn(page, { surface = null } = {}) {
       const field = root === null ? null : root.querySelector("textarea.composer-textarea");
       const banner = root === null ? null : root.querySelector("[data-chat-no-model]");
       const notice = root === null ? null : root.querySelector(".reference-turn-notice");
+      const actionBusy =
+        root === null ? null : root.querySelector("[data-composer-busy], .composer-button.stop-button");
       return {
         fieldPresent: field !== null,
-        submitRefused: field !== null && field.disabled,
+        submitRefused: field !== null && actionBusy !== null,
         noModel: banner !== null,
         sentence: (banner?.textContent ?? notice?.textContent ?? "").trim() || null,
       };
