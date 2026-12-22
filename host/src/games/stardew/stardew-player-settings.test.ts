@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
 import {
   DEFAULT_STARDEW_PLAYER_SETTINGS,
@@ -18,15 +18,17 @@ import { SettingsRevisionConflict } from "../../settings/settings-revision-confl
 // reclaimer; bind the same capability the production runtime binds.
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 
-async function canonicalTemporaryRoot(): Promise<string> {
-  const root = process.platform === "win32" ? process.env.LOCALAPPDATA : tmpdir();
-  if (typeof root !== "string" || root.length === 0) throw new Error("test_local_app_data_unavailable");
-  return realpath(root);
-}
+const temporaryRoots: string[] = [];
 
 async function createRoot(): Promise<string> {
-  return await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-stardew-player-settings-"));
+  const root = await canonicalTestRoot("gamebuddy-stardew-player-settings-");
+  temporaryRoots.push(root);
+  return root;
 }
+
+test.after(async () => {
+  for (const root of temporaryRoots) await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 async function seedDocument(root: string, document: unknown): Promise<string> {
   const path = stardewPlayerSettingsPath(root);

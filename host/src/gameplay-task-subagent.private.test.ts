@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -28,16 +27,22 @@ import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.j
 import type { ActionRegistration, Scope } from "./games/stardew/bridge/protocol.js";
 import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./composition/stardew/stardew-integration-launcher.js";
 import type { RuntimePaths } from "./runtime.js";
+import { canonicalTestRootSync } from "./test-support/canonical-test-root.test-support.js";
 
+const runtimeRoot = canonicalTestRootSync("gamebuddy-gameplay-task-tests-");
 const paths: RuntimePaths = {
-  root: tmpdir(),
-  runtimeCwd: join(tmpdir(), "gamebuddy-gameplay-task-tests"),
-  agentDir: join(tmpdir(), "gamebuddy-gameplay-task-tests", "pi-agent"),
-  sessionDir: join(tmpdir(), "gamebuddy-gameplay-task-tests", "sessions"),
-  identityProfilePath: join(tmpdir(), "gamebuddy-gameplay-task-tests", "identity-profile.json"),
-  identityProfileBindingPath: join(tmpdir(), "gamebuddy-gameplay-task-tests", "identity-profile-binding.json"),
-  runManifestPath: join(tmpdir(), "gamebuddy-gameplay-task-tests", "companion-run-manifest.json"),
+  root: runtimeRoot,
+  runtimeCwd: runtimeRoot,
+  agentDir: join(runtimeRoot, "pi-agent"),
+  sessionDir: join(runtimeRoot, "sessions"),
+  identityProfilePath: join(runtimeRoot, "identity-profile.json"),
+  identityProfileBindingPath: join(runtimeRoot, "identity-profile-binding.json"),
+  runManifestPath: join(runtimeRoot, "companion-run-manifest.json"),
 };
+
+test.after(async () => {
+  await rm(runtimeRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 const integration: StardewBridgeConnection = {
   scope: {

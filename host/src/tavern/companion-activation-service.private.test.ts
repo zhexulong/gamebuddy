@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, realpath, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile, rm, stat } from "node:fs/promises";
 import { test } from "node:test";
+import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 
 import { GameBrowserContractV1 } from "../game-browser-contract/index.js";
 
@@ -27,8 +26,17 @@ import {
  * the launcher will read, or a refusal that names why the choice was not recorded.
  */
 
-const runtimeRoot = async (): Promise<string> =>
-  await realpath(await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-companion-activation-")));
+const temporaryRoots: string[] = [];
+
+const runtimeRoot = async (): Promise<string> => {
+  const root = await canonicalTestRoot("gamebuddy-companion-activation-");
+  temporaryRoots.push(root);
+  return root;
+};
+
+test.after(async () => {
+  for (const root of temporaryRoots) await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 function gameState(overrides: Readonly<Record<string, unknown>> = {}): any {
   return {
