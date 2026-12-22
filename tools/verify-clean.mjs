@@ -72,7 +72,15 @@ import { runWhenEntry } from "./scripts/cli-entry.mjs";
 const COPY_DEPENDENCY_TREES = Object.freeze(["host/dist-test"]);
 
 /** Dependency trees hard-linked into the snapshot so real paths remain inside the measured worktree. */
-const HARDLINK_DEPENDENCY_TREES = Object.freeze(["node_modules", "host/node_modules", "dialogue-web/node_modules"]);
+const HARDLINK_DEPENDENCY_TREES = Object.freeze([
+  "node_modules",
+  "host/node_modules",
+  "dialogue-web/node_modules",
+  "host/native/windows-stale-lock-reclaimer/.dist",
+  "host/native/windows-reparse-inspector/.dist",
+  "host/native/windows-af-unix-reparse-fixture/.dist",
+  "host/native/windows-stardew-folder-picker/.dist",
+]);
 
 /** Reference trees a snapshot may borrow from the source checkout after the committed tree is proven. */
 const DEPENDENCY_TREES = Object.freeze([
