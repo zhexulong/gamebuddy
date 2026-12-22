@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 using GameBuddy.Desktop.Tests.Fixtures;
@@ -78,7 +77,7 @@ public sealed class VoiceLaunchCoordinatorPackedGenerationTests
         Directory.CreateDirectory(Path.GetDirectoryName(preferencePath)!);
         // No preference file at all (undecided): must stay pure-text.
         Assert.Null(VoiceLaunchCoordinator.Resolve(generation.GenerationRoot, generation.GenerationId, selection.InventoryDigest, preferencePath).Launch);
-        // Explic itly revoked keeps Voice off even with the artifact present.
+        // Explicitly revoked keeps Voice off even with the artifact present.
         WritePreference(preferencePath, "revoked", null, 1);
         Assert.Null(VoiceLaunchCoordinator.Resolve(generation.GenerationRoot, generation.GenerationId, selection.InventoryDigest, preferencePath).Launch);
     }
@@ -110,6 +109,4 @@ public sealed class VoiceLaunchCoordinatorPackedGenerationTests
         };
         File.WriteAllText(path, JsonSerializer.Serialize(preference));
     }
-
-    private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 }

@@ -192,9 +192,6 @@ public sealed class DeploymentIdentityTests
         Assert.Equal(manifestFirst, File.ReadAllBytes(manifestPath));
         Assert.Equal(recordFirst, File.ReadAllBytes(recordPath));
         Assert.Equal(identityFirst, ReadManifestIdentity(manifestPath));
-        Assert.Equal(manifestFirst, File.ReadAllBytes(manifestPath));
-        Assert.Equal(recordFirst, File.ReadAllBytes(recordPath));
-        Assert.Equal(identityFirst, ReadManifestIdentity(manifestPath));
 
         // And what the launcher hands the child carries no mount choice at all: which mount the
         // Host performs is not this process's to say.

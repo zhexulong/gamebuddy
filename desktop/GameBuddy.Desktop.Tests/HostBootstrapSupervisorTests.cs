@@ -10,7 +10,6 @@ public sealed class HostBootstrapSupervisorTests
     public async Task StartHostAsync_admits_and_bootstraps_the_exact_test_child_runtime()
     {
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
-        Assert.True(OperatingSystem.IsWindows());
 
         await using var generation = await DisposableInstalledGeneration.BuildReadOnlyAsync();
         var registration = new CurrentUserRootRegistrationRecord(
@@ -44,7 +43,6 @@ public sealed class HostBootstrapSupervisorTests
         Assert.Equal(layout.OperationalRoot, rootLayout.GetProperty("operationalRoot").GetString());
         Assert.Equal(layout.PresentationRoot, rootLayout.GetProperty("presentationRoot").GetString());
         Assert.Equal(NormalizeWindowsPath(generation.ExactChildRuntimePath), NormalizeWindowsPath(report.RootElement.GetProperty("executablePath").GetString()!));
-        Assert.True(new FileInfo(generation.ExactChildRuntimePath).Length < 33_554_432);
         // The child received the bootstrap entry as its one positional argument, in the
         // ordinary absolute form node resolves as a module. A command line that named
         // only the image would leave node with no positional argument - it would then

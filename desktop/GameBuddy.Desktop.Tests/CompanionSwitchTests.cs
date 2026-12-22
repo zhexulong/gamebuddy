@@ -54,7 +54,7 @@ public sealed class CompanionSwitchTests
         var entry = Assert.Single(parked);
         Assert.Equal(first.CompanionId, entry.CompanionId);
         Assert.Equal(first.BootstrapOperationId, entry.BootstrapOperationId);
-        Assert.StartsWith("2026", entry.DirectoryName, StringComparison.Ordinal);
+        Assert.Matches("^[0-9]{8}T[0-9]{6}Z-", entry.DirectoryName);
         Assert.Contains(first.CompanionId, entry.DirectoryName, StringComparison.Ordinal);
         Assert.True(Directory.Exists(CompanionSwitch.ParkedRootPath(layout, entry.DirectoryName)));
         Assert.Equal(
@@ -254,35 +254,40 @@ public sealed class CompanionSwitchTests
         // claim that has to hold rather than one that is assumed to.
         WriteRequest(layout, first.CompanionId, "companion-target", "continuity-target");
         File.SetAttributes(CompanionSwitch.RequestPath(layout), FileAttributes.ReadOnly);
+        try
+        {
+            var settled = CompanionSwitch.ApplyPending(layout);
 
-        var settled = CompanionSwitch.ApplyPending(layout);
+            // The switch happened: a request that outlived its own answer is not a second failure.
+            Assert.Equal(CompanionSwitchStatus.Switched, settled.Status);
+            Assert.True(CompanionSwitch.HasPendingRequest(layout));
+            Assert.Equal("companion-target", DeploymentIdentity.ReadActive(layout).CompanionId);
 
-        // The switch happened: a request that outlived its own answer is not a second failure.
-        Assert.Equal(CompanionSwitchStatus.Switched, settled.Status);
-        Assert.True(CompanionSwitch.HasPendingRequest(layout));
-        Assert.Equal("companion-target", DeploymentIdentity.ReadActive(layout).CompanionId);
+            // The next launch re-reads the same request and lands on the same answer from the identity
+            // record, and it applies nothing twice - neither a second switch nor a second park - so a
+            // failed delete cannot turn one choice into two operations.
+            var recordAfter = File.ReadAllBytes(Path.Combine(layout.DataRoot, DeploymentIdentity.RecordFileName));
+            var parkedAfter = CompanionSwitch.ReadParked(layout);
+            var again = CompanionSwitch.ApplyPending(layout);
 
-        // The next launch re-reads the same request and lands on the same answer from the identity
-        // record, and it applies nothing twice - neither a second switch nor a second park - so a
-        // failed delete cannot turn one choice into two operations.
-        var recordAfter = File.ReadAllBytes(Path.Combine(layout.DataRoot, DeploymentIdentity.RecordFileName));
-        var parkedAfter = CompanionSwitch.ReadParked(layout);
-        var again = CompanionSwitch.ApplyPending(layout);
-
-        Assert.Equal(CompanionSwitchStatus.Switched, again.Status);
-        Assert.Equal("companion-target", again.ActiveCompanionId);
-        Assert.Equal(recordAfter, File.ReadAllBytes(Path.Combine(layout.DataRoot, DeploymentIdentity.RecordFileName)));
-        Assert.Equal(parkedAfter, CompanionSwitch.ReadParked(layout));
-        Assert.Equal(
-            bytesBefore,
-            File.ReadAllBytes(Path.Combine(
-                CompanionSwitch.ParkedRootPath(layout, Assert.Single(parkedAfter).DirectoryName),
-                TestProductionAuthority.DatabaseFileName)));
-        Assert.True(CompanionSwitch.HasPendingRequest(layout));
-
-        // The fixture deletes the tree it made, and a read-only file outlives that on Windows:
-        // the attribute this case set is put back so the cleanup is not the thing that fails.
-        File.SetAttributes(CompanionSwitch.RequestPath(layout), FileAttributes.Normal);
+            Assert.Equal(CompanionSwitchStatus.Switched, again.Status);
+            Assert.Equal("companion-target", again.ActiveCompanionId);
+            Assert.Equal(recordAfter, File.ReadAllBytes(Path.Combine(layout.DataRoot, DeploymentIdentity.RecordFileName)));
+            Assert.Equal(parkedAfter, CompanionSwitch.ReadParked(layout));
+            Assert.Equal(
+                bytesBefore,
+                File.ReadAllBytes(Path.Combine(
+                    CompanionSwitch.ParkedRootPath(layout, Assert.Single(parkedAfter).DirectoryName),
+                    TestProductionAuthority.DatabaseFileName)));
+            Assert.True(CompanionSwitch.HasPendingRequest(layout));
+        }
+        finally
+        {
+            // The fixture deletes the tree it made, and a read-only file outlives that on Windows:
+            // the attribute this case set is put back even when an assertion fails so cleanup
+            // cannot mask the comparison it was measuring.
+            File.SetAttributes(CompanionSwitch.RequestPath(layout), FileAttributes.Normal);
+        }
     }
 
     [Fact]
