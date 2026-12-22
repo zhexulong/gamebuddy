@@ -423,12 +423,6 @@ export const EXEMPTIONS = Object.freeze([
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
-    script: "test:action-deadline-agreement",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:baseline-paths",
     reason: "debt",
     detail:
@@ -441,19 +435,7 @@ export const EXEMPTIONS = Object.freeze([
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
-    script: "test:description-plan-vocabulary",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:fixture-splices-are-live",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:frontend-turn-gate",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
@@ -507,18 +489,6 @@ export const EXEMPTIONS = Object.freeze([
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
   {
-    script: "test:stale-line-age",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stardew-automation-cadence",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:stardew-crop-row-derivation",
     reason: "debt",
     detail:
@@ -562,18 +532,6 @@ export const EXEMPTIONS = Object.freeze([
   },
   {
     script: "test:stardew-state-coverage",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:stub-subject-collision",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:tools-host-import-exports",
     reason: "debt",
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
