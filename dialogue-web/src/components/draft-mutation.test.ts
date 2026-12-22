@@ -206,7 +206,7 @@ void test("a refusal whose read-back also failed keeps the revision it had and s
   assert.deepEqual(h.seeded, []);
 });
 
-void void test("an unclassified write failure says the generic failure and still takes the read-back revision", async () => {
+void test("an unclassified write failure says the generic failure and still takes the read-back revision", async () => {
   const h = harness(ready(), {
     field: "the sentence the player is writing",
     refusal: new Error("the connection dropped"),
@@ -236,7 +236,7 @@ void test("a ready shell without a Chat session or durable draft sends nothing a
   }
 });
 
-test("a shell whose mount never became ready sends nothing at all", async () => {
+void test("a shell whose mount never became ready sends nothing at all", async () => {
   // The two unready states a mount can hold: the opening read, and the problem page that replaced it.
   for (const view of [
     { kind: "loading" } as const,
