@@ -588,6 +588,50 @@ public sealed class HostPlayerScriptChannelTests
     }
 
     [Fact]
+    public void TryParseScript_ReadsSetTomorrowRainCoopStepAndValidatesWeather()
+    {
+        bool parsed = ScriptDocumentParser.Parse(
+            Script(
+                "{\"seq\":1,\"stepId\":\"rain_default\",\"action\":\"set_tomorrow_rain\"}",
+                "{\"seq\":2,\"stepId\":\"rain_storm\",\"action\":\"set_tomorrow_rain\",\"weather\":\"storm\",\"optional\":true}"),
+            out HostPlayerScriptDocument document,
+            out string reasonCode,
+            out string detail);
+
+        parsed.Should().BeTrue(detail);
+        reasonCode.Should().BeEmpty();
+        document.Steps.Should().HaveCount(2);
+        document.Steps[0].Kind.Should().Be(HostPlayerScriptStepKind.SetTomorrowRain);
+        document.Steps[0].Argument.Should().Be(StardewValley.Game1.weather_rain);
+        document.Steps[0].Optional.Should().BeFalse();
+        document.Steps[1].Kind.Should().Be(HostPlayerScriptStepKind.SetTomorrowRain);
+        document.Steps[1].Argument.Should().Be(StardewValley.Game1.weather_lightning);
+        document.Steps[1].Optional.Should().BeTrue();
+
+        ScriptDocumentParser.Parse(
+                Script("{\"seq\":1,\"stepId\":\"bad_weather\",\"action\":\"set_tomorrow_rain\",\"weather\":\"lava\"}"),
+                out _,
+                out string badReason,
+                out string badDetail)
+            .Should().BeFalse();
+        badReason.Should().Be("script_step_invalid");
+        badDetail.Should().Be("step=bad_weather;field=weather");
+
+        var originalWorldState = StardewValley.Game1.netWorldState;
+        try
+        {
+            StardewValley.Game1.netWorldState = null!;
+            (string? refusal, string? settled) = HostPlayerScriptCoopActions.TrySetTomorrowRain(document.Steps[0]);
+            refusal.Should().Be("set_tomorrow_rain_no_world");
+            settled.Should().BeNull();
+        }
+        finally
+        {
+            StardewValley.Game1.netWorldState = originalWorldState;
+        }
+    }
+
+    [Fact]
     public void ShouldAbortStalledWalk_ResetsOnTileProgressAndAbortsAtBudget()
     {
         Microsoft.Xna.Framework.Point lastTile = new(43, 9);

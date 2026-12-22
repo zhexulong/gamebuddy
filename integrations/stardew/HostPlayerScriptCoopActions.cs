@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text.Json;
 using Microsoft.Xna.Framework;
 using StardewValley;
+using StardewValley.Network;
 using StardewValley.Objects;
 
 namespace GameBuddy.Stardew;
@@ -86,6 +87,17 @@ internal static class HostPlayerScriptCoopActions
             reason = string.Empty;
             return true;
         }
+        if (action == HostScriptStepNames.SetTomorrowRainStep)
+        {
+            if (!TryNormalizeTomorrowWeather(stringOf(entry, "weather"), out string weather))
+            {
+                reason = $"step={stepId};field=weather";
+                return false;
+            }
+            step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.SetTomorrowRain, string.Empty, 0, 0, false, weather, optional);
+            reason = string.Empty;
+            return true;
+        }
         reason = string.Empty;
         return false;
     }
@@ -106,6 +118,7 @@ internal static class HostPlayerScriptCoopActions
             HostPlayerScriptStepKind.ClearTile => TryClearTile(step),
             HostPlayerScriptStepKind.EquipHat => TryEquipHat(step),
             HostPlayerScriptStepKind.SetStamina => TrySetStamina(step),
+            HostPlayerScriptStepKind.SetTomorrowRain => TrySetTomorrowRain(step),
             HostPlayerScriptStepKind.ChestPut => TryDepositToChest(step),
             HostPlayerScriptStepKind.WalkToTile
                 or HostPlayerScriptStepKind.Emote
@@ -207,6 +220,43 @@ internal static class HostPlayerScriptCoopActions
             return ($"set_stamina_above_max:{step.X}:{(int)Game1.player.MaxStamina}", null);
         Game1.player.Stamina = step.X;
         return (null, $"stamina_set:{step.X}");
+    }
+
+    internal static bool TryNormalizeTomorrowWeather(string? rawWeather, out string normalized)
+    {
+        normalized = Game1.weather_rain;
+        if (string.IsNullOrWhiteSpace(rawWeather))
+            return true;
+        switch (rawWeather.Trim().ToLowerInvariant())
+        {
+            case "rain":
+                normalized = Game1.weather_rain;
+                return true;
+            case "green_rain":
+                normalized = Game1.weather_green_rain;
+                return true;
+            case "lightning":
+            case "storm":
+                normalized = Game1.weather_lightning;
+                return true;
+            case "sunny":
+                normalized = Game1.weather_sunny;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    internal static (string? Refusal, string? SettledReason) TrySetTomorrowRain(HostPlayerScriptStep step)
+    {
+        NetWorldState? worldState = Game1.netWorldState?.Value;
+        if (worldState is null)
+            return ("set_tomorrow_rain_no_world", null);
+        string targetWeather = string.IsNullOrWhiteSpace(step.Argument) ? Game1.weather_rain : step.Argument;
+        LocationWeather locationWeather = worldState.GetWeatherForLocation(LocationContexts.DefaultId);
+        locationWeather.WeatherForTomorrow = targetWeather;
+        Game1.weatherForTomorrow = targetWeather;
+        return (null, $"tomorrow_weather_set:{targetWeather}");
     }
 
     internal static (string? Refusal, string? SettledReason) TryEquipHat(HostPlayerScriptStep step)
