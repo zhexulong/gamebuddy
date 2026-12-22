@@ -17,11 +17,11 @@
 // repository the pin reads.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { canonicalTestRoot } from "../../../lib/canonical-test-root.mjs";
+import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -153,7 +153,7 @@ test(
       assert.doesNotMatch(log, /=== 5\. CONTAINMENT CHECK ===/u, "the pin went on past the copy it refuses");
     } finally {
       spawnSync("git", ["-C", repo, "worktree", "prune"], { windowsHide: true });
-      rmSync(root, { recursive: true, force: true });
+      removeTestRoot(root);
     }
   },
 );

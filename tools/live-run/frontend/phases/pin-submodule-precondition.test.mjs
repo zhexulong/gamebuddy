@@ -18,25 +18,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const HOST_TYPESCRIPT = join(REPO_ROOT, "host", "node_modules", "typescript");
 const DOTNET_SDK_LOCK = join(REPO_ROOT, "host", "scripts", "dotnet-sdk-lock.mjs");
+const WINDOWS_NATIVE_DOTNET = join(REPO_ROOT, "host", "scripts", "windows-native-dotnet.mjs");
 
 /** The two native helpers §4c copies, each with the builder the pin hands to `verified-helper-pair.mjs`. */
 const HELPERS = [
@@ -125,6 +117,7 @@ async function seedPinnedRepo(root) {
   // §4c: both helpers, each beside the pair ITS OWN builder accepts (`canonicalManifest`), so the
   // acceptance rule is never re-spelled here.
   seedFile(join(repo, "host", "scripts", "dotnet-sdk-lock.mjs"), readFileSync(DOTNET_SDK_LOCK, "utf8"));
+  seedFile(join(repo, "host", "scripts", "windows-native-dotnet.mjs"), readFileSync(WINDOWS_NATIVE_DOTNET, "utf8"));
   for (const helper of HELPERS) {
     const builderPath = join(repo, "host", "scripts", helper.module);
     seedFile(builderPath, readFileSync(join(REPO_ROOT, "host", "scripts", helper.module), "utf8"));
@@ -214,7 +207,7 @@ test(
   "an empty submodule is named before any build, and the supply at the recorded commit then succeeds",
   { timeout: 300_000 },
   async () => {
-    const root = mkdtempSync(join(tmpdir(), "gb-pin-submodule-"));
+    const root = canonicalTestRoot("gb-pin-submodule-");
     let fixture;
     try {
       fixture = await seedPinnedRepo(root);
@@ -296,7 +289,7 @@ test(
     } finally {
       if (fixture)
         execFileSync("git", ["-C", fixture.repo, "worktree", "prune"], { windowsHide: true, stdio: "ignore" });
-      rmSync(root, { recursive: true, force: true });
+      removeTestRoot(root);
     }
   },
 );
@@ -305,7 +298,7 @@ test(
   "a submodule at a commit the pin does not record is refused with both commits named",
   { timeout: 300_000 },
   async () => {
-    const root = mkdtempSync(join(tmpdir(), "gb-pin-submodule-sha-"));
+    const root = canonicalTestRoot("gb-pin-submodule-sha-");
     let fixture;
     try {
       fixture = await seedPinnedRepo(root);
@@ -334,7 +327,7 @@ test(
     } finally {
       if (fixture)
         execFileSync("git", ["-C", fixture.repo, "worktree", "prune"], { windowsHide: true, stdio: "ignore" });
-      rmSync(root, { recursive: true, force: true });
+      removeTestRoot(root);
     }
   },
 );
@@ -343,7 +336,7 @@ test(
   "a pin run FROM a bare worktree takes the install and the dist from the main worktree, by proof",
   { timeout: 300_000 },
   async () => {
-    const root = mkdtempSync(join(tmpdir(), "gb-pin-from-worktree-"));
+    const root = canonicalTestRoot("gb-pin-from-worktree-");
     let fixture;
     let lane;
     try {
@@ -399,7 +392,7 @@ test(
           });
         execFileSync("git", ["-C", fixture.repo, "worktree", "prune"], { windowsHide: true, stdio: "ignore" });
       }
-      rmSync(root, { recursive: true, force: true });
+      removeTestRoot(root);
     }
   },
 );

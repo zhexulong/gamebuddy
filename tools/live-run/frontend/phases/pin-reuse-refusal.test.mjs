@@ -9,11 +9,11 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
 
@@ -21,7 +21,7 @@ test(
   "a reused --out refuses with previous_worktree_not_cleared:<path> and the remedy",
   { timeout: 120_000 },
   async () => {
-    const root = mkdtempSync(join(tmpdir(), "gb-pin-reuse-"));
+    const root = canonicalTestRoot("gb-pin-reuse-");
     const repo = join(root, "repo");
     const stageRoot = join(root, "shots.stage");
     const worktree = join(stageRoot, "worktree");
@@ -91,7 +91,7 @@ test(
     } finally {
       survivor.kill("SIGKILL");
       if (survivor.exitCode === null && survivor.signalCode === null) await once(survivor, "exit");
-      rmSync(root, { recursive: true, force: true });
+      removeTestRoot(root);
     }
   },
 );
