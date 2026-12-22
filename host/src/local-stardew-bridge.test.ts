@@ -3717,3 +3717,140 @@ test("light observe sends knownSpatialRevision and merges snapshot_delta onto ba
     await close(server);
   }
 });
+
+test("a late snapshot_delta for a timed-out observe_request is dropped by name instead of closing the bridge", async () => {
+  const pipeName = `gamebuddy_late_delta_${process.pid}_${Date.now()}`;
+  let peer: Socket | undefined;
+  let observeCalls = 0;
+  const server = createServer((socket: Socket) => {
+    peer = socket;
+    let buffer = Buffer.alloc(0);
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      while (buffer.byteLength >= 4) {
+        const length = buffer.readInt32LE(0);
+        if (buffer.byteLength < length + 4) return;
+        const request = JSON.parse(buffer.subarray(4, length + 4).toString("utf8")) as BridgeMessage;
+        buffer = buffer.subarray(length + 4);
+        if (request.type === "hello") {
+          socket.write(
+            frame({
+              ...request,
+              messageId: "late_delta_hello",
+              type: "hello_ack",
+              payload: {
+                sessionId: "late_delta_session",
+                capabilities: ["till_soil"],
+                catalogRevision: 1,
+                policyIdentity: mockPolicyIdentity,
+                enabledActionIds: ["till_soil"],
+                presentationLocale: "en-US",
+                registrations: [
+                  {
+                    actionId: "till_soil",
+                    familyId: "farm_soil",
+                    identityVersion: 1,
+                    lifecycle: "published",
+                    kind: "execution",
+                  },
+                ],
+                runtimeRole: "native_local_fixture",
+                launchGeneration: null,
+              },
+            }),
+          );
+        } else if (request.type === "observe_request") {
+          observeCalls += 1;
+          if (observeCalls === 1) {
+            socket.write(
+              frame({
+                ...request,
+                messageId: "late_delta_base_snap",
+                type: "snapshot",
+                payload: {
+                  revision: 1,
+                  location: "Farm",
+                  discoveryRadius: 6,
+                  tile: { x: 10, y: 12 },
+                  stamina: 270,
+                  exhausted: false,
+                  health: 100,
+                  actionable: true,
+                  capabilities: ["till_soil"],
+                  catalogRevision: 1,
+                  enabledActionIds: ["till_soil"],
+                  presentationLocale: "en-US",
+                  timeOfDay: 600,
+                  dayOfMonth: 1,
+                  seasonIndex: 0,
+                  year: 1,
+                  weather: "sunny",
+                  money: 500,
+                },
+              }),
+            );
+          } else {
+            setTimeout(() => {
+              if (socket.destroyed) return;
+              socket.write(
+                frame({
+                  ...request,
+                  messageId: "late_delta_delayed",
+                  type: "snapshot_delta",
+                  payload: {
+                    revision: 2,
+                    spatialRevision: 1,
+                    location: "Farm",
+                    discoveryRadius: 6,
+                    tile: { x: 10, y: 12 },
+                    stamina: 269,
+                    exhausted: false,
+                    health: 100,
+                    actionable: true,
+                    capabilities: ["till_soil"],
+                    catalogRevision: 1,
+                    enabledActionIds: ["till_soil"],
+                    presentationLocale: "en-US",
+                    timeOfDay: 610,
+                    dayOfMonth: 1,
+                    seasonIndex: 0,
+                    year: 1,
+                    weather: "sunny",
+                    money: 500,
+                  },
+                }),
+              );
+            }, LATE_REPLY_AFTER_DEADLINE_MS).unref();
+          }
+        }
+      }
+    });
+  });
+  await factWithinDeadline(
+    new Promise<void>((resolvePromise, reject) =>
+      server.listen(`\\\\.\\pipe\\${pipeName}`, resolvePromise).once("error", reject),
+    ),
+    "late_delta_listen",
+  );
+  try {
+    const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
+    const connectionFacts: string[] = [];
+    const diagnostics: string[] = [];
+    client.onConnectionFact((fact) => connectionFacts.push(`${fact.state}:${fact.reasonCode}`));
+    client.onDiagnostic((diagnostic) => diagnostics.push(diagnostic.reasonCode));
+
+    await client.observe(OBSERVATION_LOOK.light, "launcher");
+    await assert.rejects(client.observe(OBSERVATION_LOOK.light, "launcher"), /bridge_response_timeout/u);
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, LATE_REPLY_SETTLE_MS));
+    assert.deepEqual(connectionFacts, [], "a late snapshot_delta after timeout must not close the bridge");
+    assert.equal(client.state.connected, true);
+    assert.ok(
+      diagnostics.includes("bridge_late_reply_dropped:snapshot_delta"),
+      `expected late snapshot_delta diagnostic, got: ${diagnostics.join(",")}`,
+    );
+    client.close();
+  } finally {
+    peer?.destroy();
+    await close(server);
+  }
+});

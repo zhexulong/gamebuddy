@@ -1712,6 +1712,72 @@ test("CompanionLoop still propagates a non-presentation drain error", async () =
   await assert.rejects(() => loop.flush(), /unexpected_drain_failure/);
 });
 
+test("in-turn speakInTurn presentation rejection after stale interruption does not raise an unhandledRejection before turn settle", async () => {
+  const listeners = new Set<(event: unknown) => void>();
+  const emit = (event: unknown): void => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  let loop!: CompanionLoop;
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown): void => {
+    unhandled.push(reason);
+  };
+  process.on("unhandledRejection", onUnhandled);
+  try {
+    loop = new CompanionLoop(
+      {
+        async sendUserMessage(text: string) {
+          emit({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
+          const partial = { id: "assistant_say_stale", role: "assistant", content: [] };
+          emit({ type: "message_start", message: partial });
+          const speechResult = await loop.speakInTurn("我先过去看看，这边有点不对劲。");
+          assert.equal(speechResult.ok, true);
+          // Yield to real macrotasks while the turn is still open so Node's unhandledRejection hook would fire if floating.
+          await new Promise((resolvePromise) => setTimeout(resolvePromise, 20));
+          emit({
+            type: "message_end",
+            message: {
+              id: "assistant_say_stale",
+              role: "assistant",
+              content: [{ type: "toolCall", name: "stardew_say", arguments: { text: "…" } }],
+              stopReason: "toolUse",
+            },
+          });
+          emit({ type: "agent_settled" });
+        },
+        async abort() {},
+        clearQueue() {},
+        async waitForIdle() {},
+        subscribe(next: (event: unknown) => void) {
+          listeners.add(next);
+          return () => {
+            listeners.delete(next);
+          };
+        },
+      } as never,
+      {
+        beginPlayerBatch() {},
+        endBatch() {},
+        async presentNativeAssistantContent() {
+          throw new Error("stale_interruption_admission");
+        },
+      },
+    );
+    loop.pump.enqueuePlayerInput({
+      source: "player_text",
+      inputId: "input_say_stale",
+      eventId: "player_source_say_stale",
+      text: "怎么了",
+      locale: "zh-CN",
+      timestampMs: 1,
+    });
+    await loop.flush();
+    assert.deepEqual(unhandled, [], "in-turn stale_interruption_admission must never escape as unhandledRejection");
+  } finally {
+    process.off("unhandledRejection", onUnhandled);
+  }
+});
+
 test("a turn whose provider stream failed resolves as error, never as a completed answer", async () => {
   // The exact shape measured in a real ladder-6 run: the final assistant message carried
   // `stopReason: "error"` and zero usage. Pi already classified it; this loop used to throw that away

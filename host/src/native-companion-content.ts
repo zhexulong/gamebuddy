@@ -563,7 +563,9 @@ export function attachNativeCompanionContent(
 
   const dispatch = (callback: () => void | Promise<void>): void => {
     if (revoked || closed) return;
-    callbackTail = callbackTail.then(callback);
+    const next = callbackTail.then(callback);
+    next.catch(() => undefined);
+    callbackTail = next;
   };
 
   /**

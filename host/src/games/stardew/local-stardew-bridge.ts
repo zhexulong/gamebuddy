@@ -1170,6 +1170,14 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
     }
   }
 
+  #dropLateAbandonedReply(message: BridgeMessage, pending: PendingRequest | undefined): boolean {
+    if (pending !== undefined || !this.#abandonedCorrelations.delete(message.correlationId)) return false;
+    const kind = typeof message.type === "string" && FRAME_KIND_PATTERN.test(message.type) ? message.type : "unknown";
+    for (const listener of this.#diagnosticListeners)
+      listener({ stage: "bridge_late_reply_dropped", reasonCode: `bridge_late_reply_dropped:${kind}` });
+    return true;
+  }
+
   private receive(json: string): void {
     // A transport that already closed this generation must never accept a
     // later inbound frame, including one buffered in the same pipe chunk.
@@ -1296,30 +1304,22 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       pending?.type === "observe_scene_request" && message.type === "observe_scene_result";
     let snapshotAdmitted = true;
     if (message.type === "navigation_read_result" && !isSolicitedNavigationResponse) {
+      if (this.#dropLateAbandonedReply(message, pending)) return;
       this.transport.close("unexpected_navigation_read_result");
       return;
     }
     if (message.type === "observe_scene_result" && !isSolicitedObserveSceneResponse) {
+      if (this.#dropLateAbandonedReply(message, pending)) return;
       this.transport.close("unexpected_observe_scene_result");
       return;
     }
     if (message.type === "snapshot_delta" && pending?.type !== "observe_request") {
+      if (this.#dropLateAbandonedReply(message, pending)) return;
       this.transport.close("unexpected_snapshot_delta");
       return;
     }
     if (isBodyProgramResponse(message.type) && (pending === undefined || !isBodyProgramRequest(pending.type))) {
-      // A reply to a request this client STOPPED WAITING FOR is late news, never a protocol violation. `request`'s own
-      // deadline removed the correlation, so the peer's answer arrives with nothing to match it - and closing the
-      // attachment for that loses the live game to our own timer. The rule is the snapshot channel's, stated there and
-      // applied here: our own lateness never tears down the bridge. A frame answering a correlation this client never
-      // sent stays fatal below, because that is the shape a foreign or replayed frame arrives in.
-      if (pending === undefined && this.#abandonedCorrelations.delete(message.correlationId)) {
-        const kind =
-          typeof message.type === "string" && FRAME_KIND_PATTERN.test(message.type) ? message.type : "unknown";
-        for (const listener of this.#diagnosticListeners)
-          listener({ stage: "bridge_late_reply_dropped", reasonCode: `bridge_late_reply_dropped:${kind}` });
-        return;
-      }
+      if (this.#dropLateAbandonedReply(message, pending)) return;
       this.transport.close(
         `body_program_protocol_invalid:unsolicited:got=${String(message.type)};pending=${String(pending?.type ?? "none")}`,
       );

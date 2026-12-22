@@ -1021,7 +1021,10 @@ export class CompanionLoop {
                 }
                 const content = Object.freeze({ sourceEventId: batchId, text });
                 const presentation = this.#turnObserver?.presentNativeAssistantContent?.(content);
-                if (presentation !== undefined) nativeContentFinal = presentation;
+                if (presentation !== undefined) {
+                  presentation.catch(() => undefined);
+                  nativeContentFinal = presentation;
+                }
                 await presentation;
               },
               onMessageText: (outcome) => {
