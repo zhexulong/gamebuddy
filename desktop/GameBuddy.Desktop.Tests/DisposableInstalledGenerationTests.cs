@@ -29,6 +29,9 @@ public sealed class DisposableInstalledGenerationTests
             var hardLinked = DisposableInstalledGeneration.CopyHandshakeTreeForTesting(source, copy);
 
             Assert.Equal(1, hardLinked);
+            var junction = Path.Combine(copy, "generations/g1/node_modules");
+            Assert.True((File.GetAttributes(junction) & FileAttributes.ReparsePoint) != 0, "the dependency directory was copied instead of junctioned");
+            Assert.Equal("module", File.ReadAllText(Path.Combine(junction, "pkg/index.js")));
             File.WriteAllText(Path.Combine(copy, "current.json"), "changed pointer");
             File.WriteAllText(Path.Combine(copy, "generations/g1/host-runtime-admission.json"), "changed admission");
             File.WriteAllText(Path.Combine(copy, "generations/g1/voice-gateway-admission.json"), "changed voice");
@@ -40,6 +43,13 @@ public sealed class DisposableInstalledGenerationTests
             Assert.Equal("voice", File.ReadAllText(Path.Combine(source, "generations/g1/voice-gateway-admission.json")));
             Assert.Equal("inventory", File.ReadAllText(Path.Combine(source, "generations/g1/production-inventory.json")));
             Assert.Equal("runtime", File.ReadAllText(Path.Combine(source, "generations/g1/runtime/node.exe")));
+
+            // A hard link is a shared inode, not a copy that merely reported a count: writing
+            // through the copy is visible in the source until it is restored.
+            var sharedNative = Path.Combine(copy, "generations/g1/native/helper.exe");
+            File.WriteAllText(sharedNative, "shared through the hard link");
+            Assert.Equal("shared through the hard link", File.ReadAllText(Path.Combine(source, "generations/g1/native/helper.exe")));
+            File.WriteAllText(Path.Combine(source, "generations/g1/native/helper.exe"), "native");
 
             RemoveNodeModulesJunction(copy);
             Directory.Delete(copy, recursive: true);
@@ -72,6 +82,9 @@ public sealed class DisposableInstalledGenerationTests
             var hardLinked = DisposableInstalledGeneration.CopyTreeForTesting(source, copy, DisposableInstalledGeneration.CopyPolicy.Mutation);
 
             Assert.Equal(1, hardLinked);
+            var junction = Path.Combine(copy, "generations/g1/node_modules");
+            Assert.True((File.GetAttributes(junction) & FileAttributes.ReparsePoint) != 0, "the dependency directory was copied instead of junctioned");
+            Assert.Equal("module", File.ReadAllText(Path.Combine(junction, "pkg/index.js")));
             File.WriteAllText(Path.Combine(copy, "current.json"), "changed pointer");
             File.WriteAllText(Path.Combine(copy, "generations/g1/host-runtime-admission.json"), "changed admission");
             File.WriteAllText(Path.Combine(copy, "generations/g1/bootstrap/entry/desktop-host-entry.internal.js"), "changed entry");
@@ -81,6 +94,12 @@ public sealed class DisposableInstalledGenerationTests
             Assert.Equal("admission", File.ReadAllText(Path.Combine(source, "generations/g1/host-runtime-admission.json")));
             Assert.Equal("entry", File.ReadAllText(Path.Combine(source, "generations/g1/bootstrap/entry/desktop-host-entry.internal.js")));
             Assert.Equal("runtime", File.ReadAllText(Path.Combine(source, "generations/g1/runtime/node.exe")));
+
+            // The payload hard link is the same inode as the source, not a copy.
+            var sharedNative = Path.Combine(copy, "generations/g1/native/helper.exe");
+            File.WriteAllText(sharedNative, "shared through the hard link");
+            Assert.Equal("shared through the hard link", File.ReadAllText(Path.Combine(source, "generations/g1/native/helper.exe")));
+            File.WriteAllText(Path.Combine(source, "generations/g1/native/helper.exe"), "native");
         }
         finally
         {

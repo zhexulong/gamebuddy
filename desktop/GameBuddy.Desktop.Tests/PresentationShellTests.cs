@@ -525,6 +525,37 @@ public sealed class PresentationShellTests
     }
 
     /// <summary>
+    /// A frame that is not exactly the one closed shape is refused without dispatching, and
+    /// the channel keeps serving the valid frame after it. Nothing in the malformed frame can
+    /// smuggle an extra fact or leave the listener stuck on a broken connection.
+    /// </summary>
+    [Theory]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v0\",\"protocolVersion\":1,\"intent\":\"open\"}\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":2,\"intent\":\"open\"}\n")]
+    [InlineData("{\"protocolVersion\":1,\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"intent\":\"open\"}\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":1,\"intent\":\"quit\"}\n")]
+    [InlineData("[]\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":1,\"intent\":\"open\"}\r\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":1,\"intent\":\"open\"}")]
+    public async Task The_primary_intent_pipe_refuses_a_malformed_frame(string frame)
+    {
+        var delivered = new List<PrimaryIntent>();
+        using var stopping = new CancellationTokenSource();
+        await using var pipe = PrimaryIntentPipe.Start(intent =>
+        {
+            lock (delivered) delivered.Add(intent);
+        }, stopping.Token);
+
+        await WriteRawFrameAsync(PrimaryIntentPipe.PipeName, frame);
+        await WriteRawFrameAsync(PrimaryIntentPipe.PipeName,
+            $"{{\"schema\":\"{PrimaryIntentPipe.FrameSchema}\",\"protocolVersion\":1,\"intent\":\"focus\"}}\n");
+        await WaitFor(() => Count(delivered) == 1);
+
+        Assert.Equal(new[] { PrimaryIntent.Focus }, Snapshot(delivered));
+        stopping.Cancel();
+    }
+
+    /// <summary>
     /// The primary instance answers that channel for the whole life of the process.
     ///
     /// Catches the shipped defect this test was written for: nothing started the listener at all, so
