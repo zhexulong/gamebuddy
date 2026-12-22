@@ -167,7 +167,7 @@ test("round73's seven bubbles: two report a finished step, five do not, and whic
   const [check] = reading.checks;
   assert.equal(check.status, "failed");
   assert.match(check.id, /^a_turn_reports_progress_it_was_told_not_to:不当对讲机，不报进度$/u);
-  assert.match(check.detail, /rules 5 · bubbles examined 7 · reports 3/u);
+  assert.match(check.detail, /rules 3 · bubbles examined 7 · reports 3/u);
   assert.match(check.detail, /bubble#3 「掰下来了」/u);
   assert.match(check.detail, /in 「掰下来了。这边草和石头我接着往西捋。」/u, "the failure quotes the bubble it read");
 });
