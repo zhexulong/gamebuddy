@@ -541,3 +541,73 @@ test("partner_presence_wake preserves deferred appearance/exertion edges across 
 
   service.close();
 });
+
+test("partner_presence_wake reacts to nearby held-item switches, ignores distant switches, and puts outfit ahead of movement", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+
+  // 1) Nearby held-item switch ("none" -> "斧头") opens calm wake.
+  {
+    const { adapter, scripted, loop, service } = host();
+    adapter.emit(
+      snapshotWithFarmer(
+        1,
+        { x: 64, y: 17, heldQualifiedItemId: "none", heldDisplayName: "none" },
+        { tile: { x: 63, y: 17 } },
+      ),
+    );
+    await settle();
+    const initialCount = scripted.prompts.length;
+
+    // Distant switch should not wake.
+    adapter.emit(
+      snapshotWithFarmer(
+        2,
+        { x: 90, y: 40, heldQualifiedItemId: "(T)Hoe", heldDisplayName: "锄头" },
+        { tile: { x: 63, y: 17 } },
+      ),
+    );
+    await settle();
+    t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+    await settle();
+    assert.equal(loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0, 0);
+
+    // Nearby switch beside companion wakes calmly with 斧头.
+    adapter.emit(
+      snapshotWithFarmer(
+        3,
+        { x: 64, y: 17, heldQualifiedItemId: "(T)Axe", heldDisplayName: "斧头" },
+        { tile: { x: 63, y: 17 } },
+      ),
+    );
+    await settle();
+    assert.equal(loop.pump.partnerPresenceWake.deferred, undefined);
+    t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+    await settle();
+
+    assert.equal(loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0, 1);
+    const heldPrompt = scripted.prompts.slice(initialCount).find((p) => /斧头/u.test(p)) ?? "";
+    assert.match(heldPrompt, /拿起\s*斧头/u);
+    service.close();
+  }
+
+  // 2) Mixed location/movement + outfit puts outfit before movement in 同伴动态变化.
+  {
+    const { adapter, scripted, loop, service } = host();
+    adapter.emit(snapshotWithFarmer(1, { location: "FarmHouse", hatDisplayName: "none" }));
+    await settle();
+    const initialCount = scripted.prompts.length;
+
+    adapter.emit(snapshotWithFarmer(2, { location: "Farm", hatDisplayName: "草帽" }));
+    await settle();
+    t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+    await settle();
+
+    assert.equal(loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0, 1);
+    const mixedPrompt = scripted.prompts.slice(initialCount).find((p) => /同伴动态变化：/u.test(p)) ?? "";
+    const edgeLine = mixedPrompt.match(/同伴动态变化：[^\n]+/u)?.[0] ?? "";
+    const hatIndex = edgeLine.indexOf("草帽");
+    const moveIndex = edgeLine.indexOf("->Farm");
+    assert.ok(hatIndex !== -1 && moveIndex !== -1 && hatIndex < moveIndex, `expected hat before movement: ${edgeLine}`);
+    service.close();
+  }
+});

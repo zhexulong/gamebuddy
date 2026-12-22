@@ -86,6 +86,8 @@ export const PARTNER_PRESENCE_EDGE_SEMANTIC_KIND = "partner_presence_edge";
 export const PARTNER_PRESENCE_PING_SEMANTIC_KIND = "partner_presence_changed";
 
 const HIGH_SALIENCE_EDGE_KINDS: ReadonlySet<string> = new Set([
+  "outfit",
+  "held",
   "exertion",
   "low_stamina",
   "stamina",

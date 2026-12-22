@@ -41,7 +41,10 @@ export const PARTNER_PRESENCE_LATEST_TIME = 2400;
  */
 export const PARTNER_PRESENCE_COOLDOWN_MS = MEASURED_TURN_CADENCE_MS;
 
-export const PARTNER_PRESENCE_WAKE_KINDS: ReadonlySet<EdgeKind> = new Set(EDGE_FIELD_GROUPS.map((group) => group.kind));
+export const PARTNER_PRESENCE_WAKE_KINDS: ReadonlySet<EdgeKind> = new Set([
+  ...EDGE_FIELD_GROUPS.map((group) => group.kind),
+  "held",
+]);
 
 /**
  * Decides whether a Track-C edge merits an unprompted presence check: rare outfit/exertion/witness shifts, plus
@@ -168,6 +171,12 @@ export function deferredPresenceEdgeDelivery(
   return { excludeEdgeKinds: PARTNER_PRESENCE_WAKE_KINDS, preserveKinds: PARTNER_PRESENCE_WAKE_KINDS };
 }
 
+function edgeSalienceRank(kind: EdgeKind): number {
+  if (kind === "outfit" || kind === "exertion" || kind === "social_witness" || kind === "held") return 0;
+  if (kind === "emote") return 1;
+  return 2;
+}
+
 export function takePartnerPresenceWakeFact(
   input: Readonly<{
     reading: PartnerPresenceWakeReading;
@@ -181,6 +190,9 @@ export function takePartnerPresenceWakeFact(
   if (input.reading.dueInMs !== 0 || input.reading.edges.length === 0) {
     return undefined;
   }
+  const orderedEdges = [...input.reading.edges].sort(
+    (left, right) => edgeSalienceRank(left.kind) - edgeSalienceRank(right.kind),
+  );
   input.state.asked += 1;
   input.state.notBeforeMs = input.nowMs + (input.cooldownMs ?? PARTNER_PRESENCE_COOLDOWN_MS);
   const eventId = `${PARTNER_PRESENCE_EDGE_SEMANTIC_KIND}_${String(input.state.asked)}`;
@@ -196,9 +208,9 @@ export function takePartnerPresenceWakeFact(
     payload: Object.freeze({
       kind: PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
       timeOfDay: input.timeOfDay,
-      edgeKinds: Object.freeze([...new Set(input.reading.edges.map((edge) => edge.kind))]),
-      actors: Object.freeze([...new Set(input.reading.edges.map((edge) => edge.actor))]),
-      edges: Object.freeze(input.reading.edges.map((edge) => `${edge.actor} ${edge.detail}`)),
+      edgeKinds: Object.freeze([...new Set(orderedEdges.map((edge) => edge.kind))]),
+      actors: Object.freeze([...new Set(orderedEdges.map((edge) => edge.actor))]),
+      edges: Object.freeze(orderedEdges.map((edge) => `${edge.actor} ${edge.detail}`)),
       asked: input.state.asked,
     }),
   });

@@ -65,7 +65,8 @@ type MutableSpan = {
  * exists so a CHANGE survives to the turn that answers it. `appeared`/`departed` are the family's own two membership
  * events. They are named here, as a closed list, because a gate must be able to say what the base set is.
  */
-export const BASE_EDGE_KINDS = Object.freeze(["appeared", "departed", "location", "emote", "doing"] as const);
+export const BASE_EDGE_KINDS = Object.freeze(["appeared", "departed", "location", "emote", "doing", "held"] as const);
+export const HELD_EDGE_MAX_TILES = 8;
 
 /** The kind of one field-group edge, in the closed vocabulary the policy and the gates share. */
 export type EdgeFieldGroupKind = "outfit" | "exertion" | "social_witness";
@@ -203,6 +204,7 @@ type ActorSnapshotState = {
   y: number;
   doing: string;
   emote: string;
+  heldDisplayName: string;
   seenAtMs: number;
   /** Each `edge_diff_only` field's normalised value, absent when the row did not measure it. */
   values: Readonly<Record<string, string | undefined>>;
@@ -317,6 +319,7 @@ function otherFarmersSignature(rows: readonly OtherFarmerRow[]): string {
         String(row.y),
         row.doing,
         row.emote ?? "none",
+        row.heldDisplayName ?? "none",
         ...EDGE_FIELD_GROUPS.flatMap((group) =>
           group.mode === "transition"
             ? group.fields.map((f) => String((row as Record<string, unknown>)[f.field] ?? ""))
@@ -355,6 +358,10 @@ export function createObservationCompressor(
   const pushEdge = (edge: ObservationEdge, nowMs: number): void => {
     const cutoff = nowMs - edgeTtlMs;
     while (pendingEdges.length > 0 && pendingEdges[0]!.atMs < cutoff) pendingEdges.shift();
+    if (edge.kind === "held") {
+      const idx = pendingEdges.findIndex((candidate) => candidate.kind === "held" && candidate.actor === edge.actor);
+      if (idx >= 0) pendingEdges.splice(idx, 1);
+    }
     pendingEdges.push(edge);
     while (pendingEdges.length > maxEdges) pendingEdges.shift();
   };
@@ -375,6 +382,7 @@ export function createObservationCompressor(
       y: row.y,
       doing: row.doing,
       emote: row.emote ?? "none",
+      heldDisplayName: row.heldDisplayName ?? "none",
       seenAtMs: nowMs,
       values,
       events: observedEvents(row),
@@ -387,6 +395,8 @@ export function createObservationCompressor(
     emote: string,
     prev: ActorSnapshotState | undefined,
     nowMs: number,
+    companionLocation: string | undefined,
+    companionTile: Readonly<{ x: number; y: number }> | undefined,
   ): void => {
     if (prev === undefined) {
       if (observationSamples > 1) {
@@ -399,6 +409,28 @@ export function createObservationCompressor(
     }
     if (prev.location !== row.location) {
       pushEdge({ atMs: nowMs, actor: name, kind: "location", detail: `->${row.location}(${row.x},${row.y})` }, nowMs);
+    }
+    const nextHeld = row.heldDisplayName ?? MEASURED_ABSENCE;
+    const sameMapAndNear =
+      prev.location === row.location &&
+      (companionLocation === undefined || companionLocation === row.location) &&
+      (companionTile === undefined || manhattan(companionTile.x, companionTile.y, row.x, row.y) <= HELD_EDGE_MAX_TILES);
+    if (
+      sameMapAndNear &&
+      nextHeld !== MEASURED_ABSENCE &&
+      nextHeld !== NOT_MEASURED &&
+      prev.heldDisplayName !== nextHeld
+    ) {
+      pushEdge(
+        {
+          atMs: nowMs,
+          actor: name,
+          kind: "held",
+          detail: `拿起 ${nextHeld}`,
+          postValues: Object.freeze([nextHeld]),
+        },
+        nowMs,
+      );
     }
     if (emote !== MEASURED_ABSENCE && emote !== NOT_MEASURED && (prev.emote !== emote || prev.doing !== "emoting")) {
       pushEdge({ atMs: nowMs, actor: name, kind: "emote", detail: `emote:${emote}@(${row.x},${row.y})` }, nowMs);
@@ -515,6 +547,14 @@ export function createObservationCompressor(
       lastRowsSignature = rowsSignature;
       observationSamples += 1;
 
+      const companionLocation = typeof snapshot.location === "string" ? snapshot.location : undefined;
+      const companionTile =
+        snapshot.tile !== null &&
+        typeof snapshot.tile === "object" &&
+        typeof snapshot.tile.x === "number" &&
+        typeof snapshot.tile.y === "number"
+          ? { x: snapshot.tile.x, y: snapshot.tile.y }
+          : undefined;
       const seenNow = new Set<string>();
       for (const row of rows) {
         const name = row.name.trim() || "Partner";
@@ -523,7 +563,7 @@ export function createObservationCompressor(
         const key = actorKey({ location: row.location, doing: row.doing, emote });
         const prev = lastByActor.get(name);
         const next = stateOf(row, nowMs);
-        emitActorEdgeTransitions(name, row, emote, prev, nowMs);
+        emitActorEdgeTransitions(name, row, emote, prev, nowMs, companionLocation, companionTile);
         emitFieldGroupEdges(name, next, prev, nowMs);
         lastByActor.set(name, next);
         advanceActorSpan(name, row, emote, key, nowMs);
