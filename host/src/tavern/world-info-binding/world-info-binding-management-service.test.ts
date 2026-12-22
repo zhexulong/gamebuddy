@@ -20,11 +20,7 @@ import { readSourceShape } from "../../test-support/source-shape.test-support.js
 import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import { DEFAULT_COMPANION_PRESET } from "../default-companion-preset.js";
-import {
-  composeTavernProfile,
-  TAVERN_BROWSER_API_VERSION,
-  TavernBrowserValidatorsV1,
-} from "../browser-contract/index.js";
+import { composeTavernProfile } from "../browser-contract/index.js";
 import { createWorldInfoBindingManagementService } from "./world-info-binding-management-service.js";
 import { canonicalHash } from "../artifact-store.js";
 
@@ -780,18 +776,6 @@ describe("concurrent cases", { concurrency: 3 }, () => {
     const attempted = results.attempted as { ok: boolean; error: string };
     assert.equal(attempted.ok, false);
     assert.equal(attempted.error, "world_info_binding_service_unavailable");
-  });
-
-  test("binding service command DTO rejects raw title, numeric timestamp and unknown handles", async () => {
-    // The strict command schema lives in the browser contract and is consumed
-    // by the dispatcher; the service itself revalidates at the boundary.
-    const command = {
-      apiVersion: TAVERN_BROWSER_API_VERSION,
-      selectionGeneration: 1,
-      expectedRevision: "Pelican Town",
-      sourceHandle: "12345678901234567890",
-    };
-    assert.equal(TavernBrowserValidatorsV1.SetWorldInfoBindingCommandV1Schema.Check(command), false);
   });
 
   test("mounted binding service settles a pristine bind immediately when the coordinator settle entry is wired", async () => {

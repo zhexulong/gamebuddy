@@ -3993,45 +3993,6 @@ test("snapshot validates Cask target identity and held-object projection", () =>
   );
 });
 
-test("snapshot validates Cask target identity and held-object projection", () => {
-  const basePayload: Snapshot = {
-    ...snapshot,
-    capabilities: ["clear_cask"],
-    enabledActionIds: ["clear_cask"],
-    caskTargets: [
-      {
-        targetId: "cask_0123456789abcdef",
-        location: "Farm",
-        x: 6,
-        y: 7,
-        hasHeldObject: false,
-        heldQualifiedItemId: null,
-      },
-    ],
-  };
-  const base = newEnvelope("snapshot", scope, basePayload, "cask_snapshot_01", now);
-  assert.equal(diagnoseBridgeMessage(base, scope, now), "accepted");
-  assert.equal(
-    diagnoseBridgeMessage(
-      { ...base, payload: { ...basePayload, caskTargets: [{ ...basePayload.caskTargets![0]!, hasHeldObject: true }] } },
-      scope,
-      now,
-    ),
-    "invalid_snapshot:caskTargets",
-  );
-  assert.equal(
-    diagnoseBridgeMessage(
-      {
-        ...base,
-        payload: { ...basePayload, caskTargets: [{ ...basePayload.caskTargets![0]!, heldQualifiedItemId: "(O)348" }] },
-      },
-      scope,
-      now,
-    ),
-    "accepted",
-  );
-});
-
 test("snapshot admits weedTargets/cropTargets (including scythe and dead state) and rejects malformed rows", () => {
   const basePayload: Snapshot = {
     revision: 8,
