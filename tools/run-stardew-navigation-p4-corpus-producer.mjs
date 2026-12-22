@@ -30,8 +30,14 @@ async function regularDirectory(path) {
 async function privateChild(parent, child) {
   const root = await realpath(parent);
   const target = resolve(child);
-  if (dirname(target) !== root || basename(target).startsWith(".")) fail("private_output_path_invalid");
-  return target;
+  let targetParent;
+  try {
+    targetParent = await realpath(dirname(target));
+  } catch {
+    fail("private_output_path_invalid");
+  }
+  if (targetParent !== root || basename(target).startsWith(".")) fail("private_output_path_invalid");
+  return join(targetParent, basename(target));
 }
 function validateExtractorLine(stdout, locale) {
   const lines = stdout.trim().split(/\r?\n/);
