@@ -48,6 +48,8 @@ import {
 import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
 import {
   composeFactBrief,
+  composeTurnRecallContext,
+  type TurnRecallContext,
   type WorldStateReading,
   worldStateStaleCode,
   worldStateStaleThreshold,
@@ -1448,6 +1450,8 @@ export type PendingBatch = Readonly<{
   events: readonly NormalizedEvent[];
   /** The exact model-facing text. Retained verbatim if the sink rejects it. */
   text: string;
+  /** Structured recall signals from Host state, absent on steer updates so the active turn's context stands. */
+  recallContext?: TurnRecallContext;
   /**
    * Whether THIS batch brought the observation, as `takeBatch` decided it for the world-state block.
    *
@@ -4839,6 +4843,15 @@ export class CompanionEventPump {
       this.#deliveredProgress.set(factSlotKey(fact), factContentIdentity(fact));
     }
     this.#rememberDelivered(composed.batchFacts);
+    const pendingEdges = this.#observationCompressor.pendingEdges(this.#now());
+    const recallContext = composeTurnRecallContext({
+      inputs: batchInputs,
+      snapshot: worldState,
+      events: composed.promptFacts,
+      pendingEdges,
+      inFlightProgrammes: inFlight,
+      locale,
+    });
     this.#observationCompressor.markTurnDelivered(this.#now());
 
     return Object.freeze({
@@ -4850,6 +4863,7 @@ export class CompanionEventPump {
       facts: composed.deliveredFacts,
       events: composed.events,
       text: composed.text,
+      recallContext,
       broughtObservation,
     });
   }

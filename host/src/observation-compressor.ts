@@ -143,12 +143,16 @@ function buildTransitionGroupEdge(
   nowMs: number,
 ): ObservationEdge | null {
   const changes: string[] = [];
+  const postValues: string[] = [];
   let lastAfter: string | undefined;
   for (const reading of group.fields) {
     const before = prevValues[reading.field];
     const after = nextValues[reading.field];
     if (before === undefined || after === undefined || before === after) continue;
     lastAfter = after;
+    if (after !== MEASURED_ABSENCE && after !== NOT_MEASURED && !postValues.includes(after)) {
+      postValues.push(after);
+    }
     changes.push(
       `${reading.label} ${formatTransitionFieldValue(reading.field, before)}->${formatTransitionFieldValue(reading.field, after)}`,
     );
@@ -160,6 +164,7 @@ function buildTransitionGroupEdge(
     kind: group.kind,
     detail: changes.join(" · "),
     ...(changes.length === 1 && lastAfter !== undefined ? { to: lastAfter } : {}),
+    ...(postValues.length > 0 ? { postValues: Object.freeze(postValues) } : {}),
   };
 }
 
@@ -176,6 +181,8 @@ export type ObservationEdge = Readonly<{
   detail: string;
   /** Raw post-transition value for policy-driven wakes, decoupled from display formatting. */
   to?: string;
+  /** Post-transition or occurred values for structured recall cues, decoupled from display formatting. */
+  postValues?: readonly string[];
 }>;
 
 export interface ObservationCompressor {
@@ -436,6 +443,7 @@ export function createObservationCompressor(
             actor: name,
             kind: group.kind,
             detail: `${group.fields[0]?.label ?? group.kind} ${kind}->${npcName}`,
+            postValues: Object.freeze([npcName]),
           },
           nowMs,
         );

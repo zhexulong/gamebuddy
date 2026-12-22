@@ -143,6 +143,12 @@ const WEATHER_NAMES_EN: Record<string, string> = {
   debris: "petals drifting",
   unknown: "unknown weather",
 };
+const WEATHER_RECALL_SYNONYMS_ZH: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  rain: Object.freeze(["下雨", "落雨", "淋雨"]),
+  green_rain: Object.freeze(["下雨", "落雨", "淋雨"]),
+  lightning: Object.freeze(["下雨", "打雷"]),
+  snow: Object.freeze(["下雪"]),
+});
 
 /**
  * The tools, named the way a person says them. The wire publishes a tool twice: `currentTool` /
@@ -233,6 +239,21 @@ export function formatGameWeather(token: string, zh: boolean): string {
   const map = zh ? WEATHER_NAMES_ZH : WEATHER_NAMES_EN;
   const name = map[token] ?? token;
   return zh ? `天气：${name}` : `weather: ${name}`;
+}
+
+export function weatherRecallCues(weather: unknown, zh: boolean): readonly string[] {
+  if (typeof weather !== "string" || weather.length === 0 || weather === "unknown") {
+    return Object.freeze([]);
+  }
+  const primary = zh ? WEATHER_NAMES_ZH[weather] : WEATHER_NAMES_EN[weather];
+  const cues: string[] = [];
+  if (typeof primary === "string" && primary.length > 0) cues.push(primary);
+  if (zh) {
+    for (const extra of WEATHER_RECALL_SYNONYMS_ZH[weather] ?? []) {
+      if (!cues.includes(extra)) cues.push(extra);
+    }
+  }
+  return Object.freeze(cues);
 }
 
 /**
@@ -907,6 +928,17 @@ const SCENE_HOLD_KIND = "event";
 /** Whether the snapshot's body disposition is an engine-held scene. */
 export function isSceneHoldDisposition(world: Pick<Snapshot, "actorDispositionKind">): boolean {
   return world.actorDispositionKind === SCENE_HOLD_KIND;
+}
+
+export function isBodyBusyForRecall(
+  source: Partial<Pick<Snapshot, "actionable" | "actorDispositionKind" | "activeExecution">> | undefined,
+  inFlight?: InFlightProgrammeReading,
+): boolean {
+  if (inFlight !== undefined && inFlight.programmes.some((p) => p.remaining > 0)) return true;
+  if (source === undefined) return false;
+  if (source.activeExecution !== undefined && source.activeExecution !== null) return true;
+  if (source.actorDispositionKind !== undefined && source.actorDispositionKind !== "idle") return true;
+  return source.actionable === false;
 }
 
 export function formatBodyState(

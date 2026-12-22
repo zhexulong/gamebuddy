@@ -302,6 +302,7 @@ test("a worn hat is one outfit edge on the frame it changed, and nothing on the 
   const digest = compressor.formatDigest(2_000);
   assert.equal(compressor.pendingEdgeCount, 1, "one garment is one edge");
   assert.ok(digest.includes("帽子 Straw Hat->Knight's Helmet"), `the edge names the change: ${digest}`);
+  assert.deepEqual(compressor.pendingEdges(2_000)[0]?.postValues, ["Knight's Helmet"]);
 
   compressor.markTurnDelivered(2_000);
   compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ hatDisplayName: "Knight's Helmet" })]), 3_000);

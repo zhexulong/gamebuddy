@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pruneGameBuddyOngoingNotes } from "@cortexkit/pi-magic-context/memory";
-import { publishGameBuddyAuthoredStableCatalog } from "@cortexkit/pi-magic-context/tavern";
+import { publishGameBuddyAuthoredStableCatalog, setTurnRecallContext } from "@cortexkit/pi-magic-context/tavern";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMPANION_REFLECTION_PENDING_FILE, reflectCompanionSessionOnce } from "../../companion-session-reflection.js";
 import { Type } from "typebox";
@@ -3353,6 +3353,12 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   // account one decision instead of two.
   if (input.expressionTurnGate !== undefined) loop.attachExpressionTurnGate(input.expressionTurnGate);
   if (input.onDayStartedBeforeTurn !== undefined) loop.attachDayStartedHook(input.onDayStartedBeforeTurn);
+  const sessionId = (
+    input.session as { sessionManager?: { getSessionId?: () => string } }
+  ).sessionManager?.getSessionId?.();
+  if (typeof sessionId === "string" && sessionId.length > 0) {
+    loop.attachTurnRecallContextSink((context) => setTurnRecallContext(sessionId, context));
+  }
   loop.pump.attachEnvironmentFactsRecord(input.environmentFactsRecord);
   // THE ONE REFUSAL VOCABULARY every delivery's prose is composed with. The pump renders a refusal's sentence but does
   // not own it: the codes and the sentences are this Mod's (`stardew-action-remedy.ts`), and attaching them here is what

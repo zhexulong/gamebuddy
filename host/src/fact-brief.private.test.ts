@@ -10,6 +10,7 @@ import {
   ADDRESSABLE_FACTS_HEAD,
   ADDRESSABLE_ROWS_HEAD,
   composeFactBrief,
+  composeTurnRecallContext,
   composeWorldState,
   FACT_BRIEF_BLOCKS,
   provedGoneTargets,
@@ -2784,4 +2785,100 @@ test("partner_presence_edge surfaces specific micro-edges in <world-facts> inste
   );
   assert.match(fallbackSection, /MockPlayer 帽子 未戴->草帽/u);
   assertReportsWithoutInstructing(fallbackSection, "partner_presence_edge fallback world-facts");
+});
+
+test("composeTurnRecallContext derives structured triggers, post-transition edges, held items, villagers, and weather cleanly", () => {
+  const world = {
+    revision: 30,
+    location: "Town",
+    tile: { x: 20, y: 30 },
+    timeOfDay: 1120,
+    dayOfMonth: 8,
+    seasonIndex: 0,
+    year: 1,
+    weather: "rain",
+    actionable: true,
+    cropTargets: [{ targetId: "c1", x: 1, y: 2, cropId: "24", displayName: "草莓", readyForHarvest: true }],
+    otherFarmers: [
+      {
+        playerId: "2002",
+        location: "Town",
+        x: 21,
+        y: 30,
+        name: "MockPlayer",
+        facing: "west",
+        heldQualifiedItemId: "(O)395",
+        heldDisplayName: "咖啡",
+        doing: "idle",
+        emote: "none",
+        hatDisplayName: "草帽",
+        shirtDisplayName: "none",
+        pantsDisplayName: "none",
+        bootsDisplayName: "none",
+        staminaBand: "normal",
+        witnessedNpcEvents: [],
+      },
+    ],
+    villagerWhereabouts: [
+      {
+        targetId: "v1",
+        npcName: "Penny",
+        displayName: "潘妮",
+        location: "Town",
+        x: 22,
+        y: 30,
+        inCurrentLocation: true,
+      },
+      {
+        targetId: "v2",
+        npcName: "Robin",
+        displayName: "罗宾",
+        location: "ScienceHouse",
+        x: 5,
+        y: 5,
+        inCurrentLocation: false,
+      },
+    ],
+  } as unknown as Snapshot;
+
+  const recall = composeTurnRecallContext({
+    inputs: [
+      { source: "player_text", inputId: "in-1", text: "我回来啦，你今天怎么样", locale: "zh-CN", timestampMs: 1000 },
+    ],
+    snapshot: { snapshot: world, revision: 30, ageTurns: 0, ageMs: 0, contentAgeMs: 0 },
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "pe_1",
+        semanticKind: "partner_presence_edge",
+        payload: { kind: "partner_presence_edge" },
+        gameTime: "1120",
+        revision: 30,
+      }),
+    ],
+    pendingEdges: [
+      {
+        atMs: 900,
+        actor: "MockPlayer",
+        kind: "outfit",
+        detail: "帽子 晴雨帽->草帽",
+        to: "草帽",
+        postValues: ["草帽"],
+      },
+    ],
+    locale: "zh-CN",
+  });
+
+  assert.deepEqual(recall.triggers, ["player_input", "partner_presence_edge"]);
+  assert.equal(recall.companionBusy, false);
+  assert.equal(recall.playerText, "我回来啦，你今天怎么样");
+  assert.ok(recall.weatherCues.includes("雨天"));
+  assert.ok(recall.weatherCues.includes("下雨"));
+  assert.ok(recall.cues.includes("镇上"));
+  assert.ok(recall.cues.includes("草莓"));
+  assert.ok(recall.cues.includes("咖啡"));
+  assert.ok(recall.cues.includes("草帽"));
+  assert.ok(recall.cues.includes("潘妮"));
+  assert.equal(recall.cues.includes("罗宾"), false);
+  assert.equal(recall.cues.includes("晴雨帽"), false);
 });

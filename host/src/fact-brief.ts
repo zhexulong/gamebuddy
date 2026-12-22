@@ -55,6 +55,7 @@ import {
   type HeldWorldDeclaration,
   HOOK_CANDIDATE_SEMANTIC_KIND,
   heldWorldOf,
+  IDLE_INTENTION_SEMANTIC_KIND,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
   type PlayerInput,
   type WorldFact,
@@ -67,6 +68,8 @@ import {
   formatGameClock,
   formatGameEnvironmentFacts,
   formatRipeCrops,
+  gameLocationName,
+  isBodyBusyForRecall,
   MAX_COUNTED_FAMILIES_NAMED,
   isSceneHoldDisposition,
   MAX_TARGET_FAMILIES_SHOWN,
@@ -77,10 +80,12 @@ import {
   signTextLabel,
   TARGET_FAMILY_LABELS,
   type TargetFreshness,
+  weatherRecallCues,
   WORLD_STATE_EMPTY_SUMMARY_FAMILIES,
 } from "./game-world-vocabulary.js";
 import type { ExecutionState, Snapshot } from "./games/stardew/bridge/protocol.js";
 import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
+import type { ObservationEdge } from "./observation-compressor.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
 import { formatLandmarkTopology } from "./game-landmark-topology.js";
@@ -382,6 +387,112 @@ export type FactBriefInput = Readonly<{
  * Deterministic: no clock of its own, no map iteration, no field rendered twice. The text is folded into the session's
  * cached history, so two batches with the same content must render the same bytes.
  */
+export type TurnRecallTrigger =
+  | "player_input"
+  | "companion_arrival"
+  | "day_started"
+  | "partner_presence_edge"
+  | "idle_intention";
+
+export type TurnRecallContext = Readonly<{
+  triggers: readonly TurnRecallTrigger[];
+  cues: readonly string[];
+  weatherCues: readonly string[];
+  companionBusy: boolean;
+  playerText: string;
+}>;
+
+const RECALL_TRIGGER_BY_SEMANTIC_KIND: Readonly<Record<string, TurnRecallTrigger>> = Object.freeze({
+  companion_arrival: "companion_arrival",
+  day_started: "day_started",
+  [PARTNER_PRESENCE_EDGE_SEMANTIC_KIND]: "partner_presence_edge",
+  [IDLE_INTENTION_SEMANTIC_KIND]: "idle_intention",
+});
+
+const IGNORED_RECALL_VALUES = new Set(["none", "not_measured", "unknown"]);
+
+function appendRecallCue(cues: string[], seen: Set<string>, raw: unknown): void {
+  if (typeof raw !== "string") return;
+  const cleaned = raw.trim();
+  if (cleaned.length === 0 || IGNORED_RECALL_VALUES.has(cleaned) || seen.has(cleaned)) return;
+  seen.add(cleaned);
+  cues.push(cleaned);
+}
+
+function collectRecallTriggers(hasPlayerSpeech: boolean, events: readonly WorldFact[]): readonly TurnRecallTrigger[] {
+  const triggers: TurnRecallTrigger[] = [];
+  if (hasPlayerSpeech) triggers.push("player_input");
+  for (const fact of events) {
+    const kind = fact.semanticKind;
+    const mapped = typeof kind === "string" ? RECALL_TRIGGER_BY_SEMANTIC_KIND[kind] : undefined;
+    if (mapped !== undefined && !triggers.includes(mapped)) triggers.push(mapped);
+  }
+  return Object.freeze(triggers);
+}
+
+function collectSnapshotRecallCues(world: Snapshot, zh: boolean, cues: string[], seen: Set<string>): void {
+  appendRecallCue(cues, seen, gameLocationName(world.location, zh, world.locationDisplayName));
+  for (const cue of sceneCuesOf(world)) appendRecallCue(cues, seen, cue);
+  for (const farmer of Array.isArray(world.otherFarmers) ? world.otherFarmers : []) {
+    if (farmer?.location !== undefined && world.location !== undefined && farmer.location !== world.location) continue;
+    appendRecallCue(cues, seen, farmer?.heldDisplayName);
+  }
+  for (const villager of Array.isArray(world.villagerWhereabouts) ? world.villagerWhereabouts : []) {
+    if (villager?.inCurrentLocation !== true) continue;
+    appendRecallCue(
+      cues,
+      seen,
+      zh ? villager.displayName || villager.npcName : villager.npcName || villager.displayName,
+    );
+  }
+}
+
+function collectEdgeRecallCues(
+  pendingEdges: readonly ObservationEdge[] | undefined,
+  cues: string[],
+  seen: Set<string>,
+): void {
+  for (const edge of pendingEdges ?? []) {
+    if (Array.isArray(edge.postValues) && edge.postValues.length > 0) {
+      for (const value of edge.postValues) appendRecallCue(cues, seen, value);
+      continue;
+    }
+    appendRecallCue(cues, seen, edge.to);
+  }
+}
+
+/**
+ * Derives structured memory-recall triggers and cues from authoritative Host state so downstream recall
+ * does not reverse-parse `<world-state>` prose or strip prompt prefixes.
+ */
+export function composeTurnRecallContext(
+  input: Readonly<{
+    inputs: readonly PlayerInput[];
+    snapshot: WorldStateReading | undefined;
+    events: readonly WorldFact[];
+    pendingEdges?: readonly ObservationEdge[];
+    inFlightProgrammes?: InFlightProgrammeReading;
+    locale: string;
+  }>,
+): TurnRecallContext {
+  const playerText = playerSpeech(input.inputs);
+  const zh = !input.locale.toLowerCase().startsWith("en");
+  const world = input.snapshot?.snapshot;
+  const hasWorldObject = world !== undefined && world !== null && typeof world === "object";
+  const cues: string[] = [];
+  const seen = new Set<string>();
+  if (hasWorldObject) collectSnapshotRecallCues(world, zh, cues, seen);
+  collectEdgeRecallCues(input.pendingEdges, cues, seen);
+
+  return Object.freeze({
+    triggers: collectRecallTriggers(input.inputs.length > 0 && playerText !== "", input.events),
+    cues: Object.freeze(cues),
+    weatherCues: hasWorldObject ? weatherRecallCues(world.weather, zh) : Object.freeze([]),
+    companionBusy: isBodyBusyForRecall(world, input.inFlightProgrammes),
+    playerText,
+  });
+}
+
 export function composeFactBrief(input: FactBriefInput): string {
   const vocabulary = input.refusalVocabulary ?? NO_REFUSAL_VOCABULARY;
   const blocks: string[] = [];

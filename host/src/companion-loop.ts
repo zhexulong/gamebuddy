@@ -16,6 +16,7 @@ import {
   turnAccountLine,
   turnProductionOf,
 } from "./event-pump.js";
+import type { TurnRecallContext } from "./fact-brief.js";
 import { isSilentEndingToolName } from "./action-policy/action-policy.js";
 import {
   EXPRESSION_ONLY_TOOL_NAMES,
@@ -342,6 +343,7 @@ export class CompanionLoop {
    * </p>
    */
   #expressionTurnGate: ExpressionTurnGate | undefined;
+  #turnRecallContextSink: ((context: TurnRecallContext) => void) | undefined;
   #onDayStartedBeforeTurn: ((args: Readonly<{ totalDays: number | null }>) => Promise<void>) | undefined;
   #activeOpener: TurnOpening | undefined;
   #activeTurnSpeech: ((rawText: string) => Promise<CompanionTurnSpeechResult>) | undefined;
@@ -395,6 +397,11 @@ export class CompanionLoop {
   public attachTurnObserver(turnObserver: CompanionTurnObserver): void {
     if (this.#turnObserver !== undefined) throw new Error("companion_turn_observer_already_attached");
     this.#turnObserver = turnObserver;
+  }
+
+  public attachTurnRecallContextSink(sink: (context: TurnRecallContext) => void): void {
+    if (this.#turnRecallContextSink !== undefined) throw new Error("turn_recall_context_sink_already_attached");
+    this.#turnRecallContextSink = sink;
   }
 
   /**
@@ -519,6 +526,9 @@ export class CompanionLoop {
         // batch, so a lineage cannot be opened twice for one turn or shared between two.
         const batchId = batch.batchId;
         const turnText = batch.text;
+        if (batch.recallContext !== undefined) {
+          this.#turnRecallContextSink?.(batch.recallContext);
+        }
         const completion = this.#deliverAndObserve(
           turnText,
           batch.disposition,
@@ -641,6 +651,9 @@ export class CompanionLoop {
     if (this.session.isStreaming === false) return false;
     return await this.#pump.steer({
       deliver: async (batch) => {
+        if (batch.recallContext !== undefined) {
+          this.#turnRecallContextSink?.(batch.recallContext);
+        }
         await this.session.sendUserMessage(batch.text, {
           deliverAs: batch.disposition === "steer" ? "steer" : "followUp",
         });
