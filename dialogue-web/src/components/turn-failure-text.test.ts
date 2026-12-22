@@ -91,3 +91,18 @@ void test("a cause this build does not classify falls back to the refusal's own 
   assert.equal(sentence, labels.chatFailedRuntimeUnavailable);
   assert.ok(!sentence.includes(unclassified), "the surface printed a class it does not have words for");
 });
+
+void test("the context-overflow sentence names what happened and does not promise a new chat is a cure", () => {
+  // The over-promise this guards: the floor (system prompt + tools + memory + authored context)
+  // can exceed a small model's window on its own, and a player who starts a new chat and hits the
+  // same wall was told something untrue.
+  const labels = messages("en");
+  const sentence = turnFailureText("runtime_unavailable", labels, "context_overflow");
+  assert.match(sentence, /longer than this model's context window/u, "the sentence states what happened");
+  assert.match(sentence, /new chat|remove older messages/u, "it names an action that is true");
+  assert.doesNotMatch(
+    sentence,
+    /will (?:be )?fix|always (?:fix|work)|guarantee/iu,
+    "it must not claim a fresh chat always resolves the overflow",
+  );
+});

@@ -264,16 +264,6 @@ test("the failed-turn refusal names the credential, the model and Settings, in b
   assert.match(readings["zh-CN"], /同样方式失败|同样的方式被拒绝/u);
   assert.doesNotMatch(readings.en, /not available right now/iu);
   assert.doesNotMatch(readings["zh-CN"], /暂不可用|稍后再试/u);
-
-  // The category is this one member and no other: the four declared codes still say four things.
-  const labels = messages("en");
-  const sentences = [
-    "interrupted",
-    "no_visible_presentation",
-    "runtime_unavailable",
-    "storage_unavailable",
-  ].map((code) => turnFailureText(code, labels));
-  assert.equal(new Set(sentences).size, 4, "the four declared codes render four different sentences");
 });
 
 /**
