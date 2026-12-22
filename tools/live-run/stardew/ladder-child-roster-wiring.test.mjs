@@ -14,9 +14,11 @@ const ORCHESTRATOR = readFileSync(new URL("../../_ladder-live-orchestrator.mjs",
 test("the launcher records its own child, and stamps the merged record before the account reads it", () => {
   assert.match(
     LAUNCHER,
-    /import \{ firstToLeaveLine, mergeChildren, openChildRoster, readChildRecord, writeChildRecord \} from "\.\.\/core\/child-roster\.mjs";/u,
+    /from "\.\.\/\.\.\/lib\/live-run-child-roster\.mjs";/u,
     "one roster implementation, shared with the orchestrator",
   );
+  for (const name of ["firstToLeaveLine", "mergeChildren", "openChildRoster", "readChildRecord", "writeChildRecord"])
+    assert.match(LAUNCHER, new RegExp(`\\b${name}\\b`, "u"), `the launcher must use ${name} from the shared roster`);
   assert.match(LAUNCHER, /const childRoster = openChildRoster\(\);/u);
   assert.match(LAUNCHER, /childRoster\.started\(\{ role: "orchestrator", pid: child\.pid,/u);
   assert.match(LAUNCHER, /childRoster\.ended\(\{ pid: child\.pid, code, signal, atMs: Date\.now\(\) \}\)/u);

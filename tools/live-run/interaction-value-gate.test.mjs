@@ -1115,7 +1115,7 @@ test("every clause is decided, and only all-pass is a pass", (t) => {
 });
 
 test("the runner publishes the gate on the run's own result, from the run's own artifacts", () => {
-  const source = readFileSync(new URL("./game/run-stardew-native-local-agent-ab-live.mjs", import.meta.url), "utf8");
+  const source = readFileSync(new URL("./stardew/run-stardew-native-local-agent-ab-live.mjs", import.meta.url), "utf8");
 
   assert.match(source, /import \{ assessInteractionValue \} from "\.\.\/interaction-value-gate\.mjs";/u);
   assert.match(source, /const interactionValue = assessInteractionValue\(\{/u);

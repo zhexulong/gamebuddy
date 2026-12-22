@@ -168,31 +168,6 @@
       "reason": "the gate reads the composer's two Host-owned refusals, and the send button's terms are exactly those plus an empty field — AssertionError [ERR_ASSERTION]: className=\"composer-textarea\" still disables on something"
     },
     {
-      "file": "tools/live-run/frontend/phases/pin-submodule-precondition.test.mjs",
-      "owner": "live-run harness owners",
-      "reason": "an empty submodule is named before any build, and the supply at the recorded commit then succeeds — ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\\Users\\long\\AppData\\Local\\Temp\\gb-pin-submodule-0dhCnx\\repo\\host\\scripts\\windows-native-dotnet."
-    },
-    {
-      "file": "tools/live-run/interaction-value-gate.test.mjs",
-      "owner": "live-run harness owners",
-      "reason": "the runner publishes the gate on the run's own result, from the run's own artifacts — Error: ENOENT: no such file or directory, open 'E:\\projects\\ai-game-companion\\tools\\live-run\\game\\run-stardew-native-local-agent-ab-live.mjs'"
-    },
-    {
-      "file": "tools/live-run/stardew/ladder-child-roster-wiring.test.mjs",
-      "owner": "live-run harness owners",
-      "reason": "the launcher records its own child, and stamps the merged record before the account reads it — AssertionError [ERR_ASSERTION]: one roster implementation, shared with the orchestrator"
-    },
-    {
-      "file": "tools/live-run/stardew/ladder-report-wiring.test.mjs",
-      "owner": "live-run harness owners",
-      "reason": "both scripts pass the child's exit code on instead of printing it — AssertionError [ERR_ASSERTION]: The input did not match the regular expression /import \\{ judgeRunnerExit \\} from \"\\.\\/live-run\\/game\\/ladder-runner-exit\\.mjs\";/u. Input:"
-    },
-    {
-      "file": "tools/live-run/stardew/program-outcome-journal-fallback.test.mjs",
-      "owner": "live-run harness owners",
-      "reason": "a dead bridge is answered from the journal, and the run is not scored as having done nothing — ReferenceError: oneSubmissionPerProgram is not defined"
-    },
-    {
       "file": "tools/perf/action-pace.test.mjs",
       "owner": "performance harness owners",
       "reason": "one swing, one tile of work, and the engine's own branches decide the floor — AssertionError [ERR_ASSERTION]: a hand pick has no animation gate"

@@ -18,6 +18,7 @@ import {
   createBodyProgramJournalFallback,
   executionsFromJournalEvents,
 } from "../../lib/stardew-body-program-journal.mjs";
+import { oneSubmissionPerProgram } from "../../lib/live-run-execution-trace.mjs";
 import { programNodeOutcomes } from "./program-node-outcomes.mjs";
 
 const RUNNER_SOURCE = readFileSync(new URL("./run-stardew-native-local-agent-ab-live.mjs", import.meta.url), "utf8");
@@ -125,6 +126,7 @@ test("a dead bridge is answered from the journal, and the run is not scored as h
   const written = writeJournalOnDisk(programId);
   const readProgramOutcomes = extractRunnerFunction(RUNNER_SOURCE, "readProgramOutcomes", {
     executionsFromJournalEvents,
+    oneSubmissionPerProgram,
     programNodeOutcomes,
   });
   const records = await readProgramOutcomes({
@@ -209,6 +211,7 @@ test("a working bridge answers, and the journal is never opened", async () => {
   });
   const readProgramOutcomes = extractRunnerFunction(RUNNER_SOURCE, "readProgramOutcomes", {
     executionsFromJournalEvents,
+    oneSubmissionPerProgram,
     programNodeOutcomes,
   });
   const records = await readProgramOutcomes({
@@ -263,6 +266,7 @@ test("a journal-sourced node outcome carries the same reason, action and tile th
   writeFileSync(path, JSON.stringify(document));
   const readProgramOutcomes = extractRunnerFunction(RUNNER_SOURCE, "readProgramOutcomes", {
     executionsFromJournalEvents,
+    oneSubmissionPerProgram,
     programNodeOutcomes,
   });
   const records = await readProgramOutcomes({
@@ -314,6 +318,7 @@ test("a failed bridge read the journal cannot answer stays unobserved, with its 
   const written = writeJournalOnDisk("plan_different_program");
   const readProgramOutcomes = extractRunnerFunction(RUNNER_SOURCE, "readProgramOutcomes", {
     executionsFromJournalEvents,
+    oneSubmissionPerProgram,
     programNodeOutcomes,
   });
   const records = await readProgramOutcomes({

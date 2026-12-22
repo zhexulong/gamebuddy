@@ -52,7 +52,7 @@ test("both scripts pass the child's exit code on instead of printing it", () => 
     /await childSettled;\nconsole\.log\("live runner exit:", exitCode,[\s\S]{0,400}?process\.exitCode = exitCode \?\? 1;/u,
   );
   // The orchestrator: it now asks the shared decision, and assigns what it answers.
-  assert.match(ORCHESTRATOR, /import \{ judgeRunnerExit \} from "\.\/live-run\/game\/ladder-runner-exit\.mjs";/u);
+  assert.match(ORCHESTRATOR, /import \{ judgeRunnerExit \} from "\.\/live-run\/stardew\/ladder-runner-exit\.mjs";/u);
   assert.match(ORCHESTRATOR, /const verdict = judgeRunnerExit\(\{ exitCode: runnerExit, stdout: runnerStdout \}\);/u);
   assert.match(ORCHESTRATOR, /process\.exitCode = verdict\.exitCode;/u);
   // A run that printed no verdict says so by name; the console line alone is not a verdict.
