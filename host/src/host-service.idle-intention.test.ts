@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CompanionLoop } from "./companion-loop.js";
+import { createIdleIntentionFact } from "./event-pump-contracts.js";
+import { composeFactBrief } from "./fact-brief.js";
 import {
   type CompanionEventPump,
   FACT_PRODUCER,
@@ -129,6 +131,28 @@ function snapshotFact(revision: number) {
   };
 }
 
+function idleIntentionFactLinePrefix(): string {
+  const idleBrief = composeFactBrief({
+    inputs: [],
+    snapshot: undefined,
+    locale: "zh-CN",
+    events: [
+      createIdleIntentionFact({
+        eventId: "idle_ref",
+        revision: 1,
+        occurredAtMs: 0,
+        timeOfDay: 900,
+        quietMs: 1,
+        gapMs: 1,
+        asked: 1,
+      }),
+    ],
+  });
+  const prefix = (idleBrief.split("\n").find((line) => line.startsWith("- ")) ?? "").replace(/\s+·.*$/u, "");
+  assert.ok(prefix.length > 2, `idle_intention brief rendered no fact line: ${idleBrief}`);
+  return prefix;
+}
+
 function host() {
   const adapter = eventHarness();
   const scripted = scriptedSession();
@@ -166,10 +190,9 @@ test("a_quiet_day_belongs_to_her:host - one turn is offered, it may be silent, a
       2,
       `the silence must be answered by exactly one turn (${String(scripted.prompts.length)}) reading=${JSON.stringify(loop.pump.idleIntention)} armed=${JSON.stringify(service.idleIntentionWait)}`,
     );
-    assert.match(
-      scripted.prompts[1] ?? "",
-      /没人等你回话/u,
-      `and that turn states the absence of work rather than a fact: ${scripted.prompts[1] ?? ""}`,
+    assert.ok(
+      (scripted.prompts[1] ?? "").includes(idleIntentionFactLinePrefix()),
+      `and that turn states the free-time window rather than a backlog fact: ${scripted.prompts[1] ?? ""}`,
     );
     assert.equal(
       loop.pump.idleIntention.asked,
@@ -248,7 +271,10 @@ test("the free-time fact names itself in the batch the model reads", async (t) =
     await settle();
     const fact = loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.idleIntention];
     assert.equal(fact, 1);
-    assert.match(scripted.prompts.at(-1) ?? "", /也不必报备/u, "the line says she owes nobody a report");
+    assert.ok(
+      (scripted.prompts.at(-1) ?? "").includes(idleIntentionFactLinePrefix()),
+      "the line states the free-time observation from the single authority table",
+    );
     assert.equal(
       IDLE_INTENTION_SEMANTIC_KIND,
       "idle_intention",

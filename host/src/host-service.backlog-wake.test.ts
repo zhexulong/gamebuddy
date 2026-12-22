@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CompanionLoop } from "./companion-loop.js";
+import { createIdleIntentionFact } from "./event-pump-contracts.js";
+import { composeFactBrief } from "./fact-brief.js";
 import {
   BACKLOG_TURNS_OPENED,
   CARRIED_BACKLOG_BOUND_MS,
@@ -298,9 +300,26 @@ test("a_held_fact_has_no_reader:host - nothing held does not arm the backlog bou
     1,
     `the quiet stretch is offered exactly once (${String(scripted.prompts.length)})`,
   );
-  assert.match(
-    scripted.prompts[0] ?? "",
-    /没人等你回话/u,
+  const idleBrief = composeFactBrief({
+    inputs: [],
+    snapshot: undefined,
+    locale: "zh-CN",
+    events: [
+      createIdleIntentionFact({
+        eventId: "idle_ref",
+        revision: 1,
+        occurredAtMs: 0,
+        timeOfDay: 600,
+        quietMs: 1,
+        gapMs: 1,
+        asked: 1,
+      }),
+    ],
+  });
+  const idleLine = idleBrief.split("\n").find((line) => line.startsWith("- "));
+  assert.ok(idleLine && idleLine.length > 2, `idle_intention brief rendered no fact line: ${idleBrief}`);
+  assert.ok(
+    (scripted.prompts[0] ?? "").includes(idleLine.slice(0, idleLine.lastIndexOf(" ·"))),
     `and it is her own time, not a backlog report: ${scripted.prompts[0] ?? ""}`,
   );
   assert.doesNotMatch(
