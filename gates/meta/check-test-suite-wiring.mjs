@@ -417,12 +417,6 @@ export const EXEMPTIONS = Object.freeze([
       "is invoked by nothing - so the protocol package's tests run nowhere while its build runs",
   },
   {
-    script: "test:frontend-turn-gate",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
     script: "test:gate-premises",
     reason: "debt",
     detail:
