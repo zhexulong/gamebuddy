@@ -30,9 +30,9 @@ const CONTENT_DATA_PATH = "integrations/stardew/ContentDataQuery.cs";
 const EXECUTION_CONTROLLER_PATH = "integrations/stardew/farmhandexecutioncontroller.cs";
 const TARGET_DISCOVERY_PARTIAL_PATH = "integrations/stardew/farmhandexecutioncontroller.targetdiscovery.cs";
 const DISCOVERY_PATH = "integrations/stardew/farmhandtargetdiscovery.cs";
-const PROTOCOL_PATH = "host/src/games/stardew/bridge/protocol.ts";
+const PROTOCOL_PATH = "host/src/bridge-protocol/observation-snapshot.ts";
 const VALIDATOR_PATH = "host/src/games/stardew/bridge/protocol-target-facts.ts";
-const DEPLOYED_VALIDATOR_PATH = "../../host/dist-test/games/stardew/bridge/protocol-target-facts.js";
+const DEPLOYED_VALIDATOR_PATH = "host/dist-test/games/stardew/bridge/protocol-target-facts.js";
 const SCHEMA_PATH = "protocol/bridge-v1.schema.json";
 
 /** The `DiscoverCropTargets` declaration and its body, as one block, out of the file that declares it. */
@@ -49,7 +49,7 @@ test("the two populations are read from source, and every worker field is reacha
   assert.equal(report.verdict, "passed", JSON.stringify(report.findings));
   assert.deepEqual(report.examined, {
     workerFields: 13,
-    snapshotFields: 15,
+    snapshotFields: 22,
     shared: 5,
     exempted: 8,
   });
@@ -193,13 +193,20 @@ test("the Host row type is read as keys, not as comment prose", () => {
     "cropFactsUnknown",
     "cropId",
     "daysToHarvest",
+    "dead",
     "displayName",
+    "forageCrop",
     "fullyGrown",
     "harvestMethod",
     "harvestable",
     "isRaised",
+    "qualifiedHarvestItemId",
+    "readyForHarvest",
     "regrowDays",
+    "regrowsAfterHarvest",
     "seasons",
+    "surface",
+    "surfaceOwner",
     "targetId",
     "tileBlockedNow",
     "watered",

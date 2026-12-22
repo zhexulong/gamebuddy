@@ -84,7 +84,7 @@ test("routes stubbed by an imported helper belong to the spec that imports it", 
     ].join("\n"),
     "settings.spec.ts": [
       'import { expect, test } from "../../tools/frontend-coverage";',
-      'import { mount } from "../../tools/helpers";',
+      'import { mount } from "./helpers";',
       "",
       'test("the connection sentence", async ({ page }) => {',
       "  await mount(page);",

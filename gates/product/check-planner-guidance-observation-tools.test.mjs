@@ -59,22 +59,21 @@ const reportOf = (result) => JSON.parse(renderReport(result).lines.at(-1));
 /** The rule ids the report calls out, in report order. */
 const rulesOf = (report, status) => report.checks.filter((entry) => entry.status === status).map((entry) => entry.id);
 
-/** The opening words of the rectangle sentence, so the red proofs read the tree instead of quoting it. */
-const RECTANGLE_LINE_START = "A SHAPE - a 3-wide";
-const NEXT_SENTENCE = "One call the compiler refuses";
+/** The opening words of the observation-tool mention, so the red proofs read the tree instead of quoting it. */
+const BACKSLASH = String.fromCharCode(92);
+const BACKTICK = String.fromCharCode(96);
+const QUOTED = `${BACKSLASH}${BACKTICK}`;
+const OBSERVATION_TOOL_MENTION = `${QUOTED}stardew_observe${QUOTED} (${QUOTED}select:[{x:{from,to},y:{from,to}}]${QUOTED})`;
 
-/** The guidance exactly as it read before the rectangle sentence existed, derived from the text itself. */
-function guidanceBeforeRectangleLine() {
-  const start = GUIDANCE.indexOf(RECTANGLE_LINE_START);
+/** The guidance exactly as it read before the observation tool was named in it, derived from the text itself. */
+function guidanceWithoutObservationTool() {
   assert.notEqual(
-    start,
+    GUIDANCE.indexOf(OBSERVATION_TOOL_MENTION),
     -1,
-    `the planner's text no longer opens a sentence with "${RECTANGLE_LINE_START}", so this suite cannot reproduce the ` +
-      "reading the sentence was added to fix",
+    `the planner's text no longer carries ${OBSERVATION_TOOL_MENTION}, so this suite cannot reproduce the reading the ` +
+      "mention was added to fix",
   );
-  const end = GUIDANCE.indexOf(NEXT_SENTENCE, start);
-  assert.notEqual(end, -1, `the planner's text no longer contains "${NEXT_SENTENCE}" after the rectangle sentence`);
-  return GUIDANCE.slice(0, start) + GUIDANCE.slice(end);
+  return GUIDANCE.replace(OBSERVATION_TOOL_MENTION, "");
 }
 
 test("the real tree: every observation tool the Game surface mounts is named in the planner's text or reasoned", () => {
@@ -166,8 +165,8 @@ test("the verdict line prints the population, the named count and the reason cou
   );
 });
 
-test("the guidance before the rectangle sentence is red on stardew_observe", () => {
-  const result = check({ [GUIDANCE_PATH]: guidanceBeforeRectangleLine() });
+test("the guidance before the observation-tool mention is red on stardew_observe", () => {
+  const result = check({ [GUIDANCE_PATH]: guidanceWithoutObservationTool() });
   assert.equal(result.status, "failed");
   assert.ok(
     codes(result).includes("planner_guidance_omits_tool:stardew_observe"),
@@ -193,7 +192,7 @@ test("a tool nobody has written yet is red by being added to the declaration", (
   );
   assert.notEqual(withNewTool, PRODUCER, "the producer's tool array is no longer where this case injects a member");
   const result = check({ [PRODUCER_PATH]: withNewTool });
-  assert.equal(result.examined.observationTools, 9);
+  assert.equal(result.examined.observationTools, observationToolNames(PRODUCER).length + 1);
   assert.deepEqual(codes(result), ["planner_guidance_omits_tool:stardew_inspect_crops"]);
 });
 
@@ -204,7 +203,7 @@ test("a mention that lives only in a comment inside the function is not a mentio
   // so it would prove nothing about the reader. The anchor is the whole declaration: `): string {` alone matched
   // `planNodeId` first and planted the comment in an unrelated function, which made this case pass for no reason.
   const declaration = "export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {";
-  const withComment = guidanceBeforeRectangleLine();
+  const withComment = guidanceWithoutObservationTool();
   assert.ok(withComment.includes(declaration), "planWorkDescription's declaration is gone");
   const commented = withComment.replace(
     declaration,

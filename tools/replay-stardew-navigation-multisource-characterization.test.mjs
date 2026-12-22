@@ -88,6 +88,7 @@ function receiptFrame(entry) {
       reasonCode: entry.reasonCode ?? "navigation_started",
       revision: entry.now ?? Date.now(),
       evidence: entry.evidence ?? null,
+      origin: entry.origin ?? { kind: "standalone" },
     },
     "corr_1",
     entry.now ?? Date.now(),

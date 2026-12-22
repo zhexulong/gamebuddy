@@ -589,7 +589,8 @@ test("the Mod's descriptor record parses to exactly the member vocabulary it dec
   // the Host had kept in tables keyed by action id (`FarmhandActionPresentation.cs`), and the SENTENCE that entered with
   // them LEFT on 2026-11-25: prose about the model's experience of a tool is the Host's (`game-tools.ts`
   // `DECLARED_ACTION_TOOL_DESCRIPTIONS`), so the record publishes facts and no description. The pair is OPTIONAL and
-  // travels as one: an action that publishes none omits both.
+  // travels as one: an action that publishes none omits both. `clears` entered when the descriptor began publishing
+  // the occupant kinds an action clears, beside `targetKinds`.
   const vocabulary = recordMemberVocabulary(sourceOf(SURFACE_PUBLICATION_PATH), "FarmhandActionDescriptorProjection");
   assert.deepEqual(vocabulary.members, [
     { name: "actionId", bucket: "required" },
@@ -609,6 +610,7 @@ test("the Mod's descriptor record parses to exactly the member vocabulary it dec
     { name: "effects", bucket: "optional" },
     { name: "label", bucket: "optional" },
     { name: "targetKinds", bucket: "optional" },
+    { name: "clears", bucket: "optional" },
   ]);
   // The other record is parsed by the same reader and must not bleed into this one: `Enum` and `Description` also carry
   // `WhenWritingNull` and belong to FarmhandActionArgumentSchema.

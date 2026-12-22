@@ -72,10 +72,18 @@ test("the real tree passes, over a population it prints", async () => {
   assert.ok(reading.population > 500, `examined ${String(reading.population)} suite(s)`);
   assert.ok(reading.mutators >= 8, `found ${String(reading.mutators)} splicing helper(s)`);
   assert.ok(reading.sites >= 30, `found ${String(reading.sites)} splice site(s)`);
-  assert.ok(reading.examined >= 40, `measured ${String(reading.examined)} needle(s)`);
-  // More than one needle lands only after folding, which is the evidence that the fold is load-bearing rather than a
-  // fragment of style: a helper that never needed it would report zero here.
-  assert.ok(reading.folded >= 2, `folded before matching: ${String(reading.folded)} needle(s)`);
+  assert.ok(
+    reading.examined >= reading.sites,
+    `measured ${String(reading.examined)} needle(s) over ${String(reading.sites)} site(s)`,
+  );
+  // More than one needle lands only after folding on a CRLF checkout, which is the evidence that the fold is
+  // load-bearing rather than a fragment of style. A LF checkout has nothing to fold; the synthetic case below proves
+  // the counter itself.
+  const crlfCheckout = readFileSync(join(REPOSITORY_ROOT, "host/src/fact-brief.ts"), "utf8").includes("\r\n");
+  assert.ok(
+    crlfCheckout ? reading.folded >= 2 : reading.folded === 0,
+    `folded before matching: ${String(reading.folded)} needle(s)`,
+  );
   process.stdout.write(
     `real tree: suites ${String(reading.population)} · helpers ${String(reading.mutators)} · ` +
       `sites ${String(reading.sites)} · needles ${String(reading.examined)} · folded ${String(reading.folded)} · ` +

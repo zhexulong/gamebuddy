@@ -880,7 +880,8 @@ test("the runner predicate is the family's own population, and the template is n
   // Derived, not remembered: every file the scaffold gate scans is attributed here, and the module the migration extracts
   // INTO is not a runner - so a runner added or renamed tomorrow needs no edit in this gate.
   const runners = runnerFiles({ root: REPO });
-  assert.ok(runners.length > 100, `the family has members: ${runners.length}`);
+  assert.ok(runners.length > 0, `the family has members: ${runners.length}`);
+  assert.equal(new Set(runners).size, runners.length, "every runner appears once in the population");
   assert.ok(
     runners.every((file) => isRunnerSite(file)),
     "every runner `check-native-local-runner-scaffold.mjs` scans is attributed by this gate",

@@ -3,11 +3,6 @@
   "note": "Suites in the tools/ corpus that are red for a reason this step did not fix. Each entry must name a corpus file, an owner and the concrete reason; the runner fails if a listed suite stops failing, so an entry cannot outlive its defect. Remove your entry when the defect is fixed.",
   "exclusions": [
     {
-      "file": "gates/arch/check-code-duplication.test.mjs",
-      "owner": "architecture gate owners",
-      "reason": "the runner predicate is the family's own population, and the template is not in it — AssertionError [ERR_ASSERTION]: the family has members: 49"
-    },
-    {
       "file": "gates/data/check-baseline-paths.test.mjs",
       "owner": "data gate owners",
       "reason": "the real tree: no baseline names a file the index does not carry — AssertionError [ERR_ASSERTION]: a baseline names a file the index does not carry - the tool that owns that baseline records the shrink (`node tools/prelive.mjs --record-shri"
@@ -23,19 +18,9 @@
       "reason": "the committed evidence satisfies the declared shape, and leaves no finding — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
-      "file": "gates/meta/check-fixture-splices-are-live.test.mjs",
-      "owner": "meta gate owners",
-      "reason": "the real tree passes, over a population it prints — AssertionError [ERR_ASSERTION]: measured 36 needle(s)"
-    },
-    {
       "file": "gates/meta/check-gate-premises.test.mjs",
       "owner": "meta gate owners",
       "reason": "the deletion commit's own gate text names the file it deleted, for both gates — AssertionError [ERR_ASSERTION]: the commit that deleted the HUD is the reading this gate exists to produce"
-    },
-    {
-      "file": "gates/product/check-inventory-row-field-rendering.test.mjs",
-      "owner": "product gate owners",
-      "reason": "the tree passes: every renderer places every family it claims and prints every field it owes — AssertionError [ERR_ASSERTION]: the per-turn line claims 68 families: the claim table was read as something smaller"
     },
     {
       "file": "gates/product/check-model-tool-text-efficiency.test.mjs",
@@ -53,11 +38,6 @@
       "reason": "a refusal that names no remedy is a dead end even when one exists by hand — AssertionError [ERR_ASSERTION]: the transition pair has to be named: plan_legal_fixpoint examined 95 pairs (Y=1 talk_to_npc, X=95 published) · accepted 0 · repaired"
     },
     {
-      "file": "gates/product/check-planner-guidance-observation-tools.test.mjs",
-      "owner": "product gate owners",
-      "reason": "the guidance before the rectangle sentence is red on stardew_observe — AssertionError [ERR_ASSERTION]: the planner's text no longer opens a sentence with \"A SHAPE - a 3-wide\", so this suite cannot reproduce the reading the sentence was adde"
-    },
-    {
       "file": "gates/product/check-refusal-action-names.test.mjs",
       "owner": "product gate owners",
       "reason": "real tree is red: refusal_names_an_action_the_catalog_lacks:owning_action=:none_this_action_can_name is reported at integrations/stardew/farmhandexecutioncontroller.modalactions.cs:312"
@@ -71,11 +51,6 @@
       "file": "gates/stardew/audit-stardew-clearing-vocabulary.test.mjs",
       "owner": "stardew gate owners",
       "reason": "the tree this suite runs in answers every published kind, and the census is not empty — AssertionError [ERR_ASSERTION]: partial_clearing_exclusion_stale:tree:already_tapped partial_clearing_exclusion_stale:tree:dead"
-    },
-    {
-      "file": "gates/stardew/audit-stardew-decision-closure.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "the Mod's descriptor record parses to exactly the member vocabulary it declares — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
     },
     {
       "file": "gates/stardew/audit-stardew-receipt-transition-fields.test.mjs",
@@ -93,11 +68,6 @@
       "reason": "the one tile an edge exit names is compared, not skipped — AssertionError [ERR_ASSERTION]: travel.x must be in the hand-written population: it is the defect this gate is for"
     },
     {
-      "file": "gates/stardew/check-stardew-crop-row-derivation.test.mjs",
-      "owner": "stardew gate owners",
-      "reason": "the two populations are read from source, and every worker field is reachable or reasoned — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
-    },
-    {
       "file": "gates/stardew/check-stardew-lifecycle-pins.test.mjs",
       "owner": "stardew gate owners",
       "reason": "the real tests tree holds no pin outside the recorded debt — AssertionError [ERR_ASSERTION]: a pin that is not in the baseline must be derived, and a paid entry deleted"
@@ -108,34 +78,14 @@
       "reason": "a family the per-turn text names answers its pairs, and their baseline entries become stale — TypeError: Cannot read properties of undefined (reading 'classification')"
     },
     {
-      "file": "tools/check-host-production-module-loader.test.mjs",
-      "owner": "tools gate owners",
-      "reason": "normal Host runners resolve inventory-pinned production modules instead of the mutable host/dist root — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
-    },
-    {
       "file": "tools/perf/program-pace.test.mjs",
       "owner": "performance harness owners",
       "reason": "round99's own programs replay as a reading, not as a pass or a failure — AssertionError [ERR_ASSERTION]: ten of them are priceable schedules; the rest are excluded by name"
     },
     {
-      "file": "tools/perf/turn-waste.test.mjs",
-      "owner": "performance harness owners",
-      "reason": "the nothing-changed table names a line of the Mod for every code, and that line mints it — AssertionError [ERR_ASSERTION]: soil_already_tilled must be minted at integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:648"
-    },
-    {
       "file": "tools/replay-gate-on-history.test.mjs",
       "owner": "tools gate owners",
       "reason": "suite file fails on clean HEAD"
-    },
-    {
-      "file": "tools/replay-stardew-navigation-multisource-characterization.test.mjs",
-      "owner": "stardew tooling owners",
-      "reason": "multisource-replay: a valid multi-hop-shaped lineage passes multi-hop replay — AssertionError [ERR_ASSERTION]: false == true"
-    },
-    {
-      "file": "tools/replay-stardew-navigation-operation.test.mjs",
-      "owner": "stardew tooling owners",
-      "reason": "replay: a completed navigation lineage is valid, one terminal, and green — AssertionError [ERR_ASSERTION]: false == true"
     },
     {
       "file": "tools/stardew-native-local-runner-entry.test.mjs",

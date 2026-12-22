@@ -152,9 +152,9 @@ test("red: a pack renderer that prints the reading's count and no proof is named
 test("red: dropping the proof from the composition is its own member, not covered by the renderer", () => {
   // A renderer that reads a map nobody filled is the same silence with more code, so the wiring must fail on its own.
   const before = readReal(COMPOSER_SOURCE);
-  const wired = "composeWorldState(input.snapshot, provedPackCounts(input.events), provedGoneTargets(input.events))";
+  const wired = "    provedPackCounts(input.events),\n    provedGoneTargets(input.events),\n";
   assert.ok(before.includes(wired), "the composition hands the proof to the block today");
-  withComposer(before.replace(wired, "composeWorldState(input.snapshot, provedGoneTargets(input.events))"), (root) => {
+  withComposer(before.replace(wired, "    provedGoneTargets(input.events),\n"), (root) => {
     const { status, codes } = runGate(root);
     assert.equal(status, 1, "the gate fails on an unwired proof");
     assert.ok(
@@ -245,9 +245,9 @@ test("red: a sentence that names the proof but states nothing about it is still 
 test("red: dropping the target proof from the composition is its own member", () => {
   // A reader that consults a map nobody filled is the same silence with more code, exactly as for the pack.
   const before = readReal(COMPOSER_SOURCE);
-  const wired = "composeWorldState(input.snapshot, provedPackCounts(input.events), provedGoneTargets(input.events))";
+  const wired = "    provedPackCounts(input.events),\n    provedGoneTargets(input.events),\n";
   assert.ok(before.includes(wired), "the composition hands the target proof to the block today");
-  withComposer(before.replace(wired, "composeWorldState(input.snapshot, provedPackCounts(input.events))"), (root) => {
+  withComposer(before.replace(wired, "    provedPackCounts(input.events),\n"), (root) => {
     const { status, codes } = runGate(root);
     assert.equal(status, 1, "the gate fails on an unwired target proof");
     assert.ok(

@@ -22,7 +22,7 @@ import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-
  * A surface + producer export pair over the actions the tests name, so the derivation can be falsified on a
  * population this file controls instead of on the shipped tree.
  */
-function world({ actions = ["fish_here"], windows, runners = {} } = {}) {
+function world({ actions = ["accompany_player"], windows, runners = {} } = {}) {
   return {
     surface: {
       schema: "gamebuddy-action-descriptors/v1",
@@ -38,11 +38,13 @@ function world({ actions = ["fish_here"], windows, runners = {} } = {}) {
   };
 }
 
-const FISH_RUNNER = STARDEW_PUBLISHED_ACTION_GATES.find((entry) => entry.actionId === "fish_here").runner;
+const FISH_RUNNER = STARDEW_PUBLISHED_ACTION_GATES.find((entry) => entry.actionId === "accompany_player").runner;
 
 test("a runner that writes the action's own window agrees", () => {
   const report = deriveDeadlineAgreement(
-    world({ runners: { [FISH_RUNNER]: `executeFresh(client, {\n  action: "fish_here",\n  timeoutMs: 60_000,\n});` } }),
+    world({
+      runners: { [FISH_RUNNER]: `executeFresh(client, {\n  action: "accompany_player",\n  timeoutMs: 60_000,\n});` },
+    }),
   );
   assert.equal(report.examined, 1);
   assert.equal(report.agree, 1);
@@ -50,22 +52,24 @@ test("a runner that writes the action's own window agrees", () => {
 });
 
 test("a runner that writes a wider window is red, and the line names both numbers", () => {
-  // The measured defect: `fish_here` publishes 60 s, its runner wrote 120 s, and the live slice came back
+  // The measured defect: `accompany_player` publishes 60 s, its runner wrote 120 s, and the live slice came back
   // `bridge_rejected:invalid_deadline` after a game launch.
   const report = deriveDeadlineAgreement(
-    world({ runners: { [FISH_RUNNER]: `executeFresh(client, {\n  action: "fish_here",\n  timeoutMs: 120_000,\n});` } }),
+    world({
+      runners: { [FISH_RUNNER]: `executeFresh(client, {\n  action: "accompany_player",\n  timeoutMs: 120_000,\n});` },
+    }),
   );
   assert.equal(report.disagree, 1);
   assert.deepEqual(formatDeadlineAgreement(report).slice(0, 3), [
     "actions examined 1 · agree 0 · disagree 1",
     "actions dispatched by a gate runner 1 of 1 · runner-declared windows read 1",
-    "action_deadline_disagreement:fish_here:sender=120000:receiver=60000",
+    "action_deadline_disagreement:accompany_player:sender=120000:receiver=60000",
   ]);
 });
 
 test("a runner that names no window writes the published one, so it agrees by construction", () => {
   const report = deriveDeadlineAgreement(
-    world({ runners: { [FISH_RUNNER]: `executeFresh(client, {\n  action: "fish_here",\n  args: {},\n});` } }),
+    world({ runners: { [FISH_RUNNER]: `executeFresh(client, {\n  action: "accompany_player",\n  args: {},\n});` } }),
   );
   assert.equal(report.agree, 1);
   assert.equal(report.declaredWindowsRead, 0);
@@ -77,7 +81,7 @@ test("a longer LOCAL wait is not a wider request", () => {
   // dispatch's own `timeoutMs` is the deadline under test, or every runner with a generous poll would be red.
   const source = [
     "const accepted = await executeFresh(client, {",
-    '  action: "fish_here",',
+    '  action: "accompany_player",',
     "  timeoutMs: 30_000,",
     "});",
     "await waitForTerminal(receipts, accepted, { timeoutMs: 90_000 });",
@@ -88,14 +92,17 @@ test("a longer LOCAL wait is not a wider request", () => {
 });
 
 test("the scan reads a dispatch's own call, not a nested object literal's key", () => {
-  const source = `executeFresh(client, { action: "fish_here", args: { nested: { timeoutMs: 600_000 } } });`;
+  const source = `executeFresh(client, { action: "accompany_player", args: { nested: { timeoutMs: 600_000 } } });`;
   assert.deepEqual(declaredDispatchWindows(source), [{ line: 1, value: 600_000 }]);
   assert.deepEqual(declaredDispatchWindows(`waitForActionable(client, snapshot, 60_000);`), []);
 });
 
 test("an action with no gate runner is counted, and says why it cannot disagree", () => {
   const report = deriveDeadlineAgreement(
-    world({ actions: ["fish_here", "inspect_world_map"], runners: { [FISH_RUNNER]: "executeFresh(client, {});" } }),
+    world({
+      actions: ["accompany_player", "inspect_world_map"],
+      runners: { [FISH_RUNNER]: "executeFresh(client, {});" },
+    }),
   );
   assert.equal(report.examined, 2);
   assert.equal(report.agree, 2);
@@ -107,7 +114,7 @@ test("an empty population is blocked rather than green", () => {
     () =>
       deriveDeadlineAgreement({
         surface: { actions: [] },
-        windows: { windows: [{ actionId: "fish_here", admittedMs: 60_000 }] },
+        windows: { windows: [{ actionId: "accompany_player", admittedMs: 60_000 }] },
         readRunnerFile: () => null,
       }),
     /action_deadline_population_empty/u,
@@ -115,7 +122,7 @@ test("an empty population is blocked rather than green", () => {
   assert.throws(
     () =>
       deriveDeadlineAgreement({
-        surface: { actions: [{ actionId: "fish_here" }] },
+        surface: { actions: [{ actionId: "accompany_player" }] },
         windows: { windows: [] },
         readRunnerFile: () => null,
       }),
@@ -135,7 +142,7 @@ test("a runner file that cannot be read is blocked, and named", () => {
 });
 
 test("an action the producer's export never names is blocked, not silently agreed", () => {
-  const inputs = world({ actions: ["fish_here"], runners: { [FISH_RUNNER]: "executeFresh(client, {});" } });
+  const inputs = world({ actions: ["accompany_player"], runners: { [FISH_RUNNER]: "executeFresh(client, {});" } });
   assert.throws(
     () =>
       deriveDeadlineAgreement({
@@ -143,7 +150,7 @@ test("an action the producer's export never names is blocked, not silently agree
         windows: { windows: [{ actionId: "move_to_tile", admittedMs: 60_000 }] },
         readRunnerFile: inputs.readRunnerFile,
       }),
-    /action_deadline_window_missing:fish_here/u,
+    /action_deadline_window_missing:accompany_player/u,
   );
 });
 
@@ -158,7 +165,7 @@ test("the shipped tree agrees, and the exit codes separate green from red from b
 test("const-bound timeoutMs values wider than admitted windows also fail RED while comments are ignored", () => {
   const verdict = deriveDeadlineAgreement(
     world({
-      actions: ["fish_here"],
+      actions: ["accompany_player"],
       admittedMs: 60_000,
       runners: {
         [FISH_RUNNER]: [
