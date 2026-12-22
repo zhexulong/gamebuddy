@@ -774,12 +774,15 @@ function newItemsFor(L, driverTexts) {
 const overlaySummary = (text) => {
   let count = null;
   let allZero = true;
+  let blocks = 0;
   for (const blk of collectJson(text)) {
     if (blk && typeof blk === "object" && typeof blk.overlays?.count === "number") {
+      blocks += 1;
       count = blk.overlays.count;
       if (count !== 0) allZero = false;
     }
   }
+  if (blocks === 0) return "not measured (no JSON block carrying overlays in the driver file)";
   return allZero
     ? "count 0 on every surface @ both sizes (measured)"
     : `non-zero overlays: first=${count} (see driver output)`;
@@ -787,20 +790,27 @@ const overlaySummary = (text) => {
 const overflowSummary = (text) => {
   let allZero = true;
   let max = 0;
+  let blocks = 0;
   for (const blk of collectJson(text)) {
     if (blk && typeof blk === "object" && typeof blk.docHorizontalOverflow === "number") {
+      blocks += 1;
       if (blk.docHorizontalOverflow !== 0) allZero = false;
       if (blk.docHorizontalOverflow > max) max = blk.docHorizontalOverflow;
     }
   }
+  if (blocks === 0) return "not measured (no JSON block carrying docHorizontalOverflow in the driver file)";
   return allZero ? "documentElement.scrollWidth - innerWidth = 0 on every surface @ both sizes" : `max=${max}`;
 };
 const regionSummary = (text) => {
   const seen = new Set();
+  let blocks = 0;
   for (const blk of collectJson(text)) {
-    if (blk && typeof blk === "object" && Array.isArray(blk.surfaceRegions))
+    if (blk && typeof blk === "object" && Array.isArray(blk.surfaceRegions)) {
+      blocks += 1;
       for (const r of blk.surfaceRegions) seen.add(r);
+    }
   }
+  if (blocks === 0) return "not measured (no JSON block carrying surfaceRegions in the driver file)";
   return `${seen.size} distinct testid region(s) seen: [${[...seen].join(", ")}]`;
 };
 
@@ -826,7 +836,8 @@ function buildReport({ paths, run, launch, rootLayout, cleanupLogText }) {
   R.push("and that is by design rather than a missing section.");
   R.push("");
 
-  const g = driver(paths, "g-defects") ?? "";
+  const gFacts = driver(paths, "g-defects");
+  const g = gFacts ?? "";
   const sweepBlocks = [];
   const lines = g.split("\n");
   for (const entry of collectJsonLines(g)) {
@@ -861,8 +872,14 @@ function buildReport({ paths, run, launch, rootLayout, cleanupLogText }) {
       });
     }
   }
-  if (defects.length === 0) {
-    R.push("  none recorded by the sweep (every computed check passed on every surface/width pair)");
+  if (sweepBlocks.length === 0) {
+    R.push(
+      gFacts === null
+        ? "  not measured: the g-defects driver wrote no facts file, so the sweep checked nothing"
+        : "  not measured: the g-defects facts file carries no DEFECT SWEEP block, so the sweep checked nothing",
+    );
+  } else if (defects.length === 0) {
+    R.push(`  none recorded by the sweep (every check in its ${sweepBlocks.length} DEFECT SWEEP block(s) passed)`);
   } else {
     let n = 1;
     for (const defect of defects) {

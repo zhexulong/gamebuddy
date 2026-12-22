@@ -70,7 +70,14 @@ import {
   teardownRun,
   writeLeftoversReading,
 } from "./lib/run-owner.mjs";
-import { captureTotals, describeRound, PHASES, roundSchedule, runRound } from "./lib/run-phases.mjs";
+import {
+  captureTotals,
+  describeCompletion,
+  describeRound,
+  PHASES,
+  roundSchedule,
+  runRound,
+} from "./lib/run-phases.mjs";
 import {
   closeRunInvocation,
   describeReaper,
@@ -652,7 +659,7 @@ async function main() {
       const schedule = roundSchedule(worlds);
       const round = await runRound({ schedule, runPhase: roundPhase, log: (line) => console.log(line) });
       for (const line of describeRound(round)) console.log(line);
-      console.log("DONE-FULL-RUN");
+      console.log(describeCompletion(round));
       process.exit(
         close({
           code: round.code,

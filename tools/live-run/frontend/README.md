@@ -165,7 +165,10 @@ So `DONE-CAPTURE failed=1 of 23` in the shared invocation no longer costs `x-gam
 `z-game-disconnect` their reading (ROUND33D measured exactly that cost: one reading out of four,
 `.tmp/lane-round33d.md` §5.3). The round's exit code is the worst red phase's own code, and the summary quotes
 each invocation's own totals - `ROUND: shared attempted: launch=0 capture=3 -- DONE-CAPTURE failed=1 of 23 …` -
-so continuing can never present a red round as green.
+so continuing can never present a red round as green. A round with no red phase but a `not-measured`,
+`blocked-by-product` or done-marker-`skipped` driver carries its own verdict (`not_measured`, `blocked` or
+`skipped`) and prints `DONE-FULL-RUN verdict=<verdict>`; only a round where every scheduled driver measured
+prints the green `ROUND: no phase is red, and the round exits 0` / `DONE-FULL-RUN verdict=passed` completion.
 
 Two dependencies are printed rather than assumed:
 
@@ -265,7 +268,8 @@ settings control widths; the contrast floor (lowest text contrast anywhere). A p
 `report` assembles `README.txt` (metadata: pinned commit, overlay proof, generation facts, entry
 facts, `measureRunRoots` both halves, measurements per driver) and `REPORT.txt` (the 缺陷清单 by
 surface + width, the resolved-probes section, what is right, and a plain *"I am reporting computed
-facts, not pixels"* statement).
+facts, not pixels"* statement). When a driver wrote no facts file or no measured block, the report
+says `not measured` rather than summarizing the absence as zeroes or as every check passing.
 
 ## Cleanup, and what a failed phase leaves behind
 
