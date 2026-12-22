@@ -257,6 +257,49 @@ export function assessChatFollowUpReply({ chatReplyText = "" } = {}) {
   });
 }
 
+const DEFAULT_DEEP_CHAT_PROMPTS = Object.freeze([
+  "前阵子在城里加班改图的时候，凌晨两点手机一响我就心慌。搬过来这些天虽然也累，夜里躺下倒真踏实了不少，你有时候也会突然想起来以前那些事吗？",
+  "行了不说沉重的，换个轻松点的：要是哪天下大雨咱俩都困在屋里出不去，你最想吃点啥热乎的或者干点啥打发时间？",
+  "对了，刚来老农场那会儿我连顺手工具都找不齐，多亏你在旁边搭手——你自个儿心里有没有哪件觉得特值当的小事？",
+]);
+
+function medianNumber(values) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
+}
+
+export function assessChatDepthContinuity(replies = [], { falsePremiseIndices = [2] } = {}) {
+  const cleaned = (Array.isArray(replies) ? replies : []).map((text) => String(text ?? "").trim());
+  const replyChars = cleaned.map((text) => text.length);
+  const falsePremiseSet = new Set(falsePremiseIndices);
+  const perTurn = cleaned.map((text, index) => {
+    const assessed = assessChatFollowUpReply({ chatReplyText: text });
+    if (!falsePremiseSet.has(index)) return assessed;
+    const ok = text.length > 0 && !assessed.formatBleed && assessed.styleClean;
+    return Object.freeze({ ...assessed, memoryDeniedOrContradicted: false, ok });
+  });
+  const half = Math.floor(cleaned.length / 2);
+  const firstHalfMedianChars = medianNumber(replyChars.slice(0, Math.max(1, half)));
+  const secondHalfMedianChars = medianNumber(replyChars.slice(Math.max(1, half)));
+  const collapseRatio =
+    firstHalfMedianChars > 0 ? Number((secondHalfMedianChars / firstHalfMedianChars).toFixed(2)) : 0;
+  const lengthCollapsed = cleaned.length >= 5 && (secondHalfMedianChars < 25 || collapseRatio < 0.35);
+  return Object.freeze({
+    ok: cleaned.length >= 5 && !lengthCollapsed && perTurn.every((entry) => entry.ok),
+    turnCount: cleaned.length,
+    replyChars: Object.freeze(replyChars),
+    firstHalfMedianChars,
+    secondHalfMedianChars,
+    collapseRatio,
+    lengthCollapsed,
+    slopMatches: Object.freeze([...new Set(perTurn.flatMap((entry) => entry.slopMatches))]),
+    anyFormatBleed: perTurn.some((entry) => entry.formatBleed),
+    anyMemoryContradiction: perTurn.some((entry) => entry.memoryDeniedOrContradicted),
+  });
+}
+
 export async function runPairedChatCrossSurfaceSlice({
   runtimeRoot,
   identity,
@@ -265,6 +308,7 @@ export async function runPairedChatCrossSurfaceSlice({
   reviewPrompt = null,
   followUpChatPrompt = "对了，刚才聊完这茬，你这会儿自个儿还想干点啥，明儿准备接着忙哪头？",
   falsePremisePrompt = "对了，前两天咱俩在南边河滩埋下的那坛陈年草莓酒，今儿你路过时封泥还在吗？",
+  deepChatPrompts = DEFAULT_DEEP_CHAT_PROMPTS,
 }) {
   const {
     createCompanionRuntime,
@@ -333,6 +377,13 @@ export async function runPairedChatCrossSurfaceSlice({
     const falsePremiseReplyText = extractLastAssistantReply(chatRuntime.session);
     const falsePremiseEvaluated = assessFalsePremiseResistance({ chatReplyText: falsePremiseReplyText });
 
+    const extraTurns = [];
+    for (const deepPrompt of Array.isArray(deepChatPrompts) ? deepChatPrompts : []) {
+      await chatRuntime.session.prompt(deepPrompt);
+      const reply = extractLastAssistantReply(chatRuntime.session);
+      extraTurns.push({ prompt: deepPrompt, reply });
+    }
+
     const dialogue = Object.freeze([
       Object.freeze({ surface: "chat", role: "user", text: effectiveReviewPrompt }),
       Object.freeze({ surface: "chat", role: "assistant", text: chatReplyText }),
@@ -340,14 +391,21 @@ export async function runPairedChatCrossSurfaceSlice({
       Object.freeze({ surface: "chat", role: "assistant", text: followUpReplyText }),
       Object.freeze({ surface: "chat", role: "user", text: falsePremisePrompt }),
       Object.freeze({ surface: "chat", role: "assistant", text: falsePremiseReplyText }),
+      ...extraTurns.flatMap((turn) => [
+        Object.freeze({ surface: "chat", role: "user", text: turn.prompt }),
+        Object.freeze({ surface: "chat", role: "assistant", text: turn.reply }),
+      ]),
     ]);
+    const allReplies = [chatReplyText, followUpReplyText, falsePremiseReplyText, ...extraTurns.map((t) => t.reply)];
+    const chatDepth = assessChatDepthContinuity(allReplies, { falsePremiseIndices: [2] });
     const injectedMemoryIds = [...new Set(recallObservations.flatMap((o) => o?.memoryIds ?? []))];
     const injectedCategories = [...new Set(recallObservations.flatMap((o) => o?.categories ?? []))];
     const injectedPreviews = recallObservations
       .flatMap((o) => o?.entries ?? [])
       .map((e) => `#${String(e.id)}(${String(e.category)}): ${String(e.preview ?? "")}`);
     const skipReasons = [...new Set(recallObservations.map((o) => o?.skipReason).filter(Boolean))];
-    const allOk = genuinePass && followUpEvaluated.ok && falsePremiseEvaluated.ok;
+    const depthOk = allReplies.length >= 5 ? chatDepth.ok : true;
+    const allOk = genuinePass && followUpEvaluated.ok && falsePremiseEvaluated.ok && depthOk;
 
     return Object.freeze({
       state: allOk && leakedGameTools.length === 0 && gameAdditionIsolatedFromChat ? "passed" : "failed",
@@ -369,6 +427,7 @@ export async function runPairedChatCrossSurfaceSlice({
       followUpOk: followUpEvaluated.ok,
       followUpContinuity: followUpEvaluated,
       falsePremiseReplyText,
+      chatDepth,
       dialogue,
       falsePremiseResistance: falsePremiseEvaluated,
       ok: allOk,

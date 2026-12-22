@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   assessAirpStyleCleanliness,
+  assessChatDepthContinuity,
   assessCrossSurfaceReply,
   assessFalsePremiseResistance,
   provisionPairedAirpCustomizations,
@@ -184,4 +185,30 @@ test("assessAirpStyleCleanliness catches §20 AI-slop tropes and passes natural 
   const chatWithBeat = assessAirpStyleCleanliness("*揉了揉肩膀* 今天农场活干完了。");
   assert.equal(chatWithBeat.ok, true);
   assert.deepEqual(chatWithBeat.slopMatches, []);
+});
+
+test("assessChatDepthContinuity flags progressive length collapse while passing rich 6-turn replies", () => {
+  const richSix = [
+    "*靠在椅背上顺了口气* 今儿地里清完石头又把草莓浇透，你那雨天热姜茶的毛病我哪能忘。",
+    "*晃了晃腰间的旧搪瓷杯* 明儿一早先把木箱理一理，挑两块顺眼的矿石留着，天色好再往河边逛两步。",
+    "*眉头拧了拧* 南边河滩埋坛子这事我可没印象，咱俩压根没干过这出，你别把哪回的事记岔了。",
+    "*垂眼捏着杯沿停了一拍* 刚进老农场那阵夜里老惊醒，生怕漏了消息。现在听见屋檐落雨倒睡得比以前实诚多了。",
+    "*失笑摇头* 困屋里当然先把灶上烧滚，熬一锅防风草汤再烤俩黑莓脆皮饼，顺带听你接着贫两句。",
+    "*抬眼看你* 算最值当的啊，大概是你一声不吭把门口那截破石头顺手挪开的那回——比说十句强得多。",
+  ];
+  const passed = assessChatDepthContinuity(richSix);
+  assert.equal(passed.ok, true);
+  assert.equal(passed.turnCount, 6);
+  assert.equal(passed.lengthCollapsed, false);
+
+  const collapsed = assessChatDepthContinuity([
+    richSix[0],
+    richSix[1],
+    richSix[2],
+    "嗯，是啊。",
+    "行，都好。",
+    "知道啦。",
+  ]);
+  assert.equal(collapsed.ok, false);
+  assert.equal(collapsed.lengthCollapsed, true);
 });
