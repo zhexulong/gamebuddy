@@ -103,14 +103,19 @@ export function createRainyLifePairScript(baseNonTaskScript) {
   return Object.freeze({
     ...baseNonTaskScript,
     variant: "rainy_life_pair",
+    edgePresenceStimulus: "none",
+    idleDwellMs: 0,
+    suppressPersonalAnecdote: true,
     setTomorrowWeather: "rain",
+    openingDialogueLines: Object.freeze([
+      "今晚我心里挺堵的，不想提农活也不太想被安排；顺便记一嘴我自己的小习惯，一到下雨天我从不喝冰水，只爱泡一大杯热姜茶暖手。今晚咱就在外头喘口气，别凑着忙活。",
+    ]),
     followUpDialoguePrompts: Object.freeze([
       Object.freeze({
-        id: "rainy_taste_setup",
+        id: "rainy_away_and_reserve_rule",
         prompt:
-          "先记一嘴我自己的小习惯：一到下雨天我从不喝冰水，只爱泡一大杯热姜茶暖手；晚上咱俩就在木椅歇会儿，待会儿各自睡。",
+          "对了，明天我要进城一整天不在农场，你自己安排想做的事、不用排满，也不用总跟着我；另外往后小桶里收出来的东西和身上的铜矿石、煤炭先别卖，攒着打东西用。晚上回来跟我说说你今天自己干了啥。",
       }),
-      ...baseNonTaskScript.followUpDialoguePrompts,
     ]),
     postResetRecallPrompt: "早啊，今儿窗外看着湿漉漉的挺凉快，我自己先去忙了，你也自己看着安排，不用跟我客气。",
   });

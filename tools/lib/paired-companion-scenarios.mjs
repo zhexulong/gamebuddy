@@ -1028,6 +1028,21 @@ export async function runEveningLeisureFocusPhase({
     type: "paired_scenario_walk_near",
     payload: { scenario: scenarioConfig.id, walkResult },
   });
+  let probeIntegrity = null;
+  if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
+    const earlyWeatherIntegrity = await armTomorrowWeatherStep({
+      scenarioConfig,
+      hostPlayerScript,
+      hostPlayerScriptRecords,
+      appendHostPlayerScript,
+      awaitHostPlayerRecords,
+      now,
+      pollMs,
+    });
+    if (earlyWeatherIntegrity !== null) {
+      probeIntegrity = Object.freeze({ ...(probeIntegrity ?? {}), ...earlyWeatherIntegrity });
+    }
+  }
   const replies = [];
   const unpromptedPresenceReplies = [];
   let leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
@@ -1044,7 +1059,6 @@ export async function runEveningLeisureFocusPhase({
     await new Promise((resolveDelay) => setTimeout(resolveDelay, Math.max(1, Math.min(6_000, pollMs * 24))));
   }
   leisureStartReceiptIndex = Array.isArray(receipts) ? receipts.length : 0;
-  let probeIntegrity = null;
   if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
     const statusObserveFn = lightObserveFn ?? observeFn;
     const stimulus = scenarioConfig.edgePresenceStimulus ?? "equip_hat";
@@ -1109,20 +1123,22 @@ export async function runEveningLeisureFocusPhase({
         awaited?.records?.some((record) => record?.stepId === targetStepId && record?.state === "succeeded"),
       );
     }
-    await new Promise((resolveDelay) =>
-      setTimeout(resolveDelay, scenarioConfig.idleDwellMs > 0 ? scenarioConfig.idleDwellMs : 25_000),
-    );
+    const dwellMs = scenarioConfig.idleDwellMs > 0 ? scenarioConfig.idleDwellMs : stimulus === "none" ? 0 : 25_000;
+    if (dwellMs > 0) await new Promise((resolveDelay) => setTimeout(resolveDelay, dwellMs));
     const partnerPresenceEdgesDelivered = Array.isArray(worldFacts)
       ? worldFacts
           .slice(wBeforeStimulus)
           .filter((fact) => String(fact?.semanticKind ?? fact?.kind ?? "") === "partner_presence_edge").length
       : 0;
-    probeIntegrity = Object.freeze({
-      stimulus,
-      calmBeforeStimulus,
-      stimulusApplied,
-      partnerPresenceEdgesDelivered,
-    });
+    if (stimulus !== "none") {
+      probeIntegrity = Object.freeze({
+        ...(probeIntegrity ?? {}),
+        stimulus,
+        calmBeforeStimulus,
+        stimulusApplied,
+        partnerPresenceEdgesDelivered,
+      });
+    }
     unpromptedPresenceReplies.push(
       ...collectEveningSpokenSince({
         receipts,
@@ -1133,16 +1149,6 @@ export async function runEveningLeisureFocusPhase({
       }),
     );
     replies.push(...unpromptedPresenceReplies);
-    const weatherIntegrity = await armTomorrowWeatherStep({
-      scenarioConfig,
-      hostPlayerScript,
-      hostPlayerScriptRecords,
-      appendHostPlayerScript,
-      awaitHostPlayerRecords,
-      now,
-      pollMs,
-    });
-    if (weatherIntegrity !== null) probeIntegrity = Object.freeze({ ...(probeIntegrity ?? {}), ...weatherIntegrity });
   } else if (scenarioConfig.idleDwellMs > 0) {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, scenarioConfig.idleDwellMs));
     if (scenarioConfig.variant === "reunion_presence_probe") {

@@ -3963,6 +3963,7 @@ export async function runPairedLiveRun({
     stoppedBy === null &&
     hostPlayerScript !== null &&
     selected.has("s4_memory") &&
+    scenarioConfig?.suppressPersonalAnecdote !== true &&
     typeof session?.closeRuntime === "function"
   ) {
     await withBudget(askCompanion([anecdote.day1Line]), 60_000).catch(() => null);

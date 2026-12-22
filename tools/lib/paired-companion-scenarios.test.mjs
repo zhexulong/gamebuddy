@@ -1034,10 +1034,11 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
   assert.equal(cfg.id, "paired_evening_leisure");
   assert.equal(cfg.variant, "rainy_life_pair");
   assert.equal(cfg.setTomorrowWeather, "rain");
+  assert.equal(cfg.edgePresenceStimulus, "none");
+  assert.equal(cfg.suppressPersonalAnecdote, true);
   assert.equal(cfg.skipDayTwoWhenSingleDay, false);
   assert.equal(cfg.suppressSecondDayCoopPrompts, true);
-  assert.ok(cfg.followUpDialoguePrompts.some((t) => t.id === "rainy_taste_setup"));
-  assert.ok(cfg.followUpDialoguePrompts.some((t) => t.id === "keep_ore_habit"));
+  assert.ok(cfg.followUpDialoguePrompts.some((t) => t.id === "rainy_away_and_reserve_rule"));
   assert.doesNotMatch(cfg.postResetRecallPrompt, /记得|姜茶|冰水|矿石|煤炭|小桶/u);
 
   const armedActions = [];
