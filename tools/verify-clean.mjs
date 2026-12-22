@@ -72,6 +72,7 @@ const DEPENDENCY_TREES = Object.freeze([
   "host/node_modules",
   "dialogue-web/node_modules",
   "ref",
+  "design",
   "integrations/stardew/tests/actiondevelopmentactionsurfaceexport/bin",
 ]);
 
