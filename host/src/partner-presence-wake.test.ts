@@ -487,3 +487,57 @@ test("partner_presence_wake allows low stamina drops on localized Chinese farm/i
   );
   service.close();
 });
+
+test("partner_presence_wake preserves deferred appearance/exertion edges across busy work turns and wakes once idle", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+
+  adapter.emit(snapshotWithFarmer(1, { staminaBand: "normal", hatDisplayName: "none" }));
+  await settle();
+  const initialCount = scripted.prompts.length;
+
+  // Player drops to low stamina & puts on a hat while companion is busy in a chore.
+  adapter.emit(
+    snapshotWithFarmer(2, { staminaBand: "low", hatDisplayName: "草帽" }, { actorDispositionKind: "executing" }),
+  );
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.deferred, "actor_busy");
+
+  // Mid-chore turn flushes (e.g. a native_notice / world notice opens while still busy executing).
+  adapter.emit({
+    source: "stardew_mod",
+    kind: "world_fact",
+    eventId: "fact_busy_mid_chore",
+    sourceEventId: "fact_busy_mid_chore",
+    correlationId: "fact_busy_mid_chore",
+    occurredAtMs: BASE_MS + 200,
+    revision: 2,
+    semanticKind: "native_notice",
+    payload: { message: "Inventory is getting full." },
+  });
+  await settle();
+  assert.equal(scripted.prompts.length, initialCount + 1, "busy chore receipt opened its own turn");
+  assert.doesNotMatch(
+    scripted.prompts.at(-1) ?? "",
+    /草帽|体力/u,
+    "busy mid-chore turn must not prematurely burn deferred appearance/exertion edges",
+  );
+
+  // Companion finishes chore and returns to idle: deferred edges must still wake calmly.
+  adapter.emit(snapshotWithFarmer(3, { staminaBand: "low", hatDisplayName: "草帽" }, { actorDispositionKind: "idle" }));
+  await settle();
+  assert.equal(loop.pump.partnerPresenceWake.deferred, undefined);
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    1,
+    "preserved outfit/exertion edges must wake partnerPresenceEdge once idle",
+  );
+  const presencePrompt = scripted.prompts.slice(initialCount + 1).find((prompt) => /同伴动态变化/u.test(prompt)) ?? "";
+  assert.match(presencePrompt, /草帽/u);
+  assert.match(presencePrompt, /体力/u);
+
+  service.close();
+});

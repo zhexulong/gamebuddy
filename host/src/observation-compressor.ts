@@ -187,9 +187,12 @@ export type ObservationEdge = Readonly<{
 
 export interface ObservationCompressor {
   observeSnapshot(snapshot: Snapshot, nowMs?: number): void;
-  markTurnDelivered(nowMs?: number): void;
-  pendingEdges(nowMs?: number): readonly ObservationEdge[];
-  formatDigest(nowMs?: number): string;
+  markTurnDelivered(nowMs?: number, options?: Readonly<{ preserveKinds?: ReadonlySet<EdgeKind> }>): void;
+  pendingEdges(
+    nowMs?: number,
+    options?: Readonly<{ excludeEdgeKinds?: ReadonlySet<EdgeKind> }>,
+  ): readonly ObservationEdge[];
+  formatDigest(nowMs?: number, options?: Readonly<{ excludeEdgeKinds?: ReadonlySet<EdgeKind> }>): string;
   readonly spanCount: number;
   readonly pendingEdgeCount: number;
 }
@@ -534,27 +537,45 @@ export function createObservationCompressor(
       }
     },
 
-    markTurnDelivered(): void {
+    markTurnDelivered(nowMs: number = Date.now(), options?: Readonly<{ preserveKinds?: ReadonlySet<EdgeKind> }>): void {
+      const preserveKinds = options?.preserveKinds;
+      if (preserveKinds === undefined || preserveKinds.size === 0) {
+        pendingEdges.length = 0;
+        return;
+      }
+      const cutoff = nowMs - edgeTtlMs;
+      const retained = pendingEdges.filter((edge) => edge.atMs >= cutoff && preserveKinds.has(edge.kind));
       pendingEdges.length = 0;
+      for (const edge of retained.slice(-maxEdges)) pendingEdges.push(edge);
     },
 
-    pendingEdges(nowMs: number = Date.now()): readonly ObservationEdge[] {
+    pendingEdges(
+      nowMs: number = Date.now(),
+      options?: Readonly<{ excludeEdgeKinds?: ReadonlySet<EdgeKind> }>,
+    ): readonly ObservationEdge[] {
       const cutoff = nowMs - edgeTtlMs;
       while (pendingEdges.length > 0 && pendingEdges[0]!.atMs < cutoff) pendingEdges.shift();
-      return Object.freeze([...pendingEdges]);
+      const excludeKinds = options?.excludeEdgeKinds;
+      if (excludeKinds === undefined || excludeKinds.size === 0) return Object.freeze([...pendingEdges]);
+      return Object.freeze(pendingEdges.filter((edge) => !excludeKinds.has(edge.kind)));
     },
 
-    formatDigest(nowMs: number = Date.now()): string {
+    formatDigest(nowMs: number = Date.now(), options?: Readonly<{ excludeEdgeKinds?: ReadonlySet<EdgeKind> }>): string {
       const cutoff = nowMs - edgeTtlMs;
       while (pendingEdges.length > 0 && pendingEdges[0]!.atMs < cutoff) pendingEdges.shift();
+      const excludeKinds = options?.excludeEdgeKinds;
+      const visibleEdges =
+        excludeKinds === undefined || excludeKinds.size === 0
+          ? pendingEdges
+          : pendingEdges.filter((edge) => !excludeKinds.has(edge.kind));
 
       const hasMultiFrameHistory =
-        pendingEdges.length > 0 || spans.length > 1 || spans.some((span) => span.samples > 1);
+        visibleEdges.length > 0 || spans.length > 1 || spans.some((span) => span.samples > 1);
       if (!hasMultiFrameHistory) return "";
 
       const lines: string[] = [];
-      if (pendingEdges.length > 0) {
-        const edgeText = pendingEdges
+      if (visibleEdges.length > 0) {
+        const edgeText = visibleEdges
           .map((edge) => `-${formatAgeShort(nowMs - edge.atMs)} ${edge.actor} ${edge.detail}`)
           .join("; ");
         lines.push(`edges: ${edgeText}`);

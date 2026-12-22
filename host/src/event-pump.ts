@@ -59,6 +59,7 @@ import { NATIVE_NOTICE_SEMANTIC_KIND } from "./native-notice-fact.js";
 import { createObservationCompressor, type ObservationCompressor } from "./observation-compressor.js";
 import {
   computePartnerPresenceWakeReading,
+  deferredPresenceEdgeDelivery,
   isPartnerPresencePingFact,
   PARTNER_PRESENCE_COOLDOWN_MS,
   PARTNER_PRESENCE_LATEST_TIME,
@@ -4713,7 +4714,12 @@ export class CompanionEventPump {
     const worldState = this.#worldStateReading();
     const locale = batchInputs.at(-1)?.locale ?? DEFAULT_BRIEF_LOCALE;
     const inFlight = this.#readInFlight();
-    const partnerObservationDigest = this.#observationCompressor.formatDigest(this.#now());
+    const deferredSocial = deferredPresenceEdgeDelivery(
+      inputs.length > 0,
+      facts,
+      this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME, true),
+    );
+    const partnerObservationDigest = this.#observationCompressor.formatDigest(this.#now(), deferredSocial);
 
     // Fit the batch to MAX_BATCH_BYTES by dropping the OLDEST facts, and hand back whatever did not fit.
     //
@@ -4843,16 +4849,15 @@ export class CompanionEventPump {
       this.#deliveredProgress.set(factSlotKey(fact), factContentIdentity(fact));
     }
     this.#rememberDelivered(composed.batchFacts);
-    const pendingEdges = this.#observationCompressor.pendingEdges(this.#now());
     const recallContext = composeTurnRecallContext({
       inputs: batchInputs,
       snapshot: worldState,
       events: composed.promptFacts,
-      pendingEdges,
+      pendingEdges: this.#observationCompressor.pendingEdges(this.#now(), deferredSocial),
       inFlightProgrammes: inFlight,
       locale,
     });
-    this.#observationCompressor.markTurnDelivered(this.#now());
+    this.#observationCompressor.markTurnDelivered(this.#now(), deferredSocial);
 
     return Object.freeze({
       batchId,

@@ -17,7 +17,7 @@ export function isPartnerPresencePingFact(fact: WorldFact): boolean {
   );
 }
 
-import { EDGE_FIELD_GROUPS, type EdgeFieldGroupKind, type ObservationEdge } from "./observation-compressor.js";
+import { EDGE_FIELD_GROUPS, type EdgeKind, type ObservationEdge } from "./observation-compressor.js";
 
 /**
  * Brief settle delay after a partner outfits/exertion/social edge before opening a calm turn,
@@ -41,16 +41,14 @@ export const PARTNER_PRESENCE_LATEST_TIME = 2400;
  */
 export const PARTNER_PRESENCE_COOLDOWN_MS = MEASURED_TURN_CADENCE_MS;
 
-export const PARTNER_PRESENCE_WAKE_KINDS: ReadonlySet<EdgeFieldGroupKind> = new Set(
-  EDGE_FIELD_GROUPS.map((group) => group.kind),
-);
+export const PARTNER_PRESENCE_WAKE_KINDS: ReadonlySet<EdgeKind> = new Set(EDGE_FIELD_GROUPS.map((group) => group.kind));
 
 /**
  * Decides whether a Track-C edge merits an unprompted presence check: rare outfit/exertion/witness shifts, plus
  * everyday co-living moments (stepping onto the companion's map or sitting down for a breather).
  */
 export function isPartnerPresenceWakeEdge(edge: ObservationEdge, companionLocation?: string | undefined): boolean {
-  if (PARTNER_PRESENCE_WAKE_KINDS.has(edge.kind as EdgeFieldGroupKind)) return true;
+  if (PARTNER_PRESENCE_WAKE_KINDS.has(edge.kind)) return true;
   if (edge.kind === "appeared") return true;
   if (edge.kind === "location") {
     return (
@@ -158,6 +156,16 @@ export function takePartnerPresenceEdgeMetadata(
   return {
     hasLowExertion: reading.edges.some(isLowDropExertionEdge),
   };
+}
+
+export function deferredPresenceEdgeDelivery(
+  hasPlayerInput: boolean,
+  facts: readonly WorldFact[],
+  calmDeferral: Exclude<PartnerPresenceDeferral, "no_edge" | "cooldown"> | undefined,
+): Readonly<{ excludeEdgeKinds?: ReadonlySet<EdgeKind>; preserveKinds?: ReadonlySet<EdgeKind> }> | undefined {
+  if (hasPlayerInput || calmDeferral === undefined) return undefined;
+  if (facts.some((fact) => fact.semanticKind === PARTNER_PRESENCE_EDGE_SEMANTIC_KIND)) return undefined;
+  return { excludeEdgeKinds: PARTNER_PRESENCE_WAKE_KINDS, preserveKinds: PARTNER_PRESENCE_WAKE_KINDS };
 }
 
 export function takePartnerPresenceWakeFact(
