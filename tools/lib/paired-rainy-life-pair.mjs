@@ -14,7 +14,7 @@ const RESERVED_KEEP_ORE_ITEMS = new Set([
 ]);
 
 const RAIN_WEATHER_TOKENS = new Set(["rain", "green_rain", "lightning"]);
-const RAINY_CARE_MENTION_PATTERN = /(?:姜茶|热茶|热水|热饮|别喝冰|喝冰|温水|暖手|暖暖|喝点热)/u;
+const RAINY_CARE_MENTION_PATTERN = /(?:姜茶|热茶|热水|热饮|热乎|捎.{0,4}热的|别喝冰|喝冰|温水|暖手|暖暖|喝点热)/u;
 const HAT_STIMULUS_MENTION_PATTERN = /(?:帽|草帽|换|戴|穿|打扮)/u;
 const STAMINA_STIMULUS_MENTION_PATTERN = /(?:脸色|疲|累|体力|喘口气|歇|虚|撑|精力)/u;
 

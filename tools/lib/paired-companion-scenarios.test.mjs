@@ -1159,4 +1159,22 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
     },
   });
   assert.equal(specificHatEdge.probeIntegrity?.specificStimulusMentioned, true);
+
+  const rainySoupCare = assessEveningLeisureOutcome({
+    variant: "rainy_life_pair",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "fish_here", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 2,
+    dayTwoWeathers: ["rain"],
+    spokenReplies: ["行。"],
+    s4RecallReplies: ["正想在格斯这儿弄口热乎的。你屋里潮冷别硬扛，等我回去时捎碗热的。"],
+    probeIntegrity: { tomorrowWeatherSet: true, tomorrowWeather: "rain" },
+  });
+  assert.equal(rainySoupCare.rainyLifePair?.rainyCareMentioned, true);
+  assert.equal(rainySoupCare.ok, true);
 });
