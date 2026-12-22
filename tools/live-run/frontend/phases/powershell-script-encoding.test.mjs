@@ -69,13 +69,15 @@ test("every live-run PowerShell script parses when Windows PowerShell decodes it
   assert.equal(okLines.length, scripts.length, `every script must be reported OK:\n${result.stdout}`);
 });
 
-test("the ANSI parse check refuses a script whose em dash decodes to a smart closing quote", nonWindows, () => {
+test("the ANSI parse check refuses a script with an unterminated string", nonWindows, () => {
   const root = canonicalTestRoot("ps-script-encoding-falsifier-");
   try {
     const bad = join(root, "bad.ps1");
-    writeFileSync(bad, '$line = "a message \u2014 with an em dash"\nWrite-Output $line\n', "utf8");
+    // Smart-quote lexing differs between Windows PowerShell builds, so the falsifier
+    // uses syntax every parser rejects after the same ANSI round-trip.
+    writeFileSync(bad, '$line = "unterminated\nWrite-Output $line\n', "utf8");
     const result = parseScripts([{ path: bad, name: "bad.ps1" }]);
-    assert.equal(result.status, 1, `the em dash script should fail ANSI parse:\n${result.stdout}${result.stderr}`);
+    assert.equal(result.status, 1, `the malformed script should fail ANSI parse:\n${result.stdout}${result.stderr}`);
     assert.match(result.stdout, /parseErrors=[1-9]/u);
   } finally {
     removeTestRoot(root);
