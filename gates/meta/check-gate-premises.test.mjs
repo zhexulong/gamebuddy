@@ -331,21 +331,27 @@ test("the gate is reachable: a script runs it, and the prelive register says whe
   );
 });
 
-test("a public checkout without the design mount skips design premises; a mounted design tree still reports a missing document", () => {
-  const gate = "gates/sample/check-design-premise.mjs";
-  const source = 'const PREMISE = "design/fact-authority.md";\n';
-  const read = (path) => {
-    if (path === gate) return source;
-    throw new Error(`missing ${path}`);
-  };
-  const files = new Map();
-  const exists = (path) => files.has(path);
-  const absent = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
-  assert.deepEqual(absent.findings, []);
-  files.set("design", true);
-  const missing = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
-  assert.deepEqual(
-    missing.findings.map((entry) => entry.code),
-    [`gate_premise_missing:${gate}:design/fact-authority.md`],
-  );
+test("a public checkout skips declared paths under absent external mounts; a present mount still reports a missing document", () => {
+  const cases = [
+    ["design", "design/fact-authority.md"],
+    ["ref/external/StardewValleyDecompiled", "ref/external/StardewValleyDecompiled"],
+  ];
+  for (const [mount, premise] of cases) {
+    const gate = "gates/sample/check-external-premise.mjs";
+    const source = "const PREMISE = " + JSON.stringify(premise) + ";" + String.fromCharCode(10);
+    const read = (file) => {
+      if (file === gate) return source;
+      throw new Error("missing " + file);
+    };
+    const files = new Map();
+    const exists = (path) => files.has(path);
+    const absent = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
+    assert.deepEqual(absent.findings, []);
+    files.set(mount, true);
+    const missing = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
+    assert.deepEqual(
+      missing.findings.map((entry) => entry.code),
+      premise === mount ? [] : ["gate_premise_missing:" + gate + ":" + premise],
+    );
+  }
 });

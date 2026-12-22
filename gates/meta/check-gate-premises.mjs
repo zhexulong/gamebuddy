@@ -81,6 +81,9 @@ import { gateFiles } from "../registry.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BASELINE = "tools/gate-premises-baseline.json";
 
+/** Checkouts without private/derived documentation or decompiled-game mounts skip only those declared paths. */
+const OPTIONAL_EXTERNAL_MOUNTS = Object.freeze(["design", "ref/external/StardewValleyDecompiled"]);
+
 /** How far an import chain is followed: a gate, the declarations it imports, and the declarations those import. */
 const IMPORT_DEPTH = 3;
 
@@ -264,9 +267,10 @@ export function checkPremises({
     derived.push({ gate, inputs: declared, modulesRead });
     for (const path of declared) {
       const key = `${gate}::${path}`;
-      // design/ is the private documentation mount, absent in a public checkout; when the mount is present,
-      // a deleted premise under it is still a missing premise.
-      if (path.startsWith("design/") && !exists("design")) continue;
+      // Private documentation and decompiled-game reference mounts are absent in a public checkout; when a mount is
+      // present, a deleted premise under it is still a missing premise.
+      if (OPTIONAL_EXTERNAL_MOUNTS.some((mount) => (path === mount || path.startsWith(mount + "/")) && !exists(mount)))
+        continue;
       const there = exists(path);
       if (!(there || recorded.has(key)))
         findings.push({
