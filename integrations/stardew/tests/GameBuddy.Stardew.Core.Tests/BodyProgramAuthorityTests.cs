@@ -8,7 +8,6 @@ using Xunit;
 
 namespace GameBuddy.Stardew.Core.Tests;
 
-[Collection(TimingCases.Name)]
 public sealed class BodyProgramAuthorityTests
 {
     [Theory]
