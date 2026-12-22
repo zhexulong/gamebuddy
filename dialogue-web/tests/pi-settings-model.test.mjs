@@ -78,7 +78,10 @@ test("JSON that is not Pi's models.json is rejected whole as invalid_shape", () 
     "{}",
     JSON.stringify({ providers: 3 }),
     JSON.stringify({ providers: [] }),
+    JSON.stringify({ providers: null }),
     JSON.stringify({ providers: { ollama: 3 } }),
+    JSON.stringify({ providers: { ollama: [] } }),
+    JSON.stringify({ providers: { ollama: null } }),
     JSON.stringify({ providers: {}, extra: 1 }),
     JSON.stringify({ providers: {}, defaultModel: "x" }),
   ];
@@ -115,6 +118,15 @@ test("a valid edit writes exactly Pi's shape, once", async () => {
   assert.equal(written.length, 1, "one accepted edit is one write");
   assert.deepEqual(written[0], piDocument, "the written document is exactly what Pi reads");
   assert.deepEqual(Object.keys(written[0]), ["providers"], "no wrapper key is invented for the file");
+});
+
+test("a writer failure rejects the edit instead of reporting success", async () => {
+  await assert.rejects(
+    applyAdvancedPiSettingsEdit(JSON.stringify(piDocument), async () => {
+      throw new Error("disk full");
+    }),
+    /disk full/,
+  );
 });
 
 test("the editor's seeding text round-trips without losing a field", () => {

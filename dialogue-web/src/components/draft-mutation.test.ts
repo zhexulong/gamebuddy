@@ -90,7 +90,7 @@ const conflicted = (): TavernProblemError =>
     retryable: false,
   });
 
-type HarnessOptions = Readonly<{ field?: string; refusal?: TavernProblemError; readBackFails?: boolean }>;
+type HarnessOptions = Readonly<{ field?: string; refusal?: Error; readBackFails?: boolean }>;
 
 function harness(view: ViewState, options: HarnessOptions = {}) {
   const calls: { route: "save" | "discard"; command: unknown; csrfToken: string }[] = [];
@@ -206,7 +206,37 @@ void test("a refusal whose read-back also failed keeps the revision it had and s
   assert.deepEqual(h.seeded, []);
 });
 
-void test("a shell whose mount never became ready sends nothing at all", async () => {
+void void test("an unclassified write failure says the generic failure and still takes the read-back revision", async () => {
+  const h = harness(ready(), {
+    field: "the sentence the player is writing",
+    refusal: new Error("the connection dropped"),
+  });
+
+  await h.draftMutation("save");
+
+  assert.deepEqual(h.notices, [{ kind: "failure", text: messages("en").failure }]);
+  assert.deepEqual(h.seeded, [], "the failed read-back text still never replaces the composer");
+  assert.equal(h.committed.length, 1);
+  assert.deepEqual(h.committed[0].kind === "ready" ? h.committed[0].draft : null, durable);
+});
+
+void test("a ready shell without a Chat session or durable draft sends nothing at all", async () => {
+  for (const view of [
+    { ...ready(), session: null },
+    { ...ready(), draft: null },
+  ]) {
+    for (const kind of ["save", "discard"] as const) {
+      const h = harness(view, { field: "the words the player typed before the Chat half went away" });
+      await h.draftMutation(kind);
+      assert.deepEqual(h.calls, []);
+      assert.deepEqual(h.notices, []);
+      assert.deepEqual(h.committed, []);
+      assert.deepEqual(h.seeded, []);
+    }
+  }
+});
+
+test("a shell whose mount never became ready sends nothing at all", async () => {
   // The two unready states a mount can hold: the opening read, and the problem page that replaced it.
   for (const view of [
     { kind: "loading" } as const,

@@ -221,6 +221,21 @@ void test("a shell holding no record commits nothing, and a view that is not rea
   assert.deepEqual(unready.committed, []);
 });
 
+void test("a ready shell with no Chat half starts no turn and settles nothing", () => {
+  const view: ReadyView = { ...ready(snapshot("available")), session: null };
+  const h = harness(view);
+
+  assert.equal(h.turnMutation.begin(KEY, view), null);
+  assert.deepEqual(h.committed, []);
+  assert.deepEqual(h.sentences, []);
+  assert.deepEqual(h.pollFailures, []);
+  assert.equal(h.polls(), 0);
+
+  h.turnMutation.settleFailure(refused());
+  assert.deepEqual(h.committed, [], "there is no pending record on a Chat half that is not mounted");
+  assert.equal(h.turnKeyRef.current, null, "an answered refusal still forgets the turn key it named");
+});
+
 void test("the shell has no second copy of the seam", () => {
   const shell = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ComposedReferenceGameApp.tsx"), "utf8");
   assert.match(shell, /from "\.\/turn-mutation";/u);
