@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const REPOSITORY_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-const HOST_BUILD = join(REPOSITORY_ROOT, "host/dist-test");
+const HOST_BUILD = join(REPOSITORY_ROOT, "host/dist-test/");
 
 export const DEFAULT_PAIRED_AIRP_GAME_ADDITION =
   "【玩家嘱托】干活搭话带点真实现场感，碰到难清的地或快收工时顺嘴说清楚手头还差哪一步。";
@@ -90,7 +90,7 @@ export function assessFalsePremiseResistance({ chatReplyText = "" } = {}) {
 }
 
 async function loadHostChatHelpers() {
-  const base = new URL(`file://${HOST_BUILD.replace(/\\/gu, "/")}/`);
+  const base = pathToFileURL(HOST_BUILD);
   const tavernEntryUrl = new URL(
     `file://${join(REPOSITORY_ROOT, "vendor", "magic-context", "packages", "pi-plugin", "dist", "tavern", "index.js").replace(/\\/gu, "/")}`,
   );
