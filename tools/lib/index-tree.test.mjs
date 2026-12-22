@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -56,6 +56,29 @@ test("materializeIndexTree with repository: true never corrupts parent .git/conf
       else process.env[k] = v;
     }
     tree?.dispose?.();
+    removeTestRoot(repo);
+  }
+});
+
+test("materializeIndexTree accepts a linked checkout whose canonical path git reports", () => {
+  const repo = canonicalTestRoot("index-tree-linked-");
+  const link = join(repo, "..", `index-tree-link-${process.pid}`);
+  let tree = null;
+  try {
+    runGit(repo, ["init", "-q"]);
+    runGit(repo, ["config", "user.email", "test@example.com"]);
+    runGit(repo, ["config", "user.name", "Test"]);
+    writeFileSync(join(repo, "tracked.txt"), "content\n");
+    runGit(repo, ["add", "tracked.txt"]);
+    runGit(repo, ["commit", "-q", "-m", "init"]);
+    symlinkSync(repo, link, process.platform === "win32" ? "junction" : "dir");
+    tree = materializeIndexTree({ root: link });
+    assert.equal(tree.error, undefined, `linked checkout must resolve to the same tree: ${tree.error}`);
+  } finally {
+    tree?.dispose?.();
+    try {
+      unlinkSync(link);
+    } catch {}
     removeTestRoot(repo);
   }
 });

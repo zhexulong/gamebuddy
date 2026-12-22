@@ -330,3 +330,22 @@ test("the gate is reachable: a script runs it, and the prelive register says whe
     "the row must say where it runs, not only that it exists",
   );
 });
+
+test("a public checkout without the design mount skips design premises; a mounted design tree still reports a missing document", () => {
+  const gate = "gates/sample/check-design-premise.mjs";
+  const source = 'const PREMISE = "design/fact-authority.md";\n';
+  const read = (path) => {
+    if (path === gate) return source;
+    throw new Error(`missing ${path}`);
+  };
+  const files = new Map();
+  const exists = (path) => files.has(path);
+  const absent = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
+  assert.deepEqual(absent.findings, []);
+  files.set("design", true);
+  const missing = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
+  assert.deepEqual(
+    missing.findings.map((entry) => entry.code),
+    [`gate_premise_missing:${gate}:design/fact-authority.md`],
+  );
+});

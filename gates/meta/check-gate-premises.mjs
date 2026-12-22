@@ -264,8 +264,11 @@ export function checkPremises({
     derived.push({ gate, inputs: declared, modulesRead });
     for (const path of declared) {
       const key = `${gate}::${path}`;
+      // design/ is the private documentation mount, absent in a public checkout; when the mount is present,
+      // a deleted premise under it is still a missing premise.
+      if (path.startsWith("design/") && !exists("design")) continue;
       const there = exists(path);
-      if (!there && !recorded.has(key))
+      if (!(there || recorded.has(key)))
         findings.push({
           code: `gate_premise_missing:${gate}:${path}`,
           gate,
