@@ -26,6 +26,7 @@ import {
 import { loadHostDeploymentManifest } from "./deployment-manifest.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 import {
+  describeEmptyPlanHint,
   MAX_PLAN_NODES,
   PLAN_ACTION_LIFECYCLES,
   PLAN_TOOL_SLOT_MEANING,
@@ -723,19 +724,21 @@ test("actual attested pipe mounts no program reader until a submission is record
         const emptyPlan = await execute("stardew_plan_work", {
           script: "for (const crop of snapshot.cropTargets ?? []) builder.move_to_tile({ x: crop.x, y: crop.y });",
         });
+        const emptyPlanReads = {
+          collections: ["cropTargets[0]"],
+          collectionsCount: 1,
+          discoveryRadius: 6,
+          emptyReadings: ["cropTargets"],
+          families: [{ family: "cropTargets", published: true, rows: 0 }],
+        };
         assert.deepEqual(emptyPlan.details, {
           accepted: false,
           planStatus: "refused",
           reasonCode: "plan_script_empty_no_builder_call:rows=cropTargets:0",
-          hint: "you composed no step because cropTargets had 0 entries (in `<name>[0]`, 0 is the count, not index 0). Family by family: cropTargets no rows.",
+          hint: describeEmptyPlanHint(emptyPlanReads),
           // WHAT THE SCRIPT READ, even when it read nothing: the compiler names the collections it touched, and an empty
           // list is the true answer - the loop's own `snapshot.cropTargets` was empty, which is what the refusal says.
-          snapshotReads: {
-            collections: ["cropTargets[0]"],
-            collectionsCount: 1,
-            emptyReadings: ["cropTargets"],
-            families: [{ family: "cropTargets", published: true, rows: 0 }],
-          },
+          snapshotReads: emptyPlanReads,
           refusal: {
             code: "plan_script_empty_no_builder_call",
             subject: "rows=cropTargets:0",
