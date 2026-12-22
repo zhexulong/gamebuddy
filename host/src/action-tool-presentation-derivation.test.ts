@@ -20,6 +20,7 @@ import type {
   Snapshot,
 } from "./games/stardew/bridge/protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
+import { presentationSentence } from "./action-tool-sentence.test-support.js";
 import { readSourceShape } from "./test-support/source-shape.test-support.js";
 
 /**
@@ -519,4 +520,21 @@ test("a_resolved_at_execution_argument_is_never_described_as_one_the_caller_must
     description: `${original.description} ${name} must be copied from the family.`,
   });
   assert.equal(resolutionFindings(published, injected).length, 1, "a description demanding a copy must be named");
+});
+
+test("the presentation sentence reader is independent of the formatter's line breaks and indentation", () => {
+  const oneLine =
+    'export const DECLARED_ACTION_TOOL_DESCRIPTIONS = Object.freeze({ express_emote: "Wave at someone.", move_to_tile: "Move." });';
+  assert.equal(presentationSentence(oneLine, "express_emote"), "Wave at someone.");
+  assert.equal(presentationSentence(oneLine, "move_to_tile"), "Move.");
+  const wrapped = [
+    "export const DECLARED_ACTION_TOOL_DESCRIPTIONS = Object.freeze({",
+    "  express_emote:",
+    '    "Wave at someone.",',
+    "  move_to_tile:",
+    '    "Move.",',
+    "});",
+  ].join("\n");
+  assert.equal(presentationSentence(wrapped, "express_emote"), "Wave at someone.");
+  assert.equal(presentationSentence(wrapped, "move_to_tile"), "Move.");
 });
