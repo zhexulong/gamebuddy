@@ -50,7 +50,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -265,6 +265,20 @@ test("a site's path is relative to the examined tree, in forward slashes, with n
   assert.equal(normaliseSitePath(join(REPO, "host/src/a.ts")), "host/src/a.ts");
   assert.equal(normaliseSitePath("host\\src\\a.ts"), "host/src/a.ts");
   assert.equal(normaliseSitePath(`\\\\?\\${join(REPO, "host\\src\\a.ts")}`), "host/src/a.ts");
+});
+
+test("a site reported on its canonical path stays relative to a tree named through a junction", () => {
+  const root = mkdtempSync(join(tmpdir(), "gamebuddy-site-path-"));
+  const real = join(root, "real");
+  const alias = join(root, "alias");
+  mkdirSync(join(real, "tools"), { recursive: true });
+  writeFileSync(join(real, "tools", "a.mjs"), "export const a = 1;\n");
+  symlinkSync(real, alias, process.platform === "win32" ? "junction" : "dir");
+  try {
+    assert.equal(normaliseSitePath(join(real, "tools", "a.mjs"), alias), "tools/a.mjs");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the group's first line is what a reader recognises, trimmed and capped", () => {
