@@ -43,7 +43,7 @@ internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
     /// </summary>
     internal static async Task<BootstrapHandshakeHarness> CreateAsync(string? refusal = null, string? statusPlan = null, TimeSpan? silenceTimeout = null, string? acknowledgementPlan = null, string? reclamationPlan = null)
     {
-        var generation = await DisposableInstalledGeneration.BuildAsync();
+        var generation = await DisposableInstalledGeneration.BuildForHandshakeAsync();
         try
         {
             generation.ReplaceHostRuntimeWithFixture();
@@ -60,7 +60,11 @@ internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
                 if (statusPlan is not null) File.WriteAllText(Path.Combine(layout.DataRoot, "desktop-host-runtime-fixture.status.json"), statusPlan, new UTF8Encoding(false));
                 if (acknowledgementPlan is not null) File.WriteAllText(Path.Combine(layout.DataRoot, "desktop-host-runtime-fixture.ack.json"), acknowledgementPlan, new UTF8Encoding(false));
                 if (reclamationPlan is not null) File.WriteAllText(Path.Combine(layout.DataRoot, "desktop-host-runtime-fixture.reclaim.json"), reclamationPlan, new UTF8Encoding(false));
-                var supervisor = new RuntimeSupervisor { BootstrapSilenceTimeoutForTesting = silenceTimeout };
+                var supervisor = new RuntimeSupervisor
+                {
+                    BootstrapSilenceTimeoutForTesting = silenceTimeout,
+                    PresentationHandoffWaitForTesting = TimeSpan.FromMilliseconds(100),
+                };
                 return new BootstrapHandshakeHarness(generation, layout, selection, runtime, supervisor);
             }
             catch

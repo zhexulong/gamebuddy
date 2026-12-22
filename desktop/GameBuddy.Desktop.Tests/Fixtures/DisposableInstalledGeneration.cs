@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -25,6 +26,7 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
 
     private static readonly Lazy<Task<string>> CanonicalProgramRoot = new(BuildCanonicalProgramRootAsync);
     private readonly string root;
+    private readonly List<string> junctions = [];
     private string? generationsJunction;
     private string? generationsTarget;
 
@@ -39,13 +41,44 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
     internal string HostRuntimeFixturePath => Path.Combine(AppContext.BaseDirectory, "Fixtures", "DesktopHostRuntimeFixture", "DesktopHostRuntimeFixture.exe");
     internal string GenerationId => Path.GetFileName(GenerationRoot);
 
-    internal static async Task<DisposableInstalledGeneration> BuildAsync()
+    internal enum CopyPolicy { Full, Handshake, Mutation }
+
+    internal static async Task<DisposableInstalledGeneration> BuildAsync() =>
+        await BuildFromCanonicalAsync(CopyPolicy.Full).ConfigureAwait(false);
+
+    /// <summary>
+    /// A handshake fixture only replaces the runtime directory, the admission sidecar and the current
+    /// pointer; every other generation file is read-only. Hard-linking those immutable files avoids
+    /// copying the packed runtime (node_modules and native helpers are the bulk of the payload) for
+    /// every handshake case, while the mutable paths remain private copies. Read-only generation
+    /// cases (voice admission, a single supervisor launch) share the same read-only policy.
+    /// </summary>
+    internal static async Task<DisposableInstalledGeneration> BuildForHandshakeAsync() =>
+        await BuildFromCanonicalAsync(CopyPolicy.Handshake).ConfigureAwait(false);
+
+    internal static async Task<DisposableInstalledGeneration> BuildReadOnlyAsync() =>
+        await BuildFromCanonicalAsync(CopyPolicy.Handshake).ConfigureAwait(false);
+
+    /// <summary>
+    /// Admission mutation cases write runtime, bootstrap, admission and pointer paths, but never the
+    /// dependency and native helper payloads. Only those large payload trees are hard-linked; every
+    /// other file is a private copy so a test's tamper write cannot reach the shared template.
+    /// </summary>
+    internal static async Task<DisposableInstalledGeneration> BuildForMutationAsync() =>
+        await BuildFromCanonicalAsync(CopyPolicy.Mutation).ConfigureAwait(false);
+
+    private static async Task<DisposableInstalledGeneration> BuildFromCanonicalAsync(CopyPolicy policy)
     {
-        var fixture = new DisposableInstalledGeneration(Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", Guid.NewGuid().ToString("N")));
+        var source = await CanonicalProgramRoot.Value.ConfigureAwait(false);
+        var tempRoot = Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", Guid.NewGuid().ToString("N"));
+        var root = policy != CopyPolicy.Full && !SameVolume(source, tempRoot)
+            ? Path.Combine(Path.GetDirectoryName(source) ?? Path.GetTempPath(), "fixture-root-" + Guid.NewGuid().ToString("N"))
+            : tempRoot;
+        var fixture = new DisposableInstalledGeneration(root);
         try
         {
             Directory.CreateDirectory(fixture.root);
-            CopyDirectory(await CanonicalProgramRoot.Value.ConfigureAwait(false), fixture.ProgramRoot);
+            _ = CopyDirectory(source, fixture.ProgramRoot, policy, "", fixture.junctions);
             if (!File.Exists(fixture.HostRuntimeFixturePath)) throw new InvalidOperationException("The Desktop Host runtime fixture was not published.");
             return fixture;
         }
@@ -56,16 +89,15 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
         }
     }
 
+    private static bool SameVolume(string left, string right) =>
+        string.Equals(Path.GetPathRoot(Path.GetFullPath(left)), Path.GetPathRoot(Path.GetFullPath(right)), StringComparison.OrdinalIgnoreCase);
+
     private static async Task<string> BuildCanonicalProgramRootAsync()
     {
         var templateRoot = Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", "canonical-host-generation", Guid.NewGuid().ToString("N"));
         var programRoot = Path.Combine(templateRoot, "Programs", "GameBuddy");
         var prebuilt = Environment.GetEnvironmentVariable(PrebuiltGenerationRootEnvironmentVariable);
-        if (!string.IsNullOrWhiteSpace(prebuilt))
-        {
-            CopyDirectory(RequirePublishedGenerationRoot(prebuilt), programRoot);
-            return programRoot;
-        }
+        if (!string.IsNullOrWhiteSpace(prebuilt)) return RequirePublishedGenerationRoot(prebuilt);
         var script = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "host", "scripts", "build-desktop-launcher-test-generation.mjs"));
         var fixtureRuntimeRoot = Path.Combine(AppContext.BaseDirectory, "Fixtures", "ExactChildBootstrapFixture");
         if (!File.Exists(Path.Combine(fixtureRuntimeRoot, "node.exe")))
@@ -103,18 +135,15 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
         // directory must receive the entire publish closure (hostfxr, coreclr,
         // hostpolicy and the framework DLLs) so the renamed node.exe can start.
         foreach (var sourceFile in Directory.EnumerateFiles(sourceDirectory))
-        {
-            var destination = Path.Combine(destinationDirectory, Path.GetFileName(sourceFile));
-            File.Copy(sourceFile, destination, overwrite: true);
-        }
+            PlaceFixtureFile(sourceFile, Path.Combine(destinationDirectory, Path.GetFileName(sourceFile)));
         // The replacement node.exe is the managed fixture host; it is always
-        // run through the hostfxr apphost of the copied fixture pair.
-        File.Copy(Path.Combine(sourceDirectory, "DesktopHostRuntimeFixture.exe"), ExactChildRuntimePath, overwrite: true);
+        // run through the hostfxr apphost of the fixture pair.
+        PlaceFixtureFile(Path.Combine(sourceDirectory, "DesktopHostRuntimeFixture.exe"), ExactChildRuntimePath);
         foreach (var extension in new[] { ".dll", ".deps.json", ".runtimeconfig.json" })
         {
             var source = Path.Combine(sourceDirectory, "DesktopHostRuntimeFixture" + extension);
             var destination = Path.Combine(destinationDirectory, "node" + extension);
-            if (source != destination) File.Copy(source, destination, overwrite: true);
+            if (source != destination) PlaceFixtureFile(source, destination);
         }
         var admissionPath = Path.Combine(GenerationRoot, "host-runtime-admission.json");
         using var admission = JsonDocument.Parse(File.ReadAllBytes(admissionPath));
@@ -130,6 +159,12 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
     }
 
     private static string DigestFile(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
+
+    private static void PlaceFixtureFile(string source, string destination)
+    {
+        if (File.Exists(destination)) File.Delete(destination);
+        if (!TryCreateHardLink(destination, source)) File.Copy(source, destination);
+    }
 
     internal void ReplaceGenerationsWithJunction()
     {
@@ -147,11 +182,93 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
         if (process.ExitCode != 0) throw new InvalidOperationException("Could not create generations junction.");
     }
 
-    private static void CopyDirectory(string source, string destination)
+    private static int CopyDirectory(string source, string destination, CopyPolicy policy, string relative, List<string> junctions)
     {
         Directory.CreateDirectory(destination);
-        foreach (var file in Directory.EnumerateFiles(source)) File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
-        foreach (var directory in Directory.EnumerateDirectories(source)) CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+        var hardLinked = 0;
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            var name = Path.GetFileName(file);
+            var path = Path.Combine(destination, name);
+            var childRelative = relative.Length == 0 ? name : Path.Combine(relative, name);
+            if (CanHardLink(policy, childRelative) && TryCreateHardLink(path, file)) hardLinked++;
+            else File.Copy(file, path);
+        }
+        foreach (var directory in Directory.EnumerateDirectories(source))
+        {
+            var name = Path.GetFileName(directory);
+            var childRelative = relative.Length == 0 ? name : Path.Combine(relative, name);
+            var destinationDirectory = Path.Combine(destination, name);
+            if (CanJunctionDirectory(policy, childRelative) && TryCreateJunction(destinationDirectory, directory))
+            {
+                junctions.Add(destinationDirectory);
+                continue;
+            }
+            hardLinked += CopyDirectory(directory, destinationDirectory, policy, childRelative, junctions);
+        }
+        return hardLinked;
+    }
+
+    internal static int CopyTreeForTesting(string source, string destination, CopyPolicy policy) =>
+        CopyDirectory(source, destination, policy, "", []);
+
+    internal static int CopyHandshakeTreeForTesting(string source, string destination) =>
+        CopyDirectory(source, destination, CopyPolicy.Handshake, "", []);
+
+    private static bool CanHardLink(CopyPolicy policy, string relative)
+    {
+        if (policy == CopyPolicy.Full) return false;
+        var parts = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3 || !string.Equals(parts[0], "generations", StringComparison.Ordinal)) return false;
+        if (policy == CopyPolicy.Mutation)
+            return string.Equals(parts[2], "node_modules", StringComparison.Ordinal)
+                || string.Equals(parts[2], "native", StringComparison.Ordinal);
+        var inner = string.Join('/', parts.Skip(2));
+        return !(string.Equals(inner, "host-runtime-admission.json", StringComparison.Ordinal)
+            || string.Equals(inner, "voice-gateway-admission.json", StringComparison.Ordinal)
+            || string.Equals(inner, "production-inventory.json", StringComparison.Ordinal)
+            || inner.StartsWith("runtime/", StringComparison.Ordinal));
+    }
+
+    private static bool CanJunctionDirectory(CopyPolicy policy, string relative)
+    {
+        if (policy == CopyPolicy.Full) return false;
+        var parts = relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 3 && string.Equals(parts[0], "generations", StringComparison.Ordinal) && string.Equals(parts[2], "node_modules", StringComparison.Ordinal);
+    }
+
+    private static bool TryCreateJunction(string linkPath, string targetPath)
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{linkPath}\" \"{targetPath}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (process is null) return false;
+            process.WaitForExit();
+            if (process.ExitCode == 0) return true;
+            if (Directory.Exists(linkPath)) Directory.Delete(linkPath, recursive: false);
+            return false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateHardLinkW(string fileName, string existingFileName, IntPtr securityAttributes);
+
+    private static bool TryCreateHardLink(string linkPath, string existingPath)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try { return CreateHardLinkW(linkPath, existingPath, IntPtr.Zero); }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException) { return false; }
     }
 
     private static async Task RunHostPublisherAsync(string script, string outputRoot, string fixtureRuntimeRoot)
@@ -179,6 +296,8 @@ internal sealed class DisposableInstalledGeneration : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        foreach (var junction in junctions) DeleteTreeWhenReleased(junction, recursive: false);
+        junctions.Clear();
         if (generationsJunction is not null) DeleteTreeWhenReleased(generationsJunction, recursive: false);
         if (generationsTarget is not null) DeleteTreeWhenReleased(generationsTarget, recursive: true);
         DeleteTreeWhenReleased(root, recursive: true);

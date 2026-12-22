@@ -12,7 +12,7 @@ public sealed class HostBootstrapSupervisorTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         Assert.True(OperatingSystem.IsWindows());
 
-        await using var generation = await DisposableInstalledGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildReadOnlyAsync();
         var registration = new CurrentUserRootRegistrationRecord(
             CurrentUserRootRegistration.SchemaVersion,
             generation.ProgramRoot);
@@ -23,7 +23,7 @@ public sealed class HostBootstrapSupervisorTests
 
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
         await using var runtime = new InstalledHostRuntimeAdmission().Admit(selection);
-        await using var supervisor = new RuntimeSupervisor();
+        await using var supervisor = new RuntimeSupervisor { PresentationHandoffWaitForTesting = TimeSpan.FromMilliseconds(100) };
         await using var lease = await supervisor.StartHostAsync(selection, runtime, layout, CancellationToken.None);
 
         Assert.True(File.Exists(generation.ExactChildReportPath));

@@ -9,7 +9,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [Fact]
     public async Task Selection_rejects_sidecar_digest_mismatch()
     {
-        await using var generation = await DisposableInstalledGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildForMutationAsync();
         await WritePointerAsync(generation, runtimeAdmissionSha256: new string('0', 64));
 
         Assert.Throws<HostLaunchUnavailableException>(() => InstalledGenerationSelection.Acquire(generation.ProgramRoot));
@@ -31,7 +31,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [Fact]
     public async Task Selection_sidecar_copies_cannot_mutate_the_frozen_admission_input()
     {
-        await using var generation = await DisposableInstalledGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildForMutationAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
         var first = selection.RuntimeAdmissionBytesCopy();
@@ -58,7 +58,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [Fact]
     public async Task Selection_rejects_legacy_or_malformed_pointer()
     {
-        await using var generation = await DisposableInstalledGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildForMutationAsync();
         await File.WriteAllTextAsync(generation.CurrentPointerPath, $"{{\"schema\":\"gamebuddy-host-production-current/v1\",\"generation\":\"{generation.GenerationId}\",\"inventoryDigest\":\"{new string('a', 64)}\"}}");
 
         Assert.Throws<HostLaunchUnavailableException>(() => InstalledGenerationSelection.Acquire(generation.ProgramRoot));
@@ -69,7 +69,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [InlineData("bootstrap/entry/desktop-host-entry.internal.js")]
     public async Task Admit_rejects_runtime_or_bootstrap_tamper(string admittedFile)
     {
-        await using var generation = await DisposableInstalledGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildForMutationAsync();
         await File.AppendAllTextAsync(Path.Combine(generation.GenerationRoot, admittedFile.Replace('/', Path.DirectorySeparatorChar)), "tamper");
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
@@ -79,7 +79,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
     [Fact]
     public async Task Admit_rejects_legacy_bootstrap_path_in_admission_contract()
     {
-        await using var generation = await DisposableInstalledGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildForMutationAsync();
         var sidecarPath = Path.Combine(generation.GenerationRoot, "host-runtime-admission.json");
         var currentEntry = Path.Combine(generation.GenerationRoot, "bootstrap", "entry", "desktop-host-entry.internal.js");
         var obsoleteEntry = Path.Combine(generation.GenerationRoot, "desktop-runtime-bootstrap.internal.js");
@@ -103,7 +103,7 @@ public sealed class InstalledHostRuntimeAdmissionTests
         // admission hash and the launch, the hash would be decorative. The lock is
         // a share-mode lock (FileReadData|FileExecute with FileShareRead only), so
         // the OS refuses the mutation rather than a second hash re-check catching it.
-        await using var generation = await DisposableInstalledGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildForMutationAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
         using var admitted = new InstalledHostRuntimeAdmission().Admit(selection);
 
