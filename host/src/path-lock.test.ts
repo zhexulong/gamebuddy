@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import type { ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { PassThrough } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -22,7 +19,10 @@ import {
   withPathLock,
 } from "./path-lock.js";
 import { createInProcessWindowsStaleLockReclaimerForTest } from "./test-support/windows-lock-reclaimer.test-support.js";
-import { createTestWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.test-support.js";
+import {
+  createPersistentWindowsStaleLockHelperChild,
+  createTestWindowsStaleLockReclaimer,
+} from "./windows-stale-lock-reclaimer/index.test-support.js";
 import {
   createBuildWindowsStaleLockReclaimer,
   type WindowsStaleLockReclaimerRequest,
@@ -86,32 +86,13 @@ function scriptedReclaimer(
   category: string,
   onRequest?: (request: WindowsStaleLockReclaimerRequest) => Promise<void> | void,
 ): WindowsStaleLockReclaimerCapability {
-  return createTestWindowsStaleLockReclaimer(() => {
-    const child = Object.assign(new EventEmitter(), {
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      kill: () => true,
-    });
-    child.stdin.on("data", (chunk: Buffer) => {
-      const request = JSON.parse(chunk.toString("utf8")) as WindowsStaleLockReclaimerRequest;
-      void (async () => {
-        try {
-          await onRequest?.(request);
-        } catch {
-          // A scripting error must fail closed, never synthesize a reclaim.
-          child.stdout.end('{"schemaVersion":1,"result":"indeterminate"}\n');
-          child.stderr.end();
-          queueMicrotask(() => child.emit("close", 0, null));
-          return;
-        }
-        child.stdout.end(`{"schemaVersion":1,"result":"${category}"}\n`);
-        child.stderr.end();
-        queueMicrotask(() => child.emit("close", 0, null));
-      })();
-    });
-    return child as unknown as ChildProcess;
-  });
+  return createTestWindowsStaleLockReclaimer(() =>
+    createPersistentWindowsStaleLockHelperChild(async (request) => {
+      // A scripting error must fail closed, never synthesize a reclaim.
+      await onRequest?.(request);
+      return category;
+    }),
+  );
 }
 
 test("atomic writer refuses a pre-existing temporary and leaves it owned by its creator", async () => {

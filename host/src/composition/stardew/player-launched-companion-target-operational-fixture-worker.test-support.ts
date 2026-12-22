@@ -7,8 +7,10 @@ import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import type { GameOperationalGateEvidence } from "../../game-operational-gate-evidence.js";
 import { publishStardewReadyInstallationRegistration } from "../../games/stardew/stardew-installation-registration.internal.js";
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
-import { createTestWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.test-support.js";
-import { createSimulatedHelperChild } from "../../test-fixtures/simulated-helper-child.js";
+import {
+  createPersistentWindowsStaleLockHelperChild,
+  createTestWindowsStaleLockReclaimer,
+} from "../../windows-stale-lock-reclaimer/index.test-support.js";
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { failFixture, writeFixtureOutcome } from "./player-launched-fixture-worker-support.js";
 
@@ -391,13 +393,7 @@ async function main(): Promise<void> {
 
 /** Minimal stale-lock helper process so the real registration producer can release its lock. */
 function simulatedLockHelper() {
-  return createSimulatedHelperChild(async (chunk) => {
-    const request = JSON.parse(chunk.toString("utf8")) as Readonly<{
-      operation: string;
-      token?: string;
-      root: string;
-      segments: readonly string[];
-    }>;
+  return createPersistentWindowsStaleLockHelperChild(async (request) => {
     const lockPath = resolve(request.root, ...request.segments);
     try {
       const owner = JSON.parse(await readFile(lockPath, "utf8")) as Readonly<{ token?: unknown }>;

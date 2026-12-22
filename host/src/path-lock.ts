@@ -5,6 +5,7 @@ import { assertNever } from "./assert-never.js";
 
 import { readStrictJsonFile } from "./strict-json-reader.js";
 import {
+  closeWindowsStaleLockReclaimer,
   reclaimStaleLock as nativeReclaimStaleLock,
   releaseOwnedLock as nativeReleaseOwnedLock,
   requestWindowsStaleLockReclaimer,
@@ -65,8 +66,12 @@ export type PathLockOptions = Readonly<{ containmentRoot?: string; timeoutMs?: n
  * fail-closed unavailable behavior regardless of the runtime platform.
  */
 export function bindWindowsStaleLockReclaimer(capability: WindowsStaleLockReclaimerCapability | undefined): void {
+  const previous = windowsReclaimerBinding;
   windowsReclaimerBinding = capability === undefined ? { kind: "disabled" } : { kind: "capability", capability };
   defaultWindowsReclaimerRequest = undefined;
+  if (previous.kind === "capability" && previous.capability !== capability) {
+    void closeWindowsStaleLockReclaimer(previous.capability).catch(() => undefined);
+  }
 }
 
 type WindowsReclaimerBinding = Readonly<

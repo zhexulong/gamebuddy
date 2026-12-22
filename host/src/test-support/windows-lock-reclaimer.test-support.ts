@@ -2,13 +2,15 @@ import { lstat, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { bindWindowsStaleLockReclaimer, withPathLock } from "../path-lock.js";
-import { createSimulatedHelperChild } from "../test-fixtures/simulated-helper-child.js";
 import {
   createBuildWindowsStaleLockReclaimer,
   type WindowsStaleLockReclaimerCapability,
   type WindowsStaleLockReclaimerRequest,
 } from "../windows-stale-lock-reclaimer/index.js";
-import { createTestWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.test-support.js";
+import {
+  createPersistentWindowsStaleLockHelperChild,
+  createTestWindowsStaleLockReclaimer,
+} from "../windows-stale-lock-reclaimer/index.test-support.js";
 import { canonicalTestRoot } from "./canonical-test-root.test-support.js";
 
 const IN_PROCESS_STALE_LOCK_MS = 5 * 60_000;
@@ -61,8 +63,7 @@ export function createInProcessWindowsStaleLockReclaimerForTest(
   options: InProcessWindowsStaleLockReclaimerOptions = {},
 ): WindowsStaleLockReclaimerCapability {
   return createTestWindowsStaleLockReclaimer(() =>
-    createSimulatedHelperChild(async (chunk) => {
-      const request = JSON.parse(chunk.toString("utf8")) as WindowsStaleLockReclaimerRequest;
+    createPersistentWindowsStaleLockHelperChild(async (request: WindowsStaleLockReclaimerRequest) => {
       const absolute = resolve(request.root, ...request.segments);
       return request.operation === "release_owned_lock"
         ? await releaseInProcessLock(absolute, request.token)

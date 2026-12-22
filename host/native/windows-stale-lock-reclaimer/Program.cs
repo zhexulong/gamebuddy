@@ -17,6 +17,13 @@ namespace GameBuddy.WindowsStaleLockReclaimer;
 /// owning UUID token and deletes only when the bytes read through its opened
 /// HANDLE still prove that token.
 ///
+/// One invocation serves one or more newline-delimited requests and writes one
+/// response line per request until standard input reaches EOF. A final request
+/// without a trailing newline is completed by EOF. Any malformed frame or
+/// request writes the frozen <c>indeterminate</c> response and terminates the
+/// invocation without processing later frames; the request grammar, retained
+/// HANDLE chain and per-operation evidence rules are unchanged.
+///
 /// Every file-object operation is performed through a retained HANDLE chain:
 /// the drive root is opened once and must be a non-reparse directory; every
 /// ancestor segment is opened with NtCreateFile relative to the retained parent
@@ -107,10 +114,6 @@ internal static class Program
         try
         {
             Console.OutputEncoding = new UTF8Encoding(false, true);
-            var request = ReadRequest();
-            var result = request.Operation == ReclaimOperation ? Reclaim(request) : Release(request);
-            WriteResponse(result);
-            return 0;
         }
         catch
         {
@@ -119,20 +122,75 @@ internal static class Program
             WriteResponse("indeterminate");
             return 0;
         }
+        using var input = new BufferedStream(Console.OpenStandardInput(), 8192);
+        var pending = new List<byte>();
+        var processedAny = false;
+        while (true)
+        {
+            byte[]? requestBytes;
+            try
+            {
+                requestBytes = ReadFrame(input, pending);
+            }
+            catch
+            {
+                WriteResponse("indeterminate");
+                return 0;
+            }
+            if (requestBytes == null)
+            {
+                if (!processedAny)
+                {
+                    WriteResponse("indeterminate");
+                }
+                return 0;
+            }
+            try
+            {
+                var request = ParseRequest(requestBytes);
+                var result = request.Operation == ReclaimOperation ? Reclaim(request) : Release(request);
+                WriteResponse(result);
+                processedAny = true;
+            }
+            catch
+            {
+                // Any malformed frame or request fails closed and stops serving:
+                // later frames are never given a disposition.
+                WriteResponse("indeterminate");
+                return 0;
+            }
+        }
     }
 
-    private static Request ReadRequest()
+    /// <summary>Reads one newline-delimited frame, bounded to MaximumRequestBytes;
+    /// a final unterminated frame is completed by EOF and clean EOF between frames
+    /// returns null.</summary>
+    private static byte[]? ReadFrame(Stream input, List<byte> pending)
     {
-        using var input = Console.OpenStandardInput();
-        using var buffer = new MemoryStream();
-        var chunk = new byte[4096];
-        int read;
-        while ((read = input.Read(chunk, 0, chunk.Length)) > 0)
+        while (true)
         {
-            if (buffer.Length + read > MaximumRequestBytes) throw new InvalidDataException();
-            buffer.Write(chunk, 0, read);
+            var value = input.ReadByte();
+            if (value < 0)
+            {
+                if (pending.Count == 0) return null;
+                var finalFrame = pending.ToArray();
+                pending.Clear();
+                return finalFrame;
+            }
+            if (value == '\n')
+            {
+                if (pending.Count == 0) throw new InvalidDataException();
+                var frame = pending.ToArray();
+                pending.Clear();
+                return frame;
+            }
+            pending.Add((byte)value);
+            if (pending.Count > MaximumRequestBytes) throw new InvalidDataException();
         }
-        var bytes = buffer.ToArray();
+    }
+
+    private static Request ParseRequest(byte[] bytes)
+    {
         if (bytes.Length == 0 || HasUtf8Bom(bytes)) throw new InvalidDataException();
         var json = StrictUtf8.GetString(bytes);
         if (json.Length == 0 || json.Contains('\r') || json.Contains('\n')) throw new InvalidDataException();
