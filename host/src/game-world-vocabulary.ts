@@ -930,11 +930,21 @@ function resolveBodyHold(
   return BODY_HOLDS.modal;
 }
 
+function formatUnlockedRecipes(recipes: Snapshot["pendingLevelUpRecipes"], zh: boolean): string {
+  if (!Array.isArray(recipes) || recipes.length === 0) return "";
+  const formatted = recipes.map((recipe) => {
+    const desc = recipe.description ? (zh ? `：${recipe.description}` : `: ${recipe.description}`) : "";
+    return `${recipe.displayName} [${recipe.targetId}]${desc}`;
+  });
+  return zh ? `新学会配方: ${formatted.join("、")}` : `unlocked recipes: ${formatted.join("; ")}`;
+}
+
 function modalHoldNote(
   named: string,
   detail: string | null | undefined,
   hold: BodyHold | undefined,
   pendingLevelUps: readonly string[] | undefined,
+  pendingLevelUpRecipes: Snapshot["pendingLevelUpRecipes"],
   zh: boolean,
 ): string {
   if (hold === undefined || named !== "modal") return "";
@@ -943,9 +953,14 @@ function modalHoldNote(
       ? "（多人睡觉确认：正等对方农夫确认，不要调 answer_dialogue / dismiss_modal，也别停掉睡眠程序）"
       : " (multiplayer sleep confirmation: waiting for the other farmer; do not call answer_dialogue / dismiss_modal or cancel your sleep program)";
   }
-  if (detail === "LevelUpMenu" && Array.isArray(pendingLevelUps) && pendingLevelUps.length > 0) {
-    const joined = pendingLevelUps.join(", ");
-    return zh ? `（待确认升级: ${joined}）` : ` (pending level-ups: ${joined})`;
+  if (detail === "LevelUpMenu") {
+    const parts: string[] = [];
+    if (Array.isArray(pendingLevelUps) && pendingLevelUps.length > 0) {
+      parts.push(zh ? `待确认升级: ${pendingLevelUps.join(", ")}` : `pending level-ups: ${pendingLevelUps.join(", ")}`);
+    }
+    const unlocks = formatUnlockedRecipes(pendingLevelUpRecipes, zh);
+    if (unlocks !== "") parts.push(unlocks);
+    if (parts.length > 0) return zh ? `（${parts.join("；")}）` : ` (${parts.join("; ")})`;
   }
   return "";
 }
@@ -979,6 +994,7 @@ export function formatBodyState(
       | "actorDispositionActionOwned"
       | "activeExecution"
       | "pendingLevelUps"
+      | "pendingLevelUpRecipes"
     >
   >,
   zh: boolean,
@@ -1010,7 +1026,7 @@ export function formatBodyState(
   const detail = source.actorDispositionDetail;
   const holder = typeof detail === "string" && detail.length > 0 ? `${named}/${detail}` : named;
   // A KIND THIS TABLE HAS NOT MET: the kind is named, and the half that cannot answer says so.
-  const holdNote = modalHoldNote(named, detail, hold, source.pendingLevelUps, zh);
+  const holdNote = modalHoldNote(named, detail, hold, source.pendingLevelUps, source.pendingLevelUpRecipes, zh);
   const why =
     hold === undefined
       ? zh

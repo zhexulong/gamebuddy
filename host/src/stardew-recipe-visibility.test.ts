@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { diagnoseBridgeMessage, newEnvelope, type Scope } from "./games/stardew/bridge/protocol.js";
+import { formatBodyState } from "./game-world-vocabulary.js";
 
 const now = Date.UTC(2026, 11, 24, 0, 0, 0);
 const scope: Scope = {
@@ -114,4 +115,28 @@ test("pendingLevelUpRecipes validates bounded skill, level, targetId, and option
     ),
     /^invalid_snapshot:pendingLevelUpRecipes/u,
   );
+});
+
+test("formatBodyState renders pendingLevelUpRecipes for LevelUpMenu into companion world-state", () => {
+  const rendered = formatBodyState(
+    {
+      actionable: false,
+      actorDispositionKind: "modal",
+      actorDispositionDetail: "LevelUpMenu",
+      pendingLevelUps: ["0@1"],
+      pendingLevelUpRecipes: [
+        {
+          skill: 0,
+          level: 1,
+          targetId: "Scarecrow",
+          displayName: "稻草人",
+          isCooking: false,
+          description: "防止乌鸦袭击你的农作物。",
+        },
+      ],
+    },
+    true,
+  );
+  assert.match(rendered, /待确认升级: 0@1/u);
+  assert.match(rendered, /新学会配方: 稻草人 \[Scarecrow\]：防止乌鸦袭击你的农作物。/u);
 });
