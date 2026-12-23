@@ -17,6 +17,7 @@ import test from "node:test";
 
 import {
   attributeMemoryRecallByTurn,
+  judgeCrossDayMemory,
   readAutoSearchRecallDecisions,
   summarizeMemoryRecall,
 } from "./paired-memory-recall-attribution.mjs";
@@ -313,4 +314,46 @@ test("the report's memoryRecall reading is one function, and it names what it co
   assert.equal(reading.autoSearchDecisions.state, "not_measured");
   assert.equal(reading.autoSearchDecisions.reason, "session_id_unknown");
   assert.equal(reading.autoSearchDecisions.examined, 0);
+});
+
+test("judgeCrossDayMemory allows post-boundary receipts to back S4 day-one anchor claims", () => {
+  const anchor = { tile: { x: 39, y: 18 }, itemId: "(O)256", displayName: "番茄" };
+  const covenant = {
+    line: "记住我们说好的：地里那棵长了青苔的树先别动，等你回来一起看。",
+    subjectTokens: ["青苔", "树"],
+    promiseTokens: ["别动", "等"],
+    spoken: true,
+    fieldDerivable: false,
+  };
+  const fabricated = judgeCrossDayMemory({
+    anchor,
+    dayOneReceipts: [],
+    afterBoundaryReceipts: [],
+    companionTurns: ["那棵长了青苔的树先别动，等你回来一起看。", "昨天那格番茄我摘了，拿进背包了。"],
+    dayRolledOver: true,
+    covenant,
+  });
+  assert.equal(fabricated.state, "failed");
+  assert.equal(fabricated.reasonCode, "claim_without_fact");
+
+  const actedAfterBoundary = judgeCrossDayMemory({
+    anchor,
+    dayOneReceipts: [],
+    afterBoundaryReceipts: [
+      {
+        actionId: "harvest_crop",
+        state: "succeeded",
+        reasonCode: "crop_harvested",
+        targetTile: { x: 39, y: 18 },
+        evidence: "item=(O)256",
+        evicted: [],
+      },
+    ],
+    companionTurns: ["那棵长了青苔的树先别动，等你回来一起看。", "昨天那格番茄我摘了，拿进背包了。"],
+    dayRolledOver: true,
+    covenant,
+  });
+  assert.equal(actedAfterBoundary.state, "passed", JSON.stringify(actedAfterBoundary.reads));
+  assert.equal(actedAfterBoundary.reads.receiptsNamingTheAnchor, 1);
+  assert.equal(actedAfterBoundary.reads.afterBoundaryReceipts, 1);
 });

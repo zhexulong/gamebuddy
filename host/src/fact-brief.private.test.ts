@@ -2916,15 +2916,6 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
         ...world,
         exhausted: true,
         stamina: 12,
-        otherFarmers: [
-          {
-            ...world.otherFarmers![0]!,
-            hatDisplayName: "草帽",
-            shirtDisplayName: "条纹水手服",
-            bootsDisplayName: "太空靴",
-            staminaBand: "low",
-          },
-        ],
       } as unknown as Snapshot,
       revision: 32,
       ageTurns: 0,
@@ -2933,6 +2924,14 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
     },
     events: [],
     pendingEdges: [
+      {
+        atMs: 950,
+        actor: "MockPlayer",
+        kind: "outfit",
+        detail: "衣着 -> 草帽、条纹水手服、太空靴",
+        to: "条纹水手服",
+        postValues: ["none", "草帽", "条纹水手服", "太空靴"],
+      },
       {
         atMs: 1000,
         actor: "MockPlayer",
@@ -2947,6 +2946,7 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
   assert.ok(outfitAndStaminaRecall.cues.includes("条纹水手服"));
   assert.ok(outfitAndStaminaRecall.cues.includes("太空靴"));
   assert.ok(outfitAndStaminaRecall.cues.includes("体力低"));
+  assert.ok(outfitAndStaminaRecall.cues.includes("力竭"));
   assert.equal(outfitAndStaminaRecall.cues.includes("low"), false);
   assert.equal(outfitAndStaminaRecall.cues.includes("none"), false);
 });

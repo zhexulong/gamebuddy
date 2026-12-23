@@ -438,10 +438,12 @@ const STAMINA_RECALL_CUE_LABELS: Readonly<Record<string, Readonly<{ zh: string; 
   exhausted: { zh: "力竭", en: "exhausted" },
 });
 
-function appendStaminaBandCue(cues: string[], seen: Set<string>, band: unknown, zh: boolean): void {
-  if (typeof band !== "string") return;
-  const label = STAMINA_RECALL_CUE_LABELS[band.trim().toLowerCase()];
-  if (label !== undefined) appendRecallCue(cues, seen, zh ? label.zh : label.en);
+function appendSelfStaminaCue(cues: string[], seen: Set<string>, world: Snapshot, zh: boolean): void {
+  if (world.exhausted === true) {
+    appendRecallCue(cues, seen, zh ? "力竭" : "exhausted");
+  } else if (typeof world.stamina === "number" && world.stamina <= 30) {
+    appendRecallCue(cues, seen, zh ? "体力低" : "low stamina");
+  }
 }
 
 function normalizeObservationEdgeCue(value: unknown, kind: string | undefined, zh: boolean): string | undefined {
@@ -467,22 +469,13 @@ function collectSnapshotRecallCues(
 ): void {
   appendRecallCue(cues, seen, gameLocationName(world.location, zh, world.locationDisplayName));
   for (const cue of sceneCues) appendRecallCue(cues, seen, cue);
-  if (world.exhausted === true) {
-    appendRecallCue(cues, seen, zh ? "力竭" : "exhausted");
-  } else if (typeof world.stamina === "number" && world.stamina <= 30) {
-    appendRecallCue(cues, seen, zh ? "体力低" : "low stamina");
-  }
+  appendSelfStaminaCue(cues, seen, world, zh);
   for (const farmer of Array.isArray(world.otherFarmers) ? world.otherFarmers : []) {
     if (farmer?.location !== undefined && world.location !== undefined && farmer.location !== world.location) continue;
     appendRecallCue(cues, seen, farmer?.heldDisplayName);
     for (const toolCue of toolRecallCuesFromQualifiedId(farmer?.heldQualifiedItemId, zh)) {
       appendRecallCue(cues, seen, toolCue);
     }
-    appendRecallCue(cues, seen, farmer?.hatDisplayName);
-    appendRecallCue(cues, seen, farmer?.shirtDisplayName);
-    appendRecallCue(cues, seen, farmer?.pantsDisplayName);
-    appendRecallCue(cues, seen, farmer?.bootsDisplayName);
-    appendStaminaBandCue(cues, seen, farmer?.staminaBand, zh);
   }
   for (const villager of Array.isArray(world.villagerWhereabouts) ? world.villagerWhereabouts : []) {
     if (villager?.inCurrentLocation !== true) continue;
