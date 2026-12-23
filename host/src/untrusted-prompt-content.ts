@@ -12,6 +12,18 @@
 export const ADAPTER_OBSERVATION_OPEN = "<<<ADAPTER OBSERVATION";
 export const ADAPTER_OBSERVATION_CLOSE = "ADAPTER OBSERVATION>>>";
 
+const MEMORY_PROTOCOL_MARKER_SOURCE = "<\\s*\\/?\\s*(?:memory-recall|project-memory)\\b[^<>]*>?|<<<|>>>|§\\s*\\d+\\s*§";
+const MEMORY_PROTOCOL_MARKER = new RegExp(MEMORY_PROTOCOL_MARKER_SOURCE, "iu");
+const MEMORY_PROTOCOL_MARKER_GLOBAL = new RegExp(MEMORY_PROTOCOL_MARKER_SOURCE, "giu");
+
+export function containsMemoryProtocolMarker(value: string): boolean {
+  return MEMORY_PROTOCOL_MARKER.test(value);
+}
+
+export function sanitizeMemoryProtocolText(value: string, maxChars: number): string {
+  return sanitizeUntrustedPromptText(value.replace(MEMORY_PROTOCOL_MARKER_GLOBAL, " "), maxChars);
+}
+
 export function sanitizeUntrustedPromptText(value: string, maxChars: number): string {
   const cleaned = value
     .replace(/[\u0000-\u001f\u007f-\u009f]+/gu, " ")

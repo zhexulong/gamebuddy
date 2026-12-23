@@ -3,6 +3,7 @@ import type { WorldFact } from "../../event-pump.js";
 import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
 import { SEASON_NAMES_EN } from "../../game-world-vocabulary.js";
 import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premises-store.js";
+import { sanitizeMemoryProtocolText } from "../../untrusted-prompt-content.js";
 
 export type ExperienceEpisodeRecorder = (
   input: Readonly<{
@@ -22,6 +23,13 @@ export type StardewExperienceSummaryOptions = Readonly<{
   recorder?: ExperienceEpisodeRecorder;
 }>;
 
+export type StardewExperienceFlushOutcome = Readonly<{
+  recorded: boolean;
+  status: "recorded" | "empty" | "duplicate" | "failed";
+  reason: string | null;
+  failureCount: number;
+}>;
+
 export type StardewExperienceSummaryTracker = Readonly<{
   observeProgramNodes: (
     nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
@@ -35,12 +43,14 @@ export type StardewExperienceSummaryTracker = Readonly<{
     executionId?: string,
   ) => void;
   observeWorldFact: (fact: WorldFact, snapshot?: Snapshot | null) => Promise<void>;
-  flush: () => Promise<boolean>;
+  flush: () => Promise<StardewExperienceFlushOutcome>;
   syncSharedPremisesForDayBoundary: (
     input: Readonly<{ saveId: string; totalDays: number | null; store?: SharedPremisesStore }>,
   ) => Promise<boolean>;
 }>;
 
+const EPISODE_TEXT_BOUND = 280;
+const MAX_FLUSHED_SIGNATURES = 64;
 const SEASON_LABELS_ZH = ["春", "夏", "秋", "冬"] as const;
 
 const WEATHER_LABELS_ZH: Readonly<Record<string, string>> = Object.freeze({
@@ -218,6 +228,23 @@ export function createStardewExperienceSummaryTracker(
     latestEvidenceAtMs: number;
   }> | null = null;
   const flushedSignatures = new Set<string>();
+  let lastFlushedDayKey: string | null = null;
+  let failureCount = 0;
+
+  const makeFlushOutcome = (
+    recorded: boolean,
+    status: StardewExperienceFlushOutcome["status"],
+    reason: string | null = null,
+  ): StardewExperienceFlushOutcome => Object.freeze({ recorded, status, reason, failureCount });
+
+  const rememberFlushedSignature = (signature: string): void => {
+    flushedSignatures.add(signature);
+    while (flushedSignatures.size > MAX_FLUSHED_SIGNATURES) {
+      const oldest = flushedSignatures.values().next().value;
+      if (oldest === undefined) break;
+      flushedSignatures.delete(oldest);
+    }
+  };
 
   const recordEvidence = (id: string, atMs = Date.now()): void => {
     const trimmed = id.trim();
@@ -294,12 +321,17 @@ export function createStardewExperienceSummaryTracker(
     });
   };
 
-  const flush = async (): Promise<boolean> => {
+  const flush = async (): Promise<StardewExperienceFlushOutcome> => {
     capturePendingSharedPremisesContext();
-    const content = buildNeutralSummary();
-    if (content === null) return false;
-    const signature = `${dayKeyOf(activeDay)}::${content}`;
-    if (flushedSignatures.has(signature)) return false;
+    const dayKey = dayKeyOf(activeDay);
+    const rawContent = buildNeutralSummary();
+    if (rawContent === null) {
+      return makeFlushOutcome(false, lastFlushedDayKey === dayKey ? "duplicate" : "empty");
+    }
+    const content = sanitizeMemoryProtocolText(rawContent, EPISODE_TEXT_BOUND);
+    if (content.length === 0) return makeFlushOutcome(false, "empty");
+    const signature = `${dayKey}::${content}`;
+    if (flushedSignatures.has(signature)) return makeFlushOutcome(false, "duplicate");
     try {
       const outcome = await recorder({
         continuityId: options.continuityId,
@@ -308,12 +340,20 @@ export function createStardewExperienceSummaryTracker(
         ...(options.sourceSessionId === undefined ? {} : { sourceSessionId: options.sourceSessionId }),
       });
       if (outcome.recorded) {
-        flushedSignatures.add(signature);
+        rememberFlushedSignature(signature);
+        lastFlushedDayKey = dayKey;
         resetDayCounters();
+        return makeFlushOutcome(true, "recorded");
       }
-      return outcome.recorded;
-    } catch {
-      return false;
+      failureCount += 1;
+      return makeFlushOutcome(false, "failed", "recorder_not_recorded");
+    } catch (error) {
+      failureCount += 1;
+      const reason =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message.trim()
+          : String(error).trim() || "recorder_failed";
+      return makeFlushOutcome(false, "failed", reason);
     }
   };
 
