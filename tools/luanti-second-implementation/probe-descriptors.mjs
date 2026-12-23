@@ -1,5 +1,19 @@
 export const PROBE_MOD_VERSION = "0.1.0";
 export const PROBE_INTEGRATION_ID = "gamebuddy_luanti_probe";
+export const PROBE_ADAPTER_VERSION = "0.1.0";
+export const EXPECTED_ENGINE_VERSION = "5.18.1";
+export const PROBE_SAVE_ID = "probe_save_1";
+export const PROBE_WORLD_ID = "probe_world";
+export const PROBE_PLAYER_ID = "probe_player";
+
+export const CLAIM_TUPLE = Object.freeze({
+  integrationId: PROBE_INTEGRATION_ID,
+  saveId: PROBE_SAVE_ID,
+  worldId: PROBE_WORLD_ID,
+  playerId: PROBE_PLAYER_ID,
+  gameVersion: EXPECTED_ENGINE_VERSION,
+  modVersion: PROBE_MOD_VERSION,
+});
 
 export const SUPPORTED_CAPABILITIES = Object.freeze({
   session: 1,

@@ -120,6 +120,7 @@
         "tools/config-field-classifications.generated.mjs", // gates/product/check-config-field-classification.mjs:72 reads it by path
         "tools/luanti-second-implementation/run-adapter-probe.mjs", // manual second-implementation probe; tools/luanti-second-implementation/README.md
         "tools/luanti-second-implementation/adapter/adapter.mjs", // spawned by run-adapter-probe.mjs:46
+        "tools/luanti-second-implementation/run-host-probe.mjs", // manual Host-path second-implementation probe; tools/luanti-second-implementation/README.md
         "tools/probe-companion-memory-controls.mjs", // runbook: design/tasks/active/companion-proactive-life-progress-and-live-ledger.md
         "tools/run-companion-classify-scoring.mjs", // runbook: design/tasks/active/emotional-memory-hooks-and-dreamer-historian-adaptation-plan.md:254
         "tools/run-memory-fold-live-gate.mjs", // runbook: design/architecture/historian-prompt-rubric.md:262
