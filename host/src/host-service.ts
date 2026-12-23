@@ -21,6 +21,12 @@ import {
   type WorldFact,
   type WorldReadingAsk,
 } from "./event-pump.js";
+import {
+  type ActionProgramOptions,
+  type ActionProgramRequest,
+  type ActionProgramResult,
+  runGameAdapterProgram as runGameAdapterProgramWithHost,
+} from "./game-adapter-host/action-program.js";
 import { GameAdapterProcessHost, type GameAdapterProcessOptions } from "./game-adapter-host/adapter-process.js";
 import {
   type AdapterObservationIngressResult,
@@ -1346,6 +1352,16 @@ export class CompanionHostService {
     this.#adapterProcesses.add(adapterProcess);
     void adapterProcess.closed.then(() => this.#adapterProcesses.delete(adapterProcess));
     return adapterProcess;
+  }
+
+  /** Run one Host-scheduled ActionProgram DAG over a live external Adapter bridge. */
+  public async runGameAdapterProgram(
+    host: GameAdapterProcessHost,
+    request: ActionProgramRequest,
+    options?: ActionProgramOptions,
+  ): Promise<ActionProgramResult> {
+    if (this.#closed) throw new Error("host_closed");
+    return await runGameAdapterProgramWithHost(host, request, options);
   }
 
   /**
