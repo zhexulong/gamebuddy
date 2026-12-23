@@ -91,6 +91,8 @@ overrides:
   # `ws` reaches this graph through a dev-only socket client, and the advisory
   # (unbounded automatic pong response) is fixed in 8.23.0; 8.x is the only line here.
   'ws@<8.23.0': 8.23.0
+  # postcss-selector-parser 7.1.8 fixes GHSA-67xj-gfww-g738 (quadratic selector parsing) for the 7.x line.
+  'postcss-selector-parser@>=7.0.0 <7.1.8': 7.1.8
   # dependency-cruiser 17.3.2 pins these two to vulnerable exact versions.
   'dependency-cruiser>ajv': 8.18.0
   'dependency-cruiser>picomatch': 4.0.5
