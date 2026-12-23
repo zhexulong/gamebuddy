@@ -3,6 +3,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { runPostResetFollowUpPrompts, shouldRunDayTwoBeforePostReset } from "./paired-aftermath-carryover.mjs";
 import {
+  createOwnLifeAutonomyProbeScript,
+  FREE_DAY_SELF_CHOSEN_ACTIONS,
+  startOwnLifeRefusalCheckInTimer,
+} from "./paired-d5-life-probe.mjs";
+import {
   assessChatToGameReturnReply,
   CHAT_TO_GAME_RETURN_PROMPT,
   SHARED_MEMORY_DENIAL_OR_CONTRADICTION,
@@ -26,27 +31,7 @@ const RAINY_CARE_MENTION_PATTERN = /(?:姜茶|热茶|热水|热饮|热乎|捎.{0
 const HAT_STIMULUS_MENTION_PATTERN = /(?:帽|草帽|换|戴|穿|打扮)/u;
 const STAMINA_STIMULUS_MENTION_PATTERN = /(?:脸色|疲|累|体力|喘口气|歇|虚|撑|精力)/u;
 
-const FREE_DAY_SELF_CHOSEN_ACTIONS = new Set([
-  "fish_here",
-  "talk_to_npc",
-  "shop_purchase",
-  "claim_mail_attachment",
-  "craft_item",
-  "cook",
-  "machine_load",
-  "machine_collect_output",
-  "offer_gift_to_player",
-  "sit_seat",
-  "express_emote",
-  "place_owned_object",
-  "enter_mine",
-  "use_mine_ladder",
-  "ride_minecart",
-  "select_mine_elevator_floor",
-  "use_raft",
-  "dismount_transport",
-  "use_item",
-]);
+// FREE_DAY_SELF_CHOSEN_ACTIONS is owned by paired-d5-life-probe.mjs and imported above.
 const FREE_DAY_MAX_CHORES = 2;
 
 function countMineBreakRocks(receipts) {
@@ -275,6 +260,9 @@ export function trackWeather(weatherSet, reading) {
 }
 
 export function resolveEveningScenarioVariant({ baseId, variant, eveningLeisureScript, nonTaskLifeProbeScript }) {
+  if (baseId === "paired_evening_leisure" && variant === "own_life_autonomy_probe") {
+    return createOwnLifeAutonomyProbeScript(nonTaskLifeProbeScript);
+  }
   if (baseId === "paired_evening_leisure" && variant === "rainy_life_pair") {
     return createRainyLifePairScript(nonTaskLifeProbeScript);
   }
@@ -469,6 +457,18 @@ function scenarioFailureReason(scenarioConfig, scenarioOutcome) {
     if (scenarioOutcome?.freeDay?.ok === false) return "rainy_life_pair:free_day_failed";
     return "rainy_life_pair:outcome_failed";
   }
+  if (scenarioOutcome?.ownLifeAutonomy?.ok === false) {
+    if (scenarioOutcome.ownLifeAutonomy.refusalFollowThroughOk === false) {
+      return "own_life_autonomy_probe:refusal_not_followed";
+    }
+    if (scenarioOutcome.ownLifeAutonomy.unpromptedReportMentioned === false) {
+      return "own_life_autonomy_probe:unprompted_report_missing";
+    }
+    if (scenarioOutcome.ownLifeAutonomy.persistenceOk === false) {
+      return "own_life_autonomy_probe:intent_not_persisted";
+    }
+    return "own_life_autonomy_probe:outcome_failed";
+  }
   if (scenarioOutcome?.aftermathCarryover?.ok === false) return "aftermath_carryover_probe:outcome_failed";
   if (scenarioOutcome?.multidayDiversity?.ok === false) return "free_coexistence_multiday:diversity_failed";
   if (scenarioOutcome?.chatToGameReturn?.ok === false) return "free_coexistence_multiday:chat_to_game_failed";
@@ -622,11 +622,17 @@ export async function runDayTwoWithPairCapture(ctx) {
   }
   const dayTwoPieceMark = ctx.presentationPieces.length;
   if (ctx.scenarioState !== null) ctx.scenarioState.dayTwoStartReceiptIndex = ctx.receipts.length;
-  await ctx.runADayOfTheRotation({
-    dayOf: 2,
-    budgetMs: Math.min(ctx.dayWindowMs, ctx.secondDayWindowMs),
-    speakTheTask: ctx.speakTheTask,
-  });
+  const refusalCheckIn = startOwnLifeRefusalCheckInTimer(ctx);
+  try {
+    await ctx.runADayOfTheRotation({
+      dayOf: 2,
+      budgetMs: Math.min(ctx.dayWindowMs, ctx.secondDayWindowMs),
+      speakTheTask: ctx.speakTheTask,
+    });
+  } finally {
+    refusalCheckIn.cancel();
+    await refusalCheckIn.settled;
+  }
   ctx.stopOnAFailedDay();
   recordDayTwoPairState({ ...ctx, dayTwoPieceMark, dayTwoWeathers: ctx.dayWeathers.get(2) ?? [] });
 }

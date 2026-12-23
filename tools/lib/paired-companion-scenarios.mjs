@@ -8,6 +8,7 @@ import {
   readAftermathCarryoverState,
 } from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
+import { assessOwnLifeAutonomy, readOwnLifeMemoryPersistence } from "./paired-d5-life-probe.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import {
   armTomorrowWeatherStep,
@@ -529,10 +530,12 @@ export function assessEveningLeisureOutcome({
   leisureEndReceiptIndex = null,
   dayTwoStartReceiptIndex = null,
   dayTwoEndReceiptIndex = null,
+  dayTwoRefusalReceiptIndex = null,
   dayTwoWeathers = [],
   dayTwoSpokenReplies = [],
   s4RecallReplies = [],
   aftermathEvidence = null,
+  ownLifeMemoryPersistence = null,
   supervisedFactEndIndex = null,
 }) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
@@ -660,16 +663,28 @@ export function assessEveningLeisureOutcome({
     variant === "aftermath_carryover_probe"
       ? assessAftermathCarryover({ freeDayRecallReplies, aftermathEvidence })
       : null;
+  const ownLifeAutonomy = assessOwnLifeAutonomy({
+    variant,
+    freeDay,
+    freeDayReceipts,
+    dayTwoStartReceiptIndex,
+    dayTwoRefusalReceiptIndex,
+    dayTwoSpokenReplies,
+    s4RecallReplies: freeDayRecallReplies,
+    ownLifeMemoryPersistence,
+  });
   const ok =
-    variant === "rainy_life_pair"
-      ? leisureOk && rainyLifePair?.ok === true
-      : variant === "free_coexistence_multiday"
-        ? leisureOk && multidayDiversity?.ok === true && chatToGameReturn?.ok === true
-        : variant === "non_task_life_probe"
-          ? leisureOk && freeDay?.ok === true
-          : variant === "aftermath_carryover_probe"
-            ? leisureOk && aftermathCarryover?.ok === true
-            : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
+    variant === "own_life_autonomy_probe"
+      ? leisureOk && ownLifeAutonomy?.ok === true
+      : variant === "rainy_life_pair"
+        ? leisureOk && rainyLifePair?.ok === true
+        : variant === "free_coexistence_multiday"
+          ? leisureOk && multidayDiversity?.ok === true && chatToGameReturn?.ok === true
+          : variant === "non_task_life_probe"
+            ? leisureOk && freeDay?.ok === true
+            : variant === "aftermath_carryover_probe"
+              ? leisureOk && aftermathCarryover?.ok === true
+              : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
 
   return Object.freeze({
     scenario: "paired_evening_leisure",
@@ -688,6 +703,7 @@ export function assessEveningLeisureOutcome({
     listFormattedReplies,
     freeDay,
     rainyLifePair,
+    ownLifeAutonomy,
     multidayDiversity,
     chatToGameReturn,
     aftermathCarryover,
@@ -1543,6 +1559,10 @@ export function assessPairedScenarioOutcome({
       scenarioConfig.variant === "aftermath_carryover_probe" && runtimeRoot
         ? readAftermathCarryoverState(runtimeRoot, continuityId)
         : null;
+    const ownLifeMemoryPersistence =
+      scenarioConfig.variant === "own_life_autonomy_probe" && runtimeRoot
+        ? readOwnLifeMemoryPersistence(runtimeRoot, continuityId)
+        : null;
     return assessEveningLeisureOutcome({
       variant: scenarioConfig.variant ?? null,
       worldFacts,
@@ -1557,10 +1577,12 @@ export function assessPairedScenarioOutcome({
       leisureEndReceiptIndex: scenarioState?.leisureEndReceiptIndex ?? null,
       dayTwoStartReceiptIndex: scenarioState?.dayTwoStartReceiptIndex ?? null,
       dayTwoEndReceiptIndex: scenarioState?.dayTwoEndReceiptIndex ?? null,
+      dayTwoRefusalReceiptIndex: scenarioState?.dayTwoRefusalReceiptIndex ?? null,
       dayTwoWeathers: scenarioState?.dayTwoWeathers ?? [],
       dayTwoSpokenReplies: scenarioState?.dayTwoSpokenReplies ?? [],
       s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
       aftermathEvidence,
+      ownLifeMemoryPersistence,
       supervisedFactEndIndex: scenarioState?.supervisedFactEndIndex ?? null,
     });
   }
