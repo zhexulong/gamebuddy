@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isMineEntranceTargetFact, isToolSlotFact, isWorldObjectTargetFact } from "./games/stardew/bridge/protocol-target-facts.js";
+import { diagnoseBridgeMessage, newEnvelope, type Scope, type Snapshot } from "./games/stardew/bridge/protocol.js";
+import {
+  isMineEntranceTargetFact,
+  isToolSlotFact,
+  isWorldObjectTargetFact,
+} from "./games/stardew/bridge/protocol-target-facts.js";
 
 /** One world-object row, spelled the way the Mod's `BridgeWorldObjectTarget` writes it. */
 function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -113,4 +118,43 @@ test("a mine ladder row states which way it goes, or it is not a row", () => {
   );
   assert.equal(isMineEntranceTargetFact(ladderRow({ kind: "Exit" })), false, "the vocabulary is closed and lowercase");
   assert.equal(isMineEntranceTargetFact(ladderRow({ kind: 115 })), false, "a kind is a word, not the tile index");
+});
+
+test("an invalid worldObjectTargets row names the entry index and keys instead of bare family only", () => {
+  const scope: Scope = {
+    integrationId: "stardew",
+    saveId: "save_01",
+    worldId: "world_01",
+    playerId: "player_01",
+    companionId: "companion_01",
+  };
+  const now = 1_700_000_000_000;
+  const snapshot: Snapshot = {
+    revision: 12,
+    location: "FarmHouse",
+    tile: { x: 10, y: 11 },
+    discoveryRadius: 6,
+    stamina: 270,
+    exhausted: false,
+    health: 100,
+    actionable: true,
+    capabilities: ["move_to_tile"],
+    catalogRevision: 3,
+    enabledActionIds: ["move_to_tile"],
+    presentationLocale: "en-US",
+    timeOfDay: 600,
+    dayOfMonth: 1,
+    seasonIndex: 0,
+    year: 1,
+    weather: "sunny",
+    activeExecution: null,
+  };
+  const frame = newEnvelope(
+    "snapshot",
+    scope,
+    { ...snapshot, worldObjectTargets: [row({ rotation: 4 })] } as unknown as Snapshot,
+    "snapshot_world_object_01",
+    now,
+  );
+  assert.match(diagnoseBridgeMessage(frame, scope, now) ?? "", /^invalid_snapshot:worldObjectTargets:entry0:keys=/u);
 });

@@ -3275,7 +3275,7 @@ function isGarmentDisplayName(value: unknown): boolean {
 }
 
 export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freeze([
-  { field: "worldObjectTargets", maxItems: 48, accepts: isWorldObjectTargetFact },
+  { field: "worldObjectTargets", maxItems: 48, accepts: isWorldObjectTargetFact, narrate: namedEntryReason },
   { field: "farmBuildingTargets", maxItems: 16, accepts: isFarmBuildingTargetFact },
   { field: "dailyQuestTargets", maxItems: 16, accepts: isDailyQuestTargetFact },
   { field: "specialOrderTargets", maxItems: 16, accepts: isSpecialOrderTargetFact },
