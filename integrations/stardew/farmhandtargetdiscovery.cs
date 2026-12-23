@@ -360,7 +360,7 @@ internal sealed partial class FarmhandTargetDiscovery
             if (!table.ContainsKey(recipeKey)) continue;
             if (ExecutionManager.TryBuildWireRecipeIdentity(table.Keys, recipeKey) is not { } wireIdentity) continue;
             CraftingRecipe recipe = new(recipeKey, isCookingRecipe: true);
-            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(null), ExecutionManager.MissingRecipeIngredients(player, recipe)));
+            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(null), ExecutionManager.MissingRecipeIngredients(player, recipe), ContentDataQuery.PublishedDescription(recipe.description)));
         }
         return result
             .OrderByDescending(target => target.IngredientsAvailable)
@@ -407,7 +407,7 @@ internal sealed partial class FarmhandTargetDiscovery
             if (ExecutionManager.TryBuildWireRecipeIdentity(table.Keys, recipeKey) is not { } wireIdentity) continue;
             CraftingRecipe recipe = new(recipeKey, isCookingRecipe: false);
             if (!string.Equals(recipe.name, recipeKey, StringComparison.Ordinal)) continue;
-            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(), ExecutionManager.MissingRecipeIngredients(player, recipe)));
+            result.Add(new BridgeRecipeTarget(wireIdentity, recipe.DisplayName, recipe.doesFarmerHaveIngredientsInInventory(), ExecutionManager.MissingRecipeIngredients(player, recipe), ContentDataQuery.PublishedDescription(recipe.description)));
         }
         return result
             .OrderByDescending(target => target.IngredientsAvailable)

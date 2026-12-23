@@ -69,6 +69,36 @@ test("a ledger with no census before it says it cannot measure, instead of print
   assert.match(text, /没有地里的清点/u);
 });
 
+test("a crop field ledger with zero loss suppresses per-turn prompt noise while preserving unattributed loss", () => {
+  const zero = brief(
+    worldFact("crop_field_ledger", {
+      day: 4,
+      censusBefore: 60,
+      censusAfter: 60,
+      vanished: 0,
+      withered: 0,
+      lost: 0,
+      lostToCrow: 0,
+      lostUnattributed: 0,
+    }),
+  );
+  assert.doesNotMatch(zero, /昨天地里少了|<world-facts>/u);
+
+  const unattributedOnly = brief(
+    worldFact("crop_field_ledger", {
+      day: 4,
+      censusBefore: 60,
+      censusAfter: 58,
+      vanished: 2,
+      withered: 0,
+      lost: 2,
+      lostToCrow: 0,
+      lostUnattributed: 2,
+    }),
+  );
+  assert.match(unattributedOnly, /少了 2 株（乌鸦 0 · 不明 2）/u);
+});
+
 test("a noticed critter names the species and where it jumped out", () => {
   const text = brief(
     worldFact("noticed_critter", {

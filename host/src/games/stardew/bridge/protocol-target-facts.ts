@@ -1538,7 +1538,7 @@ export function isShippingBinTargetFact(value: unknown): boolean {
 export function isRecipeTargetFact(value: unknown): boolean {
   return (
     isRecord(value) &&
-    hasExactKeys(value, ["targetId", "displayName", "ingredientsAvailable", "missingIngredients"]) &&
+    hasOnlyKeys(value, ["targetId", "displayName", "ingredientsAvailable", "missingIngredients", "description"]) &&
     isOpaqueId(value.targetId) &&
     typeof value.displayName === "string" &&
     value.displayName.length > 0 &&
@@ -1547,7 +1547,8 @@ export function isRecipeTargetFact(value: unknown): boolean {
     Array.isArray(value.missingIngredients) &&
     value.missingIngredients.length <= 16 &&
     value.missingIngredients.every(isMissingRecipeIngredientFact) &&
-    value.ingredientsAvailable === (value.missingIngredients.length === 0)
+    value.ingredientsAvailable === (value.missingIngredients.length === 0) &&
+    (value.description === undefined || isBoundedNonEmptyString(value.description, 240))
   );
 }
 
@@ -2052,6 +2053,22 @@ export function isLevelUpChoiceFact(value: unknown): boolean {
     isNonNegativeSafeInteger(value.rightId) &&
     isBoundedNonEmptyString(value.rightTitle, 128) &&
     isBoundedNonEmptyString(value.rightDescription, 512)
+  );
+}
+
+export function isLevelUpRecipeFact(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    hasOnlyKeys(value, ["skill", "level", "targetId", "displayName", "isCooking", "description"]) &&
+    isNonNegativeSafeInteger(value.skill) &&
+    value.skill <= 5 &&
+    isNonNegativeSafeInteger(value.level) &&
+    value.level >= 1 &&
+    value.level <= 10 &&
+    isBoundedNonEmptyString(value.targetId, 128) &&
+    isBoundedNonEmptyString(value.displayName, 128) &&
+    typeof value.isCooking === "boolean" &&
+    (value.description === undefined || isBoundedNonEmptyString(value.description, 240))
   );
 }
 

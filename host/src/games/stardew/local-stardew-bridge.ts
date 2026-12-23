@@ -1552,6 +1552,9 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
       ...(delta.pendingLevelUpChoices === undefined
         ? {}
         : { pendingLevelUpChoices: Object.freeze([...delta.pendingLevelUpChoices]) }),
+      ...(delta.pendingLevelUpRecipes === undefined
+        ? {}
+        : { pendingLevelUpRecipes: Object.freeze([...delta.pendingLevelUpRecipes]) }),
       ...(delta.professions === undefined ? {} : { professions: Object.freeze([...delta.professions]) }),
     };
     return this.acceptSnapshot(mergedSnapshot, false);

@@ -1484,7 +1484,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
                 ?? (advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverDailyQuestTargets() : null),
             AcceptedDailyQuest: advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? Game1.player.acceptedDailyQuest.Value : null,
             PendingLevelUps: DescribePendingLevelUps(pendingLevelUpPairs),
-            PendingLevelUpChoices: DescribePendingLevelUpChoices(player, pendingLevelUpPairs),
+            PendingLevelUpChoices: DescribePendingLevelUpChoices(player, pendingLevelUpPairs), PendingLevelUpRecipes: LevelUpRecipeDiscovery.DescribePending(pendingLevelUpPairs),
             Professions: DescribeProfessions(player),
             SpecialOrderTargets: spatialFamilies?.SpecialOrderTargets
                 ?? (advertisedCapabilities.Contains("accept_special_order", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverSpecialOrderTargets() : null),
@@ -1893,8 +1893,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         AnimalProductTargets: null, FeedTroughTargets: null, Chests: null, ChestsSummary: null, InventoryItemFacts: null, FoodTargets: null,
         ShippingBinTargets: null, CraftingRecipeTargets: null, CookingRecipeTargets: null, CookingStationTargets: null, MinecartTargets: null, ObeliskTargets: null, MineElevatorFloorTargets: null, ShopTargets: null, RaftTargets: null,
         TimeOfDay: 0, DayOfMonth: 0, SeasonIndex: 0, Year: 0, MineLevel: null, DeepestMineLevel: null,
-        Weather: "unknown",
-        PresentationLocale: string.Empty, DiscoveryRadius: TargetDiscoveryRadius, HorseTargets: null, MineEntranceTargets: null, WorldObjectTargets: null, ActorDispositionKind: "idle", DailyQuestTargets: null, AcceptedDailyQuest: null, PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null);
+        Weather: "unknown", PresentationLocale: string.Empty, DiscoveryRadius: TargetDiscoveryRadius, HorseTargets: null, MineEntranceTargets: null, WorldObjectTargets: null, ActorDispositionKind: "idle", DailyQuestTargets: null, AcceptedDailyQuest: null, PendingLevelUpRecipes: null, PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null);
     }
 
     private static StardewValley.Warp? ResolveLocationWarp(StardewValley.GameLocation location, int sourceX, int sourceY)

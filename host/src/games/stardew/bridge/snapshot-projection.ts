@@ -173,8 +173,20 @@ function holdingModalActionOwnedOf(snapshot: Snapshot): boolean | null {
 
 function pendingLevelUpSummary(snapshot: Snapshot): string {
   const pending = snapshot.pendingLevelUps;
-  if (!Array.isArray(pending) || pending.length === 0) return "";
-  return ` (pendingLevelUps: ${pending.join(", ")})`;
+  const recipes = Array.isArray(snapshot.pendingLevelUpRecipes) ? snapshot.pendingLevelUpRecipes : [];
+  if ((!Array.isArray(pending) || pending.length === 0) && recipes.length === 0) return "";
+  const parts: string[] = [];
+  if (Array.isArray(pending) && pending.length > 0) {
+    parts.push(`pendingLevelUps: ${pending.join(", ")}`);
+  }
+  if (recipes.length > 0) {
+    const rendered = recipes.map((recipe) => {
+      const desc = recipe.description ? `: ${recipe.description}` : "";
+      return `${recipe.displayName} [${recipe.targetId}]${desc}`;
+    });
+    parts.push(`unlocks: ${rendered.join("; ")}`);
+  }
+  return ` (${parts.join("; ")})`;
 }
 
 function modalGuidanceLine(snapshot: Snapshot, movement: MovementContextProjection): string {

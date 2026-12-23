@@ -423,6 +423,13 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   },
   {
     declaredType: "int",
+    accepts: "[1, 10]",
+    count: 1,
+    reason:
+      "`BridgeLevelUpRecipe.Level`: the level-up target's skill level from `player.newLevels` / `CraftingRecipe.TryParseLevelRequirement` (minimum 1, maximum 10).",
+  },
+  {
+    declaredType: "int",
     accepts: "[0, 10]",
     count: 2,
     reason:
@@ -474,13 +481,9 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
   {
     declaredType: "int",
     accepts: "[0, 5]",
-    count: 1,
+    count: 2,
     reason:
-      "the SKILL INDEX of a pending level-up pair: `BridgeLevelUpChoice.Skill` is `entry.X` from `player.newLevels` " +
-      "(farmhandexecutioncontroller.cs:2838), and the Mod publishes only the five branchable skills - `skill == 5` " +
-      "(Luck) is filtered out one line later (:2840) because it never branches. The Host's `isNonNegativeSafeInteger` " +
-      "plus `<= 5` is the game's own six `SkillType` values, one wider than what the producer sends. A member added to " +
-      "`BridgeLevelUpChoice` without a domain raises this signature's count and fails the count test in this file.",
+      "the SKILL INDEX of a pending level-up pair (`BridgeLevelUpChoice.Skill` and `BridgeLevelUpRecipe.Skill`): `entry.X` from `player.newLevels`, bounded to Stardew's 0..5 skills.",
   },
   {
     declaredType: "int",
@@ -528,12 +531,6 @@ const DECLARED_NARROWINGS: readonly DeclaredNarrowing[] = [
     accepts: "(0, int.MaxValue+)",
     count: 1,
     reason: "a fence's health, floored above zero by the Host; the Mod publishes it from the live fence.",
-  },
-  {
-    declaredType: "long",
-    accepts: "[0, int.MaxValue+)",
-    count: 1,
-    reason: "a player's `UniqueMultiplayerID`, a `long` the Host reads as a non-negative number.",
   },
 ];
 

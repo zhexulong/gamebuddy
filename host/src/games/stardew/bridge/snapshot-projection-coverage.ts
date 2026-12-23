@@ -43,6 +43,7 @@ export const REQUIRED_PROJECTED_KEYS = Object.freeze([
   "year",
   "timeOfDay",
   "weather",
+  "pendingLevelUpRecipes",
   "catalogRevision",
   "capabilities",
   // The night's own location verdict: the `Sleep:` line states where the day can end from it, because the condition is

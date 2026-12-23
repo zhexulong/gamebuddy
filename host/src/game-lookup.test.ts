@@ -838,3 +838,33 @@ test("npcs rows expose targetId for talk_to_npc and empty answers state the loca
   assert.equal(empty.answer.location, "Farm");
   assert.match(String(empty.answer.note), /no villager|没有|none/u);
 });
+
+test("craftingRecipeTargets lookup matches a recipe by its item description and returns description verbatim", () => {
+  const answer = lookUp(
+    farmWith({
+      craftingRecipeTargets: [
+        {
+          targetId: "Wood_Fence",
+          displayName: "木围栏",
+          ingredientsAvailable: true,
+          missingIngredients: [],
+          description: "阻挡杂草蔓延，圈养动物。",
+        },
+        {
+          targetId: "Scarecrow",
+          displayName: "稻草人",
+          ingredientsAvailable: true,
+          missingIngredients: [],
+          description: "防止乌鸦袭击你的农作物。",
+        },
+      ],
+    }) as Snapshot,
+    "craftingRecipeTargets",
+    "乌鸦",
+  );
+  assert.ok("answer" in answer);
+  const rows = answer.answer.craftingRecipeTargets as readonly Record<string, unknown>[];
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.targetId, "Scarecrow");
+  assert.equal(rows[0]?.description, "防止乌鸦袭击你的农作物。");
+});

@@ -496,6 +496,16 @@ test("a snapshot with no modal in the way renders no modal line at all", () => {
       actorDispositionKind: "modal",
       actorDispositionDetail: "LevelUpMenu",
       pendingLevelUps: ["0@1"],
+      pendingLevelUpRecipes: [
+        {
+          skill: 0,
+          level: 1,
+          targetId: "Scarecrow",
+          displayName: "稻草人",
+          isCooking: false,
+          description: "防止乌鸦袭击你的农作物。",
+        },
+      ],
     },
     1_000,
     1_250,
@@ -503,6 +513,8 @@ test("a snapshot with no modal in the way renders no modal line at all", () => {
   if (!levelUp.available) throw new Error("projection_unavailable");
   assert.match(levelUp.text, /Modal: LevelUpMenu/);
   assert.match(levelUp.text, /0@1/);
+  assert.match(levelUp.text, /稻草人/);
+  assert.match(levelUp.text, /防止乌鸦袭击你的农作物/);
   assert.match(levelUp.text, /respond_level_up/);
   assert.match(levelUp.text, /dismiss_modal cannot close it/);
 

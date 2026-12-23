@@ -137,6 +137,7 @@ import {
   isItemTargetFact,
   isLanternSlotFact,
   isLevelUpChoiceFact,
+  isLevelUpRecipeFact,
   isMachineTargetFact,
   isMailboxTargetFact,
   isMinecartTargetFact,
@@ -3288,6 +3289,7 @@ export const SNAPSHOT_FAMILY_RULES: readonly SnapshotFamilyRule[] = Object.freez
   // on. Bounded at 8 like the pending pair it is derived from, and validated entry-by-entry so a malformed candidate
   // is a NAMED snapshot refusal rather than a choice the companion reads.
   { field: "pendingLevelUpChoices", maxItems: 8, accepts: isLevelUpChoiceFact, narrate: namedEntryReason },
+  { field: "pendingLevelUpRecipes", maxItems: 16, accepts: isLevelUpRecipeFact, narrate: namedEntryReason },
   // The actor's own profession ids, the set a milestone branch writes and a fresh read confirms.
   { field: "professions", maxItems: 16, accepts: (entry) => isNonNegativeSafeInteger(entry) },
   { field: "museumRewardTargets", maxItems: 16, accepts: isMuseumRewardTargetFact },

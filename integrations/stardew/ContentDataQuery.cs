@@ -504,11 +504,12 @@ internal static class ContentDataQuery
         ExecutionManager.TryResolveRecipeIdentity(liveRecipeKeys, key, out string recipeId, out _) ? recipeId : null;
 
     /// <summary>
-    /// One recipe: what it costs, what it makes, and how many it makes per craft.
+    /// One recipe: what it costs, what it makes, how many it makes per craft, and what the produced item's own text
+    /// says it does.
     ///
     /// <para>
-    /// Dropped: the unlock condition string, the display-name token, the description and the sort order - the crafting
-    /// menu's half. What is kept is what a plan is priced from.
+    /// Dropped: the unlock condition string, the display-name token and the sort order - the crafting menu's half. What
+    /// is kept is what a plan is priced and reasoned from.
     /// </para>
     /// </summary>
     private static BridgeDataQueryRow? RecipeRow(string key, bool isCooking)
@@ -517,15 +518,33 @@ internal static class ContentDataQuery
         // The vanilla constructor silently falls back to "Torch" for an unknown name (CraftingRecipe.cs:101-105), so a
         // miss is published as a miss rather than as another recipe's cost.
         if (!string.Equals(recipe.name, key, StringComparison.Ordinal)) return null;
-        return new BridgeDataQueryRow(
+        return BuildRecipeRow(
             key,
-            Fields(
-                ("displayName", recipe.DisplayName),
-                ("ingredients", Bounded(recipe.recipeList.Select(static ingredient => DescribeRecipeCost(ingredient.Key, ingredient.Value)), MaximumRecipeIngredients)),
-                ("produces", Bounded(recipe.itemToProduce.Select(output => DescribeRecipeOutput(recipe, output)), MaximumRecipeOutputs)),
-                ("producedPerCraft", recipe.numberProducedPerCraft),
-                ("bigCraftable", recipe.bigCraftable)));
+            recipe.DisplayName,
+            recipe.description,
+            recipe.recipeList.Select(static ingredient => DescribeRecipeCost(ingredient.Key, ingredient.Value)),
+            recipe.itemToProduce.Select(output => DescribeRecipeOutput(recipe, output)),
+            recipe.numberProducedPerCraft,
+            recipe.bigCraftable);
     }
+
+    internal static BridgeDataQueryRow BuildRecipeRow(
+        string key,
+        string displayName,
+        string? description,
+        IEnumerable<string> ingredients,
+        IEnumerable<string> produces,
+        int producedPerCraft,
+        bool bigCraftable) =>
+        new(
+            key,
+            FieldsWithDescription(
+                PublishedDescription(description),
+                ("displayName", displayName),
+                ("ingredients", Bounded(ingredients, MaximumRecipeIngredients)),
+                ("produces", Bounded(produces, MaximumRecipeOutputs)),
+                ("producedPerCraft", producedPerCraft),
+                ("bigCraftable", bigCraftable)));
 
     /// <summary>One ingredient as `<qualifiedItemId> <displayName> x<amount>`, the shape the building materials use.</summary>
     private static string DescribeRecipeCost(string ingredientKey, int amount)

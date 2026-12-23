@@ -2413,9 +2413,9 @@ export const UNDISCOVERED_FAMILY_QUADRANTS = Object.freeze({
   }),
   PendingLevelUpChoices: Object.freeze({
     quadrant: "actor_owned",
-    evidence:
-      "built at integrations/stardew/farmhandexecutioncontroller.cs:2684 by `DescribePendingLevelUpChoices`, which walks `player.newLevels` and reads `player.professions`: the actor's own unspent milestones, no location and no map read",
+    evidence: "built by `DescribePendingLevelUpChoices`, which walks `player.newLevels` and `player.professions`",
   }),
+  PendingLevelUpRecipes: Object.freeze({ quadrant: "actor_owned", evidence: "built by `LevelUpRecipeDiscovery.DescribePending` from `player.newLevels` and `CraftingRecipe` level unlock tables" }),
   DiscoveryExclusions: Object.freeze({
     quadrant: "actor_owned",
     evidence:

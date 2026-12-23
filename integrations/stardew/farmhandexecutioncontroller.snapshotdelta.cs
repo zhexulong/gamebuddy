@@ -85,6 +85,7 @@ internal sealed partial class ExecutionManager
             AcceptedDailyQuest: advertisedCapabilities.Contains("accept_daily_quest", StringComparer.Ordinal) ? Game1.player.acceptedDailyQuest.Value : null,
             PendingLevelUps: DescribePendingLevelUps(pendingLevelUpPairs),
             PendingLevelUpChoices: DescribePendingLevelUpChoices(player, pendingLevelUpPairs),
+            PendingLevelUpRecipes: LevelUpRecipeDiscovery.DescribePending(pendingLevelUpPairs),
             Professions: DescribeProfessions(player),
             CurrentToolSlot: player.CurrentToolIndex,
             CurrentToolSlotItem: DescribeSlotItem(player.Items, player.CurrentToolIndex),

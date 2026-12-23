@@ -72,6 +72,7 @@ export type RecipeTargetRow = Readonly<{
     needed: number;
     held: number;
   }>[];
+  description?: string;
 }>;
 
 export type NpcMarker = "quest" | "special_order" | "dialogue" | "none";
@@ -180,6 +181,15 @@ export type Snapshot = Readonly<{
     rightId: number;
     rightTitle: string;
     rightDescription: string;
+  }>[];
+  /** Recipes unlocked by pending skill level-ups (`pendingLevelUps`), carrying display names and native item descriptions. */
+  pendingLevelUpRecipes?: readonly Readonly<{
+    skill: number;
+    level: number;
+    targetId: string;
+    displayName: string;
+    isCooking: boolean;
+    description?: string;
   }>[];
   /**
    * The actor's own profession ids. A fresh read of this set is how a caller sees that a milestone branch landed on
@@ -1461,6 +1471,7 @@ export const SNAPSHOT_KEYS = [
   "catalogRevision",
   "pendingLevelUps",
   "pendingLevelUpChoices",
+  "pendingLevelUpRecipes",
   "professions",
   "enabledActionIds",
   "presentationLocale",
@@ -1590,6 +1601,7 @@ export const SNAPSHOT_BODY_DELTA_FIELDS = [
   "catalogRevision",
   "pendingLevelUps",
   "pendingLevelUpChoices",
+  "pendingLevelUpRecipes",
   "professions",
   "enabledActionIds",
   "presentationLocale",

@@ -842,10 +842,10 @@ test("the real tree is measured, and every red it reports is named", () => {
   // population fell by two because the snapshot publishes two fewer families, not because a published family stopped
   // being classified: the four buckets are every row the `record` declares, which is asserted below.
   assert.deepEqual(report.quadrant.counts, {
-    local: 43, mapFixed: 19, actorOwned: 17, undeclared: 0, mapFixedUntargeted: 8,
+    local: 43, mapFixed: 19, actorOwned: 18, undeclared: 0, mapFixedUntargeted: 8,
     red: 0, baselined: 0, ungranted: 0,
   });
-  assert.equal(report.quadrant.population, 79);
+  assert.equal(report.quadrant.population, 80);
   // THE POPULATION IS THE DECLARATION, and every declared family is in exactly one bucket: a family that reached the
   // record and no bucket would leave the population while `undeclared` stayed 0 - the one shape this section could
   // report as a smaller number and no finding.
@@ -893,7 +893,7 @@ test("the real tree is measured, and every red it reports is named", () => {
     [
       ["Warps", "map_fixed"],
       ["PendingLevelUpChoices", "actor_owned"],
-      ["DiscoveryExclusions", "actor_owned"],
+      ["DiscoveryExclusions", "actor_owned"], ["PendingLevelUpRecipes", "actor_owned"],
     ],
   );
 });

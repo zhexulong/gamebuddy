@@ -1162,7 +1162,7 @@ public sealed record BridgeFoodTarget(int Slot, string QualifiedItemId, string D
 /// where IngredientsAvailable is not exactly `MissingIngredients.Count == 0`.
 /// </para>
 /// </summary>
-public sealed record BridgeRecipeTarget(string TargetId, string DisplayName, bool IngredientsAvailable, IReadOnlyList<BridgeRecipeMissingIngredient> MissingIngredients);
+public sealed record BridgeRecipeTarget(string TargetId, string DisplayName, bool IngredientsAvailable, IReadOnlyList<BridgeRecipeMissingIngredient> MissingIngredients, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null);
 
 /// <summary>
 /// One ingredient a recipe needs and the backpack does not hold enough of.
@@ -1500,7 +1500,7 @@ public sealed record BridgeSnapshot(
     // the family was not measured, an empty array's count being the measured zero.
     int? OtherFarmersOmitted = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? FishingAdmitsHere = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDisplayName = null, IReadOnlyList<BridgeLevelUpRecipe>? PendingLevelUpRecipes = null);
 
 public sealed record BridgeActiveExecution(
     string ExecutionId,
@@ -1742,16 +1742,8 @@ public sealed record BridgeColorTarget(string TargetId, string Location, int X, 
 /// `PreviousProfession` is the level-5 profession a level-10 pair continues from - the constraint that decides
 /// which pair the engine offers - or null when the pair does not depend on an earlier choice.
 /// </summary>
-public sealed record BridgeLevelUpChoice(
-    int Skill,
-    int Level,
-    int? PreviousProfession,
-    int LeftId,
-    string LeftTitle,
-    string LeftDescription,
-    int RightId,
-    string RightTitle,
-    string RightDescription);
+public sealed record BridgeLevelUpChoice(int Skill, int Level, int? PreviousProfession, int LeftId, string LeftTitle, string LeftDescription, int RightId, string RightTitle, string RightDescription);
+public sealed record BridgeLevelUpRecipe(int Skill, int Level, string TargetId, string DisplayName, bool IsCooking, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null);
 
 public sealed record BridgeBuildingChestTarget(
     string TargetId,

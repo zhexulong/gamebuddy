@@ -148,6 +148,37 @@ public sealed class LevelUpMilestoneChoiceTests
         code.Should().Contain("Professions: DescribeProfessions(player),");
         // The not-ready snapshot must not hand a caller a stale choice: it publishes the empty pair for both.
         code.Should().Contain("PendingLevelUps: null, PendingLevelUpChoices: null, Professions: null)");
+        code.Should().Contain("PendingLevelUpRecipes: LevelUpRecipeDiscovery.DescribePending(pendingLevelUpPairs),");
+    }
+
+    [Fact]
+    public void PendingLevelUpRecipesAreDerivedFromThePendingSkillAndLevelPairs()
+    {
+        Dictionary<string, string> crafting = new(StringComparer.Ordinal)
+        {
+            ["Scarecrow"] = "388 50 382 1 771 20/Home/8/true/Farming 1/Scarecrow",
+            ["Sprinkler"] = "334 1 335 1/Home/599/false/Farming 2/Sprinkler",
+            ["Torch"] = "388 1 92 2/Field/93/false/null/Torch",
+        };
+        Dictionary<string, string> cooking = new(StringComparer.Ordinal)
+        {
+            ["Omelet"] = "194 1 -6 1/1 10/195/s Farming 3/Omelet",
+        };
+
+        IReadOnlyList<BridgeLevelUpRecipe> recipes = LevelUpRecipeDiscovery.DescribePending(
+            new[] { new Point(0, 1), new Point(0, 3) },
+            crafting,
+            cooking,
+            (key, isCooking) => key switch
+            {
+                "Scarecrow" => ("Scarecrow", "稻草人", "防止乌鸦袭击你的农作物。"),
+                "Omelet" => ("Omelet", "煎蛋卷", "简单又顶饱的早餐。"),
+                _ => (key, key, null),
+            });
+
+        recipes.Should().Equal(
+            new BridgeLevelUpRecipe(0, 1, "Scarecrow", "稻草人", false, "防止乌鸦袭击你的农作物。"),
+            new BridgeLevelUpRecipe(0, 3, "Omelet", "煎蛋卷", true, "简单又顶饱的早餐。"));
     }
 
     // ------------------------------------------------------------------------------------------------

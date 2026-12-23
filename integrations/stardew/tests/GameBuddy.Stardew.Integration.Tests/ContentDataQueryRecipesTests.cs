@@ -1,4 +1,5 @@
 using FluentAssertions;
+using GameBuddy.Stardew.Core.Models;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -54,5 +55,32 @@ public sealed class ContentDataQueryRecipesTests
             $"`{ingredientKey}` is {category} in the engine's ingredient-key space, and only a negative integer is a category");
 
         measured.Should().Be(category, "the category a key names is published as the key itself, so it is read back unchanged");
+    }
+
+    [Fact]
+    public void ARecipeRowPublishesTheProducedItemsDescription_AndOmitsWhenBlank()
+    {
+        BridgeDataQueryRow scarecrow = ContentDataQuery.BuildRecipeRow(
+            "Scarecrow",
+            "Scarecrow",
+            "  Prevents crows from attacking your crops. Limited radius (about 8 \"tiles\").  ",
+            new[] { "(O)388 Wood x50", "(O)382 Coal x1", "(O)771 Fiber x20" },
+            new[] { "(BC)8 Scarecrow" },
+            1,
+            true);
+
+        scarecrow.Fields.Should().ContainKey("description", "a recipe row carries what the crafted item does from native item data");
+        scarecrow.Fields["description"].Should().Be("Prevents crows from attacking your crops. Limited radius (about 8 \"tiles\").");
+
+        BridgeDataQueryRow torch = ContentDataQuery.BuildRecipeRow(
+            "Torch",
+            "Torch",
+            "   ",
+            new[] { "(O)388 Wood x1", "(O)92 Sap x2" },
+            new[] { "(O)93 Torch" },
+            1,
+            false);
+
+        torch.Fields.Should().NotContainKey("description", "blank description produces no measured field");
     }
 }

@@ -3035,6 +3035,11 @@
           "items": { "$ref": "#/$defs/levelUpChoice" },
           "maxItems": 8
         },
+        "pendingLevelUpRecipes": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/levelUpRecipe" },
+          "maxItems": 16
+        },
         "professions": {
           "type": "array",
           "items": { "type": "integer", "minimum": 0 },
@@ -3862,6 +3867,14 @@
           },
           "maxItems": 8
         },
+        "pendingLevelUpRecipes": {
+          "description": "Recipes unlocked by pending skill level-ups (`pendingLevelUps`), carrying display names and native item descriptions.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/levelUpRecipe"
+          },
+          "maxItems": 16
+        },
         "professions": {
           "description": "The actor's own profession ids, the set a `respond_level_up` milestone branch writes and a fresh read confirms.",
           "type": "array",
@@ -3958,6 +3971,48 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 512
+        }
+      }
+    },
+    "levelUpRecipe": {
+      "description": "One recipe unlocked by a pending skill level-up pair (`pendingLevelUps`), derived from the engine's own `CraftingRecipe` tables.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "skill",
+        "level",
+        "targetId",
+        "displayName",
+        "isCooking"
+      ],
+      "properties": {
+        "skill": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "isCooking": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
         }
       }
     },
@@ -4164,6 +4219,11 @@
           "items": {
             "$ref": "#/$defs/recipeMissingIngredient"
           }
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
         }
       }
     },
