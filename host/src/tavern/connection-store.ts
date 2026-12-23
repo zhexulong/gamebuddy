@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
@@ -137,8 +138,8 @@ type TavernConnectionMutation = Readonly<{
   credentials?: Readonly<{ piProviderId: string; apiKey: string }>;
   /** Per-connection key to write, when this mutation submitted a credential. */
   connectionKey?: Readonly<{ connectionId: string; apiKey: string }>;
-  /** Provider-store entry to drop, when this mutation removed a connection. */
-  removeCredential?: string;
+  /** Provider-store entry to drop, when this mutation removed the last connection that owned its slot. */
+  removeCredential?: Readonly<{ piProviderId: string; connectionId: string }>;
   /** Per-connection key to drop, when this mutation removed a connection. */
   removeConnectionKey?: string;
 }>;
@@ -359,12 +360,17 @@ export class TavernConnectionStore {
         throw new TavernConnectionInputError("active_connection_cannot_be_removed");
       const provider = catalogProvider(record.providerId);
       const connections = current.connections.filter((entry) => entry.connectionId !== connectionId);
+      const slotSharedBySurvivor =
+        provider !== null &&
+        connections.some((entry) => catalogProvider(entry.providerId)?.piProviderId === provider.piProviderId);
       return {
         document: { ...current, connections },
         ...(provider === null || provider.environmentVariable !== null
           ? {}
           : {
-              removeCredential: provider.piProviderId,
+              ...(slotSharedBySurvivor
+                ? {}
+                : { removeCredential: { piProviderId: provider.piProviderId, connectionId } }),
               removeConnectionKey: connectionId,
             }),
       };
@@ -385,17 +391,12 @@ export class TavernConnectionStore {
       const value = process.env[provider.environmentVariable];
       return typeof value === "string" && value.length > 0 ? value : null;
     }
-    // Per-connection key first: two escape-hatch connections for the same
-    // catalog provider must probe with their own credential, not the Pi
-    // provider slot's single key (which the last create overwrote).
+    // The per-connection key is the only authority for a stored credential. The
+    // Pi provider slot is one key shared by every same-provider connection, so
+    // reading it here would hand a connection a sibling's or a foreign key.
     const keys = await this.loadConnectionKeys();
     const ownKey = keys[record.connectionId];
-    if (typeof ownKey === "string" && ownKey.length > 0) return ownKey;
-    const credentials = await this.loadCredentials();
-    const entry = credentials[provider.piProviderId];
-    if (entry === null || typeof entry !== "object") return null;
-    const value = (entry as { readonly key?: unknown }).key;
-    return typeof value === "string" && value.length > 0 ? value : null;
+    return typeof ownKey === "string" && ownKey.length > 0 ? ownKey : null;
   }
 
   private resolveBaseUrl(provider: TavernCatalogProvider, value: string | null): string | null {
@@ -490,47 +491,78 @@ export class TavernConnectionStore {
         throw new TavernConnectionRevisionConflict();
       const result = change(current);
       const next: TavernConnectionDocument = Object.freeze({ ...result.document, revision: current.revision + 1 });
-      if (
-        result.credentials !== undefined ||
-        result.removeCredential !== undefined ||
-        result.connectionKey !== undefined ||
-        result.removeConnectionKey !== undefined
-      ) {
-        await this.updateCredentials(
-          result.credentials,
-          result.removeCredential,
-          result.connectionKey,
-          result.removeConnectionKey,
-        );
+      const snapshots = {
+        document: await snapshotFile(this.documentPath),
+        auth: await snapshotFile(connectionAuthPath(this.agentDir)),
+        keys: await snapshotFile(connectionKeysPath(this.agentDir)),
+      };
+      let documentWritten = false;
+      try {
+        await writeAtomically(this.documentPath, serialize(next));
+        documentWritten = true;
+        const readBack = await this.load();
+        if (JSON.stringify(readBack) !== JSON.stringify(next)) throw new Error("tavern_connection_readback_mismatch");
+        if (
+          result.credentials !== undefined ||
+          result.removeCredential !== undefined ||
+          result.connectionKey !== undefined ||
+          result.removeConnectionKey !== undefined
+        ) {
+          await this.updateCredentials(
+            result.credentials,
+            result.removeCredential,
+            result.connectionKey,
+            result.removeConnectionKey,
+          );
+        }
+        return readBack;
+      } catch (error) {
+        if (documentWritten) {
+          await restoreFile(this.documentPath, snapshots.document).catch(() => undefined);
+          await restoreFile(connectionAuthPath(this.agentDir), snapshots.auth).catch(() => undefined);
+          await restoreFile(connectionKeysPath(this.agentDir), snapshots.keys).catch(() => undefined);
+        }
+        throw error;
       }
-      await writeAtomically(this.documentPath, serialize(next));
-      const readBack = await this.load();
-      if (JSON.stringify(readBack) !== JSON.stringify(next)) throw new Error("tavern_connection_readback_mismatch");
-      return readBack;
     });
   }
 
   private async updateCredentials(
     write: Readonly<{ piProviderId: string; apiKey: string }> | undefined,
-    removeProviderId: string | undefined,
+    removeProvider: Readonly<{ piProviderId: string; connectionId: string }> | undefined,
     connectionKey: Readonly<{ connectionId: string; apiKey: string }> | undefined,
     removeConnectionKey: string | undefined,
   ): Promise<void> {
-    const path = connectionAuthPath(this.agentDir);
     const credentials = await this.loadCredentials();
+    const keys = await this.loadConnectionKeys();
     const next: Record<string, unknown> = { ...credentials };
-    if (removeProviderId !== undefined) delete next[removeProviderId];
-    if (write !== undefined) next[write.piProviderId] = { type: "api_key", key: write.apiKey };
-    await atomicWriteFile(path, JSON.stringify(next, null, 2));
+    let credentialsChanged = false;
+    if (
+      removeProvider !== undefined &&
+      providerSlotMatchesOwnCredential(credentials[removeProvider.piProviderId], keys[removeProvider.connectionId])
+    ) {
+      delete next[removeProvider.piProviderId];
+      credentialsChanged = true;
+    }
+    if (write !== undefined) {
+      next[write.piProviderId] = { type: "api_key", key: write.apiKey };
+      credentialsChanged = true;
+    }
+    if (credentialsChanged) await atomicWriteFile(connectionAuthPath(this.agentDir), JSON.stringify(next, null, 2));
     // The per-connection key file is Host-owned: one entry per connection, so
     // same-provider connections keep their own credential regardless of the
     // Pi provider slot (which is intentionally a single key for the runtime).
-    const keysPath = connectionKeysPath(this.agentDir);
-    const keys = await this.loadConnectionKeys();
     const nextKeys: Record<string, unknown> = { ...keys };
-    if (removeConnectionKey !== undefined) delete nextKeys[removeConnectionKey];
-    if (connectionKey !== undefined) nextKeys[connectionKey.connectionId] = connectionKey.apiKey;
-    await atomicWriteFile(keysPath, JSON.stringify(nextKeys, null, 2));
+    let keysChanged = false;
+    if (removeConnectionKey !== undefined && Object.hasOwn(nextKeys, removeConnectionKey)) {
+      delete nextKeys[removeConnectionKey];
+      keysChanged = true;
+    }
+    if (connectionKey !== undefined) {
+      nextKeys[connectionKey.connectionId] = connectionKey.apiKey;
+      keysChanged = true;
+    }
+    if (keysChanged) await atomicWriteFile(connectionKeysPath(this.agentDir), JSON.stringify(nextKeys, null, 2));
   }
 
   private async loadConnectionKeys(): Promise<Record<string, unknown>> {
@@ -783,4 +815,27 @@ function isNotFound(error: unknown): boolean {
 }
 async function writeAtomically(path: string, content: string): Promise<void> {
   await atomicWriteFile(path, content);
+}
+
+type FileSnapshot = Readonly<{ existed: boolean; content: string }>;
+
+async function snapshotFile(path: string): Promise<FileSnapshot> {
+  try {
+    return { existed: true, content: await readFile(path, "utf8") };
+  } catch (error) {
+    if (isNotFound(error)) return { existed: false, content: "" };
+    throw error;
+  }
+}
+
+async function restoreFile(path: string, snapshot: FileSnapshot): Promise<void> {
+  if (snapshot.existed) await writeAtomically(path, snapshot.content);
+  else await rm(path, { force: true });
+}
+
+function providerSlotMatchesOwnCredential(slot: unknown, ownKey: unknown): boolean {
+  if (typeof ownKey !== "string" || ownKey.length === 0) return false;
+  if (typeof slot !== "object" || slot === null || Array.isArray(slot)) return false;
+  const entry = slot as { readonly type?: unknown; readonly key?: unknown };
+  return entry.type === "api_key" && entry.key === ownKey;
 }
