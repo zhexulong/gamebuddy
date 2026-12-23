@@ -636,8 +636,12 @@ test("Chat authored volatile WorldBook, SillyTavern preset after/depth, and post
       sha256(m0Pass1),
       "volatile WorldBook activation, preset after/depth changes, and post_history_instructions edits must preserve m[0]",
     );
-    assert.ok(m1Pass2.includes("VOLATILE-WORLDBOOK-LANTERN-88f2"), "triggered volatile WorldBook must ride in m[1]");
+    assert.ok(!m1Pass2.includes("VOLATILE-WORLDBOOK-LANTERN-88f2"), "triggered volatile WorldBook must not enter m[1]");
     assert.ok(!m0Pass2.includes("VOLATILE-WORLDBOOK-LANTERN-88f2"));
+    assert.ok(
+      tailText.includes("VOLATILE-WORLDBOOK-LANTERN-88f2"),
+      "triggered volatile WorldBook must ride in turn tail",
+    );
     assert.match(tailText, /DEPTH-TURN-2-99f5/);
     assert.match(tailText, /AFTER-TURN-2-66e4/);
     assert.equal(
