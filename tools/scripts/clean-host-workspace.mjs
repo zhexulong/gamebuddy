@@ -7,7 +7,7 @@
 //   2. dist-browser-probe
 //   3. .tmp-runtime-fixture（含原生 node 二进制）
 //   4. GameBuddy.WindowsStaleLockReclaimer.exe
-//   5. 临时 tsconfig.*.json（白名单之外的；白名单=tsconfig.json/production/test.json，被 scripts 引用）
+//   5. 临时 tsconfig.*.json（白名单之外的；白名单=tsconfig.json/production/test.json 与 scripts 引用的 tsconfig.focus-persona-compile.json）
 //   6. 孤儿空探测目录 tools/stardew-portfolio-*-content-probe
 //   7. 重定向调试日志（_*.log、*.txt，仅 host/ 根）
 //
@@ -19,7 +19,12 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const host = join(root, "host");
-const KEEP_TSCONFIGS = new Set(["tsconfig.json", "tsconfig.production.json", "tsconfig.test.json"]);
+const KEEP_TSCONFIGS = new Set([
+  "tsconfig.json",
+  "tsconfig.production.json",
+  "tsconfig.test.json",
+  "tsconfig.focus-persona-compile.json",
+]);
 
 let freedBytes = 0;
 const removed = [];
