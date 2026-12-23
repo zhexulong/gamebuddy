@@ -1,14 +1,23 @@
 import type { Static } from "typebox";
-
+import { isWorldFactSourceLabel, type WorldFact } from "../event-pump-contracts.js";
 import {
   type GameAdapterSchemas,
   validateAdapterData,
   validateAdapterObservationKinds,
   validateGameAdapterMessage,
 } from "../game-adapter-contract/index.js";
-import { isWorldFactSourceLabel, type WorldFact } from "../event-pump-contracts.js";
 
 export const ADAPTER_OBSERVATION_SEMANTIC_KIND = "adapter_observation" as const;
+
+export type AdapterObservationRefusalCode =
+  | "host_closed"
+  | "integration_admission_closed"
+  | "run_terminated"
+  | "event_pump_overflow";
+
+export type AdapterObservationIngressResult =
+  | Readonly<{ accepted: true; fact: WorldFact }>
+  | Readonly<{ accepted: false; reasonCode: AdapterObservationRefusalCode }>;
 
 type HelloFrame = Static<typeof GameAdapterSchemas.Hello>;
 type SessionBindFrame = Static<typeof GameAdapterSchemas.SessionBind>;

@@ -122,9 +122,17 @@ public static class GameBuddyPlayerLaunchedJob
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr handle);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GetStdHandle(int nStdHandle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
+
     private const uint CREATE_SUSPENDED = 0x00000004;
     private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
     private const uint CREATE_NO_WINDOW = 0x08000000;
+    private const uint STARTF_USESTDHANDLES = 0x00000100;
+    private const uint HANDLE_FLAG_INHERIT = 0x00000001;
 
     public static IntPtr CreateKillOnCloseJob()
     {
@@ -146,6 +154,25 @@ public static class GameBuddyPlayerLaunchedJob
         string cwd,
         string[] environmentEntries)
     {
+        return StartSuspendedCore(application, commandLine, cwd, environmentEntries, false);
+    }
+
+    public static GameBuddySuspendedProcess StartSuspendedWithStdio(
+        string application,
+        string commandLine,
+        string cwd,
+        string[] environmentEntries)
+    {
+        return StartSuspendedCore(application, commandLine, cwd, environmentEntries, true);
+    }
+
+    private static GameBuddySuspendedProcess StartSuspendedCore(
+        string application,
+        string commandLine,
+        string cwd,
+        string[] environmentEntries,
+        bool inheritStdio)
+    {
         var entries = new List<string>(environmentEntries ?? new string[0]);
         entries.Sort(StringComparer.OrdinalIgnoreCase);
         var environment = new StringBuilder();
@@ -163,6 +190,24 @@ public static class GameBuddyPlayerLaunchedJob
             Marshal.Copy(bytes, 0, environmentPointer, bytes.Length);
             var startup = new STARTUPINFO();
             startup.cb = Marshal.SizeOf(typeof(STARTUPINFO));
+            bool inheritHandles = false;
+            if (inheritStdio)
+            {
+                IntPtr input = GetStdHandle(-10);
+                IntPtr output = GetStdHandle(-11);
+                IntPtr error = GetStdHandle(-12);
+                if (input == IntPtr.Zero || output == IntPtr.Zero || error == IntPtr.Zero)
+                    throw new InvalidOperationException("stdio_handle_missing");
+                if (!SetHandleInformation(input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) ||
+                    !SetHandleInformation(output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) ||
+                    !SetHandleInformation(error, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT))
+                    throw new InvalidOperationException("stdio_inherit_failed");
+                startup.dwFlags = STARTF_USESTDHANDLES;
+                startup.hStdInput = input;
+                startup.hStdOutput = output;
+                startup.hStdError = error;
+                inheritHandles = true;
+            }
             var command = new StringBuilder(commandLine);
             PROCESS_INFORMATION information;
             bool created = CreateProcessW(
@@ -170,7 +215,7 @@ public static class GameBuddyPlayerLaunchedJob
                 command,
                 IntPtr.Zero,
                 IntPtr.Zero,
-                false,
+                inheritHandles,
                 CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
                 environmentPointer,
                 cwd,
@@ -255,6 +300,40 @@ foreach ($property in $spec.environment.PSObject.Properties) {
 $commandParts = @((Quote-Argument ([string]$spec.executable)))
 foreach ($arg in @($spec.args)) { $commandParts += (Quote-Argument ([string]$arg)) }
 $commandLine = $commandParts -join ' '
+
+$stdioMode = $false
+if ($null -ne $spec.PSObject.Properties['stdio']) { $stdioMode = $spec.stdio -eq $true }
+if ($stdioMode) {
+  $job = [IntPtr]::Zero
+  $suspended = $null
+  $exitCode = 1
+  try {
+    $job = [GameBuddyPlayerLaunchedJob]::CreateKillOnCloseJob()
+    $suspended = [GameBuddyPlayerLaunchedJob]::StartSuspendedWithStdio(
+      [string]$spec.executable,
+      $commandLine,
+      [string]$spec.cwd,
+      [string[]]$envEntries)
+    $pidValue = $suspended.ProcessId
+    [GameBuddyPlayerLaunchedJob]::AssignAndResume($job, $suspended)
+    [GameBuddyPlayerLaunchedJob]::CloseHandleForProcess($suspended)
+    $suspended = $null
+    $child = [System.Diagnostics.Process]::GetProcessById($pidValue)
+    $child.WaitForExit()
+    $exitCode = $child.ExitCode
+    $child.Dispose()
+  } catch {
+    if ($null -ne $suspended) {
+      try { [GameBuddyPlayerLaunchedJob]::TerminateAndClose($suspended) } catch {}
+    }
+    $code = if ($_.Exception.Message -match '^[a-z0-9_]+$') { $_.Exception.Message } else { 'launch_failed' }
+    [Console]::Error.WriteLine("stdio_helper_failed:$code")
+    $exitCode = 1
+  } finally {
+    [GameBuddyPlayerLaunchedJob]::Close($job)
+  }
+  exit $exitCode
+}
 
 $job = [IntPtr]::Zero
 $suspended = $null

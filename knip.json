@@ -183,6 +183,7 @@
         "src/game-browser-contract/index.ts!",
         "src/game-adapter-contract/index.ts!",
         "src/game-adapter-contract/fake-adapter.fixture-worker.test-support.ts!",
+        "src/game-adapter-host/observation-adapter.fixture-worker.test-support.ts!", // host/src/game-adapter-host/adapter-process.test.ts:28
         "src/tavern/types.ts!",
         "src/tavern/provider-catalog.ts!",
         "src/tavern/connection-store.ts!",

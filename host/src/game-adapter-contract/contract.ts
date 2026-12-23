@@ -442,6 +442,24 @@ export const GAME_ADAPTER_MESSAGE_DIRECTIONS: Readonly<
 });
 
 /** Validates one wire message against the closed union and returns the matched message name. */
+const GAME_ADAPTER_SCHEMA_NAME_BY_MESSAGE_TYPE: ReadonlyMap<
+  GameAdapterMessage["type"],
+  keyof typeof GameAdapterSchemas
+> = new Map(
+  Object.entries(GameAdapterSchemas).map(([name, schema]) => {
+    const literal = (schema as unknown as { properties?: { type?: { const?: unknown } } }).properties?.type?.const;
+    if (typeof literal !== "string") throw new Error(`game_adapter_schema_type_literal_missing:${name}`);
+    return [literal as GameAdapterMessage["type"], name as keyof typeof GameAdapterSchemas] as const;
+  }),
+);
+
+/** The single authority for whether a closed wire message travels adapter-to-host, host-to-adapter, or either way. */
+export function gameAdapterMessageDirection(type: GameAdapterMessage["type"]): GameAdapterMessageDirection {
+  const schemaName = GAME_ADAPTER_SCHEMA_NAME_BY_MESSAGE_TYPE.get(type);
+  if (schemaName === undefined) throw new Error(`game_adapter_message_type_unknown:${type}`);
+  return GAME_ADAPTER_MESSAGE_DIRECTIONS[schemaName];
+}
+
 export function validateGameAdapterMessage(
   value: unknown,
 ): { ok: true; type: GameAdapterMessage["type"] } | { ok: false; reasons: readonly string[] } {

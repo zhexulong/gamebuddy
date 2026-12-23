@@ -44,23 +44,26 @@ import {
   IDLE_INTENTION_SEMANTIC_KIND,
   IDLE_INTENTION_WINDOW,
   type IdleIntentionDeferral,
+  isWorldFactSourceLabel,
   MAX_BATCH_BYTES,
   MEASURED_TURN_CADENCE_MS,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
-  isWorldFactSourceLabel,
   type PlayerInput,
   playerInputFromLobbyLine,
   type WorldFact,
   withoutWorldStateBlock,
 } from "./event-pump-contracts.js";
 import { isTerminalExecutionState } from "./execution-correlation-ledger.js";
-import type { GameAdapterObservationAdmission } from "./game-adapter-host/observation-admission.js";
 import {
   composeFactBrief,
   type WorldStateReading,
   worldStateStaleCode,
   worldStateStaleThreshold,
 } from "./fact-brief.js";
+import {
+  ADAPTER_OBSERVATION_SEMANTIC_KIND,
+  type GameAdapterObservationAdmission,
+} from "./game-adapter-host/observation-admission.js";
 import { type GameEnvironmentFactsRender, renderGameEnvironmentFactsObservation } from "./game-world-vocabulary.js";
 import { NATIVE_NOTICE_SEMANTIC_KIND } from "./native-notice-fact.js";
 import { createObservationCompressor, type ObservationCompressor } from "./observation-compressor.js";
@@ -2661,6 +2664,7 @@ export class CompanionEventPump {
   #narrationWithoutWorkPublished = 0;
   /** Facts the bounds dropped instead of closing the bridge (see the full-queue branch of `enqueueFact`). */
   #droppedFacts = 0;
+  #droppedAdapterObservations = 0;
 
   /** Lobby lines refused by the input queue's bound; counted, never silent. */
   #droppedLobbyLines = 0;
@@ -2795,29 +2799,7 @@ export class CompanionEventPump {
         this.#droppedFacts += 1;
         return;
       }
-      const evictable = [...destination.entries()].find(([, entry]) => isSupersededFact(entry));
-      // A WORLD-FACT window is the one window that can fill with facts no later fact repeats: a day
-      // started, a clock milestone, a native notice. Nothing in it is supersedable, so there is
-      // nothing to evict - and closing the bridge over that destroys a healthy pipe, every fact it
-      // held, and the session, to avoid losing one observation.
-      //
-      // The ARRIVAL always survives: it is the newest thing the world did, and dropping it would
-      // leave the window permanently full of the OLDEST facts (`takeBatch` already applies the same
-      // rule to a batch that is too large - a later fact describes a later world). What goes instead
-      // is the OLDEST observation, and it is COUNTED (`droppedFacts`), so the loss is named rather
-      // than silent. A terminal receipt and an execution OUTCOME keep failing closed: those are the
-      // authority for an execution, and losing one leaves a request that never settles.
-      const evictedKey = evictable?.[0] ?? (fact.kind === "world_fact" ? oldestWorldFactKey(destination) : undefined);
-      if (evictedKey === undefined)
-        throw new Error(
-          fact.kind === "execution_receipt" ? "event_pump_terminal_overflow" : "event_pump_event_overflow",
-        );
-      destination.delete(evictedKey);
-      // The producer leaves with the fact it was recorded for, or the record grows with the session instead of with the
-      // windows it describes.
-      this.#producedBy.delete(evictedKey);
-      this.#loseCarriedSlot(evictedKey);
-      this.#droppedFacts += 1;
+      if (!this.#evictOverflowSlot(destination, fact)) return;
     }
     const previous = destination.get(key);
     if (previous === undefined || fact.revision >= previous.revision) {
@@ -2828,6 +2810,37 @@ export class CompanionEventPump {
       // accepted, so a chat line cannot reach her prompt without also being offered as a turn.
       this.#admitLobbyLine(frozen);
     }
+  }
+
+  /**
+   * Evict one slot for a full window. Terminal receipts keep failing closed; adapter observations are shed first
+   * (FIFO) and counted, never closing a healthy integration for a passive observation flood.
+   */
+  #evictOverflowSlot(destination: Map<string, WorldFact>, fact: WorldFact): boolean {
+    const evictable = [...destination.entries()].find(([, entry]) => isSupersededFact(entry));
+    const observationVictim =
+      fact.kind === "world_fact" ? oldestWorldFactKeyMatching(destination, isAdapterObservationFact) : undefined;
+    if (
+      fact.kind === "world_fact" &&
+      fact.semanticKind === ADAPTER_OBSERVATION_SEMANTIC_KIND &&
+      evictable?.[0] === undefined &&
+      observationVictim === undefined
+    ) {
+      this.#droppedFacts += 1;
+      this.#droppedAdapterObservations += 1;
+      return false;
+    }
+    const evictedKey =
+      evictable?.[0] ?? observationVictim ?? (fact.kind === "world_fact" ? oldestWorldFactKey(destination) : undefined);
+    if (evictedKey === undefined)
+      throw new Error(fact.kind === "execution_receipt" ? "event_pump_terminal_overflow" : "event_pump_event_overflow");
+    const evicted = destination.get(evictedKey);
+    destination.delete(evictedKey);
+    this.#producedBy.delete(evictedKey);
+    this.#loseCarriedSlot(evictedKey);
+    this.#droppedFacts += 1;
+    if (evicted !== undefined && isAdapterObservationFact(evicted)) this.#droppedAdapterObservations += 1;
+    return true;
   }
 
   /**
@@ -2924,6 +2937,11 @@ export class CompanionEventPump {
   /** How many facts the bounds have dropped instead of closing the bridge. Named, because every drop is a loss. */
   public get droppedFacts(): number {
     return this.#droppedFacts;
+  }
+
+  /** The adapter-observation subset of `droppedFacts`: passive observations are shed before they can crowd out world state. */
+  public get droppedAdapterObservations(): number {
+    return this.#droppedAdapterObservations;
   }
 
   /** How many batches have been delivered to a turn (see `#deliveredBatches`). */
@@ -6704,9 +6722,21 @@ function worldFactKey(fact: WorldFact): string {
  * instead of deleting a key that does not exist.
  */
 function oldestWorldFactKey(destination: ReadonlyMap<string, WorldFact>): string | undefined {
+  return oldestWorldFactKeyMatching(destination, () => true);
+}
+
+function isAdapterObservationFact(fact: WorldFact): boolean {
+  return fact.kind === "world_fact" && fact.semanticKind === ADAPTER_OBSERVATION_SEMANTIC_KIND;
+}
+
+function oldestWorldFactKeyMatching(
+  destination: ReadonlyMap<string, WorldFact>,
+  predicate: (fact: WorldFact) => boolean,
+): string | undefined {
   let oldestKey: string | undefined;
   let oldest: WorldFact | undefined;
   for (const [key, entry] of destination) {
+    if (!predicate(entry)) continue;
     if (oldest === undefined || compareWorldFacts(entry, oldest) < 0) {
       oldest = entry;
       oldestKey = key;
