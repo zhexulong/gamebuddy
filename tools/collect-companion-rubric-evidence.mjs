@@ -36,14 +36,57 @@ function textParts(message) {
     .join("\n");
 }
 
+export const GAME_LATENCY_BUDGET_MS = Object.freeze({
+  p50Ms: 5000,
+  p95Ms: 15000,
+});
+
+const RETRIEVAL_TOOL_NAMES = new Set(["ctx_search", "ctx_expand", "ctx_note", "ctx_memory", "ctx_reduce"]);
+
+export function assessGameLatencyBudget(latency, firstResponseLatency, turnLatencyBreakdown = []) {
+  const rows = Array.isArray(turnLatencyBreakdown) ? turnLatencyBreakdown : [];
+  const tailStats = latencyStatsFromValues(rows.map((entry) => entry?.preSpeechTailMs));
+  const serialRetrievalTurns = rows.filter((entry) => entry?.serialRetrievalChain === true).length;
+  const multiHopPreSpeechTurns = rows.filter((entry) => Number(entry?.assistantHops ?? 0) > 1).length;
+  const withinBudget =
+    latency && typeof latency.p50Ms === "number" && typeof latency.p95Ms === "number"
+      ? latency.p50Ms <= GAME_LATENCY_BUDGET_MS.p50Ms && latency.p95Ms <= GAME_LATENCY_BUDGET_MS.p95Ms
+      : null;
+  let bottleneck = "not_measured";
+  if (withinBudget === true) bottleneck = "within_budget";
+  else if (withinBudget === false) {
+    const providerOverP50 =
+      typeof firstResponseLatency?.p50Ms === "number" && firstResponseLatency.p50Ms > GAME_LATENCY_BUDGET_MS.p50Ms;
+    const preSpeechSlow = serialRetrievalTurns > 0 || (tailStats?.maxMs ?? 0) > GAME_LATENCY_BUDGET_MS.p50Ms;
+    if (providerOverP50 && preSpeechSlow) bottleneck = "provider_thinking_floor_and_pre_speech_hops";
+    else if (providerOverP50) bottleneck = "provider_or_thinking_floor";
+    else if (serialRetrievalTurns > 0) bottleneck = "serial_retrieval_chain";
+    else bottleneck = "pre_speech_tool_chain";
+  }
+  return Object.freeze({
+    p50BudgetMs: GAME_LATENCY_BUDGET_MS.p50Ms,
+    p95BudgetMs: GAME_LATENCY_BUDGET_MS.p95Ms,
+    p50Ms: latency?.p50Ms ?? null,
+    p95Ms: latency?.p95Ms ?? null,
+    maxMs: latency?.maxMs ?? null,
+    firstResponseP50Ms: firstResponseLatency?.p50Ms ?? null,
+    preSpeechTailP50Ms: tailStats?.p50Ms ?? null,
+    preSpeechTailMaxMs: tailStats?.maxMs ?? null,
+    serialRetrievalTurns,
+    multiHopPreSpeechTurns,
+    withinBudget,
+    bottleneck,
+  });
+}
+
 export function extractSessionEvidence(sessionPaths) {
   const says = [];
   const playerPrompts = [];
   const firstResponseLatencies = [];
+  const turnLatencyBreakdown = [];
   const usageTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, totalTokens: 0, costUsd: 0 };
   let userTurns = 0;
-  let pendingReplyPromptAtMs = null;
-  let pendingAssistantPromptAtMs = null;
+  let pendingTurn = null;
   const seenBubbleKeys = new Set();
   for (const sessionPath of sessionPaths) {
     for (const entry of parseJsonLines(sessionPath)) {
@@ -61,18 +104,28 @@ export function extractSessionEvidence(sessionPaths) {
           .replace(/^<!--[\s\S]*?-->\s*/u, "")
           .trim();
         if (prompt.length > 0 && !prompt.startsWith("<")) {
-          if (Number.isFinite(atMs)) {
-            pendingReplyPromptAtMs = atMs;
-            pendingAssistantPromptAtMs = atMs;
-          }
+          pendingTurn = Number.isFinite(atMs)
+            ? {
+                promptAtMs: atMs,
+                firstAssistantAtMs: null,
+                awaitingBubble: true,
+                assistantHops: 0,
+                retrievalCalls: 0,
+                retrievalHops: 0,
+                gameToolCalls: 0,
+              }
+            : null;
           playerPrompts.push({ timestamp, text: prompt.slice(0, 600) });
         }
         continue;
       }
       if (message.role !== "assistant") continue;
-      if (Number.isFinite(atMs) && pendingAssistantPromptAtMs !== null) {
-        firstResponseLatencies.push(Math.max(0, atMs - pendingAssistantPromptAtMs));
-        pendingAssistantPromptAtMs = null;
+      if (pendingTurn && Number.isFinite(atMs)) {
+        if (pendingTurn.firstAssistantAtMs === null) {
+          pendingTurn.firstAssistantAtMs = atMs;
+          firstResponseLatencies.push(Math.max(0, atMs - pendingTurn.promptAtMs));
+        }
+        if (pendingTurn.awaitingBubble) pendingTurn.assistantHops += 1;
       }
       const usage = message.usage;
       if (usage && typeof usage === "object") {
@@ -81,15 +134,45 @@ export function extractSessionEvidence(sessionPaths) {
         }
         if (typeof usage.cost?.total === "number") usageTotals.costUsd += usage.cost.total;
       }
-      for (const part of Array.isArray(message.content) ? message.content : []) {
+      const parts = Array.isArray(message.content) ? message.content : [];
+      let sawRetrievalInMessage = false;
+      for (const part of parts) {
         if (part?.type !== "toolCall") continue;
         const name = String(part.name ?? "");
-        if (!(name === "say" || name.endsWith("_say"))) continue;
+        if (!(name === "say" || name.endsWith("_say"))) {
+          if (pendingTurn?.awaitingBubble) {
+            if (RETRIEVAL_TOOL_NAMES.has(name)) {
+              pendingTurn.retrievalCalls += 1;
+              sawRetrievalInMessage = true;
+            } else if (name.startsWith("stardew_")) {
+              pendingTurn.gameToolCalls += 1;
+            }
+          }
+          continue;
+        }
         const text = typeof part.arguments?.text === "string" ? part.arguments.text.trim() : "";
         if (!text) continue;
         const latencyMs =
-          Number.isFinite(atMs) && pendingReplyPromptAtMs !== null ? Math.max(0, atMs - pendingReplyPromptAtMs) : null;
-        if (latencyMs !== null) pendingReplyPromptAtMs = null;
+          pendingTurn?.awaitingBubble && Number.isFinite(atMs) ? Math.max(0, atMs - pendingTurn.promptAtMs) : null;
+        if (latencyMs !== null && pendingTurn) {
+          if (sawRetrievalInMessage) {
+            pendingTurn.retrievalHops += 1;
+            sawRetrievalInMessage = false;
+          }
+          const firstAssistantAtMs = pendingTurn.firstAssistantAtMs ?? atMs;
+          turnLatencyBreakdown.push(
+            Object.freeze({
+              promptLatencyMs: latencyMs,
+              firstResponseMs: Math.max(0, firstAssistantAtMs - pendingTurn.promptAtMs),
+              preSpeechTailMs: Math.max(0, atMs - firstAssistantAtMs),
+              assistantHops: pendingTurn.assistantHops,
+              retrievalCalls: pendingTurn.retrievalCalls,
+              gameToolCalls: pendingTurn.gameToolCalls,
+              serialRetrievalChain: pendingTurn.retrievalHops > 1,
+            }),
+          );
+          pendingTurn.awaitingBubble = false;
+        }
         const key = `${timestamp ?? ""}\0${text}`;
         if (seenBubbleKeys.has(key)) continue;
         seenBubbleKeys.add(key);
@@ -100,6 +183,9 @@ export function extractSessionEvidence(sessionPaths) {
           latencyMs,
         });
       }
+      if (sawRetrievalInMessage && pendingTurn?.awaitingBubble) {
+        pendingTurn.retrievalHops += 1;
+      }
     }
   }
   return Object.freeze({
@@ -107,6 +193,7 @@ export function extractSessionEvidence(sessionPaths) {
     playerPrompts: Object.freeze(playerPrompts),
     bubbles: Object.freeze(says),
     firstResponseLatencies: Object.freeze(firstResponseLatencies),
+    turnLatencyBreakdown: Object.freeze(turnLatencyBreakdown),
     usageTotals: Object.freeze(usageTotals),
   });
 }
@@ -119,6 +206,7 @@ function latencyStatsFromValues(rawValues) {
     samples: sorted.length,
     minMs: sorted[0],
     p50Ms: sorted[Math.floor((sorted.length - 1) * 0.5)],
+    p95Ms: sorted[Math.floor((sorted.length - 1) * 0.95)],
     maxMs: sorted[sorted.length - 1],
   };
 }
@@ -344,6 +432,12 @@ export function collectRunEvidence(runRoot) {
     bubbles: sessionEvidence.bubbles,
     latency: latencyStats(sessionEvidence.bubbles),
     firstResponseLatency: latencyStatsFromValues(sessionEvidence.firstResponseLatencies),
+    latencyBudget: assessGameLatencyBudget(
+      latencyStats(sessionEvidence.bubbles),
+      latencyStatsFromValues(sessionEvidence.firstResponseLatencies),
+      sessionEvidence.turnLatencyBreakdown,
+    ),
+    turnLatencyBreakdown: sessionEvidence.turnLatencyBreakdown,
     sessionUsage: sessionEvidence.usageTotals,
     sessionUserTurns: sessionEvidence.userTurns,
     sessionFiles: Object.freeze(sessionPaths.map((path) => basename(path))),
@@ -401,21 +495,27 @@ export function renderEvidenceMarkdown(evidence) {
     lines.push(`- mod digest: \`${run.provenance?.mod?.digest ?? "not_measured"}\``);
     lines.push(`- config digest: \`${run.provenance?.config?.digest ?? "not_measured"}\``);
     lines.push(
-      `- session usage: input=${run.sessionUsage.input} output=${run.sessionUsage.output} cacheRead=${run.sessionUsage.cacheRead} totalTokens=${run.sessionUsage.totalTokens} costUsd=${run.sessionUsage.costUsd.toFixed(6)}`,
+      `- session usage: input=${run.sessionUsage.input} output=${run.sessionUsage.output} cacheRead=${run.sessionUsage.cacheRead} reasoning=${run.sessionUsage.reasoning ?? 0} totalTokens=${run.sessionUsage.totalTokens} costUsd=${run.sessionUsage.costUsd.toFixed(6)}`,
     );
     if (run.latency) {
       lines.push(
-        `- first-bubble latency (player prompt to first bubble): samples=${run.latency.samples} p50=${run.latency.p50Ms}ms max=${run.latency.maxMs}ms`,
+        `- first-bubble latency (player prompt to first bubble): samples=${run.latency.samples} p50=${run.latency.p50Ms}ms p95=${run.latency.p95Ms ?? run.latency.maxMs}ms max=${run.latency.maxMs}ms`,
       );
     } else {
       lines.push("- first-bubble latency (player prompt to first bubble): no samples");
     }
     if (run.firstResponseLatency) {
       lines.push(
-        `- first-assistant-response latency: samples=${run.firstResponseLatency.samples} p50=${run.firstResponseLatency.p50Ms}ms max=${run.firstResponseLatency.maxMs}ms`,
+        `- first-assistant-response latency: samples=${run.firstResponseLatency.samples} p50=${run.firstResponseLatency.p50Ms}ms p95=${run.firstResponseLatency.p95Ms ?? run.firstResponseLatency.maxMs}ms max=${run.firstResponseLatency.maxMs}ms`,
       );
     } else {
       lines.push("- first-assistant-response latency: no samples");
+    }
+    if (run.latencyBudget) {
+      const b = run.latencyBudget;
+      lines.push(
+        `- latencyBudget: p50=${b.p50Ms}ms/${b.p50BudgetMs}ms p95=${b.p95Ms}ms/${b.p95BudgetMs}ms withinBudget=\`${b.withinBudget}\` bottleneck=\`${b.bottleneck}\` serialRetrievalTurns=${b.serialRetrievalTurns} multiHopPreSpeechTurns=${b.multiHopPreSpeechTurns}`,
+      );
     }
     if (run.scenarioOutcome) lines.push(`- scenarioOutcome: \`${JSON.stringify(run.scenarioOutcome)}\``);
     if (run.chatCrossSurface) {

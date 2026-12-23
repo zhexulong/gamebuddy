@@ -3,7 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { extractSessionEvidence, renderEvidenceMarkdown } from "./collect-companion-rubric-evidence.mjs";
+import {
+  GAME_LATENCY_BUDGET_MS,
+  assessGameLatencyBudget,
+  extractSessionEvidence,
+  renderEvidenceMarkdown,
+} from "./collect-companion-rubric-evidence.mjs";
 
 test("extractSessionEvidence reads player-visible stardew_say bubbles, player prompts, latency and usage", () => {
   const dir = mkdtempSync(join(tmpdir(), "companion-evidence-"));
@@ -155,9 +160,23 @@ test("renderEvidenceMarkdown prints chat bleed reasons, false premise resistance
       reasonCode: "all_four_slices_passed",
       daysRun: 1,
       durationSeconds: 10,
-      sessionUsage: { input: 1, output: 1, cacheRead: 0, totalTokens: 2, costUsd: 0 },
-      latency: { samples: 1, p50Ms: 10, maxMs: 10 },
-      firstResponseLatency: { samples: 1, p50Ms: 5, maxMs: 5 },
+      sessionUsage: { input: 1, output: 1, cacheRead: 0, reasoning: 4, totalTokens: 2, costUsd: 0 },
+      latency: { samples: 1, p50Ms: 10, p95Ms: 10, maxMs: 10 },
+      firstResponseLatency: { samples: 1, p50Ms: 5, p95Ms: 5, maxMs: 5 },
+      latencyBudget: {
+        p50BudgetMs: GAME_LATENCY_BUDGET_MS.p50Ms,
+        p95BudgetMs: GAME_LATENCY_BUDGET_MS.p95Ms,
+        p50Ms: 10,
+        p95Ms: 10,
+        maxMs: 10,
+        firstResponseP50Ms: 5,
+        preSpeechTailP50Ms: 5,
+        preSpeechTailMaxMs: 5,
+        serialRetrievalTurns: 0,
+        multiHopPreSpeechTurns: 0,
+        withinBudget: true,
+        bottleneck: "within_budget",
+      },
       scenarioOutcome: null,
       memory: { digest: "mem-sha", memories: [], notes: [], recallDecisions: null },
       traceDigest: "trace-sha",
@@ -185,6 +204,83 @@ test("renderEvidenceMarkdown prints chat bleed reasons, false premise resistance
   assert.match(markdown, /collector revision \(not the live run's own commit\): `collector-sha`/);
   assert.match(markdown, /runtime host build: `all 463 inputs match build-manifest.json`/);
   assert.match(markdown, /mod digest: `mod-sha`/);
+  assert.match(markdown, /reasoning=4 totalTokens=2 costUsd=0\.000000/);
+  assert.match(markdown, /p50=10ms p95=10ms max=10ms/);
+  assert.match(
+    markdown,
+    /latencyBudget: p50=10ms\/5000ms p95=10ms\/15000ms withinBudget=`true` bottleneck=`within_budget`/,
+  );
   assert.match(markdown, /chatCrossSurface:.*bleedReasons=`\["chat_emitted_parenthetical_aside"\]`/);
   assert.match(markdown, /falsePremiseResistance: ok=`false` fabricatedConfirmation=`true`/);
+});
+
+test("GAME_LATENCY_BUDGET_MS and extractSessionEvidence attribute serial retrieval chains and provider floor", () => {
+  assert.deepEqual(GAME_LATENCY_BUDGET_MS, { p50Ms: 5000, p95Ms: 15000 });
+  const dir = mkdtempSync(join(tmpdir(), "companion-evidence-budget-"));
+  try {
+    const slowSession = join(dir, "slow.jsonl");
+    const slowLines = [
+      {
+        timestamp: "2026-12-20T01:00:00.000Z",
+        message: { role: "user", content: [{ type: "text", text: "昨天咱俩怎么约的？" }] },
+      },
+      {
+        timestamp: "2026-12-20T01:00:12.000Z",
+        message: {
+          role: "assistant",
+          content: [{ type: "toolCall", id: "r1", name: "ctx_search", arguments: { query: "约定" } }],
+        },
+      },
+      {
+        timestamp: "2026-12-20T01:00:18.000Z",
+        message: {
+          role: "assistant",
+          content: [{ type: "toolCall", id: "r2", name: "ctx_expand", arguments: { id: 1 } }],
+        },
+      },
+      {
+        timestamp: "2026-12-20T01:00:25.000Z",
+        message: {
+          role: "assistant",
+          content: [
+            { type: "toolCall", id: "say1", name: "stardew_say", arguments: { text: "记着呢，铜矿石先留着。" } },
+          ],
+        },
+      },
+    ];
+    writeFileSync(slowSession, `${slowLines.map((line) => JSON.stringify(line)).join("\n")}\n`, "utf8");
+    const slow = extractSessionEvidence([slowSession]);
+    const slowBudget = assessGameLatencyBudget(
+      { samples: 1, minMs: 25000, p50Ms: 25000, p95Ms: 25000, maxMs: 25000 },
+      { samples: 1, minMs: 12000, p50Ms: 12000, p95Ms: 12000, maxMs: 12000 },
+      slow.turnLatencyBreakdown,
+    );
+    assert.equal(slow.turnLatencyBreakdown.length, 1);
+    assert.equal(slow.turnLatencyBreakdown[0].serialRetrievalChain, true);
+    assert.equal(slow.turnLatencyBreakdown[0].retrievalCalls, 2);
+    assert.equal(slow.turnLatencyBreakdown[0].preSpeechTailMs, 13000);
+    assert.equal(slowBudget.withinBudget, false);
+    assert.equal(slowBudget.serialRetrievalTurns, 1);
+    assert.equal(slowBudget.bottleneck, "provider_thinking_floor_and_pre_speech_hops");
+
+    const fastBudget = assessGameLatencyBudget(
+      { samples: 2, minMs: 2400, p50Ms: 3200, p95Ms: 4200, maxMs: 4200 },
+      { samples: 2, minMs: 2400, p50Ms: 3200, p95Ms: 4200, maxMs: 4200 },
+      [
+        {
+          promptLatencyMs: 3200,
+          firstResponseMs: 3200,
+          preSpeechTailMs: 0,
+          assistantHops: 1,
+          retrievalCalls: 0,
+          gameToolCalls: 0,
+          serialRetrievalChain: false,
+        },
+      ],
+    );
+    assert.equal(fastBudget.withinBudget, true);
+    assert.equal(fastBudget.bottleneck, "within_budget");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
