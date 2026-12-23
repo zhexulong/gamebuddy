@@ -66,6 +66,7 @@ export type GameAdapterProcessOptions = Readonly<{
   handshakeTimeoutMs: number;
   shutdownTimeoutMs: number;
   requestTimeoutMs?: number;
+  maxPendingRequests?: number;
 }>;
 
 export type GameAdapterProcessLaunchOptions = GameAdapterProcessOptions &
@@ -167,7 +168,12 @@ type PendingRequest = Readonly<{
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000; // policy-anchor: contracts/policy-bounds.v1.json DEFAULT_REQUEST_TIMEOUT_MS=30000
+const DEFAULT_MAX_PENDING_REQUESTS = 64; // policy-anchor: contracts/policy-bounds.v1.json DEFAULT_MAX_PENDING_REQUESTS=64
 const MAX_SPEECH_CHARS = 32_768;
+
+function utf8JsonByteLength(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value) ?? "", "utf8");
+}
 
 function assertLaunchSpec(options: GameAdapterProcessLaunchOptions): void {
   if (options.command.trim().length === 0 || options.cwd.trim().length === 0)
@@ -181,6 +187,11 @@ function assertLaunchSpec(options: GameAdapterProcessLaunchOptions): void {
       (!Number.isSafeInteger(options.requestTimeoutMs) || options.requestTimeoutMs <= 0))
   )
     throw new Error("game_adapter_process_timeout_invalid");
+  if (
+    options.maxPendingRequests !== undefined &&
+    (!Number.isSafeInteger(options.maxPendingRequests) || options.maxPendingRequests <= 0)
+  )
+    throw new Error("game_adapter_process_max_pending_requests_invalid");
   for (const value of [
     options.expectedAdapterId,
     options.expectedSession.integrationId,
@@ -210,6 +221,7 @@ export class GameAdapterProcessHost {
   readonly #sink: GameAdapterObservationSink;
   readonly #options: GameAdapterProcessLaunchOptions;
   readonly #requestTimeoutMs: number;
+  readonly #maxPendingRequests: number;
   readonly #sessionId = `ses_${randomUUID()}`;
   readonly #closedPromise: Promise<void>;
   readonly #pendingRequests = new Map<string, PendingRequest>();
@@ -230,6 +242,7 @@ export class GameAdapterProcessHost {
   #acceptedObservations = 0;
   #refusedObservations = 0;
   #requestSequence = 0;
+  #inFlightActions = 0;
   #disconnectNotified = false;
 
   private constructor(child: ChildProcessWithoutNullStreams, options: GameAdapterProcessLaunchOptions) {
@@ -237,6 +250,7 @@ export class GameAdapterProcessHost {
     this.#sink = options.sink;
     this.#options = options;
     this.#requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.#maxPendingRequests = options.maxPendingRequests ?? DEFAULT_MAX_PENDING_REQUESTS;
     this.#closedPromise = new Promise((resolve) => {
       this.#resolveClosed = resolve;
     });
@@ -379,34 +393,52 @@ export class GameAdapterProcessHost {
     if (firstArgumentIssue !== undefined) {
       throw new Error(`game_adapter_action_arguments_invalid:${firstArgumentIssue.path}:${firstArgumentIssue.code}`);
     }
+    // The published CatalogPublish limits bound what this bridge sends: arguments are measured as UTF-8 JSON bytes,
+    // and in-flight action.execute requests are capped per published maxConcurrentActions until the request settles.
+    const serializedArgumentBytes = utf8JsonByteLength(request.arguments);
+    if (serializedArgumentBytes > catalog.limits.maxInputBytes) {
+      throw new Error(
+        `game_adapter_action_arguments_too_large:${String(serializedArgumentBytes)}:${String(catalog.limits.maxInputBytes)}`,
+      );
+    }
+    if (this.#inFlightActions >= catalog.limits.maxConcurrentActions) {
+      throw new Error(`game_adapter_action_concurrency_exceeded:${String(catalog.limits.maxConcurrentActions)}`);
+    }
     const catalogRevision = catalog.revision;
-    return await this.#request<GameAdapterActionReceipt>({
-      type: "action.execute",
-      sessionId: this.#sessionId,
-      payload: {
-        actionId: request.actionId,
-        actionVersion: request.actionVersion,
-        catalogRevision,
-        arguments: { ...request.arguments },
-        actionIdempotencyKey: request.actionIdempotencyKey,
-        ...(request.programContext === undefined
-          ? {}
-          : { programContext: { programId: request.programContext.programId, nodeId: request.programContext.nodeId } }),
-        deadlineMs: request.deadlineMs,
-        stopEpoch: request.stopEpoch,
-      },
-      expectedType: "action.receipt",
-      correlate: (payload) => {
-        if (payload.actionId !== request.actionId) return "action_receipt_actionId_mismatch";
-        if (payload.actionVersion !== request.actionVersion) return "action_receipt_actionVersion_mismatch";
-        if (payload.catalogRevision !== catalogRevision) return "action_receipt_catalogRevision_mismatch";
-        if (payload.actionIdempotencyKey !== request.actionIdempotencyKey)
-          return "action_receipt_actionIdempotencyKey_mismatch";
-        if (!isDeepStrictEqual(payload.programContext, request.programContext))
-          return "action_receipt_programContext_mismatch";
-        return undefined;
-      },
-    });
+    this.#inFlightActions += 1;
+    try {
+      return await this.#request<GameAdapterActionReceipt>({
+        type: "action.execute",
+        sessionId: this.#sessionId,
+        payload: {
+          actionId: request.actionId,
+          actionVersion: request.actionVersion,
+          catalogRevision,
+          arguments: { ...request.arguments },
+          actionIdempotencyKey: request.actionIdempotencyKey,
+          ...(request.programContext === undefined
+            ? {}
+            : {
+                programContext: { programId: request.programContext.programId, nodeId: request.programContext.nodeId },
+              }),
+          deadlineMs: request.deadlineMs,
+          stopEpoch: request.stopEpoch,
+        },
+        expectedType: "action.receipt",
+        correlate: (payload) => {
+          if (payload.actionId !== request.actionId) return "action_receipt_actionId_mismatch";
+          if (payload.actionVersion !== request.actionVersion) return "action_receipt_actionVersion_mismatch";
+          if (payload.catalogRevision !== catalogRevision) return "action_receipt_catalogRevision_mismatch";
+          if (payload.actionIdempotencyKey !== request.actionIdempotencyKey)
+            return "action_receipt_actionIdempotencyKey_mismatch";
+          if (!isDeepStrictEqual(payload.programContext, request.programContext))
+            return "action_receipt_programContext_mismatch";
+          return undefined;
+        },
+      });
+    } finally {
+      this.#inFlightActions -= 1;
+    }
   }
 
   async queryObservation(request: GameAdapterObservationQuery): Promise<GameAdapterObservationResult> {
@@ -414,6 +446,17 @@ export class GameAdapterProcessHost {
     this.#requireCapability("observation");
     if (!this.#observationKinds.has(request.kind)) {
       throw new Error(`game_adapter_observation_kind_undeclared:${request.kind}`);
+    }
+    // Observation queries may precede the first catalog.publish, so the published maxInputBytes bounds parameters only
+    // once the adapter has published limits; it is the same UTF-8 JSON byte measure as action arguments.
+    const catalog = this.#catalog;
+    if (catalog !== undefined) {
+      const parameterBytes = utf8JsonByteLength(request.parameters);
+      if (parameterBytes > catalog.limits.maxInputBytes) {
+        throw new Error(
+          `game_adapter_observation_parameters_too_large:${String(parameterBytes)}:${String(catalog.limits.maxInputBytes)}`,
+        );
+      }
     }
     return await this.#request<GameAdapterObservationResult>({
       type: "observation.query",
@@ -438,6 +481,15 @@ export class GameAdapterProcessHost {
   async deliverSpeech(request: GameAdapterSpeechRequest): Promise<GameAdapterSpeechDelivered> {
     this.#requireReady();
     this.#requireCapability("speech");
+    // Speech has no catalog prerequisite either; when limits are published, the published maxInputBytes bounds the
+    // UTF-8 byte length of the delivered text.
+    const catalog = this.#catalog;
+    if (catalog !== undefined) {
+      const textBytes = Buffer.byteLength(request.text, "utf8");
+      if (textBytes > catalog.limits.maxInputBytes) {
+        throw new Error(`game_adapter_speech_too_large:${String(textBytes)}:${String(catalog.limits.maxInputBytes)}`);
+      }
+    }
     return await this.#request<GameAdapterSpeechDelivered>({
       type: "speech.deliver",
       sessionId: this.#sessionId,
@@ -488,6 +540,12 @@ export class GameAdapterProcessHost {
     }>,
   ): Promise<TResponse> {
     this.#requireReady();
+    // Bounded pending requests reject new calls locally while the bridge stays ready and existing calls keep waiting.
+    if (this.#pendingRequests.size >= this.#maxPendingRequests) {
+      throw new Error(
+        `game_adapter_overloaded:pending_requests:${String(this.#pendingRequests.size)}:${String(this.#maxPendingRequests)}`,
+      );
+    }
     const requestId = this.#nextRequestId();
     const frame = {
       protocol: GAME_ADAPTER_PROTOCOL,

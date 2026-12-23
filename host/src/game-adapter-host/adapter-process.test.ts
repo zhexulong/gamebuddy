@@ -400,6 +400,7 @@ type RawAdapterBehavior =
   | "none"
   | "action_catalog_revision_mismatch"
   | "observation_result_queryId_mismatch"
+  | "delayed_observation"
   | "speech_delivered_deliveryId_mismatch"
   | "stop_settled_stopEpoch_mismatch";
 
@@ -480,6 +481,24 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     });
     return;
   }
+  if (frame.type === "observation.query" && behavior === "delayed_observation") {
+    setTimeout(() => {
+      write({
+        protocol,
+        type: "observation.result",
+        requestId: "evt_delayed_" + frame.requestId,
+        replyTo: frame.requestId,
+        payload: {
+          queryId: frame.payload.queryId,
+          kind: frame.payload.kind,
+          worldRevision: 10,
+          observedAt: "2026-12-20T00:00:00Z",
+          data: { cells: ["a1"] },
+        },
+      });
+    }, 150);
+    return;
+  }
   if (frame.type === "observation.query" && behavior === "observation_result_queryId_mismatch") {
     write({
       protocol,
@@ -540,6 +559,7 @@ async function launchRawAdapter(
     catalogs?: readonly unknown[];
     behavior?: RawAdapterBehavior;
     capabilities?: unknown;
+    options?: Partial<GameAdapterProcessOptions>;
   }>,
 ): Promise<Readonly<{ bridge: GameAdapterProcessHost; close: () => Promise<void> }>> {
   const root = await canonicalTestRoot("gamebuddy-adapter-process-raw-");
@@ -549,7 +569,7 @@ async function launchRawAdapter(
   let bridge: GameAdapterProcessHost | undefined;
   try {
     bridge = await GameAdapterProcessHost.launch({
-      ...baseOptions("raw"),
+      ...baseOptions("raw", input.options),
       command: process.execPath,
       args: [scriptPath],
       sink: recorder.sink,
@@ -1008,6 +1028,311 @@ test("executeAction rejects malformed arguments locally and lets resolvedAtExecu
     assert.equal((await readSideEffects(fake.journalPath)).length, 1);
   } finally {
     await fake.close();
+  }
+});
+
+test("executeAction rejects arguments over the published maxInputBytes locally and keeps the bridge ready", async () => {
+  const raw = await launchRawAdapter({
+    catalogs: [catalogFrame(1, { limits: { maxConcurrentActions: 1, maxInputBytes: 16 } })],
+  });
+  try {
+    await waitFor(() => raw.bridge.catalogRevision !== undefined);
+    const oversized = { to: "abcdefghijklmnopqrst" };
+    const oversizedBytes = Buffer.byteLength(JSON.stringify(oversized), "utf8");
+    assert.ok(oversizedBytes > 16);
+    await assert.rejects(
+      raw.bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: oversized,
+        actionIdempotencyKey: "act_oversized_arguments",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+      (error: unknown) => {
+        assert.equal(
+          error instanceof Error ? error.message : String(error),
+          `game_adapter_action_arguments_too_large:${String(oversizedBytes)}:16`,
+        );
+        return true;
+      },
+    );
+
+    const multibyte = { to: "中文中文" };
+    const multibyteJson = JSON.stringify(multibyte);
+    const multibyteBytes = Buffer.byteLength(multibyteJson, "utf8");
+    assert.equal(
+      multibyteJson.length < multibyteBytes,
+      true,
+      "the fixture must measure code units differently from UTF-8 bytes",
+    );
+    assert.ok(multibyteBytes > 16);
+    await assert.rejects(
+      raw.bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: multibyte,
+        actionIdempotencyKey: "act_oversized_multibyte_arguments",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+      (error: unknown) => {
+        assert.equal(
+          error instanceof Error ? error.message : String(error),
+          `game_adapter_action_arguments_too_large:${String(multibyteBytes)}:16`,
+        );
+        return true;
+      },
+    );
+
+    const exactLimit = { to: "1234567" };
+    assert.equal(Buffer.byteLength(JSON.stringify(exactLimit), "utf8"), 16);
+    await assert.rejects(
+      raw.bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: exactLimit,
+        actionIdempotencyKey: "act_exact_limit_arguments",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+      /game_adapter_request_failed:unsupported_request:/u,
+    );
+    assert.equal(raw.bridge.failure, undefined);
+    assert.equal(raw.bridge.phase, "ready");
+  } finally {
+    await raw.close();
+  }
+});
+
+test("queryObservation parameters and deliverSpeech text are bounded by the published maxInputBytes", async () => {
+  const raw = await launchRawAdapter({
+    catalogs: [catalogFrame(1, { limits: { maxConcurrentActions: 1, maxInputBytes: 16 } })],
+  });
+  try {
+    await waitFor(() => raw.bridge.catalogRevision !== undefined);
+    const parameters = { limit: 2, padding: "abcdefgh" };
+    const parameterBytes = Buffer.byteLength(JSON.stringify(parameters), "utf8");
+    assert.ok(parameterBytes > 16);
+    await assert.rejects(
+      raw.bridge.queryObservation({ queryId: "query_oversized_parameters", kind: PROBE_OBSERVATION_KIND, parameters }),
+      (error: unknown) => {
+        assert.equal(
+          error instanceof Error ? error.message : String(error),
+          `game_adapter_observation_parameters_too_large:${String(parameterBytes)}:16`,
+        );
+        return true;
+      },
+    );
+    const text = "abcdefghijklmnopq";
+    assert.equal(Buffer.byteLength(text, "utf8"), 17);
+    await assert.rejects(raw.bridge.deliverSpeech({ deliveryId: "speech_oversized_text", text }), (error: unknown) => {
+      assert.equal(error instanceof Error ? error.message : String(error), "game_adapter_speech_too_large:17:16");
+      return true;
+    });
+    assert.equal(raw.bridge.failure, undefined);
+    assert.equal(raw.bridge.phase, "ready");
+  } finally {
+    await raw.close();
+  }
+});
+
+test("executeAction enforces published maxConcurrentActions and releases the slot when the action settles", async () => {
+  const fake = await launchFakeAdapter();
+  try {
+    const stalled = fake.bridge.executeAction({
+      actionId: PROBE_ACTION_IDS.stall,
+      actionVersion: 1,
+      arguments: {},
+      actionIdempotencyKey: "act_concurrency_stall",
+      deadlineMs: 2_000,
+      stopEpoch: 1,
+    });
+    await assert.rejects(
+      fake.bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: { to: "blocked_by_concurrency" },
+        actionIdempotencyKey: "act_concurrency_blocked",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+      (error: unknown) => {
+        assert.equal(
+          error instanceof Error ? error.message : String(error),
+          "game_adapter_action_concurrency_exceeded:1",
+        );
+        return true;
+      },
+    );
+    assert.equal(fake.bridge.failure, undefined);
+    assert.equal(fake.bridge.phase, "ready");
+    const [receipt, settled] = await Promise.all([
+      stalled,
+      fake.bridge.stopSession({ stopEpoch: 1, reason: "release_concurrency_slot" }),
+    ]);
+    assert.equal(receipt.status, "cancelled");
+    assert.equal(settled.stopEpoch, 1);
+    assert.equal((await readSideEffects(fake.journalPath)).length, 0);
+
+    const accepted = await fake.bridge.executeAction({
+      actionId: PROBE_ACTION_IDS.move,
+      actionVersion: 1,
+      arguments: { to: "after_concurrency_release" },
+      actionIdempotencyKey: "act_concurrency_after_release",
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    assert.equal(accepted.status, "succeeded");
+    const effects = await readSideEffects(fake.journalPath);
+    assert.equal(effects.length, 1);
+    assert.equal(effects[0]?.actionIdempotencyKey, "act_concurrency_after_release");
+  } finally {
+    await fake.close();
+  }
+});
+
+test("a timed-out action releases its in-flight slot for the next action", async () => {
+  const fake = await launchFakeAdapter({ requestTimeoutMs: 400 });
+  try {
+    await assert.rejects(
+      fake.bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.stall,
+        actionVersion: 1,
+        arguments: {},
+        actionIdempotencyKey: "act_concurrency_timeout_stall",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+      /game_adapter_request_timeout:action\.execute:/u,
+    );
+    const accepted = await fake.bridge.executeAction({
+      actionId: PROBE_ACTION_IDS.move,
+      actionVersion: 1,
+      arguments: { to: "after_timeout_release" },
+      actionIdempotencyKey: "act_concurrency_after_timeout",
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    assert.equal(accepted.status, "succeeded");
+    assert.equal((await readSideEffects(fake.journalPath)).length, 1);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("bridge launch rejects a non-positive or non-integer maxPendingRequests", async () => {
+  const recorder = recorderSink();
+  for (const maxPendingRequests of [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(
+      GameAdapterProcessHost.launch({
+        ...baseOptions("observation", { maxPendingRequests }),
+        sink: recorder.sink,
+      }),
+      /game_adapter_process_max_pending_requests_invalid/u,
+    );
+  }
+});
+
+test("pending requests beyond maxPendingRequests reject locally without disturbing existing pending work", async () => {
+  const raw = await launchRawAdapter({
+    catalogs: [catalogFrame(1)],
+    behavior: "delayed_observation",
+    options: { maxPendingRequests: 1 },
+  });
+  try {
+    await waitFor(() => raw.bridge.catalogRevision !== undefined);
+    const first = raw.bridge.queryObservation({
+      queryId: "query_pending_first",
+      kind: PROBE_OBSERVATION_KIND,
+      parameters: { limit: 1 },
+    });
+    const expectOverload = (error: unknown): boolean => {
+      assert.equal(
+        error instanceof Error ? error.message : String(error),
+        "game_adapter_overloaded:pending_requests:1:1",
+      );
+      return true;
+    };
+    await assert.rejects(
+      raw.bridge.queryObservation({
+        queryId: "query_pending_rejected",
+        kind: PROBE_OBSERVATION_KIND,
+        parameters: { limit: 1 },
+      }),
+      expectOverload,
+    );
+    await assert.rejects(
+      raw.bridge.deliverSpeech({ deliveryId: "speech_pending_rejected", text: "hello" }),
+      expectOverload,
+    );
+    await assert.rejects(raw.bridge.stopSession({ stopEpoch: 1, reason: "pending_rejected" }), expectOverload);
+    await assert.rejects(
+      raw.bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: { to: "pending_rejected" },
+        actionIdempotencyKey: "act_pending_rejected",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+      expectOverload,
+    );
+    assert.equal(raw.bridge.failure, undefined);
+    assert.equal(raw.bridge.phase, "ready");
+
+    const firstResult = await first;
+    assert.equal(firstResult.queryId, "query_pending_first");
+    const afterDrain = await raw.bridge.queryObservation({
+      queryId: "query_pending_after_drain",
+      kind: PROBE_OBSERVATION_KIND,
+      parameters: { limit: 1 },
+    });
+    assert.equal(afterDrain.queryId, "query_pending_after_drain");
+    assert.equal(raw.bridge.failure, undefined);
+    assert.equal(raw.bridge.phase, "ready");
+  } finally {
+    await raw.close();
+  }
+});
+
+test("the default pending-request bound rejects the sixty-fifth concurrent request", async () => {
+  const raw = await launchRawAdapter({
+    catalogs: [catalogFrame(1)],
+    behavior: "delayed_observation",
+  });
+  try {
+    await waitFor(() => raw.bridge.catalogRevision !== undefined);
+    const pending: Promise<unknown>[] = [];
+    for (let index = 0; index < 64; index += 1) {
+      pending.push(
+        raw.bridge.queryObservation({
+          queryId: `query_default_pending_${String(index)}`,
+          kind: PROBE_OBSERVATION_KIND,
+          parameters: { limit: 1 },
+        }),
+      );
+    }
+    await assert.rejects(
+      raw.bridge.queryObservation({
+        queryId: "query_default_pending_65",
+        kind: PROBE_OBSERVATION_KIND,
+        parameters: { limit: 1 },
+      }),
+      (error: unknown) => {
+        assert.equal(
+          error instanceof Error ? error.message : String(error),
+          "game_adapter_overloaded:pending_requests:64:64",
+        );
+        return true;
+      },
+    );
+    const results = await Promise.all(pending);
+    assert.equal(results.length, 64);
+    assert.equal(raw.bridge.failure, undefined);
+    assert.equal(raw.bridge.phase, "ready");
+  } finally {
+    await raw.close();
   }
 });
 
