@@ -30,6 +30,7 @@
  * empty allocation means "do whatever you think is worth doing".
  */
 
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -484,7 +485,7 @@ export async function materializeGameRuntime({
     await onLaunchCreated({ client, launch, snapshot: client?.state?.snapshot ?? null });
   }
   const deploymentManifest = await host.loadHostDeploymentManifest(manifestPath);
-  const gameSessionId = `game-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const gameSessionId = `game-${randomUUID()}`;
   const runtimePaths = host.resolveRuntimePaths(identity, runtimeRoot, gameSessionId);
   await mkdir(runtimePaths.agentDir, { recursive: true });
   await writeAgentCredential(runtimePaths);
