@@ -358,5 +358,5 @@ test("an observation with rendered summary and structured data carries both into
   assert.ok(batch !== undefined);
   const line = batch.text.split("\n").find((entry) => entry.includes("short summary"));
   assert.ok(line !== undefined, batch.text);
-  assert.ok(line.includes("structured-detail"), `structured data was dropped beside rendered text: ${line}`);
+  assert.equal(line.includes("structured-detail"), true, `structured data was dropped beside rendered text: ${line}`);
 });

@@ -11,6 +11,7 @@ const steps = [
       "-c",
       "Release",
       "--nologo",
+      "--disable-build-servers",
     ],
     ".",
     "action_surface_export",

@@ -19,10 +19,13 @@
  *   5. removes the worktree on every path and returns blocked (exit 2) if it cannot, because a leftover tree is not a
  *      verdict.
  *
- * Dependencies and pinned submodules are junctioned from the source checkout only after the committed tree is proven
- * clean and are named as machine dependencies, not commit bytes (node_modules is gitignored; a submodule is linked
- * only when its checked-out HEAD is the commit the revision's gitlink names). Git's repository-binding environment
- * variables are removed for every child so an invoking hook's index cannot redirect the snapshot's own readings.
+ * Dependencies and pinned submodules are prepared only after the committed tree is proven clean: node_modules is
+ * hard-link cloned inside the snapshot, a submodule is linked only when its checked-out HEAD is the commit the
+ * revision's gitlink names, and the private design mount is materialized from its own committed HEAD in a detached
+ * worktree (its dirty delta is reported separately). External mounts such as `ref` and the machine dependency trees
+ * are named as machine inputs, not commit bytes. No build output (host/dist-test, native .dist, action-surface bin)
+ * is copied from the source checkout; `prelive:clean` builds them inside the snapshot. Git's repository-binding
+ * environment variables are removed for every child so an invoking hook's index cannot redirect its own readings.
  *
  * CI IS UNCHANGED: this is an opt-in local wrapper; no workflow runs it, and `pnpm prelive`/CI keep their behaviour.
  * The command is supplied by the caller, so this file carries no second command list; `prelive:clean` in
@@ -30,7 +33,7 @@
  *
  * USAGE
  *   node tools/verify-clean.mjs [--root <dir>] [--rev <rev>] [--keep] -- <command> [args...]
- *   pnpm prelive:clean        # node tools/verify-clean.mjs -- node tools/prelive.mjs --no-game
+ *   pnpm prelive:clean        # node tools/verify-clean.mjs -- node tools/run-prelive-clean.mjs
  *
  * Exit codes: 0 command passed; the command's own non-zero exit for a red command; 2 blocked (no snapshot / unclean
  * tree / cleanup failed / command unavailable). Dirty worktree paths are printed as `clean_snapshot_delta:` lines even
@@ -318,7 +321,11 @@ function removeDesignWorktree(design) {
     windowsHide: true,
     env: isolatedEnvironment(process.env),
   });
-  rmSync(design.path, { recursive: true, force: true, maxRetries: 3 });
+  try {
+    removeTree(design.path);
+  } catch {
+    // Git worktree remove above already owned the disposal; a live foreign handle is reported by the caller.
+  }
   spawnSync("git", ["worktree", "prune"], {
     cwd: design.repoRoot,
     encoding: "utf8",
@@ -353,10 +360,18 @@ function removeJunction(link) {
   }
 }
 
+function removeTree(path) {
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  } catch (error) {
+    if (existsSync(path)) throw error;
+  }
+}
+
 export function removeWorktree({ git, root, worktree }) {
   const removed = git(["worktree", "remove", "--force", worktree], root);
-  if (removed.status !== 0) rmSync(worktree, { recursive: true, force: true, maxRetries: 3 });
-  if (existsSync(worktree)) rmSync(worktree, { recursive: true, force: true, maxRetries: 3 });
+  if (removed.status !== 0) removeTree(worktree);
+  if (existsSync(worktree)) removeTree(worktree);
   git(["worktree", "prune"], root);
   return !existsSync(worktree);
 }
