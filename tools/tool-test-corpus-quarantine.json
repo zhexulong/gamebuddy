@@ -3,11 +3,6 @@
   "note": "Suites in the tools/ corpus that are red for a reason this step did not fix. Each entry must name a corpus file, an owner and the concrete reason; the runner fails if a listed suite stops failing, so an entry cannot outlive its defect. Remove your entry when the defect is fixed.",
   "exclusions": [
     {
-      "file": "gates/data/check-release-live-evidence.test.mjs",
-      "owner": "data gate owners",
-      "reason": "the committed evidence satisfies the declared shape, and leaves no finding — AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"
-    },
-    {
       "file": "gates/product/check-model-tool-text-efficiency.test.mjs",
       "owner": "product gate owners",
       "reason": "the repository itself is clean: every mounted tool's text is inside the budget — AssertionError [ERR_ASSERTION]: the mounted tools on this tree break the text budget the model pays for on every turn"
