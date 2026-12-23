@@ -705,11 +705,30 @@ function parseExplicitRoutes(gameTools, actionRegistry = "") {
   // `host_tool_count:move_to_tile:0` for a mount whose only change was an explanatory comment between `action:` and
   // `toArgs:` (measured 2026-12-07, `ef0903b67`) - a gate failing on formatting rather than on the route it exists to read.
   const problems = [];
-  const tools = [
-    ...gameTools.matchAll(
-      /makeGameActionTool\(\{[\s\S]*?\r?\n[^\S\r\n]*action: "([a-z0-9_]+)",(?:\r?\n[^\S\r\n]*(?:\/\/[^\n]*)?)*\r?\n[^\S\r\n]*toArgs:/gu,
-    ),
-  ].map((entry) => ({ visibleAction: entry[1], adapterAction: entry[1] }));
+  const tools = [];
+  const marker = "makeGameActionTool({";
+  for (let start = gameTools.indexOf(marker); start >= 0; ) {
+    const next = gameTools.indexOf(marker, start + marker.length);
+    const end = next < 0 ? gameTools.length : next;
+    const lines = gameTools.slice(start + marker.length, end).split(/\r?\n/u);
+    let actionId = null;
+    let actionIndex = -1;
+    for (let index = 1; index < lines.length; index += 1) {
+      const found = /^[^\S\r\n]*action: "([a-z0-9_]+)",$/u.exec(lines[index]);
+      if (found !== null) {
+        actionId = found[1];
+        actionIndex = index;
+        break;
+      }
+    }
+    if (actionId !== null) {
+      let target = actionIndex + 1;
+      while (target < lines.length && /^[^\S\r\n]*(?:\/\/.*)?$/u.test(lines[target])) target += 1;
+      if (target < lines.length && /^[^\S\r\n]*toArgs:/u.test(lines[target]))
+        tools.push({ visibleAction: actionId, adapterAction: actionId });
+    }
+    start = next;
+  }
   // Loop-mounted families (e.g. the facility actions built with
   // `for (const action of ["dress_mannequin", ...] as const)`) do not repeat the
   // id as a string literal; their `action: action` line is a variable. Expand

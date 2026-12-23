@@ -537,7 +537,7 @@ test("an unreadable or unreasoned baseline is a finding, never an empty pass", (
 });
 
 test("a long non-mount tail in the tool source does not stall route reading", () => {
-  const poison = `makeGameActionTool({{\naction: "0",${"\n".repeat(26)}x`;
+  const poison = `makeGameActionTool({{\naction: "0",${"\n".repeat(26)}x${`\r\n//`.repeat(2_000)}`;
   const started = performance.now();
   const failures = failuresFor({ gameTools: `${sources.gameTools}\n${poison}` });
   const elapsed = performance.now() - started;
