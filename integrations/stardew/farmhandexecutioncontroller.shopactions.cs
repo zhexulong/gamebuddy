@@ -415,14 +415,15 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     /// lists cannot drift, and no price here is a second measurement of the number the seed family carries.
     /// </para>
     /// </summary>
-    internal static BridgeShopTarget PublishShopCounter(DiscoveredShopCounter counter, GameLocation location, Farmer player)
+    internal static BridgeShopTarget? PublishShopCounter(DiscoveredShopCounter counter, GameLocation location, Farmer player)
     {
-        ReadShopStock(
+        if (!ReadShopStock(
             counter.ShopId,
             counter.ShopData,
             out int stockCount,
             out List<string> stockItemIds,
-            out Dictionary<string, int> priceByQualifiedItemId);
+            out Dictionary<string, int> priceByQualifiedItemId))
+            return null;
         List<BridgeShopStockPrice> stockPrices = new();
         foreach (string qualifiedItemId in stockItemIds)
         {
@@ -446,7 +447,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
             window is null ? OwnerWindowUnknown(counter.Owner) : null);
     }
 
-    private static void ReadShopStock(
+    internal static bool ReadShopStock(
         string shopId,
         ShopData shopData,
         out int stockCount,
@@ -460,7 +461,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
         {
             Dictionary<ISalable, ItemStockInformation>? here = ShopBuilder.GetShopStock(shopId, shopData);
             if (here is null)
-                return;
+                return false;
             stockCount = here.Count;
             foreach (KeyValuePair<ISalable, ItemStockInformation> entry in here)
             {
@@ -487,12 +488,14 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
                 if (stockItemIds.Count < 16)
                     stockItemIds.Add(qualifiedItemId);
             }
+            return true;
         }
         catch (Exception)
         {
             stockCount = 0;
             stockItemIds.Clear();
             priceByQualifiedItemId.Clear();
+            return false;
         }
     }
 
@@ -1648,7 +1651,8 @@ internal sealed partial class ExecutionManager
         {
             if (shopData is null)
                 continue;
-            ReadShopStock(shopId, shopData, out _, out _, out Dictionary<string, int> priceByQualifiedItemId);
+            if (!ReadShopStock(shopId, shopData, out _, out _, out Dictionary<string, int> priceByQualifiedItemId))
+                continue;
             foreach (string seedId in seedIds)
             {
                 if (priceByQualifiedItemId.TryGetValue(seedId, out int price))

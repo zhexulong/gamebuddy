@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 81 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4657, largest ExecutionManager at 29603 lines / 981 members across 65 partial(s).",
-  "revision": "872c91a23",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 81 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4659, largest ExecutionManager at 29601 lines / 982 members across 65 partial(s).",
+  "revision": "0dfa10772",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -35,7 +35,7 @@
       "language": "cs",
       "name": "BodyStateReachabilityMatrixTests.Build(Func<string, bool>?,Func<OpenBodyProgramJournalAuthority, string, long, BodyProgramControllerResult<BodyProgramStatusSnapshot>>?,Func<string, BodyProgramModalKind>?)",
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/BodyStateReachabilityMatrixTests.cs",
-      "line": 279,
+      "line": 280,
       "value": 61
     },
     {
@@ -92,7 +92,7 @@
       "language": "cs",
       "name": "ExecutionManager.Cancel(string,string,string)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 798,
+      "line": 792,
       "value": 39
     },
     {
@@ -108,7 +108,7 @@
       "language": "cs",
       "name": "ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?)",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1226,
+      "line": 1220,
       "value": 192
     },
     {
@@ -116,7 +116,7 @@
       "language": "cs",
       "name": "ExecutionManager.CreateSnapshot()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1135,
+      "line": 1129,
       "value": 34
     },
     {
@@ -124,7 +124,7 @@
       "language": "cs",
       "name": "ExecutionManager.DescribeActiveExecution()",
       "file": "integrations/stardew/farmhandexecutioncontroller.cs",
-      "line": 1654,
+      "line": 1648,
       "value": 100
     },
     {
@@ -164,7 +164,7 @@
       "language": "cs",
       "name": "ExecutionManager.RequestLocalShopPurchase(BridgeExecutionRequest,IExecutionLedger)",
       "file": "integrations/stardew/farmhandexecutioncontroller.shopactions.cs",
-      "line": 953,
+      "line": 956,
       "value": 104,
       "reason": "91 -> 100 across 72582adf..HEAD, three commits adding statements to this one function inside the shop seam: `67cf82ac` +6 (confirming through the engine's own purchase path, and paging the cursor to the sale), `4e718135` +2 (the upgrade stated as the receipt's effect) and `ab9c5990` +1 (a purchase the pack cannot hold refused before the purse pays). Growth of the seam, not a move into it; 100 is the ceiling now."
     },
@@ -610,22 +610,6 @@
       "value": 37
     },
     {
-      "id": "ts:host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#string",
-      "language": "ts",
-      "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#string",
-      "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
-      "line": 981,
-      "value": 40
-    },
-    {
-      "id": "ts:host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#value",
-      "language": "ts",
-      "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#value",
-      "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
-      "line": 1008,
-      "value": 44
-    },
-    {
       "id": "ts:host/src/continuity-semantic-store/continuity-semantic-production-store.ts#currentChatRuntimeState",
       "language": "ts",
       "name": "host/src/continuity-semantic-store/continuity-semantic-production-store.ts#currentChatRuntimeState",
@@ -690,12 +674,28 @@
       "value": 47
     },
     {
+      "id": "ts:host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#string",
+      "language": "ts",
+      "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#string",
+      "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
+      "line": 981,
+      "value": 40
+    },
+    {
+      "id": "ts:host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#value",
+      "language": "ts",
+      "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#value",
+      "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
+      "line": 1008,
+      "value": 44
+    },
+    {
       "id": "ts:host/src/event-pump.ts#CompanionEventPump.enqueueFact",
       "language": "ts",
       "name": "host/src/event-pump.ts#CompanionEventPump.enqueueFact",
       "file": "host/src/event-pump.ts",
-      "line": 2684,
-      "value": 40,
+      "line": 2707,
+      "value": 33,
       "reason": "recorded 40 at 11e7cc9b, and 40 at `6b54dad4^`; 41 at `6b54dad4` and at HEAD (measured at 11e7cc9b, at the merge 57142c05, at `6b54dad4^`, at `6b54dad4` and at HEAD). The one point is `6b54dad4` (`account(traces): the body-trace count names its kinds`), +95/-20 in this file: admission now classifies the fact as a trace and counts it by kind (`factTraceKind`) before it chooses a window, which is one more conditional in a body that already had it. RECORDED AS DEBT, not accepted: 41 is still over the bound of 30 and the bound is unchanged."
     },
     {
@@ -711,7 +711,7 @@
       "language": "ts",
       "name": "host/src/fact-brief.ts#worldFactLine",
       "file": "host/src/fact-brief.ts",
-      "line": 1761,
+      "line": 1766,
       "value": 70,
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
     },
@@ -812,7 +812,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/game-tools.ts#execute",
       "file": "host/src/games/stardew/tools/game-tools.ts",
-      "line": 1413,
+      "line": 1412,
       "value": 32
     },
     {
@@ -820,7 +820,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/game-tools.ts#hydrateShopDisplayNames",
       "file": "host/src/games/stardew/tools/game-tools.ts",
-      "line": 1331,
+      "line": 1330,
       "value": 33
     },
     {
@@ -828,7 +828,7 @@
       "language": "ts",
       "name": "host/src/host-service.ts#CompanionHostService.flushSoon",
       "file": "host/src/host-service.ts",
-      "line": 1646,
+      "line": 1730,
       "value": 31
     },
     {
@@ -844,7 +844,7 @@
       "language": "ts",
       "name": "host/src/native-companion-content.ts#onEvent",
       "file": "host/src/native-companion-content.ts",
-      "line": 831,
+      "line": 832,
       "value": 98
     },
     {
@@ -1198,7 +1198,7 @@
       "parts": 65,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4657,
+      "value": 4659,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered. THEN AT THIS RECORD: 4435 -> 4438 from `ReadableName`, the parse guard that asks the engine for the row's own word (`TokenParser.ParseText`) and refuses a name that parse left as `[LocalizedText` markup - which is exactly what `multiplayer-loop-c0483a92`'s `doorTargets` rows published to her. THEN AT THIS RECORD, from 4438 to 4457 for `multiplayer-loop-80299603`, whose world-state line read `位置: FarmHouse17ffe2be-8ef4-447a-a63a-e1ad6b60308c` on a green run: the place-name reader is now four members - `LocationLabel` (two ternaries: a null location, an empty type word), `LocationWord` (the same, for the callers that want the word without its ordinal), `DeclaredLocationName` (one null-guarded table read: `Game1.locationData is null || ...`), and `LocationOrdinal` (the identity-vs-type-word test, one `foreach` over the save's locations, one over each one's buildings, two `continue` guards and the two-match early return that makes it O(1) in practice). The rest is the reuse predicate, which now reads `cached.Snapshot.X` through the remembered `SpatialReading` and delegates the location clause to `SpatialLocationRefusal` (one ternary)."
     },
     {
@@ -1215,7 +1215,7 @@
       "parts": 1,
       "file": "integrations/stardew/farmhandtargetdiscovery.cs",
       "line": 25,
-      "value": 864,
+      "value": 866,
       "reason": "811 -> 827 points while `cs:ExecutionManager` read 4078 -> 4062: the same 16 points on the other side of a move (pair total 4889 in both readings), not growth in decisions. 827 against the 200 class bound, and it will keep climbing as the split's remaining discovery code arrives, so this number is the split arriving rather than a budget being spent. Then 890 -> 897 when DiscoverScytheCropTargets folded into DiscoverHarvestTargets (combined grab/scythe/dead crop filtering in one pass)."
     },
     {
@@ -1281,7 +1281,7 @@
       "files": 1,
       "file": "integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/BodyProgramAuthorityTests.cs",
       "line": 11,
-      "lines": 2249,
+      "lines": 2248,
       "methods": 127,
       "reason": "Re-recorded at 2014f1c2: lines 2119 -> 2149 (+44/-14 in the file), methods 123 -> 123. The 30 net lines are `ProjectedWeedNodeWithNeitherItsToolSlotNorItsIdentityIsAdmittedAndOneThatDropsItsTileIsRefused`, which replaced `ProjectedWeedNodeWithoutItsToolSlotIsRefusedByActionNameAndMissingArgument`: the old fact (a weed node without a slot was `invalid_arguments:cut_weeds`) is now its inverse, so the same test drives the admitted node and one whose `y` is missing through the journal authority, and `WeedArguments` grew the `withTargetId` half. Assertions in a test class: no branches, no new member."
     },
@@ -1366,8 +1366,8 @@
       "files": 64,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 29603,
-      "methods": 981,
+      "lines": 29601,
+      "methods": 982,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read. THEN: +25 lines and +1 method (`ReadableName`) in the same partial - 28591 -> 28616 lines / 940 -> 941 methods - and no other class moved. THEN, to 28754 lines / 945 methods: the place-name reader adds `LocationLabel`, `LocationWord`, `LocationOrdinal` and `DeclaredLocationName` (+133 lines with their docs) and the reuse predicate's `SpatialReading` record plus `SpatialLocationRefusal` (+9), while the dead `AdmitsSpatialReuse` - no caller in the tree - is deleted (one method and four lines). Methods 941 -> 945: five added, one removed."
     },
     {

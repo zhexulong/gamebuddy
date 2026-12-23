@@ -631,41 +631,35 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// </summary>
     internal void RecordHoldWait(string requestId, long heldMs) => this.ledger.RecordHoldWait(requestId, heldMs);
 
-    internal BridgeLocalObservation CreateLocalObservation(Farmer actor)
-    {
-        string location = actor.currentLocation?.NameOrUniqueName ?? string.Empty;
-        int tileX = actor.TilePoint.X;
-        int tileY = actor.TilePoint.Y;
-        int facing = actor.FacingDirection;
-        string inGameTime = "0600";
-        try
-        {
-            if (Game1.timeOfDay > 0)
-                inGameTime = Game1.timeOfDay.ToString("D4", CultureInfo.InvariantCulture);
-        }
-        catch
-        {
-            inGameTime = "0600";
-        }
-        bool playerNearby = false;
-        try
-        {
-            playerNearby = actor.currentLocation?.farmers.Any(other =>
+    internal BridgeLocalObservation? CreateLocalObservation(Farmer actor) =>
+        CreateLocalObservation(
+            actor.currentLocation?.NameOrUniqueName ?? string.Empty, actor.TilePoint.X, actor.TilePoint.Y, actor.FacingDirection,
+            () => Game1.timeOfDay,
+            () => actor.currentLocation?.farmers.Any(other =>
                 other.UniqueMultiplayerID != actor.UniqueMultiplayerID
-                && Utility.tileWithinRadiusOfPlayer((int)other.Tile.X, (int)other.Tile.Y, 5, actor)) == true;
-        }
-        catch
+                && Utility.tileWithinRadiusOfPlayer((int)other.Tile.X, (int)other.Tile.Y, 5, actor)) == true,
+            (int)this.revision);
+
+    internal static BridgeLocalObservation? CreateLocalObservation(
+        string location, int tileX, int tileY, int facing,
+        Func<int> readTimeOfDay, Func<bool> readPlayerNearby, int revision)
+    {
+        int timeOfDay;
+        bool playerNearby;
+        try
         {
-            playerNearby = false;
+            timeOfDay = readTimeOfDay();
+            if (timeOfDay <= 0)
+                return null;
+            playerNearby = readPlayerNearby();
+        }
+        catch (Exception)
+        {
+            return null;
         }
         return new BridgeLocalObservation(
-            location,
-            tileX,
-            tileY,
-            facing,
-            inGameTime,
-            playerNearby,
-            (int)this.revision);
+            location, tileX, tileY, facing,
+            timeOfDay.ToString("D4", CultureInfo.InvariantCulture), playerNearby, revision);
     }
 
     private BridgeLocalObservation? TryCreateLocalObservation(Farmer actor)

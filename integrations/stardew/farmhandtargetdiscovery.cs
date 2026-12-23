@@ -816,7 +816,7 @@ internal sealed partial class FarmhandTargetDiscovery
                     exclusions.Record("shopTargets", DiscoveryExclusionReasons.ShopClosedToday);
                 continue;
             }
-            targets.Add(ExecutionManager.PublishShopCounter(counter, location, player));
+            if (ExecutionManager.PublishShopCounter(counter, location, player) is BridgeShopTarget target) targets.Add(target);
         }
 
         return targets.Take(ExecutionManager.MaxShopTargets).ToArray();
