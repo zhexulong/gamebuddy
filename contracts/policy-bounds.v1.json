@@ -353,6 +353,11 @@
       "key": "host/src/windows-stale-lock-reclaimer/index.ts::cleanupTimeoutMs=1000",
       "bucket": "safeguard_cap",
       "evidence": "bounded helper termination deadline after timeout/error; the session transition table and index.test.ts assert busy timeout -> terminating and cleanup_deadline -> absent so a hung helper cannot block lock operations"
+    },
+    {
+      "key": "host/src/game-adapter-host/adapter-process.ts::DEFAULT_REQUEST_TIMEOUT_MS=30000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded default wait for one Host-to-Adapter RPC; adapter-process.test.ts proves a stalled request is rejected by name, pending requests are rejected on close, and late unmatched replies fail closed"
     }
   ],
   "ratchet": {
