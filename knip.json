@@ -19,6 +19,8 @@
         // `RUNNER_FILE_PATTERN` (gates/stardew/check-stardew-live-runner-coverage.mjs:112, and the same shape in
         // gates/stardew/audit-stardew-native-local-runner-contract.mjs:202) and `benchFiles()`
         // (tools/perf/run-benchmarks.mjs:28 - `readdirSync(...).filter(name => name.endsWith(".bench.mjs"))`).
+        // Invoked by the `prelive:clean` script after `--`, so knip's script arg reader does not see it as the node target.
+        "tools/run-prelive-clean.mjs",
         "tools/run-stardew-native-local-player-*-smoke.mjs",
         "tools/perf/*.bench.mjs",
 
