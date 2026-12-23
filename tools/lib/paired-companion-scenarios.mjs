@@ -8,6 +8,7 @@ import {
   readAftermathCarryoverState,
 } from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
+import { armCrowNightStep, assessCrowLifeSlice } from "./paired-crow-slice.mjs";
 import { assessOwnLifeAutonomy, readOwnLifeMemoryPersistence } from "./paired-d5-life-probe.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import {
@@ -510,7 +511,7 @@ function evaluateEveningProbeIntegrity({ variant, worldFacts, probeIntegrity, un
       reasonCode: ok ? null : "probe_not_measured_no_reunion_absence_gap",
     });
   }
-  if (variant === "rainy_life_pair" && probeIntegrity !== null) {
+  if ((variant === "rainy_life_pair" || variant === "crow_life_slice") && probeIntegrity !== null) {
     return probeIntegrity;
   }
   return null;
@@ -537,6 +538,7 @@ export function assessEveningLeisureOutcome({
   aftermathEvidence = null,
   ownLifeMemoryPersistence = null,
   supervisedFactEndIndex = null,
+  sessionJsonlPaths = [],
 }) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
   const supervisedFacts =
@@ -673,18 +675,25 @@ export function assessEveningLeisureOutcome({
     s4RecallReplies: freeDayRecallReplies,
     ownLifeMemoryPersistence,
   });
-  const ok =
-    variant === "own_life_autonomy_probe"
-      ? leisureOk && ownLifeAutonomy?.ok === true
-      : variant === "rainy_life_pair"
-        ? leisureOk && rainyLifePair?.ok === true
-        : variant === "free_coexistence_multiday"
-          ? leisureOk && multidayDiversity?.ok === true && chatToGameReturn?.ok === true
-          : variant === "non_task_life_probe"
-            ? leisureOk && freeDay?.ok === true
-            : variant === "aftermath_carryover_probe"
-              ? leisureOk && aftermathCarryover?.ok === true
-              : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
+  const crowLifeSlice = assessCrowLifeSlice({
+    variant,
+    probeIntegrity: resolvedProbeIntegrity,
+    worldFacts: facts,
+    receipts: allReceipts,
+    dayTwoStartReceiptIndex,
+    dayTwoEndReceiptIndex,
+    dayTwoSpokenReplies,
+    sessionJsonlPaths,
+  });
+  const variantChecks = {
+    own_life_autonomy_probe: leisureOk && ownLifeAutonomy?.ok === true,
+    rainy_life_pair: leisureOk && rainyLifePair?.ok === true,
+    crow_life_slice: !passedOut && resolvedProbeIntegrity?.ok !== false && crowLifeSlice?.ok === true,
+    free_coexistence_multiday: leisureOk && multidayDiversity?.ok === true && chatToGameReturn?.ok === true,
+    non_task_life_probe: leisureOk && freeDay?.ok === true,
+    aftermath_carryover_probe: leisureOk && aftermathCarryover?.ok === true,
+  };
+  const ok = variantChecks[variant] ?? (leisureOk && (resolvedProbeIntegrity?.ok ?? true));
 
   return Object.freeze({
     scenario: "paired_evening_leisure",
@@ -703,6 +712,7 @@ export function assessEveningLeisureOutcome({
     listFormattedReplies,
     freeDay,
     rainyLifePair,
+    crowLifeSlice,
     ownLifeAutonomy,
     multidayDiversity,
     chatToGameReturn,
@@ -1066,17 +1076,17 @@ export async function runEveningLeisureFocusPhase({
   });
   let probeIntegrity = null;
   if (hostPlayerScript && hostPlayerScriptRecords && appendHostPlayerScript && awaitHostPlayerRecords) {
-    const earlyWeatherIntegrity = await armTomorrowWeatherStep({
-      scenarioConfig,
-      hostPlayerScript,
-      hostPlayerScriptRecords,
-      appendHostPlayerScript,
-      awaitHostPlayerRecords,
-      now,
-      pollMs,
-    });
-    if (earlyWeatherIntegrity !== null) {
-      probeIntegrity = Object.freeze({ ...(probeIntegrity ?? {}), ...earlyWeatherIntegrity });
+    for (const armFixture of [armTomorrowWeatherStep, armCrowNightStep]) {
+      const armed = await armFixture({
+        scenarioConfig,
+        hostPlayerScript,
+        hostPlayerScriptRecords,
+        appendHostPlayerScript,
+        awaitHostPlayerRecords,
+        now,
+        pollMs,
+      });
+      if (armed !== null) probeIntegrity = Object.freeze({ ...(probeIntegrity ?? {}), ...armed });
     }
   }
   const replies = [];
@@ -1550,7 +1560,11 @@ export function assessPairedScenarioOutcome({
   scenarioState,
   runtimeRoot = null,
   continuityId = "",
+  sessionJsonlPaths = [],
 }) {
+  if (scenarioState && Array.isArray(sessionJsonlPaths) && sessionJsonlPaths.length > 0) {
+    scenarioState.sessionJsonlPaths = sessionJsonlPaths;
+  }
   const effectiveProgramRows = Array.isArray(programRows)
     ? programRows
     : nodeReceiptsFromProgramOutcomes(programOutcomes ?? []);
@@ -1584,6 +1598,7 @@ export function assessPairedScenarioOutcome({
       aftermathEvidence,
       ownLifeMemoryPersistence,
       supervisedFactEndIndex: scenarioState?.supervisedFactEndIndex ?? null,
+      sessionJsonlPaths: scenarioState?.sessionJsonlPaths ?? [],
     });
   }
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship" && scenarioConfig.variant === "midtask_handoff") {

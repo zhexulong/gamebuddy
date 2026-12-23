@@ -123,6 +123,19 @@ internal static class PairedCompanionWorkshopSetup
                 give("green_tea", ItemRegistry.Create<StardewValley.Object>("(O)614", 2));
             if (!HasObjectStack(actor, "(O)611", 1))
                 give("blackberry_cobbler", ItemRegistry.Create<StardewValley.Object>("(O)611", 1));
+            if (string.Equals(
+                    Environment.GetEnvironmentVariable("GAMEBUDDY_PAIRED_SCENARIO_VARIANT"),
+                    "crow_life_slice",
+                    StringComparison.Ordinal))
+            {
+                if (!HasObjectStack(actor, "(O)388", 60))
+                    give("wood_crow_slice", ItemRegistry.Create<StardewValley.Object>("(O)388", 30));
+                if (!HasObjectStack(actor, "(O)771", 25))
+                    give("fiber_crow_slice", ItemRegistry.Create<StardewValley.Object>("(O)771", 25));
+                actor.farmingLevel.Value = Math.Max(actor.farmingLevel.Value, 1);
+                if (CraftingRecipe.craftingRecipes?.ContainsKey("Scarecrow") == true)
+                    actor.craftingRecipes.TryAdd("Scarecrow", 0);
+            }
         }
         else if (string.Equals(scenario, "native_paired_harvest_replant_keg_ship_v1", StringComparison.Ordinal))
         {

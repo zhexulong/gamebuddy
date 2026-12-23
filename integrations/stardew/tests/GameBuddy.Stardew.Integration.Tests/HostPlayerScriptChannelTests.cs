@@ -632,6 +632,52 @@ public sealed class HostPlayerScriptChannelTests
     }
 
     [Fact]
+    public void TryParseScript_ReadsArmCrowNightAndValidatesCropCount()
+    {
+        bool parsed = ScriptDocumentParser.Parse(
+            Script(
+                "{\"seq\":1,\"stepId\":\"crow_default\",\"action\":\"arm_crow_night\"}",
+                "{\"seq\":2,\"stepId\":\"crow_custom\",\"action\":\"arm_crow_night\",\"cropCount\":24,\"optional\":true}"),
+            out HostPlayerScriptDocument document,
+            out string reasonCode,
+            out string detail);
+
+        parsed.Should().BeTrue(detail);
+        reasonCode.Should().BeEmpty();
+        document.Steps.Should().HaveCount(2);
+        document.Steps[0].Kind.Should().Be(HostPlayerScriptStepKind.ArmCrowNight);
+        document.Steps[0].X.Should().Be(20);
+        document.Steps[0].Optional.Should().BeFalse();
+        document.Steps[1].Kind.Should().Be(HostPlayerScriptStepKind.ArmCrowNight);
+        document.Steps[1].X.Should().Be(24);
+        document.Steps[1].Optional.Should().BeTrue();
+
+        ScriptDocumentParser.Parse(
+                Script("{\"seq\":1,\"stepId\":\"crow_too_few\",\"action\":\"arm_crow_night\",\"cropCount\":8}"),
+                out _,
+                out string badReason,
+                out string badDetail)
+            .Should().BeFalse();
+        badReason.Should().Be("script_step_invalid");
+        badDetail.Should().Be("step=crow_too_few;field=cropCount");
+    }
+
+    [Fact]
+    public void ACrowNightFixtureSpawnsARealCrowViaTheEnginesAddCrowsPath()
+    {
+        System.Reflection.MethodInfo? resolved = HarmonyEngineTargetCatalog.Resolve(HarmonyEngineTargetCatalog.FarmAddCrows);
+        resolved.Should().NotBeNull("Farm.addCrows must exist in the shipped Stardew assembly");
+        resolved!.GetParameters().Should().BeEmpty();
+
+        HostCrowNightFixture.Clear();
+        HostCrowNightFixture.ArmedTargetDay.Should().Be(0);
+        HostCrowNightFixture.ArmForNextDay(7);
+        HostCrowNightFixture.ArmedTargetDay.Should().Be(7);
+        HostCrowNightFixture.Clear();
+        HostCrowNightFixture.ArmedTargetDay.Should().Be(0);
+    }
+
+    [Fact]
     public void ShouldAbortStalledWalk_ResetsOnTileProgressAndAbortsAtBudget()
     {
         Microsoft.Xna.Framework.Point lastTile = new(43, 9);

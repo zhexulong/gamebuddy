@@ -53,6 +53,7 @@ internal sealed class StardewSalientEventHooks : IDisposable
     /// </summary>
     private bool passOutPublished;
     private int lastEmittedTotalDays;
+    private int lastEmittedCropLedgerTotalDays;
 
     /// <summary>The field's own account of the night, read as the day passes and published when the next one starts.</summary>
     private readonly CropFieldLedger cropFieldLedger = new();
@@ -63,15 +64,22 @@ internal sealed class StardewSalientEventHooks : IDisposable
 
     /// <summary>
     /// Publishes `night_ended_pass_out` when the clock reaches the engine's pass-out threshold, and backfills
-    /// `day_started` once per calendar day if the session was not attached yet on SMAPI's DayStarted (or skipped on a client crossing).
+    /// `day_started` and `crop_field_ledger` once per calendar day if the session was not attached yet on SMAPI's DayStarted (or skipped on a client crossing).
     /// </summary>
-    public void OnUpdateTicked(int totalDays, int timeOfDay, long observedTick, string gameTime)
+    public void OnUpdateTicked(int totalDays, int timeOfDay, long observedTick, string gameTime, bool? dayReady = null)
     {
+        bool settled = dayReady ?? (!Game1.newDay && !(Game1.newDaySync?.hasInstance() ?? false));
         this.partnerPresenceObserver.Advance(observedTick, timeOfDay, this.sessionProvider(), this.monitor);
         if (totalDays > 0 && totalDays != this.lastEmittedTotalDays && this.sessionProvider() is not null)
         {
             this.lastEmittedTotalDays = totalDays;
             this.TryEmitDayStarted(totalDays, observedTick, gameTime);
+        }
+        if (settled && totalDays > 0 && totalDays != this.lastEmittedCropLedgerTotalDays && this.sessionProvider() is not null)
+        {
+            this.lastEmittedCropLedgerTotalDays = totalDays;
+            this.TryEmitCropFieldLedger(totalDays, observedTick, gameTime);
+            this.ObserveCropField(totalDays);
         }
         if (timeOfDay < PassOutThreshold) {
             this.passOutPublished = false;
@@ -201,6 +209,9 @@ internal sealed class StardewSalientEventHooks : IDisposable
             return false;
         }
 
+        this.monitor?.Log(
+            $"GameBuddy salient event CropFieldLedger emitted: eventId={eventId};day={reckoning.Day};before={reckoning.CensusBefore?.ToString() ?? "none"};after={reckoning.CensusAfter};lost={reckoning.Lost?.ToString() ?? "none"};crow={reckoning.LostToCrow?.ToString() ?? "none"}.",
+            LogLevel.Info);
         return true;
     }
 

@@ -92,6 +92,46 @@ public sealed class MultiDayTransitionContractTests
     }
 
     [Fact]
+    public void OnUpdateTicked_BackfillsCropFieldLedgerWhenDayStartedWasSkippedOnClientCrossing()
+    {
+        using TargetFamilyCompletenessTests.TargetFamilyWorld world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        var lookup = HeadlessGameWorld.Static("_locationLookup").Get() as Dictionary<string, GameLocation>
+            ?? new Dictionary<string, GameLocation>(StringComparer.OrdinalIgnoreCase);
+        HeadlessGameWorld.Static("_locationLookup").Set(lookup);
+        var farm = new Farm();
+        farm.map = world.Farm.map;
+        farm.IsFarm = true;
+        farm.IsOutdoors = true;
+        typeof(GameLocation).GetField("name", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+            .SetValue(farm, new NetString("Farm"));
+        lookup["Farm"] = farm;
+        Game1.locations.Add(farm);
+        try
+        {
+            List<string> sentFrames = new();
+            (BridgeSession session, _) = CreateAuthenticatedSession(sentFrames);
+            using var hooks = CreateHooks(() => session);
+
+            // Simulate multiplayer client crossing where OnDayStarted never fires: OnUpdateTicked sees day 1 -> day 2.
+            hooks.OnUpdateTicked(totalDays: 1, timeOfDay: 1800, observedTick: 100, gameTime: "1800");
+            hooks.OnUpdateTicked(totalDays: 2, timeOfDay: 600, observedTick: 200, gameTime: "0600");
+
+            sentFrames.Should().Contain(frame => frame.Contains("crop_field_ledger_day_1", StringComparison.Ordinal),
+                "multiplayer client day crossings skip SMAPI DayStarted, so OnUpdateTicked must backfill crop_field_ledger alongside day_started");
+            // While Game1.newDay is still in flight (`dayReady: false`), OnUpdateTicked must defer crop_field_ledger until the day settles.
+            hooks.OnUpdateTicked(totalDays: 3, timeOfDay: 600, observedTick: 300, gameTime: "0600", dayReady: false);
+            sentFrames.Should().NotContain(frame => frame.Contains("crop_field_ledger_day_2", StringComparison.Ordinal));
+            hooks.OnUpdateTicked(totalDays: 3, timeOfDay: 600, observedTick: 305, gameTime: "0600", dayReady: true);
+            sentFrames.Should().Contain(frame => frame.Contains("crop_field_ledger_day_2", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Game1.locations.Remove(farm);
+            lookup.Remove("Farm");
+        }
+    }
+
+    [Fact]
     public void ExecutionManager_DayBoundaryLifecycleAndInvalidationWorkAcrossConsecutiveDays()
     {
         List<string> sentFrames = new();

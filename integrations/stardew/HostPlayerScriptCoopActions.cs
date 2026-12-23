@@ -98,6 +98,21 @@ internal static class HostPlayerScriptCoopActions
             reason = string.Empty;
             return true;
         }
+        if (action == HostScriptStepNames.ArmCrowNightStep)
+        {
+            int cropCount = 20;
+            if (entry.TryGetProperty("cropCount", out JsonElement countEl))
+            {
+                if (countEl.ValueKind != JsonValueKind.Number || !countEl.TryGetInt32(out cropCount) || cropCount < 16 || cropCount > 48)
+                {
+                    reason = $"step={stepId};field=cropCount";
+                    return false;
+                }
+            }
+            step = new HostPlayerScriptStep(seq, stepId, HostPlayerScriptStepKind.ArmCrowNight, string.Empty, cropCount, 0, false, string.Empty, optional);
+            reason = string.Empty;
+            return true;
+        }
         reason = string.Empty;
         return false;
     }
@@ -119,6 +134,7 @@ internal static class HostPlayerScriptCoopActions
             HostPlayerScriptStepKind.EquipHat => TryEquipHat(step),
             HostPlayerScriptStepKind.SetStamina => TrySetStamina(step),
             HostPlayerScriptStepKind.SetTomorrowRain => TrySetTomorrowRain(step),
+            HostPlayerScriptStepKind.ArmCrowNight => TryArmCrowNight(step),
             HostPlayerScriptStepKind.ChestPut => TryDepositToChest(step),
             HostPlayerScriptStepKind.WalkToTile
                 or HostPlayerScriptStepKind.Emote
@@ -257,6 +273,67 @@ internal static class HostPlayerScriptCoopActions
         locationWeather.WeatherForTomorrow = targetWeather;
         Game1.weatherForTomorrow = targetWeather;
         return (null, $"tomorrow_weather_set:{targetWeather}");
+    }
+
+    internal static (string? Refusal, string? SettledReason) TryArmCrowNight(HostPlayerScriptStep step)
+    {
+        Farm? farm = Game1.getFarm();
+        if (farm is null)
+            return ("arm_crow_night_no_farm", null);
+        HostCrowNightFixture.EnsureInstalledForFixture();
+        RemoveScarecrows(farm);
+
+        int wantedCount = step.X >= 16 ? step.X : 20;
+        SeedCrowTargetCrops(farm, wantedCount);
+        int eligibleCount = HostCrowNightFixture.CountEligibleCrops(farm);
+        if (eligibleCount < 16)
+            return ($"arm_crow_night_insufficient_crops:{eligibleCount}", null);
+        int targetDay = (Game1.Date?.TotalDays ?? 1) + 1;
+        HostCrowNightFixture.ArmForNextDay(targetDay);
+        return (null, $"crow_night_armed:crops={eligibleCount}:targetDay={targetDay}");
+    }
+
+    private static void RemoveScarecrows(Farm farm)
+    {
+        foreach (Vector2 tile in farm.objects.Pairs.Where(pair => pair.Value?.IsScarecrow() == true).Select(pair => pair.Key).ToArray())
+            farm.objects.Remove(tile);
+    }
+
+    private static void SeedCrowTargetCrops(Farm farm, int wantedCount)
+    {
+        int eligibleCount = HostCrowNightFixture.CountEligibleCrops(farm);
+        if (eligibleCount >= wantedCount || farm.map?.Layers.Count is null or 0)
+            return;
+        Point door = farm.GetMainFarmHouseEntry();
+        int width = farm.map.Layers[0].LayerWidth;
+        int height = farm.map.Layers[0].LayerHeight;
+        for (int y = Math.Max(4, door.Y + 4); y < Math.Min(height - 3, door.Y + 24) && eligibleCount < wantedCount; y += 1)
+        {
+            for (int x = Math.Max(4, door.X - 18); x < Math.Min(width - 3, door.X + 18) && eligibleCount < wantedCount; x += 1)
+            {
+                if (!CanPlantCrowTargetTile(farm, door, x, y)) continue;
+                Vector2 tile = new(x, y);
+                StardewValley.TerrainFeatures.HoeDirt dirt = FixtureGround.RequireOrMakeSoil(farm, tile);
+                StardewValley.Crop crop = new("474", x, y, farm);
+                dirt.crop = crop;
+                crop.currentPhase.Value = crop.phaseDays.Count > 2 ? 2 : Math.Max(2, crop.phaseDays.Count - 1);
+                crop.dayOfCurrentPhase.Value = 0;
+                farm.objects.Remove(tile);
+                eligibleCount += 1;
+            }
+        }
+    }
+
+    private static bool CanPlantCrowTargetTile(Farm farm, Point door, int x, int y)
+    {
+        if (Math.Abs(x - door.X) <= 4 && Math.Abs(y - door.Y) <= 5) return false;
+        Vector2 tile = new(x, y);
+        return !farm.objects.ContainsKey(tile)
+            && !farm.terrainFeatures.ContainsKey(tile)
+            && !farm.warps.Any(warp => warp.X == x && warp.Y == y)
+            && FixtureGround.DescribePaving(farm, x, y) is null
+            && ExecutionManager.IsTillableTile(farm, x, y)
+            && !farm.IsTileOccupiedBy(tile, ~CollisionMask.Farmers, CollisionMask.None, useFarmerTile: false);
     }
 
     internal static (string? Refusal, string? SettledReason) TryEquipHat(HostPlayerScriptStep step)

@@ -204,6 +204,14 @@ internal static class HarmonyEngineTargetCatalog
             new[] { typeof(Vector2) },
             "TheFrogChannelIsTheEnginesOwnEntryPointAndItNeverRidesModMessaging");
 
+    internal static readonly HarmonyEngineTarget FarmAddCrows =
+        new(
+            "farm.add_crows",
+            typeof(Farm),
+            "addCrows",
+            NoParameters,
+            "ACrowNightFixtureSpawnsARealCrowViaTheEnginesAddCrowsPath");
+
     internal static readonly HarmonyEngineTarget MapRegionGetLocationName =
         new("map_region.get_location_name", typeof(MapRegion), "GetLocationName", new[] { typeof(GameLocation) }, "Root_FlattensUnlabeledValleyAndGingerIslandContainers");
 
@@ -250,6 +258,7 @@ internal static class HarmonyEngineTargetCatalog
         GameLocationGetFish,
         GameLocationStartSleep,
         GameLocationAddJumperFrog,
+        FarmAddCrows,
         MapRegionGetLocationName,
         GameServerServersField,
         LidgrenServerNativeField,

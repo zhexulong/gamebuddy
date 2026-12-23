@@ -7,6 +7,7 @@ internal static class HostScriptStepNames
     internal const string EmoteStep = "emote";
     internal const string SetStaminaStep = "set_stamina";
     internal const string SetTomorrowRainStep = "set_tomorrow_rain";
+    internal const string ArmCrowNightStep = "arm_crow_night";
     internal const string ChatEnterStep = "chat_enter";
     internal const string ChestStep = "chest_take";
     internal const string ChatOpenStep = "chat_open";

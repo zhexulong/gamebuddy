@@ -70,6 +70,9 @@ internal enum HostPlayerScriptStepKind
     /// <summary>Set tomorrow's weather forecast for a real-rain overnight fixture.</summary>
     SetTomorrowRain,
 
+    /// <summary>Stage unprotected farm crops and arm deterministic overnight crow spawns via Farm.addCrows.</summary>
+    ArmCrowNight,
+
     /// <summary>Go to bed: into the player's own house, onto the engine's bed tile, through the engine's own prompts.</summary>
     Sleep,
 }
@@ -413,7 +416,7 @@ internal sealed class HostPlayerScriptChannel
             HostPlayerScriptStepKind.ChatEnter => this.PerformChatEnter(step),
             HostPlayerScriptStepKind.ChatOpen => this.PerformChatOpen(step),
             HostPlayerScriptStepKind.ChestTake => this.PerformChestTake(step),
-            HostPlayerScriptStepKind.ChestPut or HostPlayerScriptStepKind.ClearTile or HostPlayerScriptStepKind.EquipHat or HostPlayerScriptStepKind.SetStamina or HostPlayerScriptStepKind.SetTomorrowRain =>
+            HostPlayerScriptStepKind.ChestPut or HostPlayerScriptStepKind.ClearTile or HostPlayerScriptStepKind.EquipHat or HostPlayerScriptStepKind.SetStamina or HostPlayerScriptStepKind.SetTomorrowRain or HostPlayerScriptStepKind.ArmCrowNight =>
                 HostPlayerScriptCoopActions.TryPerformStep(step, this.WaitForADrivableBody, this.NoteWait, (settledStep, settledReason) => this.Settle(settledStep, settledReason)),
             HostPlayerScriptStepKind.Sleep => this.PerformSleep(step),
             HostPlayerScriptStepKind.AnswerQuestionYes => this.questionAnswerStep.Answer(step),
@@ -1059,6 +1062,7 @@ internal sealed class HostPlayerScriptChannel
         HostPlayerScriptStepKind.EquipHat => "equip_hat",
         HostPlayerScriptStepKind.SetStamina => HostScriptStepNames.SetStaminaStep,
         HostPlayerScriptStepKind.SetTomorrowRain => HostScriptStepNames.SetTomorrowRainStep,
+        HostPlayerScriptStepKind.ArmCrowNight => HostScriptStepNames.ArmCrowNightStep,
         HostPlayerScriptStepKind.Say => HostScriptStepNames.SayStep,
         HostPlayerScriptStepKind.ChatEnter => HostScriptStepNames.ChatEnterStep,
         HostPlayerScriptStepKind.ChatOpen => HostScriptStepNames.ChatOpenStep,

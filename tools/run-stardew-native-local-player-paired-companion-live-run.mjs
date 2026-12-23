@@ -4456,6 +4456,7 @@ export async function runPairedLiveRun({
     programOutcomes,
     scenarioState,
     runtimeRoot,
+    sessionJsonlPaths: sessionJsonlPathsOfTheRun,
   });
   if (scenarioOutcome !== null) print(`PAIRED_SCENARIO ${JSON.stringify(scenarioOutcome)}`);
   const probeGate = resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights });

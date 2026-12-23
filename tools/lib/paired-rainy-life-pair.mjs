@@ -3,15 +3,16 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { runPostResetFollowUpPrompts, shouldRunDayTwoBeforePostReset } from "./paired-aftermath-carryover.mjs";
 import {
-  createOwnLifeAutonomyProbeScript,
-  FREE_DAY_SELF_CHOSEN_ACTIONS,
-  startOwnLifeRefusalCheckInTimer,
-} from "./paired-d5-life-probe.mjs";
-import {
-  assessChatToGameReturnReply,
   CHAT_TO_GAME_RETURN_PROMPT,
   SHARED_MEMORY_DENIAL_OR_CONTRADICTION,
+  assessChatToGameReturnReply,
 } from "./paired-companion-chat-cross-surface.mjs";
+import { createCrowLifeSliceScript } from "./paired-crow-slice.mjs";
+import {
+  FREE_DAY_SELF_CHOSEN_ACTIONS,
+  createOwnLifeAutonomyProbeScript,
+  startOwnLifeRefusalCheckInTimer,
+} from "./paired-d5-life-probe.mjs";
 
 const SUCCEEDED_STATES = new Set(["succeeded", "partially_succeeded"]);
 
@@ -266,6 +267,9 @@ export function resolveEveningScenarioVariant({ baseId, variant, eveningLeisureS
   if (baseId === "paired_evening_leisure" && variant === "rainy_life_pair") {
     return createRainyLifePairScript(nonTaskLifeProbeScript);
   }
+  if (baseId === "paired_evening_leisure" && variant === "crow_life_slice") {
+    return createCrowLifeSliceScript(nonTaskLifeProbeScript);
+  }
   if (
     (baseId === "paired_evening_leisure" || baseId === "paired_companion") &&
     variant === "free_coexistence_multiday"
@@ -470,6 +474,13 @@ function scenarioFailureReason(scenarioConfig, scenarioOutcome) {
     return "own_life_autonomy_probe:outcome_failed";
   }
   if (scenarioOutcome?.aftermathCarryover?.ok === false) return "aftermath_carryover_probe:outcome_failed";
+  if (scenarioOutcome?.crowLifeSlice?.ok === false) {
+    if (scenarioOutcome.crowLifeSlice.crowNightArmed !== true) return "crow_life_slice:crow_night_not_armed";
+    if (scenarioOutcome.crowLifeSlice.crowLossObserved !== true) return "crow_life_slice:no_crow_loss_observed";
+    if ((scenarioOutcome.crowLifeSlice.dayTwoSpokenReplies?.length ?? 0) === 0)
+      return "crow_life_slice:no_day_two_reply";
+    return "crow_life_slice:outcome_failed";
+  }
   if (scenarioOutcome?.multidayDiversity?.ok === false) return "free_coexistence_multiday:diversity_failed";
   if (scenarioOutcome?.chatToGameReturn?.ok === false) return "free_coexistence_multiday:chat_to_game_failed";
   const label = variant || scenarioConfig?.id || "scenario";
@@ -622,6 +633,57 @@ export async function runDayTwoWithPairCapture(ctx) {
   }
   const dayTwoPieceMark = ctx.presentationPieces.length;
   if (ctx.scenarioState !== null) ctx.scenarioState.dayTwoStartReceiptIndex = ctx.receipts.length;
+  if (
+    typeof ctx.scenarioConfig?.dayTwoMorningCheckPrompt === "string" &&
+    ctx.scenarioConfig.dayTwoMorningCheckPrompt.length > 0
+  ) {
+    await awaitPostResetCalmWindow({
+      getSessionJsonlPath: ctx.scenarioState?.getSessionJsonlPath,
+      observeWorld: ctx.scenarioState?.observeWorld,
+    });
+    const morningWeather =
+      typeof ctx.scenarioState?.observeWorld === "function"
+        ? await ctx.scenarioState.observeWorld().catch(() => null)
+        : null;
+    if (morningWeather !== null && typeof ctx.dayWeathers?.get === "function") {
+      trackWeather(ctx.dayWeathers.get(2) ?? new Set(), morningWeather);
+    }
+    const morningReplies = await ctx.scenarioState.askScenarioTurnAndCollect(
+      "day2_crow_morning_check",
+      [ctx.scenarioConfig.dayTwoMorningCheckPrompt],
+      ctx.scenarioConfig.dayTwoWindowMsCap ?? 90_000,
+    );
+    ctx.scenarioState?.s4RecallReplies?.push(...(Array.isArray(morningReplies) ? morningReplies : []));
+    const settleDeadline = Date.now() + 25_000;
+    while (Date.now() < settleDeadline && typeof ctx.scenarioState?.observeWorld === "function") {
+      const snap = await ctx.scenarioState.observeWorld().catch(() => null);
+      if (!snap?.activeExecution) break;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (
+      typeof ctx.scenarioConfig?.dayTwoFarmFollowUpPrompt === "string" &&
+      ctx.scenarioConfig.dayTwoFarmFollowUpPrompt.length > 0
+    ) {
+      await awaitPostResetCalmWindow({
+        getSessionJsonlPath: ctx.scenarioState?.getSessionJsonlPath,
+        observeWorld: ctx.scenarioState?.observeWorld,
+      });
+      const farmReplies = await ctx.scenarioState.askScenarioTurnAndCollect(
+        "day2_crow_farm_followup",
+        [ctx.scenarioConfig.dayTwoFarmFollowUpPrompt],
+        ctx.scenarioConfig.dayTwoWindowMsCap ?? 90_000,
+      );
+      ctx.scenarioState?.s4RecallReplies?.push(...(Array.isArray(farmReplies) ? farmReplies : []));
+      const followSettleDeadline = Date.now() + 20_000;
+      while (Date.now() < followSettleDeadline && typeof ctx.scenarioState?.observeWorld === "function") {
+        const snap = await ctx.scenarioState.observeWorld().catch(() => null);
+        if (!snap?.activeExecution) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+    recordDayTwoPairState({ ...ctx, dayTwoPieceMark, dayTwoWeathers: ctx.dayWeathers?.get(2) ?? [] });
+    return;
+  }
   const refusalCheckIn = startOwnLifeRefusalCheckInTimer(ctx);
   try {
     await ctx.runADayOfTheRotation({
