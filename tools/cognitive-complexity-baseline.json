@@ -985,7 +985,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#acceptMounted#lambda2",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2583,
+      "line": 2578,
       "value": 54
     },
     {
@@ -993,7 +993,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#assertP5ReadBack",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4997,
+      "line": 4992,
       "value": 36
     },
     {
@@ -1001,24 +1001,16 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#cancelActiveTurn#lambda1",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2342,
-      "value": 46
+      "line": 2338,
+      "value": 45
     },
     {
       "id": "ts:host/src/tavern/chat-thread-store.ts#createProfileAware#lambda1",
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#createProfileAware#lambda1",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 1533,
+      "line": 1544,
       "value": 36
-    },
-    {
-      "id": "ts:host/src/tavern/chat-thread-store.ts#editTranscriptMessage#lambda2",
-      "language": "ts",
-      "name": "host/src/tavern/chat-thread-store.ts#editTranscriptMessage#lambda2",
-      "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2145,
-      "value": 33
     },
     {
       "id": "ts:host/src/tavern/chat-thread-store.ts#selectAuthoredContextVolatileSourceRefs",
@@ -1033,7 +1025,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#transitionMountedPresentation#lambda3",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2882,
+      "line": 2877,
       "value": 121
     },
     {
@@ -1041,7 +1033,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#transitionMountedProviderStart#lambda1",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 2773,
+      "line": 2768,
       "value": 59
     },
     {
@@ -1049,7 +1041,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validateP5TerminalishCommon",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4396,
+      "line": 4391,
       "value": 63
     },
     {
@@ -1057,7 +1049,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validatePresentationTransition",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4883,
+      "line": 4878,
       "value": 40
     },
     {
@@ -1065,7 +1057,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validateTurnIntegrity",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 5207,
+      "line": 5202,
       "value": 32
     },
     {
@@ -1073,7 +1065,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#validateTurnLedger",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 4244,
+      "line": 4239,
       "value": 41
     },
     {
@@ -1081,7 +1073,7 @@
       "language": "ts",
       "name": "host/src/tavern/chat-thread-store.ts#writeWorldInfoBinding",
       "file": "host/src/tavern/chat-thread-store.ts",
-      "line": 3309,
+      "line": 3304,
       "value": 36
     },
     {

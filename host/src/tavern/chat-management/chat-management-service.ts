@@ -219,7 +219,7 @@ export function createChatManagementService(options: ChatManagementServiceOption
           (thread) =>
             thread.companionId === manifest.principal.companionId &&
             thread.continuityId === manifest.principal.continuityId &&
-            (thread.lifecycleStatus ?? "active") === (query.state ?? "active"),
+            thread.lifecycleStatus === (query.state ?? "active"),
         )
         .map((thread) => projectListEntry(thread, previews.get(thread.chatThreadId) ?? null));
       const list: ChatListV1 = Object.freeze({
@@ -335,7 +335,7 @@ export function createChatManagementService(options: ChatManagementServiceOption
    * settles exactly what it names.
    */
   const unsettledSuccessor = async (target: ChatThread): Promise<ChatThread | null> => {
-    if ((target.lifecycleStatus ?? "active") !== "active") return null;
+    if (target.lifecycleStatus !== "active") return null;
     const threads = await listThreads();
     const served = threads.find(
       (thread) =>
@@ -346,12 +346,12 @@ export function createChatManagementService(options: ChatManagementServiceOption
     // The selection can only be orphaned by a removal while the Chat it names is still live: the lease
     // is what says which Chat that is, and another Chat's removal leaves it exactly where it was. Once
     // the served Chat has left the list through any writer, every removal is judged by what it leaves.
-    if (!targetIsServed && served !== undefined && (served.lifecycleStatus ?? "active") === "active") return null;
+    if (!targetIsServed && served !== undefined && served.lifecycleStatus === "active") return null;
     const survivors = threads.filter(
       (thread) =>
         thread.companionId === manifest.principal.companionId &&
         thread.continuityId === manifest.principal.continuityId &&
-        (thread.lifecycleStatus ?? "active") === "active" &&
+        thread.lifecycleStatus === "active" &&
         thread.chatThreadId !== target.chatThreadId,
     );
     assertLeaseAfterDurableRead();
@@ -435,7 +435,7 @@ export function createChatManagementService(options: ChatManagementServiceOption
       const result: ChatRetentionResultV1 = Object.freeze({
         apiVersion: TAVERN_BROWSER_API_VERSION,
         handle: lease.browserProjection.projectChatHandle(thread.chatThreadId, thread.chatSurfaceSessionId),
-        status: (thread.lifecycleStatus ?? "active") as ChatRetentionResultV1["status"],
+        status: thread.lifecycleStatus,
         managementRevision: thread.managementRevision ?? 1,
       });
       if (!TavernBrowserValidatorsV1.ChatRetentionResultV1Schema.Check(result)) throw unavailable();
@@ -550,7 +550,7 @@ export function createChatManagementService(options: ChatManagementServiceOption
     const entry = Object.freeze({
       handle: lease.browserProjection.projectChatHandle(thread.chatThreadId, thread.chatSurfaceSessionId),
       title: thread.title ?? null,
-      status: (thread.lifecycleStatus ?? "active") as ChatListEntryV1["status"],
+      status: thread.lifecycleStatus,
       managementRevision: thread.managementRevision ?? 1,
       isSelected:
         thread.chatThreadId === lease.chatThreadId && thread.chatSurfaceSessionId === lease.chatSurfaceSessionId,

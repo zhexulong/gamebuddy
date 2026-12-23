@@ -833,7 +833,7 @@ function createTavernManagementDomains(
               (thread) =>
                 thread.companionId === manifest.principal.companionId &&
                 thread.continuityId === manifest.principal.continuityId &&
-                (thread.lifecycleStatus ?? "active") === "active" &&
+                thread.lifecycleStatus === "active" &&
                 lease.browserProjection.projectChatHandle(thread.chatThreadId, thread.chatSurfaceSessionId) ===
                   command.chatHandle,
             );

@@ -640,6 +640,17 @@ export type ChatThreadState = Readonly<{
   currentTurnContextPlan?: AcceptedTurnAuthoredContextPlan;
 }>;
 
+function requireActiveMessageTarget(
+  current: ChatThreadState,
+  input: Readonly<{ messageId: string; expectedOrder: number }>,
+): Readonly<{ index: number; target: ChatThreadMessage }> {
+  if (current.thread.lifecycleStatus !== "active") throw new Error("chat_thread_lifecycle_not_active");
+  const index = current.messages.findIndex((message) => message.messageId === input.messageId);
+  if (index < 0) throw new Error("chat_message_not_found");
+  if (index !== input.expectedOrder) throw new Error("chat_message_revision_conflict");
+  return Object.freeze({ index, target: current.messages[index]! });
+}
+
 export type CreateChatThreadRequest = Readonly<{
   chatThreadId: string;
   companionId: string;
@@ -1944,18 +1955,13 @@ export function createChatThreadStore(
         throw new Error("invalid_chat_rewind_order");
       return withDb((db) => {
         const current = readStateFromDb(db, chatThreadId);
-        if ((current.thread.lifecycleStatus ?? "active") !== "active")
-          throw new Error("chat_thread_lifecycle_not_active");
-        const index = current.messages.findIndex((message) => message.messageId === input.messageId);
-        if (index < 0) throw new Error("chat_message_not_found");
-        if (index !== input.expectedOrder) throw new Error("chat_message_revision_conflict");
+        const { index, target } = requireActiveMessageTarget(current, input);
         const ledger = current.turnLedger;
         if (ledger !== null && !isTerminalLedger(ledger)) throw new Error("chat_rewind_turn_active");
         // The clicked message is KEPT and everything after it goes - SillyTavern truncates after that
         // point and Pi moves the session leaf to that entry - so the cut starts at the NEXT row and the
         // named row itself is never dropped. The opening is the one target refused by name: a rewind to
         // it would leave nothing but the greeting, which is not a cut back into the exchange.
-        const target = current.messages[index]!;
         if (target.kind === "opening") throw new Error("chat_rewind_opening_retained");
         const dropped = current.messages.slice(index + 1);
         const droppedIds = new Set(dropped.map((message) => message.messageId));
@@ -2144,12 +2150,7 @@ export function createChatThreadStore(
       assertText(input.text);
       return withDb((db) => {
         const current = readStateFromDb(db, chatThreadId);
-        if ((current.thread.lifecycleStatus ?? "active") !== "active")
-          throw new Error("chat_thread_lifecycle_not_active");
-        const index = current.messages.findIndex((message) => message.messageId === input.messageId);
-        if (index < 0) throw new Error("chat_message_not_found");
-        if (index !== input.expectedOrder) throw new Error("chat_message_revision_conflict");
-        const target = current.messages[index]!;
+        const { index, target } = requireActiveMessageTarget(current, input);
         // The player's own words, her reply, or the greeting the Chat opened on. Row zero is the
         // conversation's own opening - the row the thread's opening record names - and the player adjusts
         // it in place for THIS session: its row and the active variant its row carries move together,
@@ -2214,12 +2215,7 @@ export function createChatThreadStore(
         throw new Error("invalid_chat_delete_order");
       return withDb((db) => {
         const current = readStateFromDb(db, chatThreadId);
-        if ((current.thread.lifecycleStatus ?? "active") !== "active")
-          throw new Error("chat_thread_lifecycle_not_active");
-        const index = current.messages.findIndex((message) => message.messageId === input.messageId);
-        if (index < 0) throw new Error("chat_message_not_found");
-        if (index !== input.expectedOrder) throw new Error("chat_message_revision_conflict");
-        const target = current.messages[index]!;
+        const { target } = requireActiveMessageTarget(current, input);
         // The greeting is the row the thread's own opening names, and the row the exchange above it is
         // read against; there is no conversation to leave a hole in.
         if (target.kind === "opening") throw new Error("chat_delete_opening_retained");
@@ -2343,7 +2339,7 @@ export function createChatThreadStore(
         const current = readStateFromDb(db, input.chatThreadId);
         const thread = current.thread;
         if (thread.chatSurfaceSessionId !== input.chatSurfaceSessionId) throw new ExactThreadSurfaceMismatchError();
-        if ((thread.lifecycleStatus ?? "active") !== "active") throw new Error("chat_thread_lifecycle_not_active");
+        if (thread.lifecycleStatus !== "active") throw new Error("chat_thread_lifecycle_not_active");
         const ledger = current.turnLedger;
         if (ledger === null || ledger.turnId !== input.expectedTurnId) throw new Error("chat_turn_not_current");
         if (isTerminalLedger(ledger)) {
@@ -2441,7 +2437,7 @@ export function createChatThreadStore(
         if (currentManagementRevision !== input.expectedManagementRevision)
           throw new Error("chat_thread_management_revision_conflict");
         const transition = resolveLifecycleTransition(
-          thread.lifecycleStatus ?? "active",
+          thread.lifecycleStatus,
           thread.trashRestoreStatus,
           input.operation,
         );
@@ -2453,7 +2449,7 @@ export function createChatThreadStore(
         // one tick each saw the other's Chat still live and both committed; `runInTransaction` is
         // synchronous and serialises them, so this predicate is the only one that can hold it.
         if (
-          (thread.lifecycleStatus ?? "active") === "active" &&
+          thread.lifecycleStatus === "active" &&
           transition.status !== "active" &&
           !hasActiveSurvivor(db, input.companionId, input.continuityId, input.chatThreadId)
         )
@@ -2520,8 +2516,7 @@ export function createChatThreadStore(
         const current = readStateFromDb(db, input.chatThreadId);
         if (current.thread.chatSurfaceSessionId !== input.chatSurfaceSessionId)
           throw new ExactThreadSurfaceMismatchError();
-        if ((current.thread.lifecycleStatus ?? "active") !== "active")
-          throw new Error("chat_thread_lifecycle_not_active");
+        if (current.thread.lifecycleStatus !== "active") throw new Error("chat_thread_lifecycle_not_active");
         if (current.draft.revision !== input.expectedDraftRevision) throw new Error("chat_draft_revision_conflict");
 
         const nextRevision = current.draft.revision + 1;

@@ -4027,7 +4027,7 @@ async function readDurableChatLiveness(manifest: HostDeploymentManifest): Promis
         return Object.freeze({
           chatThreadId: thread.chatThreadId,
           chatSurfaceSessionId: thread.chatSurfaceSessionId,
-          lifecycle: thread.lifecycleStatus ?? "active",
+          lifecycle: thread.lifecycleStatus,
           updatedAtMs: thread.updatedAtMs,
         });
       }),
