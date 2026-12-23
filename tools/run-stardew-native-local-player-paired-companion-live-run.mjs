@@ -4208,6 +4208,7 @@ export async function runPairedLiveRun({
           )
           .catch(() => null)),
       dayOneReceipts,
+      afterBoundaryReceipts: receipts.slice(herVoiceMark),
       companionTurns: nextDayTurns,
       dayRolledOver,
       covenant,

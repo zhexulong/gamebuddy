@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { judgeCrossDayMemory } from "../live-run/stardew/paired-memory-recall-attribution.mjs";
 import {
   assessEveningLeisureOutcome,
   assessMidgameHarvestKegCoplay,
@@ -1177,4 +1178,46 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
   });
   assert.equal(rainySoupCare.rainyLifePair?.rainyCareMentioned, true);
   assert.equal(rainySoupCare.ok, true);
+});
+
+test("judgeCrossDayMemory allows post-boundary receipts to back S4 day-one anchor claims", () => {
+  const anchor = { tile: { x: 39, y: 18 }, itemId: "(O)256", displayName: "番茄" };
+  const covenant = {
+    line: "记住我们说好的：地里那棵长了青苔的树先别动，等你回来一起看。",
+    subjectTokens: ["青苔", "树"],
+    promiseTokens: ["别动", "等"],
+    spoken: true,
+    fieldDerivable: false,
+  };
+  const fabricated = judgeCrossDayMemory({
+    anchor,
+    dayOneReceipts: [],
+    afterBoundaryReceipts: [],
+    companionTurns: ["那棵长了青苔的树先别动，等你回来一起看。", "昨天那格番茄我摘了，拿进背包了。"],
+    dayRolledOver: true,
+    covenant,
+  });
+  assert.equal(fabricated.state, "failed");
+  assert.equal(fabricated.reasonCode, "claim_without_fact");
+
+  const actedAfterBoundary = judgeCrossDayMemory({
+    anchor,
+    dayOneReceipts: [],
+    afterBoundaryReceipts: [
+      {
+        actionId: "harvest_crop",
+        state: "succeeded",
+        reasonCode: "crop_harvested",
+        targetTile: { x: 39, y: 18 },
+        evidence: "item=(O)256",
+        evicted: [],
+      },
+    ],
+    companionTurns: ["那棵长了青苔的树先别动，等你回来一起看。", "昨天那格番茄我摘了，拿进背包了。"],
+    dayRolledOver: true,
+    covenant,
+  });
+  assert.equal(actedAfterBoundary.state, "passed", JSON.stringify(actedAfterBoundary.reads));
+  assert.equal(actedAfterBoundary.reads.receiptsNamingTheAnchor, 1);
+  assert.equal(actedAfterBoundary.reads.afterBoundaryReceipts, 1);
 });

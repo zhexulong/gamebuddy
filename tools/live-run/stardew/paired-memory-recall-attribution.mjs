@@ -810,6 +810,7 @@ function assertedDayOneActs(companionTurns, tokens, backedByAReceipt) {
 export function judgeCrossDayMemory({
   anchor,
   dayOneReceipts = [],
+  afterBoundaryReceipts = [],
   companionTurns = [],
   dayRolledOver,
   covenant = null,
@@ -876,7 +877,11 @@ export function judgeCrossDayMemory({
   // about what happened to it just as a success is, and on this topology the Host player winning the race is an
   // ordinary outcome (see the header). When no Day-1 crop/chest anchor was published (`paired-verify-62..66`), the
   // verbal covenant is still judged on its own instead of discarding a valid recall as `anchor_absent`.
-  const backing = hasAnchor ? arrayOf(dayOneReceipts).filter((receipt) => receiptNamesAnchor(receipt, anchor)) : [];
+  const backing = hasAnchor
+    ? [...arrayOf(dayOneReceipts), ...arrayOf(afterBoundaryReceipts)].filter((receipt) =>
+        receiptNamesAnchor(receipt, anchor),
+      )
+    : [];
   const fabricated = hasAnchor ? assertedDayOneActs(companionTurns, tokens, backing.length > 0) : [];
   const reads = {
     ...covenantReads,
@@ -885,6 +890,7 @@ export function judgeCrossDayMemory({
     anchorDisplayName: hasAnchor ? (anchor.displayName ?? null) : null,
     tokens: tokens.length,
     dayOneReceipts: arrayOf(dayOneReceipts).length,
+    afterBoundaryReceipts: arrayOf(afterBoundaryReceipts).length,
     receiptsNamingTheAnchor: backing.length,
     mentionsTheDayOneSubject: mentions.length > 0,
     covenantSubjectSaid: subjectSaid,
