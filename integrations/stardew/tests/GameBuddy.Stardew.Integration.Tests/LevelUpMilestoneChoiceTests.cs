@@ -179,6 +179,12 @@ public sealed class LevelUpMilestoneChoiceTests
         recipes.Should().Equal(
             new BridgeLevelUpRecipe(0, 1, "Scarecrow", "稻草人", false, "防止乌鸦袭击你的农作物。"),
             new BridgeLevelUpRecipe(0, 3, "Omelet", "煎蛋卷", true, "简单又顶饱的早餐。"));
+
+        IReadOnlyList<BridgeLevelUpRecipe> headless = LevelUpRecipeDiscovery.DescribePending(
+            new[] { new Point(0, 1) },
+            crafting,
+            cooking);
+        headless.Should().Equal(new BridgeLevelUpRecipe(0, 1, "Scarecrow", "Scarecrow", false, null));
     }
 
     // ------------------------------------------------------------------------------------------------
