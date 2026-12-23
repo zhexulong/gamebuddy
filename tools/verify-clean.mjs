@@ -362,7 +362,7 @@ function removeJunction(link) {
 
 function removeTree(path) {
   try {
-    rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    rmSync(path, { recursive: true, force: true, maxRetries: 30, retryDelay: 500 });
   } catch (error) {
     if (existsSync(path)) throw error;
   }
