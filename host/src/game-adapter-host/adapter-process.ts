@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import type { Static } from "typebox";
 import {
+  validateAdapterActionArguments,
   validateAdapterCatalogPublish,
-  validateAdapterData,
   validateAdapterObservationKinds,
 } from "../game-adapter-contract/adapter-schema.js";
 import {
@@ -168,34 +168,6 @@ type PendingRequest = Readonly<{
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000; // policy-anchor: contracts/policy-bounds.v1.json DEFAULT_REQUEST_TIMEOUT_MS=30000
 const MAX_SPEECH_CHARS = 32_768;
-
-function isSchemaRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function executionArgumentSchema(schema: unknown): unknown {
-  if (!isSchemaRecord(schema)) return schema;
-  const properties = isSchemaRecord(schema.properties) ? schema.properties : undefined;
-  let next: Record<string, unknown> | undefined;
-  if (properties !== undefined) {
-    const relaxedProperties: Record<string, unknown> = {};
-    for (const [name, property] of Object.entries(properties))
-      relaxedProperties[name] = executionArgumentSchema(property);
-    next = { ...schema, properties: relaxedProperties };
-    if (Array.isArray(schema.required)) {
-      next.required = schema.required.filter((name) => {
-        if (typeof name !== "string") return true;
-        const property = properties[name];
-        return !(isSchemaRecord(property) && property.resolvedAtExecution === true);
-      });
-    }
-  }
-  if (schema.type === "array" && schema.items !== undefined) {
-    next ??= { ...schema };
-    next.items = executionArgumentSchema(schema.items);
-  }
-  return next ?? schema;
-}
 
 function assertLaunchSpec(options: GameAdapterProcessLaunchOptions): void {
   if (options.command.trim().length === 0 || options.cwd.trim().length === 0)
@@ -402,7 +374,7 @@ export class GameAdapterProcessHost {
     if (descriptor === undefined) {
       throw new Error(`game_adapter_action_not_declared:${request.actionId}@${String(request.actionVersion)}`);
     }
-    const argumentIssues = validateAdapterData(executionArgumentSchema(descriptor.inputSchema), request.arguments, "$");
+    const argumentIssues = validateAdapterActionArguments(descriptor.inputSchema, request.arguments);
     const [firstArgumentIssue] = argumentIssues;
     if (firstArgumentIssue !== undefined) {
       throw new Error(`game_adapter_action_arguments_invalid:${firstArgumentIssue.path}:${firstArgumentIssue.code}`);

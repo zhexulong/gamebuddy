@@ -429,6 +429,39 @@ function validateDataPrimitive(
     issues.push(issue(path, "adapter_data_enum_mismatch"));
 }
 
+function executionInputSchema(schema: unknown): unknown {
+  if (!isRecord(schema)) return schema;
+  const properties = isRecord(schema.properties) ? schema.properties : undefined;
+  let next: Record<string, unknown> | undefined;
+  if (properties !== undefined) {
+    const relaxedProperties: Record<string, unknown> = {};
+    for (const [name, property] of Object.entries(properties)) relaxedProperties[name] = executionInputSchema(property);
+    next = { ...schema, properties: relaxedProperties };
+    if (Array.isArray(schema.required)) {
+      next.required = schema.required.filter((name) => {
+        if (typeof name !== "string") return true;
+        const property = properties[name];
+        return !(isRecord(property) && property.resolvedAtExecution === true);
+      });
+    }
+  }
+  if (schema.type === "array" && schema.items !== undefined) {
+    next ??= { ...schema };
+    next.items = executionInputSchema(schema.items);
+  }
+  return next ?? schema;
+}
+
+/** Validates action arguments, allowing required properties explicitly marked resolvedAtExecution to be omitted. */
+export function validateAdapterActionArguments(
+  schema: unknown,
+  value: unknown,
+  path = "$",
+  issues: AdapterSchemaIssue[] = [],
+): readonly AdapterSchemaIssue[] {
+  return validateAdapterData(executionInputSchema(schema), value, path, issues);
+}
+
 /** Validates one runtime value against a declared Adapter JSON Schema subset; declaration validity is checked separately. */
 export function validateAdapterData(
   schema: unknown,

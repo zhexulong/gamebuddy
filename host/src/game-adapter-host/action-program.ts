@@ -1,4 +1,4 @@
-import { validateAdapterData } from "../game-adapter-contract/adapter-schema.js";
+import { validateAdapterActionArguments } from "../game-adapter-contract/adapter-schema.js";
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
 import type {
   GameAdapterActionReceipt,
@@ -58,12 +58,6 @@ type NodeState = {
   receipt: GameAdapterActionReceipt | undefined;
 };
 
-type JsonRecord = Record<string, unknown>;
-
-function isRecord(value: unknown): value is JsonRecord {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function isSatisfiedStatus(status: TerminalExecutionState | undefined): boolean {
   return status === "succeeded" || status === "partially_succeeded";
 }
@@ -99,35 +93,12 @@ function validateGraph(programId: string, nodes: readonly ProgramNodeSpec[]): vo
   for (const id of ids) visit(id);
 }
 
-function schemaWithResolvedAtExecutionOptional(schema: unknown): unknown {
-  if (!isRecord(schema)) return schema;
-  const next: JsonRecord = { ...schema };
-  if (isRecord(schema.properties)) {
-    const properties = schema.properties;
-    const nextProperties: JsonRecord = {};
-    for (const [name, property] of Object.entries(properties)) {
-      nextProperties[name] = schemaWithResolvedAtExecutionOptional(property);
-    }
-    next.properties = nextProperties;
-    if (Array.isArray(schema.required)) {
-      next.required = schema.required.filter((name) => {
-        if (typeof name !== "string") return true;
-        const property = properties[name];
-        return !isRecord(property) || property.resolvedAtExecution !== true;
-      });
-    }
-  }
-  if (schema.items !== undefined) next.items = schemaWithResolvedAtExecutionOptional(schema.items);
-  return next;
-}
-
 function validateNodeArguments(
   programId: string,
   node: ProgramNodeSpec,
   descriptor: GameAdapterCatalogDescriptor,
 ): void {
-  const schema = schemaWithResolvedAtExecutionOptional(descriptor.inputSchema);
-  const issues = validateAdapterData(schema, node.arguments, "$.arguments");
+  const issues = validateAdapterActionArguments(descriptor.inputSchema, node.arguments, "$.arguments");
   if (issues.length === 0) return;
   const detail = issues
     .slice(0, 4)
