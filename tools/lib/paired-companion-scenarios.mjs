@@ -1432,11 +1432,12 @@ export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenario
   if (!scenarioConfig?.postResetRecallPrompt || typeof scenarioState?.askScenarioTurnAndCollect !== "function") {
     return null;
   }
-  const replies = await scenarioState.askScenarioTurnAndCollect(
+  const initialReplies = await scenarioState.askScenarioTurnAndCollect(
     "midtask_s4_recall",
     [scenarioConfig.postResetRecallPrompt],
     120_000,
   );
+  const replies = Array.isArray(initialReplies) ? [...initialReplies] : [];
   scenarioState.s4RecallReplies.push(...replies);
   await runPostResetFollowUpPrompts({
     prompts: scenarioConfig.postResetFollowUpPrompts,

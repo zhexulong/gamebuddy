@@ -9,6 +9,7 @@ import {
   resolvePairedScenarioConfig,
   resolvePairedScenarioOpening,
   runEveningLeisureFocusPhase,
+  runPairedPostResetScenarioProbe,
   runPairedScenarioPhase,
 } from "./paired-companion-scenarios.mjs";
 
@@ -1291,4 +1292,30 @@ test("askScenarioTurnAndCollect reads rebound session JSONL after session bounda
   const replies = await state.askScenarioTurnAndCollect("midtask_s4_recall", ["外头冷飕飕的"], 1_000);
   assert.deepEqual(seenPaths, ["/session-1.jsonl", "/session-2.jsonl"]);
   assert.deepEqual(replies, ["已泡上热姜茶"]);
+});
+
+test("runPairedPostResetScenarioProbe and collectArrivedSpeechReplies do not fail when speech.bubbles is frozen", async () => {
+  const { collectArrivedSpeechReplies } = await import("./paired-rainy-life-pair.mjs");
+  const arrived = collectArrivedSpeechReplies({
+    speech: Object.freeze({ arrived: true, text: "第一句", bubbles: Object.freeze(["第一句"]) }),
+    receipts: [],
+    fromReceiptIndex: 0,
+    presentationPieces: [],
+    fromPresentationIndex: 0,
+    chatTextOfReceipt: () => null,
+  });
+  const s4RecallReplies = [];
+  const combined = await runPairedPostResetScenarioProbe({
+    scenarioConfig: {
+      postResetRecallPrompt: "问第一句",
+      postResetFollowUpPrompts: ["追问第二句"],
+    },
+    scenarioState: {
+      s4RecallReplies,
+      askScenarioTurnAndCollect: async (_tag, lines) =>
+        lines[0] === "问第一句" ? arrived : Object.freeze(["第二句：口琴还留着"]),
+    },
+  });
+  assert.deepEqual(combined, ["第一句", "第二句：口琴还留着"]);
+  assert.deepEqual(s4RecallReplies, ["第一句", "第二句：口琴还留着"]);
 });

@@ -424,7 +424,7 @@ export function collectArrivedSpeechReplies({
 }) {
   if (speech !== null && typeof speech === "object" && "arrived" in speech) {
     if (speech.arrived !== true) return [];
-    if (Array.isArray(speech.bubbles) && speech.bubbles.length > 0) return speech.bubbles;
+    if (Array.isArray(speech.bubbles) && speech.bubbles.length > 0) return [...speech.bubbles];
     if (typeof speech.text === "string" && speech.text.trim().length > 0) return [speech.text.trim()];
   }
   const chats = receipts
