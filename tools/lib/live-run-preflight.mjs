@@ -248,6 +248,69 @@ async function readProviderCredential(agentDir, provider) {
   return typeof key === "string" && key.length > 0 ? key : null;
 }
 
+const credentialReferencePresent = (value, env) => {
+  if (typeof value !== "string" || value.length === 0) return false;
+  if (!value.startsWith("$")) return true;
+  const referenced = value.slice(1);
+  return referenced.length > 0 && typeof env?.[referenced] === "string" && env[referenced].trim().length > 0;
+};
+
+/**
+ * Whether a credential for the operator provider is present, reported as status only.
+ * The credential value is never returned, printed, or included in the source label.
+ */
+export async function probeProviderCredentialPresence({
+  agentDir = null,
+  runtimeRoot = null,
+  env = process.env,
+  provider = PROFILE_PROVIDER,
+} = {}) {
+  if (typeof env?.CPA_OAI_API_KEY === "string" && env.CPA_OAI_API_KEY.trim().length > 0)
+    return Object.freeze({ measured: true, present: true, source: "environment:CPA_OAI_API_KEY" });
+  const candidates = [];
+  if (typeof agentDir === "string" && agentDir.length > 0) {
+    candidates.push({ dir: agentDir, source: "agent_dir_auth_json" });
+  } else if (typeof runtimeRoot === "string" && runtimeRoot.length > 0) {
+    try {
+      for (const entry of readdirSync(join(runtimeRoot, "contexts"), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        candidates.push({ dir: join(runtimeRoot, "contexts", entry.name, "pi-agent"), source: "runtime_auth_store" });
+        if (candidates.length >= 64) break;
+      }
+    } catch (error) {
+      const code = error !== null && typeof error === "object" && "code" in error ? String(error.code) : "unreadable";
+      return Object.freeze({ measured: false, present: false, source: `runtime_auth_store_unavailable:${code}` });
+    }
+  }
+  for (const candidate of candidates) {
+    const key = await readProviderCredential(candidate.dir, provider);
+    if (credentialReferencePresent(key, env))
+      return Object.freeze({ measured: true, present: true, source: candidate.source });
+  }
+  if (candidates.length === 0) return Object.freeze({ measured: false, present: false, source: "location_unresolved" });
+  return Object.freeze({ measured: true, present: false, source: candidates[0].source });
+}
+
+/**
+ * Read-only count of running Stardew processes, or null when the count could not be read.
+ * Never starts, stops, or signals any process.
+ */
+export function probeRunningGameProcesses({ platform = process.platform, spawn = spawnSync } = {}) {
+  if (platform !== "win32") return null;
+  const result = spawn(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      "(Get-Process -Name StardewModdingAPI,Stardew* -ErrorAction SilentlyContinue | Measure-Object).Count",
+    ],
+    { encoding: "utf8", timeout: 8_000, windowsHide: true },
+  );
+  if (result.error !== undefined || result.status !== 0) return null;
+  const count = Number.parseInt(String(result.stdout ?? "").trim(), 10);
+  return Number.isInteger(count) && count >= 0 ? count : null;
+}
+
 /**
  * Whether the provider this root's model profile names can answer at all, asked BEFORE the first model turn.
  *
