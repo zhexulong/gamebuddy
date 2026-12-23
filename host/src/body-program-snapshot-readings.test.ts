@@ -1370,3 +1370,33 @@ test("every_guarded_row_is_reached_by_the_action_that_addresses_it is red on the
     "a guard no action can reach is red by family, which is why the gate refuses to pass on an empty population",
   );
 });
+
+test("cropTargets watered guard blocks water_crop while allowing harvest_crop on ripe watered crops", () => {
+  const fields = FAMILY_FIELDS.get("cropTargets");
+  assert.ok(fields !== undefined, "the Snapshot type publishes cropTargets");
+  const wateredRipe = rowAt(fields, {
+    x: 11,
+    y: 10,
+    targetId: "crop_ripe",
+    watered: true,
+    readyForHarvest: true,
+  });
+  const base: Snapshot = {
+    ...bareSnapshot("water_crop"),
+    enabledActionIds: ["water_crop", "harvest_crop"],
+    capabilities: ["water_crop", "harvest_crop"],
+  };
+  const snapshot = snapshotCarrying(base, "cropTargets", [wateredRipe]);
+  const waterAttempt = compile(
+    'builder.water_crop({ x: 11, y: 10, expectedTargetId: "crop_ripe", charge: 0 });',
+    snapshot,
+  );
+  assert.equal(refusalOf(waterAttempt), "plan_script_crop_already_watered");
+
+  const harvestAttempt = compile('builder.harvest_crop({ x: 11, y: 10, expectedTargetId: "crop_ripe" });', snapshot);
+  assert.equal(
+    harvestAttempt.status,
+    "compiled",
+    `harvesting a ripe watered crop must compile cleanly: ${String(refusalOf(harvestAttempt))}`,
+  );
+});

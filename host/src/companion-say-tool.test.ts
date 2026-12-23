@@ -219,7 +219,9 @@ test("stardew_say speaks mid-turn alongside a work tool and opens the silent-end
 });
 
 test("stardew_say enforces one bubble per turn across repeated stardew_say calls and trailing assistant text", async () => {
-  let secondSay: { details?: { spoken?: boolean; reasonCode?: string } } | undefined;
+  let secondSay:
+    | { details?: { spoken?: boolean; reasonCode?: string }; content?: ReadonlyArray<{ text?: string }> }
+    | undefined;
   const fx = scriptedLoopSetup(async ({ emit, sayTool }) => {
     const round1 = assistant(
       [
@@ -264,6 +266,7 @@ test("stardew_say enforces one bubble per turn across repeated stardew_say calls
   await fx.loop.flush();
   assert.equal(secondSay?.details?.spoken, false);
   assert.equal(secondSay?.details?.reasonCode, "already_spoken_this_turn");
+  assert.match(String((secondSay?.content?.[0] as { text?: unknown } | undefined)?.text ?? ""), /empty reply/u);
   assert.equal(fx.bubbles.length, 1);
   assert.ok(fx.bubbles[0]!.text.includes("先给你留好东头的草莓。"));
   assert.equal(fx.bubbles[0]!.text.includes("我已经说完啦"), false);

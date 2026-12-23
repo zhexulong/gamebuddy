@@ -3876,23 +3876,22 @@ type PlanTargetRow = Readonly<Record<string, unknown>>;
  * pass only stops a plan from ordering work the row it named has already answered.
  * </p>
  * <p>
- * THE `snapshot` IS HANDED IN because one of these questions is about the WHOLE snapshot rather than about the row: what
- * the wallet holds is published once per observation (`snapshot.money`), and the shop rule compares it with the row's own
- * `stockPrices`. A rule that needs the world outside its row must say so here rather than reach for a module global.
+ * THE `snapshot` IS HANDED IN because the shop rule compares `snapshot.money` with the row's own `stockPrices`. A rule that needs the world outside its row must take it here rather than reach for a module global.
  * </p>
  */
 type PlanTargetRowRule = (
   named: PlanTargetRow,
   rows: readonly PlanTargetRow[],
   canonical: Readonly<Record<string, PlanArgument>>,
-  state: PlanScriptState,
   snapshot: Snapshot,
+  action: PublishedPlanAction,
 ) => string | null;
 
 const PLAN_TARGET_ROW_RULES: Readonly<Record<string, PlanTargetRowRule>> = Object.freeze({
-  shopTargets: (named, rows, canonical, _state, snapshot) =>
+  shopTargets: (named, rows, canonical, snapshot) =>
     planCounterRefusal(named, rows, canonical) ?? planUnaffordablePurchaseRefusal(named, canonical, snapshot),
-  cropTargets: (named) => (named.watered === true ? "plan_script_crop_already_watered" : null),
+  cropTargets: (named, _rows, _canonical, _snapshot, action) =>
+    action.actionId === "water_crop" && named.watered === true ? "plan_script_crop_already_watered" : null,
 });
 
 /**
@@ -4028,7 +4027,7 @@ function planTargetRowRefusal(
   action: PublishedPlanAction,
   canonical: Readonly<Record<string, PlanArgument>>,
   snapshot: Snapshot,
-  state: PlanScriptState,
+  _state: PlanScriptState,
 ): string | null {
   const familyName = action.targetFamily;
   if (familyName === null) return null;
@@ -4038,7 +4037,7 @@ function planTargetRowRefusal(
   if (!family.measured) return null;
   const named = planNamedTargetRow(canonical, family.rows);
   if (named === undefined) return null;
-  return rule(named, family.rows, canonical, state, snapshot);
+  return rule(named, family.rows, canonical, snapshot, action);
 }
 
 /**

@@ -36,8 +36,9 @@ function formatRefusal(reasonCode: string): string {
     case "already_spoken_this_turn":
     case "already_delivered":
       return (
-        `${reasonCode}: this turn already sent its one bubble (1 turn = 1 bubble); ` +
-        "do NOT call stardew_say again or repeat yourself at the end of this turn."
+        `${reasonCode}: this turn already sent its one bubble (1 turn = 1 bubble) — ` +
+        "another tool step or volatile-context refresh is STILL inside the same active turn, so do NOT call " +
+        "stardew_say again; finish any remaining tools and end this turn with an empty reply so the next message starts a new turn."
       );
     case "blank_text":
     case "empty_after_projection":
