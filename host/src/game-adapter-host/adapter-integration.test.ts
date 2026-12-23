@@ -391,7 +391,7 @@ test("createToolSet hides denied actions and denied policy tags using scheduler 
     for (const action of FAKE_ADAPTER_ACTIONS) {
       assert.equal(
         visibleIds.includes(action.id),
-        action.policyTags.length === 0,
+        !action.policyTags.includes("world_mutation"),
         `policy tag filtering mismatch for ${action.id}`,
       );
     }

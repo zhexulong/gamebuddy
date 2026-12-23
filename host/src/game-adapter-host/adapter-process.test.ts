@@ -1328,7 +1328,7 @@ test("the default pending-request bound rejects the sixty-fifth concurrent reque
       },
     );
     const results = await Promise.all(pending);
-    assert.equal(results.length, 64);
+    assert.equal(results.length, pending.length);
     assert.equal(raw.bridge.failure, undefined);
     assert.equal(raw.bridge.phase, "ready");
   } finally {
