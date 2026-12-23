@@ -617,7 +617,7 @@
     "test:stardew-soil-itm-canary": "node tools/stardew-soil-itm-canary-gate.mjs",
     "test:stardew-soil-itm-conformance": "node --test tools/stardew-soil-itm-conformance.test.mjs",
     "test:stardew-source-citations": "node --test gates/stardew/check-stardew-source-citations.test.mjs",
-    "test:stardew-headless-eval": "node --test tools/eval/stardew/headless-action-runner.test.mjs tools/eval/stardew/headless-variant-radar.test.mjs tools/eval/stardew/headless-isolation-benchmark.test.mjs tools/eval/stardew/modal-dual-run.test.mjs tools/eval/stardew/real-window-heavy-lane.test.mjs",
+    "test:stardew-headless-eval": "node --test tools/eval/stardew/headless-action-runner.test.mjs tools/eval/stardew/headless-variant-radar.test.mjs tools/eval/stardew/headless-isolation-benchmark.test.mjs tools/eval/stardew/modal-dual-run.test.mjs tools/eval/stardew/real-window-heavy-lane.test.mjs tools/eval/stardew/scaffolding-visibility-ab.test.mjs",
     "test:stardew-state-coverage": "node --test gates/stardew/audit-stardew-state-coverage.test.mjs",
     "test:stardew-static-companion-fixture": "node --test tools/stardew-companion-live-scenario.test.mjs tools/stardew-companion-live-scorer.test.mjs",
     "test:stardew-task-action-coverage": "node --test gates/stardew/check-stardew-task-action-coverage.test.mjs",
