@@ -433,6 +433,31 @@ function collectRecallTriggers(hasPlayerSpeech: boolean, events: readonly WorldF
   return Object.freeze(triggers);
 }
 
+const STAMINA_RECALL_CUE_LABELS: Readonly<Record<string, Readonly<{ zh: string; en: string }>>> = Object.freeze({
+  low: { zh: "体力低", en: "low stamina" },
+  exhausted: { zh: "力竭", en: "exhausted" },
+});
+
+function appendStaminaBandCue(cues: string[], seen: Set<string>, band: unknown, zh: boolean): void {
+  if (typeof band !== "string") return;
+  const label = STAMINA_RECALL_CUE_LABELS[band.trim().toLowerCase()];
+  if (label !== undefined) appendRecallCue(cues, seen, zh ? label.zh : label.en);
+}
+
+function normalizeObservationEdgeCue(value: unknown, kind: string | undefined, zh: boolean): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const cleaned = value.trim();
+  if (!cleaned) return undefined;
+  if (kind === "exertion" || kind === "stamina") {
+    const label = STAMINA_RECALL_CUE_LABELS[cleaned.toLowerCase()];
+    if (label !== undefined) return zh ? label.zh : label.en;
+    if (cleaned.toLowerCase() === "normal" || cleaned.toLowerCase() === "high" || cleaned.toLowerCase() === "full") {
+      return undefined;
+    }
+  }
+  return cleaned;
+}
+
 function collectSnapshotRecallCues(
   world: Snapshot,
   zh: boolean,
@@ -442,12 +467,22 @@ function collectSnapshotRecallCues(
 ): void {
   appendRecallCue(cues, seen, gameLocationName(world.location, zh, world.locationDisplayName));
   for (const cue of sceneCues) appendRecallCue(cues, seen, cue);
+  if (world.exhausted === true) {
+    appendRecallCue(cues, seen, zh ? "力竭" : "exhausted");
+  } else if (typeof world.stamina === "number" && world.stamina <= 30) {
+    appendRecallCue(cues, seen, zh ? "体力低" : "low stamina");
+  }
   for (const farmer of Array.isArray(world.otherFarmers) ? world.otherFarmers : []) {
     if (farmer?.location !== undefined && world.location !== undefined && farmer.location !== world.location) continue;
     appendRecallCue(cues, seen, farmer?.heldDisplayName);
     for (const toolCue of toolRecallCuesFromQualifiedId(farmer?.heldQualifiedItemId, zh)) {
       appendRecallCue(cues, seen, toolCue);
     }
+    appendRecallCue(cues, seen, farmer?.hatDisplayName);
+    appendRecallCue(cues, seen, farmer?.shirtDisplayName);
+    appendRecallCue(cues, seen, farmer?.pantsDisplayName);
+    appendRecallCue(cues, seen, farmer?.bootsDisplayName);
+    appendStaminaBandCue(cues, seen, farmer?.staminaBand, zh);
   }
   for (const villager of Array.isArray(world.villagerWhereabouts) ? world.villagerWhereabouts : []) {
     if (villager?.inCurrentLocation !== true) continue;
@@ -461,15 +496,18 @@ function collectSnapshotRecallCues(
 
 function collectEdgeRecallCues(
   pendingEdges: readonly ObservationEdge[] | undefined,
+  zh: boolean,
   cues: string[],
   seen: Set<string>,
 ): void {
   for (const edge of pendingEdges ?? []) {
     if (Array.isArray(edge.postValues) && edge.postValues.length > 0) {
-      for (const value of edge.postValues) appendRecallCue(cues, seen, value);
+      for (const value of edge.postValues) {
+        appendRecallCue(cues, seen, normalizeObservationEdgeCue(value, edge.kind, zh));
+      }
       continue;
     }
-    appendRecallCue(cues, seen, edge.to);
+    appendRecallCue(cues, seen, normalizeObservationEdgeCue(edge.to, edge.kind, zh));
   }
 }
 
@@ -496,7 +534,7 @@ export function composeTurnRecallContext(
   const cues: string[] = [];
   const seen = new Set<string>();
   if (hasWorldObject) collectSnapshotRecallCues(world, zh, sceneCues, cues, seen);
-  collectEdgeRecallCues(input.pendingEdges, cues, seen);
+  collectEdgeRecallCues(input.pendingEdges, zh, cues, seen);
 
   return Object.freeze({
     triggers: collectRecallTriggers(input.inputs.length > 0 && playerText !== "", input.events),

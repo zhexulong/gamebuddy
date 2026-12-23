@@ -2908,4 +2908,45 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
   assert.equal(axeRecall.sceneFresh, false);
   assert.ok(axeRecall.cues.includes("铜斧"));
   assert.ok(axeRecall.cues.includes("斧头"));
+
+  const outfitAndStaminaRecall = composeTurnRecallContext({
+    inputs: [],
+    snapshot: {
+      snapshot: {
+        ...world,
+        exhausted: true,
+        stamina: 12,
+        otherFarmers: [
+          {
+            ...world.otherFarmers![0]!,
+            hatDisplayName: "草帽",
+            shirtDisplayName: "条纹水手服",
+            bootsDisplayName: "太空靴",
+            staminaBand: "low",
+          },
+        ],
+      } as unknown as Snapshot,
+      revision: 32,
+      ageTurns: 0,
+      ageMs: 0,
+      contentAgeMs: 0,
+    },
+    events: [],
+    pendingEdges: [
+      {
+        atMs: 1000,
+        actor: "MockPlayer",
+        kind: "exertion",
+        detail: "体力 normal->low",
+        to: "low",
+        postValues: ["low"],
+      },
+    ],
+    locale: "zh-CN",
+  });
+  assert.ok(outfitAndStaminaRecall.cues.includes("条纹水手服"));
+  assert.ok(outfitAndStaminaRecall.cues.includes("太空靴"));
+  assert.ok(outfitAndStaminaRecall.cues.includes("体力低"));
+  assert.equal(outfitAndStaminaRecall.cues.includes("low"), false);
+  assert.equal(outfitAndStaminaRecall.cues.includes("none"), false);
 });
