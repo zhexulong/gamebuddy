@@ -21,6 +21,9 @@
         // (tools/perf/run-benchmarks.mjs:28 - `readdirSync(...).filter(name => name.endsWith(".bench.mjs"))`).
         // Invoked by the `prelive:clean` script after `--`, so knip's script arg reader does not see it as the node target.
         "tools/run-prelive-clean.mjs",
+        // Frozen Chat/Tavern mounted debt report: no workflow invokes it after the release lane stopped running
+        // non-blocking frozen browser work; kept for manual debt evidence and named by tavern.json.
+        "tools/run-tavern-frontend-conformance.mjs",
         "tools/run-stardew-native-local-player-*-smoke.mjs",
         "tools/perf/*.bench.mjs",
 
