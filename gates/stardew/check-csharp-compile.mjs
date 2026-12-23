@@ -174,7 +174,7 @@ function gamePathArguments() {
 function build(project, root) {
   const built = spawnSync(
     "dotnet",
-    ["build", project, "-c", CONFIGURATION, "--nologo", "-v", "q", ...gamePathArguments()],
+    ["build", project, "-c", CONFIGURATION, "--nologo", "-v", "q", "--disable-build-servers", ...gamePathArguments()],
     { cwd: root, encoding: "utf8", windowsHide: true, timeout: BUILD_TIMEOUT_MS },
   );
   return { exitCode: built.status ?? 1, output: `${built.stdout ?? ""}${built.stderr ?? ""}` };
