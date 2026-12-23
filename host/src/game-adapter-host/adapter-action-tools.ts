@@ -33,7 +33,7 @@ function sha256Hex(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function defaultToolNamePrefix(adapterId: string): string {
+export function defaultToolNamePrefix(adapterId: string): string {
   const sanitized = adapterId
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/gu, "_")
@@ -43,14 +43,14 @@ function defaultToolNamePrefix(adapterId: string): string {
   return `adapter_${sha256Hex(adapterId).slice(0, 12)}_`;
 }
 
-function validatedToolNamePrefix(value: string): string {
+export function validatedToolNamePrefix(value: string): string {
   if (typeof value !== "string" || !TOOL_NAME_PREFIX.test(value) || value.startsWith(RESERVED_TOOL_NAME_PREFIX)) {
     throw new Error(`game_adapter_tool_name_prefix_invalid:${String(value)}`);
   }
   return value;
 }
 
-function boundedToolName(prefix: string, actionId: string): string {
+export function boundedToolName(prefix: string, actionId: string): string {
   const sanitized = actionId
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/gu, "_")
