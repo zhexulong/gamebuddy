@@ -32,8 +32,7 @@
  * A reply that is pure stage direction dehydrates to the empty string, so the
  * caller rejects it instead of publishing empty text to the game.
  */
-export function dehydrateCompanionSpeech(input: string): string {
-  if (typeof input !== "string" || input.length === 0) return "";
+function stripReasoningScaffolding(input: string): string {
   let text = input;
   // 1. Reasoning blocks — the model's private scaffolding, never dialogue.
   text = text.replace(/<(?:thinking|thought)>[\s\S]*?<\/(?:thinking|thought)>/gi, " ");
@@ -43,6 +42,22 @@ export function dehydrateCompanionSpeech(input: string): string {
   text = text.replace(/\[(?:thinking|thought)[\s\S]*?\]/gi, " ");
   text = text.replace(/（(?:思考|内心|脑内)[\s\S]*?）/g, " ");
   text = text.replace(/【(?:思考|内心|脑内)[\s\S]*?】/g, " ");
+  return text;
+}
+
+/**
+ * True when the text contains unbolded `*...*` stage-direction beats after
+ * stripping private reasoning frames and Markdown `**bold**` emphasis.
+ */
+export function hasAsteriskStageDirection(input: string): boolean {
+  if (typeof input !== "string" || !input.includes("*")) return false;
+  const withoutReasoning = stripReasoningScaffolding(input).replace(/\*\*([^*\n]+)\*\*/g, "$1");
+  return /\*[^*]*\*/s.test(withoutReasoning);
+}
+
+export function dehydrateCompanionSpeech(input: string): string {
+  if (typeof input !== "string" || input.length === 0) return "";
+  let text = stripReasoningScaffolding(input);
   // 2. Asterisk action beats (*...* and **...**), possibly spanning lines.
   //    Bold `**x**` is markdown emphasis, not a stage beat — keep its content.
   text = text.replace(/\*\*([^*\n]+)\*\*/g, "$1");

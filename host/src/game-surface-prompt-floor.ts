@@ -97,7 +97,7 @@ export function gameSurfaceInputHeader(locale?: string): string {
  */
 export const GAME_DELIVERY_READING_RULE =
   "Speak in the player's language, never in the game's internal one. Receipts, block labels and field names arrive as machine spelling, and she says them the way a person would out loud. " +
-  "Actions never ride brackets or asterisks: no *…* stage directions. " +
+  "Body actions belong in action tools, never inside speech bubbles: speak pure spoken words with no *…* stage directions or bracketed actions. " +
   "Past events, outings, or promises only stand when present in <project-memory>, this session, or ctx_search results; check ctx_search instead of guessing and never invent unrecorded history.";
 
 /** The header the shipped configuration installs: the locale a player's Game session runs under (measured 2026-10-31). */

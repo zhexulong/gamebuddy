@@ -40,10 +40,18 @@ function formatRefusal(reasonCode: string): string {
         "another tool step or volatile-context refresh is STILL inside the same active turn, so do NOT call " +
         "stardew_say again; finish any remaining tools and end this turn with an empty reply so the next message starts a new turn."
       );
+    case "stage_direction_not_allowed":
+      return (
+        "stage_direction_not_allowed: body actions and stage directions go through `stardew_express_emote` or " +
+        "`stardew_face_direction`, never inside `stardew_say`. Pass pure spoken words with no `*...*` stage directions."
+      );
     case "blank_text":
     case "empty_after_projection":
     case "undrawable_text":
-      return `${reasonCode}: pass natural spoken words in \`text\`, not whitespace or stage-direction-only text.`;
+      return (
+        `${reasonCode}: pass pure spoken words in \`text\`, not whitespace, bracketed actions, or stage-direction-only text; ` +
+        "use `stardew_express_emote` or `stardew_face_direction` for body actions."
+      );
     case "silent_turn_closed":
       return "silent_turn_closed: this turn has already ended silently.";
     case "no_active_turn":
@@ -69,7 +77,7 @@ export function createStardewSayTool(speak: (rawText: string) => Promise<Compani
         minLength: 1,
         maxLength: STARDEW_SAY_MAX_CHARS,
         description:
-          "The spoken line for this turn's bubble (`text`): natural in-character speech with no stage directions or system jargon.",
+          "Pure spoken dialogue for this turn's bubble (`text`): spoken words only, with no `*...*` stage directions, bracketed action prose, or system jargon — use `stardew_express_emote` or `stardew_face_direction` for body actions.",
       }),
     },
     { additionalProperties: false },
@@ -79,8 +87,8 @@ export function createStardewSayTool(speak: (rawText: string) => Promise<Compani
       name: STARDEW_SAY_TOOL_NAME,
       label: "Speak While Acting",
       description:
-        "Emit one spoken line immediately to the player in the SAME turn while also calling work or observation tools. " +
-        "Pass `text`: plain spoken dialogue without stage directions or system jargon. TURN-LOOP MECHANICS: " +
+        "Emit one pure spoken line immediately to the player in the SAME turn while also calling work or observation tools. " +
+        "Pass `text`: plain spoken words only (body movements/emotes belong in `stardew_express_emote` or `stardew_face_direction`, not `*...*` or bracketed action text). TURN-LOOP MECHANICS: " +
         "(1) A plain-text reply with zero tool calls ends the turn immediately until the next player message or external event — " +
         "there is NO automatic follow-up turn; pair `stardew_say` with action/observation tools in the SAME turn whenever actions " +
         "must execute in this turn. " +
@@ -113,8 +121,9 @@ export function createStardewSayTool(speak: (rawText: string) => Promise<Compani
               type: "text" as const,
               text:
                 `spoken_to_player (${String(outcome.bubble.chars)} chars). ` +
-                "The player already sees this turn's one bubble — do NOT call stardew_say again or repeat it at the end of this turn. " +
-                "Continue your remaining action/observation tools, or once finished stop cleanly with an empty reply.",
+                "The player already sees this turn's one bubble — do NOT repeat it or call stardew_say again for this prompt. " +
+                "If a new steered player message or later prompt inside this run arrives next, that opens a fresh prompt that may call stardew_say once; " +
+                "otherwise continue your remaining action/observation tools or stop cleanly with an empty reply.",
             },
           ],
           details: { spoken: true, chars: outcome.bubble.chars, text: outcome.text },

@@ -8,7 +8,12 @@ import {
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
 import { createScaffoldingStreamProjection, removeModelScaffolding } from "./companion-scaffolding.js";
-import { dehydrateCompanionSpeech, isEmptyAfterDehydration } from "./companion-speech-dehydration.js";
+import {
+  dehydrateCompanionSpeech,
+  hasAsteriskStageDirection,
+  isEmptyAfterDehydration,
+  stripInlineAudioTags,
+} from "./companion-speech-dehydration.js";
 import { IncrementalSpeechAccumulator } from "./companion-speech-incremental.js";
 import { classifyProviderFailure, type ProviderFailureClass } from "./provider-failure-classification.js";
 
@@ -381,6 +386,7 @@ export type NativeCompanionToolSpeechDelivery = Readonly<
         | TurnWithheldReason
         | "blank_text"
         | "empty_after_projection"
+        | "stage_direction_not_allowed"
         | "undrawable_text"
         | PunctuationOnlySuppression;
     }
@@ -665,15 +671,19 @@ export function attachNativeCompanionContent(
       return Object.freeze({ delivered: 0 as const, reason: TURN_WITHHELD.alreadyDelivered });
     }
     if (rawText.trim().length === 0) return Object.freeze({ delivered: 0 as const, reason: "blank_text" });
+    if (stripStageDirection && hasAsteriskStageDirection(rawText)) {
+      return Object.freeze({ delivered: 0 as const, reason: "stage_direction_not_allowed" });
+    }
     const cleaned = readSafeTextValue(rawText, stripStageDirection, dropScaffolding);
-    if (cleaned === null) {
+    if (cleaned === null || (stripStageDirection && presentIsEmpty(rawText))) {
       return Object.freeze({
         delivered: 0 as const,
         reason: presentIsEmpty(rawText) ? "empty_after_projection" : "undrawable_text",
       });
     }
-    if (isSilenceOnly(cleaned)) {
-      return Object.freeze({ delivered: 0 as const, reason: punctuationOnlyReason(cleaned.length) });
+    const bubbleVisible = stripStageDirection ? stripInlineAudioTags(cleaned) : cleaned;
+    if (isSilenceOnly(bubbleVisible)) {
+      return Object.freeze({ delivered: 0 as const, reason: punctuationOnlyReason(bubbleVisible.length) });
     }
     const committed = commitTurnBubble(cleaned, "toolUse");
     return Object.freeze({ delivered: 1 as const, text: committed.text, bubble: committed.bubble });

@@ -545,3 +545,82 @@ test("stardew_say tells the companion to speak after at most one parallel retrie
   assert.match(tool.description, /at most ONE parallel round of memory\/lookup tools/);
   assert.match(tool.description, /call `stardew_say` on the next step/);
 });
+
+test("stardew_say refuses pure bracket actions and asterisk stage directions (including mixed prose) without spending the bubble slot", async () => {
+  const refused: Array<{ input: string; spoken: boolean; reasonCode: string | undefined; text: string }> = [];
+  let audioTagMixedOutcome: { details?: { spoken?: boolean; text?: string } } | undefined;
+  let cleanFollowupOutcome: { details?: { spoken?: boolean; text?: string } } | undefined;
+  let steerHintText = "";
+
+  const fx = scriptedLoopSetup(async ({ emit, sayTool }) => {
+    const round1 = assistant(
+      [toolCallPart("c_bad_start", STARDEW_SAY_TOOL_NAME, { text: "（转头看着你）" })],
+      "toolUse",
+    );
+    emit({ type: "message_start", message: round1 });
+    emit({ type: "message_end", message: round1 });
+
+    for (const bad of [
+      "（转头看着你）",
+      "(looks over)",
+      "（在去矿洞的路上，雨还没停。）",
+      "[pause]",
+      "（轻声）",
+      "（转头看着你）。",
+      "*转头看着你*",
+      "*擦了擦额头上的汗* 这片地总算浇完了。",
+      "早安 *朝你点点头*",
+    ]) {
+      const res = (await runTool(sayTool, "c_bad", { text: bad })) as {
+        content?: readonly { text?: string }[];
+        details: { spoken: boolean; reasonCode?: string };
+      };
+      refused.push({
+        input: bad,
+        spoken: res.details.spoken,
+        reasonCode: res.details.reasonCode,
+        text: res.content?.map((p) => p.text ?? "").join("") ?? "",
+      });
+    }
+
+    // Pure spoken line after all refusals must still succeed once in the same turn.
+    cleanFollowupOutcome = (await runTool(sayTool, "c_clean", {
+      text: "雨下着呢，我先去看看矿洞门口。",
+    })) as typeof cleanFollowupOutcome;
+    const cleanContent = (cleanFollowupOutcome as { content?: readonly { text?: string }[] })?.content ?? [];
+    steerHintText = cleanContent.map((p) => p.text ?? "").join("");
+
+    // New steered user prompt re-arms epoch; an inline audio tag + real spoken words remains speakable.
+    emit({ type: "message_start", message: { role: "user", content: [textPart("那小心点。")] } });
+    audioTagMixedOutcome = (await runTool(sayTool, "c_audio", {
+      text: "（轻声）好，这就拿镐子过去。",
+    })) as typeof audioTagMixedOutcome;
+    const emptyClose = assistant([], "stop");
+    emit({ type: "message_start", message: emptyClose });
+    emit({ type: "message_end", message: emptyClose });
+  });
+
+  enqueuePlayerLine(fx.loop, "p_stage_gate", "下雨天去哪？");
+  await fx.loop.flush();
+
+  assert.equal(refused.length, 9);
+  assert.ok(
+    refused.every((entry) => entry.spoken === false && (entry.reasonCode?.length ?? 0) > 0),
+    `expected all 9 inputs refused, got ${JSON.stringify(refused)}`,
+  );
+  assert.ok(
+    refused
+      .filter((entry) => entry.input.includes("*"))
+      .every((entry) => entry.reasonCode === "stage_direction_not_allowed"),
+    `asterisk stage-direction inputs must report stage_direction_not_allowed, got ${JSON.stringify(refused)}`,
+  );
+  assert.equal(cleanFollowupOutcome?.details?.spoken, true);
+  assert.equal(audioTagMixedOutcome?.details?.spoken, true);
+  assert.equal(fx.bubbles.length, 2);
+  assert.match(steerHintText, /new steered player message|later prompt inside this run/iu);
+
+  const bridge = createCompanionTurnSpeechBridge();
+  const tool = createStardewSayTool(bridge.speak) as unknown as ExecutableTool;
+  assert.match(tool.description, /stardew_express_emote/u);
+  assert.match(tool.description, /stardew_face_direction/u);
+});
