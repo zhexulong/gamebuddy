@@ -81,7 +81,7 @@ export const gateDeclaration = {
 // red-proof-expiry: when a case writes round62's `maxChars: 80` ceiling into a tree and asserts the
 //   gate names the transport's real bound
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -210,7 +210,7 @@ function hostSourceFiles(root) {
     }
   };
   const start = join(root, HOST_SOURCE);
-  if (!existsSync(start) || !statSync(start).isDirectory()) return found;
+  if (!(existsSync(start) && statSync(start).isDirectory())) return found;
   walk(start);
   return found.sort();
 }
@@ -327,7 +327,7 @@ function lineOf(source, index) {
 function readsTransportConstant(source) {
   const body = source
     .split("\n")
-    .filter((line) => !/^\s*import\b/u.test(line) && !/^\s*\}\s*from\s+/u.test(line))
+    .filter((line) => !(/^\s*import\b/u.test(line) || /^\s*\}\s*from\s+/u.test(line)))
     .join("\n");
   return body.includes(TRANSPORT_CONSTANT);
 }
@@ -337,9 +337,7 @@ function transport(root) {
   const readings = [];
   for (const declaration of TRANSPORT_DECLARATIONS) {
     const absolute = join(root, declaration.path);
-    if (!existsSync(absolute))
-      readings.push(Object.freeze({ producer: declaration.producer, path: declaration.path, value: null }));
-    else
+    if (existsSync(absolute))
       readings.push(
         Object.freeze({
           producer: declaration.producer,
@@ -347,6 +345,7 @@ function transport(root) {
           value: declaration.read(readFileSync(absolute, "utf8")),
         }),
       );
+    else readings.push(Object.freeze({ producer: declaration.producer, path: declaration.path, value: null }));
   }
   const values = [...new Set(readings.map((reading) => reading.value))];
   return Object.freeze({

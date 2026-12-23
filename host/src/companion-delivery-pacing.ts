@@ -1,7 +1,7 @@
 import {
   MAX_COMPANION_PRESENTATION_TEXT_CHARS,
-  transportCharBudget,
   type TransportCharBudget,
+  transportCharBudget,
 } from "./companion-presentation-transport.js";
 import { IncrementalSpeechAccumulator } from "./companion-speech-incremental.js";
 

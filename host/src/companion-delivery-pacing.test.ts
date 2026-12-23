@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  CHAT_DELIVERY_PACING,
-  GAME_DELIVERY_PACING,
   budgetedSpeechPieces,
+  CHAT_DELIVERY_PACING,
   deliveryPacingFor,
+  GAME_DELIVERY_PACING,
   selectReactionSound,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";

@@ -718,7 +718,7 @@ export function attachNativeCompanionContent(
   };
 
   const rearmTurnDeliveryForSteer = (): void => {
-    if (!turnUnit || !opened || revoked || closed) return;
+    if (!(turnUnit && opened) || revoked || closed) return;
     if (turnDelivered && turnParagraphs.length === 0) {
       turnDelivered = false;
       reactionReleased = false;
