@@ -1077,3 +1077,124 @@ test("mounted memory service exposes save-bound shared premises and applies play
   assert.equal((results.unlocked as Array<Record<string, unknown>>)[0]?.playerLocked, false);
   assert.equal((results.stale as { ok?: boolean }).ok, false);
 });
+
+test("real HTTP management server serves shared premises and persists edits through SharedPremisesStore", async () => {
+  const results = await mounted(`
+    const runtime = await import(new URL("../../runtime.js", serviceUrl).href);
+    const { SharedPremisesStore, sharedPremisesStorePath } = await import(new URL("../../shared-premises-store.js", serviceUrl).href);
+    const { startTavernManagementDialogueWebServer } = await import(new URL("../../tavern-management-dialogue-web.js", serviceUrl).href);
+    const actualRuntimeCwd = runtime.resolveRuntimePaths(manifest.principal, manifest.runtimeRoot, lease.chatSurfaceSessionId).runtimeCwd;
+    const store = new SharedPremisesStore(sharedPremisesStorePath(actualRuntimeCwd));
+    await store.applyHistorianUpdate("save_http", {
+      premisesText: "雨天一起煮热姜茶，不匆忙出货。",
+      canonicalEvidenceIds: ["world_fact:wf_http"],
+      latestEvidenceAtMs: 1,
+      writtenAtTotalDays: 2,
+    });
+    const { PlayerPreferenceStore, playerPreferencePath } = await import(new URL("../../settings/player-preference-store.js", serviceUrl).href);
+    const serverProfile = composeTavernProfile({
+      profileId: "gamebuddy.tavern-management.chat-list-title",
+      releaseTier: "tavern_management",
+      routeIds: ["bootstrap", "state.read", "draft.read", "draft.save", "draft.discard", "chat.list", "chat.rename", "memory.read", "memory.mutate", "world-info.read", "world-info.bind", "settings.voice.read", "settings.voice.consent"],
+      operationIds: ["draft.save", "draft.discard", "chat.rename", "memory.mutate", "world-info.bind", "settings.voice.read", "settings.voice.consent"],
+      navigationItemIds: ["chat", "memory"],
+    });
+    const service = createMemoryManagementService({ manifest, lease, profile: serverProfile });
+    const handle = "A".repeat(43);
+    const token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+    const facade = {
+      read: async () => ({
+        selection: { chatHandle: handle, generation: 1, stateRevision: handle },
+        companionDisplayName: "Mira",
+        companionHandle: "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA",
+        title: "Farm Chat",
+        transcript: [],
+        draft: { revision: 0, text: null },
+        turn: null,
+        worldInfo: null,
+        operations: [
+          { operationId: "draft.save", labelKey: "tavern.operation.draft.save", availability: "available", routeId: "draft.save" },
+          { operationId: "draft.discard", labelKey: "tavern.operation.draft.discard", availability: "available", routeId: "draft.discard" },
+          { operationId: "chat.rename", labelKey: "tavern.operation.rename", availability: "available", routeId: "chat.rename" },
+        ],
+        eventStream: null,
+      }),
+      readDraft: async () => ({ apiVersion: 1, revision: 0, text: null }),
+    };
+    const noopService = {
+      listChats: async () => ({ apiVersion: 1, chats: [{ handle, title: "Farm Chat", status: "active", managementRevision: 1, isSelected: true, updatedAtMs: 1 }] }),
+      renameChatTitle: async () => ({ apiVersion: 1, title: "Farm Chat", managementRevision: 2 }),
+      commitOpeningVariant: async () => { throw new Error("unused"); },
+      transitionLifecycle: async () => { throw new Error("unused"); },
+      readDraft: async () => ({ apiVersion: 1, revision: 0, text: null }),
+      saveDraft: async () => ({ apiVersion: 1, revision: 1, text: "draft" }),
+      discardDraft: async () => ({ apiVersion: 1, revision: 1, text: null }),
+      close: async () => undefined,
+    };
+    const noopWorldInfo = {
+      read: async () => ({ state: "none", revision: handle, items: [] }),
+      bind: async () => ({ state: "none", revision: handle, items: [] }),
+      close: async () => undefined,
+    };
+    const prefStore = new PlayerPreferenceStore(playerPreferencePath(actualRuntimeCwd));
+    const server = await startTavernManagementDialogueWebServer({
+      managementStateFacade: facade,
+      managementService: noopService,
+      memoryService: service,
+      worldInfoService: noopWorldInfo,
+      playerPreferenceStore: prefStore,
+      profile: serverProfile,
+      bootstrapToken: token,
+    });
+    try {
+      const boot = await fetch(server.origin + "/api/tavern/v1/bootstrap", {
+        method: "POST",
+        headers: { Origin: server.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ apiVersion: 1, bootstrapToken: token }),
+      });
+      const bootJson = await boot.json();
+      const cookie = boot.headers.get("set-cookie").split(";", 1)[0];
+      const headers = { Origin: server.origin, Cookie: cookie, "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json", "X-CSRF-Token": bootJson.csrfToken };
+      const initialRes = await fetch(server.origin + "/api/tavern/v1/memory", { headers });
+      const initial = await initialRes.json();
+      const editedRes = await fetch(server.origin + "/api/tavern/v1/memory", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, operation: "shared_premises_edit", expectedProjectionRevision: initial.projectionRevision, saveId: "save_http", content: "热姜茶之外把铜矿也留下。" }),
+      });
+      const editedJson = await editedRes.json();
+      if (boot.status !== 200 || initialRes.status !== 200 || editedRes.status !== 200) {
+        throw new Error(JSON.stringify({ bootStatus: boot.status, bootJson, initialStatus: initialRes.status, editedStatus: editedRes.status, editedJson }));
+      }
+      const pausedRes = await fetch(server.origin + "/api/tavern/v1/memory", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, operation: "shared_premises_pause", expectedProjectionRevision: editedJson.projectionRevision, saveId: "save_http", paused: false }),
+      });
+      const pausedJson = await pausedRes.json();
+      await fetch(server.origin + "/api/tavern/v1/memory", {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ apiVersion: 1, operation: "shared_premises_lock", expectedProjectionRevision: pausedJson.projectionRevision, saveId: "save_http", locked: false }),
+      });
+      const reloadedService = createMemoryManagementService({ manifest, lease, profile: serverProfile });
+      const persisted = await reloadedService.read();
+      await reloadedService.close();
+      process.stdout.write(JSON.stringify({ bootStatus: boot.status, initialStatus: initialRes.status, editedStatus: editedRes.status, persisted: persisted.sharedPremises, edited: editedJson.sharedPremises }));
+    } finally {
+      await server.close();
+      await service.close();
+      await lease.close();
+      await authority.close();
+    }
+  `);
+  assert.equal(results.bootStatus, 200);
+  assert.equal(results.initialStatus, 200);
+  assert.equal(results.editedStatus, 200);
+  const persisted = (results.persisted as Array<Record<string, unknown>>)[0];
+  assert.equal(persisted?.saveId, "save_http");
+  assert.equal(persisted?.premisesText, "热姜茶之外把铜矿也留下。");
+  assert.equal(persisted?.origin, "player");
+  assert.equal(persisted?.playerLocked, false);
+  assert.equal(persisted?.autoUpdatePaused, false);
+});
