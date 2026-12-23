@@ -1,13 +1,20 @@
 import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { validateAdapterObservationKinds } from "../game-adapter-contract/adapter-schema.js";
+import { isDeepStrictEqual } from "node:util";
+import type { Static } from "typebox";
+import {
+  validateAdapterCatalogPublish,
+  validateAdapterObservationKinds,
+} from "../game-adapter-contract/adapter-schema.js";
 import {
   GAME_ADAPTER_MAX_FRAME_BYTES,
   GAME_ADAPTER_PROTOCOL,
+  type GameAdapterSchemas,
   gameAdapterMessageDirection,
   validateGameAdapterMessage,
 } from "../game-adapter-contract/contract.js";
+import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
 import { resolveWindowsPowerShell } from "../windows-powershell-executable.js";
 import { type AdapterObservationIngressResult, GameAdapterObservationAdmission } from "./observation-admission.js";
 
@@ -28,7 +35,9 @@ export type GameAdapterProcessFailureCode =
   | "adapter_observation_kinds_invalid"
   | "adapter_handshake_timeout"
   | "adapter_claim_tuple_mismatch"
+  | "adapter_catalog_rejected"
   | "adapter_observation_rejected"
+  | "adapter_response_mismatch"
   | "adapter_error"
   | "adapter_unexpected_frame"
   | "adapter_partial_frame"
@@ -55,6 +64,7 @@ export type GameAdapterProcessOptions = Readonly<{
   expectedSession: GameAdapterExpectedSession;
   handshakeTimeoutMs: number;
   shutdownTimeoutMs: number;
+  requestTimeoutMs?: number;
 }>;
 
 export type GameAdapterProcessLaunchOptions = GameAdapterProcessOptions &
@@ -83,7 +93,80 @@ type SessionClaimFrame = Readonly<{
   }>;
 }>;
 
+type SchemaStatic<K extends keyof typeof GameAdapterSchemas> = Static<(typeof GameAdapterSchemas)[K]>;
+type CatalogPublishPayload = SchemaStatic<"CatalogPublish">["payload"];
+
+export type GameAdapterCatalogDescriptor = CatalogPublishPayload["actions"][number];
+export type GameAdapterCatalogLimits = CatalogPublishPayload["limits"];
+
+export type GameAdapterPublishedCatalog = Readonly<{
+  revision: number;
+  actions: readonly GameAdapterCatalogDescriptor[];
+  limits: GameAdapterCatalogLimits;
+}>;
+
+export type GameAdapterActionRequest = Readonly<{
+  actionId: string;
+  actionVersion: number;
+  arguments: Readonly<Record<string, unknown>>;
+  actionIdempotencyKey: string;
+  programContext?: Readonly<{ programId: string; nodeId: string }>;
+  deadlineMs: number;
+  stopEpoch: number;
+}>;
+
+export type GameAdapterActionReceipt = Readonly<
+  Omit<SchemaStatic<"ActionReceipt">["payload"], "status"> & { status: TerminalExecutionState }
+>;
+
+export type GameAdapterObservationQuery = Readonly<{
+  queryId: string;
+  kind: string;
+  parameters: Readonly<Record<string, unknown>>;
+  cursor?: string;
+  deadlineMs?: number;
+  minWorldRevision?: number;
+}>;
+
+export type GameAdapterObservationResult = Readonly<SchemaStatic<"ObservationResult">["payload"]>;
+
+export type GameAdapterSpeechRequest = Readonly<{
+  deliveryId: string;
+  text: string;
+  locale?: string;
+  mode?: string;
+}>;
+
+export type GameAdapterSpeechDelivered = Readonly<SchemaStatic<"SpeechDelivered">["payload"]>;
+
+export type GameAdapterStopRequest = Readonly<{ stopEpoch: number; reason: string }>;
+
+export type GameAdapterStopSettled = Readonly<
+  Omit<SchemaStatic<"StopSettled">["payload"], "status"> & { status: TerminalExecutionState }
+>;
+
+type CatalogPublishFrame = Readonly<{ sessionId: string; payload: CatalogPublishPayload }>;
+
+type OutboundRequestType = "action.execute" | "observation.query" | "speech.deliver" | "session.stop";
+type ResponseFrameType = "action.receipt" | "observation.result" | "speech.delivered" | "stop.settled";
+
+type ResponseFrame = Readonly<{
+  type: ResponseFrameType;
+  replyTo: string;
+  payload: Readonly<Record<string, unknown>>;
+}>;
+
+type PendingRequest = Readonly<{
+  expectedType: ResponseFrameType;
+  resolve: (payload: Readonly<Record<string, unknown>>) => void;
+  reject: (error: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+  correlate: (payload: Readonly<Record<string, unknown>>) => string | undefined;
+}>;
+
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/u;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const MAX_SPEECH_CHARS = 32_768;
 
 function assertLaunchSpec(options: GameAdapterProcessLaunchOptions): void {
   if (options.command.trim().length === 0 || options.cwd.trim().length === 0)
@@ -92,7 +175,9 @@ function assertLaunchSpec(options: GameAdapterProcessLaunchOptions): void {
     !Number.isSafeInteger(options.handshakeTimeoutMs) ||
     options.handshakeTimeoutMs <= 0 ||
     !Number.isSafeInteger(options.shutdownTimeoutMs) ||
-    options.shutdownTimeoutMs <= 0
+    options.shutdownTimeoutMs <= 0 ||
+    (options.requestTimeoutMs !== undefined &&
+      (!Number.isSafeInteger(options.requestTimeoutMs) || options.requestTimeoutMs <= 0))
   )
     throw new Error("game_adapter_process_timeout_invalid");
   for (const value of [
@@ -123,8 +208,10 @@ export class GameAdapterProcessHost {
   readonly #child: ChildProcessWithoutNullStreams;
   readonly #sink: GameAdapterObservationSink;
   readonly #options: GameAdapterProcessLaunchOptions;
+  readonly #requestTimeoutMs: number;
   readonly #sessionId = `ses_${randomUUID()}`;
   readonly #closedPromise: Promise<void>;
+  readonly #pendingRequests = new Map<string, PendingRequest>();
   #resolveClosed: (() => void) | undefined;
   #resolveReady: (() => void) | undefined;
   #rejectReady: ((error: Error) => void) | undefined;
@@ -134,6 +221,7 @@ export class GameAdapterProcessHost {
   #stderrTail = "";
   #hello: unknown;
   #admission: GameAdapterObservationAdmission | undefined;
+  #catalog: GameAdapterPublishedCatalog | undefined;
   #failure: GameAdapterProcessFailure | undefined;
   #acceptedObservations = 0;
   #refusedObservations = 0;
@@ -144,6 +232,7 @@ export class GameAdapterProcessHost {
     this.#child = child;
     this.#sink = options.sink;
     this.#options = options;
+    this.#requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.#closedPromise = new Promise((resolve) => {
       this.#resolveClosed = resolve;
     });
@@ -231,6 +320,14 @@ export class GameAdapterProcessHost {
     return this.#admission;
   }
 
+  get catalog(): GameAdapterPublishedCatalog | undefined {
+    return this.#catalog;
+  }
+
+  get catalogRevision(): number | undefined {
+    return this.#catalog?.revision;
+  }
+
   get phase(): BridgePhase {
     return this.#phase;
   }
@@ -260,6 +357,152 @@ export class GameAdapterProcessHost {
     if (this.#phase !== "ready") this.#rejectPendingReady(new Error(`game_adapter_process_closed:${reasonCode}`));
     void this.#shutdown(reasonCode);
     return this.#closedPromise;
+  }
+
+  async executeAction(request: GameAdapterActionRequest): Promise<GameAdapterActionReceipt> {
+    this.#requireReady();
+    const catalog = this.#catalog;
+    if (catalog === undefined) throw new Error("game_adapter_catalog_unavailable");
+    if (!catalog.actions.some((action) => action.id === request.actionId && action.version === request.actionVersion)) {
+      throw new Error(`game_adapter_action_not_declared:${request.actionId}@${String(request.actionVersion)}`);
+    }
+    const catalogRevision = catalog.revision;
+    return await this.#request<GameAdapterActionReceipt>({
+      type: "action.execute",
+      sessionId: this.#sessionId,
+      payload: {
+        actionId: request.actionId,
+        actionVersion: request.actionVersion,
+        catalogRevision,
+        arguments: { ...request.arguments },
+        actionIdempotencyKey: request.actionIdempotencyKey,
+        ...(request.programContext === undefined
+          ? {}
+          : { programContext: { programId: request.programContext.programId, nodeId: request.programContext.nodeId } }),
+        deadlineMs: request.deadlineMs,
+        stopEpoch: request.stopEpoch,
+      },
+      expectedType: "action.receipt",
+      correlate: (payload) => {
+        if (payload.actionId !== request.actionId) return "action_receipt_actionId_mismatch";
+        if (payload.actionVersion !== request.actionVersion) return "action_receipt_actionVersion_mismatch";
+        if (payload.catalogRevision !== catalogRevision) return "action_receipt_catalogRevision_mismatch";
+        if (payload.actionIdempotencyKey !== request.actionIdempotencyKey)
+          return "action_receipt_actionIdempotencyKey_mismatch";
+        if (!isDeepStrictEqual(payload.programContext, request.programContext))
+          return "action_receipt_programContext_mismatch";
+        return undefined;
+      },
+    });
+  }
+
+  async queryObservation(request: GameAdapterObservationQuery): Promise<GameAdapterObservationResult> {
+    return await this.#request<GameAdapterObservationResult>({
+      type: "observation.query",
+      sessionId: this.#sessionId,
+      payload: {
+        queryId: request.queryId,
+        kind: request.kind,
+        parameters: { ...request.parameters },
+        ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
+        ...(request.deadlineMs === undefined ? {} : { deadlineMs: request.deadlineMs }),
+        ...(request.minWorldRevision === undefined ? {} : { minWorldRevision: request.minWorldRevision }),
+      },
+      expectedType: "observation.result",
+      correlate: (payload) => {
+        if (payload.queryId !== request.queryId) return "observation_result_queryId_mismatch";
+        if (payload.kind !== request.kind) return "observation_result_kind_mismatch";
+        return undefined;
+      },
+    });
+  }
+
+  async deliverSpeech(request: GameAdapterSpeechRequest): Promise<GameAdapterSpeechDelivered> {
+    return await this.#request<GameAdapterSpeechDelivered>({
+      type: "speech.deliver",
+      sessionId: this.#sessionId,
+      payload: {
+        deliveryId: request.deliveryId,
+        text: request.text,
+        ...(request.locale === undefined ? {} : { locale: request.locale }),
+        ...(request.mode === undefined ? {} : { mode: request.mode }),
+      },
+      expectedType: "speech.delivered",
+      correlate: (payload) => {
+        if (payload.deliveryId !== request.deliveryId) return "speech_delivered_deliveryId_mismatch";
+        return undefined;
+      },
+    });
+  }
+
+  async stopSession(request: GameAdapterStopRequest): Promise<GameAdapterStopSettled> {
+    return await this.#request<GameAdapterStopSettled>({
+      type: "session.stop",
+      payload: { stopEpoch: request.stopEpoch, reason: request.reason },
+      expectedType: "stop.settled",
+      correlate: (payload) => {
+        if (payload.stopEpoch !== request.stopEpoch) return "stop_settled_stopEpoch_mismatch";
+        return undefined;
+      },
+    });
+  }
+
+  #requireReady(): void {
+    if (this.#phase === "ready") return;
+    if (this.#failure !== undefined) throw new Error(this.#failureMessage(this.#failure));
+    throw new Error(`game_adapter_process_closed:${this.#phase}`);
+  }
+
+  #request<TResponse>(
+    input: Readonly<{
+      type: OutboundRequestType;
+      sessionId?: string;
+      payload: Readonly<Record<string, unknown>>;
+      expectedType: ResponseFrameType;
+      correlate: (payload: Readonly<Record<string, unknown>>) => string | undefined;
+    }>,
+  ): Promise<TResponse> {
+    this.#requireReady();
+    const requestId = this.#nextRequestId();
+    const frame = {
+      protocol: GAME_ADAPTER_PROTOCOL,
+      type: input.type,
+      requestId,
+      ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+      payload: input.payload,
+    };
+    return new Promise<TResponse>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const pending = this.#pendingRequests.get(requestId);
+        if (pending === undefined) return;
+        this.#pendingRequests.delete(requestId);
+        pending.reject(new Error(`game_adapter_request_timeout:${input.type}:${requestId}`));
+      }, this.#requestTimeoutMs);
+      const pending: PendingRequest = {
+        expectedType: input.expectedType,
+        resolve: (payload) => resolve(payload as unknown as TResponse),
+        reject,
+        timer,
+        correlate: input.correlate,
+      };
+      this.#pendingRequests.set(requestId, pending);
+      try {
+        this.#writeFrame(frame);
+      } catch (error) {
+        clearTimeout(timer);
+        this.#pendingRequests.delete(requestId);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+
+  #rejectPendingRequests(error: Error): void {
+    const pendingRequests = [...this.#pendingRequests.values()];
+    this.#pendingRequests.clear();
+    for (const pending of pendingRequests) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
   }
 
   async #beginHandshake(): Promise<void> {
@@ -369,6 +612,9 @@ export class GameAdapterProcessHost {
       return;
     }
     this.#hello = frame;
+    const negotiatedCapabilities: Record<string, number> = { session: 1, observation: 1 };
+    if (frame.payload.capabilities.action === 1) negotiatedCapabilities.action = 1;
+    if (frame.payload.capabilities.speech === 1) negotiatedCapabilities.speech = 1;
     try {
       this.#writeFrame({
         protocol: GAME_ADAPTER_PROTOCOL,
@@ -377,8 +623,8 @@ export class GameAdapterProcessHost {
         replyTo: frame.requestId,
         payload: {
           adapterId: frame.payload.adapterId,
-          negotiatedCapabilities: { session: 1, observation: 1 },
-          limits: { maxActionArgsBytes: GAME_ADAPTER_MAX_FRAME_BYTES, maxSpeechChars: 1 },
+          negotiatedCapabilities,
+          limits: { maxActionArgsBytes: GAME_ADAPTER_MAX_FRAME_BYTES, maxSpeechChars: MAX_SPEECH_CHARS },
         },
       });
     } catch {
@@ -444,16 +690,71 @@ export class GameAdapterProcessHost {
   }
 
   #handleReadyFrame(frame: unknown): void {
-    const message = frame as Readonly<{ type: string; payload?: Readonly<{ code?: string }> }>;
+    const message = frame as Readonly<{ type: string }>;
     if (message.type === "error") {
-      const code = typeof message.payload?.code === "string" ? message.payload.code : "unknown";
+      const errorFrame = frame as Readonly<{ replyTo: string; payload: Readonly<{ code?: string; detail?: string }> }>;
+      const code = typeof errorFrame.payload?.code === "string" ? errorFrame.payload.code : "unknown";
+      const detail = typeof errorFrame.payload?.detail === "string" ? errorFrame.payload.detail : "";
+      const pending = this.#pendingRequests.get(errorFrame.replyTo);
+      if (pending !== undefined) {
+        clearTimeout(pending.timer);
+        this.#pendingRequests.delete(errorFrame.replyTo);
+        pending.reject(new Error(`game_adapter_request_failed:${code}:${detail}`));
+        return;
+      }
       this.#fail("adapter_error", /^[a-z0-9_]{1,64}$/u.test(code) ? code : "unknown");
       return;
     }
-    if (message.type !== "observation") {
-      this.#fail("adapter_unexpected_frame", message.type);
+    if (message.type === "catalog.publish") {
+      this.#handleCatalogPublish(frame as CatalogPublishFrame);
       return;
     }
+    if (message.type === "observation") {
+      this.#handleObservationFrame(frame);
+      return;
+    }
+    if (
+      message.type === "action.receipt" ||
+      message.type === "observation.result" ||
+      message.type === "speech.delivered" ||
+      message.type === "stop.settled"
+    ) {
+      this.#handleResponseFrame(frame as ResponseFrame);
+      return;
+    }
+    this.#fail("adapter_unexpected_frame", message.type);
+  }
+
+  #handleCatalogPublish(frame: CatalogPublishFrame): void {
+    const issues = validateAdapterCatalogPublish(frame.payload);
+    if (issues.length > 0) {
+      this.#fail(
+        "adapter_catalog_rejected",
+        issues
+          .slice(0, 4)
+          .map((issue) => `${issue.path}:${issue.code}`)
+          .join(","),
+      );
+      return;
+    }
+    if (frame.sessionId !== this.#sessionId) {
+      this.#fail("adapter_catalog_rejected", "session_mismatch");
+      return;
+    }
+    const revision = frame.payload.catalogRevision;
+    const previous = this.#catalog?.revision;
+    if (previous !== undefined && revision <= previous) {
+      this.#fail("adapter_catalog_rejected", `catalog_revision_not_increasing:${String(previous)}:${String(revision)}`);
+      return;
+    }
+    this.#catalog = Object.freeze({
+      revision,
+      actions: Object.freeze(frame.payload.actions.map((action) => Object.freeze(action))),
+      limits: Object.freeze({ ...frame.payload.limits }),
+    });
+  }
+
+  #handleObservationFrame(frame: unknown): void {
     const admission = this.#admission;
     if (admission === undefined) {
       this.#fail("adapter_observation_rejected");
@@ -468,6 +769,26 @@ export class GameAdapterProcessHost {
     }
     if (result.accepted) this.#acceptedObservations += 1;
     else this.#refusedObservations += 1;
+  }
+
+  #handleResponseFrame(frame: ResponseFrame): void {
+    const pending = this.#pendingRequests.get(frame.replyTo);
+    if (pending === undefined) {
+      this.#fail("adapter_unexpected_frame", `${frame.type}:${frame.replyTo}`);
+      return;
+    }
+    if (pending.expectedType !== frame.type) {
+      this.#fail("adapter_response_mismatch", `expected:${pending.expectedType}:received:${frame.type}`);
+      return;
+    }
+    const mismatch = pending.correlate(frame.payload);
+    if (mismatch !== undefined) {
+      this.#fail("adapter_response_mismatch", mismatch);
+      return;
+    }
+    clearTimeout(pending.timer);
+    this.#pendingRequests.delete(frame.replyTo);
+    pending.resolve(frame.payload);
   }
 
   #writeFrame(frame: Record<string, unknown>): void {
@@ -491,8 +812,10 @@ export class GameAdapterProcessHost {
     if (this.#phase === "closing" || this.#phase === "closed") return;
     this.#failure = Object.freeze({ code, ...(detail === undefined ? {} : { detail }) });
     this.#admission = undefined;
+    const failureError = new Error(this.#failureMessage(this.#failure));
     const wasReady = this.#phase === "ready";
-    if (!wasReady) this.#rejectPendingReady(new Error(this.#failureMessage(this.#failure)));
+    if (!wasReady) this.#rejectPendingReady(failureError);
+    this.#rejectPendingRequests(failureError);
     void this.#shutdown(code);
   }
 
@@ -505,7 +828,9 @@ export class GameAdapterProcessHost {
     this.#phase = "closing";
     this.#clearHandshakeTimer();
     this.#admission = undefined;
-    this.#rejectPendingReady(new Error(`game_adapter_process_closed:${reasonCode}`));
+    const closedError = new Error(`game_adapter_process_closed:${reasonCode}`);
+    this.#rejectPendingReady(closedError);
+    this.#rejectPendingRequests(closedError);
     if (this.#child.exitCode === null && this.#child.signalCode === null) {
       this.#terminateChildTree();
       await this.#waitForExit();
