@@ -16,6 +16,7 @@ import {
   FAKE_ADAPTER_WORLD_ID,
   PROBE_ACTION_IDS,
   PROBE_OBSERVATION_KIND,
+  PROBE_RESOLVED_TARGET,
   type SideEffectRecord,
 } from "../game-adapter-contract/adapter-conformance-fixture.js";
 import { GAME_ADAPTER_PROTOCOL } from "../game-adapter-contract/contract.js";
@@ -402,10 +403,13 @@ type RawAdapterBehavior =
   | "speech_delivered_deliveryId_mismatch"
   | "stop_settled_stopEpoch_mismatch";
 
-function rawAdapterScript(input: Readonly<{ catalogs?: readonly unknown[]; behavior?: RawAdapterBehavior }>): string {
+function rawAdapterScript(
+  input: Readonly<{ catalogs?: readonly unknown[]; behavior?: RawAdapterBehavior; capabilities?: unknown }>,
+): string {
   return `import { createInterface } from "node:readline";
 const catalogs = ${JSON.stringify(input.catalogs ?? [])};
 const behavior = ${JSON.stringify(input.behavior ?? "none")};
+const capabilities = ${JSON.stringify(input.capabilities ?? FAKE_ADAPTER_CAPABILITIES)};
 const protocol = ${JSON.stringify(GAME_ADAPTER_PROTOCOL)};
 const helloRequestId = "evt_hello_1";
 const claimRequestId = "evt_claim_1";
@@ -431,7 +435,7 @@ write({
     adapterId: ${JSON.stringify(FAKE_ADAPTER_ID)},
     adapterVersion: "0.1.0",
     protocolVersion: 1,
-    capabilities: ${JSON.stringify(FAKE_ADAPTER_CAPABILITIES)},
+    capabilities,
     observationKinds: ${JSON.stringify(FAKE_ADAPTER_OBSERVATION_KINDS)},
   },
 });
@@ -510,6 +514,21 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       replyTo: frame.requestId,
       payload: { stopEpoch: frame.payload.stopEpoch + 1, status: "cancelled" },
     });
+    return;
+  }
+  if (
+    frame.type === "action.execute" ||
+    frame.type === "observation.query" ||
+    frame.type === "speech.deliver" ||
+    frame.type === "session.stop"
+  ) {
+    write({
+      protocol,
+      type: "error",
+      requestId: "evt_error_" + frame.requestId,
+      replyTo: frame.requestId,
+      payload: { code: "unsupported_request", detail: "raw adapter fixture has no behavior for " + frame.type },
+    });
   }
 });
 process.stdin.resume();
@@ -520,6 +539,7 @@ async function launchRawAdapter(
   input: Readonly<{
     catalogs?: readonly unknown[];
     behavior?: RawAdapterBehavior;
+    capabilities?: unknown;
   }>,
 ): Promise<Readonly<{ bridge: GameAdapterProcessHost; close: () => Promise<void> }>> {
   const root = await canonicalTestRoot("gamebuddy-adapter-process-raw-");
@@ -875,6 +895,149 @@ test("close rejects pending requests with the named close error", async () => {
   }
 });
 
+const capabilityNotNegotiatedCases: readonly Readonly<{
+  name: string;
+  capabilities: Readonly<Record<string, number>>;
+  call: (bridge: GameAdapterProcessHost) => Promise<unknown>;
+  expectedError: string;
+}>[] = [
+  {
+    name: "action",
+    capabilities: { session: 1, observation: 1, speech: 1 },
+    call: (bridge) =>
+      bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: { to: "north_tile" },
+        actionIdempotencyKey: "act_capability_missing_action",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+    expectedError: "game_adapter_capability_not_negotiated:action",
+  },
+  {
+    name: "speech",
+    capabilities: { session: 1, observation: 1, action: 1 },
+    call: (bridge) => bridge.deliverSpeech({ deliveryId: "speech_capability_missing", text: "hello" }),
+    expectedError: "game_adapter_capability_not_negotiated:speech",
+  },
+];
+
+for (const scenario of capabilityNotNegotiatedCases) {
+  test(`bridge rejects ${scenario.name} locally when that capability was not negotiated`, async () => {
+    const raw = await launchRawAdapter({
+      capabilities: scenario.capabilities,
+      catalogs: [catalogFrame(1)],
+    });
+    try {
+      await waitFor(() => raw.bridge.catalogRevision !== undefined);
+      await assert.rejects(scenario.call(raw.bridge), (error: unknown) => {
+        assert.equal(error instanceof Error ? error.message : String(error), scenario.expectedError);
+        return true;
+      });
+      assert.equal(raw.bridge.failure, undefined);
+      assert.equal(raw.bridge.phase, "ready");
+    } finally {
+      await raw.close();
+    }
+  });
+}
+
+test("executeAction rejects malformed arguments locally and lets resolvedAtExecution omission through", async () => {
+  const fake = await launchFakeAdapter();
+  try {
+    const invalidArgumentCases = [
+      { arguments: {}, detail: "$.to:adapter_data_required_missing" },
+      { arguments: { to: 7 }, detail: "$.to:adapter_data_type_mismatch" },
+      { arguments: { to: "north_tile", extra: true }, detail: "$.extra:adapter_data_additional_property" },
+    ];
+    for (const [index, scenario] of invalidArgumentCases.entries()) {
+      await assert.rejects(
+        fake.bridge.executeAction({
+          actionId: PROBE_ACTION_IDS.move,
+          actionVersion: 1,
+          arguments: scenario.arguments,
+          actionIdempotencyKey: `act_invalid_arguments_${String(index)}`,
+          deadlineMs: 2_000,
+          stopEpoch: 0,
+        }),
+        (error: unknown) => {
+          assert.equal(
+            error instanceof Error ? error.message : String(error),
+            `game_adapter_action_arguments_invalid:${scenario.detail}`,
+          );
+          return true;
+        },
+      );
+      assert.equal(fake.bridge.failure, undefined);
+      assert.equal(fake.bridge.phase, "ready");
+      assert.equal((await readSideEffects(fake.journalPath)).length, 0);
+    }
+
+    const resolved = await fake.bridge.executeAction({
+      actionId: PROBE_ACTION_IDS.resolve,
+      actionVersion: 1,
+      arguments: {},
+      actionIdempotencyKey: "act_resolve_omitted_target",
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    assert.equal(resolved.status, "succeeded");
+    assert.deepEqual(resolved.resolvedArguments, { target: PROBE_RESOLVED_TARGET });
+    assert.equal((await readSideEffects(fake.journalPath)).length, 1);
+
+    await assert.rejects(
+      fake.bridge.executeAction({
+        actionId: PROBE_ACTION_IDS.resolve,
+        actionVersion: 1,
+        arguments: { target: 7 },
+        actionIdempotencyKey: "act_resolve_invalid_target",
+        deadlineMs: 2_000,
+        stopEpoch: 0,
+      }),
+      (error: unknown) => {
+        assert.equal(
+          error instanceof Error ? error.message : String(error),
+          "game_adapter_action_arguments_invalid:$.target:adapter_data_type_mismatch",
+        );
+        return true;
+      },
+    );
+    assert.equal(fake.bridge.failure, undefined);
+    assert.equal(fake.bridge.phase, "ready");
+    assert.equal((await readSideEffects(fake.journalPath)).length, 1);
+  } finally {
+    await fake.close();
+  }
+});
+
+test("queryObservation rejects an undeclared observation kind locally and keeps the bridge ready", async () => {
+  const fake = await launchFakeAdapter();
+  try {
+    await assert.rejects(
+      fake.bridge.queryObservation({ queryId: "query_undeclared_kind", kind: "undeclared_kind", parameters: {} }),
+      (error: unknown) => {
+        assert.equal(
+          error instanceof Error ? error.message : String(error),
+          "game_adapter_observation_kind_undeclared:undeclared_kind",
+        );
+        return true;
+      },
+    );
+    assert.equal(fake.bridge.failure, undefined);
+    assert.equal(fake.bridge.phase, "ready");
+    const result = await fake.bridge.queryObservation({
+      queryId: "query_after_undeclared_kind",
+      kind: PROBE_OBSERVATION_KIND,
+      parameters: { limit: 1 },
+    });
+    assert.equal(result.queryId, "query_after_undeclared_kind");
+    assert.equal(fake.bridge.phase, "ready");
+  } finally {
+    await fake.close();
+  }
+});
+
 const catalogRejectionCases: readonly Readonly<{
   name: string;
   catalogs: readonly Record<string, unknown>[];
@@ -897,6 +1060,16 @@ const catalogRejectionCases: readonly Readonly<{
     name: "duplicate action ids",
     catalogs: [catalogFrame(1, { actions: [actionDescriptor(), actionDescriptor()] })],
     expectedDetail: /adapter_action_id_duplicated/u,
+  },
+  {
+    name: "a duplicate catalog seq",
+    catalogs: [catalogFrame(1, { seq: 3 }), catalogFrame(2, { seq: 3 })],
+    expectedDetail: /catalog_seq_not_increasing:3:3/u,
+  },
+  {
+    name: "a lower catalog seq",
+    catalogs: [catalogFrame(1, { seq: 5 }), catalogFrame(2, { seq: 4 })],
+    expectedDetail: /catalog_seq_not_increasing:5:4/u,
   },
   {
     name: "a mismatched session id",

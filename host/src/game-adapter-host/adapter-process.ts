@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Static } from "typebox";
 import {
   validateAdapterCatalogPublish,
+  validateAdapterData,
   validateAdapterObservationKinds,
 } from "../game-adapter-contract/adapter-schema.js";
 import {
@@ -79,7 +80,7 @@ type HelloFrame = Readonly<{
   payload: Readonly<{
     adapterId: string;
     capabilities: Readonly<Record<string, number | undefined>>;
-    observationKinds: readonly unknown[];
+    observationKinds: readonly Readonly<{ kind: string }>[];
   }>;
 }>;
 
@@ -145,7 +146,7 @@ export type GameAdapterStopSettled = Readonly<
   Omit<SchemaStatic<"StopSettled">["payload"], "status"> & { status: TerminalExecutionState }
 >;
 
-type CatalogPublishFrame = Readonly<{ sessionId: string; payload: CatalogPublishPayload }>;
+type CatalogPublishFrame = Readonly<{ sessionId: string; seq: number; payload: CatalogPublishPayload }>;
 
 type OutboundRequestType = "action.execute" | "observation.query" | "speech.deliver" | "session.stop";
 type ResponseFrameType = "action.receipt" | "observation.result" | "speech.delivered" | "stop.settled";
@@ -167,6 +168,34 @@ type PendingRequest = Readonly<{
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000; // policy-anchor: contracts/policy-bounds.v1.json DEFAULT_REQUEST_TIMEOUT_MS=30000
 const MAX_SPEECH_CHARS = 32_768;
+
+function isSchemaRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function executionArgumentSchema(schema: unknown): unknown {
+  if (!isSchemaRecord(schema)) return schema;
+  const properties = isSchemaRecord(schema.properties) ? schema.properties : undefined;
+  let next: Record<string, unknown> | undefined;
+  if (properties !== undefined) {
+    const relaxedProperties: Record<string, unknown> = {};
+    for (const [name, property] of Object.entries(properties))
+      relaxedProperties[name] = executionArgumentSchema(property);
+    next = { ...schema, properties: relaxedProperties };
+    if (Array.isArray(schema.required)) {
+      next.required = schema.required.filter((name) => {
+        if (typeof name !== "string") return true;
+        const property = properties[name];
+        return !(isSchemaRecord(property) && property.resolvedAtExecution === true);
+      });
+    }
+  }
+  if (schema.type === "array" && schema.items !== undefined) {
+    next ??= { ...schema };
+    next.items = executionArgumentSchema(schema.items);
+  }
+  return next ?? schema;
+}
 
 function assertLaunchSpec(options: GameAdapterProcessLaunchOptions): void {
   if (options.command.trim().length === 0 || options.cwd.trim().length === 0)
@@ -220,8 +249,11 @@ export class GameAdapterProcessHost {
   #buffer: Buffer<ArrayBufferLike> = Buffer.alloc(0);
   #stderrTail = "";
   #hello: unknown;
+  readonly #negotiatedCapabilities = new Set<string>();
+  readonly #observationKinds = new Set<string>();
   #admission: GameAdapterObservationAdmission | undefined;
   #catalog: GameAdapterPublishedCatalog | undefined;
+  #catalogSeq: number | undefined;
   #failure: GameAdapterProcessFailure | undefined;
   #acceptedObservations = 0;
   #refusedObservations = 0;
@@ -361,10 +393,19 @@ export class GameAdapterProcessHost {
 
   async executeAction(request: GameAdapterActionRequest): Promise<GameAdapterActionReceipt> {
     this.#requireReady();
+    this.#requireCapability("action");
     const catalog = this.#catalog;
     if (catalog === undefined) throw new Error("game_adapter_catalog_unavailable");
-    if (!catalog.actions.some((action) => action.id === request.actionId && action.version === request.actionVersion)) {
+    const descriptor = catalog.actions.find(
+      (action) => action.id === request.actionId && action.version === request.actionVersion,
+    );
+    if (descriptor === undefined) {
       throw new Error(`game_adapter_action_not_declared:${request.actionId}@${String(request.actionVersion)}`);
+    }
+    const argumentIssues = validateAdapterData(executionArgumentSchema(descriptor.inputSchema), request.arguments, "$");
+    const [firstArgumentIssue] = argumentIssues;
+    if (firstArgumentIssue !== undefined) {
+      throw new Error(`game_adapter_action_arguments_invalid:${firstArgumentIssue.path}:${firstArgumentIssue.code}`);
     }
     const catalogRevision = catalog.revision;
     return await this.#request<GameAdapterActionReceipt>({
@@ -397,6 +438,11 @@ export class GameAdapterProcessHost {
   }
 
   async queryObservation(request: GameAdapterObservationQuery): Promise<GameAdapterObservationResult> {
+    this.#requireReady();
+    this.#requireCapability("observation");
+    if (!this.#observationKinds.has(request.kind)) {
+      throw new Error(`game_adapter_observation_kind_undeclared:${request.kind}`);
+    }
     return await this.#request<GameAdapterObservationResult>({
       type: "observation.query",
       sessionId: this.#sessionId,
@@ -418,6 +464,8 @@ export class GameAdapterProcessHost {
   }
 
   async deliverSpeech(request: GameAdapterSpeechRequest): Promise<GameAdapterSpeechDelivered> {
+    this.#requireReady();
+    this.#requireCapability("speech");
     return await this.#request<GameAdapterSpeechDelivered>({
       type: "speech.deliver",
       sessionId: this.#sessionId,
@@ -451,6 +499,11 @@ export class GameAdapterProcessHost {
     if (this.#phase === "ready") return;
     if (this.#failure !== undefined) throw new Error(this.#failureMessage(this.#failure));
     throw new Error(`game_adapter_process_closed:${this.#phase}`);
+  }
+
+  #requireCapability(capability: "action" | "observation" | "speech"): void {
+    if (this.#negotiatedCapabilities.has(capability)) return;
+    throw new Error(`game_adapter_capability_not_negotiated:${capability}`);
   }
 
   #request<TResponse>(
@@ -615,6 +668,10 @@ export class GameAdapterProcessHost {
     const negotiatedCapabilities: Record<string, number> = { session: 1, observation: 1 };
     if (frame.payload.capabilities.action === 1) negotiatedCapabilities.action = 1;
     if (frame.payload.capabilities.speech === 1) negotiatedCapabilities.speech = 1;
+    this.#negotiatedCapabilities.clear();
+    for (const capability of Object.keys(negotiatedCapabilities)) this.#negotiatedCapabilities.add(capability);
+    this.#observationKinds.clear();
+    for (const declaration of frame.payload.observationKinds) this.#observationKinds.add(declaration.kind);
     try {
       this.#writeFrame({
         protocol: GAME_ADAPTER_PROTOCOL,
@@ -741,12 +798,18 @@ export class GameAdapterProcessHost {
       this.#fail("adapter_catalog_rejected", "session_mismatch");
       return;
     }
+    const previousSeq = this.#catalogSeq;
+    if (previousSeq !== undefined && frame.seq <= previousSeq) {
+      this.#fail("adapter_catalog_rejected", `catalog_seq_not_increasing:${String(previousSeq)}:${String(frame.seq)}`);
+      return;
+    }
     const revision = frame.payload.catalogRevision;
     const previous = this.#catalog?.revision;
     if (previous !== undefined && revision <= previous) {
       this.#fail("adapter_catalog_rejected", `catalog_revision_not_increasing:${String(previous)}:${String(revision)}`);
       return;
     }
+    this.#catalogSeq = frame.seq;
     this.#catalog = Object.freeze({
       revision,
       actions: Object.freeze(frame.payload.actions.map((action) => Object.freeze(action))),
