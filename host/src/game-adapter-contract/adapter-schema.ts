@@ -429,13 +429,15 @@ function validateDataPrimitive(
     issues.push(issue(path, "adapter_data_enum_mismatch"));
 }
 
-function executionInputSchema(schema: unknown): unknown {
+/** Projects a declared action input schema into the model-facing execution input schema. */
+export function adapterActionInputSchema(schema: unknown): unknown {
   if (!isRecord(schema)) return schema;
   const properties = isRecord(schema.properties) ? schema.properties : undefined;
   let next: Record<string, unknown> | undefined;
   if (properties !== undefined) {
     const relaxedProperties: Record<string, unknown> = {};
-    for (const [name, property] of Object.entries(properties)) relaxedProperties[name] = executionInputSchema(property);
+    for (const [name, property] of Object.entries(properties))
+      relaxedProperties[name] = adapterActionInputSchema(property);
     next = { ...schema, properties: relaxedProperties };
     if (Array.isArray(schema.required)) {
       next.required = schema.required.filter((name) => {
@@ -447,7 +449,7 @@ function executionInputSchema(schema: unknown): unknown {
   }
   if (schema.type === "array" && schema.items !== undefined) {
     next ??= { ...schema };
-    next.items = executionInputSchema(schema.items);
+    next.items = adapterActionInputSchema(schema.items);
   }
   return next ?? schema;
 }
@@ -459,7 +461,7 @@ export function validateAdapterActionArguments(
   path = "$",
   issues: AdapterSchemaIssue[] = [],
 ): readonly AdapterSchemaIssue[] {
-  return validateAdapterData(executionInputSchema(schema), value, path, issues);
+  return validateAdapterData(adapterActionInputSchema(schema), value, path, issues);
 }
 
 /** Validates one runtime value against a declared Adapter JSON Schema subset; declaration validity is checked separately. */

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { assertNever } from "./assert-never.js";
 import { capsuleStateOfActivity } from "./companion-activity.js";
 import { companionArrivalFact } from "./companion-arrival-fact.js";
@@ -21,6 +22,10 @@ import {
   type WorldFact,
   type WorldReadingAsk,
 } from "./event-pump.js";
+import {
+  type GameAdapterActionToolsOptions,
+  createGameAdapterActionTools as createGameAdapterActionToolsWithHost,
+} from "./game-adapter-host/adapter-action-tools.js";
 import {
   type ActionProgramOptions,
   type ActionProgramRequest,
@@ -1362,6 +1367,15 @@ export class CompanionHostService {
   ): Promise<ActionProgramResult> {
     if (this.#closed) throw new Error("host_closed");
     return await runGameAdapterProgramWithHost(host, request, options);
+  }
+
+  /** Project the live external Adapter catalog into bounded Host/model action tools. */
+  public createGameAdapterActionTools(
+    host: GameAdapterProcessHost,
+    options?: GameAdapterActionToolsOptions,
+  ): readonly ToolDefinition[] {
+    if (this.#closed) throw new Error("host_closed");
+    return createGameAdapterActionToolsWithHost(host, options);
   }
 
   /**
