@@ -98,7 +98,7 @@ const MAX_SCANNED_BYTES = 2 * 1024 * 1024;
  * Groups: 1 = field, 2 = number.
  */
 const REGEX_FACT_PATTERN =
-  /\/(?:[^/\n\\]|\\.)*?"?(contextWindow|maxTokens|reasoning|cost)"?\\?"?\s*:\s*(-?\d[\d_]*(?:\.\d+)?)(?:[^/\n]|\\.)*\/[a-z]*/gu;
+  /\/(?:[^/\n\\]|\\.)*?"?(contextWindow|maxTokens|reasoning|cost)"?\\?"?\s*:\s*(-?\d[\d_]*(?:\.\d+)?)(?:[^/\\\n]|\\.)*\/[a-z]*/gu;
 
 /** The gate spells fact names, model ids and the owner path on purpose. */
 const SELF = "tools/lib/catalog-fact-ownership.mjs";

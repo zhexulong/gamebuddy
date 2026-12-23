@@ -214,7 +214,7 @@ export function analyse(source) {
       for (const match of text.matchAll(/(?:^|[\s({,;])(?:const|let|var|class|function)\s+([A-Za-z_$][\w$]*)/g)) {
         locals.add(match[1]);
       }
-      for (const match of text.matchAll(/(?:async\s+)?function\s*[A-Za-z_$\w]*\s*\(([^)]*)\)/g)) {
+      for (const match of text.matchAll(/(?:async\s+)?function\s*[\w$]*\s*\(([^)]*)\)/g)) {
         for (const token of match[1].matchAll(IDENTIFIER)) locals.add(token[0]);
       }
       for (const match of text.matchAll(/\(([^()]*)\)\s*(?:=>|\{)/g)) {

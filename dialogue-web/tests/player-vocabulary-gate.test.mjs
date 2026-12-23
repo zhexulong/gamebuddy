@@ -317,7 +317,7 @@ export function internalsIn(entries, locale, lexicon = INTERNAL_NOUNS) {
  */
 const IDENTIFIER_TOKENS = [
   /\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b/gu,
-  /\b[a-z][A-Za-z0-9]*(?:[A-Z][A-Za-z0-9]*)+\b/gu,
+  /\b[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*\b/gu,
   /\b[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]+){2,}\b/gu,
   /\b[a-z][a-z0-9_]*(?:\/[a-z0-9_]+)+\b/gu,
 ];

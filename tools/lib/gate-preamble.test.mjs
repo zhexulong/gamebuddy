@@ -27,7 +27,7 @@ test("stripComments preserves template literals, regex literals with quotes, and
   assert.equal(stripped.includes("trailing quote"), false);
   assert.equal(stripped.includes("inside"), false);
   assert.equal(stripped.includes("outside"), false);
-  assert.ok(stripped.includes("https://example.com/"));
+  assert.match(stripped, /https:\/\/example\.com\//u);
   assert.ok(stripped.includes("// kept`"));
 });
 

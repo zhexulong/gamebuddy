@@ -765,7 +765,9 @@ function deriveStale(code) {
   const dispatches = [...code.matchAll(/executeFresh(?:AfterReobserve)?\s*\(/gu)];
   if (dispatches.length < 2) return { value: null, fields };
   const list = /const\s+(?:STALE_)?REFUSALS?\w*\s*=\s*\[([^\]]*)\]/u.exec(code);
-  const inline = /\[((?:\s*"[a-z][a-z0-9_]*"\s*,?\s*){1,})\]\s*\.includes\s*\(/u.exec(code);
+  const inline = /\[(\s*"[a-z][a-z0-9_]*"(?:\s*(?:,\s*)?"[a-z][a-z0-9_]*")*\s*(?:,\s*)?)\]\s*\.includes\s*\(/u.exec(
+    code,
+  );
   // A single code compared once after the second dispatch is the same fact as a list of one.
   const single =
     /(?:stale|repeat)\w*\??\.reasonCode\s*[!=]==\s*"([a-z][a-z0-9_]*)"|reasonCode\s*[!=]==\s*"([a-z][a-z0-9_]*)"/u.exec(

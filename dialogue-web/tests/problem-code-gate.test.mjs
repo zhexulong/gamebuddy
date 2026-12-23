@@ -1004,7 +1004,7 @@ test("problem-code.11: an import the Host failed on never reads as an import the
     // The whole point: the two readings are distinct sentences in the language the player reads.
     assert.notEqual(hostFailed, formRefused, `${locale}: a Host failure and a refused form must not read alike`);
     if (locale === "en")
-      pairings.push(`refused="${formRefused.replace("\n", " / ")}" host="${hostFailed.replace("\n", " / ")}"`);
+      pairings.push(`refused="${formRefused.replaceAll("\n", " / ")}" host="${hostFailed.replaceAll("\n", " / ")}"`);
   }
   t.diagnostic(`problem-code.11: ${pairings.join("; ")}`);
 });

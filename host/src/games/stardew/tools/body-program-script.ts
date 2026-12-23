@@ -5494,7 +5494,7 @@ function atPlanCall<TResult>(
 
 /** Word-bounded, so an argument value or target id that merely contains the token is not a false hit on it. */
 function mentionsReference(source: string, reference: string): boolean {
-  return new RegExp(`(^|[^A-Za-z0-9_$])${reference.replace(/[.$]/gu, "\\$&")}([^A-Za-z0-9_$]|$)`, "u").test(source);
+  return new RegExp(`(^|[^\\w$])${reference.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}([^\\w$]|$)`, "u").test(source);
 }
 
 /**

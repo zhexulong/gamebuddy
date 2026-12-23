@@ -159,7 +159,7 @@ async function cdpEvaluate(wsUrl, expression) {
       return;
     }
     const settle = pending.get(value.id);
-    if (settle === undefined) return;
+    if (typeof settle !== "function") return;
     pending.delete(value.id);
     settle(value);
   });
