@@ -20,13 +20,13 @@ import {
 import { GAME_ADAPTER_PROTOCOL } from "../game-adapter-contract/contract.js";
 import { CompanionHostService } from "../host-service.js";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
+import { type ActionProgramOptions, type ActionProgramRequest, runGameAdapterProgram } from "./action-program.js";
 import type {
   GameAdapterActionRequest,
   GameAdapterProcessHost,
   GameAdapterProcessOptions,
   GameAdapterStopSettled,
 } from "./adapter-process.js";
-import { type ActionProgramOptions, type ActionProgramRequest, runGameAdapterProgram } from "./action-program.js";
 
 const FAKE_ADAPTER_FIXTURE = fileURLToPath(
   new URL("../game-adapter-contract/fake-adapter.fixture-worker.test-support.js", import.meta.url),
