@@ -3391,6 +3391,38 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   return loop;
 }
 
+async function runReflectWithEnvRestore(
+  runReflect: (runtimeCwd: string) => Promise<unknown>,
+  runtimeCwd: string,
+  previousSaveId: string | undefined,
+  previousTotalDays: string | undefined,
+  onFinally: () => void,
+): Promise<void> {
+  try {
+    await runReflect(runtimeCwd);
+  } catch {
+    // Day-boundary reflection failure stays non-blocking.
+  } finally {
+    onFinally();
+    if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+    else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+    if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+    else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+  }
+}
+
+async function awaitReflectSettlement(reflectPromise: Promise<void>, settleReflectBeforeTurnMs: number): Promise<void> {
+  if (settleReflectBeforeTurnMs <= 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    reflectPromise,
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, settleReflectBeforeTurnMs);
+    }),
+  ]);
+  if (timer !== undefined) clearTimeout(timer);
+}
+
 export function createGameDayStartedHandler(
   continuityId: string,
   saveId: string,
@@ -3416,12 +3448,6 @@ export function createGameDayStartedHandler(
     const previousSaveId = process.env.GAMEBUDDY_SAVE_ID;
     const previousTotalDays = process.env.GAMEBUDDY_TOTAL_DAYS;
     let restoreDeferred = false;
-    const restoreEnv = () => {
-      if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
-      else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
-      if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
-      else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
-    };
     try {
       if (saveId) process.env.GAMEBUDDY_SAVE_ID = saveId;
       if (totalDays !== null) {
@@ -3445,37 +3471,32 @@ export function createGameDayStartedHandler(
         lastReflectedTotalDays = totalDays;
         reflectionInFlight = true;
         restoreDeferred = true;
-        const reflectPromise = Promise.resolve()
-          .then(() => runReflect(runtime.paths.runtimeCwd))
-          .catch(() => undefined)
-          .finally(() => {
+        const reflectPromise = runReflectWithEnvRestore(
+          runReflect,
+          runtime.paths.runtimeCwd,
+          previousSaveId,
+          previousTotalDays,
+          () => {
             reflectionInFlight = false;
+          },
+        );
+        await awaitReflectSettlement(reflectPromise, settleReflectBeforeTurnMs);
+        if (settleReflectBeforeTurnMs > 0 && !reflectionInFlight) {
+          restoreDeferred = false;
+          await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
+          await runtime.refreshSharedPremisesAtDayBoundary({
+            currentTotalDays: totalDays,
+            reflectSettled: true,
           });
-        if (settleReflectBeforeTurnMs > 0) {
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          await Promise.race([
-            reflectPromise,
-            new Promise<void>((resolve) => {
-              timer = setTimeout(resolve, settleReflectBeforeTurnMs);
-            }),
-          ]);
-          if (timer !== undefined) clearTimeout(timer);
-          if (!reflectionInFlight) {
-            restoreDeferred = false;
-            await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
-            await runtime.refreshSharedPremisesAtDayBoundary({
-              currentTotalDays: totalDays,
-              reflectSettled: true,
-            });
-          } else {
-            void reflectPromise.finally(restoreEnv);
-          }
-        } else {
-          void reflectPromise.finally(restoreEnv);
         }
       }
     } finally {
-      if (!restoreDeferred) restoreEnv();
+      if (!restoreDeferred) {
+        if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+        else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+        if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+        else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+      }
     }
   };
 }
