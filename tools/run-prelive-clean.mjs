@@ -12,6 +12,7 @@ const steps = [
       "Release",
       "--nologo",
       "--disable-build-servers",
+      "-p:UseSharedCompilation=false",
     ],
     ".",
     "action_surface_export",
