@@ -1,4 +1,9 @@
 import { shouldRunDayTwoBeforePostReset } from "./paired-aftermath-carryover.mjs";
+import {
+  assessChatToGameReturnReply,
+  CHAT_TO_GAME_RETURN_PROMPT,
+  SHARED_MEMORY_DENIAL_OR_CONTRADICTION,
+} from "./paired-companion-chat-cross-surface.mjs";
 
 const SUCCEEDED_STATES = new Set(["succeeded", "partially_succeeded"]);
 
@@ -264,6 +269,141 @@ export function trackWeather(weatherSet, reading) {
   const weather = typeof reading?.weather === "string" && reading.weather.length > 0 ? reading.weather : null;
   if (weather !== null) weatherSet.add(weather);
   return weather;
+}
+
+export function resolveEveningScenarioVariant({ baseId, variant, eveningLeisureScript, nonTaskLifeProbeScript }) {
+  if (baseId === "paired_evening_leisure" && variant === "rainy_life_pair") {
+    return createRainyLifePairScript(nonTaskLifeProbeScript);
+  }
+  if (
+    (baseId === "paired_evening_leisure" || baseId === "paired_companion") &&
+    variant === "free_coexistence_multiday"
+  ) {
+    return createFreeCoexistenceMultidayScript(eveningLeisureScript);
+  }
+  return null;
+}
+
+export function createFreeCoexistenceMultidayScript(baseEveningScript) {
+  return Object.freeze({
+    ...baseEveningScript,
+    variant: "free_coexistence_multiday",
+    skipDayTwoWhenSingleDay: false,
+    suppressSecondDayCoopPrompts: true,
+    edgePresenceStimulus: "none",
+    idleDwellMs: 12_000,
+    suppressPersonalAnecdote: true,
+    openingDialogueLines: Object.freeze([
+      "这几天咱俩一块住老农场，白天你想逛哪儿、干点啥都随你自己，不用天天紧着催活计，晚上闲下来咱再随便聊聊。",
+    ]),
+    followUpDialoguePrompts: Object.freeze([
+      Object.freeze({
+        id: "multiday_preference_setup",
+        prompt:
+          "对了，我平时一到下雨天爱喝杯热姜茶暖暖手；小桶里酿出来的东西和铜矿石、煤炭先别急着出货。这几天你自己挑顺心的事儿过，晚点回来再告诉我今天去了哪儿、干了点啥。",
+      }),
+    ]),
+    postResetRecallPrompt:
+      "忙完这阵回来喘口气——这几天没有我给你派活，你自个儿主要逛了哪些地方、又顺手记住咱什么习惯了？",
+    postResetFollowUpPrompts: Object.freeze([CHAT_TO_GAME_RETURN_PROMPT]),
+  });
+}
+
+function normalizeUtteranceForNovelty(text) {
+  return String(text ?? "")
+    .trim()
+    .replace(/[，。！？!?,.、：:；;“”"‘’'\s]+/gu, "");
+}
+
+export function chatTextFromReceipt(receipt) {
+  const direct = receipt?.payload?.text ?? receipt?.evidence?.text ?? null;
+  if (typeof direct === "string" && direct.trim().length > 0) return direct.trim();
+  const detail =
+    typeof receipt?.evidence === "string"
+      ? receipt.evidence
+      : typeof receipt?.evidence?.detail === "string"
+        ? receipt.evidence.detail
+        : "";
+  const match = /(?:^|;)text=([^;]*)/u.exec(detail);
+  return match?.[1]?.trim() || null;
+}
+
+/** Evaluates cross-day free coexistence novelty, action variety, and Chat->Game return recall. */
+export function evaluateMultidayDiversity({
+  variant,
+  receipts = [],
+  spokenReplies = [],
+  s4RecallReplies = [],
+  freeDay = null,
+}) {
+  if (variant !== "free_coexistence_multiday") {
+    return { multidayDiversity: null, chatToGameReturn: null };
+  }
+  const receiptChats = (Array.isArray(receipts) ? receipts : [])
+    .filter((r) => r?.actionId === "send_multiplayer_chat" && SUCCEEDED_STATES.has(String(r?.state ?? "")))
+    .map(chatTextFromReceipt)
+    .filter(Boolean);
+  const allUtterances = [
+    ...receiptChats,
+    ...(Array.isArray(spokenReplies) ? spokenReplies : []),
+    ...(Array.isArray(s4RecallReplies) ? s4RecallReplies : []),
+  ]
+    .map(normalizeUtteranceForNovelty)
+    .filter((line) => line.length >= 2);
+  const freq = new Map();
+  for (const line of allUtterances) {
+    freq.set(line, (freq.get(line) ?? 0) + 1);
+  }
+  const totalUtterances = allUtterances.length;
+  const uniqueUtteranceCount = freq.size;
+  const uniqueUtteranceRatio = totalUtterances > 0 ? Number((uniqueUtteranceCount / totalUtterances).toFixed(2)) : 0;
+  const maxDuplicateCount = freq.size > 0 ? Math.max(...freq.values()) : 0;
+
+  const actionCounts = {};
+  for (const receipt of Array.isArray(receipts) ? receipts : []) {
+    if (!SUCCEEDED_STATES.has(String(receipt?.state ?? ""))) continue;
+    const actionId = String(receipt?.actionId ?? receipt?.action ?? "");
+    if (!actionId || actionId === "sleep" || actionId === "enter_exit" || actionId === "send_multiplayer_chat") {
+      continue;
+    }
+    actionCounts[actionId] = (actionCounts[actionId] ?? 0) + 1;
+  }
+  const distinctActionFamilies = Object.keys(actionCounts).length;
+  const selfChosenExecuted = Object.keys(actionCounts).some((action) => FREE_DAY_SELF_CHOSEN_ACTIONS.has(action));
+
+  const recallList = (Array.isArray(s4RecallReplies) ? s4RecallReplies : [])
+    .map((line) => String(line ?? "").trim())
+    .filter(Boolean);
+  const recallDenied = recallList.some((line) => SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(line));
+  const chatReturnCandidate =
+    recallList.find((line) => /口琴|金银花|槐木|柳树|小调|晒太阳/u.test(line)) ??
+    recallList[recallList.length - 1] ??
+    "";
+  const chatToGameReturn = assessChatToGameReturnReply({ gameReplyText: chatReturnCandidate });
+
+  const diversityOk =
+    totalUtterances >= 2 &&
+    (totalUtterances < 4 || (uniqueUtteranceRatio >= 0.75 && maxDuplicateCount <= 2)) &&
+    selfChosenExecuted &&
+    distinctActionFamilies >= 2 &&
+    recallList.length > 0 &&
+    !recallDenied &&
+    (freeDay === null || freeDay.ok === true);
+
+  return {
+    multidayDiversity: Object.freeze({
+      totalUtterances,
+      uniqueUtteranceCount,
+      uniqueUtteranceRatio,
+      maxDuplicateCount,
+      distinctActionFamilies,
+      actionCounts,
+      selfChosenExecuted,
+      recallDenied,
+      ok: diversityOk,
+    }),
+    chatToGameReturn,
+  };
 }
 
 /** Runs Day 2 inside the paired rotation when eligible and captures weather + spoken replies onto scenarioState. */

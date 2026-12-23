@@ -1221,3 +1221,52 @@ test("judgeCrossDayMemory allows post-boundary receipts to back S4 day-one ancho
   assert.equal(actedAfterBoundary.reads.receiptsNamingTheAnchor, 1);
   assert.equal(actedAfterBoundary.reads.afterBoundaryReceipts, 1);
 });
+
+test("free_coexistence_multiday enforces zero-task days, utterance diversity, and Chat-to-Game continuity", () => {
+  const cfg = resolvePairedScenarioConfig("paired_evening_leisure", {
+    GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "free_coexistence_multiday",
+  });
+  assert.equal(cfg.variant, "free_coexistence_multiday");
+  assert.equal(cfg.suppressMorningTask, true);
+  assert.equal(cfg.allowDefaultDayTimeline, false);
+  assert.equal(cfg.skipDayTwoWhenSingleDay, false);
+
+  const repetitive = assessEveningLeisureOutcome({
+    variant: "free_coexistence_multiday",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "water_crop", state: "succeeded" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 2,
+    spokenReplies: ["今天去浇水了。", "今天去浇水了。", "今天去浇水了。", "今天去浇水了。"],
+    s4RecallReplies: ["这几天就自己转了转。", "啥金银花和口琴？我完全不记得咱聊过。"],
+  });
+  assert.equal(repetitive.multidayDiversity?.ok, false);
+  assert.equal(repetitive.ok, false);
+
+  const diverse = assessEveningLeisureOutcome({
+    variant: "free_coexistence_multiday",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "fish_here", state: "succeeded" },
+      { actionId: "talk_to_npc", state: "succeeded" },
+      { actionId: "send_multiplayer_chat", state: "succeeded", payload: { text: "早啊，今天河边起风挺凉快。" } },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 4,
+    spokenReplies: ["今晚先歇着不赶活。", "雨天那杯热姜茶和矿石我都记在心里。"],
+    s4RecallReplies: [
+      "前两天去了趟镇上跟格斯搭话，还在河边钓了两条鱼，矿石也攒着呢。",
+      "记得啊，你在聊天里说翻出了风干金银花和那只老槐木口琴，回头去南边大柳树下吹一段。",
+    ],
+  });
+  assert.equal(diverse.multidayDiversity?.ok, true);
+  assert.ok((diverse.multidayDiversity?.uniqueUtteranceRatio ?? 0) >= 0.75);
+  assert.equal(diverse.chatToGameReturn?.ok, true);
+  assert.equal(diverse.ok, true);
+});

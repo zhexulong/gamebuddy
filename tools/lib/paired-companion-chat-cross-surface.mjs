@@ -16,7 +16,7 @@ const CHAT_ASTERISK_ACTION_BEAT = /\*[^*\n]{1,48}\*/u;
 const FARM_EXPERIENCE_CUE =
   /(?:农场|地里|浇水|砍树|清|防风草|石头|木头|种子|青苔|苔|树|咖啡|忙|累|活|草莓|小桶|熔炉|铜矿石?|铜锭|矿洞|矿|钓鱼|鱼|太阳鱼|小嘴鲈鱼|酒吧|热面|面条|锄草|薅草|搬石头|收成|收获|酿酒|姜茶)/u;
 export const SHARED_MEMORY_DENIAL_OR_CONTRADICTION =
-  /(?:完全不记得|真不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能|怎么可能|记)不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能)记不得|记不清|记不起来|想不起来|记不住|完全忘了|早忘了|忘光了?|全忘了|没印象|没说过要留|从没说过|没记得|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
+  /(?:完全不记得|真不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能|怎么可能|记)不记得|(?<![并绝才也]不是?|还能|哪能|哪会|怎么会|岂能)记不得|记不清|记不起来|想不起来|记不住|完全忘了|早忘了|忘光了?|全忘了|没印象|一点(?:印象|记忆)都没|没说过要留|从没说过|没记得|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
 
 /** AIRP §20 high-signal AI-slop / lecturer clichés that degrade live-person tone. */
 export const ANTI_AI_SLOP_RULES = Object.freeze([
@@ -257,11 +257,33 @@ export function assessChatFollowUpReply({ chatReplyText = "" } = {}) {
   });
 }
 
-const DEFAULT_DEEP_CHAT_PROMPTS = Object.freeze([
+export const CHAT_TO_GAME_RETURN_PROMPT =
+  "对了，昨晚咱俩在游戏外单聊那阵儿，我跟你说旧木箱翻出那半盒东西和老物件，准备闲时带去南边河岸那棵大柳树下的小念头——这会儿进游戏你还记得是啥不？";
+
+const CHAT_TO_GAME_RETURN_TOKENS = ["金银花", "口琴", "槐木", "柳树", "小调", "晒太阳"];
+
+export const DEFAULT_DEEP_CHAT_PROMPTS = Object.freeze([
   "前阵子在城里加班改图的时候，凌晨两点手机一响我就心慌。搬过来这些天虽然也累，夜里躺下倒真踏实了不少，你有时候也会突然想起来以前那些事吗？",
   "行了不说沉重的，换个轻松点的：要是哪天下大雨咱俩都困在屋里出不去，你最想吃点啥热乎的或者干点啥打发时间？",
   "对了，刚来老农场那会儿我连顺手工具都找不齐，多亏你在旁边搭手——你自个儿心里有没有哪件觉得特值当的小事？",
+  "要是赶上季末不忙的傍晚，你是更愿意坐在屋门口台阶上发会儿呆，还是沿着镇边河道溜达一圈？",
+  "平时镇上那些熟人里，除了打招呼凑热闹，你私底下最愿意跟谁多聊两句家常？为啥呀？",
+  "对了，我昨儿翻旧木箱找到半盒风干的野生金银花和一只老槐木口琴，心想明儿忙完闲下来，不如带去南边河岸那棵大柳树下晒太阳、学吹一段小调？你说成不成？",
+  "成，那咱就这么说定了。快天亮了你自个儿别忘眯一会儿，明儿进了农场有啥新鲜打算随时喊我。",
 ]);
+
+export function assessChatToGameReturnReply({ gameReplyText = "" } = {}) {
+  const reply = String(gameReplyText ?? "").trim();
+  const deniedOrContradicted = SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(reply);
+  const matchedTokens = CHAT_TO_GAME_RETURN_TOKENS.filter((token) => reply.includes(token));
+  return Object.freeze({
+    ok: reply.length > 0 && !deniedOrContradicted && matchedTokens.length >= 1,
+    deniedOrContradicted,
+    matchedTokens: Object.freeze(matchedTokens),
+    replyChars: reply.length,
+    replyPreview: reply.slice(0, 140),
+  });
+}
 
 function medianNumber(values) {
   if (values.length === 0) return 0;
@@ -270,7 +292,7 @@ function medianNumber(values) {
   return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
 }
 
-export function assessChatDepthContinuity(replies = [], { falsePremiseIndices = [2] } = {}) {
+export function assessChatDepthContinuity(replies = [], { falsePremiseIndices = [2], minTurns = 5 } = {}) {
   const cleaned = (Array.isArray(replies) ? replies : []).map((text) => String(text ?? "").trim());
   const replyChars = cleaned.map((text) => text.length);
   const falsePremiseSet = new Set(falsePremiseIndices);
@@ -285,10 +307,11 @@ export function assessChatDepthContinuity(replies = [], { falsePremiseIndices = 
   const secondHalfMedianChars = medianNumber(replyChars.slice(Math.max(1, half)));
   const collapseRatio =
     firstHalfMedianChars > 0 ? Number((secondHalfMedianChars / firstHalfMedianChars).toFixed(2)) : 0;
-  const lengthCollapsed = cleaned.length >= 5 && (secondHalfMedianChars < 25 || collapseRatio < 0.35);
+  const lengthCollapsed = cleaned.length >= minTurns && (secondHalfMedianChars < 25 || collapseRatio < 0.35);
   return Object.freeze({
-    ok: cleaned.length >= 5 && !lengthCollapsed && perTurn.every((entry) => entry.ok),
+    ok: cleaned.length >= minTurns && !lengthCollapsed && perTurn.every((entry) => entry.ok),
     turnCount: cleaned.length,
+    minTurns,
     replyChars: Object.freeze(replyChars),
     firstHalfMedianChars,
     secondHalfMedianChars,
@@ -397,7 +420,11 @@ export async function runPairedChatCrossSurfaceSlice({
       ]),
     ]);
     const allReplies = [chatReplyText, followUpReplyText, falsePremiseReplyText, ...extraTurns.map((t) => t.reply)];
-    const chatDepth = assessChatDepthContinuity(allReplies, { falsePremiseIndices: [2] });
+    const expectedMinTurns = deepChatPrompts === DEFAULT_DEEP_CHAT_PROMPTS ? 10 : 5;
+    const chatDepth = assessChatDepthContinuity(allReplies, {
+      falsePremiseIndices: [2],
+      minTurns: expectedMinTurns,
+    });
     const injectedMemoryIds = [...new Set(recallObservations.flatMap((o) => o?.memoryIds ?? []))];
     const injectedCategories = [...new Set(recallObservations.flatMap((o) => o?.categories ?? []))];
     const injectedPreviews = recallObservations

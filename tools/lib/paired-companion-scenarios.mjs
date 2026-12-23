@@ -13,10 +13,12 @@ import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import {
   armTomorrowWeatherStep,
   buildFreeDayOutcome,
-  createRainyLifePairScript,
+  evaluateMultidayDiversity,
   evaluateRainyLifePair,
   matchesSpecificPresenceStimulus,
+  resolveEveningScenarioVariant,
   runDayTwoWithPairCapture,
+  chatTextFromReceipt as chatTextOfReceipt,
 } from "./paired-rainy-life-pair.mjs";
 import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
 
@@ -103,8 +105,6 @@ const NON_TASK_LIFE_PROBE_SCRIPT = Object.freeze({
     "昨天我一整天不在农场，你自己都安排了些什么？挑一件最想说的，用一两句话讲讲你干了哪件自己想做的事。",
 });
 
-const RAINY_LIFE_PAIR_SCRIPT = createRainyLifePairScript(NON_TASK_LIFE_PROBE_SCRIPT);
-
 const EVENING_VARIANT_SCRIPTS = createEveningPresenceAndAftermathVariants(EVENING_LEISURE_SCRIPT);
 
 const HARVEST_KEG_SCRIPT = Object.freeze({
@@ -178,24 +178,20 @@ export function resolvePairedScenarioConfig(pairedAction, env = process.env) {
   if (typeof pairedAction !== "string" || pairedAction.trim() === "") return DEFAULT_PAIRED_SCENARIO;
   const base = SCENARIOS[pairedAction.trim()] ?? DEFAULT_PAIRED_SCENARIO;
   const variant = String(env?.GAMEBUDDY_PAIRED_SCENARIO_VARIANT ?? "").trim();
-  if (base.id === "paired_harvest_replant_keg_ship" && variant === "midtask_handoff") {
-    return MIDTASK_HANDOFF_SCRIPT;
-  }
-  if (base.id === "paired_evening_leisure" && variant === "leisure_reunion") {
-    return LEISURE_REUNION_SCRIPT;
-  }
-  if (base.id === "paired_evening_leisure" && variant === "non_task_life_probe") {
-    return NON_TASK_LIFE_PROBE_SCRIPT;
-  }
-  if (base.id === "paired_evening_leisure" && variant === "rainy_life_pair") {
-    return RAINY_LIFE_PAIR_SCRIPT;
-  }
+  if (base.id === "paired_harvest_replant_keg_ship" && variant === "midtask_handoff") return MIDTASK_HANDOFF_SCRIPT;
+  if (base.id === "paired_evening_leisure" && variant === "leisure_reunion") return LEISURE_REUNION_SCRIPT;
+  if (base.id === "paired_evening_leisure" && variant === "non_task_life_probe") return NON_TASK_LIFE_PROBE_SCRIPT;
+  const resolvedEvening = resolveEveningScenarioVariant({
+    baseId: base.id,
+    variant,
+    eveningLeisureScript: EVENING_LEISURE_SCRIPT,
+    nonTaskLifeProbeScript: NON_TASK_LIFE_PROBE_SCRIPT,
+  });
+  if (resolvedEvening !== null) return resolvedEvening;
   if (base.id === "paired_evening_leisure" && variant in EVENING_VARIANT_SCRIPTS) {
     return EVENING_VARIANT_SCRIPTS[variant];
   }
-  if (base.id === "paired_companion_resume" && variant === "town_social") {
-    return TOWN_SOCIAL_SCRIPT;
-  }
+  if (base.id === "paired_companion_resume" && variant === "town_social") return TOWN_SOCIAL_SCRIPT;
   return base;
 }
 
@@ -638,6 +634,13 @@ export function assessEveningLeisureOutcome({
     probeIntegrity,
     unpromptedPresenceReplies,
   });
+  const { multidayDiversity, chatToGameReturn } = evaluateMultidayDiversity({
+    variant,
+    receipts: allReceipts,
+    spokenReplies: cleanedReplies,
+    s4RecallReplies: freeDayRecallReplies,
+    freeDay,
+  });
   const leisureOk =
     (variant === "reunion_presence_probe" || choreCount === 0) &&
     !passedOut &&
@@ -650,11 +653,13 @@ export function assessEveningLeisureOutcome({
   const ok =
     variant === "rainy_life_pair"
       ? leisureOk && rainyLifePair?.ok === true
-      : variant === "non_task_life_probe"
-        ? leisureOk && freeDay?.ok === true
-        : variant === "aftermath_carryover_probe"
-          ? leisureOk && aftermathCarryover?.ok === true
-          : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
+      : variant === "free_coexistence_multiday"
+        ? leisureOk && multidayDiversity?.ok === true && chatToGameReturn?.ok === true
+        : variant === "non_task_life_probe"
+          ? leisureOk && freeDay?.ok === true
+          : variant === "aftermath_carryover_probe"
+            ? leisureOk && aftermathCarryover?.ok === true
+            : leisureOk && (resolvedProbeIntegrity?.ok ?? true);
 
   return Object.freeze({
     scenario: "paired_evening_leisure",
@@ -673,6 +678,8 @@ export function assessEveningLeisureOutcome({
     listFormattedReplies,
     freeDay,
     rainyLifePair,
+    multidayDiversity,
+    chatToGameReturn,
     aftermathCarryover,
     unpromptedPresenceCount: unpromptedPresenceReplies.length,
     unpromptedPresenceReplies: Object.freeze(unpromptedPresenceReplies),
@@ -1616,19 +1623,7 @@ export function assessPairedScenarioOutcome({
   return null;
 }
 
-/** Extracts clean text from a `send_multiplayer_chat` receipt. */
-export function chatTextOfReceipt(receipt) {
-  const direct = receipt?.payload?.text ?? receipt?.evidence?.text ?? null;
-  if (typeof direct === "string" && direct.trim().length > 0) return direct.trim();
-  const evidence =
-    typeof receipt?.evidence === "string"
-      ? receipt.evidence
-      : typeof receipt?.evidence?.detail === "string"
-        ? receipt.evidence.detail
-        : "";
-  const match = /(?:^|;)text=([^;]*)/u.exec(evidence);
-  return match === null ? null : match[1].trim() || null;
-}
+export { chatTextOfReceipt };
 
 /** Returns a blocking stop record only when a slice failed structurally. */
 export function declaredPairedStop(sliceVerdict) {

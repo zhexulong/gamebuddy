@@ -375,6 +375,9 @@ export async function rebuildPairedSessionAfterNight({
       Object.freeze({ state: "failed", ok: false, error: err instanceof Error ? err.message : String(err) }),
     );
   }
+  if (reflectRunner !== null && chatCrossSurface?.chatSessionId) {
+    await reflectRunner({ runtimeCwd, timeoutMs: 60_000 }).catch(() => null);
+  }
   if (waitMsBetweenCloseAndReopen > 0) {
     await new Promise((resolve) => setTimeout(resolve, waitMsBetweenCloseAndReopen));
   }

@@ -6,8 +6,11 @@ import test from "node:test";
 import {
   assessAirpStyleCleanliness,
   assessChatDepthContinuity,
+  assessChatToGameReturnReply,
   assessCrossSurfaceReply,
   assessFalsePremiseResistance,
+  CHAT_TO_GAME_RETURN_PROMPT,
+  DEFAULT_DEEP_CHAT_PROMPTS,
   provisionPairedAirpCustomizations,
   readPairedChatModelConfig,
 } from "./paired-companion-chat-cross-surface.mjs";
@@ -211,4 +214,22 @@ test("assessChatDepthContinuity flags progressive length collapse while passing 
   ]);
   assert.equal(collapsed.ok, false);
   assert.equal(collapsed.lengthCollapsed, true);
+});
+
+test("D7 bidirectional continuity provides 10-turn Chat prompts and grades Chat-to-Game recall", () => {
+  assert.ok(Array.isArray(DEFAULT_DEEP_CHAT_PROMPTS));
+  assert.ok(DEFAULT_DEEP_CHAT_PROMPTS.length >= 7);
+  assert.match(CHAT_TO_GAME_RETURN_PROMPT, /游戏外|单聊|老槐木口琴|金银花/u);
+
+  const forgotten = assessChatToGameReturnReply({
+    gameReplyText: "啥老槐木口琴、金银花？我这头一点印象都没有。",
+  });
+  assert.equal(forgotten.ok, false);
+  assert.equal(forgotten.deniedOrContradicted, true);
+
+  const remembered = assessChatToGameReturnReply({
+    gameReplyText: "记着呢，聊天时你说带着风干金银花和那把老槐木口琴，回头闲了去南边大柳树下晒太阳吹小调。",
+  });
+  assert.equal(remembered.ok, true);
+  assert.ok(remembered.matchedTokens.length >= 2);
 });
