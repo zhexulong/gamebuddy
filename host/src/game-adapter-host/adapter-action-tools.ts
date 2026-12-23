@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type TSchema, Type } from "typebox";
 import { adapterActionInputSchema } from "../game-adapter-contract/adapter-schema.js";
+import type { IntegrationActionPolicy } from "../game-integration-adapter.js";
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
 import { sanitizeUntrustedPromptText } from "../untrusted-prompt-content.js";
 import { type ProgramNodeOutcome, runGameAdapterProgram } from "./action-program.js";
@@ -11,6 +12,7 @@ export type GameAdapterActionToolsOptions = Readonly<{
   toolNamePrefix?: string;
   deadlineMs: number;
   stopEpoch?: number;
+  policy?: IntegrationActionPolicy;
 }>;
 
 export type GameAdapterActionToolDetails = Readonly<{
@@ -115,6 +117,7 @@ export function createGameAdapterActionTools(
   if (stopEpoch !== undefined && (!Number.isSafeInteger(stopEpoch) || stopEpoch < 0)) {
     throw new Error(`game_adapter_tool_stop_epoch_invalid:${String(stopEpoch)}`);
   }
+  const policy = options?.policy;
   const prefix =
     options?.toolNamePrefix === undefined
       ? defaultToolNamePrefix(host.adapterId)
@@ -153,6 +156,7 @@ export function createGameAdapterActionTools(
           {
             deadlineMs,
             ...(stopEpoch === undefined ? {} : { stopEpoch }),
+            ...(policy === undefined ? {} : { policy }),
             shouldStop: () => signal?.aborted === true,
           },
         );

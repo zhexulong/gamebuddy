@@ -536,3 +536,21 @@ test("required resolvedAtExecution arguments are omitted from tool parameters an
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("tool execution carries the Host action policy into the ActionProgram scheduler", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const tools = executableTools(
+      harness.service.createGameAdapterActionTools(harness.bridge, {
+        deadlineMs: 2_000,
+        policy: { policyVersion: 1, deniedActions: [PROBE_ACTION_IDS.move], deniedFamilies: [] },
+      }),
+    );
+    const move = tools.find((tool) => tool.name === `${DEFAULT_TOOL_PREFIX}${PROBE_ACTION_IDS.move}`);
+    assert.ok(move !== undefined);
+    await assert.rejects(move.execute("call_policy_denied", { to: "north" }), /program_action_denied:.*:action/u);
+    assert.equal((await readSideEffects(harness.journalPath)).length, 0);
+  } finally {
+    await harness.close();
+  }
+});
