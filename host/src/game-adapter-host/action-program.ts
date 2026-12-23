@@ -50,9 +50,52 @@ export type ActionProgramOptions = Readonly<{
   deadlineMs?: number;
   stopEpoch?: number;
   shouldStop?: () => boolean;
+  signal?: AbortSignal;
   onNodeSent?: (node: ProgramNodeSpec) => Promise<void> | void;
   policy?: IntegrationActionPolicy;
 }>;
+
+const PROGRAM_STOP_POLL_INTERVAL_MS = 25; // policy-anchor: contracts/policy-bounds.v1.json PROGRAM_STOP_POLL_INTERVAL_MS=25
+
+type StopWatcher = Readonly<{ triggered: Promise<void>; dispose: () => void }>;
+
+function createStopWatcher(options: ActionProgramOptions): StopWatcher {
+  let triggered = false;
+  let resolveTriggered!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    resolveTriggered = resolve;
+  });
+  const trigger = (): void => {
+    if (triggered) return;
+    triggered = true;
+    resolveTriggered();
+  };
+  const signal = options.signal;
+  const onAbort = (): void => trigger();
+  if (signal !== undefined) {
+    if (signal.aborted) queueMicrotask(trigger);
+    else signal.addEventListener("abort", onAbort, { once: true });
+  }
+  let interval: ReturnType<typeof setInterval> | undefined;
+  if (options.shouldStop !== undefined) {
+    const shouldStop = options.shouldStop;
+    interval = setInterval(() => {
+      try {
+        if (shouldStop() === true) trigger();
+      } catch {
+        trigger();
+      }
+    }, PROGRAM_STOP_POLL_INTERVAL_MS);
+    interval.unref?.();
+  }
+  return {
+    triggered: promise,
+    dispose() {
+      if (interval !== undefined) clearInterval(interval);
+      signal?.removeEventListener("abort", onAbort);
+    },
+  };
+}
 
 type NodeState = {
   readonly spec: ProgramNodeSpec;
@@ -254,8 +297,8 @@ function cancelPendingNodes(states: ReadonlyMap<string, NodeState>): void {
 }
 
 function projectProgramStatus(statuses: readonly TerminalExecutionState[], stopped: boolean): TerminalExecutionState {
-  if (stopped) return "cancelled";
   if (statuses.some((status) => status === "uncertain")) return "uncertain";
+  if (stopped) return "cancelled";
   if (statuses.some((status) => status === "failed" || status === "rejected")) return "failed";
   if (statuses.some((status) => status === "blocked")) return "blocked";
   if (statuses.every((status) => status === "succeeded" || status === "partially_succeeded")) return "succeeded";
@@ -270,7 +313,7 @@ async function dispatchNode(
   nodeDeadlines: ReadonlyMap<string, number>,
   options: ActionProgramOptions,
   scheduledNodeIds: string[],
-): Promise<void> {
+): Promise<boolean> {
   ready.state = "running";
   scheduledNodeIds.push(ready.spec.nodeId);
   const deadlineMs = nodeDeadlines.get(ready.spec.nodeId);
@@ -287,10 +330,37 @@ async function dispatchNode(
   const receiptPromise = host.executeAction(request);
   void receiptPromise.catch(() => undefined);
   await options.onNodeSent?.(ready.spec);
-  const receipt = await receiptPromise;
-  ready.state = "terminal";
-  ready.status = receipt.status;
-  ready.receipt = receipt;
+  const watcher = createStopWatcher(options);
+  try {
+    const receiptOutcome = receiptPromise.then(
+      (receipt) => ({ kind: "receipt" as const, receipt }),
+      (error: unknown) => ({ kind: "failed" as const, error }),
+    );
+    const first = await Promise.race([receiptOutcome, watcher.triggered.then(() => ({ kind: "stop" as const }))]);
+    if (first.kind === "receipt") {
+      ready.state = "terminal";
+      ready.status = first.receipt.status;
+      ready.receipt = first.receipt;
+      return false;
+    }
+    if (first.kind === "failed") throw first.error;
+    const stopSettled = host.stopSession({ stopEpoch, reason: `program_stop:${programId}`.slice(0, 128) }).then(
+      () => ({ kind: "stopped" as const }),
+      () => ({ kind: "stopped" as const }),
+    );
+    const second = await Promise.race([receiptOutcome, stopSettled]);
+    ready.state = "terminal";
+    if (second.kind === "receipt") {
+      ready.status = second.receipt.status;
+      ready.receipt = second.receipt;
+      return true;
+    }
+    ready.status = "uncertain";
+    ready.receipt = undefined;
+    return true;
+  } finally {
+    watcher.dispose();
+  }
 }
 
 function collectOutcomes(states: ReadonlyMap<string, NodeState>, programId: string): [string, ProgramNodeOutcome][] {
@@ -327,7 +397,7 @@ export async function runGameAdapterProgram(
   const scheduledNodeIds: string[] = [];
   let stopped = false;
   for (;;) {
-    stopped ||= options.shouldStop?.() === true;
+    stopped ||= options.shouldStop?.() === true || options.signal?.aborted === true;
     if (stopped) {
       cancelPendingNodes(states);
       break;
@@ -335,7 +405,7 @@ export async function runGameAdapterProgram(
     markBlockedNodes(states);
     if ([...states.values()].every((node) => node.state === "terminal")) break;
     assertCatalogRevisionUnchanged(host, programId, revision);
-    await dispatchNode(
+    stopped ||= await dispatchNode(
       host,
       programId,
       findReadyNode(states, programId),

@@ -244,6 +244,13 @@ export class GameAdapterProcessHost {
   #refusedObservations = 0;
   #requestSequence = 0;
   #inFlightActions = 0;
+  #activeActionSequence = 0;
+  readonly #activeActions = new Map<
+    string,
+    Readonly<{ actionId: string; requestId: string; executionId: string; state: string }>
+  >();
+  #latestReceipt: GameAdapterActionReceipt | undefined;
+  #lastStopEpoch = 0;
   #disconnectNotified = false;
 
   private constructor(child: ChildProcessWithoutNullStreams, options: GameAdapterProcessLaunchOptions) {
@@ -331,6 +338,24 @@ export class GameAdapterProcessHost {
     return this.#sessionId;
   }
 
+  get negotiatedCapabilities(): readonly string[] {
+    return Object.freeze([...this.#negotiatedCapabilities].sort());
+  }
+
+  get activeExecution(): Readonly<{
+    actionId: string;
+    requestId: string;
+    executionId: string;
+    state: string;
+  }> | null {
+    const values = [...this.#activeActions.values()];
+    return values.at(-1) ?? null;
+  }
+
+  get latestReceipt(): GameAdapterActionReceipt | undefined {
+    return this.#latestReceipt;
+  }
+
   get adapterId(): string {
     return this.#options.expectedAdapterId;
   }
@@ -374,7 +399,7 @@ export class GameAdapterProcessHost {
   close(reasonCode = "adapter_closed"): Promise<void> {
     if (this.#phase === "closed" || this.#phase === "closing") return this.#closedPromise;
     if (this.#phase !== "ready") this.#rejectPendingReady(new Error(`game_adapter_process_closed:${reasonCode}`));
-    void this.#shutdown(reasonCode);
+    void this.#shutdown(reasonCode, true);
     return this.#closedPromise;
   }
 
@@ -407,8 +432,19 @@ export class GameAdapterProcessHost {
     }
     const catalogRevision = catalog.revision;
     this.#inFlightActions += 1;
+    this.#activeActionSequence += 1;
+    const activeKey = `${request.actionIdempotencyKey}:${String(this.#activeActionSequence)}`;
+    this.#activeActions.set(
+      activeKey,
+      Object.freeze({
+        actionId: request.actionId,
+        requestId: request.actionIdempotencyKey,
+        executionId: request.actionIdempotencyKey,
+        state: "running",
+      }),
+    );
     try {
-      return await this.#request<GameAdapterActionReceipt>({
+      const receipt = await this.#request<GameAdapterActionReceipt>({
         type: "action.execute",
         sessionId: this.#sessionId,
         payload: {
@@ -437,8 +473,11 @@ export class GameAdapterProcessHost {
           return undefined;
         },
       });
+      this.#latestReceipt = receipt;
+      return receipt;
     } finally {
       this.#inFlightActions -= 1;
+      this.#activeActions.delete(activeKey);
     }
   }
 
@@ -509,6 +548,9 @@ export class GameAdapterProcessHost {
   }
 
   async stopSession(request: GameAdapterStopRequest): Promise<GameAdapterStopSettled> {
+    if (Number.isSafeInteger(request.stopEpoch) && request.stopEpoch > this.#lastStopEpoch) {
+      this.#lastStopEpoch = request.stopEpoch;
+    }
     return await this.#request<GameAdapterStopSettled>({
       type: "session.stop",
       payload: { stopEpoch: request.stopEpoch, reason: request.reason },
@@ -680,6 +722,8 @@ export class GameAdapterProcessHost {
       this.#fail("adapter_hello_identity_mismatch");
       return;
     }
+    // Current bridge requires both session and observation capabilities; adapters that only offer session/action are
+    // rejected until the protocol documents and tests a narrower negotiation mode.
     if (frame.payload.capabilities.session !== 1 || frame.payload.capabilities.observation !== 1) {
       this.#fail("adapter_capability_missing");
       return;
@@ -910,15 +954,16 @@ export class GameAdapterProcessHost {
     const wasReady = this.#phase === "ready";
     if (!wasReady) this.#rejectPendingReady(failureError);
     this.#rejectPendingRequests(failureError);
-    void this.#shutdown(code);
+    void this.#shutdown(code, false);
   }
 
   #failureMessage(failure: GameAdapterProcessFailure): string {
     return `game_adapter_process_failed:${failure.code}${failure.detail === undefined ? "" : `:${failure.detail}`}`;
   }
 
-  async #shutdown(reasonCode: string): Promise<void> {
+  async #shutdown(reasonCode: string, notifyAdapter: boolean): Promise<void> {
     if (this.#phase === "closed" || this.#phase === "closing") return this.#closedPromise;
+    const wasReady = this.#phase === "ready";
     this.#phase = "closing";
     this.#clearHandshakeTimer();
     this.#admission = undefined;
@@ -926,8 +971,29 @@ export class GameAdapterProcessHost {
     this.#rejectPendingReady(closedError);
     this.#rejectPendingRequests(closedError);
     if (this.#child.exitCode === null && this.#child.signalCode === null) {
-      this.#terminateChildTree();
-      await this.#waitForExit();
+      if (notifyAdapter && wasReady) {
+        try {
+          this.#writeFrame({
+            protocol: GAME_ADAPTER_PROTOCOL,
+            type: "session.stop",
+            requestId: this.#nextRequestId(),
+            payload: { stopEpoch: this.#lastStopEpoch, reason: reasonCode.slice(0, 128) || "adapter_closed" },
+          });
+        } catch {
+          /* the stdin close below remains the graceful notification */
+        }
+      }
+      try {
+        this.#child.stdin.end();
+      } catch {
+        /* child stdin already closed; bounded wait still follows */
+      }
+      let exited = await this.#waitForExitWithin(this.#options.shutdownTimeoutMs);
+      if (!exited && this.#child.exitCode === null && this.#child.signalCode === null) {
+        this.#terminateChildTree();
+        exited = await this.#waitForExitWithin(this.#options.shutdownTimeoutMs);
+      }
+      void exited;
     }
     this.#buffer = Buffer.alloc(0);
     this.#phase = "closed";
@@ -954,23 +1020,21 @@ export class GameAdapterProcessHost {
     this.#child.kill("SIGKILL");
   }
 
-  #waitForExit(): Promise<void> {
-    if (this.#child.exitCode !== null || this.#child.signalCode !== null) return Promise.resolve();
-    return new Promise<void>((resolve) => {
+  #waitForExitWithin(timeoutMs: number): Promise<boolean> {
+    if (this.#child.exitCode !== null || this.#child.signalCode !== null) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
       let settled = false;
-      const finish = (): void => {
+      const finish = (exited: boolean): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        this.#child.off("exit", finish);
-        resolve();
+        this.#child.off("exit", onExit);
+        resolve(exited);
       };
-      const timer = setTimeout(() => {
-        this.#child.kill("SIGKILL");
-        finish();
-      }, this.#options.shutdownTimeoutMs);
+      const onExit = (): void => finish(true);
+      const timer = setTimeout(() => finish(false), timeoutMs);
       timer.unref?.();
-      this.#child.once("exit", finish);
+      this.#child.once("exit", onExit);
     });
   }
 

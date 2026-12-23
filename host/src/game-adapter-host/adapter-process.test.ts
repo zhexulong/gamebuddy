@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
@@ -22,6 +23,7 @@ import {
 import { GAME_ADAPTER_PROTOCOL } from "../game-adapter-contract/contract.js";
 import { CompanionHostService } from "../host-service.js";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
+import { resolveWindowsPowerShell } from "../windows-powershell-executable.js";
 import {
   type GameAdapterObservationSink,
   GameAdapterProcessHost,
@@ -402,13 +404,21 @@ type RawAdapterBehavior =
   | "observation_result_queryId_mismatch"
   | "delayed_observation"
   | "speech_delivered_deliveryId_mismatch"
-  | "stop_settled_stopEpoch_mismatch";
+  | "stop_settled_stopEpoch_mismatch"
+  | "ignore_stdin_close";
 
 function rawAdapterScript(
-  input: Readonly<{ catalogs?: readonly unknown[]; behavior?: RawAdapterBehavior; capabilities?: unknown }>,
+  input: Readonly<{
+    catalogs?: readonly unknown[];
+    behavior?: RawAdapterBehavior;
+    capabilities?: unknown;
+    shutdownMarkerPath?: string;
+  }>,
 ): string {
-  return `import { createInterface } from "node:readline";
+  return `import { writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 const catalogs = ${JSON.stringify(input.catalogs ?? [])};
+const shutdownMarkerPath = ${JSON.stringify(input.shutdownMarkerPath ?? null)};
 const behavior = ${JSON.stringify(input.behavior ?? "none")};
 const capabilities = ${JSON.stringify(input.capabilities ?? FAKE_ADAPTER_CAPABILITIES)};
 const protocol = ${JSON.stringify(GAME_ADAPTER_PROTOCOL)};
@@ -551,6 +561,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   }
 });
 process.stdin.resume();
+if (shutdownMarkerPath !== null) {
+  process.stdin.on("end", () => {
+    writeFileSync(shutdownMarkerPath, "stdin_closed", "utf8");
+    process.exit(0);
+  });
+}
+if (behavior === "ignore_stdin_close") {
+  setInterval(() => {}, 1000);
+}
 `;
 }
 
@@ -559,6 +578,7 @@ async function launchRawAdapter(
     catalogs?: readonly unknown[];
     behavior?: RawAdapterBehavior;
     capabilities?: unknown;
+    shutdownMarkerPath?: string;
     options?: Partial<GameAdapterProcessOptions>;
   }>,
 ): Promise<Readonly<{ bridge: GameAdapterProcessHost; close: () => Promise<void> }>> {
@@ -891,6 +911,82 @@ test("a late response for a timed-out request is unmatched and fails the bridge 
   } finally {
     await fake.close();
   }
+});
+
+test("close delivers session.stop and a bounded graceful stdin-close window before containment kill", async () => {
+  const root = await canonicalTestRoot("gamebuddy-adapter-process-graceful-");
+  const markerPath = join(root, "shutdown.marker");
+  let raw: Awaited<ReturnType<typeof launchRawAdapter>> | undefined;
+  try {
+    raw = await launchRawAdapter({
+      catalogs: [catalogFrame(1)],
+      shutdownMarkerPath: markerPath,
+      options: { shutdownTimeoutMs: 1_000 },
+    });
+    await waitFor(() => raw?.bridge.catalogRevision !== undefined);
+    const bridge = raw.bridge;
+    await bridge.close("graceful_test");
+    assert.equal(bridge.phase, "closed");
+    assert.equal(await readFile(markerPath, "utf8"), "stdin_closed");
+  } finally {
+    await raw?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("close waits the bounded grace period for an unresponsive adapter before force containment kill", async () => {
+  const raw = await launchRawAdapter({
+    catalogs: [catalogFrame(1)],
+    behavior: "ignore_stdin_close",
+    options: { shutdownTimeoutMs: 300 },
+  });
+  try {
+    await waitFor(() => raw.bridge.catalogRevision !== undefined);
+    const started = Date.now();
+    await raw.bridge.close("force_after_grace");
+    const elapsed = Date.now() - started;
+    assert.equal(raw.bridge.phase, "closed");
+    assert.ok(elapsed >= 200, `close should wait the grace window before kill; elapsed=${String(elapsed)}ms`);
+    assert.ok(elapsed < 1_500, `close should stay bounded; elapsed=${String(elapsed)}ms`);
+  } finally {
+    await raw.close();
+  }
+});
+
+test("Windows stdio helper waits on the process handle for a fast-exiting child", async () => {
+  const powershell = resolveWindowsPowerShell();
+  if (process.platform !== "win32") {
+    assert.equal(powershell, undefined);
+    return;
+  }
+  assert.ok(powershell !== undefined);
+  const helper = fileURLToPath(new URL("../../resources/windows-player-launched-ai-client-job.ps1", import.meta.url));
+  const child = spawn(
+    powershell,
+    ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper],
+    { cwd: process.cwd(), env: { ...process.env }, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
+  );
+  const spec = JSON.stringify({
+    executable: process.execPath,
+    args: ["-e", "process.exit(0)"],
+    cwd: process.cwd(),
+    environment: testEnvironment(),
+    stdio: true,
+  });
+  child.stdin.write(`${spec}\n`);
+  child.stdin.end();
+  const result = await Promise.race([
+    new Promise<{ code: number | null; stderr: string }>((resolve) => {
+      let stderr = "";
+      child.stderr.on("data", (chunk: Buffer) => {
+        stderr += chunk.toString("utf8");
+      });
+      child.on("close", (code) => resolve({ code, stderr }));
+    }),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("stdio_helper_wait_timeout")), 5_000)),
+  ]);
+  assert.equal(result.code, 0, `stdio helper stderr: ${result.stderr}`);
+  assert.equal(result.stderr.includes("stdio_helper_failed"), false, result.stderr);
 });
 
 test("close rejects pending requests with the named close error", async () => {

@@ -160,6 +160,7 @@ export function createGameAdapterActionTools(
             deadlineMs,
             ...(stopEpoch === undefined ? {} : { stopEpoch }),
             ...(policy === undefined ? {} : { policy }),
+            ...(signal === undefined ? {} : { signal }),
             shouldStop: () => signal?.aborted === true,
           },
         );

@@ -123,6 +123,12 @@ public static class GameBuddyPlayerLaunchedJob
     private static extern bool CloseHandle(IntPtr handle);
 
     [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetExitCodeProcess(IntPtr processHandle, out uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr GetStdHandle(int nStdHandle);
 
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -253,6 +259,16 @@ public static class GameBuddyPlayerLaunchedJob
         process.ThreadHandle = IntPtr.Zero;
     }
 
+    public static int WaitForExit(GameBuddySuspendedProcess process)
+    {
+        if (process == null || process.ProcessHandle == IntPtr.Zero) throw new InvalidOperationException("process_start_failed");
+        uint wait = WaitForSingleObject(process.ProcessHandle, 0xFFFFFFFF);
+        if (wait != 0) throw new InvalidOperationException("process_wait_failed");
+        uint exitCode;
+        if (!GetExitCodeProcess(process.ProcessHandle, out exitCode)) throw new InvalidOperationException("process_exit_code_failed");
+        return unchecked((int)exitCode);
+    }
+
     public static void CloseHandleForProcess(GameBuddySuspendedProcess process)
     {
         if (process == null) return;
@@ -314,14 +330,10 @@ if ($stdioMode) {
       $commandLine,
       [string]$spec.cwd,
       [string[]]$envEntries)
-    $pidValue = $suspended.ProcessId
     [GameBuddyPlayerLaunchedJob]::AssignAndResume($job, $suspended)
+    $exitCode = [GameBuddyPlayerLaunchedJob]::WaitForExit($suspended)
     [GameBuddyPlayerLaunchedJob]::CloseHandleForProcess($suspended)
     $suspended = $null
-    $child = [System.Diagnostics.Process]::GetProcessById($pidValue)
-    $child.WaitForExit()
-    $exitCode = $child.ExitCode
-    $child.Dispose()
   } catch {
     if ($null -ne $suspended) {
       try { [GameBuddyPlayerLaunchedJob]::TerminateAndClose($suspended) } catch {}

@@ -16,6 +16,7 @@ import {
   type IntegrationStatusDetails,
   type IntegrationToolContext,
 } from "../game-integration-adapter.js";
+import { TERMINAL_EXECUTION_STATES, type TerminalExecutionState } from "../terminal-execution-states.generated.js";
 import {
   boundedToolName,
   createGameAdapterActionTools,
@@ -35,7 +36,10 @@ export type ExternalAdapterGameIntegrationAdapterOptions = Readonly<{
 type VisibleActionList = ReturnType<IntegrationActionCatalog["visibleActions"]>;
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/u;
-const PROTOCOL_CAPABILITIES = ["session", "observation", "action", "speech"] as const;
+const OPAQUE_ID = /^[A-Za-z0-9_.:-]{1,128}$/u;
+const ACTION_ID = /^[a-z][a-z0-9_.-]{0,127}$/u;
+const REASON_CODE = /^[a-z][a-z0-9_]{0,127}$/u;
+const TERMINAL_STATES: ReadonlySet<string> = new Set(TERMINAL_EXECUTION_STATES);
 const OBSERVATION_TOOL_SUFFIX = "query_observation";
 const MAX_OBSERVATION_KIND_CHARS = 64;
 const MAX_CURSOR_CHARS = 256;
@@ -70,40 +74,56 @@ function parseExternalAdapterPolicy(value: unknown): IntegrationActionPolicy {
   });
 }
 
+function mapExternalAdapterReceipt(receipt: unknown): IntegrationExecutionReceipt | null {
+  if (!isRecord(receipt)) return null;
+  const {
+    actionId,
+    actionVersion,
+    catalogRevision,
+    actionIdempotencyKey,
+    programContext,
+    status,
+    code,
+    worldRevision,
+  } = receipt;
+  if (typeof actionId !== "string" || !ACTION_ID.test(actionId)) return null;
+  if (typeof actionVersion !== "number" || !Number.isSafeInteger(actionVersion) || actionVersion < 1) return null;
+  if (typeof catalogRevision !== "number" || !Number.isSafeInteger(catalogRevision) || catalogRevision < 1) return null;
+  if (typeof actionIdempotencyKey !== "string" || !OPAQUE_ID.test(actionIdempotencyKey)) return null;
+  if (typeof status !== "string" || !TERMINAL_STATES.has(status)) return null;
+  if (code !== undefined && (typeof code !== "string" || !REASON_CODE.test(code))) return null;
+  if (typeof worldRevision !== "number" || !Number.isSafeInteger(worldRevision) || worldRevision < 0) return null;
+  let origin: Readonly<{ kind: "programme"; programId: string; nodeId: string }> | undefined;
+  if (programContext !== undefined) {
+    if (
+      !isRecord(programContext) ||
+      typeof programContext.programId !== "string" ||
+      !OPAQUE_ID.test(programContext.programId) ||
+      typeof programContext.nodeId !== "string" ||
+      !OPAQUE_ID.test(programContext.nodeId)
+    ) {
+      return null;
+    }
+    origin = { kind: "programme", programId: programContext.programId, nodeId: programContext.nodeId };
+  }
+  const evidence = isRecord(receipt.evidence) ? receipt.evidence : null;
+  return Object.freeze({
+    requestId: actionIdempotencyKey,
+    executionId: origin === undefined ? actionIdempotencyKey : `${origin.programId}:${origin.nodeId}`,
+    actionId,
+    ...(origin === undefined ? {} : { origin }),
+    state: status as TerminalExecutionState,
+    reasonCode: code ?? status,
+    revision: worldRevision,
+    evidence,
+  });
+}
+
 function parseExternalAdapterReceipt(details: unknown): IntegrationExecutionReceipt | null {
   if (!isRecord(details)) return null;
   const node = details.node;
   if (!isRecord(node)) return null;
-  const receipt = node.receipt;
-  if (!isRecord(receipt)) return null;
-  if (
-    typeof receipt.requestId !== "string" ||
-    receipt.requestId.length === 0 ||
-    typeof receipt.executionId !== "string" ||
-    receipt.executionId.length === 0 ||
-    typeof receipt.actionId !== "string" ||
-    !IDENTIFIER.test(receipt.actionId) ||
-    typeof receipt.status !== "string" ||
-    receipt.status.length === 0 ||
-    typeof receipt.code !== "string" ||
-    receipt.code.length === 0
-  ) {
-    return null;
-  }
-  const revision =
-    typeof receipt.worldRevision === "number" && Number.isSafeInteger(receipt.worldRevision)
-      ? receipt.worldRevision
-      : null;
-  const evidence = isRecord(receipt.evidence) ? receipt.evidence : null;
-  return Object.freeze({
-    requestId: receipt.requestId,
-    executionId: receipt.executionId,
-    actionId: receipt.actionId,
-    state: receipt.status,
-    reasonCode: receipt.code,
-    revision,
-    evidence,
-  });
+  return mapExternalAdapterReceipt(node.receipt);
 }
 
 function boundedObservationResultText(result: GameAdapterObservationResult): string {
@@ -256,8 +276,22 @@ export function createExternalAdapterGameIntegrationAdapter(
       ),
   });
 
+  const negotiated = host.negotiatedCapabilities;
+  if (
+    !(
+      Array.isArray(negotiated) &&
+      negotiated.every((capability) => typeof capability === "string" && IDENTIFIER.test(capability))
+    )
+  ) {
+    throw new Error("external_adapter_negotiated_capabilities_invalid");
+  }
+  const protocolCapabilities = Object.freeze([...negotiated]);
+  const actionNegotiated = protocolCapabilities.includes("action");
+  const observationNegotiated = protocolCapabilities.includes("observation");
   const actionIds = descriptors.map((action) => action.id);
-  const capabilities = Object.freeze([...new Set<string>([...PROTOCOL_CAPABILITIES, ...actionIds])]);
+  const capabilities = Object.freeze([
+    ...new Set<string>([...protocolCapabilities, ...(actionNegotiated ? actionIds : [])]),
+  ]);
 
   const actionToolNames = new Map<string, string>();
   for (const action of descriptors) {
@@ -268,9 +302,10 @@ export function createExternalAdapterGameIntegrationAdapter(
     actionToolNames.set(toolName, action.id);
   }
   const observationToolName = `${toolNamePrefix}${OBSERVATION_TOOL_SUFFIX}`;
-  const observationTool = actionToolNames.has(observationToolName)
-    ? undefined
-    : createObservationQueryTool(host, observationToolName, deadlineMs);
+  const observationTool =
+    !observationNegotiated || actionToolNames.has(observationToolName)
+      ? undefined
+      : createObservationQueryTool(host, observationToolName, deadlineMs);
 
   const assertConnection = (connection: GameConnection): void => {
     if (connection.module !== adapter || connection.scope.integrationId !== integrationId) {
@@ -308,12 +343,14 @@ export function createExternalAdapterGameIntegrationAdapter(
         context.policy === undefined ? (optionsPolicy ?? defaultPolicy) : parseExternalAdapterPolicy(context.policy);
       const visible = actionCatalog.visibleActions(registrations, capabilities, policy);
       const visibleActionIds = new Set(visible.map((entry) => entry.actionId));
-      const projected = createGameAdapterActionTools(host, {
-        toolNamePrefix,
-        deadlineMs,
-        ...(stopEpoch === undefined ? {} : { stopEpoch }),
-        policy,
-      });
+      const projected = actionNegotiated
+        ? createGameAdapterActionTools(host, {
+            toolNamePrefix,
+            deadlineMs,
+            ...(stopEpoch === undefined ? {} : { stopEpoch }),
+            policy,
+          })
+        : EMPTY_TOOLS;
       const actions = Object.freeze(
         projected.filter((tool) => {
           const actionId = actionToolNames.get(tool.name);
@@ -333,6 +370,7 @@ export function createExternalAdapterGameIntegrationAdapter(
     }),
     readState: (connection): IntegrationStateView => {
       assertConnection(connection);
+      const mappedLatest = host.latestReceipt === undefined ? null : mapExternalAdapterReceipt(host.latestReceipt);
       return {
         connected: host.phase === "ready",
         sessionId: host.sessionId,
@@ -341,24 +379,26 @@ export function createExternalAdapterGameIntegrationAdapter(
         capabilityRevision: null,
         registrations,
         snapshotRevision: host.catalogRevision ?? null,
-        activeExecution: null,
-        latestReceipt: null,
-        latestReasonCode: host.failure?.code ?? null,
+        activeExecution: host.activeExecution ?? null,
+        latestReceipt: mappedLatest,
+        latestReasonCode: mappedLatest?.reasonCode ?? host.failure?.code ?? null,
       };
     },
     status: (connection): IntegrationStatusDetails => {
       assertConnection(connection);
+      const mappedLatest = host.latestReceipt === undefined ? null : mapExternalAdapterReceipt(host.latestReceipt);
       return {
         connected: host.phase === "ready",
         capabilities: [...capabilities],
         snapshotRevision: host.catalogRevision ?? null,
-        latestReceiptState: null,
-        latestReasonCode: host.failure?.code ?? null,
+        latestReceiptState: mappedLatest?.state ?? null,
+        latestReasonCode: mappedLatest?.reasonCode ?? host.failure?.code ?? null,
       };
     },
-    cancelExecution: (connection) => {
+    cancelExecution: (connection, requestId, executionId, reasonCode) => {
       assertConnection(connection);
-      return "external_adapter_cancel_not_supported";
+      const reason = `cancel_execution:${reasonCode}:${requestId}:${executionId}`.slice(0, 128);
+      return host.stopSession({ stopEpoch: stopEpoch ?? 0, reason: reason.length > 0 ? reason : "cancel_execution" });
     },
     parseReceipt: (details: unknown) => parseExternalAdapterReceipt(details),
     actionIdForToolName: (toolName: string) => actionToolNames.get(toolName) ?? null,

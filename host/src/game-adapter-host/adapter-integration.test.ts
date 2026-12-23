@@ -40,6 +40,9 @@ type Receipt = Readonly<{
   actionId?: string;
   status?: string;
   result?: Record<string, unknown>;
+  actionIdempotencyKey?: string;
+  programContext?: Readonly<{ programId?: string; nodeId?: string }>;
+  worldRevision?: number;
   [key: string]: unknown;
 }>;
 
@@ -174,12 +177,20 @@ function connectionFor(module: GameIntegrationAdapter): GameConnection {
   };
 }
 
-function syntheticHost(adapterId: string, actions: readonly unknown[], phase = "ready"): GameAdapterProcessHost {
+function syntheticHost(
+  adapterId: string,
+  actions: readonly unknown[],
+  phase = "ready",
+  negotiatedCapabilities: readonly string[] = ["session", "observation", "action", "speech"],
+): GameAdapterProcessHost {
   return {
     phase,
     adapterId,
     sessionId: "ses_synthetic",
     catalogRevision: 1,
+    negotiatedCapabilities,
+    activeExecution: null,
+    latestReceipt: undefined,
     catalog: {
       revision: 1,
       actions,
@@ -220,10 +231,12 @@ test("external adapter conforms to the integration seam and projects prefixed ac
     assert.equal(adapter.actorId(connectionFor(adapter)), "probe_actor");
     assert.equal(adapter.isCancellationTool(moveToolName()), false);
     assert.equal(adapter.isCancellationTool(OBSERVATION_TOOL_NAME), false);
-    assert.equal(
-      adapter.cancelExecution(connectionFor(adapter), "request_1", "execution_1", "stop"),
-      "external_adapter_cancel_not_supported",
-    );
+    const cancelled = (await adapter.cancelExecution(connectionFor(adapter), "request_1", "execution_1", "stop")) as {
+      stopEpoch?: number;
+      status?: string;
+    };
+    assert.equal(cancelled.stopEpoch, 0);
+    assert.equal(cancelled.status, "cancelled");
     assert.deepEqual(adapter.knowledgeMetadata({}), {
       mounted: false,
       gameVersion: null,
@@ -308,9 +321,11 @@ test("external adapter conforms to the integration seam and projects prefixed ac
     const mappedReceipt = adapter.parseReceipt({
       node: {
         receipt: {
-          requestId: "request_1",
-          executionId: "execution_1",
           actionId: PROBE_ACTION_IDS.move,
+          actionVersion: 1,
+          catalogRevision: 1,
+          actionIdempotencyKey: "act_request_1",
+          programContext: { programId: "program_1", nodeId: "node_1" },
           status: "succeeded",
           code: "probe_probe_move",
           worldRevision: 10,
@@ -319,14 +334,32 @@ test("external adapter conforms to the integration seam and projects prefixed ac
       },
     });
     assert.deepEqual(mappedReceipt, {
-      requestId: "request_1",
-      executionId: "execution_1",
+      requestId: "act_request_1",
+      executionId: "program_1:node_1",
       actionId: PROBE_ACTION_IDS.move,
+      origin: { kind: "programme", programId: "program_1", nodeId: "node_1" },
       state: "succeeded",
       reasonCode: "probe_probe_move",
       revision: 10,
       evidence: { nativeEvent: "probe_probe_move" },
     });
+    const receiptWithoutCode = adapter.parseReceipt({
+      node: {
+        receipt: {
+          actionId: PROBE_ACTION_IDS.move,
+          actionVersion: 1,
+          catalogRevision: 1,
+          actionIdempotencyKey: "act_request_2",
+          status: "succeeded",
+          worldRevision: 11,
+        },
+      },
+    });
+    assert.equal(receiptWithoutCode?.requestId, "act_request_2");
+    assert.equal(receiptWithoutCode?.executionId, "act_request_2");
+    assert.equal(receiptWithoutCode?.origin, undefined);
+    assert.equal(receiptWithoutCode?.reasonCode, "succeeded");
+    assert.equal(receiptWithoutCode?.revision, 11);
     assert.equal(adapter.parseReceipt({ node: { receipt: { actionId: PROBE_ACTION_IDS.move } } }), null);
     assert.equal(adapter.parseReceipt("not-a-receipt"), null);
 
@@ -461,6 +494,63 @@ test("createToolSet hides denied actions and denied policy tags using scheduler 
   }
 });
 
+test("external adapter projects only negotiated capabilities and omits action tools when action is not negotiated", () => {
+  const host = syntheticHost(FAKE_ADAPTER_ID, [descriptor(PROBE_ACTION_IDS.move)], "ready", ["session", "observation"]);
+  const adapter = createExternalAdapterGameIntegrationAdapter(host, {
+    actorId: "probe_actor",
+    deadlineMs: 2_000,
+  });
+  const connection = connectionFor(adapter);
+  assert.deepEqual(adapter.readState(connection).capabilities, ["session", "observation"]);
+  assert.deepEqual(executableTools(adapter.createToolSet({ connection }).actions), []);
+  assert.equal(executableTools(adapter.createToolSet({ connection }).observation).length, 1);
+  const noObservation = syntheticHost(FAKE_ADAPTER_ID, [descriptor(PROBE_ACTION_IDS.move)], "ready", ["session"]);
+  const noObservationAdapter = createExternalAdapterGameIntegrationAdapter(noObservation, {
+    actorId: "probe_actor",
+    deadlineMs: 2_000,
+  });
+  assert.deepEqual(
+    executableTools(
+      noObservationAdapter.createToolSet({ connection: connectionFor(noObservationAdapter) }).observation,
+    ),
+    [],
+  );
+});
+
+test("projected stall tool exposes active execution and projects the latest cancelled receipt", async () => {
+  const harness = await launchHarness();
+  try {
+    const adapter = createExternalAdapterGameIntegrationAdapter(harness.bridge, {
+      actorId: "probe_actor",
+      deadlineMs: 2_000,
+      stopEpoch: 3,
+    });
+    const connection = connectionFor(adapter);
+    const tools = executableTools(adapter.createToolSet({ connection }).actions);
+    const stall = toolByName(tools, `${DEFAULT_TOOL_PREFIX}${PROBE_ACTION_IDS.stall}`);
+    const pending = stall.execute("call_stall_1", {});
+    const pendingRejection = assert.rejects(pending, /game_adapter_tool_action_cancelled/u);
+    await waitFor(() => adapter.readState(connection).activeExecution !== null);
+    const active = adapter.readState(connection).activeExecution;
+    assert.equal(active?.actionId, PROBE_ACTION_IDS.stall);
+    assert.equal(active?.state, "running");
+    const stopped = (await adapter.cancelExecution(connection, "request_stall", "exec", "user_cancel")) as {
+      stopEpoch?: number;
+      status?: string;
+    };
+    assert.equal(stopped.stopEpoch, 3);
+    assert.equal(stopped.status, "cancelled");
+    await pendingRejection;
+    const state = adapter.readState(connection);
+    assert.equal(state.activeExecution, null);
+    assert.equal(state.latestReceipt?.state, "cancelled");
+    assert.equal(state.latestReceipt?.reasonCode, "stopped_before_effect");
+    assert.equal(adapter.status(connection).latestReceiptState, "cancelled");
+  } finally {
+    await harness.close();
+  }
+});
+
 test("projected move tool executes through createToolSet with one journal side effect", async () => {
   const harness = await launchHarness();
   try {
@@ -480,7 +570,25 @@ test("projected move tool executes through createToolSet with one journal side e
     assert.equal(receipt.actionId, PROBE_ACTION_IDS.move);
     assert.equal(receipt.status, "succeeded");
     assert.deepEqual(receipt.result, { to: "farm" });
-    assert.equal(adapter.parseReceipt(result.details), null);
+    const parsedReceipt = adapter.parseReceipt(result.details);
+    assert.ok(parsedReceipt !== null);
+    assert.equal(parsedReceipt.actionId, PROBE_ACTION_IDS.move);
+    assert.equal(parsedReceipt.state, "succeeded");
+    assert.equal(parsedReceipt.reasonCode, "succeeded");
+    assert.equal(parsedReceipt.requestId, receipt.actionIdempotencyKey);
+    assert.equal(
+      parsedReceipt.executionId,
+      `${receipt.programContext?.programId ?? ""}:${receipt.programContext?.nodeId ?? ""}`,
+    );
+    assert.equal(parsedReceipt.revision, receipt.worldRevision);
+    assert.deepEqual(parsedReceipt.evidence, { nativeEvent: "probe_probe_move" });
+    const stateAfterMove = adapter.readState(connection);
+    assert.equal(stateAfterMove.activeExecution, null);
+    assert.equal(stateAfterMove.latestReceipt?.state, "succeeded");
+    assert.equal(stateAfterMove.latestReasonCode, "succeeded");
+    const statusAfterMove = adapter.status(connection);
+    assert.equal(statusAfterMove.latestReceiptState, "succeeded");
+    assert.equal(statusAfterMove.latestReasonCode, "succeeded");
 
     const effects = await readSideEffects(harness.journalPath);
     assert.equal(effects.length, 1);

@@ -519,6 +519,124 @@ test("stopSession cancels the in-flight node and pending nodes without dispatch"
   }
 });
 
+test("AbortSignal during an in-flight node sends session.stop and cancels pending nodes", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const calls = recordExecuteCalls(harness.bridge);
+    const stopCalls: { stopEpoch: number; reason: string }[] = [];
+    const originalStop = harness.bridge.stopSession.bind(harness.bridge);
+    Object.defineProperty(harness.bridge, "stopSession", {
+      configurable: true,
+      value: async (request: { stopEpoch: number; reason: string }) => {
+        stopCalls.push(request);
+        return await originalStop(request);
+      },
+    });
+    const controller = new AbortController();
+    const result = await runGameAdapterProgram(
+      harness.bridge,
+      {
+        programId: "dag-abort",
+        nodes: [
+          {
+            nodeId: "a",
+            actionId: PROBE_ACTION_IDS.stall,
+            actionVersion: 1,
+            arguments: {},
+          },
+          {
+            nodeId: "b",
+            actionId: PROBE_ACTION_IDS.move,
+            actionVersion: 1,
+            arguments: { to: "never-after-abort" },
+            dependsOn: ["a"],
+          },
+        ],
+      },
+      {
+        deadlineMs: 2_000,
+        stopEpoch: 5,
+        signal: controller.signal,
+        onNodeSent: (node) => {
+          if (node.nodeId === "a") controller.abort();
+        },
+      },
+    );
+    assert.equal(stopCalls.length, 1);
+    assert.equal(stopCalls[0]?.stopEpoch, 5);
+    assert.equal(stopCalls[0]?.reason, "program_stop:dag-abort");
+    assert.deepEqual(result.scheduledNodeIds, ["a"]);
+    assert.equal(result.nodes.a?.status, "cancelled");
+    assert.equal(result.nodes.a?.receipt?.code, "stopped_before_effect");
+    assert.equal(result.nodes.b?.status, "cancelled");
+    assert.equal(result.nodes.b?.receipt, undefined);
+    assert.equal(result.programStatus, "cancelled");
+    assert.equal(calls.length, 1);
+    assert.equal((await readSideEffects(harness.journalPath)).length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("shouldStop polled during an in-flight node sends session.stop and cancels pending nodes", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const calls = recordExecuteCalls(harness.bridge);
+    const stopCalls: { stopEpoch: number; reason: string }[] = [];
+    const originalStop = harness.bridge.stopSession.bind(harness.bridge);
+    Object.defineProperty(harness.bridge, "stopSession", {
+      configurable: true,
+      value: async (request: { stopEpoch: number; reason: string }) => {
+        stopCalls.push(request);
+        return await originalStop(request);
+      },
+    });
+    let stopRequested = false;
+    const result = await runGameAdapterProgram(
+      harness.bridge,
+      {
+        programId: "dag-poll-stop",
+        nodes: [
+          {
+            nodeId: "a",
+            actionId: PROBE_ACTION_IDS.stall,
+            actionVersion: 1,
+            arguments: {},
+          },
+          {
+            nodeId: "b",
+            actionId: PROBE_ACTION_IDS.move,
+            actionVersion: 1,
+            arguments: { to: "never-after-poll-stop" },
+            dependsOn: ["a"],
+          },
+        ],
+      },
+      {
+        deadlineMs: 2_000,
+        stopEpoch: 6,
+        shouldStop: () => stopRequested,
+        onNodeSent: (node) => {
+          if (node.nodeId === "a")
+            setTimeout(() => {
+              stopRequested = true;
+            }, 10);
+        },
+      },
+    );
+    assert.equal(stopCalls.length, 1);
+    assert.equal(stopCalls[0]?.stopEpoch, 6);
+    assert.equal(result.scheduledNodeIds.length, 1);
+    assert.equal(result.nodes.a?.status, "cancelled");
+    assert.equal(result.nodes.b?.status, "cancelled");
+    assert.equal(result.programStatus, "cancelled");
+    assert.equal(calls.length, 1);
+    assert.equal((await readSideEffects(harness.journalPath)).length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
 test("mid-program catalog republish fails closed without retry or rebind", async () => {
   const harness = await launchFixtureHarness();
   try {
