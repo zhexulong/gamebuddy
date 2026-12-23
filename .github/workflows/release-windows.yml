@@ -88,9 +88,10 @@ jobs:
       # this lane is the one that ships the browser artifact whose manifest, hash
       # and symlink boundaries it verifies (built here from this same tree, into
       # its own private staging directory). The static zone stays ordinary
-      # contributor CI's, and the mounted zone is named below. The zone's manifest
-      # test reads the emitted dist/, so this lane must build it first, exactly as
-      # ordinary contributor CI does before naming the same zone.
+      # contributor CI's, and the mounted zone runs in frozen-tavern-mounted.yml.
+      # The zone's manifest test reads the emitted dist/, so this lane must build
+      # it first, exactly as ordinary contributor CI does before naming the same
+      # zone.
       - run: pnpm --filter @gamebuddy/dialogue-web build
       - run: pnpm --filter @gamebuddy/dialogue-web test:artifact
       # Host tests mint only repository-built, fixed Windows helper pairs; they
@@ -117,68 +118,6 @@ jobs:
       # run, instead of reading an absent measurement as a pass.
       - name: Verify the committed live evidence
         run: node gates/data/check-release-live-evidence.mjs
-      # The player-visible side of the same release claim, run as the mounted gate
-      # zone. The zone's corpus is the whole tests/ journey directory, so the
-      # journeys the removed management/Chat shells used to carry (draft/rename,
-      # World Info bind and pending state, two-page consistency, stale-revision
-      # conflicts, zh-CN at 375x667, connection create/test/activate/model,
-      # Characters CRUD, lifecycle retention, the reviewed card import, the Chat
-      # Stop journey) run through the suites that own them now
-      # (management-surface-panels.spec.ts, character-card-import.spec.ts,
-      # chat-selection.spec.ts, sending-and-composer.spec.ts),
-      # and a renamed or re-added spec joins this gate instead of leaving a
-      # hand-written file list naming suites that no longer exist. The two provider
-      # journeys from the removed companion-turn suite have no home yet; they are
-      # reported rather than silently dropped.
-      - name: Install the browser journeys' Chromium
-        run: pnpm --dir dialogue-web exec playwright install --with-deps chromium
-      # Chat/Tavern is frozen as an optional surface; its mounted journey corpus is known red
-      # (111/672 in run 50831437906) from stale layout/copy assertions. Keep the run and report
-      # visible without blocking the Game/Host release gate.
-      - name: Tavern mounted browser journeys (frozen surface debt, non-blocking)
-        run: pnpm --filter @gamebuddy/dialogue-web test:mounted
-        continue-on-error: true
-      # The frontend criteria, and the corpus itself, as one gate. It runs the
-      # mounted zone's own corpus again - the whole dialogue-web/tests journey
-      # directory, so no hand-written file list can name a suite that was deleted -
-      # and requires that no journey was silently skipped or excluded, that every
-      # declared criterion holds (accessibility baseline, keyboard reach, layout
-      # floor, a quiet walk), and that the headline journeys are still there.
-      # Authority for the obligations:
-      # tools/fixtures/tavern-frontend-conformance/required-suites.json, executed by
-      # dialogue-web/tests/frontend-criteria.ts.
-      #
-      # This step keeps running without a provider credential, and that is a measured fact rather
-      # than an assumption: the contract's `credentialTestTitles` is empty and the only mention of
-      # CPA_OAI_API_KEY under dialogue-web/tests is a prose comment (i18n.test.mjs:181), so no
-      # journey in this corpus skips on a missing credential and nothing downgrades to a declared
-      # skip. A journey that does start skipping still fails, which is the gate working as designed.
-      - name: Tavern frontend conformance gate (frozen surface debt, non-blocking)
-        run: node tools/run-tavern-frontend-conformance.mjs --report tavern-frontend-conformance.json
-        continue-on-error: true
-      # Screenshots, traces and the page snapshots of any failure, so a broken
-      # journey is diagnosable from the run without a local reproduction.
-      - name: Upload browser journey failures
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tavern-browser-journey-failures
-          if-no-files-found: ignore
-          path: |
-            dialogue-web/test-results
-            dialogue-web/playwright-report
-      # The frontend criteria report is the one live artifact this job still produces for the
-      # Chat/Tavern claim, so it is kept with the run instead of a runner scratch path. Uploaded on
-      # every outcome so a failure is still auditable. The management outcomes, the operation
-      # mapping, the release live gate verdict and the memory fold report used to be here too; they
-      # are committed evidence now (tools/fixtures/live-evidence), not run outputs.
-      - name: Upload the frontend criteria report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tavern-frontend-conformance
-          if-no-files-found: warn
-          path: tavern-frontend-conformance.json
       # Recovery cleanup is repository-owned and derives only this exact protected
       # workflow run root. It never accepts a path or scans TEMP. The native
       # inspector remains the authority for Windows reparse-chain verification.

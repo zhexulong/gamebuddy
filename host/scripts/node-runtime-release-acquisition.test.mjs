@@ -60,12 +60,14 @@ test("release workflow supplies only bounded identity facts and keeps acquisitio
   assert.ok(signingValues.length > 0, "the signing lane's own declarations must be inside the population this reads");
   for (const [, name, value] of signingValues)
     assert.match(value, /^\$\{\{ secrets\.GAMEBUDDY_/u, `${name} must come from the protected environment's secrets, not from this workflow`);
-  // The lane uploads its own named evidence, the assembled release handed to the publishing job, and the verified
-  // Host generation for local R6/R1 live verification; exactly one job may write the repository - the one that
-  // publishes it. A second writer fails here.
+  // The lane uploads the assembled release handed to the publishing job and the verified Host generation for
+  // local R6/R1 live verification; exactly one job may write the repository - the one that publishes it. A
+  // second writer fails here. The frozen Tavern mounted journeys and their reports live in
+  // frozen-tavern-mounted.yml instead of this release lane.
   const uploaded = [...workflow.matchAll(/uses: actions\/upload-artifact@v4\n\s+with:\n\s+name: ([a-z0-9-]+)/g)].map((match) => match[1]).sort();
   const downloaded = [...workflow.matchAll(/uses: actions\/download-artifact@v4\n\s+with:\n\s+name: ([a-z0-9-]+)/g)].map((match) => match[1]);
-  assert.deepEqual(uploaded, ["gamebuddy-host-dist", "gamebuddy-player-release", "tavern-browser-journey-failures", "tavern-frontend-conformance"]);
+  assert.deepEqual(uploaded, ["gamebuddy-host-dist", "gamebuddy-player-release"]);
+  assert.doesNotMatch(workflow, /test:mounted|run-tavern-frontend-conformance|playwright install --with-deps chromium/);
   assert.match(workflow, /name: gamebuddy-host-dist\n\s+if-no-files-found: error\n\s+include-hidden-files: true\n\s+path: host\/dist/);
   assert.deepEqual(downloaded, ["gamebuddy-player-release"], "the assembled release is consumed by the publishing job and by nothing else");
   assert.equal([...workflow.matchAll(/^\s+contents: write$/gm)].length, 1, "exactly one job may write the repository: the one that publishes");
