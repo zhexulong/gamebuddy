@@ -428,12 +428,6 @@ export const EXEMPTIONS = Object.freeze([
     detail:
       "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
-  {
-    script: "test:release-live-evidence",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
 ]);
 
 const normalize = (path) => path.replaceAll("\\", "/");

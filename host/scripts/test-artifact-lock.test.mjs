@@ -127,12 +127,14 @@ test("a live lock is rejected and preserved", async () => {
 test("an unknown owner is not reclaimed, while a proven dead owner is reclaimed", async () => {
   const unknownPath = await temporaryLock();
   const unknownOwner = await writeLock(unknownPath);
+  let unknownRan = false;
   await assert.rejects(
-    withTestArtifactLock(async () => {}, { lockPath: unknownPath, processProbe: async () => "unknown" }),
+    withTestArtifactLock(async () => { unknownRan = true; }, { lockPath: unknownPath, processProbe: async () => "unknown" }),
     (error) =>
       error.message ===
       `host_test_artifact_already_in_use:${unknownPath}:pid=${unknownOwner.pid}:owner_state=unknown`,
   );
+  assert.equal(unknownRan, false);
   assert.deepEqual(await readTestArtifactLock(unknownPath), unknownOwner);
 
   const deadPath = await temporaryLock();

@@ -14,14 +14,30 @@ public sealed class HostBootstrapWatchdogTests
         ThreadPool.GetMinThreads(out var minWorker, out var minIo);
         ThreadPool.GetMaxThreads(out var maxWorker, out var maxIo);
         var poolThreads = Math.Max(1, ThreadPool.ThreadCount);
-        using var release = new ManualResetEventSlim(false);
-        using var started = new CountdownEvent(poolThreads);
+        var release = new ManualResetEventSlim(false);
+        var started = new CountdownEvent(poolThreads);
+        var finished = new CountdownEvent(poolThreads);
+        var queued = 0;
         try
         {
             Assert.True(ThreadPool.SetMinThreads(1, 1));
             Assert.True(ThreadPool.SetMaxThreads(poolThreads, poolThreads));
             for (var index = 0; index < poolThreads; index++)
-                ThreadPool.QueueUserWorkItem(_ => { started.Signal(); release.Wait(); });
+            {
+                queued++;
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        started.Signal();
+                        release.Wait();
+                    }
+                    finally
+                    {
+                        finished.Signal();
+                    }
+                });
+            }
             // Every existing worker either picks up a blocker or is already the thread running
             // this test; either way no spare worker remains for a thread-pool timer callback.
             started.Wait(TimeSpan.FromMilliseconds(500));
@@ -38,6 +54,13 @@ public sealed class HostBootstrapWatchdogTests
             release.Set();
             ThreadPool.SetMaxThreads(maxWorker, maxIo);
             ThreadPool.SetMinThreads(minWorker, minIo);
+            // A blocker can enter after the watchdog assertion finishes when the pool was saturated;
+            // wait every callback out before disposing the events it still touches.
+            if (queued > 0 && !finished.Wait(TimeSpan.FromSeconds(10)))
+                throw new InvalidOperationException("watchdog fixture workers did not finish");
+            release.Dispose();
+            started.Dispose();
+            finished.Dispose();
         }
     }
 
