@@ -377,10 +377,13 @@ export function validatePromotionSources({
   if (envelopeProblem !== null) failures.push(envelopeProblem);
   const hostDeclarationReadable = hostValidators.problem === undefined;
   const hostActionIds = hostValidators.actions;
-  if (hostDeclarationReadable)
-    for (const actionId of hostActionIds)
+  if (!hostDeclarationReadable) {
+    failures.push(hostValidators.problem);
+  } else {
+    for (const actionId of hostActionIds) {
       if (!executionRequestUnion.includes(actionId)) failures.push(`host_request_declaration_not_in_union:${actionId}`);
-      else failures.push(hostValidators.problem);
+    }
+  }
   for (const actionId of executionRequestUnion)
     if (hostDeclarationReadable && !hostActionIds.includes(actionId))
       failures.push(`host_request_declaration_missing:${actionId}`);
