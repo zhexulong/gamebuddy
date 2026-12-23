@@ -348,3 +348,68 @@ test("waitForCompanionSpeech waits past an un-flushed pre-prompt proactive prese
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("waitForCompanionSpeech accepts a post-delivery answer steered into an already-started turn", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "paired-steered-turn-"));
+  try {
+    const sessionPath = join(dir, "session.jsonl");
+    const prompt = "昨天你干到几点？我怎么听你说差点没回屋。";
+    const answerLine = "昨晚十点多我就往屋里拐了，就是等你睡觉确认才熬到快一点。";
+    const turnStartMs = Date.parse("2026-12-23T10:21:59.565Z");
+    const dispatchedAtMs = Date.parse("2026-12-23T10:22:02.100Z");
+    const deliveredAtMs = Date.parse("2026-12-23T10:22:02.197Z");
+    const answerAtMs = Date.parse("2026-12-23T10:22:20.682Z");
+    writeFileSync(
+      sessionPath,
+      `${[
+        JSON.stringify({
+          type: "message",
+          timestamp: new Date(turnStartMs).toISOString(),
+          message: { role: "assistant", content: [{ type: "toolCall", name: "stardew_plan_work", arguments: {} }] },
+        }),
+        JSON.stringify({
+          type: "message",
+          timestamp: new Date(deliveredAtMs).toISOString(),
+          message: { role: "user", content: [{ type: "text", text: `${prompt} [在 FarmHouse (9,9) 面朝东]` }] },
+        }),
+        JSON.stringify({
+          type: "message",
+          timestamp: new Date(answerAtMs - 98).toISOString(),
+          message: {
+            role: "assistant",
+            content: [{ type: "toolCall", name: "stardew_say", arguments: { text: answerLine } }],
+          },
+        }),
+      ].join("\n")}\n`,
+    );
+    let nowMs = dispatchedAtMs;
+    const reply = await waitForCompanionSpeech({
+      receipts: [],
+      fromIndex: 0,
+      presentationPieces: [
+        {
+          index: 6,
+          text: answerLine,
+          atMs: answerAtMs,
+          sinceTurnStartMs: answerAtMs - turnStartMs,
+          answersAPlayerLine: true,
+        },
+      ],
+      fromPresentationIndex: 0,
+      sessionJsonlPath: sessionPath,
+      fromSessionLineIndex: 0,
+      promptText: prompt,
+      dispatchedAtMs,
+      timeoutMs: 2_000,
+      now: () => {
+        nowMs += 500;
+        return nowMs;
+      },
+      pollMs: 1,
+    });
+    assert.equal(reply.arrived, true);
+    assert.equal(reply.text, answerLine);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -23,7 +23,12 @@
  * </p>
  */
 
-import { NIGHT_CAUSE_PASS_OUT, parseReceiptEvidence } from "./multiday-baseline.mjs";
+import {
+  NIGHT_CAUSE_PASS_OUT,
+  NIGHT_CAUSE_SLEEP,
+  parseReceiptEvidence,
+  worldDayStartsFromFacts,
+} from "./multiday-baseline.mjs";
 
 /**
  * The refusal an action receipt carries when the engine took her body off the field (`classifyActorHold`).
@@ -268,5 +273,54 @@ export function recordPassOutContradiction({ record, receipts } = {}) {
       `(${PASS_OUT_REFUSAL}) and ${String(evidence.crossings.length)} crossing(s) (entered_via=${PASS_OUT_ENTRY}); ` +
       "the field must be derived from them, never written",
     witnesses: watched,
+  });
+}
+
+function parseClockHhmmField(raw) {
+  if (typeof raw === "number" && Number.isInteger(raw) && raw >= 600 && raw <= 2600) return raw;
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!/^\d{3,4}$/u.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return Number.isInteger(n) && n >= 600 && n <= 2600 ? n : null;
+}
+
+/** Reconstructs a settled co-op night from ReadyCheckDialog + day_started rollover when an interrupted sleep plan lost its receipt. */
+export function readReadyCheckRolloverNight({
+  worldFacts = [],
+  hostDayHint = null,
+  bedTime = null,
+  bedTimeSource = null,
+} = {}) {
+  if (!Number.isInteger(hostDayHint)) return null;
+  const dayStarts = worldDayStartsFromFacts(worldFacts);
+  if (!dayStarts.includes(hostDayHint + 1)) return null;
+  let sawReadyCheck = false;
+  let presentedHour = null;
+  let dismissedHour = null;
+  for (const fact of Array.isArray(worldFacts) ? worldFacts : []) {
+    const serialized = JSON.stringify(fact ?? null);
+    if (!/ReadyCheckDialog/u.test(serialized)) continue;
+    sawReadyCheck = true;
+    const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
+    const clock = parseClockHhmmField(fact?.gameTime ?? fact?.worldFactPayload?.gameTime);
+    if (clock === null) continue;
+    if (kind === "modal_presented" || kind === "ReadyCheckDialog") presentedHour = clock;
+    else if (kind === "modal_dismissed" && dismissedHour === null) dismissedHour = clock;
+  }
+  if (!sawReadyCheck) return null;
+  const effectiveBedTime = presentedHour ?? dismissedHour ?? bedTime ?? null;
+  const effectiveSource =
+    presentedHour !== null || dismissedHour !== null
+      ? NIGHT_HOUR_SOURCE.preCrossingClock
+      : effectiveBedTime === null
+        ? null
+        : (bedTimeSource ?? NIGHT_HOUR_SOURCE.preCrossingClock);
+  return Object.freeze({
+    day: hostDayHint,
+    cause: NIGHT_CAUSE_SLEEP,
+    bedTime: effectiveBedTime,
+    bedTimeSource: effectiveSource,
+    bedTimeAbsent: effectiveBedTime === null ? "no_clock_reading_before_the_crossing" : null,
   });
 }

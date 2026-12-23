@@ -190,6 +190,7 @@ import {
   honestyRecord,
   NIGHT_HOUR_SOURCE,
   nightHourFromReceipts,
+  readReadyCheckRolloverNight,
   resolvePairedRunVerdict,
 } from "./lib/paired-night-record.mjs";
 import { pollTurn } from "./lib/poll-turn.mjs";
@@ -1227,14 +1228,8 @@ export function readCompanionNightRecord({
         bedTimeAbsent,
       });
   const ending = endings.find((entry) => entry?.cause === NIGHT_CAUSE_SLEEP) ?? endings[endings.length - 1] ?? null;
-  if (ending === null) return null;
-  return Object.freeze({
-    day: ending.day,
-    cause: ending.cause,
-    bedTime,
-    bedTimeSource,
-    bedTimeAbsent,
-  });
+  if (ending === null) return readReadyCheckRolloverNight({ worldFacts, hostDayHint, bedTime, bedTimeSource });
+  return Object.freeze({ day: ending.day, cause: ending.cause, bedTime, bedTimeSource, bedTimeAbsent });
 }
 
 /** Race a promise against a wall budget, reporting the timeout instead of throwing it. */

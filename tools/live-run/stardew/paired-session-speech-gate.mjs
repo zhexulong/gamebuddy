@@ -139,6 +139,7 @@ function findCompanionSpeechCandidate({
     if (isPreGateSessionText(sessionContext, piece?.text)) return false;
     if (
       hasPromptText &&
+      !Number.isFinite(sessionContext?.deliveredAtMs) &&
       Number.isFinite(piece?.atMs) &&
       Number.isFinite(piece?.sinceTurnStartMs) &&
       piece.atMs - piece.sinceTurnStartMs < effectiveSince

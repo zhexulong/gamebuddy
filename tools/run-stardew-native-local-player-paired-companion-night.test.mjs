@@ -154,3 +154,46 @@ test("a judged day is not an unmeasured one", async () => {
   assert.equal(dayAcceptanceReading(undefined), "not_measured", "a day with no judgement keeps the absence word");
   assert.equal(dayAcceptanceReading(null), "not_measured", "and so does a null");
 });
+
+test("readCompanionNightRecord recognizes ReadyCheckDialog + day_started rollover when an in-bed sleep plan was interrupted", () => {
+  const worldFacts = [
+    {
+      kind: "modal_presented",
+      gameTime: "2420",
+      payloadJson: JSON.stringify({ modalType: "ReadyCheckDialog" }),
+    },
+    {
+      kind: "modal_dismissed",
+      gameTime: "2510",
+      payloadJson: JSON.stringify({ modalType: "ReadyCheckDialog" }),
+    },
+    {
+      kind: "day_started",
+      eventId: "day_started_day_5",
+      gameTime: "0600",
+      payloadJson: JSON.stringify({ day: 5, season: "spring", dayOfMonth: 6 }),
+    },
+  ];
+  const record = readCompanionNightRecord({
+    worldFacts,
+    receipts: [],
+    preCrossingClock: gameClockMs(1800),
+    hostDayHint: 4,
+  });
+  assert.equal(record?.day, 4);
+  assert.equal(record?.cause, "sleep");
+  assert.equal(record?.bedTime, 2420);
+  assert.equal(record?.bedTimeSource, "pre_crossing_clock");
+  assert.equal(record?.bedTimeAbsent, null);
+
+  assert.equal(
+    readCompanionNightRecord({
+      worldFacts: [worldFacts[2]],
+      receipts: [],
+      preCrossingClock: gameClockMs(1800),
+      hostDayHint: 4,
+    }),
+    null,
+    "day_started without ReadyCheckDialog must stay null",
+  );
+});
