@@ -47,7 +47,6 @@
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -55,6 +54,7 @@ import {
   mkdtempSync,
   readdirSync,
   readlinkSync,
+  realpathSync,
   rmdirSync,
   rmSync,
   statSync,
@@ -68,26 +68,11 @@ import { containedChildEnvironment } from "./lib/crash-report-containment.mjs";
 import { REPO_BINDING_ENV_KEYS } from "./lib/index-tree.mjs";
 import { runWhenEntry } from "./scripts/cli-entry.mjs";
 
-/** Ignored machine/build trees copied into the snapshot so module paths stay inside the measured worktree. */
-const COPY_DEPENDENCY_TREES = Object.freeze(["host/dist-test"]);
-
 /** Dependency trees hard-linked into the snapshot so real paths remain inside the measured worktree. */
-const HARDLINK_DEPENDENCY_TREES = Object.freeze([
-  "node_modules",
-  "host/node_modules",
-  "dialogue-web/node_modules",
-  "host/native/windows-stale-lock-reclaimer/.dist",
-  "host/native/windows-reparse-inspector/.dist",
-  "host/native/windows-af-unix-reparse-fixture/.dist",
-  "host/native/windows-stardew-folder-picker/.dist",
-]);
+const HARDLINK_DEPENDENCY_TREES = Object.freeze(["node_modules", "host/node_modules", "dialogue-web/node_modules"]);
 
-/** Reference trees a snapshot may borrow from the source checkout after the committed tree is proven. */
-const DEPENDENCY_TREES = Object.freeze([
-  "ref",
-  "design",
-  "integrations/stardew/tests/actiondevelopmentactionsurfaceexport/bin",
-]);
+/** External reference mounts not owned by this repository; they are not commit bytes and are named as such. */
+const DEPENDENCY_TREES = Object.freeze(["ref"]);
 
 const GITLINK_RECORD = /^160000 commit ([0-9a-f]{40})\t(.+)$/u;
 const OUTPUT_BUFFER_BYTES = 64 * 1024 * 1024;
@@ -234,19 +219,6 @@ function linkDependencyTrees({ root, worktree }) {
   return links;
 }
 
-function copyDependencyTrees({ root, worktree }) {
-  const copied = [];
-  for (const relative of COPY_DEPENDENCY_TREES) {
-    const source = join(root, relative);
-    if (!existsSync(source)) continue;
-    const destination = join(worktree, relative);
-    mkdirSync(dirname(destination), { recursive: true });
-    cpSync(source, destination, { recursive: true, force: true });
-    copied.push(destination);
-  }
-  return copied;
-}
-
 function cloneTreeWithLinks(sourceRoot, destinationRoot, source, destination) {
   const state = lstatSync(source);
   if (state.isSymbolicLink()) {
@@ -297,6 +269,63 @@ function hardlinkDependencyTrees({ root, worktree }) {
     copied.push(destination);
   }
   return copied;
+}
+
+function sameCanonicalPath(left, right) {
+  const canonical = (value) => {
+    try {
+      return realpathSync.native(value);
+    } catch {
+      return resolve(value);
+    }
+  };
+  const [a, b] = [canonical(left), canonical(right)];
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+/** Materialize the private design documentation mount from its own committed HEAD, not its dirty worktree. */
+function prepareDesignWorktree({ root, worktree, git }) {
+  const designRoot = join(root, "design");
+  if (!existsSync(designRoot)) return null;
+  const top = git(["rev-parse", "--show-toplevel"], designRoot);
+  const designTop = top.stdout.trim();
+  if (top.status !== 0 || designTop === "" || !sameCanonicalPath(designTop, designRoot))
+    throw new Error("clean_snapshot_design_not_repository:design must be its own git worktree");
+  const head = git(["rev-parse", "HEAD"], designRoot);
+  const revision = head.stdout.trim();
+  if (head.status !== 0 || !/^[0-9a-f]{40}$/u.test(revision)) throw new Error("clean_snapshot_design_head_unresolved");
+  const dirty = git(["status", "--porcelain=v1", "--untracked-files=all"], designRoot);
+  const dirtyPaths =
+    dirty.status === 0 ? dirty.stdout.split(String.fromCharCode(10)).filter((line) => line.trim() !== "").length : null;
+  const target = join(worktree, "design");
+  const added = git(["worktree", "add", "--detach", target, revision], designRoot);
+  if (added.status !== 0) {
+    rmSync(target, { recursive: true, force: true });
+    throw new Error(`clean_snapshot_design_worktree_failed:${firstLine(added.stderr) || firstLine(added.stdout)}`);
+  }
+  const clean = git(["status", "--porcelain=v1"], target);
+  if (clean.status !== 0 || clean.stdout.trim() !== "") {
+    throw new Error("clean_snapshot_design_worktree_not_clean");
+  }
+  return { repoRoot: designRoot, path: target, revision, dirtyPaths };
+}
+
+function removeDesignWorktree(design) {
+  if (design === null) return true;
+  spawnSync("git", ["worktree", "remove", "--force", design.path], {
+    cwd: design.repoRoot,
+    encoding: "utf8",
+    windowsHide: true,
+    env: isolatedEnvironment(process.env),
+  });
+  rmSync(design.path, { recursive: true, force: true, maxRetries: 3 });
+  spawnSync("git", ["worktree", "prune"], {
+    cwd: design.repoRoot,
+    encoding: "utf8",
+    windowsHide: true,
+    env: isolatedEnvironment(process.env),
+  });
+  return !existsSync(design.path);
 }
 
 function linkPinnedSubmodules({ root, worktree, revision, git }) {
@@ -446,6 +475,7 @@ export function runCleanSnapshot({
     return blocked("clean_snapshot_worktree_add_failed", detail, base);
   }
   const links = [];
+  let design = null;
   let result = null;
   try {
     const refused = assertCleanSnapshot({ git, worktree, revision: sha });
@@ -455,7 +485,8 @@ export function runCleanSnapshot({
       links.push(...linkDependencyTrees({ root: repoRoot, worktree }));
       links.push(...linkPinnedSubmodules({ root: repoRoot, worktree, revision: sha, git }));
       hardlinkDependencyTrees({ root: repoRoot, worktree });
-      copyDependencyTrees({ root: repoRoot, worktree });
+      design = prepareDesignWorktree({ root: repoRoot, worktree, git });
+      if (design !== null) base.design = { revision: design.revision, dirtyPaths: design.dirtyPaths };
       if (typeof onSnapshotReady === "function") onSnapshotReady({ ...base, links: links.length });
       const child = runSnapshotChild({ command, args, worktree, env, spawn, stdio });
       result = withBase(child.refused ?? child.result, base, links.length);
@@ -466,8 +497,15 @@ export function runCleanSnapshot({
     if (keep) {
       result = { ...result, kept: true };
     } else {
+      const designRemoved = removeDesignWorktree(design);
       for (const link of links.reverse()) removeJunction(link);
-      if (!removeWorktree({ git, root: repoRoot, worktree }))
+      if (!designRemoved)
+        result = blocked(
+          "clean_snapshot_cleanup_failed",
+          `design worktree ${design.path} is still on disk after removal`,
+          base,
+        );
+      else if (!removeWorktree({ git, root: repoRoot, worktree }))
         result = blocked(
           "clean_snapshot_cleanup_failed",
           `${worktree} is still on disk after git worktree remove --force and prune`,
@@ -521,6 +559,15 @@ function deltaLines(delta) {
   });
 }
 
+function designLines(result) {
+  const design = result.design;
+  if (design === undefined || design === null) return [];
+  return [
+    `clean_snapshot_design: HEAD=${design.revision.slice(0, 12)} clean worktree measured; ` +
+      `source dirty_paths=${design.dirtyPaths ?? "unreadable"} not measured`,
+  ];
+}
+
 function deltaHeader(result) {
   if (result.delta === undefined) return [];
   const lines = [];
@@ -535,6 +582,7 @@ function deltaHeader(result) {
       `(staged=${result.delta.staged}, unstaged=${result.delta.unstaged}, untracked=${result.delta.untracked})`,
   );
   lines.push(...deltaLines(result.delta));
+  lines.push(...designLines(result));
   return lines;
 }
 

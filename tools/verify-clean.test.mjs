@@ -17,7 +17,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -257,4 +257,41 @@ test("the snapshot worktree is removed after the run and non-zero exits propagat
   assert.equal(missing.exitCode, 2);
   assert.equal(missing.code, "clean_snapshot_command_unavailable");
   assert.equal(existsSync(missing.worktree), false, "snapshot worktree must be removed after a blocked command");
+});
+
+test("a dirty private design mount is measured at its own clean HEAD and reported separately", () => {
+  const scriptLines = [
+    'import { readFileSync } from "node:fs";',
+    'const text = readFileSync("design/doc.txt", "utf8").trim();',
+    'if (text !== "committed") { console.error("dirty_design_read:" + text); process.exit(9); }',
+    'process.stdout.write("design_head_ok:" + text + String.fromCharCode(10));',
+  ];
+  const repo = makeRepository({
+    ".gitignore": "design/",
+    "state.txt": "ok",
+    "read-design.mjs": scriptLines.join(String.fromCharCode(10)) + String.fromCharCode(10),
+  });
+  const design = join(repo, "design");
+  mkdirSync(design);
+  git(design, ["init", "-q"]);
+  writeFiles(design, { "doc.txt": "committed\n" });
+  commitAll(design, "design fixture");
+  const designHead = git(design, ["rev-parse", "HEAD"]).trim();
+  writeFileSync(join(design, "doc.txt"), "dirty\n", "utf8");
+  const container = mkdtempSync(join(tmpdir(), "verify-clean-design-container-"));
+  roots.push(container);
+  const passed = runCleanSnapshot({
+    root: repo,
+    command: "node",
+    args: ["read-design.mjs"],
+    container,
+    stdio: "pipe",
+  });
+  assert.equal(passed.status, "passed", JSON.stringify(passed));
+  assert.match(passed.stdout, /design_head_ok:committed/u);
+  assert.equal(passed.design.revision, designHead);
+  assert.equal(passed.design.dirtyPaths, 1);
+  assert.equal(readFileSync(join(design, "doc.txt"), "utf8"), "dirty\n");
+  assert.equal(existsSync(passed.worktree), false);
+  assert.deepEqual(readdirSync(container), []);
 });
