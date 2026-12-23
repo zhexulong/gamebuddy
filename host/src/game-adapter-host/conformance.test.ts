@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-
+import { CompanionEventPump, type PendingBatch } from "../event-pump.js";
 import {
   FAKE_ADAPTER_CAPABILITIES,
   FAKE_ADAPTER_ID,
@@ -9,7 +9,6 @@ import {
   PROBE_ACTION_IDS,
 } from "../game-adapter-contract/adapter-conformance-fixture.js";
 import { AdapterConformanceHost } from "../game-adapter-contract/conformance-host.test-support.js";
-import { CompanionEventPump, type PendingBatch } from "../event-pump.js";
 import { ADAPTER_OBSERVATION_SEMANTIC_KIND, GameAdapterObservationAdmission } from "./observation-admission.js";
 
 const PLAYER_INPUT = Object.freeze({
@@ -63,7 +62,7 @@ test("a real fake-adapter process observation reaches the Host prompt through pr
     const batch = batches[0];
     assert.ok(batch !== undefined);
     assert.ok(
-      batch.text.includes("<<<ADAPTER OBSERVATION world event: event-a ADAPTER OBSERVATION>>>"),
+      batch.text.includes('<<<ADAPTER OBSERVATION world event: event-a {"cells":["event-a"]} ADAPTER OBSERVATION>>>'),
       `the real adapter process observation did not reach the prompt: ${batch.text}`,
     );
     const deliveredFact = batch.facts.find((fact) => fact.semanticKind === ADAPTER_OBSERVATION_SEMANTIC_KIND);
