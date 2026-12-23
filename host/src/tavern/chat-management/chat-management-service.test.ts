@@ -573,7 +573,7 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     const survivor = { chatThreadId: "chat-" + "6".repeat(16), chatSurfaceSessionId: "surface-" + "6".repeat(16) };
     await createChat(survivor.chatThreadId, survivor.chatSurfaceSessionId);
     const { openProductionContinuityStore } = await import(new URL("../continuity-semantic-store/continuity-semantic-production-store.js", storeUrl).href);
-    const { PRODUCTION_AUTHORITY_RECORD_NAMES, createCanonicalProductionAuthorityAdmission } = await import(new URL("../continuity-semantic-provisioning/continuity-semantic-provisioning.internal.js", storeUrl).href);
+    const { PRODUCTION_AUTHORITY_RECORD_NAMES, createCanonicalProductionAuthorityAdmission } = await import(new URL("../continuity-semantic-store/continuity-semantic-provisioning.internal.js", storeUrl).href);
     const control = openProductionContinuityStore({ runtimeRoot: root + "/" + PRODUCTION_AUTHORITY_RECORD_NAMES.authorityDirectory });
     try {
       const bootstrap = { principal, bootstrapOperationId: "bootstrap_01", authorityGeneration: 1, authorityRootIdentity: createCanonicalProductionAuthorityAdmission(root).authorityRootIdentity };

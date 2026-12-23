@@ -7,8 +7,8 @@ import { canonicalTestRoot } from "../test-support/canonical-test-root.test-supp
 import {
   type ChatRuntimeBindingExecution,
   withConsumedChatRuntimeBinding,
-} from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
-import { createTestChatRuntimeBinding } from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.js";
+} from "./continuity-semantic-chat-runtime-binding.internal.js";
+import { createTestChatRuntimeBinding } from "./continuity-semantic-chat-runtime-binding.test-support.js";
 import type { ProductionChatRuntimePermit } from "../continuity-semantic-store/continuity-semantic-production-store.js";
 import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
 import { identityKey, resolveRuntimePaths } from "../runtime.js";

@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import type { ChatRuntimeBindingExecution } from "../../../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
-import { withConsumedChatRuntimeBinding } from "../../../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
-import { createTestChatRuntimeBinding } from "../../../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.js";
-import { prepareExactChatRuntimeConstruction } from "../../../continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.js";
+import type { ChatRuntimeBindingExecution } from "../../../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.js";
+import { withConsumedChatRuntimeBinding } from "../../../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.js";
+import { createTestChatRuntimeBinding } from "../../../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.test-support.js";
+import { prepareExactChatRuntimeConstruction } from "../../../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.js";
 import type { ProductionChatRuntimePermit } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
 import { DEFAULT_IDENTITY_PROFILE, identityProfileMetadata, writeIdentityProfile } from "../../../identity-profile.js";
 import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";

@@ -212,12 +212,12 @@ test("production TypeScript emits exactly the two roots' reachable closure", asy
     for (const required of [
       "tavern/player-turn-acceptance.internal.js",
       "tavern/provider-attempt-claim.internal.js",
-      "continuity-semantic-provisioning/continuity-semantic-provisioning.internal.js",
+      "continuity-semantic-store/continuity-semantic-provisioning.internal.js",
       "continuity-semantic-store/continuity-semantic-production-store.js",
       "continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js",
     ]) assert.ok(emitted.includes(required));
     const provisioner = await readFile(
-      join(emittedRoot, "continuity-semantic-provisioning", "continuity-semantic-provisioning.internal.js"),
+      join(emittedRoot, "continuity-semantic-store", "continuity-semantic-provisioning.internal.js"),
       "utf8",
     );
     for (const forbiddenTestControl of [

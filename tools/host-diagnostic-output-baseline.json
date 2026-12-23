@@ -12,7 +12,7 @@
     "composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-context-assembly.ts": 1,
     "composition/stardew/player-launched-fixture-worker-support.ts": 1,
     "composition/stardew/stardew-integration-launcher-body-program.internal.ts": 3,
-    "continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts": 1,
+    "continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.ts": 1,
     "continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts": 10,
     "gameplay-task-subagent.ts": 2,
     "games/stardew/local-stardew-bridge.ts": 1,

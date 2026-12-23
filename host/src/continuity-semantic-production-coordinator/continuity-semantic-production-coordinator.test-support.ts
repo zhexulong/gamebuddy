@@ -7,11 +7,11 @@ import {
   releaseReservedChatRuntimeMaterialization,
   reserveChatRuntimeMaterialization,
   withConsumedChatRuntimeBinding,
-} from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
+} from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.js";
 import type {
   ChatRuntimeMaterializer,
   MaterializedChatRuntime,
-} from "../continuity-semantic-chat-runtime-materializer/continuity-semantic-chat-runtime-materializer.internal.js";
+} from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-materializer.internal.js";
 import type {
   ProductionChatRuntimePermit,
   ProductionChatRuntimePrepareOutcome,

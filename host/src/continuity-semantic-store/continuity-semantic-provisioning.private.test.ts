@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { canonicalTestRootSync } from "../test-support/canonical-test-root.test-support.js";
-import { PRODUCTION_CONTINUITY_STORE_SCHEMA_VERSION } from "../continuity-semantic-store/continuity-semantic-production-store.js";
+import { PRODUCTION_CONTINUITY_STORE_SCHEMA_VERSION } from "./continuity-semantic-production-store.js";
 import {
   decideProductionAuthorityMountMode,
   fingerprintDatabase,

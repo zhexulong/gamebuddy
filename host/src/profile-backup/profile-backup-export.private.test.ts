@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
-import { provisionFreshProductionContinuity } from "../continuity-semantic-provisioning/continuity-semantic-provisioning.internal.js";
+import { provisionFreshProductionContinuity } from "../continuity-semantic-store/continuity-semantic-provisioning.internal.js";
 import { identityKey, resolveRuntimePaths } from "../runtime-identity.js";
 import { PlayerPreferenceStore, playerPreferencePath } from "../settings/player-preference-store.js";
 import { CHAT_THREAD_SCHEMA_VERSION, createChatThreadStore } from "../tavern/chat-thread-store.js";

@@ -42,14 +42,10 @@ test("Chat binding construction has no path-based manifest loader and production
   // seam check pinned to the production source rather than emitted output.
   const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
   const { shape: bindingSource } = readSourceShape(
-    join(
-      sourceRoot,
-      "continuity-semantic-chat-runtime-binding",
-      "continuity-semantic-chat-runtime-binding.internal.ts",
-    ),
+    join(sourceRoot, "continuity-semantic-chat-runtime", "continuity-semantic-chat-runtime-binding.internal.ts"),
   );
   const { shape: publicSource } = readSourceShape(
-    join(sourceRoot, "continuity-semantic-chat-runtime-binding", "continuity-semantic-chat-runtime-binding.ts"),
+    join(sourceRoot, "continuity-semantic-chat-runtime", "continuity-semantic-chat-runtime-binding.ts"),
   );
   const { shape: coordinatorSource } = readSourceShape(
     join(

@@ -5,7 +5,7 @@ import test from "node:test";
 import {
   openProductionContinuityStore,
   PRODUCTION_CONTINUITY_STORE_SCHEMA_VERSION,
-} from "../continuity-semantic-store/continuity-semantic-production-store.js";
+} from "./continuity-semantic-production-store.js";
 import {
   PRODUCTION_STORE_DATABASE,
   rewriteProductionStoreAsVersion45,

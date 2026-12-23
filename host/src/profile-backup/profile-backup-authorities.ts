@@ -50,7 +50,7 @@ export type ProfileBackupAuthorityId =
  * under `tavern-paths.ts`'s `playerRoot`), `tavern/v3` (`chat-thread-store.ts`), and
  * `world-info-management/` (`world-info-management.ts`). The per-identity members are the
  * three files `runtime-identity.ts` names on the identity root, the semantic authority
- * directory `continuity-semantic-provisioning` creates, and the Magic Context store the
+ * directory `continuity-semantic-store` creates, and the Magic Context store the
  * runtime points `MAGIC_CONTEXT_STORAGE_DIR` at.
  */
 export const PROFILE_BACKUP_AUTHORITIES: readonly ProfileBackupAuthority[] = Object.freeze([

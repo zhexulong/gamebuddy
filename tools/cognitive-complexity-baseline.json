@@ -570,10 +570,10 @@
       "value": 31
     },
     {
-      "id": "ts:host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",
+      "id": "ts:host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",
       "language": "ts",
-      "name": "host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",
-      "file": "host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts",
+      "name": "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",
+      "file": "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.ts",
       "line": 234,
       "value": 31
     },
@@ -610,18 +610,18 @@
       "value": 37
     },
     {
-      "id": "ts:host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts#string",
+      "id": "ts:host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#string",
       "language": "ts",
-      "name": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts#string",
-      "file": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts",
+      "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#string",
+      "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
       "line": 981,
       "value": 40
     },
     {
-      "id": "ts:host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts#value",
+      "id": "ts:host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#value",
       "language": "ts",
-      "name": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts#value",
-      "file": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts",
+      "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#value",
+      "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
       "line": 1008,
       "value": 44
     },

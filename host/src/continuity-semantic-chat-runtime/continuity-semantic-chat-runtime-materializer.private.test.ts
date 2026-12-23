@@ -11,9 +11,9 @@ import {
   type ReservedChatRuntimeMaterialization,
   reserveChatRuntimeMaterialization,
   withConsumedChatRuntimeBinding,
-} from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
-import type { ChatRuntimeBinding } from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.js";
-import { createTestChatRuntimeBinding } from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.js";
+} from "./continuity-semantic-chat-runtime-binding.internal.js";
+import type { ChatRuntimeBinding } from "./continuity-semantic-chat-runtime-binding.js";
+import { createTestChatRuntimeBinding } from "./continuity-semantic-chat-runtime-binding.test-support.js";
 import type { ProductionChatRuntimePermit } from "../continuity-semantic-store/continuity-semantic-production-store.js";
 import { closeMaterializedChatRuntime } from "./continuity-semantic-chat-runtime-materializer.internal.js";
 import { createTestChatRuntimeMaterializer } from "./continuity-semantic-chat-runtime-materializer.test-support.js";
@@ -115,10 +115,7 @@ async function inActiveBinding<T>(
 }
 
 test("Chat materializer source graph has the sole production Chat runtime owner and no caller factory seam", async () => {
-  const folder = resolve(
-    dirname(fileURLToPath(import.meta.url)),
-    "../../src/continuity-semantic-chat-runtime-materializer",
-  );
+  const folder = resolve(dirname(fileURLToPath(import.meta.url)), "../../src/continuity-semantic-chat-runtime");
   const publicSource = await (await import("node:fs/promises")).readFile(
     join(folder, "continuity-semantic-chat-runtime-materializer.ts"),
     "utf8",

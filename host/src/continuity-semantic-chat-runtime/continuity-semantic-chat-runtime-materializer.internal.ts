@@ -3,7 +3,7 @@ import {
   consumeReservedChatRuntimeMaterialization,
   type ReservedChatRuntimeMaterialization,
   releaseReservedChatRuntimeMaterialization,
-} from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
+} from "./continuity-semantic-chat-runtime-binding.internal.js";
 import type {
   ProductionChatRuntimePermit,
   ProductionChatRuntimeReceipt,

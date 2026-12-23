@@ -30,9 +30,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { withConsumedChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts";
-import { createTestChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.ts";
-import { prepareExactChatRuntimeConstruction } from "../../host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts";
+import { withConsumedChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts";
+import { createTestChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.test-support.ts";
+import { prepareExactChatRuntimeConstruction } from "../../host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.ts";
 import { createGameRuntimeAttachment } from "../../host/src/composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.ts";
 import { resolveFarmhandPreviewModelConfig } from "../../host/src/composition/stardew/farmhand-companion-preview.ts";
 import { DEFAULT_IDENTITY_PROFILE, identityProfileMetadata, writeIdentityProfile } from "../../host/src/identity-profile.ts";

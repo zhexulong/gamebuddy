@@ -6,7 +6,7 @@ import { canonicalTestRootSync } from "../test-support/canonical-test-root.test-
 import {
   createFreshSemanticProductionAuthorityFromDeploymentManifest,
   createInitialChatResumeSemanticProductionAuthorityFromDeploymentManifest,
-} from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js";
+} from "./continuity-semantic-production-coordinator.internal.js";
 import { loadHostDeploymentManifest } from "../deployment-manifest.js";
 import { identityKey } from "../runtime.js";
 import { createChatThreadStore } from "../tavern/chat-thread-store.js";

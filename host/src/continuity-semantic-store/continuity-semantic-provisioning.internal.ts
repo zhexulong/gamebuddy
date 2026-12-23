@@ -26,7 +26,7 @@ import {
   type ProductionContinuityStore,
   type ProductionGameSessionWorldBindingSlotAuthority,
   type ProductionSagaStore,
-} from "../continuity-semantic-store/continuity-semantic-production-store.js";
+} from "./continuity-semantic-production-store.js";
 
 const AUTHORITY_DIRECTORY_NAME = ".gamebuddy-semantic-continuity-v1";
 const DATABASE_NAME = "gamebuddy-continuity-v1.sqlite";

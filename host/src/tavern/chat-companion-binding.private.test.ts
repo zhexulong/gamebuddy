@@ -32,9 +32,9 @@ import { canonicalTestRoot } from "../test-support/canonical-test-root.test-supp
 import {
   type ChatRuntimeBindingExecution,
   withConsumedChatRuntimeBinding,
-} from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
-import { createTestChatRuntimeBinding } from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.js";
-import { prepareExactChatRuntimeConstruction } from "../continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.js";
+} from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.js";
+import { createTestChatRuntimeBinding } from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.test-support.js";
+import { prepareExactChatRuntimeConstruction } from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.js";
 import type { ProductionChatRuntimePermit } from "../continuity-semantic-store/continuity-semantic-production-store.js";
 import { identityProfileMetadata } from "../identity-profile.js";
 import { buildChatCompanionSystemPrompt } from "../companion-prompt-assembly.js";

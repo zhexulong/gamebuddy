@@ -434,7 +434,7 @@ function evaluateRoute(expression, resolve) {
  * guessing which declaration the dispatcher meant would be the exact drift this gate exists to find.
  *
  * The names a `path:` field can name are returned beside the values, and only those whose every declaration is
- * STRING-SHAPED (it starts with a quote). `host/src/continuity-semantic-provisioning/…internal.ts:818` declares
+ * STRING-SHAPED (it starts with a quote). `host/src/continuity-semantic-store/…internal.ts:818` declares
  * `const string = (): string => {`, a helper whose name is a type keyword, and an interface field `path: string;` is
  * not a registration - the declaration's own shape is what tells the two apart, not a list of type names here.
  */

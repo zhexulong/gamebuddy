@@ -25,7 +25,7 @@ test("runtime-identity leaf carries no project imports or runtime facade depende
 
 test("Chat construction no longer imports the runtime facade or runtime core", async () => {
   const source = await sourceOf(
-    "continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts",
+    "continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.ts",
   );
   assert.doesNotMatch(source, /from "\.\.\/runtime\.js"/u);
   assert.doesNotMatch(source, /from "\.\.\/runtime-core\.internal\.js"/u);
