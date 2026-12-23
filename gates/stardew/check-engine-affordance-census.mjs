@@ -142,11 +142,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { Language, Parser } from "web-tree-sitter";
-import { fail } from "../../tools/lib/gate-preamble.mjs";
 import {
   assertStardewDecompileRoot,
   STARDEW_DECOMPILE_ROOT_RELATIVE_PATH,
 } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
+import { fail } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);

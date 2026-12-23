@@ -3,19 +3,18 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
+import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 import {
   type CompiledPlan,
   compilePlanScript,
   PLAN_GUARDED_FAMILIES,
   PLAN_ITERATION_CONDITIONS,
-  type PlanIterationCondition,
   PLAN_ROW_IDENTITY,
   PLAN_SNAPSHOT_READINGS,
+  type PlanIterationCondition,
   type PublishedPlanAction,
   planActionsFromRegistrations,
 } from "./games/stardew/tools/body-program-script.js";
-import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * A DEFENCE THE SUBMITTER CANNOT KNOW IS NOT THE SUBMITTER'S: the arguments that are READINGS of the submit-moment

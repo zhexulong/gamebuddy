@@ -50,7 +50,7 @@ export const gateDeclaration = {
   kind: "ratchet",
 };
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCsharpParser } from "../../tools/lib/csharp-parser.mjs";

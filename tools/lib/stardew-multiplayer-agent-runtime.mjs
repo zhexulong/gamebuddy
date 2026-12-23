@@ -31,7 +31,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -166,7 +166,7 @@ async function ensurePairedModelProfile(runtimeRoot) {
   );
   const needsGap = (surface) =>
     existing === null || existing[surface]?.providerId === undefined || existing[surface]?.modelId === undefined;
-  if (!needsGap("chat") && !needsGap("game")) return false;
+  if (!(needsGap("chat") || needsGap("game"))) return false;
   await writeFile(
     path,
     JSON.stringify({

@@ -97,9 +97,9 @@ import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Language, Parser } from "web-tree-sitter";
-import { stripComments } from "./audit-stardew-test-shape.mjs";
 import { describeUntracked, untrackedSources } from "../../tools/lib/indexed-sources.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { stripComments } from "./audit-stardew-test-shape.mjs";
 
 const require = createRequire(import.meta.url);
 

@@ -36,8 +36,8 @@ export const gateDeclaration = {
 
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { fail } from "../../tools/lib/gate-preamble.mjs";
 import { assertStardewDecompileRoot } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
+import { fail } from "../../tools/lib/gate-preamble.mjs";
 import {
   collectDispatchUnit,
   indexMethodBodies,

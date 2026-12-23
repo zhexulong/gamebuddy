@@ -25,8 +25,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const RUNNER = join(dirname(fileURLToPath(import.meta.url)), "run-stardew-native-local-agent-ab-live.mjs");
 /** The functions the hooks call, and the assembly they reach. Renaming one of these must fail this gate, not skip it. */

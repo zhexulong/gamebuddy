@@ -41,7 +41,8 @@ export const gateDeclaration = {
   tier: "l0",
   kind: "totality",
 };
-import { readFileSync, readdirSync, statSync } from "node:fs";
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
@@ -196,7 +197,7 @@ export function check(root) {
           matchesEnforcer(block) &&
           new RegExp(`\\b${escapeRegExp(field)}\\b`, "u").test(block),
       );
-    if (!namedInContract && !coveredByReflection && !nonStatusFloorCovered) {
+    if (!(namedInContract || coveredByReflection || nonStatusFloorCovered)) {
       findings.push(
         `a generation floor (${relativePath}:${field}) has no restart case: no test exercises ${enforcerMethod || field} stale/restart ordering for ${owner}`,
       );

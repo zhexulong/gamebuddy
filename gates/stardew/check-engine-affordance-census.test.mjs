@@ -32,7 +32,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-
+import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
   AFFORDANCE_DECLARATIONS,
   AFFORDANCE_MARKERS,
@@ -44,8 +45,6 @@ import {
   REASON_KINDS,
   readRegisterSeams,
 } from "./check-engine-affordance-census.mjs";
-import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
-import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const CENSUS_TOOL = path.join(REPOSITORY_ROOT, "gates", "stardew", "check-engine-affordance-census.mjs");

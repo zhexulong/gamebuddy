@@ -6,22 +6,22 @@ export const gateDeclaration = {
 };
 
 import { constants } from "node:fs";
-import { access, readFile, readdir } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-descriptors.mjs";
-import { namedRunner } from "../../tools/lib/stardew-action-gate-route.mjs";
-import { frozenStringArray } from "./check-action-surface-parity.mjs";
-import { TARGET_FIELD as STARDEW_SNAPSHOT_TARGET_FIELD } from "./audit-stardew-discovery-channels.mjs";
+// ONE READING OF THE HELLO'S PROJECTION for both artifacts that must agree about it: the producer that publishes the
+// source snapshot and this gate. Two readers would be two spellings of the same fact.
+import { helloProjectedRegistrationCatalogs } from "../../integrations/stardew/action-development/src/action-source-projection-producer.mjs";
 import {
   handlerDispatch,
   handlerFieldReads,
 } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 import { readModSources } from "../../integrations/stardew/action-development/src/analysis/stardew-mod-csharp-source.mjs";
-// ONE READING OF THE HELLO'S PROJECTION for both artifacts that must agree about it: the producer that publishes the
-// source snapshot and this gate. Two readers would be two spellings of the same fact.
-import { helloProjectedRegistrationCatalogs } from "../../integrations/stardew/action-development/src/action-source-projection-producer.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { namedRunner } from "../../tools/lib/stardew-action-gate-route.mjs";
+import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-descriptors.mjs";
+import { TARGET_FIELD as STARDEW_SNAPSHOT_TARGET_FIELD } from "./audit-stardew-discovery-channels.mjs";
+import { frozenStringArray } from "./check-action-surface-parity.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 
@@ -377,10 +377,10 @@ export function validatePromotionSources({
   if (envelopeProblem !== null) failures.push(envelopeProblem);
   const hostDeclarationReadable = hostValidators.problem === undefined;
   const hostActionIds = hostValidators.actions;
-  if (!hostDeclarationReadable) failures.push(hostValidators.problem);
-  else
+  if (hostDeclarationReadable)
     for (const actionId of hostActionIds)
       if (!executionRequestUnion.includes(actionId)) failures.push(`host_request_declaration_not_in_union:${actionId}`);
+      else failures.push(hostValidators.problem);
   for (const actionId of executionRequestUnion)
     if (hostDeclarationReadable && !hostActionIds.includes(actionId))
       failures.push(`host_request_declaration_missing:${actionId}`);
@@ -688,7 +688,7 @@ export function executionRequestEnvelopeProblem(source) {
     "u",
   );
   if (!derivedSet.test(source)) return "execution_request_envelope_action_set_not_declaration_derived";
-  if (!body.includes("isExecutionAction(value.action)") || !body.includes('return "unknown_action";'))
+  if (!(body.includes("isExecutionAction(value.action)") && body.includes('return "unknown_action";')))
     return "execution_request_envelope_not_declaration_derived";
   return null;
 }
@@ -791,10 +791,12 @@ function validateHostWrapperFactory(gameTools, routes) {
   const factory = extractUniqueHostWrapperFactoryBody(gameTools);
   if (factory === null) failures.push("host_wrapper_factory_boundary_invalid");
   if (
-    !factory?.includes("executeGameAction(") ||
-    !factory?.includes("definition.action") ||
-    !factory?.includes("definition.toArgs") ||
-    !factory?.includes("callerRequestIds(params)")
+    !(
+      factory?.includes("executeGameAction(") &&
+      factory?.includes("definition.action") &&
+      factory?.includes("definition.toArgs") &&
+      factory?.includes("callerRequestIds(params)")
+    )
   )
     failures.push("host_shared_wrapper_factory_invalid");
 

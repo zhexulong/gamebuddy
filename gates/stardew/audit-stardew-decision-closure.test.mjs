@@ -27,8 +27,8 @@ import {
   auditStardewDecisionClosure,
   MOD_DEFINITIONS_PATH,
   PROTOCOL_PATH,
-  SNAPSHOT_VOCABULARY_PATH,
   projectionFields,
+  SNAPSHOT_VOCABULARY_PATH,
 } from "./audit-stardew-decision-closure.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");

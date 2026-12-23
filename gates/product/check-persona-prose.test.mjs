@@ -19,9 +19,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
+import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
-  VIOLATION,
   batchContents,
   changedProse,
   documentLeaves,
@@ -29,8 +28,8 @@ import {
   judge,
   presetPromptLeaves,
   runCheck,
+  VIOLATION,
 } from "./check-persona-prose.mjs";
-import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const GATE = resolve(dirname(fileURLToPath(import.meta.url)), "check-persona-prose.mjs");
 const CARD = "assets/tavern/presets/default-companion/card.json";

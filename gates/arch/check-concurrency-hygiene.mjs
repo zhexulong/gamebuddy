@@ -379,7 +379,7 @@ function drainsTailMap(sourceFile, node) {
 function processMember(node) {
   if (node === undefined || node === null) return null;
   if (isWholeEnvironment(node)) return { kind: "env", slot: null, whole: true };
-  if (!typescript.isPropertyAccessExpression(node) && !typescript.isElementAccessExpression(node)) return null;
+  if (!(typescript.isPropertyAccessExpression(node) || typescript.isElementAccessExpression(node))) return null;
   const owner = node.expression;
   if (
     typescript.isPropertyAccessExpression(owner) &&
