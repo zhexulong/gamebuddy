@@ -255,6 +255,7 @@ internal static class Program
     {
         InstalledGenerationRollback.Result.NothingToRollBack => "nothing_to_roll_back",
         InstalledGenerationRollback.Result.TargetUnavailable => "target_unavailable",
+        InstalledGenerationRollback.Result.Unreadable => "unreadable",
         InstalledGenerationRollback.Result.PointerBusy => "pointer_busy",
         _ => "unavailable",
     };
@@ -514,10 +515,11 @@ internal static class Program
                     voiceLease = await voiceSupervisor.StartAsync(plan, cancellationToken).ConfigureAwait(false);
                 }
             }
-            catch (HostLaunchUnavailableException)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 // Voice child could not start: Host continues on pure text.
                 voiceLease = null;
+                VoiceLaunchVerdictRecord.Write(layout.OperationalRoot, VoiceLaunchVerdictRecord.StartFailedOutcome, VoiceLaunchVerdictRecord.StartFailedCode);
             }
 
             var hostOptions = new HostBootstrapEnvironmentOptions
