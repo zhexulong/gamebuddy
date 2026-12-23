@@ -1,0 +1,332 @@
+{
+  "schema": "stardew-day6-recipes-fixture/v1",
+  "source": "D:\\Steam\\steamapps\\common\\Stardew Valley\\Content (LocalizedContent zh-CN)",
+  "locale": "zh-CN",
+  "extractedAt": "2026-12-23T20:38:08.7727088Z",
+  "recipes": [
+    {
+      "targetId": "Cobblestone_Path",
+      "recipeKey": "Cobblestone Path",
+      "displayName": "鹅卵石小径",
+      "description": "放在地上修建小路，也可以装饰地板。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)390",
+          "displayName": "石头",
+          "count": 1
+        }
+      ],
+      "produces": [
+        "(O)411 鹅卵石小径"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": false,
+      "rawLine": "390 1/Field/411/false/default/"
+    },
+    {
+      "targetId": "Gate",
+      "recipeKey": "Gate",
+      "displayName": "大门",
+      "description": "让你有办法穿过围栏。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 10
+        }
+      ],
+      "produces": [
+        "(O)325 大门"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": false,
+      "rawLine": "388 10/Home/325/false/default/"
+    },
+    {
+      "targetId": "Gravel_Path",
+      "recipeKey": "Gravel Path",
+      "displayName": "砾石小径",
+      "description": "放在地上修建小路，也可以装饰地板。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)390",
+          "displayName": "石头",
+          "count": 1
+        }
+      ],
+      "produces": [
+        "(O)407 砾石小径"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": false,
+      "rawLine": "390 1/Field/407/false/default/"
+    },
+    {
+      "targetId": "Stone_Sign",
+      "recipeKey": "Stone Sign",
+      "displayName": "石牌",
+      "description": "在此上使用一个道具，即可改变显示的内容。道具不会被消耗掉。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)390",
+          "displayName": "石头",
+          "count": 25
+        }
+      ],
+      "produces": [
+        "(BC)38 石牌"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": true,
+      "rawLine": "390 25/Home/38/true/default/"
+    },
+    {
+      "targetId": "Text_Sign",
+      "recipeKey": "Text Sign",
+      "displayName": "文字标牌",
+      "description": "你可以在这个标牌上写一条信息。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 25
+        }
+      ],
+      "produces": [
+        "(BC)TextSign 文字标牌"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": true,
+      "rawLine": "388 25/Home/TextSign/true/default/"
+    },
+    {
+      "targetId": "Wood_Fence",
+      "recipeKey": "Wood Fence",
+      "displayName": "木围栏",
+      "description": "让小草以及动物呆在里面！",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 2
+        }
+      ],
+      "produces": [
+        "(O)322 木围栏"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": false,
+      "rawLine": "388 2/Field/322/false/default/"
+    },
+    {
+      "targetId": "Wood_Path",
+      "recipeKey": "Wood Path",
+      "displayName": "木头小径",
+      "description": "放在地上修建小路，也可以装饰地板。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 1
+        }
+      ],
+      "produces": [
+        "(O)405 木头小径"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": false,
+      "rawLine": "388 1/Field/405/false/default/"
+    },
+    {
+      "targetId": "Wood_Sign",
+      "recipeKey": "Wood Sign",
+      "displayName": "木牌",
+      "description": "在此上使用一个道具，即可改变显示的内容。道具不会被消耗掉。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 25
+        }
+      ],
+      "produces": [
+        "(BC)37 木牌"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": true,
+      "rawLine": "388 25/Home/37/true/default/"
+    },
+    {
+      "targetId": "Campfire",
+      "recipeKey": "Campfire",
+      "displayName": "篝火",
+      "description": "提供一点亮光。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)390",
+          "displayName": "石头",
+          "count": 10
+        },
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 10
+        },
+        {
+          "qualifiedItemId": "(O)771",
+          "displayName": "纤维",
+          "count": 10
+        }
+      ],
+      "produces": [
+        "(BC)146 篝火"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": true,
+      "rawLine": "390 10 388 10 771 10/Home/146/true/default/"
+    },
+    {
+      "targetId": "Chest",
+      "recipeKey": "Chest",
+      "displayName": "宝箱",
+      "description": "收藏你的物品的地方。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 50
+        }
+      ],
+      "produces": [
+        "(BC)130 宝箱"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": true,
+      "rawLine": "388 50/Home/130/true/default/"
+    },
+    {
+      "targetId": "Torch",
+      "recipeKey": "Torch",
+      "displayName": "火把",
+      "description": "能提供少许亮光。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 1
+        },
+        {
+          "qualifiedItemId": "(O)92",
+          "displayName": "树液",
+          "count": 2
+        }
+      ],
+      "produces": [
+        "(O)93 火把"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": false,
+      "rawLine": "388 1 92 2/Field/93/false/default/"
+    },
+    {
+      "targetId": "Scarecrow",
+      "recipeKey": "Scarecrow",
+      "displayName": "稻草人",
+      "description": "防止乌鸦袭击你的农作物。范围有限（大约半径 8 格）。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)388",
+          "displayName": "木材",
+          "count": 50
+        },
+        {
+          "qualifiedItemId": "(O)382",
+          "displayName": "煤炭",
+          "count": 1
+        },
+        {
+          "qualifiedItemId": "(O)771",
+          "displayName": "纤维",
+          "count": 20
+        }
+      ],
+      "produces": [
+        "(BC)8 稻草人"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": true,
+      "rawLine": "388 50 382 1 771 20/Home/8/true/s Farming 1/"
+    },
+    {
+      "targetId": "Basic_Fertilizer",
+      "recipeKey": "Basic Fertilizer",
+      "displayName": "初级肥料",
+      "description": "稍微提高土壤品质，增加你种出高品质作物的几率。使用时加到犁过的土地中。",
+      "ingredients": [
+        {
+          "qualifiedItemId": "(O)92",
+          "displayName": "树液",
+          "count": 2
+        }
+      ],
+      "produces": [
+        "(O)368 初级肥料"
+      ],
+      "producedPerCraft": 1,
+      "bigCraftable": false,
+      "rawLine": "92 2/Field/368/false/s Farming 1/"
+    }
+  ],
+  "items": [
+    {
+      "qualifiedItemId": "(O)390",
+      "displayName": "石头",
+      "description": "一种常见的材料，在加工和建筑中有很广泛的用途。"
+    },
+    {
+      "qualifiedItemId": "(O)388",
+      "displayName": "木材",
+      "description": "结实而有韧性的植物材料，有非常广泛的用途。"
+    },
+    {
+      "qualifiedItemId": "(O)382",
+      "displayName": "煤炭",
+      "description": "一种可燃的矿石，可用于加工和熔炼。"
+    },
+    {
+      "qualifiedItemId": "(O)771",
+      "displayName": "纤维",
+      "description": "源自植物的原生材料。"
+    },
+    {
+      "qualifiedItemId": "(O)378",
+      "displayName": "铜矿石",
+      "description": "一种常见的矿石，能被熔炼成铜锭。"
+    },
+    {
+      "qualifiedItemId": "(O)92",
+      "displayName": "树液",
+      "description": "树里取出来的液体。"
+    },
+    {
+      "qualifiedItemId": "(O)472",
+      "displayName": "防风草种子",
+      "description": "春天播种。4 天成熟。"
+    },
+    {
+      "qualifiedItemId": "(O)770",
+      "displayName": "混合种子",
+      "description": "各种种子都有一点。种下它们，看看长出来什么东西！"
+    },
+    {
+      "qualifiedItemId": "(O)614",
+      "displayName": "绿茶",
+      "description": "由轻加工的茶叶制成的令人愉快的提神饮料。"
+    },
+    {
+      "qualifiedItemId": "(O)240",
+      "displayName": "农夫午餐",
+      "description": "保证你能够继续工作。"
+    }
+  ]
+}

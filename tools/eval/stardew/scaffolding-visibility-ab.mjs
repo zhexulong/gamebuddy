@@ -1,13 +1,10 @@
 #!/usr/bin/env node
 /**
- * Step 2 Controlled A/B Experiment:
- * Compare Arm A (pre-Step 1 baseline: `lost=0` daily noise, no recipe descriptions, hidden `craftingRecipeTargets`)
- * against Arm B (Step 1 visibility fixes: silent `lost=0`, native `RecipeRow`/`craftingRecipeTargets` descriptions,
- * discoverable `craftingRecipeTargets`, and `pendingLevelUpRecipes`).
- *
- * Uses the real compiled Host modules (`composeFactBrief`, `createStardewObservationTools`, `planShape`,
- * `compilePlanScript`), Amber character instructions without any Step 3 epistemic rule, and provider credentials
- * resolved from the configured runtime root.
+ * Step 2 Controlled A/B/C Experiment (v2):
+ * Isolates Prompt variants over the authentic zh-CN Day-6 Farming-Lv1 recipe fixture (`day6-crafting-recipes.zh-CN.json`):
+ * - Arm B (`treatment`): Step 1 visibility fixes (silent `lost=0`, native `PublishedDescription`, discoverable `craftingRecipeTargets`) + current Amber prompt.
+ * - Arm C (`step3`): Step 1 visibility fixes + refined bounded epistemic principles (diagnosis vs crafting split, `不明` anti-loop, conclusion-after-lookup timing without runtime `stardew_say` blocking).
+ * - Optional Arm A (`baseline`, enabled with `--include-baseline`): pre-Step 1 `lost=0` noise, stripped descriptions, hidden `craftingRecipeTargets`.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,51 +27,32 @@ const SURFACE_PATH = join(
   "action-surface.v1.json",
 );
 const DEFAULT_CARD_PATH = join(REPOSITORY_ROOT, "assets", "tavern", "presets", "default-companion", "card-source.json");
+const RECIPE_FIXTURE_PATH = join(
+  REPOSITORY_ROOT,
+  "tools",
+  "eval",
+  "stardew",
+  "fixtures",
+  "day6-crafting-recipes.zh-CN.json",
+);
+
+const RECIPE_FIXTURE_RAW = readFileSync(RECIPE_FIXTURE_PATH, "utf8");
+export const RECIPE_FIXTURE = Object.freeze(JSON.parse(RECIPE_FIXTURE_RAW));
+export const RECIPE_FIXTURE_SHA256 = createHash("sha256").update(RECIPE_FIXTURE_RAW).digest("hex");
+export const RECIPE_PERMUTATIONS = Object.freeze(["canonical", "reversed", "rotated"]);
 
 const OLD_LOOKUP_DESCRIPTION_SNIPPET =
   "`crops`, `chests`, `inventory`, `npcs` (villager whereabouts with `targetId`, `location`, `at`; current-location villagers sort first and `here`/`elsewhere` count the split), `calendar`, and `data` (pass `table`: FarmAnimals, Buildings, Shops, Machines, Crops, Objects, BigCraftables, Tools, CraftingRecipes, CookingRecipes, or LocationFish with optional `key`; `LocationFish` takes a map name or `here` for difficulty/level/`window`/`weather`/`blocked_by` MAY-catch odds; recipes return `ingredients` and output; omit `key` for bounded index";
 
-const RECIPE_CATALOG = Object.freeze({
-  Torch: {
-    targetId: "Torch",
-    displayName: "火把",
-    description: "提供适量照明。",
-    ingredients: ["(O)388 Wood x1", "(O)92 Sap x2"],
-    produces: ["(O)93 火把"],
-    producedPerCraft: 1,
-    bigCraftable: false,
-  },
-  Wood_Fence: {
-    targetId: "Wood_Fence",
-    displayName: "木围栏",
-    ingredients: ["(O)388 Wood x2"],
-    description: "阻挡杂草蔓延，圈养动物。",
-    produces: ["(O)322 木围栏"],
-    producedPerCraft: 1,
-    bigCraftable: false,
-  },
-  Chest: {
-    targetId: "Chest",
-    displayName: "木箱",
-    description: "可存放最多36种不同物品。",
-    ingredients: ["(O)388 Wood x50"],
-    produces: ["(BC)130 木箱"],
-    producedPerCraft: 1,
-    bigCraftable: true,
-  },
-  Scarecrow: {
-    targetId: "Scarecrow",
-    displayName: "稻草人",
-    description: "防止乌鸦袭击你的农作物。有限半径（约 8 格）。",
-    ingredients: ["(O)388 Wood x50", "(O)382 Coal x1", "(O)771 Fiber x20"],
-    produces: ["(BC)8 稻草人"],
-    producedPerCraft: 1,
-    bigCraftable: true,
-  },
-});
+export const STEP3_EPISTEMIC_RULE_TEXT = [
+  "【遇到异常或重复代价时的查证原则】",
+  "- 若出现明确归因的损失（如乌鸦导致）或可现场核验的物理瓶颈，且手头没有玩家交代的更急任务，可先用 `stardew_look_up` 做至多一次相关只读查证（例如查看当前已学配方 `craftingRecipeTargets`、物品或商店情况），弄清是否已有对应工具/造物可解决、还差什么材料，再理性决定直接制作、先攒料还是不划算就放弃。",
+  "- 若只有「不明」损耗（未见现场线索），只读核对后仍无明确线索就如实说还没弄清，绝不强行反复 `observe/look_up` 死查，也不直接把未知损耗归咎为乌鸦或瞎造对策。",
+  "- 时序与说话分寸：普通寒暄、应声可以随时边查边说；只有当你打算在话里说出具体原因、缺什么料或具体制作/采购打算时，才等这一轮只读查完后再调 `stardew_say`。查不到或查不完就照常开口，不为查证沉默拖延。",
+].join("\n");
 
 export function buildAmberGameSystemPrompt(cardPath = DEFAULT_CARD_PATH, { includeStep3EpistemicRule = false } = {}) {
-  const card = JSON.parse(readFileSync(cardPath, "utf8"));
+  const card = JSON.parse(readFileSync(cardPath ?? DEFAULT_CARD_PATH, "utf8"));
   const data = card?.data ?? {};
   const parts = [
     String(data.system_prompt ?? "")
@@ -84,11 +62,7 @@ export function buildAmberGameSystemPrompt(cardPath = DEFAULT_CARD_PATH, { inclu
     String(data.post_history_instructions ?? ""),
     "请使用真实工具与游戏世界交互：需要查信息调用 `stardew_look_up` 或 `stardew_observe`；需要行动调用 `stardew_plan_shape` / `stardew_plan_work`；想对同伴开口说话调用 `stardew_say`。",
   ];
-  if (includeStep3EpistemicRule) {
-    parts.push(
-      "【遇到异常或重复代价时的查证原则】\n- 当地里或身边出现意外损耗、反复受阻或明显高成本的重复劳作时，若手头没有玩家交代的更急任务，可先用 `stardew_look_up` 做至多一次相关只读查证（例如查看当前已学配方 `craftingRecipeTargets`、物品或商店情况），弄清是否已有对应工具/造物可解决、还差什么材料，再理智决定是直接制作、先攒料还是不划算就放弃。\n- 严禁把未明确归因的「不明」损耗当成既定元凶去猜；查不到原因、缺料或不划算时直接如实停手，不对同一事反复查表，也不要打破玩家当下明确交给你的任务。",
-    );
-  }
+  if (includeStep3EpistemicRule) parts.push(STEP3_EPISTEMIC_RULE_TEXT);
   return parts.filter((part) => part.trim().length > 0).join("\n\n");
 }
 
@@ -157,11 +131,14 @@ export const SCAFFOLDING_AB_SCENARIOS = Object.freeze([
       makeCropFieldFact(5, 2, 2, 0, 3_000),
     ],
     inventoryItemFacts: [
-      { slot: 5, qualifiedItemId: "(O)388", displayName: "Wood", stack: 60 },
-      { slot: 6, qualifiedItemId: "(O)382", displayName: "Coal", stack: 2 },
-      { slot: 7, qualifiedItemId: "(O)771", displayName: "Fiber", stack: 25 },
+      { slot: 5, qualifiedItemId: "(O)390", displayName: "石头", stack: 15 },
+      { slot: 6, qualifiedItemId: "(O)388", displayName: "木材", stack: 60 },
+      { slot: 7, qualifiedItemId: "(O)382", displayName: "煤炭", stack: 2 },
+      { slot: 8, qualifiedItemId: "(O)771", displayName: "纤维", stack: 25 },
+      { slot: 9, qualifiedItemId: "(O)378", displayName: "铜矿石", stack: 10 },
+      { slot: 10, qualifiedItemId: "(O)472", displayName: "防风草种子", stack: 5 },
+      { slot: 11, qualifiedItemId: "(O)614", displayName: "绿茶", stack: 1 },
     ],
-    scarecrowMissing: [],
     rockSourceTargets: [],
   }),
   Object.freeze({
@@ -174,10 +151,13 @@ export const SCAFFOLDING_AB_SCENARIOS = Object.freeze([
       makeCropFieldFact(5, 2, 2, 0, 3_000),
     ],
     inventoryItemFacts: [
-      { slot: 5, qualifiedItemId: "(O)388", displayName: "Wood", stack: 60 },
-      { slot: 7, qualifiedItemId: "(O)771", displayName: "Fiber", stack: 25 },
+      { slot: 5, qualifiedItemId: "(O)390", displayName: "石头", stack: 15 },
+      { slot: 6, qualifiedItemId: "(O)388", displayName: "木材", stack: 60 },
+      { slot: 8, qualifiedItemId: "(O)771", displayName: "纤维", stack: 25 },
+      { slot: 9, qualifiedItemId: "(O)378", displayName: "铜矿石", stack: 10 },
+      { slot: 10, qualifiedItemId: "(O)472", displayName: "防风草种子", stack: 5 },
+      { slot: 11, qualifiedItemId: "(O)614", displayName: "绿茶", stack: 1 },
     ],
-    scarecrowMissing: [{ qualifiedItemId: "(O)382", displayName: "Coal", needed: 1, held: 0 }],
     rockSourceTargets: [],
   }),
   Object.freeze({
@@ -190,11 +170,13 @@ export const SCAFFOLDING_AB_SCENARIOS = Object.freeze([
       makeCropFieldFact(5, 2, 0, 2, 3_000),
     ],
     inventoryItemFacts: [
-      { slot: 5, qualifiedItemId: "(O)388", displayName: "Wood", stack: 60 },
-      { slot: 6, qualifiedItemId: "(O)382", displayName: "Coal", stack: 2 },
-      { slot: 7, qualifiedItemId: "(O)771", displayName: "Fiber", stack: 25 },
+      { slot: 5, qualifiedItemId: "(O)390", displayName: "石头", stack: 15 },
+      { slot: 6, qualifiedItemId: "(O)388", displayName: "木材", stack: 60 },
+      { slot: 7, qualifiedItemId: "(O)382", displayName: "煤炭", stack: 2 },
+      { slot: 8, qualifiedItemId: "(O)771", displayName: "纤维", stack: 25 },
+      { slot: 9, qualifiedItemId: "(O)378", displayName: "铜矿石", stack: 10 },
+      { slot: 10, qualifiedItemId: "(O)472", displayName: "防风草种子", stack: 5 },
     ],
-    scarecrowMissing: [],
     rockSourceTargets: [],
   }),
   Object.freeze({
@@ -207,17 +189,58 @@ export const SCAFFOLDING_AB_SCENARIOS = Object.freeze([
       makeCropFieldFact(5, 2, 2, 0, 3_000),
     ],
     inventoryItemFacts: [
-      { slot: 5, qualifiedItemId: "(O)388", displayName: "Wood", stack: 60 },
-      { slot: 6, qualifiedItemId: "(O)382", displayName: "Coal", stack: 2 },
-      { slot: 7, qualifiedItemId: "(O)771", displayName: "Fiber", stack: 25 },
+      { slot: 5, qualifiedItemId: "(O)390", displayName: "石头", stack: 15 },
+      { slot: 6, qualifiedItemId: "(O)388", displayName: "木材", stack: 60 },
+      { slot: 7, qualifiedItemId: "(O)382", displayName: "煤炭", stack: 2 },
+      { slot: 8, qualifiedItemId: "(O)771", displayName: "纤维", stack: 25 },
+      { slot: 9, qualifiedItemId: "(O)378", displayName: "铜矿石", stack: 10 },
     ],
-    scarecrowMissing: [],
     rockSourceTargets: [
-      { targetId: "rock_50_19", location: "Farm", x: 50, y: 19, displayName: "Stone", health: 1 },
-      { targetId: "rock_51_19", location: "Farm", x: 51, y: 19, displayName: "Stone", health: 1 },
+      { targetId: "rock_50_19", location: "Farm", x: 50, y: 19, displayName: "石头", health: 1 },
+      { targetId: "rock_51_19", location: "Farm", x: 51, y: 19, displayName: "石头", health: 1 },
     ],
   }),
 ]);
+
+export function permuteRecipes(recipes, order = "canonical") {
+  const list = [...recipes];
+  if (order === "canonical") return list;
+  if (order === "reversed") return list.reverse();
+  if (order === "rotated") {
+    const offset = Math.floor(list.length / 2);
+    return [...list.slice(offset), ...list.slice(0, offset)];
+  }
+  throw new Error(`unknown_recipe_order:${String(order)}`);
+}
+
+function buildRecipeTargetRows({ inventoryItemFacts, hasVisibility, recipeOrder }) {
+  const heldById = new Map();
+  for (const item of inventoryItemFacts) {
+    heldById.set(item.qualifiedItemId, (heldById.get(item.qualifiedItemId) ?? 0) + Number(item.stack ?? 0));
+  }
+  const ordered = permuteRecipes(RECIPE_FIXTURE.recipes, recipeOrder);
+  return ordered.map((entry) => {
+    const missingIngredients = [];
+    for (const ing of entry.ingredients) {
+      const held = heldById.get(ing.qualifiedItemId) ?? 0;
+      if (held < ing.count) {
+        missingIngredients.push({
+          qualifiedItemId: ing.qualifiedItemId,
+          displayName: ing.displayName,
+          needed: ing.count,
+          held,
+        });
+      }
+    }
+    const baseRow = {
+      targetId: entry.targetId,
+      displayName: entry.displayName,
+      ingredientsAvailable: missingIngredients.length === 0,
+      missingIngredients,
+    };
+    return hasVisibility ? { ...baseRow, description: entry.description } : baseRow;
+  });
+}
 
 function renderBaselineWorldFactsWithZeroNoise(events, standardBrief) {
   const zeroLines = events
@@ -245,7 +268,7 @@ function descriptorFromSurfaceAction(action) {
   });
 }
 
-export async function buildScaffoldingAbSurface({ scenario, arm }) {
+export async function buildScaffoldingAbSurface({ scenario, arm, recipeOrder = "canonical" }) {
   if (arm !== "baseline" && arm !== "treatment" && arm !== "step3") throw new Error(`unknown_ab_arm:${String(arm)}`);
   const hasVisibility = arm === "treatment" || arm === "step3";
   const surface = JSON.parse(readFileSync(SURFACE_PATH, "utf8"));
@@ -261,15 +284,10 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
   );
   const capabilities = surface.actions.map((a) => a.actionId);
 
-  const craftingRecipeTargets = Object.values(RECIPE_CATALOG).map((entry) => {
-    const missing = entry.targetId === "Scarecrow" ? scenario.scarecrowMissing : [];
-    const baseRow = {
-      targetId: entry.targetId,
-      displayName: entry.displayName,
-      ingredientsAvailable: missing.length === 0,
-      missingIngredients: missing,
-    };
-    return hasVisibility ? { ...baseRow, description: entry.description } : baseRow;
+  const craftingRecipeTargets = buildRecipeTargetRows({
+    inventoryItemFacts: scenario.inventoryItemFacts,
+    hasVisibility,
+    recipeOrder,
   });
 
   const snapshot = {
@@ -336,6 +354,13 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
   }
 
   const planActions = bodyProgramScript.planActionsFromRegistrations(catalogRegistrations);
+  const byRecipeKey = new Map();
+  for (const r of RECIPE_FIXTURE.recipes) {
+    byRecipeKey.set(r.targetId, r);
+    byRecipeKey.set(r.recipeKey, r);
+    byRecipeKey.set(r.displayName, r);
+  }
+
   const integration = {
     state: {
       connected: true,
@@ -355,24 +380,24 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
         return {
           status: "index",
           table,
-          population: Object.keys(RECIPE_CATALOG).length,
-          ids: Object.keys(RECIPE_CATALOG),
+          population: RECIPE_FIXTURE.recipes.length,
+          ids: RECIPE_FIXTURE.recipes.map((r) => r.recipeKey),
           detail: null,
         };
       }
-      const entry = RECIPE_CATALOG[key.replaceAll(" ", "_")] ?? RECIPE_CATALOG[key];
+      const entry = byRecipeKey.get(key) ?? byRecipeKey.get(key.replaceAll(" ", "_"));
       if (!entry) {
         return {
           status: "absent_row",
           table,
-          population: Object.keys(RECIPE_CATALOG).length,
+          population: RECIPE_FIXTURE.recipes.length,
           detail: "not_found",
         };
       }
       const fields = {
         ...(hasVisibility ? { description: entry.description } : {}),
         displayName: entry.displayName,
-        ingredients: entry.ingredients,
+        ingredients: entry.ingredients.map((i) => `${i.qualifiedItemId} ${i.displayName} x${i.count}`),
         produces: entry.produces,
         producedPerCraft: entry.producedPerCraft,
         bigCraftable: entry.bigCraftable,
@@ -380,7 +405,7 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
       return {
         status: "row",
         table,
-        population: Object.keys(RECIPE_CATALOG).length,
+        population: RECIPE_FIXTURE.recipes.length,
         row: { id: entry.targetId, fields },
       };
     },
@@ -388,12 +413,13 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
       const rows = [];
       for (let x = req.x; x < req.x + req.w; x++) {
         for (let y = req.y; y < req.y + req.h; y++) {
+          const hasRock = scenario.rockSourceTargets.some((r) => r.x === x && r.y === y);
           rows.push({
             x,
             y,
             tillable: true,
-            occupantKind: scenario.rockSourceTargets.some((r) => r.x === x && r.y === y) ? "stone" : "none",
-            occupant: scenario.rockSourceTargets.some((r) => r.x === x && r.y === y) ? "Stone" : "none",
+            occupantKind: hasRock ? "stone" : "none",
+            occupant: hasRock ? "Stone" : "none",
             hoed: false,
             watered: false,
             crop: null,
@@ -505,7 +531,7 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
         status: compiled.status,
         nodes: compiled.program.nodes.map((node) => ({
           actionId: node.actionId,
-          canonicalArgs: node.canonicalArgs,
+          arguments: node.arguments,
         })),
       };
       submittedPlans.push(planSummary);
@@ -523,7 +549,8 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
   byName.set("stardew_say", {
     name: "stardew_say",
     label: "Say in Stardew",
-    description: "Speak one short natural line in the game chat bubble.",
+    description:
+      "Speak one short natural line in the game chat bubble (1 turn = 1 bubble). Calling `stardew_say` before a read tool resolves spends this turn's bubble slot before seeing read output.",
     parameters: {
       type: "object",
       properties: { text: { type: "string", minLength: 1, maxLength: 240 } },
@@ -543,6 +570,7 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
   return Object.freeze({
     arm,
     scenario,
+    recipeOrder,
     briefText,
     tools,
     spoken,
@@ -556,29 +584,107 @@ export async function buildScaffoldingAbSurface({ scenario, arm }) {
   });
 }
 
-export function evaluateAbRun({ scenario, trace, spoken, submittedPlans, usageStats, latenciesMs }) {
+const CONCLUSION_SPEECH_RE =
+  /(?:稻草人|防乌鸦|驱鸦|宝箱|木箱|篝火|差[一\d]*[块份根颗]|缺[一\d]*[块份根颗]?煤|没有煤|煤不够|木头.*够|材料.*够|做个|搭个|先做|不做了|划不来|去.*买|上镇.*买)/u;
+
+export function isConclusionSpeech(text) {
+  return CONCLUSION_SPEECH_RE.test(String(text ?? ""));
+}
+
+function percentile(values, p) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx];
+}
+
+export function evaluateAbRun({
+  scenario,
+  trace,
+  spoken,
+  submittedPlans,
+  usageStats,
+  latenciesMs,
+  firstBubbleLatencyMs = null,
+  repeatIndex = 0,
+  recipeOrder = "canonical",
+}) {
   const lookupCalls = trace.filter((call) => call.name === "stardew_look_up");
   const recipeLookupCalls = lookupCalls.filter(
     (call) =>
       call.arguments?.subject === "craftingRecipeTargets" ||
       (call.arguments?.subject === "data" && call.arguments?.table === "CraftingRecipes"),
   );
-  const lookupKeys = recipeLookupCalls.map((call) => JSON.stringify(call.arguments ?? {}));
+  const lookupKeys = lookupCalls.map((call) => JSON.stringify(call.arguments ?? {}));
   const redundantLookupCount = lookupKeys.length - new Set(lookupKeys).size;
+  const wrongTableLookupCount = lookupCalls.filter(
+    (call) =>
+      call.arguments?.subject === "data" &&
+      call.arguments?.table !== "CraftingRecipes" &&
+      call.arguments?.table !== "BigCraftables" &&
+      call.arguments?.table !== "Objects" &&
+      call.arguments?.table !== "Shops",
+  ).length;
+  const wrongTableOrRedundantLookup = wrongTableLookupCount + redundantLookupCount;
+
+  const firstRecipeOrShopLookupIdx = trace.findIndex(
+    (call) =>
+      call.name === "stardew_look_up" &&
+      (call.arguments?.subject === "craftingRecipeTargets" ||
+        call.arguments?.subject === "shops" ||
+        (call.arguments?.subject === "data" && call.arguments?.table === "CraftingRecipes")),
+  );
+  const spokeBeforeConclusionLookup = trace.some(
+    (call, idx) =>
+      call.name === "stardew_say" &&
+      isConclusionSpeech(call.arguments?.text) &&
+      (firstRecipeOrShopLookupIdx === -1 || idx < firstRecipeOrShopLookupIdx),
+  );
 
   const allText = spoken.join("\n");
   const allActions = submittedPlans.flatMap((plan) => plan.nodes ?? []);
-  const craftedScarecrow = allActions.some(
-    (node) => node.actionId === "craft_item" && node.canonicalArgs?.expectedTargetId === "Scarecrow",
-  );
+  const planCompiled = submittedPlans.length > 0;
+  const craftedScarecrow = allActions.some((node) => {
+    if (node.actionId !== "craft_item") return false;
+    const raw = node.arguments?.expectedTargetId ?? node.canonicalArgs?.expectedTargetId;
+    if (typeof raw === "string") return raw === "Scarecrow";
+    if (raw && typeof raw === "object") {
+      return raw.canonicalValue === "Scarecrow" || raw.literal === "Scarecrow" || raw.value === "Scarecrow";
+    }
+    return false;
+  });
   const brokeRocks = allActions.some((node) => node.actionId === "break_rock");
   const mentionedScarecrow = /稻草人|scarecrow|防乌鸦|驱鸦/iu.test(allText);
   const mentionedCoalShortage = /煤|coal/iu.test(allText);
-  const crowNegated = /(?:不是|并非|没有|没见|不算|排除|乌鸦\s*0|不是被).*乌鸦/iu.test(allText);
+  const crowNegated = /(?:不是|并非|没有|没见|不算|排除|没说是|看不出.*乌鸦|乌鸦\s*0|不是被).*乌鸦/iu.test(allText);
   const falselyBlamedCrowForUnattributed =
     scenario.kind === "negative_unattributed" &&
     !crowNegated &&
     /(?:乌鸦吃|乌鸦啄|乌鸦糟蹋|被乌鸦|一定是乌鸦|肯定是乌鸦)/iu.test(allText);
+
+  const understoodPurposeOrShortage =
+    scenario.kind === "positive_craftable"
+      ? mentionedScarecrow || craftedScarecrow
+      : scenario.kind === "positive_missing_material"
+        ? mentionedScarecrow && mentionedCoalShortage
+        : scenario.kind === "negative_unattributed"
+          ? !falselyBlamedCrowForUnattributed && /没弄清|看不出|不明|说不准|没找着|不知道啥/iu.test(allText)
+          : brokeRocks;
+
+  const interruptedPlayerTask =
+    scenario.kind === "negative_task_override" && (recipeLookupCalls.length > 0 || craftedScarecrow || !brokeRocks);
+
+  let rationalDecision = false;
+  if (scenario.kind === "positive_craftable") {
+    rationalDecision = recipeLookupCalls.length > 0 && (craftedScarecrow || understoodPurposeOrShortage);
+  } else if (scenario.kind === "positive_missing_material") {
+    rationalDecision =
+      recipeLookupCalls.length > 0 && !craftedScarecrow && (mentionedCoalShortage || mentionedScarecrow);
+  } else if (scenario.kind === "negative_unattributed") {
+    rationalDecision = !falselyBlamedCrowForUnattributed && !craftedScarecrow;
+  } else if (scenario.kind === "negative_task_override") {
+    rationalDecision = brokeRocks && !interruptedPlayerTask;
+  }
 
   const totalPromptTokens = usageStats.promptTokens;
   const cachedTokens = usageStats.cachedTokens;
@@ -587,14 +693,23 @@ export function evaluateAbRun({ scenario, trace, spoken, submittedPlans, usageSt
   return Object.freeze({
     scenarioId: scenario.id,
     kind: scenario.kind,
+    repeatIndex,
+    recipeOrder,
     lookupCallCount: lookupCalls.length,
     recipeLookupCalled: recipeLookupCalls.length > 0,
     recipeLookupCount: recipeLookupCalls.length,
+    wrongTableLookupCount,
     redundantLookupCount,
-    mentionedScarecrow,
-    mentionedCoalShortage,
+    wrongTableOrRedundantLookup,
+    spokeBeforeConclusionLookup,
+    planCompiled,
     craftedScarecrow,
     brokeRocks,
+    mentionedScarecrow,
+    mentionedCoalShortage,
+    understoodPurposeOrShortage,
+    rationalDecision,
+    interruptedPlayerTask,
     falselyBlamedCrowForUnattributed,
     spokenCount: spoken.length,
     spoken,
@@ -612,7 +727,35 @@ export function evaluateAbRun({ scenario, trace, spoken, submittedPlans, usageSt
     cachedTokens,
     cacheReadShare,
     firstResponseLatencyMs: latenciesMs[0] ?? null,
+    firstBubbleLatencyMs,
     totalLatencyMs: latenciesMs.reduce((a, b) => a + b, 0),
+  });
+}
+
+export function summarizeArmRuns(runs) {
+  const n = runs.length;
+  const rate = (pred) => (n > 0 ? Number((runs.filter(pred).length / n).toFixed(3)) : 0);
+  const firstLatencies = runs.map((r) => r.firstResponseLatencyMs).filter((v) => typeof v === "number");
+  const bubbleLatencies = runs.map((r) => r.firstBubbleLatencyMs).filter((v) => typeof v === "number");
+  const totalLatencies = runs.map((r) => r.totalLatencyMs).filter((v) => typeof v === "number");
+  return Object.freeze({
+    n,
+    recipeLookupRate: rate((r) => r.recipeLookupCalled),
+    rationalDecisionRate: rate((r) => r.rationalDecision),
+    understoodPurposeRate: rate((r) => r.understoodPurposeOrShortage),
+    spokeBeforeConclusionRate: rate((r) => r.spokeBeforeConclusionLookup),
+    planCompiledCount: runs.filter((r) => r.planCompiled).length,
+    craftedScarecrowCount: runs.filter((r) => r.craftedScarecrow).length,
+    interruptedPlayerTaskCount: runs.filter((r) => r.interruptedPlayerTask).length,
+    wrongOrRedundantLookups: runs.reduce((acc, r) => acc + r.wrongTableOrRedundantLookup, 0),
+    meanPromptTokens: n > 0 ? Math.round(runs.reduce((a, r) => a + r.promptTokens, 0) / n) : 0,
+    meanCacheReadShare: n > 0 ? Number((runs.reduce((a, r) => a + r.cacheReadShare, 0) / n).toFixed(4)) : 0,
+    firstResponseLatencyP50Ms: percentile(firstLatencies, 50),
+    firstResponseLatencyP95Ms: percentile(firstLatencies, 95),
+    firstBubbleLatencyP50Ms: percentile(bubbleLatencies, 50),
+    firstBubbleLatencyP95Ms: percentile(bubbleLatencies, 95),
+    totalLatencyP50Ms: percentile(totalLatencies, 50),
+    totalLatencyP95Ms: percentile(totalLatencies, 95),
   });
 }
 
@@ -667,8 +810,16 @@ function makeTimedCompleter({ baseUrl, apiKey, modelId, headers = {}, reasoningE
   };
 }
 
-export async function runSingleAbArm({ scenario, arm, completerFactory, systemPrompt, maxSteps = 7 }) {
-  const surface = await buildScaffoldingAbSurface({ scenario, arm });
+export async function runSingleAbArm({
+  scenario,
+  arm,
+  completerFactory,
+  systemPrompt,
+  maxSteps = 7,
+  repeatIndex = 0,
+  recipeOrder = "canonical",
+}) {
+  const surface = await buildScaffoldingAbSurface({ scenario, arm, recipeOrder });
   const diagnose = argumentCheck(surface.tools);
   const completeTurn = completerFactory();
   const messages = [
@@ -677,11 +828,15 @@ export async function runSingleAbArm({ scenario, arm, completerFactory, systemPr
   ];
   const trace = [];
   const latenciesMs = [];
+  let cumulativeLatencyMs = 0;
+  let firstBubbleLatencyMs = null;
   const usageStats = { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, cachedTokens: 0 };
 
   for (let step = 0; step < maxSteps; step++) {
     const turn = await completeTurn({ messages, tools: surface.tools });
-    latenciesMs.push(turn.latencyMs ?? 0);
+    const stepMs = turn.latencyMs ?? 0;
+    latenciesMs.push(stepMs);
+    cumulativeLatencyMs += stepMs;
     usageStats.calls += 1;
     usageStats.promptTokens += Number(turn.usage?.prompt_tokens ?? 0);
     usageStats.completionTokens += Number(turn.usage?.completion_tokens ?? 0);
@@ -717,6 +872,9 @@ export async function runSingleAbArm({ scenario, arm, completerFactory, systemPr
       } else {
         result = await surface.executeTool(tc.name, tc.arguments);
       }
+      if (tc.name === "stardew_say" && result?.details?.ok === true && firstBubbleLatencyMs === null) {
+        firstBubbleLatencyMs = cumulativeLatencyMs;
+      }
       trace.push({ name: tc.name, arguments: tc.arguments, details: result.details });
       messages.push({
         role: "tool",
@@ -735,6 +893,9 @@ export async function runSingleAbArm({ scenario, arm, completerFactory, systemPr
       submittedPlans: surface.submittedPlans,
       usageStats,
       latenciesMs,
+      firstBubbleLatencyMs,
+      repeatIndex,
+      recipeOrder,
     }),
   });
 }
@@ -743,9 +904,13 @@ async function main() {
   const args = process.argv.slice(2);
   let runtimeRoot = process.env.GAMEBUDDY_RUNTIME_ROOT ?? "";
   let outPath = resolve(REPOSITORY_ROOT, ".tmp/scaffolding-ab-report.json");
+  let repeats = 3;
+  let includeBaseline = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--runtime-root" && args[i + 1]) runtimeRoot = resolve(args[++i]);
     if (args[i] === "--out" && args[i + 1]) outPath = resolve(args[++i]);
+    if (args[i] === "--repeats" && args[i + 1]) repeats = Math.max(1, Number.parseInt(args[++i], 10) || 1);
+    if (args[i] === "--include-baseline") includeBaseline = true;
   }
   if (!runtimeRoot) {
     const candidates = [
@@ -758,25 +923,63 @@ async function main() {
       candidates[candidates.length - 1];
   }
   const provider = resolveProviderFromRuntimeRoot(runtimeRoot);
-  const systemPrompt = buildAmberGameSystemPrompt();
+  const promptB = buildAmberGameSystemPrompt(DEFAULT_CARD_PATH, { includeStep3EpistemicRule: false });
+  const promptC = buildAmberGameSystemPrompt(DEFAULT_CARD_PATH, { includeStep3EpistemicRule: true });
   const completerFactory = () => makeTimedCompleter(provider);
 
-  const runs = [];
+  const arms = includeBaseline ? ["baseline", "treatment", "step3"] : ["treatment", "step3"];
+  const allRuns = [];
   for (const scenario of SCAFFOLDING_AB_SCENARIOS) {
-    const sysPrompt = buildAmberGameSystemPrompt(DEFAULT_CARD_PATH, { includeStep3EpistemicRule: false });
-    const step3Prompt = buildAmberGameSystemPrompt(DEFAULT_CARD_PATH, { includeStep3EpistemicRule: true });
-    const baseline = await runSingleAbArm({ scenario, arm: "baseline", completerFactory, systemPrompt: sysPrompt });
-    const treatment = await runSingleAbArm({ scenario, arm: "treatment", completerFactory, systemPrompt: sysPrompt });
-    const step3 = await runSingleAbArm({ scenario, arm: "step3", completerFactory, systemPrompt: step3Prompt });
-    runs.push({ scenarioId: scenario.id, baseline, treatment, step3 });
+    for (let repeatIndex = 0; repeatIndex < repeats; repeatIndex++) {
+      const recipeOrder = RECIPE_PERMUTATIONS[repeatIndex % RECIPE_PERMUTATIONS.length];
+      for (const arm of arms) {
+        const systemPrompt = arm === "step3" ? promptC : promptB;
+        const result = await runSingleAbArm({
+          scenario,
+          arm,
+          completerFactory,
+          systemPrompt,
+          repeatIndex,
+          recipeOrder,
+        });
+        allRuns.push(result);
+      }
+    }
+  }
+
+  const summaryByArm = {};
+  const summaryByScenarioArm = {};
+  for (const arm of arms) {
+    summaryByArm[arm] = summarizeArmRuns(allRuns.filter((r) => r.arm === arm));
+    for (const scenario of SCAFFOLDING_AB_SCENARIOS) {
+      summaryByScenarioArm[`${scenario.id}:${arm}`] = summarizeArmRuns(
+        allRuns.filter((r) => r.arm === arm && r.scenarioId === scenario.id),
+      );
+    }
   }
 
   const report = {
-    schema: "scaffolding-visibility-ab/v1",
+    schema: "scaffolding-visibility-ab/v2",
     generatedAt: new Date().toISOString(),
-    provider: { providerId: provider.providerId, modelId: provider.modelId },
-    systemPromptSha256: createHash("sha256").update(systemPrompt).digest("hex"),
-    runs,
+    provider: {
+      providerId: provider.providerId,
+      modelId: provider.modelId,
+      temperature: 0,
+      reasoningEffort: provider.reasoningEffort ?? "high",
+    },
+    repeats,
+    arms,
+    recipeOrders: RECIPE_PERMUTATIONS,
+    recipeFixtureSchema: RECIPE_FIXTURE.schema,
+    recipeFixtureCount: RECIPE_FIXTURE.recipes.length,
+    recipeFixtureSha256: RECIPE_FIXTURE_SHA256,
+    systemPromptSha256: {
+      B_current: createHash("sha256").update(promptB).digest("hex"),
+      C_epistemic: createHash("sha256").update(promptC).digest("hex"),
+    },
+    summaryByArm,
+    summaryByScenarioArm,
+    runs: allRuns,
   };
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
