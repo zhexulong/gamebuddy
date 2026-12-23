@@ -13,7 +13,20 @@ export type AdapterObservationRefusalCode =
   | "host_closed"
   | "integration_admission_closed"
   | "run_terminated"
+  | "stale_world_revision"
   | "event_pump_overflow";
+
+export class GameAdapterObservationStaleError extends Error {
+  public constructor(
+    public readonly staleWorldRevision: number,
+    public readonly lastAcceptedWorldRevision: number,
+  ) {
+    super(
+      `adapter_observation_stale_world_revision:${String(staleWorldRevision)}<${String(lastAcceptedWorldRevision)}`,
+    );
+    this.name = "GameAdapterObservationStaleError";
+  }
+}
 
 export type AdapterObservationIngressResult =
   | Readonly<{ accepted: true; fact: WorldFact }>
@@ -31,7 +44,14 @@ type ObservationFrame = Static<typeof GameAdapterSchemas.Observation>;
  * `session.bind` session id the Host issued. Every frame, result schema and data value is validated through the
  * Contract's own validators, so the Contract stays the single authority for the wire shape while this seam owns the
  * Host's admission policy: capability declared, source label legal for a fact, session bound, sequence monotonic, kind
- * declared and data valid against that declaration.
+ * declared, data valid against that declaration, and worldRevision not below the last accepted one.
+ * </p>
+ *
+ * <p>
+ * A valid observation whose `worldRevision` is strictly below the last accepted revision is a stale display/context
+ * update: the frame is refused as `GameAdapterObservationStaleError` (never accepted as fact), but its sequence is
+ * consumed and it is counted, so a later replay of the same seq is still refused by sequence monotonicity and the
+ * Adapter keeps a live session instead of losing it over one late observation.
  * </p>
  */
 export class GameAdapterObservationAdmission {
@@ -39,6 +59,8 @@ export class GameAdapterObservationAdmission {
   readonly #sessionId: string;
   readonly #observationKinds: ReadonlyMap<string, Record<string, unknown>>;
   #lastSeq = 0;
+  #lastAcceptedWorldRevision: number | undefined;
+  #staleObservations = 0;
 
   private constructor(
     adapterId: string,
@@ -93,6 +115,16 @@ export class GameAdapterObservationAdmission {
     return this.#sessionId;
   }
 
+  /** How many valid observations were refused because their worldRevision lagged the accepted one. */
+  get staleObservations(): number {
+    return this.#staleObservations;
+  }
+
+  /** The worldRevision of the latest accepted observation, or undefined before the first admission. */
+  get lastAcceptedWorldRevision(): number | undefined {
+    return this.#lastAcceptedWorldRevision;
+  }
+
   admit(frame: unknown): WorldFact {
     const validation = validateGameAdapterMessage(frame);
     if (!validation.ok) {
@@ -121,6 +153,14 @@ export class GameAdapterObservationAdmission {
           .join(",")}`,
       );
     }
+    if (
+      this.#lastAcceptedWorldRevision !== undefined &&
+      observation.payload.worldRevision < this.#lastAcceptedWorldRevision
+    ) {
+      this.#lastSeq = observation.seq;
+      this.#staleObservations += 1;
+      throw new GameAdapterObservationStaleError(observation.payload.worldRevision, this.#lastAcceptedWorldRevision);
+    }
     const eventId = `${this.#adapterId}:observation:${this.#sessionId}:${String(observation.seq)}`;
     const payload = Object.freeze({
       kind: observation.payload.kind,
@@ -142,6 +182,7 @@ export class GameAdapterObservationAdmission {
       payload,
     });
     this.#lastSeq = observation.seq;
+    this.#lastAcceptedWorldRevision = observation.payload.worldRevision;
     return fact;
   }
 }

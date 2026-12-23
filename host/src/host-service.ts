@@ -22,9 +22,10 @@ import {
   type WorldReadingAsk,
 } from "./event-pump.js";
 import { GameAdapterProcessHost, type GameAdapterProcessOptions } from "./game-adapter-host/adapter-process.js";
-import type {
-  AdapterObservationIngressResult,
-  GameAdapterObservationAdmission,
+import {
+  type AdapterObservationIngressResult,
+  type GameAdapterObservationAdmission,
+  GameAdapterObservationStaleError,
 } from "./game-adapter-host/observation-admission.js";
 import type {
   CompanionStatusReason,
@@ -1321,6 +1322,8 @@ export class CompanionHostService {
       void this.flushSoon().catch(() => undefined);
       return { accepted: true, fact };
     } catch (error) {
+      if (error instanceof GameAdapterObservationStaleError)
+        return { accepted: false, reasonCode: "stale_world_revision" };
       if (!isEventPumpOverflow(error)) throw error;
       return { accepted: false, reasonCode: "event_pump_overflow" };
     }

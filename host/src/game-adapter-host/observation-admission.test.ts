@@ -17,7 +17,11 @@ import {
   isolateUntrustedPromptText,
   sanitizeUntrustedPromptText,
 } from "../untrusted-prompt-content.js";
-import { ADAPTER_OBSERVATION_SEMANTIC_KIND, GameAdapterObservationAdmission } from "./observation-admission.js";
+import {
+  ADAPTER_OBSERVATION_SEMANTIC_KIND,
+  GameAdapterObservationAdmission,
+  GameAdapterObservationStaleError,
+} from "./observation-admission.js";
 
 const HELLO = Object.freeze({
   protocol: GAME_ADAPTER_PROTOCOL,
@@ -184,6 +188,78 @@ test("Host observation admission fails closed on frames the Contract refuses", (
   );
   const next = pump.admitAdapterObservation(admission, observation(2));
   assert.equal(next.eventId, `${FAKE_ADAPTER_ID}:observation:${FAKE_ADAPTER_SESSION_ID}:2`);
+});
+
+test("a valid observation with an older worldRevision is refused as stale and consumes its sequence", () => {
+  const admission = GameAdapterObservationAdmission.fromHandshake({ hello: HELLO, sessionBind: SESSION_BIND });
+  const pump = new CompanionEventPump();
+
+  const current = pump.admitAdapterObservation(admission, observation(1, { worldRevision: 10 }));
+  assert.equal(current.revision, 10);
+  assert.equal(admission.staleObservations, 0);
+  assert.equal(admission.lastAcceptedWorldRevision, 10);
+
+  assert.throws(
+    () => pump.admitAdapterObservation(admission, observation(2, { worldRevision: 9 })),
+    (error: unknown) => {
+      assert.ok(error instanceof GameAdapterObservationStaleError);
+      assert.equal(error.staleWorldRevision, 9);
+      assert.equal(error.lastAcceptedWorldRevision, 10);
+      assert.equal(error.message, "adapter_observation_stale_world_revision:9<10");
+      return true;
+    },
+  );
+  assert.equal(admission.staleObservations, 1);
+  assert.equal(admission.lastAcceptedWorldRevision, 10, "a stale observation never advances the accepted revision");
+
+  assert.throws(
+    () => pump.admitAdapterObservation(admission, observation(2, { worldRevision: 11 })),
+    /^Error: adapter_observation_sequence_not_monotonic:2$/u,
+    "the stale frame consumed sequence 2 even though its fact was refused",
+  );
+
+  const equalRevision = pump.admitAdapterObservation(admission, observation(3, { worldRevision: 10 }));
+  assert.equal(equalRevision.revision, 10, "two distinct observations may share one worldRevision");
+  const higherRevision = pump.admitAdapterObservation(admission, observation(4, { worldRevision: 11 }));
+  assert.equal(higherRevision.revision, 11);
+  assert.equal(admission.lastAcceptedWorldRevision, 11);
+  assert.equal(admission.staleObservations, 1);
+});
+
+test("Contract validation still precedes the stale-worldRevision policy", () => {
+  const admission = GameAdapterObservationAdmission.fromHandshake({ hello: HELLO, sessionBind: SESSION_BIND });
+  const pump = new CompanionEventPump();
+  pump.admitAdapterObservation(admission, observation(1, { worldRevision: 10 }));
+
+  assert.throws(
+    () =>
+      pump.admitAdapterObservation(
+        admission,
+        observation(2, { worldRevision: 9, data: { cells: [7] }, rendered: "bad shape" }),
+      ),
+    /^Error: adapter_observation_data_invalid:\$\.payload\.data\.cells\[0\]:adapter_data_type_mismatch$/u,
+  );
+  assert.throws(
+    () => pump.admitAdapterObservation(admission, observation(2, { worldRevision: 9, kind: "undeclared_kind" })),
+    /^Error: adapter_observation_kind_undeclared:undeclared_kind$/u,
+  );
+  assert.throws(
+    () => pump.admitAdapterObservation(admission, observation(2, { worldRevision: 9 }, { sessionId: "ses_other" })),
+    /^Error: adapter_observation_session_mismatch:ses_other$/u,
+  );
+  assert.throws(
+    () => pump.admitAdapterObservation(admission, { ...observation(2, { worldRevision: 9 }), extra: true }),
+    /^Error: adapter_observation_frame_invalid:game_adapter_message_matches_no_closed_schema$/u,
+  );
+  assert.equal(admission.staleObservations, 0);
+  assert.equal(admission.lastAcceptedWorldRevision, 10);
+
+  assert.throws(
+    () => pump.admitAdapterObservation(admission, observation(2, { worldRevision: 9 })),
+    GameAdapterObservationStaleError,
+    "validation refusals did not consume sequence 2, so the same stale frame still reaches the stale policy",
+  );
+  assert.equal(admission.staleObservations, 1);
 });
 
 test("handshake admission requires the Contract declaration, capability and Host source label", () => {
