@@ -206,6 +206,8 @@ export function checkPremises({
 } = {}) {
   const findings = [];
   const derived = [];
+  const skippedExternal = [];
+  let checkedInputs = 0;
   const recorded = baseline ?? readBaseline(read);
   // WHOSE POPULATION? The repository's, unless the caller handed a registry of its own - a falsifier that injects
   // `read` must not also be handed 228 gate files it never asked about, or its assertion silently becomes a reading of
@@ -264,13 +266,18 @@ export function checkPremises({
         });
       continue;
     }
-    derived.push({ gate, inputs: declared, modulesRead });
+    const skippedForGate = [];
     for (const path of declared) {
       const key = `${gate}::${path}`;
       // Private documentation and decompiled-game reference mounts are absent in a public checkout; when a mount is
       // present, a deleted premise under it is still a missing premise.
-      if (OPTIONAL_EXTERNAL_MOUNTS.some((mount) => (path === mount || path.startsWith(mount + "/")) && !exists(mount)))
+      if (
+        OPTIONAL_EXTERNAL_MOUNTS.some((mount) => (path === mount || path.startsWith(mount + "/")) && !exists(mount))
+      ) {
+        skippedForGate.push({ gate, path });
         continue;
+      }
+      checkedInputs += 1;
       const there = exists(path);
       if (!(there || recorded.has(key)))
         findings.push({
@@ -288,14 +295,17 @@ export function checkPremises({
           detail: "the recorded exemption's premise is back, so the record must go",
         });
     }
+    derived.push({ gate, inputs: declared, skippedExternal: skippedForGate, modulesRead });
+    skippedExternal.push(...skippedForGate);
     void gateSource;
   }
-  const inputs = derived.reduce((total, row) => total + row.inputs.length, 0);
   return {
     status: findings.length === 0 ? (derived.length === 0 ? "blocked" : "passed") : "failed",
     gates: derived.length,
     population: population.length,
-    inputs,
+    inputs: checkedInputs,
+    skippedExternal: skippedExternal.length,
+    skippedExternalInputs: skippedExternal,
     missing: findings.filter((finding) => typeof finding.path === "string").length,
     findings,
     derived,
@@ -305,7 +315,7 @@ export function checkPremises({
 /** The lines a reader sees, and the exit code, as data - so a falsifier can assert them without a subprocess. */
 export function report(result, { write = (text) => process.stdout.write(`${text}\n`) } = {}) {
   write(
-    `gate_premises: gates examined ${result.gates} of ${result.population} · inputs checked ${result.inputs} · missing ${result.missing}`,
+    `gate_premises: gates examined ${result.gates} of ${result.population} · inputs checked ${result.inputs} · missing ${result.missing} · skipped external mounts ${result.skippedExternal ?? 0}`,
   );
   for (const finding of result.findings) write(`${finding.code}: ${finding.detail}`);
   if (result.gates === 0) {
@@ -328,6 +338,7 @@ function main(argv) {
         gates: result.gates,
         examined: result.population,
         missing: result.missing,
+        skippedExternal: result.skippedExternal,
         derived: result.derived,
       })}\n`,
     );

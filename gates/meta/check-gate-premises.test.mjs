@@ -347,8 +347,12 @@ test("a public checkout skips declared paths under absent external mounts; a pre
     const exists = (path) => files.has(path);
     const absent = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
     assert.deepEqual(absent.findings, []);
+    assert.equal(absent.skippedExternal, 1);
+    assert.equal(absent.inputs, 0);
     files.set(mount, true);
     const missing = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
+    assert.equal(missing.skippedExternal, 0);
+    assert.equal(missing.inputs, 1);
     assert.deepEqual(
       missing.findings.map((entry) => entry.code),
       premise === mount ? [] : ["gate_premise_missing:" + gate + ":" + premise],
