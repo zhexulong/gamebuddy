@@ -704,7 +704,7 @@ function parseExplicitRoutes(gameTools, actionRegistry = "") {
   const problems = [];
   const tools = [
     ...gameTools.matchAll(
-      /makeGameActionTool\(\{[\s\S]*?\n\s*action: "([a-z0-9_]+)",(?:\s*\n\s*(?:\/\/[^\n]*)?)*\s*\n\s*toArgs:/g,
+      /makeGameActionTool\(\{[\s\S]*?\r?\n[^\S\r\n]*action: "([a-z0-9_]+)",(?:\r?\n[^\S\r\n]*(?:\/\/[^\n]*)?)*\r?\n[^\S\r\n]*toArgs:/gu,
     ),
   ].map((entry) => ({ visibleAction: entry[1], adapterAction: entry[1] }));
   // Loop-mounted families (e.g. the facility actions built with

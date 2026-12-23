@@ -506,3 +506,24 @@ test(
     );
   },
 );
+
+test("a native seam signature with nested generics still yields the member it names", () => {
+  const register = {
+    schemaVersion: 1,
+    artifactKind: "stardew_native_multiplayer_sensitivity",
+    actions: [
+      {
+        actionId: "machine_load",
+        seams: [
+          {
+            kind: "native",
+            file: "StardewValley/Objects/Furnace.cs",
+            signature: "public Dictionary<string, List<int>> Read<Dictionary<string, List<int>>>(int x)",
+          },
+        ],
+      },
+    ],
+  };
+  const seams = readRegisterSeams(register);
+  assert.deepEqual([...seams.keys()], ["StardewValley/Objects/Furnace.cs::Read"]);
+});

@@ -57,6 +57,8 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const DEFAULT_ROOT = repositoryRoot(import.meta.url);
 
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 function parseRoot(argv) {
   const index = argv.indexOf("--root");
   if (index === -1) return DEFAULT_ROOT;
@@ -119,7 +121,7 @@ for (const [label, source] of [
   }
   // A second spelling of the directory name under Mods is the split itself.
   for (const alias of STARDEW_MOD_FOLDER_ALIASES) {
-    const spelled = new RegExp(`"Mods"\\s*,\\s*"${alias.replace(/\./gu, "\\.")}"`, "u");
+    const spelled = new RegExp(`"Mods"\\s*,\\s*"${escapeRegExp(alias)}"`, "u");
     if (spelled.test(source)) report(label, `spells "${alias}" literally under Mods instead of using the constant`);
   }
 }
@@ -158,7 +160,7 @@ for (const path of harnessFiles) {
   const source = readFileSync(path, "utf8");
   for (const alias of DISAGREEING_ALIASES) {
     // A path segment: the alias followed by a separator, so `GameBuddy.Stardew.dll` is not a folder spelling.
-    const spelled = new RegExp(`(?:^|[\\s"'\\\\/])${alias.replace(/\./gu, "\\.")}[/\\\\]`, "mu");
+    const spelled = new RegExp(`(?:^|[\\s"'\\\\/])${escapeRegExp(alias)}[/\\\\]`, "mu");
     if (spelled.test(source)) {
       report(label, `spells "${alias}", which every fixture contradicts; ask ${configPathHelper} for the path`);
     }

@@ -1030,11 +1030,55 @@ test("an argument description is admitted at exactly the shape the Host enforces
 
 /** The first regex literal in `text`, as a `RegExp`; throws rather than returning a permissive default. */
 function regexLiteralIn(text, what) {
-  const literal = /\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])+\/[gimsuy]*/u.exec(text)?.[0];
-  if (literal === undefined) throw new Error(`decision_closure_target_family_rule_unreadable:${what}`);
-  const lastSlash = literal.lastIndexOf("/");
-  return new RegExp(literal.slice(1, lastSlash), literal.slice(lastSlash + 1));
+  for (let start = text.indexOf("/"); start >= 0; start = text.indexOf("/", start + 1)) {
+    let index = start + 1;
+    let inClass = false;
+    let escaped = false;
+    while (index < text.length) {
+      const character = text[index];
+      if (character === "\n" || character === "\r" || character === "\u2028" || character === "\u2029") break;
+      if (escaped) {
+        escaped = false;
+        index += 1;
+        continue;
+      }
+      if (character === "\\") {
+        escaped = true;
+        index += 1;
+        continue;
+      }
+      if (inClass) {
+        if (character === "]") inClass = false;
+        index += 1;
+        continue;
+      }
+      if (character === "[") {
+        inClass = true;
+        index += 1;
+        continue;
+      }
+      if (character === "/") {
+        if (index === start + 1) break;
+        let end = index + 1;
+        while (end < text.length && "gimsuy".includes(text[end])) end += 1;
+        return new RegExp(text.slice(start + 1, index), text.slice(index + 1, end));
+      }
+      index += 1;
+    }
+  }
+  throw new Error(`decision_closure_target_family_rule_unreadable:${what}`);
 }
+
+test("the regex-literal reader refuses bracket-heavy non-literals without backtracking", () => {
+  const candidate = `/${"[]".repeat(28)}X`;
+  const started = performance.now();
+  assert.throws(
+    () => regexLiteralIn(candidate, "bracket_stress"),
+    /decision_closure_target_family_rule_unreadable:bracket_stress/u,
+  );
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 500, `regex literal reading took ${elapsed.toFixed(0)}ms on an adversarial bracket run`);
+});
 
 /**
  * The three predicates, each re-derived from its own site's source.

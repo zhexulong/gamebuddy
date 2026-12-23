@@ -227,11 +227,7 @@ test("an uncommitted rewrite is blocked rather than a violation, and the same dr
   const worktree = run(root);
   assert.equal(worktree.status, 2, "a working-tree drift is not a shipped change, so it cannot be a violation");
   assert.match(worktree.stdout, /uncommitted_persona_edit:1_prose_field\(s\)_differ_from_HEAD/);
-  assert.match(
-    worktree.stdout,
-    new RegExp(`${VIOLATION}:${CARD.replaceAll("/", "/")}`),
-    "the drifting field is still named",
-  );
+  assert.ok(worktree.stdout.includes(`${VIOLATION}:${CARD}`), "the drifting field is still named");
   git(root, ["add", "-A"]);
   const staged = run(root, ["--staged", "--message", "chore: rewrite without a decision"]);
   assert.equal(staged.status, 1, "the commit is the unit that ships, so the staged arm is where it is a violation");

@@ -340,6 +340,30 @@ function deriveNativeSeamCalls(units, declaredSeamMembers, readOnlyActions) {
   return derived;
 }
 
+/** Remove balanced generic argument lists, including nested ones, from a signature. */
+function withoutGenericArguments(text) {
+  const source = String(text);
+  let result = "";
+  let genericStart = -1;
+  let depth = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "<") {
+      if (depth === 0) genericStart = index;
+      depth += 1;
+      continue;
+    }
+    if (character === ">" && depth > 0) {
+      depth -= 1;
+      if (depth === 0) genericStart = -1;
+      continue;
+    }
+    if (depth === 0) result += character;
+  }
+  if (depth > 0 && genericStart >= 0) result += source.slice(genericStart);
+  return result;
+}
+
 /**
  * Extract the method name from a register signature.
  *
@@ -354,7 +378,7 @@ function nativeMemberOf(signature) {
   // list first. Otherwise the fallback below returns the TYPE of the first parameter - it returned
   // `Item` for Farmer.Equip - and the seam-call axis then asks whether the handler calls
   // something named `Item`, which no handler ever does.
-  const withoutGenerics = signature.replace(/<[^<>]*>/g, "");
+  const withoutGenerics = withoutGenericArguments(signature);
   const withParens = withoutGenerics.match(/([A-Za-z_]\w*)\s*\(/g);
   if (withParens) return withParens[withParens.length - 1].replace(/\s*\($/, "");
   const tokens = withoutGenerics.trim().split(/\s+/);

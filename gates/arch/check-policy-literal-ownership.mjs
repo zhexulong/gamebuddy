@@ -259,6 +259,8 @@ function anchorWindow(lines, lineIndex) {
   return window.join("\n");
 }
 
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 /**
  * Whether an owner file states the bound an anchor names.
  *
@@ -272,11 +274,11 @@ function anchorWindow(lines, lineIndex) {
 function statesTheBound({ owner, named, path, value }) {
   const spellings = new Set([String(value), String(value).replace(/\B(?=(\d{3})+(?!\d))/gu, "_")]);
   for (const spelling of spellings)
-    if (new RegExp(`(?<![\\d.])${spelling.replace(/\./gu, "\\.")}(?![\\d])`, "u").test(owner)) return true;
+    if (new RegExp(`(?<![\\d.])${escapeRegExp(spelling)}(?![\\d])`, "u").test(owner)) return true;
   for (const token of named) {
     const symbol = token.replaceAll("`", "").trim();
     if (symbol === path || symbol.length < 3 || !/^[\w.]+$/u.test(symbol)) continue;
-    if (new RegExp(`\\b${symbol.replaceAll(".", "\\.")}\\b`, "u").test(owner)) return true;
+    if (new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "u").test(owner)) return true;
   }
   return false;
 }

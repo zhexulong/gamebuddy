@@ -537,6 +537,19 @@ test("an unreadable or unreasoned baseline is a finding, never an empty pass", (
   );
 });
 
+test("a long non-mount tail in the tool source does not stall route reading", () => {
+  const poison = `makeGameActionTool({{\naction: "0",${"\n".repeat(26)}x`;
+  const started = performance.now();
+  const failures = failuresFor({ gameTools: `${sources.gameTools}\n${poison}` });
+  const elapsed = performance.now() - started;
+  assert.deepEqual(
+    failures.filter((failure) => failure.startsWith("host_tool_count:")),
+    [],
+    "a non-mount tail must not become or hide a mounted tool",
+  );
+  assert.ok(elapsed < 1500, `route reading took ${elapsed.toFixed(0)}ms on an adversarial non-mount tail`);
+});
+
 test("the promotion gate refuses to run the postcondition check without its inputs", () => {
   const missingSurface = validatePromotionSources({
     ...sources,

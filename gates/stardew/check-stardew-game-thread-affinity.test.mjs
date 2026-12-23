@@ -319,6 +319,35 @@ test("a tree with no C# file is a blocked reading", () => {
   }
 });
 
+test("a nested generic call still resolves to the Mod method it names", async () => {
+  const tree = fixture({
+    "PipeWorker.cs": `namespace GameBuddy.Stardew;
+
+internal sealed class PipeWorker
+{
+    internal PipeWorker()
+    {
+        this.worker = Task.Run(this.RunAsync);
+    }
+
+    private Task RunAsync() => this.Handle<Dictionary<string, List<int>>>();
+
+    private void Handle<T>()
+    {
+        object? player = Game1.player;
+    }
+}
+`,
+  });
+  try {
+    const reading = await readAffinity({ root: tree.root, declarationsPath: tree.declarationsPath });
+    assert.deepEqual(codesOf(reading), ["game_entity_touched_off_the_game_thread"]);
+    assert.match(detailsOf(reading, "game_entity_touched_off_the_game_thread")[0], /:Handle$/u);
+  } finally {
+    tree.clean();
+  }
+});
+
 test("the Mod's own tree is clean and its populations are counted", async () => {
   const reading = await readAffinity({ root: SOURCE_ROOT });
   assert.deepEqual(codesOf(reading), []);

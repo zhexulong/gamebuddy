@@ -555,9 +555,11 @@ export function readProcessGlobalMutations({ root = REPOSITORY_ROOT, cache } = {
   };
 }
 
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 /** Whether a name is called through one of `verbs` anywhere in the file's text. */
 function mutationsOf(text, name, verbs) {
-  return new RegExp(`\\b${name.replace(/\$/gu, "\\$")}\\.(?:${verbs.join("|")})\\s*\\(`, "u").test(text);
+  return new RegExp(`\\b${escapeRegExp(name)}\\.(?:${verbs.join("|")})\\s*\\(`, "u").test(text);
 }
 
 /** Whether a row of `MODULE_REGISTRY_DECLARATIONS` declares this module-scope registry. */

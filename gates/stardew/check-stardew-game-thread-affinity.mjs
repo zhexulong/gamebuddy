@@ -178,13 +178,33 @@ export function sourceFiles(root = SOURCE_ROOT, { exclude = new Set() } = {}) {
   return found.sort();
 }
 
+/** Remove balanced generic argument lists, including nested ones, from a type or callee expression. */
+function withoutGenericArguments(text) {
+  const source = String(text);
+  let result = "";
+  let genericStart = -1;
+  let depth = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "<") {
+      if (depth === 0) genericStart = index;
+      depth += 1;
+      continue;
+    }
+    if (character === ">" && depth > 0) {
+      depth -= 1;
+      if (depth === 0) genericStart = -1;
+      continue;
+    }
+    if (depth === 0) result += character;
+  }
+  if (depth > 0 && genericStart >= 0) result += source.slice(genericStart);
+  return result;
+}
+
 /** The last identifier of a callee expression: `this.Helper.Thing<T>(` -> `Thing`. */
 function calleeName(text) {
-  return text
-    .replace(/<[^<>]*>/gu, "")
-    .split(".")
-    .pop()
-    .trim();
+  return withoutGenericArguments(text).split(".").pop().trim();
 }
 
 /**
@@ -196,7 +216,7 @@ function calleeName(text) {
  * qualified BCL call must not be confused with a same-named Mod declaration: `Volatile.Read` is not this Mod's `Read`.
  */
 function calleeHead(text, modTypes) {
-  const normalized = text.replace(/<[^<>]*>/gu, "").trim();
+  const normalized = withoutGenericArguments(text).trim();
   if (/^[A-Za-z_]\w*$/u.test(normalized)) return { name: normalized, qualifier: null };
   if (/^this\.([A-Za-z_]\w*)$/u.test(normalized)) return { name: normalized.slice(5), qualifier: "this" };
   const parts = normalized.split(".").map((part) => part.trim());
