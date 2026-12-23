@@ -4,7 +4,7 @@ import { type TSchema, Type } from "typebox";
 import { adapterActionInputSchema } from "../game-adapter-contract/adapter-schema.js";
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
 import { sanitizeUntrustedPromptText } from "../untrusted-prompt-content.js";
-import { runGameAdapterProgram, type ProgramNodeOutcome } from "./action-program.js";
+import { type ProgramNodeOutcome, runGameAdapterProgram } from "./action-program.js";
 import type { GameAdapterCatalogDescriptor, GameAdapterProcessHost } from "./adapter-process.js";
 
 export type GameAdapterActionToolsOptions = Readonly<{

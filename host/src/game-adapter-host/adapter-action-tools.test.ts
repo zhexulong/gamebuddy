@@ -516,7 +516,7 @@ test("required resolvedAtExecution arguments are omitted from tool parameters an
     assert.ok(tool !== undefined);
     assert.equal(tool.name, `${DEFAULT_TOOL_PREFIX}${PROBE_ACTION_IDS.resolve}`);
     const required = tool.parameters.required;
-    assert.ok(!Array.isArray(required) || !required.includes("target"));
+    assert.ok(!(Array.isArray(required) && required.includes("target")));
     assert.equal(
       ((tool.parameters.properties as Record<string, unknown>).target as Record<string, unknown>).type,
       "string",

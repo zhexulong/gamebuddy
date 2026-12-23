@@ -23,15 +23,15 @@ import {
   type WorldReadingAsk,
 } from "./event-pump.js";
 import {
-  type GameAdapterActionToolsOptions,
-  createGameAdapterActionTools as createGameAdapterActionToolsWithHost,
-} from "./game-adapter-host/adapter-action-tools.js";
-import {
   type ActionProgramOptions,
   type ActionProgramRequest,
   type ActionProgramResult,
   runGameAdapterProgram as runGameAdapterProgramWithHost,
 } from "./game-adapter-host/action-program.js";
+import {
+  createGameAdapterActionTools as createGameAdapterActionToolsWithHost,
+  type GameAdapterActionToolsOptions,
+} from "./game-adapter-host/adapter-action-tools.js";
 import { GameAdapterProcessHost, type GameAdapterProcessOptions } from "./game-adapter-host/adapter-process.js";
 import {
   type AdapterObservationIngressResult,
