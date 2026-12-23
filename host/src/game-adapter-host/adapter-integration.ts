@@ -4,9 +4,9 @@ import { Type } from "typebox";
 
 import type { GameConnection } from "../game-connection.js";
 import {
-  DEFAULT_INTEGRATION_ACTION_POLICY,
   assertIntegrationAdapter,
   createIntegrationActionCatalog,
+  DEFAULT_INTEGRATION_ACTION_POLICY,
   type GameIntegrationAdapter,
   type IntegrationActionCatalog,
   type IntegrationActionPolicy,
@@ -60,7 +60,7 @@ function parseExternalAdapterPolicy(value: unknown): IntegrationActionPolicy {
   }
   const deniedActions = value.deniedActions;
   const deniedFamilies = value.deniedFamilies;
-  if (!isIdentifierArray(deniedActions) || !isIdentifierArray(deniedFamilies)) {
+  if (!(isIdentifierArray(deniedActions) && isIdentifierArray(deniedFamilies))) {
     throw new Error("external_adapter_policy_invalid");
   }
   return Object.freeze({
@@ -71,8 +71,11 @@ function parseExternalAdapterPolicy(value: unknown): IntegrationActionPolicy {
 }
 
 function parseExternalAdapterReceipt(details: unknown): IntegrationExecutionReceipt | null {
-  if (!isRecord(details) || !isRecord(details.node) || !isRecord(details.node.receipt)) return null;
-  const receipt = details.node.receipt;
+  if (!isRecord(details)) return null;
+  const node = details.node;
+  if (!isRecord(node)) return null;
+  const receipt = node.receipt;
+  if (!isRecord(receipt)) return null;
   if (
     typeof receipt.requestId !== "string" ||
     receipt.requestId.length === 0 ||

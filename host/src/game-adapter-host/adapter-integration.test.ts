@@ -25,8 +25,8 @@ import {
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import { createExternalAdapterGameIntegrationAdapter } from "./adapter-integration.js";
 import {
-  GameAdapterProcessHost,
   type GameAdapterCatalogDescriptor,
+  GameAdapterProcessHost,
   type GameAdapterProcessOptions,
 } from "./adapter-process.js";
 

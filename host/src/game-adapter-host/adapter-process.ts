@@ -168,7 +168,8 @@ type PendingRequest = Readonly<{
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/u;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000; // policy-anchor: contracts/policy-bounds.v1.json DEFAULT_REQUEST_TIMEOUT_MS=30000
-const DEFAULT_MAX_PENDING_REQUESTS = 64; // policy-anchor: contracts/policy-bounds.v1.json DEFAULT_MAX_PENDING_REQUESTS=64
+// Bounded pending-request map: the next request is refused locally with game_adapter_overloaded.
+const DEFAULT_MAX_PENDING_REQUESTS = 64;
 const MAX_SPEECH_CHARS = 32_768;
 
 function utf8JsonByteLength(value: unknown): number {
