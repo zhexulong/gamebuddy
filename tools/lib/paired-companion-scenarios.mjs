@@ -1243,6 +1243,7 @@ export async function runPairedScenarioPhase({
   receipts,
   presentationPieces,
   session,
+  getSession = null,
   sessionLineCount,
   askCompanion,
   waitForCompanionSpeech,
@@ -1273,15 +1274,15 @@ export async function runPairedScenarioPhase({
     presentationPieces,
     askScenarioTurnAndCollect: null,
   };
+  const activeSession = () => (typeof getSession === "function" ? getSession() : session);
   const askScenarioTurnAndCollect = async (_tag, lines, timeoutMs = 120_000) => {
     const rMark = receipts.length;
     const pMark = presentationPieces.length;
-    const sp = typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : null;
+    const sp = activeSession()?.artifacts?.sessionJsonlPath?.() ?? null;
     const sLine = sessionLineCount(sp);
     const tAt = now();
     await withBudget(askCompanion(lines), timeoutMs).catch(() => null);
-    const resolvedSp =
-      typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : sp;
+    const resolvedSp = activeSession()?.artifacts?.sessionJsonlPath?.() ?? sp;
     const speech = await waitForCompanionSpeech({
       receipts,
       fromIndex: rMark,
@@ -1315,8 +1316,8 @@ export async function runPairedScenarioPhase({
     }).catch(() => null);
     const placedTile = earlyPlacement?.placedTile ?? null;
     if (scenarioConfig.id === "paired_evening_leisure") {
-      const hostStderrTextFn =
-        typeof session?.artifacts?.hostStderrText === "function" ? () => session.artifacts.hostStderrText() : null;
+      const stdErr = activeSession()?.artifacts?.hostStderrText;
+      const hostStderrTextFn = typeof stdErr === "function" ? () => stdErr() : null;
       const leisure = await runEveningLeisureFocusPhase({
         scenarioConfig,
         placedTile,

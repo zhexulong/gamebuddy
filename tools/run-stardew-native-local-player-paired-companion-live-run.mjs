@@ -3791,7 +3791,7 @@ export async function runPairedLiveRun({
         worldFacts,
         receipts,
         presentationPieces,
-        session,
+        getSession: () => session,
         sessionLineCount,
         askCompanion,
         waitForCompanionSpeech,

@@ -1252,3 +1252,43 @@ test("free_coexistence_multiday enforces zero-task days, utterance diversity, an
   assert.equal(repeatedFullRunBubbles.multidayDiversity?.maxDuplicateCount, 4);
   assert.equal(repeatedFullRunBubbles.multidayDiversity?.ok, false);
 });
+
+test("askScenarioTurnAndCollect reads rebound session JSONL after session boundary restart via getSession", async () => {
+  const seenPaths = [];
+  let activeSession = { artifacts: { sessionJsonlPath: () => "/session-1.jsonl" } };
+  const state = await runPairedScenarioPhase({
+    scenarioConfig: {
+      id: "paired_midgame_coplay",
+      walkNearCompanionOnStart: false,
+      runSecondDayBeforePostReset: false,
+    },
+    startDay: 1,
+    hostPlayerScript: null,
+    hostPlayerScriptRecords: null,
+    appendHostPlayerScript: () => ({ ok: true, seqs: [] }),
+    awaitHostPlayerRecords: async () => ({ records: [] }),
+    worldFacts: [],
+    receipts: [],
+    presentationPieces: [],
+    session: activeSession,
+    getSession: () => activeSession,
+    sessionLineCount: () => 0,
+    askCompanion: async () => {},
+    waitForCompanionSpeech: async ({ sessionJsonlPath }) => {
+      seenPaths.push(sessionJsonlPath);
+      return { arrived: true, text: "已泡上热姜茶", bubbles: ["已泡上热姜茶"] };
+    },
+    chatTextOfReceipt: () => null,
+    withBudget: async (promise) => promise,
+    observeFn: async () => null,
+    runADayOfTheRotation: async () => {},
+    dayWindowMs: 1_000,
+    stopOnAFailedDay: () => {},
+    timeline: () => {},
+    startedAtMs: 0,
+  });
+  activeSession = { artifacts: { sessionJsonlPath: () => "/session-2.jsonl" } };
+  const replies = await state.askScenarioTurnAndCollect("midtask_s4_recall", ["外头冷飕飕的"], 1_000);
+  assert.deepEqual(seenPaths, ["/session-1.jsonl", "/session-2.jsonl"]);
+  assert.deepEqual(replies, ["已泡上热姜茶"]);
+});
