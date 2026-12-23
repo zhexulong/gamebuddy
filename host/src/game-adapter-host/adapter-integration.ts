@@ -106,6 +106,19 @@ function parseExternalAdapterReceipt(details: unknown): IntegrationExecutionRece
   });
 }
 
+function boundedObservationResultText(result: GameAdapterObservationResult): string {
+  const json = JSON.stringify(result);
+  if (json.length <= MAX_RESULT_TEXT_CHARS) return json;
+  return JSON.stringify({
+    truncated: true,
+    omittedChars: json.length - MAX_RESULT_TEXT_CHARS,
+    queryId: result.queryId,
+    kind: result.kind,
+    worldRevision: result.worldRevision,
+    hasMore: result.hasMore,
+  });
+}
+
 function createObservationQueryTool(host: GameAdapterProcessHost, name: string, deadlineMs: number): ToolDefinition {
   const parameters = Type.Object({
     kind: Type.String({ minLength: 1, maxLength: MAX_OBSERVATION_KIND_CHARS }),
@@ -154,17 +167,7 @@ function createObservationQueryTool(host: GameAdapterProcessHost, name: string, 
         ...(minWorldRevision === undefined ? {} : { minWorldRevision }),
         deadlineMs,
       });
-      const json = JSON.stringify(result);
-      const text =
-        json.length <= MAX_RESULT_TEXT_CHARS
-          ? json
-          : JSON.stringify({
-              truncated: true,
-              queryId: result.queryId,
-              kind: result.kind,
-              worldRevision: result.worldRevision,
-              hasMore: result.hasMore,
-            });
+      const text = boundedObservationResultText(result);
       return {
         content: [{ type: "text" as const, text }],
         details: result,

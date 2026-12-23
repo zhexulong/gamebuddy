@@ -59,8 +59,11 @@ export function boundedToolName(prefix: string, actionId: string): string {
   const full = `${prefix}${suffix}`;
   if (full.length <= MAX_TOOL_NAME_CHARS) return full;
   const digest = sha256Hex(actionId).slice(0, 12);
-  const available = MAX_TOOL_NAME_CHARS - prefix.length - digest.length - 1;
-  return `${prefix}${suffix.slice(0, Math.max(1, available))}_${digest}`;
+  const prefixLength = prefix.length;
+  const digestLength = digest.length;
+  const available = MAX_TOOL_NAME_CHARS - prefixLength - digestLength - 1;
+  if (available < 1) throw new Error(`game_adapter_tool_name_capacity_exceeded:${String(MAX_TOOL_NAME_CHARS)}`);
+  return `${prefix}${suffix.slice(0, available)}_${digest}`;
 }
 
 function boundedDescriptionText(value: string, budget: number): string {
