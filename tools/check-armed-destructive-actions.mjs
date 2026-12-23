@@ -77,6 +77,13 @@
  *   `exemption_count_mismatch`; a short reason or expiry -> `exemption_unreasoned`; an empty `src` ->
  *   `blocked` with exit 1 (tools/check-armed-destructive-actions.test.mjs)
  */
+export const gateDeclaration = {
+  id: "check-armed-destructive-actions",
+  domain: "product",
+  tier: "l0",
+  kind: "contract",
+};
+
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";

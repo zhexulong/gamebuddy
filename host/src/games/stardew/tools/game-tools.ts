@@ -1117,28 +1117,27 @@ export function createStardewObservationTools(
       // A LOCAL READ IS NOT WHERE THE WORLD IS RE-STATED. MEASURED `multiplayer-loop-1d1b05d0`: twenty rectangle reads in
       // one day each re-appended roughly 1.4 KB of the whole `<world-state>` behind the rows she had just read. The rule
       // is stated once, here, in the schema she reads before every call - not repeated back inside each answer.
-      "Only the no-argument call states the whole world (`<world-state>`: clock, weather, every published family); a `select` or `tiles` answer is the local reading of what you asked and does not repeat it, so call this tool with no arguments when you need the world itself. " +
-      "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, and `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), grouping empty tiles by `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and state deviations (`不可锄`/`可过`/`不可过`/`已锄`/`已浇水`/`有作物`/`青苔`) and populating `snapshot.observed` (this rectangle) plus `snapshot.observedOnThisMap` (every rectangle you have read on this map) for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
-      "`tiles` with no `kinds` is the same per-tile read for exactly the coordinates named: a tile far outside the published snapshot is still read, so name the coordinates rather than widening a rectangle around them. " +
-      "`kinds` names the published ROW families - the targets standing in the world (`weedTargets`, `soilTiles`, `debrisTargets`, ...); a name that is no row family refuses and says where that fact is read. " +
+      "Only the no-argument call states the whole world (`<world-state>`: clock, weather, every published family); a `select` or `tiles` answer is the local reading and does not repeat it. " +
+      "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), settling `snapshot.observed` (this rectangle) and `snapshot.observedOnThisMap` (every rectangle read on this map) for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
+      "`tiles` is the same per-tile read for those coordinates, even far outside the snapshot. " +
+      "`kinds` names the published ROW families - the targets standing in the world (`weedTargets`, `soilTiles`, `debrisTargets`, ...); unknown names refuse and say where to read. " +
       // THE SENTENCE A PLAUSIBLE GUESS NEEDED. MEASURED `multiplayer-loop-cf23f2ae`: she wrote `limit` INSIDE a
       // condition and Pi's own validator refused the call before this tool ever ran, with a sentence that names neither
       // the key nor where it belongs. `limit` is a sibling of `select`; nothing she could read said so.
-      "One `select` condition holds exactly `x`, `y` and `kinds` - nothing else: `limit` is a sibling of `select`, written beside it, never inside a condition. " +
+      "One `select` condition holds exactly `x`, `y` and `kinds` - nothing else: `limit` is a sibling of `select`, never inside a condition. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
       String(MAX_TARGET_TILES_SHOWN) +
-      ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing tiles (`UNREADABLE`), and unmeasured kinds (`NOT MEASURED`). " +
+      ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing (`UNREADABLE`), and unmeasured (`NOT MEASURED`). " +
       // THE FALSE FRIEND. `stardew_observe` takes no `subject`: a model that asks it for the inventory gets a schema refusal
       // and spends another turn guessing (`cf5a22e4` did exactly that on its fifth call). The reading lives in
       // `stardew_look_up`, and naming it here is the whole correction - no argument, no alias, no second spelling. The
       // SAME confusion one argument over: the blind eval asked for `kinds: ["toolSlots"]`, an ACTOR fact the observation
       // payload carries, so the actor's own facts are named here as facts of the payload rather than of the world.
-      "The inventory, a catalog entry, or a published action's own description is read by `stardew_look_up`, not here: this " +
-      "tool takes no `subject`. The actor's own facts - the pack, its tool slots, the tool in hand, stamina - are no row " +
-      "families: the payload carries them under their own names (`snapshot.toolSlots`, `snapshot.inventoryItemFacts`, " +
-      "...). " +
+      "The inventory, a catalog entry, or an action's own description is read by `stardew_look_up`, not here: this " +
+      "tool takes no `subject`. The actor's own facts - pack, tool slots, tool in hand, stamina - are no ROW " +
+      "families: the payload carries them (`snapshot.toolSlots`, `snapshot.inventoryItemFacts`, ...). " +
       "`select` is not a map-wide search: with `kinds` it filters already-published rows, and without `kinds` it reads one local tile rectangle (capped at 4096 tiles). " +
       "For map-wide facts use `stardew_look_up` (`shops`, `npcs`, `players`, `crops`); use `stardew_find_destination` for travel destinations.",
     parameters: Type.Object(

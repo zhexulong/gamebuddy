@@ -64,14 +64,6 @@ export const gateDeclaration = {
   domain: "product",
   tier: "l0",
   kind: "contract",
-  redProof: [
-    "history  the runner at `794c6c5f2` reads the judge's own aggregates at three sites: `findings 9`, naming line 3426 " +
-      "`morningStallNudgeLines(taskSentence, livePurpose?.limitingFactors …)`, line 3452 `dayCanNoLongerFinish(… limitingFactors …)` " +
-      "and line 3456 `restatedLines`, exit 1",
-    "inject  one receiver that reads the verdict again -> `findings 1`, naming that file and line, exit 1; this tree reads " +
-      "`examined 6 (owner 1 · receivers 5) · findings 0`, exit 0 (the green side re-measured by the supervisor 2026-12-11 on " +
-      "`cb2d7883e`)  ",
-  ],
 };
 
 import { readdirSync, readFileSync } from "node:fs";

@@ -101,14 +101,20 @@
  *
  * No game, no network, no model: it parses this repository's sources with the shared tree-sitter seam.
  */
+export const gateDeclaration = {
+  id: "audit-gate-inputs",
+  domain: "meta",
+  tier: "l2",
+  kind: "totality",
+};
+
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { grammarWasmFor, parseJavaScript } from "./lib/javascript-ast.mjs";
 import { deriveGatePopulation } from "./lib/gate-population.mjs";
 import { describeUntracked, indexedGatePopulation } from "./lib/indexed-sources.mjs";
+import { grammarWasmFor, parseJavaScript } from "./lib/javascript-ast.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -509,10 +515,8 @@ function maskStringContents(code) {
 }
 
 /** Zero comparisons that decide a non-green verdict: a ternary status, a numeric blocked exit, or a named flag. */
-const ZERO_VERDICT_GUARD = new RegExp(
-  "(?:===|==|<=|<)\\s*0\\b[^;\\n]{0,160}?\\?\\s*\\(?\\s*?[\"'](?:blocked|failed|unreadable|not_measured)[\"']",
-  "u",
-);
+const ZERO_VERDICT_GUARD =
+  /(?:===|==|<=|<)\s*0\b[^;\n]{0,160}?\?\s*\(?\s*?["'](?:blocked|failed|unreadable|not_measured)["']/u;
 const ZERO_NUMERIC_VERDICT = /(?:===|==|<=|<)\s*0\b[^;\n]{0,160}?\?\s*2\b/u;
 const BLOCKED_ZERO_VARIABLE = /(?:const|let|var)\s+blocked\w*\s*=\s*[^;\n]*?(?:===|==|<=|<)\s*0\b/iu;
 

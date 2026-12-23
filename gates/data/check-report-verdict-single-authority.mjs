@@ -1,4 +1,3 @@
-/**
 // red-proof: `--root` at the PRE-FIX runner bytes (`git show d5bfc5fb0:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`)
 //   -> exit 1 naming `hardcoded_outcome_field:passedOut` at lastNightHonestyInput - the fabricated night; and a report whose two
 //   halves are computed in two chains -> `verdict_fields_from_different_sources`. On this tree -> passed (examined 682 files).
@@ -16,7 +15,6 @@ export const gateDeclaration = {
 // source-expiry: when a run verdict is a typed object whose provenance the compiler can check (one type minted by one
 //   resolver), a compiler-expressible invariant replaces this scan and this gate retires.
 
- */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 

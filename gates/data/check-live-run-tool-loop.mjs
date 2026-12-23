@@ -23,6 +23,13 @@
  *
  * Exit 0 passed, 1 failed, 2 blocked (no readable receipts), 3 unmeasured.
  */
+export const gateDeclaration = {
+  id: "check-live-run-tool-loop",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

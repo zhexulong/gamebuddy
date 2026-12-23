@@ -30,7 +30,14 @@
 // ever followed.
 // source-expiry: delete this gate when the controller can no longer leave a settled program's native execution registered -
 // then the state it measures cannot exist, and the compiler or that controller owns the invariant instead.
-import { readFileSync, existsSync, statSync } from "node:fs";
+export const gateDeclaration = {
+  id: "check-live-run-stalled-execution",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export const HELD_EXECUTION_MS = 120_000;

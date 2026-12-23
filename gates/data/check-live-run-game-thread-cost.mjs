@@ -21,7 +21,14 @@
  * one slow call or a thousand ordinary ones made the bill.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+export const gateDeclaration = {
+  id: "check-live-run-game-thread-cost",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** One frame at 60 fps. A dispatch is allowed a few of these; a hundred is not. */

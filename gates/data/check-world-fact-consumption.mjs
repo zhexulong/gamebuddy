@@ -29,6 +29,13 @@
 // `host/src/event-pump.ts` (wakes a turn). The scan is over declarations and two named Host files, not over prose.
 // source-expiry: delete this gate when the Mod's kinds and the Host's readers are generated from one manifest - the compiler
 // then carries the invariant and this text scan would be a second spelling of it.
+export const gateDeclaration = {
+  id: "check-world-fact-consumption",
+  domain: "data",
+  tier: "l1",
+  kind: "totality",
+};
+
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 

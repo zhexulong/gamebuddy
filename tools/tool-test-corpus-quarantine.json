@@ -1,21 +1,5 @@
 {
   "schema": "gamebuddy-tool-test-corpus-quarantine/v1",
   "note": "Suites in the tools/ corpus that are red for a reason this step did not fix. Each entry must name a corpus file, an owner and the concrete reason; the runner fails if a listed suite stops failing, so an entry cannot outlive its defect. Remove your entry when the defect is fixed.",
-  "exclusions": [
-    {
-      "file": "gates/product/check-model-tool-text-efficiency.test.mjs",
-      "owner": "product gate owners",
-      "reason": "the repository itself is clean: every mounted tool's text is inside the budget — AssertionError [ERR_ASSERTION]: the mounted tools on this tree break the text budget the model pays for on every turn"
-    },
-    {
-      "file": "gates/product/check-observation-not-pinned.test.mjs",
-      "owner": "product gate owners",
-      "reason": "the tree passes, and the population comes from the wire and the Mod's own producers — AssertionError [ERR_ASSERTION]: blocked: no engine fact was examined for any class a category field names, so rule two judged nothing"
-    },
-    {
-      "file": "gates/registry.test.mjs",
-      "owner": "gate registry owners",
-      "reason": "the real tree: every gate file is either declared or named, and the reading adds up — AssertionError [ERR_ASSERTION]: undeclared: gates/arch/check-stardew-decoupling.mjs, gates/data/check-live-run-game-thread-cost.mjs, gates/data/check-live"
-    }
-  ]
+  "exclusions": []
 }

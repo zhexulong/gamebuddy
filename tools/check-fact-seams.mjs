@@ -110,6 +110,13 @@
  *   third copy could certify the declaration it was copied from, which is how `game_compatibility_error` sat in the
  *   game contract with no producer at all until the copy beside it was deleted.
  */
+export const gateDeclaration = {
+  id: "check-fact-seams",
+  domain: "arch",
+  tier: "l1",
+  kind: "contract",
+};
+
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
@@ -979,9 +986,7 @@ function producersOf(root, readerFile, literal) {
     if (file === readerFile) continue;
     try {
       if (readRaw(root, file).includes(literal)) producers.push(file);
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return producers;
 }

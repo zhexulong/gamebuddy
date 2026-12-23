@@ -170,7 +170,7 @@ export const gateDeclaration = {
   kind: "totality",
 };
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -415,18 +415,6 @@ export const EXEMPTIONS = Object.freeze([
       "`vendor/pi-koe`'s voice-gateway job builds the protocol package and runs pi-koe's own `test` (which compiles " +
       "`dist/**/*.test.js` from `src/`), and `packages/voice-protocol`'s own `node --test --import tsx src/**/*.test.ts` " +
       "is invoked by nothing - so the protocol package's tests run nowhere while its build runs",
-  },
-  {
-    script: "test:model-tool-text-efficiency",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
-  },
-  {
-    script: "test:observation-not-pinned",
-    reason: "debt",
-    detail:
-      "every suite file is recorded in tools/tool-test-corpus-quarantine.json; the corpus runner runs nothing for this script until that debt is repaired",
   },
 ]);
 

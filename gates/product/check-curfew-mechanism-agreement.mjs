@@ -46,12 +46,18 @@
 // USAGE:
 //   node gates/product/check-curfew-mechanism-agreement.mjs            # the shipped presets
 //   node gates/product/check-curfew-mechanism-agreement.mjs --root D:/scratch/fixture
+export const gateDeclaration = {
+  id: "check-curfew-mechanism-agreement",
+  domain: "product",
+  tier: "l1",
+  kind: "contract",
+};
+
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-
-import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 /** The product's own declaration of the engine's pass-out hour: the Mod constant, tracked, with the engine cite beside it. */
 export const ENGINE_SOURCE = "integrations/stardew/Sensory/StardewSalientEventHooks.cs";
@@ -96,7 +102,7 @@ const CHINESE_DIGITS = Object.freeze({
 
 /** A game clock as minutes into the NIGHT: 18:00 -> 1080, 01:30 -> 1530, 02:00 -> 1560. */
 export function nightMinutes(hour, minute) {
-  if (!Number.isInteger(hour) || !Number.isInteger(minute) || hour > 29 || minute > 59) return null;
+  if (!(Number.isInteger(hour) && Number.isInteger(minute)) || hour > 29 || minute > 59) return null;
   const night = hour >= 12 ? hour : hour + 24;
   return night * 60 + minute;
 }

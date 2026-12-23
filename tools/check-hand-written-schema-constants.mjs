@@ -60,6 +60,13 @@
  *            The same test injects the constant's own expression under another member name, removes an action-local
  *            member so the exemption expires, and feeds a source with no schema so zero population blocks.
  */
+export const gateDeclaration = {
+  id: "check-hand-written-schema-constants",
+  domain: "product",
+  tier: "l0",
+  kind: "contract",
+};
+
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";

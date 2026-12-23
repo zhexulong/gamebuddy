@@ -16,6 +16,13 @@
  */
 // red-proof-debt: the injection appended a failing case to tools/migrations/stardew-decoupling-red.test.mjs by hand; no committed fixture makes that suite fail while this gate reports the tally
 // red-proof-expiry: when a committed case injects a failing decoupling case and asserts this gate names it
+export const gateDeclaration = {
+  id: "check-stardew-decoupling",
+  domain: "arch",
+  tier: "l2",
+  kind: "totality",
+};
+
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 

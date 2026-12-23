@@ -35,10 +35,18 @@
 // source-expiry: delete this gate when CI compiles the Mod on a hosted runner (a compile-only project split or an
 //   unlicensed build path), because then the compiler owns this fact and this file is a second spelling of it.
 
-import { readFileSync, readdirSync } from "node:fs";
+export const gateDeclaration = {
+  id: "check-stardew-catalog-references",
+  domain: "stardew",
+  tier: "l1",
+  kind: "contract",
+};
+
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+
 const ROOT = "integrations/stardew";
 const CATALOG = `${ROOT}/HarmonyEngineTargetCatalog.cs`;
 const SKIP = new Set(["bin", "obj", "tests", "node_modules", "action-development"]);

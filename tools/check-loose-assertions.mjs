@@ -66,12 +66,18 @@
  *                    naming the helper, while the identical assertion in a called helper stays green
  *                    (tools/check-loose-assertions.test.mjs, "an assertion in a function no test reaches")
  */
+export const gateDeclaration = {
+  id: "check-loose-assertions",
+  domain: "data",
+  tier: "l1",
+  kind: "totality",
+};
+
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-
+import { assertNonVacuous } from "./lib/assert-non-vacuous.mjs";
 import { parseJavaScript } from "./lib/javascript-ast.mjs";
 import { journeySpecs, nodeAssertBindings } from "./lib/journey-source.mjs";
-import { assertNonVacuous } from "./lib/assert-non-vacuous.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 

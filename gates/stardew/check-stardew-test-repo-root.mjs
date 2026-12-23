@@ -25,7 +25,7 @@ export const gateDeclaration = {
   id: "check-stardew-test-repo-root",
   domain: "stardew",
   tier: "l0",
-  kind: "hygiene",
+  kind: "ratchet",
 };
 
 import { readFileSync } from "node:fs";

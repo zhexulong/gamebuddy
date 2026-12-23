@@ -1,4 +1,4 @@
-// red-proof: inject  unbounded catalog array `JSON.stringify(actions)`, repeated row envelope keys (`availableNow`/`snapshotRevision`/`location`), >1800-char tool description, and superseded legacy tool -> asserts `tool_list_output_unbounded`, `tool_json_carries_redundant_row_boilerplate`, `tool_description_exceeds_budget`, and `tool_superseded_by_higher_level_tool` (gates/product/check-model-tool-text-efficiency.test.mjs)
+// red-proof: inject  unbounded catalog array `JSON.stringify(actions)`, repeated row envelope keys (`availableNow`/`snapshotRevision`/`location`), an over-budget tool description, and superseded legacy tool -> asserts `tool_list_output_unbounded`, `tool_json_carries_redundant_row_boilerplate`, `tool_description_exceeds_budget`, and `tool_superseded_by_higher_level_tool` (gates/product/check-model-tool-text-efficiency.test.mjs)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
