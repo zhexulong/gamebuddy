@@ -18,6 +18,7 @@ import {
   type SideEffectRecord,
 } from "../game-adapter-contract/adapter-conformance-fixture.js";
 import { GAME_ADAPTER_PROTOCOL } from "../game-adapter-contract/contract.js";
+import type { IntegrationActionPolicy } from "../game-integration-adapter.js";
 import { CompanionHostService } from "../host-service.js";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import { type ActionProgramOptions, type ActionProgramRequest, runGameAdapterProgram } from "./action-program.js";
@@ -767,5 +768,202 @@ test("schema-required resolvedAtExecution properties may be omitted while provid
     if (bridge !== undefined) await bridge.close().catch(() => undefined);
     service.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("policy denied action rejects the whole program before any dispatch", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const calls = recordExecuteCalls(harness.bridge);
+    const policy: IntegrationActionPolicy = {
+      policyVersion: 1,
+      deniedActions: [PROBE_ACTION_IDS.move],
+      deniedFamilies: [],
+    };
+    await assert.rejects(
+      runGameAdapterProgram(
+        harness.bridge,
+        {
+          programId: "denied-action",
+          nodes: [
+            {
+              nodeId: "a",
+              actionId: PROBE_ACTION_IDS.move,
+              actionVersion: 1,
+              arguments: { to: "denied" },
+            },
+            {
+              nodeId: "b",
+              actionId: PROBE_ACTION_IDS.resolve,
+              actionVersion: 1,
+              arguments: {},
+            },
+          ],
+        },
+        { deadlineMs: 2_000, policy },
+      ),
+      /program_action_denied:denied-action:a:action/u,
+    );
+    assert.equal(calls.length, 0);
+    assert.equal((await readSideEffects(harness.journalPath)).length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("policy denied family matches external adapter policy tags before any dispatch", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const calls = recordExecuteCalls(harness.bridge);
+    const policy: IntegrationActionPolicy = {
+      policyVersion: 1,
+      deniedActions: [],
+      deniedFamilies: ["world_mutation"],
+    };
+    await assert.rejects(
+      runGameAdapterProgram(
+        harness.bridge,
+        {
+          programId: "denied-tag",
+          nodes: [
+            {
+              nodeId: "n1",
+              actionId: PROBE_ACTION_IDS.move,
+              actionVersion: 1,
+              arguments: { to: "denied-by-tag" },
+            },
+          ],
+        },
+        { deadlineMs: 2_000, policy },
+      ),
+      /program_action_denied:denied-tag:n1:tag:world_mutation/u,
+    );
+    assert.equal(calls.length, 0);
+    assert.equal((await readSideEffects(harness.journalPath)).length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("policy with unrelated denies allows the normal program", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const calls = recordExecuteCalls(harness.bridge);
+    const policy: IntegrationActionPolicy = {
+      policyVersion: 1,
+      deniedActions: ["probe_unrelated_action"],
+      deniedFamilies: ["unrelated_family"],
+    };
+    const result = await runGameAdapterProgram(
+      harness.bridge,
+      {
+        programId: "policy-allowed",
+        nodes: [
+          {
+            nodeId: "ok",
+            actionId: PROBE_ACTION_IDS.move,
+            actionVersion: 1,
+            arguments: { to: "allowed" },
+          },
+        ],
+      },
+      { deadlineMs: 2_000, policy },
+    );
+    assert.equal(result.programStatus, "succeeded");
+    assert.deepEqual(result.scheduledNodeIds, ["ok"]);
+    assert.equal(result.nodes.ok?.status, "succeeded");
+    assert.equal(calls.length, 1);
+    const effects = await readSideEffects(harness.journalPath);
+    assert.equal(effects.length, 1);
+    assert.deepEqual(effects[0]?.arguments, { to: "allowed" });
+  } finally {
+    await harness.close();
+  }
+});
+
+test("invalid policy shape fails closed before any dispatch", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const calls = recordExecuteCalls(harness.bridge);
+    const invalidPolicies: readonly unknown[] = [
+      { policyVersion: 2, deniedActions: [], deniedFamilies: [] },
+      { policyVersion: 1, deniedActions: PROBE_ACTION_IDS.move, deniedFamilies: [] },
+      { policyVersion: 1, deniedActions: [], deniedFamilies: { world_mutation: true } },
+      { policyVersion: 1, deniedActions: [7], deniedFamilies: [] },
+      { policyVersion: 1, deniedActions: [], deniedFamilies: ["world_mutation", null] },
+      null,
+    ];
+    for (const invalidPolicy of invalidPolicies) {
+      const callsBefore = calls.length;
+      const effectsBefore = (await readSideEffects(harness.journalPath)).length;
+      await assert.rejects(
+        runGameAdapterProgram(
+          harness.bridge,
+          {
+            programId: "invalid-policy",
+            nodes: [
+              {
+                nodeId: "n1",
+                actionId: PROBE_ACTION_IDS.move,
+                actionVersion: 1,
+                arguments: { to: "must-not-run" },
+              },
+            ],
+          },
+          { deadlineMs: 2_000, policy: invalidPolicy as IntegrationActionPolicy },
+        ),
+        /program_policy_invalid:invalid-policy/u,
+      );
+      assert.equal(calls.length, callsBefore, "invalid policy must not call executeAction");
+      assert.equal((await readSideEffects(harness.journalPath)).length, effectsBefore);
+    }
+    assert.equal(calls.length, 0);
+    assert.equal((await readSideEffects(harness.journalPath)).length, 0);
+  } finally {
+    await harness.close();
+  }
+});
+
+test("denial of a later node prevents earlier node dispatch", async () => {
+  const harness = await launchFixtureHarness();
+  try {
+    const calls = recordExecuteCalls(harness.bridge);
+    const policy: IntegrationActionPolicy = {
+      policyVersion: 1,
+      deniedActions: [PROBE_ACTION_IDS.resolve],
+      deniedFamilies: [],
+    };
+    await assert.rejects(
+      runGameAdapterProgram(
+        harness.bridge,
+        {
+          programId: "later-denied",
+          nodes: [
+            {
+              nodeId: "n1",
+              actionId: PROBE_ACTION_IDS.move,
+              actionVersion: 1,
+              arguments: { to: "earlier-allowed" },
+              dependsOn: [],
+              orderedAfter: [],
+            },
+            {
+              nodeId: "n2",
+              actionId: PROBE_ACTION_IDS.resolve,
+              actionVersion: 1,
+              arguments: {},
+              dependsOn: ["n1"],
+              orderedAfter: [],
+            },
+          ],
+        },
+        { deadlineMs: 2_000, policy },
+      ),
+      /program_action_denied:later-denied:n2:action/u,
+    );
+    assert.equal(calls.length, 0);
+    assert.equal((await readSideEffects(harness.journalPath)).length, 0);
+  } finally {
+    await harness.close();
   }
 });

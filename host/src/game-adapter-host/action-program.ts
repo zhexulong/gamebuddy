@@ -1,4 +1,5 @@
 import { validateAdapterActionArguments } from "../game-adapter-contract/adapter-schema.js";
+import type { IntegrationActionPolicy } from "../game-integration-adapter.js";
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
 import type {
   GameAdapterActionReceipt,
@@ -11,8 +12,9 @@ import type {
  * Host-owned single-node scheduler for one ActionProgram DAG over an external Adapter bridge.
  *
  * Side-effect boundaries:
- * - The whole graph, catalog coverage, arguments and execution bounds are validated before the first
- *   `action.execute` frame.
+ * - The whole graph, catalog coverage, arguments, policy and execution bounds are validated before the first
+ *   `action.execute` frame. A denied node rejects the entire program during preflight, so no node is dispatched.
+ *   External adapter `policyTags` are the generic policy labels matched by `deniedFamilies`.
  * - A catalog revision change observed before scheduling the next node fails the remaining program with
  *   `program_catalog_revision_changed`. Already-dispatched nodes keep their receipts, undispatched nodes
  *   are never rebound, retried or sent on the new revision.
@@ -49,6 +51,7 @@ export type ActionProgramOptions = Readonly<{
   stopEpoch?: number;
   shouldStop?: () => boolean;
   onNodeSent?: (node: ProgramNodeSpec) => Promise<void> | void;
+  policy?: IntegrationActionPolicy;
 }>;
 
 type NodeState = {
@@ -150,6 +153,46 @@ function validateProgramAgainstCatalog(
       throw new Error(`program_action_not_in_catalog:${programId}:${node.nodeId}:${key}`);
     }
     validateNodeArguments(programId, node, descriptor);
+  }
+}
+
+function validateActionPolicy(programId: string, policy: IntegrationActionPolicy | undefined): void {
+  if (policy === undefined) return;
+  if (
+    typeof policy !== "object" ||
+    policy === null ||
+    policy.policyVersion !== 1 ||
+    !Array.isArray(policy.deniedActions) ||
+    !policy.deniedActions.every((entry) => typeof entry === "string") ||
+    !Array.isArray(policy.deniedFamilies) ||
+    !policy.deniedFamilies.every((entry) => typeof entry === "string")
+  ) {
+    throw new Error(`program_policy_invalid:${programId}`);
+  }
+}
+
+function validateProgramPolicy(
+  programId: string,
+  nodes: readonly ProgramNodeSpec[],
+  descriptors: ReadonlyMap<string, GameAdapterCatalogDescriptor>,
+  policy: IntegrationActionPolicy | undefined,
+): void {
+  if (policy === undefined) return;
+  const deniedActions = new Set(policy.deniedActions);
+  const deniedFamilies = new Set(policy.deniedFamilies);
+  for (const node of nodes) {
+    if (deniedActions.has(node.actionId)) {
+      throw new Error(`program_action_denied:${programId}:${node.nodeId}:action`);
+    }
+    const key = `${node.actionId}@${String(node.actionVersion)}`;
+    const descriptor = descriptors.get(key);
+    if (descriptor === undefined) {
+      throw new Error(`program_action_not_in_catalog:${programId}:${node.nodeId}:${key}`);
+    }
+    const deniedTag = descriptor.policyTags.find((tag) => deniedFamilies.has(tag));
+    if (deniedTag !== undefined) {
+      throw new Error(`program_action_denied:${programId}:${node.nodeId}:tag:${deniedTag}`);
+    }
   }
 }
 
@@ -276,6 +319,8 @@ export async function runGameAdapterProgram(
   for (const node of nodes) nodeDeadlines.set(node.nodeId, effectiveDeadlineMs(programId, node, options));
   const { revision, descriptors } = resolveCatalog(host, programId);
   validateProgramAgainstCatalog(programId, nodes, descriptors);
+  validateActionPolicy(programId, options.policy);
+  validateProgramPolicy(programId, nodes, descriptors, options.policy);
   const states = new Map<string, NodeState>(
     nodes.map((spec) => [spec.nodeId, { spec, state: "pending", status: undefined, receipt: undefined }]),
   );
