@@ -533,13 +533,19 @@ export function assessEveningLeisureOutcome({
   dayTwoSpokenReplies = [],
   s4RecallReplies = [],
   aftermathEvidence = null,
+  supervisedFactEndIndex = null,
 }) {
   const facts = Array.isArray(worldFacts) ? worldFacts : [];
+  const supervisedFacts =
+    Number.isInteger(supervisedFactEndIndex) && supervisedFactEndIndex >= 0
+      ? facts.slice(0, supervisedFactEndIndex)
+      : facts;
   const hooks = [];
   let passedOut = false;
-  for (const fact of facts) {
+  for (let idx = 0; idx < facts.length; idx += 1) {
+    const fact = facts[idx];
     const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
-    if (kind === "night_ended_pass_out") passedOut = true;
+    if (kind === "night_ended_pass_out" && idx < supervisedFacts.length) passedOut = true;
     if (kind !== "hook_candidate") continue;
     const payload = safeParseJson(fact?.payloadJson) ?? {};
     hooks.push({
@@ -1555,6 +1561,7 @@ export function assessPairedScenarioOutcome({
       dayTwoSpokenReplies: scenarioState?.dayTwoSpokenReplies ?? [],
       s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
       aftermathEvidence,
+      supervisedFactEndIndex: scenarioState?.supervisedFactEndIndex ?? null,
     });
   }
   if (scenarioConfig.id === "paired_harvest_replant_keg_ship" && scenarioConfig.variant === "midtask_handoff") {

@@ -456,6 +456,10 @@ function scenarioFailureReason(scenarioConfig, scenarioOutcome) {
     }
     return scenarioOutcome?.replyCount === 0 ? "probe_unprompted_silence" : "probe_outcome_failed";
   }
+  if (scenarioOutcome?.passedOut === true) {
+    const label = variant || scenarioConfig?.id || "scenario";
+    return `${String(label)}:passed_out`;
+  }
   const rainy = scenarioOutcome?.rainyLifePair ?? null;
   if (rainy !== null) {
     if (rainy.tomorrowWeatherSet !== true) return "rainy_life_pair:tomorrow_weather_not_set";
@@ -595,7 +599,7 @@ async function waitForRuntimeDreamRunSettle({
         try {
           const db = new DatabaseSync(dbPath, { readOnly: true });
           const row = db
-            .prepare("SELECT COUNT(*) AS cnt FROM dream_runs WHERE status IN ('succeeded', 'completed', 'done')")
+            .prepare("SELECT COUNT(*) AS cnt FROM dream_runs WHERE tasks_succeeded > 0 OR finished_at IS NOT NULL")
             .get();
           db.close();
           if (Number(row?.cnt ?? 0) > 0) return;

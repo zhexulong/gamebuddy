@@ -4061,6 +4061,7 @@ export async function runPairedLiveRun({
     const herVoiceMark = receipts.length;
     const herPresentationMark = presentationPieces.length;
     const boundaryFactMark = worldFacts.length;
+    if (scenarioState !== null) scenarioState.supervisedFactEndIndex = boundaryFactMark;
     const s4Prompt = sliceAllocation("s4_memory")[0];
     const crossedBoundary = await crossTheSessionBoundary({
       session,

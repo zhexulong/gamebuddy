@@ -1445,3 +1445,43 @@ test("runDayTwoWithPairCapture settles Day 1 Dreamer before Day 2 opens, and run
     rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("assessEveningLeisureOutcome scopes passedOut to supervisedFactEndIndex and resolvePairedProbeGateInputs names passed_out", async () => {
+  const { assessEveningLeisureOutcome, resolvePairedProbeGateInputs } = await import(
+    "./paired-companion-scenarios.mjs"
+  );
+  const baseArgs = {
+    variant: "rainy_life_pair",
+    worldFacts: [
+      { kind: "observation", weather: "rain", worldDay: 5 },
+      { kind: "night_ended_pass_out", gameTime: "2600" },
+    ],
+    receipts: [{ actionId: "talk_to_npc", state: "succeeded", atEpochMs: 100 }],
+    spokenReplies: ["行，今晚早点歇着。"],
+    dayTwoStartReceiptIndex: 0,
+    dayTwoEndReceiptIndex: 1,
+    dayTwoWeathers: ["rain"],
+    dayTwoSpokenReplies: ["下雨天给你弄口热姜茶暖暖手。"],
+    s4RecallReplies: ["刚才给你留了热姜茶。"],
+    probeIntegrity: { tomorrowWeatherSet: true },
+  };
+  const unsupervisedPassOut = assessEveningLeisureOutcome({
+    ...baseArgs,
+    supervisedFactEndIndex: 1,
+  });
+  assert.equal(unsupervisedPassOut.passedOut, false, "unattended boundary pass-out after Day 2 must not fail Day 2");
+  assert.equal(unsupervisedPassOut.ok, true);
+
+  const supervisedPassOut = assessEveningLeisureOutcome({
+    ...baseArgs,
+    supervisedFactEndIndex: 2,
+  });
+  assert.equal(supervisedPassOut.passedOut, true);
+  assert.equal(supervisedPassOut.ok, false);
+  const gate = resolvePairedProbeGateInputs({
+    scenarioConfig: { id: "paired_evening_leisure", variant: "rainy_life_pair" },
+    scenarioOutcome: supervisedPassOut,
+    gateWeights: { failed: null, notMeasured: [] },
+  });
+  assert.equal(gate.failedGate?.reason, "rainy_life_pair:passed_out");
+});
