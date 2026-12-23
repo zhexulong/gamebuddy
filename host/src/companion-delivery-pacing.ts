@@ -1,4 +1,8 @@
-import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
+import {
+  MAX_COMPANION_PRESENTATION_TEXT_CHARS,
+  transportCharBudget,
+  type TransportCharBudget,
+} from "./companion-presentation-transport.js";
 import { IncrementalSpeechAccumulator } from "./companion-speech-incremental.js";
 
 /**
@@ -29,17 +33,6 @@ export type CompanionReactionPace = Readonly<{
 }>;
 
 /**
- * The most characters one delivered piece may carry.
- *
- * <p>
- * A surface only declares one where something outside it refuses more: the Game surface's is the presentation transport's
- * own ceiling, read from `MAX_COMPANION_PRESENTATION_TEXT_CHARS` rather than chosen here. A number invented at this layer
- * deletes speech the transport would have carried - 80 did, cutting 3,920 characters the chat line was built to keep.
- * </p>
- */
-export type CompanionLengthBudget = Readonly<{ maxChars: number }>;
-
-/**
  * The one pacing policy a surface selects, as three independently switchable
  * mechanisms. `null` means off: that mechanism contributes nothing at all, so a
  * surface that switches every mechanism off delivers exactly what it delivered
@@ -48,7 +41,7 @@ export type CompanionLengthBudget = Readonly<{ maxChars: number }>;
 export type CompanionDeliveryPacing = Readonly<{
   typing: CompanionTypingPace | null;
   reaction: CompanionReactionPace | null;
-  lengthBudget: CompanionLengthBudget | null;
+  lengthBudget: TransportCharBudget | null;
 }>;
 
 /**
@@ -88,7 +81,7 @@ export const GAME_DELIVERY_PACING: CompanionDeliveryPacing = Object.freeze({
       ja: Object.freeze(["うん。", "ん。", "あ。", "へえ。"]),
     }),
   }),
-  lengthBudget: Object.freeze({ maxChars: MAX_COMPANION_PRESENTATION_TEXT_CHARS }),
+  lengthBudget: transportCharBudget(MAX_COMPANION_PRESENTATION_TEXT_CHARS),
 });
 
 /**
@@ -155,7 +148,7 @@ export function deliveryPacingFor(
     if (pacing.lengthBudget === null) return pacing;
     return Object.freeze({
       ...pacing,
-      lengthBudget: Object.freeze({ maxChars: Math.min(pacing.lengthBudget.maxChars, bubbleCapacityChars) }),
+      lengthBudget: transportCharBudget(Math.min(pacing.lengthBudget.maxChars, bubbleCapacityChars)),
     });
   }
   return pacedChosenByPlayer ? CHAT_PACED_DELIVERY : CHAT_DELIVERY_PACING;
@@ -219,7 +212,7 @@ export function selectReactionSound(seed: string, locale: string, pace: Companio
  * budget bounds how much arrives at once, it never deletes speakable dialogue.
  * Concatenating the result always reproduces `text` exactly.
  */
-export function budgetedSpeechPieces(text: string, budget: CompanionLengthBudget): readonly string[] {
+export function budgetedSpeechPieces(text: string, budget: TransportCharBudget): readonly string[] {
   if (text.length <= budget.maxChars) return Object.freeze([text]);
   const units = speechSentences(text);
   const pieces: string[] = [];
@@ -256,7 +249,7 @@ export function budgetedSpeechPieces(text: string, budget: CompanionLengthBudget
  */
 export function budgetedSpeechHead(
   text: string,
-  budget: CompanionLengthBudget,
+  budget: TransportCharBudget,
 ): Readonly<{ text: string; truncatedChars: number; sentencesDropped: number }> {
   if (text.length <= budget.maxChars) return Object.freeze({ text, truncatedChars: 0, sentencesDropped: 0 });
   const units = speechSentences(text).filter((unit) => unit.length > 0);

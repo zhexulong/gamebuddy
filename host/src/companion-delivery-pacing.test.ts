@@ -9,6 +9,7 @@ import {
   selectReactionSound,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
+import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 
 /**
  * The pacing rules exist so a short remark is not made to wait as long as a
@@ -92,6 +93,15 @@ test("the same turn picks the same reaction, so a replay is identical", () => {
 test("a language with no vocabulary says nothing rather than inventing one", () => {
   const reaction = GAME_DELIVERY_PACING.reaction!;
   assert.equal(selectReactionSound("turn-1", "xx", reaction), null);
+});
+
+test("the game budget is a branded transport budget, so a bare maxChars literal is a type error", () => {
+  const budget = GAME_DELIVERY_PACING.lengthBudget!;
+  assert.equal(budget.maxChars, MAX_COMPANION_PRESENTATION_TEXT_CHARS);
+  assert.ok(Object.isFrozen(budget), "the delivery budget stays frozen like the policy record that carries it");
+  // @ts-expect-error a hand-written { maxChars: 80 } is not a TransportCharBudget
+  const handPicked: Parameters<typeof budgetedSpeechPieces>[1] = { maxChars: 80 };
+  assert.equal(handPicked.maxChars, 80);
 });
 
 test("a piece never exceeds the budget unless a single sentence does", () => {

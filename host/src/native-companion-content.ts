@@ -8,6 +8,7 @@ import {
   selectReactionSound,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
+import { transportCharBudget } from "./companion-presentation-transport.js";
 import { createScaffoldingStreamProjection, removeModelScaffolding } from "./companion-scaffolding.js";
 import { dehydrateCompanionSpeech, isEmptyAfterDehydration } from "./companion-speech-dehydration.js";
 import { IncrementalSpeechAccumulator } from "./companion-speech-incremental.js";
@@ -684,7 +685,7 @@ export function attachNativeCompanionContent(
     const head =
       lengthBudget === null
         ? Object.freeze({ text: speech, truncatedChars: 0, sentencesDropped: 0 })
-        : budgetedSpeechHead(speech, { maxChars: Math.max(1, lengthBudget.maxChars - soundChars) });
+        : budgetedSpeechHead(speech, transportCharBudget(Math.max(1, lengthBudget.maxChars - soundChars)));
     const text = sound === null ? head.text : `${sound} ${head.text}`;
     const bubble = Object.freeze({
       chars: text.length,
