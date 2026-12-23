@@ -4015,6 +4015,8 @@ export async function runPairedLiveRun({
     dayWeathers,
     secondDayWindowMs: SECOND_DAY_WINDOW_MS,
     speakTheTask: effectiveSpeakTheDaysTask,
+    runtimeRoot,
+    continuityId: identity,
   });
   // ---- S4: cross-day recall across a rebuilt session ---------------------------------------------------------
   await runSlice("s4_memory", async (budgetMs) => {

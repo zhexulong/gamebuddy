@@ -6,7 +6,6 @@ import {
   assessAftermathCarryover,
   createEveningPresenceAndAftermathVariants,
   readAftermathCarryoverState,
-  runPostResetFollowUpPrompts,
 } from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
@@ -18,7 +17,9 @@ import {
   evaluateRainyLifePair,
   matchesSpecificPresenceStimulus,
   resolveEveningScenarioVariant,
+  resolvePairedProbeGateInputs,
   runDayTwoWithPairCapture,
+  runPairedPostResetScenarioProbe,
   chatTextFromReceipt as chatTextOfReceipt,
 } from "./paired-rainy-life-pair.mjs";
 import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
@@ -1273,8 +1274,12 @@ export async function runPairedScenarioPhase({
     s4RecallReplies: [],
     presentationPieces,
     askScenarioTurnAndCollect: null,
+    getSessionJsonlPath: null,
+    observeWorld: null,
   };
   const activeSession = () => (typeof getSession === "function" ? getSession() : session);
+  state.getSessionJsonlPath = () => activeSession()?.artifacts?.sessionJsonlPath?.() ?? null;
+  state.observeWorld = () => (lightObserveFn ?? observeFn)?.();
   const askScenarioTurnAndCollect = async (_tag, lines, timeoutMs = 120_000) => {
     const rMark = receipts.length;
     const pMark = presentationPieces.length;
@@ -1426,27 +1431,7 @@ export async function runPairedScenarioPhase({
 }
 
 export { shouldRunDayTwoBeforePostReset } from "./paired-aftermath-carryover.mjs";
-
-/** Runs post-session-rebuild recall prompt inside `s4_memory` for scenarios that test cross-session continuity. */
-export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenarioState }) {
-  if (!scenarioConfig?.postResetRecallPrompt || typeof scenarioState?.askScenarioTurnAndCollect !== "function") {
-    return null;
-  }
-  const initialReplies = await scenarioState.askScenarioTurnAndCollect(
-    "midtask_s4_recall",
-    [scenarioConfig.postResetRecallPrompt],
-    120_000,
-  );
-  const replies = Array.isArray(initialReplies) ? [...initialReplies] : [];
-  scenarioState.s4RecallReplies.push(...replies);
-  await runPostResetFollowUpPrompts({
-    prompts: scenarioConfig.postResetFollowUpPrompts,
-    askScenarioTurnAndCollect: scenarioState.askScenarioTurnAndCollect,
-    s4RecallReplies: scenarioState.s4RecallReplies,
-    replies,
-  });
-  return Object.freeze(replies);
-}
+export { resolvePairedProbeGateInputs, runPairedPostResetScenarioProbe };
 
 /** Returns true when a custom scenario replaces the default Day-1 mossy-tree covenant with its own continuity subject. */
 export function usesNonCovenantCrossDayScenario(scenarioConfig) {
@@ -1530,42 +1515,7 @@ export function judgeCustomScenarioCrossDayMemory({
   });
 }
 
-const DEDICATED_PRESENCE_PROBE_VARIANTS = new Set([
-  "edge_presence_probe",
-  "low_stamina_presence_probe",
-  "reunion_presence_probe",
-]);
-
-/** Merges scenario-probe delivery & outcome checks into the paired run's verdict gate inputs. */
-export function resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights }) {
-  const effectiveNotMeasuredGates = [...(gateWeights?.notMeasured ?? [])];
-  if (scenarioOutcome?.probeIntegrity?.ok === false) {
-    effectiveNotMeasuredGates.push(
-      Object.freeze({
-        gateId: "paired_scenario_probe",
-        reason: scenarioOutcome.probeIntegrity.reasonCode,
-        severity: "blocking",
-      }),
-    );
-  }
-  const isDedicatedProbe = DEDICATED_PRESENCE_PROBE_VARIANTS.has(scenarioConfig?.variant);
-  const probeFailed =
-    isDedicatedProbe && scenarioOutcome?.ok === false && scenarioOutcome?.probeIntegrity?.ok !== false
-      ? Object.freeze({
-          gateId: "paired_scenario_probe",
-          reason:
-            scenarioConfig?.variant !== "reunion_presence_probe" && scenarioOutcome.choreCount > 0
-              ? `probe_chore_creep:${String(scenarioOutcome.choreCount)}`
-              : scenarioOutcome.replyCount === 0
-                ? "probe_unprompted_silence"
-                : "probe_outcome_failed",
-        })
-      : null;
-  return Object.freeze({
-    failedGate: gateWeights?.failed ?? probeFailed,
-    notMeasuredGates: Object.freeze(effectiveNotMeasuredGates),
-  });
-}
+// Probe gate merging lives in paired-rainy-life-pair.mjs and is re-exported above.
 
 /** Dispatches the structured post-run assessment for focused paired scenarios. */
 export function assessPairedScenarioOutcome({

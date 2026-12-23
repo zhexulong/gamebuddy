@@ -3404,16 +3404,24 @@ export function createGameDayStartedHandler(
     pruneOngoingNotes?: typeof pruneGameBuddyOngoingNotes;
     runBackgroundReflect?: (runtimeCwd: string) => Promise<unknown>;
     syncSharedPremisesForDayBoundary?: (totalDays: number | null) => Promise<void>;
+    settleReflectBeforeTurnMs?: number;
   }> = {},
 ): (args: Readonly<{ totalDays: number | null }>) => Promise<void> {
   const pruneNotes = deps.pruneOngoingNotes ?? pruneGameBuddyOngoingNotes;
   const runReflect = deps.runBackgroundReflect ?? ((runtimeCwd: string) => reflectCompanionSessionOnce({ runtimeCwd }));
+  const settleReflectBeforeTurnMs = Math.max(0, deps.settleReflectBeforeTurnMs ?? 0);
   let reflectionInFlight = false;
   let lastReflectedTotalDays: number | null = null;
   return async ({ totalDays }) => {
     const previousSaveId = process.env.GAMEBUDDY_SAVE_ID;
     const previousTotalDays = process.env.GAMEBUDDY_TOTAL_DAYS;
     let restoreDeferred = false;
+    const restoreEnv = () => {
+      if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+      else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+      if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+      else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+    };
     try {
       if (saveId) process.env.GAMEBUDDY_SAVE_ID = saveId;
       if (totalDays !== null) {
@@ -3437,24 +3445,37 @@ export function createGameDayStartedHandler(
         lastReflectedTotalDays = totalDays;
         reflectionInFlight = true;
         restoreDeferred = true;
-        void Promise.resolve()
+        const reflectPromise = Promise.resolve()
           .then(() => runReflect(runtime.paths.runtimeCwd))
           .catch(() => undefined)
           .finally(() => {
             reflectionInFlight = false;
-            if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
-            else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
-            if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
-            else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
           });
+        if (settleReflectBeforeTurnMs > 0) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([
+            reflectPromise,
+            new Promise<void>((resolve) => {
+              timer = setTimeout(resolve, settleReflectBeforeTurnMs);
+            }),
+          ]);
+          if (timer !== undefined) clearTimeout(timer);
+          if (!reflectionInFlight) {
+            restoreDeferred = false;
+            await deps.syncSharedPremisesForDayBoundary?.(totalDays).catch(() => undefined);
+            await runtime.refreshSharedPremisesAtDayBoundary({
+              currentTotalDays: totalDays,
+              reflectSettled: true,
+            });
+          } else {
+            void reflectPromise.finally(restoreEnv);
+          }
+        } else {
+          void reflectPromise.finally(restoreEnv);
+        }
       }
     } finally {
-      if (!restoreDeferred) {
-        if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
-        else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
-        if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
-        else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
-      }
+      if (!restoreDeferred) restoreEnv();
     }
   };
 }
@@ -3660,6 +3681,7 @@ export function createHostGameRuntimeMaterializer(
             {
               syncSharedPremisesForDayBoundary: (totalDays) =>
                 experienceBridge.syncSharedPremisesForDayBoundary(totalDays),
+              settleReflectBeforeTurnMs: 25_000,
             },
           ),
           // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with

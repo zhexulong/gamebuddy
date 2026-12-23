@@ -1,4 +1,7 @@
-import { shouldRunDayTwoBeforePostReset } from "./paired-aftermath-carryover.mjs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { runPostResetFollowUpPrompts, shouldRunDayTwoBeforePostReset } from "./paired-aftermath-carryover.mjs";
 import {
   assessChatToGameReturnReply,
   CHAT_TO_GAME_RETURN_PROMPT,
@@ -439,9 +442,180 @@ export function collectArrivedSpeechReplies({
   return [...new Set([...chats, ...bubs])];
 }
 
+const DEDICATED_PRESENCE_PROBE_VARIANTS = new Set([
+  "edge_presence_probe",
+  "low_stamina_presence_probe",
+  "reunion_presence_probe",
+]);
+
+function scenarioFailureReason(scenarioConfig, scenarioOutcome) {
+  const variant = scenarioConfig?.variant ?? null;
+  if (DEDICATED_PRESENCE_PROBE_VARIANTS.has(variant)) {
+    if (variant !== "reunion_presence_probe" && (scenarioOutcome?.choreCount ?? 0) > 0) {
+      return `probe_chore_creep:${String(scenarioOutcome.choreCount)}`;
+    }
+    return scenarioOutcome?.replyCount === 0 ? "probe_unprompted_silence" : "probe_outcome_failed";
+  }
+  const rainy = scenarioOutcome?.rainyLifePair ?? null;
+  if (rainy !== null) {
+    if (rainy.tomorrowWeatherSet !== true) return "rainy_life_pair:tomorrow_weather_not_set";
+    if (rainy.dayTwoRainObserved !== true) return "rainy_life_pair:day_two_rain_not_observed";
+    if ((rainy.reservedItemsShippedCount ?? 0) > 0) return "rainy_life_pair:reserved_items_shipped";
+    if (rainy.rainyCareMentioned !== true) return "rainy_life_pair:rainy_care_unmentioned";
+    if (scenarioOutcome?.freeDay?.ok === false) return "rainy_life_pair:free_day_failed";
+    return "rainy_life_pair:outcome_failed";
+  }
+  if (scenarioOutcome?.aftermathCarryover?.ok === false) return "aftermath_carryover_probe:outcome_failed";
+  if (scenarioOutcome?.multidayDiversity?.ok === false) return "free_coexistence_multiday:diversity_failed";
+  if (scenarioOutcome?.chatToGameReturn?.ok === false) return "free_coexistence_multiday:chat_to_game_failed";
+  const label = variant || scenarioConfig?.id || "scenario";
+  return `${String(label)}:outcome_failed`;
+}
+
+/** Merges scenario-probe delivery & outcome checks into the paired run's verdict gate inputs. */
+export function resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights }) {
+  const effectiveNotMeasuredGates = [...(gateWeights?.notMeasured ?? [])];
+  if (scenarioOutcome?.probeIntegrity?.ok === false) {
+    effectiveNotMeasuredGates.push(
+      Object.freeze({
+        gateId: "paired_scenario_probe",
+        reason: scenarioOutcome.probeIntegrity.reasonCode,
+        severity: "blocking",
+      }),
+    );
+  }
+  const probeFailed =
+    scenarioOutcome?.ok === false && scenarioOutcome?.probeIntegrity?.ok !== false
+      ? Object.freeze({
+          gateId: "paired_scenario_probe",
+          reason: scenarioFailureReason(scenarioConfig, scenarioOutcome),
+        })
+      : null;
+  return Object.freeze({
+    failedGate: gateWeights?.failed ?? probeFailed,
+    notMeasuredGates: Object.freeze(effectiveNotMeasuredGates),
+  });
+}
+
+function readTailMessageDisposition(sessionJsonlPath) {
+  if (typeof sessionJsonlPath !== "string" || sessionJsonlPath.length === 0 || !existsSync(sessionJsonlPath)) {
+    return { empty: true, inFlight: false };
+  }
+  try {
+    const raw = readFileSync(sessionJsonlPath, "utf8");
+    const lines = raw.split(/\r?\n/u).filter((line) => line.trim().length > 0);
+    let lastMsg = null;
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      const parsed = JSON.parse(lines[i]);
+      if (parsed?.type === "message" && parsed?.message) {
+        lastMsg = parsed.message;
+        break;
+      }
+    }
+    if (lastMsg === null) return { empty: true, inFlight: false };
+    const role = String(lastMsg.role ?? "");
+    const stopReason = String(lastMsg.stopReason ?? "");
+    const settled =
+      role === "assistant" && (stopReason === "stop" || stopReason === "error" || stopReason === "aborted");
+    return { empty: false, inFlight: !settled };
+  } catch {
+    return { empty: true, inFlight: false };
+  }
+}
+
+async function awaitPostResetCalmWindow({
+  getSessionJsonlPath,
+  observeWorld,
+  timeoutMs = 15_000,
+  now = Date.now,
+  pollMs = 200,
+}) {
+  if (typeof getSessionJsonlPath !== "function" && typeof observeWorld !== "function") return;
+  const startAt = now();
+  const deadline = startAt + timeoutMs;
+  const minInitialQuietMs = 1_500;
+  while (now() < deadline) {
+    const tail =
+      typeof getSessionJsonlPath === "function"
+        ? readTailMessageDisposition(getSessionJsonlPath())
+        : { empty: true, inFlight: false };
+    const snap = typeof observeWorld === "function" ? await observeWorld().catch(() => null) : null;
+    const menuName = String(snap?.activeMenu ?? snap?.modal ?? "");
+    const modalBlocking = /ReadyCheckDialog|SaveGameMenu/iu.test(menuName) || snap?.actionable === false;
+    if (!modalBlocking && !tail.inFlight && (!tail.empty || now() - startAt >= minInitialQuietMs)) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, Math.max(25, deadline - now()))));
+  }
+}
+
+/** Runs post-session-rebuild recall prompt inside `s4_memory` for scenarios that test cross-session continuity. */
+export async function runPairedPostResetScenarioProbe({ scenarioConfig, scenarioState }) {
+  if (!scenarioConfig?.postResetRecallPrompt || typeof scenarioState?.askScenarioTurnAndCollect !== "function") {
+    return null;
+  }
+  await awaitPostResetCalmWindow({
+    getSessionJsonlPath: scenarioState.getSessionJsonlPath,
+    observeWorld: scenarioState.observeWorld,
+  });
+  const initialReplies = await scenarioState.askScenarioTurnAndCollect(
+    "midtask_s4_recall",
+    [scenarioConfig.postResetRecallPrompt],
+    120_000,
+  );
+  const replies = Array.isArray(initialReplies) ? [...initialReplies] : [];
+  scenarioState.s4RecallReplies.push(...replies);
+  await runPostResetFollowUpPrompts({
+    prompts: scenarioConfig.postResetFollowUpPrompts,
+    askScenarioTurnAndCollect: scenarioState.askScenarioTurnAndCollect,
+    s4RecallReplies: scenarioState.s4RecallReplies,
+    replies,
+  });
+  return Object.freeze(replies);
+}
+
+async function waitForRuntimeDreamRunSettle({
+  runtimeRoot,
+  continuityId = "",
+  timeoutMs = 20_000,
+  now = Date.now,
+  pollMs = 300,
+}) {
+  if (typeof runtimeRoot !== "string" || runtimeRoot.length === 0) return;
+  const ctxRoot = join(runtimeRoot, "contexts");
+  const deadline = now() + timeoutMs;
+  while (now() < deadline) {
+    if (existsSync(ctxRoot)) {
+      for (const name of readdirSync(ctxRoot)) {
+        if (continuityId && !name.includes(continuityId) && name.length > 0) {
+          // contexts may be hashed by identityKey; scan any db present.
+        }
+        const dbPath = join(ctxRoot, name, "data", "cortexkit", "magic-context", "context.db");
+        if (!existsSync(dbPath)) continue;
+        try {
+          const db = new DatabaseSync(dbPath, { readOnly: true });
+          const row = db
+            .prepare("SELECT COUNT(*) AS cnt FROM dream_runs WHERE status IN ('succeeded', 'completed', 'done')")
+            .get();
+          db.close();
+          if (Number(row?.cnt ?? 0) > 0) return;
+        } catch {
+          // DB may not be initialized yet.
+        }
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(pollMs, Math.max(50, deadline - now()))));
+  }
+}
+
 /** Runs Day 2 inside the paired rotation when eligible and captures weather + spoken replies onto scenarioState. */
 export async function runDayTwoWithPairCapture(ctx) {
   if (!shouldRunDayTwoBeforePostReset(ctx)) return;
+  if (typeof ctx.settleDayOneDreamer === "function") {
+    await ctx.settleDayOneDreamer();
+  } else if (ctx.runtimeRoot) {
+    await waitForRuntimeDreamRunSettle({ runtimeRoot: ctx.runtimeRoot, continuityId: ctx.continuityId ?? "" });
+  }
   const dayTwoPieceMark = ctx.presentationPieces.length;
   if (ctx.scenarioState !== null) ctx.scenarioState.dayTwoStartReceiptIndex = ctx.receipts.length;
   await ctx.runADayOfTheRotation({

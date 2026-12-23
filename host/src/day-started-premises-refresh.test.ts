@@ -202,3 +202,62 @@ test("createGameDayStartedHandler runs syncSharedPremisesForDayBoundary before r
   await handler({ totalDays: 5 });
   assert.deepEqual(order, ["sync:5", "refresh:5:true"]);
 });
+
+test("createGameDayStartedHandler awaits Dreamer reflection before the next-day turn opens when settleReflectBeforeTurnMs is set", async () => {
+  const mod = await import(
+    "./composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js"
+  );
+  const factory = (mod as Record<string, unknown>).createGameDayStartedHandler as (
+    continuityId: string,
+    saveId: string,
+    runtime: {
+      paths: { runtimeCwd: string };
+      refreshSharedPremisesAtDayBoundary: (
+        args: Readonly<{ currentTotalDays?: number; reflectSettled: boolean }>,
+      ) => Promise<unknown>;
+    },
+    deps: Readonly<{
+      pruneOngoingNotes?: () => Promise<number>;
+      runBackgroundReflect?: () => Promise<unknown>;
+      syncSharedPremisesForDayBoundary?: (totalDays: number | null) => Promise<void>;
+      settleReflectBeforeTurnMs?: number;
+    }>,
+  ) => (args: Readonly<{ totalDays: number | null }>) => Promise<void>;
+
+  const root = await canonicalTestRoot("gb-day-settle-reflect-");
+  roots.push(root);
+  const timeline: string[] = [];
+  let reflectDone = false;
+  const handler = factory(
+    "cont_settle",
+    "save_settle",
+    {
+      paths: { runtimeCwd: root },
+      refreshSharedPremisesAtDayBoundary: async (args) => {
+        timeline.push(`refresh:${String(args.currentTotalDays)}:${String(args.reflectSettled)}`);
+        return { refreshed: true, reason: "day_started_updated" };
+      },
+    },
+    {
+      pruneOngoingNotes: async () => 0,
+      settleReflectBeforeTurnMs: 500,
+      runBackgroundReflect: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        reflectDone = true;
+        timeline.push("reflect_finished");
+        return { reflected: true };
+      },
+      syncSharedPremisesForDayBoundary: async (totalDays) => {
+        timeline.push(`sync:${String(totalDays)}:reflectDone=${String(reflectDone)}`);
+      },
+    },
+  );
+  await handler({ totalDays: 2 });
+  assert.equal(reflectDone, true, "next-day turn must not open before Dreamer reflect settles within budget");
+  assert.equal(timeline.includes("reflect_finished"), true);
+  assert.equal(timeline[timeline.length - 1], "refresh:2:true");
+  assert.ok(
+    timeline.includes("sync:2:reflectDone=true"),
+    `expected post-reflect premise sync after Dreamer finished, got ${JSON.stringify(timeline)}`,
+  );
+});

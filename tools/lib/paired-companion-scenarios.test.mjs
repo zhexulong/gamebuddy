@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   assessEveningLeisureOutcome,
@@ -1318,4 +1321,127 @@ test("runPairedPostResetScenarioProbe and collectArrivedSpeechReplies do not fai
   });
   assert.deepEqual(combined, ["第一句", "第二句：口琴还留着"]);
   assert.deepEqual(s4RecallReplies, ["第一句", "第二句：口琴还留着"]);
+});
+
+test("resolvePairedProbeGateInputs treats scenarioOutcome.ok=false as a blocking failedGate while keeping allSlicesPassed separate", async () => {
+  const { resolvePairedRunVerdict } = await import("./paired-night-record.mjs");
+  const { assessEveningLeisureOutcome } = await import("./paired-companion-scenarios.mjs");
+
+  const failingRainOutcome = assessEveningLeisureOutcome({
+    variant: "rainy_life_pair",
+    worldFacts: [{ kind: "observation", weather: "rain", worldDay: 2 }],
+    receipts: [{ actionId: "fish_here", state: "succeeded", atEpochMs: 100 }],
+    dayTwoStartReceiptIndex: 0,
+    dayTwoEndReceiptIndex: 1,
+    dayTwoWeathers: ["rain"],
+    dayTwoSpokenReplies: ["今天在河边摸鱼了。"],
+    s4RecallReplies: ["刚才去矿洞转了一圈。"],
+    probeIntegrity: { tomorrowWeatherSet: true },
+  });
+  assert.equal(failingRainOutcome.rainyLifePair?.rainyCareMentioned, false);
+  assert.equal(failingRainOutcome.ok, false);
+
+  const probeGate = resolvePairedProbeGateInputs({
+    scenarioConfig: { id: "paired_evening_leisure", variant: "rainy_life_pair" },
+    scenarioOutcome: failingRainOutcome,
+    gateWeights: { failed: null, notMeasured: [] },
+  });
+  assert.equal(probeGate.failedGate?.gateId, "paired_scenario_probe");
+  assert.equal(probeGate.failedGate?.reason, "rainy_life_pair:rainy_care_unmentioned");
+
+  const verdict = resolvePairedRunVerdict({
+    slices: [
+      { slice: "s1_attention", state: "passed" },
+      { slice: "s2_task", state: "passed" },
+      { slice: "s3_night", state: "passed" },
+      { slice: "s4_memory", state: "passed" },
+    ],
+    failedGate: probeGate.failedGate,
+    notMeasuredGates: probeGate.notMeasuredGates,
+  });
+  assert.equal(verdict.allSlicesPassed, true);
+  assert.equal(verdict.state, "failed");
+});
+
+test("runDayTwoWithPairCapture settles Day 1 Dreamer before Day 2 opens, and runPairedPostResetScenarioProbe waits for calm non-modal S4 window", async () => {
+  const { runDayTwoWithPairCapture } = await import("./paired-rainy-life-pair.mjs");
+  const events = [];
+  await runDayTwoWithPairCapture({
+    scenarioConfig: { variant: "rainy_life_pair" },
+    scenarioState: {},
+    startDay: 1,
+    dayOf: 1,
+    days: 2,
+    runsRotationDays: true,
+    stoppedBy: null,
+    dayRolledOver: true,
+    nextDayHasTask: false,
+    receipts: [],
+    presentationPieces: [],
+    chatTextOfReceipt: () => null,
+    dayWindowMs: 10_000,
+    secondDayWindowMs: 10_000,
+    speakTheTask: false,
+    dayWeathers: new Map([[2, ["rain"]]]),
+    settleDayOneDreamer: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      events.push("dreamer_settled");
+    },
+    runADayOfTheRotation: async () => {
+      events.push("day_two_started");
+    },
+    stopOnAFailedDay: () => false,
+  });
+  assert.deepEqual(events, ["dreamer_settled", "day_two_started"]);
+
+  const tmpDir = mkdtempSync(join(tmpdir(), "s4-calm-window-"));
+  try {
+    const jsonlPath = join(tmpDir, "session.jsonl");
+    writeFileSync(
+      jsonlPath,
+      `${JSON.stringify({ type: "message", message: { role: "user", content: [{ type: "text", text: "06:00" }] } })}\n`,
+      "utf8",
+    );
+    let observeCalls = 0;
+    const probeOrder = [];
+    setTimeout(() => {
+      appendFileSync(
+        jsonlPath,
+        `${JSON.stringify({
+          type: "message",
+          message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "" }] },
+        })}\n`,
+        "utf8",
+      );
+    }, 35);
+
+    const probeReplies = await runPairedPostResetScenarioProbe({
+      scenarioConfig: {
+        postResetRecallPrompt: "雨下了半天，顺手整热乎的没？",
+        postResetFollowUpPrompts: [],
+      },
+      scenarioState: {
+        s4RecallReplies: [],
+        getSessionJsonlPath: () => jsonlPath,
+        observeWorld: async () => {
+          observeCalls += 1;
+          return observeCalls === 1
+            ? { actionable: false, activeMenu: "ReadyCheckDialog" }
+            : { actionable: true, activeMenu: null };
+        },
+        askScenarioTurnAndCollect: async () => {
+          probeOrder.push(`prompted:observeCalls=${String(observeCalls)}`);
+          return ["泡了热姜茶，别淋着。"];
+        },
+      },
+    });
+    assert.deepEqual(probeReplies, ["泡了热姜茶，别淋着。"]);
+    assert.ok(
+      observeCalls >= 2,
+      `expected S4 probe to wait out ReadyCheckDialog/in-flight wake turn, got observeCalls=${observeCalls}`,
+    );
+    assert.match(probeOrder[0] ?? "", /^prompted:observeCalls=[2-9]/u);
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
