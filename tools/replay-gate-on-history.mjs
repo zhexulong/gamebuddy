@@ -245,7 +245,7 @@ export function registeredInvocations(gateRel) {
           cwdSuffix = cd[1].replace(/\\/gu, "/");
           continue;
         }
-        const cwdDir = relative(".", join(packageDir, cwdSuffix)).replace(/\\/gu, "/").replace(/^\.$/u, ".");
+        const cwdDir = relative(".", join(packageDir, cwdSuffix)).replace(/\\/gu, "/");
         const gatePaths = [
           gateRel,
           relative(packageDir, gateRel).replace(/\\/gu, "/"),
