@@ -348,6 +348,11 @@
       "key": "integrations/stardew/src/Core/CombatBodyArbitration.cs::DefaultExpansionBudget=64",
       "bucket": "safeguard_cap",
       "evidence": "bounded TerrainReach cell-expansion ceiling for hazard evade; CombatBodyArbitrationTests asserts CellsExamined stays within HazardEvadePolicy.DefaultExpansionBudget"
+    },
+    {
+      "key": "host/src/windows-stale-lock-reclaimer/index.ts::cleanupTimeoutMs=1000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded helper termination deadline after timeout/error; the session transition table and index.test.ts assert busy timeout -> terminating and cleanup_deadline -> absent so a hung helper cannot block lock operations"
     }
   ],
   "ratchet": {

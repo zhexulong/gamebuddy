@@ -1896,15 +1896,16 @@ function adapterObservationLine(fact: WorldFact, at: string): FactRendering | nu
   const payload = fact.payload;
   const rawKind = typeof payload.kind === "string" && payload.kind.length > 0 ? payload.kind : "observation";
   const kind = sanitizeUntrustedPromptText(rawKind, MAX_ADAPTER_OBSERVATION_FIELD_CHARS) || "observation";
-  const rendered = typeof payload.rendered === "string" ? payload.rendered : "";
-  let content = rendered;
-  if (content.trim() === "" && payload.data !== undefined) {
+  const rendered = typeof payload.rendered === "string" ? payload.rendered.trim() : "";
+  let structured = "";
+  if (payload.data !== undefined) {
     try {
-      content = JSON.stringify(payload.data) ?? "";
+      structured = JSON.stringify(payload.data) ?? "";
     } catch {
-      content = "";
+      structured = "";
     }
   }
+  const content = [rendered, structured].filter((part) => part !== "").join(" ");
   const isolated = isolateUntrustedPromptText(content, MAX_ADAPTER_OBSERVATION_FIELD_CHARS);
   return sentence(`- ${at}适配器观察（${kind}）：${isolated === "" ? "（无内容）" : isolated}`);
 }

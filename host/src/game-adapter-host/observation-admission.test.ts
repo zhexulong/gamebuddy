@@ -139,9 +139,8 @@ test("a Contract observation frame reaches the real Host prompt through the prod
   assert.ok(observationFact, "the delivered batch carries the admitted Contract fact");
   assert.deepEqual(observationFact.payload, admitted.payload, "the contract payload reaches the delivered fact whole");
   const block = worldFactsBlock(batch.text);
-  assert.match(
-    block,
-    /<<<ADAPTER OBSERVATION world event: a1 ADAPTER OBSERVATION>>>/u,
+  assert.ok(
+    block.includes('<<<ADAPTER OBSERVATION world event: a1 {"cells":["a1"]} ADAPTER OBSERVATION>>>'),
     `the prompt states the adapter observation inside the Host's own markers: ${block}`,
   );
   assert.match(block, /^- .*适配器观察/u, `the prompt line is attributed to the adapter observation: ${block}`);
@@ -343,4 +342,21 @@ test("the untrusted-content sanitizer is bounded and never returns a prompt tag 
   assert.equal(isolated.includes("</world-facts>"), false);
   assert.ok(isolated.startsWith(ADAPTER_OBSERVATION_OPEN));
   assert.ok(isolated.endsWith(ADAPTER_OBSERVATION_CLOSE));
+});
+
+test("an observation with rendered summary and structured data carries both into the prompt", async () => {
+  const admission = GameAdapterObservationAdmission.fromHandshake({ hello: HELLO, sessionBind: SESSION_BIND });
+  const pump = new CompanionEventPump();
+  const sink = recorder();
+  pump.admitAdapterObservation(
+    admission,
+    observation(1, { rendered: "short summary", data: { cells: ["structured-detail"] } }),
+  );
+  pump.enqueuePlayerInput(PLAYER_INPUT);
+  await pump.flush(sink);
+  const batch = sink.batches[0];
+  assert.ok(batch !== undefined);
+  const line = batch.text.split("\n").find((entry) => entry.includes("short summary"));
+  assert.ok(line !== undefined, batch.text);
+  assert.ok(line.includes("structured-detail"), `structured data was dropped beside rendered text: ${line}`);
 });

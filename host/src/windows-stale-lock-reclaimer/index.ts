@@ -22,7 +22,7 @@ const manifestFileName = "windows-stale-lock-reclaimer.manifest.json";
 const protocolVersion = 1;
 const rid = "win-x64";
 const timeoutMs = 5_000;
-const cleanupTimeoutMs = timeoutMs / 5;
+const cleanupTimeoutMs = 1_000; // policy-anchor: contracts/policy-bounds.v1.json cleanupTimeoutMs=1000
 const outputLimitBytes = 64 * 1024;
 /** Fixed artifact-relative pair destination of the selected Host-TCB production generation. */
 const pairDestination = `native/windows-stale-lock-reclaimer/${rid}`;

@@ -182,7 +182,7 @@ export const BOUND_RULES = Object.freeze({
 const BUDGET_SITE = /lengthBudget:\s*Object\.freeze\(\{\s*maxChars:\s*([^\n}]+?)\s*\}\)/gu;
 
 /** Any other `maxChars:` value site, so a second ceiling anywhere in the Host is a site this gate examines. */
-const BOUND_VALUE_SITE = /\bmaxChars:\s*([^\n,}]+)/gu;
+const BOUND_VALUE_SITE = /\bmaxChars:\s*([^\n,}=;{)]+)/gu;
 
 /**
  * A budget whose value is `Math.min(<the budget's own maxChars read>, <the Mod's published capacity>)`: the one bound capped by
