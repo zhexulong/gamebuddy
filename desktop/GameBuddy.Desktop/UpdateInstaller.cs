@@ -175,21 +175,59 @@ internal static class UpdateInstaller
         }
     }
 
+    /// <summary>The hosts a release asset may be served from: GitHub itself and its asset delivery.</summary>
+    private static readonly string[] AllowedDownloadHosts =
+    [
+        "github.com",
+        "release-assets.githubusercontent.com",
+    ];
+
+    private const int MaxDownloadRedirects = 3;
+
+    /// <summary>
+    /// Whether a hop stays inside GitHub's own asset delivery.
+    ///
+    /// Measured on the published release: `github.com/.../download/...` answers 302 to `release-assets.githubusercontent.com`.
+    /// Refusing every redirect made every real download fail, so a hop is accepted for those two hosts only - and never for
+    /// another host, which is what a redirect out of the pin would look like.
+    /// </summary>
+    internal static bool AllowedDownloadHost(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps &&
+        AllowedDownloadHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
+
     private static async Task<byte[]?> DownloadAsync(string url, CancellationToken cancellationToken)
     {
         using var handler = new HttpClientHandler
         {
-            // Pillar 1: no automatic hop. A 3xx is reported instead, because the pinned URL is the whole anchor.
+            // No automatic redirect: each hop is decided here, so a hop out of the pinned hosts is a refusal rather than
+            // something the HTTP stack does on the caller's behalf.
             AllowAutoRedirect = false,
         };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) };
-        using var response = await client.GetAsync(new Uri(url), CancellationToken.None).ConfigureAwait(false);
-        if (IsRedirect(response.StatusCode)) return null;
-        if (!response.IsSuccessStatusCode) return null;
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        return buffer.ToArray();
+        var current = new Uri(url);
+        for (var hop = 0; hop <= MaxDownloadRedirects; hop++)
+        {
+            if (!AllowedDownloadHost(current)) return null;
+            using var response = await client
+                .GetAsync(current, HttpCompletionOption.ResponseHeadersRead, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (IsRedirect(response.StatusCode))
+            {
+                var location = response.Headers.Location;
+                if (location is null) return null;
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+                continue;
+            }
+
+            if (!response.IsSuccessStatusCode) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+            return buffer.ToArray();
+        }
+
+        // More hops than GitHub's own delivery needs: refused rather than chased.
+        return null;
     }
 
     private static async Task<byte[]?> ReadSourceAsync(string source, CancellationToken cancellationToken)

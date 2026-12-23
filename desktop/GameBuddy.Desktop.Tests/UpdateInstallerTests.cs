@@ -23,9 +23,23 @@ public sealed class UpdateInstallerTests
     [InlineData(303)]
     [InlineData(307)]
     [InlineData(308)]
-    public void Any_redirect_is_a_refusal_because_the_pinned_url_is_the_anchor(int status)
+    public void Every_redirect_status_is_detected(int status)
     {
         Assert.True(UpdateInstaller.IsRedirect((HttpStatusCode)status));
+    }
+
+    [Theory]
+    [InlineData("https://github.com/zhexulong/gamebuddy/releases/download/v0.1.0/GameBuddy.Setup.exe", true)]
+    [InlineData("https://release-assets.githubusercontent.com/github-production-release-asset/1/x?sig=y", true)]
+    [InlineData("https://example.com/GameBuddy.Setup.exe", false)]
+    [InlineData("http://github.com/zhexulong/gamebuddy/releases/download/v0.1.0/GameBuddy.Setup.exe", false)]
+    [InlineData("https://github.com.evil.example/x", false)]
+    [InlineData("https://objects.githubusercontent.com/x", false)]
+    public void A_hop_is_only_allowed_inside_GitHubs_own_asset_delivery(string url, bool allowed)
+    {
+        // Measured on the published release: the asset URL answers 302 to release-assets.githubusercontent.com, so a policy
+        // that refused every redirect refused every real download. Any other host is refused - a redirect out of the pin.
+        Assert.Equal(allowed, UpdateInstaller.AllowedDownloadHost(new Uri(url)));
     }
 
     [Theory]
