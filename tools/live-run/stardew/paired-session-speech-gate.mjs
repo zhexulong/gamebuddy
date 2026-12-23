@@ -117,6 +117,7 @@ function findCompanionSpeechCandidate({
   fromPresentationIndex,
   effectiveSince,
   sessionContext,
+  hasPromptText,
 }) {
   const said = receipts.slice(fromIndex).find((receipt) => {
     if (receipt.actionId !== "send_multiplayer_chat") return false;
@@ -134,9 +135,18 @@ function findCompanionSpeechCandidate({
       answerDeliveredAtMs: Number.isFinite(said?.atEpochMs) ? said.atEpochMs : null,
     });
   }
-  const eligiblePieces = presentationPieces
-    .slice(fromPresentationIndex)
-    .filter((piece) => !isPreGateSessionText(sessionContext, piece?.text));
+  const eligiblePieces = presentationPieces.slice(fromPresentationIndex).filter((piece) => {
+    if (isPreGateSessionText(sessionContext, piece?.text)) return false;
+    if (
+      hasPromptText &&
+      Number.isFinite(piece?.atMs) &&
+      Number.isFinite(piece?.sinceTurnStartMs) &&
+      piece.atMs - piece.sinceTurnStartMs < effectiveSince
+    ) {
+      return false;
+    }
+    return true;
+  });
   const presentedReply = presentedReplyOf({
     presentationPieces: eligiblePieces,
     fromPresentationIndex: 0,
@@ -170,9 +180,13 @@ export async function waitForCompanionSpeech({
 }) {
   const deadline = now() + timeoutMs;
   const since = Number.isFinite(dispatchedAtMs) ? dispatchedAtMs : -Infinity;
+  const hasPromptText = typeof promptText === "string" && promptText.length > 0;
   const effectiveSinceOf = (ctx) => (Number.isFinite(ctx?.deliveredAtMs) ? Math.max(since, ctx.deliveredAtMs) : since);
+  const settleWindowMs = Math.min(1_000, Math.max(0, Math.floor(timeoutMs / 4)));
+  let pendingUnconfirmedSinceMs = null;
 
-  while (now() < deadline) {
+  let currentMs = now();
+  while (currentMs < deadline) {
     const sessionContext = inspectSessionPromptDelivery({
       sessionJsonlPath,
       fromLineIndex: fromSessionLineIndex,
@@ -185,8 +199,19 @@ export async function waitForCompanionSpeech({
       fromPresentationIndex,
       effectiveSince: effectiveSinceOf(sessionContext),
       sessionContext,
+      hasPromptText,
     });
     if (candidate !== null) {
+      if (sessionContext.gated && !Number.isFinite(sessionContext.deliveredAtMs)) {
+        if (pendingUnconfirmedSinceMs === null) {
+          pendingUnconfirmedSinceMs = currentMs;
+        }
+        if (currentMs - pendingUnconfirmedSinceMs < settleWindowMs) {
+          await pollTurn(pollMs);
+          currentMs = now();
+          continue;
+        }
+      }
       return Object.freeze({
         arrived: true,
         text: candidate.text,
@@ -194,10 +219,12 @@ export async function waitForCompanionSpeech({
         actionId: candidate.actionId,
         questionDeliveredAtMs: sessionContext.deliveredAtMs,
         answerDeliveredAtMs: candidate.answerDeliveredAtMs,
-        answerPresentedAtMs: now(),
+        answerPresentedAtMs: currentMs,
       });
     }
+    pendingUnconfirmedSinceMs = null;
     await pollTurn(pollMs);
+    currentMs = now();
   }
   const sessionContext = inspectSessionPromptDelivery({
     sessionJsonlPath,
@@ -211,6 +238,7 @@ export async function waitForCompanionSpeech({
     fromPresentationIndex,
     effectiveSince: effectiveSinceOf(sessionContext),
     sessionContext,
+    hasPromptText,
   });
   if (late !== null) {
     return Object.freeze({

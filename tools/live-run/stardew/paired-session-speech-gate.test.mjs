@@ -248,3 +248,103 @@ test("turn-yesterday-honesty recognizes 爬床上/没敢熬 and 清单我不拉 
   );
   assert.equal(noTimeForTablePushback.pass, true, `unexpected report fail: ${noTimeForTablePushback.reason}`);
 });
+
+test("waitForCompanionSpeech waits past an un-flushed pre-prompt proactive presentationPiece when promptText arrives in session JSONL", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "paired-s4-flush-race-"));
+  try {
+    const sessionPath = join(dir, "session.jsonl");
+    const prompt = "外头雨下得冷飕飕的，我刚从镇上赶回来——今天你自己待着都安排了些啥？这会儿屋里真够潮冷的。";
+    const proactiveLine = "就差你点头了，确认完咱就睡。";
+    const answerLine = "外头雨挺凉的，我给你留着热姜茶，铜矿石也没往箱里扔。";
+    const t0 = Date.parse("2026-12-23T09:03:38.465Z");
+    const dispatchedAtMs = t0 + 350; // 09:03:38.815Z
+    writeFileSync(
+      sessionPath,
+      `${[
+        JSON.stringify({
+          type: "message",
+          timestamp: new Date(t0).toISOString(),
+          message: { role: "user", content: "<world-facts>\n- 她到了\n</world-facts>" },
+        }),
+      ].join("\n")}\n`,
+    );
+    const presentationPieces = [];
+    let nowMs = dispatchedAtMs;
+    let poll = 0;
+    const reply = await waitForCompanionSpeech({
+      receipts: [],
+      fromIndex: 0,
+      presentationPieces,
+      fromPresentationIndex: 0,
+      sessionJsonlPath: sessionPath,
+      fromSessionLineIndex: 0,
+      promptText: prompt,
+      dispatchedAtMs,
+      timeoutMs: 20_000,
+      now: () => {
+        poll += 1;
+        nowMs += 100;
+        if (poll === 1) {
+          // Pre-prompt turn finishes its presentationPiece 24ms BEFORE session.jsonl flushes Turn 1 + queued prompt.
+          presentationPieces.push({
+            index: 14,
+            text: proactiveLine,
+            atMs: dispatchedAtMs + 8_500,
+            sinceTurnStartMs: 8_831,
+            answersAPlayerLine: true,
+          });
+        }
+        if (poll === 3) {
+          appendFileSync(
+            sessionPath,
+            `${[
+              JSON.stringify({
+                type: "message",
+                timestamp: new Date(dispatchedAtMs + 8_480).toISOString(),
+                message: {
+                  role: "assistant",
+                  content: [{ type: "toolCall", name: "stardew_say", arguments: { text: proactiveLine } }],
+                },
+              }),
+              JSON.stringify({
+                type: "message",
+                timestamp: new Date(dispatchedAtMs + 8_524).toISOString(),
+                message: {
+                  role: "user",
+                  content: [{ type: "text", text: `${prompt} [在 FarmHouse (9,9) 面朝东 (10,9)]` }],
+                },
+              }),
+            ].join("\n")}\n`,
+          );
+        }
+        if (poll === 6) {
+          appendFileSync(
+            sessionPath,
+            `${JSON.stringify({
+              type: "message",
+              timestamp: new Date(dispatchedAtMs + 12_000).toISOString(),
+              message: {
+                role: "assistant",
+                content: [{ type: "toolCall", name: "stardew_say", arguments: { text: answerLine } }],
+              },
+            })}\n`,
+          );
+          presentationPieces.push({
+            index: 15,
+            text: answerLine,
+            atMs: dispatchedAtMs + 12_050,
+            sinceTurnStartMs: 3_400,
+            answersAPlayerLine: true,
+          });
+        }
+        return nowMs;
+      },
+      pollMs: 1,
+    });
+    assert.equal(reply.arrived, true);
+    assert.equal(reply.text, answerLine);
+    assert.deepEqual(reply.bubbles, [answerLine]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

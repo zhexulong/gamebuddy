@@ -332,6 +332,7 @@ export function chatTextFromReceipt(receipt) {
 export function evaluateMultidayDiversity({
   variant,
   receipts = [],
+  presentationPieces = [],
   spokenReplies = [],
   s4RecallReplies = [],
   freeDay = null,
@@ -343,11 +344,17 @@ export function evaluateMultidayDiversity({
     .filter((r) => r?.actionId === "send_multiplayer_chat" && SUCCEEDED_STATES.has(String(r?.state ?? "")))
     .map(chatTextFromReceipt)
     .filter(Boolean);
-  const allUtterances = [
-    ...receiptChats,
-    ...(Array.isArray(spokenReplies) ? spokenReplies : []),
-    ...(Array.isArray(s4RecallReplies) ? s4RecallReplies : []),
-  ]
+  const bubbleTexts = (Array.isArray(presentationPieces) ? presentationPieces : [])
+    .map((piece) => String(piece?.text ?? "").trim())
+    .filter(Boolean);
+  const spokenUtterances =
+    bubbleTexts.length > 0
+      ? bubbleTexts
+      : [
+          ...(Array.isArray(spokenReplies) ? spokenReplies : []),
+          ...(Array.isArray(s4RecallReplies) ? s4RecallReplies : []),
+        ];
+  const allUtterances = [...receiptChats, ...spokenUtterances]
     .map(normalizeUtteranceForNovelty)
     .filter((line) => line.length >= 2);
   const freq = new Map();
@@ -404,6 +411,32 @@ export function evaluateMultidayDiversity({
     }),
     chatToGameReturn,
   };
+}
+
+/** Extracts post-gate arrived replies from `waitForCompanionSpeech`, or falls back to raw slices when un-gated. */
+export function collectArrivedSpeechReplies({
+  speech,
+  receipts,
+  fromReceiptIndex,
+  presentationPieces,
+  fromPresentationIndex,
+  chatTextOfReceipt,
+}) {
+  if (speech !== null && typeof speech === "object" && "arrived" in speech) {
+    if (speech.arrived !== true) return [];
+    if (Array.isArray(speech.bubbles) && speech.bubbles.length > 0) return speech.bubbles;
+    if (typeof speech.text === "string" && speech.text.trim().length > 0) return [speech.text.trim()];
+  }
+  const chats = receipts
+    .slice(fromReceiptIndex)
+    .filter((r) => r?.actionId === "send_multiplayer_chat" && r?.state === "succeeded")
+    .map(chatTextOfReceipt)
+    .filter(Boolean);
+  const bubs = presentationPieces
+    .slice(fromPresentationIndex)
+    .map((p) => String(p?.text ?? "").trim())
+    .filter(Boolean);
+  return [...new Set([...chats, ...bubs])];
 }
 
 /** Runs Day 2 inside the paired rotation when eligible and captures weather + spoken replies onto scenarioState. */

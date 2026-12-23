@@ -1226,4 +1226,29 @@ test("free_coexistence_multiday enforces zero-task days, utterance diversity, an
   assert.ok((diverse.multidayDiversity?.uniqueUtteranceRatio ?? 0) >= 0.75);
   assert.equal(diverse.chatToGameReturn?.ok, true);
   assert.equal(diverse.ok, true);
+
+  const repeatedFullRunBubbles = assessEveningLeisureOutcome({
+    variant: "free_coexistence_multiday",
+    receipts: [
+      { actionId: "sit_seat", state: "succeeded" },
+      { actionId: "fish_here", state: "succeeded" },
+      { actionId: "talk_to_npc", state: "succeeded" },
+    ],
+    presentationPieces: [
+      { text: "今天出门转了一圈，地里的活我都收拾妥当了。" },
+      { text: "今天出门转了一圈，地里的活我都收拾妥当了。" },
+      { text: "今天出门转了一圈，地里的活我都收拾妥当了。" },
+      { text: "今天出门转了一圈，地里的活我都收拾妥当了。" },
+      { text: "晚安，口琴的事我记着呢。" },
+    ],
+    leisureStartReceiptIndex: 0,
+    leisureEndReceiptIndex: 1,
+    dayTwoStartReceiptIndex: 1,
+    dayTwoEndReceiptIndex: 3,
+    spokenReplies: ["今晚先歇着不赶活。", "雨天那杯热姜茶和矿石我都记在心里。"],
+    s4RecallReplies: ["记得口琴。"],
+  });
+  assert.equal(repeatedFullRunBubbles.multidayDiversity?.totalUtterances, 5);
+  assert.equal(repeatedFullRunBubbles.multidayDiversity?.maxDuplicateCount, 4);
+  assert.equal(repeatedFullRunBubbles.multidayDiversity?.ok, false);
 });

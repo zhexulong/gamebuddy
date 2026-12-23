@@ -13,6 +13,7 @@ import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
 import {
   armTomorrowWeatherStep,
   buildFreeDayOutcome,
+  collectArrivedSpeechReplies,
   evaluateMultidayDiversity,
   evaluateRainyLifePair,
   matchesSpecificPresenceStimulus,
@@ -519,6 +520,7 @@ export function assessEveningLeisureOutcome({
   worldFacts = [],
   receipts = [],
   programRows = [],
+  presentationPieces = [],
   spokenReplies = [],
   unpromptedPresenceReplies = [],
   probeIntegrity = null,
@@ -637,6 +639,7 @@ export function assessEveningLeisureOutcome({
   const { multidayDiversity, chatToGameReturn } = evaluateMultidayDiversity({
     variant,
     receipts: allReceipts,
+    presentationPieces,
     spokenReplies: cleanedReplies,
     s4RecallReplies: freeDayRecallReplies,
     freeDay,
@@ -1267,6 +1270,7 @@ export async function runPairedScenarioPhase({
     interruptReplyAtMs: null,
     interruptReplies: [],
     s4RecallReplies: [],
+    presentationPieces,
     askScenarioTurnAndCollect: null,
   };
   const askScenarioTurnAndCollect = async (_tag, lines, timeoutMs = 120_000) => {
@@ -1278,7 +1282,7 @@ export async function runPairedScenarioPhase({
     await withBudget(askCompanion(lines), timeoutMs).catch(() => null);
     const resolvedSp =
       typeof session?.artifacts?.sessionJsonlPath === "function" ? session.artifacts.sessionJsonlPath() : sp;
-    await waitForCompanionSpeech({
+    const speech = await waitForCompanionSpeech({
       receipts,
       fromIndex: rMark,
       presentationPieces,
@@ -1291,16 +1295,14 @@ export async function runPairedScenarioPhase({
       now,
       pollMs,
     }).catch(() => null);
-    const chats = receipts
-      .slice(rMark)
-      .filter((r) => r?.actionId === "send_multiplayer_chat" && r?.state === "succeeded")
-      .map(chatTextOfReceipt)
-      .filter(Boolean);
-    const bubs = presentationPieces
-      .slice(pMark)
-      .map((p) => String(p?.text ?? "").trim())
-      .filter(Boolean);
-    return [...new Set([...chats, ...bubs])];
+    return collectArrivedSpeechReplies({
+      speech,
+      receipts,
+      fromReceiptIndex: rMark,
+      presentationPieces,
+      fromPresentationIndex: pMark,
+      chatTextOfReceipt,
+    });
   };
   state.askScenarioTurnAndCollect = askScenarioTurnAndCollect;
   const scenarioReceiptStartMark = receipts.length;
@@ -1568,6 +1570,7 @@ export function assessPairedScenarioOutcome({
   scenarioConfig,
   worldFacts,
   receipts,
+  presentationPieces = [],
   programRows = null,
   programOutcomes = null,
   scenarioState,
@@ -1587,6 +1590,8 @@ export function assessPairedScenarioOutcome({
       worldFacts,
       receipts,
       programRows: effectiveProgramRows,
+      presentationPieces:
+        presentationPieces.length > 0 ? presentationPieces : (scenarioState?.presentationPieces ?? []),
       spokenReplies: scenarioState?.leisureReplies ?? [],
       unpromptedPresenceReplies: scenarioState?.unpromptedPresenceReplies ?? [],
       probeIntegrity: scenarioState?.probeIntegrity ?? null,
