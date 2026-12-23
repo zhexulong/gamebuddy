@@ -14,11 +14,11 @@ export const ADAPTER_OBSERVATION_CLOSE = "ADAPTER OBSERVATION>>>";
 
 export function sanitizeUntrustedPromptText(value: string, maxChars: number): string {
   const cleaned = value
-    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f]+/gu, " ")
     .replace(/[<>]/gu, (character) => (character === "<" ? "＜" : "＞"))
     .replace(/\s+/gu, " ")
     .trim();
-  if (cleaned.length === 0) return "";
+  if (cleaned.length === 0 || maxChars < 1) return "";
   const characters = Array.from(cleaned);
   if (characters.length <= maxChars) return cleaned;
   return `${characters.slice(0, Math.max(0, maxChars - 1)).join("")}…`;
