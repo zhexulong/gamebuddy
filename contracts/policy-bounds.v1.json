@@ -360,6 +360,11 @@
       "evidence": "bounded default wait for one Host-to-Adapter RPC; adapter-process.test.ts proves a stalled request is rejected by name, pending requests are rejected on close, and late unmatched replies fail closed"
     },
     {
+      "key": "host/src/windows-player-launched-ai-client-job-assembly.ts::COMPILER_TIMEOUT_MS=60000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded watchdog for the one-time helper C# compile; adapter-process.test.ts exercises the cached helper assembly and a compile timeout fails closed instead of hanging launch"
+    },
+    {
       "key": "host/src/game-adapter-host/action-program.ts::PROGRAM_STOP_POLL_INTERVAL_MS=25",
       "bucket": "safeguard_cap",
       "evidence": "bounded polling cadence for the program shouldStop callback while an action.execute node is in flight; action-program.test.ts proves the poll triggers session.stop and cancels pending nodes instead of waiting for the action timeout"

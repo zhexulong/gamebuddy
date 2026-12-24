@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { resolveWindowsSystemRoot } from "./windows-powershell-executable.js";
 
 const COMPILER_PATH = ["Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"] as const;
-const COMPILER_TIMEOUT_MS = 60_000;
+const COMPILER_TIMEOUT_MS = 60_000; // policy-anchor: contracts/policy-bounds.v1.json COMPILER_TIMEOUT_MS=60000
 
 export function prepareWindowsPlayerLaunchedAiClientJobAssembly(helperAsset: string): string {
   if (process.platform !== "win32") throw new Error("windows_required");
