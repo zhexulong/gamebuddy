@@ -37,6 +37,10 @@
     {
       "source": "resources/windows-player-launched-ai-client-job.ps1",
       "destination": "windows-player-launched-ai-client-job.ps1"
+    },
+    {
+      "source": "resources/windows-player-launched-ai-client-job.cs",
+      "destination": "windows-player-launched-ai-client-job.cs"
     }
   ],
   "browserArtifact": {

@@ -24,6 +24,7 @@ import { GAME_ADAPTER_PROTOCOL } from "../game-adapter-contract/contract.js";
 import { CompanionHostService } from "../host-service.js";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import { resolveWindowsPowerShell } from "../windows-powershell-executable.js";
+import { prepareWindowsPlayerLaunchedAiClientJobAssembly } from "../windows-player-launched-ai-client-job-assembly.js";
 import {
   type GameAdapterObservationSink,
   GameAdapterProcessHost,
@@ -973,9 +974,20 @@ test("Windows stdio helper waits on the process handle for a fast-exiting child"
   }
   assert.ok(powershell !== undefined);
   const helper = fileURLToPath(new URL("../../resources/windows-player-launched-ai-client-job.ps1", import.meta.url));
+  const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helper);
   const child = spawn(
     powershell,
-    ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper],
+    [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      helper,
+      "-JobAssemblyPath",
+      jobAssembly,
+    ],
     { cwd: process.cwd(), env: { ...process.env }, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
   );
   const spec = JSON.stringify({

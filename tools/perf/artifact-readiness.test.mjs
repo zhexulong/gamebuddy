@@ -32,6 +32,7 @@ const TREE = Object.freeze({
   "host/resources/windows-named-mutex-broker.ps1": "Write-Output 'broker'\n",
   "host/resources/windows-current-user-control-pipe.ps1": "Write-Output 'control-pipe'\n",
   "host/resources/windows-player-launched-ai-client-job.ps1": "Write-Output 'ai-client-job'\n",
+  "host/resources/windows-player-launched-ai-client-job.cs": "// ai-client-job\n",
   "host/src/test-fixtures/windows-named-mutex-abandon-child.ps1": "Write-Output 'child'\n",
   "host/src/test-fixtures/windows-named-mutex-broker-test-sidecar.ps1": "Write-Output 'sidecar'\n",
   "host/src/test-fixtures/windows-named-mutex-retained-abandon.ps1": "Write-Output 'retained'\n",
@@ -104,7 +105,7 @@ test("a stale artifact names the input, its mtime, the build stamp and that the 
     assert.match(
       lineWith(readiness.lines, /^ {2}artifact /u),
       new RegExp(
-        `^ {2}artifact host/dist-test/build-manifest.json built=${new Date(BUILT_AT_MS).toISOString()} inputs=11$`,
+        `^ {2}artifact host/dist-test/build-manifest.json built=${new Date(BUILT_AT_MS).toISOString()} inputs=12$`,
         "u",
       ),
     );

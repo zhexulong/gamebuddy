@@ -17,6 +17,7 @@ import {
 } from "../game-adapter-contract/contract.js";
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
 import { requireWindowsPowerShell } from "../windows-powershell-executable.js";
+import { prepareWindowsPlayerLaunchedAiClientJobAssembly } from "../windows-player-launched-ai-client-job-assembly.js";
 import { type AdapterObservationIngressResult, GameAdapterObservationAdmission } from "./observation-admission.js";
 
 export type GameAdapterProcessFailure = Readonly<{
@@ -285,6 +286,7 @@ export class GameAdapterProcessHost {
     if (process.platform === "win32") {
       const powershell = requireWindowsPowerShell(process.env, "game_adapter_process_windows_powershell_unavailable");
       const helperAsset = fileURLToPath(new URL("../windows-player-launched-ai-client-job.ps1", import.meta.url));
+      const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helperAsset);
       windowsSpecLine = JSON.stringify({
         executable: options.command,
         args: [...(options.args ?? [])],
@@ -296,7 +298,17 @@ export class GameAdapterProcessHost {
         throw new Error("game_adapter_process_launch_spec_too_large");
       child = spawn(
         powershell,
-        ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helperAsset],
+        [
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          helperAsset,
+          "-JobAssemblyPath",
+          jobAssembly,
+        ],
         {
           cwd: options.cwd,
           env: windowsHelperEnvironment(),
