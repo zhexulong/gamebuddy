@@ -187,6 +187,10 @@ internal sealed class CurrentUserRootLayout
             {
                 throw new RootLayoutUnavailableException();
             }
+            if (!GameBuddy.Release.CurrentUserDirectoryOwnership.EnsureCurrentUserOwner(path))
+            {
+                throw new RootLayoutUnavailableException();
+            }
         }
 
         if (!Directory.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)

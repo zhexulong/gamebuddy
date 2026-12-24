@@ -136,6 +136,10 @@ internal static class Program
         // fixed layout is refused before anything is written.
         layout.EnsureOrdinaryAncestors(layout.ProgramRoot);
         Directory.CreateDirectory(layout.ProgramRoot);
+        if (!GameBuddy.Release.CurrentUserDirectoryOwnership.EnsureCurrentUserOwner(layout.ProgramRoot))
+        {
+            throw new SetupException(SetupFailure.ProgramRootUnavailable);
+        }
         ExtractPayload(payload, layout.ProgramRoot);
         VerifyInstalledProgramRoot(layout.ProgramRoot);
         // Last, and only after verification: the record names the release whose files are actually there, and an update
