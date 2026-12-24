@@ -43,7 +43,14 @@ internal static class UpdateInstaller
         string? Reason = null);
 
     private const string StagingDirectoryName = ".updates";
+    private const string ActiveMarkerFileName = ".update-active";
     private const string InstallerFileName = "GameBuddy.Setup.exe";
+
+    /// <summary>
+    /// The explicit updater-active marker published before the first network request and removed on every exit.
+    /// A temporary-data clear reads its presence as an update in flight even before `.updates` exists.
+    /// </summary>
+    internal static string ActiveMarkerPath(string programRoot) => Path.Combine(programRoot, ActiveMarkerFileName);
 
     /// <summary>Any redirect at all is a refusal: the pinned URL is the anchor, and a hop is where it stops holding.</summary>
     internal static bool IsRedirect(HttpStatusCode status) => (int)status is >= 300 and < 400;
@@ -87,53 +94,95 @@ internal static class UpdateInstaller
         Func<string, Task<byte[]?>>? download = null,
         Action<string>? handOff = null)
     {
-        var check = await UpdateCheck.CheckAsync(programRoot, source, cancellationToken).ConfigureAwait(false);
-        switch (check.Verdict)
+        var markerPath = ActiveMarkerPath(programRoot);
+        if (File.Exists(markerPath))
         {
-            case UpdateCheck.Verdict.Available:
-                break;
-            case UpdateCheck.Verdict.UpToDate:
-                // Pillar 4: nothing here installs a version that is not strictly newer.
-                return new Result(Outcome.NotNewer, Version: check.AvailableVersion, Reason: "not_newer");
-            default:
-                return new Result(Outcome.Unusable, Reason: check.Reason ?? check.Verdict.ToString());
+            return new Result(Outcome.StagingFailed, Reason: "update_already_active");
         }
 
-        if (!ReleaseManifest.TryParse(await ReadSourceAsync(source, cancellationToken).ConfigureAwait(false) ?? [], out var manifest, out var manifestReason))
-        {
-            return new Result(Outcome.Unusable, Reason: manifestReason);
-        }
-
-        byte[]? body;
+        var markerCreated = false;
         try
         {
-            body = await (download ?? (url => DownloadAsync(url, cancellationToken)))(manifest.DownloadUrl).ConfigureAwait(false);
+            try
+            {
+                await using var stream = new FileStream(markerPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                markerCreated = true;
+                var marker = new UTF8Encoding(false).GetBytes($"{{\"schema\":\"gamebuddy-update-active/v1\",\"pid\":{Environment.ProcessId}}}\n");
+                await stream.WriteAsync(marker, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return new Result(Outcome.StagingFailed, Reason: File.Exists(markerPath) ? "update_already_active" : "updater_marker_unwritable");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new Result(Outcome.StagingFailed, Reason: "updater_marker_unwritable");
+            }
+
+            var check = await UpdateCheck.CheckAsync(programRoot, source, cancellationToken).ConfigureAwait(false);
+            switch (check.Verdict)
+            {
+                case UpdateCheck.Verdict.Available:
+                    break;
+                case UpdateCheck.Verdict.UpToDate:
+                    // Pillar 4: nothing here installs a version that is not strictly newer.
+                    return new Result(Outcome.NotNewer, Version: check.AvailableVersion, Reason: "not_newer");
+                default:
+                    return new Result(Outcome.Unusable, Reason: check.Reason ?? check.Verdict.ToString());
+            }
+
+            if (!ReleaseManifest.TryParse(await ReadSourceAsync(source, cancellationToken).ConfigureAwait(false) ?? [], out var manifest, out var manifestReason))
+            {
+                return new Result(Outcome.Unusable, Reason: manifestReason);
+            }
+
+            byte[]? body;
+            try
+            {
+                body = await (download ?? (url => DownloadAsync(url, cancellationToken)))(manifest.DownloadUrl).ConfigureAwait(false);
+            }
+            catch (HttpRequestException exception)
+            {
+                return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: exception.Message);
+            }
+
+            if (body is null) return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: "unreachable");
+
+            if (!Matches(body, manifest.InstallerBytes, manifest.InstallerSha256, out var mismatch))
+            {
+                return new Result(Outcome.DigestMismatch, Version: manifest.Version, Reason: mismatch);
+            }
+
+            try
+            {
+                var staged = await StageAsync(programRoot, body, cancellationToken).ConfigureAwait(false);
+                handOff?.Invoke(staged);
+                return new Result(Outcome.Staged, staged, manifest.Version);
+            }
+            catch (IOException exception)
+            {
+                return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
+            }
         }
-        catch (HttpRequestException exception)
+        finally
         {
-            return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: exception.Message);
+            if (markerCreated) TryDeleteActiveMarker(markerPath);
         }
+    }
 
-        if (body is null) return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: "unreachable");
-
-        if (!Matches(body, manifest.InstallerBytes, manifest.InstallerSha256, out var mismatch))
-        {
-            return new Result(Outcome.DigestMismatch, Version: manifest.Version, Reason: mismatch);
-        }
-
+    private static void TryDeleteActiveMarker(string markerPath)
+    {
         try
         {
-            var staged = await StageAsync(programRoot, body, cancellationToken).ConfigureAwait(false);
-            handOff?.Invoke(staged);
-            return new Result(Outcome.Staged, staged, manifest.Version);
+            File.Delete(markerPath);
         }
-        catch (IOException exception)
+        catch
         {
-            return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
+            // A marker that cannot be removed keeps the clear refused, which is the safe answer.
         }
     }
 

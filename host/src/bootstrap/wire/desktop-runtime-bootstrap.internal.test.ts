@@ -82,6 +82,8 @@ type WireFixtureResult = Readonly<{
   messages: readonly Record<string, unknown>[];
   exitCode: number | null;
   exitCodeWhileServing: number | null;
+  liveMarkerPresentWhileServing: boolean | null;
+  liveMarkerPresentAfterExit: boolean;
 }>;
 
 async function runWireFixture(
@@ -206,6 +208,7 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
           : { GAMEBUDDY_TAVERN_NARRATIVE_GATE_NONCE_SHA256: options.nonceSha256 }),
       },
     });
+    const liveMarkerPath = join(rootLayout.operationalRoot, "host-live.json");
     const messages: Record<string, unknown>[] = [];
     worker.on("message", (message: unknown) => {
       messages.push(message as Record<string, unknown>);
@@ -258,7 +261,9 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
     worker.stdin!.write(`${JSON.stringify(frame)}\n`);
     await ackOrExit;
     let exitCodeWhileServing: number | null = null;
+    let liveMarkerPresentWhileServing: boolean | null = null;
     if (acknowledgement !== undefined) {
+      liveMarkerPresentWhileServing = existsSync(liveMarkerPath);
       if (options.inboundMessage === true) {
         worker.send({ not: "an-order" });
         await new Promise((resolveWait) => setTimeout(resolveWait, 300));
@@ -286,6 +291,8 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       messages,
       exitCode: worker.exitCode,
       exitCodeWhileServing,
+      liveMarkerPresentWhileServing,
+      liveMarkerPresentAfterExit: existsSync(liveMarkerPath),
     };
   } finally {
     if (worker !== undefined && worker.exitCode === null) {
@@ -313,6 +320,8 @@ test("desktop bootstrap helper seeds the composed surface from the Host env seam
   assert.equal(JSON.parse(defaulted.acknowledgement!).status, "accepted");
   assert.match(defaulted.stderr, /wire_assembly_surface:default\n/);
   assert.match(defaulted.stderr, /wire_publish_ready:called\n/);
+  assert.equal(defaulted.liveMarkerPresentWhileServing, true);
+  assert.equal(defaulted.liveMarkerPresentAfterExit, false);
 });
 
 test("desktop bootstrap helper announces its bounded status stages before exactly one acknowledgement and nothing else", async (t) => {
@@ -381,6 +390,7 @@ test("desktop bootstrap helper fails closed on an invalid composed surface or ma
     assert.doesNotMatch(result.stderr, /wire_assembly_surface/);
     assert.match(result.stderr, new RegExp(`(?:^|\\n)desktop_runtime_bootstrap_unavailable:${reason}\\n$`));
     assert.equal(result.exitCode, 1);
+    assert.equal(result.liveMarkerPresentAfterExit, false);
   }
 });
 

@@ -16,7 +16,12 @@ import {
   type DesktopHostExitReason,
   type DesktopHostReclamationOperation,
 } from "../../composition/desktop-host-reclamation.js";
-import { DESKTOP_HOST_EXIT_RECORD_DIRECTORY, recordDesktopHostExit } from "./desktop-host-exit-record.internal.js";
+import {
+  clearDesktopHostLiveMarker,
+  DESKTOP_HOST_EXIT_RECORD_DIRECTORY,
+  publishDesktopHostLiveMarker,
+  recordDesktopHostExit,
+} from "./desktop-host-exit-record.internal.js";
 import { loadHostDeploymentManifest } from "../../deployment-manifest.js";
 import { createDesktopPresentationHandoffPublisher } from "../../desktop-presentation-handoff.internal.js";
 import { parseStrictJson } from "../../strict-json-reader.js";
@@ -93,67 +98,74 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
   const frame = parseBootstrapFrame(controller.frame);
   await writeStatus("root-layout");
   const rootLayout = await validateRootLayout(frame.rootLayout, artifactRoot);
-  await writeStatus("voice-surface");
-  const voice = await connectOptionalVoiceSurface();
-  await writeStatus("deployment-manifest");
-  // The composed surface's readiness is one fact with two private observers: the
-  // developer/QA composition gate, which reads it over this child's IPC channel and
-  // is therefore a no-op in production, and the installed Desktop shell, which owns
-  // the handoff pipe below and is absent in every gate. Neither is this child's to
-  // address: it publishes on whichever of the two exists and never fails on either.
-  const publishDesktopPresentationHandoff = createDesktopPresentationHandoffPublisher(frame.bootstrapId);
-  const publishLaunchUrl = (launchUrl: string): void => {
-    publishCompositionReady(launchUrl);
-    publishDesktopPresentationHandoff(launchUrl);
-  };
-  const assemblyInput = await loadDesktopHostAssemblyInput(
-    publishLaunchUrl,
-    voice?.reader,
-    voice?.speechSink,
-    voice?.listOutputDevices,
-  );
-  // The composition root performs what a launch prepares and names the two stages it
-  // announces; this wire publishes them on the status channel the launcher reads and never
-  // learns what they are about - it names no game, no installation and no Mod, which is what
-  // `tools/check-host-game-physical-seam.mjs` reads this file's imported names and call
-  // sites for. The outcome is still the last announced stage, so an operator reads the same
-  // diagnostic as before.
-  const preparation = await prepareDesktopHostLaunch(artifactRoot, assemblyInput.manifest);
-  await writeStatus(preparation.stage);
-  await writeStatus(preparation.outcome);
-  const rootAuthority = mintDesktopRootLayoutCapability(rootLayout);
-  const composition = await createDesktopProductCompositionForBootstrap(rootAuthority, assemblyInput);
-  // Everything from here on is a step of the exit reclamation, and every one of
-  // them is named. The record is the operator-readable half: the process's own
-  // terminal code can only say "this launch did not reclaim everything", so the
-  // per-step outcome is written beside the deployment manifest instead.
-  const exitRecordDirectory = win32.join(rootLayout.operationalRoot, DESKTOP_HOST_EXIT_RECORD_DIRECTORY);
-  let exitFailure: unknown;
-  let termination: ReturnType<typeof waitForTermination> | undefined;
-  try {
-    termination = waitForTermination();
-    // ONE channel proves the Desktop which started this process still exists: the controller
-    // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
-    // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
-    // signal, no IPC message.
-    const armedTermination = termination;
-    controller.onLost(() => armedTermination.request());
-    await writeAcknowledgement(frame);
-    await termination.promise;
-  } catch (error) {
-    exitFailure = error;
+  if (!(await publishDesktopHostLiveMarker(rootLayout.operationalRoot, process.pid))) {
+    throw unavailable("host_live_marker_unwritable");
   }
-  const reason = await reclaimDesktopHostExit(composition, voice, termination);
-  if (reason.outcome === "clean" && exitFailure === undefined) return;
-  await recordDesktopHostExit(exitRecordDirectory, {
-    kind: exitFailure === undefined ? "incomplete_exit" : "crash",
-    reason: exitFailure === undefined ? reason.reason : boundedReclamationCode(exitFailure),
-    pid: process.pid,
-    recordedAtUnixMs: Date.now(),
-    steps: reason.steps,
-  });
-  if (exitFailure !== undefined) throw exitFailure;
-  throw new Error(reason.reason);
+  try {
+    await writeStatus("voice-surface");
+    const voice = await connectOptionalVoiceSurface();
+    await writeStatus("deployment-manifest");
+    // The composed surface's readiness is one fact with two private observers: the
+    // developer/QA composition gate, which reads it over this child's IPC channel and
+    // is therefore a no-op in production, and the installed Desktop shell, which owns
+    // the handoff pipe below and is absent in every gate. Neither is this child's to
+    // address: it publishes on whichever of the two exists and never fails on either.
+    const publishDesktopPresentationHandoff = createDesktopPresentationHandoffPublisher(frame.bootstrapId);
+    const publishLaunchUrl = (launchUrl: string): void => {
+      publishCompositionReady(launchUrl);
+      publishDesktopPresentationHandoff(launchUrl);
+    };
+    const assemblyInput = await loadDesktopHostAssemblyInput(
+      publishLaunchUrl,
+      voice?.reader,
+      voice?.speechSink,
+      voice?.listOutputDevices,
+    );
+    // The composition root performs what a launch prepares and names the two stages it
+    // announces; this wire publishes them on the status channel the launcher reads and never
+    // learns what they are about - it names no game, no installation and no Mod, which is what
+    // `tools/check-host-game-physical-seam.mjs` reads this file's imported names and call
+    // sites for. The outcome is still the last announced stage, so an operator reads the same
+    // diagnostic as before.
+    const preparation = await prepareDesktopHostLaunch(artifactRoot, assemblyInput.manifest);
+    await writeStatus(preparation.stage);
+    await writeStatus(preparation.outcome);
+    const rootAuthority = mintDesktopRootLayoutCapability(rootLayout);
+    const composition = await createDesktopProductCompositionForBootstrap(rootAuthority, assemblyInput);
+    // Everything from here on is a step of the exit reclamation, and every one of
+    // them is named. The record is the operator-readable half: the process's own
+    // terminal code can only say "this launch did not reclaim everything", so the
+    // per-step outcome is written beside the deployment manifest instead.
+    const exitRecordDirectory = win32.join(rootLayout.operationalRoot, DESKTOP_HOST_EXIT_RECORD_DIRECTORY);
+    let exitFailure: unknown;
+    let termination: ReturnType<typeof waitForTermination> | undefined;
+    try {
+      termination = waitForTermination();
+      // ONE channel proves the Desktop which started this process still exists: the controller
+      // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
+      // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
+      // signal, no IPC message.
+      const armedTermination = termination;
+      controller.onLost(() => armedTermination.request());
+      await writeAcknowledgement(frame);
+      await termination.promise;
+    } catch (error) {
+      exitFailure = error;
+    }
+    const reason = await reclaimDesktopHostExit(composition, voice, termination);
+    if (reason.outcome === "clean" && exitFailure === undefined) return;
+    await recordDesktopHostExit(exitRecordDirectory, {
+      kind: exitFailure === undefined ? "incomplete_exit" : "crash",
+      reason: exitFailure === undefined ? reason.reason : boundedReclamationCode(exitFailure),
+      pid: process.pid,
+      recordedAtUnixMs: Date.now(),
+      steps: reason.steps,
+    });
+    if (exitFailure !== undefined) throw exitFailure;
+    throw new Error(reason.reason);
+  } finally {
+    await clearDesktopHostLiveMarker(rootLayout.operationalRoot);
+  }
 }
 
 /**

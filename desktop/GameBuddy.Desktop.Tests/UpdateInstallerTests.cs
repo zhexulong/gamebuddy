@@ -134,6 +134,56 @@ public sealed class UpdateInstallerTests
     }
 
     [Fact]
+    public async Task An_update_in_flight_marker_is_published_before_the_download_and_removed_after_staging()
+    {
+        using var root = new ScratchProgramRoot();
+        root.InstallRecord("0.1.0");
+        var body = new byte[] { 4, 4, 4, 4 };
+        var manifest = root.WriteManifest("0.2.0", body);
+        var markerPath = Path.Combine(root.Path, ".update-active");
+        Assert.Equal(markerPath, UpdateInstaller.ActiveMarkerPath(root.Path));
+        var markerBeforeDownload = false;
+        var stagingAbsentBeforeDownload = true;
+
+        var result = await UpdateInstaller.ApplyAsync(
+            root.Path,
+            manifest,
+            CancellationToken.None,
+            _ =>
+            {
+                markerBeforeDownload = File.Exists(markerPath);
+                stagingAbsentBeforeDownload = !Directory.Exists(Path.Combine(root.Path, ".updates"));
+                return Task.FromResult<byte[]?>(body);
+            });
+
+        Assert.Equal(UpdateInstaller.Outcome.Staged, result.Outcome);
+        Assert.True(markerBeforeDownload);
+        Assert.True(stagingAbsentBeforeDownload);
+        Assert.False(File.Exists(markerPath));
+    }
+
+    [Fact]
+    public async Task An_existing_update_marker_refuses_a_second_update_and_is_not_removed()
+    {
+        using var root = new ScratchProgramRoot();
+        root.InstallRecord("0.1.0");
+        var manifest = root.WriteManifest("0.2.0", new byte[] { 1, 2, 3 });
+        var markerPath = Path.Combine(root.Path, ".update-active");
+        File.WriteAllText(markerPath, "{\"schema\":\"gamebuddy-update-active/v1\"}\n");
+
+        var result = await UpdateInstaller.ApplyAsync(
+            root.Path,
+            manifest,
+            CancellationToken.None,
+            _ => Task.FromException<byte[]?>(new InvalidOperationException("download must not start")),
+            _ => Assert.Fail("nothing may be handed off while another update is active"));
+
+        Assert.Equal(UpdateInstaller.Outcome.StagingFailed, result.Outcome);
+        Assert.Equal("update_already_active", result.Reason);
+        Assert.True(File.Exists(markerPath));
+    }
+
+    [Fact]
     public async Task A_download_that_does_not_match_the_manifest_is_never_staged_and_never_handed_off()
     {
         using var root = new ScratchProgramRoot();
@@ -152,6 +202,7 @@ public sealed class UpdateInstallerTests
         Assert.Equal(UpdateInstaller.Outcome.DigestMismatch, result.Outcome);
         Assert.False(handedOff);
         Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+        Assert.False(File.Exists(Path.Combine(root.Path, ".update-active")));
     }
 
     [Fact]
@@ -169,6 +220,7 @@ public sealed class UpdateInstallerTests
             _ => Assert.Fail("nothing may be handed off for an older version"));
 
         Assert.Equal(UpdateInstaller.Outcome.NotNewer, result.Outcome);
+        Assert.False(File.Exists(Path.Combine(root.Path, ".update-active")));
     }
 
     [Fact]
@@ -190,6 +242,7 @@ public sealed class UpdateInstallerTests
         Assert.Equal("unreachable", result.Reason);
         Assert.False(handedOff);
         Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+        Assert.False(File.Exists(Path.Combine(root.Path, ".update-active")));
     }
 
     [Fact]
@@ -211,6 +264,7 @@ public sealed class UpdateInstallerTests
         Assert.Contains("network unavailable", result.Reason ?? string.Empty, StringComparison.Ordinal);
         Assert.False(handedOff);
         Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+        Assert.False(File.Exists(Path.Combine(root.Path, ".update-active")));
     }
 
     [Fact]
@@ -232,6 +286,7 @@ public sealed class UpdateInstallerTests
 
         Assert.Equal(UpdateInstaller.Outcome.StagingFailed, result.Outcome);
         Assert.False(handedOff);
+        Assert.False(File.Exists(Path.Combine(root.Path, ".update-active")));
     }
 
     [Fact]
@@ -251,6 +306,7 @@ public sealed class UpdateInstallerTests
         Assert.Equal(UpdateInstaller.Outcome.Unusable, result.Outcome);
         Assert.False(handedOff);
         Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+        Assert.False(File.Exists(Path.Combine(root.Path, ".update-active")));
     }
 
     [Fact]
