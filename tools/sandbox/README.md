@@ -12,7 +12,10 @@ facts. This file does not repeat any of that — two copies drift.
 | File | Purpose |
 |---|---|
 | `sandbox-verify.cmd` | the assertions; runs inside the guest |
-| `record.ps1` | guest recorder: stages to `C:\boot.log`, clears the run's transcript, runs the gate |
+| `url-capture.cs` | compiled by the driver into the guest's `url-capture.exe`; receives the Desktop dev-browser hook's one-time entry URL and records the loopback origin |
+| `ui-loop/ui-loop.ps1` | guest orchestrator for the real-page journey: export a backup from Settings, then restart the launcher and verify the imported archive restored the archived memory |
+| `ui-loop/driver.mjs` | guest Playwright driver (portable `node.exe` + `playwright-core` staged from the repo; Edge is the guest's own) |
+| `record.ps1` | guest recorder: stages to `C:\boot.log`, clears the run's transcript, runs the gate, then shuts the guest down so the session releases its VM worker |
 | `blackbox.wsb` | the sandbox configuration: one mapped folder, one logon command |
 | `run-blackbox.py` | driver for the real sandbox |
 | `run-sandbox-acceptance.mjs` | host-side twin of the assertions, needs no sandbox |

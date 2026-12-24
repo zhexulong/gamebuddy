@@ -46,7 +46,7 @@ function Invoke-Verdict([string]$Transcript) {
 
 $green = @(
     '[setup] Setup.exe present in share | ok',
-    '[setup] install reported installer_ok | installer_ok',
+    '[setup] install reported installer_ok | ok',
     '[layout] program root created | ok',
     '[generation] pointer names a generation | g-test',
     '[shortcut] desktop shortcut target | C:\Users\x\Desktop\a.lnk',

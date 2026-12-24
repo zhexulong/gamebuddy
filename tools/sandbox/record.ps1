@@ -67,6 +67,11 @@ if (Test-Path -LiteralPath $Share) {
     Write-Record '3 share-NEVER-appeared'
 }
 
+$sacRegistry = 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy'
+$sacValue = $null
+try { $sacValue = (Get-ItemProperty -Path $sacRegistry -ErrorAction Stop).VerifiedAndReputablePolicyState } catch { }
+Write-Record ('3 smart-app-control=' + $sacValue)
+
 if (Test-Path -LiteralPath $Gate) {
     Write-Record '4 gate-present, launching'
     try {
@@ -91,4 +96,14 @@ foreach ($pair in @(
     } catch {
         Write-Record ('5 copy-failed ' + $pair.Target + ' :: ' + $_.Exception.Message)
     }
+}
+
+# Shut the guest down once the evidence is copied out, so the host's sandbox session releases its VM worker
+# promptly. Without this the client window closes but the Hyper-V worker lingers for minutes, holding the
+# platform's single-instance lock against the next run.
+Write-Record '5 shutting-down-guest'
+try {
+    & "$env:SystemRoot\System32\shutdown.exe" /s /t 5 /f *> $null
+} catch {
+    Write-Record ('5 shutdown-failed ' + $_.Exception.Message)
 }

@@ -16,8 +16,40 @@ import subprocess
 import sys
 import time
 
+from ui_loop_stage import stage_ui_loop
+
 HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 SHARE = pathlib.Path(r"C:\Users\long\gamebuddy-sandbox")
+FRAMEWORK_CSC = pathlib.Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
+
+
+def compile_browser_hook_capture():
+    """Compile the tiny .NET Framework helper the Desktop's dev browser hook starts inside the guest.
+
+    The guest has .NET Framework (built into Windows) but no .NET 8 and no Node, and the launcher hands the one-time
+    entry URL to the nominated program with UseShellExecute=false, so the capture must be an executable image.
+    """
+    source = HERE / "url-capture.cs"
+    target = SHARE / "url-capture.exe"
+    if not source.exists():
+        raise SystemExit(
+            "absent:{} (cannot compile browser hook capture)".format(source)
+        )
+    if not FRAMEWORK_CSC.exists():
+        raise SystemExit(
+            "absent:{} (cannot compile browser hook capture)".format(FRAMEWORK_CSC)
+        )
+    result = subprocess.run(
+        [str(FRAMEWORK_CSC), "-nologo", "-out:" + str(target), str(source)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0 or not target.exists():
+        raise SystemExit(
+            "url-capture compile failed: {}{}".format(result.stdout, result.stderr)
+        )
+    return target
 
 
 def stage(gate_source, setup_source):
@@ -43,6 +75,14 @@ def stage(gate_source, setup_source):
         )
     print("staged into", SHARE, ":", ", ".join(staged))
 
+    capture = compile_browser_hook_capture()
+    print(
+        "compiled into",
+        SHARE,
+        ": {} ({:.1f} KB)".format(capture.name, capture.stat().st_size / 1024),
+    )
+    stage_ui_loop(SHARE, ROOT)
+
     # Clear the previous run's artifacts. Without this the driver sees `boot.log` on its first poll (the file
     # is from the last run) and reports success with stale content - measured: a run printed
     # `appeared: boot.log after 0 s` and then reproduced the PREVIOUS run's log verbatim, including its 172s
@@ -57,6 +97,19 @@ def stage(gate_source, setup_source):
         "setup-stderr.txt",
         "shortcut.txt",
         "uninstall-stdout.txt",
+        "launch-origin.txt",
+        "page-ready.txt",
+        "host-crash.txt",
+        "sandbox-backup.json",
+        "ui-result-1.json",
+        "ui-result-2.json",
+        "ui-export.log",
+        "ui-verify.log",
+        "ui-1.png",
+        "ui-2.png",
+        "ui-export-failed.png",
+        "ui-launch-stdout.txt",
+        "ui-launch-stderr.txt",
     ):
         path = SHARE / stale
         if path.exists():
@@ -66,7 +119,7 @@ def stage(gate_source, setup_source):
 
 def close_existing(timeout_seconds=300):
     """Wait for any previous sandbox instance to release the platform's single-instance lock."""
-    subprocess.run(
+    result = subprocess.run(
         [
             "powershell.exe",
             "-NoProfile",
@@ -79,6 +132,22 @@ def close_existing(timeout_seconds=300):
         ],
         check=False,
     )
+    if result.returncode != 0:
+        raise SystemExit(
+            "sandbox_session_release_failed: a previous sandbox session is still held by the Host Compute "
+            "Service (vmwp/x). Do not launch a new session on top of it. Run tools/sandbox/release-sandbox-sessions.ps1 "
+            "from an elevated prompt, then run this command again."
+        )
+
+
+def read_text_when_released(path):
+    """Read a share artifact once the guest has released it; the recorder writes then shuts down immediately."""
+    for _ in range(30):
+        try:
+            return path.read_text(encoding="utf-8-sig", errors="replace")
+        except PermissionError:
+            time.sleep(1)
+    return "(unreadable: permission denied)"
 
 
 def launch(configuration):
@@ -165,7 +234,7 @@ def main():
     print("=== boot.log (guest recorder) ===")
     boot = SHARE / "boot.log"
     if boot.exists():
-        text = boot.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_text_when_released(boot)
         sys.stdout.flush()
         sys.stdout.buffer.write((text + "\n").encode("utf-8", errors="replace"))
         sys.stdout.buffer.flush()
@@ -177,7 +246,7 @@ def main():
     if result.exists():
         # The gate's transcript mixes UTF-8 Chinese from the guest locale with ASCII; decode it explicitly
         # rather than through the console's default code page.
-        text = result.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_text_when_released(result)
         lines = text.splitlines()
         rendered = "\n".join(lines[-120:]) if len(lines) > 120 else text
         sys.stdout.flush()
@@ -192,12 +261,28 @@ def main():
         # Decode explicitly and write through the binary buffer: the file starts with a UTF-8 BOM, and
         # printing that through a GBK console raised UnicodeEncodeError right where the findings were being
         # reported. A diagnostic tool must not fail while reporting.
-        text = verdict.read_text(encoding="utf-8-sig", errors="replace")
+        text = read_text_when_released(verdict)
         sys.stdout.flush()
         sys.stdout.buffer.write((text + "\n").encode("utf-8", errors="replace"))
         sys.stdout.buffer.flush()
     else:
         print("(absent)")
+    for extra in (
+        "setup-stderr.txt",
+        "ui-result-1.json",
+        "ui-result-2.json",
+        "ui-export.log",
+        "ui-verify.log",
+        "ui-launch-stderr.txt",
+    ):
+        path = SHARE / extra
+        if not path.exists():
+            continue
+        print("=== {} ===".format(extra))
+        text = read_text_when_released(path)
+        sys.stdout.flush()
+        sys.stdout.buffer.write((text[-4000:] + "\n").encode("utf-8", errors="replace"))
+        sys.stdout.buffer.flush()
     return 0
 
 

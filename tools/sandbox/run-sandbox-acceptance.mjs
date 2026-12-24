@@ -77,6 +77,22 @@ async function main() {
   await mkdir(options.share, { recursive: true });
   await cp(setupPath, join(options.share, "GameBuddy.Setup.exe"));
   await cp(ACCEPTANCE_SCRIPT, join(options.share, "sandbox-verify.cmd"));
+  const captureSource = resolve(toolsRoot, "url-capture.cs");
+  if (!existsSync(captureSource)) throw new Error("capture_source_absent");
+  const compiler = "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe";
+  const compiled = spawnSync(compiler, ["-nologo", `-out:${join(options.share, "url-capture.exe")}`, captureSource], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (compiled.status !== 0) throw new Error(`url_capture_compile_failed:${compiled.stderr}`);
+  for (const hostLocal of [
+    "C:\\GameBuddy.Setup.exe",
+    "C:\\url-capture.exe",
+    "C:\\launcher.pid",
+    "C:\\launch-url.txt",
+  ]) {
+    await rm(hostLocal, { force: true });
+  }
 
   const run = spawnSync("cmd.exe", ["/c", join(options.share, "sandbox-verify.cmd")], {
     encoding: "utf8",
@@ -105,6 +121,15 @@ async function main() {
     .filter((line) => line.trim().length > 0);
 
   await cleanProductLocations(locations);
+  for (const hostLocal of [
+    "C:\\GameBuddy.Setup.exe",
+    "C:\\url-capture.exe",
+    "C:\\launcher.pid",
+    "C:\\launch-url.txt",
+    "C:\\launch-origin.txt",
+  ]) {
+    await rm(hostLocal, { force: true });
+  }
 
   const report = Object.freeze({
     schema: "gamebuddy-sandbox-acceptance/v1",
