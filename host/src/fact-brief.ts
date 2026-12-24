@@ -504,6 +504,16 @@ function collectEdgeRecallCues(
   }
 }
 
+function collectEventRecallCues(events: readonly WorldFact[], zh: boolean, cues: string[], seen: Set<string>): void {
+  for (const event of events) {
+    if (event.kind !== "world_fact" || event.semanticKind !== "crop_field_ledger") continue;
+    const lost = event.payload.lost;
+    const crow = event.payload.lostToCrow;
+    if (typeof lost === "number" && lost > 0) appendRecallCue(cues, seen, zh ? "作物" : "crops");
+    if (typeof crow === "number" && crow > 0) appendRecallCue(cues, seen, zh ? "乌鸦" : "crow");
+  }
+}
+
 /**
  * Derives structured memory-recall triggers and cues from authoritative Host state so downstream recall
  * does not reverse-parse `<world-state>` prose or strip prompt prefixes.
@@ -528,6 +538,7 @@ export function composeTurnRecallContext(
   const seen = new Set<string>();
   if (hasWorldObject) collectSnapshotRecallCues(world, zh, sceneCues, cues, seen);
   collectEdgeRecallCues(input.pendingEdges, zh, cues, seen);
+  collectEventRecallCues(input.events, zh, cues, seen);
 
   return Object.freeze({
     triggers: collectRecallTriggers(input.inputs.length > 0 && playerText !== "", input.events),

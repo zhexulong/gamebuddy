@@ -4,6 +4,7 @@ import { pruneGameBuddyOngoingNotes } from "@cortexkit/pi-magic-context/memory";
 import { publishGameBuddyAuthoredStableCatalog, setTurnRecallContext } from "@cortexkit/pi-magic-context/tavern";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMPANION_REFLECTION_PENDING_FILE, reflectCompanionSessionOnce } from "../../companion-session-reflection.js";
+import { appendPhysicalFrictionObservations } from "../physical-friction-ledger.js";
 import { Type } from "typebox";
 import {
   type HostNodeAdmissionResult,
@@ -3318,6 +3319,7 @@ export type GameCompanionLoopInput = Readonly<{
    * be two different decisions.
    */
   expressionTurnGate?: ExpressionTurnGate;
+  onBatchDeliveredFacts?: (facts: readonly WorldFact[]) => void;
   onDayStartedBeforeTurn?: (args: Readonly<{ totalDays: number | null }>) => Promise<void>;
 }>;
 
@@ -3352,6 +3354,7 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   // The tools were mounted with this gate before this loop existed, so binding it here is what makes the hint and the
   // account one decision instead of two.
   if (input.expressionTurnGate !== undefined) loop.attachExpressionTurnGate(input.expressionTurnGate);
+  if (input.onBatchDeliveredFacts !== undefined) loop.attachBatchFactsHook(input.onBatchDeliveredFacts);
   if (input.onDayStartedBeforeTurn !== undefined) loop.attachDayStartedHook(input.onDayStartedBeforeTurn);
   const sessionId = (
     input.session as { sessionManager?: { getSessionId?: () => string } }
@@ -3434,13 +3437,23 @@ export function createGameDayStartedHandler(
   }>,
   deps: Readonly<{
     pruneOngoingNotes?: typeof pruneGameBuddyOngoingNotes;
-    runBackgroundReflect?: (runtimeCwd: string) => Promise<unknown>;
+    runBackgroundReflect?: (
+      runtimeCwd: string,
+      context?: Readonly<{ saveId: string; totalDays: number | null }>,
+    ) => Promise<unknown>;
     syncSharedPremisesForDayBoundary?: (totalDays: number | null) => Promise<void>;
     settleReflectBeforeTurnMs?: number;
   }> = {},
 ): (args: Readonly<{ totalDays: number | null }>) => Promise<void> {
   const pruneNotes = deps.pruneOngoingNotes ?? pruneGameBuddyOngoingNotes;
-  const runReflect = deps.runBackgroundReflect ?? ((runtimeCwd: string) => reflectCompanionSessionOnce({ runtimeCwd }));
+  const runReflect =
+    deps.runBackgroundReflect ??
+    ((runtimeCwd: string, context?: Readonly<{ saveId: string; totalDays: number | null }>) =>
+      reflectCompanionSessionOnce({
+        runtimeCwd,
+        saveId: context?.saveId ?? saveId,
+        totalDays: context?.totalDays ?? null,
+      }));
   const settleReflectBeforeTurnMs = Math.max(0, deps.settleReflectBeforeTurnMs ?? 0);
   let reflectionInFlight = false;
   let lastReflectedTotalDays: number | null = null;
@@ -3472,7 +3485,7 @@ export function createGameDayStartedHandler(
         reflectionInFlight = true;
         restoreDeferred = true;
         const reflectPromise = runReflectWithEnvRestore(
-          runReflect,
+          (cwd) => runReflect(cwd, { saveId, totalDays }),
           runtime.paths.runtimeCwd,
           previousSaveId,
           previousTotalDays,
@@ -3695,6 +3708,7 @@ export function createHostGameRuntimeMaterializer(
           connection: execution.connection,
           runTrace,
           expressionTurnGate: runtime.expressionTurnGate,
+          onBatchDeliveredFacts: (facts) => appendPhysicalFrictionObservations(runtime.paths.runtimeCwd, facts),
           onDayStartedBeforeTurn: createGameDayStartedHandler(
             recovery.identity.continuityId,
             execution.world.saveId,

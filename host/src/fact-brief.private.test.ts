@@ -2949,4 +2949,50 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
   assert.ok(outfitAndStaminaRecall.cues.includes("力竭"));
   assert.equal(outfitAndStaminaRecall.cues.includes("low"), false);
   assert.equal(outfitAndStaminaRecall.cues.includes("none"), false);
+
+  const zeroCrowRecall = composeTurnRecallContext({
+    inputs: [],
+    snapshot: {
+      snapshot: world as unknown as Snapshot,
+      revision: 33,
+      ageTurns: 0,
+      ageMs: 0,
+      contentAgeMs: 0,
+    },
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "cf_zero",
+        semanticKind: "crop_field_ledger",
+        payload: { day: 3, lost: 0, lostToCrow: 0, lostUnattributed: 0 },
+        revision: 33,
+      }),
+    ],
+    locale: "zh-CN",
+  });
+  assert.equal(zeroCrowRecall.cues.includes("乌鸦"), false);
+  assert.equal(zeroCrowRecall.cues.includes("作物"), false);
+
+  const crowRecall = composeTurnRecallContext({
+    inputs: [],
+    snapshot: {
+      snapshot: world as unknown as Snapshot,
+      revision: 34,
+      ageTurns: 0,
+      ageMs: 0,
+      contentAgeMs: 0,
+    },
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "cf_loss",
+        semanticKind: "crop_field_ledger",
+        payload: { day: 4, lost: 2, lostToCrow: 1, lostUnattributed: 1 },
+        revision: 34,
+      }),
+    ],
+    locale: "zh-CN",
+  });
+  assert.ok(crowRecall.cues.includes("乌鸦"));
+  assert.ok(crowRecall.cues.includes("作物"));
 });

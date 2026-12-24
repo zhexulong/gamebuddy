@@ -358,3 +358,39 @@ test("hasReflectableShortSessionDialogue reads tags + source_contents when messa
     sqlite.close();
   }
 });
+
+test("recordPendingCompanionReflection preserves saveId and totalDays from marker or SaveVisitStore across exit/launch", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-save-scope-"));
+  try {
+    const { SaveVisitStore, saveVisitStorePath } = await import("../save-visit-store.js");
+    const store = new SaveVisitStore(saveVisitStorePath(root));
+    await store.recordSaveVisitTotalDays("farm_save_42", 7);
+    await recordPendingCompanionReflection(root);
+
+    let capturedSaveId: string | null = null;
+    let capturedTotalDays: number | null = null;
+    const outcome = await runPendingCompanionReflection(
+      { runtimeCwd: root, timeoutMs: 5_000 },
+      {
+        plan: async () =>
+          Object.freeze({
+            kind: "run" as const,
+            attempt: Object.freeze({
+              run: async () => {
+                capturedSaveId = process.env.GAMEBUDDY_SAVE_ID ?? null;
+                const td = Number(process.env.GAMEBUDDY_TOTAL_DAYS);
+                capturedTotalDays = Number.isFinite(td) ? td : null;
+              },
+              abort: () => {},
+              close: () => {},
+            }),
+          }),
+      },
+    );
+    assert.equal(outcome, "completed");
+    assert.equal(capturedSaveId, "farm_save_42");
+    assert.equal(capturedTotalDays, 7);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

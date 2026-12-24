@@ -22,6 +22,8 @@ import { dirname, join, resolve } from "node:path";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
 import { type RuntimeMagicContextRoot, withRuntimeMagicContextRoot } from "../runtime-core.internal.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
+import { SAVE_VISITS_FILE } from "../save-visit-store.js";
+import { readPhysicalFrictionSummary } from "./stardew/physical-friction-ledger.js";
 
 /**
  * The shape this module relies on from the vendored package's `./dreamer` entry.
@@ -77,12 +79,76 @@ export type CompanionSessionReflectionDeps = Readonly<{
   plan?: (root: RuntimeMagicContextRoot) => Promise<CompanionReflectionPlan>;
 }>;
 
+export type ReflectionSaveScope = Readonly<{ saveId: string | null; totalDays: number | null }>;
+
+async function resolveReflectionSaveScope(
+  runtimeCwd: string,
+  explicitSaveId?: string | null,
+  explicitTotalDays?: number | null,
+): Promise<ReflectionSaveScope> {
+  let saveId =
+    typeof explicitSaveId === "string" && explicitSaveId.trim().length > 0
+      ? explicitSaveId.trim()
+      : process.env.GAMEBUDDY_SAVE_ID?.trim() || null;
+  const envDays = Number(process.env.GAMEBUDDY_TOTAL_DAYS);
+  let totalDays =
+    typeof explicitTotalDays === "number" && Number.isSafeInteger(explicitTotalDays) && explicitTotalDays > 0
+      ? explicitTotalDays
+      : Number.isFinite(envDays) && envDays > 0
+        ? Math.trunc(envDays)
+        : null;
+  if (saveId !== null && totalDays !== null) {
+    return Object.freeze({ saveId, totalDays });
+  }
+  try {
+    const raw = await readFile(join(resolve(runtimeCwd), SAVE_VISITS_FILE), "utf8");
+    const parsed = JSON.parse(raw) as {
+      bySave?: Record<string, { lastVisitedTotalDays?: unknown; updatedAtMs?: unknown }>;
+    };
+    const entries = Object.entries(parsed.bySave ?? {});
+    let best: { id: string; days: number; updatedAt: number } | undefined;
+    for (const [id, row] of entries) {
+      if (typeof row?.lastVisitedTotalDays !== "number" || !Number.isSafeInteger(row.lastVisitedTotalDays)) continue;
+      const updatedAt = typeof row.updatedAtMs === "number" && Number.isFinite(row.updatedAtMs) ? row.updatedAtMs : 0;
+      if (saveId !== null && id !== saveId) continue;
+      if (!best || updatedAt >= best.updatedAt) {
+        best = { id, days: row.lastVisitedTotalDays, updatedAt };
+      }
+    }
+    if (best) {
+      saveId ??= best.id;
+      totalDays ??= best.days;
+    }
+  } catch {
+    // Missing or unreadable save-visit index leaves scope unchanged.
+  }
+  return Object.freeze({ saveId, totalDays });
+}
+
+async function withScopedSaveEnv<T>(scope: ReflectionSaveScope, work: () => Promise<T>): Promise<T> {
+  const previousSaveId = process.env.GAMEBUDDY_SAVE_ID;
+  const previousTotalDays = process.env.GAMEBUDDY_TOTAL_DAYS;
+  if (scope.saveId) process.env.GAMEBUDDY_SAVE_ID = scope.saveId;
+  if (scope.totalDays !== null) process.env.GAMEBUDDY_TOTAL_DAYS = String(scope.totalDays);
+  try {
+    return await work();
+  } finally {
+    if (previousSaveId === undefined) delete process.env.GAMEBUDDY_SAVE_ID;
+    else process.env.GAMEBUDDY_SAVE_ID = previousSaveId;
+    if (previousTotalDays === undefined) delete process.env.GAMEBUDDY_TOTAL_DAYS;
+    else process.env.GAMEBUDDY_TOTAL_DAYS = previousTotalDays;
+  }
+}
+
 /** The bounded outcome one session-end reflection reports. */
 export type CompanionSessionReflectionOutcome = "completed" | "not_applicable" | "failed" | "preempted";
 
 export type CompanionSessionReflectionInput = Readonly<{
   /** The runtime root the conversation ran in; its store is under `data/cortexkit/magic-context`. */
   runtimeCwd: string;
+  /** Optional save scope and in-game day counter so session-end notes obey save isolation and game-day TTL. */
+  saveId?: string | null;
+  totalDays?: number | null;
   /** How long the whole attempt may take. The reclamation gives it its own step budget too. */
   timeoutMs?: number;
 }>;
@@ -120,35 +186,38 @@ export async function reflectCompanionSessionOnce(
   deps: CompanionSessionReflectionDeps = {},
 ): Promise<CompanionSessionReflectionOutcome> {
   const timeoutMs = input.timeoutMs ?? DEFAULT_REFLECTION_TIMEOUT_MS;
-  const plan = deps.plan ?? planAgainstRuntimeStore;
+  const plan = deps.plan;
+  const saveScope = await resolveReflectionSaveScope(input.runtimeCwd, input.saveId, input.totalDays);
   let attempt: CompanionReflectionRun | undefined;
   let preempted = false;
   try {
-    return await withRuntimeMagicContextRoot(
-      input.runtimeCwd,
-      async (root) => {
-        const planned = await plan(root);
-        if (planned.kind === "terminal") return planned.outcome;
-        attempt = planned.attempt;
-        // A mount that arrived while the store was being resolved already asked this attempt to yield, and the
-        // provider call must then never start: the mount is waiting on the globals it will take back here.
-        if (preempted) return "preempted";
-        try {
-          await withTimeout(timeoutMs, () => planned.attempt.run());
-          return "completed";
-        } catch (error) {
-          if (!preempted) throw error;
-          return "preempted";
-        } finally {
-          planned.attempt.close();
-        }
-      },
-      {
-        preempt: () => {
-          preempted = true;
-          attempt?.abort();
+    return await withScopedSaveEnv(saveScope, () =>
+      withRuntimeMagicContextRoot(
+        input.runtimeCwd,
+        async (root) => {
+          const planned = plan ? await plan(root) : await planAgainstRuntimeStore(root, saveScope);
+          if (planned.kind === "terminal") return planned.outcome;
+          attempt = planned.attempt;
+          // A mount that arrived while the store was being resolved already asked this attempt to yield, and the
+          // provider call must then never start: the mount is waiting on the globals it will take back here.
+          if (preempted) return "preempted";
+          try {
+            await withTimeout(timeoutMs, () => planned.attempt.run());
+            return "completed";
+          } catch (error) {
+            if (!preempted) throw error;
+            return "preempted";
+          } finally {
+            planned.attempt.close();
+          }
         },
-      },
+        {
+          preempt: () => {
+            preempted = true;
+            attempt?.abort();
+          },
+        },
+      ),
     );
   } catch (error) {
     // One bounded outcome, never a throw: this runs on the exit path. The reason is printed for the operator
@@ -226,7 +295,24 @@ export function hasReflectableShortSessionDialogue(db: ReflectionReadableDb): bo
   return sourceRows.some((row) => isUserFingerprint(row.entryFingerprint) && isMeaningfulUserTurn(row.content));
 }
 
-async function planAgainstRuntimeStore(root: RuntimeMagicContextRoot): Promise<CompanionReflectionPlan> {
+function lastReflectRunAt(db: ReflectionReadableDb, projectIdentity: string): number {
+  if (!hasSqliteTable(db, "task_schedule_state")) return 0;
+  try {
+    const row = db
+      .prepare(
+        "SELECT last_run_at AS lastRunAt FROM task_schedule_state WHERE project_path = ? AND task = 'reflect' LIMIT 1",
+      )
+      .get(projectIdentity) as { lastRunAt?: unknown } | undefined;
+    return typeof row?.lastRunAt === "number" && Number.isFinite(row.lastRunAt) ? row.lastRunAt : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function planAgainstRuntimeStore(
+  root: RuntimeMagicContextRoot,
+  saveScope: ReflectionSaveScope,
+): Promise<CompanionReflectionPlan> {
   // The specifier is spelled here, as a literal, because the production artifact's external-closure gate declares a
   // dynamic import by its emitted argument text and accepts only a canonical JSON string literal or the frozen
   // magicContext bridge expression. A specifier bound to a constant is emitted as an identifier, so it can never be
@@ -245,10 +331,11 @@ async function planAgainstRuntimeStore(root: RuntimeMagicContextRoot): Promise<C
   if (typeof projectIdentity !== "string" || projectIdentity.length === 0)
     return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
 
-  // Reflect on either folded compartments OR meaningful raw user turns recorded in
-  // short sessions that exited/slept before hitting Historian's fold threshold or FTS indexing.
+  // Reflect on folded compartments, meaningful short-session dialogue, OR newly observed physical friction.
   const compartments = db.prepare("SELECT COUNT(*) AS n FROM compartments").get() as { n?: number } | undefined;
-  if ((compartments?.n ?? 0) === 0 && !hasReflectableShortSessionDialogue(db)) {
+  const since = lastReflectRunAt(db, projectIdentity);
+  const hasFriction = readPhysicalFrictionSummary(root.runtimeCwd, since).length > 0;
+  if ((compartments?.n ?? 0) === 0 && !hasReflectableShortSessionDialogue(db) && !hasFriction) {
     return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
   }
 
@@ -266,6 +353,9 @@ async function planAgainstRuntimeStore(root: RuntimeMagicContextRoot): Promise<C
     // to the coding one and a reflection on a companion's history is rejected or misfiled.
     memoryDomain: "ongoing-interaction",
     gitCommitIndexing: { enabled: false, since_days: 30, max_commits: 200 },
+    readReflectFrictionSummary: ({ since: runSince }: { since: number }) =>
+      readPhysicalFrictionSummary(root.runtimeCwd, runSince),
+    resolveReflectNoteContext: () => saveScope,
     config: dreamer.dreamerRunConfig(loaded.config, loaded.config),
   });
   return Object.freeze({
@@ -338,6 +428,8 @@ type PendingCompanionReflection = Readonly<{
   schema: typeof COMPANION_REFLECTION_PENDING_SCHEMA;
   recordedAtMs: number;
   attempts: number;
+  saveId?: string | null;
+  totalDays?: number | null;
 }>;
 
 /** Where one runtime root keeps the reflection it still owes. */
@@ -352,12 +444,18 @@ export function companionReflectionPendingPath(runtimeCwd: string): string {
  * the exit may reach this step before any launch has written there. A medium that refuses the write fails this step
  * with its own bounded code instead of pretending the reflection was recorded.
  */
-export async function recordPendingCompanionReflection(runtimeCwd: string): Promise<void> {
+export async function recordPendingCompanionReflection(
+  runtimeCwd: string,
+  context?: Readonly<{ saveId?: string | null; totalDays?: number | null }>,
+): Promise<void> {
   const path = companionReflectionPendingPath(runtimeCwd);
+  const resolvedScope = await resolveReflectionSaveScope(runtimeCwd, context?.saveId, context?.totalDays);
   const marker: PendingCompanionReflection = Object.freeze({
     schema: COMPANION_REFLECTION_PENDING_SCHEMA,
     recordedAtMs: Date.now(),
     attempts: 0,
+    ...(resolvedScope.saveId !== null ? { saveId: resolvedScope.saveId } : {}),
+    ...(resolvedScope.totalDays !== null ? { totalDays: resolvedScope.totalDays } : {}),
   });
   try {
     await mkdir(dirname(path), { recursive: true });
@@ -382,7 +480,14 @@ export async function runPendingCompanionReflection(
   const path = companionReflectionPendingPath(input.runtimeCwd);
   const pending = await readPendingCompanionReflection(path);
   if (pending === undefined) return "none";
-  const outcome = await reflectCompanionSessionOnce(input, deps);
+  const outcome = await reflectCompanionSessionOnce(
+    {
+      ...input,
+      saveId: input.saveId ?? pending.saveId ?? null,
+      totalDays: input.totalDays ?? pending.totalDays ?? null,
+    },
+    deps,
+  );
   // A preempted attempt is owed no longer and owes no attempt: the marker is left exactly as it was.
   if (outcome === "preempted") return "deferred";
   if (outcome !== "failed") {
@@ -430,6 +535,10 @@ async function readPendingCompanionReflection(path: string): Promise<PendingComp
       schema: COMPANION_REFLECTION_PENDING_SCHEMA,
       recordedAtMs: parsed.recordedAtMs,
       attempts: parsed.attempts,
+      ...(typeof parsed.saveId === "string" && parsed.saveId.trim().length > 0 ? { saveId: parsed.saveId.trim() } : {}),
+      ...(typeof parsed.totalDays === "number" && Number.isSafeInteger(parsed.totalDays) && parsed.totalDays > 0
+        ? { totalDays: parsed.totalDays }
+        : {}),
     });
   } catch {
     await removePendingCompanionReflection(path);

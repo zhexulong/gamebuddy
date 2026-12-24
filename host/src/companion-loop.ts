@@ -344,6 +344,7 @@ export class CompanionLoop {
    */
   #expressionTurnGate: ExpressionTurnGate | undefined;
   #turnRecallContextSink: ((context: TurnRecallContext) => void) | undefined;
+  #onBatchDeliveredFacts: ((facts: readonly import("./event-pump-contracts.js").WorldFact[]) => void) | undefined;
   #onDayStartedBeforeTurn: ((args: Readonly<{ totalDays: number | null }>) => Promise<void>) | undefined;
   #activeOpener: TurnOpening | undefined;
   #activeTurnSpeech: ((rawText: string) => Promise<CompanionTurnSpeechResult>) | undefined;
@@ -518,6 +519,7 @@ export class CompanionLoop {
         // turn's production, and this turn's own opener - while this turn's text and bubble land on its
         // `NATIVE_COMPANION_TURN_DELIVERY` record and on the next turn's line.
         this.#reportOpenedTurn();
+        this.#onBatchDeliveredFacts?.(batch.facts);
         const dayStarted = extractDayStartedFromBatch(batch.facts);
         if (dayStarted.present && this.#onDayStartedBeforeTurn !== undefined) {
           await this.#onDayStartedBeforeTurn({ totalDays: dayStarted.totalDays });
@@ -565,6 +567,10 @@ export class CompanionLoop {
 
   public attachDayStartedHook(hook: (args: Readonly<{ totalDays: number | null }>) => Promise<void>): void {
     this.#onDayStartedBeforeTurn = hook;
+  }
+
+  public attachBatchFactsHook(hook: (facts: readonly import("./event-pump-contracts.js").WorldFact[]) => void): void {
+    this.#onBatchDeliveredFacts = hook;
   }
 
   /** Delivers one in-turn speech-tool bubble when a presenter-backed turn is active and has not yet spoken. */
