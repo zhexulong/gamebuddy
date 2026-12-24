@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, readFile, rename, rm } from "node:fs/promises";
-import { resolve, sep, win32 } from "node:path";
+import { join, resolve, sep, win32 } from "node:path";
 
 import { readPublishedStardewModPackageContract, verifyPublishedStardewModPackage } from "../mod-package-contract.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
@@ -191,7 +191,7 @@ async function installedContentMatches(modDirectory: string, mod: StardewCompani
     const expected = mod.digests[entry];
     if (expected === undefined) return false;
     try {
-      const path = win32.join(modDirectory, entry);
+      const path = join(modDirectory, entry);
       const state = await lstat(path);
       if (!state.isFile() || state.isSymbolicLink()) return false;
       if (
@@ -234,44 +234,61 @@ function writeFailureFor(error: unknown): StardewCompanionModDeploymentFailure {
   return "mod_deployment_incomplete";
 }
 
-/** Writes the package in place; returns a named failure, or undefined when every entry landed. */
-async function writeModPackage(
+/**
+ * Writes every package entry into `directory` through a sibling temporary and
+ * re-verifies the shipped digest before the rename. `manifest.json` is written
+ * last even when a caller lists it earlier, so an interrupted write is never a
+ * loadable Mod directory; the completed directory is verified once more before
+ * this helper reports success.
+ */
+export async function writeStardewCompanionModPackage(
   mod: StardewCompanionModPackage,
-  modDirectory: string,
+  directory: string,
 ): Promise<StardewCompanionModDeploymentFailure | undefined> {
+  if (!isValidPackage(mod as unknown)) return "mod_package_invalid";
   try {
-    await mkdir(modDirectory, { recursive: true });
+    await mkdir(directory, { recursive: true });
   } catch (error) {
     return writeFailureFor(error);
   }
-  for (const entry of mod.entries) {
-    const temporary = win32.join(modDirectory, `${entry}.${process.pid}.${randomUUID()}.tmp`);
+  const orderedEntries = mod.entries.filter((entry) => entry !== MOD_MANIFEST_FILE);
+  if (mod.entries.includes(MOD_MANIFEST_FILE)) orderedEntries.push(MOD_MANIFEST_FILE);
+  for (const entry of orderedEntries) {
+    const expected = mod.digests[entry];
+    if (expected === undefined) return "mod_package_invalid";
+    const temporary = join(directory, `${entry}.${process.pid}.${randomUUID()}.tmp`);
     try {
-      await copyFile(win32.join(mod.root, entry), temporary);
-      await rename(temporary, win32.join(modDirectory, entry));
+      await copyFile(join(mod.root, entry), temporary);
+      const actual = createHash("sha256")
+        .update(await readFile(temporary))
+        .digest("hex");
+      if (actual !== expected) {
+        await rm(temporary, { force: true }).catch(() => undefined);
+        return "mod_deployment_incomplete";
+      }
+      await rename(temporary, join(directory, entry));
     } catch (error) {
       await rm(temporary, { force: true }).catch(() => undefined);
       return writeFailureFor(error);
     }
   }
-  return undefined;
+  return (await installedContentMatches(directory, mod)) ? undefined : "mod_deployment_incomplete";
 }
 
 /**
- * Copies every package entry into the game's own `Mods/GameBuddy` directory.
+ * Brings the game's own `Mods/GameBuddy` directory to the shipped package.
  *
  * An installed directory that already carries this exact version and these exact
  * bytes is reported as `current` and nothing is written at all.
  *
  * Copy, not link: a Windows symlink or junction needs Developer Mode or
  * elevation and is not guaranteed on a player machine, so a link that cannot be
- * created would leave the game without its Mod. Each file is written through an
- * exclusively-created sibling temporary and renamed over its target, and
- * `manifest.json` is the last entry of the published contract, so a first
- * install interrupted before the manifest is not a loadable Mod directory and is
- * removed. A consented replacement of a different version is the caller's
- * explicit choice; a failed replacement leaves each file complete rather than
- * half-written.
+ * created would leave the game without its Mod. The package is written and
+ * verified in a sibling staging directory first, then swapped into place:
+ * installs rename the staged directory into the absent target, while updates
+ * and consented replacements move the old directory aside and roll it back if
+ * the swap fails. A write or swap failure therefore leaves the installed
+ * directory on one complete version rather than a mix of old and new files.
  */
 export async function deployStardewCompanionMod(
   input: StardewCompanionModDeploymentInput,
@@ -322,18 +339,48 @@ export async function deployStardewCompanionMod(
     return failed("existing_mod_version_requires_consent");
   }
 
-  const createdModDirectory = decision.kind === "install";
-  const writeFailure = await writeModPackage(mod, modDirectory);
+  const stagingDirectory = win32.join(
+    modsDirectory,
+    `.${STARDEW_COMPANION_MOD_DIRECTORY}.${process.pid}.${randomUUID()}.staging`,
+  );
+  const writeFailure = await writeStardewCompanionModPackage(mod, stagingDirectory);
   if (writeFailure !== undefined) {
-    // A first install owns the directory it just created, so a failed one is
-    // removed whole; an update of an existing directory is left as complete,
-    // individually-written files for the next attempt.
-    if (createdModDirectory) await rm(modDirectory, { recursive: true, force: true }).catch(() => undefined);
+    await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
     return failed(writeFailure);
   }
-  if (!(await installedContentMatches(modDirectory, mod))) return failed("mod_deployment_incomplete");
 
-  if (decision.kind === "install") return Object.freeze({ kind: "installed" as const, version: mod.version });
+  if (decision.kind === "install") {
+    try {
+      await rename(stagingDirectory, modDirectory);
+    } catch (error) {
+      await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
+      return failed(writeFailureFor(error));
+    }
+    return Object.freeze({ kind: "installed" as const, version: mod.version });
+  }
+
+  const backupDirectory = win32.join(
+    modsDirectory,
+    `.${STARDEW_COMPANION_MOD_DIRECTORY}.${process.pid}.${randomUUID()}.backup`,
+  );
+  try {
+    await rename(modDirectory, backupDirectory);
+  } catch (error) {
+    await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
+    return failed(writeFailureFor(error));
+  }
+  try {
+    await rename(stagingDirectory, modDirectory);
+  } catch (error) {
+    await rm(stagingDirectory, { recursive: true, force: true }).catch(() => undefined);
+    try {
+      await rename(backupDirectory, modDirectory);
+    } catch {
+      return failed("mod_deployment_incomplete");
+    }
+    return failed(writeFailureFor(error));
+  }
+  await rm(backupDirectory, { recursive: true, force: true }).catch(() => undefined);
   return Object.freeze({
     kind: "updated" as const,
     // A same-version repair rewrote the version that was already installed.

@@ -1,4 +1,6 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { mock } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,7 +25,16 @@ const captured: {
   runtime: Record<string, unknown> | undefined;
   activationCalls: number;
   targetLaunchCwd: string | undefined;
-} = { materializerOptions: undefined, runtime: undefined, activationCalls: 0, targetLaunchCwd: undefined };
+  stagedModFiles: readonly string[] | undefined;
+  stagedManifest: string | undefined;
+} = {
+  materializerOptions: undefined,
+  runtime: undefined,
+  activationCalls: 0,
+  targetLaunchCwd: undefined,
+  stagedModFiles: undefined,
+  stagedManifest: undefined,
+};
 
 const evidence = Object.freeze({
   schema: "gamebuddy-game-operational-gate-evidence/v2",
@@ -106,6 +117,39 @@ async function main(): Promise<void> {
     `${JSON.stringify({ stage: "ready", reasonCode: "" })}\n`,
     "utf8",
   );
+  const fixturePackageRoot = join(root, "published-mod-package");
+  await mkdir(fixturePackageRoot, { recursive: true });
+  const fixtureManifest = JSON.stringify({
+    Name: "GameBuddy",
+    Author: "GameBuddy contributors",
+    UniqueID: "zhexulong.GameBuddy",
+    Version: "0.1.0",
+    EntryDll: "GameBuddy.Stardew.dll",
+  });
+  const fixturePackageEntries = Object.freeze(["GameBuddy.Stardew.dll", "manifest.json"]);
+  const fixturePackageBytes: Record<string, string> = {
+    "GameBuddy.Stardew.dll": "fixture-dll-bytes",
+    "manifest.json": fixtureManifest,
+  };
+  const fixturePackageDigests: Record<string, string> = {};
+  for (const entry of fixturePackageEntries) {
+    await writeFile(join(fixturePackageRoot, entry), fixturePackageBytes[entry]!, "utf8");
+    fixturePackageDigests[entry] = createHash("sha256").update(fixturePackageBytes[entry]!).digest("hex");
+  }
+  const fixturePackage = Object.freeze({
+    root: fixturePackageRoot,
+    entries: fixturePackageEntries,
+    digests: Object.freeze(
+      scenario === "staged-package-integrity-failure"
+        ? {
+            ...fixturePackageDigests,
+            "GameBuddy.Stardew.dll": createHash("sha256").update("not-the-shipped-bytes").digest("hex"),
+          }
+        : fixturePackageDigests,
+    ),
+    uniqueId: "zhexulong.GameBuddy",
+    version: "0.1.0",
+  });
   const registeredInstallRoot = join(root, "Stardew Valley");
   if (scenario === "registration-choice") {
     bindWindowsStaleLockReclaimer(createTestWindowsStaleLockReclaimer(simulatedLockHelper));
@@ -188,10 +232,12 @@ async function main(): Promise<void> {
       readIdentityProfile: async () => Object.freeze({ identity: Object.freeze({ name: "Fixture" }) }),
     },
   });
-  await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "stardew-game-install", "deployment.js")).href, {
+  const deploymentUrl = pathToFileURL(join(moduleDirectory, "..", "..", "stardew-game-install", "deployment.js")).href;
+  const actualDeployment = await import(deploymentUrl);
+  await mock.module(deploymentUrl, {
     namedExports: {
-      readStardewCompanionModPackage: async (artifactRoot: string) =>
-        Object.freeze({ root: artifactRoot, entries: Object.freeze([]) }),
+      ...actualDeployment,
+      readStardewCompanionModPackage: async () => fixturePackage,
     },
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "stardew-game-install", "discovery.js")).href, {
@@ -226,8 +272,15 @@ async function main(): Promise<void> {
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "..", "..", "player-launched-ai-client-containment.js")).href, {
     namedExports: {
-      startContainedPlayerLaunchedAiClient: async (options: { cwd?: string }) => {
+      startContainedPlayerLaunchedAiClient: async (options: { cwd?: string; args?: readonly string[] }) => {
         captured.targetLaunchCwd = options.cwd;
+        const modsIndex = options.args?.indexOf("--mods-path") ?? -1;
+        const modsPath = modsIndex >= 0 ? options.args?.[modsIndex + 1] : undefined;
+        if (modsPath !== undefined) {
+          const modDirectory = join(modsPath, "GameBuddy");
+          captured.stagedModFiles = await readdir(modDirectory);
+          captured.stagedManifest = await readFile(join(modDirectory, "manifest.json"), "utf8");
+        }
         return Object.freeze({
           pid: 1234,
           creationDate: "fixture",
@@ -327,6 +380,17 @@ async function main(): Promise<void> {
       out.secondWaitError = second;
       out.activationCalls = captured.activationCalls;
       out.materializerOptions = captured.materializerOptions;
+    } else if (scenario === "staged-package-integrity-failure") {
+      const waiting = target.waitForOperationalRuntime().then(
+        () => Object.freeze({ ok: true as const, message: "" }),
+        (error: unknown) =>
+          Object.freeze({ ok: false as const, message: error instanceof Error ? error.message : String(error) }),
+      );
+      const started = await target.startAiClient(materialWithDirectory);
+      const settled = await waiting;
+      out.started = started.ok;
+      out.waitOutcome = settled;
+      out.aiClientProfileExists = existsSync(join(sessionDirectory, "ai-client"));
     } else if (scenario === "desktop") {
       const waiting = target.waitForOperationalRuntime().then(
         () => Object.freeze({ ok: true as const, message: "" }),
@@ -387,6 +451,8 @@ async function main(): Promise<void> {
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => undefined);
   }
+  out.stagedModFiles = captured.stagedModFiles;
+  out.stagedManifest = captured.stagedManifest;
   await writeFixtureOutcome(out);
   process.exit(0);
 }

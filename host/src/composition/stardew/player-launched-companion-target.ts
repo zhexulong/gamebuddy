@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { isAbsolute, join, resolve, sep, win32 } from "node:path";
 import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
@@ -20,7 +20,10 @@ import type {
   PlayerLaunchedSetupStatus,
 } from "../../player-launched-companion-session.js";
 import { resolveCompanionLocale } from "../../settings/player-preference-store.js";
-import { readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
+import {
+  readStardewCompanionModPackage,
+  writeStardewCompanionModPackage,
+} from "../../stardew-game-install/deployment.js";
 import {
   discoverStardewGameInstallation,
   probeStardewGameRoot,
@@ -386,13 +389,9 @@ export function createPlayerLaunchedCompanionTarget(
     const profileRoot = join(resolve(material.sessionDirectory), "ai-client");
     const modDir = join(profileRoot, "Mods", "GameBuddy");
     await rm(profileRoot, { recursive: true, force: true });
-    await mkdir(modDir, { recursive: true });
-    for (const entry of pkg.entries) {
-      const destination = join(modDir, entry);
-      await mkdir(dirname(destination), { recursive: true });
-      await copyFile(join(pkg.root, entry), destination);
-    }
     record.profileRoot = profileRoot;
+    const writeFailure = await writeStardewCompanionModPackage(pkg, modDir);
+    if (writeFailure !== undefined) throw new Error(writeFailure);
     const settings = await new StardewPlayerSettingsStore(options.manifest.runtimeRoot).read();
     const locale = await resolveCompanionLocale(options.manifest.runtimeRoot);
     const policy = projectStardewModActionPolicy(settings, locale);

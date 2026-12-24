@@ -19,7 +19,7 @@
  *   | stage      | fact it reads                                  | owning authority |
  *   |------------|------------------------------------------------|------------------|
  *   | admission  | a resolution + an admitted installation root    | `stardew-game-install/discovery.ts` + `stardew-installation-admission.ts` |
- *   | deployment | the Mod deployment decision kind                | `stardew-game-install/deployment.ts` |
+ *   | deployment | the Mod deployment outcome token               | `stardew-game-install/desktop-entry-mod-deployment.ts` |
  *   | launch     | the launched pid and a listening named pipe     | `tools/lib/stardew-live-run.mjs` (`launchStardewLiveRun`) |
  *   | attach     | an authenticated hello + the admitted snapshot  | `host/src/games/stardew/local-stardew-bridge.ts` (`LocalStardewBridgeClient.connect`) |
  *   | action     | an accepted request + a correlated terminal     | `tools/lib/stardew-native-smoke-harness-v1.mjs` (`executeFreshAfterReobserve`, `waitForTerminal`) |
@@ -381,14 +381,17 @@ async function createProductionStages(request) {
     deployment: async (session) => {
       try {
         const { selected, deployment } = await host();
-        const mod = await deployment.readStardewCompanionModPackage(selected.artifactRoot);
-        const result = await deployment.deployStardewCompanionMod({
-          installRoot: session.installation.installRoot,
-          package: mod,
-          allowReplaceDifferentVersion: true,
-        });
-        if (result.kind === "failed") return refused(`deployment_undecided:${result.failure}`);
-        return passed();
+        const outcome = await deployment.deployPublishedCompanionModTo(
+          selected.artifactRoot,
+          session.installation.installRoot,
+        );
+        if (
+          outcome === "companion-mod-installed" ||
+          outcome === "companion-mod-updated" ||
+          outcome === "companion-mod-current"
+        )
+          return passed();
+        return refused(`deployment_undecided:${outcome}`);
       } catch (error) {
         return refused(`deployment_undecided:${reasonOf(error)}`);
       }
@@ -504,7 +507,7 @@ async function loadHostAuthorities() {
     load("stardew-game-install/discovery.js"),
     load("stardew-installation-admission.js"),
     load("windows-reparse-inspector/index.js"),
-    load("stardew-game-install/deployment.js"),
+    load("stardew-game-install/desktop-entry-mod-deployment.js"),
     load("local-stardew-bridge.js"),
   ]);
   return Object.freeze({ selected, discovery, admission, inspector, deployment, bridge });

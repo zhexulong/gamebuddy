@@ -29,7 +29,6 @@ export {
 } from "./discovery.js";
 export {
   decideStardewCompanionModDeployment,
-  deployStardewCompanionMod,
   isCanonicalWindowsDirectory,
   type StardewCompanionModDeploymentFailure,
   type StardewCompanionModDeploymentResult,
