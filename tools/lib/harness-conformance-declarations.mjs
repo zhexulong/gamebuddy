@@ -1125,6 +1125,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
     reason:
       "static AST owner gate for runtime prompt writers per design/input-authority.md; falsifier in check-input-writer-authority.test.mjs",
   },
+  { gate: "check-speech-delivery-integrity.mjs", reason: "static AST delivery gate; falsifier in its test" },
   {
     gate: "check-prompt-input-duplication.mjs",
     reason: "static preset and worldbook clause duplication gate; falsifier in check-prompt-input-duplication.test.mjs",
@@ -1187,10 +1188,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "catalog default - and reads the exact promotion_places_disagree line, so the default run prints population " +
       "counts rather than a self-verification report",
   },
-  {
-    gate: "check-stardew-companion-production-admission.mjs",
-    reason: "requires a production-admission artifact",
-  },
+  { gate: "check-stardew-companion-production-admission.mjs", reason: "requires a production-admission artifact" },
   { gate: "check-stardew-dialogue-autonomy.mjs", reason: "requires a ladder-result json" },
   { gate: "check-stardew-dialogue-stream.mjs", reason: "requires a result json" },
   {

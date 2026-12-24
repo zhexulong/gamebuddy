@@ -117,3 +117,19 @@ test("exits 2 blocked when no runtime writer sources exist", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("catches behavioral directives even inside newly added unlisted host/src modules", () => {
+  withSyntheticWriters(
+    {
+      "host/src/unlisted-new-writer.ts": `
+        export const WRAPPER = "（你的话只有写在游戏聊天里，对方才听得到）";
+      `,
+    },
+    (root) => {
+      const report = evaluateInputWriterAuthority({ root });
+      assert.equal(report.blocked, null);
+      assert.equal(report.filesExamined, 1);
+      assert.ok(report.findings.some((f) => f.file === "host/src/unlisted-new-writer.ts"));
+    },
+  );
+});

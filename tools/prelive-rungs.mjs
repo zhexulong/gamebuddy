@@ -46,6 +46,7 @@ export const READ_ONLY_L0 = Object.freeze([
   ]),
   Object.freeze([
     "gates/product/check-input-writer-authority.mjs",
+    "gates/product/check-speech-delivery-integrity.mjs",
     // The other half of "one claim, one writer": the authority gate asks whether a writer may state a fact, this one asks
     // whether two writers stated the SAME fact into one request. Its population is the request - the card's permanent
     // fields, the durable world book and the preset each surface's own declaration names - so it reads what a session

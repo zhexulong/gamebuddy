@@ -85,7 +85,6 @@ async function deliver(
     stageDirection: CHAT_TRANSCRIPT_STAGE_DIRECTION,
     scaffolding: CHAT_TRANSCRIPT_SCAFFOLDING,
     pacing,
-    turn: { id: "turn_split_commit_01", locale: "zh" },
   });
   observer.open();
   observer.openPreviews();
@@ -130,8 +129,9 @@ test("the Chat policy carries no length budget, because one row is one message",
   assert.notEqual(GAME_DELIVERY_PACING.lengthBudget, null, "a bubble still gets a budget");
 });
 
-test("a paced Chat turn still emits its sound, so removing the budget did not remove the pacing", async () => {
-  const { pieces } = await deliver(CHAT_PACED_DELIVERY, LONG_REPLY);
-  assert.notEqual(pieces.length, 0, "a paced turn says something before it finishes");
-  assert.equal(pieces[0]!.length <= 4, true, `the first piece is a sound: ${JSON.stringify(pieces[0])}`);
+test("a paced Chat turn keeps typing pacing active without prepending a synthetic sound", async () => {
+  assert.notEqual(CHAT_PACED_DELIVERY.typing, null, "removing reaction/budget preserved typing pacing");
+  const { pieces, committed } = await deliver(CHAT_PACED_DELIVERY, LONG_REPLY);
+  assert.deepEqual(pieces, [], "without waiting past typing delay, no synthetic reaction piece precedes the commit");
+  assert.deepEqual(committed, [LONG_REPLY]);
 });

@@ -25,7 +25,7 @@ import {
   SURFACE,
 } from "./game-surface-prompt-floor.test-support.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
-import { GAME_DELIVERY_PACING, selectReactionSound } from "./companion-delivery-pacing.js";
+import { GAME_DELIVERY_PACING } from "./companion-delivery-pacing.js";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 import {
   attachNativeCompanionContent,
@@ -661,9 +661,6 @@ test("the head-claim reader turns red on the sentence that proved the defect, an
 
 const TRANSPORT_CEILING = MAX_COMPANION_PRESENTATION_TEXT_CHARS;
 
-/** The turn every examined delivery is made for: the reaction sound is seeded by it, so the ceiling derivation needs it. */
-const CEILING_TURN_ID = "player_source_transport_ceiling";
-
 /**
  * The measured `round46b` turn: three messages and 92 characters of speech inside ONE prompt turn - and the turn the
  * 80-character ceiling cut in half. Here it is the population's "a real turn" half, at the lengths a live run wrote.
@@ -694,14 +691,8 @@ type CeilingTurnShape = Readonly<{ id: string; speech: readonly string[] }>;
  * fact, and not this gate's.
  */
 function ceilingTurnShapes(): readonly CeilingTurnShape[] {
-  const sound = selectReactionSound(CEILING_TURN_ID, "zh-CN", GAME_DELIVERY_PACING.reaction!);
-  assert.notEqual(
-    sound,
-    null,
-    "blocked: this turn has no reaction vocabulary, so the bubble's head cannot be measured",
-  );
-  const wholeSpeech = TRANSPORT_CEILING - (sound!.length + 1);
-  const lengths = Object.freeze([wholeSpeech - 1, wholeSpeech, wholeSpeech + 1, TRANSPORT_CEILING]);
+  const wholeSpeech = TRANSPORT_CEILING;
+  const lengths = Object.freeze([wholeSpeech - 1, wholeSpeech, wholeSpeech + 1, TRANSPORT_CEILING + 20]);
   return Object.freeze([
     ...lengths.map((length) =>
       Object.freeze({ id: `one_sentence_of_${String(length)}`, speech: Object.freeze([sentenceOfLength(length)]) }),
@@ -740,7 +731,6 @@ async function deliveredCeilingTurn(
       scaffolding: NATIVE_BUBBLE_SCAFFOLDING,
       deliveryUnit: NATIVE_BUBBLE_DELIVERY_UNIT,
       pacing: GAME_DELIVERY_PACING,
-      turn: { id: CEILING_TURN_ID, locale: "zh-CN" },
     },
   );
   observer.open();
@@ -810,9 +800,7 @@ test("the delivery never cuts below the transport, and a cut past it is named on
   }[] = [];
   for (const shape of shapes) examined.push({ ...shape, ...(await deliveredCeilingTurn(shape.speech)) });
 
-  const sound = selectReactionSound(CEILING_TURN_ID, "zh-CN", GAME_DELIVERY_PACING.reaction!);
-  assert.notEqual(sound, null);
-  const wholeSpeech = TRANSPORT_CEILING - (sound!.length + 1);
+  const wholeSpeech = TRANSPORT_CEILING;
   const fits = (turn: { speech: readonly string[] }): boolean => turn.speech.join(" ").length <= wholeSpeech;
 
   const findings: string[] = [];
@@ -829,7 +817,7 @@ test("the delivery never cuts below the transport, and a cut past it is named on
     if (fits(turn)) {
       whole += 1;
       const speech = turn.speech.join(" ");
-      if (delivered !== `${sound!} ${speech}`)
+      if (delivered !== speech)
         findings.push(`speech_cut_below_the_transport:${turn.id}:${String(delivered.length)}:${String(speech.length)}`);
       if (turn.bubble!.truncatedChars !== 0 || turn.bubble!.sentencesDropped !== 0)
         findings.push(

@@ -38,10 +38,8 @@ test("turning it on gives each surface its own policy, and both are paced", () =
   assert.notEqual(chat.typing, null);
 });
 
-test("the chat-on policy keeps pacing and the sound, and shares the bubble vocabulary", () => {
+test("the chat-on policy keeps typing pacing without a length budget", () => {
   assert.notEqual(CHAT_PACED_DELIVERY.typing, null);
-  assert.notEqual(CHAT_PACED_DELIVERY.reaction, null);
-  assert.equal(CHAT_PACED_DELIVERY.reaction, GAME_DELIVERY_PACING.reaction);
 });
 
 test("the chat policy has no length budget, because a transcript row is one message", () => {
@@ -54,7 +52,6 @@ test("an unset record delivers exactly what the surface delivered before pacing 
     const policy = deliveryPacingFor(surface, false);
     if (surface === "chat") {
       assert.equal(policy.typing, null);
-      assert.equal(policy.reaction, null);
       assert.equal(policy.lengthBudget, null);
     }
   }

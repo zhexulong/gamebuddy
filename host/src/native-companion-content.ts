@@ -5,10 +5,8 @@ import {
   budgetedSpeechPieces,
   CHAT_DELIVERY_PACING,
   type CompanionDeliveryPacing,
-  selectReactionSound,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
-import { transportCharBudget } from "./companion-presentation-transport.js";
 import { createScaffoldingStreamProjection, removeModelScaffolding } from "./companion-scaffolding.js";
 import { dehydrateCompanionSpeech, isEmptyAfterDehydration } from "./companion-speech-dehydration.js";
 import { IncrementalSpeechAccumulator } from "./companion-speech-incremental.js";
@@ -147,8 +145,8 @@ export const CHAT_TRANSCRIPT_DELIVERY_UNIT = "message" as const;
  *
  * <p>
  * THE CUT DELETES TEXT, AND NOTHING HERE CAN DELIVER IT. The bubble's unit is the turn and its one channel is
- * `onFinalText`, so a turn past the transport's ceiling has no second commit to carry its tail (`deliverTurn`); the sound
- * that opens the bubble is spent from the same ceiling. This count IS the loss, named on the record every caller reads
+ * `onFinalText`, so a turn past the transport's ceiling has no second commit to carry its tail (`deliverTurn`). This
+ * count IS the loss, named on the record every caller reads
  * (`companion-loop.ts` prints `speech_truncated:` for the turn it happened on and hands the same bubble to the run's
  * account), rather than a number a prompt asked her to budget by.
  * </p>
@@ -204,16 +202,9 @@ export type NativeCompanionContentOptions = Readonly<{
   /**
    * The humanised delivery policy, chosen per surface (`GAME_DELIVERY_PACING` in
    * `companion-loop.ts`, `CHAT_DELIVERY_PACING` here as the default). Absent
-   * means the Chat default: every mechanism off, so the delivery is exactly
-   * what it was before pacing existed.
+   * means the Chat default: every mechanism off, so the delivery is verbatim.
    */
   pacing?: CompanionDeliveryPacing | null;
-  /**
-   * The turn's own identity and language, which the reaction mechanism seeds its
-   * choice from and picks its vocabulary by. Absent means no reaction: a sound in
-   * a language the surface never named is worse than the silence it replaced.
-   */
-  turn?: Readonly<{ id: string; locale?: string }>;
   /** Whether this surface delivers one bubble per prompt turn or one per assistant message. */
   deliveryUnit: NativeCompanionDeliveryUnit;
 }>;
@@ -544,9 +535,7 @@ export function attachNativeCompanionContent(
   // before pacing existed.
   const pacing = options.pacing ?? CHAT_DELIVERY_PACING;
   const typing = pacing.typing;
-  const reaction = pacing.reaction;
   const lengthBudget = pacing.lengthBudget;
-  const turnIdentity = options.turn;
   const turnUnit = options.deliveryUnit === "turn";
   // The bubble lane's turn: every message's presented text in arrival order, and the stop reason of the
   // last one. Holding it is the whole point - a bubble cannot be retracted, so a turn's later text
@@ -554,7 +543,6 @@ export function attachNativeCompanionContent(
   const turnParagraphs: string[] = [];
   let turnStopReason: NativeAssistantStopReason = "stop";
   let turnDelivered = false;
-  let reactionReleased = false;
   // One working remark per Pi turn. A step report is emitted step by step, so it
   // appears in EVERY tool-use message; allowing exactly one piece per turn
   // therefore lets company through while making a running narration structurally
@@ -574,31 +562,6 @@ export function attachNativeCompanionContent(
   const dispatch = (callback: () => void | Promise<void>): void => {
     if (revoked || closed) return;
     callbackTail = callbackTail.then(callback);
-  };
-
-  /**
-   * This turn's one reaction sound, or `null` when the surface asked for none and when the turn's
-   * language has no vocabulary for it. Selection is seeded by the turn's own identity, so a replay
-   * reproduces it and two turns differ. It is a closed-set interjection that asserts nothing about
-   * the world, so a reply that never happened cannot be implied by it.
-   *
-   * <p>
-   * On the message unit it runs at the head of the first dispatched piece, and `dispatch` serializes
-   * that queue, so the sound is always heard before the words it introduces. On the turn unit it is
-   * the HEAD OF THE BUBBLE'S OWN TEXT (`deliverTurn`): one bubble per turn leaves no second bubble
-   * for a sound, and the floor asks for the reaction to arrive before the thing in her hands.
-   * </p>
-   */
-  const reactionSound = (): string | null => {
-    if (reactionReleased) return null;
-    reactionReleased = true;
-    if (reaction === null || turnIdentity === undefined) return null;
-    return selectReactionSound(turnIdentity.id, turnIdentity.locale ?? "", reaction);
-  };
-
-  const emitReaction = async (): Promise<void> => {
-    const sound = reactionSound();
-    if (sound !== null) await sinks.onIncrementalText!(sound);
   };
 
   /**
@@ -660,8 +623,8 @@ export function attachNativeCompanionContent(
     Object.freeze({ delivered: 0 as const, reason });
 
   /**
-   * The turn's one bubble: its reaction sound, then every message's presented text in arrival order, cut at the
-   * presentation transport's own ceiling.
+   * The turn's one bubble: every message's presented text in arrival order, cut at the presentation
+   * transport's own ceiling.
    *
    * <p>
    * MEASURED 2026-11-11 (round46b, 15 minutes): 27 prompt turns produced 55 assistant messages and 49
@@ -677,16 +640,11 @@ export function attachNativeCompanionContent(
     stopReason: NativeAssistantStopReason,
   ): Readonly<{ text: string; bubble: NativeCompanionTurnBubble }> => {
     turnDelivered = true;
-    // The sound is spent from the same ceiling: a bubble that is nothing but the interjection would spend the player's
-    // whole glance on "欸。" and say none of what she actually said — and when `speech` carries only inline bracket tags,
-    // prepending a sound would turn a direction-only reply into a bare interjection bubble after `stripInlineAudioTags`.
-    const sound = isEmptyAfterDehydration(speech) ? null : reactionSound();
-    const soundChars = sound === null ? 0 : sound.length + 1;
     const head =
       lengthBudget === null
         ? Object.freeze({ text: speech, truncatedChars: 0, sentencesDropped: 0 })
-        : budgetedSpeechHead(speech, transportCharBudget(Math.max(1, lengthBudget.maxChars - soundChars)));
-    const text = sound === null ? head.text : `${sound} ${head.text}`;
+        : budgetedSpeechHead(speech, lengthBudget);
+    const text = head.text;
     const bubble = Object.freeze({
       chars: text.length,
       truncatedChars: head.truncatedChars,
@@ -721,7 +679,6 @@ export function attachNativeCompanionContent(
     if (!(turnUnit && opened) || revoked || closed) return;
     if (turnDelivered && turnParagraphs.length === 0) {
       turnDelivered = false;
-      reactionReleased = false;
     }
   };
 
@@ -731,8 +688,7 @@ export function attachNativeCompanionContent(
     if (!turnUnit) return withheld(TURN_WITHHELD.messageUnit);
     if (turnDelivered) return withheld(TURN_WITHHELD.alreadyDelivered);
     if (revoked || closed) return withheld(TURN_WITHHELD.stopped);
-    // A turn that said nothing has no bubble: the sound is a head on speech, never a line of its own. It has still ENDED,
-    // and the answer says so.
+    // A turn that said nothing has no bubble: there is no speech to present. It has still ENDED, and the answer says so.
     if (turnParagraphs.length === 0) return withheld(TURN_WITHHELD.nothingToSay);
     const committed = commitTurnBubble(turnParagraphs.join(" "), turnStopReason);
     return Object.freeze({ delivered: 1 as const, bubble: committed.bubble });
@@ -777,7 +733,6 @@ export function attachNativeCompanionContent(
         workingRemarkReleased = true;
         trackedMessageSpoken = true;
         const piece = present(first);
-        await emitReaction();
         for (const part of splitForBudget(piece)) await sinks.onIncrementalText!(part);
       });
     }, workingRemarkDelayMs(pendingSentences[0]!));
@@ -974,7 +929,6 @@ export function attachNativeCompanionContent(
         const pieces = splitForBudget(paragraph);
         reportMessageText(finalMessage, null);
         dispatch(async () => {
-          await emitReaction();
           for (const piece of pieces) await sinks.onIncrementalText!(piece);
         });
         return;
@@ -994,7 +948,6 @@ export function attachNativeCompanionContent(
         const pieces = splitForBudget(paragraph);
         reportMessageText(finalMessage, null);
         dispatch(async () => {
-          await emitReaction();
           for (const piece of pieces.slice(0, -1)) await sinks.onIncrementalText!(piece);
           await sinks.onFinalText(pieces[pieces.length - 1]!, stopReason);
         });

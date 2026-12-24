@@ -34,8 +34,8 @@ export type TransportCharBudget = Readonly<{ maxChars: number }> & {
 };
 
 /**
- * The only factory for a `TransportCharBudget`: a caller may narrow the ceiling for a measured surface capacity or
- * reserve room for a leading sound, but the value never exceeds the transport's own bound.
+ * The only factory for a `TransportCharBudget`: a caller may narrow the ceiling for a measured surface capacity, but
+ * the value never exceeds the transport's own bound.
  */
 export function transportCharBudget(limit: number = MAX_COMPANION_PRESENTATION_TEXT_CHARS): TransportCharBudget {
   const maxChars = Math.max(1, Math.min(limit, MAX_COMPANION_PRESENTATION_TEXT_CHARS));

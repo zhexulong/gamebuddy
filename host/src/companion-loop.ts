@@ -518,14 +518,12 @@ export class CompanionLoop {
         // THE TURN'S OWN IDENTITY, and the only thing a presentation lineage is bound to: the pump minted it for this
         // batch, so a lineage cannot be opened twice for one turn or shared between two.
         const batchId = batch.batchId;
-        const turnLocale = canonicalTurnLocale(batch);
         const turnText = batch.text;
         const completion = this.#deliverAndObserve(
           turnText,
           batch.disposition,
           batchId,
           canonicalCauseEventId(batch),
-          turnLocale,
           carriedFactKinds(batch),
           batch.opener,
           isHighSalienceTurnFacts(batch.facts),
@@ -655,7 +653,6 @@ export class CompanionLoop {
     disposition: Exclude<DeliveryDisposition, "hold">,
     batchId: string,
     causeEventId: string | undefined,
-    turnLocale: string | undefined,
     carried: readonly string[],
     opener: TurnOpening | undefined,
     highSalience = false,
@@ -1054,13 +1051,6 @@ export class CompanionLoop {
               // The in-game surface delivers with pacing on; the Chat transcript's
               // observer is configured elsewhere and takes the off default.
               pacing: GAME_DELIVERY_PACING,
-              // The turn's own identity seeds the reaction sound and its language picks the vocabulary. Both come from the
-              // authenticated batch facts, never from generated content, and the identity is the batch's own so two turns
-              // can never share one.
-              turn: Object.freeze({
-                id: batchId,
-                ...(turnLocale === undefined ? {} : { locale: turnLocale }),
-              }),
             },
           );
           nativeContentObserver.open();
@@ -1466,18 +1456,6 @@ function isExactBatchMessage(message: unknown, expectedBatch: string): boolean {
     (record.content[0] as Readonly<{ type?: unknown; text?: unknown }>).type === "text" &&
     (record.content[0] as Readonly<{ text?: unknown }>).text === expectedBatch
   );
-}
-
-/**
- * The language this turn is conducted in, from the last player input the batch
- * carried. A world-triggered turn has no player input and therefore no locale,
- * which the reaction mechanism reads as "say nothing" rather than guessing.
- */
-function canonicalTurnLocale(batch: PendingBatch): string | undefined {
-  const locales = batch.inputs
-    .map((input) => input.locale)
-    .filter((locale): locale is string => typeof locale === "string" && locale.length > 0);
-  return locales.at(-1);
 }
 
 /**

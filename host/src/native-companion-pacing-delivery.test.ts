@@ -81,7 +81,6 @@ async function streamReply(
   reply: string,
   options: Readonly<{
     pacing?: typeof CHAT_PACED_DELIVERY | null;
-    turn?: Readonly<{ id: string; locale: string }>;
   }>,
 ): Promise<Readonly<{ pieces: readonly string[]; finals: readonly string[] }>> {
   const { sinks, pieces, finals } = recordingSinks();
@@ -118,50 +117,33 @@ test("with pacing off, the whole reply arrives once and no piece is emitted earl
   assert.deepEqual(finals, ["种子买好了。地也松了。"]);
 });
 
-test("with pacing on, a short sound is heard before the words it introduces", async () => {
-  const { pieces, finals } = await streamReply(fakeSession(), "我先去看看东边那片。", {
+test("with pacing on, no Host interjection is prepended before the model's reply", async () => {
+  const reply = "我先去看看东边那片。";
+  const { pieces, finals } = await streamReply(fakeSession(), reply, {
     pacing: CHAT_PACED_DELIVERY,
-    turn: { id: "turn_source_event_01", locale: "zh" },
   });
-  assert.notEqual(pieces.length, 0, "a paced surface emits at least one incremental piece");
-  const sound = pieces[0]!;
-  assert.equal(sound.length <= 4, true, `first piece ${JSON.stringify(sound)} is a sound, not a sentence`);
-  for (const claim of ["好", "完成", "搞定", "done", "ok"])
-    assert.equal(
-      sound.toLowerCase().includes(claim),
-      false,
-      `the sound must not say \`${claim}\`: ${JSON.stringify(sound)}`,
-    );
-  assert.deepEqual(
-    finals,
-    ["我先去看看东边那片。"],
-    "the committed reply lands once, and it is the reply that was streamed",
-  );
+  assert.deepEqual(pieces, [], "one short reply commits whole without injecting synthetic words");
+  assert.deepEqual(finals, [reply], "the committed reply lands once and verbatim");
 });
 
 test("pacing loses no text: the pieces plus the committed reply carry the whole answer", async () => {
   const reply = "东边那片翻完了。西边还剩两畦。我下午接着干。";
   const { pieces, finals } = await streamReply(fakeSession(), reply, {
     pacing: CHAT_PACED_DELIVERY,
-    turn: { id: "turn_source_event_03", locale: "zh" },
   });
   const spoken = [...pieces, ...finals].join("").replace(/[\s\n\r]/gu, "");
   const expected = reply.replace(/[\s\n\r]/gu, "");
-  // At most a sound may precede it; nothing may be dropped.
-  const soundPrefix = spoken.endsWith(expected) ? spoken.slice(0, spoken.length - expected.length) : spoken;
   assert.equal(
-    spoken.includes(expected),
-    true,
-    `text lost: pieces=${JSON.stringify(pieces)} finals=${JSON.stringify(finals)}`,
+    spoken,
+    expected,
+    `text altered or lost: pieces=${JSON.stringify(pieces)} finals=${JSON.stringify(finals)}`,
   );
-  assert.equal(soundPrefix.length <= 4, true, `only a sound may precede the reply, saw ${JSON.stringify(soundPrefix)}`);
 });
 
-test("a language with no reaction vocabulary says nothing, and the reply still arrives", async () => {
+test("game pacing preserves the reply verbatim without inventing language-specific prefixes", async () => {
   const { pieces, finals } = await streamReply(fakeSession(), "水浇完了。", {
     pacing: GAME_DELIVERY_PACING,
-    turn: { id: "turn_source_event_02", locale: "xx" },
   });
-  assert.deepEqual(finals, ["水浇完了。"], "the reply still arrives, once, even with no sound vocabulary");
-  assert.ok(!pieces.some((piece) => piece.length <= 4 && /[。！]/u.test(piece)), "no sound for an unknown language");
+  assert.deepEqual(pieces, []);
+  assert.deepEqual(finals, ["水浇完了。"]);
 });

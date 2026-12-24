@@ -6,15 +6,13 @@ import {
   CHAT_DELIVERY_PACING,
   deliveryPacingFor,
   GAME_DELIVERY_PACING,
-  selectReactionSound,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
 import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 
 /**
  * The pacing rules exist so a short remark is not made to wait as long as a
- * paragraph, and so a sound before the reply can never read as a claim that work
- * was done. Every case below fails if one of those properties stops holding.
+ * paragraph. Every case below fails if one of those properties stops holding.
  */
 
 const GAME_TYPING = GAME_DELIVERY_PACING.typing!;
@@ -54,45 +52,11 @@ test("the same text at the same pace always waits the same time", () => {
   assert.equal(typingDurationMs(text, GAME_TYPING), typingDurationMs(text, GAME_TYPING));
 });
 
-test("the game surface gives every mechanism a value; the chat surface switches them all off", () => {
+test("the game surface gives typing and lengthBudget values; the chat surface switches them off", () => {
   assert.notEqual(GAME_DELIVERY_PACING.typing, null);
-  assert.notEqual(GAME_DELIVERY_PACING.reaction, null);
   assert.notEqual(GAME_DELIVERY_PACING.lengthBudget, null);
   assert.equal(CHAT_DELIVERY_PACING.typing, null);
-  assert.equal(CHAT_DELIVERY_PACING.reaction, null);
   assert.equal(CHAT_DELIVERY_PACING.lengthBudget, null);
-});
-
-test("a reaction is a sound, never a claim about the world", () => {
-  const claims = ["好", "完成", "搞定", "行了", "收到", "done", "ok", "okay", "finished"];
-  const reaction = GAME_DELIVERY_PACING.reaction!;
-  for (const locale of Object.keys(reaction.byLanguage)) {
-    const vocabulary = reaction.byLanguage[locale]!;
-    const selected = new Set<string>();
-    for (let seed = 0; seed < 64; seed += 1) {
-      const sound = selectReactionSound(`turn-${seed}`, locale, reaction);
-      if (sound === null) continue;
-      selected.add(sound);
-      for (const claim of claims)
-        assert.ok(
-          !sound.toLowerCase().includes(claim.toLowerCase()),
-          `reaction ${JSON.stringify(sound)} in ${locale} contains the claim ${JSON.stringify(claim)}`,
-        );
-    }
-    // The selections are the declared vocabulary and nothing else, every entry of it: a selection that invented a
-    // word, or one that could never reach a word, fails here rather than passing the substring checks above.
-    assert.deepEqual([...selected].sort(), [...vocabulary].sort(), `reaction selections in ${locale}`);
-  }
-});
-
-test("the same turn picks the same reaction, so a replay is identical", () => {
-  const reaction = GAME_DELIVERY_PACING.reaction!;
-  assert.equal(selectReactionSound("turn-42", "zh", reaction), selectReactionSound("turn-42", "zh", reaction));
-});
-
-test("a language with no vocabulary says nothing rather than inventing one", () => {
-  const reaction = GAME_DELIVERY_PACING.reaction!;
-  assert.equal(selectReactionSound("turn-1", "xx", reaction), null);
 });
 
 test("the game budget is a branded transport budget, so a bare maxChars literal is a type error", () => {

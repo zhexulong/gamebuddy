@@ -24,23 +24,13 @@ export type CompanionTypingPace = Readonly<{
 }>;
 
 /**
- * One interjection emitted before the substantive reply. The vocabulary is
- * closed and keyed by language subtag, so the sound is always in the player's
- * own language; a language with no entry says nothing rather than inventing one.
- */
-export type CompanionReactionPace = Readonly<{
-  byLanguage: Readonly<Record<string, readonly string[]>>;
-}>;
-
-/**
- * The one pacing policy a surface selects, as three independently switchable
+ * The one pacing policy a surface selects, as two independently switchable
  * mechanisms. `null` means off: that mechanism contributes nothing at all, so a
  * surface that switches every mechanism off delivers exactly what it delivered
  * before pacing existed.
  */
 export type CompanionDeliveryPacing = Readonly<{
   typing: CompanionTypingPace | null;
-  reaction: CompanionReactionPace | null;
   lengthBudget: TransportCharBudget | null;
 }>;
 
@@ -50,12 +40,10 @@ export type CompanionDeliveryPacing = Readonly<{
  * instantly complete answer both read as machine output rather than as company.
  *
  * <p>
- * What each mechanism does on the bubble's own unit (one prompt turn, one bubble): `reaction` is the
- * interjection at the HEAD of that bubble's text, `lengthBudget` is the transport's ceiling - the most one
- * `companion_presentation_request` may carry, which is 50 times what the bubble's own two lines hold - and
- * `typing` paces the mid-message working remark, which only the message unit has - a turn's speech cannot
- * leave before the turn ends, so there is nothing to delay. Keeping the record whole means the surface
- * still names all three even where one of them has nowhere to apply.
+ * `lengthBudget` is the transport's ceiling - the most one `companion_presentation_request` may carry, which
+ * is 50 times what the bubble's own two lines hold - and `typing` paces the mid-message working remark, which
+ * only the message unit has - a turn's speech cannot leave before the turn ends, so there is nothing to
+ * delay. Keeping the record whole means the surface still names both even where one of them has nowhere to apply.
  * </p>
  *
  * <p>
@@ -74,23 +62,16 @@ export const GAME_DELIVERY_PACING: CompanionDeliveryPacing = Object.freeze({
     enterKeyMs: 300,
     speed: 1,
   }),
-  reaction: Object.freeze({
-    byLanguage: Object.freeze({
-      zh: Object.freeze(["嗯。", "唔。", "哦。", "欸。"]),
-      en: Object.freeze(["Mm.", "Hm.", "Ah.", "Oh."]),
-      ja: Object.freeze(["うん。", "ん。", "あ。", "へえ。"]),
-    }),
-  }),
   lengthBudget: transportCharBudget(MAX_COMPANION_PRESENTATION_TEXT_CHARS),
 });
 
 /**
  * The Chat surface's pacing when the player turns the switch ON.
  *
- * Same three mechanisms as the game bubble, except the length budget. A Chat transcript row is not sent over the
- * presentation transport at all, so that transport's ceiling does not apply to it: a row is ONE message and its final
- * text is the durable record, so a budget here could not shorten a message without losing text the record keeps. Typing
- * pace and the opening sound stay, because those two are what make the reply read as speech rather than as output.
+ * Same typing mechanism as the game bubble, without the length budget. A Chat transcript row is not sent over
+ * the presentation transport at all, so that transport's ceiling does not apply to it: a row is ONE message
+ * and its final text is the durable record, so a budget here could not shorten a message without losing text
+ * the record keeps.
  */
 export const CHAT_PACED_DELIVERY: CompanionDeliveryPacing = Object.freeze({
   typing: Object.freeze({
@@ -100,22 +81,20 @@ export const CHAT_PACED_DELIVERY: CompanionDeliveryPacing = Object.freeze({
     enterKeyMs: 300,
     speed: 1,
   }),
-  reaction: GAME_DELIVERY_PACING.reaction,
   lengthBudget: null,
 });
 
 /**
- * The Chat surface's pacing: all three mechanisms off, read as the observer's
+ * The Chat surface's pacing: both mechanisms off, read as the observer's
  * default for any surface that does not opt in (`native-companion-content.ts`,
  * which is where the Chat transcript's observer is configured). The Chat row is
  * a durable transcript the player scrolls back through, not a bubble that
- * appears while the game runs, so splitting it into pieces or preceding it with
- * a sound would edit the record instead of the delivery - unless the player asks
- * for it, which is what `CHAT_PACED_DELIVERY` above is for.
+ * appears while the game runs, so splitting it into pieces would edit the record
+ * instead of the delivery - unless the player asks for it, which is what
+ * `CHAT_PACED_DELIVERY` above is for.
  */
 export const CHAT_DELIVERY_PACING: CompanionDeliveryPacing = Object.freeze({
   typing: null,
-  reaction: null,
   lengthBudget: null,
 });
 
@@ -181,25 +160,6 @@ export function typingDurationMs(text: string, pace: CompanionTypingPace): numbe
   if (chineseChars === 1 && text.trim().length === 1)
     total = pace.chineseMsPerChar * pace.singleCharacterFactor + pace.enterKeyMs;
   return Math.round(total * pace.speed);
-}
-
-/**
- * The one sound this turn opens with, or `null` when the turn's language has no
- * vocabulary. Selection is seeded by the turn identity (the authenticated source
- * event), so the same turn always produces the same sound: a replay or a test
- * reproduces it exactly, while two turns differ.
- */
-export function selectReactionSound(seed: string, locale: string, pace: CompanionReactionPace): string | null {
-  const language = locale.split("-")[0]?.toLowerCase() ?? "";
-  const vocabulary = pace.byLanguage[language];
-  if (vocabulary === undefined || vocabulary.length === 0) return null;
-  // FNV-1a over the turn id: a small stable hash, not a security primitive.
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < seed.length; index += 1) {
-    hash ^= seed.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return vocabulary[hash % vocabulary.length] ?? null;
 }
 
 /**
