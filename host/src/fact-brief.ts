@@ -641,6 +641,7 @@ export function composeFactBrief(input: FactBriefInput): string {
     publishedSceneWords(input.events),
     input.inFlightProgrammes,
     input.partnerObservationDigest,
+    input.retainedCropLoss,
   );
   if (state !== "") blocks.push(state);
   const settlements = input.events.filter((fact) => fact.semanticKind === PROGRAM_SETTLED);
@@ -743,6 +744,7 @@ export function composeWorldState(
   sceneWordsPublished: boolean | undefined = undefined,
   inFlightProgrammes: InFlightProgrammeReading | undefined = undefined,
   partnerObservationDigest: string | undefined = undefined,
+  retainedCropLoss: WorldFact | undefined = undefined,
 ): string {
   if (reading === undefined) return block("world-state", NOTHING_OBSERVED);
   const world = reading.snapshot;
@@ -780,6 +782,8 @@ export function composeWorldState(
   if (paragraph !== "") lines.push(paragraph);
   if (typeof partnerObservationDigest === "string" && partnerObservationDigest.length > 0)
     lines.push(`同伴动态: ${partnerObservationDigest}`);
+  const cropAnomaly = retainedCropLoss === undefined ? null : cropFieldLedgerSummary(retainedCropLoss);
+  if (cropAnomaly !== null) lines.push(`地里异常(未查): ${cropAnomaly}`);
   const scene = sceneContentLine(world, sceneWordsPublished);
   if (scene !== "") lines.push(scene);
   lines.push(...composeNearbyTargets(world, targetFreshness));
@@ -2146,17 +2150,20 @@ function worldFactLine(
   }
 }
 
-function cropFieldLedgerLine(fact: WorldFact, at: string): FactRendering | null {
+function cropFieldLedgerSummary(fact: WorldFact): string | null {
   const lost = fact.payload.lost;
   const crow = fact.payload.lostToCrow;
   const unattributed = fact.payload.lostUnattributed;
-  if (fact.payload.unmeasured !== undefined) return sentence(`- ${at}昨天没有地里的清点，所以少了多少株说不了`);
+  if (fact.payload.unmeasured !== undefined) return "昨天没有地里的清点，所以少了多少株说不了";
   if (lost === 0) return null;
-  return sentence(
-    `- ${at}昨天地里少了 ${String(typeof lost === "number" ? lost : "?")} 株（乌鸦 ${String(
-      typeof crow === "number" ? crow : "?",
-    )} · 不明 ${String(typeof unattributed === "number" ? unattributed : "?")}）`,
-  );
+  return `昨天地里少了 ${String(typeof lost === "number" ? lost : "?")} 株（乌鸦 ${String(
+    typeof crow === "number" ? crow : "?",
+  )} · 不明 ${String(typeof unattributed === "number" ? unattributed : "?")}）`;
+}
+
+function cropFieldLedgerLine(fact: WorldFact, at: string): FactRendering | null {
+  const summary = cropFieldLedgerSummary(fact);
+  return summary === null ? null : sentence(`- ${at}${summary}`);
 }
 
 function partnerPresenceEdgeLine(fact: WorldFact, at: string, partnerObservationDigest?: string): FactRendering | null {

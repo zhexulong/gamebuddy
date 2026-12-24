@@ -1328,3 +1328,45 @@ test("routine water_crop execution does not retire a same-day crow loss anomaly"
     `retained same-day crop loss must not carry a misleading stale_because tag: ${crowLine}`,
   );
 });
+
+test("telemetry semantic_event payloads containing lost keys do not retire a same-day crow loss anomaly", async () => {
+  const pump = new CompanionEventPump();
+  pump.enqueueFact(snapshotFact(11, 8), FACT_PRODUCER.adapterIngress);
+  pump.enqueueFact(
+    namedWorldFact("crop_field_ledger", "crop_field_ledger_crow_telemetry_guard", {
+      day: 8,
+      censusBefore: 21,
+      censusAfter: 19,
+      lost: 2,
+      lostToCrow: 1,
+      lostUnattributed: 1,
+    }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  pump.enqueueFact(
+    {
+      source: "stardew_mod",
+      kind: "semantic_event",
+      eventId: "exec_settled_telemetry",
+      sourceEventId: "exec_settled_telemetry",
+      correlationId: "exec_settled_telemetry",
+      revision: 12,
+      observedTick: 2,
+      payload: { kind: "execution_settled", actionId: "harvest_crop", inventoryDiff: { gained: [], lost: [] } },
+    } as WorldFact,
+    FACT_PRODUCER.adapterIngress,
+  );
+  const recorded = batchRecorder();
+  pump.enqueueFact(
+    namedWorldFact("native_notice", "crow_telemetry_notice_1", { notice: "First notice." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await pump.flush(recorded.sink);
+  pump.enqueueFact(
+    namedWorldFact("native_notice", "crow_telemetry_notice_2", { notice: "Second notice." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await pump.flush(recorded.sink);
+  const secondText = recorded.batches.at(-1)?.text ?? "";
+  assert.match(secondText, /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u);
+});

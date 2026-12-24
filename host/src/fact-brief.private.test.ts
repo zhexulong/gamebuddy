@@ -3214,6 +3214,8 @@ test("composeFactBrief renders retainedCropLoss beside newer snapshots without s
     }),
     locale: "zh-CN",
   });
+  const worldStateSection = brief.slice(brief.indexOf("<world-state>"), brief.indexOf("</world-state>"));
+  assert.match(worldStateSection, /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u);
   const section = brief.slice(brief.indexOf("<world-facts>"), brief.indexOf("</world-facts>"));
   assert.match(section, /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u);
   assert.equal(section.includes("stale_because="), false, `retained crop loss must not warn stale: ${section}`);

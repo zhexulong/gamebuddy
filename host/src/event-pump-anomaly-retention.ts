@@ -58,6 +58,19 @@ function batchActorDisposition(batch: DeliveredBatchView): unknown {
   return undefined;
 }
 
+function humanFactText(payload: Readonly<Record<string, unknown>>): string {
+  const parts: string[] = [];
+  for (const key of ["notice", "text", "title", "content", "message", "speaker"] as const) {
+    if (typeof payload[key] === "string") parts.push(payload[key]);
+  }
+  if (Array.isArray(payload.pages)) {
+    for (const page of payload.pages) {
+      if (typeof page === "string") parts.push(page);
+    }
+  }
+  return parts.join("\n");
+}
+
 function batchAddressesCropLoss(batch: DeliveredBatchView, retained: WorldFact): boolean {
   const hasCrowLoss = typeof retained.payload.lostToCrow === "number" && retained.payload.lostToCrow > 0;
   for (const input of batch.inputs) {
@@ -72,9 +85,10 @@ function batchAddressesCropLoss(batch: DeliveredBatchView, retained: WorldFact):
       (CROP_INVESTIGATION_ACTION_PATTERN.test(actionId) || (!hasCrowLoss && CROP_REPLANT_ACTION_PATTERN.test(actionId)))
     )
       return true;
-    if (fact.kind === "execution_receipt") continue;
+    if (fact.kind === "execution_receipt" || fact.kind === "semantic_event") continue;
     if (fact.kind === "world_fact" && fact.semanticKind === "crop_field_ledger") continue;
-    if (CROP_LOSS_MENTION_PATTERN.test(JSON.stringify(fact.payload))) return true;
+    const text = humanFactText(fact.payload);
+    if (text !== "" && CROP_LOSS_MENTION_PATTERN.test(text)) return true;
   }
   return false;
 }
