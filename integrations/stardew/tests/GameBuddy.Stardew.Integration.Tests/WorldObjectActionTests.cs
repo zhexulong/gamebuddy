@@ -180,6 +180,7 @@ public sealed class WorldObjectActionTests
         string source = ReadHandlerSource();
         string code = StripLineComments(source);
         string body = MethodBody(source, "public LocalExecutionReceipt RequestLocalRemovePlacedItem(");
+        string request = MethodBody(source, "private LocalExecutionReceipt ExecuteRemovePlacedItemRequest(");
         string executed = MethodBody(source, "private LocalExecutionReceipt ExecuteRemovePlacedItem(");
 
         // The swing goes through the one shared native tool boundary, so the seam really is
@@ -193,7 +194,7 @@ public sealed class WorldObjectActionTests
         // and performs the piece's own removal teardown as the FIRST step of the game's furniture pickup
         // (GameLocation.removeQueuedFurniture, GameLocation.cs:8081), which is a different seam with a
         // different owner. The force of the pin is unchanged for the action it names.
-        foreach (string removalBody in new[] { body, executed })
+        foreach (string removalBody in new[] { body, request, executed })
             removalBody.Should().NotContain("performRemoveAction(");
         code.Should().NotContain("objects.Remove(");
 
@@ -215,7 +216,7 @@ public sealed class WorldObjectActionTests
         int restore = StripLineComments(executed).IndexOf("RestoreToolSelection(Game1.player, selection)", StringComparison.Ordinal);
         @finally.Should().BeGreaterThan(selected, "the restore is unconditional, so it cannot sit on the success path");
         restore.Should().BeGreaterThan(@finally, "the restore lives inside that finally");
-        foreach (string removalBody in new[] { body, executed })
+        foreach (string removalBody in new[] { body, request, executed })
         {
             removalBody.Should().NotContain("CurrentToolIndex",
                 "the equipped-slot demand this replaced refused a request that owned the tool");
@@ -230,8 +231,10 @@ public sealed class WorldObjectActionTests
         reRead.Should().BeGreaterThan(nativeCall, "the tile must be re-read after the swing");
         success.Should().BeGreaterThan(reRead, "success must be decided after the re-read");
 
-        body.Should().Contain("TryBeginToolApproach(");
-        body.Should().Contain("return this.ExecuteRemovePlacedItem(executionId, requestId");
+        body.Should().Contain("AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical");
+        body.Should().Contain("return this.ExecuteRemovePlacedItemRequest(");
+        request.Should().Contain("TryBeginToolApproach(");
+        request.Should().Contain("return this.ExecuteRemovePlacedItem(executionId, requestId");
     }
 
     [Fact]

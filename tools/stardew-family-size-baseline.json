@@ -1,15 +1,15 @@
 {
   "schema": "gamebuddy-stardew-family-size-baseline/v2",
   "note": "The class family's size ceiling is CODE lines - non-comment, non-blank - measured, not an accepted gap. It is checked in both directions: code above it is `family_code_exceeded` and a stale ceiling below it is `family_ceiling_stale`. It may only fall except by `--update --because`, which records the code, comment and blank deltas it raised by and the reason it was given. `comment` and `blank` sit beside it and are never the ceiling: a pass that deletes prose does not make the family smaller.",
-  "ceiling": 20861,
+  "ceiling": 20879,
   "comment": 10678,
-  "blank": 2238,
+  "blank": 2239,
   "raise": {
-    "from": 20767,
-    "code": 94,
-    "comment": -17,
-    "blank": 3,
-    "because": "clear_twig native twig removal handler adds the declared twig-only clearing branch to worldobjectactions.cs",
+    "from": 20861,
+    "code": 18,
+    "comment": 0,
+    "blank": 1,
+    "because": "clear_twig and remove_placed_item each own their admission seam while sharing the execution helper; +18 code lines",
     "at": "working tree"
   },
   "measuredAt": "working tree",
@@ -76,6 +76,6 @@
     "farmhandexecutioncontroller.treebushactions.cs": 185,
     "farmhandexecutioncontroller.treesaplingmossactions.cs": 162,
     "farmhandexecutioncontroller.verdicts.cs": 23,
-    "farmhandexecutioncontroller.worldobjectactions.cs": 860
+    "farmhandexecutioncontroller.worldobjectactions.cs": 878
   }
 }

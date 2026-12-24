@@ -109,7 +109,6 @@ public sealed class ApproachArmOwnershipTests
             ["RequestLocalSetSignDisplay"] = new(PendingInlineResolver, "BuildSignTargetId(location, targetX, targetY, sign)"),
             ["RequestLocalRefillWateringCan"] = new(PendingInlineResolver, "CanRefillWateringCanOnTile(targetX, targetY)"),
             ["RequestLocalPlaceOwnedObject"] = new(PendingInlineResolver, "BuildOwnedObjectPlacementTargetId(location, source!.QualifiedItemId)"),
-            ["RequestLocalRemovePlacedItem"] = new(PendingInlineResolver, "BuildPlacedItemTargetId(location, targetX, targetY, target)"),
             ["RequestLocalBreakContainerSource"] = new(PendingInlineResolver, "BuildBreakableContainerTargetId(location, targetX, targetY, probe)"),
             ["RequestLocalBuildFarmBuilding"] = new(PendingInlineResolver, "ResolveBuildFarmBuildingSite(location, buildingType, targetX, targetY, expectedTargetId)"),
             ["RequestLocalWaterPetBowl"] = new(PendingInlineResolver, "ResolvePetBowl(location, targetX, targetY)"),
