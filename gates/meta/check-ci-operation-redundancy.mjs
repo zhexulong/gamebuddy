@@ -37,7 +37,7 @@
  * Usage:
  *   node gates/meta/check-ci-operation-redundancy.mjs [--root <dir>] [--shared] [--json]
  *
- * red-proof: a synthetic job repeating either a `node` leaf, a package script leaf or a `dotnet`
+ * Falsifier: a synthetic job repeating either a `node` leaf, a package script leaf or a `dotnet`
  * target fails with its job, leaf and both step lines; fixing one occurrence makes it pass; no
  * workflow or no package manifest exits 2 (gates/meta/check-ci-operation-redundancy.test.mjs).
  */
