@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { DEPLOYMENT_PRINCIPAL_KEYS } from "../deployment-principal.generated.js";
 import type { ProfileBackupRestoreRefusalReason } from "../profile-backup-restore-refusal-reasons.generated.js";
@@ -423,10 +423,4 @@ export async function applyPendingProfileBackupRestore(
     authorities: validated.value.authorities.length,
     entries: entriesWritten,
   });
-}
-
-/** True when the path is inside the root; kept for the containment check the restore path must pass. */
-export function restoreTargetInside(root: string, target: string): boolean {
-  const value = relative(resolve(root), resolve(target));
-  return value === "" || (!value.startsWith(`..${sep}`) && value !== ".." && !value.includes(`..${sep}`));
 }
