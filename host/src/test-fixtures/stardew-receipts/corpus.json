@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:9086874686f8d5222c72563991b66c77d41da4e68d27a066bde1e06fb34f2611",
+  "modSourceDigest": "sha256:3767e957298f9b09c1447d5a0b0b90033be1c3773c6147a3f6e54c8a3f9614c8",
   "runs": [
     {
       "run": "accept_daily_quest",
