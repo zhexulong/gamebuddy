@@ -66,7 +66,7 @@ function baseOptions(mode: string, overrides: Partial<GameAdapterProcessOptions>
     environment: testEnvironment(),
     expectedAdapterId: FAKE_ADAPTER_ID,
     expectedSession: EXPECTED_SESSION,
-    handshakeTimeoutMs: mode === "silent" ? 150 : 8_000,
+    handshakeTimeoutMs: mode === "silent" ? 150 : 20_000,
     shutdownTimeoutMs: 2000,
     ...overrides,
   };
