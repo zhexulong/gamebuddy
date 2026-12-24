@@ -25,20 +25,30 @@ export type OccupantClearing = Readonly<{ occupant: string; actions: readonly st
 
 type SurfaceActionWithClearing = Readonly<{ actionId: string; clears?: readonly string[] }>;
 
-/** The action-surface contract path, from the source tree and from a compiled test artifact (same depth). */
-function actionSurfaceContractPath(): string {
+const ACTION_SURFACE_CONTRACT = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
+
+/**
+ * The action-surface contract path from the module's own published layout.
+ *
+ * Two layouts hold the module: the repository tree (host/src|dist|dist-test/games/stardew -> four levels below the
+ * contract) and an installed generation (generation/games/stardew -> two levels below the generation's bundled copy).
+ * The installed layout was missing until rc.86: the packaged Host exited before serving because a repository path
+ * does not exist outside a checkout, so both layouts are candidates and the generation stages the contract
+ * (`production-artifact.mjs`).
+ */
+export function resolveActionSurfaceContractPath(moduleUrl: string): string {
   const candidates = [
-    fileURLToPath(
-      new URL(
-        "../../../../integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
-        import.meta.url,
-      ),
-    ),
-    resolve(process.cwd(), "integrations/stardew/action-development/contracts/generated/action-surface.v1.json"),
-    resolve(process.cwd(), "../integrations/stardew/action-development/contracts/generated/action-surface.v1.json"),
+    fileURLToPath(new URL(`../../../../${ACTION_SURFACE_CONTRACT}`, moduleUrl)),
+    fileURLToPath(new URL(`../../${ACTION_SURFACE_CONTRACT}`, moduleUrl)),
+    resolve(process.cwd(), ACTION_SURFACE_CONTRACT),
+    resolve(process.cwd(), `../${ACTION_SURFACE_CONTRACT}`),
   ];
   for (const candidate of candidates) if (existsSync(candidate)) return candidate;
   throw new Error("stardew_occupant_clearing_contract_unreadable:action-surface.v1.json");
+}
+
+function actionSurfaceContractPath(): string {
+  return resolveActionSurfaceContractPath(import.meta.url);
 }
 
 /**

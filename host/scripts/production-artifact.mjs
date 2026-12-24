@@ -109,6 +109,23 @@ const STARDEW_MOD_PACKAGE = Object.freeze({
   ],
   manifest: "manifest.json",
 });
+/**
+ * The generated action-surface contract the Host reads at module load (`games/stardew/stardew-occupant-clearing.ts`).
+ * The generation carries the repository's generated file so an installed Host resolves it from its own tree instead
+ * of a repository path it does not have. The installed layout resolves `../../integrations/...` from
+ * `games/stardew/`, so the generation stages the contract at the same repository-relative destination.
+ */
+const STARDEW_ACTION_SURFACE_CONTRACT = Object.freeze({
+  kind: "verified_stardew_action_surface_contract",
+  source: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+  destination: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+});
+function validateStardewActionSurfaceContract(value) {
+  if (!exactKeys(value, ["kind", "source", "destination"])
+    || Object.keys(STARDEW_ACTION_SURFACE_CONTRACT).some((key) => value[key] !== STARDEW_ACTION_SURFACE_CONTRACT[key]))
+    throw new Error("invalid_stardew_action_surface_contract_descriptor");
+  return Object.freeze({ ...STARDEW_ACTION_SURFACE_CONTRACT });
+}
 /** The fixed Voice Gateway artifact the release publisher stages from the
  * `voice-gateway/.dist` build output into every voice-enabled generation. The
  * shared fixture publisher copies one entry file and one protocol file into
@@ -543,7 +560,7 @@ export async function readArtifactConfigFromText(text) {
 }
 
 function validateArtifactConfig(config) {
-  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsReparseInspector", "windowsStaleLockReclaimer", "windowsStardewFolderPicker", "stardewModPackage", "voiceGateway", "externalRuntimeClosure"];
+  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsReparseInspector", "windowsStaleLockReclaimer", "windowsStardewFolderPicker", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
   if (config === null || typeof config !== "object" || Array.isArray(config)
     || config.schema !== "gamebuddy-host-production-artifact-config/v3"
     || Object.keys(config).some((key) => !allowedKeys.includes(key))
@@ -565,6 +582,7 @@ function validateArtifactConfig(config) {
   if (config.windowsStaleLockReclaimer !== undefined) config.windowsStaleLockReclaimer = validateWindowsStaleLockReclaimer(config.windowsStaleLockReclaimer);
   if (config.windowsStardewFolderPicker !== undefined) config.windowsStardewFolderPicker = validateWindowsStardewFolderPicker(config.windowsStardewFolderPicker);
   if (config.stardewModPackage !== undefined) config.stardewModPackage = validateStardewModPackage(config.stardewModPackage);
+  if (config.stardewActionSurfaceContract !== undefined) config.stardewActionSurfaceContract = validateStardewActionSurfaceContract(config.stardewActionSurfaceContract);
   if (config.voiceGateway !== undefined) config.voiceGateway = validateVoiceGatewayDescriptor(config.voiceGateway);
   config.externalRuntimeClosure = validateExternalClosure(config.externalRuntimeClosure);
   return config;
@@ -784,6 +802,44 @@ async function verifiedStardewModPackageOrigins({ stagingRoot, descriptor }) {
     origins.set(`${descriptor.destination}/${name}`, Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, name, sha256: digest(await readFile(destination)) }));
   }
   return origins;
+}
+function assertActionSurfaceContractShape(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)
+    || value.schema !== "gamebuddy-action-descriptors/v1" || !Array.isArray(value.actions))
+    throw new Error("stardew_action_surface_contract_invalid_shape");
+}
+function actionSurfaceContractOrigin(descriptor, sha256) {
+  return Object.freeze({
+    kind: descriptor.kind,
+    source: descriptor.source,
+    destination: descriptor.destination,
+    sha256,
+  });
+}
+/** Copies the generated contract from the fixed repository location into staging and verifies the copy. */
+export async function ensureStardewActionSurfaceContract({ stagingRoot, descriptor }) {
+  const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const source = resolve(repositoryRoot, ...descriptor.source.split("/"));
+  const destination = resolve(stagingRoot, ...descriptor.destination.split("/"));
+  await safeAncestors(repositoryRoot, source, "stardew_action_surface_contract_source");
+  await regular(source, "stardew_action_surface_contract_source");
+  const sourceDigest = digest(await readFile(source));
+  assertActionSurfaceContractShape(JSON.parse(await readFile(source, "utf8")));
+  await mkdir(dirname(destination), { recursive: true });
+  await safeAncestors(stagingRoot, dirname(destination), "stardew_action_surface_contract_destination");
+  await copyFile(source, destination);
+  await safeAncestors(stagingRoot, destination, "stardew_action_surface_contract_destination");
+  await regular(destination, "stardew_action_surface_contract_destination");
+  if (digest(await readFile(destination)) !== sourceDigest) throw new Error("stardew_action_surface_contract_hash_mismatch");
+  return new Map([[descriptor.destination, actionSurfaceContractOrigin(descriptor, sourceDigest)]]);
+}
+export async function verifiedStardewActionSurfaceContractOrigins({ stagingRoot, descriptor }) {
+  const path = resolve(stagingRoot, ...descriptor.destination.split("/"));
+  await safeAncestors(stagingRoot, path, "stardew_action_surface_contract_destination");
+  await regular(path, "stardew_action_surface_contract_destination");
+  const bytes = await readFile(path);
+  assertActionSurfaceContractShape(JSON.parse(bytes.toString("utf8")));
+  return new Map([[descriptor.destination, actionSurfaceContractOrigin(descriptor, digest(bytes))]]);
 }
 /** Stages the voice gateway entry, protocol and native PowerShell helpers
  * from the fixed repository release bundle into the generation staging root
@@ -1353,6 +1409,9 @@ async function publishProductionArtifactWithRuntimeCopier({ hostRoot, emittedRoo
       await ensureStardewModPackage({ stagingRoot, descriptor: config.stardewModPackage });
       for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
     }
+    if (config.stardewActionSurfaceContract !== undefined) {
+      for (const [path, origin] of await ensureStardewActionSurfaceContract({ stagingRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+    }
     if (config.voiceGateway !== undefined) {
       for (const [path, origin] of await ensureVoiceGateway({
         stagingRoot,
@@ -1482,6 +1541,9 @@ export async function assertCompleteProductionArtifact({ hostRoot, outputRoot })
   if (config.stardewModPackage !== undefined) {
     for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
   }
+  if (config.stardewActionSurfaceContract !== undefined) {
+    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+  }
   if (config.voiceGateway !== undefined) {
     for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot: artifactRoot, descriptor: config.voiceGateway, expectedInventoryDigest: manifest.digest })) origins.set(path, origin);
   }
@@ -1581,6 +1643,9 @@ export async function recheckProductionEntry({ hostRoot, selected }) {
   }
   if (config.stardewModPackage !== undefined) {
     for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
+  }
+  if (config.stardewActionSurfaceContract !== undefined) {
+    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
   }
   if (config.voiceGateway !== undefined) {
     for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.voiceGateway, expectedInventoryDigest: manifest.digest })) origins.set(path, origin);

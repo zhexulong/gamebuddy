@@ -4,16 +4,18 @@
 // source-expiry: when the wire publishes the occupant vocabulary and each action's clearing declaration (round-trip
 // conformance in `gates/stardew/`), the population moves into the generated contract and this reading goes.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   clearingActionsOf,
   OCCUPANT_CLEARING_ACTIONS,
   occupantClearingFromSurface,
   occupantClearingPairs,
+  resolveActionSurfaceContractPath,
 } from "./stardew-occupant-clearing.js";
 
 /**
@@ -141,6 +143,25 @@ test("a twig is cleared by clear_twig and no other verb is named for it", () => 
   // it keeps them standing (`TileOccupantKind.Unclearable`), so an empty answer is a fact a reader can stop on.
   assert.deepEqual(clearingActionsOf("bush"), []);
   assert.deepEqual(clearingActionsOf("none"), [], "the free-tile word is not an occupant, so no action clears it");
+});
+
+test("the contract resolves from the installed generation layout, not only from a repository checkout", () => {
+  // rc.86 shipped without this: the packaged Host exited at module load with
+  // `stardew_occupant_clearing_contract_unreadable` because the only candidate was a repository path that an
+  // installed generation does not have. The generation now carries the contract beside its compiled modules.
+  const root = mkdtempSync(join(tmpdir(), "gamebuddy-occupant-clearing-"));
+  try {
+    const moduleDir = join(root, "games", "stardew");
+    mkdirSync(moduleDir, { recursive: true });
+    const contractDir = join(root, "integrations", "stardew", "action-development", "contracts", "generated");
+    mkdirSync(contractDir, { recursive: true });
+    const contract = join(contractDir, "action-surface.v1.json");
+    writeFileSync(contract, JSON.stringify({ schema: "gamebuddy-action-descriptors/v1", actions: [] }));
+    const moduleUrl = pathToFileURL(join(moduleDir, "stardew-occupant-clearing.js")).href;
+    assert.equal(resolveActionSurfaceContractPath(moduleUrl), contract);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the source of the relation is this declaration, not a second reading of the remedy's own prose", () => {

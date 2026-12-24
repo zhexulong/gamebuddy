@@ -2,7 +2,7 @@ import { closureOriginsFromInventory } from "./production-artifact-closure-stagi
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { copyApprovedResources, readArtifactConfig, verifyArtifact, verifyWindowsReparseInspectorPair, verifyWindowsStaleLockReclaimerPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
+import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifyWindowsReparseInspectorPair, verifyWindowsStaleLockReclaimerPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
 import { publishVoiceGatewayFixture, verifyPublishedVoiceGateway } from "./voice-artifact-fixture-publisher.mjs";
 
 const MARKER = "TEST_ONLY_NOT_A_PRODUCTION_ARTIFACT.txt";
@@ -148,6 +148,9 @@ export async function publishTestArtifact({ hostRoot, emittedRoot, outputRoot, r
       const from = resolve(emittedRoot, item); const to = resolve(staging, item); await regular(from, "test_emitted_source_invalid"); await mkdir(dirname(to), { recursive: true }); await copyFile(from, to);
     }
     const origins = await copyApprovedResources({ hostRoot, stagingRoot: staging, config });
+    if (config.stardewActionSurfaceContract !== undefined) {
+      for (const [path, origin] of await ensureStardewActionSurfaceContract({ stagingRoot: staging, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+    }
     await copyRuntime(staging, runtimeSource, origins);
     // The fixture stager reproduces the production shape: the generation owns its
     // closure tree and resolves it in place, so tests cannot pass via the
@@ -202,6 +205,9 @@ async function selectedTestArtifact({ hostRoot, outputRoot }) {
   const config = testConfig(await readArtifactConfig(hostRoot), { runtimePath: "runtime/node.exe", bootstrapPath: "bootstrap/entry/desktop-host-entry.internal.js" });
   const manifest = JSON.parse(await readFile(resolve(artifactRoot, "production-inventory.json"), "utf8"));
   const origins = new Map(config.resources.map((resource) => [resource.destination, { kind: "allowlisted_resource", source: resource.source, destination: resource.destination, config: "production-artifact.config.json" }]));
+  if (config.stardewActionSurfaceContract !== undefined) {
+    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+  }
   if (process.platform === "win32") {
     for (const [configKey, , verify, hasAudit] of windowsHelpers) {
       const descriptor = config[configKey];

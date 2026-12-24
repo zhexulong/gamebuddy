@@ -134,6 +134,11 @@
     ],
     "manifest": "manifest.json"
   },
+  "stardewActionSurfaceContract": {
+    "kind": "verified_stardew_action_surface_contract",
+    "source": "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+    "destination": "integrations/stardew/action-development/contracts/generated/action-surface.v1.json"
+  },
   "voiceGateway": {
     "kind": "verified_voice_gateway",
     "entry": {
