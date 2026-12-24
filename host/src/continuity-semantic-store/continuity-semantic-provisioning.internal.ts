@@ -279,12 +279,15 @@ export const PRODUCTION_AUTHORITY_RECORD_NAMES = Object.freeze({
  * It deliberately runs inside the caller's root-mutex lease, not before it: the root this answers
  * about is the root the very next statement mounts.
  */
-export function decideProductionAuthorityMountMode(runtimeCwd: string): ProductionAuthorityMountMode {
+export function decideProductionAuthorityMountMode(
+  runtimeCwd: string,
+  lstat: PathStatProbe = lstatSync,
+): ProductionAuthorityMountMode {
   const root = authorityRoot(runtimeCwd);
-  if (!isDirectory(root)) return "provision";
-  if (isRegularFile(join(root, AUTHORITY_MARKER_NAME))) return "open";
-  return isRegularFile(join(runtimeCwd, DEPLOYMENT_IDENTITY_RECORD_NAME)) &&
-    isRegularFile(join(runtimeCwd, FIRST_RUN_STAGING_MARKER_NAME))
+  if (!isDirectory(root, lstat)) return "provision";
+  if (isRegularFile(join(root, AUTHORITY_MARKER_NAME), lstat)) return "open";
+  return isRegularFile(join(runtimeCwd, DEPLOYMENT_IDENTITY_RECORD_NAME), lstat) &&
+    isRegularFile(join(runtimeCwd, FIRST_RUN_STAGING_MARKER_NAME), lstat)
     ? "provision"
     : "open";
 }
@@ -849,19 +852,30 @@ function assertAuthorityRootContainsOnly(root: string, allowed: (entry: string) 
   }
   if (entries.some((entry) => !allowed(entry))) throw failure("production_authority_artifact_present");
 }
-function isDirectory(path: string): boolean {
-  try {
-    return lstatSync(path).isDirectory();
-  } catch {
-    return false;
-  }
+function isDirectory(path: string, lstat: PathStatProbe = lstatSync): boolean {
+  return classifyPath(path, lstat) === "directory";
 }
-function isRegularFile(path: string): boolean {
+function isRegularFile(path: string, lstat: PathStatProbe = lstatSync): boolean {
+  return classifyPath(path, lstat) === "file";
+}
+type PathStat = Readonly<{ isDirectory(): boolean; isFile(): boolean }>;
+type PathStatProbe = (path: string) => PathStat;
+/**
+ * Only ENOENT/ENOTDIR are absence. A permission or IO failure while inspecting the authority position
+ * must fail closed by name, never read as "no authority here" (which would discard it as provision) or
+ * "root present" (which would open a root whose completeness could not be checked).
+ */
+function classifyPath(path: string, lstat: PathStatProbe): "directory" | "file" | "other" | "absent" {
+  let entry: PathStat;
   try {
-    return lstatSync(path).isFile();
-  } catch {
-    return false;
+    entry = lstat(path);
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return "absent";
+    throw failure("production_authority_root_unreadable");
   }
+  if (entry.isDirectory()) return "directory";
+  return entry.isFile() ? "file" : "other";
 }
 
 function validateOptions(options: FreshContinuityProvisionOptions): void {

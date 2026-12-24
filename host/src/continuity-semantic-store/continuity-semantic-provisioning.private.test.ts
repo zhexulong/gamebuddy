@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -490,6 +490,39 @@ test("no authority position is provisioned, and that is the one direction with n
   withCleanup(root, () => {
     stageLauncherRecords(root);
     assert.equal(decideProductionAuthorityMountMode(root), "provision");
+  });
+});
+
+test("an unreadable authority position fails closed instead of deciding provision or open", () => {
+  const root = canonicalTestRootSync("mount-unreadable-authority-");
+  withCleanup(root, () => {
+    const authorityDir = join(root, AUTHORITY);
+    mkdirSync(authorityDir);
+    const unreadable = Object.assign(new Error("EACCES: permission denied, lstat"), { code: "EACCES" });
+    assert.throws(
+      () =>
+        decideProductionAuthorityMountMode(root, (path) => {
+          if (path === authorityDir) return lstatSync(path);
+          throw unreadable;
+        }),
+      /production_authority_root_unreadable/,
+    );
+    assert.throws(
+      () =>
+        decideProductionAuthorityMountMode(root, () => {
+          throw unreadable;
+        }),
+      /production_authority_root_unreadable/,
+    );
+    for (const code of ["ENOENT", "ENOTDIR"] as const) {
+      const absent = Object.assign(new Error(`${code}: absent`), { code });
+      assert.equal(
+        decideProductionAuthorityMountMode(root, () => {
+          throw absent;
+        }),
+        "provision",
+      );
+    }
   });
 });
 
