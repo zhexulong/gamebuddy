@@ -74,10 +74,7 @@ test("a malformed helper frame fails the helper closed instead of being silently
       exited,
       new Promise<never>((_, reject) => setTimeout(() => reject(new Error("helper_not_terminated")), 5_000)),
     ]);
-    assert.ok(
-      child.signalCode !== null || child.exitCode !== 0,
-      "a helper that broke the line protocol must not survive as a healthy pipe server",
-    );
+    assert.equal(child.signalCode !== null || child.exitCode !== 0, true);
     await server.close();
   } finally {
     if (child.exitCode === null && child.signalCode === null) child.kill();
