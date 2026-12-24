@@ -410,21 +410,25 @@ internal sealed partial class ExecutionManager
         string expectedTargetId,
         long requestedDeadlineMs,
         string actionId = "remove_placed_item",
-        bool twigOnly = false) =>
-        this.AdmitAndRemovePlacedItem(requestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs, actionId, twigOnly);
+        bool twigOnly = false)
+    {
+        if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
+            return admissionRejection;
+        return this.ExecuteRemovePlacedItemRequest(requestId, executionId, slot, targetX, targetY, expectedTargetId, actionId, twigOnly, requestedDeadlineMs, nowMs);
+    }
 
-    private LocalExecutionReceipt AdmitAndRemovePlacedItem(
+    private LocalExecutionReceipt ExecuteRemovePlacedItemRequest(
         string requestId,
+        string executionId,
         int slot,
         int targetX,
         int targetY,
         string expectedTargetId,
-        long requestedDeadlineMs,
         string actionId,
-        bool twigOnly)
+        bool twigOnly,
+        long requestedDeadlineMs,
+        long nowMs)
     {
-        if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
-            return admissionRejection;
         WorldObjectRefusalCodes codes = ResolveWorldObjectRefusalCodes(actionId);
 
         GameLocation location = Game1.player.currentLocation;
@@ -506,8 +510,12 @@ internal sealed partial class ExecutionManager
         int targetX,
         int targetY,
         string expectedTargetId,
-        long requestedDeadlineMs) =>
-        this.AdmitAndRemovePlacedItem(requestId, -1, targetX, targetY, expectedTargetId, requestedDeadlineMs, "clear_twig", twigOnly: true);
+        long requestedDeadlineMs)
+    {
+        if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
+            return admissionRejection;
+        return this.ExecuteRemovePlacedItemRequest(requestId, executionId, -1, targetX, targetY, expectedTargetId, "clear_twig", twigOnly: true, requestedDeadlineMs, nowMs);
+    }
 
     private LocalExecutionReceipt ExecuteRemovePlacedItem(
         string executionId,
