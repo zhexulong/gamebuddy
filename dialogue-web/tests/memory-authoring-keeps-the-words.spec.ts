@@ -164,6 +164,16 @@ async function stubMemory(
     // not. It is still the chapter the fold sealed - only the words in it are now the player's.
     if (command.operation === "update_chapter")
       chapters = [{ ...sealedChapter, content: command.content, status: "sealed", editedByPlayer: true }];
+    // A locked row is permanent; unlocking returns it to active. The status and the flag move together, as
+    // the Host's projection derives one from the other.
+    if (command.operation === "pin")
+      memories = memories.map((memory) =>
+        memory.handle === command.handle ? { ...memory, status: "permanent", pinned: true } : memory,
+      );
+    if (command.operation === "unpin")
+      memories = memories.map((memory) =>
+        memory.handle === command.handle ? { ...memory, status: "active", pinned: false } : memory,
+      );
     await route.fulfill(
       jsonOk({ apiVersion: 1, projectionRevision: nextProjectionRevision, memories, chapters }),
     );
@@ -194,6 +204,33 @@ async function openCreateForm(surface: Locator): Promise<{
     refusal: surface.locator("[data-memory-create-refusal]"),
   };
 }
+
+test.describe("the player's lock on a memory", () => {
+  test("locking a row makes it permanent and unlocking returns it, each over the declared command", async ({ page }) => {
+    const stub = await stubMemory(page, { refusals: 0, refusal: "offline", seedMemories: [storedMemory] });
+    const surface = await openMemory(page);
+    await surface.locator("[data-memory-lock]").click();
+    await expect.poll(() => stub.writes.length).toBe(1);
+    expect(stub.writes[0]).toEqual({
+      apiVersion: 1,
+      operation: "pin",
+      expectedProjectionRevision: projectionRevision,
+      handle: storedMemory.handle,
+    });
+    await expect(surface.locator("[data-memory-lock-release]")).toBeVisible();
+    await expect(surface.locator("[data-memory-lock]")).toHaveCount(0);
+
+    await surface.locator("[data-memory-lock-release]").click();
+    await expect.poll(() => stub.writes.length).toBe(2);
+    expect(stub.writes[1]).toEqual({
+      apiVersion: 1,
+      operation: "unpin",
+      expectedProjectionRevision: nextProjectionRevision,
+      handle: storedMemory.handle,
+    });
+    await expect(surface.locator("[data-memory-lock]")).toBeVisible();
+  });
+});
 
 test.describe("the player's new memory", () => {
   for (const outcome of [

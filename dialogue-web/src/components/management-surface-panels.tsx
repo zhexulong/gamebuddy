@@ -1319,6 +1319,8 @@ export function MemorySurfacePanel({
       | Readonly<{ operation: "create"; content: string }>
       | Readonly<{ operation: "update"; handle: string; content: string }>
       | Readonly<{ operation: "archive"; handle: string }>
+      | Readonly<{ operation: "pin"; handle: string }>
+      | Readonly<{ operation: "unpin"; handle: string }>
       | Readonly<{ operation: "update_chapter"; handle: string; content: string }>
       | Readonly<{ operation: "delete_chapter"; handle: string }>,
   ): Promise<MemoryMutationOutcome> => {

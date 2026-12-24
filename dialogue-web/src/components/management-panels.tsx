@@ -1680,6 +1680,8 @@ export function MemoryPanel({
       | { operation: "create"; content: string }
       | { operation: "update"; handle: string; content: string }
       | { operation: "archive"; handle: string }
+      | { operation: "pin"; handle: string }
+      | { operation: "unpin"; handle: string }
       | { operation: "update_chapter"; handle: string; content: string }
       | { operation: "delete_chapter"; handle: string },
   ) => Promise<MemoryMutationOutcome>;
@@ -2016,6 +2018,9 @@ export function MemoryPanel({
               onArchive={() => {
                 void onMutate({ operation: "archive", handle: item.handle });
               }}
+              onToggleLock={() => {
+                void onMutate({ operation: item.pinned ? "unpin" : "pin", handle: item.handle });
+              }}
             />
           ))}
         </div>
@@ -2158,6 +2163,7 @@ export function MemoryRow({
   mutationAvailable,
   onUpdate,
   onArchive,
+  onToggleLock,
 }: Readonly<{
   item: MemoryItemV1;
   statusText: string;
@@ -2167,6 +2173,7 @@ export function MemoryRow({
   mutationAvailable: boolean;
   onUpdate: (content: string) => Promise<MemoryMutationOutcome>;
   onArchive: () => void;
+  onToggleLock: () => void;
 }>): ReactElement {
   /*
    * The row's editor and the player's correction, both held by the shell.
@@ -2272,6 +2279,18 @@ export function MemoryRow({
           ) : (
             <button type="button" className="small-button" data-draft-revealer onClick={beginEditing}>
               {labels.editMemory}
+            </button>
+          )}
+          {/* The player's own lock: a pinned row is permanent, which the companion's lifecycle may not rewrite.
+              Only an active row can be locked and only a locked row unlocked - an archived row is already out. */}
+          {item.status === "permanent" && (
+            <button type="button" className="small-button" data-memory-lock-release onClick={onToggleLock}>
+              {labels.memoryUnpin}
+            </button>
+          )}
+          {item.status === "active" && (
+            <button type="button" className="small-button" data-memory-lock onClick={onToggleLock}>
+              {labels.memoryPin}
             </button>
           )}
           {archiveArmed ? (

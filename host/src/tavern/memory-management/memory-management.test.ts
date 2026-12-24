@@ -512,6 +512,62 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     assert.deepEqual(results.companion, [{ content: "She remembers: the mill opens at nine.", origin: "companion" }]);
   });
 
+  test("a memory the player locks stays locked until the player unlocks it", async () => {
+    const results = await mounted(`
+    const service = createMemoryManagementService({ manifest, lease, profile });
+    const before = await service.read();
+    const written = await service.mutate({
+      apiVersion: 1,
+      operation: "create",
+      expectedProjectionRevision: before.projectionRevision,
+      content: "I told her: lock this one.",
+    });
+    const row = written.memories.find((memory) => memory.content === "I told her: lock this one.");
+    const pinned = await service.mutate({
+      apiVersion: 1,
+      operation: "pin",
+      expectedProjectionRevision: written.projectionRevision,
+      handle: row.handle,
+    });
+    const pinnedRow = pinned.memories.find((memory) => memory.content === "I told her: lock this one.");
+    const reread = await service.read();
+    const rereadRow = reread.memories.find((memory) => memory.content === "I told her: lock this one.");
+    const unpinned = await service.mutate({
+      apiVersion: 1,
+      operation: "unpin",
+      expectedProjectionRevision: reread.projectionRevision,
+      handle: rereadRow.handle,
+    });
+    const activeRow = unpinned.memories.find((memory) => memory.content === "I told her: lock this one.");
+    process.stdout.write(JSON.stringify({
+      pinnedStatus: pinnedRow.status,
+      pinnedFlag: pinnedRow.pinned,
+      rereadPinned: rereadRow.pinned,
+      unpinnedStatus: activeRow.status,
+      unpinnedFlag: activeRow.pinned,
+    }));
+    await service.close();
+    await lease.close();
+    await authority.close();
+  `);
+    assert.deepEqual(
+      {
+        pinnedStatus: results.pinnedStatus,
+        pinnedFlag: results.pinnedFlag,
+        rereadPinned: results.rereadPinned,
+        unpinnedStatus: results.unpinnedStatus,
+        unpinnedFlag: results.unpinnedFlag,
+      },
+      {
+        pinnedStatus: "permanent",
+        pinnedFlag: true,
+        rereadPinned: true,
+        unpinnedStatus: "active",
+        unpinnedFlag: false,
+      },
+    );
+  });
+
   test("mounted memory service mutates only after projection CAS and always returns a fresh safe reread", async () => {
     const results = await mounted(`
     let rows = [{ playerAuthored: false, stateToken: "tok_original", content: "Original", category: "semantic", status: "active" }];
@@ -534,6 +590,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       listChapters: async () => [],
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
+      pin: async () => { throw new Error("unexpected pin"); },
+      unpin: async () => { throw new Error("unexpected unpin"); },
     });
     const service = createMemoryManagementService({ manifest, lease, profile }, stub);
     const initial = await service.read();
@@ -579,6 +637,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       archive: async () => { throw new Error("unexpected archive"); },
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
+      pin: async () => { throw new Error("unexpected pin"); },
+      unpin: async () => { throw new Error("unexpected unpin"); },
     });
     // The service a page's first read came from: it answers, then it goes away exactly as it does when a
     // mount is rotated, a Chat is torn down and remounted, or the Host restarts.
@@ -646,6 +706,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       archive: async () => { throw new Error("unexpected archive"); },
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
+      pin: async () => { throw new Error("unexpected pin"); },
+      unpin: async () => { throw new Error("unexpected unpin"); },
     });
     const before = createMemoryManagementService({ manifest, lease, profile }, stub);
     const held = await before.read();
@@ -690,6 +752,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       archive: async () => { throw new Error("unexpected archive"); },
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
+      pin: async () => { throw new Error("unexpected pin"); },
+      unpin: async () => { throw new Error("unexpected unpin"); },
     });
     const otherManifest = { ...manifest, principal: { ...manifest.principal, continuityId: "continuity_02" } };
     const mine = createMemoryManagementService({ manifest, lease, profile }, stub);
@@ -756,6 +820,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       listChapters: async () => [],
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
+      pin: async () => { throw new Error("unexpected pin"); },
+      unpin: async () => { throw new Error("unexpected unpin"); },
     });
     const service = createMemoryManagementService({ manifest, lease, profile }, stub);
     const initial = await service.read();
@@ -800,6 +866,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       listChapters: async () => [],
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
+      pin: async () => { throw new Error("unexpected pin"); },
+      unpin: async () => { throw new Error("unexpected unpin"); },
     });
     const service = createMemoryManagementService({ manifest, lease, profile }, stub);
     const initial = await service.read();

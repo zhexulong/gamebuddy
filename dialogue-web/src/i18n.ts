@@ -199,6 +199,10 @@ const en = {
   memoryItemRequired: "A memory needs its words before it can be kept.",
   memoryPinnedLocked: "Pinned · Locked",
   memoryPinned: "Pinned",
+  // The player's own lock: a locked row is permanent, so the companion's own lifecycle cannot archive or
+  // supersede it. Without these two the label existed but no press could set or release it.
+  memoryPin: "Lock",
+  memoryUnpin: "Unlock",
   // The Memory panel's origin filter. One chip, one dimension, and the two
   // origin chips reuse the row labels above: the filter never needs its own
   // vocabulary for the same split.
@@ -1548,6 +1552,8 @@ const zh: Messages = {
   memoryItemRequired: "这条记忆还没有内容，存不下来。",
   memoryPinnedLocked: "固定 · 已锁",
   memoryPinned: "固定",
+  memoryPin: "锁定",
+  memoryUnpin: "解锁",
   memoryFilterAll: "全部",
   memorySearch: "查找一条记忆",
   memorySearchEmpty: "这里没有符合的内容。",

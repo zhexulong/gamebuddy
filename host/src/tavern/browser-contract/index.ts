@@ -537,6 +537,23 @@ export const MemoryMutationCommandV1Schema = Type.Union([
     expectedProjectionRevision: OpaqueHandle,
     handle: OpaqueHandle,
   }),
+  /**
+   * Lock a Memory row: a locked row is `permanent`, so the companion's own lifecycle may not archive,
+   * supersede or otherwise rewrite it. The lock is the player's; only the player's panel can set it.
+   */
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("pin"),
+    expectedProjectionRevision: OpaqueHandle,
+    handle: OpaqueHandle,
+  }),
+  /** Release a lock the player set: the row returns to `active`. */
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("unpin"),
+    expectedProjectionRevision: OpaqueHandle,
+    handle: OpaqueHandle,
+  }),
 ]);
 /**
  * Reviewed ST-card import pipeline (design/28 Import/export row).

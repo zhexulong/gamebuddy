@@ -1140,7 +1140,11 @@ export type MemoryMutationCommandV1 =
       handle: string;
       content: string;
     }>
-  | Readonly<{ apiVersion: 1; operation: "delete_chapter"; expectedProjectionRevision: string; handle: string }>;
+  | Readonly<{ apiVersion: 1; operation: "delete_chapter"; expectedProjectionRevision: string; handle: string }>
+  /** Lock a row: the status becomes `permanent`, which the companion's own lifecycle cannot rewrite. */
+  | Readonly<{ apiVersion: 1; operation: "pin"; expectedProjectionRevision: string; handle: string }>
+  /** Release the lock: the row returns to `active`. */
+  | Readonly<{ apiVersion: 1; operation: "unpin"; expectedProjectionRevision: string; handle: string }>;
 
 export type TavernProblemV1 = Readonly<{
   type: string;
@@ -1656,6 +1660,8 @@ const MEMORY_MUTATION_DELETE_CHAPTER_KEYS = [
   "handle",
 ] as const;
 const MEMORY_MUTATION_ARCHIVE_KEYS = ["apiVersion", "operation", "expectedProjectionRevision", "handle"] as const;
+const MEMORY_MUTATION_PIN_KEYS = MEMORY_MUTATION_ARCHIVE_KEYS;
+const MEMORY_MUTATION_UNPIN_KEYS = MEMORY_MUTATION_ARCHIVE_KEYS;
 const MEMORY_CATEGORIES = ["semantic", "interaction"] as const;
 const MEMORY_STATUSES = ["active", "permanent", "archived"] as const;
 const MEMORY_ORIGINS = ["player", "companion"] as const;
@@ -3558,6 +3564,9 @@ function isMemoryMutationCommand(value: unknown): value is MemoryMutationCommand
     );
   if (value.operation === "delete_chapter")
     return hasExactKeys(value, MEMORY_MUTATION_DELETE_CHAPTER_KEYS) && isOpaqueHandle(value.handle);
+  if (value.operation === "pin") return hasExactKeys(value, MEMORY_MUTATION_PIN_KEYS) && isOpaqueHandle(value.handle);
+  if (value.operation === "unpin")
+    return hasExactKeys(value, MEMORY_MUTATION_UNPIN_KEYS) && isOpaqueHandle(value.handle);
   return (
     value.operation === "archive" && hasExactKeys(value, MEMORY_MUTATION_ARCHIVE_KEYS) && isOpaqueHandle(value.handle)
   );

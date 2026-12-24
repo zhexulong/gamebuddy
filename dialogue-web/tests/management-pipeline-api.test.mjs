@@ -168,6 +168,8 @@ test("management Memory mutations accept every operation the contract declares, 
       content: "We spent the first weeks putting the farm in order.",
     },
     { apiVersion: 1, operation: "delete_chapter", expectedProjectionRevision: HANDLE, handle: chapter },
+    { apiVersion: 1, operation: "pin", expectedProjectionRevision: HANDLE, handle: chapter },
+    { apiVersion: 1, operation: "unpin", expectedProjectionRevision: HANDLE, handle: chapter },
   ];
   for (const command of commands) assert.deepEqual(validateMemoryMutationCommand(command), command);
   // The closed shapes still hold for the new operations: a chapter command is not a row command.
@@ -176,6 +178,15 @@ test("management Memory mutations accept every operation the contract declares, 
   assert.throws(() => validateMemoryMutationCommand({ ...chapterCommand, extra: true }), TavernProtocolError);
   assert.throws(
     () => validateMemoryMutationCommand({ apiVersion: 1, operation: "delete_chapter", expectedProjectionRevision: HANDLE, handle: chapter, content: "x" }),
+    TavernProtocolError,
+  );
+  // A lock command carries a handle and nothing else: a lock that also carried a body would be a command neither side declares.
+  assert.throws(
+    () => validateMemoryMutationCommand({ apiVersion: 1, operation: "pin", expectedProjectionRevision: HANDLE, handle: chapter, content: "x" }),
+    TavernProtocolError,
+  );
+  assert.throws(
+    () => validateMemoryMutationCommand({ apiVersion: 1, operation: "unpin", expectedProjectionRevision: HANDLE, handle: chapter, content: "x" }),
     TavernProtocolError,
   );
 });

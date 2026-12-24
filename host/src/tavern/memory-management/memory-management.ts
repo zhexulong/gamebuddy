@@ -126,7 +126,9 @@ export function createMemoryManagementService(
       typeof value.update !== "function" ||
       typeof value.archive !== "function" ||
       typeof value.updateChapter !== "function" ||
-      typeof value.deleteChapter !== "function"
+      typeof value.deleteChapter !== "function" ||
+      typeof value.pin !== "function" ||
+      typeof value.unpin !== "function"
     )
       throw unavailable();
   };
@@ -262,12 +264,7 @@ export function createMemoryManagementService(
                 if (before.projectionRevision !== command.expectedProjectionRevision) throw conflict();
                 const vendor = await facade();
                 assertMutationFacade(vendor);
-                if (
-                  command.operation !== "archive" &&
-                  command.operation !== "delete_chapter" &&
-                  !isMemoryContent(command.content)
-                )
-                  throw unavailable();
+                if (!commandHasValidContent(command)) throw unavailable();
                 // Chapter commands address a chapter, not a memory row, so they resolve their own
                 // handle and never touch the Memory store.
                 if (command.operation === "update_chapter" || command.operation === "delete_chapter") {
@@ -297,14 +294,7 @@ export function createMemoryManagementService(
                 } else {
                   const row = rows.find((candidate) => projectHandle(candidate.stateToken) === command.handle);
                   if (row === undefined) throw conflict();
-                  if (command.operation === "update")
-                    await vendor.update({
-                      continuityId,
-                      ...profileBinding,
-                      stateToken: row.stateToken,
-                      content: command.content,
-                    });
-                  else await vendor.archive({ continuityId, ...profileBinding, stateToken: row.stateToken });
+                  await applyMemoryRowCommand(vendor, { continuityId, ...profileBinding }, row, command);
                 }
                 assertOpen();
                 return projectRows(await readRows(), projectChapters(await readChapters()));
@@ -332,6 +322,38 @@ export function createMemoryManagementService(
       }
     },
   });
+}
+
+/**
+ * The row commands that carry a body the player authored: every other operation is addressed by handle alone.
+ * One declaration, so a new handle-only operation cannot fall into the content check and be refused.
+ */
+function commandHasValidContent(command: MemoryMutationCommandV1): boolean {
+  switch (command.operation) {
+    case "create":
+    case "update":
+    case "update_chapter":
+      return isMemoryContent(command.content);
+    default:
+      return true;
+  }
+}
+
+/**
+ * One row command against the vendor store, addressed by the state token the read model already holds.
+ * Kept beside the service rather than inline so the CAS/mutation sequence stays readable as one flow.
+ */
+async function applyMemoryRowCommand(
+  vendor: MemoryCrudFacade,
+  binding: Readonly<{ continuityId: string; profileId: string; profileRevision: number }>,
+  row: MemoryRowView,
+  command: MemoryMutationCommandV1,
+): Promise<void> {
+  if (command.operation === "update")
+    await vendor.update({ ...binding, stateToken: row.stateToken, content: command.content });
+  else if (command.operation === "pin") await vendor.pin({ ...binding, stateToken: row.stateToken });
+  else if (command.operation === "unpin") await vendor.unpin({ ...binding, stateToken: row.stateToken });
+  else await vendor.archive({ ...binding, stateToken: row.stateToken });
 }
 
 function isMemoryContent(value: unknown): value is string {
