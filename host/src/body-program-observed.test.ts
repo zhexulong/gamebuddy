@@ -139,7 +139,7 @@ test("the description shows how to clear obstacles, till, and plant a strip over
   ];
   const missing = populations.filter((claim) => !description.includes(claim));
   assert.deepEqual(missing, [], "the description no longer says which rectangle field is which population");
-  for (const word of ["cut_weeds", "break_rock", "remove_placed_item", "chop_tree", "cut_grass", "occupantKind"]) {
+  for (const word of ["cut_weeds", "break_rock", "clear_twig", "chop_tree", "cut_grass", "occupantKind"]) {
     assert.ok(description.includes(word), `strip guidance must name ${word}`);
   }
   const mixedRows: TileAreaRow[] = [
@@ -157,7 +157,7 @@ test("the description shows how to clear obstacles, till, and plant a strip over
     '  if (tile.occupantKind === "weed") builder.cut_weeds({ x: tile.x, y: tile.y });',
     '  else if (tile.occupantKind === "stone") builder.break_rock({ x: tile.x, y: tile.y });',
     '  else if (tile.occupantKind === "grass") builder.cut_grass({ x: tile.x, y: tile.y });',
-    '  else if (tile.occupantKind === "twig") builder.remove_placed_item({ x: tile.x, y: tile.y });',
+    '  else if (tile.occupantKind === "twig") builder.clear_twig({ x: tile.x, y: tile.y });',
     '  else if (tile.occupantKind === "tree_sapling") builder.chop_tree({ x: tile.x, y: tile.y });',
     '  else if (tile.occupantKind === "tree") builder.chop_tree({ x: tile.x, y: tile.y });',
     '  if (tile.occupantKind !== "clump" && tile.hoeDirt !== true) {',
@@ -177,15 +177,7 @@ test("the description shows how to clear obstacles, till, and plant a strip over
     exhausted: false,
     capabilities: [],
     catalogRevision: 1,
-    enabledActionIds: [
-      "cut_weeds",
-      "break_rock",
-      "cut_grass",
-      "remove_placed_item",
-      "chop_tree",
-      "till_soil",
-      "plant_seed",
-    ],
+    enabledActionIds: ["cut_weeds", "break_rock", "cut_grass", "clear_twig", "chop_tree", "till_soil", "plant_seed"],
     weedTargets: [],
     rockSourceTargets: [],
     grassTargets: [],
@@ -218,7 +210,7 @@ test("the description shows how to clear obstacles, till, and plant a strip over
   assert.deepEqual(Object.fromEntries(counts), {
     cut_weeds: 3,
     break_rock: 3,
-    remove_placed_item: 3,
+    clear_twig: 3,
     cut_grass: 3,
     chop_tree: 6,
     till_soil: 60,
@@ -227,15 +219,15 @@ test("the description shows how to clear obstacles, till, and plant a strip over
 });
 
 test("equipFor resolves compound _or_ tool claims such as axe_or_pickaxe for remove_placed_item", () => {
-  const twigTarget = {
+  const placedTarget = {
     x: 11,
     y: 10,
-    targetId: "world:11,10:(O)294",
+    targetId: "world:11,10:(O)322",
     kind: "removable_object",
     location: "Farm",
     slot: 0,
-    qualifiedItemId: "(O)294",
-    displayName: "Twig",
+    qualifiedItemId: "(O)322",
+    displayName: "Wood Fence",
     rotation: null,
     rotations: null,
   };
@@ -251,7 +243,7 @@ test("equipFor resolves compound _or_ tool claims such as axe_or_pickaxe for rem
     capabilities: [],
     catalogRevision: 1,
     enabledActionIds: ["remove_placed_item"],
-    worldObjectTargets: [twigTarget],
+    worldObjectTargets: [placedTarget],
     toolSlots: [
       { category: "axe", label: "(T)Axe", slot: 0, upgradeLevel: 0 },
       { category: "pickaxe", label: "(T)Pickaxe", slot: 3, upgradeLevel: 1 },
@@ -264,9 +256,9 @@ test("equipFor resolves compound _or_ tool claims such as axe_or_pickaxe for rem
     weather: "sunny",
   };
   const script = [
-    "const twig = snapshot.worldObjectTargets[0];",
-    'const slot = builder.equipFor("remove_placed_item", twig);',
-    "builder.remove_placed_item({ x: twig.x, y: twig.y, slot, expectedTargetId: twig.targetId });",
+    "const placed = snapshot.worldObjectTargets[0];",
+    'const slot = builder.equipFor("remove_placed_item", placed);',
+    "builder.remove_placed_item({ x: placed.x, y: placed.y, slot, expectedTargetId: placed.targetId });",
   ].join("\n");
   const withTool = compilePlanScript({ script }, { snapshot: base, actions: WIRE_ACTIONS });
   assert.equal(withTool.status, "compiled", JSON.stringify(withTool.status === "compiled" ? null : withTool));

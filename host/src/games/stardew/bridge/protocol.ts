@@ -265,6 +265,7 @@ export type ExecutionRequest = Readonly<{
     | "ride_bus"
     | "withdraw_silo_hay"
     | "place_owned_object"
+    | "clear_twig"
     | "remove_placed_item"
     | "move_placed_furniture"
     | "rotate_furniture"
@@ -295,7 +296,7 @@ export type ExecutionRequest = Readonly<{
     | "use_raft"
     | "mount_transport"
     | "enter_mine"
-    | "use_mine_ladder"
+    | "exit_mine"
     | "enter_exit"
     | "till_soil"
     | "pickup_item"
@@ -2004,7 +2005,7 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   use_raft: 60_000,
   mount_transport: 60_000,
   enter_mine: 60_000,
-  use_mine_ladder: 60_000,
+  exit_mine: 60_000,
   enter_exit: 60_000,
   till_soil: 60_000,
   pickup_item: 60_000,
@@ -2023,6 +2024,7 @@ export const EXECUTION_REQUEST_DEADLINE_WINDOWS: Readonly<Record<ExecutionReques
   bait_crab_pot: 60_000,
   use_bomb: 60_000,
   place_owned_object: 60_000,
+  clear_twig: 60_000,
   remove_placed_item: 60_000,
   move_placed_furniture: 60_000,
   break_container: 60_000,
@@ -2366,6 +2368,11 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
     itemRow("invalid_placement_item"),
     targetRow("invalid_placement_target", ExecutorResolvesTargetIdentity),
   ],
+  clear_twig: [
+    exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
+    tileRow("invalid_world_object_tile"),
+    targetRow("invalid_world_object_target", ExecutorResolvesTargetIdentity),
+  ],
   remove_placed_item: [
     exactArgsExceptResolved(["x", "y", "slot", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
     tileRow("invalid_world_object_tile"),
@@ -2525,7 +2532,7 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   // The mine level's own way OUT. The wire shape is `enter_mine`'s - the ladder tile plus the opaque id - because both are
   // rows of one family and the Mod is the side that can tell the kinds apart: `ResolveMineLadderTarget` re-scans the
   // level's Buildings layer, and a row of the other kind comes back refused by name with the action that owns it.
-  use_mine_ladder: [
+  exit_mine: [
     exactArgsExceptResolved(["x", "y", "expectedTargetId"], ExecutorResolvesTargetIdentity, "invalid_args"),
     tileRow("invalid_mine_exit_ladder"),
     targetRow("invalid_mine_exit_ladder", ExecutorResolvesTargetIdentity),
@@ -2981,7 +2988,7 @@ export const EXECUTION_REQUEST_WORLD_FACTS_OWED_TO_THE_GAME: readonly ExecutionR
       "`ResolveMineEntrance` reads the tile's own `Action` property, so the entrance is a place the actor can walk to, not a row discovery happened to publish inside its radius",
   },
   {
-    action: "use_mine_ladder",
+    action: "exit_mine",
     snapshotField: "mineEntranceTargets",
     gameRefusal: "mine_exit_ladder_target_unavailable",
     producer: "integrations/stardew/farmhandexecutioncontroller.transportactions.cs",

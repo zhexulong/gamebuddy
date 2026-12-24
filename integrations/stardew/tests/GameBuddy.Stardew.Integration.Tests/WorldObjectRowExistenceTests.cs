@@ -129,16 +129,15 @@ public sealed class WorldObjectRowExistenceTests
         twig.Kind.Should().Be("removable_object");
         twig.Slot.Should().Be(-1, "the pack holds no axe, which is a fact about HER and not about the twig");
 
-        LocalExecutionReceipt receipt = world.NewExecutionManager("remove_placed_item").RequestLocalRemovePlacedItem(
+        LocalExecutionReceipt receipt = world.NewExecutionManager("clear_twig").RequestLocalClearTwig(
             "twig_without_an_axe",
-            slot: 0,
             twig.X,
             twig.Y,
             twig.TargetId,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
 
         receipt.State.Should().Be(ExecutionState.Rejected, receipt.Evidence);
-        receipt.ReasonCode.Should().Be("tool_not_owned:axe_or_pickaxe", "the action names the tool the pack cannot supply");
+        receipt.ReasonCode.Should().Be("tool_not_owned:axe", "the action names the tool the pack cannot supply");
     }
 
     /// <summary>
@@ -213,15 +212,14 @@ public sealed class WorldObjectRowExistenceTests
         world.StandAt(8, 8);
         world.PlaceObjectAt(8, 7, TwigQualifiedItemId, "Twig", category: -999);
 
-        LocalExecutionReceipt twigWithoutAxe = world.NewExecutionManager("remove_placed_item").RequestLocalRemovePlacedItem(
+        LocalExecutionReceipt twigWithoutAxe = world.NewExecutionManager("clear_twig").RequestLocalClearTwig(
             "unnamed_twig_no_axe",
-            slot: -1,
             8,
             7,
             expectedTargetId: string.Empty,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60_000);
         twigWithoutAxe.State.Should().Be(ExecutionState.Rejected, twigWithoutAxe.Evidence);
-        twigWithoutAxe.ReasonCode.Should().Be("tool_not_owned:axe_or_pickaxe");
+        twigWithoutAxe.ReasonCode.Should().Be("tool_not_owned:axe");
 
         world.PutToolInPackSlot(0, typeof(Axe), "(T)Axe", upgradeLevel: 0);
         world.PlaceObjectAt(7, 8, GiftQualifiedItemId, "Parsnip Seeds", StardewValley.Object.SeedsCategory);

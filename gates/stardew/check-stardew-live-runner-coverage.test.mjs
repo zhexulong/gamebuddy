@@ -15,7 +15,7 @@
  * red-proof: fixture  the frozen fcc2c1b7~1 runner index, where `sweep_scythe` had a table entry naming a runner the
  *   tree did not carry -> `runner_file_missing:sweep_scythe:run-stardew-native-local-player-sweep-scythe-smoke.mjs`
  * red-proof: inject  a catalog registration with no route anywhere -> `action_without_a_live_gate:no_runner_probe`
- * red-proof: inject  one action deleted from the resolver's tables -> `action_without_a_live_gate:use_mine_ladder`
+ * red-proof: inject  one action deleted from the resolver's tables -> `action_without_a_live_gate:exit_mine`
  * red-proof: inject  an index that does not carry a resolved runner file ->
  *   `runner_file_missing:offer_gift_to_player:run-stardew-native-local-player-gift-smoke.mjs`
  * red-proof: inject  an index that does not carry a contract-routed action's contract ->
@@ -206,7 +206,7 @@ test("red (inject): a catalog action with no route is named", () => {
 });
 
 test("red (inject): an action deleted from the resolver's tables is named, and only that one moves", () => {
-  const deleted = "use_mine_ladder";
+  const deleted = "exit_mine";
   const withoutDeletedRow = (action) =>
     resolveStardewActionGateRoute(action, {
       gates: STARDEW_PUBLISHED_ACTION_GATES.filter((gate) => gate.actionId !== deleted),

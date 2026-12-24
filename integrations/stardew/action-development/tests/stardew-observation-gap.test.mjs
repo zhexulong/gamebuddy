@@ -1296,7 +1296,7 @@ const QUADRANT_FAMILIES = Object.freeze([
 ]);
 
 const QUADRANT_TARGET_FIELD = Object.freeze({
-  use_mine_ladder: "MineEntranceTargets",
+  exit_mine: "MineEntranceTargets",
   enter_mine: "MineEntranceTargets",
   water_crop: "CropTargets",
   use_item: "FoodTargets",

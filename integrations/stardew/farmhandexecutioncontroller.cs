@@ -1278,7 +1278,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             : null);
         int worldObjectTargetsOmitted = spatialFamilies?.WorldObjectTargetsOmitted ?? 0;
         IReadOnlyList<BridgeWorldObjectTarget>? worldObjectTargets = spatialFamilies?.WorldObjectTargets
-            ?? (advertisedCapabilities.Contains("place_owned_object", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_placed_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("break_container", StringComparer.Ordinal) || advertisedCapabilities.Contains("move_placed_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("rotate_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_fence", StringComparer.Ordinal) || advertisedCapabilities.Contains("put_item_in_fish_tank", StringComparer.Ordinal) || advertisedCapabilities.Contains("place_item_on_pedestal", StringComparer.Ordinal)
+            ?? (advertisedCapabilities.Contains("place_owned_object", StringComparer.Ordinal) || advertisedCapabilities.Contains("clear_twig", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_placed_item", StringComparer.Ordinal) || advertisedCapabilities.Contains("break_container", StringComparer.Ordinal) || advertisedCapabilities.Contains("move_placed_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("rotate_furniture", StringComparer.Ordinal) || advertisedCapabilities.Contains("remove_fence", StringComparer.Ordinal) || advertisedCapabilities.Contains("put_item_in_fish_tank", StringComparer.Ordinal) || advertisedCapabilities.Contains("place_item_on_pedestal", StringComparer.Ordinal)
                 ? FarmhandTargetDiscovery.DiscoverWorldObjectTargets(player, out worldObjectTargetsOmitted)
                 : null);
         int fixedInteractionPointsOmitted = spatialFamilies?.FixedInteractionPointsOmitted ?? 0;
@@ -1444,7 +1444,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             SeasonIndex: Game1.Date?.SeasonIndex ?? 0,
             Year: Game1.Date?.Year ?? 0,
             // THE DEPTH, AS THE ENGINE KEEPS IT. `MineShaft.mineLevel` exists only on a shaft, and the farmhand's own
-            // `deepestMineLevel` is what the elevator admits - the two numbers a `use_mine_ladder` decision needs.
+            // `deepestMineLevel` is what the elevator admits - the two numbers a `exit_mine` decision needs.
             MineLevel: Game1.currentLocation is StardewValley.Locations.MineShaft mineShaftHere ? mineShaftHere.mineLevel : (int?)null,
             DeepestMineLevel: MineDepthWire.DeepestFloor(player.deepestMineLevel),
             Weather: ProjectWeather(),
@@ -1457,7 +1457,7 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
             HorseTargets: spatialFamilies?.HorseTargets
                 ?? (advertisedCapabilities.Contains("mount_transport", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverHorseTargets(player) : null),
             MineEntranceTargets: spatialFamilies?.MineEntranceTargets
-                ?? (advertisedCapabilities.Contains("enter_mine", StringComparer.Ordinal) || advertisedCapabilities.Contains("use_mine_ladder", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMineEntranceTargets(player) : null),
+                ?? (advertisedCapabilities.Contains("enter_mine", StringComparer.Ordinal) || advertisedCapabilities.Contains("exit_mine", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverMineEntranceTargets(player) : null),
             ObeliskTargets: spatialFamilies?.ObeliskTargets
                 ?? (advertisedCapabilities.Contains("use_obelisk", StringComparer.Ordinal) ? FarmhandTargetDiscovery.DiscoverObeliskTargets(player, discoveryExclusions) : null),
                     AnimalDoorTargets: spatialFamilies?.AnimalDoorTargets

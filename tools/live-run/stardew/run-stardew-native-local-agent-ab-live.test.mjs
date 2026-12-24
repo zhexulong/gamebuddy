@@ -4636,7 +4636,7 @@ test("the same line with the ladder that answered it clears the clause, and says
         {
           atMs: 1_500,
           reasonCode: "mine_left",
-          worldFactPayload: { actionId: "use_mine_ladder", state: "succeeded" },
+          worldFactPayload: { actionId: "exit_mine", state: "succeeded" },
           evidence: { detail: "expected=Mine:23,8;actual=Mine:23,8" },
         },
       ],

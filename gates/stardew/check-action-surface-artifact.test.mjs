@@ -7,7 +7,7 @@
  * imports, the reader itself, and the artifact - which is also why the gate has a `--package` flag: the reading is the
  * same one it performs on the shipped artifact, pointed at a package whose artifact carries the defect.
  *
- * red-proof: inject  `use_mine_ladder.expectedTargetId.description` padded to 595 characters -> exit 1,
+ * red-proof: inject  `exit_mine.expectedTargetId.description` padded to 595 characters -> exit 1,
  *   `stardew_action_surface_artifact_refused: stardew_action_surface_bounds`; the unmodified copy reports
  *   `actions examined 106` and exits 0 (gates/stardew/check-action-surface-artifact.test.mjs)
  */
@@ -65,8 +65,8 @@ test("one argument description over the 512-character bound refuses the artifact
   try {
     const artifactPath = path.join(root, ARTIFACT);
     const artifact = JSON.parse(readFileSync(artifactPath, "utf8"));
-    const action = artifact.actions.find((entry) => entry.actionId === "use_mine_ladder");
-    assert.ok(action, "the shipped artifact still declares use_mine_ladder");
+    const action = artifact.actions.find((entry) => entry.actionId === "exit_mine");
+    assert.ok(action, "the shipped artifact still declares exit_mine");
     action.argumentSchema.expectedTargetId.description = "x".repeat(595);
     writeFileSync(artifactPath, JSON.stringify(artifact), "utf8");
 

@@ -197,7 +197,7 @@ internal sealed class AcceptedNavigationExecution
     /// <c>blocked / destination_access_indeterminate</c> and nothing else, and the companion spent the rest of the day on
     /// single steps. The step is spelled <c>&lt;action&gt;@&lt;published target id&gt;</c>, the shape the reachability gate
     /// already publishes for a clear plan, and it names the SAME id `MineEntranceTargets` advertises for
-    /// <c>use_mine_ladder</c>, so it can be acted on without a second lookup.
+    /// <c>exit_mine</c>, so it can be acted on without a second lookup.
     /// </para>
     /// <para>
     /// It states its own <c>next_step=</c> only when it has a specific one: <see cref="NavigationNextStep.Describe"/> leaves

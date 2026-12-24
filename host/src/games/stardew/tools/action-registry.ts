@@ -59,9 +59,15 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     ["bomb", "tile"],
   ),
   actionAdapter(
+    "clear_twig",
+    "Clear ground twig litter",
+    'Clear one wild twig-litter object (occupantKind "twig", `(O)294`/`(O)295`) occupying a world tile with an axe from the pack. Read x, y and optionally expectedTargetId from the `worldObjectTargets` entry of the most recent observation. The Mod rejects a non-twig target (`clear_twig_target_not_twig`) instead of touching a placed object, and proves the tile is empty afterwards.',
+    ["world_object"],
+  ),
+  actionAdapter(
     "remove_placed_item",
     "Remove a placed object",
-    'Remove one placed object or ground twig litter (`twig`, `(O)294`/`(O)295`) occupying a world tile with an axe or pickaxe from the pack (slot optional; the Mod selects the tool and restores the previous selection on exit). Read the opaque target id and its tile (and optionally tool slot) from `worldObjectTargets` of the most recent observation (or iterate `snapshot.observed` where `occupantKind === "twig"`). A tool that cannot remove that exact object is refused by name (`remove_placed_item_tool_cannot_remove_target`), never reported as a silent no-op, and the postcondition is the object being GONE from the tile.',
+    'Remove one player-placed object occupying a world tile with an axe or pickaxe from the pack (slot optional; the Mod selects the tool and restores the previous selection on exit). Read the opaque target id and its tile from `worldObjectTargets` of the most recent observation. Wild twig litter is not this action any more: use `clear_twig` for `occupantKind === "twig"`. A tool that cannot remove that exact object is refused by name (`remove_placed_item_tool_cannot_remove_target`), and twig litter is refused as `remove_placed_item_target_is_natural_litter`.',
     ["world_object"],
   ),
   actionAdapter(
@@ -194,7 +200,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
     ["mine_entrance"],
   ),
   actionAdapter(
-    "use_mine_ladder",
+    "exit_mine",
     "Leave the mine by its ladder",
     "Leave the mine level you are standing in through its own exit ladder. Read the ladder tile and its opaque target id from the mineEntranceTargets entries of the most recent observation: the game opens its own Leave question and the warp is the game's, so nothing about the destination is client-supplied. A tile that belongs to the descending ladder is refused by name and points at stardew_enter_mine.",
     ["mine_entrance"],
@@ -750,7 +756,7 @@ export const STARDEW_ACTION_TOOL_NAMES = {
   use_raft: "stardew_use_raft",
   mount_transport: "stardew_mount_transport",
   enter_mine: "stardew_enter_mine",
-  use_mine_ladder: "stardew_use_mine_ladder",
+  exit_mine: "stardew_exit_mine",
   enter_exit: "stardew_enter_exit",
   till_soil: "stardew_till_soil",
   pickup_item: "stardew_pickup_item",
@@ -831,6 +837,7 @@ export const STARDEW_ACTION_TOOL_NAMES = {
 
   place_owned_object: "stardew_place_owned_object",
   use_bomb: "stardew_use_bomb",
+  clear_twig: "stardew_clear_twig",
   remove_placed_item: "stardew_remove_placed_item",
   move_placed_furniture: "stardew_move_placed_furniture",
   rotate_furniture: "stardew_rotate_furniture",
@@ -943,6 +950,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "place_owned_object",
   "use_bomb",
+  "clear_twig",
   "remove_placed_item",
   "move_placed_furniture",
   "rotate_furniture",
@@ -972,7 +980,7 @@ export const STARDEW_DESCRIPTOR_DERIVED_ACTION_IDS = Object.freeze([
   "shop_purchase",
   "ride_bus",
   "select_mine_elevator_floor",
-  "use_mine_ladder",
+  "exit_mine",
   "withdraw_silo_hay",
   "use_obelisk",
   "toggle_animal_door",
@@ -1307,6 +1315,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
     WRITES_EFFECT,
     mintsPostcondition("bomb_detonated"),
   ],
+  clear_twig: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("placed_item_removed")],
   remove_placed_item: [TILE_SLOT_AND_TARGET, WRITES_EFFECT, mintsPostcondition("placed_item_removed")],
   // Furniture is picked up by its own opaque target only: which backpack slot receives the piece is the game's own
   // decision, so there is no slot argument to admit.
@@ -1414,7 +1423,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   ],
   // The ladder KIND is re-derived on the game thread from the level's own Buildings layer, so a wrong id can never
   // select the other ladder.
-  use_mine_ladder: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("mine_left")],
+  exit_mine: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("mine_left")],
   // The silo tile plus the opaque silo selector: the Mod re-resolves the silo from the target id and refuses on its
   // own hay and capacity preconditions.
   withdraw_silo_hay: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("silo_hay_taken")],

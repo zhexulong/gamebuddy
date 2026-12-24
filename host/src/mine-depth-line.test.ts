@@ -7,7 +7,7 @@ import type { GameEnvironmentFact, GameEnvironmentFactsSource } from "./game-wor
 /**
  * THE DEPTH IS ON THE LINE, BESIDE THE PLACE IT BELONGS TO.
  *
- * MEASURED `multiplayer-loop-43288935` day 3: `mine_ladder_to_depth` expected `use_mine_ladder`, she entered the mine, and
+ * MEASURED `multiplayer-loop-43288935` day 3: `mine_ladder_to_depth` expected `exit_mine`, she entered the mine, and
  * nothing in `<world-state>` said which floor she was on - so neither she nor a reader could tell a ladder she had already
  * used from one worth walking to. `mineLevel` is `MineShaft.mineLevel`, `deepestMineLevel` is her own
  * `Farmer.deepestMineLevel`, and level 0 does not exist: absent is the farm.

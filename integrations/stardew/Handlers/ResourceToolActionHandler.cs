@@ -57,6 +57,7 @@ internal sealed class ResourceToolActionHandler : IFarmhandActionHandler
             "toggle_animal_door" => this.executions.RequestLocalToggleAnimalDoor(call.RequestId, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "build_farm_building" => this.executions.RequestLocalBuildFarmBuilding(call.RequestId, call.BuildingType, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "break_container" => this.executions.RequestLocalBreakContainerSource(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
+            "clear_twig" => this.executions.RequestLocalRemovePlacedItem(call.RequestId, -1, call.X, call.Y, call.TargetId, call.DeadlineMs, "clear_twig", twigOnly: true),
             "remove_placed_item" => this.executions.RequestLocalRemovePlacedItem(call.RequestId, call.Slot, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "move_placed_furniture" => this.executions.RequestLocalMovePlacedFurniture(call.RequestId, call.X, call.Y, call.TargetId, call.DeadlineMs),
             "rotate_furniture" => this.executions.RequestLocalRotateFurniture(call.RequestId, call.X, call.Y, call.TargetId, call.DeadlineMs),

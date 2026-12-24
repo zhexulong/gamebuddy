@@ -124,7 +124,7 @@ export function deriveCancellableActionIds() {
     ["UseWarpItem", "use_warp_item"],
     ["MountTransport", "mount_transport"],
     ["EnterMine", "enter_mine"],
-    ["UseMineLadder", "use_mine_ladder"],
+    ["UseMineLadder", "exit_mine"],
     ["SelectMineElevatorFloor", "select_mine_elevator_floor"],
     ["MinecartRide", "ride_minecart"],
     ["UseObelisk", "use_obelisk"],

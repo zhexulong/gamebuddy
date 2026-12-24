@@ -2782,7 +2782,7 @@ test("pet_animal: the farm-animal branch completes, and the two branches cannot 
 });
 
 /**
- * `use_mine_ladder`'s TWO arms, and the one that used to be admitted without a producer.
+ * `exit_mine`'s TWO arms, and the one that used to be admitted without a producer.
  *
  * `round90` (`2026-11-22T06-04-54-555Z-multiday_routine`, index 107) is the asynchronous shape:
  * `expected=Mine:23,8;actual=Mine:23,8;question=ExitMine;response=Leave`. `transportactions.cs:431` answers
@@ -2794,10 +2794,10 @@ test("pet_animal: the farm-animal branch completes, and the two branches cannot 
  * THE FIRST ASSERTION IS THE ONE THAT FAILS IF THE ASYNCHRONOUS ARM IS REMOVED; the four after it are the arm's own
  * boundaries - the decision is part of the claim, and the arrival location is the postcondition, not its tile.
  */
-test("use_mine_ladder: the asynchronous exit names the decision beside the arrival, and the bare pair is not it", () => {
+test("exit_mine: the asynchronous exit names the decision beside the arrival, and the bare pair is not it", () => {
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       "expected=Mine:23,8;actual=Mine:23,8;question=ExitMine;response=Leave",
     ),
@@ -2806,7 +2806,7 @@ test("use_mine_ladder: the asynchronous exit names the decision beside the arriv
   );
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       "from=UndergroundMine1:1;question=ExitMine;response=Leave;ladder=10,3;actual=Mine:23,8",
     ),
@@ -2814,13 +2814,13 @@ test("use_mine_ladder: the asynchronous exit names the decision beside the arriv
     "the synchronous shape - the answer performed the warp in the same call - stays read",
   );
   assert.equal(
-    completionEvidence("use_mine_ladder", "mine_left", "expected=Mine:23,8;actual=Mine:23,8"),
+    completionEvidence("exit_mine", "mine_left", "expected=Mine:23,8;actual=Mine:23,8"),
     false,
     "no producer mints this pair for this action, so a receipt carrying it claims a success nothing writes",
   );
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       "expected=Mine:23,8;actual=Mine:23,8;question=ExitMine;response=Do nothing",
     ),
@@ -2829,7 +2829,7 @@ test("use_mine_ladder: the asynchronous exit names the decision beside the arriv
   );
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       "expected=Mine:23,8;actual=UndergroundMine1:23,8;question=ExitMine;response=Leave",
     ),
@@ -2839,7 +2839,7 @@ test("use_mine_ladder: the asynchronous exit names the decision beside the arriv
 });
 
 /**
- * `use_mine_ladder`'s EXECUTED IDENTITY, and the receipts that predate it.
+ * `exit_mine`'s EXECUTED IDENTITY, and the receipts that predate it.
  *
  * <p>
  * The exit's ladder is no longer something the caller has to name: the floor she stands on carries one
@@ -2861,16 +2861,16 @@ test("use_mine_ladder: the asynchronous exit names the decision beside the arriv
  * receipt the declared set allows - which is exactly what the pair would have done.
  * </p>
  */
-test("use_mine_ladder: the exit names which half answered for its ladder, and a receipt without the pair still settles", () => {
+test("exit_mine: the exit names which half answered for its ladder, and a receipt without the pair still settles", () => {
   const synchronous = "from=UndergroundMine1:1;question=ExitMine;response=Leave;ladder=10,3;actual=Mine:23,8";
   assert.equal(
-    completionEvidence("use_mine_ladder", "mine_left", synchronous),
+    completionEvidence("exit_mine", "mine_left", synchronous),
     true,
     "the shape the Mod wrote before it could resolve the ladder: five fields, no identity pair, still an exit",
   );
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       `${synchronous};targetId_source=resolved_at_execution;targetId_kind=mineEntranceTargets`,
     ),
@@ -2879,7 +2879,7 @@ test("use_mine_ladder: the exit names which half answered for its ladder, and a 
   );
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       "expected=Mine:23,8;actual=Mine:23,8;question=ExitMine;response=Leave;targetId_source=caller;targetId_kind=mineEntranceTargets",
     ),
@@ -2887,13 +2887,13 @@ test("use_mine_ladder: the exit names which half answered for its ladder, and a 
     "the asynchronous arm reads the pair too: the caller named the ladder and the live one was compared against it",
   );
   assert.equal(
-    completionEvidence("use_mine_ladder", "mine_left", `${synchronous};targetId_source=resolved_at_execution`),
+    completionEvidence("exit_mine", "mine_left", `${synchronous};targetId_source=resolved_at_execution`),
     false,
     "a source with no kind names no family, and a receipt that claims one half answered has to say what it named",
   );
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       `${synchronous};targetId_source=guessed;targetId_kind=mineEntranceTargets`,
     ),
@@ -2902,7 +2902,7 @@ test("use_mine_ladder: the exit names which half answered for its ladder, and a 
   );
   assert.equal(
     completionEvidence(
-      "use_mine_ladder",
+      "exit_mine",
       "mine_left",
       `${synchronous};targetId_source=resolved_at_execution;targetId_kind=none`,
     ),
@@ -2910,7 +2910,7 @@ test("use_mine_ladder: the exit names which half answered for its ladder, and a 
     "`none` is how a refusal spells 'no kind'; a completion that resolved a ladder has one",
   );
   assert.equal(
-    completionEvidence("use_mine_ladder", "mine_left", `${synchronous};facility=mine_exit_ladder@10,3`),
+    completionEvidence("exit_mine", "mine_left", `${synchronous};facility=mine_exit_ladder@10,3`),
     false,
     "a field the declared union does not name is refused BY NAME rather than tolerated beside an otherwise good receipt",
   );

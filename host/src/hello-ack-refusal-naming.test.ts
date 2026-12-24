@@ -31,7 +31,7 @@ import {
  *
  * <p>
  * The second test is the member the live run was actually refused for, at the size it was refused at: the pin's own
- * artifact published `use_mine_ladder.expectedTargetId` at 595 characters while `isValidActionDescriptor` admits at
+ * artifact published `exit_mine.expectedTargetId` at 595 characters while `isValidActionDescriptor` admits at
  * most 512 for an argument's sentence, so ONE descriptor was refused and the whole registration list went with it.
  * </p>
  *
@@ -131,7 +131,7 @@ test("a refused hello acknowledgement names the member that drifted, not only th
 
 test("an argument sentence over the Host's bound refuses the whole acknowledgement, by registration name", () => {
   // THE REFUSAL THE LIVE ATTACH DIED ON, at the size it died on. The lengths here are the three the boundary turns on:
-  // the bound itself, one past it, and the pin's own. `use_mine_ladder` is the registration the run's frame carried.
+  // the bound itself, one past it, and the pin's own. `exit_mine` is the registration the run's frame carried.
   const withSentence = (length: number) => {
     const argumentsOf: Record<string, unknown>[] = [{ name: "x", type: "integer", minimum: 0, maximum: 1000 }];
     if (length > 0)
@@ -144,14 +144,14 @@ test("an argument sentence over the Host's bound refuses the whole acknowledgeme
       });
     return {
       sessionId: "session_01",
-      capabilities: ["use_mine_ladder"],
+      capabilities: ["exit_mine"],
       catalogRevision: 1,
       policyIdentity: { value: "0123456789abcdef0123456789abcdef", capabilityRevision: 1 },
-      enabledActionIds: ["use_mine_ladder"],
+      enabledActionIds: ["exit_mine"],
       presentationLocale: "zh-CN",
       registrations: [
         {
-          actionId: "use_mine_ladder",
+          actionId: "exit_mine",
           familyId: "mine_navigation",
           identityVersion: 1,
           lifecycle: "live_verified",
@@ -177,7 +177,7 @@ test("an argument sentence over the Host's bound refuses the whole acknowledgeme
     assert.equal(validateBridgeMessage(frame(length), scope, now), "invalid_hello_ack");
     assert.equal(
       diagnoseBridgeMessage(frame(length), scope, now),
-      "hello_ack_member:registrations.use_mine_ladder",
+      "hello_ack_member:registrations.exit_mine",
       `${String(length)}: the refusal must name the registration whose sentence has to be shortened`,
     );
   }

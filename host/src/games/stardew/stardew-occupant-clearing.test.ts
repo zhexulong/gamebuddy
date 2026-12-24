@@ -130,13 +130,13 @@ test("the relation states each occupant once, and the pair line covers each acti
     );
 });
 
-test("a twig is cleared by remove_placed_item and no other verb is named for it", () => {
+test("a twig is cleared by clear_twig and no other verb is named for it", () => {
   // THE MEASURED MISWRITE, as the run wrote it: `sweep_scythe` at a twig. The scythe is not a clearer of anything the
-  // declaration answers here, and a twig's own clearer is the axe branch (`remove_placed_item`), which is the action the
+  // declaration answers here, and a twig's own clearer is the axe branch (`clear_twig`), which is the action the
   // Mod's refusals published beside the occupant.
-  assert.deepEqual(clearingActionsOf("twig"), ["remove_placed_item"]);
+  assert.deepEqual(clearingActionsOf("twig"), ["clear_twig"]);
   assert.deepEqual(clearingActionsOf("sweep_scythe"), [], "an action id is not an occupant word, and has no clearer");
-  assert.equal(occupantClearingPairs().includes("twig -> remove_placed_item"), true);
+  assert.equal(occupantClearingPairs().includes("twig -> clear_twig"), true);
   // A WORD NOTHING PUBLISHED OPENS ANSWERS EMPTY rather than inventing a step: the Mod declares those words and the reason
   // it keeps them standing (`TileOccupantKind.Unclearable`), so an empty answer is a fact a reader can stop on.
   assert.deepEqual(clearingActionsOf("bush"), []);

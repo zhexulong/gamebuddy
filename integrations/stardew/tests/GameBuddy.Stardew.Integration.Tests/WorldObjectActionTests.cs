@@ -68,6 +68,20 @@ public sealed class WorldObjectActionTests
         "remove_placed_item_target_not_removable",
         "remove_placed_item_tool_cannot_remove_target",
         "remove_placed_item_out_of_range",
+        "remove_placed_item_furniture_identity_ambiguous",
+        "remove_placed_item_furniture_move_unsupported",
+        "remove_placed_item_target_is_natural_litter",
+        "clear_twig_postcondition_unavailable",
+        "clear_twig_native_exception",
+        "clear_twig_target_not_found",
+        "clear_twig_target_changed",
+        "clear_twig_target_not_removable",
+        "clear_twig_tool_cannot_remove_target",
+        "clear_twig_out_of_range",
+        "clear_twig_furniture_identity_ambiguous",
+        "clear_twig_furniture_move_unsupported",
+        "clear_twig_target_is_natural_litter",
+        "clear_twig_target_not_twig",
         // containers
         "container_source_broken",
         "break_container_source_postcondition_unavailable",
@@ -187,12 +201,16 @@ public sealed class WorldObjectActionTests
         // through the one declared-tool path, and which of the two actually removes THIS object is the object's own
         // answer. A refusal that survives names something the caller can act on (`tool_not_owned:axe_or_pickaxe` from
         // the claim, `tool_cannot_remove_target` from the object) - never the hand the actor happened to be using.
-        executed.Should().Contain("TrySelectDeclaredTool(Game1.player, \"remove_placed_item\"");
-        executed.Should().Contain("ResolveDeclaredTool(Game1.player.Items, \"remove_placed_item\")");
+        executed.Should().Contain("TrySelectDeclaredTool(Game1.player, actionId");
+        executed.Should().Contain("ResolveDeclaredTool(Game1.player.Items, actionId)");
         executed.Should().Contain("candidate => RemovesThisObject(candidate, target)");
-        executed.Should().Contain("\"remove_placed_item_tool_cannot_remove_target\"");
-        executed.Should().Contain("\"remove_placed_item_target_not_removable\"");
-        int selected = StripLineComments(executed).IndexOf("TrySelectDeclaredTool(Game1.player, \"remove_placed_item\"", StringComparison.Ordinal);
+        executed.Should().Contain("codes.ToolCannotRemoveTarget");
+        executed.Should().Contain("codes.TargetNotRemovable");
+        code.Should().Contain("\"clear_twig_tool_cannot_remove_target\"");
+        code.Should().Contain("\"remove_placed_item_tool_cannot_remove_target\"");
+        code.Should().Contain("\"clear_twig_target_not_removable\"");
+        code.Should().Contain("\"remove_placed_item_target_not_removable\"");
+        int selected = StripLineComments(executed).IndexOf("TrySelectDeclaredTool(Game1.player, actionId", StringComparison.Ordinal);
         int @finally = StripLineComments(executed).IndexOf("finally", StringComparison.Ordinal);
         int restore = StripLineComments(executed).IndexOf("RestoreToolSelection(Game1.player, selection)", StringComparison.Ordinal);
         @finally.Should().BeGreaterThan(selected, "the restore is unconditional, so it cannot sit on the success path");

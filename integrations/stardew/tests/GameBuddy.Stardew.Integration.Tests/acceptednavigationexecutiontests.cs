@@ -173,13 +173,13 @@ public sealed class AcceptedNavigationExecutionTests
     /// <summary>
     /// ROUND99's SHAPE, at the layer that decides it: a navigation asked from a mine level for a destination on another
     /// map. `UndergroundMine1` is a graph node with no ordinary legs (its way out is the exit ladder, not a warp), `Farm`
-    /// is four hops away, and the answer must be the LEG THAT LEAVES THIS MAP - the published `use_mine_ladder` target -
+    /// is four hops away, and the answer must be the LEG THAT LEAVES THIS MAP - the published `exit_mine` target -
     /// with the map it lands on, so the caller can act instead of observing again.
     /// </summary>
     [Fact]
     public void MineLevelToFarm_NamesTheLadderOutOfTheMapInsteadOfIndeterminate()
     {
-        const string ladderStep = "use_mine_ladder@mine_entrance_0123456789abcdef";
+        const string ladderStep = "exit_mine@mine_entrance_0123456789abcdef";
         NavigationWorldView view = View(true, true, "UndergroundMine1", at: false) with
         {
             SourceExitStep = ladderStep,
@@ -209,7 +209,7 @@ public sealed class AcceptedNavigationExecutionTests
     [Fact]
     public void AGraphThatDoesNotHoldTheStandingMap_AnswersWithTheLegNotIndeterminate()
     {
-        const string ladderStep = "use_mine_ladder@mine_entrance_0123456789abcdef";
+        const string ladderStep = "exit_mine@mine_entrance_0123456789abcdef";
         NavigationWorldView view = View(true, true, "UndergroundMine1", at: false) with
         {
             SourceExitStep = ladderStep,

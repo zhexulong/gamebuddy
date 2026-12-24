@@ -492,12 +492,12 @@
         "handlerGroup": null
       },
       {
-        "actionId": "use_mine_ladder",
+        "actionId": "exit_mine",
         "identityVersion": 1,
         "lifecycle": "live_verified",
         "kind": "execution",
         "descriptor": {
-          "actionId": "use_mine_ladder",
+          "actionId": "exit_mine",
           "identityVersion": 1,
           "lifecycle": "live_verified",
           "kind": "execution",
@@ -1726,6 +1726,71 @@
         "handlerGroup": null
       },
       {
+        "actionId": "clear_twig",
+        "identityVersion": 1,
+        "lifecycle": "published",
+        "kind": "execution",
+        "descriptor": {
+          "actionId": "clear_twig",
+          "identityVersion": 1,
+          "lifecycle": "published",
+          "kind": "execution",
+          "argumentSchema": {
+            "x": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "y": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "expectedTargetId": {
+              "type": "string",
+              "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+              "resolvedAtExecution": true,
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "outputFacts": {},
+          "resourceTemplate": {
+            "claims": [
+              {
+                "key": "embodied_actor",
+                "value": "ScopePlayer"
+              },
+              {
+                "key": "tool:axe",
+                "value": "AnyUpgrade"
+              }
+            ]
+          },
+          "effect": "write",
+          "postcondition": {
+            "name": "placed_item_removed"
+          },
+          "approach": {
+            "relation": "self_walked"
+          },
+          "targetFamily": "worldObjectTargets",
+          "nativeBinding": "Object.performToolAction",
+          "effects": {
+            "declared": [],
+            "none": "addressed_row_only"
+          },
+          "label": "Clear ground twig litter",
+          "targetKinds": [
+            "world_object"
+          ],
+          "clears": [
+            "twig"
+          ]
+        },
+        "handlerGroup": null
+      },
+      {
         "actionId": "remove_placed_item",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -1790,9 +1855,6 @@
           "label": "Remove a placed object",
           "targetKinds": [
             "world_object"
-          ],
-          "clears": [
-            "twig"
           ]
         },
         "handlerGroup": null
@@ -6250,7 +6312,7 @@
       "use_raft",
       "mount_transport",
       "enter_mine",
-      "use_mine_ladder",
+      "exit_mine",
       "enter_exit",
       "till_soil",
       "pickup_item",
@@ -6269,6 +6331,7 @@
       "bait_crab_pot",
       "place_owned_object",
       "use_bomb",
+      "clear_twig",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -6354,7 +6417,7 @@
       "use_raft",
       "mount_transport",
       "enter_mine",
-      "use_mine_ladder",
+      "exit_mine",
       "till_soil",
       "pickup_item",
       "water_crop",
@@ -6372,6 +6435,7 @@
       "bait_crab_pot",
       "place_owned_object",
       "use_bomb",
+      "clear_twig",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -6482,6 +6546,7 @@
       "clear_cask",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_twig",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6500,6 +6565,7 @@
       "enter_mine",
       "equip_tool",
       "equip_wearable",
+      "exit_mine",
       "express_emote",
       "face_direction",
       "feed_animal",
@@ -6561,7 +6627,6 @@
       "unequip_wearable",
       "use_bomb",
       "use_item",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft",
       "use_warp_item",
@@ -6588,6 +6653,7 @@
       "clear_cask",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_twig",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6606,6 +6672,7 @@
       "enter_mine",
       "equip_tool",
       "equip_wearable",
+      "exit_mine",
       "express_emote",
       "face_direction",
       "feed_animal",
@@ -6667,7 +6734,6 @@
       "unequip_wearable",
       "use_bomb",
       "use_item",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft",
       "use_warp_item",
@@ -6694,6 +6760,7 @@
       "clear_cask",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_twig",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6712,6 +6779,7 @@
       "enter_mine",
       "equip_tool",
       "equip_wearable",
+      "exit_mine",
       "express_emote",
       "face_direction",
       "feed_animal",
@@ -6773,7 +6841,6 @@
       "unequip_wearable",
       "use_bomb",
       "use_item",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft",
       "use_warp_item",
@@ -6784,7 +6851,7 @@
     ],
     "toolRouteProvenance": {
       "namedMounts": 10,
-      "descriptorDerived": 94
+      "descriptorDerived": 95
     },
     "requestValidatorActionIds": [
       "accept_daily_quest",
@@ -6804,6 +6871,7 @@
       "clear_cask",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_twig",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6822,6 +6890,7 @@
       "enter_mine",
       "equip_tool",
       "equip_wearable",
+      "exit_mine",
       "express_emote",
       "face_direction",
       "feed_animal",
@@ -6883,7 +6952,6 @@
       "unequip_wearable",
       "use_bomb",
       "use_item",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft",
       "use_warp_item",
@@ -6910,6 +6978,7 @@
       "clear_cask",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_twig",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -6928,6 +6997,7 @@
       "enter_mine",
       "equip_tool",
       "equip_wearable",
+      "exit_mine",
       "express_emote",
       "face_direction",
       "feed_animal",
@@ -6989,7 +7059,6 @@
       "unequip_wearable",
       "use_bomb",
       "use_item",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft",
       "use_warp_item",
@@ -7016,6 +7085,7 @@
       "clear_cask",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_twig",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -7034,6 +7104,7 @@
       "enter_mine",
       "equip_tool",
       "equip_wearable",
+      "exit_mine",
       "express_emote",
       "face_direction",
       "feed_animal",
@@ -7095,7 +7166,6 @@
       "unequip_wearable",
       "use_bomb",
       "use_item",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft",
       "use_warp_item",
@@ -7244,6 +7314,7 @@
       "clear_cask",
       "clear_fish_pond",
       "clear_hoedirt",
+      "clear_twig",
       "collect_animal_product",
       "collect_building_chest_output",
       "collect_crab_pot_output",
@@ -7262,6 +7333,7 @@
       "enter_mine",
       "equip_tool",
       "equip_wearable",
+      "exit_mine",
       "express_emote",
       "face_direction",
       "feed_animal",
@@ -7323,7 +7395,6 @@
       "unequip_wearable",
       "use_bomb",
       "use_item",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft",
       "use_warp_item",
@@ -7371,6 +7442,7 @@
       "dismount_transport",
       "enter_exit",
       "enter_mine",
+      "exit_mine",
       "face_direction",
       "mount_transport",
       "move_to_tile",
@@ -7378,7 +7450,6 @@
       "ride_bus",
       "ride_minecart",
       "select_mine_elevator_floor",
-      "use_mine_ladder",
       "use_obelisk",
       "use_raft"
     ],
@@ -7416,6 +7487,7 @@
       "claim_mail_attachment",
       "clear_cask",
       "clear_fish_pond",
+      "clear_twig",
       "collect_building_chest_output",
       "color_placed_object",
       "cut_grass",
@@ -7805,6 +7877,11 @@
         "fixtureScenario": "native_world_object_v1"
       },
       {
+        "actionId": "clear_twig",
+        "runner": null,
+        "fixtureScenario": "native_world_object_v1"
+      },
+      {
         "actionId": "remove_placed_item",
         "runner": null,
         "fixtureScenario": "native_world_object_v1"
@@ -7915,7 +7992,7 @@
         "fixtureScenario": "native_talk_to_npc_v1"
       },
       {
-        "actionId": "use_mine_ladder",
+        "actionId": "exit_mine",
         "runner": null,
         "fixtureScenario": "native_mine_use_ladder_exit_v1"
       },
@@ -7962,11 +8039,11 @@
     ],
     "sharedHarnessModule": "lib/stardew-native-smoke-harness-v1.mjs",
     "sharing": {
-      "examined": 101,
+      "examined": 102,
       "runnerFound": 6,
       "sharesHarness": 6,
       "missing": 0,
-      "contractRoute": 95
+      "contractRoute": 96
     },
     "obsoleteRunnerFilenamesAbsent": [
       "run-stardew-move-probe.mjs",

@@ -53,7 +53,7 @@ export function harvestFrictionFromRun(runRoot) {
     const actionId = String(receipt.actionId ?? "");
     const reasonCode = String(receipt.reasonCode ?? "");
     const detail = String(receipt.evidence?.detail ?? "");
-    if (actionId === "use_mine_ladder" && reasonCode === "mine_ladder_descends") {
+    if (actionId === "exit_mine" && reasonCode === "mine_ladder_descends") {
       add(findings, `mine_ladder_direction|${actionId}|${reasonCode}`, () => ({
         category: "mine_ladder_direction",
         actionId,

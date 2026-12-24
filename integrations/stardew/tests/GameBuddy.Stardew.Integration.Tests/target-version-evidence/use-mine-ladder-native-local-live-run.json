@@ -1,6 +1,6 @@
 {
   "schema": "gamebuddy-stardew-native-local-live-run-evidence/v1",
-  "action": "use_mine_ladder",
+  "action": "exit_mine",
   "fixtureScenario": "native_mine_use_ladder_exit_v1",
   "resolvedRunner": "run-stardew-native-local-player-use-mine-ladder-smoke.mjs",
   "recordedFrom": {

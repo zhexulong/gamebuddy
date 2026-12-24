@@ -6,7 +6,7 @@
  * `tools/lib/task-purpose.mjs`, and its `missingFact` sentence is the reason the tree gives for answering `unproven`
  * for that task for ever. That sentence is a claim about TODAY's catalog, and nothing re-read it.
  *
- * Measured 2026-11-16. `mine_ladder_to_depth` said the exit half was `use_mine_ladder`, "which the Mod catalog
+ * Measured 2026-11-16. `mine_ladder_to_depth` said the exit half was `exit_mine`, "which the Mod catalog
  * registers `FarmhandActionLifecycle.Experimental` (`FarmhandActionDefinitions.cs:270`)". The action had been promoted
  * to `LiveVerified` with a live gate runner, a gate row and a fixture, and the line the reason cited now held a
  * different declaration entirely - so the entry named a blocker that no longer existed, cited a line that had moved,

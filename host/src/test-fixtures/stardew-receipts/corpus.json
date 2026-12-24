@@ -1,7 +1,7 @@
 {
   "schema": "gamebuddy-stardew-receipt-corpus/v1",
   "generator": "tools/harvest-stardew-receipts.mjs",
-  "modSourceDigest": "sha256:03c7a5c0a95084314b19c2f6ee27d6023dd03a7f432807a2cf3e77061efe950a",
+  "modSourceDigest": "sha256:74e782153983246fd744f5b8879457893236bcaf384c6e050e578c08c9395bee",
   "runs": [
     {
       "run": "accept_daily_quest",
@@ -818,7 +818,7 @@
     },
     {
       "run": "2026-11-24T09-55-06-982Z-multiday_routine",
-      "actionId": "use_mine_ladder",
+      "actionId": "exit_mine",
       "state": "succeeded",
       "reasonCode": "mine_left",
       "evidence": {

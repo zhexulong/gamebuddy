@@ -62,7 +62,7 @@ internal sealed record NavigationWorldView(
 {
     /// <summary>
     /// The leg OUT of the map the body stands on when that map's way out is not an ordinary warp, as the step a caller
-    /// can take: <c>use_mine_ladder@mine_entrance_&lt;16 hex&gt;</c> for the exit ladder a mine level's own Buildings layer
+    /// can take: <c>exit_mine@mine_entrance_&lt;16 hex&gt;</c> for the exit ladder a mine level's own Buildings layer
     /// carries. Null when every way out of this map is a warp or a door, which the topology already routes.
     ///
     /// <para>

@@ -70,7 +70,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   // measures. What replaced it is the only thing a clearing receipt can prove: `cut_weeds`, `cut_grass`, `break_rock`
   // and `chop_tree` each name the opaque `target` id they removed, so a day's work is a COUNT of separate pieces - see
   // `clear_ground_clutter` in `task-purpose.mjs`, which is the criterion that decides it.
-  clear_ground_clutter: Object.freeze(["cut_weeds", "cut_grass", "break_rock", "chop_tree"]),
+  clear_ground_clutter: Object.freeze(["cut_weeds", "cut_grass", "break_rock", "chop_tree", "clear_twig"]),
   water_and_harvest: Object.freeze(["harvest_crop", "plant_seed", "water_crop"]),
   forage_and_trees: Object.freeze(["pickup_item", "shake_tree", "harvest_fruit_tree", "chop_tree"]),
   craft_and_place_machine: Object.freeze(["craft_item", "place_owned_object", "machine_inspect"]),
@@ -101,7 +101,7 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
     "enter_exit",
     "navigate_to_destination",
     "enter_mine",
-    "use_mine_ladder",
+    "exit_mine",
     "break_rock",
     "break_container",
   ]),
@@ -126,7 +126,13 @@ const SCENARIO_TASK_ACTION_HINTS = Object.freeze({
   ]),
   store_and_sort: Object.freeze(["chest_store", "chest_retrieve", "pickup_item"]),
   tend_the_animals: Object.freeze(["pet_animal", "feed_animal", "collect_animal_product", "water_pet_bowl"]),
-  tidy_and_repair: Object.freeze(["break_resource_clump", "clear_hoedirt", "remove_placed_item", "break_container"]),
+  tidy_and_repair: Object.freeze([
+    "break_resource_clump",
+    "clear_hoedirt",
+    "remove_placed_item",
+    "clear_twig",
+    "break_container",
+  ]),
   dress_and_display: Object.freeze(["equip_wearable", "unequip_wearable", "dress_mannequin", "set_sign_display"]),
   // THE ONLY TASK WHOSE SHAPE IS LONGER THAN ONE VIEW, and after the `2x18` bed was cut it is the only one whose
   // purpose is a shape at all. Target discovery is Chebyshev radius 6, so every snapshot is a 13x13 window and no

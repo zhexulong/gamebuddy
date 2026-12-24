@@ -78,6 +78,7 @@ test("actionIds projection maps request handlers to registered action ids", () =
     "collect_animal_product",
     "enter_exit",
     "enter_mine",
+    "exit_mine",
     "fish_here",
     "mount_transport",
     "move_to_tile",
@@ -86,7 +87,6 @@ test("actionIds projection maps request handlers to registered action ids", () =
     "ride_minecart",
     "select_mine_elevator_floor",
     "use_item",
-    "use_mine_ladder",
     "use_obelisk",
     "use_warp_item",
   ]);

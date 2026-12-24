@@ -116,7 +116,7 @@ function hasMineElevatorFloorCompletionEvidence(detail: string): boolean {
  * All three prove the same declared/reached level; none is admitted with a foreign shape.
  */
 /**
- * `use_mine_ladder`'s two real completions, and BOTH of them name the decision that drove the ladder.
+ * `exit_mine`'s two real completions, and BOTH of them name the decision that drove the ladder.
  *
  * <para>
  * THE SYNCHRONOUS ONE is the answer itself: the game's `ExitMine_Leave` response performs the warp inside
@@ -710,7 +710,7 @@ function declaresEvidenceKeys(
  * Whether every field the receipt carries is one this rule declares, and an unexpected field recorded by name.
  *
  * For the rules whose evidence grammar is several SHAPES rather than one key list (`enter_mine`'s three arrivals,
- * `use_mine_ladder`'s two exits): each shape is checked as before, and this states the union those shapes may cover, so
+ * `exit_mine`'s two exits): each shape is checked as before, and this states the union those shapes may cover, so
  * a field no shape knows is still refused BY NAME instead of by a key count.
  */
 function hasOnlyDeclaredEvidenceFields(
@@ -993,7 +993,7 @@ const MINE_EXIT_SYNCHRONOUS_KEYS = Object.freeze(["from", "question", "response"
 const MINE_EXIT_ARRIVAL_KEYS = Object.freeze(["expected", "actual", "question", "response"]);
 
 /**
- * The union `use_mine_ladder`'s two exits may name, plus the identity pair.
+ * The union `exit_mine`'s two exits may name, plus the identity pair.
  *
  * <p>
  * THE PAIR IS DECLARED AND NOT REQUIRED, which is the answer to "would an older receipt still settle?": one produced
@@ -2709,6 +2709,44 @@ export const USE_BOMB_EVIDENCE_KEYS: readonly string[] = Object.freeze([
   "settled_by",
 ]);
 
+const verifyRemovedWorldObject: CompletionContract = (claim) => {
+  // Evidence literal: target;location;tile;item;type;tool;tool_kind;slot;swings;removed;
+  // tile_object_after;placed_target;drops;drop_count;stamina_before;stamina_after.
+  // The removal is proved by the tile being empty afterwards, never by a native return value.
+  return (
+    claim.reasonCode === "placed_item_removed" &&
+    declaredCompletionEvidence(
+      claim.detail,
+      [
+        "target",
+        "location",
+        "tile",
+        "item",
+        "type",
+        "tool",
+        "tool_kind",
+        "slot",
+        "swings",
+        "removed",
+        "tile_object_after",
+        ...STARDEW_PLACED_PIECE_IDENTITY_FIELDS,
+        "drops",
+        "drop_count",
+        "stamina_before",
+        "stamina_after",
+      ],
+      (e) =>
+        hasOpaqueIdEvidenceValue(e.target) &&
+        e.removed === "true" &&
+        e.tile_object_after === "none" &&
+        (e.tool_kind === "axe" || e.tool_kind === "pickaxe") &&
+        Number.isSafeInteger(Number(e.swings)) &&
+        Number(e.swings) >= 1 &&
+        Number(e.drop_count) === (e.drops === undefined || e.drops.length === 0 ? 0 : e.drops.split("|").length),
+    )
+  );
+};
+
 export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
   place_owned_object: (claim) => {
     // Evidence literal: farmhandexecutioncontroller.worldobjectactions.cs ExecutePlaceOwnedObject —
@@ -2789,52 +2827,8 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
       )
     );
   },
-  remove_placed_item: (claim) => {
-    // Evidence literal: ExecuteRemovePlacedItem — target;location;tile;item;type;tool;tool_kind;
-    // slot;swings;removed;tile_object_after;placed_target;drops;drop_count;stamina_before;stamina_after.
-    // The removal is proved by the tile being empty afterwards, never by a native return value.
-    //
-    // `placed_target` IS DECLARED AND NOT READ, and it is the identity statement rather than a second proof of the
-    // removal: `NamePlacedPieceAfterWrite` (`farmhandexecutioncontroller.worldobjectactions.cs`) writes the id the NEXT
-    // furniture action and every observation will use for whatever stands on that tile, and after a removal it is
-    // `none`. Measured `round92`: two real removals (`removed=true;tile_object_after=none`) were refused
-    // `succeeded_receipt_without_its_own_postcondition` because this list omitted the field, so a success was refused
-    // for an extra key it was right to publish. Reading it as a second emptiness clause would be one fact with two
-    // spellings - `tile_object_after=none` already states it. It comes from the helper's own declaration rather than
-    // a list here: the same helper composes `place_owned_object`, `rotate_furniture` and `put_item_in_fish_tank`.
-    return (
-      claim.reasonCode === "placed_item_removed" &&
-      declaredCompletionEvidence(
-        claim.detail,
-        [
-          "target",
-          "location",
-          "tile",
-          "item",
-          "type",
-          "tool",
-          "tool_kind",
-          "slot",
-          "swings",
-          "removed",
-          "tile_object_after",
-          ...STARDEW_PLACED_PIECE_IDENTITY_FIELDS,
-          "drops",
-          "drop_count",
-          "stamina_before",
-          "stamina_after",
-        ],
-        (e) =>
-          hasOpaqueIdEvidenceValue(e.target) &&
-          e.removed === "true" &&
-          e.tile_object_after === "none" &&
-          (e.tool_kind === "axe" || e.tool_kind === "pickaxe") &&
-          Number.isSafeInteger(Number(e.swings)) &&
-          Number(e.swings) >= 1 &&
-          Number(e.drop_count) === (e.drops === undefined || e.drops.length === 0 ? 0 : e.drops.split("|").length),
-      )
-    );
-  },
+  remove_placed_item: (claim) => verifyRemovedWorldObject(claim),
+  clear_twig: (claim) => verifyRemovedWorldObject(claim),
   break_container: (claim) => {
     // Evidence literal: ExecuteBreakContainerSource — target;location;tile;item;type;tool;slot;
     // swings;container_gone;tile_object_after;drops;drop_count;stamina_before;stamina_after.
@@ -3964,7 +3958,7 @@ export const STARDEW_COMPLETION_CONTRACTS = Object.freeze({
     //     actual=<loc>:<x>,<y>;level=<level>
     return claim.reasonCode === "mine_entered" && hasMineEntryCompletionEvidence(claim.detail);
   },
-  use_mine_ladder: (claim) => {
+  exit_mine: (claim) => {
     // Two producers, one meaning (`mine_left`, the actor is out of the mine):
     //   farmhandexecutioncontroller.transportactions.cs — the answer performed the warp in the same call:
     //     from=<loc>:<level>;question=ExitMine;response=Leave;ladder=<x>,<y>;actual=<loc>:<x>,<y>

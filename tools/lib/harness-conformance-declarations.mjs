@@ -917,7 +917,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "package's own reader, which this gate only schedules - measured 2026-11-25: `49104c70`'s 120,907-byte " +
       "`action-surface.v1.json` handed to `runActionSurfaceCheck` refuses with `stardew_action_surface_bounds` and the " +
       "gate exits 1, and so does THIS artifact with one argument `description` inflated to the 595 characters " +
-      "`use_mine_ladder.expectedTargetId` published (`travel.x`), which is the defect the gate exists for. The " +
+      "`exit_mine.expectedTargetId` published (`travel.x`), which is the defect the gate exists for. The " +
       "producer-side falsifier is `integrations/stardew/tests/GameBuddy.Stardew.Core.Tests/" +
       "ArgumentDescriptionFitsTheWireBoundTests.cs` (`test:stardew:core`), whose " +
       "`ASentenceOneCharacterOverTheBoundIsRefusedNamingTheActionTheArgumentAndBothNumbers` hands " +
@@ -1019,7 +1019,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "delegates to the Mod package's own `runActionSurfaceCheck`, so its default run prints that reader's verdict " +
       "(`{schema, catalogRevision, status, artifact, actions, ...}`) rather than a `{gate, checks[]}` report; its " +
       "falsifier is gates/stardew/check-action-surface-artifact.test.mjs, which copies the reader and the artifact into " +
-      "the OS temp directory and injects the 595-character `use_mine_ladder.expectedTargetId` description that refused " +
+      "the OS temp directory and injects the 595-character `exit_mine.expectedTargetId` description that refused " +
       "the whole hello_ack list on 2026-11-25 (`stardew_action_surface_artifact_refused: stardew_action_surface_bounds`, " +
       "exit 1) while the unmodified copy prints `actions examined 106` and exits 0",
   },
@@ -1503,7 +1503,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "findings F` plus one line per expired claim, so its reading is lines and not a `{gate, checks[]}` report; its " +
       "falsifier suite is tools/check-stardew-task-gap-reasons.test.mjs, run by `test:stardew-task-gap-reasons`, and its " +
       "two `red-proof:` markers are the falsifiers: `history` - the real tree on 2026-11-16 printed `gaps examined 10 · " +
-      "expired 1` and `gap_reason_no_longer_holds:mine_ladder_to_depth:action_use_mine_ladder_lifecycle`, exit 1, " +
+      "expired 1` and `gap_reason_no_longer_holds:mine_ladder_to_depth:action_exit_mine_lifecycle`, exit 1, " +
       "because the entry cited `FarmhandActionLifecycle.Experimental` for an action the surface had promoted and the line " +
       "it cited had moved on - and `inject` - an `absent_evidence_field` claim naming a field the action's receipt " +
       "carries, and an `action_lifecycle` claim naming a lifecycle the catalog does not declare, both " +

@@ -4069,7 +4069,7 @@
           "$ref": "#/$defs/tile"
         },
         "kind": {
-          "description": "Which way this ladder goes. A floor publishes its way out (exit, Buildings tile 115, owned by use_mine_ladder) and, once a stone is broken, its way down (descent, tile 173, owned by enter_mine); the map's own entrance tile is `entrance`. The two actions are mutually exclusive, so a row that does not say which it is cannot be chosen correctly.",
+          "description": "Which way this ladder goes. A floor publishes its way out (exit, Buildings tile 115, owned by exit_mine) and, once a stone is broken, its way down (descent, tile 173, owned by enter_mine); the map's own entrance tile is `entrance`. The two actions are mutually exclusive, so a row that does not say which it is cannot be chosen correctly.",
           "type": "string",
           "enum": [
             "entrance",
@@ -8461,13 +8461,14 @@
             "withdraw_silo_hay",
             "use_obelisk",
             "place_owned_object",
+            "clear_twig",
             "remove_placed_item",
             "move_placed_furniture",
             "rotate_furniture",
             "remove_fence",
             "put_item_in_fish_tank",
             "place_item_on_pedestal",
-            "use_mine_ladder",
+            "exit_mine",
             "break_container",
             "toggle_animal_door",
             "load_building_chest",

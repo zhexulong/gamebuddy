@@ -700,7 +700,7 @@ test("a plan answer warns when a coordinate box filtered a radius-6 family and m
   assert.match(note, /x47\.\.49,y9\.\.29/u);
   assert.match(note, /x42\.\.54,y12\.\.24/u);
   assert.match(note, /snapshot\.observed/u);
-  assert.match(note, /twig -> remove_placed_item/u);
+  assert.match(note, /twig -> clear_twig/u);
 });
 
 test("a partial plan that dropped duplicate seedTargets rows explains why seedTargets repeated the tile", () => {

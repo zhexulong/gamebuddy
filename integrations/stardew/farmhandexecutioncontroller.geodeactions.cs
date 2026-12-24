@@ -83,7 +83,7 @@ namespace GameBuddy.Stardew;
 //
 // MODAL OWNERSHIP. The menu is opened by THIS execution, so it is registered through the one
 // owner lease before it exists and released after it is gone
-// (farmhandexecutioncontroller.cs:332-358, the same lease `use_mine_ladder` takes at
+// (farmhandexecutioncontroller.cs:332-358, the same lease `exit_mine` takes at
 // farmhandexecutioncontroller.transportactions.cs:418). Without the lease a menu seen by the
 // world-change arbitration would be read as an external interruption of the action that opened
 // it (farmhandexecutioncontroller.cs:1956-1970).

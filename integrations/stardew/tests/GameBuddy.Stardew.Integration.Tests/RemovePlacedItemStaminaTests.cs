@@ -24,8 +24,8 @@ public sealed class RemovePlacedItemStaminaTests
         string targetId = ExecutionManager.BuildPlacedItemTargetId(harness.Farm, 8, 7, twig);
         Game1.player.Stamina = 16f;
 
-        LocalExecutionReceipt receipt = harness.Manager("remove_placed_item")
-            .RequestLocalRemovePlacedItem("twig_at_sixteen_stamina", 0, 8, 7, targetId,
+        LocalExecutionReceipt receipt = harness.Manager("clear_twig")
+            .RequestLocalClearTwig("twig_at_sixteen_stamina", 8, 7, targetId,
                 harness.Deadline());
 
         receipt.ReasonCode.Should().NotBe("insufficient_stamina", "a 16-stamina twig is one swing, not a twelve-swing crate");

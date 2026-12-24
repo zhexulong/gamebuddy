@@ -79,7 +79,7 @@ function compile(script: string): CompiledPlan {
   return compilePlanScript({ script }, { snapshot: mineFloor, actions });
 }
 test("a mine ladder action is refused at compile time when the live ladder kind belongs to the other action", () => {
-  const result = compile("builder.use_mine_ladder({ x: 8, y: 9 });");
+  const result = compile("builder.exit_mine({ x: 8, y: 9 });");
   assert.equal(result.status, "refused");
   assert.equal(
     result.reasonCode,
@@ -90,7 +90,7 @@ test("a mine ladder action is refused at compile time when the live ladder kind 
 test("a mine ladder refusal reads mineEntranceTargets.kind when fixedInteractionPoints omits the tile", () => {
   const withoutFixed = { ...mineFloor, fixedInteractionPoints: [] } as Snapshot;
   const descent = compilePlanScript(
-    { script: "builder.use_mine_ladder({ x: 8, y: 9 });" },
+    { script: "builder.exit_mine({ x: 8, y: 9 });" },
     { snapshot: withoutFixed, actions },
   );
   assert.equal(descent.status, "refused");
@@ -105,6 +105,6 @@ test("a mine ladder refusal reads mineEntranceTargets.kind when fixedInteraction
   assert.equal(exit.status, "refused");
   assert.equal(
     exit.reasonCode,
-    "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mine_ladder_up:use_action=use_mine_ladder",
+    "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mine_ladder_up:use_action=exit_mine",
   );
 });

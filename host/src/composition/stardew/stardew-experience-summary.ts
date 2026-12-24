@@ -68,7 +68,15 @@ const ACTION_ACTIVITY_BUCKETS: readonly Readonly<{
   en: string;
 }>[] = Object.freeze([
   {
-    actions: ["cut_weeds", "cut_grass", "break_rock", "remove_placed_item", "break_resource_clump", "chop_tree"],
+    actions: [
+      "cut_weeds",
+      "cut_grass",
+      "break_rock",
+      "remove_placed_item",
+      "clear_twig",
+      "break_resource_clump",
+      "chop_tree",
+    ],
     zh: "清理地里杂草与石块",
     en: "cleared farm debris and weeds",
   },
@@ -111,7 +119,7 @@ const ACTION_ACTIVITY_BUCKETS: readonly Readonly<{
     en: "fished by the water",
   },
   {
-    actions: ["enter_mine", "use_mine_ladder"],
+    actions: ["enter_mine", "exit_mine"],
     zh: "下矿探索",
     en: "explored the mines",
   },

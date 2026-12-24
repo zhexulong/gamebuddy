@@ -6,7 +6,7 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// The decompiled-game half of <c>use_mine_ladder</c>: the case number, the question key and the response the action
+/// The decompiled-game half of <c>exit_mine</c>: the case number, the question key and the response the action
 /// drives are read out of the target version's own source, so a game bump that renumbers the ladder tile or renames
 /// the question fails here by line rather than as a silent no-op in a live run.
 ///

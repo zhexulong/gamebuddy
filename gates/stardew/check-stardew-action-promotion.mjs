@@ -267,7 +267,7 @@ export function writePostconditionEngineFacts({ sources = readModSources() } = {
 /**
  * The lag this whole ladder keeps producing: a live run passes, its receipt is
  * recorded, and the catalog keeps saying `experimental` - so the Agent cannot see
- * the action at all. Measured 2026-11-04: `use_mine_ladder` had its
+ * the action at all. Measured 2026-11-04: `exit_mine` had its
  * `mine_left` receipt and was still experimental, and the first-day mine task in
  * round34 could not descend.
  *

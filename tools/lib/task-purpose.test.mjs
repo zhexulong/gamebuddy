@@ -98,11 +98,11 @@ const ENTERED_MINE = receipt("enter_mine", {
   reasonCode: "mine_entered",
   evidence: { detail: "level=11;tile=6,6;from_level=10" },
 });
-// The mine's OWN exit ladder: `use_mine_ladder`'s `mine_left` terminal, in the two shapes the Host's rule admits - the
+// The mine's OWN exit ladder: `exit_mine`'s `mine_left` terminal, in the two shapes the Host's rule admits - the
 // five-key synchronous one (the question the level asked, the answer given, the ladder tile and where she came out) and
 // the four-key asynchronous one, where the engine's own warp settles it and the receipt carries the decision beside the
 // `expected`/`actual` pair. Here the synchronous one.
-const LEFT_BY_LADDER = receipt("use_mine_ladder", {
+const LEFT_BY_LADDER = receipt("exit_mine", {
   reasonCode: "mine_left",
   evidence: { detail: "from=mine_shaft_11;question=ExitMine;response=Leave;ladder=6,7;actual=Farm:64,15" },
 });
@@ -1076,7 +1076,7 @@ test("mine_delve: the surface rock that started this gate does not accomplish th
 });
 
 test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the named gap is gone", () => {
-  // THE EXPIRED GAP, and the reason this suite has a date on it. The entry read: `use_mine_ladder` "is
+  // THE EXPIRED GAP, and the reason this suite has a date on it. The entry read: `exit_mine` "is
   // `FarmhandActionLifecycle.Experimental` (`FarmhandActionDefinitions.cs:270`): the action is not published, so no run
   // can dispatch it and no receipt can prove a ladder was taken". The action was promoted to `LiveVerified` - live gate
   // runner, gate row, fixture, promotion parity - and the cited line came to hold a different declaration, so the entry
@@ -1093,7 +1093,7 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
   assert.equal(ladderOnly.state, "not_achieved", "a ladder taken with no mine entered is not a level worked");
   assert.deepEqual(
     ladderOnly.admittedActionIds,
-    ["use_mine_ladder"],
+    ["exit_mine"],
     "its postcondition IS admitted - it is not the purpose",
   );
 
@@ -1105,7 +1105,7 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
   assert.match(left.purpose ?? "", /worked deeper/);
 
   // THE FALSE GREEN THIS CRITERION USED TO PASS. MEASURED `multiplayer-loop-a998908a` day 3: `enter_mine` then
-  // `use_mine_ladder` - whose postcondition is `mine_left`, the way UP - with no rock broken and a deepest floor of 1, and
+  // `exit_mine` - whose postcondition is `mine_left`, the way UP - with no rock broken and a deepest floor of 1, and
   // the day was recorded `achieved` while the sentence she had read asked her to go deeper and bring ore back.
   const roundTripOnly = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, LEFT_BY_LADDER]);
   assert.equal(roundTripOnly.state, "not_achieved", "entering and leaving is a round trip, not a level worked");
@@ -1126,7 +1126,7 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
   // was 1, and one refused receipt of an action the criterion reads turned the whole verdict into `unproven` - the least
   // useful of the three answers for a day that plainly did not go deep enough.
   const refusedLadder = Object.freeze({
-    ...receipt("use_mine_ladder", { reasonCode: "mine_exit_refused", evidence: { detail: "ladder=6,7" } }),
+    ...receipt("exit_mine", { reasonCode: "mine_exit_refused", evidence: { detail: "ladder=6,7" } }),
     state: "rejected",
   });
   const floorOutranksRefusal = judgeTaskPurpose(
@@ -1148,7 +1148,7 @@ test("mine_ladder_to_depth: the level's own exit ladder is a proven fact, so the
     "not_achieved",
     "with no floor the steps decide, and they were not all taken",
   );
-  assert.match(String(refusalWithoutAFloor.detail), /use_mine_ladder/u);
+  assert.match(String(refusalWithoutAFloor.detail), /exit_mine/u);
   const noFloorNamed = judgeTaskPurpose("mine_ladder_to_depth", [ENTERED_MINE, BROKE_ROCK, LEFT_BY_LADDER], []);
   assert.equal(noFloorNamed.state, "unproven", "no snapshot named a floor, so this record cannot decide the day");
 });
@@ -1957,7 +1957,7 @@ test("round77 day 2: a refusal of an action the criterion does not read is not `
   assert.equal(
     judged.state,
     "not_achieved",
-    "the day dispatched neither enter_mine nor use_mine_ladder, so the receipts are complete evidence that no level was worked - `unproven` told the player the opposite",
+    "the day dispatched neither enter_mine nor exit_mine, so the receipts are complete evidence that no level was worked - `unproven` told the player the opposite",
   );
   assert.equal(judged.reasonCode, "task_purpose_not_achieved");
 });
@@ -2369,7 +2369,7 @@ test("water_and_harvest: a day with no watering and no harvest is not the day", 
  * ROUND90'S MINE DAY: four swings that landed and did not finish, plus the exit ladder.
  *
  * `2026-11-22T06-04-54-555Z-multiday_routine`, day 1 `mine_delve`, published its `refusedReceipts` with five rows: four
- * `break_rock` and one `use_mine_ladder`, all `succeeded_receipt_without_its_own_postcondition`. Two different facts
+ * `break_rock` and one `exit_mine`, all `succeeded_receipt_without_its_own_postcondition`. Two different facts
  * were under one label.
  *
  * THE FOUR. `removed=false;durability_after=1` on a rock with `durability_before=2` is the Mod saying the swing landed
@@ -2398,7 +2398,7 @@ test("round90 day 1: a swing that landed without finishing is a reading, not an 
     damaged("rock_source_3203471156868548", 266),
     damaged("rock_source_d04d702803fab9d2", 244),
     damaged("rock_source_d4a0eef106584bcd", 216),
-    receipt("use_mine_ladder", {
+    receipt("exit_mine", {
       reasonCode: "mine_left",
       evidence: { detail: "expected=Mine:23,8;actual=Mine:23,8;question=ExitMine;response=Leave" },
     }),
@@ -2423,7 +2423,7 @@ test("round90 day 1: a swing that landed without finishing is a reading, not an 
   );
   assert.deepEqual(
     judged.admittedActionIds,
-    ["use_mine_ladder"],
+    ["exit_mine"],
     "the exit ladder is the one completion of the five, and it is admitted",
   );
   assert.equal(

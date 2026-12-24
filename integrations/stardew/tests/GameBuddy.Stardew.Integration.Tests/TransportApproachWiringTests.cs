@@ -38,7 +38,7 @@ public sealed class TransportApproachWiringTests
     [Theory]
     [InlineData("mount_transport", "RequestLocalMountTransport", "ExecuteMountTransport", "ResolveHorseTarget(location, expectedTargetId)", "\"horse_target_out_of_range\"", 1)]
     [InlineData("enter_mine", "RequestLocalEnterMine", "ExecuteEnterMineLadder", "ResolveMineLadderTarget(", "\"mine_ladder_out_of_range\"", 2)]
-    [InlineData("use_mine_ladder", "RequestLocalUseMineLadder", "ExecuteUseMineLadder", "ResolveMineLadderTarget(", "\"mine_exit_ladder_out_of_range\"", 1)]
+    [InlineData("exit_mine", "RequestLocalUseMineLadder", "ExecuteUseMineLadder", "ResolveMineLadderTarget(", "\"mine_exit_ladder_out_of_range\"", 1)]
     [InlineData("use_raft", "RequestLocalUseRaft", "ExecuteUseRaft", "\"raft_target_not_water\"", "\"raft_target_out_of_range\"", 1)]
     public void AnOutOfRangeTransportTarget_AdmitsAnApproach_InsteadOfRefusing(
         string actionId,
@@ -180,7 +180,7 @@ public sealed class TransportApproachWiringTests
     [Theory]
     [InlineData("mount_transport")]
     [InlineData("enter_mine")]
-    [InlineData("use_mine_ladder")]
+    [InlineData("exit_mine")]
     public void ASelfWalkingActionDeclaresSelfWalked(string actionId)
     {
         // `approachRequirement` is published through `plan_shape`. Once the action walks in itself, "you

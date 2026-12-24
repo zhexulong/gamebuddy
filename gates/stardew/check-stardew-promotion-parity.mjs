@@ -37,11 +37,11 @@
  * `GATE_EXEMPT_PUBLISHED_ACTIONS` is the one declared carve-out: an action published without an ordinary-pipeline
  * descriptor projection names the runner that covers it instead, so its missing row is not a finding.
  *
- * red-proof: inject  deleting use_mine_ladder's gate row from the published gate table ->
- *   `promotion_places_disagree:use_mine_ladder:catalog=live_verified;gate=absent`
+ * red-proof: inject  deleting exit_mine's gate row from the published gate table ->
+ *   `promotion_places_disagree:exit_mine:catalog=live_verified;gate=absent`
  *   (tools/check-stardew-promotion-parity.test.mjs)
- * red-proof: inject  adding use_mine_ladder back into the experimental runner map while the catalog stays
- *   `live_verified` -> `promotion_places_disagree:use_mine_ladder:catalog=live_verified;`
+ * red-proof: inject  adding exit_mine back into the experimental runner map while the catalog stays
+ *   `live_verified` -> `promotion_places_disagree:exit_mine:catalog=live_verified;`
  *   `experimental=present:run-stardew-native-local-player-use-mine-ladder-smoke.mjs`
  *   (tools/check-stardew-promotion-parity.test.mjs)
  */

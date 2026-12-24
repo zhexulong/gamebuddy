@@ -8,7 +8,7 @@ namespace GameBuddy.Stardew.Core.Tests;
 /// ONE OVER-LONG SENTENCE REFUSES THE WHOLE ATTACH, so the sentence is refused where it is AUTHORED.
 ///
 /// <para>
-/// Measured 2026-11-25: <c>use_mine_ladder</c>'s <c>expectedTargetId</c> sentence was 595 characters, the Host's
+/// Measured 2026-11-25: <c>exit_mine</c>'s <c>expectedTargetId</c> sentence was 595 characters, the Host's
 /// <c>isValidActionDescriptor</c> bounded an argument description at 512, and one refused descriptor refuses the WHOLE
 /// <c>hello_ack</c> registration list (<c>invalid_hello_ack</c>) - so no tool mounted and no session attached. The
 /// producer had no bound at all: the artifact gateway stated one, the wire stated another, and the C# that writes BOTH

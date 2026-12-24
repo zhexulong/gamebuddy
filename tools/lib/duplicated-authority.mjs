@@ -126,6 +126,7 @@ const PUBLISHED_ACTION_IDS = [
   "place_crab_pot",
   "bait_crab_pot",
   "place_owned_object",
+  "clear_twig",
   "remove_placed_item",
   "break_container",
   "chop_tree",

@@ -99,7 +99,7 @@ function ladderRow(overrides: Record<string, unknown> = {}): Record<string, unkn
 
 test("a mine ladder row states which way it goes, or it is not a row", () => {
   // MEASURED round f4c1fc76 (2026-12-08): a floor published its way out (tile 115) and its way down (tile 173) in ONE family
-  // with no way to tell them apart, so the companion pressed the exit ladder with `use_mine_ladder` and the engine's own
+  // with no way to tell them apart, so the companion pressed the exit ladder with `exit_mine` and the engine's own
   // `ExitMine` question took her to the surface. `deepestMineAtLeast: 2` was unreachable for that reason alone - the two
   // actions that consume these rows are mutually exclusive, so a row that does not name its kind cannot be chosen from.
   assert.equal(isMineEntranceTargetFact(ladderRow()), true);

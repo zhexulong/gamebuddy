@@ -798,8 +798,8 @@ test("a completed loop report carries harvested friction from its timeline and s
     writeFileSync(
       join(traceRoot, "timeline.jsonl"),
       [
-        receipt(1_000, "use_mine_ladder", "mine_ladder_descends", "exit ladder read as descending"),
-        receipt(2_000, "use_mine_ladder", "mine_ladder_descends", "exit ladder read as descending again"),
+        receipt(1_000, "exit_mine", "mine_ladder_descends", "exit ladder read as descending"),
+        receipt(2_000, "exit_mine", "mine_ladder_descends", "exit ladder read as descending again"),
         receipt(3_000, "break_rock", "rock_source_damaged", "durability_before=3"),
         receipt(
           4_000,
@@ -825,7 +825,7 @@ test("a completed loop report carries harvested friction from its timeline and s
     assert.equal(written.friction.examined, 5);
     const findings = written.friction.findings;
     const ladder = findings.find((finding) => finding.category === "mine_ladder_direction");
-    assert.equal(ladder.actionId, "use_mine_ladder");
+    assert.equal(ladder.actionId, "exit_mine");
     assert.equal(ladder.reasonCode, "mine_ladder_descends");
     assert.equal(ladder.count, 2);
     const rock = findings.find((finding) => finding.category === "multi_durability_rock");

@@ -278,7 +278,7 @@ internal sealed partial class ExecutionManager
         if (!exit.Accepted)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, exit.RefusalCode, exit.Evidence);
         if (!IsTileWithinChebyshevRadius(Game1.player, exit.TileX, exit.TileY, 1))
-            return this.TryBeginToolApproach(requestId, executionId, "use_mine_ladder", location, exit.TileX, exit.TileY, expectedTargetId,
+            return this.TryBeginToolApproach(requestId, executionId, "exit_mine", location, exit.TileX, exit.TileY, expectedTargetId,
                 (arrivalExecutionId, arrivalRequestId) => this.ExecuteUseMineLadder(arrivalExecutionId, arrivalRequestId, targetX, targetY, expectedTargetId, resolvedAtExecution, requestedDeadlineMs), nowMs, requestedDeadlineMs);
 
         return this.ExecuteUseMineLadder(executionId, requestId, targetX, targetY, expectedTargetId, resolvedAtExecution, requestedDeadlineMs);
@@ -339,7 +339,7 @@ internal sealed partial class ExecutionManager
         // fields its completion contract already reads (`hasMineExitCompletionEvidence`, whose declared set carries
         // `TARGET_IDENTITY_EVIDENCE_KEYS`), and accepts its ABSENCE too - a receipt from before this action could resolve
         // its ladder still settles, because the pair is declared and not required.
-        string identity = DescribeTargetIdentity("use_mine_ladder", resolvedAtExecution);
+        string identity = DescribeTargetIdentity("exit_mine", resolvedAtExecution);
         MineLadderTargetResolution exit = ResolveMineLadderTarget(location, targetX, targetY, expectedTargetId, MineLadderKind.Exit);
         if (!exit.Accepted)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, exit.RefusalCode, exit.Evidence);
@@ -401,7 +401,7 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "mine_left",
                 $"from={origin}:{originLevel};question={MineExitQuestionKey};response={MineExitResponseKey};ladder={exit.TileX},{exit.TileY};actual={Game1.player.currentLocation?.NameOrUniqueName ?? "none"}:{Game1.player.TilePoint.X},{Game1.player.TilePoint.Y};{identity}");
 
-        LocalTravelSpec exitSpecification = new(executionId, requestId, "use_mine_ladder", origin, exit.TileX, exit.TileY, destinationLocation, destinationX, destinationY, this.revision, requestedDeadlineMs);
+        LocalTravelSpec exitSpecification = new(executionId, requestId, "exit_mine", origin, exit.TileX, exit.TileY, destinationLocation, destinationX, destinationY, this.revision, requestedDeadlineMs);
         this.slots.Travel.Assign(exitSpecification);
         return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "mine_exit_pending",
             $"from={origin}:{originLevel};question={MineExitQuestionKey};response={MineExitResponseKey};ladder={exit.TileX},{exit.TileY};target={destinationLocation}:{destinationX},{destinationY};still_in={stillInside.NameOrUniqueName};{identity}");
@@ -433,7 +433,7 @@ internal sealed partial class ExecutionManager
     ///
     /// <para>
     /// Both halves are read from the authority that already executes the act, not restated: the target id is the SAME
-    /// published <c>mine_entrance_&lt;16 hex&gt;</c> id <c>MineEntranceTargets</c> advertises for <c>use_mine_ladder</c>
+    /// published <c>mine_entrance_&lt;16 hex&gt;</c> id <c>MineEntranceTargets</c> advertises for <c>exit_mine</c>
     /// (<see cref="BuildMineEntryTargetId"/> with <see cref="MineExitLadderSelector"/>), and the landing map is the one
     /// the game's own <c>ExitMine_Leave</c> chooses (<see cref="MineExitDestination"/>). A destination that is not
     /// reachable from this map is therefore answered with where it IS reachable from.
@@ -450,7 +450,7 @@ internal sealed partial class ExecutionManager
         if (location is not MineShaft shaft || !TryFindMineExitLadderTile(shaft, out int exitX, out int exitY))
             return false;
 
-        step = $"use_mine_ladder@{BuildMineEntryTargetId(shaft.NameOrUniqueName, exitX, exitY, MineExitLadderSelector)}";
+        step = $"exit_mine@{BuildMineEntryTargetId(shaft.NameOrUniqueName, exitX, exitY, MineExitLadderSelector)}";
         landing = MineExitDestination(shaft.mineLevel).Location;
         return true;
     }
@@ -474,7 +474,7 @@ internal sealed partial class ExecutionManager
                 return new MineLadderTargetResolution(true, wanted, descendX, descendY, string.Empty, string.Empty);
             if (namesExit)
                 return new MineLadderTargetResolution(false, wanted, exitX, exitY, "mine_ladder_is_exit",
-                    $"target={expectedTargetId};tile={exitX},{exitY};mine_level={shaft.mineLevel};use_action=use_mine_ladder");
+                    $"target={expectedTargetId};tile={exitX},{exitY};mine_level={shaft.mineLevel};use_action=exit_mine");
             return new MineLadderTargetResolution(false, wanted, targetX, targetY, "mine_ladder_target_unavailable",
                 $"target={expectedTargetId};tile={targetX},{targetY};mine_level={shaft.mineLevel}");
         }

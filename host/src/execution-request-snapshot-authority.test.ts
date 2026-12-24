@@ -327,7 +327,7 @@ test("a malformed envelope is still refused by the Host, before the game sees it
     ["use_raft", { slot: 99, x: 10, y: 11 }, "invalid_raft_target"],
     ["mount_transport", { x: 10, y: 11, expectedTargetId: "not an id" }, "invalid_horse_target"],
     ["enter_mine", { x: 10, y: 11 }, "invalid_args"],
-    ["use_mine_ladder", { x: 10, y: 11, expectedTargetId: "not an id" }, "invalid_mine_exit_ladder"],
+    ["exit_mine", { x: 10, y: 11, expectedTargetId: "not an id" }, "invalid_mine_exit_ladder"],
     ["machine_load", { slot: 0, x: 10, y: 11, expectedQualifiedItemId: "(O)433", extra: 1 }, "invalid_args"],
     [
       "machine_load",

@@ -2278,7 +2278,7 @@ result   passed · reasonCode=mine_entered · 23 s · teardown restored + cleane
 
 This section records a run that passed; it is not a gate an operator can re-run. The runner is gone, and with it
 the only check on the descent branch. Nothing in the product changed: `enter_mine` still owns the in-shaft descent
-ladder (tile `173`; `use_mine_ladder` owns the ladder UP, tile `115`, and refuses `173` by name), and the fixture
+ladder (tile `173`; `exit_mine` owns the ladder UP, tile `115`, and refuses `173` by name), and the fixture
 `native_mine_enter_ladder_v1` is still declared in `ModConfig` and still has its initializer. The tools-side key that
 arms it is `enter_mine_descent` (`tools/lib/stardew-native-local-player-fixture.mjs`): the action owns two branches, and
 the entrance half is already pinned to `native_enter_mine_v1`, so one key per branch is the only shape that does not

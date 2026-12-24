@@ -793,7 +793,7 @@ export function fixtureActions(action) {
   if (action === "enter_mine_descent") return ["move_to_tile", "enter_mine"];
   // The way OUT: the actor starts inside a shaft beside the level's own exit ladder, so the
   // published surface is movement plus the exit action and nothing else.
-  if (action === "use_mine_ladder") return ["move_to_tile", "use_mine_ladder"];
+  if (action === "exit_mine") return ["move_to_tile", "exit_mine"];
   if (action === "talk_to_npc") return ["talk_to_npc"];
   // The dialogue-stream gate: the same conversation, read from the fact the Mod reports about it.
   if (action === "dialogue_stream") return ["talk_to_npc"];
@@ -825,6 +825,7 @@ export function fixtureActions(action) {
   // The world-object lane: one scenario arms all three Givens, and none of the three needs another
   // action as a precondition.
   if (action === "place_owned_object") return ["place_owned_object"];
+  if (action === "clear_twig") return ["clear_twig"];
   if (action === "remove_placed_item") return ["equip_tool", "remove_placed_item"];
   if (action === "break_container") return ["equip_tool", "break_container"];
   // Picking a piece of placed furniture up needs no fixture fact at all: a brand-new save's own
@@ -1173,7 +1174,7 @@ export function fixtureScenario(actions, action) {
   // chooses - the world `RequestLocalEnterMine`'s in-shaft branch resolves. The ENTRANCE world keeps the bare
   // `enter_mine` key below, so this one cannot take it: `fixtureScenario` answers one scenario per key.
   if (action === "enter_mine_descent") return "native_mine_enter_ladder_v1";
-  if (action === "use_mine_ladder") return "native_mine_use_ladder_exit_v1";
+  if (action === "exit_mine") return "native_mine_use_ladder_exit_v1";
   if (action === "talk_to_npc") return "native_talk_to_npc_v1";
   if (action === "dialogue_stream") return "native_talk_to_npc_multi_page_v1";
   if (actions.includes("use_obelisk")) return "native_use_obelisk_v1";
@@ -1194,6 +1195,7 @@ export function fixtureScenario(actions, action) {
   // a placed machine, a twig, a barrel, and the axe/pickaxe to act with).
   if (
     actions.includes("place_owned_object") ||
+    actions.includes("clear_twig") ||
     actions.includes("remove_placed_item") ||
     actions.includes("break_container")
   )
@@ -1203,6 +1205,7 @@ export function fixtureScenario(actions, action) {
   // mature tree, a placed machine, a twig, a barrel, and the axe/pickaxe to act with).
   if (
     actions.includes("place_owned_object") ||
+    actions.includes("clear_twig") ||
     actions.includes("remove_placed_item") ||
     actions.includes("break_container")
   )

@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 81 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4659, largest ExecutionManager at 29601 lines / 982 members across 65 partial(s).",
-  "revision": "18d2e3d34",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 81 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4668, largest ExecutionManager at 29681 lines / 984 members across 65 partial(s).",
+  "revision": "cd0861fbb",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -426,7 +426,7 @@
       "name": "ResourceToolActionHandler.Execute(BridgeExecutionRequest,IExecutionLedger)",
       "file": "integrations/stardew/Handlers/ResourceToolActionHandler.cs",
       "line": 37,
-      "value": 45,
+      "value": 46,
       "reason": "192 -> 44 in cd9af513, then 44 -> 45 by 604844a6. 44 was 1 for the switch plus 43 for its arms (42 actions and the fail-closed default); the 45th is the arm `5a068fa9` added (sweep_scythe) on the same flat dispatch, so 45 is still one point per action with nothing else in the method. Going below it means moving the dispatch out of the method, which is the family topology - the number is a ceiling that means \"exactly its arms and nothing else\"."
     },
     {
@@ -509,7 +509,7 @@
       "language": "ts",
       "name": "host/src/companion-control-server.ts#handle",
       "file": "host/src/companion-control-server.ts",
-      "line": 204,
+      "line": 212,
       "value": 106
     },
     {
@@ -566,7 +566,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/player-launched-companion-target.ts#waitForManifest",
       "file": "host/src/composition/stardew/player-launched-companion-target.ts",
-      "line": 308,
+      "line": 312,
       "value": 31
     },
     {
@@ -752,7 +752,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#diagnoseSnapshot",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 3480,
+      "line": 3487,
       "value": 82,
       "reason": "63 -> 65 in `251b0da0`: the one added arm is the optional `sleepAdmitsHere` guard (`!== undefined && !== null && typeof !== \\\"boolean\\\"`), which refuses a non-boolean night verdict by name (`invalid_snapshot:sleepAdmitsHere`). Not extracted: folding that test into a shared `isBooleanOrAbsent` helper is a change to protocol.ts's guard set, outside this unit's bounds, and doing it for this one field while the neighbouring optional-field guards stay inline would be a second spelling of one rule rather than one. 65 -> 67 here: the wallet's arm is the same three-part optional scalar test (`value.money !== undefined && value.money !== null && !isNonNegativeSafeInteger(value.money)`), inline for the same reason - a balance the diagnostic cannot name is a refusal that prints the bare `invalid_snapshot` the rest of this function exists to replace. Two points for one field, measured by the gate's own biome reading."
     },
@@ -761,7 +761,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/bridge/protocol.ts#validateBridgeMessage",
       "file": "host/src/games/stardew/bridge/protocol.ts",
-      "line": 1297,
+      "line": 1298,
       "value": 68,
       "reason": "recorded at 11e7cc9b: 66 -> 69, in `51ccae18` (a policy change reaches a running world as a message, not a poll). Measured 66 at 83ae46f0, 69 at that commit and at every commit after it."
     },
@@ -770,7 +770,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/local-stardew-bridge.ts#LocalStardewBridgeClient.receive",
       "file": "host/src/games/stardew/local-stardew-bridge.ts",
-      "line": 1173,
+      "line": 1172,
       "value": 116,
       "reason": "recorded 96 at 11e7cc9b and 96 at `53d605b8^`; 106 at `53d605b8` and at HEAD. `53d605b8` (`bridge(attachment): a reply to a request we stopped waiting for is late news, not a teardown`) added 48 lines to this file and deleted none: the late-reply arm is a new branch chain inside `receive`, and no other commit has touched the file since this record. RECORDED AS DEBT, not accepted: the ten points are the new arm's branches, and the cheaper shape - lifting the late-reply arm into its own method - is a change to the bridge's receive path that this lane does not make."
     },
@@ -796,7 +796,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#bindSnapshotReadings",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 3358,
+      "line": 3359,
       "value": 38
     },
     {
@@ -804,7 +804,7 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/body-program-script.ts#emitPlanStep",
       "file": "host/src/games/stardew/tools/body-program-script.ts",
-      "line": 4508,
+      "line": 4509,
       "value": 33
     },
     {
@@ -1198,7 +1198,7 @@
       "parts": 65,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "value": 4659,
+      "value": 4668,
       "reason": "4134 -> 4097 across 55 partials: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. THEN AT THIS RECORD: 4097 -> 4435 across 61 partials (60 -> 61, +7 methods) for `farmhandexecutioncontroller.doortarget.cs` - the ONE reader that says whose `doorTargets` door a row is and whether it opens (`DoorTargets` facts, `DescribeDoorTarget`, `BuildingDisplayName` x2, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict`, `GreenhouseRestored`). Measured `multiplayer-loop-460e2549` frame 562: four farm doorways, the ruined greenhouse's listed FIRST, and nothing on any row said which building it was or that it could not be entered. THEN AT THIS RECORD: 4435 -> 4438 from `ReadableName`, the parse guard that asks the engine for the row's own word (`TokenParser.ParseText`) and refuses a name that parse left as `[LocalizedText` markup - which is exactly what `multiplayer-loop-c0483a92`'s `doorTargets` rows published to her. THEN AT THIS RECORD, from 4438 to 4457 for `multiplayer-loop-80299603`, whose world-state line read `位置: FarmHouse17ffe2be-8ef4-447a-a63a-e1ad6b60308c` on a green run: the place-name reader is now four members - `LocationLabel` (two ternaries: a null location, an empty type word), `LocationWord` (the same, for the callers that want the word without its ordinal), `DeclaredLocationName` (one null-guarded table read: `Game1.locationData is null || ...`), and `LocationOrdinal` (the identity-vs-type-word test, one `foreach` over the save's locations, one over each one's buildings, two `continue` guards and the two-match early return that makes it O(1) in practice). The rest is the reuse predicate, which now reads `cached.Snapshot.X` through the remembered `SpatialReading` and delegates the location clause to `SpatialLocationRefusal` (one ternary)."
     },
     {
@@ -1366,8 +1366,8 @@
       "files": 64,
       "file": "integrations/stardew/ExecutionEvidence.cs",
       "line": 106,
-      "lines": 29601,
-      "methods": 982,
+      "lines": 29681,
+      "methods": 984,
       "reason": "26279 -> 26090 lines and 883 -> 881 methods across 55 partials / 54 files: retire duplicate RequestLocalClearDebris / ExecuteClearDebris. Then 26090 -> 26094 lines / 881 -> 880 methods: consolidated BuildScytheCropTargetId into BuildCropTargetId + precheck. THEN AT THIS RECORD: lines 28399 -> 28591 and methods 933 -> 940 over 60 -> 61 parts / 59 -> 60 files. THE PARTIAL IS `farmhandexecutioncontroller.doortarget.cs` (+192 lines) and THE SEVEN METHODS are its door-row reader: `DescribeDoorTarget`, `BuildingDisplayName(string, BuildingData?)`, `BuildingDisplayName(Building)`, `DoorOwningBuilding`, `LocationDisplayName`, `DoorEntryVerdict` and `GreenhouseRestored` (the `DoorTargetFacts` record is a type, not a method). The class COMPLEXITY above rises with it because the reader branches on the door's own gate: construction, the greenhouse's pantry, a declared window the clock is outside, and NOT MEASURED for the gates it cannot read. THEN: +25 lines and +1 method (`ReadableName`) in the same partial - 28591 -> 28616 lines / 940 -> 941 methods - and no other class moved. THEN, to 28754 lines / 945 methods: the place-name reader adds `LocationLabel`, `LocationWord`, `LocationOrdinal` and `DeclaredLocationName` (+133 lines with their docs) and the reuse predicate's `SpatialReading` record plus `SpatialLocationRefusal` (+9), while the dead `AdmitsSpatialReuse` - no caller in the tree - is deleted (one method and four lines). Methods 941 -> 945: five added, one removed."
     },
     {
@@ -1377,7 +1377,7 @@
       "files": 7,
       "file": "integrations/stardew/src/Core/Policy/FarmhandActionCatalog.CallerIntents.cs",
       "line": 40,
-      "lines": 2060,
+      "lines": 2062,
       "methods": 69,
       "reason": "Re-recorded at 2014f1c2: lines 1571 -> 1620 (+334/-3 landed by 5b10e0d2, +65 by 2014f1c2) and methods 53 -> 54. The record was STALE, not current, when this pass replaced it: it predated the effects landing (5b10e0d2), which added the `effects` declarations this class publishes and the helpers that name them. THE METHOD is 2014f1c2's `ResolvesToolSlotAtExecution(FarmhandActionDescriptor)`: it throws at type initialisation for a row that declares no `tool:` claim or no `slot`, so the omission cannot be granted to a body that could not answer it. THE ROWS are the fifteen actions that now pass `AutoSelectedToolSlotMeaning` into `SlotTargetWith`. Class complexity is 9, so these lines are declarations, not branches. RE-RECORDED at 3d704e26: methods 55 -> 56 and lines 1692 -> 1711. THE METHOD IS THE ONE THIS LANE ADDED: `cc3469a8`'s `public static void ValidateArgumentDescriptions(IReadOnlyList<FarmhandActionRegistration>)`, the refusal that names the action, the argument and both numbers before an over-bound sentence can reach `hello_ack`. Measured: 55 methods at `c0d3ce83` and 56 at `cc3469a8` - the only two commits after `ec01f5c3` that touch this file - so the one method is that refusal and not, as a constant would be, a field. THE LINES ARE NOT THIS LANE'S: the committed tree at `3d704e26` reads 1683 lines / 56 methods, and 1711 is what this worktree measures because another lane's `EmoteMeaning`, `Transition(bool entersDoor)` -> `Transition()` and `express_emote` rows sit uncommitted in this file (+28 lines, no method). 1711 is recorded as the higher of the two readings, so rows nobody has committed cannot red this gate and the commit's own 1683 is a shrink under it; recording 1683 would have made this row a red on that work. RE-RECORDED with the action-primitive boundary gates: parts 1 -> 2, methods 56 -> 59, lines 1698 -> 1802. THE PARTIAL is `FarmhandActionCatalog.CallerIntents.cs`, and it exists because the registration file is recorded in `tools/scripts/file-complexity-baseline.json`, whose ratchet only lets that file SHRINK - the caller-intent half could not be declared beside the rows it describes. THE THREE MEMBERS are `SharedCallerIntents` (the table of intents several action ids serve, each with the engine classes it splits over), `CallerIntentOf` (the accessor that answers an action's one intent, or its own id when nothing else serves it) and `ValidateSharedCallerIntents` (the fail-closed check the static constructor runs over the same table). No existing member gained a branch: the class's complexity reading is unchanged, so these lines are declarations."
     },

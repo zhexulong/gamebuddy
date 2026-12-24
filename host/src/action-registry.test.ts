@@ -398,5 +398,5 @@ test("interaction search resolves every Mod-cleared occupantKind published for o
   }
   assert.deepEqual(missing, [], `every cleared occupantKind must match >=1 searchable action: ${missing.join(", ")}`);
   const twigMatches = searchActionsWithMatch(catalog, capabilities, "twig").actions.map((a) => a.actionId);
-  assert.ok(twigMatches.includes("remove_placed_item"), `twig must resolve remove_placed_item, got ${twigMatches}`);
+  assert.ok(twigMatches.includes("clear_twig"), `twig must resolve clear_twig, got ${twigMatches}`);
 });

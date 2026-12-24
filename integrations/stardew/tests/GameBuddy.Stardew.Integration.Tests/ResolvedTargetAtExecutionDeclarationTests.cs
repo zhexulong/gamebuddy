@@ -160,7 +160,7 @@ public sealed class ResolvedTargetAtExecutionDeclarationTests
         // The one that resolves: the floor she stands on carries one way out, and the engine keeps one answer for it
         // (`MineShaft.findLadder` retains a single `tileBeneathLadder`, :832-857), while nothing at run time writes a 115
         // (the indices it does write are the descent ladder 173 and the shaft 174).
-        ArgumentAt("use_mine_ladder").ResolvedAtExecution.Should().BeTrue(
+        ArgumentAt("exit_mine").ResolvedAtExecution.Should().BeTrue(
             "the way out of a mine floor is a facility the body can count, so the caller names the floor and the executor names the ladder");
 
         var stillRequired = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -222,7 +222,7 @@ public sealed class FacilityScopeEngineAnswerTests
     private static readonly IReadOnlyDictionary<string, string> FacilityScopes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["ship_item"] = "the farm's shipping bin",
-        ["use_mine_ladder"] = "the way out of the floor she stands on",
+        ["exit_mine"] = "the way out of the floor she stands on",
         ["enter_mine"] = "the way in on this map",
         ["ride_minecart"] = "the ride from this station",
         ["shop_purchase"] = "the counter she is at",
@@ -273,7 +273,7 @@ public sealed class FacilityScopeEngineAnswerTests
     }
 
     /// <summary>
-    /// A MINE FLOOR LEAVES THROUGH ONE LADDER, BY THE ENGINE'S OWN RULE, WHICH IS WHY `use_mine_ladder` MAY ANSWER FOR IT.
+    /// A MINE FLOOR LEAVES THROUGH ONE LADDER, BY THE ENGINE'S OWN RULE, WHICH IS WHY `exit_mine` MAY ANSWER FOR IT.
     ///
     /// <para>
     /// Three facts, and the third is why the identity need not say WHICH tile: <c>MineShaft.findLadder</c> retains ONE
@@ -339,7 +339,7 @@ public sealed class FacilityScopeEngineAnswerTests
     /// </summary>
     [Theory]
     [InlineData("ship_item")]
-    [InlineData("use_mine_ladder")]
+    [InlineData("exit_mine")]
     [InlineData("enter_mine")]
     [InlineData("ride_minecart")]
     [InlineData("shop_purchase")]
@@ -496,7 +496,7 @@ public sealed class FacilityScopeEngineAnswerTests
             "the resolved identity is the one discovery publishes for that ladder");
 
         string execute = Body(source, "private LocalExecutionReceipt ExecuteUseMineLadder(");
-        execute.Should().Contain("DescribeTargetIdentity(\"use_mine_ladder\", resolvedAtExecution)",
+        execute.Should().Contain("DescribeTargetIdentity(\"exit_mine\", resolvedAtExecution)",
             "the receipt states `targetId_source=caller|resolved_at_execution` the way the tile actions do");
         execute.Split("{identity}").Length.Should().BeGreaterThan(
             4, "every terminal that names the exit states it, the success included");

@@ -395,7 +395,7 @@ test("the promoted actions' terminals are re-derivable from the recorded runs", 
     byAction.set(receipt.actionId, receipt);
   }
   const expected = {
-    use_mine_ladder: {
+    exit_mine: {
       reasonCode: "mine_left",
       artifact:
         "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/target-version-evidence/use-mine-ladder-native-local-live-run.json",

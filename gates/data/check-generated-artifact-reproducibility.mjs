@@ -6,7 +6,7 @@
  * reader who found out by diffing a hundred kilobytes by hand.
  *
  *   - `contracts/generated/native-multiplayer-sensitivity.v1.json` was hand-edited into a state its derive tool
- *     REFUSED (`action needs an explicit seam entry: use_mine_ladder`): 96 actions against a 106-action catalog,
+ *     REFUSED (`action needs an explicit seam entry: exit_mine`): 96 actions against a 106-action catalog,
  *     carrying 4 retired ids. Found only because a test compared action sets.
  *   - `contracts/generated/action-surface.v1.json` went stale twice in one day, once regenerated while a declaration
  *     still lagged, and once reverted by a lane's `restore`; nobody noticed until `plan_script_unknown_argument:<action>.charge`

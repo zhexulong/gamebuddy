@@ -197,6 +197,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
   ),
   // Promoted to live-verified on 2026-10-08 after their native-local gates passed.
   gate("place_owned_object", 1, null, "owned_object_placed", "native_world_object_v1", "contract"),
+  gate("clear_twig", 1, null, "placed_item_removed", "native_world_object_v1", "contract"),
   gate("remove_placed_item", 1, null, "placed_item_removed", "native_world_object_v1", "contract"),
   gate("break_container", 1, null, "container_source_broken", "native_world_object_v1", "contract"),
   // `use_bomb`'s contract pins the Cherry Bomb fixture's clear Farm tile at 31,42 and binds slot/item from the
@@ -244,7 +245,7 @@ export const STARDEW_PUBLISHED_ACTION_GATES = Object.freeze([
     "native_farmhand_chat_v1",
   ),
   gate("talk_to_npc", 1, null, "talk_to_npc_talked", "native_talk_to_npc_v1", "contract"),
-  gate("use_mine_ladder", 1, null, "mine_left", "native_mine_use_ladder_exit_v1", "contract"),
+  gate("exit_mine", 1, null, "mine_left", "native_mine_use_ladder_exit_v1", "contract"),
   gate("move_placed_furniture", 1, null, "placed_furniture_picked_up", null, "contract"),
   // PUBLISHED, and the live run is still owed (`published` on this ladder is the rung an action
   // sits on when it is on the agent surface but no run has proven it; `live_verified` is the run

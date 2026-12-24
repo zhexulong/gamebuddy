@@ -38,10 +38,10 @@ internal sealed class MovementActionHandler : IFarmhandActionHandler
 
             "enter_mine" => this.executions.RequestLocalEnterMine(request.RequestId, request.TargetX(), request.TargetY(), request.TargetId(), request.DeadlineMs),
 
-            // use_mine_ladder leaves through the level's own exit ladder. It is its own action rather
+            // exit_mine leaves through the level's own exit ladder. It is its own action rather
             // than an `enter_mine` argument because the two ladder kinds have one owner each: a request
             // naming the other kind is refused by name with this action.
-            "use_mine_ladder" => this.executions.RequestLocalUseMineLadder(request.RequestId, request.TargetX(), request.TargetY(), request.TargetId(), request.DeadlineMs),
+            "exit_mine" => this.executions.RequestLocalUseMineLadder(request.RequestId, request.TargetX(), request.TargetY(), request.TargetId(), request.DeadlineMs),
 
             "ride_minecart" => this.executions.RequestLocalMinecartRide(
                 request.RequestId,

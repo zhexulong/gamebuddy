@@ -1,8 +1,8 @@
 {
   "schema": "stardew-action-smoke-contract/v1",
-  "action": "use_mine_ladder",
+  "action": "clear_twig",
   "program": true,
-  "bindRow": "mineEntranceTargets",
+  "bindRow": "worldObjectTargets",
   "rowBindings": {
     "x": "x",
     "y": "y",
@@ -15,7 +15,16 @@
       "x",
       "y",
       "targetId"
-    ]
+    ],
+    "require": {
+      "kind": "removable_object",
+      "qualifiedItemId": "(O)294"
+    }
   },
-  "args": {}
+  "args": {},
+  "stale": {
+    "refusedWith": [
+      "clear_twig_target_not_found"
+    ]
+  }
 }

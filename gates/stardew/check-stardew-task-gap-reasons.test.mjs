@@ -17,7 +17,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
  *
  * red-proof: history  the real tree on 2026-11-16, before the correction: `gapReasonReading` over the shipped table
  *                     printed `gaps examined 10 · expired 1` and
- *                     `EXPIRED gap_reason_no_longer_holds:mine_ladder_to_depth:action_use_mine_ladder_lifecycle
+ *                     `EXPIRED gap_reason_no_longer_holds:mine_ladder_to_depth:action_exit_mine_lifecycle
  *                     (lifecycle=live_verified)`, exit 1 - the entry cited `FarmhandActionLifecycle.Experimental` for an
  *                     action the surface had promoted, and the line it cited had moved on to another declaration
  * red-proof: inject  an entry whose `absent_evidence_field` claim names a field the action's receipt carries, and one
@@ -56,19 +56,19 @@ const LONG_ENOUGH = "an artifact that would refute this, named so a reader can c
 test("an entry citing a lifecycle the catalog has moved past is expired, and the finding names the task and the action", () => {
   const report = gapReasonReading({
     criteria: {
-      mine_ladder_to_depth: gapEntry("the exit half is `use_mine_ladder`, registered Experimental", {
+      mine_ladder_to_depth: gapEntry("the exit half is `exit_mine`, registered Experimental", {
         reason: "mechanical",
-        claims: [{ kind: "action_lifecycle", actionId: "use_mine_ladder", lifecycle: "experimental" }],
+        claims: [{ kind: "action_lifecycle", actionId: "exit_mine", lifecycle: "experimental" }],
       }),
     },
-    catalogue: catalogueOf({ use_mine_ladder: ["live_verified", "mine_left"] }),
+    catalogue: catalogueOf({ exit_mine: ["live_verified", "mine_left"] }),
     contracts: contractsOf({}),
   });
   assert.equal(report.examined, 1);
   assert.equal(report.mechanical, 1);
   assert.deepEqual(
     report.expired.map((entry) => entry.code),
-    ["gap_reason_no_longer_holds:mine_ladder_to_depth:action_use_mine_ladder_lifecycle"],
+    ["gap_reason_no_longer_holds:mine_ladder_to_depth:action_exit_mine_lifecycle"],
   );
   assert.match(report.expired[0].measured, /live_verified/, "the finding has to say what the catalog says instead");
 });
@@ -78,12 +78,12 @@ test("the same entry is green while its cited lifecycle is the one the catalog d
   // catalog that still registers the action Experimental.
   const report = gapReasonReading({
     criteria: {
-      mine_ladder_to_depth: gapEntry("the exit half is `use_mine_ladder`, registered Experimental", {
+      mine_ladder_to_depth: gapEntry("the exit half is `exit_mine`, registered Experimental", {
         reason: "mechanical",
-        claims: [{ kind: "action_lifecycle", actionId: "use_mine_ladder", lifecycle: "experimental" }],
+        claims: [{ kind: "action_lifecycle", actionId: "exit_mine", lifecycle: "experimental" }],
       }),
     },
-    catalogue: catalogueOf({ use_mine_ladder: ["experimental", "mine_left"] }),
+    catalogue: catalogueOf({ exit_mine: ["experimental", "mine_left"] }),
     contracts: contractsOf({}),
   });
   assert.deepEqual(report.expired, []);
@@ -149,13 +149,13 @@ test("an evidence contract whose keys could not be read is blocked, never green"
   // claim is refused by name and the run is blocked instead of counting the claim as still true.
   const report = gapReasonReading({
     criteria: {
-      a_gap: gapEntry("`use_mine_ladder` carries no `location`", {
+      a_gap: gapEntry("`exit_mine` carries no `location`", {
         reason: "mechanical",
-        claims: [{ kind: "absent_evidence_field", actionId: "use_mine_ladder", field: "location" }],
+        claims: [{ kind: "absent_evidence_field", actionId: "exit_mine", field: "location" }],
       }),
     },
-    catalogue: catalogueOf({ use_mine_ladder: ["live_verified", "mine_left"] }),
-    contracts: contractsOf({ use_mine_ladder: [] }),
+    catalogue: catalogueOf({ exit_mine: ["live_verified", "mine_left"] }),
+    contracts: contractsOf({ exit_mine: [] }),
   });
   assert.deepEqual(report.expired, [], "an unmeasured claim must not be reported as expired");
   assert.equal(report.blocked.length, 1);
@@ -247,7 +247,7 @@ test("an entry that declares no claim at all is a finding rather than a silently
 test("a reason may not cite a source line, because the line is what outlived the blocker", () => {
   const report = gapReasonReading({
     criteria: {
-      a_gap: gapEntry("`use_mine_ladder` is Experimental (FarmhandActionDefinitions.cs:270)", {
+      a_gap: gapEntry("`exit_mine` is Experimental (FarmhandActionDefinitions.cs:270)", {
         reason: "prose",
         claims: [proseReason(LONG_ENOUGH)],
       }),
@@ -305,13 +305,13 @@ test("the three zeroes stay apart: empty population and unreadable contract are 
 
   const unreadable = gapReasonReading({
     criteria: {
-      a_gap: gapEntry("`use_mine_ladder` carries no `location`", {
+      a_gap: gapEntry("`exit_mine` carries no `location`", {
         reason: "mechanical",
-        claims: [{ kind: "absent_evidence_field", actionId: "use_mine_ladder", field: "location" }],
+        claims: [{ kind: "absent_evidence_field", actionId: "exit_mine", field: "location" }],
       }),
     },
-    catalogue: catalogueOf({ use_mine_ladder: ["live_verified", "mine_left"] }),
-    contracts: contractsOf({ use_mine_ladder: [] }),
+    catalogue: catalogueOf({ exit_mine: ["live_verified", "mine_left"] }),
+    contracts: contractsOf({ exit_mine: [] }),
   });
   assert.equal(gapReasonVerdict(unreadable).exitCode, 2, "not measured is not a pass and is not an expiry either");
 

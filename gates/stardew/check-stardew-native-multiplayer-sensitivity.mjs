@@ -18,8 +18,8 @@
  * Without --report mismatches fail (exit 1). With --report they are listed and
  * the command still fails, so the gate cannot be used to silently pass.
  *
- * red-proof: history  the `use_mine_ladder` register row that shipped claiming its native MineShaft seam
- *   mp-insensitive -> `mp_sensitivity_classification_drift: use_mine_ladder declares StardewValley.Locations/MineShaft.cs
+ * red-proof: history  the `exit_mine` register row that shipped claiming its native MineShaft seam
+ *   mp-insensitive -> `mp_sensitivity_classification_drift: exit_mine declares StardewValley.Locations/MineShaft.cs
  *   mp-insensitive but the exact source reads the decisive token(s) IsLocalPlayer.`, exit 2
  * red-proof: inject  a NON-melee swing action (`till_soil`) re-registered against `MeleeWeapon.DoDamage` ->
  *   `seam-call-mismatch: till_soil: register cites StardewValley.Tools/MeleeWeapon.cs::DoDamage but
@@ -175,7 +175,7 @@ const MOD_WRAPPER_TO_SEAM = Object.freeze([
   // `StartManagedToolSwing`, and `MELEE_SWING_TO_DODAMAGE` is where that seam is derived.
   // Any location question is answered through `TryAnswerLocationQuestion`
   // (modalactions.cs:627, `Game1.currentLocation?.answerDialogue(answer)`), which is what
-  // `use_mine_ladder` uses to settle the game's own ExitMine question - the answer, not the
+  // `exit_mine` uses to settle the game's own ExitMine question - the answer, not the
   // checkAction, is what performs the warp.
   ["TryAnswerLocationQuestion", "answerDialogue"],
 ]);

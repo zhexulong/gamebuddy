@@ -1624,10 +1624,10 @@ export function isHorseTargetFact(value: unknown): boolean {
 /**
  * One mine ladder row, and WHICH WAY IT GOES is part of the fact.
  *
- * A floor publishes two of them and the two actions that consume them are mutually exclusive - `use_mine_ladder` owns the
+ * A floor publishes two of them and the two actions that consume them are mutually exclusive - `exit_mine` owns the
  * exit (Buildings tile 115), `enter_mine` owns the descent (tile 173) - so a row without `kind` is a row a plan cannot
  * choose from. MEASURED round f4c1fc76 (2026-12-08): 317 snapshots published both, one kind, and she pressed the exit
- * ladder with `use_mine_ladder`; the day's `deepestMineAtLeast: 2` was unreachable for that reason alone.
+ * ladder with `exit_mine`; the day's `deepestMineAtLeast: 2` was unreachable for that reason alone.
  */
 const MINE_ENTRANCE_KINDS: readonly string[] = Object.freeze(["entrance", "exit", "descent"]);
 
