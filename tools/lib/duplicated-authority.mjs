@@ -296,6 +296,12 @@ export const DECLARED = Object.freeze([
         path: "tools/run-stardew-native-local-player-water-crop-resource-recovery-chain-smoke.mjs",
         reason: "a harness asserting the actions its chain drove has to name them",
       },
+      {
+        path: "tools/lib/multiday-daily-tasks.mjs",
+        reason:
+          "the scenario task hints name the actions each authored task expects the companion to reach for; they are " +
+          "intent for task judgement, not a copy of the published action surface",
+      },
 
       SELF_EXEMPTION,
       SELF_TESTS_EXEMPTION,

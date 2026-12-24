@@ -119,6 +119,18 @@
         "module": "tavern/memory-management/memory-management.js",
         "expression": "\"@cortexkit/pi-magic-context/memory\"",
         "occurrence": 0
+      },
+      {
+        "package": "@cortexkit/pi-magic-context",
+        "module": "tavern/memory-management/memory-management.js",
+        "expression": "\"@cortexkit/pi-magic-context/memory\"",
+        "occurrence": 1
+      },
+      {
+        "package": "@cortexkit/pi-magic-context",
+        "module": "tavern/memory-management/memory-management.js",
+        "expression": "\"@cortexkit/pi-magic-context/memory\"",
+        "occurrence": 2
       }
     ]
   },

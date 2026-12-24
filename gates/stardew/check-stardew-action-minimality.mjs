@@ -175,7 +175,12 @@ export function deriveSharedSignatureGroups(actions) {
     .sort((left, right) => left.key.localeCompare(right.key));
 }
 
-export function evaluateActionMinimality({ actions, inspectDispatches, clearingDeclarations, assertCompleteSurface = false }) {
+export function evaluateActionMinimality({
+  actions,
+  inspectDispatches,
+  clearingDeclarations,
+  assertCompleteSurface = false,
+}) {
   const list = Array.isArray(actions) ? actions : [];
   if (list.length === 0) {
     return {
