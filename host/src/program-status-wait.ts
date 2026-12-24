@@ -1036,6 +1036,8 @@ interface PlanNodeAnswer {
   readonly state: string;
   /** `rejectionCode`, else `failureCode`: the Mod's own reason for a node that did not succeed. */
   readonly reasonCode?: string;
+  /** The action-owned receipt's `reasonCode` when the node proved an effect. */
+  readonly receiptReasonCode?: string;
   /** Where to go instead, when the reason was that the target had no route. */
   readonly hint?: string;
   /**
@@ -1232,6 +1234,7 @@ export function planBatchAnswer(
       actionId: node.actionId,
       state,
       ...(reasonCode === null ? {} : { reasonCode }),
+      ...(row?.receiptReasonCode == null ? {} : { receiptReasonCode: row.receiptReasonCode }),
       ...(hint === null ? {} : { hint }),
       ...(reasonDetail === null ? {} : { reasonDetail }),
       ...(tile === undefined ? {} : { tile }),
@@ -1340,6 +1343,7 @@ type PlanJournalNode = Readonly<{
    * and therefore no settlement - can ever carry.
    */
   evicted?: readonly string[] | null;
+  receiptReasonCode?: string | null;
 }>;
 
 /**
@@ -1379,6 +1383,7 @@ function readPlanJournalNodes(snapshot: unknown): readonly PlanJournalNode[] {
         // what it left no longer worth offering. A list rather than a string for the reason the field exists at all, so an
         // entry that is not a string is unreadable here rather than cast, and a row that proved nothing carries no list.
         evicted: evicted.length === 0 ? null : Object.freeze(evicted),
+        receiptReasonCode: typeof entry.receiptReasonCode === "string" ? entry.receiptReasonCode : null,
       }),
     );
   }

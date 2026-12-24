@@ -2279,7 +2279,11 @@ string? Chore = null,
 /// Each entry is an opaque row id or a tile (`BodyProgramValidation.IsEvictedAddress`), legal exactly where
 /// <see cref="Chore"/> is, omitted when null.
 /// </para>
-IReadOnlyList<string>? Evicted = null
+IReadOnlyList<string>? Evicted = null,
+/// <summary>
+/// The action-owned receipt's <c>ReasonCode</c> when the node proved an effect, omitted when null.
+/// </summary>
+string? ReceiptReasonCode = null
 );
 
 public sealed record BridgeBodyProgramStatusSnapshot(

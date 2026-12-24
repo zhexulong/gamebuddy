@@ -326,6 +326,12 @@ public sealed record BodyProgramTerminalResult(NodeExecutionBinding Execution, B
     /// </para>
     /// </summary>
     public IReadOnlyList<string>? Evicted { get; init; }
+
+    /// <summary>
+    /// The action-owned receipt's <c>ReasonCode</c> when the node proved an effect (<c>Succeeded</c>/<c>PartiallySucceeded</c>),
+    /// omitted otherwise.
+    /// </summary>
+    public string? ReceiptReasonCode { get; init; }
 }
 
 public sealed record VerifiedBodyProgramNode(string NodeId, string ActionId, IReadOnlyDictionary<string, BodyProgramCanonicalValue> CanonicalArguments,
@@ -434,7 +440,11 @@ public sealed record BodyProgramJournalNode(string NodeId, BodyProgramNodeState 
     /// subtracts them from a reading.
     /// </para>
     /// </summary>
-    IReadOnlyList<string>? Evicted = null);
+    IReadOnlyList<string>? Evicted = null,
+    /// <summary>
+    /// The action-owned receipt's <c>ReasonCode</c> for a node that proved an effect, or null.
+    /// </summary>
+    string? ReceiptReasonCode = null);
 public sealed record RuntimeFact(string ProgramId, string NodeId, int NodeAttempt, string FactName, IReadOnlyDictionary<string, BodyProgramCanonicalValue> Values);
 public sealed record BodyProgramJournalProgram(VerifiedBodyProgram Program, BodyProgramState State, long StopEpoch, IReadOnlyList<BodyProgramJournalNode> Nodes, IReadOnlyList<RuntimeFact> Facts);
 

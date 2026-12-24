@@ -473,6 +473,7 @@ public sealed class RouteReenteringBodyProgramExecutor : IBodyProgramNodeExecuto
             // into the settlement rather than published: without this the proof would stop at a frame nobody receives and
             // every programme's row subtraction would go silent (`round80`: 54 `soil_already_tilled` in eighteen minutes).
             Evicted = receipt.Evicted,
+            ReceiptReasonCode = receipt.ReasonCode,
         };
     }
 

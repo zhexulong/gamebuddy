@@ -1030,16 +1030,12 @@ public static partial class BridgeProtocol
         && diagnostic.Message is not null;
 
     private static bool IsValidBodyProgramNodeStatus(BridgeBodyProgramNodeStatus? node) => node is not null
-        && IsOpaqueId(node.NodeId)
-        && (node.ActionId is null || BodyProgramValidation.IsIdentifier(node.ActionId))
-        && IsBodyProgramNodeState(node.State)
-&& IsJavaScriptSafeInteger(node.NodeAttempt)
-         && IsJavaScriptSafeInteger(node.AdmissionAttempt)
+        && IsOpaqueId(node.NodeId) && (node.ActionId is null || BodyProgramValidation.IsIdentifier(node.ActionId))
+        && IsBodyProgramNodeState(node.State) && IsJavaScriptSafeInteger(node.NodeAttempt) && IsJavaScriptSafeInteger(node.AdmissionAttempt)
          // X and Y are one coordinate: half of one is not a coordinate, so they travel together or not at all.
          && (node.X is null) == (node.Y is null)
          && (node.X is null || (IsJavaScriptSafeInteger(node.X.Value) && IsJavaScriptSafeInteger(node.Y!.Value)))
-         && (node.RejectionCode is null || IsReasonCode(node.RejectionCode))
-         && (node.FailureCode is null || IsReasonCode(node.FailureCode))
+         && (node.RejectionCode is null || IsReasonCode(node.RejectionCode)) && (node.FailureCode is null || IsReasonCode(node.FailureCode))
          // A hint is not a reason code (`closest=49,14;closest_distance=1` is outside that grammar), so it carries the
          // journal's own length bound instead. Both validators must agree: the typed one guards the outgoing object graph
          // and the JsonElement one guards a reparse, and a rule present in only one of them is a rule that does not hold.
@@ -1050,7 +1046,7 @@ public static partial class BridgeProtocol
          && IsLocatedReasonShape(node.State, node.RefusalDetail, node.RecoveryDiagnostic)
          // The two fields a BATCH node proves with, on the same footing and the opposite direction: those name the absence
          // of an effect, these ARE the effect, and each is legal only on the states its declaring layer permits.
-         && IsProofShape(node.State, node.Evidence, node.PostconditionVerification);
+         && IsProofShape(node.State, node.Evidence, node.PostconditionVerification) && IsReceiptReasonCodeShape(node.State, node.ReceiptReasonCode);
 
 private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @event is not null
          && IsJavaScriptSafeInteger(@event.Cursor)
@@ -1075,17 +1071,12 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         && (value.GetProperty("nodeId").ValueKind == JsonValueKind.Null || ReadOpaqueString(value.GetProperty("nodeId"), out _))
         && value.GetProperty("path").ValueKind == JsonValueKind.String && value.GetProperty("message").ValueKind == JsonValueKind.String;
 
-    private static bool IsValidBodyProgramNodeStatus(JsonElement value) => HasExactPropertiesOrOptional(value, new[] { "nodeId", "state", "nodeAttempt", "admissionAttempt" }, new[] { "rejectionCode", "failureCode", "hint", "refusalDetail", "recoveryDiagnostic", "evidence", "postconditionVerification", "actionId", "x", "y", "chore", "evicted" })
+    private static bool IsValidBodyProgramNodeStatus(JsonElement value) => HasExactPropertiesOrOptional(value, new[] { "nodeId", "state", "nodeAttempt", "admissionAttempt" }, new[] { "rejectionCode", "failureCode", "hint", "refusalDetail", "recoveryDiagnostic", "evidence", "postconditionVerification", "actionId", "x", "y", "chore", "evicted", "receiptReasonCode" })
          && ReadOpaqueString(value.GetProperty("nodeId"), out _) && IsBodyProgramNodeState(value.GetProperty("state"))
          && value.GetProperty("nodeAttempt").TryGetInt32(out int attempt) && attempt >= 0 && value.GetProperty("admissionAttempt").TryGetInt32(out int admission) && admission >= 0
-         && IsAbsentNullOrIdentifier(value, "actionId")
-         && IsAbsentNullOrCoordinatePair(value)
-         && IsAbsentNullOrReasonCode(value, "rejectionCode") && IsAbsentNullOrReasonCode(value, "failureCode")
-         && IsAbsentNullOrBoundedHint(value, "hint")
-         && IsLocatedReasonShape(value)
-         && IsProofShape(value)
-         && IsChoreShape(value)
-         && IsEvictedShape(value);
+         && IsAbsentNullOrIdentifier(value, "actionId") && IsAbsentNullOrCoordinatePair(value)
+         && IsAbsentNullOrReasonCode(value, "rejectionCode") && IsAbsentNullOrReasonCode(value, "failureCode") && IsAbsentNullOrBoundedHint(value, "hint")
+         && IsLocatedReasonShape(value) && IsProofShape(value) && IsChoreShape(value) && IsEvictedShape(value) && IsReceiptReasonCodeShape(value);
 
     /// <summary>
     /// An optional action id: absent, JSON null, or a program identifier in the journal's own grammar.
@@ -1145,16 +1136,26 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     /// effect.
     /// </para>
     /// </summary>
-    private static bool IsLocatedReasonShape(string? wireState, string? refusalDetail, string? recoveryDiagnostic)
+    private static bool TryParseWireNodeState(string? wireState, out BodyProgramNodeState state)
     {
-        BodyProgramNodeState[] named = Enum.GetValues<BodyProgramNodeState>().Where(state => ToWireValue(state) == wireState).ToArray();
-        if (named.Length != 1) return false;
-        BodyProgramNodeState state = named[0];
-        return BodyProgramValidation.IsValidRefusalDetail(refusalDetail)
-            && (refusalDetail is null || BodyProgramValidation.MayCarryRefusalDetail(state))
-            && (recoveryDiagnostic is null || BodyProgramValidation.IsOpaqueDiagnostic(recoveryDiagnostic))
-            && (recoveryDiagnostic is null || BodyProgramValidation.MayCarryRecoveryDiagnostic(state));
+        foreach (BodyProgramNodeState candidate in Enum.GetValues<BodyProgramNodeState>())
+            if (ToWireValue(candidate) == wireState) { state = candidate; return true; }
+        state = default;
+        return false;
     }
+
+    private static bool IsProofStateToken(string? wireState) =>
+        TryParseWireNodeState(wireState, out BodyProgramNodeState state) && BodyProgramValidation.MayCarryProof(state);
+
+    private static bool IsJsonProofState(JsonElement value) =>
+        value.TryGetProperty("state", out JsonElement stateValue) && stateValue.ValueKind == JsonValueKind.String && IsProofStateToken(stateValue.GetString());
+
+    private static bool IsLocatedReasonShape(string? wireState, string? refusalDetail, string? recoveryDiagnostic) =>
+        TryParseWireNodeState(wireState, out BodyProgramNodeState state)
+        && BodyProgramValidation.IsValidRefusalDetail(refusalDetail)
+        && (refusalDetail is null || BodyProgramValidation.MayCarryRefusalDetail(state))
+        && (recoveryDiagnostic is null || BodyProgramValidation.IsOpaqueDiagnostic(recoveryDiagnostic))
+        && (recoveryDiagnostic is null || BodyProgramValidation.MayCarryRecoveryDiagnostic(state));
 
     private static bool IsLocatedReasonShape(JsonElement value)
     {
@@ -1179,9 +1180,8 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     /// </summary>
     private static bool IsProofShape(string? wireState, string? evidence, string? postconditionVerification)
     {
-        BodyProgramNodeState[] named = Enum.GetValues<BodyProgramNodeState>().Where(state => ToWireValue(state) == wireState).ToArray();
-        if (named.Length != 1) return false;
-        bool proved = BodyProgramValidation.MayCarryProof(named[0]);
+        if (!TryParseWireNodeState(wireState, out BodyProgramNodeState state)) return false;
+        bool proved = BodyProgramValidation.MayCarryProof(state);
         return (evidence is null || (proved && BodyProgramValidation.IsOpaqueTerminalProof(evidence)))
             && (postconditionVerification is null || (proved && BodyProgramValidation.IsOpaqueTerminalProof(postconditionVerification)));
     }
@@ -1206,14 +1206,8 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
     /// the journal would have refused.
     /// </para>
     /// </summary>
-    private static bool IsChoreShape(JsonElement value)
-    {
-        if (!TryReadOptionalString(value, "chore", out string? chore) || chore is null) return true;
-        if (!BodyProgramValidation.IsIdentifier(chore)) return false;
-        if (!value.TryGetProperty("state", out JsonElement stateValue) || stateValue.ValueKind != JsonValueKind.String) return false;
-        BodyProgramNodeState[] named = Enum.GetValues<BodyProgramNodeState>().Where(state => ToWireValue(state) == stateValue.GetString()).ToArray();
-        return named.Length == 1 && BodyProgramValidation.MayCarryProof(named[0]);
-    }
+    private static bool IsChoreShape(JsonElement value) =>
+        TryReadOptionalString(value, "chore", out string? chore) && (chore is null || (BodyProgramValidation.IsIdentifier(chore) && IsJsonProofState(value)));
 
     /// <summary>
     /// The optional `evicted`: absent, JSON null, or a list of addresses on a node that PROVED an effect.
@@ -1231,10 +1225,14 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
         if (evicted.ValueKind != JsonValueKind.Array) return false;
         foreach (JsonElement entry in evicted.EnumerateArray())
             if (entry.ValueKind != JsonValueKind.String || !BodyProgramValidation.IsEvictedAddress(entry.GetString())) return false;
-        if (!value.TryGetProperty("state", out JsonElement stateValue) || stateValue.ValueKind != JsonValueKind.String) return false;
-        BodyProgramNodeState[] named = Enum.GetValues<BodyProgramNodeState>().Where(state => ToWireValue(state) == stateValue.GetString()).ToArray();
-        return named.Length == 1 && BodyProgramValidation.MayCarryProof(named[0]);
+        return IsJsonProofState(value);
     }
+
+    private static bool IsReceiptReasonCodeShape(string? state, string? code) =>
+        code is null || (BodyProgramValidation.IsReasonCode(code) && IsProofStateToken(state));
+
+    private static bool IsReceiptReasonCodeShape(JsonElement value) =>
+        TryReadOptionalString(value, "receiptReasonCode", out string? code) && (code is null || (BodyProgramValidation.IsReasonCode(code) && IsJsonProofState(value)));
 
     /// <summary>
     /// An optional string: absent or JSON null answer true with a null, a non-string answers false rather than reading as
@@ -1369,7 +1367,7 @@ private static bool IsValidBodyProgramEvent(BridgeBodyProgramEvent? @event) => @
             snapshot.Nodes.Select(node =>
             {
                 BodyProgramNodeWork work = snapshot.Work.Single(candidate => candidate.NodeId == node.NodeId);
-                return new BridgeBodyProgramNodeStatus(node.NodeId, node.State.ToWireValue(), node.NodeAttempt, node.AdmissionAttempt, node.RejectionCode, node.FailureCode, node.Hint, node.RefusalDetail, node.RecoveryDiagnostic, work.ActionId, work.X, work.Y, node.Evidence, node.PostconditionVerification, node.Chore, node.Evicted);
+                return new BridgeBodyProgramNodeStatus(node.NodeId, node.State.ToWireValue(), node.NodeAttempt, node.AdmissionAttempt, node.RejectionCode, node.FailureCode, node.Hint, node.RefusalDetail, node.RecoveryDiagnostic, work.ActionId, work.X, work.Y, node.Evidence, node.PostconditionVerification, node.Chore, node.Evicted, node.ReceiptReasonCode);
             }).ToArray());
 
     private static bool TryReadBodyProgramCandidate(JsonElement value, out ActionProgramCandidate? candidate)

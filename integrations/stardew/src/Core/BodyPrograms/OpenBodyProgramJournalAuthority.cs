@@ -859,6 +859,8 @@ public sealed class OpenBodyProgramJournalAuthority
         // subtract - a value that is neither has to be named, not silently dropped.
         if (result.Evicted is not null && (!provesEffect || result.Evicted.Any(address => !BodyProgramValidation.IsEvictedAddress(address))))
             return BodyProgramControllerResult.Failure<BodyProgramTerminalResult>(BodyProgramControllerResultCode.InvalidInput);
+        if (result.ReceiptReasonCode is not null && (!provesEffect || !BodyProgramValidation.IsReasonCode(result.ReceiptReasonCode)))
+            return BodyProgramControllerResult.Failure<BodyProgramTerminalResult>(BodyProgramControllerResultCode.InvalidInput);
         // Terminal settle releases every claim this attempt acquired at the
         // HostAdmitted boundary (ADR-006 durable acquire/release transition).
         IReadOnlyDictionary<string, BodyProgramClaimOwnershipState>? released = node.ClaimOwnership is { } claims ? BodyProgramValidation.FreezeMap(claims.ToDictionary(pair => pair.Key, _ => BodyProgramClaimOwnershipState.Released, StringComparer.Ordinal)) : null;
@@ -875,6 +877,7 @@ public sealed class OpenBodyProgramJournalAuthority
             // The addresses this node's work proved the reading no longer describes - the receipt's own list, unioned by a
             // `for_each` pass before it gets here, and the half a settlement delivers (the folded receipt is not published).
             Evicted = provesEffect && result.Evicted is not null ? Array.AsReadOnly(result.Evicted.ToArray()) : null,
+            ReceiptReasonCode = provesEffect ? result.ReceiptReasonCode : null,
             RecoveryDiagnostic = result.Outcome == BodyProgramNodeOutcome.Uncertain ? "execution_uncertain" : null,
             FailureCode = namesShortfall ? result.FailureCode : null,
             Hint = namesShortfall ? result.Hint : null,

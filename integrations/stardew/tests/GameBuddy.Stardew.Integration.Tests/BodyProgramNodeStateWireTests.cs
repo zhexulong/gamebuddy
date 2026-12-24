@@ -238,4 +238,39 @@ public void TheSessionProjectionAndTheProtocolProjectionAnswerTheSameNode()
     protocol.Nodes.Select(node => node.PostconditionVerification).Should()
         .Equal(null, null, null, "for_each_pass:decided=2:succeeded=2:left_alone=0:omitted=0");
     }
+
+    [Fact]
+    public void SucceededNodeCarriesReceiptReasonCodeAcrossBothProjectionsAndFailedNodeRejectsIt()
+    {
+        var snapshot = Snapshot(new BodyProgramJournalNode(
+            "n01",
+            BodyProgramNodeState.Succeeded,
+            1,
+            1,
+            null,
+            Binding("n01"),
+            ReceiptId: "execution_1",
+            Evidence: "tile=4,7;stamina_before=100;stamina_after=98;stamina_delta=-2",
+            PostconditionVerification: "route_reentrant_terminal:state=Succeeded:request=request_1:revision=10",
+            ReceiptReasonCode: "soil_tilled"));
+
+        BridgeBodyProgramStatusSnapshot session = BridgeSession.ToBridgeSnapshot(snapshot)!;
+        BridgeBodyProgramStatusSnapshot protocol = BridgeProtocol
+            .ProjectBodyProgramStatusResult(new BodyProgramStatusResult(BodyProgramQueryCode.Found, snapshot)).Snapshot!;
+
+        session.Nodes[0].ReceiptReasonCode.Should().Be("soil_tilled");
+        protocol.Nodes[0].ReceiptReasonCode.Should().Be("soil_tilled");
+        BridgeProtocol.TrySerialize(new BridgeBodyProgramStatusResult("found", session), out _, out _).Should().BeTrue();
+
+        var invalid = Snapshot(new BodyProgramJournalNode(
+            "n01",
+            BodyProgramNodeState.Failed,
+            1,
+            1,
+            null,
+            Binding("n01"),
+            ReceiptReasonCode: "soil_tilled"));
+        BridgeProtocol.TrySerialize(new BridgeBodyProgramStatusResult("found", BridgeSession.ToBridgeSnapshot(invalid)!), out _, out _)
+            .Should().BeFalse("receiptReasonCode is only valid where the node proved an effect");
+    }
 }

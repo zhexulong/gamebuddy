@@ -66,6 +66,9 @@ export type BodyProgramNodeStatus = Readonly<{
   recoveryDiagnostic?: string | null;
   evidence?: string | null;
   postconditionVerification?: string | null;
+  chore?: string | null;
+  evicted?: readonly string[] | null;
+  receiptReasonCode?: string | null;
   actionId: string;
   x?: number | null;
   y?: number | null;
@@ -449,6 +452,7 @@ function isBodyProgramNodeStatus(value: unknown, rules: BodyProgramValidationRul
         "postconditionVerification",
         "chore",
         "evicted",
+        "receiptReasonCode",
         "x",
         "y",
       ],
@@ -481,6 +485,9 @@ function isBodyProgramNodeStatus(value: unknown, rules: BodyProgramValidationRul
     (value.evicted === undefined ||
       value.evicted === null ||
       (Array.isArray(value.evicted) && value.evicted.every(isEvictedAddress) && rules.allowsProof(value.state))) &&
+    (value.receiptReasonCode === undefined ||
+      value.receiptReasonCode === null ||
+      (isReasonCode(value.receiptReasonCode) && rules.allowsProof(value.state))) &&
     rules.isValidNodeState(value.state) &&
     isNonNegativeInt32(value.nodeAttempt) &&
     isNonNegativeInt32(value.admissionAttempt)

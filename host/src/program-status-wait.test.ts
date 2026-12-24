@@ -1484,3 +1484,34 @@ test("an explicit signal wins over the scope's, so a nested wait names its own i
   );
   assert.equal(byScope.waited.detached, true, "a wait with no signal of its own inherits the scope's");
 });
+
+test("planBatchAnswer carries receiptReasonCode on settled proof-bearing nodes", () => {
+  const answer = planBatchAnswer(
+    [
+      {
+        nodeId: "n01",
+        actionId: "till_soil",
+        arguments: {
+          x: { type: "integer", canonicalValue: "4" },
+          y: { type: "integer", canonicalValue: "7" },
+        },
+        dependsOn: [],
+      },
+    ],
+    {
+      nodes: [
+        {
+          nodeId: "n01",
+          actionId: "till_soil",
+          state: "succeeded",
+          nodeAttempt: 1,
+          admissionAttempt: 1,
+          receiptReasonCode: "soil_tilled",
+          evidence: "tile=4,7;stamina_before=100;stamina_after=98;stamina_delta=-2",
+          postconditionVerification: "route_reentrant_terminal:state=Succeeded:request=req_1:revision=10",
+        },
+      ],
+    },
+  );
+  assert.equal(answer.nodes[0]?.receiptReasonCode, "soil_tilled");
+});

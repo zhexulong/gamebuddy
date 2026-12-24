@@ -44,7 +44,7 @@ public static class BodyProgramJournalPersistence
     /// the difference between "this build cannot use this data" and "this build may throw it away".
     /// </para>
     /// </summary>
-    public const int SchemaVersion = 8;
+    public const int SchemaVersion = 9;
     private static readonly JsonSerializerOptions WriteOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>
@@ -235,7 +235,8 @@ public static class BodyProgramJournalPersistence
             // The typed addresses a node proved gone, carried through the freeze for the same reason `Chore` is: this
             // projection is what every later read of the journal answers from, so a field left out here is a field the
             // settlement silently never published. A fresh list, so a caller cannot mutate the record after it is salted.
-            node.Evicted is null ? null : Array.AsReadOnly(node.Evicted.ToArray()))).ToArray()),
+            node.Evicted is null ? null : Array.AsReadOnly(node.Evicted.ToArray()),
+            node.ReceiptReasonCode)).ToArray()),
         Array.AsReadOnly(program.Facts.Select(fact => new RuntimeFact(fact.ProgramId, fact.NodeId, fact.NodeAttempt, fact.FactName, BodyProgramValidation.FreezeMap(fact.Values))).ToArray()));
 
     internal static VerifiedBodyProgram FreezeVerified(VerifiedBodyProgram program) => new(program.ProgramId, program.CatalogRevision,
@@ -317,7 +318,7 @@ public static class BodyProgramJournalPersistence
             if (node.AdmissionAttempt != 0 || node.CanonicalBoundArguments is not null || node.AttemptPolicyIdentity is not null || node.ClaimOwnership is not null
                 || node.DerivedDeadlineMs is not null
                 || node.ReceiptId is not null || node.Evidence is not null || node.PostconditionVerification is not null || node.RejectionCode is not null || node.FailureCode is not null
-                || node.RefusalDetail is not null || node.Evicted is not null)
+                || node.RefusalDetail is not null || node.Evicted is not null || node.ReceiptReasonCode is not null)
                 { refusal = "unattempted_shape"; return false; }
         }
         else
@@ -365,6 +366,8 @@ public static class BodyProgramJournalPersistence
             foreach (string address in node.Evicted)
                 if (!BodyProgramValidation.IsEvictedAddress(address)) { refusal = $"evidence_evicted_not_an_address:{address}"; return false; }
         }
+        if (node.ReceiptReasonCode is not null && (!BodyProgramValidation.MayCarryProof(node.State) || !BodyProgramValidation.IsReasonCode(node.ReceiptReasonCode)))
+            { refusal = "receipt_reason_code"; return false; }
         bool hasProof = node.ReceiptId is not null || node.Evidence is not null || node.PostconditionVerification is not null;
         bool hasCompleteProof = BodyProgramValidation.IsOpaqueTerminalProof(node.ReceiptId) && BodyProgramValidation.IsOpaqueTerminalProof(node.Evidence)
             && BodyProgramValidation.IsOpaqueTerminalProof(node.PostconditionVerification);
@@ -681,7 +684,7 @@ public static class BodyProgramJournalPersistence
     private static bool ReadNode(JsonElement value, out BodyProgramJournalNode? node)
     {
         node = null;
-        if (!Exact(value, "nodeId", "state", "nodeAttempt", "admissionAttempt", "grantId", "executionBinding", "canonicalBoundArguments", "attemptPolicyIdentity", "claimOwnership", "derivedDeadlineMs", "receiptId", "evidence", "postconditionVerification", "recoveryDiagnostic", "rejectionCode", "failureCode", "hint", "refusalDetail", "chore", "evicted")
+        if (!Exact(value, "nodeId", "state", "nodeAttempt", "admissionAttempt", "grantId", "executionBinding", "canonicalBoundArguments", "attemptPolicyIdentity", "claimOwnership", "derivedDeadlineMs", "receiptId", "evidence", "postconditionVerification", "recoveryDiagnostic", "rejectionCode", "failureCode", "hint", "refusalDetail", "chore", "evicted", "receiptReasonCode")
             || !ReadString(value.GetProperty("nodeId"), out string? id) || !ReadEnum<BodyProgramNodeState>(value.GetProperty("state"), out BodyProgramNodeState state)
             || !value.GetProperty("nodeAttempt").TryGetInt32(out int attempt) || !value.GetProperty("admissionAttempt").TryGetInt32(out int admission)
             || !ReadNullableString(value.GetProperty("grantId"), out string? grant) || !ReadNullableExecutionBinding(value.GetProperty("executionBinding"), out NodeExecutionBinding? binding)
@@ -696,8 +699,9 @@ public static class BodyProgramJournalPersistence
              || !ReadNullableHint(value.GetProperty("hint"), out string? hint)
              || !ReadNullableRefusalDetail(value.GetProperty("refusalDetail"), out string? refusalDetail)
              || !ReadNullableChore(value.GetProperty("chore"), out string? chore)
-             || !ReadNullableAddresses(value.GetProperty("evicted"), out IReadOnlyList<string>? evicted)) return false;
-         node = new(id!, state, attempt, admission, grant, binding, canonical, policy, ownership, derivedDeadline, receipt, evidence, postcondition, diagnostic, rejectionCode, failureCode, hint, refusalDetail, chore, evicted); return true;
+             || !ReadNullableAddresses(value.GetProperty("evicted"), out IReadOnlyList<string>? evicted)
+             || !ReadNullableReasonCode(value.GetProperty("receiptReasonCode"), out string? receiptReasonCode)) return false;
+         node = new(id!, state, attempt, admission, grant, binding, canonical, policy, ownership, derivedDeadline, receipt, evidence, postcondition, diagnostic, rejectionCode, failureCode, hint, refusalDetail, chore, evicted, receiptReasonCode); return true;
     }
 
     /// <summary>
