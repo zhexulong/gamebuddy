@@ -362,7 +362,7 @@ const NODE_STATES_SETTLED: ReadonlySet<string> = new Set(
  * module's one statement about which states have stopped for good, so this cannot disagree with the counts beside it.
  */
 function settledNodeIds(payload: unknown): ReadonlySet<string> {
-  const plan = readPlanProgressSource(payload);
+  const plan = readPlanProgressSource(payload, true);
   if (plan === null) return new Set();
   const settled = new Set<string>();
   for (const node of plan.nodes) if (NODE_STATES_SETTLED.has(node.state)) settled.add(node.nodeId);
@@ -381,7 +381,7 @@ function settledNodeIds(payload: unknown): ReadonlySet<string> {
  * left to wait on, and a payload nobody could classify says so in `unreadable`.
  */
 function unsettledProgramme(payload: unknown): ProgramStatusWaitUnsettled | null {
-  const plan = readPlanProgressSource(payload);
+  const plan = readPlanProgressSource(payload, true);
   if (plan === null || plan.state !== ACTIVE_PROGRAM_STATE) return null;
   const dispatched = plan.nodes.find((node) => NODE_STATES_IN_FLIGHT.has(node.state));
   const node = dispatched ?? plan.nodes.find((candidate) => !NODE_STATES_SETTLED.has(candidate.state));
