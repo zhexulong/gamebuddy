@@ -392,53 +392,86 @@ test("the loop the description teaches is not named, because its tiles do get th
   );
 });
 
-test("the description states the frozen snapshot, the next batch, and what the answer names", () => {
+function planWorkFixedProseChars(description: string): number {
+  const lines = description.split("\n");
+  const first = lines[0] ?? "";
+  let index = 1;
+  while (index < lines.length && /^[A-Za-z0-9_]+: /u.test(lines[index] ?? "")) index += 1;
+  return first.length + lines.slice(index).join("\n").length;
+}
+
+test("the plan description's fixed prose stays under 2000 chars and the moved rules live at their owners", () => {
   const description = planWorkDescription(WIRE_ACTIONS);
-  const claims = [
-    "ONE submission = ONE frozen snapshot",
+  const fixed = planWorkFixedProseChars(description);
+  assert.ok(
+    fixed <= 2000,
+    `the plan description's fixed prose is ${String(fixed)} chars, over the 2000-char target measured by the ablation`,
+  );
+  assert.match(
+    description,
+    /ONE submission = ONE frozen snapshot; NEXT batch sees cleared\./u,
+    "the short frozen-snapshot warning stays where the script is written",
+  );
+  assert.match(
+    description,
+    /Outputs: counts, failures, nextStep, settled, remaining\./u,
+    "the output field names are still printed without markup",
+  );
+  assert.doesNotMatch(
+    description,
+    /stardew_action_program_status is for a plan that is not moving/u,
+    "the duplicate status pointer is owned by stardew_action_program_status's own description",
+  );
+  assert.doesNotMatch(
+    description,
+    /per tile: `\{x,y,tillable/u,
+    "the per-tile field list is owned by stardew_observe's description and its rows",
+  );
+  assert.doesNotMatch(
+    description,
+    /withdrawn rather than updated/u,
+    "the detailed frozen-snapshot correction is owned by the accepted plan answer",
+  );
+  for (const moved of [
     "a clear you schedule does not change it later in that same script",
     "the NEXT batch is how you see the cleared world",
     PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES,
-  ];
-  // THE MISSING CLAIMS, NOT A PASS/FAIL: the description is where the model learns this rule, so a failure has to name
-  // every sentence that went away rather than the first one `assert.ok` happened to reach.
-  const missing = claims.filter((claim) => !description.includes(claim));
-  assert.deepEqual(missing, [], "the description no longer says these rules");
+  ]) {
+    assert.equal(
+      description.includes(moved),
+      false,
+      "the detailed correction sentence moved to the accepted plan answer's staleSnapshotNote",
+    );
+  }
 });
 
 /**
- * WHAT REFRESHES ITSELF AND WHAT NEEDS HER OWN CALL, told to the reader where the frozen snapshot is taught.
- *
- * <p>
- * A plan's `snapshot` is read fresh for every submission, so a tile her own steps cleared shows in the families it
- * publishes. `snapshot.observed` alone is not a reading of the world: it is what her own `stardew_observe` calls
- * measured, merged per tile, and a tile a newer snapshot re-measures is WITHDRAWN from it rather than updated - so only
- * another `stardew_observe` call puts a tile back. The description said "(no re-observe)", which is true of the families
- * and false of the one family it was printed beside: a reader who took it got a retracted tile back as an old one, or
- * waited for a row that no batch would refresh. The answer's own sentence quoted the same mistake, so both are asserted
- * against the halves they have to name.
- * </p>
+ * WHAT REFRESHES ITSELF AND WHAT NEEDS HER OWN CALL: the accepted plan answer's `staleSnapshotNote` now owns the
+ * detailed half (`PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT`, asserted in `plan-work-answer.test.ts`), so the static
+ * description leaves it out while keeping the two rectangle populations it still needs.
  */
-test("the description says what refreshes itself and what needs her own observe call", () => {
+test("the description leaves the refresh detail to the answer and keeps the two rectangle populations", () => {
   const description = planWorkDescription(WIRE_ACTIONS);
   assert.ok(
     !description.includes("no re-observe"),
     `the description may not call a re-read unnecessary while \`snapshot.observed\` only moves on her own call`,
   );
+  for (const moved of ["`snapshot` is read fresh for every plan", "withdrawn rather than updated"]) {
+    assert.equal(
+      description.includes(moved),
+      false,
+      "the refresh detail is owned by the accepted plan answer's staleSnapshotNote, not duplicated here",
+    );
+  }
   assert.match(
     description,
-    /`snapshot` is read fresh for every plan/u,
-    "the half that refreshes itself - the families her steps changed - is named as refreshed",
+    /`snapshot\.observed` is the ONE rectangle your last read selected/u,
+    "the description still says which rectangle field is the last read",
   );
   assert.match(
     description,
-    /`snapshot\.observed` is not[^.]*only what your own `stardew_observe` measured/u,
-    "and the half that does not is named as hers to move, by the call that moves it",
-  );
-  assert.match(
-    description,
-    /withdrawn rather than updated/u,
-    "and the retraction a newer snapshot makes is stated, so a withdrawn tile is not read as one that moved on its own",
+    /`snapshot\.observedOnThisMap` is EVERY rectangle you read on THIS map, merged per tile/u,
+    "and which field is every rectangle read on this map",
   );
 });
 

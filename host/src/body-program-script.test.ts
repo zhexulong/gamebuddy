@@ -2885,7 +2885,7 @@ test("the one-plan-at-a-time gate names the lost facts when the sentence comes o
   const without = shipped.replace(/ ONE plan at a time:[\s\S]*?(?= Keep composing;)/u, "");
   assert.notEqual(without, shipped, "the sentence is in the text, so removing it is a real removal");
   assert.ok(
-    without.includes("not a progress bar. Keep composing;"),
+    without.includes("arrives later as a new message. Keep composing;"),
     "and what is left is the text that shipped before this unit",
   );
   assert.deepEqual(
@@ -4877,10 +4877,10 @@ test("stardew_plan_work says when it returns, for which plan, and that the turn 
   // call the tool. Removed 2026-11-15 - "...so end your turn and speak to the player" made every settled plan owe a
   // bubble, and `conversational-stance-gate.test.ts` is what keeps it out.
   assert.doesNotMatch(planWork, /speak to the player/u, "and the description leaves speaking to the preset");
-  assert.match(
+  assert.doesNotMatch(
     planWork,
-    /stardew_action_program_status is for a plan that is not moving, not a progress bar/u,
-    "and the status tool is pointed at its one remaining use",
+    /stardew_action_program_status is for a plan that is not moving/u,
+    "the status pointer is owned by stardew_action_program_status's own description, not repeated here",
   );
 });
 

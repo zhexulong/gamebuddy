@@ -10,7 +10,7 @@
   },
   "bounds": [
     {
-      "key": "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
+      "key": "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=6555",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
@@ -367,7 +367,7 @@
   ],
   "ratchet": {
     "heuristic_retry": [
-      "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
+      "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=6555",
       "host/src/games/stardew/tools/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
       "host/src/companion-bootstrap-evidence.ts::DETERMINISTIC_BOOTSTRAP_DELIVERY_DEADLINE_MS=1500",
       "host/src/companion-control-server.ts::REQUEST_TIMEOUT_MS=10000",

@@ -36,17 +36,16 @@ const ts = loadHostTypeScript(REPO_ROOT);
 /**
  * The ceiling one mounted tool's `description` may reach.
  *
- * RAISED FOR A MEASURED REASON, NOT TO FIT A REGRESSION. The plan tool's description carries the typed `snapshot.observed`
- * contract (every field the rectangle read publishes, and the `occupantKind === "none"` trap that made `!t.occupantKind` false on
- * every tile) plus the facts later gates pin there: `sleep()`'s refusal, the per-family iteration condition, one-plan-at-a-time,
- * the two rectangle populations (`snapshot.observed` / `snapshot.observedOnThisMap`), the frozen-snapshot rule and the crop
- * loop's `watered` guard. At 1800 the only way to fit was to delete a fact a gate requires, and at 2100 the later pinned facts
- * no longer fit either: measured 2026-12-21 on this tree the static lower bounds are `stardew_plan_work` 2675 chars and
- * `stardew_observe` 2085 chars after trimming the unpinned prose from both. Two thousand seven hundred leaves the contract and
- * the pinned facts intact while still refusing the shapes this gate exists for (`JSON.stringify(actions)` rows, a catalog dump,
- * a repeated envelope key list, a multi-kilobyte description).
+ * LOWERED AFTER THE MEASURED ABLATION, NEVER TO HIDE A REGRESSION. The plan tool's description carries the typed
+ * `snapshot.observed` contract and the facts later gates pin there: `sleep()`'s refusal, the per-family iteration condition,
+ * one-plan-at-a-time, the two rectangle populations (`snapshot.observed` / `snapshot.observedOnThisMap`) and the crop loop's
+ * `watered` guard. The 2026-12-24 plan-work description ablation moved the detailed frozen-snapshot correction to the
+ * accepted plan answer and the duplicate status/per-tile lists to their owning tools: measured static lower bounds are now
+ * `stardew_plan_work` 1980 chars (was 2675) and `stardew_observe` 2085 chars. Two thousand one hundred leaves those facts
+ * intact while still refusing the shapes this gate exists for (`JSON.stringify(actions)` rows, a catalog dump, a repeated
+ * envelope key list, a multi-kilobyte description).
  */
-export const MAX_TOOL_DESCRIPTION_CHARS = 2700;
+export const MAX_TOOL_DESCRIPTION_CHARS = 2100;
 
 const REPEATED_ENVELOPE_ROW_KEYS = new Set(["availableNow", "snapshotRevision", "location"]);
 

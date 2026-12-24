@@ -1582,11 +1582,11 @@ function planExampleCharge(action: "till_soil" | "water_crop"): string {
  * zero - a floor side of 0 would make the pair the description alone and pass - and `body-program-script.test.ts` refuses an
  * overrun by name (`game_prose_pair_exceeds_budget:<pair>:<budget>`), printing both sides with their sources.
  *
- * RE-RECORDED DOWNWARD TWICE, which is what kept the gate able to fail: 10,631 when `SLEEPING_IS_AN_ACTION` moved into
- * `sleep()`'s description (+82 here, -198 there), then 7,517 when the conduct block became a 283-character input header.
- * A rewrite that says more in fewer words is what fits.
+ * RE-RECORDED DOWNWARD THREE TIMES, which is what kept the gate able to fail: 10,631, then 7,517 when the conduct block
+ * became a 283-character input header, then 6,555 after the 2026-12-24 plan-work description ablation moved the
+ * frozen-snapshot detail to the accepted plan answer and the status/per-tile lists to their owning tools.
  */
-export const GAME_PROSE_PAIR_BUDGET_CHARS = 7517;
+export const GAME_PROSE_PAIR_BUDGET_CHARS = 6555;
 
 /*
  * THE TWO NUMBERS A HELD `stardew_plan_work` TURN IS BOUNDED BY: `PLAN_SELF_WAIT_BUDGET_MS` is the SILENCE window (one
@@ -1665,7 +1665,7 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write a JS script over \`snapshot\` and \`builder\`. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; \`stopActive: true\` replaces it. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. \`stardew_plan_shape\`, \`stardew_look_up\`, \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`), per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. \`snapshot.observed\` is the ONE rectangle your last read selected; \`snapshot.observedOnThisMap\` is EVERY rectangle you read on THIS map, merged per tile. \`occupantKind === "none"\` is empty ground (\`!t.occupantKind\` is false): test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot: ${PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT}; a clear you schedule does not change it later in that same script: the NEXT batch is how you see the cleared world; a cleared tile read again with no step is named (${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Bad calls drop as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\`. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message. ONE plan at a time: a second is refused \`active_plan_in_flight\`; \`stopActive: true\` replaces it. Keep composing; end the turn only when you have nothing more to plan. Outputs: counts, failures, nextStep, settled, remaining. \`stardew_plan_shape\`, \`stardew_look_up\`, \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`). \`snapshot.observed\` is the ONE rectangle your last read selected; \`snapshot.observedOnThisMap\` is EVERY rectangle you read on THIS map, merged per tile. \`occupantKind === "none"\` is empty ground (\`!t.occupantKind\` is false): test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot; NEXT batch sees cleared. \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Bad calls drop as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
     "Plain JS (no timers, random, network, eval).\n" +
     "// In order:\n" +
