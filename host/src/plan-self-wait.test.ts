@@ -4,9 +4,11 @@ import { join } from "node:path";
 import test from "node:test";
 import { CompanionLoop } from "./companion-loop.js";
 import {
+  bodyProgramToolParameters,
   PLAN_SELF_WAIT_REASON,
   planSelfWaitDecision,
   planSelfWaitReasonForBackground,
+  planToolParameters,
   resolvePlanSubmissionPriority,
   shouldAutoDemotePlanToBackground,
   shouldTerminateAsyncPlanTurn,
@@ -875,4 +877,28 @@ test("multiplayer_chat arriving while a flush is in flight detaches blocking pla
   assert.equal(loop.pump.hasPendingPlayerInput, true);
   releaseToolResolve();
   service.close();
+});
+
+test("plan_work and status waitMs parameter schemas never induce waitMs: 0 polling", () => {
+  const planWaitProp = planToolParameters().properties.waitMs as { description?: unknown };
+  const planWaitDesc = String(planWaitProp.description ?? "");
+  assert.doesNotMatch(
+    planWaitDesc,
+    /Pass 0 to never hold|cannot stop, append or steer/iu,
+    "stardew_plan_work waitMs must never scare the model into waitMs: 0 + status polling",
+  );
+  assert.match(
+    planWaitDesc,
+    /omit(?:ted)?|default wait/iu,
+    "stardew_plan_work waitMs must explicitly guide omitting waitMs by default",
+  );
+  const statusParams = bodyProgramToolParameters("stardew_action_program_status");
+  const statusWaitProp =
+    "waitMs" in statusParams.properties ? (statusParams.properties.waitMs as { description?: unknown }) : undefined;
+  const statusWaitDesc = String(statusWaitProp?.description ?? "");
+  assert.doesNotMatch(
+    statusWaitDesc,
+    /which is what you want|cannot stop, append or steer/iu,
+    "stardew_action_program_status waitMs must stay neutral and diagnostic",
+  );
 });

@@ -2482,7 +2482,7 @@ export function planSelfWaitDecision(requestedWaitMs: number | undefined): PlanS
   });
 }
 
-function planToolParameters() {
+export function planToolParameters() {
   return Type.Object(
     {
       script: Type.String({
@@ -2500,7 +2500,7 @@ function planToolParameters() {
       priority: Type.Optional(
         Type.Union([Type.Literal("background"), Type.Literal("normal"), Type.Literal("foreground")], {
           description:
-            "Optional scheduling priority: 'foreground' safely preempts lower-priority plans at the next completed node boundary (resuming them afterward) — use for urgent responses or rescues; 'background' returns immediately without blocking so chores run alongside chat/other work; default 'normal' waits briefly for short steps and shifts to 'background' automatically if it outlives the wait or is interrupted.",
+            "Optional scheduling priority: default 'normal' holds cleanly until short steps settle (and yields immediately if interrupted by the player); 'foreground' safely preempts lower-priority plans at the next completed node boundary (resuming them afterward) — use for urgent responses or rescues; use 'background' only when deliberately fire-and-forgetting a long chore alongside immediate dialogue.",
         }),
       ),
       stopActive: Type.Optional(
@@ -2509,24 +2509,18 @@ function planToolParameters() {
             "ONE plan at a time: a submission written while a plan is still running is REFUSED `active_plan_in_flight` and nothing of it runs - no plan is discarded, and nothing is queued beside the running one. Pass `true` to cancel the running plan cleanly and submit this one in its place.",
         }),
       ),
-      /**
-       * Declared here because the tool already reads it: a parameter the implementation honours but the schema hides is
-       * a capability nothing can reach. The DEFAULT is a silence-bounded hold (`planSelfWaitDecision`), so this is what
-       * a caller passes to overrule the rule in either direction - `0` to keep the turn free, a named duration when this
-       * plan needs a deadline of its own - and the text says what each costs.
-       */
       waitMs: Type.Optional(
         Type.Integer({
           minimum: 0,
           maximum: MAX_PROGRAM_STATUS_WAIT_MS,
           description:
-            "Leave it out. Every plan is held until it settles: each step that finishes buys another " +
+            "Omit this field (default wait). When omitted, every plan is held cleanly until it settles: each step that finishes buys another " +
             String(PLAN_SELF_WAIT_BUDGET_MS) +
-            " ms of quiet, and the whole hold is capped at " +
+            " ms of quiet up to " +
             String(PLAN_SELF_WAIT_HOLD_MS) +
-            " ms - holding costs nothing until the plan stops moving, and a plan that keeps working is never cut to a word. Pass 0 to never hold this turn - do that when you are about to stop, append to or redirect the plan - or a duration up to " +
+            " ms total, and any player message interrupts immediately — so you get the outcome in this same call with zero follow-up status polling. Pass a positive duration up to " +
             String(MAX_PROGRAM_STATUS_WAIT_MS) +
-            " when this particular plan needs a deadline of your own. While the call is held you cannot stop, append or steer. When the hold ends, `waited.unsettled` names the plan, the node it is on and the publication that ends it (`node_receipt`, `node_dispatch` or `program_terminal`), `waited.settledWhileHeld` counts the steps that bought it time, and `waitReason: plan_still_running_at_the_hold_ceiling` says the hold was spent rather than the plan given up on - so waiting again is a choice made against those facts instead of the only word on offer.",
+            " ms only to tighten the wait cap on a single submission; avoid 0 unless dispatching fire-and-forget work alongside another tool call on the same turn (and never pass 0 just to poll `stardew_action_program_status` afterwards). When the hold ends mid-run, `waited.unsettled` names the plan, the node it is on and the publication that ends it (`node_receipt`, `node_dispatch` or `program_terminal`), `waited.settledWhileHeld` counts the steps that finished, and `waitReason: plan_still_running_at_the_hold_ceiling` says the hold reached its ceiling rather than the plan failing.",
         }),
       ),
     },
@@ -2589,7 +2583,7 @@ export async function stopBodyPrograms(
   }
 }
 
-function bodyProgramToolParameters(name: string) {
+export function bodyProgramToolParameters(name: string) {
   const opaque = Type.String({ pattern: "^[A-Za-z0-9_-]{1,128}$" });
   if (name === "stardew_action_program_status")
     return Type.Object(
@@ -2600,7 +2594,7 @@ function bodyProgramToolParameters(name: string) {
             minimum: 0,
             maximum: 30_000,
             description:
-              'Wait up to this many milliseconds for the plan to settle instead of returning at once; 0 or omitted returns immediately, which is what you want unless this turn needs the settled answer - while the call holds your turn you cannot stop, append or steer. waited.terminality is what the last read proved: terminal, active, or unknown when the answer could not be classified (waited.unreadable then names why, so "still running" and "unreadable answer" stay different facts); waited.snapshotChanged says whether the plan moved at all meanwhile; waited.unsettled names the plan, the node and the publication that ends it when the bound runs out.',
+              "Optional diagnostic wait in milliseconds (0-30000). Leave omitted or pass 0 for a single instant diagnostic read; pass a positive duration only when diagnosing an active stalled program for a bounded wait. waited.terminality is what the last read proved: terminal, active, or unknown when unreadable (`waited.unreadable` then names why); `waited.snapshotChanged` says whether the plan moved meanwhile; `waited.unsettled` names the plan, current node, and pending publication when the bound expires.",
           }),
         ),
       },
@@ -3214,7 +3208,50 @@ const planAnswerReading = (
  * catch up when it was re-read - and `staleSnapshotReplaced` means one was received and the answer reports the current
  * read instead. Both are absent on every answer that never met a lagging snapshot.
  */
-function toolResult<TDetails>(
+/**
+ * Compact one status snapshot's `nodes` array for model-facing tool text: drop raw Mod trace
+ * (`evidence`, `postconditionVerification`) on settled non-`for_each` `succeeded` nodes while keeping
+ * failures, active/unsettled nodes, `for_each` pass tables, and structured `chore`/`evicted` intact.
+ */
+function compactStatusSnapshotForModelText(snapshot: unknown): unknown {
+  if (!isRecord(snapshot) || !Array.isArray(snapshot.nodes)) return snapshot;
+  let changed = false;
+  const compactedNodes = snapshot.nodes.map((node) => {
+    if (!isRecord(node) || node.state !== "succeeded" || node.actionId === "for_each") return node;
+    if (!("evidence" in node) && !("postconditionVerification" in node)) return node;
+    changed = true;
+    const { evidence: _evidence, postconditionVerification: _verdict, ...rest } = node;
+    return rest;
+  });
+  return changed ? { ...snapshot, nodes: compactedNodes } : snapshot;
+}
+
+/**
+ * Strip raw per-node execution trace bloat from status `content[0].text` while leaving `details` untouched.
+ */
+export function compactProgramStatusForModelText<T>(published: T): T {
+  if (!isRecord(published)) return published;
+  const nextSnapshot = "snapshot" in published ? compactStatusSnapshotForModelText(published.snapshot) : undefined;
+  const nextPrograms = Array.isArray(published.programs)
+    ? published.programs.map((program) =>
+        isRecord(program) && "snapshot" in program
+          ? { ...program, snapshot: compactStatusSnapshotForModelText(program.snapshot) }
+          : program,
+      )
+    : undefined;
+  const snapshotChanged = "snapshot" in published && nextSnapshot !== published.snapshot;
+  const programsChanged =
+    nextPrograms !== undefined &&
+    nextPrograms.some((program, index) => program !== (published.programs as unknown[])[index]);
+  if (!snapshotChanged && !programsChanged) return published;
+  return {
+    ...published,
+    ...(snapshotChanged ? { snapshot: nextSnapshot } : {}),
+    ...(programsChanged ? { programs: nextPrograms } : {}),
+  } as T;
+}
+
+export function toolResult<TDetails>(
   details: TDetails,
   waited: ProgramStatusWaitFacts | null,
   reading?: Readonly<{ progress?: ProgramStatusProgress | null; settled?: SettledProgramAnswer | null }> | null,
@@ -3232,8 +3269,9 @@ function toolResult<TDetails>(
       ? {}
       : { staleSnapshotReplaced: staleness.replaced.code }),
   } as TDetails;
+  const modelTextPayload = compactProgramStatusForModelText(published);
   return Object.freeze({
-    content: [{ type: "text" as const, text: JSON.stringify(published) }],
+    content: [{ type: "text" as const, text: JSON.stringify(modelTextPayload) }],
     details: published,
   });
 }

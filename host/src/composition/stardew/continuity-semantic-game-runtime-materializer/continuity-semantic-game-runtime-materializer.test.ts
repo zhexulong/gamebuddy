@@ -44,6 +44,7 @@ import {
   MAX_PLAN_VERIFICATION_TEXT_CHARS,
   planRefusalAnswer,
   planSelfWaitDecision,
+  toolResult,
 } from "./continuity-semantic-game-runtime-materializer.js";
 import { createTestGameRuntimeMaterializer } from "./continuity-semantic-game-runtime-materializer.test-support.js";
 
@@ -1632,4 +1633,73 @@ test("a refused plan carries the rejected node and the Mod's own reason, and nam
     `a rejected plan must reach the model carrying its node ${rejectedNode} and its reason ` +
       `${String(answered.diagnostics[0]?.code)}, and the refusal branch carries the Mod's verification`,
   );
+});
+
+test("status toolResult strips raw Mod telemetry on settled succeeded nodes from model text while preserving details and failures", () => {
+  const verboseTrace = `location=Farm;target=crop_1;tile=60,18;${"folded=accepted@...|tool_approach_completed@...|tool_swing_started@...".repeat(12)}`;
+  const verboseVerdict = "route_reentrant_terminal:state=Succeeded:request=deadbeef01:revision=472";
+  const nodes = [
+    ...Array.from({ length: 29 }, (_, idx) => ({
+      nodeId: `n${String(idx + 1).padStart(2, "0")}`,
+      actionId: "water_crop",
+      state: "succeeded",
+      chore: "cropTargets",
+      evicted: [`60:${String(18 + idx)}`],
+      evidence: verboseTrace,
+      postconditionVerification: verboseVerdict,
+    })),
+    {
+      nodeId: "n30",
+      actionId: "water_crop",
+      state: "failed",
+      failureCode: "watering_can_empty",
+      refusalDetail: "Watering can has 0 charges remaining",
+      evidence: verboseTrace,
+      postconditionVerification: "route_reentrant_terminal:state=Failed:request=deadbeef30:revision=472",
+    },
+  ];
+  const rawPayload = {
+    code: "found",
+    programCount: 1,
+    programs: null,
+    snapshot: {
+      catalogRevision: 1,
+      eventHighWater: 982,
+      nodes,
+      omitted: 0,
+    },
+  };
+  const result = toolResult(rawPayload, null, null);
+  const fullText = JSON.stringify(result.details);
+  const modelText = result.content[0]?.text ?? "";
+  assert.ok(
+    modelText.length < fullText.length * 0.25,
+    `expected >=75% shrinkage on settled succeeded batch status text, got ${modelText.length} vs ${fullText.length}`,
+  );
+  const parsedModel = JSON.parse(modelText) as typeof rawPayload;
+  assert.equal(parsedModel.snapshot.nodes.length, 30);
+  const succeededRow = parsedModel.snapshot.nodes[0] as Record<string, unknown>;
+  assert.equal(
+    succeededRow.evidence,
+    undefined,
+    "succeeded water_crop node drops raw Mod telemetry evidence in model text",
+  );
+  assert.equal(
+    succeededRow.postconditionVerification,
+    undefined,
+    "succeeded water_crop node drops raw postconditionVerification in model text",
+  );
+  assert.deepEqual(succeededRow.evicted, ["60:18"], "structured evicted addresses remain in model text");
+  const failedRow = parsedModel.snapshot.nodes[29] as Record<string, unknown>;
+  assert.equal(failedRow.failureCode, "watering_can_empty");
+  assert.equal(failedRow.evidence, verboseTrace, "failed node keeps full diagnostic evidence in model text");
+  assert.equal(
+    (result.details.snapshot.nodes[0] as Record<string, unknown>).evidence,
+    verboseTrace,
+    "details keeps full untouched Mod telemetry for traces and evaluators",
+  );
+
+  // Refusal / node-less status frame serializes identically to details.
+  const emptyResult = toolResult({ code: "not_found", snapshot: null, programs: null, programCount: 0 }, null, null);
+  assert.deepEqual(JSON.parse(emptyResult.content[0]?.text ?? ""), emptyResult.details);
 });
