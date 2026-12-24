@@ -214,6 +214,18 @@ for (const [mode, expectedCode] of [
   });
 }
 
+test("bridge negotiates a minimal session-only adapter without observation", async () => {
+  const bridge = await GameAdapterProcessHost.launch({ ...baseOptions("session_only"), sink: recorderSink().sink });
+  try {
+    await waitFor(() => bridge.phase === "ready");
+    assert.deepEqual(bridge.negotiatedCapabilities, ["session"]);
+    assert.equal(bridge.acceptedObservations, 0);
+    assert.equal(bridge.failure, undefined);
+  } finally {
+    await bridge.close();
+  }
+});
+
 for (const [mode, expectedCode] of [
   ["wrong_adapter", "adapter_hello_identity_mismatch"],
   ["capability_missing", "adapter_capability_missing"],

@@ -15,8 +15,10 @@ import {
  * default and un-pace the bubble that needed it.
  */
 
-test("game is paced by default and the player can turn it off", () => {
-  assert.equal(deliveryPacingFor("game", false), CHAT_DELIVERY_PACING);
+test("game is paced by default and the player can turn the typing off without dropping bubble capacity", () => {
+  const unpaced = deliveryPacingFor("game", false);
+  assert.equal(unpaced.typing, null);
+  assert.deepEqual(unpaced.lengthBudget, GAME_DELIVERY_PACING.lengthBudget);
   assert.equal(deliveryPacingFor("game", true), GAME_DELIVERY_PACING);
 });
 
@@ -25,9 +27,13 @@ test("chat is unpaced by default and the player can turn it on", () => {
   assert.equal(deliveryPacingFor("chat", true), CHAT_PACED_DELIVERY);
 });
 
-test("turning it off is the same policy on both surfaces, and that policy paces nothing", () => {
-  assert.equal(deliveryPacingFor("game", false), deliveryPacingFor("chat", false));
-  assert.equal(deliveryPacingFor("chat", false).typing, null);
+test("turning typing off is the same pacing policy on both surfaces, while only the game bubble keeps a length budget", () => {
+  const game = deliveryPacingFor("game", false);
+  const chat = deliveryPacingFor("chat", false);
+  assert.equal(game.typing, null);
+  assert.equal(chat.typing, null);
+  assert.notEqual(game.lengthBudget, null);
+  assert.equal(chat.lengthBudget, null);
 });
 
 test("turning it on gives each surface its own policy, and both are paced", () => {

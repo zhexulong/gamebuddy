@@ -24,8 +24,11 @@ export function resolveWindowsPowerShell(environment: NodeJS.ProcessEnv = proces
   return join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 }
 
-export function requireWindowsPowerShell(environment: NodeJS.ProcessEnv = process.env): string {
+export function requireWindowsPowerShell(
+  environment: NodeJS.ProcessEnv = process.env,
+  unavailableCode = "windows_powershell_unavailable",
+): string {
   const executable = resolveWindowsPowerShell(environment);
-  if (executable === undefined) throw new Error("windows_powershell_unavailable");
+  if (executable === undefined) throw new Error(unavailableCode);
   return executable;
 }

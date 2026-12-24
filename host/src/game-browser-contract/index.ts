@@ -77,10 +77,10 @@ export const GAME_BROWSER_PROBLEM_CODES_V1: readonly Static<typeof GameProblemCo
 const PrerequisiteStatus = Type.Union([Type.Literal("unknown"), Type.Literal("met"), Type.Literal("failed")]);
 
 /**
- * The Player Host instance slot `game.state.read` publishes.
+ * The game instance slot `game.state.read` publishes.
  *
  * `unread` is the Host's own word for "the read of the player's game produced no fact":
- * the coordinator's Player Host slot answered `unavailable` (the evidence read failed) or
+ * the lifecycle owner's game read answered `unavailable` (the evidence read failed) or
  * `unknown` (a player-external game it could not verify). It is deliberately not `none`,
  * which means "nothing is running yet"; a game the Host has not read has established no
  * instance fact at all. `game-browser/game-browser-state-provider.ts` is its only writer.

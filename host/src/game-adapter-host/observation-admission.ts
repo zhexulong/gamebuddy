@@ -79,11 +79,12 @@ export class GameAdapterObservationAdmission {
     }
     if (helloValidation.type !== "hello") throw new Error("adapter_observation_hello_invalid:not_hello");
     const hello = input.hello as HelloFrame;
-    if (hello.payload.capabilities.observation !== 1) {
-      throw new Error("adapter_observation_capability_not_declared");
-    }
     if (!isWorldFactSourceLabel(hello.payload.adapterId)) {
       throw new Error(`adapter_observation_source_invalid:${hello.payload.adapterId}`);
+    }
+    const observationDeclared = hello.payload.capabilities.observation === 1;
+    if (!observationDeclared && hello.payload.observationKinds.length > 0) {
+      throw new Error("adapter_observation_capability_not_declared");
     }
     const kindIssues = validateAdapterObservationKinds(hello.payload.observationKinds);
     if (kindIssues.length > 0) {

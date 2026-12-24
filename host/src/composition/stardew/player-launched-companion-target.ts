@@ -26,6 +26,7 @@ import {
   probeStardewGameRoot,
   STARDEW_SMAPI_EXECUTABLE_FILE,
 } from "../../stardew-game-install/discovery.js";
+import { resolveWindowsPowerShell } from "../../windows-powershell-executable.js";
 import { createTavernConnectionService } from "../../tavern/connection-service.js";
 import { readPlayerLaunchedInstallationLocator } from "./player-launched-installation-registration.js";
 import { ensurePlayerLaunchedWorldBinding } from "./player-launched-world-binding.js";
@@ -428,12 +429,11 @@ export function createPlayerLaunchedCompanionTarget(
     const environment: Record<string, string> = {
       GAMEBUDDY_STARDEW_LAUNCH_GENERATION: material.launchGeneration,
     };
-    for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
+    for (const name of ["SystemRoot", "SYSTEMROOT", "windir", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
       const value = process.env[name];
       if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[name] = value;
     }
-    if (environment.SystemRoot === undefined || environment.WINDIR === undefined)
-      throw new Error("child_environment_unavailable");
+    if (resolveWindowsPowerShell(environment) === undefined) throw new Error("child_environment_unavailable");
     const launch = await startContainedPlayerLaunchedAiClient({
       executable: smapiExecutable,
       args: ["--mods-path", join(profileRoot, "Mods")],

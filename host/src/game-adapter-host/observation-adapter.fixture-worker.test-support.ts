@@ -36,8 +36,13 @@ if (mode !== "silent") {
       adapterId: mode === "wrong_adapter" ? "other_adapter" : FAKE_ADAPTER_ID,
       adapterVersion: FAKE_ADAPTER_VERSION,
       protocolVersion: GAME_ADAPTER_PROTOCOL_VERSION,
-      capabilities: mode === "capability_missing" ? { session: 1 } : FAKE_ADAPTER_CAPABILITIES,
-      observationKinds: FAKE_ADAPTER_OBSERVATION_KINDS,
+      capabilities:
+        mode === "capability_missing"
+          ? { observation: 1 }
+          : mode === "session_only"
+            ? { session: 1 }
+            : FAKE_ADAPTER_CAPABILITIES,
+      observationKinds: mode === "session_only" ? [] : FAKE_ADAPTER_OBSERVATION_KINDS,
     },
   });
 }

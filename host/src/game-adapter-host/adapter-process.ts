@@ -16,7 +16,7 @@ import {
   validateGameAdapterMessage,
 } from "../game-adapter-contract/contract.js";
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
-import { resolveWindowsPowerShell } from "../windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "../windows-powershell-executable.js";
 import { type AdapterObservationIngressResult, GameAdapterObservationAdmission } from "./observation-admission.js";
 
 export type GameAdapterProcessFailure = Readonly<{
@@ -283,8 +283,7 @@ export class GameAdapterProcessHost {
     let child: ChildProcessWithoutNullStreams;
     let windowsSpecLine: string | undefined;
     if (process.platform === "win32") {
-      const powershell = resolveWindowsPowerShell();
-      if (powershell === undefined) throw new Error("game_adapter_process_windows_powershell_unavailable");
+      const powershell = requireWindowsPowerShell(process.env, "game_adapter_process_windows_powershell_unavailable");
       const helperAsset = fileURLToPath(new URL("../windows-player-launched-ai-client-job.ps1", import.meta.url));
       windowsSpecLine = JSON.stringify({
         executable: options.command,
@@ -722,9 +721,7 @@ export class GameAdapterProcessHost {
       this.#fail("adapter_hello_identity_mismatch");
       return;
     }
-    // Current bridge requires both session and observation capabilities; adapters that only offer session/action are
-    // rejected until the protocol documents and tests a narrower negotiation mode.
-    if (frame.payload.capabilities.session !== 1 || frame.payload.capabilities.observation !== 1) {
+    if (frame.payload.capabilities.session !== 1) {
       this.#fail("adapter_capability_missing");
       return;
     }
@@ -740,7 +737,8 @@ export class GameAdapterProcessHost {
       return;
     }
     this.#hello = frame;
-    const negotiatedCapabilities: Record<string, number> = { session: 1, observation: 1 };
+    const negotiatedCapabilities: Record<string, number> = { session: 1 };
+    if (frame.payload.capabilities.observation === 1) negotiatedCapabilities.observation = 1;
     if (frame.payload.capabilities.action === 1) negotiatedCapabilities.action = 1;
     if (frame.payload.capabilities.speech === 1) negotiatedCapabilities.speech = 1;
     this.#negotiatedCapabilities.clear();

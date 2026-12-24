@@ -121,13 +121,17 @@ export function deliveryPacingFor(
   // (measured 2026-11-30: a 108-character line, `paired-verify-34`). `capacity` arrives on every broadcast
   // (`CompanionBubble.CapacityChars`), so the split is decided from the font in use rather than from a guess.
   if (surface === "game") {
-    const pacing = pacedChosenByPlayer ? GAME_DELIVERY_PACING : CHAT_DELIVERY_PACING;
+    const paceTyping = pacedChosenByPlayer;
+    const baseBudget = GAME_DELIVERY_PACING.lengthBudget;
+    const pacing = paceTyping
+      ? GAME_DELIVERY_PACING
+      : Object.freeze({ ...CHAT_DELIVERY_PACING, lengthBudget: baseBudget });
     if (bubbleCapacityChars === null || !Number.isInteger(bubbleCapacityChars) || bubbleCapacityChars <= 0)
       return pacing;
-    if (pacing.lengthBudget === null) return pacing;
+    if (baseBudget === null) return pacing;
     return Object.freeze({
       ...pacing,
-      lengthBudget: transportCharBudget(Math.min(pacing.lengthBudget.maxChars, bubbleCapacityChars)),
+      lengthBudget: transportCharBudget(Math.min(baseBudget.maxChars, bubbleCapacityChars)),
     });
   }
   return pacedChosenByPlayer ? CHAT_PACED_DELIVERY : CHAT_DELIVERY_PACING;
