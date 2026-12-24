@@ -1,3 +1,7 @@
+// red-proof: inject repeating a node leaf in one synthetic workflow job -> duplicate_operation_in_job naming
+//   the job, leaf and both step lines; a test leaf in two jobs of one workflow -> duplicate_test_across_jobs;
+//   two corpus members naming one suite file -> duplicate_operation_in_job; removing one occurrence passes;
+//   no workflow or root package -> exit 2 (gates/meta/check-ci-operation-redundancy.test.mjs)
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

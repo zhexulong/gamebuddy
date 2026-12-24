@@ -103,7 +103,7 @@ function packageAt(root, directoryRelative) {
 }
 
 function directoriesForPattern(root, pattern) {
-  if (!pattern.endsWith("/*")) return [pattern];
+  if (!pattern.endsWith("/" + "*")) return [pattern];
   const parent = pattern.slice(0, -2);
   if (!existsSync(join(root, parent))) return [];
   return readdirSync(join(root, parent), { withFileTypes: true })
@@ -520,7 +520,7 @@ export function auditCiOperationRedundancy({ root = REPOSITORY_ROOT } = {}) {
 function report(result, { shared = false, json = false } = {}) {
   const payload = {
     gate: "check-ci-operation-redundancy",
-    examinedSteps: result.steps,
+    examined: result.steps,
     workflowFiles: result.workflows,
     jobs: result.jobs,
     leafOperations: result.leaves,

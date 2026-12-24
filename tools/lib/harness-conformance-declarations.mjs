@@ -1698,4 +1698,13 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "the marker (`stale` when a declared-unarmed lane becomes reachable, a finding when a marker carries no reason or " +
       "no key follows it) and a `not_measured:<code>` for each unreadable input rather than an empty pass",
   },
+  {
+    gate: "check-ci-operation-redundancy.mjs",
+    reason:
+      "prints its reading as lines (`operation_graph examined N run step(s) across J job(s) ...`) rather than a " +
+      "`{gate, checks[]}` report. Its falsifier is gates/meta/check-ci-operation-redundancy.test.mjs: a synthetic " +
+      "workflow job repeating a node leaf -> `duplicate_operation_in_job` with both steps; a test leaf in two jobs " +
+      "of one workflow -> `duplicate_test_across_jobs`; two corpus members naming one suite file -> duplicate; " +
+      "removing one occurrence passes; no workflow or root package -> exit 2",
+  },
 ]);
