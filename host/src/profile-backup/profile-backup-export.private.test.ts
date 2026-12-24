@@ -219,6 +219,44 @@ test("the export completes while another connection holds the Chat store's write
   }
 });
 
+test("the export snapshots every SQLite authority while each database keeps a live WAL sidecar", async () => {
+  const f = await fixture();
+  const connections: DatabaseSync[] = [];
+  const databasePaths = [
+    join(f.root, "tavern", "v3", "continuities", identityKey(f.identity), "tavern.sqlite"),
+    join(f.root, ".gamebuddy-semantic-continuity-v1", "gamebuddy-continuity-v1.sqlite"),
+    join(f.root, "contexts", identityKey(f.identity), "data", "cortexkit", "magic-context", "context.db"),
+  ];
+  try {
+    for (const path of databasePaths) {
+      const connection = new DatabaseSync(path);
+      connection.exec(
+        "PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS export_sidecar_probe(value TEXT); INSERT INTO export_sidecar_probe VALUES ('probe');",
+      );
+      connections.push(connection);
+    }
+    for (const path of databasePaths) {
+      const sidecar = await stat(`${path}-wal`);
+      assert.ok(sidecar.size > 0, `${path} has no live WAL frames; this case would not reach the SQLite snapshot path`);
+    }
+
+    const exported = await exportProfileBackup({ deployment: f.deployment });
+
+    assert.equal(
+      exported.status,
+      "saved",
+      "three live SQLite authorities share one scratch area; a second snapshot must not reuse a target that already exists",
+    );
+    const document = JSON.parse((exported as { document: string }).document) as ProfileBackupDocument;
+    for (const id of ["chats", "continuity", "memory"] as const) {
+      assert.ok(authorityOf(document, id).count > 0, `the live ${id} database contributed no snapshot entry`);
+    }
+  } finally {
+    for (const connection of connections) connection.close();
+    await rm(f.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
 /**
  * A declared authority that cannot be read is named, and the archive is not written.
  *
