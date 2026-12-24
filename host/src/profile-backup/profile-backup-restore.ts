@@ -272,12 +272,12 @@ export async function stageProfileBackupRestore(
   });
 }
 
-async function pathState(path: string): Promise<"file" | "directory" | "missing"> {
+async function pathState(path: string): Promise<"file" | "directory" | "missing" | "other"> {
   try {
     const state = await lstat(path);
     if (state.isFile()) return "file";
     if (state.isDirectory()) return "directory";
-    return "missing";
+    return "other";
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "missing";
     throw error;
@@ -296,52 +296,80 @@ async function writeStagedTree(
   }
 }
 
-/**
- * Swaps one directory in place: the existing target (if any) is parked beside it, the staged tree takes its name,
- * and the parked tree is undone only once the swap succeeded. A failed rename restores the old target.
- */
-async function replaceDirectory(target: string, staged: string): Promise<void> {
-  const parked = `${target}.profile-restore-old`;
-  await rm(parked, { recursive: true, force: true });
-  const existing = await pathState(target);
-  if (existing === "file") throw new Error("profile_restore_target_not_directory");
-  if (existing === "directory") await rename(target, parked);
-  try {
-    await mkdir(dirname(target), { recursive: true });
-    await rename(staged, target);
-  } catch (error) {
-    if (existing === "directory") await rename(parked, target).catch(() => undefined);
-    throw error;
-  }
-  if (existing === "directory") await rm(parked, { recursive: true, force: true });
-}
+export type ProfileRestoreAction = Readonly<
+  | { kind: "file"; target: string; staged: string }
+  | { kind: "directory"; target: string; staged: string }
+  | { kind: "remove"; target: string }
+>;
 
-async function replaceFile(target: string, content: Buffer): Promise<void> {
-  const temporary = `${target}.profile-restore-tmp`;
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(temporary, content);
-  await rename(temporary, target);
+type AppliedRestoreStep = {
+  target: string;
+  backup: string;
+  removedExisting: boolean;
+  installed: boolean;
+};
+
+function assertTargetShape(action: ProfileRestoreAction, existing: Awaited<ReturnType<typeof pathState>>): void {
+  if (existing === "other") throw new Error("profile_restore_target_not_regular_file_or_directory");
+  if (action.kind === "file" && existing === "directory") throw new Error("profile_restore_target_not_file");
+  if (action.kind === "directory" && existing === "file") throw new Error("profile_restore_target_not_directory");
 }
 
 /**
- * Restores a whole authority member (or one per-identity directory member): the member's declared path (root or
- * `contexts/<key>/<member>`) is replaced wholesale, and a member with no restored files is removed.
+ * Applies every prepared replacement as one transaction: every target is checked before the first rename, each old
+ * tree or file is parked in a rollback directory, and any failed rename restores the already-swapped targets in
+ * reverse order. The caller keeps the pending archive on failure; a half-restored root never serves a turn.
  */
-async function restoreDirectoryMember(
-  target: string,
-  entries: readonly Readonly<{ relative: string; content: Buffer }>[],
-  stageDirectory: string,
-  stageName: string,
+export async function commitProfileRestoreActions(
+  actions: readonly ProfileRestoreAction[],
+  rollbackRoot: string,
 ): Promise<void> {
-  if (entries.length === 0) {
-    if ((await pathState(target)) !== "missing") await rm(target, { recursive: true, force: true });
-    return;
+  const targets = new Set<string>();
+  const existingStates: Awaited<ReturnType<typeof pathState>>[] = [];
+  const applied: AppliedRestoreStep[] = [];
+  try {
+    await rm(rollbackRoot, { recursive: true, force: true });
+    await mkdir(rollbackRoot, { recursive: true });
+    for (const action of actions) {
+      if (targets.has(action.target)) throw new Error("profile_restore_duplicate_target");
+      targets.add(action.target);
+      const existing = await pathState(action.target);
+      assertTargetShape(action, existing);
+      existingStates.push(existing);
+      await mkdir(dirname(action.target), { recursive: true });
+    }
+    for (let index = 0; index < actions.length; index += 1) {
+      const action = actions[index]!;
+      const existing = existingStates[index]!;
+      const step: AppliedRestoreStep = {
+        target: action.target,
+        backup: join(rollbackRoot, `${index}.bak`),
+        removedExisting: false,
+        installed: false,
+      };
+      applied.push(step);
+      if (existing !== "missing") {
+        await rename(action.target, step.backup);
+        step.removedExisting = true;
+      }
+      if (action.kind === "remove") continue;
+      await rename(action.staged, action.target);
+      step.installed = true;
+    }
+  } catch (error) {
+    let rollbackError: unknown = null;
+    for (const step of applied.slice().reverse()) {
+      try {
+        if (step.installed) await rm(step.target, { recursive: true, force: true });
+        if (step.removedExisting) await rename(step.backup, step.target);
+      } catch (rollbackFailure) {
+        rollbackError ??= rollbackFailure;
+      }
+    }
+    if (rollbackError === null) await rm(rollbackRoot, { recursive: true, force: true }).catch(() => undefined);
+    throw rollbackError ?? error;
   }
-  const staged = join(stageDirectory, stageName);
-  await rm(staged, { recursive: true, force: true });
-  await writeStagedTree(staged, entries);
-  await mkdir(dirname(target), { recursive: true });
-  await replaceDirectory(target, staged);
+  await rm(rollbackRoot, { recursive: true, force: true }).catch(() => undefined);
 }
 
 /**
@@ -349,8 +377,8 @@ async function restoreDirectoryMember(
  * has been replaced. Mounted stores are never involved: this runs before authority provisioning/mounting.
  *
  * A staged document that no longer validates is rejected (renamed aside) rather than retried forever, because it can
- * only have been altered after it was accepted. An I/O failure mid-swap leaves the pending file so the next launch
- * retries; the caller fails closed so a half-restored root never serves a turn.
+ * only have been altered after it was accepted. An I/O failure mid-swap is rolled back and leaves the pending file
+ * so the next launch retries; the caller fails closed so a half-restored root never serves a turn.
  */
 export async function applyPendingProfileBackupRestore(
   options: Readonly<{
@@ -373,6 +401,7 @@ export async function applyPendingProfileBackupRestore(
     return Object.freeze({ status: "refused", reason: validated.reason, authority: validated.authority });
   }
   const stageRoot = join(directory, "stage");
+  const actions: ProfileRestoreAction[] = [];
   let entriesWritten = 0;
   try {
     await rm(stageRoot, { recursive: true, force: true });
@@ -384,12 +413,17 @@ export async function applyPendingProfileBackupRestore(
       for (const member of declaration.roots) {
         const prefix = `${member}/`;
         const matched = authority.entries.filter((entry) => entry.path.startsWith(prefix));
-        await restoreDirectoryMember(
-          resolve(root, ...member.split("/")),
-          matched.map((entry) => ({ relative: entry.path.slice(prefix.length), content: entry.content })),
-          stageRoot,
-          `root-${index}-${member.replaceAll("/", "_")}`,
-        );
+        const target = resolve(root, ...member.split("/"));
+        if (matched.length === 0) {
+          actions.push({ kind: "remove", target });
+        } else {
+          const staged = join(stageRoot, `root-${index}-${member.replaceAll("/", "_")}`);
+          await writeStagedTree(
+            staged,
+            matched.map((entry) => ({ relative: entry.path.slice(prefix.length), content: entry.content })),
+          );
+          actions.push({ kind: "directory", target, staged });
+        }
         entriesWritten += matched.length;
       }
       for (const member of declaration.perIdentity) {
@@ -399,21 +433,27 @@ export async function applyPendingProfileBackupRestore(
         );
         const target = resolve(contextBase, ...member.split("/"));
         if (matched.length === 1 && matched[0]!.path === fullPrefix) {
-          await replaceFile(target, matched[0]!.content);
+          const staged = join(stageRoot, `file-${index}-${member.replaceAll("/", "_")}`);
+          await writeFile(staged, matched[0]!.content);
+          actions.push({ kind: "file", target, staged });
+        } else if (matched.length === 0) {
+          actions.push({ kind: "remove", target });
         } else {
-          await restoreDirectoryMember(
-            target,
+          const staged = join(stageRoot, `identity-${index}-${member.replaceAll("/", "_")}`);
+          await writeStagedTree(
+            staged,
             matched.map((entry) => ({
               relative: entry.path.slice(fullPrefix.length + 1),
               content: entry.content,
             })),
-            stageRoot,
-            `identity-${index}-${member.replaceAll("/", "_")}`,
           );
+          actions.push({ kind: "directory", target, staged });
         }
         entriesWritten += matched.length;
       }
     }
+    const rollbackRoot = join(directory, `rollback.${process.pid}.${Date.now()}`);
+    await commitProfileRestoreActions(actions, rollbackRoot);
   } catch {
     return Object.freeze({ status: "refused", reason: "apply_failed", authority: null });
   }

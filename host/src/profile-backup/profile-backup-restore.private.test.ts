@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -10,6 +10,7 @@ import { identityKey } from "../runtime-identity.js";
 import { exportProfileBackup } from "./profile-backup-export.js";
 import {
   applyPendingProfileBackupRestore,
+  commitProfileRestoreActions,
   PROFILE_RESTORE_DIRECTORY,
   stageProfileBackupRestore,
   validateProfileBackupDocument,
@@ -274,5 +275,75 @@ test("the archive covers the semantic continuity authority the product writes at
     assert.equal(marker.sha256, createHash("sha256").update('{"marker":true}\n').digest("hex"));
   } finally {
     await rm(source, { recursive: true, force: true });
+  }
+});
+
+test("a failed later replacement rolls back every earlier target instead of leaving a mixed authority tree", async () => {
+  const target = await mkdtemp(join(tmpdir(), "profile-restore-rollback-"));
+  const stage = await mkdtemp(join(tmpdir(), "profile-restore-stage-"));
+  try {
+    await writeText(target, "settings/stale-setting.json", "stale");
+    await writeText(target, "tavern/v1/companions/old-companion.json", "old");
+    await writeText(stage, "settings-new/model-profiles.json", '{"schemaVersion":2}\n');
+    const firstTarget = join(target, "settings");
+    const secondTarget = join(target, "tavern", "v1", "companions");
+    const firstStaged = join(stage, "settings-new");
+    const missingStaged = join(stage, "missing-staged-tree");
+    await assert.rejects(
+      commitProfileRestoreActions(
+        [
+          { kind: "directory", target: firstTarget, staged: firstStaged },
+          { kind: "directory", target: secondTarget, staged: missingStaged },
+        ],
+        join(target, "rollback"),
+      ),
+      /ENOENT|no such file|missing-staged-tree/i,
+    );
+    assert.equal(await readFile(join(target, "settings", "stale-setting.json"), "utf8"), "stale");
+    await assert.rejects(lstat(join(target, "settings", "model-profiles.json")), { code: "ENOENT" });
+    assert.equal(await readFile(join(target, "tavern", "v1", "companions", "old-companion.json"), "utf8"), "old");
+    await assert.rejects(lstat(join(target, "tavern", "v1", "companions", "new-companion.json")), { code: "ENOENT" });
+    await assert.rejects(lstat(join(target, "rollback")), { code: "ENOENT" });
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("a symlink at an authority target is refused before any authority is replaced", async (t) => {
+  const { source, document } = await exportedDocument();
+  const target = await mkdtemp(join(tmpdir(), "profile-restore-symlink-"));
+  const outside = await mkdtemp(join(tmpdir(), "profile-restore-symlink-outside-"));
+  try {
+    await writeText(target, "settings/stale-setting.json", "stale");
+    await writeText(outside, "outside.json", "outside");
+    await mkdir(join(target, "tavern", "v1"), { recursive: true });
+    try {
+      await symlink(
+        outside,
+        join(target, "tavern", "v1", "companions"),
+        process.platform === "win32" ? "junction" : "dir",
+      );
+    } catch (error) {
+      if (process.platform === "win32") return t.skip(`symlink fixture unavailable: ${String(error)}`);
+      throw error;
+    }
+    const staged = await stageProfileBackupRestore({ deployment: manifestFor(target), document });
+    assert.equal(staged.status, "staged");
+    const applied = await applyPendingProfileBackupRestore({ deployment: manifestFor(target) });
+    assert.equal(applied.status, "refused");
+    assert.equal(applied.status === "refused" ? applied.reason : "ok", "apply_failed");
+    assert.equal(await readFile(join(target, "settings", "stale-setting.json"), "utf8"), "stale");
+    await assert.rejects(lstat(join(target, "settings", "model-profiles.json")), { code: "ENOENT" });
+    assert.equal((await lstat(join(target, "tavern", "v1", "companions"))).isSymbolicLink(), true);
+    assert.equal(await readFile(join(outside, "outside.json"), "utf8"), "outside");
+    assert.ok(
+      (await lstat(join(target, PROFILE_RESTORE_DIRECTORY, "pending.json"))).isFile(),
+      "the pending archive remains for a later retry after a fail-closed refusal",
+    );
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+    await rm(source, { recursive: true, force: true });
+    await rm(target, { recursive: true, force: true });
   }
 });
