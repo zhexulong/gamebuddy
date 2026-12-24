@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace GameBuddy.Desktop;
 
@@ -248,20 +250,192 @@ internal static class UpdateInstaller
     /// <summary>
     /// Starts the staged installer after this process exits, and returns immediately.
     ///
-    /// The installer refuses to run while the product runs, and this process *is* the product, so the hand-off is a delayed
-    /// launch rather than a direct one. The delay is the smallest interval that reliably outlives this process; the installer's
-    /// own guard remains the authority if it does not.
+    /// The installer refuses to run while the product runs, and this process *is* the product, so the hand-off is a
+    /// detached helper rather than a direct launch. The helper waits for this process to exit, launches the staged
+    /// installer with `install`, retries a bounded number of times while the installer reports the product still
+    /// running, and records its outcome beside the staging directory. The script travels as an encoded command, so the
+    /// staged path is never reinterpreted by a command processor, and the helper runs through the shell so it outlives
+    /// this process.
     /// </summary>
     internal static void HandOff(string stagedPath)
     {
-        var command = $"/c ping -n 3 127.0.0.1 >nul & start \"\" \"{stagedPath}\" install";
-        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        var resultPath = HandOffResultPath(stagedPath);
+        TryWriteHandOffResult(resultPath, "pending");
+        var start = BuildHandOffStart(
+            stagedPath,
+            resultPath,
+            Environment.ProcessId,
+            waitForParentExitMs: 60_000,
+            installerWaitMs: 600_000);
+        try
         {
-            FileName = "cmd.exe",
-            Arguments = command,
+            using var process = Process.Start(start)
+                ?? throw new InvalidOperationException("the update hand-off helper did not start");
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException
+                or System.ComponentModel.Win32Exception
+                or IOException
+                or UnauthorizedAccessException)
+        {
+            TryWriteHandOffResult(resultPath, "failed:helper_not_started");
+            throw;
+        }
+    }
+
+    internal static string HandOffResultPath(string stagedPath)
+    {
+        var attempt = Path.GetDirectoryName(Path.GetFullPath(stagedPath));
+        var staging = attempt is null ? null : Path.GetDirectoryName(attempt);
+        if (string.IsNullOrEmpty(staging) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(Path.GetFileName(staging), StagingDirectoryName))
+        {
+            throw new ArgumentException("the staged installer is not inside the staging directory", nameof(stagedPath));
+        }
+
+        return Path.Combine(staging, "last-handoff.txt");
+    }
+
+    internal static ProcessStartInfo BuildHandOffStart(
+        string stagedPath,
+        string resultPath,
+        int waitForProcessId,
+        int waitForParentExitMs,
+        int installerWaitMs,
+        int attempts = 3,
+        int retryDelayMs = 2_000)
+    {
+        var script = BuildHandOffScript(
+            stagedPath,
+            resultPath,
+            waitForProcessId,
+            waitForParentExitMs,
+            installerWaitMs,
+            attempts,
+            retryDelayMs);
+        return BuildPowerShellStart(script);
+    }
+
+    internal static string BuildHandOffScript(
+        string stagedPath,
+        string resultPath,
+        int waitForProcessId,
+        int waitForParentExitMs,
+        int installerWaitMs,
+        int attempts,
+        int retryDelayMs)
+    {
+        var stagedLiteral = QuotePowerShellLiteral(stagedPath);
+        var resultLiteral = QuotePowerShellLiteral(resultPath);
+        var stderrLiteral = QuotePowerShellLiteral(resultPath + ".stderr");
+        return $$"""
+            $ErrorActionPreference = 'Stop'
+            $staged = {{stagedLiteral}}
+            $result = {{resultLiteral}}
+            $stderr = {{stderrLiteral}}
+            $parentId = {{waitForProcessId}}
+            $waitForParentMs = {{waitForParentExitMs}}
+            $installerWaitMs = {{installerWaitMs}}
+            $attempts = {{attempts}}
+            $retryDelayMs = {{retryDelayMs}}
+            function Write-Result([string]$text) {
+                try {
+                    $directory = [IO.Path]::GetDirectoryName($result)
+                    if ($directory -and -not [IO.Directory]::Exists($directory)) {
+                        [void][IO.Directory]::CreateDirectory($directory)
+                    }
+                    [IO.File]::WriteAllText($result, $text)
+                } catch { }
+            }
+            Write-Result 'pending'
+            if ($parentId -gt 0) {
+                $parent = $null
+                try { $parent = [Diagnostics.Process]::GetProcessById($parentId) } catch { }
+                if ($null -ne $parent) {
+                    try { [void]$parent.WaitForExit($waitForParentMs) } finally { $parent.Dispose() }
+                    Start-Sleep -Milliseconds 150
+                }
+            }
+            if (-not [IO.File]::Exists($staged)) {
+                Write-Result 'failed:missing_installer'
+                exit 1
+            }
+            for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+                $process = $null
+                try {
+                    $process = Start-Process -FilePath $staged -ArgumentList 'install' -PassThru -WindowStyle Hidden -RedirectStandardError $stderr
+                    if ($null -ne $process) { try { $null = $process.Handle } catch { } }
+                } catch {
+                    $process = $null
+                }
+                if ($null -eq $process) {
+                    if ($attempt -lt $attempts) {
+                        Start-Sleep -Milliseconds $retryDelayMs
+                        continue
+                    }
+                    Write-Result ('failed:launch:' + $attempt)
+                    exit 1
+                }
+                $exited = $process.WaitForExit($installerWaitMs)
+                if (-not $exited) {
+                    try { $process.Dispose() } catch { }
+                    Write-Result 'failed:timeout'
+                    exit 1
+                }
+                $code = $null
+                try { $code = $process.ExitCode } catch { }
+                $process.Dispose()
+                if ($code -eq 0) {
+                    Write-Result 'installed'
+                    exit 0
+                }
+                $detail = ''
+                try {
+                    if ([IO.File]::Exists($stderr)) { $detail = ([IO.File]::ReadAllText($stderr)).Trim() }
+                } catch { }
+                if ($detail -like '*installer_product_running*') {
+                    if ($attempt -lt $attempts) {
+                        Start-Sleep -Milliseconds $retryDelayMs
+                        continue
+                    }
+                    Write-Result 'failed:product_running'
+                    exit 1
+                }
+                if ($null -eq $code) { $code = 'unknown' }
+                Write-Result ('failed:exit:' + $code)
+                exit 1
+            }
+            """;
+    }
+
+    internal static string QuotePowerShellLiteral(string value) => $"'{value.Replace("'", "''")}'";
+
+    internal static string PowerShellExecutablePath() =>
+        Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+    private static ProcessStartInfo BuildPowerShellStart(string script)
+    {
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        return new ProcessStartInfo(
+            PowerShellExecutablePath(),
+            $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}")
+        {
             CreateNoWindow = true,
-            UseShellExecute = false,
-            WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-        });
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+        };
+    }
+
+    private static void TryWriteHandOffResult(string resultPath, string outcome)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(resultPath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            File.WriteAllText(resultPath, outcome);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 }

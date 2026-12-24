@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
+using Xunit.Sdk;
 
 namespace GameBuddy.Desktop.Tests;
 
@@ -248,6 +251,158 @@ public sealed class UpdateInstallerTests
         Assert.Equal(UpdateInstaller.Outcome.Unusable, result.Outcome);
         Assert.False(handedOff);
         Assert.False(Directory.Exists(Path.Combine(root.Path, ".updates")));
+    }
+
+    [Fact]
+    public void The_hand_off_starts_a_detached_helper_without_putting_the_staged_path_on_the_command_line()
+    {
+        var staged = @"C:\Users\a&b %PATH% 'q' ""d""\AppData\Local\Programs\GameBuddy\.updates\attempt\GameBuddy.Setup.exe";
+        var result = @"C:\Users\a&b %PATH% 'q' ""d""\AppData\Local\Programs\GameBuddy\.updates\last-handoff.txt";
+
+        var start = UpdateInstaller.BuildHandOffStart(
+            staged,
+            result,
+            waitForProcessId: 4242,
+            waitForParentExitMs: 5_000,
+            installerWaitMs: 5_000);
+
+        Assert.Equal(UpdateInstaller.PowerShellExecutablePath(), start.FileName);
+        Assert.True(start.UseShellExecute, "the helper has to be detached from this process's lifetime");
+        Assert.DoesNotContain("cmd.exe", start.FileName, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(staged, start.Arguments, StringComparison.Ordinal);
+        Assert.DoesNotContain("%PATH%", start.Arguments, StringComparison.Ordinal);
+        Assert.DoesNotContain("&", start.Arguments, StringComparison.Ordinal);
+        Assert.Contains("-EncodedCommand ", start.Arguments, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_hand_off_script_quotes_hostile_paths_and_waits_for_the_product_to_exit()
+    {
+        var staged = @"C:\Users\a&b %PATH% 'q'\AppData\Local\Programs\GameBuddy\.updates\attempt\GameBuddy.Setup.exe";
+        var result = @"C:\Users\a&b %PATH% 'q'\AppData\Local\Programs\GameBuddy\.updates\last-handoff.txt";
+        var start = UpdateInstaller.BuildHandOffStart(
+            staged,
+            result,
+            waitForProcessId: 4242,
+            waitForParentExitMs: 5_000,
+            installerWaitMs: 5_000,
+            attempts: 2,
+            retryDelayMs: 25);
+
+        var script = DecodeEncodedCommand(start.Arguments);
+
+        Assert.Contains("$staged = 'C:\\Users\\a&b %PATH% ''q''\\AppData\\Local\\Programs\\GameBuddy\\.updates\\attempt\\GameBuddy.Setup.exe'", script, StringComparison.Ordinal);
+        Assert.Contains("$result = 'C:\\Users\\a&b %PATH% ''q''\\AppData\\Local\\Programs\\GameBuddy\\.updates\\last-handoff.txt'", script, StringComparison.Ordinal);
+        Assert.Contains("$parentId = 4242", script, StringComparison.Ordinal);
+        Assert.Contains("GetProcessById($parentId)", script, StringComparison.Ordinal);
+        Assert.Contains("WaitForExit($waitForParentMs)", script, StringComparison.Ordinal);
+        Assert.Contains("-ArgumentList 'install'", script, StringComparison.Ordinal);
+        Assert.Contains("installer_product_running", script, StringComparison.Ordinal);
+        Assert.Contains("$attempts = 2", script, StringComparison.Ordinal);
+        Assert.Contains("$retryDelayMs = 25", script, StringComparison.Ordinal);
+        Assert.Contains("Write-Result 'installed'", script, StringComparison.Ordinal);
+        Assert.Contains("Write-Result ('failed:exit:' + $code)", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_hand_off_result_lives_beside_the_staging_attempt_not_inside_it()
+    {
+        using var root = new ScratchProgramRoot();
+        var staged = await UpdateInstaller.StageAsync(root.Path, new byte[] { 1, 2, 3 }, CancellationToken.None);
+
+        var result = UpdateInstaller.HandOffResultPath(staged);
+
+        // StageAsync drains attempt directories on the next run, so a result inside the attempt would be deleted
+        // before anyone could read it. It belongs one level up, beside the attempt.
+        Assert.Equal(Path.Combine(root.Path, ".updates"), Path.GetDirectoryName(result));
+        Assert.Equal("last-handoff.txt", Path.GetFileName(result));
+        Assert.NotEqual(Path.GetDirectoryName(staged), Path.GetDirectoryName(result));
+        Assert.Throws<ArgumentException>(() => UpdateInstaller.HandOffResultPath(Path.Combine(root.Path, "GameBuddy.Setup.exe")));
+    }
+
+    [Fact]
+    public void The_hand_off_helper_records_a_successful_installer_exit()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var root = new ScratchProgramRoot();
+        var (staged, result) = StageFakeInstaller(root.Path, "@exit /b 0");
+
+        var exitCode = RunHandOff(staged, result, waitForProcessId: 0, attempts: 1, retryDelayMs: 10);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("installed", File.ReadAllText(result));
+    }
+
+    [Fact]
+    public void The_hand_off_helper_records_a_failed_installer_exit()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var root = new ScratchProgramRoot();
+        var (staged, result) = StageFakeInstaller(root.Path, "@echo boom 1>&2" + Environment.NewLine + "@exit /b 9");
+
+        var exitCode = RunHandOff(staged, result, waitForProcessId: 0, attempts: 1, retryDelayMs: 10);
+
+        Assert.Equal(1, exitCode);
+        Assert.Equal("failed:exit:9", File.ReadAllText(result));
+    }
+
+    [Fact]
+    public void The_hand_off_helper_retries_while_the_installer_reports_the_product_running()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var root = new ScratchProgramRoot();
+        var attempt = Path.Combine(root.Path, ".updates", Guid.NewGuid().ToString("n"));
+        var marker = Path.Combine(attempt, "first-run.txt");
+        var script = string.Join(
+            Environment.NewLine,
+            "@echo off",
+            "if exist \"%~dp0first-run.txt\" goto second",
+            "echo first > \"%~dp0first-run.txt\"",
+            "echo installer_product_running 1>&2",
+            "exit /b 1",
+            ":second",
+            "exit /b 0");
+        var (staged, result) = StageFakeInstaller(root.Path, script, attempt);
+
+        var exitCode = RunHandOff(staged, result, waitForProcessId: 0, attempts: 2, retryDelayMs: 10);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("installed", File.ReadAllText(result));
+        Assert.True(File.Exists(marker), "the first attempt has to run before the retry can succeed");
+    }
+
+    private static (string Staged, string Result) StageFakeInstaller(string programRoot, string script, string? attempt = null)
+    {
+        attempt ??= Path.Combine(programRoot, ".updates", Guid.NewGuid().ToString("n"));
+        Directory.CreateDirectory(attempt);
+        var staged = Path.Combine(attempt, "GameBuddy.Setup.cmd");
+        File.WriteAllText(staged, script);
+        return (staged, UpdateInstaller.HandOffResultPath(staged));
+    }
+
+    private static int RunHandOff(string staged, string result, int waitForProcessId, int attempts, int retryDelayMs)
+    {
+        var start = UpdateInstaller.BuildHandOffStart(
+            staged,
+            result,
+            waitForProcessId,
+            waitForParentExitMs: 1_000,
+            installerWaitMs: 10_000,
+            attempts: attempts,
+            retryDelayMs: retryDelayMs);
+        start.UseShellExecute = false;
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("hand-off helper did not start");
+        Assert.True(process.WaitForExit(20_000), "hand-off helper did not finish within the test's bound");
+        return process.ExitCode;
+    }
+
+    private static string DecodeEncodedCommand(string arguments)
+    {
+        const string marker = "-EncodedCommand ";
+        var index = arguments.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(index >= 0, "the helper must carry its script as an encoded command");
+        var encoded = arguments[(index + marker.Length)..].Trim();
+        return Encoding.Unicode.GetString(Convert.FromBase64String(encoded));
     }
 
     private sealed class ScratchProgramRoot : IDisposable
