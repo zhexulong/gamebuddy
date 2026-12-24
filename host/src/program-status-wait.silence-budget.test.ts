@@ -60,6 +60,7 @@ function fortyNodePlan(atMs: number) {
     snapshot: Object.freeze({
       programId: "plan_forty",
       state: settledBy >= NODES ? "succeeded" : "active",
+      stopEpoch: 0,
       nodes: Array.from({ length: NODES }, (_, index) =>
         Object.freeze({
           nodeId: `n${String(index + 1)}`,
@@ -195,6 +196,7 @@ test("a plan that republishes without settling a node buys itself no further win
       snapshot: Object.freeze({
         programId: "plan_churn",
         state: "active",
+        stopEpoch: 0,
         nodes: Object.freeze([
           Object.freeze({
             nodeId: "n1",
