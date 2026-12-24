@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
 
 export type ContainedPlayerLaunchedAiClient = Readonly<{
   pid: number;
@@ -35,7 +35,7 @@ export async function startContainedPlayerLaunchedAiClient(spec: LaunchSpec): Pr
     throw new Error("invalid_ai_client_launch_spec");
   const helperAsset = fileURLToPath(new URL("./windows-player-launched-ai-client-job.ps1", import.meta.url));
   const child: ChildProcessWithoutNullStreams = spawn(
-    resolveWindowsPowerShell() ?? "powershell.exe",
+    requireWindowsPowerShell(),
     ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helperAsset],
     { stdio: "pipe", windowsHide: true },
   );

@@ -1801,7 +1801,8 @@ function literalsInDeclaration(sources, file, name, property = null) {
     pattern: BOUNDED_CODE,
     file,
     name,
-    property, packageRoots: workspacePackageRoots(sources.root),
+    property,
+    packageRoots: workspacePackageRoots(sources.root),
   });
 }
 
@@ -2846,10 +2847,9 @@ function namesAbsence(typeNode) {
  * `selected | no_model | unreadable`, which is three outcomes a caller has to act on, and that is the
  * kind of function a second call site can disagree about.
  *
- * An optional answer is one answer, not two. `resolveWindowsPowerShell` returns `string | undefined`,
- * and `undefined` there is "this environment names no SystemRoot" - every one of its call sites then
- * applies the same `?? "powershell.exe"`. A caller has nothing to choose, so there is no rule that two
- * of them could state differently.
+ * An optional answer is one answer, not two. `resolveWindowsPowerShell` returns `string | undefined`;
+ * every production caller now uses `requireWindowsPowerShell()` and fails closed with its bounded
+ * `windows_powershell_unavailable` code (or the owning adapter/owner-identity failure), not PATH.
  */
 function answerOutcomes(typeNode, sourceFile, seen = new Set()) {
   if (typeNode === undefined || typeNode === null) return null;

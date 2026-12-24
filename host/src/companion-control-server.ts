@@ -91,7 +91,9 @@ export function startCompanionControlServer(
   } else {
     // Absolute path: a reduced or over-long PATH must not read as a failed
     // control-helper launch.
-    const powershell = (testDependencies?.resolvePowerShell ?? resolveWindowsPowerShell)();
+    const powershell = testDependencies?.resolvePowerShell
+      ? testDependencies.resolvePowerShell()
+      : resolveWindowsPowerShell();
     if (powershell === undefined) throw new Error("windows_powershell_unavailable");
     child = spawn(
       powershell,

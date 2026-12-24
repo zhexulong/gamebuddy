@@ -9,7 +9,7 @@ import {
   PLAYER_LAUNCHED_PROTOCOL_VERSION,
   type PlayerLaunchedCompanionSessionService,
 } from "./player-launched-companion-session.js";
-import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_LINE_BYTES = 16 * 1024;
@@ -61,7 +61,7 @@ export async function startPlayerLaunchedCompanionPipeServer(
   const child =
     testDependencies?.spawnHelper?.() ??
     spawn(
-      resolveWindowsPowerShell() ?? "powershell.exe",
+      requireWindowsPowerShell(),
       [
         "-NoLogo",
         "-NoProfile",

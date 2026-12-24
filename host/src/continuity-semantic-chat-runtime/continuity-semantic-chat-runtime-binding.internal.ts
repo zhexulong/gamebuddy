@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
-import { resolveWindowsPowerShell } from "../windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "../windows-powershell-executable.js";
 import { describeOwnerIdentityQueryFailure } from "../windows-owner-identity-query-failure.js";
 
 /**
@@ -328,14 +328,14 @@ function runCurrentProcessOwnerQuery(): OwnerIdentityQueryRun {
     "$creationTicks = ([datetime]$processRecord.CreationDate).ToUniversalTime().Ticks",
     "[Console]::Out.WriteLine(([string]$processRecord.ProcessId + '|' + [string]$creationTicks))",
   ].join("; ");
+  const executable = requireWindowsPowerShell();
   return () =>
-    run(
-      // Absolute path: a reduced or over-long PATH must not read as a failed
-      // owner-identity query.
-      resolveWindowsPowerShell() ?? "powershell.exe",
-      ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-      { windowsHide: true, timeout: OWNER_IDENTITY_QUERY_TIMEOUT_MS, maxBuffer: 256, encoding: "utf8" },
-    );
+    run(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], {
+      windowsHide: true,
+      timeout: OWNER_IDENTITY_QUERY_TIMEOUT_MS,
+      maxBuffer: 256,
+      encoding: "utf8",
+    });
 }
 
 /** One strict read: the answer must be exactly `<pid>|<ticks>` for this process, with nothing on stderr. */
