@@ -927,6 +927,21 @@ test("a read that found no plan reports no progress instead of an empty one", ()
   assert.equal(observer.observe({ code: "found", snapshot: null }), null);
 });
 
+test("a malformed found status frame is refused instead of guessed at with empty fields", () => {
+  const observer = createProgramProgressObserver();
+  const malformed = [
+    { code: "found", snapshot: { state: "active", stopEpoch: 0, nodes: [] } },
+    { code: "found", snapshot: { programId: "p1", stopEpoch: 0, nodes: [] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", nodes: [] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0 } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0, nodes: ["not-a-node"] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0, nodes: [{ nodeId: "n1" }] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0, nodes: [{ state: "running" }] } },
+  ];
+  for (const payload of malformed) assert.equal(observer.observe(payload), null, JSON.stringify(payload));
+  assert.equal(observer.inFlight().programmes.length, 0);
+});
+
 test("a stopped plan keeps no clock, so a reused program id cannot inherit one", () => {
   const observer = createProgramProgressObserver();
   observer.observe(plan([["n1", "running"]]), 0);

@@ -713,7 +713,7 @@ export function createProgramProgressObserver(): ProgramProgressObserver {
       initialNodesByProgramId.clear();
     },
     observe(payload: unknown, nowMs: number = Date.now()): ProgramStatusProgress | null {
-      const plan = readPlanProgressSource(payload);
+      const plan = readPlanProgressSource(payload, true);
       if (plan === null) return null;
       // Keyed by the plan AND its STOP epoch: a STOP is a new epoch of the same id, whose nodes are about to be
       // cancelled and re-dispatched, so inheriting the previous epoch's clock would time work that no longer exists.
@@ -1662,7 +1662,47 @@ function programSnapshot(payload: unknown): string {
  * Only a `found` payload describes a plan. `not_found` and `invalid_input` have no nodes to count, and answering them
  * with zeroes would read as "a plan with nothing left" - the one thing this must never say about a plan it did not read.
  */
-function readPlanProgressSource(payload: unknown): {
+function nonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function validStopEpoch(value: unknown): value is string | number {
+  return typeof value === "string" || typeof value === "number";
+}
+
+function strictPlanHeaderIsValid(plan: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(plan.nodes) &&
+    nonEmptyString(plan.programId) &&
+    validStopEpoch(plan.stopEpoch) &&
+    nonEmptyString(plan.state)
+  );
+}
+
+function readPlanNode(
+  node: unknown,
+  strict: boolean,
+): Readonly<{ nodeId: string; state: string; actionId?: string; tile?: string }> | null {
+  if (typeof node !== "object" || node === null) return null;
+  const entry = node as Record<string, unknown>;
+  if (strict && (!nonEmptyString(entry.nodeId) || !nonEmptyString(entry.state))) return null;
+  // `actionId` is REQUIRED by the wire's own node validator (`isBodyProgramNodeStatus`), and it is read here for the
+  // one reason a node needs a name in a batch: `- 1/2 enter_exit pending` says which step is standing still where
+  // `- 1/2 pending` only says something is.
+  return {
+    nodeId: typeof entry.nodeId === "string" ? entry.nodeId : "",
+    state: typeof entry.state === "string" ? entry.state : "",
+    ...(typeof entry.actionId === "string" && entry.actionId !== "" ? { actionId: entry.actionId } : {}),
+    // `x`/`y` are the tile the node ADDRESSED (`BodyProgramNodeStatus`), null for a node whose arguments name none -
+    // which is a fact, not a missing value. Read here because this is the ONE reader of a status frame.
+    ...(typeof entry.x === "number" && typeof entry.y === "number" ? { tile: `${entry.x}:${entry.y}` } : {}),
+  };
+}
+
+function readPlanProgressSource(
+  payload: unknown,
+  strict = false,
+): {
   programId: string;
   stopEpoch: string;
   state: string;
@@ -1674,27 +1714,21 @@ function readPlanProgressSource(payload: unknown): {
   const snapshot = record.snapshot;
   if (typeof snapshot !== "object" || snapshot === null) return null;
   const plan = snapshot as Record<string, unknown>;
+  if (strict && !strictPlanHeaderIsValid(plan)) return null;
   const nodes: { nodeId: string; state: string; actionId?: string; tile?: string }[] = [];
   if (Array.isArray(plan.nodes))
     for (const node of plan.nodes) {
-      if (typeof node !== "object" || node === null) continue;
-      const entry = node as Record<string, unknown>;
-      // `actionId` is REQUIRED by the wire's own node validator (`isBodyProgramNodeStatus`), and it is read here for the
-      // one reason a node needs a name in a batch: `- 1/2 enter_exit pending` says which step is standing still where
-      // `- 1/2 pending` only says something is.
-      nodes.push({
-        nodeId: String(entry.nodeId ?? ""),
-        state: String(entry.state ?? ""),
-        ...(typeof entry.actionId === "string" && entry.actionId !== "" ? { actionId: entry.actionId } : {}),
-        // `x`/`y` are the tile the node ADDRESSED (`BodyProgramNodeStatus`), null for a node whose arguments name none -
-        // which is a fact, not a missing value. Read here because this is the ONE reader of a status frame.
-        ...(typeof entry.x === "number" && typeof entry.y === "number" ? { tile: `${entry.x}:${entry.y}` } : {}),
-      });
+      const read = readPlanNode(node, strict);
+      if (read === null) {
+        if (strict) return null;
+        continue;
+      }
+      nodes.push(read);
     }
   return {
-    programId: String(plan.programId ?? ""),
-    stopEpoch: String(plan.stopEpoch ?? ""),
-    state: String(plan.state ?? ""),
+    programId: typeof plan.programId === "string" ? plan.programId : "",
+    stopEpoch: validStopEpoch(plan.stopEpoch) ? String(plan.stopEpoch) : "",
+    state: typeof plan.state === "string" ? plan.state : "",
     nodes,
   };
 }
