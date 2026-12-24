@@ -381,6 +381,33 @@ describe("concurrent cases", { concurrency: 3 }, () => {
     assert.equal(result.closedDraftRejection, "Error: reference_pipeline_state_unavailable");
   });
 
+  test("reference state fails closed when the durable greeting set is corrupt", async (t) => {
+    if (process.platform !== "win32") {
+      t.skip(
+        "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+      );
+      return;
+    }
+    const result = (await mounted(`
+  const fx = await fixture();
+  const baseline = await fx.facade.read();
+  const { resolveRuntimePaths } = await import(runtimeUrl);
+  const { resolveTavernPaths } = await import(new URL("./tavern-paths.js", storeUrl).href);
+  const { createHash } = await import("node:crypto");
+  const { join, resolve } = await import("node:path");
+  const tavernPaths = resolveTavernPaths(resolveRuntimePaths(principal, fx.root, fx.lease.chatSurfaceSessionId), principal);
+  const greetingSetId = "greeting-set-" + createHash("sha256").update(resolve(tavernPaths.companionRoot), "utf8").digest("hex").slice(0, 32);
+  await writeFile(join(resolve(tavernPaths.companionRoot), "greetings", greetingSetId, "revisions", "1.json"), "{ corrupt", "utf8");
+  let corruptGreetingRejection = "none";
+  try { await fx.facade.read(); } catch (error) { corruptGreetingRejection = String(error); }
+  await fx.lease.close();
+  await fx.authority.close();
+  process.stdout.write(JSON.stringify({ baselineTurn: baseline.turn, corruptGreetingRejection }));
+`)) as Record<string, unknown>;
+    assert.equal(result.baselineTurn, null);
+    assert.equal(result.corruptGreetingRejection, "Error: reference_pipeline_state_unavailable");
+  });
+
   test("reference profile gates the chat.submit operation and rejects non-composed profile forgeries", async (t) => {
     if (process.platform !== "win32") {
       t.skip(

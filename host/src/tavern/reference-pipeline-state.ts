@@ -331,20 +331,15 @@ function projectOpeningVariant(
 
 /**
  * Reads the companion's own greeting set for the opening projection. An absent set is ordinary
- * (the companion need not have a greeting), and an unreadable one is not this surface's failure to
- * report: the field is simply omitted, so the browser offers no control it could not have the Host
- * record. The greeting's own management routes remain the surface that reports its corruption.
+ * (the companion need not have a greeting); a corrupt or unreadable one fails closed like every
+ * other durable read this facade performs, instead of omitting the field and hiding the damage.
  */
 async function readOpeningGreeting(
   greetingService: ReturnType<typeof createGreetingManagementService>,
 ): Promise<OpeningGreetingVariants | null> {
-  try {
-    const exact = await greetingService.readExact();
-    if (exact === null) return null;
-    return Object.freeze({ revision: exact.revision, variants: exact.variants });
-  } catch {
-    return null;
-  }
+  const exact = await greetingService.readExact();
+  if (exact === null) return null;
+  return Object.freeze({ revision: exact.revision, variants: exact.variants });
 }
 
 /**
