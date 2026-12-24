@@ -310,7 +310,7 @@ test("a failed later replacement rolls back every earlier target instead of leav
   }
 });
 
-test("a symlink at an authority target is refused before any authority is replaced", async (t) => {
+test("a symlink at an authority target is refused before any authority is replaced", async () => {
   const { source, document } = await exportedDocument();
   const target = await mkdtemp(join(tmpdir(), "profile-restore-symlink-"));
   const outside = await mkdtemp(join(tmpdir(), "profile-restore-symlink-outside-"));
@@ -318,16 +318,11 @@ test("a symlink at an authority target is refused before any authority is replac
     await writeText(target, "settings/stale-setting.json", "stale");
     await writeText(outside, "outside.json", "outside");
     await mkdir(join(target, "tavern", "v1"), { recursive: true });
-    try {
-      await symlink(
-        outside,
-        join(target, "tavern", "v1", "companions"),
-        process.platform === "win32" ? "junction" : "dir",
-      );
-    } catch (error) {
-      if (process.platform === "win32") return t.skip(`symlink fixture unavailable: ${String(error)}`);
-      throw error;
-    }
+    await symlink(
+      outside,
+      join(target, "tavern", "v1", "companions"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
     const staged = await stageProfileBackupRestore({ deployment: manifestFor(target), document });
     assert.equal(staged.status, "staged");
     const applied = await applyPendingProfileBackupRestore({ deployment: manifestFor(target) });
