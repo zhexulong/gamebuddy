@@ -9,6 +9,8 @@ import { loadHostDeploymentManifest } from "../deployment-manifest.js";
 import { reloadMagicContextInRuntimeRoot } from "../runtime-core.internal.js";
 import {
   COMPANION_REFLECTION_MAX_ATTEMPTS,
+  COMPANION_REFLECTION_PENDING_SCHEMA,
+  type CompanionReflectionMarkerFs,
   type CompanionSessionReflectionDeps,
   companionReflectionPendingPath,
   companionReflectionRuntimeCwd,
@@ -24,6 +26,22 @@ import {
  * failure of the exit it belongs to: every outcome that is not a completed reflection is a bounded status, and
  * nothing it does is allowed to throw.
  */
+
+function markerFs(overrides: Partial<CompanionReflectionMarkerFs> = {}): CompanionReflectionMarkerFs {
+  return Object.freeze({
+    read: async (path) => readFileSync(path, "utf8"),
+    write: async (path, contents) => {
+      writeFileSync(path, contents, "utf8");
+    },
+    remove: async (path) => {
+      rmSync(path, { force: true });
+    },
+    ensureDirectory: async (path) => {
+      mkdirSync(path, { recursive: true });
+    },
+    ...overrides,
+  });
+}
 
 /** A real loaded manifest for one isolated runtime root, so the exit step derives the same root the runtime uses. */
 async function manifestFor(runtimeRoot: string) {
@@ -143,6 +161,112 @@ test("a reflection that keeps failing is abandoned after its own attempt ceiling
   assert.deepEqual(outcomes, ["failed", "failed", "abandoned"]);
   assert.equal(existsSync(companionReflectionPendingPath(runtimeCwd)), false);
   assert.equal(await runPendingCompanionReflection({ runtimeCwd, timeoutMs: 5_000 }), "none");
+});
+
+test("a marker that cannot be removed after a completed reflection is exhausted instead of reflecting again", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-remove-failure-"));
+  try {
+    await recordPendingCompanionReflection(root);
+    let planCalls = 0;
+    const plan = async () => {
+      planCalls += 1;
+      return Object.freeze({ kind: "terminal" as const, outcome: "completed" as const });
+    };
+    const failingRemove = markerFs({
+      remove: async () => {
+        throw new Error("marker_remove_denied");
+      },
+    });
+    assert.equal(
+      await runPendingCompanionReflection({ runtimeCwd: root, timeoutMs: 5_000 }, { plan, markerFs: failingRemove }),
+      "completed",
+    );
+    const marker = JSON.parse(readFileSync(companionReflectionPendingPath(root), "utf8")) as { attempts: number };
+    assert.equal(marker.attempts, COMPANION_REFLECTION_MAX_ATTEMPTS);
+    assert.equal(await runPendingCompanionReflection({ runtimeCwd: root, timeoutMs: 5_000 }, { plan }), "abandoned");
+    assert.equal(planCalls, 1, "the completed reflection was not run a second time");
+    assert.equal(existsSync(companionReflectionPendingPath(root)), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a marker whose attempt count cannot be advanced is removed instead of retrying forever", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-write-failure-"));
+  try {
+    await recordPendingCompanionReflection(root);
+    let planCalls = 0;
+    const plan = async () => {
+      planCalls += 1;
+      throw new Error("reflection_provider_unavailable");
+    };
+    const failingWrite = markerFs({
+      write: async () => {
+        throw new Error("marker_write_denied");
+      },
+    });
+    assert.equal(
+      await runPendingCompanionReflection({ runtimeCwd: root, timeoutMs: 5_000 }, { plan, markerFs: failingWrite }),
+      "failed",
+    );
+    assert.equal(existsSync(companionReflectionPendingPath(root)), false, "the unadvanceable marker was removed");
+    assert.equal(await runPendingCompanionReflection({ runtimeCwd: root, timeoutMs: 5_000 }, { plan }), "none");
+    assert.equal(planCalls, 1, "the failed reflection was not retried without a marker");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a marker already at its attempt ceiling is abandoned without reflecting", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-ceiling-marker-"));
+  try {
+    writeFileSync(
+      companionReflectionPendingPath(root),
+      `${JSON.stringify({ schema: COMPANION_REFLECTION_PENDING_SCHEMA, recordedAtMs: 1, attempts: COMPANION_REFLECTION_MAX_ATTEMPTS })}\n`,
+    );
+    let planCalls = 0;
+    const plan = async () => {
+      planCalls += 1;
+      return Object.freeze({ kind: "terminal" as const, outcome: "completed" as const });
+    };
+    assert.equal(await runPendingCompanionReflection({ runtimeCwd: root, timeoutMs: 5_000 }, { plan }), "abandoned");
+    assert.equal(planCalls, 0, "a ceiling marker never starts another reflection");
+    assert.equal(existsSync(companionReflectionPendingPath(root)), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("recording a reflection preserves an existing marker's attempt count", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-record-preserve-"));
+  try {
+    writeFileSync(
+      companionReflectionPendingPath(root),
+      `${JSON.stringify({ schema: COMPANION_REFLECTION_PENDING_SCHEMA, recordedAtMs: 1, attempts: 2 })}\n`,
+    );
+    await recordPendingCompanionReflection(root);
+    const marker = JSON.parse(readFileSync(companionReflectionPendingPath(root), "utf8")) as { attempts: number };
+    assert.equal(marker.attempts, 2, "a second exit must not reset a reflection's retry budget");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a marker write failure is the bounded unwritable code", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-record-failure-"));
+  try {
+    const failingWrite = markerFs({
+      write: async () => {
+        throw new Error("marker_write_denied");
+      },
+    });
+    await assert.rejects(
+      () => recordPendingCompanionReflection(root, { markerFs: failingWrite }),
+      /companion_reflection_marker_unwritable/,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 /**

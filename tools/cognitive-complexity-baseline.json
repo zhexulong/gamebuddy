@@ -1109,11 +1109,11 @@
       "value": 46
     },
     {
-      "id": "ts:host/src/tavern/p4-provider-start-execution.ts#runMountedProviderStart",
+      "id": "ts:host/src/tavern/p4-provider-start-execution.ts#runMountedProviderStartInner",
       "language": "ts",
-      "name": "host/src/tavern/p4-provider-start-execution.ts#runMountedProviderStart",
+      "name": "host/src/tavern/p4-provider-start-execution.ts#runMountedProviderStartInner",
       "file": "host/src/tavern/p4-provider-start-execution.ts",
-      "line": 225,
+      "line": 239,
       "value": 58
     },
     {

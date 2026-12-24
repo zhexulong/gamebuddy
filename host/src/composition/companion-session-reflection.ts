@@ -73,8 +73,25 @@ export type CompanionReflectionPlan =
  * Production always plans against the vendored dreamer (`planAgainstRuntimeStore`); the seam exists only
  * because a live reflection is a model call, and it carries no store, root or model capability of its own.
  */
+export type CompanionReflectionMarkerFs = Readonly<{
+  read(path: string): Promise<string>;
+  write(path: string, contents: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  ensureDirectory(path: string): Promise<void>;
+}>;
+
+const defaultCompanionReflectionMarkerFs: CompanionReflectionMarkerFs = Object.freeze({
+  read: (path) => readFile(path, "utf8"),
+  write: (path, contents) => writeFile(path, contents, "utf8"),
+  remove: (path) => rm(path, { force: true }),
+  ensureDirectory: async (path) => {
+    await mkdir(path, { recursive: true });
+  },
+});
+
 export type CompanionSessionReflectionDeps = Readonly<{
   plan?: (root: RuntimeMagicContextRoot) => Promise<CompanionReflectionPlan>;
+  markerFs?: CompanionReflectionMarkerFs;
 }>;
 
 /** The bounded outcome one session-end reflection reports. */
@@ -352,16 +369,21 @@ export function companionReflectionPendingPath(runtimeCwd: string): string {
  * the exit may reach this step before any launch has written there. A medium that refuses the write fails this step
  * with its own bounded code instead of pretending the reflection was recorded.
  */
-export async function recordPendingCompanionReflection(runtimeCwd: string): Promise<void> {
+export async function recordPendingCompanionReflection(
+  runtimeCwd: string,
+  deps: CompanionSessionReflectionDeps = {},
+): Promise<void> {
+  const markerFs = deps.markerFs ?? defaultCompanionReflectionMarkerFs;
   const path = companionReflectionPendingPath(runtimeCwd);
+  if ((await readPendingCompanionReflection(path, markerFs)) !== undefined) return;
   const marker: PendingCompanionReflection = Object.freeze({
     schema: COMPANION_REFLECTION_PENDING_SCHEMA,
     recordedAtMs: Date.now(),
     attempts: 0,
   });
   try {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, `${JSON.stringify(marker)}\n`, "utf8");
+    await markerFs.ensureDirectory(dirname(path));
+    await markerFs.write(path, `${JSON.stringify(marker)}\n`);
   } catch {
     throw new Error("companion_reflection_marker_unwritable");
   }
@@ -379,26 +401,38 @@ export async function runPendingCompanionReflection(
   input: CompanionSessionReflectionInput,
   deps: CompanionSessionReflectionDeps = {},
 ): Promise<PendingCompanionReflectionOutcome> {
+  const markerFs = deps.markerFs ?? defaultCompanionReflectionMarkerFs;
   const path = companionReflectionPendingPath(input.runtimeCwd);
-  const pending = await readPendingCompanionReflection(path);
+  const pending = await readPendingCompanionReflection(path, markerFs);
   if (pending === undefined) return "none";
+  if (pending.attempts >= COMPANION_REFLECTION_MAX_ATTEMPTS) {
+    await removePendingCompanionReflection(path, markerFs);
+    return "abandoned";
+  }
   const outcome = await reflectCompanionSessionOnce(input, deps);
   // A preempted attempt is owed no longer and owes no attempt: the marker is left exactly as it was.
   if (outcome === "preempted") return "deferred";
   if (outcome !== "failed") {
-    await removePendingCompanionReflection(path);
+    if (!(await removePendingCompanionReflection(path, markerFs))) {
+      // A marker that cannot be removed must not make every later launch reflect again: exhaust its
+      // budget so the next launch abandons it without running the model.
+      await writePendingCompanionReflection(
+        path,
+        { ...pending, attempts: COMPANION_REFLECTION_MAX_ATTEMPTS },
+        markerFs,
+      );
+    }
     return outcome;
   }
   const attempts = pending.attempts + 1;
   if (attempts >= COMPANION_REFLECTION_MAX_ATTEMPTS) {
-    await removePendingCompanionReflection(path);
+    await removePendingCompanionReflection(path, markerFs);
     return "abandoned";
   }
-  try {
-    await writeFile(path, `${JSON.stringify({ ...pending, attempts } satisfies PendingCompanionReflection)}\n`, "utf8");
-  } catch {
-    // The marker could not be advanced; the next launch reads the attempts it can see, so this is the same
-    // bounded answer as a marker that could never be written.
+  if (!(await writePendingCompanionReflection(path, { ...pending, attempts }, markerFs))) {
+    // The marker could not be advanced. Remove it rather than leave the same budget for every launch;
+    // if the medium refuses both, the next launch's read still sees the same bounded marker.
+    await removePendingCompanionReflection(path, markerFs);
   }
   return "failed";
 }
@@ -407,10 +441,13 @@ export async function runPendingCompanionReflection(
  * A malformed or foreign marker is removed rather than trusted: it carries no usable attempt count, and the
  * alternative - reflecting on a guess - is worse than reflecting once more than necessary.
  */
-async function readPendingCompanionReflection(path: string): Promise<PendingCompanionReflection | undefined> {
+async function readPendingCompanionReflection(
+  path: string,
+  markerFs: CompanionReflectionMarkerFs,
+): Promise<PendingCompanionReflection | undefined> {
   let text: string;
   try {
-    text = await readFile(path, "utf8");
+    text = await markerFs.read(path);
   } catch {
     return undefined;
   }
@@ -423,7 +460,7 @@ async function readPendingCompanionReflection(path: string): Promise<PendingComp
       !Number.isInteger(parsed.attempts) ||
       parsed.attempts < 0
     ) {
-      await removePendingCompanionReflection(path);
+      await removePendingCompanionReflection(path, markerFs);
       return undefined;
     }
     return Object.freeze({
@@ -432,16 +469,30 @@ async function readPendingCompanionReflection(path: string): Promise<PendingComp
       attempts: parsed.attempts,
     });
   } catch {
-    await removePendingCompanionReflection(path);
+    await removePendingCompanionReflection(path, markerFs);
     return undefined;
   }
 }
 
-async function removePendingCompanionReflection(path: string): Promise<void> {
+async function writePendingCompanionReflection(
+  path: string,
+  marker: PendingCompanionReflection,
+  markerFs: CompanionReflectionMarkerFs,
+): Promise<boolean> {
   try {
-    await rm(path, { force: true });
+    await markerFs.write(path, `${JSON.stringify(marker)}\n`);
+    return true;
   } catch {
-    // A marker that cannot be removed is answered by the next launch's own attempt count.
+    return false;
+  }
+}
+
+async function removePendingCompanionReflection(path: string, markerFs: CompanionReflectionMarkerFs): Promise<boolean> {
+  try {
+    await markerFs.remove(path);
+    return true;
+  } catch {
+    return false;
   }
 }
 
