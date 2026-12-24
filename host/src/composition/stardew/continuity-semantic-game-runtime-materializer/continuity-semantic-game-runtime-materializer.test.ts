@@ -1106,6 +1106,8 @@ async function snapshotFamilies(protocolSource: string): Promise<readonly string
 const FAMILIES_NOT_IN_PLAN_PARAMETERS: Readonly<Record<string, string>> = Object.freeze({
   pendingLevelUps: "`skill@level` strings, not targets: no action takes one as an argument",
   pendingLevelUpChoices: "answered through respond_level_up's own two branch arguments",
+  pendingLevelUpRecipes:
+    "newly learned recipe names and descriptions for the LevelUpMenu modal, not targets a script addresses",
   professions: "profession ids, not targets",
   activeSpecialOrderKeys: "quest keys, not targets",
   warps: "traversal facts a script reads but no action addresses by index",
