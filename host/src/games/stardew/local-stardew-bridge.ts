@@ -846,24 +846,29 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * One-way, exactly like `pushActionPolicy`: the Mod applies the table and the scan it feeds publishes its own
    * candidates as world facts, so awaiting a receipt here would be a second spelling of an answer the fact channel
    * already carries. Returns false when no world is attached - a state rather than a failure, because a table is only
-   * meaningful to a world that is running.
+   * meaningful to a world that is running. A connected transport failure is thrown rather than collapsed into that
+   * same false.
    */
   public pushBehaviourHooks(hooks: FarmhandBehaviourHooksRequest): boolean {
-    if (!(this.transport.connected && this.#authenticated)) return false;
-    try {
-      this.transport.send(newEnvelope("farmhand_behaviour_hooks_request", this.scope, hooks, randomUUID()));
-      return true;
-    } catch {
-      return false;
-    }
+    return this.sendOneWay(() => newEnvelope("farmhand_behaviour_hooks_request", this.scope, hooks, randomUUID()));
   }
   public pushActionPolicy(policy: FarmhandActionPolicyRequest): boolean {
+    return this.sendOneWay(() => newEnvelope("farmhand_action_policy_request", this.scope, policy, randomUUID()));
+  }
+
+  /** One one-way write: false only for a genuinely disconnected state, never for a connected send failure. */
+  private sendOneWay(build: () => unknown): boolean {
     if (!(this.transport.connected && this.#authenticated)) return false;
     try {
-      this.transport.send(newEnvelope("farmhand_action_policy_request", this.scope, policy, randomUUID()));
+      this.transport.send(build());
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (
+        !(this.transport.connected && this.#authenticated) ||
+        (error instanceof Error && error.message === "pipe_disconnected")
+      )
+        return false;
+      throw error;
     }
   }
 
@@ -885,13 +890,7 @@ export class LocalStardewBridgeClient implements StardewBridgeConnection {
    * falls back to, and it is the half that survives a dead AI process.
    */
   public pushCompanionStatus(request: CompanionStatusRequest): boolean {
-    if (!(this.transport.connected && this.#authenticated)) return false;
-    try {
-      this.transport.send(newEnvelope("companion_status_request", this.scope, request, randomUUID()));
-      return true;
-    } catch {
-      return false;
-    }
+    return this.sendOneWay(() => newEnvelope("companion_status_request", this.scope, request, randomUUID()));
   }
 
   /**
