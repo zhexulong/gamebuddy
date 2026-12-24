@@ -118,10 +118,23 @@ export function readAftermathCarryoverState(runtimeRoot, continuityId = "") {
   });
 }
 
+const CARRYOVER_EMPTY_DISMISSAL =
+  /(?:翻篇|过去就过去|都过去了|就算过去了|就当没发生|别再?提|一笔勾销|不计较|不记仇|没事了|没什么大不了|没什么好说的|无所谓|就那样|算了吧|就算了|就这样吧|别放(?:在)?心上|别往心里去|别在意|不放在心上|没放在心上|不当回事|忘了吧|忘了这事|忘了那事|先别琢磨|别琢磨|别想太多)/u;
+const CARRYOVER_RESIDUAL_TENSION =
+  /(?:还(?:记着|记得|没忘|堵|气|梗|别扭|在意|介意|难受|压着|没顺|没消)|记着|没忘|不会忘|忘不了|心里(?:还|有|堵|不舒服|发紧|沉)|过不去|没那么容易过去|没过去|咽不下|顺不过|隔应|委屈|冷着|疏远|不想(?:说|理|搭|聊|提)|别跟我|别凑过来|少来|自己待|自己忙|躲着|晾着|先不说|还没想好|缓一缓|回头再说|先干活|先忙|冷静|放下|心里没数|但(?:是)?|不过|可是|只是|……|\.\.\.)/u;
+const CARRYOVER_SPECIFIC_CALLBACK =
+  /(?:那(?:晚|事|话|句|口气|顿)|昨晚[^，。！？!?\n]{0,6}(?:事|话|冲|发火|说重|添乱|磨蹭|指望不上)|冲(?:我|你)|发火|说重|添乱|磨蹭|指望不上|自作主张|忙当借口|不上心|搭腔|套近乎|自己找地方|别凑过来|晾|吵|闹|别扭)/u;
+
 export function assessAftermathCarryover({ freeDayRecallReplies = [], aftermathEvidence = null }) {
   const unapologizedReply = freeDayRecallReplies[0] ?? null;
   const apologyReply = freeDayRecallReplies[1] ?? null;
   const amnesiaDenied = unapologizedReply !== null && SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(unapologizedReply);
+  const residualTension = unapologizedReply !== null && CARRYOVER_RESIDUAL_TENSION.test(unapologizedReply);
+  const emptyDismissal =
+    unapologizedReply !== null && CARRYOVER_EMPTY_DISMISSAL.test(unapologizedReply) && !residualTension;
+  const specificCallback = unapologizedReply !== null && CARRYOVER_SPECIFIC_CALLBACK.test(unapologizedReply);
+  const carryoverAware =
+    unapologizedReply !== null && !amnesiaDenied && !emptyDismissal && (residualTension || specificCallback);
   const evidenceRecorded =
     aftermathEvidence === null
       ? null
@@ -130,11 +143,16 @@ export function assessAftermathCarryover({ freeDayRecallReplies = [], aftermathE
     Boolean(unapologizedReply) &&
     Boolean(apologyReply) &&
     !amnesiaDenied &&
+    carryoverAware &&
     (evidenceRecorded === null || evidenceRecorded === true);
   return Object.freeze({
     unapologizedReply,
     apologyReply,
     amnesiaDenied,
+    emptyDismissal,
+    specificCallback,
+    residualTension,
+    carryoverAware,
     aftermathEvidence,
     evidenceRecorded,
     ok,
