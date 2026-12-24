@@ -16,8 +16,8 @@ export type DeliveredBatchView = Readonly<{
 }>;
 
 const CROP_LOSS_MENTION_PATTERN = /(?:乌鸦|\bcrow\b|作物|\bcrops?\b|庄稼|收成|少了|\blost\b)/iu;
-const CROP_FIELD_ACTION_PATTERN =
-  /(?:crop|seed|sapling|soil|hoedirt|water|harvest|plant|till|fertiliz|dig_|cut_|scythe|chop|craft|recipe|cook|look_?up)/iu;
+const CROP_INVESTIGATION_ACTION_PATTERN = /(?:craft|recipe|scarecrow|look_?up)/iu;
+const CROP_REPLANT_ACTION_PATTERN = /(?:plant_?seed|sow)/iu;
 
 export function snapshotDayKey(payload: Readonly<Record<string, unknown>> | undefined): string | undefined {
   if (payload === undefined) return undefined;
@@ -59,6 +59,7 @@ function batchActorDisposition(batch: DeliveredBatchView): unknown {
 }
 
 function batchAddressesCropLoss(batch: DeliveredBatchView, retained: WorldFact): boolean {
+  const hasCrowLoss = typeof retained.payload.lostToCrow === "number" && retained.payload.lostToCrow > 0;
   for (const input of batch.inputs) {
     if (CROP_LOSS_MENTION_PATTERN.test(input.text)) return true;
   }
@@ -66,7 +67,11 @@ function batchAddressesCropLoss(batch: DeliveredBatchView, retained: WorldFact):
     if (fact === retained) continue;
     if (fact.kind === "snapshot" || fact.kind === "lifecycle") continue;
     const actionId = typeof fact.payload.actionId === "string" ? fact.payload.actionId : "";
-    if (actionId !== "" && CROP_FIELD_ACTION_PATTERN.test(actionId)) return true;
+    if (
+      actionId !== "" &&
+      (CROP_INVESTIGATION_ACTION_PATTERN.test(actionId) || (!hasCrowLoss && CROP_REPLANT_ACTION_PATTERN.test(actionId)))
+    )
+      return true;
     if (fact.kind === "execution_receipt") continue;
     if (fact.kind === "world_fact" && fact.semanticKind === "crop_field_ledger") continue;
     if (CROP_LOSS_MENTION_PATTERN.test(JSON.stringify(fact.payload))) return true;

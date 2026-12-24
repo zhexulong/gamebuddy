@@ -1275,3 +1275,56 @@ test("an idle chair hook candidate does not open a turn by itself", async () => 
   }
   assert.equal(recorded.batches.length, 0, "an idle chair candidate is not news a turn is owed for");
 });
+
+test("routine water_crop execution does not retire a same-day crow loss anomaly", async () => {
+  const pump = new CompanionEventPump();
+  pump.enqueueFact(snapshotFact(11, 8), FACT_PRODUCER.adapterIngress);
+  pump.enqueueFact(
+    namedWorldFact("crop_field_ledger", "crop_field_ledger_crow_retain", {
+      day: 8,
+      censusBefore: 21,
+      censusAfter: 19,
+      lost: 2,
+      lostToCrow: 1,
+      lostUnattributed: 1,
+    }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  pump.enqueueFact(
+    {
+      source: "stardew_mod",
+      kind: "semantic_event",
+      eventId: "exec_started_water",
+      sourceEventId: "exec_started_water",
+      correlationId: "exec_started_water",
+      revision: 12,
+      observedTick: 2,
+      payload: { kind: "execution_started", actionId: "water_crop" },
+    } as WorldFact,
+    FACT_PRODUCER.adapterIngress,
+  );
+  pump.enqueueFact(snapshotFact(15, 8), FACT_PRODUCER.adapterIngress);
+  const recorded = batchRecorder();
+  pump.enqueueFact(
+    namedWorldFact("native_notice", "crow_notice_1", { notice: "Morning water started." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await pump.flush(recorded.sink);
+  pump.enqueueFact(
+    namedWorldFact("native_notice", "crow_notice_2", { notice: "After watering." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await pump.flush(recorded.sink);
+  const secondText = recorded.batches.at(-1)?.text ?? "";
+  assert.match(
+    secondText,
+    /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u,
+    "routine watering must not retire an unaddressed crow loss",
+  );
+  const crowLine = secondText.split("\n").find((line) => line.includes("昨天地里少了 2 株")) ?? "";
+  assert.equal(
+    crowLine.includes("stale_because="),
+    false,
+    `retained same-day crop loss must not carry a misleading stale_because tag: ${crowLine}`,
+  );
+});

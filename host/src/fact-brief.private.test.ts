@@ -3172,3 +3172,49 @@ test("routine modal_dismissed and idle chair hook candidates are trimmed from <w
   assert.match(section, /It is getting late\./u, "actionable notices remain");
   assert.match(section, /MockPlayer 帽子 未戴->草帽/u, "partner_presence_edge stays crisp");
 });
+
+test("composeFactBrief renders retainedCropLoss beside newer snapshots without stale_because warning", () => {
+  const brief = composeFactBrief({
+    inputs: [],
+    snapshot: {
+      snapshot: {
+        revision: 15,
+        location: "Farm",
+        tile: { x: 64, y: 15 },
+        timeOfDay: 750,
+        dayOfMonth: 5,
+        seasonIndex: 0,
+        year: 1,
+        weather: "sunny",
+        actionable: true,
+        cropTargets: [],
+      } as unknown as Snapshot,
+      revision: 15,
+      ageTurns: 0,
+      ageMs: 0,
+      contentAgeMs: 0,
+    },
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "notice_morning_yard",
+        semanticKind: "native_notice",
+        payload: { kind: "native_notice", notice: "Yard check." },
+        gameTime: "0750",
+        revision: 15,
+      }),
+    ],
+    retainedCropLoss: fact({
+      kind: "world_fact",
+      eventId: "crop_field_ledger_day_4",
+      semanticKind: "crop_field_ledger",
+      payload: { day: 4, lost: 2, lostToCrow: 1, lostUnattributed: 1 },
+      gameTime: "0620",
+      revision: 11,
+    }),
+    locale: "zh-CN",
+  });
+  const section = brief.slice(brief.indexOf("<world-facts>"), brief.indexOf("</world-facts>"));
+  assert.match(section, /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u);
+  assert.equal(section.includes("stale_because="), false, `retained crop loss must not warn stale: ${section}`);
+});

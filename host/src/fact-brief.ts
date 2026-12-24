@@ -652,7 +652,7 @@ export function composeFactBrief(input: FactBriefInput): string {
   const retained = input.retainedCropLoss;
   const retainedFacts =
     retained !== undefined && !rawFacts.some((fact) => isSameWorldFact(fact, retained))
-      ? [retained, ...rawFacts]
+      ? [Object.freeze({ ...retained, revision: 0 }), ...rawFacts]
       : rawFacts;
   const facts = hasActionableContext ? retainedFacts.filter((fact) => !isIdleChairHookCandidate(fact)) : retainedFacts;
   const factBlock = composeWorldFacts(
