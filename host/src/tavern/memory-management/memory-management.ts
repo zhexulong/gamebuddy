@@ -437,9 +437,21 @@ function commandHasValidContent(command: MemoryMutationCommandV1): boolean {
     case "update":
     case "update_chapter":
       return isMemoryContent(command.content);
-    default:
+    case "archive":
+    case "delete_chapter":
+    case "pin":
+    case "unpin":
+    case "dismiss_note":
+    case "lock_note":
+    case "unlock_note":
       return true;
+    default:
+      return assertNeverCommandOperation(command);
   }
+}
+
+function assertNeverCommandOperation(_operation: never): never {
+  throw new Error("memory_mutation_operation_unhandled");
 }
 
 /**
