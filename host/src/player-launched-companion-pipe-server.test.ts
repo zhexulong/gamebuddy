@@ -49,3 +49,39 @@ test("player-launched discovery uses the canonical data-root record and replaces
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a malformed helper frame fails the helper closed instead of being silently dropped", async () => {
+  const root = await mkdtemp(join(tmpdir(), "gb-player-launched-pipe-"));
+  const service = new PlayerLaunchedCompanionSessionService({
+    sessionRoot: join(root, "sessions"),
+    target: {
+      readSetupStatus: async () => ({ ready: true, missing: [], companion: null }),
+      startAiClient: async () => ({ ok: true }),
+      stopAiClient: async () => undefined,
+    },
+  });
+  const child = spawn(process.execPath, ["-e", "process.stdout.write('not-json\\n'); setInterval(() => {}, 1000);"], {
+    stdio: "pipe",
+  });
+  try {
+    const server = await startPlayerLaunchedCompanionPipeServer(
+      service,
+      { discoveryPath: playerLaunchedDiscoveryPath(root), pipeNameFactory: () => "gamebuddy-player-launch-fixed" },
+      { platform: "win32", spawnHelper: () => child },
+    );
+    const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    await Promise.race([
+      exited,
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("helper_not_terminated")), 5_000)),
+    ]);
+    assert.ok(
+      child.signalCode !== null || child.exitCode !== 0,
+      "a helper that broke the line protocol must not survive as a healthy pipe server",
+    );
+    await server.close();
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
