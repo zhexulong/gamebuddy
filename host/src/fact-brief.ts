@@ -370,6 +370,10 @@ export type FactBriefInput = Readonly<{
   inFlightProgrammes?: InFlightProgrammeReading;
   /** Compact procedural spatiotemporal digest of partner trajectories & discrete edge jumps since last turn. */
   partnerObservationDigest?: string;
+  /**
+   * A same-day unresolved crop-loss fact the pump keeps restating until resolved or the day changes.
+   */
+  retainedCropLoss?: WorldFact;
   /** The language the player wrote in. The brief is Chinese; this is what a caller checks it against. */
   locale: string;
   /**
@@ -417,9 +421,17 @@ const IGNORED_RECALL_VALUES = new Set(["none", "not_measured", "unknown"]);
 function appendRecallCue(cues: string[], seen: Set<string>, raw: unknown): void {
   if (typeof raw !== "string") return;
   const cleaned = raw.trim();
-  if (cleaned.length === 0 || IGNORED_RECALL_VALUES.has(cleaned) || seen.has(cleaned)) return;
+  if (cleaned.length === 0 || IGNORED_RECALL_VALUES.has(cleaned.toLowerCase()) || seen.has(cleaned)) return;
   seen.add(cleaned);
   cues.push(cleaned);
+}
+
+function appendWearableRecallCue(cues: string[], seen: Set<string>, raw: unknown): void {
+  if (typeof raw !== "string") return;
+  const cleaned = raw.trim();
+  if (cleaned === "" || IGNORED_RECALL_VALUES.has(cleaned.toLowerCase()) || cleaned === "未戴" || cleaned === "未穿")
+    return;
+  appendRecallCue(cues, seen, cleaned);
 }
 
 function collectRecallTriggers(hasPlayerSpeech: boolean, events: readonly WorldFact[]): readonly TurnRecallTrigger[] {
@@ -450,12 +462,12 @@ function normalizeObservationEdgeCue(value: unknown, kind: string | undefined, z
   if (typeof value !== "string") return undefined;
   const cleaned = value.trim();
   if (!cleaned) return undefined;
+  const lower = cleaned.toLowerCase();
+  if (IGNORED_RECALL_VALUES.has(lower)) return undefined;
   if (kind === "exertion" || kind === "stamina") {
-    const label = STAMINA_RECALL_CUE_LABELS[cleaned.toLowerCase()];
+    const label = STAMINA_RECALL_CUE_LABELS[lower];
     if (label !== undefined) return zh ? label.zh : label.en;
-    if (cleaned.toLowerCase() === "normal" || cleaned.toLowerCase() === "high" || cleaned.toLowerCase() === "full") {
-      return undefined;
-    }
+    if (lower === "normal" || lower === "high" || lower === "full") return undefined;
   }
   return cleaned;
 }
@@ -494,23 +506,67 @@ function collectEdgeRecallCues(
   seen: Set<string>,
 ): void {
   for (const edge of pendingEdges ?? []) {
+    const pushValue = (value: unknown): void => {
+      const normalized = normalizeObservationEdgeCue(value, edge.kind, zh);
+      if (edge.kind === "exertion") appendRecallCue(cues, seen, normalized);
+      else appendWearableRecallCue(cues, seen, normalized);
+    };
     if (Array.isArray(edge.postValues) && edge.postValues.length > 0) {
-      for (const value of edge.postValues) {
-        appendRecallCue(cues, seen, normalizeObservationEdgeCue(value, edge.kind, zh));
-      }
+      for (const value of edge.postValues) pushValue(value);
       continue;
     }
-    appendRecallCue(cues, seen, normalizeObservationEdgeCue(edge.to, edge.kind, zh));
+    pushValue(edge.to);
+  }
+}
+
+function collectPartnerPresenceEdgeRecallCues(event: WorldFact, zh: boolean, cues: string[], seen: Set<string>): void {
+  const edges = event.payload.edges;
+  if (!Array.isArray(edges)) return;
+  for (const raw of edges) {
+    if (typeof raw !== "string") continue;
+    for (const segment of raw.split(/\s*·\s*/u)) {
+      const arrow = segment.lastIndexOf("->");
+      if (arrow < 0) continue;
+      const tail = segment.slice(arrow + 2).trim();
+      if (tail === "" || tail === "未戴" || tail === "未穿") continue;
+      const code = /\(([^()]+)\)\s*$/u.exec(tail)?.[1]?.trim().toLowerCase();
+      if (
+        code === "normal" ||
+        code === "low" ||
+        code === "exhausted" ||
+        code === "not_measured" ||
+        code === "high" ||
+        code === "full"
+      ) {
+        appendRecallCue(cues, seen, normalizeObservationEdgeCue(code, "stamina", zh));
+        continue;
+      }
+      if (tail === "偏低") {
+        appendRecallCue(cues, seen, normalizeObservationEdgeCue("low", "stamina", zh));
+        continue;
+      }
+      if (tail === "透支") {
+        appendRecallCue(cues, seen, normalizeObservationEdgeCue("exhausted", "stamina", zh));
+        continue;
+      }
+      for (const part of tail.split("、")) appendWearableRecallCue(cues, seen, part);
+    }
   }
 }
 
 function collectEventRecallCues(events: readonly WorldFact[], zh: boolean, cues: string[], seen: Set<string>): void {
   for (const event of events) {
-    if (event.kind !== "world_fact" || event.semanticKind !== "crop_field_ledger") continue;
-    const lost = event.payload.lost;
-    const crow = event.payload.lostToCrow;
-    if (typeof lost === "number" && lost > 0) appendRecallCue(cues, seen, zh ? "作物" : "crops");
-    if (typeof crow === "number" && crow > 0) appendRecallCue(cues, seen, zh ? "乌鸦" : "crow");
+    if (event.kind !== "world_fact") continue;
+    if (event.semanticKind === "crop_field_ledger") {
+      const lost = event.payload.lost;
+      const crow = event.payload.lostToCrow;
+      if (typeof lost === "number" && lost > 0) appendRecallCue(cues, seen, zh ? "作物" : "crops");
+      if (typeof crow === "number" && crow > 0) appendRecallCue(cues, seen, zh ? "乌鸦" : "crow");
+      continue;
+    }
+    if (event.semanticKind === PARTNER_PRESENCE_EDGE_SEMANTIC_KIND) {
+      collectPartnerPresenceEdgeRecallCues(event, zh, cues, seen);
+    }
   }
 }
 
@@ -551,6 +607,27 @@ export function composeTurnRecallContext(
   });
 }
 
+function isIdleChairHookCandidate(fact: WorldFact): boolean {
+  return (
+    fact.kind === "world_fact" &&
+    fact.semanticKind === HOOK_CANDIDATE_SEMANTIC_KIND &&
+    fact.payload.point === "on_idle_tick" &&
+    fact.payload.actionId === "sit_seat"
+  );
+}
+
+function isSameWorldFact(left: WorldFact, right: WorldFact): boolean {
+  if (left === right) return true;
+  return (
+    left.kind === "world_fact" &&
+    right.kind === "world_fact" &&
+    left.semanticKind === right.semanticKind &&
+    left.eventId !== undefined &&
+    right.eventId !== undefined &&
+    left.eventId === right.eventId
+  );
+}
+
 export function composeFactBrief(input: FactBriefInput): string {
   const vocabulary = input.refusalVocabulary ?? NO_REFUSAL_VOCABULARY;
   const blocks: string[] = [];
@@ -567,7 +644,17 @@ export function composeFactBrief(input: FactBriefInput): string {
   );
   if (state !== "") blocks.push(state);
   const settlements = input.events.filter((fact) => fact.semanticKind === PROGRAM_SETTLED);
-  const facts = input.events.filter((fact) => fact.semanticKind !== PROGRAM_SETTLED);
+  const rawFacts = input.events.filter((fact) => fact.semanticKind !== PROGRAM_SETTLED);
+  const hasActionableContext =
+    speech !== "" ||
+    input.snapshot !== undefined ||
+    rawFacts.some((fact) => fact.semanticKind !== "modal_dismissed" && !isIdleChairHookCandidate(fact));
+  const retained = input.retainedCropLoss;
+  const retainedFacts =
+    retained !== undefined && !rawFacts.some((fact) => isSameWorldFact(fact, retained))
+      ? [retained, ...rawFacts]
+      : rawFacts;
+  const facts = hasActionableContext ? retainedFacts.filter((fact) => !isIdleChairHookCandidate(fact)) : retainedFacts;
   const factBlock = composeWorldFacts(
     facts,
     worldBeside(input.snapshot, facts),
@@ -2048,6 +2135,8 @@ function worldFactLine(
       if (reason !== "") parts.push(`原因 ${reason}`);
       return sentence(`- ${at}${action} 卡住不动了${parts.length === 0 ? "" : `（${parts.join("，")}）`}`);
     }
+    case "modal_dismissed":
+      return null;
     case PARTNER_PRESENCE_EDGE_SEMANTIC_KIND:
       return partnerPresenceEdgeLine(fact, at, partnerObservationDigest);
     case HOOK_CANDIDATE_SEMANTIC_KIND:

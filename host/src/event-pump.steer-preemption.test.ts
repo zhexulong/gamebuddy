@@ -1018,3 +1018,56 @@ test("no_reachable_approach across multiple targets with the same blocker steers
   }
   assert.deepEqual(steered, ["sweep_n0", "sweep_n3"]);
 });
+
+test("a time milestone does not steer a plan still planning ahead, and wakes again once no nodes remain", async () => {
+  let reading = planReading({
+    programId: "plan_milestone",
+    nodes: [{ nodeId: "plan_milestone_n0", actionId: "till_soil", state: "pending" }],
+  });
+  const pump = new CompanionEventPump(
+    () => reading,
+    () => 0,
+  );
+  pump.enqueueFact(timeMilestone(), FACT_PRODUCER.adapterIngress);
+
+  assert.equal(pump.hasExpiringFact, false, "a clock mark must not claim a steer while the plan still has nodes");
+  assert.equal(
+    await pump.steer({
+      async deliver() {
+        throw new Error("a suppressed milestone must not steer the running plan");
+      },
+    }),
+    false,
+    "and steer hands over nothing while the plan still plans ahead",
+  );
+  assert.equal(pump.pendingCount, 1, "the milestone stays queued for the settlement's batch");
+
+  reading = planReading({
+    programId: "plan_milestone",
+    nodes: [{ nodeId: "plan_milestone_n0", actionId: "till_soil", state: "succeeded" }],
+  });
+  assert.equal(pump.hasExpiringFact, true, "once no nodes remain the milestone is expiring news again");
+  const steered = await steeredBatch(pump);
+  assert.ok(
+    steered?.facts.some((fact) => fact.semanticKind === "time_milestone"),
+    "the idle pump hands the milestone to the running turn",
+  );
+});
+
+test("a preempting receipt still lets a queued milestone steer alongside it while the plan runs", async () => {
+  const reading = planReading({
+    programId: "plan_milestone_preempt",
+    nodes: [{ nodeId: "plan_milestone_preempt_n0", actionId: "till_soil", state: "pending" }],
+  });
+  const pump = pumpWith(reading);
+  pump.enqueueFact(timeMilestone(), FACT_PRODUCER.adapterIngress);
+  pump.enqueueFact(
+    receipt("receipt_refused_midplan", { state: "rejected", actionId: "till_soil" }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  assert.equal(pump.hasPreemptingFact, true);
+  assert.equal(pump.hasExpiringFact, true, "a preempting receipt lifts the milestone steer hold");
+  const batch = await steeredBatch(pump);
+  assert.deepEqual(receiptIdentities(batch), ["receipt_refused_midplan"]);
+  assert.ok(batch?.facts.some((fact) => fact.semanticKind === "time_milestone"));
+});

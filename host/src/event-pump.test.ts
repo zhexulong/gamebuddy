@@ -1026,3 +1026,252 @@ test("a REJECTED terminal receipt does steer, because the plan cannot continue",
   });
   assert.equal(steered, true, "so the refusal is handed to the turn that is still thinking");
 });
+
+function snapshotFact(revision: number, dayOfMonth: number, extra: Readonly<Record<string, unknown>> = {}): WorldFact {
+  return {
+    source: "stardew_mod",
+    kind: "snapshot",
+    eventId: `snap_${String(revision)}`,
+    sourceEventId: `snap_${String(revision)}`,
+    correlationId: `snap_${String(revision)}`,
+    revision,
+    observedTick: revision,
+    payload: {
+      revision,
+      location: "Farm",
+      actionable: true,
+      timeOfDay: 710,
+      dayOfMonth,
+      seasonIndex: 0,
+      year: 1,
+      ...extra,
+    },
+  } as WorldFact;
+}
+
+function namedWorldFact(
+  semanticKind: string,
+  eventId: string,
+  payload: Readonly<Record<string, unknown>>,
+  gameTime = "0710",
+): WorldFact {
+  return {
+    source: "stardew_mod",
+    kind: "world_fact",
+    eventId,
+    sourceEventId: eventId,
+    correlationId: eventId,
+    revision: 1,
+    observedTick: 1,
+    gameTime,
+    semanticKind,
+    payload: { kind: semanticKind, ...payload },
+  } as WorldFact;
+}
+
+type BatchRecorder = Readonly<{ batches: PendingBatch[]; sink: { deliver(batch: PendingBatch): Promise<void> } }>;
+
+function batchRecorder(): BatchRecorder {
+  const batches: PendingBatch[] = [];
+  return {
+    batches,
+    sink: {
+      async deliver(batch) {
+        batches.push(batch);
+      },
+    },
+  };
+}
+
+test("a same-day unresolved crop loss stays stated on later turns until the game day advances", async () => {
+  const pump = new CompanionEventPump();
+  pump.enqueueFact(snapshotFact(1, 8), FACT_PRODUCER.adapterIngress);
+  pump.enqueueFact(
+    namedWorldFact("crop_field_ledger", "crop_field_ledger_day_7", {
+      day: 7,
+      censusBefore: 20,
+      censusAfter: 18,
+      lost: 2,
+      lostToCrow: 1,
+      lostUnattributed: 1,
+    }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  pump.enqueueFact(
+    namedWorldFact("native_notice", "notice_1", { notice: "It is getting late." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  const recorded = batchRecorder();
+  await pump.flush(recorded.sink);
+  assert.match(recorded.batches[0]?.text ?? "", /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u);
+
+  pump.enqueueFact(
+    namedWorldFact("native_notice", "notice_2", { notice: "Still here." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await pump.flush(recorded.sink);
+  assert.match(
+    recorded.batches[1]?.text ?? "",
+    /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u,
+    "the unresolved loss is retained on a later turn of the same game day",
+  );
+
+  pump.enqueueFact(snapshotFact(2, 9), FACT_PRODUCER.adapterIngress);
+  pump.enqueueFact(
+    namedWorldFact("native_notice", "notice_3", { notice: "Next morning." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await pump.flush(recorded.sink);
+  assert.equal(
+    (recorded.batches[2]?.text ?? "").includes("昨天地里少了"),
+    false,
+    "the retained loss ends when the snapshot day advances",
+  );
+});
+
+test("a same-day unresolved crop loss is suppressed when lost is zero, and clears on a delivered mention or field action", async () => {
+  const zeroPump = new CompanionEventPump();
+  zeroPump.enqueueFact(snapshotFact(1, 8), FACT_PRODUCER.adapterIngress);
+  zeroPump.enqueueFact(
+    namedWorldFact("crop_field_ledger", "crop_field_ledger_zero", {
+      day: 7,
+      censusBefore: 20,
+      censusAfter: 20,
+      lost: 0,
+      lostToCrow: 0,
+      lostUnattributed: 0,
+    }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  zeroPump.enqueueFact(
+    namedWorldFact("native_notice", "zero_notice_1", { notice: "Morning." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  const zeroRecorded = batchRecorder();
+  await zeroPump.flush(zeroRecorded.sink);
+  zeroPump.enqueueFact(
+    namedWorldFact("native_notice", "zero_notice_2", { notice: "Later." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await zeroPump.flush(zeroRecorded.sink);
+  for (const batch of zeroRecorded.batches) {
+    assert.equal((batch.text ?? "").includes("昨天地里少了"), false, "lost === 0 remains suppressed");
+  }
+
+  const mentionPump = new CompanionEventPump();
+  mentionPump.enqueueFact(snapshotFact(1, 8), FACT_PRODUCER.adapterIngress);
+  mentionPump.enqueueFact(
+    namedWorldFact("crop_field_ledger", "crop_field_ledger_loss", {
+      day: 7,
+      censusBefore: 20,
+      censusAfter: 18,
+      lost: 2,
+      lostToCrow: 1,
+      lostUnattributed: 1,
+    }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  mentionPump.enqueueFact(
+    namedWorldFact("native_notice", "mention_notice_1", { notice: "Morning." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  const mentionRecorded = batchRecorder();
+  await mentionPump.flush(mentionRecorded.sink);
+  mentionPump.enqueueFact(
+    namedWorldFact("native_notice", "mention_notice_mid", { notice: "Still morning." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await mentionPump.flush(mentionRecorded.sink);
+  assert.match(mentionRecorded.batches.at(-1)?.text ?? "", /昨天地里少了 2 株（乌鸦 1 · 不明 1）/u);
+  mentionPump.enqueuePlayerInput({
+    source: "player_text",
+    inputId: "crop_question",
+    text: "地里少了作物，是不是乌鸦偷的？",
+    locale: "zh-CN",
+    timestampMs: 2,
+  });
+  await mentionPump.flush(mentionRecorded.sink);
+  mentionPump.enqueueFact(
+    namedWorldFact("native_notice", "mention_notice_2", { notice: "Later." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await mentionPump.flush(mentionRecorded.sink);
+  assert.equal(
+    (mentionRecorded.batches.at(-1)?.text ?? "").includes("昨天地里少了"),
+    false,
+    "a delivered turn that addresses the crop loss retires the retained notice",
+  );
+
+  const actionPump = new CompanionEventPump();
+  actionPump.enqueueFact(snapshotFact(1, 8), FACT_PRODUCER.adapterIngress);
+  actionPump.enqueueFact(
+    namedWorldFact("crop_field_ledger", "crop_field_ledger_action_loss", {
+      day: 7,
+      censusBefore: 20,
+      censusAfter: 18,
+      lost: 2,
+      lostToCrow: 0,
+      lostUnattributed: 2,
+    }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  actionPump.enqueueFact(
+    namedWorldFact("native_notice", "action_notice_1", { notice: "Morning." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  const actionRecorded = batchRecorder();
+  await actionPump.flush(actionRecorded.sink);
+  actionPump.enqueueFact(
+    namedWorldFact("native_notice", "action_notice_mid", { notice: "Still morning." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await actionPump.flush(actionRecorded.sink);
+  assert.match(actionRecorded.batches.at(-1)?.text ?? "", /昨天地里少了 2 株（乌鸦 0 · 不明 2）/u);
+  actionPump.enqueueFact(
+    {
+      source: "stardew_mod",
+      kind: "execution_receipt",
+      eventId: "receipt_plant_seed",
+      sourceEventId: "receipt_plant_seed",
+      correlationId: "receipt_plant_seed",
+      revision: 2,
+      observedTick: 2,
+      payload: { state: "succeeded", actionId: "plant_seed" },
+    } as WorldFact,
+    FACT_PRODUCER.adapterIngress,
+  );
+  actionPump.enqueueFact(
+    namedWorldFact("native_notice", "action_notice_2", { notice: "Later." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await actionPump.flush(actionRecorded.sink);
+  actionPump.enqueueFact(
+    namedWorldFact("native_notice", "action_notice_3", { notice: "Later still." }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  await actionPump.flush(actionRecorded.sink);
+  assert.equal(
+    (actionRecorded.batches.at(-1)?.text ?? "").includes("昨天地里少了"),
+    false,
+    "a delivered field-action receipt retires the retained notice",
+  );
+});
+
+test("an idle chair hook candidate does not open a turn by itself", async () => {
+  const pump = new CompanionEventPump();
+  pump.enqueueFact(
+    namedWorldFact("hook_candidate", "hook_idle_chair_1", {
+      point: "on_idle_tick",
+      actionId: "sit_seat",
+      evidence: "point=on_idle_tick;priority=1;candidates=1;scan_hz=5",
+    }),
+    FACT_PRODUCER.adapterIngress,
+  );
+  const recorded = batchRecorder();
+  const outcome = await pump.flush(recorded.sink);
+  assert.equal(outcome.kind, "not_owed");
+  if (outcome.kind === "not_owed") {
+    assert.equal(outcome.reason, "no_wake_kind");
+  }
+  assert.equal(recorded.batches.length, 0, "an idle chair candidate is not news a turn is owed for");
+});

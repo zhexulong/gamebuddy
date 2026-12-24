@@ -2996,3 +2996,179 @@ test("composeTurnRecallContext derives structured triggers, post-transition edge
   assert.ok(crowRecall.cues.includes("乌鸦"));
   assert.ok(crowRecall.cues.includes("作物"));
 });
+
+test("composeTurnRecallContext extracts wearable and low-stamina cues from Track C edges and partner_presence_edge without polluting scene cues", () => {
+  const town = {
+    revision: 40,
+    location: "Town",
+    tile: { x: 20, y: 30 },
+    timeOfDay: 1120,
+    dayOfMonth: 8,
+    seasonIndex: 0,
+    year: 1,
+    weather: "sunny",
+    actionable: true,
+    cropTargets: [],
+    otherFarmers: [
+      {
+        playerId: "2002",
+        location: "Town",
+        x: 21,
+        y: 30,
+        name: "MockPlayer",
+        facing: "west",
+        heldQualifiedItemId: "none",
+        heldDisplayName: "none",
+        doing: "idle",
+        emote: "none",
+        hatDisplayName: "none",
+        shirtDisplayName: "none",
+        pantsDisplayName: "none",
+        bootsDisplayName: "none",
+        staminaBand: "normal",
+        witnessedNpcEvents: [],
+      },
+    ],
+    villagerWhereabouts: [],
+  } as unknown as Snapshot;
+
+  const recall = composeTurnRecallContext({
+    inputs: [],
+    snapshot: { snapshot: town, revision: 40, ageTurns: 0, ageMs: 0, contentAgeMs: 0 },
+    pendingEdges: [
+      {
+        atMs: 1_000,
+        actor: "MockPlayer",
+        kind: "outfit",
+        detail: "服装 未穿->条纹水手服、农夫裤、太空靴",
+        postValues: ["条纹水手服", "农夫裤", "太空靴"],
+      },
+      {
+        atMs: 1_000,
+        actor: "MockPlayer",
+        kind: "exertion",
+        detail: "体力 normal->low",
+        to: "low",
+        postValues: ["low"],
+      },
+    ],
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "partner_edges_1",
+        semanticKind: "partner_presence_edge",
+        payload: {
+          kind: "partner_presence_edge",
+          edges: ["MockPlayer 帽子 未戴->草帽", "MockPlayer 体力 充足(normal)->偏低(low)"],
+        },
+        gameTime: "1120",
+        revision: 40,
+      }),
+    ],
+    locale: "zh-CN",
+  });
+
+  for (const cue of ["草帽", "条纹水手服", "农夫裤", "太空靴", "体力低"]) {
+    assert.ok(recall.cues.includes(cue), `expected cue ${cue} in ${JSON.stringify(recall.cues)}`);
+  }
+  assert.equal(recall.cues.includes("normal"), false);
+  for (const cue of ["草帽", "条纹水手服", "农夫裤", "太空靴", "体力低"]) {
+    assert.equal(recall.sceneCues.includes(cue), false, `wearable/stamina cue ${cue} must not pollute sceneCues`);
+  }
+
+  const quietFarmer = composeTurnRecallContext({
+    inputs: [],
+    snapshot: { snapshot: town, revision: 41, ageTurns: 0, ageMs: 0, contentAgeMs: 0 },
+    pendingEdges: [
+      {
+        atMs: 2_000,
+        actor: "MockPlayer",
+        kind: "outfit",
+        detail: "帽子 草帽->未戴",
+        to: "未戴",
+        postValues: ["none", "not_measured", "unknown", "未戴", "未穿"],
+      },
+      {
+        atMs: 2_000,
+        actor: "MockPlayer",
+        kind: "exertion",
+        detail: "体力 low->normal",
+        to: "normal",
+        postValues: ["normal"],
+      },
+    ],
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "partner_edges_2",
+        semanticKind: "partner_presence_edge",
+        payload: {
+          kind: "partner_presence_edge",
+          edges: ["MockPlayer 帽子 草帽->未戴", "MockPlayer 体力 偏低(low)->充足(normal)"],
+        },
+        gameTime: "1130",
+        revision: 41,
+      }),
+    ],
+    locale: "zh-CN",
+  });
+  for (const omitted of ["none", "not_measured", "unknown", "normal", "未戴", "未穿", "草帽", "体力低"]) {
+    assert.equal(
+      quietFarmer.cues.includes(omitted),
+      false,
+      `absent/neutral wearable or stamina value ${omitted} must not become a cue: ${JSON.stringify(quietFarmer.cues)}`,
+    );
+  }
+});
+
+test("routine modal_dismissed and idle chair hook candidates are trimmed from <world-facts> while actionable notices remain", () => {
+  const brief = composeFactBrief({
+    inputs: [],
+    snapshot: { snapshot: world, revision: 50, ageTurns: 0, ageMs: 0, contentAgeMs: 0 },
+    events: [
+      fact({
+        kind: "world_fact",
+        eventId: "modal_gone_1",
+        semanticKind: "modal_dismissed",
+        payload: { kind: "modal_dismissed", modalType: "ShippingMenu" },
+        gameTime: "0600",
+        revision: 50,
+      }),
+      fact({
+        kind: "world_fact",
+        eventId: "hook_idle_chair",
+        semanticKind: "hook_candidate",
+        payload: {
+          kind: "hook_candidate",
+          point: "on_idle_tick",
+          actionId: "sit_seat",
+          evidence: "point=on_idle_tick;priority=1;candidates=1;scan_hz=5",
+        },
+        gameTime: "0600",
+        revision: 50,
+      }),
+      fact({
+        kind: "world_fact",
+        eventId: "notice_late",
+        semanticKind: "native_notice",
+        payload: { kind: "native_notice", notice: "It is getting late." },
+        gameTime: "2200",
+        revision: 50,
+      }),
+      fact({
+        kind: "world_fact",
+        eventId: "partner_edge_mix",
+        semanticKind: "partner_presence_edge",
+        payload: { kind: "partner_presence_edge", edges: ["MockPlayer 帽子 未戴->草帽"] },
+        gameTime: "2200",
+        revision: 50,
+      }),
+    ],
+    locale: "zh-CN",
+  });
+  const section = brief.slice(brief.indexOf("<world-facts>"), brief.indexOf("</world-facts>"));
+  assert.equal(section.includes("modal_dismissed"), false, `raw modal_dismissed noise must be trimmed: ${section}`);
+  assert.equal(section.includes("找张椅子坐下"), false, `idle chair hook noise must be trimmed: ${section}`);
+  assert.match(section, /It is getting late\./u, "actionable notices remain");
+  assert.match(section, /MockPlayer 帽子 未戴->草帽/u, "partner_presence_edge stays crisp");
+});

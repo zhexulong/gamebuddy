@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { assertNever } from "./assert-never.js";
+import * as anomaly from "./event-pump-anomaly-retention.js";
 import {
   factContentIdentity,
   readingClockOrdinal,
@@ -2159,14 +2160,6 @@ export interface CompanionTurnSink {
 
 /** Product-neutral Host event pump. It forwards labelled facts; it never plans or interprets receipts. */
 
-function snapshotDayKey(payload: Readonly<Record<string, unknown>> | undefined): string | undefined {
-  if (payload === undefined) return undefined;
-  const year = typeof payload.year === "number" ? payload.year : 1;
-  const season = typeof payload.seasonIndex === "number" ? payload.seasonIndex : 0;
-  const day = typeof payload.dayOfMonth === "number" ? payload.dayOfMonth : 0;
-  return day > 0 ? `${String(year)}-${String(season)}-${String(day)}` : undefined;
-}
-
 export class CompanionEventPump {
   public constructor(
     readInFlight: () => InFlightProgrammeReading = readInFlightProgrammes,
@@ -2385,6 +2378,8 @@ export class CompanionEventPump {
   readonly #semanticEvents = new Map<string, WorldFact>();
   readonly #lifecycle = new Map<string, WorldFact>();
   readonly #worldFacts = new Map<string, WorldFact>();
+  /** The same-day crop-loss fact the pump restates until resolved or the day changes. */
+  #retainedCropLoss: anomaly.RetainedCropLossState | undefined;
   readonly #inputs: PlayerInput[] = [];
   /**
    * What each held PROGRESS slot last TOLD the model, by slot key (see `factContentIdentity`).
@@ -2720,6 +2715,7 @@ export class CompanionEventPump {
       // new. The content's age restarts only when the content does.
       this.#lastSnapshotArrivedAtMs = this.#now();
       this.#recordSnapshotObservation(frozen, producedBy);
+      this.#retainedCropLoss = anomaly.retainCropLossOnSnapshot(this.#retainedCropLoss, frozen.payload);
       if (changes) {
         this.#lastSnapshotChangedAtMs = this.#lastSnapshotArrivedAtMs;
         this.#worldStateStalePublished = 0;
@@ -2732,6 +2728,7 @@ export class CompanionEventPump {
     if (trace === undefined && producedBy !== FACT_PRODUCER.snapshotRestate) this.#lastActivityAtMs = this.#now();
     // The world saying it moved is the other half of "this reading is stale": see `#worldChangesSinceReading`.
     this.#observeWorldChange(frozen);
+    this.#retainedCropLoss = anomaly.retainCropLossOnFact(this.#retainedCropLoss, frozen, this.#lastSnapshot);
     // An execution that has SETTLED can publish no further progress, so its record is dead weight. Dropping
     // it here keeps the record bounded by the in-flight executions instead of by the session's action count.
     if (isTerminalExecutionFact(fact)) this.#forgetSettledProgress(fact);
@@ -2942,6 +2939,7 @@ export class CompanionEventPump {
     this.#semanticEvents.clear();
     this.#lifecycle.clear();
     this.#worldFacts.clear();
+    this.#retainedCropLoss = undefined;
     this.#producedBy.clear();
     this.#inputs.length = 0;
     this.#deliveredProgress.clear();
@@ -3509,6 +3507,7 @@ export class CompanionEventPump {
       const outcome = (await sink.deliver(pending)) ?? "unobserved";
       this.#deliveredBatches += 1;
       this.#observeTurnProduction(outcome, opening.decision, pending.broughtObservation);
+      this.#retainedCropLoss = anomaly.resolveCropLossAfterDelivery(this.#retainedCropLoss, pending);
       return Object.freeze({
         kind: "opened" as const,
         batchId: pending.batchId,
@@ -3622,6 +3621,7 @@ export class CompanionEventPump {
    * </p>
    */
   #opensTurn(fact: WorldFact): boolean {
+    if (anomaly.isIdleChairHookCandidateFact(fact)) return false;
     if (!this.#owesTurn(fact) || this.#isRestatement(fact)) return false;
     if (!(isDueFact(fact) || this.#wakesHerByKind(fact) || heldWorldOf(fact).length > 0)) return false;
     if (this.#waitsForThePerformanceToEnd(fact)) return false;
@@ -3779,6 +3779,7 @@ export class CompanionEventPump {
    * </ul>
    */
   #wakesHerByKind(fact: WorldFact): boolean {
+    if (anomaly.isIdleChairHookCandidateFact(fact)) return false;
     const kind = fact.semanticKind;
     return fact.kind === "world_fact" && kind !== undefined && kind in SALIENT_WAKE_KINDS;
   }
@@ -4142,7 +4143,7 @@ export class CompanionEventPump {
 
   public get partnerPresenceWake(): PartnerPresenceWakeReading {
     const nowMs = this.#now();
-    const dayKey = snapshotDayKey(this.#lastSnapshot?.payload);
+    const dayKey = anomaly.snapshotDayKey(this.#lastSnapshot?.payload);
     return computePartnerPresenceWakeReading({
       edges: this.#observationCompressor.pendingEdges(nowMs),
       nowMs,
@@ -4170,7 +4171,7 @@ export class CompanionEventPump {
     if (fact !== undefined) {
       this.#lastActivityAtMs = nowMs;
       const meta = takePartnerPresenceEdgeMetadata(reading);
-      if (meta.hasLowExertion) this.#lowExertionSurfacedDayKey = snapshotDayKey(this.#lastSnapshot?.payload);
+      if (meta.hasLowExertion) this.#lowExertionSurfacedDayKey = anomaly.snapshotDayKey(this.#lastSnapshot?.payload);
     }
     return fact;
   }
@@ -4513,6 +4514,7 @@ export class CompanionEventPump {
   private takeSteerableOnly(): PendingBatch | undefined {
     const steerable: WorldFact[] = [];
     const programmes = this.#readInFlight().programmes;
+    const suppressMilestoneSteer = this.#planStillPlansAhead() && !this.#hasPreemptingFact();
     for (const [key, fact] of [...this.#receipts.entries()]) {
       if (!this.#steersNow(fact, programmes)) continue;
       steerable.push(fact);
@@ -4524,6 +4526,7 @@ export class CompanionEventPump {
     }
     for (const [key, fact] of [...this.#worldFacts.entries()]) {
       if (fact.kind !== "world_fact" || fact.semanticKind !== "time_milestone") continue;
+      if (suppressMilestoneSteer) continue;
       steerable.push(fact);
       this.#worldFacts.delete(key);
       this.#producedBy.delete(key);
@@ -4615,13 +4618,8 @@ export class CompanionEventPump {
    * </p>
    */
   #hasExpiringFact(): boolean {
-    for (const fact of this.#worldFacts.values()) {
-      if (fact.kind === "world_fact" && fact.semanticKind === "time_milestone") return true;
-    }
-    return (
-      this.#retry !== undefined &&
-      this.#retry.batch.facts.some((fact) => fact.kind === "world_fact" && fact.semanticKind === "time_milestone")
-    );
+    if (!anomaly.hasPendingTimeMilestone(this.#worldFacts.values(), this.#retry?.batch.facts)) return false;
+    return !this.#planStillPlansAhead() || this.#hasPreemptingFact();
   }
 
   /**
@@ -4760,6 +4758,7 @@ export class CompanionEventPump {
         inputs: batchInputs,
         snapshot: worldState,
         events: promptFacts,
+        ...(this.#retainedCropLoss === undefined ? {} : { retainedCropLoss: this.#retainedCropLoss.fact }),
         locale,
         refusalVocabulary: this.#refusalVocabulary ?? NO_REFUSAL_VOCABULARY,
         // THE WORK ALREADY QUEUED IS NOT OFFERED AGAIN. The snapshot in this batch may predate the programme still in
