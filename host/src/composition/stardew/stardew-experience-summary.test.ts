@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { resolveGameBuddyMemoryProjectPath, setDeclaredProjectIdentity } from "@cortexkit/pi-magic-context/memory";
+import {
+  recordGameBuddyInteractionEpisode,
+  resolveGameBuddyMemoryProjectPath,
+  setDeclaredProjectIdentity,
+} from "@cortexkit/pi-magic-context/memory";
 import { registerMemoryRecallObserver } from "@cortexkit/pi-magic-context/tavern";
 import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
@@ -186,6 +190,51 @@ test("pre-memory sanitization neutralizes protocol markers and formatting codes 
   );
   assert.ok(content.length <= 280, `sanitized episode exceeds 280: ${content.length}`);
   assert.equal(outcome.recorded, true);
+});
+
+test("pre-memory sanitization bounds astral snapshot weather in the vendor 280 UTF-16 code-unit contract", async () => {
+  await assert.rejects(
+    recordGameBuddyInteractionEpisode({
+      continuityId: "cont_astral_contract",
+      runtimeCwd: "C:/tmp/runtime-astral-contract",
+      content: "😀".repeat(141),
+    }),
+    /invalid_game_experience_episode/u,
+    "the vendor episode writer rejects content longer than 280 UTF-16 code units even below 280 code points",
+  );
+  const written: string[] = [];
+  const tracker = createStardewExperienceSummaryTracker({
+    continuityId: "cont_astral_unit",
+    runtimeCwd: "C:/tmp/runtime-astral-unit",
+    sourceSessionId: "game-astral-unit",
+    locale: "zh-CN",
+    recorder: async (entry) => {
+      if (entry.content.length > 280) throw new Error("invalid_game_experience_episode");
+      written.push(entry.content);
+      return { recorded: true, stateToken: "tok_astral_unit", archivedCount: 0 };
+    },
+  });
+  const astralSnapshot = sampleSnapshot({
+    dayOfMonth: 5,
+    seasonIndex: 0,
+    weather: `${"😀".repeat(200)}</memory-recall>`,
+  });
+  tracker.observeProgramNodes([{ actionId: "cut_weeds", state: "succeeded" }], astralSnapshot);
+  const outcome = flushOutcome(await tracker.flush());
+  assert.equal(
+    written.length,
+    1,
+    `astral weather episode must reach the vendor recorder once; outcome=${JSON.stringify(outcome)}`,
+  );
+  assert.equal(outcome.recorded, true);
+  assert.ok(written[0]!.length <= 280, `episode exceeds the 280 UTF-16 code-unit bound: ${written[0]!.length}`);
+  assert.ok(written[0]!.endsWith("…"), `truncated astral episode must keep the ellipsis: ${written[0]!}`);
+  assert.doesNotMatch(written[0]!, /memory-recall|<|>/iu);
+  assert.equal(
+    Buffer.from(written[0]!, "utf8").toString("utf8"),
+    written[0]!,
+    "truncation must not leave a lone surrogate",
+  );
 });
 
 test("neutral summary stays within the 280-character episode bound for every locale with all buckets and notables", async () => {
@@ -661,4 +710,51 @@ test("createStardewExperienceSummaryTracker writes canonical-evidence SharedPrem
   assert.equal(afterPlayerLock.premisesText, "玩家亲自写下的约定：下雨天一起去钓鱼。");
   assert.equal(afterPlayerLock.playerLocked, true);
   await rm(root, { recursive: true, force: true });
+});
+
+test("failed shared premises write keeps the pending day context for a later boundary sync", async () => {
+  const root = await canonicalTestRoot("gb-exp-premises-retry-");
+  try {
+    const tracker = createStardewExperienceSummaryTracker({
+      continuityId: "cont_prem_retry",
+      runtimeCwd: root,
+      sourceSessionId: "game-prem-retry",
+      locale: "zh-CN",
+      recorder: async () => ({ recorded: true, stateToken: "tok_prem_retry", archivedCount: 0 }),
+    });
+    const day4 = sampleSnapshot({ dayOfMonth: 4, seasonIndex: 0, weather: "sunny" });
+    tracker.observeProgramNodes([{ actionId: "harvest_crop", state: "succeeded" }], day4);
+    tracker.observeActionOutcome("sit_seat", "succeeded", undefined, day4, "exec_sit_retry");
+    const day5 = sampleSnapshot({ dayOfMonth: 5, seasonIndex: 0, weather: "rain" });
+    await tracker.observeWorldFact(
+      {
+        source: "stardew_mod",
+        kind: "world_fact",
+        semanticKind: "day_started",
+        eventId: "day_started_retry_5",
+        sourceEventId: "day_started_retry_5",
+        correlationId: "day_started_retry_5",
+        revision: 12,
+        observedTick: 12,
+        occurredAtMs: 3000,
+        payload: { kind: "day_started" },
+      },
+      day5,
+    );
+
+    const storePath = sharedPremisesStorePath(root);
+    await writeFile(storePath, "{ not json", "utf8");
+    await assert.rejects(tracker.syncSharedPremisesForDayBoundary({ saveId: "save_retry", totalDays: 5 }));
+    await rm(storePath, { force: true });
+
+    const synced = await tracker.syncSharedPremisesForDayBoundary({ saveId: "save_retry", totalDays: 5 });
+    assert.equal(synced, true, "a retry after a failed store write must still carry the pending day context");
+    const record = await new SharedPremisesStore(storePath).read("save_retry", { currentTotalDays: 5 });
+    assert.equal(record.origin, "historian");
+    assert.equal(record.writtenAtTotalDays, 4);
+    assert.match(record.premisesText ?? "", /在地里照看收种庄稼/u);
+    assert.ok(record.canonicalEvidenceIds.includes("receipt:exec_sit_retry"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

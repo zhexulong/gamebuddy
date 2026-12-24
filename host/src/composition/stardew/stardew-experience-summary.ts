@@ -208,6 +208,16 @@ function dayKeyOf(header: DayHeader | null): string {
   return `${String(header.year)}-${String(header.seasonIndex)}-${String(header.dayOfMonth)}`;
 }
 
+function boundEpisodeText(value: string): string {
+  if (value.length <= EPISODE_TEXT_BOUND) return value;
+  let compact = "";
+  for (const character of value) {
+    if (compact.length + character.length > EPISODE_TEXT_BOUND - 1) break;
+    compact += character;
+  }
+  return `${compact}…`;
+}
+
 async function defaultEpisodeRecorder(
   input: Parameters<ExperienceEpisodeRecorder>[0],
 ): Promise<Awaited<ReturnType<ExperienceEpisodeRecorder>>> {
@@ -336,7 +346,7 @@ export function createStardewExperienceSummaryTracker(
     if (rawContent === null) {
       return makeFlushOutcome(false, lastFlushedDayKey === dayKey ? "duplicate" : "empty");
     }
-    const content = sanitizeMemoryProtocolText(rawContent, EPISODE_TEXT_BOUND);
+    const content = boundEpisodeText(sanitizeMemoryProtocolText(rawContent, EPISODE_TEXT_BOUND));
     if (content.length === 0) return makeFlushOutcome(false, "empty");
     const signature = `${dayKey}::${content}`;
     if (flushedSignatures.has(signature)) return makeFlushOutcome(false, "duplicate");
@@ -394,7 +404,6 @@ export function createStardewExperienceSummaryTracker(
     capturePendingSharedPremisesContext();
     const ctx = pendingSharedPremisesContext;
     if (ctx === null || ctx.evidenceIds.length === 0) return false;
-    pendingSharedPremisesContext = null;
     if (activityLabels.size > 0 || notableEvents.size > 0) resetDayCounters();
     const premisesText = buildLivedInPremisesText(ctx.activities, ctx.notables, zh);
     const store = input.store ?? new SharedPremisesStore(sharedPremisesStorePath(options.runtimeCwd));
@@ -404,6 +413,7 @@ export function createStardewExperienceSummaryTracker(
       latestEvidenceAtMs: ctx.latestEvidenceAtMs,
       writtenAtTotalDays: Math.max(1, input.totalDays - 1),
     });
+    if (pendingSharedPremisesContext === ctx) pendingSharedPremisesContext = null;
     return true;
   };
 
