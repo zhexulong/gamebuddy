@@ -450,6 +450,7 @@ test("memory read projection contains only safe bounded rows and validates stric
       },
     ],
     chapters: [],
+    notes: [],
   };
   assert.equal(TavernBrowserValidatorsV1.MemoryReadV1Schema.Check(memory), true);
   // The member is required, not quietly relaxed: a read that omits the continuity's chapters is not a

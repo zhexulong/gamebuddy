@@ -12,6 +12,7 @@ import {
   CONNECTION_API_SHAPES,
   type MemoryChapterV1,
   type MemoryItemV1,
+  type MemoryNoteV1,
   TavernProblemError,
   type TavernConnectionApiShapeV1,
   type TavernConnectionStateV1,
@@ -264,12 +265,15 @@ export type MemoryView =
       projectionRevision: string;
       /** The continuity's narrative chapters; they exist independently of the Memory rows. */
       chapters: readonly MemoryChapterV1[];
+      /** The companion's ongoing notes (aftermath / personal_thought), across save partitions. */
+      notes: readonly MemoryNoteV1[];
     }>
   | Readonly<{
       kind: "ready";
       rows: readonly MemoryItemV1[];
       projectionRevision: string;
       chapters: readonly MemoryChapterV1[];
+      notes: readonly MemoryNoteV1[];
     }>;
 
 /**
@@ -1682,6 +1686,9 @@ export function MemoryPanel({
       | { operation: "archive"; handle: string }
       | { operation: "pin"; handle: string }
       | { operation: "unpin"; handle: string }
+      | { operation: "dismiss_note"; handle: string }
+      | { operation: "lock_note"; handle: string }
+      | { operation: "unlock_note"; handle: string }
       | { operation: "update_chapter"; handle: string; content: string }
       | { operation: "delete_chapter"; handle: string },
   ) => Promise<MemoryMutationOutcome>;
@@ -1714,6 +1721,7 @@ export function MemoryPanel({
   const chapterEditOpen = useChoiceDraft<string>("memory.chapter-open", "");
   const rows = memoryView.kind === "ready" ? memoryView.rows : [];
   const chapters = memoryView.kind === "ready" || memoryView.kind === "empty" ? memoryView.chapters : [];
+  const notes = memoryView.kind === "ready" || memoryView.kind === "empty" ? memoryView.notes : [];
   /** The chapter whose correction is open, or `null` when no row is (or its row is gone). */
   const openChapter = chapters.find((chapter) => chapter.handle === chapterEditOpen.value) ?? null;
   const correctingHandle = openChapter === null ? null : openChapter.handle;
@@ -1784,6 +1792,65 @@ export function MemoryPanel({
           {notebookReading.text}
         </p>
       </aside>
+      {notes.length > 0 && (
+        <section className="memory-notes" aria-label={labels.memoryNotes} data-memory-notes>
+          <h3 className="memory-chapters-title">{labels.memoryNotes}</h3>
+          <ul className="memory-note-list">
+            {notes.map((note) => (
+              <li
+                key={note.handle}
+                className="memory-note"
+                data-memory-note={note.kind}
+                data-memory-note-locked={note.locked}
+              >
+                <div className="memory-note-head">
+                  <span className="memory-note-kind" data-memory-note-kind={note.kind}>
+                    {note.kind === "aftermath"
+                      ? labels.memoryNoteAftermath
+                      : note.kind === "personal_thought"
+                        ? labels.memoryNotePersonalThought
+                        : labels.memoryNoteUnclassified}
+                  </span>
+                  <span
+                    className="memory-note-scope"
+                    data-memory-note-scope={note.saveId === null ? "continuity" : "save"}
+                  >
+                    {note.saveId === null
+                      ? labels.memoryNoteContinuityScope
+                      : `${labels.memoryNoteSaveScope}: ${note.saveId}`}
+                  </span>
+                  {note.locked && <span className="memory-note-badge">{labels.memoryNoteLocked}</span>}
+                </div>
+                <p>{note.content}</p>
+                {mutationAvailable && (
+                  <div className="composer-actions">
+                    <button
+                      type="button"
+                      className="small-button"
+                      data-memory-note-lock={note.locked ? "release" : "lock"}
+                      onClick={() => {
+                        void onMutate({ operation: note.locked ? "unlock_note" : "lock_note", handle: note.handle });
+                      }}
+                    >
+                      {note.locked ? labels.memoryUnpin : labels.memoryPin}
+                    </button>
+                    <button
+                      type="button"
+                      className="small-button danger"
+                      data-memory-note-dismiss
+                      onClick={() => {
+                        void onMutate({ operation: "dismiss_note", handle: note.handle });
+                      }}
+                    >
+                      {labels.memoryNoteDismiss}
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {chapters.length > 0 && (
         <section className="memory-chapters" aria-label={labels.memoryChapters} data-memory-chapters>
           <h3 className="memory-chapters-title">{labels.memoryChapters}</h3>

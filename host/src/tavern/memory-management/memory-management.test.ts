@@ -568,6 +568,72 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
     );
   });
 
+  test("ongoing notes are visible with their kind and save, can be dismissed, and a locked note survives the drain", async () => {
+    const results = await mounted(`
+    const { resolveRuntimePaths } = await import(new URL("../../runtime.js", serviceUrl));
+    const vendorMemoryUrl = new URL("../../../node_modules/@cortexkit/pi-magic-context/dist/memory/index.js", serviceUrl).href;
+    const { recordGameBuddyOngoingNote, pruneGameBuddyOngoingNotes } = await import(vendorMemoryUrl);
+    const runtimeCwd = resolveRuntimePaths(manifest.principal, manifest.runtimeRoot, lease.chatSurfaceSessionId).runtimeCwd;
+    const continuityId = manifest.principal.continuityId;
+    const service = createMemoryManagementService({ manifest, lease, profile });
+    await recordGameBuddyOngoingNote({
+      continuityId,
+      runtimeCwd,
+      content: "雨停了她还想着院子里的木椅。",
+      ongoingKind: "aftermath",
+      saveId: "save_a",
+      writtenAtTotalDays: 4,
+    });
+    await recordGameBuddyOngoingNote({
+      continuityId,
+      runtimeCwd,
+      content: "下次想给他泡热姜茶。",
+      ongoingKind: "personal_thought",
+      saveId: null,
+      writtenAtTotalDays: 4,
+    });
+    const read = await service.read();
+    const first = read.notes.map((note) => ({
+      kind: note.kind,
+      saveId: note.saveId,
+      locked: note.locked,
+      content: note.content,
+    }));
+    const aftermath = read.notes.find((note) => note.kind === "aftermath");
+    const locked = await service.mutate({
+      apiVersion: 1,
+      operation: "lock_note",
+      expectedProjectionRevision: read.projectionRevision,
+      handle: aftermath.handle,
+    });
+    const lockFlag = locked.notes.find((note) => note.kind === "aftermath").locked;
+    const survived = await pruneGameBuddyOngoingNotes({ continuityId, runtimeCwd, saveId: "save_a", currentTotalDays: 20 });
+    const afterPrune = await service.read();
+    const withheld = afterPrune.notes.map((note) => note.kind);
+    const remaining = afterPrune.notes[0];
+    const dismissed = await service.mutate({
+      apiVersion: 1,
+      operation: "dismiss_note",
+      expectedProjectionRevision: afterPrune.projectionRevision,
+      handle: remaining.handle,
+    });
+    const afterDismiss = dismissed.notes.map((note) => note.kind);
+    process.stdout.write(JSON.stringify({ first, lockFlag, survived, withheld, afterDismiss }));
+    await service.close();
+    await lease.close();
+    await authority.close();
+  `);
+    assert.equal(results.lockFlag, true);
+    // The personal_thought was drained by the age rule; the locked aftermath survives the same drain.
+    assert.equal(results.survived, 1);
+    assert.deepEqual(results.withheld, ["aftermath"]);
+    assert.deepEqual(results.afterDismiss, []);
+    const first = results.first as ReadonlyArray<Record<string, unknown>>;
+    assert.equal(first.length, 2);
+    assert.ok(first.some((note) => note.kind === "aftermath" && note.saveId === "save_a" && note.locked === false));
+    assert.ok(first.some((note) => note.kind === "personal_thought" && note.saveId === null));
+  });
+
   test("mounted memory service mutates only after projection CAS and always returns a fresh safe reread", async () => {
     const results = await mounted(`
     let rows = [{ playerAuthored: false, stateToken: "tok_original", content: "Original", category: "semantic", status: "active" }];

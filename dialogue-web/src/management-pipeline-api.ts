@@ -1115,12 +1115,27 @@ export type MemoryChapterV1 = Readonly<{
   editedByPlayer: boolean;
 }>;
 
+/**
+ * One ongoing note the companion's own reflection wrote: an `aftermath` is the residue of a day that just
+ * ended, a `personal_thought` is a thought that outlives one day. `saveId` names the save partition (null is
+ * the continuity-wide pool); `locked` is the player's own lock, exempt from the day-count drain.
+ */
+export type MemoryNoteV1 = Readonly<{
+  handle: string;
+  content: string;
+  kind: "aftermath" | "personal_thought" | "unclassified";
+  saveId: string | null;
+  locked: boolean;
+}>;
+
 export type MemoryReadV1 = Readonly<{
   apiVersion: 1;
   projectionRevision: string;
   memories: readonly MemoryItemV1[];
   /** The continuity's chapters, oldest first. */
   chapters: readonly MemoryChapterV1[];
+  /** The companion's ongoing notes, across save partitions. */
+  notes: readonly MemoryNoteV1[];
 }>;
 
 export type MemoryMutationCommandV1 =
@@ -1144,7 +1159,13 @@ export type MemoryMutationCommandV1 =
   /** Lock a row: the status becomes `permanent`, which the companion's own lifecycle cannot rewrite. */
   | Readonly<{ apiVersion: 1; operation: "pin"; expectedProjectionRevision: string; handle: string }>
   /** Release the lock: the row returns to `active`. */
-  | Readonly<{ apiVersion: 1; operation: "unpin"; expectedProjectionRevision: string; handle: string }>;
+  | Readonly<{ apiVersion: 1; operation: "unpin"; expectedProjectionRevision: string; handle: string }>
+  /** Remove one of the companion's ongoing notes from the active pool. */
+  | Readonly<{ apiVersion: 1; operation: "dismiss_note"; expectedProjectionRevision: string; handle: string }>
+  /** Lock an ongoing note: exempt from the day-count drain. */
+  | Readonly<{ apiVersion: 1; operation: "lock_note"; expectedProjectionRevision: string; handle: string }>
+  /** Release the lock: the note returns to the ordinary bounded drain. */
+  | Readonly<{ apiVersion: 1; operation: "unlock_note"; expectedProjectionRevision: string; handle: string }>;
 
 export type TavernProblemV1 = Readonly<{
   type: string;
@@ -1637,7 +1658,7 @@ const SET_WORLD_INFO_BINDING_COMMAND_KEYS = [
   "sourceHandle",
 ] as const;
 const MEMORY_ITEM_KEYS = ["handle", "title", "content", "category", "status", "origin", "pinned"] as const;
-const MEMORY_READ_KEYS = ["apiVersion", "projectionRevision", "memories", "chapters"] as const;
+const MEMORY_READ_KEYS = ["apiVersion", "projectionRevision", "memories", "chapters", "notes"] as const;
 const MEMORY_MUTATION_CREATE_KEYS = ["apiVersion", "operation", "expectedProjectionRevision", "content"] as const;
 const MEMORY_MUTATION_UPDATE_KEYS = [
   "apiVersion",
@@ -1662,6 +1683,11 @@ const MEMORY_MUTATION_DELETE_CHAPTER_KEYS = [
 const MEMORY_MUTATION_ARCHIVE_KEYS = ["apiVersion", "operation", "expectedProjectionRevision", "handle"] as const;
 const MEMORY_MUTATION_PIN_KEYS = MEMORY_MUTATION_ARCHIVE_KEYS;
 const MEMORY_MUTATION_UNPIN_KEYS = MEMORY_MUTATION_ARCHIVE_KEYS;
+const MEMORY_MUTATION_DISMISS_NOTE_KEYS = MEMORY_MUTATION_ARCHIVE_KEYS;
+const MEMORY_MUTATION_LOCK_NOTE_KEYS = MEMORY_MUTATION_ARCHIVE_KEYS;
+const MEMORY_MUTATION_UNLOCK_NOTE_KEYS = MEMORY_MUTATION_ARCHIVE_KEYS;
+const MEMORY_NOTE_KEYS = ["handle", "content", "kind", "saveId", "locked"] as const;
+const MEMORY_NOTE_KINDS = ["aftermath", "personal_thought", "unclassified"] as const;
 const MEMORY_CATEGORIES = ["semantic", "interaction"] as const;
 const MEMORY_STATUSES = ["active", "permanent", "archived"] as const;
 const MEMORY_ORIGINS = ["player", "companion"] as const;
@@ -3057,6 +3083,18 @@ function isMemoryChapter(value: unknown): value is MemoryChapterV1 {
   );
 }
 
+function isMemoryNote(value: unknown): value is MemoryNoteV1 {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, MEMORY_NOTE_KEYS) &&
+    isOpaqueHandle(value.handle) &&
+    isBoundedText(value.content, MAX_MEMORY_TEXT_UTF8_BYTES) &&
+    isOneOf(value.kind, MEMORY_NOTE_KINDS) &&
+    (value.saveId === null || isLengthBoundedString(value.saveId, 1, 128)) &&
+    typeof value.locked === "boolean"
+  );
+}
+
 function isMemoryRead(value: unknown): value is MemoryReadV1 {
   return (
     isRecord(value) &&
@@ -3068,7 +3106,10 @@ function isMemoryRead(value: unknown): value is MemoryReadV1 {
     value.memories.every(isMemoryItem) &&
     Array.isArray(value.chapters) &&
     value.chapters.length <= MAX_MEMORY_ITEMS &&
-    value.chapters.every(isMemoryChapter)
+    value.chapters.every(isMemoryChapter) &&
+    Array.isArray(value.notes) &&
+    value.notes.length <= MAX_MEMORY_ITEMS &&
+    value.notes.every(isMemoryNote)
   );
 }
 
@@ -3567,6 +3608,12 @@ function isMemoryMutationCommand(value: unknown): value is MemoryMutationCommand
   if (value.operation === "pin") return hasExactKeys(value, MEMORY_MUTATION_PIN_KEYS) && isOpaqueHandle(value.handle);
   if (value.operation === "unpin")
     return hasExactKeys(value, MEMORY_MUTATION_UNPIN_KEYS) && isOpaqueHandle(value.handle);
+  if (value.operation === "dismiss_note")
+    return hasExactKeys(value, MEMORY_MUTATION_DISMISS_NOTE_KEYS) && isOpaqueHandle(value.handle);
+  if (value.operation === "lock_note")
+    return hasExactKeys(value, MEMORY_MUTATION_LOCK_NOTE_KEYS) && isOpaqueHandle(value.handle);
+  if (value.operation === "unlock_note")
+    return hasExactKeys(value, MEMORY_MUTATION_UNLOCK_NOTE_KEYS) && isOpaqueHandle(value.handle);
   return (
     value.operation === "archive" && hasExactKeys(value, MEMORY_MUTATION_ARCHIVE_KEYS) && isOpaqueHandle(value.handle)
   );

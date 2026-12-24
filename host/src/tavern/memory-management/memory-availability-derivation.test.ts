@@ -46,6 +46,7 @@ function memoryService(options: Readonly<{ mutate: boolean; readFails?: boolean 
       projectionRevision: MEMORY_ROUTE_REVISION,
       memories: Object.freeze([]),
       chapters: Object.freeze([]),
+      notes: Object.freeze([]),
     });
   };
   return Object.freeze({

@@ -198,6 +198,7 @@ export async function stubShell(page: Page): Promise<{ languageWrites: () => num
             editedByPlayer: false,
           },
         ],
+        notes: [],
       }),
     ),
   );

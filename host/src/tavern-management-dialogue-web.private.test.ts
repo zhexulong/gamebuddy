@@ -200,6 +200,7 @@ const memoryReadStub: MemoryReadV1 = Object.freeze({
   apiVersion: 1,
   projectionRevision: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
   chapters: Object.freeze([]),
+  notes: Object.freeze([]),
   memories: Object.freeze([
     Object.freeze({
       handle: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",

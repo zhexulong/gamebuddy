@@ -207,7 +207,7 @@ async function mountPeerSurfaces(page: Page): Promise<void> {
     ),
   );
   await page.route("**/api/tavern/v1/memory", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: handle, memories: [], chapters: [] })),
+    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: handle, memories: [], chapters: [], notes: [] })),
   );
   await mountBothPanels(page);
 }
@@ -626,7 +626,7 @@ test("gate 3 (control surface): no control paints itself with the browser's own 
     ),
   );
   await page.route("**/api/tavern/v1/memory", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: handle, memories: [], chapters: [] })),
+    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: handle, memories: [], chapters: [], notes: [] })),
   );
   await mountBothPanels(page);
 
@@ -671,7 +671,7 @@ test("gate 3 (chat row reading): the Chats row select control stays legible at b
     ),
   );
   await page.route("**/api/tavern/v1/memory", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: handle, memories: [], chapters: [] })),
+    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: handle, memories: [], chapters: [], notes: [] })),
   );
 
   const readings: string[] = [];

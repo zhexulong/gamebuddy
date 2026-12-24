@@ -1203,7 +1203,7 @@ test("item 6: every multi-line authoring field shows whole lines, and a scrollin
   await page.setViewportSize({ width: 1440, height: 900 });
   await stubShell(page);
   await page.route("**/api/tavern/v1/memory", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: memoryProjectionRevision, memories: [], chapters: [] })),
+    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: memoryProjectionRevision, memories: [], chapters: [], notes: [] })),
   );
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   await expect(page.locator("[data-opening-editor]")).toBeVisible();

@@ -123,7 +123,7 @@ async function mountGame(page: Page, options: Readonly<{ locale?: string; publis
   );
   await page.route(/\/api\/tavern\/v1\/chats(\?|$)/, (route) => route.fulfill(jsonOk({ apiVersion: 1, chats: [] })));
   await page.route("**/api/tavern/v1/memory", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: [], chapters: [] })),
+    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: [], chapters: [], notes: [] })),
   );
   await page.route("**/api/tavern/v1/world-info", (route) =>
     route.fulfill(jsonOk({ state: "none", revision: worldBookRevision, items: [] })),

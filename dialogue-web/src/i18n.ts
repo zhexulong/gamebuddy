@@ -203,6 +203,16 @@ const en = {
   // supersede it. Without these two the label existed but no press could set or release it.
   memoryPin: "Lock",
   memoryUnpin: "Unlock",
+  // The companion's ongoing notes (aftermath and personal_thought): what she carried over from a day, and
+  // what outlives one. The scope names the save a note belongs to; the lock keeps it out of the day count.
+  memoryNotes: "Her passing thoughts",
+  memoryNoteAftermath: "After today",
+  memoryNotePersonalThought: "A thought",
+  memoryNoteUnclassified: "An unwritten note",
+  memoryNoteSaveScope: "Save",
+  memoryNoteContinuityScope: "All saves",
+  memoryNoteLocked: "Kept",
+  memoryNoteDismiss: "Remove",
   // The Memory panel's origin filter. One chip, one dimension, and the two
   // origin chips reuse the row labels above: the filter never needs its own
   // vocabulary for the same split.
@@ -1554,6 +1564,14 @@ const zh: Messages = {
   memoryPinned: "固定",
   memoryPin: "锁定",
   memoryUnpin: "解锁",
+  memoryNotes: "她的念想",
+  memoryNoteAftermath: "今天之后",
+  memoryNotePersonalThought: "一个念头",
+  memoryNoteUnclassified: "未分类便签",
+  memoryNoteSaveScope: "存档",
+  memoryNoteContinuityScope: "全部存档",
+  memoryNoteLocked: "已锁定",
+  memoryNoteDismiss: "删除",
   memoryFilterAll: "全部",
   memorySearch: "查找一条记忆",
   memorySearchEmpty: "这里没有符合的内容。",

@@ -899,7 +899,13 @@ test("the composed snapshot's memory capability is the Memory route's own answer
         ...base.memoryService!,
         read: async () => {
           reads += 1;
-          return Object.freeze({ apiVersion: 1 as const, projectionRevision: revision, memories: [], chapters: [] });
+          return Object.freeze({
+            apiVersion: 1 as const,
+            projectionRevision: revision,
+            memories: [],
+            chapters: [],
+            notes: [],
+          });
         },
       }),
     }),

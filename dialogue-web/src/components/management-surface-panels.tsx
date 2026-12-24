@@ -1229,12 +1229,18 @@ export function ChatsSurfacePanel({
 
 function memoryViewOf(result: MemoryReadV1): MemoryView {
   return result.memories.length === 0
-    ? { kind: "empty", projectionRevision: result.projectionRevision, chapters: result.chapters }
+    ? {
+        kind: "empty",
+        projectionRevision: result.projectionRevision,
+        chapters: result.chapters,
+        notes: result.notes,
+      }
     : {
         kind: "ready",
         rows: result.memories,
         projectionRevision: result.projectionRevision,
         chapters: result.chapters,
+        notes: result.notes,
       };
 }
 
@@ -1321,6 +1327,9 @@ export function MemorySurfacePanel({
       | Readonly<{ operation: "archive"; handle: string }>
       | Readonly<{ operation: "pin"; handle: string }>
       | Readonly<{ operation: "unpin"; handle: string }>
+      | Readonly<{ operation: "dismiss_note"; handle: string }>
+      | Readonly<{ operation: "lock_note"; handle: string }>
+      | Readonly<{ operation: "unlock_note"; handle: string }>
       | Readonly<{ operation: "update_chapter"; handle: string; content: string }>
       | Readonly<{ operation: "delete_chapter"; handle: string }>,
   ): Promise<MemoryMutationOutcome> => {

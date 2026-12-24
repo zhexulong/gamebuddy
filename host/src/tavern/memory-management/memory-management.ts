@@ -11,6 +11,7 @@ import {
   isComposedTavernProfile,
   type MemoryItemV1,
   type MemoryChapterV1,
+  type MemoryNoteV1,
   type MemoryMutationCommandV1,
   type MemoryReadV1,
   TAVERN_BROWSER_API_VERSION,
@@ -19,6 +20,7 @@ import {
 
 import type {
   GameBuddyMemoryView as MemoryRowView,
+  GameBuddyOngoingNoteView as MemoryNoteRowView,
   GameBuddyPlayerMemoryCrudFacade as MemoryCrudFacade,
   GameBuddyPlayerMemoryReadProjection as MemoryReadProjection,
   GameBuddyPlayerChapterView as MemoryChapterRowView,
@@ -91,7 +93,7 @@ export function createMemoryManagementService(
    * stability is the property the client actually depends on. Opacity and continuity isolation are carried
    * by the preimage instead: one domain, the continuity id, one opaque subject, nothing readable.
    */
-  const project = (domain: "memory" | "chapter" | "projection", subject: string): string =>
+  const project = (domain: "memory" | "chapter" | "note" | "projection", subject: string): string =>
     createHash("sha256").update(`${domain}\0${continuityId}\0${subject}`, "utf8").digest("base64url");
   const projectHandle = (stateToken: string): string => project("memory", stateToken);
   let facadePromise: Promise<MemoryCrudFacade> | undefined;
@@ -175,7 +177,11 @@ export function createMemoryManagementService(
       });
     });
 
-  const projectRows = (rows: readonly MemoryRowView[], chapters: readonly MemoryChapterV1[]): MemoryReadV1 => {
+  const projectRows = (
+    rows: readonly MemoryRowView[],
+    chapters: readonly MemoryChapterV1[],
+    notes: readonly MemoryNoteV1[],
+  ): MemoryReadV1 => {
     const memories: MemoryItemV1[] = rows.map((row) => {
       if (
         typeof row.stateToken !== "string" ||
@@ -208,12 +214,13 @@ export function createMemoryManagementService(
     // function of the content - keyed on the process, one unchanged projection produced a different revision
     // after every remount, so the CAS refused writes for rows nobody had touched. Continuity scoping comes in
     // through the handles it hashes and through the derivation itself.
-    const projectionRevision = project("projection", JSON.stringify({ memories, chapters }));
+    const projectionRevision = project("projection", JSON.stringify({ memories, chapters, notes }));
     const result: MemoryReadV1 = Object.freeze({
       apiVersion: TAVERN_BROWSER_API_VERSION,
       projectionRevision,
       memories: Object.freeze(memories),
       chapters: Object.freeze(chapters),
+      notes: Object.freeze(notes),
     });
     if (!TavernBrowserValidatorsV1.MemoryReadV1Schema.Check(result)) throw unavailable();
     return result;
@@ -231,12 +238,42 @@ export function createMemoryManagementService(
     return rows;
   };
 
+  /** One opaque handle for an ongoing note id; the raw row id never leaves the Host. */
+  const projectNoteHandle = (noteId: number): string => project("note", String(noteId));
+
+  const projectNotes = (rows: readonly MemoryNoteRowView[]): MemoryNoteV1[] => {
+    const notes: MemoryNoteV1[] = rows.map((row) => {
+      if (typeof row.id !== "number" || !isMemoryContent(row.content)) throw unavailable();
+      return Object.freeze({
+        handle: projectNoteHandle(row.id),
+        content: row.content,
+        kind:
+          row.ongoingKind === "aftermath" || row.ongoingKind === "personal_thought"
+            ? row.ongoingKind
+            : ("unclassified" as const),
+        saveId: typeof row.saveId === "string" && row.saveId.length > 0 && row.saveId.length <= 128 ? row.saveId : null,
+        locked: row.playerLocked === true,
+      });
+    });
+    notes.sort((left, right) => left.handle.localeCompare(right.handle));
+    return notes;
+  };
+
+  const noteBinding = Object.freeze({ continuityId, runtimeCwd });
+
+  const readNotes = async (): Promise<readonly MemoryNoteRowView[]> => {
+    const { listGameBuddyOngoingNotesForManagement } = await import("@cortexkit/pi-magic-context/memory");
+    const notes = await listGameBuddyOngoingNotesForManagement(noteBinding);
+    assertOpen();
+    return notes;
+  };
+
   return Object.freeze({
     async read(): Promise<MemoryReadV1> {
       assertOpen();
       inFlight += 1;
       try {
-        return projectRows(await readRows(), projectChapters(await readChapters()));
+        return projectRows(await readRows(), projectChapters(await readChapters()), projectNotes(await readNotes()));
       } catch (error) {
         throw mapReadError(error);
       } finally {
@@ -260,7 +297,8 @@ export function createMemoryManagementService(
                 // Host - the browser only ever sees the projected handle.
                 const chapterRows = await readChapters();
                 const chapters = projectChapters(chapterRows);
-                const before = projectRows(rows, chapters);
+                const noteRows = await readNotes();
+                const before = projectRows(rows, chapters, projectNotes(noteRows));
                 if (before.projectionRevision !== command.expectedProjectionRevision) throw conflict();
                 const vendor = await facade();
                 assertMutationFacade(vendor);
@@ -286,7 +324,20 @@ export function createMemoryManagementService(
                       chapterId: chapter.chapterId,
                     });
                   assertOpen();
-                  return projectRows(await readRows(), projectChapters(await readChapters()));
+                  return projectRows(
+                    await readRows(),
+                    projectChapters(await readChapters()),
+                    projectNotes(await readNotes()),
+                  );
+                }
+
+                if (await tryApplyNoteCommand(command, noteRows, projectNoteHandle, noteBinding)) {
+                  assertOpen();
+                  return projectRows(
+                    await readRows(),
+                    projectChapters(await readChapters()),
+                    projectNotes(await readNotes()),
+                  );
                 }
 
                 if (command.operation === "create") {
@@ -297,7 +348,11 @@ export function createMemoryManagementService(
                   await applyMemoryRowCommand(vendor, { continuityId, ...profileBinding }, row, command);
                 }
                 assertOpen();
-                return projectRows(await readRows(), projectChapters(await readChapters()));
+                return projectRows(
+                  await readRows(),
+                  projectChapters(await readChapters()),
+                  projectNotes(await readNotes()),
+                );
               };
               const queued = mutationQueue.then(operation, operation);
               mutationQueue = queued.catch(() => {});
@@ -322,6 +377,54 @@ export function createMemoryManagementService(
       }
     },
   });
+}
+
+/**
+ * The note operations (dismiss / lock / unlock) addressed by the projected handle. Separate from the Memory
+ * row facade because the ongoing notes live in the notes store, not the Memory command facade.
+ */
+type MemoryNoteCommand = Extract<MemoryMutationCommandV1, { operation: "dismiss_note" | "lock_note" | "unlock_note" }>;
+
+function isNoteCommand(command: MemoryMutationCommandV1): command is MemoryNoteCommand {
+  return (
+    command.operation === "dismiss_note" || command.operation === "lock_note" || command.operation === "unlock_note"
+  );
+}
+
+async function applyNoteCommand(
+  command: MemoryNoteCommand,
+  noteId: number,
+  binding: Readonly<{ continuityId: string; runtimeCwd: string }>,
+): Promise<void> {
+  const api = await import("@cortexkit/pi-magic-context/memory");
+  if (command.operation === "dismiss_note") {
+    const removed = await api.dismissGameBuddyOngoingNote({ ...binding, noteId });
+    if (!removed) throw conflict();
+    return;
+  }
+  const changed = await api.setGameBuddyOngoingNoteLocked({
+    ...binding,
+    noteId,
+    locked: command.operation === "lock_note",
+  });
+  if (!changed) throw conflict();
+}
+
+/**
+ * Applies a note command when the command names one; answers whether it was a note command. Resolving the
+ * projected handle and refusing a missing note stay here so the mutate flow keeps its one shape.
+ */
+async function tryApplyNoteCommand(
+  command: MemoryMutationCommandV1,
+  noteRows: readonly MemoryNoteRowView[],
+  handleOf: (noteId: number) => string,
+  binding: Readonly<{ continuityId: string; runtimeCwd: string }>,
+): Promise<boolean> {
+  if (!isNoteCommand(command)) return false;
+  const note = noteRows.find((candidate) => handleOf(candidate.id) === command.handle);
+  if (note === undefined) throw conflict();
+  await applyNoteCommand(command, note.id, binding);
+  return true;
 }
 
 /**

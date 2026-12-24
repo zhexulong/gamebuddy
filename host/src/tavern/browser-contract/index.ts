@@ -484,6 +484,20 @@ export const MemoryChapterV1Schema = strictObject({
   editedByPlayer: Type.Boolean(),
 });
 /**
+ * One ongoing note the companion's own reflection wrote, as the player's Memory panel shows it.
+ *
+ * `aftermath` is the residue of a day that just ended; `personal_thought` is a thought that outlives
+ * one day. `saveId` names the Stardew save the note belongs to; null is the continuity-wide pool.
+ * `locked` is the player's own lock, which exempts the note from the day-count drain.
+ */
+export const MemoryNoteV1Schema = strictObject({
+  handle: OpaqueHandle,
+  content: MemoryText,
+  kind: Type.Union([Type.Literal("aftermath"), Type.Literal("personal_thought"), Type.Literal("unclassified")]),
+  saveId: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
+  locked: Type.Boolean(),
+});
+/**
  * Read-only Memory projection for the exact mounted continuity (design/40 P8
  * item 4 / design/78 Task 6). `projectionRevision` is an opaque content
  * fingerprint of the projected rows so a client can detect a changed set;
@@ -495,6 +509,8 @@ export const MemoryReadV1Schema = strictObject({
   memories: Type.Array(MemoryItemV1Schema),
   /** The continuity's narrative chapters, oldest first. Continuity-scoped, like every other panel read. */
   chapters: Type.Array(MemoryChapterV1Schema),
+  /** The companion's ongoing notes (aftermath / personal_thought), across save partitions. */
+  notes: Type.Array(MemoryNoteV1Schema),
 });
 /**
  * Player-authored ordinary Memory CRUD. The browser provides only opaque
@@ -551,6 +567,27 @@ export const MemoryMutationCommandV1Schema = Type.Union([
   strictObject({
     apiVersion: ApiVersion,
     operation: Type.Literal("unpin"),
+    expectedProjectionRevision: OpaqueHandle,
+    handle: OpaqueHandle,
+  }),
+  /** Remove one of the companion's ongoing notes: the note leaves the active pool as a dismissal. */
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("dismiss_note"),
+    expectedProjectionRevision: OpaqueHandle,
+    handle: OpaqueHandle,
+  }),
+  /** Lock an ongoing note: exempt from the day-count drain the companion's own life clock applies. */
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("lock_note"),
+    expectedProjectionRevision: OpaqueHandle,
+    handle: OpaqueHandle,
+  }),
+  /** Release the lock: the note returns to the ordinary bounded drain. */
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("unlock_note"),
     expectedProjectionRevision: OpaqueHandle,
     handle: OpaqueHandle,
   }),
@@ -4455,6 +4492,7 @@ export type RenameChatTitleCommandV1 = Static<typeof RenameChatTitleCommandV1Sch
 export type ChatTitleV1 = Static<typeof ChatTitleV1Schema>;
 export type MemoryItemV1 = Static<typeof MemoryItemV1Schema>;
 export type MemoryChapterV1 = Static<typeof MemoryChapterV1Schema>;
+export type MemoryNoteV1 = Static<typeof MemoryNoteV1Schema>;
 export type MemoryMutationCommandV1 = Static<typeof MemoryMutationCommandV1Schema>;
 export type WorldInfoStateV1 = Static<typeof WorldInfoStateV1Schema>;
 export type SetWorldInfoBindingCommandV1 = Static<typeof SetWorldInfoBindingCommandV1Schema>;

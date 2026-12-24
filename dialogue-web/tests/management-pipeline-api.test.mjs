@@ -105,6 +105,7 @@ function memoryRead(overrides = {}) {
         pinned: false,
       },
     ],
+    notes: [],
     ...overrides,
   };
 }
