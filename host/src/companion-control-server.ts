@@ -43,7 +43,8 @@ export type CompanionControlServer = Readonly<{ close(): Promise<void>; runtimeI
 /** Test-only process clock seam; production always uses the platform defaults. */
 export type CompanionControlServerTestDependencies = Readonly<{
   platform: "win32";
-  spawnHelper: () => ChildProcessWithoutNullStreams;
+  spawnHelper?: () => ChildProcessWithoutNullStreams;
+  resolvePowerShell?: () => string | undefined;
   requestTimeoutMs: number;
   /** Test-only per-frame scheduling seam; production uses platform timers. */
   scheduleTimeout?: (callback: () => void, timeoutMs: number) => () => void;
@@ -84,12 +85,16 @@ export function startCompanionControlServer(
   // The helper authenticates local pipe clients itself; it must not inherit the
   // Host's launch credentials that authorize a client-to-Host hello.
   const { GAMEBUDDY_CONTROL_TOKEN: _token, GAMEBUDDY_CONTROL_PIPE: _pipe, ...helperEnvironment } = process.env;
-  const child =
-    testDependencies?.spawnHelper() ??
-    spawn(
-      // Absolute path: a reduced or over-long PATH must not read as a failed
-      // control-helper launch.
-      resolveWindowsPowerShell() ?? "powershell.exe",
+  let child: ChildProcessWithoutNullStreams;
+  if (testDependencies?.spawnHelper !== undefined) {
+    child = testDependencies.spawnHelper();
+  } else {
+    // Absolute path: a reduced or over-long PATH must not read as a failed
+    // control-helper launch.
+    const powershell = (testDependencies?.resolvePowerShell ?? resolveWindowsPowerShell)();
+    if (powershell === undefined) throw new Error("windows_powershell_unavailable");
+    child = spawn(
+      powershell,
       [
         "-NoLogo",
         "-NoProfile",
@@ -107,6 +112,7 @@ export function startCompanionControlServer(
         env: helperEnvironment,
       },
     );
+  }
   const runtimeInstanceId = randomUUID().replaceAll("-", "");
   let closed = false;
   let helperExited = false;
