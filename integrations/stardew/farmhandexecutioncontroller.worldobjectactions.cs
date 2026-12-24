@@ -410,7 +410,18 @@ internal sealed partial class ExecutionManager
         string expectedTargetId,
         long requestedDeadlineMs,
         string actionId = "remove_placed_item",
-        bool twigOnly = false)
+        bool twigOnly = false) =>
+        this.AdmitAndRemovePlacedItem(requestId, slot, targetX, targetY, expectedTargetId, requestedDeadlineMs, actionId, twigOnly);
+
+    private LocalExecutionReceipt AdmitAndRemovePlacedItem(
+        string requestId,
+        int slot,
+        int targetX,
+        int targetY,
+        string expectedTargetId,
+        long requestedDeadlineMs,
+        string actionId,
+        bool twigOnly)
     {
         if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
             return admissionRejection;
@@ -496,7 +507,7 @@ internal sealed partial class ExecutionManager
         int targetY,
         string expectedTargetId,
         long requestedDeadlineMs) =>
-        this.RequestLocalRemovePlacedItem(requestId, -1, targetX, targetY, expectedTargetId, requestedDeadlineMs, "clear_twig", twigOnly: true);
+        this.AdmitAndRemovePlacedItem(requestId, -1, targetX, targetY, expectedTargetId, requestedDeadlineMs, "clear_twig", twigOnly: true);
 
     private LocalExecutionReceipt ExecuteRemovePlacedItem(
         string executionId,
