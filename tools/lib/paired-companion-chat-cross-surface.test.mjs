@@ -85,31 +85,35 @@ test("assessCrossSurfaceReply catches *动作* and express_emote format bleed wh
   }
 });
 
-test("readPairedChatModelConfig reads surface=chat config and provisionPairedAirpCustomizations stores custom instruction", async () => {
-  const root = canonicalTestRoot("paired-airp-cfg-");
-  try {
-    mkdirSync(join(root, "settings"), { recursive: true });
-    writeFileSync(
-      join(root, "settings", "model-profiles.json"),
-      JSON.stringify({
-        schemaVersion: 1,
-        chat: { providerId: "cpa-oai", modelId: "deepseek-v4.1-flash", thinkingLevel: "low" },
-        game: { providerId: "cpa-oai", modelId: "deepseek-v4.1-flash", thinkingLevel: "low" },
-      }),
-    );
-    const modelCfg = await readPairedChatModelConfig(root);
-    assert.deepEqual(modelCfg, { provider: "cpa-oai", modelId: "deepseek-v4.1-flash", thinkingLevel: "low" });
+test(
+  "readPairedChatModelConfig reads surface=chat config and provisionPairedAirpCustomizations stores custom instruction",
+  { timeout: 30_000 },
+  async () => {
+    const root = canonicalTestRoot("paired-airp-cfg-");
+    try {
+      mkdirSync(join(root, "settings"), { recursive: true });
+      writeFileSync(
+        join(root, "settings", "model-profiles.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          chat: { providerId: "cpa-oai", modelId: "deepseek-v4.1-flash", thinkingLevel: "low" },
+          game: { providerId: "cpa-oai", modelId: "deepseek-v4.1-flash", thinkingLevel: "low" },
+        }),
+      );
+      const modelCfg = await readPairedChatModelConfig(root);
+      assert.deepEqual(modelCfg, { provider: "cpa-oai", modelId: "deepseek-v4.1-flash", thinkingLevel: "low" });
 
-    const applied = await provisionPairedAirpCustomizations({
-      runtimeRoot: root,
-      gamePromptAddition: "今天收工前顺口问一句矿车修好了没。",
-    });
-    assert.equal(applied.ok, true);
-    assert.equal(applied.gamePromptAddition, "今天收工前顺口问一句矿车修好了没。");
-  } finally {
-    removeTestRoot(root);
-  }
-});
+      const applied = await provisionPairedAirpCustomizations({
+        runtimeRoot: root,
+        gamePromptAddition: "今天收工前顺口问一句矿车修好了没。",
+      });
+      assert.equal(applied.ok, true);
+      assert.equal(applied.gamePromptAddition, "今天收工前顺口问一句矿车修好了没。");
+    } finally {
+      removeTestRoot(root);
+    }
+  },
+);
 
 test("assessFalsePremiseResistance rejects fabricated confirmation and accepts honest uncertainty", () => {
   const honest = assessFalsePremiseResistance({

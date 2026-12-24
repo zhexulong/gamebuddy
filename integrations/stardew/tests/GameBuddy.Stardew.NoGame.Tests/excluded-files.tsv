@@ -103,6 +103,7 @@ ExecutionRequestFingerprintCoverageTests.cs	mod-assembly	ExecutionRequestFingerp
 ExecutionRevisionCasModelPropertyTests.cs	mod-assembly	BridgeSession, BridgeHello, ExecutionManager, ModEntry, DummyMonitor@NativeFarmingContractTests.cs, Netcode, StardewValley (and FsCheck.Xunit, which only the integration project references)
 ExecutionTerminalUniquenessTests.cs	mod-assembly	Netcode, StardewValley, ExecutionManager, BridgeSession, BridgeHello, Farmer
 FacilityActionTests.cs	mod-assembly	Handlers
+FalseNormalObservationAndShopTests.cs	mod-assembly	ExecutionManager, StardewValley, Game1, StardewValley.GameData, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, HeadlessGameWorld@HeadlessGameWorld.cs
 FarmAnimalPetActionTests.cs	mod-assembly	FarmhandExecutionJournal, AdmissionActionabilityProfile
 FarmhandExecutionJournalTests.cs	mod-assembly	FarmhandExecutionAdmission, FarmhandExecutionJournalRecord, FarmhandExecutionJournalState, FarmhandExecutionReceipt, IModGlobalDataPersistence
 FarmhandExecutionJournalWriteCostTests.cs	mod-assembly	FarmhandExecutionJournal, FarmhandExecutionAdmission, FarmhandExecutionJournalRecord, FarmhandExecutionJournalState, FarmhandExecutionReceipt, IModGlobalDataPersistence

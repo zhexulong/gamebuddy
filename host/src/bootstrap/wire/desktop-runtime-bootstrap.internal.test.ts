@@ -152,6 +152,10 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
     );
     await cp(compiledArtifact("deployment-manifest.js"), join(moduleDirectory, "deployment-manifest.js"));
     await cp(
+      compiledArtifact("deployment-manifest-top-level-keys.generated.js"),
+      join(moduleDirectory, "deployment-manifest-top-level-keys.generated.js"),
+    );
+    await cp(
       compiledArtifact("deployment-principal.generated.js"),
       join(moduleDirectory, "deployment-principal.generated.js"),
     );

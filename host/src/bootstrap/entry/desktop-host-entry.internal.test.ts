@@ -172,6 +172,10 @@ test("Host bootstrap reaches private composition construction for a valid root a
       join(generationRoot, "deployment-manifest.js"),
     );
     await cp(
+      resolve(sourceDirectory, "..", "..", "deployment-manifest-top-level-keys.generated.js"),
+      join(generationRoot, "deployment-manifest-top-level-keys.generated.js"),
+    );
+    await cp(
       resolve(sourceDirectory, "..", "..", "deployment-principal.generated.js"),
       join(generationRoot, "deployment-principal.generated.js"),
     );

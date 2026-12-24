@@ -1,9 +1,9 @@
 {
   "schema": "gamebuddy-stardew-family-size-baseline/v2",
   "note": "The class family's size ceiling is CODE lines - non-comment, non-blank - measured, not an accepted gap. It is checked in both directions: code above it is `family_code_exceeded` and a stale ceiling below it is `family_ceiling_stale`. It may only fall except by `--update --because`, which records the code, comment and blank deltas it raised by and the reason it was given. `comment` and `blank` sit beside it and are never the ceiling: a pass that deletes prose does not make the family smaller.",
-  "ceiling": 20770,
+  "ceiling": 20767,
   "comment": 10695,
-  "blank": 2234,
+  "blank": 2235,
   "raise": {
     "from": 18469,
     "code": 2301,
@@ -12,7 +12,7 @@
     "because": "Stage 3 Stardew action work after ac22f7b7 adds the live use_bomb, sit_seat/posture and hazard-evade bodies plus their handler partials (postureactions +546, explosiveactions +503, hazarevade +220, controller +511, resourcetool +195, farmingconstruction +211, modal +206) while targetdiscovery shrank 1094; the remaining growth is the same action-family migration code",
     "at": "17a60779d"
   },
-  "measuredAt": "17a60779d",
+  "measuredAt": "working tree",
   "files": {
     "farmhandexecutioncontroller.actorstateactions.cs": 315,
     "farmhandexecutioncontroller.animaldooractions.cs": 142,
@@ -25,7 +25,7 @@
     "farmhandexecutioncontroller.cookingactions.cs": 205,
     "farmhandexecutioncontroller.crabpotactions.cs": 90,
     "farmhandexecutioncontroller.craftingactions.cs": 127,
-    "farmhandexecutioncontroller.cs": 2988,
+    "farmhandexecutioncontroller.cs": 2981,
     "farmhandexecutioncontroller.doortarget.cs": 153,
     "farmhandexecutioncontroller.eventholddiag.cs": 56,
     "farmhandexecutioncontroller.explosiveactions.cs": 503,
@@ -61,7 +61,7 @@
     "farmhandexecutioncontroller.questactions.cs": 110,
     "farmhandexecutioncontroller.resourcetoolactions.cs": 1493,
     "farmhandexecutioncontroller.shippingactions.cs": 148,
-    "farmhandexecutioncontroller.shopactions.cs": 1149,
+    "farmhandexecutioncontroller.shopactions.cs": 1153,
     "farmhandexecutioncontroller.shophours.cs": 33,
     "farmhandexecutioncontroller.shoppurchasereceipt.cs": 123,
     "farmhandexecutioncontroller.silohaywithdrawactions.cs": 44,
