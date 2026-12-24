@@ -72,6 +72,24 @@ test("run manifest preserves configuration mismatch semantics", async () => {
   });
 });
 
+test("run manifest accepts a root whose player-authored book, presentation and profile changed after first mount", async () => {
+  const runtimePaths = await paths();
+  await writeOrVerifyRunManifest(runtimePaths, manifest);
+  const edited: CompanionRunManifest = {
+    ...manifest,
+    identityProfile: { profileId: "profile_01", revision: 2, canonicalHash: "b".repeat(64) },
+    worldBook: { worldBookId: "book_01", revision: 1, canonicalHash: "c".repeat(64) },
+    presentation: { locale: "en-US", text: true, speech: null },
+  };
+
+  await writeOrVerifyRunManifest(runtimePaths, edited);
+
+  assert.deepEqual(JSON.parse(await readFile(runtimePaths.runManifestPath, "utf8")), edited);
+  await assert.rejects(() => writeOrVerifyRunManifest(runtimePaths, { ...edited, mountedTools: ["other_tool"] }), {
+    message: "run_manifest_mismatch",
+  });
+});
+
 /**
  * The model is recorded, not verified: it names the player's activated connection, which a player
  * changes after the fact - and a fresh install changes it exactly once, on the way from "no model,
