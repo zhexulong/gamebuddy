@@ -1631,9 +1631,73 @@ function parseSamplingTemperature(
  * (`PROFILE_BACKUP_AUTHORITIES`); a translated table here would be a second list that omits the
  * next authority the Host adds.
  */
-function ProfileBackupPanel({ api, labels }: Readonly<{ api: ManagementPipelineApi; labels: Messages }>): ReactElement {
+function profileBackupRestoreReasonText(labels: Messages, reason: string): string {
+  switch (reason) {
+    case "document_unreadable":
+      return labels.profileBackupImportReasonDocumentUnreadable;
+    case "format_unrecognized":
+      return labels.profileBackupImportReasonFormatUnrecognized;
+    case "manifest_invalid":
+      return labels.profileBackupImportReasonManifestInvalid;
+    case "deployment_mismatch":
+      return labels.profileBackupImportReasonDeploymentMismatch;
+    case "authority_set_mismatch":
+      return labels.profileBackupImportReasonAuthoritySetMismatch;
+    case "entry_invalid":
+      return labels.profileBackupImportReasonEntryInvalid;
+    case "entry_digest_mismatch":
+      return labels.profileBackupImportReasonEntryDigestMismatch;
+    case "entry_size_mismatch":
+      return labels.profileBackupImportReasonEntrySizeMismatch;
+    case "restore_unwritable":
+      return labels.profileBackupImportReasonRestoreUnwritable;
+    case "apply_failed":
+      return labels.profileBackupImportReasonApplyFailed;
+    default:
+      return labels.profileBackupImportReasonUnknown;
+  }
+}
+
+function ProfileBackupPanel({
+  api,
+  labels,
+  csrfToken,
+}: Readonly<{ api: ManagementPipelineApi; labels: Messages; csrfToken: string }>): ReactElement {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Readonly<{ ok: boolean; text: string }> | null>(null);
+  const importInput = useRef<HTMLInputElement | null>(null);
+  const importBackup = (file: File | undefined): void => {
+    if (busy || file === undefined) return;
+    setBusy(true);
+    setNotice(null);
+    void (async () => {
+      try {
+        const documentText = await file.text();
+        const result = await api.importProfileBackup({ apiVersion: 1, document: documentText }, csrfToken);
+        if (result.status === "staged") {
+          setNotice({
+            ok: true,
+            text: labels.profileBackupImportStaged
+              .replace("{{authorities}}", String(result.authorities))
+              .replace("{{entries}}", String(result.entries)),
+          });
+          return;
+        }
+        let text = labels.profileBackupImportRefused.replace(
+          "{{reason}}",
+          profileBackupRestoreReasonText(labels, result.reason),
+        );
+        if (result.authority !== null)
+          text += labels.profileBackupImportRefusedAuthority.replace("{{authority}}", result.authority);
+        setNotice({ ok: false, text });
+      } catch {
+        setNotice({ ok: false, text: labels.profileBackupImportFailed });
+      } finally {
+        setBusy(false);
+        if (importInput.current !== null) importInput.current.value = "";
+      }
+    })();
+  };
   const exportBackup = (): void => {
     if (busy) return;
     setBusy(true);
@@ -1684,6 +1748,26 @@ function ProfileBackupPanel({ api, labels }: Readonly<{ api: ManagementPipelineA
           onClick={exportBackup}
         >
           {busy ? labels.profileBackupBusy : labels.profileBackupExport}
+        </button>
+        <input
+          ref={importInput}
+          type="file"
+          accept=".json,application/json"
+          className="card-import-file-input"
+          aria-label={labels.profileBackupImport}
+          tabIndex={-1}
+          disabled={busy}
+          data-profile-backup-import-input
+          onChange={(event) => importBackup(event.currentTarget.files?.[0])}
+        />
+        <button
+          type="button"
+          className="small-button"
+          data-profile-backup-import
+          disabled={busy}
+          onClick={() => importInput.current?.click()}
+        >
+          {busy ? labels.profileBackupImportBusy : labels.profileBackupImport}
         </button>
       </div>
       {notice !== null && (
@@ -2642,7 +2726,7 @@ export function SettingsSurfacePanel({
               onSelectDevice={(deviceId) => mutateVoice("setOutputDevice", deviceId)}
               onSelectPersona={(persona) => mutateVoice("setPersona", persona)}
             />
-            <ProfileBackupPanel api={api} labels={labels} />
+            <ProfileBackupPanel api={api} labels={labels} csrfToken={csrfToken} />
             {/* The one disclosure this surface already had, and the last block of its column: a `<details>`
                 grows its own column and cannot move the other one (`[data-settings-tracks]` aligns its
                 tracks at their start). */}

@@ -2106,6 +2106,57 @@ export const ProfileBackupExportV1Schema = Type.Union([
 ]);
 
 /**
+ * The upper bound of a backup document, in bytes, and the import body's ceiling.
+ *
+ * A whole-profile archive is base64 of every declared authority's bytes, so it is far above the management
+ * surface's generic 24 KiB body; this bound leaves the JSON envelope room for the command around it and still
+ * refuses an unbounded upload by name (`payload_too_large`).
+ */
+export const MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES = 128 * 1024 * 1024;
+export const MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES = MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES * 2 + 8_192;
+
+/**
+ * `profile.backup.import`: one whole-profile backup document, carried whole, to be restored by the next Host start.
+ *
+ * `document` is the archive's own JSON text, exactly as `profile.backup.export` saved it; the Host validates and
+ * stages it, and the next start swaps the declared authorities in before mounting any store.
+ */
+export const ProfileBackupImportCommandV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  document: Type.String({ minLength: 1, maxLength: MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES }),
+});
+
+/**
+ * The refusal vocabulary of an import: which validation step the archive failed, and the authority it names where
+ * the step addresses one. The surface turns each reason into the player's language.
+ */
+export const PROFILE_BACKUP_RESTORE_REFUSAL_REASONS = Object.freeze([
+  "document_unreadable",
+  "format_unrecognized",
+  "manifest_invalid",
+  "deployment_mismatch",
+  "authority_set_mismatch",
+  "entry_invalid",
+  "entry_digest_mismatch",
+  "entry_size_mismatch",
+  "restore_unwritable",
+  "apply_failed",
+] as const);
+export const ProfileBackupImportResultV1Schema = Type.Union([
+  strictObject({
+    status: Type.Literal("staged"),
+    authorities: Type.Integer({ minimum: 0, maximum: 16 }),
+    entries: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+    restartRequired: Type.Literal(true),
+  }),
+  strictObject({
+    status: Type.Literal("refused"),
+    reason: Type.Union(PROFILE_BACKUP_RESTORE_REFUSAL_REASONS.map((reason) => Type.Literal(reason))),
+    authority: Type.Union([Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9-]*$" }), Type.Null()]),
+  }),
+]);
+
+/**
  * The `presets.read` readout: the assembly's own truth about every preset the store holds
  * (`design/architecture/tavern-preset-compatibility.md` §2.1, §2.5, §4, §5).
  *
@@ -4179,6 +4230,22 @@ const RouteDescriptors = Object.freeze([
     ...BrowserSessionRouteFields,
     success: { status: 200, contentType: "application/json", schema: ProfileBackupExportV1Schema },
   }),
+  // The restore half: a saved backup the player carries back in. A write with the session's own CSRF fact,
+  // because it stages the archive that the next Host start replaces the declared authorities with.
+  route({
+    routeId: "profile.backup.import",
+    method: "POST",
+    path: "/api/tavern/v1/profile/backup/import",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: ProfileBackupImportCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: ProfileBackupImportResultV1Schema },
+  }),
   // The preset readout: every preset the durable store holds, assembled by the one producer
   // (`presetAssemblySurface`). A read with no command and no CSRF header, because a preset is
   // imported once and edited by nobody (design §2.1) - the store owns the one legal mutation.
@@ -4337,6 +4404,8 @@ export const TavernBrowserContractV1 = Object.freeze({
     ChatExportV1Schema,
     ChatExportQueryV1Schema,
     ProfileBackupExportV1Schema,
+    ProfileBackupImportCommandV1Schema,
+    ProfileBackupImportResultV1Schema,
     PresetSamplingSourceV1Schema,
     PresetSamplingRowV1Schema,
     PresetSamplingUnavailableV1Schema,
@@ -4700,6 +4769,8 @@ export type TavernModelProfilesV1 = Static<typeof TavernModelProfilesV1Schema>;
 export type TavernModelProfileUpdateCommandV1 = Static<typeof TavernModelProfileUpdateCommandV1Schema>;
 export type TavernProblemV1 = Static<typeof TavernProblemV1Schema>;
 export type BrowserEventV1 = Static<typeof BrowserEventV1Schema>;
+export type ProfileBackupImportCommandV1 = Static<typeof ProfileBackupImportCommandV1Schema>;
+export type ProfileBackupImportResultV1 = Static<typeof ProfileBackupImportResultV1Schema>;
 export type TavernBrowserOperationIdV1 = Static<typeof OperationId>;
 export type TavernBrowserRouteIdV1 = (typeof RouteDescriptors)[number]["routeId"];
 export type TavernReleaseTierV1 = "chat_core" | "tavern_management";

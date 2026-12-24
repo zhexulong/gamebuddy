@@ -69,8 +69,11 @@ async function fixture(): Promise<Fixture> {
     dispositions: [{ classification: "accepted_typed" }],
   });
 
+  // Production provisions the semantic authority at the deployment runtime root
+  // (`continuity-semantic-production-coordinator.internal.ts`: `runtimeCwd: manifest.runtimeRoot`).
+  // The fixture used to write it under `contexts/<key>`, which no product path creates.
   provisionFreshProductionContinuity({
-    runtimeCwd: runtime.runtimeCwd,
+    runtimeCwd: root,
     principal: identity,
     bootstrapOperationId: "bootstrap_profile_backup",
     authorityGeneration: 1,

@@ -49,9 +49,9 @@ export type ProfileBackupAuthorityId =
  * (`library-service.ts` + `TavernArtifactStore`), `tavern/v1/players` (the card-import history
  * under `tavern-paths.ts`'s `playerRoot`), `tavern/v3` (`chat-thread-store.ts`), and
  * `world-info-management/` (`world-info-management.ts`). The per-identity members are the
- * three files `runtime-identity.ts` names on the identity root, the semantic authority
- * directory `continuity-semantic-store` creates, and the Magic Context store the
- * runtime points `MAGIC_CONTEXT_STORAGE_DIR` at.
+ * three files `runtime-identity.ts` names on the identity root, and the Magic Context store the
+ * runtime points `MAGIC_CONTEXT_STORAGE_DIR` at; the semantic continuity authority sits at the
+ * runtime root itself.
  */
 export const PROFILE_BACKUP_AUTHORITIES: readonly ProfileBackupAuthority[] = Object.freeze([
   Object.freeze({ id: "settings", roots: Object.freeze(["settings"]), perIdentity: Object.freeze([]) }),
@@ -66,8 +66,12 @@ export const PROFILE_BACKUP_AUTHORITIES: readonly ProfileBackupAuthority[] = Obj
   }),
   Object.freeze({
     id: "continuity",
-    roots: Object.freeze([]),
-    perIdentity: Object.freeze([".gamebuddy-semantic-continuity-v1"]),
+    // The semantic authority directory `continuity-semantic-store` creates at the deployment runtime root
+    // (`continuity-semantic-provisioning.internal.ts`: `join(runtimeRoot, ".gamebuddy-semantic-continuity-v1")`).
+    // It is deployment-rooted, not per-identity: production passes `manifest.runtimeRoot` as `runtimeCwd`, so a
+    // per-identity path recorded a directory the runtime never writes and exported zero files for this authority.
+    roots: Object.freeze([".gamebuddy-semantic-continuity-v1"]),
+    perIdentity: Object.freeze([]),
   }),
   Object.freeze({ id: "memory", roots: Object.freeze([]), perIdentity: Object.freeze(["data/cortexkit"]) }),
 ] as const);

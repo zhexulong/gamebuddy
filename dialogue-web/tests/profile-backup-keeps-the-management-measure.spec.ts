@@ -138,3 +138,58 @@ test("at 1440x900 the backup block is one measure wide on one of the surface's t
       "in two tracks, so the two belong on different ones",
   ).toBe(true);
 });
+
+test("a saved profile backup is imported from Settings and queued for the next start", async ({ page }) => {
+  await page.setViewportSize({ width: SMALL_LAPTOP.width, height: SMALL_LAPTOP.height });
+  const writes: Array<{
+    method: string;
+    csrf: string | undefined;
+    body: { apiVersion?: unknown; document?: unknown };
+  }> = [];
+  await stubShell(page);
+  await page.route("**/api/tavern/v1/profile/backup/import", async (route) => {
+    const request = route.request();
+    writes.push({
+      method: request.method(),
+      csrf: request.headers()["x-csrf-token"],
+      body: request.postDataJSON() as { apiVersion?: unknown; document?: unknown },
+    });
+    // The second write answers with a refusal, so one journey proves both shapes the panel shows.
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(
+        writes.length === 1
+          ? { status: "staged", authorities: 8, entries: 12, restartRequired: true }
+          : { status: "refused", reason: "deployment_mismatch", authority: "settings" },
+      ),
+    });
+  });
+  await openSettings(page);
+  await page.locator("[data-profile-backup-section] > summary").click();
+  const input = page.locator("[data-profile-backup-import-input]");
+  await input.setInputFiles({
+    name: "backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"manifest":{"format":"gamebuddy.profile-backup/v1"},"authorities":[]}', "utf8"),
+  });
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]!.method).toBe("POST");
+  expect(writes[0]!.csrf ?? "").not.toBe("");
+  expect(writes[0]!.body).toEqual({
+    apiVersion: 1,
+    document: '{"manifest":{"format":"gamebuddy.profile-backup/v1"},"authorities":[]}',
+  });
+  const notice = page.locator("[data-profile-backup-notice]");
+  await expect(notice).toContainText("Restart the companion to apply it");
+  await expect(notice).toContainText("8");
+
+  await input.setInputFiles({
+    name: "other-backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}", "utf8"),
+  });
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(notice).toContainText("different companion or continuity");
+  await expect(notice).toContainText("settings");
+});

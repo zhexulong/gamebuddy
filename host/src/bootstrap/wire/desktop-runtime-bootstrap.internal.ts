@@ -25,6 +25,7 @@ import {
 import { loadHostDeploymentManifest } from "../../deployment-manifest.js";
 import { createDesktopPresentationHandoffPublisher } from "../../desktop-presentation-handoff.internal.js";
 import { parseStrictJson } from "../../strict-json-reader.js";
+import { applyPendingProfileBackupRestore } from "../../profile-backup/profile-backup-restore.js";
 import { connectHealthyVoiceGateway } from "../../voice-bootstrap.js";
 import type { VoiceSurfaceReader } from "../../tavern/reference-pipeline-state.js";
 import {
@@ -121,6 +122,12 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
       voice?.speechSink,
       voice?.listOutputDevices,
     );
+    // A whole-profile backup the player imported while the previous Host ran is applied here, before anything
+    // mounts an authority or writes a store: the restore replaces the declared roots wholesale, which is only safe
+    // when no store holds them open. A refused restore fails this launch closed (the launcher records the bounded
+    // code); a document accepted at import cannot be refused here unless it was altered after staging.
+    const restore = await applyPendingProfileBackupRestore({ deployment: assemblyInput.manifest });
+    if (restore.status === "refused") throw unavailable("profile_backup_restore_refused");
     // The composition root performs what a launch prepares and names the two stages it
     // announces; this wire publishes them on the status channel the launcher reads and never
     // learns what they are about - it names no game, no installation and no Mod, which is what

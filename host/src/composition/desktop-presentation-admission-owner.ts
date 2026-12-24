@@ -18,6 +18,7 @@ import { projectCompanionHabits, updateMountedCompanionHabits } from "../tavern/
 import { createCompanionProfileService } from "../tavern/companion-profile-service.js";
 import { createCompanionCardExportService } from "../tavern/companion-card-export-service.js";
 import { exportProfileBackup } from "../profile-backup/profile-backup-export.js";
+import { stageProfileBackupRestore } from "../profile-backup/profile-backup-restore.js";
 import { createCompanionAvatarService, type CompanionAvatarService } from "../tavern/companion-avatar/index.js";
 import { createCompanionAvatarRequestHandler } from "../tavern/companion-avatar/face.js";
 import { createCompanionDeletionService } from "../tavern/companion-deletion-service.js";
@@ -640,6 +641,7 @@ function createTavernManagementDomains(
    */
   const profileBackupService = Object.freeze({
     export: () => exportProfileBackup({ deployment: manifest }),
+    import: (document: string) => stageProfileBackupRestore({ deployment: manifest, document }),
   });
   /**
    * The preset readout (`presets.read`): every preset the durable store holds, assembled by the one
@@ -1305,7 +1307,7 @@ const LANE_SERVICE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   companionWorldBookService: ["read", "update"],
   companionProfileService: ["read"],
   companionCardExportService: ["read"],
-  profileBackupService: ["export"],
+  profileBackupService: ["export", "import"],
   presetAssemblyRead: ["read"],
   presetManagementService: ["importPreset", "exportPreset", "deletePreset", "bindPreset", "setEntryEnabled"],
   companionAvatarService: ["update"],
@@ -1518,6 +1520,9 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       // The whole-profile backup appends after it in the same canonical order: every declared
       // durable authority as one archive the player keeps.
       "profile.backup.export",
+      // The restore half of that same archive: a saved backup the player carries back in, staged for
+      // the next Host start.
+      "profile.backup.import",
       // The preset readout appends last: the assembly's own reading of every preset the store holds,
       // which the Preset panel reads on mount instead of a route nothing served.
       "presets.read",

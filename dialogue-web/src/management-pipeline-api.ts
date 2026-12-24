@@ -399,6 +399,15 @@ export type ProfileBackupExportV1 =
   | Readonly<{ status: "saved"; fileName: string; document: string }>
   | Readonly<{ status: "refused"; unreadable: readonly string[] }>;
 
+/**
+ * `profile.backup.import`: the Host accepted the archive and staged it for the next Host start, or refused with
+ * the validation step that failed and, where that step names one, the authority it concerns.
+ */
+export type ProfileBackupImportCommandV1 = Readonly<{ apiVersion: 1; document: string }>;
+export type ProfileBackupImportResultV1 =
+  | Readonly<{ status: "staged"; authorities: number; entries: number; restartRequired: true }>
+  | Readonly<{ status: "refused"; reason: string; authority: string | null }>;
+
 /** Metadata-only companion library entry: opaque handle plus display name. */
 export type CompanionListEntryV1 = Readonly<{
   handle: string;
@@ -2210,6 +2219,22 @@ const CHAT_EXPORT_JSONL_MAX_LENGTH = 1_048_576;
 const CHAT_EXPORT_HASH_PATTERN = /^[0-9a-f]{64}$/;
 const PROFILE_BACKUP_SAVED_KEYS = ["status", "fileName", "document"] as const;
 const PROFILE_BACKUP_REFUSED_KEYS = ["status", "unreadable"] as const;
+const PROFILE_BACKUP_IMPORT_COMMAND_KEYS = ["apiVersion", "document"] as const;
+const PROFILE_BACKUP_IMPORT_STAGED_KEYS = ["status", "authorities", "entries", "restartRequired"] as const;
+const PROFILE_BACKUP_IMPORT_REFUSED_KEYS = ["status", "reason", "authority"] as const;
+/** The Host's refusal vocabulary (`PROFILE_BACKUP_RESTORE_REFUSAL_REASONS` in the contract), mirrored once. */
+const PROFILE_BACKUP_RESTORE_REFUSAL_REASONS = [
+  "document_unreadable",
+  "format_unrecognized",
+  "manifest_invalid",
+  "deployment_mismatch",
+  "authority_set_mismatch",
+  "entry_invalid",
+  "entry_digest_mismatch",
+  "entry_size_mismatch",
+  "restore_unwritable",
+  "apply_failed",
+] as const;
 // Mirrors the contract's own authority-id and file-name shapes. No list of authority ids crosses
 // this mirror: the set is the Host's own declaration, and a copy here would be a second spelling
 // of it that agrees today and disagrees the week a member is added.
@@ -2803,6 +2828,30 @@ function isProfileBackupExport(value: unknown): value is ProfileBackupExportV1 {
     value.unreadable.every(
       (id) => typeof id === "string" && id.length <= 64 && PROFILE_BACKUP_AUTHORITY_ID_PATTERN.test(id),
     )
+  );
+}
+
+function isProfileBackupImportResult(value: unknown): value is ProfileBackupImportResultV1 {
+  if (!isRecord(value)) return false;
+  if (value.status === "staged")
+    return (
+      hasExactKeys(value, PROFILE_BACKUP_IMPORT_STAGED_KEYS) &&
+      typeof value.authorities === "number" &&
+      Number.isSafeInteger(value.authorities) &&
+      value.authorities >= 0 &&
+      value.authorities <= 16 &&
+      typeof value.entries === "number" &&
+      Number.isSafeInteger(value.entries) &&
+      value.entries >= 0 &&
+      value.restartRequired === true
+    );
+  if (value.status !== "refused" || !hasExactKeys(value, PROFILE_BACKUP_IMPORT_REFUSED_KEYS)) return false;
+  return (
+    isOneOf(value.reason, PROFILE_BACKUP_RESTORE_REFUSAL_REASONS) &&
+    (value.authority === null ||
+      (typeof value.authority === "string" &&
+        value.authority.length <= 64 &&
+        PROFILE_BACKUP_AUTHORITY_ID_PATTERN.test(value.authority)))
   );
 }
 
@@ -3806,6 +3855,10 @@ export function validateProfileBackupExport(value: unknown): ProfileBackupExport
   if (!isProfileBackupExport(value)) throw new TavernProtocolError();
   return value;
 }
+export function validateProfileBackupImportResult(value: unknown): ProfileBackupImportResultV1 {
+  if (!isProfileBackupImportResult(value)) throw new TavernProtocolError();
+  return value;
+}
 
 export function validateStCardImportStageResult(value: unknown): StCardImportStageResultV1 {
   if (!isStCardImportStageResult(value)) throw new TavernProtocolError();
@@ -3982,6 +4035,11 @@ export type ManagementPipelineApi = Readonly<{
   exportChat(command: ChatExportQueryV1): Promise<ChatExportV1>;
   /** The whole profile as one archive, or the refusal that names what could not be read. */
   exportProfileBackup(): Promise<ProfileBackupExportV1>;
+  /**
+   * POST /api/tavern/v1/profile/backup/import: one saved archive, carried whole, for the Host to validate and
+   * stage; the next Host start replaces the declared authorities with it. A write with the session's CSRF token.
+   */
+  importProfileBackup(command: ProfileBackupImportCommandV1, csrfToken: string): Promise<ProfileBackupImportResultV1>;
   /** PUT /api/tavern/v1/chat/title with Content-Type and x-csrf-token. */
   renameChatTitle(command: RenameChatTitleCommandV1, csrfToken: string): Promise<ChatTitleV1>;
   /**
@@ -4407,6 +4465,29 @@ export function createManagementPipelineApi(
     },
     async exportProfileBackup(): Promise<ProfileBackupExportV1> {
       return exchange(fetchLike, "GET", "/api/tavern/v1/profile/backup/export", 200, validateProfileBackupExport);
+    },
+    async importProfileBackup(
+      command: ProfileBackupImportCommandV1,
+      csrfToken: string,
+    ): Promise<ProfileBackupImportResultV1> {
+      if (
+        !isRecord(command) ||
+        !hasExactKeys(command, PROFILE_BACKUP_IMPORT_COMMAND_KEYS) ||
+        command.apiVersion !== TAVERN_BROWSER_API_VERSION ||
+        typeof command.document !== "string" ||
+        command.document.length === 0
+      )
+        throw new TavernProtocolError();
+      if (!isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
+      return exchange(
+        fetchLike,
+        "POST",
+        "/api/tavern/v1/profile/backup/import",
+        200,
+        validateProfileBackupImportResult,
+        { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        command,
+      );
     },
     async renameChatTitle(command: RenameChatTitleCommandV1, csrfToken: string): Promise<ChatTitleV1> {
       if (!isRenameChatTitleCommand(command)) throw new TavernProtocolError();
