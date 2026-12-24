@@ -4,7 +4,6 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
@@ -32,11 +31,13 @@ import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "../
 import type { ConfigurableIntegrationLauncher } from "../../../integration-catalog.js";
 import { type IntegrationLaunchHandle, RECEIPT_BACKED_INTEGRATION_AUTHORITY } from "../../../integration-launcher.js";
 import { bindWindowsStaleLockReclaimer } from "../../../path-lock.js";
-import { MAX_PROGRAM_STATUS_WAIT_MS } from "../../../program-status-wait.js";
+import { MAX_PROGRAM_STATUS_WAIT_MS, planBatchAnswer } from "../../../program-status-wait.js";
+import { settledProgramAnswer } from "../../../program-settlement-digest.js";
 import { StardewExecutionRecoverySupervisor } from "../../../games/stardew/stardew-execution-recovery-supervisor.js";
 import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
 import { canonicalTestRoot } from "../../../test-support/canonical-test-root.test-support.js";
 import { readSourceShape } from "../../../test-support/source-shape.test-support.js";
+import { ROOT } from "../../../wire-declaration.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.js";
 import {
   gameTurnWorldStateText,
@@ -55,7 +56,7 @@ import { createTestGameRuntimeMaterializer } from "./continuity-semantic-game-ru
  * against `dist-test` - which holds only compiled artifacts, never a `.ts` file - or against a directory this file left
  * behind when the Game tree moved under `composition/stardew/`, and answered ENOENT instead of the file it meant.
  */
-const hostRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const hostRoot = join(ROOT, "host");
 /** The source file at `path`, relative to the Host's `src/` tree: the emitted mirror never carries a `.ts` file. */
 const sourcePath = (path: string): string => join(hostRoot, "src", path);
 
@@ -1213,8 +1214,8 @@ test("every plan is held, on the plan's own silence - there is no node count it 
   assert.match(source, /waitedMs: Math\.max\(0, Date\.now\(\) - startedAtMs\),/u);
   assert.match(
     source,
-    /await waitForTerminalProgramStatus\(readStatus, first, selfWait\.bound\)/u,
-    "by WAITING for it with the one waiter and the rule's own bound",
+    /await waitForTerminalProgramStatus\(readStatus, first, planWorkWaitBound\(selfWait\.bound\)\)/u,
+    "by WAITING for it with the one waiter and the active-step extension of the rule's own bound",
   );
   // AND A HOLD THAT ENDED ON ITS TOTAL SAYS SO, beside the progress it carries.
   assert.match(
@@ -1500,7 +1501,7 @@ test("the plan tool hands its compiled program to the one submission path a mode
   );
   assert.match(
     source,
-    /await waitForTerminalProgramStatus\(readStatus, first, selfWait\.bound\)/u,
+    /await waitForTerminalProgramStatus\(readStatus, first, planWorkWaitBound\(selfWait\.bound\)\)/u,
     "by WAITING for it with the one waiter, not by returning early and inviting a poll",
   );
   // The run artifact keeps the script, the snapshot it read and the program it produced, so a failed plan can be
@@ -1702,4 +1703,233 @@ test("status toolResult strips raw Mod telemetry on settled succeeded nodes from
   // Refusal / node-less status frame serializes identically to details.
   const emptyResult = toolResult({ code: "not_found", snapshot: null, programs: null, programCount: 0 }, null, null);
   assert.deepEqual(JSON.parse(emptyResult.content[0]?.text ?? ""), emptyResult.details);
+});
+
+test("STATUS_185-shaped 33-node settled status payload compacts succeeded node proofs in model text", () => {
+  const tiles = Array.from({ length: 33 }, (_, index) => ({
+    x: 46 + (index % 3),
+    y: 26 + Math.floor(index / 3),
+  }));
+  const compiled = tiles.map((tile, index) => ({
+    nodeId: `n${String(index + 1).padStart(2, "0")}`,
+    actionId: "water_crop",
+    arguments: {
+      x: { type: "integer", canonicalValue: String(tile.x) },
+      y: { type: "integer", canonicalValue: String(tile.y) },
+    },
+  }));
+  const evidenceFor = (x: number, y: number, index: number) => {
+    const target = `crop_${String(index + 1).padStart(16, "0")}`;
+    return (
+      `location=Farm;target=${target};tile=${x},${y};tool_selected=watering_can;slot=2;tool_before=hoe;slot_before=1;` +
+      `before_watered=false;after_watered=true;water_before=${String(40 - (index % 4))};water_after=${String(39 - (index % 4))};` +
+      `water_consumed=true;water_expected_cost=1;charge_requested=0;charge_applied=0;window=41,21:51,31;tiles_changed=1;` +
+      `changed=${x}:${y};stamina_before=270;stamina_after=268;stamina_delta=-2;expected_stamina_cost=2;chore=cropTargets;steps=3;` +
+      `folded=accepted@location=Farm,target=${target},tile=${x},${y},distance=0,reach=1,approach=adjacent,stand_at=${x - 1},${y},` +
+      `stepped_out_from=${x},${y},stepped_out_to=${x - 1},${y}|tool_approach_completed@tile=${x - 1},${y},target=${x - 1},${y},` +
+      `arrival=exact,path=stardew_native|tool_swing_started@target=${target},tile=${x},${y},tool_selected=watering_can,slot=2,` +
+      `tool_before=hoe,slot_before=1,before_watered=false,water_before=40,water_expected_cost=1,charge_requested=0,` +
+      `window=41,21:51,31,stamina_before=270,expected_stamina_cost=2`
+    );
+  };
+  const journalNodes = tiles.map((tile, index) => ({
+    nodeId: compiled[index]!.nodeId,
+    actionId: "water_crop",
+    state: "succeeded",
+    nodeAttempt: 1,
+    admissionAttempt: 1,
+    evidence: evidenceFor(tile.x, tile.y, index),
+    postconditionVerification: `route_reentrant_terminal:state=Succeeded:request=${String(index).padStart(8, "0")}:revision=858`,
+    chore: "cropTargets",
+    evicted: [`${tile.x}:${tile.y}`, `crop_${String(index + 1).padStart(16, "0")}`],
+    x: tile.x,
+    y: tile.y,
+  }));
+  const settled = settledProgramAnswer(
+    planBatchAnswer(compiled, {
+      programId: "plan_185_water",
+      state: "succeeded",
+      catalogRevision: 1,
+      stopEpoch: 0,
+      eventHighWater: 982,
+      nodes: journalNodes,
+    }),
+  );
+  const displaySnapshot = {
+    programId: "plan_185_water",
+    state: "succeeded",
+    catalogRevision: 1,
+    stopEpoch: 0,
+    eventHighWater: 982,
+    nodes: journalNodes.map(({ evidence, postconditionVerification, ...row }) => row),
+  };
+  const published = { code: "found", programCount: 1, programs: null, snapshot: displaySnapshot, settled };
+  const rawText = JSON.stringify(published);
+  const result = toolResult(published, null, null);
+  const modelText = result.content[0]?.text ?? "";
+  assert.ok(rawText.length > 20_000, `the fixture must reproduce STATUS_185's raw size, got ${String(rawText.length)}`);
+  assert.ok(
+    modelText.length <= rawText.length * 0.45,
+    `settled status model text must shrink: ${String(modelText.length)} vs ${String(rawText.length)} raw`,
+  );
+  const model = JSON.parse(modelText) as typeof published;
+  assert.equal(model.settled.total, 33);
+  assert.equal(model.settled.nodes.length, settled.nodes.length);
+  assert.equal(model.settled.nodes.length, 20);
+  assert.equal(model.settled.omitted, 13);
+  assert.deepEqual(model.settled.counts, settled.counts);
+  assert.equal(model.settled.ok, true);
+  assert.equal(model.settled.reason, null);
+  assert.equal(model.settled.summary, settled.summary);
+  assert.deepEqual(model.settled.failures, settled.failures);
+  const firstModelNode = model.settled.nodes[0] as unknown as Record<string, unknown>;
+  const firstDetailsNode = result.details.settled.nodes[0];
+  assert.ok(firstDetailsNode !== undefined);
+  assert.equal(firstModelNode.evidence, undefined);
+  assert.equal(firstModelNode.postconditionVerification, undefined);
+  assert.deepEqual(firstModelNode.evicted, firstDetailsNode.evicted);
+  assert.equal(firstModelNode.chore, "cropTargets");
+  assert.equal(firstDetailsNode.evidence, journalNodes[0]?.evidence);
+  assert.equal(firstDetailsNode.postconditionVerification, journalNodes[0]?.postconditionVerification);
+  assert.equal(model.snapshot.nodes.length, 33);
+  assert.equal(result.details.snapshot.nodes.length, 33);
+  process.stdout.write(
+    `\nstatus_185_shape_model_text: raw ${String(Buffer.byteLength(rawText, "utf8"))} B · ` +
+      `model ${String(Buffer.byteLength(modelText, "utf8"))} B · saved ${String(
+        Buffer.byteLength(rawText, "utf8") - Buffer.byteLength(modelText, "utf8"),
+      )} B\n`,
+  );
+});
+
+test("settled model-text compaction preserves failures, refusals, for_each proofs and details", () => {
+  const verbose = `target=rock_1;tile=49,14;${"folded=accepted@...|tool_approach_completed@...;".repeat(20)}`;
+  const passTable =
+    '{"state":"succeeded","succeeded":45,"left_alone":0,"rows":[{"x":67,"y":19,"action":"till_soil","state":"refused","reasonCode":"tile_not_hoeable"}]}';
+  const passVerdict = "for_each_pass:decided=60:succeeded=45:left_alone=0:omitted=0";
+  const compiled = [
+    {
+      nodeId: "n01",
+      actionId: "water_crop",
+      arguments: { x: { type: "integer", canonicalValue: "46" }, y: { type: "integer", canonicalValue: "26" } },
+    },
+    {
+      nodeId: "n02",
+      actionId: "break_rock",
+      arguments: { x: { type: "integer", canonicalValue: "49" }, y: { type: "integer", canonicalValue: "14" } },
+    },
+    {
+      nodeId: "n03",
+      actionId: "plant_seed",
+      arguments: { x: { type: "integer", canonicalValue: "47" }, y: { type: "integer", canonicalValue: "14" } },
+    },
+    { nodeId: "n04", actionId: "for_each", arguments: {} },
+  ];
+  const journalNodes = [
+    {
+      nodeId: "n01",
+      actionId: "water_crop",
+      state: "succeeded",
+      evidence: verbose,
+      postconditionVerification: "ok_verdict",
+      chore: "cropTargets",
+      evicted: ["46:26"],
+    },
+    {
+      nodeId: "n02",
+      actionId: "break_rock",
+      state: "failed",
+      failureCode: "no_reachable_approach:49:14",
+      refusalDetail: "target=49,14;blocker=stone@49,13",
+      evidence: `${verbose}failed`,
+      postconditionVerification: "failed_verdict",
+    },
+    {
+      nodeId: "n03",
+      actionId: "plant_seed",
+      state: "rejected",
+      rejectionCode: "seed_not_owned_in_slot",
+      refusalDetail: "seed=parsnip",
+      hint: "buy_seeds",
+    },
+    {
+      nodeId: "n04",
+      actionId: "for_each",
+      state: "succeeded",
+      evidence: passTable,
+      postconditionVerification: passVerdict,
+      chore: "cropTargets",
+      evicted: ["60:18"],
+    },
+  ];
+  const snapshot = {
+    programId: "plan_mixed",
+    state: "failed",
+    catalogRevision: 1,
+    stopEpoch: 0,
+    eventHighWater: 31,
+    nodes: journalNodes,
+  };
+  const settled = settledProgramAnswer(planBatchAnswer(compiled, snapshot));
+  const result = toolResult({ code: "found", programCount: 1, programs: null, snapshot, settled }, null, null);
+  const model = JSON.parse(result.content[0]?.text ?? "") as {
+    settled: {
+      nodes: readonly Record<string, unknown>[];
+      failures: readonly string[];
+      counts: Record<string, number>;
+      ok: boolean;
+      reason: string | null;
+    };
+  };
+  assert.equal(model.settled.ok, false);
+  assert.equal(model.settled.reason, settled.reason);
+  assert.deepEqual(model.settled.counts, settled.counts);
+  assert.deepEqual(model.settled.failures, settled.failures);
+  assert.equal(model.settled.nodes[0]?.evidence, undefined, "succeeded non-for_each drops telemetry");
+  assert.equal(model.settled.nodes[0]?.postconditionVerification, undefined);
+  assert.equal(model.settled.nodes[1]?.evidence, `${verbose}failed`, "failed node keeps its proof in model text");
+  assert.equal(model.settled.nodes[1]?.postconditionVerification, "failed_verdict");
+  assert.equal(model.settled.nodes[1]?.reasonCode, "no_reachable_approach:49:14");
+  assert.equal(model.settled.nodes[1]?.reasonDetail, "target=49,14;blocker=stone@49,13");
+  assert.equal(model.settled.nodes[2]?.reasonCode, "seed_not_owned_in_slot");
+  assert.equal(model.settled.nodes[2]?.reasonDetail, "seed=parsnip");
+  assert.equal(model.settled.nodes[2]?.hint, "buy_seeds");
+  assert.equal(model.settled.nodes[3]?.evidence, passTable, "for_each pass table stays readable");
+  assert.equal(model.settled.nodes[3]?.postconditionVerification, passVerdict);
+  assert.equal(result.details.settled.nodes[0]?.evidence, verbose, "details keeps succeeded node proof untouched");
+  assert.equal(result.details.settled.nodes[3]?.evidence, passTable);
+});
+
+test("programs snapshot lists compact succeeded node telemetry in model text and keep details untouched", () => {
+  const verbose = `location=Farm;target=rock_1;${"folded=accepted@...|tool_swing_started@...;".repeat(20)}`;
+  const program = {
+    programId: "plan_programs",
+    state: "succeeded",
+    catalogRevision: 1,
+    stopEpoch: 0,
+    eventHighWater: 7,
+    nodes: [
+      {
+        nodeId: "n01",
+        actionId: "break_rock",
+        state: "succeeded",
+        evidence: verbose,
+        postconditionVerification: "done",
+      },
+      {
+        nodeId: "n02",
+        actionId: "break_rock",
+        state: "failed",
+        failureCode: "tool_not_held",
+        evidence: `${verbose}failed`,
+      },
+    ],
+  };
+  const result = toolResult({ code: "found", programCount: 1, programs: [program], snapshot: null }, null, null);
+  const model = JSON.parse(result.content[0]?.text ?? "") as {
+    programs: readonly { nodes: readonly Record<string, unknown>[] }[];
+  };
+  assert.equal(model.programs[0]?.nodes[0]?.evidence, undefined);
+  assert.equal(model.programs[0]?.nodes[0]?.postconditionVerification, undefined);
+  assert.equal(model.programs[0]?.nodes[1]?.evidence, `${verbose}failed`, "failed program row keeps evidence");
+  assert.equal(result.details.programs[0]?.nodes[0]?.evidence, verbose);
 });

@@ -281,6 +281,12 @@ export interface ProgramStatusSilenceBound {
    * exists to replace, and it cuts a long plan by a number that knows nothing about the action it is on.
    */
   readonly holdMs: number;
+  /**
+   * OPT-IN: while an active plan has a node actually in flight (`host_admitted`/`running`), the silence window may
+   * extend to this value from the last settlement, capped at `MAX_PROGRAM_STATUS_WAIT_MS` and still bounded by `holdMs`.
+   * Absent keeps the plain `silenceMs` window.
+   */
+  readonly activeNodeSilenceMs?: number;
 }
 
 /**
@@ -1545,14 +1551,23 @@ export async function waitForTerminalProgramStatus<TResult>(
     0,
     Math.min(MAX_PROGRAM_STATUS_WAIT_MS, Math.trunc(typeof bound === "number" ? bound : bound.silenceMs)),
   );
+  const declaredActiveWindowMs = typeof bound === "number" ? undefined : bound.activeNodeSilenceMs;
+  const activeWindowMs =
+    typeof declaredActiveWindowMs === "number" && Number.isFinite(declaredActiveWindowMs)
+      ? Math.max(windowMs, Math.min(MAX_PROGRAM_STATUS_WAIT_MS, Math.trunc(declaredActiveWindowMs)))
+      : null;
+  const startedAtMs = now();
   // THE TOTAL the renewals cannot cross, and `Infinity` for a duration - a bound the caller named has no ceiling to
   // reach, because nothing extends it in the first place.
   const holdDeadline =
-    typeof bound === "number" ? Number.POSITIVE_INFINITY : now() + Math.max(0, Math.trunc(bound.holdMs));
+    typeof bound === "number" ? Number.POSITIVE_INFINITY : startedAtMs + Math.max(0, Math.trunc(bound.holdMs));
+  let lastSettlementAtMs = startedAtMs;
+  const initiallyInFlight =
+    activeWindowMs !== null && unsettledProgramme(first)?.settlesWith === PROGRAM_STATUS_WAIT_SETTLEMENT.nodeReceipt;
   // THE DEADLINE IS THE WINDOW, CAPPED BY THE TOTAL. The cap is what makes the ceiling a bound rather than a second
   // check: every renewal below is written through it, so the loop the windows already drive is the loop the total ends,
   // and no arm of it can be reached only when the ceiling is.
-  let deadline = Math.min(now() + windowMs, holdDeadline);
+  let deadline = Math.min(lastSettlementAtMs + (initiallyInFlight ? activeWindowMs : windowMs), holdDeadline);
   let previous = first;
   let snapshotChanged = false;
   let unchangedPolls = 0;
@@ -1605,16 +1620,24 @@ export async function waitForTerminalProgramStatus<TResult>(
       // next publication is guaranteed to come and only the bound, the settlement or the player may end the hold.
       unchangedPolls++;
     }
-    if (settledNodes !== null)
+    if (settledNodes !== null) {
       // THE ONE THING THAT BUYS A SILENCE WINDOW: a node that was not settled before and is now. A dispatch, a
       // republished row or a node moving between two unsettled states changes this snapshot and renews nothing - which
       // is what keeps a plan that publishes every 900 ms forever from keeping the turn forever.
+      let settledThisRead = false;
       for (const nodeId of settledNodeIds(result))
         if (!settledNodes.has(nodeId)) {
           settledNodes.add(nodeId);
           settledWhileHeld += 1;
-          deadline = Math.min(now() + windowMs, holdDeadline);
+          settledThisRead = true;
         }
+      if (settledThisRead) lastSettlementAtMs = now();
+    }
+    const effectiveWindowMs =
+      activeWindowMs !== null && unsettledProgramme(result)?.settlesWith === PROGRAM_STATUS_WAIT_SETTLEMENT.nodeReceipt
+        ? activeWindowMs
+        : windowMs;
+    deadline = Math.min(lastSettlementAtMs + effectiveWindowMs, holdDeadline);
     previous = result;
     return result;
   };

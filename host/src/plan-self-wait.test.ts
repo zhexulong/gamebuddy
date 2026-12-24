@@ -902,3 +902,108 @@ test("plan_work and status waitMs parameter schemas never induce waitMs: 0 polli
     "stardew_action_program_status waitMs must stay neutral and diagnostic",
   );
 });
+
+test("a single in-flight step is held up to the active window instead of the 6 s silence handback", async () => {
+  const clock = fakeClock();
+  const activeBound = Object.freeze({
+    silenceMs: PLAN_SELF_WAIT_BUDGET_MS,
+    holdMs: PLAN_SELF_WAIT_HOLD_MS,
+    activeNodeSilenceMs: MAX_PROGRAM_STATUS_WAIT_MS,
+  });
+  const settlesAtMs = 12_000;
+  const singleNodePlan = (atMs: number) =>
+    Object.freeze({
+      code: "found",
+      snapshot: Object.freeze({
+        programId: "plan_single_nav",
+        state: atMs >= settlesAtMs ? "succeeded" : "active",
+        stopEpoch: 0,
+        nodes: Object.freeze([
+          Object.freeze({
+            nodeId: "n01",
+            actionId: "navigate_to_destination",
+            state: atMs >= settlesAtMs ? "succeeded" : "running",
+            x: 64,
+            y: 15,
+          }),
+        ]),
+      }),
+    });
+  const held = await waitForTerminalProgramStatus(
+    async () => singleNodePlan(clock.now()),
+    singleNodePlan(0),
+    activeBound,
+    clock.now,
+    async (milliseconds) => clock.advance(milliseconds),
+  );
+  assert.equal(
+    held.waited.terminality,
+    "terminal",
+    `a 12 s single step must not return at the 6 s silence window: returned at ${String(clock.now())} ms`,
+  );
+  assert.ok(
+    clock.now() >= settlesAtMs,
+    `held ${String(clock.now())} ms against a step settling at ${String(settlesAtMs)} ms`,
+  );
+  assert.equal(held.waited.handedBackBy, "program_settled");
+  assert.equal(held.waited.settledWhileHeld, 1, "the held node's settlement is counted when it arrives");
+});
+
+test("the active window is capped at MAX_PROGRAM_STATUS_WAIT_MS and never widens a plan with no in-flight node", async () => {
+  const activeBound = Object.freeze({
+    silenceMs: PLAN_SELF_WAIT_BUDGET_MS,
+    holdMs: PLAN_SELF_WAIT_HOLD_MS,
+    activeNodeSilenceMs: MAX_PROGRAM_STATUS_WAIT_MS,
+  });
+  const running = () =>
+    Object.freeze({
+      code: "found",
+      snapshot: Object.freeze({
+        programId: "plan_stuck_step",
+        state: "active",
+        stopEpoch: 0,
+        nodes: Object.freeze([Object.freeze({ nodeId: "n01", actionId: "sleep", state: "running", x: 64, y: 15 })]),
+      }),
+    });
+  const clock = fakeClock();
+  const stuck = await waitForTerminalProgramStatus(
+    async () => running(),
+    running(),
+    activeBound,
+    clock.now,
+    async (milliseconds) => clock.advance(milliseconds),
+  );
+  assert.equal(clock.now(), MAX_PROGRAM_STATUS_WAIT_MS, "a running step holds to the status wait maximum, not 90 s");
+  assert.equal(stuck.waited.terminality, "active");
+  assert.equal(stuck.waited.handedBackBy, "wait_bound");
+  assert.equal(stuck.waited.cutByHoldCeiling, false, "the window ended the hold, not the total");
+  assert.equal(stuck.waited.settledWhileHeld, 0);
+  assert.equal(stuck.waited.unsettled?.node?.nodeId, "n01");
+
+  const queued = () =>
+    Object.freeze({
+      code: "found",
+      snapshot: Object.freeze({
+        programId: "plan_queued_only",
+        state: "active",
+        stopEpoch: 0,
+        nodes: Object.freeze([
+          Object.freeze({ nodeId: "n01", actionId: "till_soil", state: "awaiting_host_admission" }),
+        ]),
+      }),
+    });
+  const queuedClock = fakeClock();
+  const queuedOutcome = await waitForTerminalProgramStatus(
+    async () => queued(),
+    queued(),
+    activeBound,
+    queuedClock.now,
+    async (milliseconds) => queuedClock.advance(milliseconds),
+  );
+  assert.equal(
+    queuedClock.now(),
+    PLAN_SELF_WAIT_BUDGET_MS,
+    "nothing is in flight, so one silence window still hands the queued plan back",
+  );
+  assert.equal(queuedOutcome.waited.handedBackBy, "wait_bound");
+});

@@ -812,7 +812,7 @@ function createBodyProgramTools(
                               unsettled: null,
                             } satisfies ProgramStatusWaitFacts),
                           })
-                        : await waitForTerminalProgramStatus(readStatus, first, selfWait.bound),
+                        : await waitForTerminalProgramStatus(readStatus, first, planWorkWaitBound(selfWait.bound)),
                     );
               // The model is being handed this settlement in the result of this call, so the pump owes no fact for it.
               // A wait that gave up claims nothing and the watch delivers the plan when it does settle.
@@ -2482,6 +2482,16 @@ export function planSelfWaitDecision(requestedWaitMs: number | undefined): PlanS
   });
 }
 
+/**
+ * The bound the plan tool actually waits with: a silence bound keeps the default budget but lets an in-flight node hold
+ * the turn up to `MAX_PROGRAM_STATUS_WAIT_MS` without returning a spurious `wait_bound`, while a caller-named duration
+ * stays exactly the duration it named.
+ */
+export function planWorkWaitBound(bound: ProgramStatusWaitBound): ProgramStatusWaitBound {
+  if (typeof bound === "number") return bound;
+  return Object.freeze({ ...bound, activeNodeSilenceMs: MAX_PROGRAM_STATUS_WAIT_MS });
+}
+
 export function planToolParameters() {
   return Type.Object(
     {
@@ -3213,17 +3223,51 @@ const planAnswerReading = (
  * (`evidence`, `postconditionVerification`) on settled non-`for_each` `succeeded` nodes while keeping
  * failures, active/unsettled nodes, `for_each` pass tables, and structured `chore`/`evicted` intact.
  */
+function compactPlanNodeForModelText(node: unknown): unknown {
+  if (!isRecord(node) || node.state !== "succeeded" || node.actionId === "for_each") return node;
+  if (!("evidence" in node) && !("postconditionVerification" in node)) return node;
+  const { evidence: _evidence, postconditionVerification: _verdict, ...rest } = node;
+  return rest;
+}
+
+function compactNodesForModelText(nodes: readonly unknown[]): readonly unknown[] {
+  let changed = false;
+  const compacted = nodes.map((node) => {
+    const next = compactPlanNodeForModelText(node);
+    if (next !== node) changed = true;
+    return next;
+  });
+  return changed ? compacted : nodes;
+}
+
 function compactStatusSnapshotForModelText(snapshot: unknown): unknown {
   if (!isRecord(snapshot) || !Array.isArray(snapshot.nodes)) return snapshot;
-  let changed = false;
-  const compactedNodes = snapshot.nodes.map((node) => {
-    if (!isRecord(node) || node.state !== "succeeded" || node.actionId === "for_each") return node;
-    if (!("evidence" in node) && !("postconditionVerification" in node)) return node;
-    changed = true;
-    const { evidence: _evidence, postconditionVerification: _verdict, ...rest } = node;
-    return rest;
-  });
-  return changed ? { ...snapshot, nodes: compactedNodes } : snapshot;
+  const nodes = compactNodesForModelText(snapshot.nodes);
+  return nodes === snapshot.nodes ? snapshot : { ...snapshot, nodes };
+}
+
+function compactSettledAnswerForModelText(answer: unknown): unknown {
+  if (!isRecord(answer) || !Array.isArray(answer.nodes)) return answer;
+  const nodes = compactNodesForModelText(answer.nodes);
+  return nodes === answer.nodes ? answer : { ...answer, nodes };
+}
+
+function compactProgramStatusEntryForModelText(entry: unknown): unknown {
+  if (!isRecord(entry)) return entry;
+  let next: Record<string, unknown> = entry;
+  if (Array.isArray(next.nodes)) {
+    const snapshot = compactStatusSnapshotForModelText(next);
+    if (snapshot !== next) next = snapshot as Record<string, unknown>;
+  }
+  if ("snapshot" in next) {
+    const snapshot = compactStatusSnapshotForModelText(next.snapshot);
+    if (snapshot !== next.snapshot) next = { ...next, snapshot };
+  }
+  if ("settled" in next) {
+    const settled = compactSettledAnswerForModelText(next.settled);
+    if (settled !== next.settled) next = { ...next, settled };
+  }
+  return next;
 }
 
 /**
@@ -3231,24 +3275,25 @@ function compactStatusSnapshotForModelText(snapshot: unknown): unknown {
  */
 export function compactProgramStatusForModelText<T>(published: T): T {
   if (!isRecord(published)) return published;
-  const nextSnapshot = "snapshot" in published ? compactStatusSnapshotForModelText(published.snapshot) : undefined;
-  const nextPrograms = Array.isArray(published.programs)
-    ? published.programs.map((program) =>
-        isRecord(program) && "snapshot" in program
-          ? { ...program, snapshot: compactStatusSnapshotForModelText(program.snapshot) }
-          : program,
-      )
-    : undefined;
-  const snapshotChanged = "snapshot" in published && nextSnapshot !== published.snapshot;
-  const programsChanged =
-    nextPrograms !== undefined &&
-    nextPrograms.some((program, index) => program !== (published.programs as unknown[])[index]);
-  if (!snapshotChanged && !programsChanged) return published;
-  return {
-    ...published,
-    ...(snapshotChanged ? { snapshot: nextSnapshot } : {}),
-    ...(programsChanged ? { programs: nextPrograms } : {}),
-  } as T;
+  let next: Record<string, unknown> = published;
+  if ("snapshot" in next) {
+    const snapshot = compactStatusSnapshotForModelText(next.snapshot);
+    if (snapshot !== next.snapshot) next = { ...next, snapshot };
+  }
+  if ("settled" in next) {
+    const settled = compactSettledAnswerForModelText(next.settled);
+    if (settled !== next.settled) next = { ...next, settled };
+  }
+  if (Array.isArray(next.programs)) {
+    const programs = next.programs.map((program) => compactProgramStatusEntryForModelText(program));
+    if (programs.some((program, index) => program !== (next.programs as unknown[])[index]))
+      next = { ...next, programs };
+  }
+  if (Array.isArray(next.results)) {
+    const results = next.results.map((result) => compactProgramStatusEntryForModelText(result));
+    if (results.some((result, index) => result !== (next.results as unknown[])[index])) next = { ...next, results };
+  }
+  return next as T;
 }
 
 export function toolResult<TDetails>(
