@@ -260,7 +260,12 @@ import { describePresentationPiece } from "./live-run/stardew/presentation-piece
 import { appendSnapshotSample, summarizeSnapshotCensus } from "./live-run/stardew/snapshot-census.mjs";
 // ONE MOD RECEIPT, NORMALISED (the shape this run folds and the probes match by typed address), and the S4 covenant judgement
 // with the per-turn attribution it is read beside.
-import { normalizeReceipt } from "./live-run/stardew/stardew-paired-companion-receipts.mjs";
+import {
+  createProgramReceiptSync,
+  normalizeReceipt,
+  receiptMinute,
+  summarizeReceiptActions,
+} from "./live-run/stardew/stardew-paired-companion-receipts.mjs";
 import {
   runTacitHabitProbe,
   TACIT_DAY_ONE_SLEEP_LINE,
@@ -1611,18 +1616,6 @@ export function describeConcurrentClock({ hostRecords, receipts }) {
 }
 
 /** The game minute a receipt was produced in, from whichever spelling its wire used; `null` when it carries no clock. */
-function receiptMinute(receipt) {
-  const hhmm = receipt?.gameTime ?? receipt?.timeOfDay;
-  if (Number.isFinite(hhmm)) {
-    const digits = Math.trunc(hhmm);
-    const hour = Math.floor(digits / 100);
-    const minute = digits % 100;
-    if (hour >= 0 && hour < 24 && minute >= 0 && minute < 60) return hour * 60 + minute;
-  }
-  const gameMs = receipt?.tGameMs;
-  return Number.isFinite(gameMs) ? Math.floor(gameMs / 60_000) : null;
-}
-
 function splitPairedChatLine(text, maxLength = 240) {
   const trimmed = typeof text === "string" ? text.trim() : "";
   if (trimmed.length === 0) return [];
@@ -2637,6 +2630,13 @@ export async function runPairedLiveRun({
   // already published (`config.PipeName`, the same string the Mod reads) is the only wait, and it is bounded.
   let session = await openSessionWhenThePipeExists(openSession, { now, pollMs });
   noteSessionSegment(session);
+  const programReceiptSync = createProgramReceiptSync({
+    getClient: () => session?.client,
+    receipts,
+    timeline,
+    startedAtMs,
+    now,
+  });
   const rawObserve = observe ?? (() => observeFresh(session.client));
   // EVERY OBSERVATION BECOMES A SAMPLE, from one wrapper rather than at the seven call sites: the census is a fact
   // about the run, and a call site that forgot to record would silently shrink its population.
@@ -3324,6 +3324,7 @@ export async function runPairedLiveRun({
     let coopChoreHandedBack = false;
     const coopAnnounced = new Set();
     for (let tick = 0; tick < tickCeiling && now() < deadline; tick += 1) {
+      await programReceiptSync.sync({ hhmm: finalGameTime });
       const currentNow = now();
       if (receipts.length !== lastProgressReceipts || presentationPieces.length !== lastProgressPieces) {
         lastProgressReceipts = receipts.length;
@@ -3651,6 +3652,7 @@ export async function runPairedLiveRun({
       }
       await new Promise((resolveDelay) => setTimeout(resolveDelay, tickMs));
     }
+    await programReceiptSync.sync({ force: true, hhmm: finalGameTime });
     // THE TASK IS JUDGED BY ITS OWN PURPOSE, never by whether one of its actions happened (`task-purpose.mjs` holds the rule).
     const dayReceipts = receipts.slice(startMark);
     const purpose = judgeTaskPurpose(taskId, dayReceipts, observations);
@@ -4035,6 +4037,7 @@ export async function runPairedLiveRun({
         companionNightForDay.day !== undefined);
     // EVERYTHING BEFORE THE BOUNDARY IS DAY ONE, and this copy is taken before it so her own next-day receipts cannot
     // be read as day-one evidence for her own next-day claim.
+    await programReceiptSync.sync({ force: true });
     const dayOneReceipts = Object.freeze([...receipts]);
     // THE COVENANT WAS SPOKEN IF THE VOICE THAT CARRIED IT SETTLED, read from the channel's own record for that step: "a say succeeded" is not the same fact (runs 38-40 read any
     // `chat_sent` as the covenant and answered `covenantSpoken=true` about a promise nobody made).
@@ -4435,7 +4438,6 @@ export async function runPairedLiveRun({
   // account and the observation usage all describe every segment (see `collectPairedWholeRunReadings`), because a
   // cold-start segment read alone answers "she never observed anything" about a run that observed all day.
   const sessionJsonlPathsOfTheRun = sessionJsonlPaths();
-  const sessionJsonlPath = sessionJsonlPathsOfTheRun.at(-1) ?? null;
   const wholeRunReadings = collectPairedWholeRunReadings({
     sessionJsonlPaths: sessionJsonlPathsOfTheRun,
     // THE HOST SPEAKS THROUGH THE SUBPROCESS ITS TURN RAN IN: one entry per segment, so the delivery account
@@ -4444,10 +4446,10 @@ export async function runPairedLiveRun({
     hostLogText: resolveHostLog(traceDir),
     runDir: runtimeRoot,
     contextsRoot: join(runtimeRoot, "contexts"),
-    sessionId: sessionIdFromSessionRecord(sessionJsonlPath) ?? null,
+    sessionId: sessionIdFromSessionRecord(sessionJsonlPathsOfTheRun.at(-1) ?? null) ?? null,
     continuityId: identity,
   });
-  const programOutcomes = await collectPairedProgramOutcomes(session?.client, sessionJsonlPath);
+  const programOutcomes = await collectPairedProgramOutcomes(session?.client, sessionJsonlPathsOfTheRun);
   const programExecutions = programExecutionRows(programOutcomes);
   const scenarioOutcome = assessPairedScenarioOutcome({
     scenarioConfig,
@@ -4704,16 +4706,7 @@ export async function runPairedLiveRun({
       // is computed from the receipts, and they were never written down - so after a run finished nothing could be
       // recomputed or used to record a reference (measured 2026-11-30: `paired-verify-33`'s breadth reading ended at
       // `no_baseline_for_scenario` and its receipts were gone).
-      byAction: Object.freeze(
-        Object.fromEntries(
-          [
-            ...receipts
-              .map((receipt) => receipt?.actionId)
-              .filter((actionId) => typeof actionId === "string")
-              .reduce((tally, actionId) => tally.set(actionId, (tally.get(actionId) ?? 0) + 1), new Map()),
-          ].sort(([left], [right]) => left.localeCompare(right)),
-        ),
-      ),
+      byAction: summarizeReceiptActions(receipts),
       worldFacts: worldFacts.length,
       dayStarts: worldDayStartsFromFacts(worldFacts).length,
       contendedTile: tileKey(contendedTile),

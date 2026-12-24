@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readActivityPoints } from "./companion-activity.mjs";
 import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
@@ -24,7 +23,13 @@ import {
   runPairedPostResetScenarioProbe,
   chatTextFromReceipt as chatTextOfReceipt,
 } from "./paired-rainy-life-pair.mjs";
-import { executionsFromJournalEvents } from "./stardew-body-program-journal.mjs";
+import {
+  collectPairedProgramOutcomes,
+  nodeReceiptsFromProgramOutcomes,
+  safeParseJson,
+} from "./paired-companion-program-outcomes.mjs";
+
+export { collectPairedProgramOutcomes, nodeReceiptsFromProgramOutcomes };
 
 /**
  * Declarative live-run scenario configs and ground-truth assessments for focused midgame / leisure paired slices.
@@ -271,98 +276,6 @@ function mergeSucceededCounts({ receipts = [], programRows = [] }) {
   return counts;
 }
 
-/** Queries Body Program journal rows and node snapshots from the open bridge client + Pi session transcript. */
-export async function collectPairedProgramOutcomes(client, sessionJsonlPath) {
-  if (client === null || client === undefined) return [];
-  if (typeof client.programStatus !== "function" || typeof client.programEvents !== "function") return [];
-  const programIds = new Set();
-  if (typeof sessionJsonlPath === "string" && sessionJsonlPath.length > 0) {
-    try {
-      const raw = readFileSync(sessionJsonlPath, "utf8");
-      for (const match of raw.matchAll(/"programId"\s*:\s*"([^"]+)"/gu)) {
-        if (match[1]) programIds.add(match[1]);
-      }
-    } catch {
-      // Session file unreadable; rely on bridge unaddressed query below.
-    }
-  }
-  try {
-    const recent = await client.programStatus({});
-    const snapshotId = recent?.snapshot?.programId;
-    if (typeof snapshotId === "string" && snapshotId.length > 0) programIds.add(snapshotId);
-    for (const row of Array.isArray(recent?.programs) ? recent.programs : []) {
-      if (typeof row?.programId === "string" && row.programId.length > 0) programIds.add(row.programId);
-    }
-  } catch {
-    // Ignore unaddressed query error and read known IDs.
-  }
-  const outcomes = [];
-  for (const programId of programIds) {
-    try {
-      const status = await client.programStatus({ programId });
-      if (status?.code !== "found" || status.snapshot === null) continue;
-      const events = [];
-      let cursor = 0;
-      for (let page = 0; page < 128; page += 1) {
-        const result = await client.programEvents({ programId, cursor, pageSize: 32 });
-        if (result?.code !== "found") break;
-        const batch = Array.isArray(result.events) ? result.events : [];
-        events.push(...batch);
-        if (batch.length === 0 || result.nextCursor <= cursor) break;
-        cursor = result.nextCursor;
-      }
-      const executions = executionsFromJournalEvents(events);
-      outcomes.push({
-        programId,
-        observed: true,
-        dispatched: executions.length,
-        executions,
-        nodes: status.snapshot.nodes ?? [],
-      });
-    } catch {
-      // Skip unreadable program outcome without failing teardown.
-    }
-  }
-  return outcomes;
-}
-
-/** Projects settled Body Program node snapshots from bridge programStatus into scenario receipt rows. */
-export function nodeReceiptsFromProgramOutcomes(programOutcomes = []) {
-  const rows = [];
-  for (const outcome of Array.isArray(programOutcomes) ? programOutcomes : []) {
-    const programId = typeof outcome?.programId === "string" ? outcome.programId : null;
-    if (programId === null) continue;
-    for (const node of Array.isArray(outcome?.nodes) ? outcome.nodes : []) {
-      const actionId = typeof node?.actionId === "string" ? node.actionId : null;
-      const state = typeof node?.state === "string" ? node.state : null;
-      if (actionId === null || state === null) continue;
-      const tileDetail = Number.isInteger(node?.x) && Number.isInteger(node?.y) ? `tile=${node.x},${node.y}` : null;
-      const rawEvidence = typeof node?.evidence === "string" && node.evidence.length > 0 ? node.evidence : null;
-      const detail =
-        rawEvidence !== null && tileDetail !== null && !/(?:tile|target)=/u.test(rawEvidence)
-          ? `${tileDetail};${rawEvidence}`
-          : (rawEvidence ?? tileDetail);
-      const postMatch =
-        typeof node?.postconditionVerification === "string"
-          ? /\brequest=([A-Za-z0-9_-]+)/u.exec(node.postconditionVerification)
-          : null;
-      const requestId = postMatch?.[1] ?? null;
-      rows.push(
-        Object.freeze({
-          programId,
-          nodeId: typeof node?.nodeId === "string" ? node.nodeId : null,
-          actionId,
-          state,
-          ...(requestId ? { requestId } : {}),
-          reasonCode: node?.rejectionCode ?? node?.failureCode ?? null,
-          evidence: detail === null ? null : Object.freeze({ detail }),
-        }),
-      );
-    }
-  }
-  return Object.freeze(rows);
-}
-
 /** Reads settled companion sleep nodes from bridge programStatus when flat sleep receipts are suppressed. */
 export async function readPairedProgramSleepReceipts(client) {
   if (client === null || client === undefined || typeof client.programStatus !== "function") return [];
@@ -405,15 +318,6 @@ export async function readPairedProgramSleepReceipts(client) {
     }
   }
   return rows;
-}
-
-function safeParseJson(raw) {
-  if (typeof raw !== "string" || raw.length === 0) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
 }
 
 const CHORE_ACTIONS = new Set([

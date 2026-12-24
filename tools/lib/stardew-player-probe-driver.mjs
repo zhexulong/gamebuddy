@@ -248,6 +248,8 @@ export function receiptTargetTile(receipt, { parseEvidence }) {
   const parsed = parseEvidence(receipt?.evidence);
   const tile = typeof parsed.tile === "string" ? /^(-?[0-9]{1,9}),(-?[0-9]{1,9})$/u.exec(parsed.tile) : null;
   if (tile !== null) return Object.freeze({ x: Number(tile[1]), y: Number(tile[2]), source: "evidence.tile" });
+  const target = typeof parsed.target === "string" ? /^(-?[0-9]{1,9}),(-?[0-9]{1,9})$/u.exec(parsed.target) : null;
+  if (target !== null) return Object.freeze({ x: Number(target[1]), y: Number(target[2]), source: "evidence.target" });
   return null;
 }
 

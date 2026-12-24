@@ -1485,3 +1485,87 @@ test("assessEveningLeisureOutcome scopes passedOut to supervisedFactEndIndex and
   });
   assert.equal(gate.failedGate?.reason, "rainy_life_pair:passed_out");
 });
+
+test("nodeReceiptsFromProgramOutcomes preserves receiptReasonCode and expands for_each rows for purposeReceipts", async () => {
+  const { purposeReceipts } = await import("./day-shortfall-facts.mjs");
+  const { collectPairedProgramOutcomes } = await import("./paired-companion-scenarios.mjs");
+  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+
+  const realTillDetail =
+    "location=Farm;target=47,17;tool_selected=hoe;slot=1;tool_before=pickaxe;slot_before=3;before=none;after=HoeDirt;charge_requested=0;charge_applied=0;window=42,12:52,22;tiles_changed=1;changed=47:17;stamina_before=166.3;stamina_after=164.3;stamina_delta=-2;expected_stamina_cost=2";
+  const rows = nodeReceiptsFromProgramOutcomes([
+    {
+      programId: "plan_single_and_foreach",
+      nodes: [
+        {
+          nodeId: "n01",
+          actionId: "till_soil",
+          state: "succeeded",
+          x: 47,
+          y: 17,
+          receiptReasonCode: "soil_tilled",
+          evidence: realTillDetail,
+          postconditionVerification: "route_reentrant_terminal:state=Succeeded:request=req_till_1:revision=109",
+        },
+        {
+          nodeId: "n02",
+          actionId: "for_each",
+          state: "succeeded",
+          evidence: JSON.stringify({
+            rows: [
+              {
+                x: 48,
+                y: 17,
+                action: "till_soil",
+                state: "succeeded",
+                reasonCode: "soil_tilled",
+                detail: realTillDetail.replace(/47,17/g, "48,17").replace("47:17", "48:17"),
+              },
+            ],
+          }),
+          postconditionVerification: "for_each_pass:decided=1:succeeded=1:left_alone=0:omitted=0",
+        },
+      ],
+    },
+  ]);
+
+  assert.equal(rows.length, 2, "single node plus expanded for_each row");
+  assert.equal(rows[0].reasonCode, "soil_tilled");
+  assert.equal(rows[1].actionId, "till_soil");
+  assert.equal(rows[1].reasonCode, "soil_tilled");
+  const judged = purposeReceipts(rows);
+  assert.equal(
+    judged.admitted.length,
+    2,
+    `both programme till_soil outcomes must pass completion evidence: ${JSON.stringify(judged)}`,
+  );
+
+  const dir = mkdtempSync(join(tmpdir(), "paired-prog-sessions-"));
+  try {
+    const s1 = join(dir, "s1.jsonl");
+    const s2 = join(dir, "s2.jsonl");
+    writeFileSync(s1, '{"programId":"plan_day1"}\n');
+    writeFileSync(s2, '{"programId":"plan_day2"}\n');
+    const seen = [];
+    const client = {
+      async programStatus({ programId }) {
+        if (!programId) return { code: "found", snapshot: null, programs: [] };
+        seen.push(programId);
+        return {
+          code: "found",
+          snapshot: { programId, nodes: [{ nodeId: "n01", actionId: "till_soil", state: "succeeded" }] },
+        };
+      },
+      async programEvents() {
+        return { code: "found", events: [], nextCursor: 0 };
+      },
+    };
+    const collected = await collectPairedProgramOutcomes(client, [s1, s2]);
+    assert.deepEqual(seen.sort(), ["plan_day1", "plan_day2"]);
+    assert.equal(collected.length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
