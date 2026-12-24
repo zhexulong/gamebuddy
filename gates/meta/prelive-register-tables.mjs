@@ -217,6 +217,13 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:test-suite-wiring",
   },
   {
+    path: "gates/meta/check-ci-operation-redundancy.mjs",
+    reason:
+      "elsewhere: reads the workflow/package-script/tool-corpus operation graph for duplicate leaf " +
+      "operations in one CI job; runs in the CI gates job beside the workflow gates",
+    runsIn: "pnpm check:ci-operation-redundancy",
+  },
+  {
     path: "gates/meta/check-workflow-step-shape.mjs",
     reason:
       "elsewhere: reads `.github/workflows/*.yml` as STEP OBJECTS (exactly one of `run`/`uses`, no duplicate key inside a " +

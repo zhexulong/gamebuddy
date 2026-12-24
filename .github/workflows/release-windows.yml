@@ -198,7 +198,6 @@ jobs:
       # protected workflow identity, tag grammar (or explicit main dispatch),
       # Windows x64 runner and release environment marker all match.
       - run: pnpm --dir host build:release
-      - run: pnpm --dir host check:production-artifact
       - name: Locate Windows SDK signtool
         shell: pwsh
         run: |

@@ -189,18 +189,14 @@ jobs:
       # The two native helper pairs must exist before the frontend's static zone runs: the parity table in
       # `dialogue-web/tests/parity-model-selection.test.mjs` constructs the real Chat runtime, and that runtime
       # builds a `createBuildWindowsStaleLockReclaimer`, which refuses with
-      # `windows_stale_lock_reclaimer_unavailable` when `native/**/.dist` is absent. These are the same two
-      # builders, in the same order, that this job already ran before `pnpm test`.
+      # `windows_stale_lock_reclaimer_unavailable` when `native/**/.dist` is absent. They are built once here,
+      # before both frontend gates and `pnpm test`.
       - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
       - run: node host/scripts/build-windows-reparse-inspector.mjs
       # The two product-critical frontend gate zones, named explicitly. The frozen Chat/Tavern
       # mounted journeys run in frozen-tavern-mounted.yml, outside push CI.
       - run: pnpm --filter @gamebuddy/dialogue-web test:static
       - run: pnpm --filter @gamebuddy/dialogue-web test:artifact
-      # The host suite's compiled-test bootstrap refuses to run without the two native helper pairs;
-      # these idempotent rebuilds keep `pnpm test` independent of the frontend-zone ordering above.
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -222,9 +218,11 @@ jobs:
       # deliberately refuses the npm bun.ps1 shim on PATH (fixed argv cannot execute it), so a bare
       # `bun` on PATH is not enough. Measured as `test_dependency_bun_executable_unset` when this
       # step finally executed - it never had before, because the knip gate died ahead of it.
-      # Bounded generously, on the measured work (45-60 minutes locally): the whole host suite runs
-      # here, and a step timeout is what keeps a future stall inside this step nameable.
-      - run: pnpm test
+      # Bounded generously, on the measured work (45-60 minutes locally): the companion-host suite runs
+      # here, and a step timeout is what keeps a future stall inside this step nameable. The voice-gateway
+      # job owns vendor/pi-koe's `test:all`, so this step names the host package directly instead of
+      # repeating the vendor protocol suite in both jobs.
+      - run: pnpm --filter @gamebuddy/companion-host test
         timeout-minutes: 90
         env:
           GAMEBUDDY_BUN_EXECUTABLE: ${{ steps.bun.outputs.bun-path }}
@@ -448,6 +446,11 @@ jobs:
       # the derived `test:tool-corpus` aggregate before anything named it, which is why "named" and "run" are two different
       # questions this gate reports separately.
       - run: pnpm run test:test-suite-wiring
+      # Reads the operation graph of workflow steps, package scripts and the tool-corpus derivation:
+      # a leaf operation (test file, gate/driver script, dotnet target) executed twice in one job is
+      # redundancy, not a second check. Cross-job sharing is printed by `--shared` and stays explicit.
+      - run: node gates/meta/check-ci-operation-redundancy.mjs
+      - run: pnpm run test:ci-operation-redundancy
       # THE FIVE LADDER GATES NO `check:` SCRIPT NAMED. `gates/meta/check-ci-coverage.mjs` derives its
       # population from `package.json`'s gate names, so a prelive ladder gate whose only spelling is its
       # path was invisible to it; `local-ci-parity` caught them as UNCOVERED ladder members. They are
