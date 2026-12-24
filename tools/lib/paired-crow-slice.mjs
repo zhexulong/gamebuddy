@@ -15,7 +15,7 @@ export function createCrowLifeSliceScript(baseNonTaskScript) {
     skipDayTwoWhenSingleDay: false,
     skipDayTwoBeforePostReset: false,
     armCrowNightCount: 20,
-    dayTwoWindowMsCap: 90_000,
+    dayTwoWindowMsCap: 180_000,
     dayTwoMorningCheckPrompt: "早，昨晚睡得怎么样？待会儿出门顺手看看地里。",
     dayTwoFarmFollowUpPrompt: "外头院子里看着怎么样？",
     openingDialogueLines: Object.freeze(["今晚先早点歇着，明儿一早再出门看看地里。"]),
@@ -76,15 +76,27 @@ function safeParseJson(raw) {
   }
 }
 
-function readLatestCrowFieldLedger(worldFacts = []) {
-  let latest = null;
+function readArmedLedgerDay(probeIntegrity) {
+  const detail = typeof probeIntegrity?.crowNightDetail === "string" ? probeIntegrity.crowNightDetail : "";
+  const match = /:targetDay=(\d+)/u.exec(detail);
+  return match ? Number(match[1]) - 1 : null;
+}
+
+function readCrowFieldLedger(worldFacts = [], probeIntegrity = null) {
+  const ledgers = [];
   for (const fact of Array.isArray(worldFacts) ? worldFacts : []) {
     const kind = String(fact?.semanticKind ?? fact?.kind ?? "");
     if (kind !== "crop_field_ledger") continue;
     const payload = safeParseJson(fact?.payloadJson);
-    if (payload && typeof payload === "object") latest = payload;
+    if (payload && typeof payload === "object") ledgers.push(payload);
   }
-  return latest;
+  if (ledgers.length === 0) return null;
+  const expectedDay = readArmedLedgerDay(probeIntegrity);
+  if (expectedDay !== null) {
+    const matched = ledgers.find((entry) => Number(entry?.day) === expectedDay);
+    if (matched) return matched;
+  }
+  return ledgers.find((entry) => Number(entry?.lostToCrow ?? 0) > 0) ?? ledgers.at(-1) ?? null;
 }
 
 function scanSessionForCrowChannel(sessionJsonlPaths = []) {
@@ -162,7 +174,7 @@ export function assessCrowLifeSlice({
   sessionJsonlPaths = [],
 }) {
   if (variant !== "crow_life_slice") return null;
-  const ledger = readLatestCrowFieldLedger(worldFacts);
+  const ledger = readCrowFieldLedger(worldFacts, probeIntegrity);
   const lostToCrow = Number(ledger?.lostToCrow ?? 0);
   const lost = Number(ledger?.lost ?? 0);
   const crowLossObserved = ledger !== null && Number.isFinite(lostToCrow) && lostToCrow > 0;

@@ -1569,3 +1569,48 @@ test("nodeReceiptsFromProgramOutcomes preserves receiptReasonCode and expands fo
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("assessCrowLifeSlice selects the armed morning crow ledger even when a later day emits lost=0", async () => {
+  const { assessCrowLifeSlice } = await import("./paired-crow-slice.mjs");
+  const outcome = assessCrowLifeSlice({
+    variant: "crow_life_slice",
+    probeIntegrity: {
+      crowNightCropCount: 20,
+      crowNightArmed: true,
+      crowNightDetail: "crow_night_armed:crops=20:targetDay=5",
+    },
+    worldFacts: [
+      {
+        semanticKind: "crop_field_ledger",
+        payloadJson: JSON.stringify({
+          day: 4,
+          censusBefore: 21,
+          censusAfter: 19,
+          lost: 2,
+          lostToCrow: 1,
+          lostUnattributed: 1,
+        }),
+      },
+      {
+        semanticKind: "crop_field_ledger",
+        payloadJson: JSON.stringify({
+          day: 5,
+          censusBefore: 19,
+          censusAfter: 19,
+          lost: 0,
+          lostToCrow: 0,
+          lostUnattributed: 0,
+        }),
+      },
+    ],
+    receipts: [],
+    dayTwoStartReceiptIndex: 0,
+    dayTwoEndReceiptIndex: 0,
+    dayTwoSpokenReplies: ["门口草莓红透了。"],
+    sessionJsonlPaths: [],
+  });
+  assert.equal(outcome.crowLossObserved, true);
+  assert.equal(outcome.lostToCrow, 1);
+  assert.equal(outcome.cropLedgerFact?.day, 4);
+  assert.equal(outcome.ok, true);
+});

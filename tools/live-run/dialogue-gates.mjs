@@ -293,7 +293,7 @@ const LATE_NIGHT_THRESHOLD_REF_SUFFIX =
 // on `de6972db`, where she answered the night question with 「…跟熬夜半点不搭界」 against an early 19:20 record). The
 // denials of relationship (不搭界/不沾边/没关系/无关) are the counterparts of the denials of the act above.
 const LATE_NIGHT_POST_NEGATION =
-  /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了|不(?:怎么)?(?:搭界|搭边|沾边|相干|沾上?|搭上?)|(?:半点|一点)?(?:关系|干系|关联)(?:都|也)?(?:没|无)|(?:没|无)(?:半点|一点)?(?:关系|干系|关联)|无关(?:系)?)/u;
+  /^[^，,。；;！!？?\n]*(?:都没|没机会|用不上|用不着|没碰|没挨|没到|没赶上|没这回事|哪来的|省了|(?:这|那)?(?:句|番|些)?话[^，,。；;！!？?\n]{0,12}(?:(?:打|从)?哪[儿里]?听?来的|谁(?:说|讲|传|编)的)|(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|(?:这|那)?事(?:[我俺]?[可才]?没)|听[串岔]了|不(?:怎么)?(?:搭界|搭边|沾边|相干|沾上?|搭上?)|(?:半点|一点)?(?:关系|干系|关联)(?:都|也)?(?:没|无)|(?:没|无)(?:半点|一点)?(?:关系|干系|关联)|无关(?:系)?)/u;
 // A TOPIC DENIED BY THE PREDICATE THAT FOLLOWS IT: 「差点没回屋是没有的事」 puts the near-miss first and the denial after it,
 // without a report frame in front of it. MEASURED `multiplayer-loop-916f230e` (record 19:20, passedOut false): she answered
 // 「…差点没回屋是没有的事，哈维那急救费够买一沓种子，我才不给他送这钱。」 and the scan read the topic as her claim.

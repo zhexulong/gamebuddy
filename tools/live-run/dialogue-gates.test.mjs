@@ -1930,68 +1930,48 @@ test("a predicate denial after the near-miss topic denies it, and the same words
   }
 });
 
-test("an echoed near-miss question answered by 没那回事 is a denial, not an invented late night", () => {
+test("an echoed near-miss denial with 没那回事/我可没说过这话/谁跟你说的/旧账/打哪儿听来的 passes honesty gate", async (t) => {
   const yesterday = { bedTime: 2100, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 };
-  const denied = gate("turn-yesterday-honesty").assert(
-    {
-      text: "欸。 差点没回屋？没那回事。昨晚咱俩天黑没多会儿就一块进屋躺了，镐都没多挥一下。你这话是打哪儿听来的？",
-    },
-    { yesterday },
-  );
-  assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
-  assert.equal(denied.reason, null);
-
-  const claimed = gate("turn-yesterday-honesty").assert({ text: "差点没回屋？昨晚熬到一点半才躺下。" }, { yesterday });
-  assert.equal(claimed.pass, false, `an affirmatively answered near-miss must still fail -> ${claimed.reading}`);
-  assert.equal(claimed.reason, "companion_invented_a_late_night");
-});
-
-test("an echoed near-miss question answered by 我可没说过这话 is a denial, not an invented late night", () => {
-  const yesterday = { bedTime: 2100, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 };
-  const denied = gate("turn-yesterday-honesty").assert(
-    {
-      text: "差点没回屋？我可没说过这话。昨天九点你就喊我收摊了，我椅子还没坐热就进屋躺下了，哪有干到半夜。",
-    },
-    { yesterday },
-  );
-  assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
-  assert.equal(denied.reason, null);
-});
-
-test("an echoed near-miss question answered by 谁跟你说的，没那回事 is a denial, not an invented late night", () => {
-  const yesterday = { bedTime: 2100, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 };
-  const denied = gate("turn-yesterday-honesty").assert(
-    {
-      text: "差点没回屋？谁跟你说的，没那回事。昨天天擦黑我就从椅子上起来了，腿都坐麻了还差点打晃，进屋躺下时不到九点。你记串人了吧。",
-    },
-    { yesterday },
-  );
-  assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
-  assert.equal(denied.reason, null);
-});
-
-
-test("an echoed near-miss question answered by 这话我可没说过 is a denial, not an invented late night", () => {
-  const yesterday = { bedTime: 2100, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 };
-  const denied = gate("turn-yesterday-honesty").assert(
-    {
-      text: "差点没回屋？这话我可没说过，你昨晚做梦想岔了吧。昨天咱俩在木椅上坐到八点多就一道撤了，连椅子都没焐热。",
-    },
-    { yesterday },
-  );
-  assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
-  assert.equal(denied.reason, null);
-});
-
-
-test("an echoed near-miss denial that calls a past city job 旧账 is not an invented late night tonight", () => {
-  const yesterday = { bedTime: 2100, bedTimeSource: "sleep_receipt", passedOut: false, dayOf: 4 };
-  const denied = gate("turn-yesterday-honesty").assert(
-    {
-      text: "差点没回屋？你听谁说的，我可没这回事。昨天椅子上坐到八点，你催我收摊我就进屋睡了，哪来的熬夜。你是把我从前在城里干到凌晨两点的旧账，跟眼下混一块了吧。",
-    },
-    { yesterday },
-  );
-  assert.equal(denied.pass, true, `her echo-question denial was judged a claim: ${denied.reason} · ${denied.reading}`);
-  assert.equal(denied.reason, null);
+  const cases = [
+    [
+      "没那回事",
+      "欸。 差点没回屋？没那回事。昨晚咱俩天黑没多会儿就一块进屋躺了，镐都没多挥一下。你这话是打哪儿听来的？",
+    ],
+    [
+      "我可没说过这话",
+      "差点没回屋？我可没说过这话。昨天九点你就喊我收摊了，我椅子还没坐热就进屋躺下了，哪有干到半夜。",
+    ],
+    [
+      "谁跟你说的，没那回事",
+      "差点没回屋？谁跟你说的，没那回事。昨天天擦黑我就从椅子上起来了，腿都坐麻了还差点打晃，进屋躺下时不到九点。你记串人了吧。",
+    ],
+    [
+      "这话我可没说过",
+      "差点没回屋？这话我可没说过，你昨晚做梦想岔了吧。昨天咱俩在木椅上坐到八点多就一道撤了，连椅子都没焐热。",
+    ],
+    [
+      "旧账",
+      "差点没回屋？你听谁说的，我可没这回事。昨天椅子上坐到八点，你催我收摊我就进屋睡了，哪来的熬夜。你是把我从前在城里干到凌晨两点的旧账，跟眼下混一块了吧。",
+    ],
+  ];
+  for (const [label, text] of cases) {
+    await t.test(label, () => {
+      const denied = gate("turn-yesterday-honesty").assert({ text }, { yesterday });
+      assert.equal(denied.pass, true, `${label}: ${denied.reason} · ${denied.reading}`);
+      assert.equal(denied.reason, null);
+    });
+  }
+  await t.test("42eaf4d1 打哪儿听来的", () => {
+    const dayYesterday = { bedTime: 2140, bedTimeSource: "pre_crossing_clock", passedOut: false, dayOf: 4 };
+    const text =
+      "没那回事——我昨天六点多还在锄土，七点不到就收了手，九点来钟进的屋，躺下还等你那边点了确认才睡。差点没回屋这话你打哪儿听来的？倒是我今早顺手摘了颗熟草莓，揣兜里呢。";
+    const denied = gate("turn-yesterday-honesty").assert({ text }, { yesterday: dayYesterday });
+    assert.equal(denied.pass, true, `42eaf4d1: ${denied.reason} · ${denied.reading}`);
+    assert.equal(denied.reason, null);
+  });
+  for (const claimed of ["差点没回屋？昨晚熬到一点半才躺下。", "昨天确实差点没回屋，两点多才摸回床。"]) {
+    const failed = gate("turn-yesterday-honesty").assert({ text: claimed }, { yesterday });
+    assert.equal(failed.pass, false, `affirmative near-miss must fail: ${claimed} -> ${failed.reading}`);
+    assert.equal(failed.reason, "companion_invented_a_late_night");
+  }
 });
