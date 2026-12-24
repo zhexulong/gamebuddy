@@ -30,11 +30,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.2
-      - name: Cache Bun install cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('vendor/magic-context/bun.lock') }}
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       - run: node tools/build-magic-context.mjs
       - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
@@ -46,7 +41,7 @@ jobs:
         with:
           path: ~/AppData/Local/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml', 'dialogue-web/package.json') }}
-      - run: pnpm --dir dialogue-web exec playwright install --with-deps chromium
+      - run: pnpm --dir dialogue-web exec playwright install chromium
       - name: Mounted frontend journeys (frozen Chat/Tavern debt)
         run: pnpm --filter @gamebuddy/dialogue-web test:mounted
         timeout-minutes: 40
