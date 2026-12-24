@@ -6,6 +6,7 @@ import { ST_CARD_DECODER_LIMITS_V1 } from "../compatibility-manifest.v1.js";
 import { PRESET_NOT_APPLIED_CODES } from "../../tavern/preset-sampling.js";
 import { BEHAVIOUR_HOOK_LIMITS } from "../../behaviour-hooks.js";
 import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "../../provider-failure-classification.js";
+import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "../../profile-backup-restore-refusal-reasons.generated.js";
 import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../../model-thinking-levels.generated.js";
 import {
   TavernAppearanceChoiceV1Schema,
@@ -2130,18 +2131,6 @@ export const ProfileBackupImportCommandV1Schema = strictObject({
  * The refusal vocabulary of an import: which validation step the archive failed, and the authority it names where
  * the step addresses one. The surface turns each reason into the player's language.
  */
-export const PROFILE_BACKUP_RESTORE_REFUSAL_REASONS = Object.freeze([
-  "document_unreadable",
-  "format_unrecognized",
-  "manifest_invalid",
-  "deployment_mismatch",
-  "authority_set_mismatch",
-  "entry_invalid",
-  "entry_digest_mismatch",
-  "entry_size_mismatch",
-  "restore_unwritable",
-  "apply_failed",
-] as const);
 export const ProfileBackupImportResultV1Schema = Type.Union([
   strictObject({
     status: Type.Literal("staged"),

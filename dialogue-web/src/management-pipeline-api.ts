@@ -63,6 +63,7 @@ import {
 import { CONNECTION_THINKING_LEVELS, type TavernConnectionThinkingLevelV1 } from "./model-thinking-levels.generated";
 import { NAVIGATION_ITEM_IDS } from "./tavern-navigation-item-ids.generated";
 import { PROVIDER_FAILURES, type ProviderFailureV1 } from "./provider-failure-classes.generated";
+import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "./profile-backup-restore-refusal-reasons.generated";
 import { TURN_PROBLEM_CODES, type TurnProblemCodeV1 } from "./turn-terminal-failure-reasons.generated";
 import {
   CHAT_COMPANION_KEYS,
@@ -2222,19 +2223,6 @@ const PROFILE_BACKUP_REFUSED_KEYS = ["status", "unreadable"] as const;
 const PROFILE_BACKUP_IMPORT_COMMAND_KEYS = ["apiVersion", "document"] as const;
 const PROFILE_BACKUP_IMPORT_STAGED_KEYS = ["status", "authorities", "entries", "restartRequired"] as const;
 const PROFILE_BACKUP_IMPORT_REFUSED_KEYS = ["status", "reason", "authority"] as const;
-/** The Host's refusal vocabulary (`PROFILE_BACKUP_RESTORE_REFUSAL_REASONS` in the contract), mirrored once. */
-const PROFILE_BACKUP_RESTORE_REFUSAL_REASONS = [
-  "document_unreadable",
-  "format_unrecognized",
-  "manifest_invalid",
-  "deployment_mismatch",
-  "authority_set_mismatch",
-  "entry_invalid",
-  "entry_digest_mismatch",
-  "entry_size_mismatch",
-  "restore_unwritable",
-  "apply_failed",
-] as const;
 // Mirrors the contract's own authority-id and file-name shapes. No list of authority ids crosses
 // this mirror: the set is the Host's own declaration, and a copy here would be a second spelling
 // of it that agrees today and disagrees the week a member is added.

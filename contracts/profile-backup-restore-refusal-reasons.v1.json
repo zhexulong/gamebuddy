@@ -1,0 +1,28 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The closed set of whole-profile backup restore refusal reasons the Host validates and the browser maps to player copy.",
+  "members": [
+    "document_unreadable",
+    "format_unrecognized",
+    "manifest_invalid",
+    "deployment_mismatch",
+    "authority_set_mismatch",
+    "entry_invalid",
+    "entry_digest_mismatch",
+    "entry_size_mismatch",
+    "restore_unwritable",
+    "apply_failed"
+  ],
+  "outputs": {
+    "host": {
+      "path": "host/src/profile-backup-restore-refusal-reasons.generated.ts",
+      "symbol": "PROFILE_BACKUP_RESTORE_REFUSAL_REASONS",
+      "type": "ProfileBackupRestoreRefusalReason"
+    },
+    "ts": {
+      "path": "dialogue-web/src/profile-backup-restore-refusal-reasons.generated.ts",
+      "symbol": "PROFILE_BACKUP_RESTORE_REFUSAL_REASONS",
+      "type": "ProfileBackupRestoreRefusalReasonV1"
+    }
+  }
+}

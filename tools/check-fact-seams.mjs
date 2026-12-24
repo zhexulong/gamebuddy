@@ -213,6 +213,7 @@ export const SEAMS = Object.freeze([
     // and one contract owns the four words, so this is one authority emitted in two module formats - the shape this seam exists
     // for - not a second declaration.
     ["the config-field classification vocabulary", "config-field-classifications", "the vocabulary contract lane"],
+    ["profile backup restore refusal reasons", "profile-backup-restore-refusal-reasons", "the profile backup lane"],
   ].map((args) => generatedContractSeam(...args)),
   // ─── The game contract's status vocabularies, held to the contract by the drift gate ───
   //

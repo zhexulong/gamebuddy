@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { DEPLOYMENT_PRINCIPAL_KEYS } from "../deployment-principal.generated.js";
+import type { ProfileBackupRestoreRefusalReason } from "../profile-backup-restore-refusal-reasons.generated.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
 import { identityKey } from "../runtime-identity.js";
 import { MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES } from "../tavern/browser-contract/index.js";
@@ -25,18 +27,6 @@ const PENDING_FILE = "pending.json";
  * The request-body ceiling for `profile.backup.import` lives in the browser contract
  * (`MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES`), which is the one bound both the validator and the dispatcher read.
  */
-
-export type ProfileBackupRestoreRefusalReason =
-  | "document_unreadable"
-  | "format_unrecognized"
-  | "manifest_invalid"
-  | "deployment_mismatch"
-  | "authority_set_mismatch"
-  | "entry_invalid"
-  | "entry_digest_mismatch"
-  | "entry_size_mismatch"
-  | "restore_unwritable"
-  | "apply_failed";
 
 export type ProfileBackupRestoreResult =
   | Readonly<{ status: "staged"; authorities: number; entries: number; restartRequired: true }>
@@ -165,9 +155,8 @@ export function validateProfileBackupDocument(documentText: unknown, deployment:
   )
     return refuse("manifest_invalid");
   const principal = archiveDeployment.principal;
-  if (!isRecord(principal) || !exactKeys(principal, ["playerId", "companionId", "continuityId"]))
-    return refuse("manifest_invalid");
-  const principalValues = [principal.playerId, principal.companionId, principal.continuityId];
+  if (!isRecord(principal) || !exactKeys(principal, DEPLOYMENT_PRINCIPAL_KEYS)) return refuse("manifest_invalid");
+  const principalValues = DEPLOYMENT_PRINCIPAL_KEYS.map((key) => principal[key]);
   if (!principalValues.every((value) => typeof value === "string" && IDENTIFIER.test(value)))
     return refuse("manifest_invalid");
   if (
