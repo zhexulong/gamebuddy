@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'windows_required' }
 if ([string]::IsNullOrWhiteSpace($JobAssemblyPath) -or -not (Test-Path -LiteralPath $JobAssemblyPath -PathType Leaf)) { throw 'job_assembly_missing' }
 
-Add-Type -Path $JobAssemblyPath
+[void][System.Reflection.Assembly]::LoadFrom($JobAssemblyPath)
 
 
 function Quote-Argument([string]$value) {

@@ -211,7 +211,31 @@ function assertLaunchSpec(options: GameAdapterProcessLaunchOptions): void {
 
 function windowsHelperEnvironment(): Readonly<Record<string, string>> {
   const environment: Record<string, string> = {};
-  for (const key of ["OS", "SystemRoot", "SYSTEMROOT", "windir", "SystemDrive", "PATH"]) {
+  for (const key of [
+    "OS",
+    "SystemRoot",
+    "SYSTEMROOT",
+    "windir",
+    "SystemDrive",
+    "PATH",
+    "PATHEXT",
+    "ComSpec",
+    "TEMP",
+    "TMP",
+    "USERPROFILE",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "PSModulePath",
+    "PROCESSOR_ARCHITECTURE",
+    "NUMBER_OF_PROCESSORS",
+  ]) {
     const value = process.env[key];
     if (value !== undefined) environment[key] = value;
   }
