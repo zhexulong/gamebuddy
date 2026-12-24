@@ -33,6 +33,7 @@ import {
   STARDEW_MOD_FOLDER_ALIASES,
 } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { DEPLOYMENT_PRINCIPAL_KEYS } from "../deployment-principal.generated.mjs";
+import { DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS } from "../deployment-manifest-top-level-keys.generated.mjs";
 import { assessDeployedModFreshness } from "./live-run-artifact-freshness.mjs";
 import {
   probeDesktopSupervisor,
@@ -51,14 +52,6 @@ const DEFAULT_REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)),
 const OPAQUE_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 const SAFE_ASSEMBLY_NAME = /^[A-Za-z0-9._-]+\.dll$/u;
 const MOD_MANIFEST_REQUIRED_FIELDS = Object.freeze(["Name", "UniqueID", "Version", "EntryDll"]);
-const DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS = Object.freeze([
-  "schemaVersion",
-  "topology",
-  "runtimeRoot",
-  "principal",
-  "bootstrapOperationId",
-  "authorityGeneration",
-]);
 const DEPLOYMENT_MANIFEST_TOPOLOGY = "independent_chat_and_game_surfaces";
 
 const boundedText = (value, limit = DETAIL_LIMIT) => {

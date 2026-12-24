@@ -1,0 +1,23 @@
+{
+  "schema": "gamebuddy-deployment-manifest-top-level-key-set/v1",
+  "purpose": "The exact top-level keys a Host deployment manifest must carry, and no others.",
+  "members": [
+    "schemaVersion",
+    "topology",
+    "runtimeRoot",
+    "principal",
+    "bootstrapOperationId",
+    "authorityGeneration"
+  ],
+  "outputs": {
+    "ts": {
+      "path": "host/src/deployment-manifest-top-level-keys.generated.ts",
+      "symbol": "DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS",
+      "type": "DeploymentManifestTopLevelKey"
+    },
+    "mjs": {
+      "path": "tools/deployment-manifest-top-level-keys.generated.mjs",
+      "symbol": "DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS"
+    }
+  }
+}

@@ -178,6 +178,7 @@ export const SEAMS = Object.freeze([
   },
   ...[
     ["deployment principal keys", "deployment-principal", "the deployment identity lane"],
+    ["deployment manifest top-level keys", "deployment-manifest-top-level-keys", "the deployment identity lane"],
     ["observe-scene truncation reasons", "observe-scene-truncation-reasons", "the stardew harness lane"],
     ["chat turn terminal states", "chat-turn-terminal-states", "the chat live-run lane"],
     ["chat lifecycle statuses", "chat-lifecycle-statuses", "the tavern chat management lane"],
