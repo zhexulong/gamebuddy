@@ -180,19 +180,20 @@ jobs:
       # languages: `tsc` over `host/tsconfig.json`, and the Mod build `tools/live-run/frontend/phases/build.ps1`
       # §2 runs. A runner has no game folder, so the Mod half prints `head_build_mod_skipped:` and the
       # step exits 0 with that marker - the marker is what makes it "not measured" rather than a pass.
+      # The two native helper pairs must exist before the head-build's derived compiled tests,
+      # the frontend's static zone, and `pnpm test` run: the parity table in
+      # `dialogue-web/tests/parity-model-selection.test.mjs` constructs the real Chat runtime, and
+      # that runtime builds a `createBuildWindowsStaleLockReclaimer`, which refuses with
+      # `windows_stale_lock_reclaimer_unavailable` when `native/**/.dist` is absent. They are built
+      # once here, before all of those steps.
+      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
+      - run: node host/scripts/build-windows-reparse-inspector.mjs
       - run: pnpm check:head-build
       - run: node gates/arch/check-publint.mjs
       - run: pnpm report:clones
       # This builds only the browser's contributor-quality bundle; ordinary CI
       # has no authority to assemble a Host production generation.
       - run: pnpm --filter @gamebuddy/dialogue-web build
-      # The two native helper pairs must exist before the frontend's static zone runs: the parity table in
-      # `dialogue-web/tests/parity-model-selection.test.mjs` constructs the real Chat runtime, and that runtime
-      # builds a `createBuildWindowsStaleLockReclaimer`, which refuses with
-      # `windows_stale_lock_reclaimer_unavailable` when `native/**/.dist` is absent. They are built once here,
-      # before both frontend gates and `pnpm test`.
-      - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
-      - run: node host/scripts/build-windows-reparse-inspector.mjs
       # The two product-critical frontend gate zones, named explicitly. The frozen Chat/Tavern
       # mounted journeys run in frozen-tavern-mounted.yml, outside push CI.
       - run: pnpm --filter @gamebuddy/dialogue-web test:static
