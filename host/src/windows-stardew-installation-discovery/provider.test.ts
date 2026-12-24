@@ -460,3 +460,38 @@ test("GOG's own metadata diagnostics are carried through by name", async () => {
   });
   assert.deepEqual((await provider.discover()).diagnostics, ["gog-metadata-malformed", "no-candidates"]);
 });
+
+test("a mod-loader probe that throws names an unreadable probe instead of reporting a missing loader", async () => {
+  const provider = createStardewInstallationDiscoveryProvider({
+    source: source([["steam-vdf", "C:\\Steam"]]),
+    readFile: async () => manifest,
+    probe: async () => {
+      throw new Error("probe failed");
+    },
+  });
+  const result = await provider.discover();
+  assert.deepEqual(result.candidates, []);
+  assert.deepEqual([...result.diagnostics].sort(), ["mod-loader-unreadable", "no-candidates"]);
+});
+
+test("a mod-loader probe that could not look is unreadable on every channel, never a confirmed missing loader", async () => {
+  const gogRoot = "D:\\GOG Games\\Stardew Valley";
+  const storeRoot = "C:\\Program Files\\ModifiableWindowsApps\\Stardew Valley";
+  const provider = createStardewInstallationDiscoveryProvider({
+    source: steamWithoutRoots(),
+    gog: Object.freeze({
+      read: async () => Object.freeze({ roots: Object.freeze([gogRoot]), diagnostics: Object.freeze([]) }),
+      probe: async () => Object.freeze({ readable: true, gameExecutable: true }),
+    }),
+    microsoftStore: microsoftStoreSource([storeRoot]),
+    probe: async () => Object.freeze({ readable: false, smapi: false }),
+  });
+  const result = await provider.discover();
+  assert.deepEqual(result.candidates, []);
+  assert.equal(
+    result.diagnostics.filter((diagnostic) => diagnostic === "mod-loader-unreadable").length,
+    2,
+    "both the GOG and Microsoft Store roots name the unreadable loader probe",
+  );
+  assert.equal(result.diagnostics.includes("no-candidates"), true);
+});

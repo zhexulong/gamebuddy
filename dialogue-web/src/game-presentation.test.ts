@@ -40,6 +40,7 @@ const SOURCE_READ_FAILURES = [
   // The Microsoft Store channel's own two read failures.
   "microsoft-store-unavailable",
   "microsoft-store-root-unreadable",
+  "mod-loader-unreadable",
 ];
 
 const INSTALLATION_STATES: readonly InstallationDiscoveryState[] = [

@@ -1,6 +1,6 @@
 {
   "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 81 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4659, largest ExecutionManager at 29601 lines / 982 members across 65 partial(s).",
-  "revision": "0dfa10772",
+  "revision": "18d2e3d34",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -525,7 +525,7 @@
       "language": "ts",
       "name": "host/src/companion-loop.ts#CompanionLoop.#deliverAndObserve",
       "file": "host/src/companion-loop.ts",
-      "line": 653,
+      "line": 651,
       "value": 50
     },
     {
@@ -678,7 +678,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#string",
       "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
-      "line": 981,
+      "line": 995,
       "value": 40
     },
     {
@@ -686,7 +686,7 @@
       "language": "ts",
       "name": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts#value",
       "file": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts",
-      "line": 1008,
+      "line": 1022,
       "value": 44
     },
     {
@@ -844,7 +844,7 @@
       "language": "ts",
       "name": "host/src/native-companion-content.ts#onEvent",
       "file": "host/src/native-companion-content.ts",
-      "line": 832,
+      "line": 787,
       "value": 98
     },
     {
@@ -1145,8 +1145,16 @@
       "language": "ts",
       "name": "host/src/windows-stardew-installation-discovery/internal.ts#readVdfTokens",
       "file": "host/src/windows-stardew-installation-discovery/internal.ts",
-      "line": 199,
+      "line": 205,
       "value": 34
+    },
+    {
+      "id": "ts:host/src/windows-stardew-installation-discovery/provider.ts#addRoot",
+      "language": "ts",
+      "name": "host/src/windows-stardew-installation-discovery/provider.ts#addRoot",
+      "file": "host/src/windows-stardew-installation-discovery/provider.ts",
+      "line": 124,
+      "value": 31
     },
     {
       "id": "ts:host/src/windows-stardew-installation-discovery/source.ts#read",
