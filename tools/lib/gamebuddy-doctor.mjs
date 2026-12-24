@@ -23,17 +23,13 @@ import {
   outputRoot as RECLAIMER_OUTPUT_ROOT,
   repositoryRoot as RECLAIMER_REPOSITORY_ROOT,
 } from "../../host/scripts/build-windows-stale-lock-reclaimer.mjs";
-import {
-  verifyWindowsReparseInspectorPair,
-  verifyWindowsStaleLockReclaimerPair,
-} from "../../host/scripts/production-artifact.mjs";
 import { resolveStardewFixtureRoots } from "../../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
 import {
   STARDEW_MOD_FOLDER,
   STARDEW_MOD_FOLDER_ALIASES,
 } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
-import { DEPLOYMENT_PRINCIPAL_KEYS } from "../deployment-principal.generated.mjs";
 import { DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS } from "../deployment-manifest-top-level-keys.generated.mjs";
+import { DEPLOYMENT_PRINCIPAL_KEYS } from "../deployment-principal.generated.mjs";
 import { assessDeployedModFreshness } from "./live-run-artifact-freshness.mjs";
 import {
   probeDesktopSupervisor,
@@ -548,7 +544,7 @@ const HELPER_LAYOUTS = Object.freeze({
     helperFileName: REPARSE_HELPER_FILE,
     manifestFileName: REPARSE_MANIFEST_FILE,
     scriptName: "host/scripts/build-windows-reparse-inspector.mjs",
-    verify: verifyWindowsReparseInspectorPair,
+    verifyExport: "verifyWindowsReparseInspectorPair",
   }),
   reclaimer: Object.freeze({
     id: "helper_stale_lock_reclaimer",
@@ -558,7 +554,7 @@ const HELPER_LAYOUTS = Object.freeze({
     helperFileName: RECLAIMER_HELPER_FILE,
     manifestFileName: RECLAIMER_MANIFEST_FILE,
     scriptName: "host/scripts/build-windows-stale-lock-reclaimer.mjs",
-    verify: verifyWindowsStaleLockReclaimerPair,
+    verifyExport: "verifyWindowsStaleLockReclaimerPair",
   }),
 });
 
@@ -581,7 +577,10 @@ async function helperCheck(layout, { repositoryRoot, platform }) {
       `rebuild the pair with node ${layout.scriptName}`,
     );
   try {
-    await layout.verify({
+    const artifact = await import("../../host/scripts/production-artifact.mjs");
+    const verify = artifact[layout.verifyExport];
+    if (typeof verify !== "function") throw new Error("doctor_helper_verifier_missing");
+    await verify({
       root: join(repositoryRoot, "host"),
       descriptor: {
         destination: layout.hostRelative,
