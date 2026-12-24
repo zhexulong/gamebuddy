@@ -180,6 +180,23 @@ test("Host bootstrap reaches private composition construction for a valid root a
       join(generationRoot, "deployment-principal.generated.js"),
     );
     await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup-restore-refusal-reasons.generated.js"),
+      join(generationRoot, "profile-backup-restore-refusal-reasons.generated.js"),
+    );
+    await cp(resolve(sourceDirectory, "..", "..", "runtime-identity.js"), join(generationRoot, "runtime-identity.js"));
+    await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup", "profile-backup-restore.js"),
+      join(generationRoot, "profile-backup", "profile-backup-restore.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup", "profile-backup-authorities.js"),
+      join(generationRoot, "profile-backup", "profile-backup-authorities.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup", "profile-backup-limits.js"),
+      join(generationRoot, "profile-backup", "profile-backup-limits.js"),
+    );
+    await cp(
       resolve(sourceDirectory, "..", "..", "desktop-presentation-handoff.internal.js"),
       join(generationRoot, "desktop-presentation-handoff.internal.js"),
     );

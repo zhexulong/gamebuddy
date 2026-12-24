@@ -7,6 +7,10 @@ import { PRESET_NOT_APPLIED_CODES } from "../../tavern/preset-sampling.js";
 import { BEHAVIOUR_HOOK_LIMITS } from "../../behaviour-hooks.js";
 import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "../../provider-failure-classification.js";
 import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "../../profile-backup-restore-refusal-reasons.generated.js";
+import {
+  MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
+  MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES,
+} from "../../profile-backup/profile-backup-limits.js";
 import { COMPANION_THINKING_LEVELS, type CompanionThinkingLevel } from "../../model-thinking-levels.generated.js";
 import {
   TavernAppearanceChoiceV1Schema,
@@ -2106,15 +2110,7 @@ export const ProfileBackupExportV1Schema = Type.Union([
   }),
 ]);
 
-/**
- * The upper bound of a backup document, in bytes, and the import body's ceiling.
- *
- * A whole-profile archive is base64 of every declared authority's bytes, so it is far above the management
- * surface's generic 24 KiB body; this bound leaves the JSON envelope room for the command around it and still
- * refuses an unbounded upload by name (`payload_too_large`).
- */
-export const MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES = 128 * 1024 * 1024;
-export const MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES = MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES * 2 + 8_192;
+export { MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES, MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES };
 
 /**
  * `profile.backup.import`: one whole-profile backup document, carried whole, to be restored by the next Host start.

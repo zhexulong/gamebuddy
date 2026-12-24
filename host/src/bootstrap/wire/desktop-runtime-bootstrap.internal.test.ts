@@ -160,6 +160,23 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       join(moduleDirectory, "deployment-principal.generated.js"),
     );
     await cp(
+      compiledArtifact("profile-backup-restore-refusal-reasons.generated.js"),
+      join(moduleDirectory, "profile-backup-restore-refusal-reasons.generated.js"),
+    );
+    await cp(compiledArtifact("runtime-identity.js"), join(moduleDirectory, "runtime-identity.js"));
+    await cp(
+      compiledArtifact("profile-backup", "profile-backup-restore.js"),
+      join(moduleDirectory, "profile-backup", "profile-backup-restore.js"),
+    );
+    await cp(
+      compiledArtifact("profile-backup", "profile-backup-authorities.js"),
+      join(moduleDirectory, "profile-backup", "profile-backup-authorities.js"),
+    );
+    await cp(
+      compiledArtifact("profile-backup", "profile-backup-limits.js"),
+      join(moduleDirectory, "profile-backup", "profile-backup-limits.js"),
+    );
+    await cp(
       compiledArtifact("desktop-presentation-handoff.internal.js"),
       join(moduleDirectory, "desktop-presentation-handoff.internal.js"),
     );

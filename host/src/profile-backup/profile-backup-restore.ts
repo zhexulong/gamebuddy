@@ -6,7 +6,7 @@ import { DEPLOYMENT_PRINCIPAL_KEYS } from "../deployment-principal.generated.js"
 import type { ProfileBackupRestoreRefusalReason } from "../profile-backup-restore-refusal-reasons.generated.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
 import { identityKey } from "../runtime-identity.js";
-import { MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES } from "../tavern/browser-contract/index.js";
+import { MAX_PROFILE_BACKUP_IMPORT_DOCUMENT_BYTES } from "./profile-backup-limits.js";
 import {
   PROFILE_BACKUP_AUTHORITIES,
   type ProfileBackupAuthority,
