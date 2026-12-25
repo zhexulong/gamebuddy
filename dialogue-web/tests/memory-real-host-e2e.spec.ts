@@ -368,6 +368,38 @@ test("D8 real host HTTP server E2E: list, create, edit, archive/cancel, shared p
     const afterArchiveMemories = readSqliteMemories(host.dbPath);
     expect(afterArchiveMemories.some((row) => row.content === editedMemoryText && row.status === "archived")).toBe(true);
 
+    // 4b. RESTORE archived row back to active -> archive again -> DELETE PERMANENTLY (SQLite row + embedding gone).
+    const archivedCard = surface.locator(".memory-item-card", { hasText: editedMemoryText });
+    await archivedCard.locator("[data-memory-restore]").click();
+    await expect(surface.locator('[data-memory-filter="archived"]')).toHaveCount(0);
+    expect(readSqliteMemories(host.dbPath).some((row) => row.content === editedMemoryText && row.status === "active")).toBe(
+      true,
+    );
+
+    const dbForEmb = new DatabaseSync(host.dbPath);
+    const targetRow = dbForEmb.prepare("SELECT id FROM memories WHERE content = ?").get(editedMemoryText) as {
+      id: number;
+    };
+    dbForEmb
+      .prepare("INSERT INTO memory_embeddings (memory_id, embedding, model_id) VALUES (?, ?, 'bge-small-zh')")
+      .run(targetRow.id, new Uint8Array(8));
+    dbForEmb.close();
+
+    const restoredCard = surface.locator(".memory-item-card", { hasText: editedMemoryText });
+    await restoredCard.locator("[data-memory-delete]").click();
+    await restoredCard.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect(readSqliteMemories(host.dbPath).some((row) => row.content === editedMemoryText)).toBe(true);
+
+    await restoredCard.locator("[data-memory-delete]").click();
+    await restoredCard.locator("[data-memory-delete-confirm-yes]").click();
+    await expect(surface).not.toContainText(editedMemoryText);
+    expect(readSqliteMemories(host.dbPath).some((row) => row.content === editedMemoryText)).toBe(false);
+    const verifyEmbDb = new DatabaseSync(host.dbPath, { readOnly: true });
+    expect(
+      verifyEmbDb.prepare("SELECT COUNT(*) AS count FROM memory_embeddings WHERE memory_id = ?").get(targetRow.id),
+    ).toEqual({ count: 0 });
+    verifyEmbDb.close();
+
     // 5. SHARED PREMISES: edit+lock -> resume auto-update -> unlock -> verify JSON file on disk changed.
     const updatedPremise = "木椅留给傍晚歇脚；矿石和煤炭绝不乱卖。";
     await premiseRow.getByRole("textbox", { name: `Shared promise: ${SAVE_ID}` }).fill(updatedPremise);

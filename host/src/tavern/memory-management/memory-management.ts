@@ -130,6 +130,8 @@ export function createMemoryManagementService(
       typeof value.create !== "function" ||
       typeof value.update !== "function" ||
       typeof value.archive !== "function" ||
+      typeof value.restore !== "function" ||
+      typeof value.delete !== "function" ||
       typeof value.updateChapter !== "function" ||
       typeof value.deleteChapter !== "function" ||
       typeof value.pin !== "function" ||
@@ -489,6 +491,8 @@ function commandHasValidContent(command: MemoryMutationCommandV1): boolean {
     case "shared_premises_lock":
       return true;
     case "archive":
+    case "restore":
+    case "delete":
     case "delete_chapter":
     case "pin":
     case "unpin":
@@ -519,6 +523,8 @@ async function applyMemoryRowCommand(
     await vendor.update({ ...binding, stateToken: row.stateToken, content: command.content });
   else if (command.operation === "pin") await vendor.pin({ ...binding, stateToken: row.stateToken });
   else if (command.operation === "unpin") await vendor.unpin({ ...binding, stateToken: row.stateToken });
+  else if (command.operation === "restore") await vendor.restore({ ...binding, stateToken: row.stateToken });
+  else if (command.operation === "delete") await vendor.delete({ ...binding, stateToken: row.stateToken });
   else await vendor.archive({ ...binding, stateToken: row.stateToken });
 }
 

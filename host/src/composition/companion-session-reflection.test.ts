@@ -595,3 +595,27 @@ test("reflectCompanionSessionOnce accepts worldExperienceSummary and forwards it
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("reflectCompanionSessionOnce skips planning and writing when memoryCollectionConsent is revoked", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-consent-revoked-"));
+  try {
+    const { PlayerPreferenceStore, playerPreferencePath } = await import("../settings/player-preference-store.js");
+    const store = new PlayerPreferenceStore(playerPreferencePath(root));
+    await store.update(0, { action: "setMemoryCollectionConsent", consent: "revoked" });
+
+    let planCalls = 0;
+    const outcome = await reflectCompanionSessionOnce(
+      { runtimeCwd: root, runtimeRoot: root, timeoutMs: 5_000 },
+      {
+        plan: async () => {
+          planCalls += 1;
+          return Object.freeze({ kind: "terminal" as const, outcome: "completed" as const });
+        },
+      },
+    );
+    assert.equal(outcome, "not_applicable");
+    assert.equal(planCalls, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

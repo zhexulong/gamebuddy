@@ -652,6 +652,14 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
         writes.push({ operation: "archive", stateToken });
         rows = rows.map((row) => row.stateToken === stateToken ? { ...row, stateToken: "tok_archived", status: "archived" } : row);
       },
+      restore: async ({ stateToken }) => {
+        writes.push({ operation: "restore", stateToken });
+        rows = rows.map((row) => row.stateToken === stateToken ? { ...row, stateToken: "tok_restored", status: "active" } : row);
+      },
+      delete: async ({ stateToken }) => {
+        writes.push({ operation: "delete", stateToken });
+        rows = rows.filter((row) => row.stateToken !== stateToken);
+      },
       // Chapters: this stub holds none - a valid history for a continuity before its first fold.
       listChapters: async () => [],
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
@@ -701,6 +709,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
         rows = rows.map((entry) => entry.stateToken === stateToken ? { ...entry, stateToken: "tok_keep_v2", content } : entry);
       },
       archive: async () => { throw new Error("unexpected archive"); },
+      restore: async () => { throw new Error("unexpected restore"); },
+      delete: async () => { throw new Error("unexpected delete"); },
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
       pin: async () => { throw new Error("unexpected pin"); },
@@ -770,6 +780,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
         rows = rows.map((entry) => entry.stateToken === stateToken ? { ...entry, stateToken: "tok_keep_v2", content } : entry);
       },
       archive: async () => { throw new Error("unexpected archive"); },
+      restore: async () => { throw new Error("unexpected restore"); },
+      delete: async () => { throw new Error("unexpected delete"); },
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
       pin: async () => { throw new Error("unexpected pin"); },
@@ -816,6 +828,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       create: async () => { throw new Error("unexpected create"); },
       update: async (input) => { writes.push(input); },
       archive: async () => { throw new Error("unexpected archive"); },
+      restore: async () => { throw new Error("unexpected restore"); },
+      delete: async () => { throw new Error("unexpected delete"); },
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
       deleteChapter: async () => { throw new Error("unexpected chapter delete"); },
       pin: async () => { throw new Error("unexpected pin"); },
@@ -882,6 +896,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
       },
       update: async () => { throw new Error("unexpected update"); },
       archive: async () => { throw new Error("unexpected archive"); },
+      restore: async () => { throw new Error("unexpected restore"); },
+      delete: async () => { throw new Error("unexpected delete"); },
       // Chapters: this stub holds none - a valid history for a continuity before its first fold.
       listChapters: async () => [],
       updateChapter: async () => { throw new Error("unexpected chapter update"); },
@@ -928,6 +944,8 @@ describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
         throw new Error("Memory state token was not found or is stale");
       },
       archive: async () => { throw new Error("unexpected archive"); },
+      restore: async () => { throw new Error("unexpected restore"); },
+      delete: async () => { throw new Error("unexpected delete"); },
       // Chapters: this stub holds none - a valid history for a continuity before its first fold.
       listChapters: async () => [],
       updateChapter: async () => { throw new Error("unexpected chapter update"); },

@@ -198,6 +198,10 @@ export type PlayerPreference = Readonly<{
   samplingTemperature?: SamplingTemperature;
   /** Whether local Magic Context embedding is enabled; absent means the default on. */
   localEmbeddingEnabled?: boolean;
+  /** Whether background session reflection may write new long-term memories; absent means accepted. */
+  memoryCollectionConsent?: "accepted" | "revoked";
+  /** Timestamp of the player's last memory-collection consent choice, or null if never changed. */
+  memoryCollectionDecidedAtMs?: number | null;
 }>;
 
 /**
@@ -216,6 +220,7 @@ export type PlayerPreferenceUpdate =
   | Readonly<{ action: "setAppearance"; appearance: AppearanceChoice }>
   | Readonly<{ action: "setUiLocale"; uiLocale: UiLocale }>
   | Readonly<{ action: "setLocalEmbedding"; enabled: boolean }>
+  | Readonly<{ action: "setMemoryCollectionConsent"; consent: "accepted" | "revoked" }>
   | Readonly<{ action: "setSamplingTemperature"; temperature: SamplingTemperature }>;
 
 type StoredPlayerPreference = Readonly<{
@@ -232,6 +237,8 @@ type StoredPlayerPreference = Readonly<{
   appearance: AppearanceChoice;
   uiLocale: UiLocale | null;
   localEmbeddingEnabled: boolean;
+  memoryCollectionConsent: "accepted" | "revoked";
+  memoryCollectionDecidedAtMs: number | null;
   samplingTemperature: SamplingTemperature;
 }>;
 
@@ -356,6 +363,11 @@ export async function resolveLocalEmbeddingEnabled(runtimeRoot: string): Promise
   return (await new PlayerPreferenceStore(playerPreferencePath(runtimeRoot)).read()).localEmbeddingEnabled ?? true;
 }
 
+export async function resolveMemoryCollectionEnabled(runtimeRoot: string): Promise<boolean> {
+  const pref = await new PlayerPreferenceStore(playerPreferencePath(runtimeRoot)).read();
+  return (pref.memoryCollectionConsent ?? "accepted") === "accepted";
+}
+
 const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   schemaVersion: PLAYER_PREFERENCE_SCHEMA_VERSION,
   revision: 0,
@@ -370,6 +382,8 @@ const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   appearance: "system",
   uiLocale: null,
   localEmbeddingEnabled: true,
+  memoryCollectionConsent: "accepted",
+  memoryCollectionDecidedAtMs: null,
   samplingTemperature: null,
 });
 
@@ -405,6 +419,13 @@ function applyPreferenceUpdate(
       return Object.freeze({ ...current, revision, uiLocale: update.uiLocale });
     case "setLocalEmbedding":
       return Object.freeze({ ...current, revision, localEmbeddingEnabled: update.enabled });
+    case "setMemoryCollectionConsent":
+      return Object.freeze({
+        ...current,
+        revision,
+        memoryCollectionConsent: update.consent,
+        memoryCollectionDecidedAtMs: Date.now(),
+      });
     case "setSamplingTemperature":
       return Object.freeze({ ...current, revision, samplingTemperature: update.temperature });
   }
@@ -424,6 +445,8 @@ function project(value: StoredPlayerPreference): PlayerPreference {
     appearance: value.appearance,
     uiLocale: value.uiLocale,
     localEmbeddingEnabled: value.localEmbeddingEnabled,
+    memoryCollectionConsent: value.memoryCollectionConsent,
+    memoryCollectionDecidedAtMs: value.memoryCollectionDecidedAtMs,
     samplingTemperature: value.samplingTemperature,
   });
 }
@@ -446,6 +469,14 @@ const STORED_PLAYER_PREFERENCE_KEYS = [
 
 function validateStored(value: unknown): StoredPlayerPreference {
   const hasLocalEmbeddingEnabled = record(value) && Object.hasOwn(value, "localEmbeddingEnabled");
+  const hasMemoryCollectionConsent = record(value) && Object.hasOwn(value, "memoryCollectionConsent");
+  const hasMemoryCollectionDecidedAtMs = record(value) && Object.hasOwn(value, "memoryCollectionDecidedAtMs");
+  const expectedKeys = [
+    ...STORED_PLAYER_PREFERENCE_KEYS,
+    ...(hasLocalEmbeddingEnabled ? ["localEmbeddingEnabled"] : []),
+    ...(hasMemoryCollectionConsent ? ["memoryCollectionConsent"] : []),
+    ...(hasMemoryCollectionDecidedAtMs ? ["memoryCollectionDecidedAtMs"] : []),
+  ];
   if (
     !record(value) ||
     value.schemaVersion !== PLAYER_PREFERENCE_SCHEMA_VERSION ||
@@ -461,13 +492,12 @@ function validateStored(value: unknown): StoredPlayerPreference {
     !isAppearanceChoice(value.appearance) ||
     !isUiLocaleOrNull(value.uiLocale) ||
     (hasLocalEmbeddingEnabled && typeof value.localEmbeddingEnabled !== "boolean") ||
+    (hasMemoryCollectionConsent &&
+      value.memoryCollectionConsent !== "accepted" &&
+      value.memoryCollectionConsent !== "revoked") ||
+    (hasMemoryCollectionDecidedAtMs && !isDecisionTimeOrNull(value.memoryCollectionDecidedAtMs)) ||
     !isSamplingTemperature(value.samplingTemperature) ||
-    !hasExactKeys(
-      value,
-      hasLocalEmbeddingEnabled
-        ? [...STORED_PLAYER_PREFERENCE_KEYS, "localEmbeddingEnabled"]
-        : STORED_PLAYER_PREFERENCE_KEYS,
-    )
+    !hasExactKeys(value, expectedKeys)
   )
     throw new Error("invalid_player_preference_store");
 
@@ -496,6 +526,12 @@ function validateStored(value: unknown): StoredPlayerPreference {
     appearance: value.appearance as AppearanceChoice,
     uiLocale: value.uiLocale as UiLocale | null,
     localEmbeddingEnabled: hasLocalEmbeddingEnabled ? (value.localEmbeddingEnabled as boolean) : true,
+    memoryCollectionConsent: hasMemoryCollectionConsent
+      ? (value.memoryCollectionConsent as "accepted" | "revoked")
+      : "accepted",
+    memoryCollectionDecidedAtMs: hasMemoryCollectionDecidedAtMs
+      ? (value.memoryCollectionDecidedAtMs as number | null)
+      : null,
     samplingTemperature: value.samplingTemperature as SamplingTemperature,
   });
 }
@@ -531,6 +567,9 @@ function isUpdate(value: unknown): value is PlayerPreferenceUpdate {
   }
   if (value.action === "setLocalEmbedding") {
     return hasExactKeys(value, ["action", "enabled"]) && typeof value.enabled === "boolean";
+  }
+  if (value.action === "setMemoryCollectionConsent") {
+    return hasExactKeys(value, ["action", "consent"]) && (value.consent === "accepted" || value.consent === "revoked");
   }
   if (value.action === "setSamplingTemperature") {
     return hasExactKeys(value, ["action", "temperature"]) && isSamplingTemperature(value.temperature);

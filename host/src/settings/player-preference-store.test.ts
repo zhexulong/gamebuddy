@@ -56,6 +56,8 @@ test("player preference defaults to unconfigured and projects one record with ex
       appearance: "system" as const,
       uiLocale: null,
       localEmbeddingEnabled: true,
+      memoryCollectionConsent: "accepted",
+      memoryCollectionDecidedAtMs: null,
       // Never touched is the preset's call, not a temperature this store invented.
       samplingTemperature: null,
     } satisfies PlayerPreference);
@@ -71,6 +73,8 @@ test("player preference defaults to unconfigured and projects one record with ex
       "gamePromptAddition",
       "localEmbeddingEnabled",
       "locale",
+      "memoryCollectionConsent",
+      "memoryCollectionDecidedAtMs",
       "outputDevice",
       "paced",
       "persona",
@@ -789,5 +793,30 @@ test("the sampler temperature round-trips, defaults to the preset, and refuses a
       );
     }
     assert.equal((await store.read()).samplingTemperature, null, "a refused write leaves the record untouched");
+  });
+});
+
+test("memoryCollectionConsent defaults accepted, persists revoke/accept with timestamp, and rejects invalid values", async () => {
+  await withStore(async (path, store) => {
+    const initial = await store.read();
+    assert.equal(initial.memoryCollectionConsent, "accepted");
+    assert.equal(initial.memoryCollectionDecidedAtMs, null);
+
+    const revoked = await store.update(initial.revision, { action: "setMemoryCollectionConsent", consent: "revoked" });
+    assert.equal(revoked.memoryCollectionConsent, "revoked");
+    assert.equal(typeof revoked.memoryCollectionDecidedAtMs, "number");
+    assert.equal((await new PlayerPreferenceStore(path).read()).memoryCollectionConsent, "revoked");
+
+    const accepted = await store.update(revoked.revision, {
+      action: "setMemoryCollectionConsent",
+      consent: "accepted",
+    });
+    assert.equal(accepted.memoryCollectionConsent, "accepted");
+    assert.equal(typeof accepted.memoryCollectionDecidedAtMs, "number");
+
+    await assert.rejects(
+      store.update(accepted.revision, { action: "setMemoryCollectionConsent", consent: "maybe" } as never),
+      /invalid_player_preference_update/,
+    );
   });
 });

@@ -76,6 +76,8 @@ import {
   type TavernAppearancePreferenceV1,
   type TavernEmbeddingPreferenceCommandV1,
   type TavernEmbeddingPreferenceV1,
+  type TavernMemoryCollectionPreferenceCommandV1,
+  type TavernMemoryCollectionPreferenceV1,
   type TavernUiLanguagePreferenceCommandV1,
   type TavernUiLanguagePreferenceV1,
   type TavernConnectionCreateCommandV1,
@@ -208,6 +210,10 @@ const MANAGEMENT_GAME_PROMPT_ROUTES = ["settings.game-prompt.read", "settings.ga
  */
 const MANAGEMENT_APPEARANCE_ROUTES = ["settings.appearance.read", "settings.appearance.update"] as const;
 const MANAGEMENT_EMBEDDING_ROUTES = ["settings.embedding.read", "settings.embedding.update"] as const;
+const MANAGEMENT_MEMORY_COLLECTION_ROUTES = [
+  "settings.memory-collection.read",
+  "settings.memory-collection.update",
+] as const;
 /**
  * Optional interface-language extension: only a profile that declares these routes mounts the
  * read/write of the language this browser paints its own interface in. It is its own group directly
@@ -484,6 +490,9 @@ const appearancePreferenceUpdateValidator = Compile(
 );
 const embeddingPreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernEmbeddingPreferenceCommandV1Schema,
+);
+const memoryCollectionPreferenceUpdateValidator = Compile(
+  TavernBrowserContractV1.schemas.TavernMemoryCollectionPreferenceCommandV1Schema,
 );
 const uiLanguagePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernUiLanguagePreferenceCommandV1Schema,
@@ -1130,6 +1139,8 @@ export function createTavernManagementDialogueWebRequestHandler(
       profile.routeIds.includes("settings.appearance.update") ||
       profile.routeIds.includes("settings.embedding.read") ||
       profile.routeIds.includes("settings.embedding.update") ||
+      profile.routeIds.includes("settings.memory-collection.read") ||
+      profile.routeIds.includes("settings.memory-collection.update") ||
       profile.routeIds.includes("settings.ui-language.read") ||
       profile.routeIds.includes("settings.ui-language.update") ||
       profile.routeIds.includes("settings.sampler.read") ||
@@ -1481,6 +1492,28 @@ export function createTavernManagementDialogueWebRequestHandler(
         );
       },
       contract: [TavernBrowserValidatorsV1.TavernEmbeddingPreferenceV1Schema, "player_preference_store_unavailable"],
+    },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/settings/memory-collection",
+      routeId: "settings.memory-collection.update",
+      operationId: "settings.memory-collection.update",
+      available: playerPreferenceStore !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: memoryCollectionPreferenceUpdateValidator,
+      answer: async (body) => {
+        const command = body as TavernMemoryCollectionPreferenceCommandV1;
+        return memoryCollectionPreference(
+          await playerPreferenceStore!.update(command.expectedRevision, {
+            action: "setMemoryCollectionConsent",
+            consent: command.consent,
+          }),
+        );
+      },
+      contract: [
+        TavernBrowserValidatorsV1.TavernMemoryCollectionPreferenceV1Schema,
+        "player_preference_store_unavailable",
+      ],
     },
     // The write half of the display language above: a separate field from the companion language,
     // accepting only a catalogue the browser ships.
@@ -2013,6 +2046,22 @@ export function createTavernManagementDialogueWebRequestHandler(
           return sendProblem(response, 404, "profile_operation_unavailable");
         const preference: TavernEmbeddingPreferenceV1 = embeddingPreference(await playerPreferenceStore.read());
         if (!TavernBrowserValidatorsV1.TavernEmbeddingPreferenceV1Schema.Check(preference))
+          throw new Error("player_preference_store_unavailable");
+        return sendJson(response, 200, preference);
+      }
+      if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/memory-collection") {
+        if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
+        if (admitRequest(request, origin) === null) return sendProblem(response, 401, "unauthorized");
+        if (
+          !profile.routeIds.includes("settings.memory-collection.read") ||
+          !profile.operationIds.includes("settings.memory-collection.read") ||
+          playerPreferenceStore === undefined
+        )
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const preference: TavernMemoryCollectionPreferenceV1 = memoryCollectionPreference(
+          await playerPreferenceStore.read(),
+        );
+        if (!TavernBrowserValidatorsV1.TavernMemoryCollectionPreferenceV1Schema.Check(preference))
           throw new Error("player_preference_store_unavailable");
         return sendJson(response, 200, preference);
       }
@@ -3241,6 +3290,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
+    MANAGEMENT_MEMORY_COLLECTION_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
     MANAGEMENT_MODEL_PROFILE_ROUTES,
@@ -3275,6 +3325,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
+    MANAGEMENT_MEMORY_COLLECTION_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
     MANAGEMENT_MODEL_PROFILE_ROUTES,
@@ -3543,6 +3594,14 @@ function appearancePreference(preference: PlayerPreference): TavernAppearancePre
 
 function embeddingPreference(preference: PlayerPreference): TavernEmbeddingPreferenceV1 {
   return { revision: preference.revision, enabled: preference.localEmbeddingEnabled ?? true };
+}
+
+function memoryCollectionPreference(preference: PlayerPreference): TavernMemoryCollectionPreferenceV1 {
+  return {
+    revision: preference.revision,
+    consent: preference.memoryCollectionConsent ?? "accepted",
+    decidedAtMs: preference.memoryCollectionDecidedAtMs ?? null,
+  };
 }
 
 /** The interface-language field group of the one player preference record. */

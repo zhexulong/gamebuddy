@@ -60,6 +60,8 @@ import {
   type TavernConnectionThinkingLevelV1,
   type TavernEmbeddingPreferenceV1,
   type TavernGamePromptAdditionV1,
+  type TavernMemoryCollectionConsentV1,
+  type TavernMemoryCollectionPreferenceV1,
   type TavernModelProfilesV1,
   TavernProblemError,
   TavernProtocolError,
@@ -83,6 +85,8 @@ import {
   type EmbeddingView,
   LanguageSettingsPanel,
   type LanguageView,
+  MemoryCollectionSettingsPanel,
+  type MemoryCollectionView,
   type MemoryMutationOutcome,
   MemoryPanel,
   type MemoryView,
@@ -1331,6 +1335,8 @@ export function MemorySurfacePanel({
       | Readonly<{ operation: "create"; content: string }>
       | Readonly<{ operation: "update"; handle: string; content: string }>
       | Readonly<{ operation: "archive"; handle: string }>
+      | Readonly<{ operation: "restore"; handle: string }>
+      | Readonly<{ operation: "delete"; handle: string }>
       | Readonly<{ operation: "pin"; handle: string }>
       | Readonly<{ operation: "unpin"; handle: string }>
       | Readonly<{ operation: "dismiss_note"; handle: string }>
@@ -1888,6 +1894,9 @@ export function SettingsSurfacePanel({
   const [embeddingView, setEmbeddingView] = useState<EmbeddingView>({ kind: "loading" });
   const [embeddingSaving, setEmbeddingSaving] = useState(false);
   const [embeddingNotice, setEmbeddingNotice] = useState<string | null>(null);
+  const [memoryCollectionView, setMemoryCollectionView] = useState<MemoryCollectionView>({ kind: "loading" });
+  const [memoryCollectionSaving, setMemoryCollectionSaving] = useState(false);
+  const [memoryCollectionNotice, setMemoryCollectionNotice] = useState<string | null>(null);
   const [voiceView, setVoiceView] = useState<VoiceView>({ kind: "loading" });
   const [connectionView, setConnectionView] = useState<ConnectionView>({ kind: "loading" });
   /**
@@ -2120,6 +2129,19 @@ export function SettingsSurfacePanel({
       } catch {
         if (active) setEmbeddingView({ kind: "unavailable" });
       }
+      try {
+        const record: TavernMemoryCollectionPreferenceV1 = await api.readMemoryCollectionPreference();
+        if (!active) return;
+        adoptRevision(record.revision);
+        setMemoryCollectionView({
+          kind: "ready",
+          revision: record.revision,
+          consent: record.consent,
+          decidedAtMs: record.decidedAtMs,
+        });
+      } catch {
+        if (active) setMemoryCollectionView({ kind: "unavailable" });
+      }
       // The interface language's read, beside it and from the same record: the shell applied whatever
       // this holds at mount (so the page is already in that language), and this read is what the select
       // shows and the revision its write CASes on.
@@ -2288,6 +2310,47 @@ export function SettingsSurfacePanel({
         setEmbeddingSaving(false);
         const text = problemTextWithCode(labels.failure, error, labels);
         setEmbeddingNotice(text);
+        report({ kind: "failure", text });
+      }
+    })();
+  };
+
+  const mutateMemoryCollection = (consent: TavernMemoryCollectionConsentV1): void => {
+    if (memoryCollectionView.kind !== "ready" || memoryCollectionSaving) return;
+    if (consent === memoryCollectionView.consent) return;
+    const previous = memoryCollectionView;
+    setMemoryCollectionSaving(true);
+    setMemoryCollectionNotice(null);
+    void (async () => {
+      try {
+        const written = await api.updateMemoryCollectionPreference(
+          { expectedRevision: settingsRevisionRef.current, consent },
+          csrfToken,
+        );
+        adoptRevision(written.revision);
+        setMemoryCollectionView({
+          kind: "ready",
+          revision: written.revision,
+          consent: written.consent,
+          decidedAtMs: written.decidedAtMs,
+        });
+        setMemoryCollectionSaving(false);
+      } catch (error) {
+        try {
+          const record = await api.readMemoryCollectionPreference();
+          adoptRevision(record.revision);
+          setMemoryCollectionView({
+            kind: "ready",
+            revision: record.revision,
+            consent: record.consent,
+            decidedAtMs: record.decidedAtMs,
+          });
+        } catch {
+          setMemoryCollectionView(previous);
+        }
+        setMemoryCollectionSaving(false);
+        const text = problemTextWithCode(labels.failure, error, labels);
+        setMemoryCollectionNotice(text);
         report({ kind: "failure", text });
       }
     })();
@@ -2753,6 +2816,15 @@ export function SettingsSurfacePanel({
               saving={embeddingSaving}
               notice={embeddingNotice}
               onToggle={mutateEmbedding}
+            />
+          </div>
+          <div data-settings-track="memory-collection">
+            <MemoryCollectionSettingsPanel
+              memoryCollectionView={memoryCollectionView}
+              labels={labels}
+              saving={memoryCollectionSaving}
+              notice={memoryCollectionNotice}
+              onToggle={mutateMemoryCollection}
             />
           </div>
         </div>

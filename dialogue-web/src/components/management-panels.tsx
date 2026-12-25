@@ -188,6 +188,13 @@ export type EmbeddingView =
   | Readonly<{ kind: "error" }>
   | Readonly<{ kind: "ready"; revision: number; enabled: boolean }>;
 
+/** Long-term memory collection consent state, read from the Host's preference record. */
+export type MemoryCollectionView =
+  | Readonly<{ kind: "loading" }>
+  | Readonly<{ kind: "unavailable" }>
+  | Readonly<{ kind: "error" }>
+  | Readonly<{ kind: "ready"; revision: number; consent: "accepted" | "revoked"; decidedAtMs: number | null }>;
+
 /**
  * Interface-language state. The same record, the same revision and the same rule as the appearance
  * above: the select shows what the store holds, a write is confirmed by its own read-back, and the
@@ -1496,6 +1503,70 @@ export function EmbeddingSettingsPanel({
   );
 }
 
+export function MemoryCollectionSettingsPanel({
+  memoryCollectionView,
+  labels,
+  onToggle,
+  saving = false,
+  notice = null,
+}: Readonly<{
+  memoryCollectionView: MemoryCollectionView;
+  labels: ReturnType<typeof messages>;
+  onToggle: (consent: "accepted" | "revoked") => void;
+  saving?: boolean;
+  notice?: string | null;
+}>): ReactElement {
+  const refusal = fieldError(notice, "memory-collection-switch-refusal");
+  const accepted = memoryCollectionView.kind === "ready" && memoryCollectionView.consent === "accepted";
+  return (
+    <section
+      className="management-settings-section"
+      aria-label={labels.memoryCollectionSettings}
+      data-memory-collection-settings
+    >
+      <h2>{labels.memoryCollectionSettings}</h2>
+      <p className="management-settings-hint">{labels.memoryCollectionHint}</p>
+      {memoryCollectionView.kind === "loading" && <p>{labels.loading}</p>}
+      {memoryCollectionView.kind === "unavailable" && <p>{labels.memoryCollectionUnavailable}</p>}
+      {memoryCollectionView.kind === "error" && <p>{labels.failure}</p>}
+      {memoryCollectionView.kind === "ready" && (
+        <div className="voice-device-selector">
+          <label className="embedding-switch-field" htmlFor="memory-collection-enabled">
+            <input
+              id="memory-collection-enabled"
+              type="checkbox"
+              className="embedding-switch"
+              {...({ switch: "" } as Record<string, string>)}
+              role="switch"
+              aria-checked={accepted}
+              checked={accepted}
+              disabled={saving}
+              aria-invalid={refusal.invalid}
+              aria-describedby={refusal.describedBy}
+              data-memory-collection-value={memoryCollectionView.consent}
+              onChange={(event) => onToggle(event.currentTarget.checked ? "accepted" : "revoked")}
+            />
+            <span>{labels.memoryCollectionSwitchLabel}</span>
+          </label>
+          <p className="management-settings-hint" data-memory-collection-status>
+            {accepted ? labels.memoryCollectionAcceptedStatus : labels.memoryCollectionRevokedStatus}
+          </p>
+          {memoryCollectionView.decidedAtMs !== null && (
+            <p className="management-settings-hint" data-memory-collection-decided-at>
+              {`${labels.memoryCollectionDecidedAt} ${new Date(memoryCollectionView.decidedAtMs).toLocaleString()}`}
+            </p>
+          )}
+          {notice !== null && (
+            <p role="status" className="error-banner" id={refusal.id} data-memory-collection-refusal>
+              {notice}
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function VoiceSettingsPanel({
   voiceView,
   labels,
@@ -1736,6 +1807,8 @@ export function MemoryPanel({
       | { operation: "create"; content: string }
       | { operation: "update"; handle: string; content: string }
       | { operation: "archive"; handle: string }
+      | { operation: "restore"; handle: string }
+      | { operation: "delete"; handle: string }
       | { operation: "pin"; handle: string }
       | { operation: "unpin"; handle: string }
       | { operation: "dismiss_note"; handle: string }
@@ -1799,11 +1872,12 @@ export function MemoryPanel({
   );
   const needle = search.trim().toLowerCase();
   const hasArchived = rows.some((item) => item.status === "archived");
+  const effectiveFilter = originFilter === "archived" && !hasArchived ? "all" : originFilter;
   const visibleRows = rows.filter(
     (item) =>
-      (originFilter === "archived"
+      (effectiveFilter === "archived"
         ? item.status === "archived"
-        : originFilter === "all" || item.origin === originFilter) &&
+        : effectiveFilter === "all" || item.origin === effectiveFilter) &&
       (needle.length === 0 || item.title.toLowerCase().includes(needle) || item.content.toLowerCase().includes(needle)),
   );
   // The notebook's own words, selected by this mount's locale.
@@ -2113,10 +2187,10 @@ export function MemoryPanel({
               type="button"
               className="memory-filter-chip"
               data-memory-filter={value}
-              aria-pressed={originFilter === value}
+              aria-pressed={effectiveFilter === value}
               // A pressed chip is its own release: pressing it again clears the
               // filter back to All, so the player is never stuck inside a slice.
-              onClick={() => setOriginFilter(originFilter === value ? "all" : value)}
+              onClick={() => setOriginFilter(effectiveFilter === value ? "all" : value)}
             >
               {label}
             </button>
@@ -2133,7 +2207,7 @@ export function MemoryPanel({
         </div>
       )}
       {memoryView.kind === "ready" && visibleRows.length > 0 && (
-        <div className="memory-list" role="list" data-memory-state={readState} data-memory-filter={originFilter}>
+        <div className="memory-list" role="list" data-memory-state={readState} data-memory-filter={effectiveFilter}>
           {visibleRows.map((item) => (
             <MemoryRow
               key={item.handle}
@@ -2146,6 +2220,12 @@ export function MemoryPanel({
               onUpdate={(content) => onMutate({ operation: "update", handle: item.handle, content })}
               onArchive={() => {
                 void onMutate({ operation: "archive", handle: item.handle });
+              }}
+              onRestore={() => {
+                void onMutate({ operation: "restore", handle: item.handle });
+              }}
+              onDelete={() => {
+                void onMutate({ operation: "delete", handle: item.handle });
               }}
               onToggleLock={() => {
                 void onMutate({ operation: item.pinned ? "unpin" : "pin", handle: item.handle });
@@ -2292,6 +2372,8 @@ export function MemoryRow({
   mutationAvailable,
   onUpdate,
   onArchive,
+  onRestore,
+  onDelete,
   onToggleLock,
 }: Readonly<{
   item: MemoryItemV1;
@@ -2302,6 +2384,8 @@ export function MemoryRow({
   mutationAvailable: boolean;
   onUpdate: (content: string) => Promise<MemoryMutationOutcome>;
   onArchive: () => void;
+  onRestore: () => void;
+  onDelete: () => void;
   onToggleLock: () => void;
 }>): ReactElement {
   /*
@@ -2321,6 +2405,8 @@ export function MemoryRow({
   const [saving, setSaving] = useState(false);
   const [archiveArmed, setArchiveArmed] = useState(false);
   const archivePair = useArmedConfirmation(archiveArmed, () => setArchiveArmed(false));
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  const deletePair = useArmedConfirmation(deleteArmed, () => setDeleteArmed(false));
   // The same rule the form above reads: the press is offered, and it names the field it cannot honour
   // rather than the control being withdrawn. One field, one sentence on screen at a time.
   const press = useRequiredField();
@@ -2331,6 +2417,40 @@ export function MemoryRow({
     press.reset();
     editing.type(true);
   };
+  const deleteControl = deleteArmed ? (
+    <div
+      className="memory-archive-confirm"
+      role="group"
+      data-memory-delete-confirm
+      onKeyDown={deletePair.onConfirmKeyDown}
+    >
+      <span className="memory-archive-confirm-prompt">{labels.memoryDeleteConfirmPrompt}</span>
+      <button ref={deletePair.cancelRef} type="button" className="small-button" onClick={deletePair.cancel}>
+        {labels.memoryDeleteConfirmNo}
+      </button>
+      <button
+        type="button"
+        className="small-button danger"
+        data-memory-delete-confirm-yes
+        onClick={() => {
+          setDeleteArmed(false);
+          onDelete();
+        }}
+      >
+        {labels.memoryDeleteConfirmYes}
+      </button>
+    </div>
+  ) : (
+    <button
+      ref={deletePair.triggerRef}
+      type="button"
+      className="small-button danger"
+      data-memory-delete
+      onClick={() => setDeleteArmed(true)}
+    >
+      {labels.deleteMemoryPermanently}
+    </button>
+  );
   return (
     <div className="memory-item-card" role="listitem" data-memory-handle={item.handle}>
       <div className="memory-header">
@@ -2449,6 +2569,15 @@ export function MemoryRow({
               {labels.archiveMemory}
             </button>
           )}
+          {deleteControl}
+        </div>
+      )}
+      {mutationAvailable && item.status === "archived" && (
+        <div className="composer-actions">
+          <button type="button" className="small-button" data-memory-restore onClick={onRestore}>
+            {labels.restoreMemory}
+          </button>
+          {deleteControl}
         </div>
       )}
     </div>

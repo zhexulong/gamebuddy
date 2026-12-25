@@ -553,6 +553,20 @@ export const MemoryMutationCommandV1Schema = Type.Union([
     expectedProjectionRevision: OpaqueHandle,
     handle: OpaqueHandle,
   }),
+  /** Restore an archived Memory row back to `active`. */
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("restore"),
+    expectedProjectionRevision: OpaqueHandle,
+    handle: OpaqueHandle,
+  }),
+  /** Permanently remove a Memory row along with its embeddings and FTS entries. */
+  strictObject({
+    apiVersion: ApiVersion,
+    operation: Type.Literal("delete"),
+    expectedProjectionRevision: OpaqueHandle,
+    handle: OpaqueHandle,
+  }),
   /** Replace a chapter's body with the player's words; the fold's own span and title do not move. */
   strictObject({
     apiVersion: ApiVersion,
@@ -1178,6 +1192,8 @@ const OperationId = Type.Union([
   Type.Literal("settings.appearance.update"),
   Type.Literal("settings.embedding.read"),
   Type.Literal("settings.embedding.update"),
+  Type.Literal("settings.memory-collection.read"),
+  Type.Literal("settings.memory-collection.update"),
   Type.Literal("settings.ui-language.read"),
   Type.Literal("settings.ui-language.update"),
   Type.Literal("settings.connection.read"),
@@ -1250,6 +1266,8 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.settings.appearance.update"),
   Type.Literal("tavern.operation.settings.embedding.read"),
   Type.Literal("tavern.operation.settings.embedding.update"),
+  Type.Literal("tavern.operation.settings.memory-collection.read"),
+  Type.Literal("tavern.operation.settings.memory-collection.update"),
   Type.Literal("tavern.operation.settings.sampler.read"),
   Type.Literal("tavern.operation.settings.sampler.update"),
   Type.Literal("tavern.operation.settings.ui-language.read"),
@@ -2260,6 +2278,28 @@ export const PresetAssemblyDepthBlockV1Schema = strictObject({
  */
 export const PRESET_NAME_CHARS = 128;
 
+export const PresetBranchEntryV1Schema = strictObject({
+  identifier: Type.String({ minLength: 1, maxLength: 512 }),
+  name: Type.Union([Type.String({ minLength: 1, maxLength: PRESET_NAME_CHARS }), Type.Null()]),
+  enabled: Type.Boolean(),
+  segment: Type.Union([
+    Type.Literal("before"),
+    Type.Literal("after"),
+    Type.Literal("depth"),
+    Type.Literal("cut"),
+    Type.Literal("disabled"),
+    Type.Literal("unplaced"),
+  ]),
+  depth: Type.Union([Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }), Type.Null()]),
+});
+
+export const PresetAssemblyBranchesV1Schema = strictObject({
+  shared: Type.Array(PresetBranchEntryV1Schema),
+  chat: Type.Array(PresetBranchEntryV1Schema),
+  game: Type.Array(PresetBranchEntryV1Schema),
+  hasExplicitGameBranch: Type.Boolean(),
+});
+
 export const PresetAssemblySurfaceV1Schema = strictObject({
   presetId: Type.String({ minLength: 1, maxLength: 128 }),
   name: Type.Union([Type.String({ minLength: 1, maxLength: PRESET_NAME_CHARS }), Type.Null()]),
@@ -2275,6 +2315,7 @@ export const PresetAssemblySurfaceV1Schema = strictObject({
   }),
   sampling: Type.Union([Type.Array(PresetSamplingRowV1Schema, { maxItems: 8 }), PresetSamplingUnavailableV1Schema]),
   notApplied: Type.Array(PresetNotAppliedV1Schema, { maxItems: 16 }),
+  branches: Type.Optional(PresetAssemblyBranchesV1Schema),
 });
 /**
  * Which preset is IN FORCE for this installation: one fact, three named states.
@@ -2540,6 +2581,17 @@ export const TavernEmbeddingPreferenceV1Schema = strictObject({
 export const TavernEmbeddingPreferenceCommandV1Schema = strictObject({
   expectedRevision: Revision,
   enabled: Type.Boolean(),
+});
+
+export const TavernMemoryCollectionConsentV1Schema = Type.Union([Type.Literal("accepted"), Type.Literal("revoked")]);
+export const TavernMemoryCollectionPreferenceV1Schema = strictObject({
+  revision: Revision,
+  consent: TavernMemoryCollectionConsentV1Schema,
+  decidedAtMs: Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
+});
+export const TavernMemoryCollectionPreferenceCommandV1Schema = strictObject({
+  expectedRevision: Revision,
+  consent: TavernMemoryCollectionConsentV1Schema,
 });
 
 /**
@@ -3730,29 +3782,6 @@ const RouteDescriptors = Object.freeze([
     success: { status: 200, contentType: "application/json", schema: TavernAppearancePreferenceV1Schema },
   }),
   route({
-    routeId: "settings.ui-language.read",
-    method: "GET",
-    path: "/api/tavern/v1/settings/ui-language",
-    operationId: "settings.ui-language.read",
-    ...BrowserSessionRouteFields,
-    success: { status: 200, contentType: "application/json", schema: TavernUiLanguagePreferenceV1Schema },
-  }),
-  route({
-    routeId: "settings.ui-language.update",
-    method: "PUT",
-    path: "/api/tavern/v1/settings/ui-language",
-    operationId: "settings.ui-language.update",
-    auth: "browser_session",
-    origin: "same-origin",
-    csrf: "required",
-    idempotency: "none",
-    headers: CsrfHeaders,
-    pathParams: noPath,
-    query: noQuery,
-    request: TavernUiLanguagePreferenceCommandV1Schema,
-    success: { status: 200, contentType: "application/json", schema: TavernUiLanguagePreferenceV1Schema },
-  }),
-  route({
     routeId: "settings.embedding.read",
     method: "GET",
     path: "/api/tavern/v1/settings/embedding",
@@ -3774,6 +3803,52 @@ const RouteDescriptors = Object.freeze([
     query: noQuery,
     request: TavernEmbeddingPreferenceCommandV1Schema,
     success: { status: 200, contentType: "application/json", schema: TavernEmbeddingPreferenceV1Schema },
+  }),
+  route({
+    routeId: "settings.memory-collection.read",
+    method: "GET",
+    path: "/api/tavern/v1/settings/memory-collection",
+    operationId: "settings.memory-collection.read",
+    ...BrowserSessionRouteFields,
+    success: { status: 200, contentType: "application/json", schema: TavernMemoryCollectionPreferenceV1Schema },
+  }),
+  route({
+    routeId: "settings.memory-collection.update",
+    method: "PUT",
+    path: "/api/tavern/v1/settings/memory-collection",
+    operationId: "settings.memory-collection.update",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernMemoryCollectionPreferenceCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernMemoryCollectionPreferenceV1Schema },
+  }),
+  route({
+    routeId: "settings.ui-language.read",
+    method: "GET",
+    path: "/api/tavern/v1/settings/ui-language",
+    operationId: "settings.ui-language.read",
+    ...BrowserSessionRouteFields,
+    success: { status: 200, contentType: "application/json", schema: TavernUiLanguagePreferenceV1Schema },
+  }),
+  route({
+    routeId: "settings.ui-language.update",
+    method: "PUT",
+    path: "/api/tavern/v1/settings/ui-language",
+    operationId: "settings.ui-language.update",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernUiLanguagePreferenceCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernUiLanguagePreferenceV1Schema },
   }),
   route({
     routeId: "settings.connection.read",
@@ -4414,6 +4489,9 @@ export const TavernBrowserContractV1 = Object.freeze({
     TavernAppearancePreferenceCommandV1Schema,
     TavernEmbeddingPreferenceV1Schema,
     TavernEmbeddingPreferenceCommandV1Schema,
+    TavernMemoryCollectionConsentV1Schema,
+    TavernMemoryCollectionPreferenceV1Schema,
+    TavernMemoryCollectionPreferenceCommandV1Schema,
     TavernUiLanguagePreferenceV1Schema,
     TavernUiLanguagePreferenceCommandV1Schema,
     TavernStateSnapshotV1Schema,
@@ -4569,6 +4647,9 @@ export type TavernAppearancePreferenceV1 = Static<typeof TavernAppearancePrefere
 export type TavernAppearancePreferenceCommandV1 = Static<typeof TavernAppearancePreferenceCommandV1Schema>;
 export type TavernEmbeddingPreferenceV1 = Static<typeof TavernEmbeddingPreferenceV1Schema>;
 export type TavernEmbeddingPreferenceCommandV1 = Static<typeof TavernEmbeddingPreferenceCommandV1Schema>;
+export type TavernMemoryCollectionConsentV1 = Static<typeof TavernMemoryCollectionConsentV1Schema>;
+export type TavernMemoryCollectionPreferenceV1 = Static<typeof TavernMemoryCollectionPreferenceV1Schema>;
+export type TavernMemoryCollectionPreferenceCommandV1 = Static<typeof TavernMemoryCollectionPreferenceCommandV1Schema>;
 export type TavernUiLocaleV1 = Static<typeof TavernUiLocaleV1Schema>;
 export type TavernUiLanguagePreferenceV1 = Static<typeof TavernUiLanguagePreferenceV1Schema>;
 export type TavernUiLanguagePreferenceCommandV1 = Static<typeof TavernUiLanguagePreferenceCommandV1Schema>;
@@ -4655,6 +4736,19 @@ export type PresetNotAppliedV1 = Readonly<{
   field: string;
   code: "model_owned_setting" | "host_owned_transport" | "no_value_to_send" | "one_completion_per_call";
 }>;
+export type PresetBranchEntryV1 = Readonly<{
+  identifier: string;
+  name: string | null;
+  enabled: boolean;
+  segment: "before" | "after" | "depth" | "cut" | "disabled" | "unplaced";
+  depth: number | null;
+}>;
+export type PresetAssemblyBranchesV1 = Readonly<{
+  shared: readonly PresetBranchEntryV1[];
+  chat: readonly PresetBranchEntryV1[];
+  game: readonly PresetBranchEntryV1[];
+  hasExplicitGameBranch: boolean;
+}>;
 export type PresetAssemblySurfaceV1 = Readonly<{
   presetId: string;
   name: string | null;
@@ -4666,6 +4760,7 @@ export type PresetAssemblySurfaceV1 = Readonly<{
   depth: Readonly<{ count: number; depths: readonly number[]; blocks: readonly PresetAssemblyDepthBlockV1[] }>;
   sampling: readonly PresetSamplingRowV1[] | PresetSamplingUnavailableV1;
   notApplied: readonly PresetNotAppliedV1[];
+  branches?: PresetAssemblyBranchesV1;
 }>;
 export type PresetActiveBindingV1 =
   | Readonly<{ state: "none" }>

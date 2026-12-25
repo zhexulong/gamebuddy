@@ -172,6 +172,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "settings.appearance.update"
     | "settings.embedding.read"
     | "settings.embedding.update"
+    | "settings.memory-collection.read"
+    | "settings.memory-collection.update"
     | "settings.ui-language.read"
     | "settings.ui-language.update"
     | "settings.connection.read"
@@ -239,6 +241,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.settings.appearance.update"
     | "tavern.operation.settings.embedding.read"
     | "tavern.operation.settings.embedding.update"
+    | "tavern.operation.settings.memory-collection.read"
+    | "tavern.operation.settings.memory-collection.update"
     | "tavern.operation.settings.ui-language.read"
     | "tavern.operation.settings.ui-language.update"
     | "tavern.operation.settings.sampler.read"
@@ -914,6 +918,17 @@ export type TavernEmbeddingPreferenceCommandV1 = Readonly<{
   enabled: boolean;
 }>;
 
+export type TavernMemoryCollectionConsentV1 = "accepted" | "revoked";
+export type TavernMemoryCollectionPreferenceV1 = Readonly<{
+  revision: number;
+  consent: TavernMemoryCollectionConsentV1;
+  decidedAtMs: number | null;
+}>;
+export type TavernMemoryCollectionPreferenceCommandV1 = Readonly<{
+  expectedRevision: number;
+  consent: TavernMemoryCollectionConsentV1;
+}>;
+
 /**
  * Mirrors the Host's TavernUiLanguagePreferenceV1: the language this browser paints its own interface
  * in.
@@ -1185,6 +1200,8 @@ export type MemoryMutationCommandV1 =
       content: string;
     }>
   | Readonly<{ apiVersion: 1; operation: "archive"; expectedProjectionRevision: string; handle: string }>
+  | Readonly<{ apiVersion: 1; operation: "restore"; expectedProjectionRevision: string; handle: string }>
+  | Readonly<{ apiVersion: 1; operation: "delete"; expectedProjectionRevision: string; handle: string }>
   | Readonly<{
       apiVersion: 1;
       operation: "update_chapter";
@@ -1460,6 +1477,8 @@ const OPERATION_IDS = [
   "settings.appearance.update",
   "settings.embedding.read",
   "settings.embedding.update",
+  "settings.memory-collection.read",
+  "settings.memory-collection.update",
   "settings.ui-language.read",
   "settings.ui-language.update",
   "settings.sampler.read",
@@ -1547,6 +1566,8 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.settings.appearance.update",
   "tavern.operation.settings.embedding.read",
   "tavern.operation.settings.embedding.update",
+  "tavern.operation.settings.memory-collection.read",
+  "tavern.operation.settings.memory-collection.update",
   "tavern.operation.settings.ui-language.read",
   "tavern.operation.settings.ui-language.update",
   "tavern.operation.settings.sampler.read",
@@ -1823,6 +1844,8 @@ const GAME_PROMPT_ADDITION_COMMAND_KEYS = ["expectedRevision", "addition"] as co
 const APPEARANCE_PREFERENCE_KEYS = ["revision", "appearance"] as const;
 const APPEARANCE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "appearance"] as const;
 const EMBEDDING_PREFERENCE_KEYS = ["revision", "enabled"] as const;
+const MEMORY_COLLECTION_PREFERENCE_KEYS = ["revision", "consent", "decidedAtMs"] as const;
+const MEMORY_COLLECTION_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "consent"] as const;
 const EMBEDDING_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "enabled"] as const;
 const UI_LANGUAGE_PREFERENCE_KEYS = ["revision", "locale"] as const;
 const UI_LANGUAGE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "locale"] as const;
@@ -3479,6 +3502,29 @@ function isEmbeddingPreferenceCommand(value: unknown): value is TavernEmbeddingP
   );
 }
 
+export function validateMemoryCollectionPreference(value: unknown): TavernMemoryCollectionPreferenceV1 {
+  if (
+    !(
+      isRecord(value) &&
+      hasExactKeys(value, MEMORY_COLLECTION_PREFERENCE_KEYS) &&
+      isNonNegativeSafeInteger(value.revision) &&
+      (value.consent === "accepted" || value.consent === "revoked") &&
+      (value.decidedAtMs === null || isNonNegativeSafeInteger(value.decidedAtMs))
+    )
+  )
+    throw new TavernProtocolError();
+  return value as TavernMemoryCollectionPreferenceV1;
+}
+
+function isMemoryCollectionPreferenceCommand(value: unknown): value is TavernMemoryCollectionPreferenceCommandV1 {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, MEMORY_COLLECTION_PREFERENCE_COMMAND_KEYS) &&
+    isNonNegativeSafeInteger(value.expectedRevision) &&
+    (value.consent === "accepted" || value.consent === "revoked")
+  );
+}
+
 export function validateUiLanguagePreference(value: unknown): TavernUiLanguagePreferenceV1 {
   if (
     !(
@@ -3804,7 +3850,9 @@ function isMemoryMutationCommand(value: unknown): value is MemoryMutationCommand
   if (value.operation === "unlock_note")
     return hasExactKeys(value, MEMORY_MUTATION_UNLOCK_NOTE_KEYS) && isOpaqueHandle(value.handle);
   return (
-    value.operation === "archive" && hasExactKeys(value, MEMORY_MUTATION_ARCHIVE_KEYS) && isOpaqueHandle(value.handle)
+    (value.operation === "archive" || value.operation === "restore" || value.operation === "delete") &&
+    hasExactKeys(value, MEMORY_MUTATION_ARCHIVE_KEYS) &&
+    isOpaqueHandle(value.handle)
   );
 }
 
@@ -4298,6 +4346,11 @@ export type ManagementPipelineApi = Readonly<{
     command: TavernEmbeddingPreferenceCommandV1,
     csrfToken: string,
   ): Promise<TavernEmbeddingPreferenceV1>;
+  readMemoryCollectionPreference(): Promise<TavernMemoryCollectionPreferenceV1>;
+  updateMemoryCollectionPreference(
+    command: TavernMemoryCollectionPreferenceCommandV1,
+    csrfToken: string,
+  ): Promise<TavernMemoryCollectionPreferenceV1>;
   /**
    * GET /api/platform/v1/locale (browser session; no CSRF header): the language this browser paints its own
    * interface in, or null when the player never chose one.
@@ -4905,6 +4958,30 @@ export function createManagementPipelineApi(
         "/api/tavern/v1/settings/embedding",
         200,
         validateEmbeddingPreference,
+        { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        command,
+      );
+    },
+    async readMemoryCollectionPreference(): Promise<TavernMemoryCollectionPreferenceV1> {
+      return exchange(
+        fetchLike,
+        "GET",
+        "/api/tavern/v1/settings/memory-collection",
+        200,
+        validateMemoryCollectionPreference,
+      );
+    },
+    async updateMemoryCollectionPreference(
+      command: TavernMemoryCollectionPreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernMemoryCollectionPreferenceV1> {
+      if (!(isMemoryCollectionPreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
+      return await exchange(
+        fetchLike,
+        "PUT",
+        "/api/tavern/v1/settings/memory-collection",
+        200,
+        validateMemoryCollectionPreference,
         { "Content-Type": "application/json", "x-csrf-token": csrfToken },
         command,
       );

@@ -27,7 +27,7 @@ import {
 import { type RuntimeMagicContextRoot, withRuntimeMagicContextRoot } from "../runtime-core.internal.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { SAVE_VISITS_FILE } from "../save-visit-store.js";
-import { resolveLocalEmbeddingEnabled } from "../settings/player-preference-store.js";
+import { resolveLocalEmbeddingEnabled, resolveMemoryCollectionEnabled } from "../settings/player-preference-store.js";
 import { readPhysicalFrictionSummary } from "./stardew/physical-friction-ledger.js";
 
 /**
@@ -230,6 +230,9 @@ export async function reflectCompanionSessionOnce(
   const resolvedCwd = resolve(input.runtimeCwd);
   const inferredRuntimeRoot =
     input.runtimeRoot ?? (basename(dirname(resolvedCwd)) === "contexts" ? dirname(dirname(resolvedCwd)) : undefined);
+  if (inferredRuntimeRoot !== undefined && !(await resolveMemoryCollectionEnabled(inferredRuntimeRoot))) {
+    return "not_applicable";
+  }
   const preferenceEnabled =
     inferredRuntimeRoot !== undefined ? await resolveLocalEmbeddingEnabled(inferredRuntimeRoot) : true;
   const embeddingConfig = resolveHostMagicContextEmbeddingConfig(input.localEmbedding, process.env, preferenceEnabled);
