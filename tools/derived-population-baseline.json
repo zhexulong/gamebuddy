@@ -59,15 +59,6 @@
     },
     {
       "file": "host/src/default-card-voice.test.ts",
-      "authority": "addressed",
-      "literal": "12",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 141,
-      "reason": "[not-a-population] a STATISTIC over the shipped card's examples (how many name the player or ask a question), and the case's own comment calls the number a FLOOR over the forms it can see: a bare imperative addresses the player with no lexical marker, so the example population and this count are deliberately different sets"
-    },
-    {
-      "file": "host/src/default-card-voice.test.ts",
       "authority": "presetExamples",
       "literal": "20",
       "shape": "declaration_site",

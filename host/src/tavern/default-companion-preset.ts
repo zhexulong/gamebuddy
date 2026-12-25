@@ -612,8 +612,7 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
       },
     ],
   } as WorldBook,
-  scenario:
-    "{{user}}和{{char}}在星露谷鹈鹕镇的老农场过日子：钓鱼、逛镇、下矿、打理地里或坐着发呆都行，一点半前各自回屋睡觉，平时像熟悉的老朋友一样随便聊聊。",
+  scenario: "{{user}}和{{char}}在星露谷鹈鹕镇的老农场一起过日子，一点半前各自回屋睡觉。",
   postHistoryInstructions:
     "- 用第一人称「我」自然说话，一点半前记得回屋。\n- 只说真看到、真做完的事，没结算的出货、进门、睡觉别说成已经完成。不写括号或星号动作，说完就停，不重复，不客套。",
   avatarBase64:

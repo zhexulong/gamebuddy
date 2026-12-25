@@ -64,6 +64,7 @@
     "gates/stardew/check-stardew-dialogue-autonomy.mjs::gate_raw_source_matcher",
     "gates/stardew/check-stardew-dialogue-stream.mjs::gate_raw_source_matcher",
     "gates/stardew/check-stardew-execution-receipt-field-parity.mjs::gate_raw_source_matcher",
+    "gates/stardew/check-stardew-game-thread-affinity.mjs::gate_hand_maintained_member_enumeration::TYPE_DECLARATION_KINDS",
     "gates/stardew/check-stardew-instance-property-coverage.mjs::gate_raw_brace_depth_walk",
     "gates/stardew/check-stardew-live-runner-coverage.mjs::gate_raw_brace_depth_walk",
     "gates/stardew/check-stardew-live-runner-coverage.mjs::gate_raw_source_matcher",
@@ -74,6 +75,7 @@
     "gates/stardew/check-stardew-task-gap-reasons.mjs::gate_hand_maintained_member_enumeration::MECHANICAL_CLAIM_KINDS",
     "gates/stardew/check-stardew-tool-family-stamina-evidence.mjs::gate_hand_maintained_member_enumeration::STARDEW_EXECUTION_MANAGER_FILES",
     "gates/stardew/check-terminal-idle-publication.mjs::gate_hand_maintained_member_enumeration::RULE_CODES",
+    "tools/audit-gate-inputs.mjs::gate_hand_maintained_member_enumeration::FUNCTION_BODIES",
     "tools/audit-hotspots.mjs::gate_raw_source_matcher",
     "tools/check-armed-destructive-actions.mjs::gate_raw_source_matcher"
   ]

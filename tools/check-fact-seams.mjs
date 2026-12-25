@@ -510,15 +510,7 @@ export const DEBT = Object.freeze([
  * exists for, and both expiry directions are still proved red in `check-fact-seams.test.mjs` against a record passed
  * to `evaluate`, so the mechanism does not depend on a real word happening to be unproduced today.
  */
-export const UNPRODUCED = Object.freeze([
-  Object.freeze({
-    code: "not_licensed",
-    reason:
-      "the cabin-quarantine release vocabulary keeps a sentinel for `cabin_occupancy` when the press cannot license a release, but the production lifecycle activation binding sink mounts neither `readCabinOccupancy` nor its release writer after the legacy coordinator retirement; the declared value ships in the contract with no Host producer until that surface is wired",
-    expires: "produced by a shipping host source, or deleted with its declaration",
-    owner: "the player-launched lifecycle lane",
-  }),
-]);
+export const UNPRODUCED = Object.freeze([]);
 
 // ---------------------------------------------------------------------------
 // Reading: comments out, strings intact, and where the module level starts
