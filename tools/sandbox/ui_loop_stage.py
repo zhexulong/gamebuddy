@@ -10,10 +10,13 @@ import shutil
 
 def stage_ui_loop(share, repository_root):
     here = pathlib.Path(__file__).resolve().parent
-    driver = here / "driver.mjs"
-    loop_script = here / "ui-loop.ps1"
-    if not driver.exists() or not loop_script.exists():
-        return
+    ui_loop = here / "ui-loop"
+    driver = ui_loop / "driver.mjs"
+    loop_script = ui_loop / "ui-loop.ps1"
+    if not driver.is_file():
+        raise SystemExit("absent:{} (cannot stage ui loop)".format(driver))
+    if not loop_script.is_file():
+        raise SystemExit("absent:{} (cannot stage ui loop)".format(loop_script))
     ui_root = share / "ui"
     if ui_root.exists():
         shutil.rmtree(ui_root)
