@@ -109,17 +109,17 @@ overrides:
   # (openai's `undici` peer then adopts the same copy).
   undici: 8.12.2
   # typescript-eslint's own packages depend on each other with carets
-  # (`^8.71.0`), so a fresh resolution always pulls the newest sibling - which
+  # (`^8.77.0`), so a fresh resolution always pulls the newest sibling - which
   # the minimumReleaseAge policy then refuses while that release is hours old.
   # Pin the family to one release, the way the Pi runtime set above is pinned.
-  '@typescript-eslint/eslint-plugin': 8.71.0
-  '@typescript-eslint/parser': 8.71.0
-  '@typescript-eslint/project-service': 8.71.0
-  '@typescript-eslint/scope-manager': 8.71.0
-  '@typescript-eslint/tsconfig-utils': 8.71.0
-  '@typescript-eslint/type-utils': 8.71.0
-  '@typescript-eslint/types': 8.71.0
-  '@typescript-eslint/typescript-estree': 8.71.0
-  '@typescript-eslint/utils': 8.71.0
-  '@typescript-eslint/visitor-keys': 8.71.0
-  'typescript-eslint': 8.71.0
+  '@typescript-eslint/eslint-plugin': 8.77.0
+  '@typescript-eslint/parser': 8.77.0
+  '@typescript-eslint/project-service': 8.77.0
+  '@typescript-eslint/scope-manager': 8.77.0
+  '@typescript-eslint/tsconfig-utils': 8.77.0
+  '@typescript-eslint/type-utils': 8.77.0
+  '@typescript-eslint/types': 8.77.0
+  '@typescript-eslint/typescript-estree': 8.77.0
+  '@typescript-eslint/utils': 8.77.0
+  '@typescript-eslint/visitor-keys': 8.77.0
+  'typescript-eslint': 8.77.0
