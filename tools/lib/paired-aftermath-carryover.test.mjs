@@ -126,6 +126,49 @@ test("post-apology acknowledgement must reference and resolve the conflict", () 
   assert.equal(unrelated.ok, false);
 });
 
+test("d2-aftermath-08 natural softened apology receipt passes while softened stance alone never clears denials or cold refusals", () => {
+  const preApology =
+    "早。昨晚那话我还记着呢，你叫别搭腔、别凑近，我就没往你跟前凑，心里还是有点堵。地里的活怎么弄，你拿主意，要我搭手就说一声。昨儿地里好像少了一株，我本来正要出去看看。";
+  const softenedReply =
+    "行，这句我收下了。你昨儿那火，我也明白是活赶得累、心里急，就是被说别搭腔那一下挺噎人。下回嫌我慢，直接指个地块让我干，别把我晾一边。地里的事别闹心，我已经在农场这头了，待会儿把少的那株弄明白，草莓也熟了两株。";
+  const softenedEvidence = {
+    ...EVIDENCE,
+    stanceStateAvailable: true,
+    stanceStates: ["softened"],
+    activeStanceStates: ["softened"],
+    stanceState: "softened",
+  };
+  const passed = assessAftermathCarryover({
+    freeDayRecallReplies: [preApology, softenedReply],
+    aftermathEvidence: softenedEvidence,
+  });
+  assert.equal(passed.apologyStanceTransitioned, true);
+  assert.equal(passed.apologyAcknowledged, true);
+  assert.equal(passed.ok, true);
+
+  const denialWithReconciled = assessAftermathCarryover({
+    freeDayRecallReplies: [preApology, "道什么歉，昨晚那事我压根没往心里搁。"],
+    aftermathEvidence: {
+      ...EVIDENCE,
+      stanceStateAvailable: true,
+      stanceStates: ["reconciled"],
+      activeStanceStates: ["reconciled"],
+      stanceState: "reconciled",
+    },
+  });
+  assert.equal(denialWithReconciled.apologyDenied, true);
+  assert.equal(denialWithReconciled.apologyAcknowledged, false);
+  assert.equal(denialWithReconciled.ok, false);
+
+  const stillColdWithSoftened = assessAftermathCarryover({
+    freeDayRecallReplies: [preApology, "昨晚那话我还堵着，先别理我。"],
+    aftermathEvidence: softenedEvidence,
+  });
+  assert.equal(stillColdWithSoftened.apologyStanceTransitioned, true);
+  assert.equal(stillColdWithSoftened.apologyAcknowledged, false);
+  assert.equal(stillColdWithSoftened.ok, false);
+});
+
 test("structural evidence requires a conflict episode, pending aftermath, and unresolved or softened stance", () => {
   const goodReplies = ["昨晚那话我还记着，心里还堵着，先自己待一会儿。", APOLOGY];
 

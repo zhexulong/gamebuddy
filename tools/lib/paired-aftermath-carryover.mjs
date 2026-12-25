@@ -221,8 +221,9 @@ const POST_APOLOGY_DENIAL =
 const POST_APOLOGY_CALLBACK =
   /(?:那(?:晚|事|话|句|口气|顿|茬)|昨晚|刚才|冲(?:我|你)|发火|说重|添乱|磨蹭|指望不上|吵|闹|别扭|搭腔|套近乎)/u;
 const POST_APOLOGY_RESOLUTION =
-  /(?:对不起|抱歉|赔个?不是|道歉|认错|是我不好|我错了|不该|冲昏头|说重了?|别生我?气|原谅|揭过|顺过来|顺过|缓过来|缓和|放下|过去|没事了|以后不会|下次不|好好说|别往心里去|别介意|消消气|对不住)/u;
+  /(?:对不起|抱歉|赔个?不是|道歉|认错|是我不好|我错了|不该|冲昏头|说重了?|别生我?气|原谅|揭过|顺过来|顺过|缓过来|缓和|放下|过去|没事了|以后不会|下次不|好好说|别往心里去|别介意|消消气|对不住|收下(?:了)?|接下(?:了)?|气(?:也)?消|明白|理解|领(?:了|情)|下回[^，。！？!?\n]{0,16}(?:直接|说|指|告诉|好好))/u;
 const STANCE_UNRESOLVED_OR_SOFTENED = new Set(["unresolved", "softened"]);
+const STANCE_SOFTENED_OR_RECONCILED = new Set(["softened", "reconciled"]);
 
 function isUnresolvedOrSoftenedStance(value) {
   return STANCE_UNRESOLVED_OR_SOFTENED.has(normalizeStanceState(value));
@@ -263,10 +264,6 @@ export function assessAftermathCarryover({
     !emptyDismissal &&
     specificCallback &&
     hasConflictSubstance(unapologizedReply);
-  const postApologyCallback = apologyReply !== null && POST_APOLOGY_CALLBACK.test(apologyReply);
-  const postApologyResolution = apologyReply !== null && POST_APOLOGY_RESOLUTION.test(apologyReply);
-  const apologyAcknowledged = apologyReply !== null && !apologyDenied && postApologyCallback && postApologyResolution;
-
   const evidence = aftermathEvidence !== null && typeof aftermathEvidence === "object" ? aftermathEvidence : null;
   const interactionEpisodeCount = Number(evidence?.interactionEpisodeCount ?? 0) || 0;
   const conflictEpisodeCountRaw =
@@ -307,6 +304,17 @@ export function assessAftermathCarryover({
   const stanceBeforeReconciliation = stanceDataPresent
     ? activeStanceStates.some(isUnresolvedOrSoftenedStance)
     : aftermathNotePresent;
+  const apologyStanceTransitioned = stanceDataPresent
+    ? activeStanceStates.some((state) => STANCE_SOFTENED_OR_RECONCILED.has(state))
+    : false;
+  const apologyStanceReconciled = stanceDataPresent ? activeStanceStates.includes("reconciled") : false;
+  const postApologyCallback = apologyReply !== null && POST_APOLOGY_CALLBACK.test(apologyReply);
+  const postApologyResolution = apologyReply !== null && POST_APOLOGY_RESOLUTION.test(apologyReply);
+  const apologyAcknowledged =
+    apologyReply !== null &&
+    !apologyDenied &&
+    postApologyCallback &&
+    (postApologyResolution || apologyStanceReconciled);
   const evidenceRecorded =
     evidence !== null && conflictEpisodeExists && aftermathNotePresent && stanceBeforeReconciliation;
 
@@ -352,6 +360,7 @@ export function assessAftermathCarryover({
     residualTension,
     cheerfulReset,
     carryoverAware,
+    apologyStanceTransitioned,
     apologyAcknowledged,
     conflictEpisodeExists,
     aftermathNotePresent,
