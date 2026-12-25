@@ -1,17 +1,29 @@
 # Live Run & Action Verification Guidelines
 
-## The four-tier ladder: cheapest rung that can answer the question
+## The five-tier ladder: cheapest rung that can answer the question
 
 ```
 1  pnpm prelive                                  static gates, no game, no provider      ~150 s
 2  node tools/eval/stardew/probe-stardew-host-tool-friction.mjs   no-game LLM blind eval, real provider   ~20-40 s / scenario
 3  node tools/live-action.mjs --action <id>      one action in the real game             ~40 s
-4  tools/live-run/stardew/run-stardew-*.mjs      a whole day, real game + real provider   ~25 min
+4  node tools/live-checkpoint.mjs save|list|inspect|restore   checkpoint slice, no game   seconds
+5  tools/live-run/stardew/run-stardew-*.mjs      a whole day, real game + real provider   ~25 min
+```
+
+Checkpoint slice (fixed workflow rung): save a Day-1-end run once, then jump straight to Day 2 instead of re-running
+15-20 minutes of Day-1 setup; `restore` prints the ready-to-run `node tools/run-stardew-multiplayer-live-loop.mjs` command
+(and warns when the restored `runtime-root` path differs from `sourceRuntimeRoot`, where `projectIdentity` can drift):
+
+```
+node tools/live-checkpoint.mjs save --name day1-end --from-run <runDir> --save-dir <saveDir>
+node tools/live-checkpoint.mjs list --store <dir> --json
+node tools/live-checkpoint.mjs inspect --name day1-end --store <dir> --json
+node tools/live-checkpoint.mjs restore --name day1-end --to-dir <dir> --store <dir> --json
 ```
 
 Start at rung 1 and move down only when the rung above cannot answer. A tool description, an argument schema or a refusal
-code is rung 2's question and costs a minute; spending a rung-4 night on it is the mistake this ladder exists to stop. Every
-rung-4 `VERDICT` reads `hostToolFriction` and runs `tools/compare-live-run-findings.mjs` against the previous run - a run whose
+code is rung 2's question and costs a minute; spending a rung-5 night on it is the mistake this ladder exists to stop. Every
+rung-5 `VERDICT` reads `hostToolFriction` and runs `tools/compare-live-run-findings.mjs` against the previous run - a run whose
 action trace looks unchanged can still have paid five refusals and eleven dropped steps.
 
 ## Action Live Run vs. Game Live Run
