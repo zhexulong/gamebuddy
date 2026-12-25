@@ -802,6 +802,22 @@ export const NOT_A_CATALOGUE = [
     binding: "CONNECTION_API_SHAPE_LABELS",
     why: "its values are catalogue key names, so the sentences it points at are in the population",
   },
+  {
+    binding: "STATUS_TONE",
+    why: "its values are internal CSS data-tone keys for GenericGameSurfaceCard, not player text",
+  },
+  {
+    binding: "NOTICE_TONE",
+    why: "its values are internal CSS data-tone keys for ShellStatusNotice, not player text",
+  },
+  {
+    binding: "SURFACE_LABELS",
+    why: "test-only mock label fixture inside GenericGameSurfaceCard.test.tsx, not shipped copy",
+  },
+  {
+    binding: "NOTICE_LABELS",
+    why: "test-only mock label fixture inside GenericGameSurfaceCard.test.tsx, not shipped copy",
+  },
 ];
 
 /** Objects under `src` with at least `CATALOGUE_FLOOR` string-valued keys: catalogue-shaped, by count. */

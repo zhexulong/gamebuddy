@@ -122,7 +122,7 @@ void test("GenericGameSurfaceCard renders every status variant with localized la
         actionAuthority="available"
         capabilities={["observe", "suggest"]}
         latestOutcome="Observed lobby state"
-        labels={SURFACE_LABELS}
+        copy={SURFACE_LABELS}
       />,
     );
     assert.match(html, new RegExp(`data-status="${status}"`, "u"));
@@ -146,7 +146,7 @@ void test("GenericGameSurfaceCard handles attached external host ownership and c
       latestOutcome={null}
       shellOwnership="attached"
       onCloseView={noop}
-      labels={SURFACE_LABELS}
+      copy={SURFACE_LABELS}
     />,
   );
   assert.ok(html.includes('data-testid="generic-game-ownership-badge"'));
@@ -169,7 +169,7 @@ void test("GenericGameSurfaceCard renders settings action only when hasSettings 
       latestOutcome={null}
       hasSettings={false}
       onOpenSettings={noop}
-      labels={SURFACE_LABELS}
+      copy={SURFACE_LABELS}
     />,
   );
   assert.ok(!hidden.includes('data-testid="generic-game-open-settings"'));
@@ -185,7 +185,7 @@ void test("GenericGameSurfaceCard renders settings action only when hasSettings 
       latestOutcome={null}
       hasSettings={true}
       onOpenSettings={noop}
-      labels={SURFACE_LABELS}
+      copy={SURFACE_LABELS}
     />,
   );
   assert.ok(visible.includes('data-testid="generic-game-open-settings"'));
@@ -202,7 +202,7 @@ void test("GenericGameSurfaceCard reflects degraded and disabled embedding statu
       capabilities={["observe"]}
       latestOutcome="Ready"
       embeddingStatus="ready"
-      labels={SURFACE_LABELS}
+      copy={SURFACE_LABELS}
     />,
   );
   assert.ok(!ready.includes('data-testid="generic-game-embedding-notice"'));
@@ -216,7 +216,7 @@ void test("GenericGameSurfaceCard reflects degraded and disabled embedding statu
       capabilities={["observe"]}
       latestOutcome="Ready"
       embeddingStatus="degraded"
-      labels={SURFACE_LABELS}
+      copy={SURFACE_LABELS}
     />,
   );
   assert.ok(degraded.includes(SURFACE_LABELS.embeddingDegradedNote));
@@ -230,7 +230,7 @@ void test("GenericGameSurfaceCard reflects degraded and disabled embedding statu
       capabilities={["observe"]}
       latestOutcome="Ready"
       embeddingStatus="disabled"
-      labels={SURFACE_LABELS}
+      copy={SURFACE_LABELS}
     />,
   );
   assert.ok(disabled.includes(SURFACE_LABELS.embeddingDisabledNote));
@@ -248,7 +248,7 @@ void test("ShellStatusNotice renders all five Wave 2a states with proper ARIA ro
     const html = renderToStaticMarkup(
       <ShellStatusNotice
         kind={kind}
-        labels={NOTICE_LABELS}
+        copy={NOTICE_LABELS}
         cause={kind === "bootstrap_failed_409" ? "conflict_existing_lock" : undefined}
         requestId={kind === "bootstrap_failed_409" ? "req-409-abc" : undefined}
         onRetry={noop}
@@ -290,7 +290,7 @@ void test("ShellStatusNotice toggles copy button label when copied is true", () 
   const html = renderToStaticMarkup(
     <ShellStatusNotice
       kind="bootstrap_failed_409"
-      labels={NOTICE_LABELS}
+      copy={NOTICE_LABELS}
       cause="lock_held"
       copied={true}
       onCopyDiagnostic={noop}

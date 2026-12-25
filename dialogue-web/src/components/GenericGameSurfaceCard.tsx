@@ -55,7 +55,7 @@ export interface GenericGameSurfaceLabels {
 }
 
 export interface GenericGameSurfaceCardProps extends GenericGameSurfaceStateV1 {
-  readonly labels: GenericGameSurfaceLabels;
+  readonly copy: GenericGameSurfaceLabels;
   readonly onOpenSettings?: () => void;
   readonly onCloseView?: () => void;
   readonly detailsDefaultOpen?: boolean;
@@ -83,7 +83,7 @@ export function GenericGameSurfaceCard({
   hasSettings = false,
   shellOwnership,
   embeddingStatus,
-  labels,
+  copy,
   onOpenSettings,
   onCloseView,
   detailsDefaultOpen = false,
@@ -93,7 +93,7 @@ export function GenericGameSurfaceCard({
   const showSettingsAction = hasSettings && onOpenSettings !== undefined;
   const showCloseViewAction = isAttached && onCloseView !== undefined;
   const hasActions = showSettingsAction || showCloseViewAction;
-  const outcomeText = latestOutcome !== null && latestOutcome.trim().length > 0 ? latestOutcome : labels.noOutcome;
+  const outcomeText = latestOutcome !== null && latestOutcome.trim().length > 0 ? latestOutcome : copy.noOutcome;
   const outcomeMuted = latestOutcome === null || latestOutcome.trim().length === 0;
 
   return (
@@ -105,7 +105,7 @@ export function GenericGameSurfaceCard({
       data-tone={tone}
       data-shell-ownership={shellOwnership}
       data-embedding-status={embeddingStatus}
-      aria-label={labels.regionAria}
+      aria-label={copy.regionAria}
     >
       <header className="gs-card-header">
         <div className="gs-card-identity">
@@ -120,12 +120,12 @@ export function GenericGameSurfaceCard({
         <div className="gs-badges">
           <span className="gs-status-pill" data-testid="generic-game-status-pill" data-status={status}>
             <span className="gs-status-dot" aria-hidden="true" />
-            <span>{labels.statusLabels[status]}</span>
+            <span>{copy.statusLabels[status]}</span>
           </span>
           {isAttached && (
             <span className="gs-ownership-badge" data-testid="generic-game-ownership-badge">
               <Link2 size={12} aria-hidden="true" />
-              <span>{labels.attachedHostBadge}</span>
+              <span>{copy.attachedHostBadge}</span>
             </span>
           )}
         </div>
@@ -133,11 +133,11 @@ export function GenericGameSurfaceCard({
 
       <dl className="gs-facts">
         <div className="gs-fact">
-          <dt>{labels.authorityLabel}</dt>
-          <dd data-testid="generic-game-authority">{labels.authorityLabels[actionAuthority]}</dd>
+          <dt>{copy.authorityLabel}</dt>
+          <dd data-testid="generic-game-authority">{copy.authorityLabels[actionAuthority]}</dd>
         </div>
         <div className="gs-fact">
-          <dt>{labels.latestOutcomeLabel}</dt>
+          <dt>{copy.latestOutcomeLabel}</dt>
           <dd className={outcomeMuted ? "gs-fact-muted" : undefined} data-testid="generic-game-outcome">
             {outcomeText}
           </dd>
@@ -147,42 +147,42 @@ export function GenericGameSurfaceCard({
       {isAttached && (
         <div className="gs-callout" data-tone="warning" role="status" data-testid="generic-game-attached-notice">
           <Link2 className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{labels.attachedHostNote}</p>
+          <p className="gs-callout-text">{copy.attachedHostNote}</p>
         </div>
       )}
 
       {status === "setup_required" && (
         <div className="gs-callout" data-tone="accent" role="status" data-testid="generic-game-setup-notice">
           <Settings className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{labels.setupRequiredNote}</p>
+          <p className="gs-callout-text">{copy.setupRequiredNote}</p>
         </div>
       )}
 
       {embeddingStatus === "degraded" && (
         <div className="gs-callout" data-tone="warning" role="status" data-testid="generic-game-embedding-notice">
           <AlertTriangle className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{labels.embeddingDegradedNote}</p>
+          <p className="gs-callout-text">{copy.embeddingDegradedNote}</p>
         </div>
       )}
 
       {embeddingStatus === "disabled" && (
         <div className="gs-callout" data-tone="neutral" role="status" data-testid="generic-game-embedding-notice">
           <Info className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{labels.embeddingDisabledNote}</p>
+          <p className="gs-callout-text">{copy.embeddingDisabledNote}</p>
         </div>
       )}
 
       <div className="gs-capabilities-section">
-        <p className="gs-section-label">{labels.capabilitiesLabel}</p>
+        <p className="gs-section-label">{copy.capabilitiesLabel}</p>
         {capabilities.length === 0 ? (
           <p className="gs-capabilities-empty" data-testid="generic-game-capabilities-empty">
-            {labels.noCapabilities}
+            {copy.noCapabilities}
           </p>
         ) : (
           <ul className="gs-capabilities" data-testid="generic-game-capabilities">
             {capabilities.map((capability) => (
               <li className="gs-capability-chip" key={capability}>
-                {labels.formatCapability ? labels.formatCapability(capability) : capability}
+                {copy.formatCapability ? copy.formatCapability(capability) : capability}
               </li>
             ))}
           </ul>
@@ -201,7 +201,7 @@ export function GenericGameSurfaceCard({
               onClick={onOpenSettings}
             >
               <Settings size={16} aria-hidden="true" />
-              <span>{labels.openSettings}</span>
+              <span>{copy.openSettings}</span>
             </button>
           )}
           {showCloseViewAction && (
@@ -212,7 +212,7 @@ export function GenericGameSurfaceCard({
               onClick={onCloseView}
             >
               <X size={16} aria-hidden="true" />
-              <span>{labels.closeView}</span>
+              <span>{copy.closeView}</span>
             </button>
           )}
         </div>
@@ -225,30 +225,30 @@ export function GenericGameSurfaceCard({
       >
         <summary className="gs-details-summary">
           <ChevronRight className="gs-details-chevron" size={16} aria-hidden="true" />
-          <span>{labels.technicalDetailsLabel}</span>
+          <span>{copy.technicalDetailsLabel}</span>
         </summary>
         <dl className="gs-detail-list">
-          <dt>{labels.integrationIdLabel}</dt>
+          <dt>{copy.integrationIdLabel}</dt>
           <dd>
             <code className="gs-code">{integrationId}</code>
           </dd>
-          <dt>{labels.statusLabel}</dt>
-          <dd>{labels.statusLabels[status]}</dd>
-          <dt>{labels.authorityLabel}</dt>
-          <dd>{labels.authorityLabels[actionAuthority]}</dd>
+          <dt>{copy.statusLabel}</dt>
+          <dd>{copy.statusLabels[status]}</dd>
+          <dt>{copy.authorityLabel}</dt>
+          <dd>{copy.authorityLabels[actionAuthority]}</dd>
           {shellOwnership !== undefined && (
             <>
-              <dt>{labels.shellOwnershipLabel}</dt>
-              <dd>{labels.shellOwnershipLabels[shellOwnership]}</dd>
+              <dt>{copy.shellOwnershipLabel}</dt>
+              <dd>{copy.shellOwnershipLabels[shellOwnership]}</dd>
             </>
           )}
           {embeddingStatus !== undefined && (
             <>
-              <dt>{labels.embeddingStatusLabel}</dt>
-              <dd>{labels.embeddingStatusLabels[embeddingStatus]}</dd>
+              <dt>{copy.embeddingStatusLabel}</dt>
+              <dd>{copy.embeddingStatusLabels[embeddingStatus]}</dd>
             </>
           )}
-          <dt>{labels.capabilityCountLabel}</dt>
+          <dt>{copy.capabilityCountLabel}</dt>
           <dd>{capabilities.length}</dd>
         </dl>
       </details>

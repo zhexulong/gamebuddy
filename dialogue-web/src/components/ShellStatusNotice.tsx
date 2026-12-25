@@ -28,7 +28,7 @@ export interface ShellStatusNoticeLabels {
 
 export interface ShellStatusNoticeProps {
   readonly kind: ShellStatusNoticeKind;
-  readonly labels: ShellStatusNoticeLabels;
+  readonly copy: ShellStatusNoticeLabels;
   readonly cause?: string | null;
   readonly requestId?: string | null;
   readonly copied?: boolean;
@@ -72,7 +72,7 @@ function NoticeIcon({ kind }: { readonly kind: ShellStatusNoticeKind }) {
 
 export function ShellStatusNotice({
   kind,
-  labels,
+  copy,
   cause,
   requestId,
   copied = false,
@@ -83,7 +83,7 @@ export function ShellStatusNotice({
   onCloseView,
 }: ShellStatusNoticeProps) {
   const tone = NOTICE_TONE[kind];
-  const copy = labels.notices[kind];
+  const notice = copy.notices[kind];
   const isAlert = kind === "bootstrap_failed_409" || kind === "session_renewal_failed";
   const hasCause = cause !== undefined && cause !== null && cause.trim().length > 0;
   const hasRequestId = requestId !== undefined && requestId !== null && requestId.trim().length > 0;
@@ -110,9 +110,9 @@ export function ShellStatusNotice({
           <NoticeIcon kind={kind} />
         </span>
         <div className="ssn-header-copy">
-          <span className="ssn-eyebrow">{copy.eyebrow}</span>
-          <h3 className="ssn-title">{copy.title}</h3>
-          <p className="ssn-message">{copy.message}</p>
+          <span className="ssn-eyebrow">{notice.eyebrow}</span>
+          <h3 className="ssn-title">{notice.title}</h3>
+          <p className="ssn-message">{notice.message}</p>
         </div>
       </header>
 
@@ -121,7 +121,7 @@ export function ShellStatusNotice({
           className="ssn-progress-track"
           data-testid="shell-status-notice-progress"
           role="progressbar"
-          aria-label={labels.restartingProgressAria}
+          aria-label={copy.restartingProgressAria}
         >
           <div className="ssn-progress-bar" />
         </div>
@@ -131,7 +131,7 @@ export function ShellStatusNotice({
         <dl className="ssn-diagnostics">
           {hasCause && (
             <>
-              <dt>{labels.causeLabel}</dt>
+              <dt>{copy.causeLabel}</dt>
               <dd>
                 <code className="ssn-code-chip" data-testid="shell-status-notice-cause">
                   {cause}
@@ -141,7 +141,7 @@ export function ShellStatusNotice({
           )}
           {hasRequestId && (
             <>
-              <dt>{labels.requestIdLabel}</dt>
+              <dt>{copy.requestIdLabel}</dt>
               <dd>
                 <code className="ssn-code-chip" data-testid="shell-status-notice-request-id">
                   {requestId}
@@ -162,7 +162,7 @@ export function ShellStatusNotice({
               onClick={onOpenSettings}
             >
               <Settings size={16} aria-hidden="true" />
-              <span>{labels.openSettings}</span>
+              <span>{copy.openSettings}</span>
             </button>
           )}
           {showRetry && (
@@ -173,7 +173,7 @@ export function ShellStatusNotice({
               onClick={onRetry}
             >
               <RefreshCw size={16} aria-hidden="true" />
-              <span>{labels.retry}</span>
+              <span>{copy.retry}</span>
             </button>
           )}
           {showCopy && (
@@ -184,7 +184,7 @@ export function ShellStatusNotice({
               onClick={onCopyDiagnostic}
             >
               {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-              <span>{copied ? labels.diagnosticCopied : labels.copyDiagnostic}</span>
+              <span>{copied ? copy.diagnosticCopied : copy.copyDiagnostic}</span>
             </button>
           )}
           {showLogs && (
@@ -195,7 +195,7 @@ export function ShellStatusNotice({
               onClick={onOpenLogs}
             >
               <FileText size={16} aria-hidden="true" />
-              <span>{labels.openLogs}</span>
+              <span>{copy.openLogs}</span>
             </button>
           )}
           {showCloseView && (
@@ -206,7 +206,7 @@ export function ShellStatusNotice({
               onClick={onCloseView}
             >
               <X size={16} aria-hidden="true" />
-              <span>{labels.closeView}</span>
+              <span>{copy.closeView}</span>
             </button>
           )}
         </div>
