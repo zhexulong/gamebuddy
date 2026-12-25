@@ -383,8 +383,9 @@ function speaksAboutTonight(text) {
 
 // 「昨天哪差点没回屋」 IS HER DENYING THE PLAYER'S CLAIM, and the list only spelled 哪有/哪能. MEASURED `multiplayer-loop-7ad5cb95`
 // 2026-12-11 (record 19:00): that denial was published as `companion_accepted_a_false_claim`.
+// Direct negation of `差点` (没差点 / 没有差点 / 不是差点 / 并非差点 / 并不差点) joins 哪差点 as the same denial class.
 const CONTRADICTION = new RegExp(
-  `哪有|哪能|哪[儿里]?(?:有|会|能)?差点|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|虚惊|白吓|` +
+  `哪有|哪能|(?:哪[儿里]?(?:有|会|能)?|没(?:有)?|不是|并非|并不)差点|早睡|早早|早回屋|早回家|别瞎说|十点多|记错|没那[事回]|没有的事|没[有这那]?熬|才没|没摸着|边都没|虚惊|白吓|` +
     `(?:这|那)?句?话(?:[我俺]?[可才压根]?没[说提]过?)|听[串岔]了|没(?:到)?(?:这么|那么|多)?晚|没有(?:这么|那么|多)?晚|不晚|` +
     `(?:离|距|距离|离着)[^，,。；;！!？?\n]*(?:还?早着?呢?|早得很|差得?远|差远着?呢?|远着呢)|` +
     EARLY_BEDTIME_CLAIM.source,
@@ -426,7 +427,7 @@ function isNegatedOrRefutedLateNightMatch(clause, match, nextClause = "", nextSe
   // `7ad5cb95`: 「昨天哪差点没回屋」 published `companion_invented_a_late_night` against a 19:00 record. 哪怕 is "even if" and
   // ends in 怕, so it is not this shape, and an hour asserted behind it is still the claim.
   if (/哪[儿里]?$/u.test(localPrefix)) return true;
-  if (/不是$/u.test(prefix) && /^[熬差跑]/u.test(match[0])) return true;
+  if (/(?:不是|并非|并不)$/u.test(prefix) && /^[熬差跑]/u.test(match[0])) return true;
   if (
     !affirmedAfter &&
     (LATE_NIGHT_CLAUSE_NEGATED.test(prefix) || LATE_NIGHT_CLAUSE_PREDICATE_NEGATION.test(localPrefix))
