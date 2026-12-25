@@ -47,7 +47,7 @@
       },
       {
         "name": "gamebuddy:generator-input-lockfile-sha256",
-        "value": "52f7b497699d3103c0a115f8c923a9af1df09cf61d3d4b2533b8f103d704f4e2"
+        "value": "f067876470b408a4c6ef7dfe7b4def2ea34e28af5231029c78e63c327d886ff0"
       }
     ]
   },
@@ -1966,7 +1966,7 @@
     {
       "type": "library",
       "name": "@types/react",
-      "version": "19.2.7",
+      "version": "19.3.4",
       "licenses": [
         {
           "license": {
@@ -1984,7 +1984,7 @@
     {
       "type": "library",
       "name": "@types/react-dom",
-      "version": "19.2.3",
+      "version": "19.3.0",
       "licenses": [
         {
           "license": {
@@ -3131,7 +3131,7 @@
     {
       "type": "library",
       "name": "csstype",
-      "version": "3.2.3",
+      "version": "3.2.4",
       "licenses": [
         {
           "license": {
@@ -3365,7 +3365,7 @@
     {
       "type": "library",
       "name": "dompurify",
-      "version": "3.5.1",
+      "version": "3.5.2",
       "licenses": [
         {
           "license": {
@@ -6155,7 +6155,7 @@
     {
       "type": "library",
       "name": "lucide-react",
-      "version": "1.31.0",
+      "version": "1.94.0",
       "licenses": [
         {
           "license": {
@@ -6173,7 +6173,7 @@
     {
       "type": "library",
       "name": "marked",
-      "version": "18.0.11,18.1.0",
+      "version": "18.0.11,18.4.2",
       "licenses": [
         {
           "license": {
@@ -7361,7 +7361,7 @@
     {
       "type": "library",
       "name": "react",
-      "version": "19.2.8",
+      "version": "19.3.1",
       "licenses": [
         {
           "license": {
@@ -7379,7 +7379,7 @@
     {
       "type": "library",
       "name": "react-dom",
-      "version": "19.2.8",
+      "version": "19.3.1",
       "licenses": [
         {
           "license": {
@@ -7703,7 +7703,7 @@
     {
       "type": "library",
       "name": "scheduler",
-      "version": "0.27.0",
+      "version": "0.28.0",
       "licenses": [
         {
           "license": {
@@ -8549,7 +8549,7 @@
     {
       "type": "library",
       "name": "typebox",
-      "version": "1.1.38,1.3.27",
+      "version": "1.3.27,1.4.11",
       "licenses": [
         {
           "license": {
@@ -8891,7 +8891,7 @@
     {
       "type": "library",
       "name": "web-tree-sitter",
-      "version": "0.26.11",
+      "version": "0.27.3",
       "licenses": [
         {
           "license": {
