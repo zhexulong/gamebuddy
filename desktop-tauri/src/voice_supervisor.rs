@@ -1,0 +1,1223 @@
+#![cfg_attr(not(test), allow(dead_code))]
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde_json::{json, Value};
+
+use crate::companion_switch::{format_utc_stamp_ms, prune_verdict_files};
+use crate::layout::is_fully_qualified_path;
+use crate::update::is_ordinary_file;
+
+pub const INVALID_PLAYER_PREFERENCE_STORE_CODE: &str = "invalid_player_preference_store";
+pub const VOICE_PREFERENCE_SCHEMA_VERSION: i64 = 1;
+pub const VOICE_DISCLOSURE_CONTRACT: &str = "mimo-cloud-tts-v1";
+pub const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 7] = [
+    "schemaVersion",
+    "revision",
+    "disclosureVersion",
+    "consent",
+    "decidedAtMs",
+    "outputDevice",
+    "persona",
+];
+
+pub const VOICE_GATEWAY_TOKEN_MIN_LENGTH: usize = 16;
+pub const VOICE_GATEWAY_TOKEN_MAX_LENGTH: usize = 256;
+pub const VOICE_OWNER_WATCH_PRELOAD: &str =
+    "data:text/javascript,process.stdin.on('end',()=>process.exit(0)).resume()";
+pub const VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE: &str = "desktop-consent-v1";
+pub const VOICE_OPERATOR_CREDENTIAL_KEYS: [&str; 2] = ["MIMO_API_KEY", "GROQ_API_KEY"];
+pub const VOICE_OUTPUT_DEVICE_DEFAULT: &str = "default";
+
+pub const VOICE_LAUNCH_VERDICT_SCHEMA: &str = "gamebuddy-desktop-voice-launch/v1";
+pub const VOICE_LAUNCH_REFUSED_OUTCOME: &str = "voice_launch_refused";
+pub const VOICE_LAUNCH_START_FAILED_OUTCOME: &str = "voice_launch_start_failed";
+pub const VOICE_LAUNCH_START_FAILED_CODE: &str = "voice_gateway_start_failed";
+pub const RETAINED_VOICE_VERDICTS: usize = 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceCloudTtsConsent {
+    Undecided,
+    Accepted,
+    Revoked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoicePreference {
+    pub consent: VoiceCloudTtsConsent,
+    pub disclosure_version: Option<String>,
+    pub revision: i64,
+    pub output_device: Option<String>,
+    pub persona: Option<String>,
+}
+
+impl VoicePreference {
+    pub fn cloud_tts_admitted(&self) -> bool {
+        self.consent == VoiceCloudTtsConsent::Accepted
+    }
+
+    pub fn selected_output_device(&self) -> &str {
+        self.output_device
+            .as_deref()
+            .unwrap_or(VOICE_OUTPUT_DEVICE_DEFAULT)
+    }
+
+    fn undecided() -> Self {
+        Self {
+            consent: VoiceCloudTtsConsent::Undecided,
+            disclosure_version: None,
+            revision: 0,
+            output_device: None,
+            persona: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VoicePreferenceRefusal {
+    reason: String,
+}
+
+impl VoicePreferenceRefusal {
+    fn new(reason: impl Into<String>) -> Self {
+        Self {
+            reason: reason.into(),
+        }
+    }
+
+    pub fn reason(&self) -> &str {
+        &self.reason
+    }
+
+    pub fn message(&self) -> String {
+        format!("{INVALID_PLAYER_PREFERENCE_STORE_CODE}:{}", self.reason)
+    }
+}
+
+impl fmt::Display for VoicePreferenceRefusal {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message())
+    }
+}
+
+impl std::error::Error for VoicePreferenceRefusal {}
+
+pub fn is_opaque_voice_persona(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    (1..=32).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes[1..]
+            .iter()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'_')
+}
+
+fn is_valid_preference_output_device(value: &str) -> bool {
+    let Some(suffix) = value.strip_prefix("waveout:") else {
+        return false;
+    };
+    (1..=4).contains(&suffix.len()) && suffix.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn valid_gateway_token(value: &str) -> bool {
+    (VOICE_GATEWAY_TOKEN_MIN_LENGTH..=VOICE_GATEWAY_TOKEN_MAX_LENGTH).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+fn valid_gateway_output_device(value: &str) -> bool {
+    value == VOICE_OUTPUT_DEVICE_DEFAULT
+        || value
+            .strip_prefix("waveout:")
+            .map(|suffix| {
+                (1..=4).contains(&suffix.len()) && suffix.bytes().all(|byte| byte.is_ascii_digit())
+            })
+            .unwrap_or(false)
+}
+
+pub fn project_voice_preference(bytes: &[u8]) -> Result<VoicePreference, VoicePreferenceRefusal> {
+    let value: Value = serde_json::from_slice(bytes)
+        .map_err(|_| VoicePreferenceRefusal::new("unreadable_document"))?;
+    let object = value
+        .as_object()
+        .ok_or_else(|| VoicePreferenceRefusal::new("not_an_object"))?;
+    let required = |name: &str| -> Result<&Value, VoicePreferenceRefusal> {
+        object
+            .get(name)
+            .ok_or_else(|| VoicePreferenceRefusal::new(format!("missing_field:{name}")))
+    };
+
+    let schema_version = required("schemaVersion")?
+        .as_i64()
+        .filter(|value| *value == VOICE_PREFERENCE_SCHEMA_VERSION)
+        .ok_or_else(|| VoicePreferenceRefusal::new("unsupported_schema_version"))?;
+    let _ = schema_version;
+
+    let revision = required("revision")?
+        .as_i64()
+        .filter(|value| *value >= 0)
+        .ok_or_else(|| VoicePreferenceRefusal::new("invalid_revision"))?;
+
+    let disclosure_version = match required("disclosureVersion")? {
+        Value::Null => None,
+        Value::String(text) if text == VOICE_DISCLOSURE_CONTRACT => Some(text.clone()),
+        _ => return Err(VoicePreferenceRefusal::new("invalid_disclosure_version")),
+    };
+
+    let consent = match required("consent")? {
+        Value::String(text) => match text.as_str() {
+            "undecided" => VoiceCloudTtsConsent::Undecided,
+            "accepted" => VoiceCloudTtsConsent::Accepted,
+            "revoked" => VoiceCloudTtsConsent::Revoked,
+            _ => return Err(VoicePreferenceRefusal::new("invalid_consent")),
+        },
+        _ => return Err(VoicePreferenceRefusal::new("invalid_consent")),
+    };
+
+    let decided_at_ms = match required("decidedAtMs")? {
+        Value::Null => None,
+        value => Some(
+            value
+                .as_i64()
+                .filter(|decided| *decided >= 0)
+                .ok_or_else(|| VoicePreferenceRefusal::new("invalid_decided_at_ms"))?,
+        ),
+    };
+
+    if consent == VoiceCloudTtsConsent::Undecided
+        && (disclosure_version.is_some() || decided_at_ms.is_some())
+    {
+        return Err(VoicePreferenceRefusal::new("consent_evidence_mismatch"));
+    }
+    if consent == VoiceCloudTtsConsent::Accepted
+        && disclosure_version.as_deref() != Some(VOICE_DISCLOSURE_CONTRACT)
+    {
+        return Err(VoicePreferenceRefusal::new("consent_evidence_mismatch"));
+    }
+    if consent != VoiceCloudTtsConsent::Undecided && decided_at_ms.is_none() {
+        return Err(VoicePreferenceRefusal::new("consent_evidence_mismatch"));
+    }
+
+    let output_device = match required("outputDevice")? {
+        Value::Null => None,
+        Value::String(text) if is_valid_preference_output_device(text) => Some(text.clone()),
+        _ => return Err(VoicePreferenceRefusal::new("invalid_output_device")),
+    };
+
+    let persona = match required("persona")? {
+        Value::Null => None,
+        Value::String(text) if is_opaque_voice_persona(text) => Some(text.clone()),
+        _ => return Err(VoicePreferenceRefusal::new("invalid_persona")),
+    };
+
+    Ok(VoicePreference {
+        consent,
+        disclosure_version,
+        revision,
+        output_device,
+        persona,
+    })
+}
+
+pub struct VoicePreferenceFileReader {
+    path: PathBuf,
+}
+
+impl VoicePreferenceFileReader {
+    pub fn new(path: impl AsRef<Path>) -> Result<Self, VoicePreferenceRefusal> {
+        let path = path.as_ref();
+        let fully_qualified = path.to_str().map(is_fully_qualified_path).unwrap_or(false);
+        if !fully_qualified {
+            return Err(VoicePreferenceRefusal::new("path_not_absolute"));
+        }
+        Ok(Self {
+            path: path.to_path_buf(),
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn read(&self) -> Result<VoicePreference, VoicePreferenceRefusal> {
+        match fs::read(&self.path) {
+            Ok(bytes) => project_voice_preference(&bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                Ok(VoicePreference::undecided())
+            }
+            Err(_) => Err(VoicePreferenceRefusal::new("unreadable_document")),
+        }
+    }
+}
+
+pub fn read_voice_preference(
+    path: impl AsRef<Path>,
+) -> Result<VoicePreference, VoicePreferenceRefusal> {
+    VoicePreferenceFileReader::new(path)?.read()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceGatewayError {
+    NodeNotAdmitted,
+    EntryNotAdmitted,
+    InvalidPort,
+    InvalidToken,
+    InvalidPersona,
+    InvalidOutputDevice,
+    MissingRequiredEnvironment(&'static str),
+}
+
+impl fmt::Display for VoiceGatewayError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NodeNotAdmitted => {
+                formatter.write_str("Node runtime must be an admitted existing absolute file.")
+            }
+            Self::EntryNotAdmitted => {
+                formatter.write_str("Gateway entry must be an admitted existing absolute file.")
+            }
+            Self::InvalidPort => formatter.write_str("Voice gateway port must be 1..65535."),
+            Self::InvalidToken => formatter
+                .write_str("Gateway token must be 16-256 opaque characters of [A-Za-z0-9_-]."),
+            Self::InvalidPersona => formatter.write_str("Invalid persona."),
+            Self::InvalidOutputDevice => {
+                formatter.write_str("Output device must be `default` or `waveout:N`.")
+            }
+            Self::MissingRequiredEnvironment(name) => {
+                write!(formatter, "Missing required environment variable: {name}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for VoiceGatewayError {}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct VoiceGatewayLaunchPlan {
+    node_path: PathBuf,
+    entry_path: PathBuf,
+    port: u16,
+    token: String,
+    cloud_tts_admitted: bool,
+    persona: Option<String>,
+    output_device: String,
+}
+
+impl fmt::Debug for VoiceGatewayLaunchPlan {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("VoiceGatewayLaunchPlan")
+            .field("node_path", &self.node_path)
+            .field("entry_path", &self.entry_path)
+            .field("port", &self.port)
+            .field("token", &"<redacted>")
+            .field("cloud_tts_admitted", &self.cloud_tts_admitted)
+            .field("persona", &self.persona)
+            .field("output_device", &self.output_device)
+            .finish()
+    }
+}
+
+impl VoiceGatewayLaunchPlan {
+    pub fn new(
+        node_path: impl AsRef<Path>,
+        entry_path: impl AsRef<Path>,
+        port: u16,
+        token: &str,
+        cloud_tts_admitted: bool,
+        persona: Option<&str>,
+        output_device: &str,
+    ) -> Result<Self, VoiceGatewayError> {
+        let node_path = node_path.as_ref();
+        let entry_path = entry_path.as_ref();
+        let node_qualified = node_path
+            .to_str()
+            .map(is_fully_qualified_path)
+            .unwrap_or(false);
+        if !node_qualified || !is_ordinary_file(node_path) {
+            return Err(VoiceGatewayError::NodeNotAdmitted);
+        }
+        let entry_qualified = entry_path
+            .to_str()
+            .map(is_fully_qualified_path)
+            .unwrap_or(false);
+        if !entry_qualified || !is_ordinary_file(entry_path) {
+            return Err(VoiceGatewayError::EntryNotAdmitted);
+        }
+        if port == 0 {
+            return Err(VoiceGatewayError::InvalidPort);
+        }
+        if !valid_gateway_token(token) {
+            return Err(VoiceGatewayError::InvalidToken);
+        }
+        if let Some(persona) = persona {
+            if !is_opaque_voice_persona(persona) {
+                return Err(VoiceGatewayError::InvalidPersona);
+            }
+        }
+        if !valid_gateway_output_device(output_device) {
+            return Err(VoiceGatewayError::InvalidOutputDevice);
+        }
+        Ok(Self {
+            node_path: node_path.to_path_buf(),
+            entry_path: entry_path.to_path_buf(),
+            port,
+            token: token.to_owned(),
+            cloud_tts_admitted,
+            persona: persona.map(str::to_owned),
+            output_device: output_device.to_owned(),
+        })
+    }
+
+    pub fn node_path(&self) -> &Path {
+        &self.node_path
+    }
+
+    pub fn entry_path(&self) -> &Path {
+        &self.entry_path
+    }
+
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub fn cloud_tts_admitted(&self) -> bool {
+        self.cloud_tts_admitted
+    }
+
+    pub fn persona(&self) -> Option<&str> {
+        self.persona.as_deref()
+    }
+
+    pub fn output_device(&self) -> &str {
+        &self.output_device
+    }
+
+    pub fn arguments(&self) -> String {
+        format!(
+            "--import {} {}",
+            quote_argument(VOICE_OWNER_WATCH_PRELOAD),
+            quote_argument(self.entry_path.to_str().unwrap_or(""))
+        )
+    }
+
+    pub fn environment_with<F>(
+        &self,
+        lookup: F,
+    ) -> Result<BTreeMap<String, String>, VoiceGatewayError>
+    where
+        F: Fn(&str) -> Option<String>,
+    {
+        let mut values = BTreeMap::new();
+        for name in ["SystemRoot", "TEMP", "TMP", "LOCALAPPDATA"] {
+            let value = lookup(name)
+                .filter(|value| !value.trim().is_empty() && !value.contains('\0'))
+                .ok_or(VoiceGatewayError::MissingRequiredEnvironment(name))?;
+            values.insert(name.to_owned(), value);
+        }
+        values.insert("GAMEBUDDY_VOICE_PORT".to_owned(), self.port.to_string());
+        values.insert("GAMEBUDDY_VOICE_TOKEN".to_owned(), self.token.clone());
+        values.insert(
+            "GAMEBUDDY_WINDOWS_OUTPUT_DEVICE".to_owned(),
+            self.output_device.clone(),
+        );
+        if self.cloud_tts_admitted {
+            values.insert(
+                "GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION".to_owned(),
+                VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE.to_owned(),
+            );
+            if let Some(persona) = &self.persona {
+                values.insert("GAMEBUDDY_MIMO_PERSONA".to_owned(), persona.clone());
+            }
+        }
+        for key in VOICE_OPERATOR_CREDENTIAL_KEYS {
+            if let Some(value) = lookup(key) {
+                if !value.is_empty() {
+                    values.insert(key.to_owned(), value);
+                }
+            }
+        }
+        Ok(values)
+    }
+
+    pub fn environment(&self) -> Result<BTreeMap<String, String>, VoiceGatewayError> {
+        self.environment_with(|name| std::env::var(name).ok())
+    }
+}
+
+fn quote_argument(value: &str) -> String {
+    format!("\"{}\"", value.replace('"', "\\\""))
+}
+
+pub fn build_voice_launch_verdict_json(
+    outcome: &str,
+    code: &str,
+    recorded_at_unix_ms: i64,
+) -> String {
+    json!({
+        "schema": VOICE_LAUNCH_VERDICT_SCHEMA,
+        "version": 1,
+        "outcome": outcome,
+        "code": code,
+        "recordedAtUnixMs": recorded_at_unix_ms,
+    })
+    .to_string()
+}
+
+pub fn write_voice_launch_verdict(
+    operational_root: &Path,
+    outcome: &str,
+    code: &str,
+    recorded_at_unix_ms: i64,
+) -> bool {
+    let record = build_voice_launch_verdict_json(outcome, code, recorded_at_unix_ms);
+    let stamp = format_utc_stamp_ms(recorded_at_unix_ms);
+    let path = operational_root.join(format!("voice-launch-{stamp}.json"));
+    if fs::write(&path, format!("{record}\n")).is_err() {
+        return false;
+    }
+    prune_voice_launch_verdicts(operational_root);
+    true
+}
+
+pub fn write_voice_launch_refused(
+    operational_root: &Path,
+    code: &str,
+    recorded_at_unix_ms: i64,
+) -> bool {
+    write_voice_launch_verdict(
+        operational_root,
+        VOICE_LAUNCH_REFUSED_OUTCOME,
+        code,
+        recorded_at_unix_ms,
+    )
+}
+
+pub fn write_voice_launch_start_failed(operational_root: &Path, recorded_at_unix_ms: i64) -> bool {
+    write_voice_launch_verdict(
+        operational_root,
+        VOICE_LAUNCH_START_FAILED_OUTCOME,
+        VOICE_LAUNCH_START_FAILED_CODE,
+        recorded_at_unix_ms,
+    )
+}
+
+pub fn prune_voice_launch_verdicts(operational_root: &Path) {
+    prune_verdict_files(operational_root, "voice-launch-", RETAINED_VOICE_VERDICTS);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct Scratch {
+        path: PathBuf,
+    }
+
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "gamebuddy-voice-supervisor-test-{name}-{}-{stamp}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            Self { path }
+        }
+
+        fn file(&self, name: &str, contents: &[u8]) -> PathBuf {
+            let path = self.path.join(name);
+            fs::write(&path, contents).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn accepted_preference_json() -> Value {
+        json!({
+            "schemaVersion": 1,
+            "revision": 7,
+            "disclosureVersion": VOICE_DISCLOSURE_CONTRACT,
+            "consent": "accepted",
+            "decidedAtMs": 1_700_000_000_123_i64,
+            "outputDevice": "waveout:2",
+            "persona": "custom_persona_1",
+        })
+    }
+
+    fn preference_bytes(value: Value) -> Vec<u8> {
+        serde_json::to_vec(&value).unwrap()
+    }
+
+    #[test]
+    fn preference_projects_only_consumed_keys_and_tolerates_extra_host_settings() {
+        let mut value = accepted_preference_json();
+        value["chatModel"] = json!("some-model");
+        value["appearance"] = json!({"theme": "dark"});
+        value["anotherHostSetting"] = json!(true);
+        let preference = project_voice_preference(&preference_bytes(value)).unwrap();
+        assert_eq!(preference.consent, VoiceCloudTtsConsent::Accepted);
+        assert!(preference.cloud_tts_admitted());
+        assert_eq!(preference.revision, 7);
+        assert_eq!(
+            preference.disclosure_version.as_deref(),
+            Some(VOICE_DISCLOSURE_CONTRACT)
+        );
+        assert_eq!(preference.output_device.as_deref(), Some("waveout:2"));
+        assert_eq!(preference.selected_output_device(), "waveout:2");
+        assert_eq!(preference.persona.as_deref(), Some("custom_persona_1"));
+    }
+
+    #[test]
+    fn preference_undecided_defaults_and_missing_file_are_not_admitted() {
+        let value = json!({
+            "schemaVersion": 1,
+            "revision": 0,
+            "disclosureVersion": null,
+            "consent": "undecided",
+            "decidedAtMs": null,
+            "outputDevice": null,
+            "persona": null,
+        });
+        let preference = project_voice_preference(&preference_bytes(value)).unwrap();
+        assert_eq!(preference.consent, VoiceCloudTtsConsent::Undecided);
+        assert!(!preference.cloud_tts_admitted());
+        assert_eq!(preference.selected_output_device(), "default");
+        assert_eq!(preference.disclosure_version, None);
+        assert_eq!(preference.persona, None);
+
+        let scratch = Scratch::new("missing");
+        let missing_path = scratch.path.join("does-not-exist.json");
+        let preference = read_voice_preference(&missing_path).unwrap();
+        assert_eq!(preference.consent, VoiceCloudTtsConsent::Undecided);
+        assert_eq!(preference.revision, 0);
+        assert_eq!(preference.output_device, None);
+        assert_eq!(preference.persona, None);
+        assert_eq!(preference.selected_output_device(), "default");
+    }
+
+    #[test]
+    fn preference_fails_by_name_for_each_missing_consumed_key() {
+        for key in VOICE_PREFERENCE_CONSUMED_KEYS {
+            let mut value = accepted_preference_json();
+            value.as_object_mut().unwrap().remove(key);
+            value["extraHostSetting"] = json!("does not satisfy missing key");
+            let refusal = project_voice_preference(&preference_bytes(value)).unwrap_err();
+            assert_eq!(refusal.reason(), format!("missing_field:{key}"));
+            assert_eq!(
+                refusal.message(),
+                format!("invalid_player_preference_store:missing_field:{key}")
+            );
+        }
+    }
+
+    #[test]
+    fn preference_consent_evidence_consistency_matrix() {
+        let accepted = accepted_preference_json();
+        let preference = project_voice_preference(&preference_bytes(accepted)).unwrap();
+        assert!(preference.cloud_tts_admitted());
+
+        let mut revoked_with_disclosure = accepted_preference_json();
+        revoked_with_disclosure["consent"] = json!("revoked");
+        let preference =
+            project_voice_preference(&preference_bytes(revoked_with_disclosure)).unwrap();
+        assert_eq!(preference.consent, VoiceCloudTtsConsent::Revoked);
+        assert!(!preference.cloud_tts_admitted());
+
+        let mut revoked_without_disclosure = accepted_preference_json();
+        revoked_without_disclosure["consent"] = json!("revoked");
+        revoked_without_disclosure["disclosureVersion"] = Value::Null;
+        let preference =
+            project_voice_preference(&preference_bytes(revoked_without_disclosure)).unwrap();
+        assert_eq!(preference.consent, VoiceCloudTtsConsent::Revoked);
+        assert!(!preference.cloud_tts_admitted());
+
+        let mut undecided_with_disclosure = json!({
+            "schemaVersion": 1,
+            "revision": 0,
+            "disclosureVersion": VOICE_DISCLOSURE_CONTRACT,
+            "consent": "undecided",
+            "decidedAtMs": null,
+            "outputDevice": null,
+            "persona": null,
+        });
+        assert_eq!(
+            project_voice_preference(&preference_bytes(undecided_with_disclosure.clone()))
+                .unwrap_err()
+                .reason(),
+            "consent_evidence_mismatch"
+        );
+        undecided_with_disclosure["disclosureVersion"] = Value::Null;
+        undecided_with_disclosure["decidedAtMs"] = json!(5);
+        assert_eq!(
+            project_voice_preference(&preference_bytes(undecided_with_disclosure))
+                .unwrap_err()
+                .reason(),
+            "consent_evidence_mismatch"
+        );
+
+        let mut accepted_without_disclosure = accepted_preference_json();
+        accepted_without_disclosure["disclosureVersion"] = Value::Null;
+        assert_eq!(
+            project_voice_preference(&preference_bytes(accepted_without_disclosure))
+                .unwrap_err()
+                .reason(),
+            "consent_evidence_mismatch"
+        );
+        let mut accepted_without_decided = accepted_preference_json();
+        accepted_without_decided["decidedAtMs"] = Value::Null;
+        assert_eq!(
+            project_voice_preference(&preference_bytes(accepted_without_decided))
+                .unwrap_err()
+                .reason(),
+            "consent_evidence_mismatch"
+        );
+        let mut revoked_without_decided = accepted_preference_json();
+        revoked_without_decided["consent"] = json!("revoked");
+        revoked_without_decided["decidedAtMs"] = Value::Null;
+        assert_eq!(
+            project_voice_preference(&preference_bytes(revoked_without_decided))
+                .unwrap_err()
+                .reason(),
+            "consent_evidence_mismatch"
+        );
+    }
+
+    #[test]
+    fn preference_rejects_invalid_field_values_and_corrupt_documents() {
+        let mut bad_schema = accepted_preference_json();
+        bad_schema["schemaVersion"] = json!(2);
+        assert_eq!(
+            project_voice_preference(&preference_bytes(bad_schema))
+                .unwrap_err()
+                .reason(),
+            "unsupported_schema_version"
+        );
+        let mut bad_schema_string = accepted_preference_json();
+        bad_schema_string["schemaVersion"] = json!("1");
+        assert_eq!(
+            project_voice_preference(&preference_bytes(bad_schema_string))
+                .unwrap_err()
+                .reason(),
+            "unsupported_schema_version"
+        );
+        for revision in [json!(-1), json!(1.5), json!("1")] {
+            let mut value = accepted_preference_json();
+            value["revision"] = revision;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                "invalid_revision"
+            );
+        }
+        for disclosure in [json!("mimo-cloud-tts-v2"), json!(1), json!("")] {
+            let mut value = accepted_preference_json();
+            value["disclosureVersion"] = disclosure;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                "invalid_disclosure_version"
+            );
+        }
+        for consent in [json!("unknown"), json!(true), Value::Null] {
+            let mut value = accepted_preference_json();
+            value["consent"] = consent;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                "invalid_consent"
+            );
+        }
+        for decided in [json!(-1), json!(1.5), json!("0")] {
+            let mut value = accepted_preference_json();
+            value["decidedAtMs"] = decided;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                "invalid_decided_at_ms"
+            );
+        }
+        for output in [
+            json!("default"),
+            json!("waveout:"),
+            json!("waveout:12345"),
+            json!("waveout:abcd"),
+            json!("waveout:1 "),
+            json!("speaker"),
+            json!(10),
+        ] {
+            let mut value = accepted_preference_json();
+            value["outputDevice"] = output;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                "invalid_output_device"
+            );
+        }
+        for persona in [
+            json!(""),
+            json!("Upper"),
+            json!("1starts_digit"),
+            json!("has-hyphen"),
+            json!("has space"),
+            json!(&"a".repeat(33)),
+            json!(5),
+        ] {
+            let mut value = accepted_preference_json();
+            value["persona"] = persona;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                "invalid_persona"
+            );
+        }
+        assert_eq!(
+            project_voice_preference(b"{not json").unwrap_err().reason(),
+            "unreadable_document"
+        );
+        assert_eq!(
+            project_voice_preference(b"[]").unwrap_err().reason(),
+            "not_an_object"
+        );
+        assert!(is_opaque_voice_persona("custom_persona_1"));
+        assert!(is_opaque_voice_persona("another_voice"));
+        assert!(!is_opaque_voice_persona("Bad"));
+    }
+
+    #[test]
+    fn preference_reader_requires_absolute_path_and_reports_unreadable_document() {
+        let scratch = Scratch::new("path");
+        assert_eq!(
+            VoicePreferenceFileReader::new(r"relative\preference.json")
+                .err()
+                .unwrap()
+                .reason(),
+            "path_not_absolute"
+        );
+        let unreadable = scratch.file("unreadable.json", b"{bad");
+        let refusal = read_voice_preference(&unreadable).unwrap_err();
+        assert_eq!(refusal.reason(), "unreadable_document");
+        let directory = scratch.path.join("directory.json");
+        fs::create_dir_all(&directory).unwrap();
+        assert_eq!(
+            read_voice_preference(&directory).unwrap_err().reason(),
+            "unreadable_document"
+        );
+        let valid_path = scratch.file("valid.json", &preference_bytes(accepted_preference_json()));
+        let reader = VoicePreferenceFileReader::new(&valid_path).unwrap();
+        assert_eq!(reader.path(), valid_path.as_path());
+        assert!(reader.read().unwrap().cloud_tts_admitted());
+    }
+
+    #[test]
+    fn gateway_launch_plan_validates_admitted_inputs_and_keeps_token_out_of_debug() {
+        let scratch = Scratch::new("gateway-plan");
+        let node = scratch.file("node.exe", b"node");
+        let entry = scratch.file("entry.mjs", b"entry");
+        let token = "abcdefghijklmnop1234";
+        let plan = VoiceGatewayLaunchPlan::new(
+            &node,
+            &entry,
+            41234,
+            token,
+            true,
+            Some("custom_persona_1"),
+            "waveout:3",
+        )
+        .unwrap();
+        assert_eq!(plan.node_path(), node.as_path());
+        assert_eq!(plan.entry_path(), entry.as_path());
+        assert_eq!(plan.port(), 41234);
+        assert!(plan.cloud_tts_admitted());
+        assert_eq!(plan.persona(), Some("custom_persona_1"));
+        assert_eq!(plan.output_device(), "waveout:3");
+        assert_eq!(
+            plan.arguments(),
+            format!(
+                "--import \"{}\" \"{}\"",
+                VOICE_OWNER_WATCH_PRELOAD,
+                entry.to_string_lossy()
+            )
+        );
+        let _ = plan.environment();
+        let debug = format!("{plan:?}");
+        assert!(!debug.contains(token));
+        assert!(debug.contains("<redacted>"));
+        assert!(format!("{plan:?}").contains("VoiceGatewayLaunchPlan"));
+
+        assert_eq!(
+            VoiceGatewayLaunchPlan::new(
+                r"relative\node.exe",
+                &entry,
+                41234,
+                token,
+                true,
+                None,
+                "default"
+            )
+            .unwrap_err(),
+            VoiceGatewayError::NodeNotAdmitted
+        );
+        assert_eq!(
+            VoiceGatewayLaunchPlan::new(
+                scratch.path.join("missing-node.exe"),
+                &entry,
+                41234,
+                token,
+                true,
+                None,
+                "default"
+            )
+            .unwrap_err(),
+            VoiceGatewayError::NodeNotAdmitted
+        );
+        assert_eq!(
+            VoiceGatewayLaunchPlan::new(
+                &node,
+                r"relative\entry.mjs",
+                41234,
+                token,
+                true,
+                None,
+                "default"
+            )
+            .unwrap_err(),
+            VoiceGatewayError::EntryNotAdmitted
+        );
+        assert_eq!(
+            VoiceGatewayLaunchPlan::new(
+                &node,
+                scratch.path.join("missing-entry.mjs"),
+                41234,
+                token,
+                true,
+                None,
+                "default"
+            )
+            .unwrap_err(),
+            VoiceGatewayError::EntryNotAdmitted
+        );
+        assert_eq!(
+            VoiceGatewayLaunchPlan::new(&node, &entry, 0, token, true, None, "default")
+                .unwrap_err(),
+            VoiceGatewayError::InvalidPort
+        );
+        for invalid_token in [
+            "short".to_owned(),
+            "x".repeat(257),
+            "invalid token with spaces".to_owned(),
+            "invalid.token".to_owned(),
+        ] {
+            assert_eq!(
+                VoiceGatewayLaunchPlan::new(
+                    &node,
+                    &entry,
+                    41234,
+                    &invalid_token,
+                    true,
+                    None,
+                    "default"
+                )
+                .unwrap_err(),
+                VoiceGatewayError::InvalidToken
+            );
+        }
+        assert_eq!(
+            VoiceGatewayLaunchPlan::new(
+                &node,
+                &entry,
+                41234,
+                token,
+                true,
+                Some("Bad Persona"),
+                "default"
+            )
+            .unwrap_err(),
+            VoiceGatewayError::InvalidPersona
+        );
+        for invalid_device in [
+            "speaker",
+            "waveout:",
+            "waveout:12345",
+            "waveout:abcd",
+            "Default",
+        ] {
+            assert_eq!(
+                VoiceGatewayLaunchPlan::new(
+                    &node,
+                    &entry,
+                    41234,
+                    token,
+                    true,
+                    None,
+                    invalid_device
+                )
+                .unwrap_err(),
+                VoiceGatewayError::InvalidOutputDevice
+            );
+        }
+        assert!(
+            VoiceGatewayLaunchPlan::new(&node, &entry, 41234, token, true, None, "default").is_ok()
+        );
+        assert!(VoiceGatewayLaunchPlan::new(
+            &node,
+            &entry,
+            41234,
+            token,
+            true,
+            None,
+            "waveout:0001"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn gateway_environment_is_allowlisted_and_injects_credentials_only_when_non_empty() {
+        let scratch = Scratch::new("gateway-env");
+        let node = scratch.file("node.exe", b"node");
+        let entry = scratch.file("entry.mjs", b"entry");
+        let token = "abcdefghijklmnop1234";
+        let plan = VoiceGatewayLaunchPlan::new(
+            &node,
+            &entry,
+            41234,
+            token,
+            true,
+            Some("another_voice"),
+            "waveout:7",
+        )
+        .unwrap();
+        let parent = std::collections::BTreeMap::from([
+            ("SystemRoot".to_owned(), r"C:\Windows".to_owned()),
+            ("TEMP".to_owned(), r"C:\Temp".to_owned()),
+            ("TMP".to_owned(), r"C:\Temp".to_owned()),
+            (
+                "LOCALAPPDATA".to_owned(),
+                r"C:\Users\player\AppData\Local".to_owned(),
+            ),
+            ("MIMO_API_KEY".to_owned(), "mimo-secret".to_owned()),
+            ("GROQ_API_KEY".to_owned(), "groq-secret".to_owned()),
+            ("PATH".to_owned(), r"C:\Windows\System32".to_owned()),
+            ("USERPROFILE".to_owned(), r"C:\Users\player".to_owned()),
+            ("EXTRA_PARENT_SECRET".to_owned(), "must-not-leak".to_owned()),
+        ]);
+        let environment = plan
+            .environment_with(|name| parent.get(name).cloned())
+            .unwrap();
+        let expected_keys: BTreeMap<String, String> = BTreeMap::from([
+            ("SystemRoot".to_owned(), r"C:\Windows".to_owned()),
+            ("TEMP".to_owned(), r"C:\Temp".to_owned()),
+            ("TMP".to_owned(), r"C:\Temp".to_owned()),
+            (
+                "LOCALAPPDATA".to_owned(),
+                r"C:\Users\player\AppData\Local".to_owned(),
+            ),
+            ("GAMEBUDDY_VOICE_PORT".to_owned(), "41234".to_owned()),
+            ("GAMEBUDDY_VOICE_TOKEN".to_owned(), token.to_owned()),
+            (
+                "GAMEBUDDY_WINDOWS_OUTPUT_DEVICE".to_owned(),
+                "waveout:7".to_owned(),
+            ),
+            (
+                "GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION".to_owned(),
+                VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE.to_owned(),
+            ),
+            (
+                "GAMEBUDDY_MIMO_PERSONA".to_owned(),
+                "another_voice".to_owned(),
+            ),
+            ("MIMO_API_KEY".to_owned(), "mimo-secret".to_owned()),
+            ("GROQ_API_KEY".to_owned(), "groq-secret".to_owned()),
+        ]);
+        assert_eq!(environment, expected_keys);
+        assert!(!environment.contains_key("PATH"));
+        assert!(!environment.contains_key("USERPROFILE"));
+        assert!(!environment.contains_key("EXTRA_PARENT_SECRET"));
+        assert_eq!(environment.len(), 11);
+
+        let declined_plan = VoiceGatewayLaunchPlan::new(
+            &node,
+            &entry,
+            41234,
+            token,
+            false,
+            Some("another_voice"),
+            "default",
+        )
+        .unwrap();
+        let environment = declined_plan
+            .environment_with(|name| {
+                if name == "MIMO_API_KEY" {
+                    Some(String::new())
+                } else if name == "GROQ_API_KEY" {
+                    None
+                } else {
+                    parent.get(name).cloned()
+                }
+            })
+            .unwrap();
+        assert!(!environment.contains_key("GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"));
+        assert!(!environment.contains_key("GAMEBUDDY_MIMO_PERSONA"));
+        assert!(!environment.contains_key("MIMO_API_KEY"));
+        assert!(!environment.contains_key("GROQ_API_KEY"));
+        assert_eq!(environment["GAMEBUDDY_WINDOWS_OUTPUT_DEVICE"], "default");
+
+        let admitted_without_persona =
+            VoiceGatewayLaunchPlan::new(&node, &entry, 41234, token, true, None, "default")
+                .unwrap();
+        let environment = admitted_without_persona
+            .environment_with(|name| parent.get(name).cloned())
+            .unwrap();
+        assert_eq!(
+            environment["GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"],
+            VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE
+        );
+        assert!(!environment.contains_key("GAMEBUDDY_MIMO_PERSONA"));
+    }
+
+    #[test]
+    fn gateway_environment_requires_each_required_variable() {
+        let scratch = Scratch::new("gateway-required");
+        let node = scratch.file("node.exe", b"node");
+        let entry = scratch.file("entry.mjs", b"entry");
+        let plan = VoiceGatewayLaunchPlan::new(
+            &node,
+            &entry,
+            41234,
+            "abcdefghijklmnop1234",
+            false,
+            None,
+            "default",
+        )
+        .unwrap();
+        let base = std::collections::BTreeMap::from([
+            ("SystemRoot".to_owned(), r"C:\Windows".to_owned()),
+            ("TEMP".to_owned(), r"C:\Temp".to_owned()),
+            ("TMP".to_owned(), r"C:\Temp".to_owned()),
+            ("LOCALAPPDATA".to_owned(), r"C:\Local".to_owned()),
+        ]);
+        for name in ["SystemRoot", "TEMP", "TMP", "LOCALAPPDATA"] {
+            let mut parent = base.clone();
+            parent.remove(name);
+            assert_eq!(
+                plan.environment_with(|key| parent.get(key).cloned())
+                    .unwrap_err(),
+                VoiceGatewayError::MissingRequiredEnvironment(name)
+            );
+            let mut blank = base.clone();
+            blank.insert(name.to_owned(), "   ".to_owned());
+            assert_eq!(
+                plan.environment_with(|key| blank.get(key).cloned())
+                    .unwrap_err(),
+                VoiceGatewayError::MissingRequiredEnvironment(name)
+            );
+            let mut nul = base.clone();
+            nul.insert(name.to_owned(), "C:\0bad".to_owned());
+            assert_eq!(
+                plan.environment_with(|key| nul.get(key).cloned())
+                    .unwrap_err(),
+                VoiceGatewayError::MissingRequiredEnvironment(name)
+            );
+        }
+    }
+
+    #[test]
+    fn voice_launch_verdict_json_builder_matches_schema_and_constants() {
+        let json_text = build_voice_launch_verdict_json(
+            VOICE_LAUNCH_START_FAILED_OUTCOME,
+            VOICE_LAUNCH_START_FAILED_CODE,
+            1_700_000_000_123,
+        );
+        let value: Value = serde_json::from_str(&json_text).unwrap();
+        assert_eq!(value["schema"], json!(VOICE_LAUNCH_VERDICT_SCHEMA));
+        assert_eq!(value["version"], json!(1));
+        assert_eq!(value["outcome"], json!("voice_launch_start_failed"));
+        assert_eq!(value["code"], json!("voice_gateway_start_failed"));
+        assert_eq!(value["recordedAtUnixMs"], json!(1_700_000_000_123_i64));
+        assert!(json_text.contains("voice_launch_start_failed"));
+        assert!(json_text.contains("voice_gateway_start_failed"));
+    }
+
+    #[test]
+    fn voice_launch_verdict_writes_bounded_files_never_throws_and_prunes_to_twenty() {
+        let scratch = Scratch::new("voice-verdicts");
+        let base = 1_700_000_000_000_i64;
+        for index in 0..23 {
+            let recorded = base + index * 1_001;
+            assert!(write_voice_launch_refused(
+                &scratch.path,
+                "invalid_player_preference_store:missing_field:persona",
+                recorded
+            ));
+        }
+        let mut names: Vec<String> = fs::read_dir(&scratch.path)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), RETAINED_VOICE_VERDICTS);
+        assert!(names[0].starts_with("voice-launch-"));
+        assert!(names[0].ends_with(".json"));
+        let newest_stamp = format_utc_stamp_ms(base + 22 * 1_001);
+        assert_eq!(
+            names[names.len() - 1],
+            format!("voice-launch-{newest_stamp}.json")
+        );
+        let newest_contents =
+            fs::read_to_string(scratch.path.join(&names[names.len() - 1])).unwrap();
+        assert!(newest_contents.ends_with('\n'));
+        let newest_value: Value = serde_json::from_str(newest_contents.trim_end()).unwrap();
+        assert_eq!(newest_value["outcome"], json!(VOICE_LAUNCH_REFUSED_OUTCOME));
+        assert_eq!(
+            newest_value["code"],
+            json!("invalid_player_preference_store:missing_field:persona")
+        );
+        let oldest_removed_stamp = format_utc_stamp_ms(base);
+        assert!(!scratch
+            .path
+            .join(format!("voice-launch-{oldest_removed_stamp}.json"))
+            .exists());
+
+        assert!(write_voice_launch_start_failed(
+            &scratch.path,
+            base + 100_000
+        ));
+        let start_failed: Value = serde_json::from_str(
+            fs::read_to_string(scratch.path.join(format!(
+                "voice-launch-{}.json",
+                format_utc_stamp_ms(base + 100_000)
+            )))
+            .unwrap()
+            .trim_end(),
+        )
+        .unwrap();
+        assert_eq!(
+            start_failed["outcome"],
+            json!(VOICE_LAUNCH_START_FAILED_OUTCOME)
+        );
+        assert_eq!(start_failed["code"], json!(VOICE_LAUNCH_START_FAILED_CODE));
+
+        let missing = scratch.path.join("missing-operational-root");
+        assert!(!write_voice_launch_refused(&missing, "code", base));
+        assert!(!write_voice_launch_start_failed(&missing, base));
+    }
+}

@@ -1,11 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod bootstrap;
+mod companion_switch;
 mod handoff;
+mod instance;
 mod job;
+mod layout;
 mod rollback;
+mod runtime_supervisor;
 mod tray_policy;
 mod update;
+mod voice_supervisor;
 
 use std::sync::Mutex;
 
