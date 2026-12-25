@@ -1,5 +1,6 @@
 // GENERATED FILE - do not edit.
 // Regenerate: node tools/generate-vocabulary.mjs --contract contracts/stardew-cabin-occupancy-unknown-reasons.v1.json --write
+// source-expiry: wave3-stardew-vocabulary-split
 import { type Static, Type } from "typebox";
 
 /** Every way the Mod's own session document can fail to decide whether this save holds the companion: each member names the layer that failed, and `manifest_farmhand_unavailable` is the one that is about the manifest rather than the document. */

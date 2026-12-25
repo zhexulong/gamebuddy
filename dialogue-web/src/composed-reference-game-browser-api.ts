@@ -439,6 +439,7 @@ export class ComposedReferenceGameProblemError extends Error {
  * One action family the player may withhold, and whether they have. Checked means
  * the companion may use it; the surface unticks to withhold.
  */
+// source-expiry: wave3-settings-ui-split
 export type StardewActionFamilyV1 = Readonly<{ familyId: string; denied: boolean }>;
 
 /** The player's own Stardew settings: one revision, one family list, one night floor. */
@@ -538,6 +539,7 @@ export type ComposedReferenceGameBrowserApi = Readonly<{
    * adopt a CSRF token.
    */
   readGameState(): Promise<GameBrowserStateV1>;
+  // source-expiry: wave3-settings-ui-split
   /** The player's own Stardew settings: the one settings route group the Game surface owns. */
   readStardewPlayerSettings(): Promise<StardewPlayerSettingsV1>;
   saveStardewPlayerSettings(request: StardewPlayerSettingsRequestV1): Promise<StardewPlayerSettingsV1>;

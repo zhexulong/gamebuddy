@@ -1,5 +1,4 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import {
@@ -20,11 +19,10 @@ import {
 import {
   GameBrowserValidatorsV1,
   type GameBrowserStateV1,
-  type StardewPlayerSettingsCommandV1,
-  type StardewPlayerSettingsV1,
   type GameDiscoveryReadResultV1,
   type GameDiscoveryConfirmCommandV1,
   type GameDiscoveryMutationResultV1,
+  type GameSettingsCapabilityV1,
   type GAME_BROWSER_OPERATION_IDS_V1,
   type GameEventV1,
 } from "./game-browser-contract/index.js";
@@ -101,13 +99,7 @@ export type ComposedReferenceGameBrowserRequestHandlerOptions = Readonly<{
    * is reachable: the fixture fields, the bridge credentials and the operator's
    * provisioning block are not this surface's to show.
    */
-  stardewSettings?: Readonly<{
-    read(admission: ComposedReferenceGameBrowserLifecycleActivationAdmission): Promise<StardewPlayerSettingsV1>;
-    update(
-      admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
-      command: StardewPlayerSettingsCommandV1,
-    ): Promise<StardewPlayerSettingsV1>;
-  }>;
+  gameSettings?: GameSettingsCapabilityV1;
 }>;
 
 /**
@@ -117,8 +109,11 @@ export type ComposedReferenceGameBrowserRequestHandlerOptions = Readonly<{
 export type ComposedReferenceGameBrowserLifecycleActivationBindingSink = Readonly<{
   bindBrowserAdmissionIssuer(issuer: ComposedReferenceGameBrowserLifecycleActivationIssuer): void;
   gameDiscovery?: NonNullable<ComposedReferenceGameBrowserRequestHandlerOptions["gameDiscovery"]>;
-  readPlayerSettings?: NonNullable<ComposedReferenceGameBrowserRequestHandlerOptions["stardewSettings"]>["read"];
-  updatePlayerSettings?: NonNullable<ComposedReferenceGameBrowserRequestHandlerOptions["stardewSettings"]>["update"];
+  readPlayerSettings?(admission: ComposedReferenceGameBrowserLifecycleActivationAdmission): Promise<unknown>;
+  updatePlayerSettings?(
+    admission: ComposedReferenceGameBrowserLifecycleActivationAdmission,
+    command: unknown,
+  ): Promise<unknown>;
 }>;
 
 type BrowserSession = Readonly<{
@@ -144,7 +139,10 @@ const DISCOVERY_CONFIRM_PATH = `${DISCOVERY_PATH}/confirm`;
 const DISCOVERY_RETRY_PATH = `${DISCOVERY_PATH}/retry`;
 const DISCOVERY_CANCEL_PATH = `${DISCOVERY_PATH}/cancel`;
 const DISCOVERY_PICKER_PATH = `${DISCOVERY_PATH}/manual-picker`;
-const STARDEW_SETTINGS_PATH = "/api/composed-reference-game/v1/game/stardew/settings";
+// source-expiry: wave3-settings-extension-split
+const COMPAT_SETTINGS_OPERATION_IDS = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
+// source-expiry: wave3-settings-extension-split
+const COMPAT_SETTINGS_ROUTE_PATH = "/api/composed-reference-game/v1/game/stardew/settings";
 const SESSION_COOKIE_NAME = "gb_composed_reference_game_session";
 const SESSION_DURATION_MS = 7_200_000;
 const MAX_BOOTSTRAP_BODY_BYTES = 4_096;
@@ -324,19 +322,6 @@ function projectedLifecycleCause(error: unknown, code: string): string | undefin
 
 function sendLifecycleProblem(response: ServerResponse, statusCode: number, error: unknown, code: string): void {
   sendProblem(response, statusCode, code, projectedLifecycleCause(error, code));
-}
-
-/**
- * The bounded code a settings route refusal answers with.
- *
- * `stardew_settings_revision_conflict` is the one refusal the player can act on: the
- * record moved under them, so the next step is to read it again. It is mapped from the
- * store's own typed conflict rather than from a message, so no other failure can ever
- * be mistaken for it.
- */
-function stardewSettingsProblemCode(error: unknown): string {
-  if (error instanceof SettingsRevisionConflict) return "stardew_settings_revision_conflict";
-  return "state_unavailable";
 }
 
 async function readBody(request: IncomingMessage, maximumBytes: number): Promise<Buffer> {
@@ -734,7 +719,9 @@ type RouteBody =
   /** Exactly zero bytes: the activation command is named by its admission, not by a body. */
   | Readonly<{ kind: "empty" }>
   /** One JSON command, bound by the route's own schema. */
-  | Readonly<{ kind: "command"; check(value: unknown): boolean }>;
+  | Readonly<{ kind: "command"; check(value: unknown): boolean }>
+  /** One JSON value as-is, for a capability that validates its own command shape. */
+  | Readonly<{ kind: "json" }>;
 
 /** The command a route's seam takes, or the fact that the request was already refused. */
 type CommandRead = Readonly<{ ok: true; command: unknown }> | Readonly<{ ok: false }>;
@@ -881,7 +868,7 @@ async function readRouteCommand(context: RouteRequest, body: RouteBody): Promise
     return { ok: false };
   }
 
-  if (!body.check(command)) {
+  if (body.kind === "command" && !body.check(command)) {
     sendProblem(context.response, 409, "malformed_request");
     return { ok: false };
   }
@@ -1014,15 +1001,17 @@ export function createComposedReferenceGameBrowserRequestHandler(
   ) {
     throw new Error("Composed reference-game discovery operations are mismounted");
   }
-  const settingsOperationIds = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
+  const settingsOperationIds = options.gameSettings?.operationIds ?? COMPAT_SETTINGS_OPERATION_IDS;
+  const settingsRoutePath = options.gameSettings?.routePath ?? COMPAT_SETTINGS_ROUTE_PATH;
   const settingsOperationsMounted = settingsOperationIds.map(
-    (id) => options.profile.gameProfile?.operationIds.includes(id) === true,
+    (id) => (options.profile.gameProfile?.operationIds as readonly string[] | undefined)?.includes(id) === true,
   );
   const settingsMounted = settingsOperationsMounted.some(Boolean);
   const settingsCallbacksMounted =
-    options.stardewSettings !== undefined &&
-    typeof options.stardewSettings.read === "function" &&
-    typeof options.stardewSettings.update === "function";
+    options.gameSettings !== undefined &&
+    typeof options.gameSettings.read === "function" &&
+    typeof options.gameSettings.update === "function" &&
+    typeof options.gameSettings.problemCode === "function";
   if (
     settingsMounted !== settingsCallbacksMounted ||
     settingsOperationsMounted.some((mounted) => mounted !== settingsMounted)
@@ -1579,21 +1568,21 @@ export function createComposedReferenceGameBrowserRequestHandler(
     }),
     settings_read: lifecycleRoute({
       method: "GET",
-      path: STARDEW_SETTINGS_PATH,
-      mounted: options.stardewSettings !== undefined,
+      path: settingsRoutePath,
+      mounted: options.gameSettings !== undefined,
       body: { kind: "absent" },
-      run: (admission) => options.stardewSettings!.read(admission),
-      reply: { kind: "result", check: boundCheck(GameBrowserValidatorsV1.StardewPlayerSettingsV1Schema) },
-      failure: { statusCode: 409, code: stardewSettingsProblemCode },
+      run: (admission) => options.gameSettings!.read(admission),
+      reply: { kind: "result", check: () => true },
+      failure: { statusCode: 409, code: (error) => options.gameSettings!.problemCode(error) },
     }),
     settings_update: lifecycleRoute({
       method: "POST",
-      path: STARDEW_SETTINGS_PATH,
-      mounted: options.stardewSettings !== undefined,
-      body: { kind: "command", check: boundCheck(GameBrowserValidatorsV1.StardewPlayerSettingsCommandV1Schema) },
-      run: (admission, command: StardewPlayerSettingsCommandV1) => options.stardewSettings!.update(admission, command),
-      reply: { kind: "result", check: boundCheck(GameBrowserValidatorsV1.StardewPlayerSettingsV1Schema) },
-      failure: { statusCode: 409, code: stardewSettingsProblemCode },
+      path: settingsRoutePath,
+      mounted: options.gameSettings !== undefined,
+      body: { kind: "json" },
+      run: (admission, command: unknown) => options.gameSettings!.update(admission, command),
+      reply: { kind: "result", check: () => true },
+      failure: { statusCode: 409, code: (error) => options.gameSettings!.problemCode(error) },
     }),
   } satisfies Record<LifecycleAdmissionOperation, ComposedBrowserRoute>;
 

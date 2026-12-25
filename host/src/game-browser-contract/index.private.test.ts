@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { Compile } from "typebox/compile";
+import { readSourceShape } from "../test-support/source-shape.test-support.js";
 import {
   composeGameProfile,
   GAME_BROWSER_OPERATION_IDS_V1,
@@ -781,7 +785,7 @@ test("GameBrowserFixtureV1 produces a connected state", () => {
   const fixture = GameBrowserFixtureV1.connectedState();
   assert.equal(fixture.game.connectionStatus, "connected_idle");
   assert.equal(fixture.game.role, "player");
-  assert.equal(fixture.game.companionName, "Farmhand");
+  assert.equal(fixture.game.companionName, "Companion");
   assert.deepEqual(fixture.game.capabilitySummary, { status: "published", count: 3 });
   // And the unconnected fixture is the OTHER shape: an unmeasured reading carries a reason and no count at all.
   assert.equal(GameBrowserFixtureV1.state().game.capabilitySummary.status, "not_measured");
@@ -847,4 +851,71 @@ test("GameBrowserContractV1 serves exactly the versioned schemas this module exp
       `${name} compiles`,
     );
   }
+});
+
+// source-invariant: the core game browser contract and composed broker must not statically import a game extension's
+// settings schema, window-mode vocabulary or implementation; the injected gameSettings capability owns those.
+// source-expiry: wave3-settings-extension-split - delete when the generic settings extension seam replaces the
+// remaining Stardew operation-id and problem-code compatibility aliases as well.
+function hostSourceRoot(start: string): string {
+  let directory = start;
+  for (;;) {
+    if (existsSync(join(directory, "integrations", "stardew", "action-development")))
+      return join(directory, "host", "src");
+    const parent = dirname(directory);
+    if (parent === directory) throw new Error(`repository_root_not_found:${start}`);
+    directory = parent;
+  }
+}
+
+const HOST_SOURCE = hostSourceRoot(dirname(fileURLToPath(import.meta.url)));
+
+test("the game browser contract exports no Stardew settings schema, validator, or fixture literal", () => {
+  for (const removed of [
+    "StardewPlayerSettingsV1Schema",
+    "StardewPlayerSettingsCommandV1Schema",
+    "StardewPlayerSettingsReadCommandV1Schema",
+  ] as const) {
+    assert.equal(
+      removed in contractModule,
+      false,
+      `${removed} must not be exported from game-browser-contract/index.ts`,
+    );
+    assert.equal(removed in GameBrowserContractV1.schemas, false, `${removed} must not be a core Game frame`);
+    assert.equal(removed in GameBrowserValidatorsV1, false, `${removed} must not be a core Game validator`);
+  }
+  const fixtures = JSON.stringify([GameBrowserFixtureV1.state(), GameBrowserFixtureV1.connectedState()]);
+  for (const literal of ["Stardew Valley", "Farmhand", "Pelican Town"])
+    assert.equal(
+      fixtures.includes(literal),
+      false,
+      `the generic GameBrowserFixtureV1 must not carry the Stardew literal ${JSON.stringify(literal)}`,
+    );
+});
+
+test("the core contract and composed broker have zero static Stardew settings or extension imports", () => {
+  const extensionImport =
+    /from\s+["'][^"']*(?:games\/stardew|composition\/stardew|StardewPlayerSettings|stardew-player-window-modes\.generated)[^"']*["']/u;
+  const contractSource = readSourceShape(join(HOST_SOURCE, "game-browser-contract", "index.ts")).shape;
+  const brokerSource = readSourceShape(join(HOST_SOURCE, "composed-reference-game-browser.ts")).shape;
+  assert.doesNotMatch(
+    contractSource,
+    extensionImport,
+    "game-browser-contract/index.ts must not statically import games/stardew, composition/stardew, or StardewPlayerSettings*",
+  );
+  assert.doesNotMatch(
+    brokerSource,
+    extensionImport,
+    "composed-reference-game-browser.ts must not statically import games/stardew, composition/stardew, or StardewPlayerSettings*",
+  );
+  assert.doesNotMatch(
+    contractSource,
+    /\b(?:StardewPlayerSettingsV1Schema|StardewPlayerSettingsCommandV1Schema|StardewPlayerSettingsReadCommandV1Schema|STARDEW_PLAYER_WINDOW_MODES)\b/u,
+    "game-browser-contract/index.ts must not declare or re-export Stardew settings or window-mode vocabulary",
+  );
+  assert.doesNotMatch(
+    brokerSource,
+    /\bStardewPlayerSettings(?:V1|CommandV1|ReadCommandV1)?\b/u,
+    "composed-reference-game-browser.ts must not name StardewPlayerSettings* types or schemas",
+  );
 });

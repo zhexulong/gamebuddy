@@ -23,7 +23,7 @@ const FIXTURE_FILES = [
   "integrations/stardew/ModEntry.cs",
   "host/src/games/stardew/stardew-player-settings.ts",
   "host/src/settings/player-preference-store.ts",
-  "host/src/game-browser-contract/index.ts",
+  "host/src/composition/stardew/browser/settings.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
   "host/src/composition/stardew/player-launched-companion-target.ts",
   "tools/start-farmhand-launcher.ps1",
@@ -112,7 +112,7 @@ test("red proof: a runtime binding offered to a browser payload fails by name", 
   const { detail } = await findingsAfter("binding", (root) =>
     editFile(
       root,
-      "host/src/game-browser-contract/index.ts",
+      "host/src/composition/stardew/browser/settings.ts",
       "  expectedRevision: NonNegativeGeneration,\n  deniedActionFamilies: Type.Array(SAFE_ID, { maxItems: 64 }),",
       "  expectedRevision: NonNegativeGeneration,\n  pipeName: Type.String(),\n  deniedActionFamilies: Type.Array(SAFE_ID, { maxItems: 64 }),",
     ),
@@ -188,7 +188,7 @@ test("red proof: a claimed live effect the frame does not carry fails by name", 
   const { detail } = await findingsAfter("live-claim", (root) =>
     editFile(
       root,
-      "host/src/game-browser-contract/index.ts",
+      "host/src/composition/stardew/browser/settings.ts",
       '    deniedActions: Type.Literal("within_seconds"),',
       '    deniedActions: Type.Literal("within_seconds"),\n    windowMode: Type.Literal("within_seconds"),',
     ),

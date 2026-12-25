@@ -71,7 +71,7 @@ const PATHS = Object.freeze({
   contract: "contracts/config-field-classifications.v1.json",
   classes: "tools/config-field-classifications.generated.mjs",
   playerSettingsPanel: "dialogue-web/src/components/GamePlayerSettings.tsx",
-  playerSettingsSchema: "host/src/game-browser-contract/index.ts",
+  playerSettingsSchema: "host/src/composition/stardew/browser/settings.ts",
 });
 
 /** The production modules that author a game's config. A fixture probe named by one of these is a production leak. */

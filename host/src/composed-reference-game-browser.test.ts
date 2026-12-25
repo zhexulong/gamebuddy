@@ -12,6 +12,7 @@ import { composeGameProfile, GameBrowserFixtureV1 } from "./game-browser-contrac
 import { createGameEventStream } from "./game-browser/game-event-stream.js";
 import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-contract/index.js";
 import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
+import { createStardewBrowserSettings } from "./composition/stardew/browser/settings.js";
 
 const bootstrapToken = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
 const tavernProfile = composeTavernProfile({
@@ -1081,8 +1082,8 @@ test("the settings route reads and writes only the player-owned fields, and refu
     async readGame(context) {
       return stateForGame(context);
     },
-    stardewSettings: {
-      async read(admission) {
+    gameSettings: createStardewBrowserSettings({
+      async readPlayerSettings(admission) {
         return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
           handler.lifecycleActivationIssuer,
           admission,
@@ -1090,7 +1091,7 @@ test("the settings route reads and writes only the player-owned fields, and refu
           () => current,
         )!;
       },
-      async update(admission, command) {
+      async updatePlayerSettings(admission, command) {
         return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
           handler.lifecycleActivationIssuer,
           admission,
@@ -1108,7 +1109,7 @@ test("the settings route reads and writes only the player-owned fields, and refu
           },
         )!;
       },
-    },
+    }),
   });
   const server = await start(handler);
   try {
@@ -1437,6 +1438,74 @@ test("the game event route is not mounted on a handler that holds no stream", as
     });
     assert.equal(response.status, 404);
     assert.deepEqual(await response.json(), { code: "not_found" });
+  } finally {
+    await server.close();
+  }
+});
+
+test("the settings capability owns its route path, operation ids and refusal mapping", async () => {
+  const operationIds = ["game.stardew.settings.read", "game.stardew.settings.update"] as const;
+  const routePath = "/api/composed-reference-game/v1/game/example/settings";
+  class CapabilityRefusal extends Error {}
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithSettings }),
+    bootstrapToken,
+    async readChat(context) {
+      return stateForChat(context);
+    },
+    async readGame(context) {
+      return stateForGame(context);
+    },
+    gameSettings: {
+      operationIds,
+      routePath,
+      async read(admission) {
+        return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
+          handler.lifecycleActivationIssuer,
+          admission,
+          "settings_read",
+          () => ({ ok: true }),
+        )!;
+      },
+      async update(admission, command) {
+        return consumeComposedReferenceGameBrowserLifecycleActivationAdmission(
+          handler.lifecycleActivationIssuer,
+          admission,
+          "settings_update",
+          () => {
+            if ((command as { fail?: boolean }).fail === true) throw new CapabilityRefusal();
+            return { ok: true };
+          },
+        )!;
+      },
+      problemCode(error) {
+        return error instanceof CapabilityRefusal ? "stardew_settings_revision_conflict" : "state_unavailable";
+      },
+    },
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    const root = (await initial.json()) as { chat: { csrfToken: string } };
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const read = await fetch(`${server.origin}${routePath}`, { headers: { origin: server.origin, cookie } });
+    assert.equal(read.status, 200);
+    assert.deepEqual(await read.json(), { ok: true });
+    const refused = await fetch(`${server.origin}${routePath}`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie,
+        "content-type": "application/json",
+        "x-csrf-token": root.chat.csrfToken,
+      },
+      body: JSON.stringify({ fail: true }),
+    });
+    assert.equal(refused.status, 409);
+    assert.deepEqual(await refused.json(), { code: "stardew_settings_revision_conflict" });
+    const fixedPath = await fetch(`${server.origin}${SETTINGS_PATH}`, { headers: { origin: server.origin, cookie } });
+    assert.equal(fixedPath.status, 404);
+    assert.deepEqual(await fixedPath.json(), { code: "not_found" });
   } finally {
     await server.close();
   }

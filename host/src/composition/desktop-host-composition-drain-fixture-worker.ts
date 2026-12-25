@@ -170,7 +170,15 @@ async function main(): Promise<void> {
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "stardew", "player-launched-game-presentation.js")).href, {
     namedExports: {
-      createPlayerLaunchedGamePresentation: () => Object.freeze({ close: () => undefined }),
+      createPlayerLaunchedGamePresentation: () =>
+        Object.freeze({
+          close: () => undefined,
+          lifecycleActivationBindingSink: Object.freeze({
+            bindBrowserAdmissionIssuer: () => undefined,
+            readPlayerSettings: async () => undefined,
+            updatePlayerSettings: async () => undefined,
+          }),
+        }),
     },
   });
   await mock.module(pathToFileURL(join(moduleDirectory, "..", "player-launched-companion-session.js")).href, {

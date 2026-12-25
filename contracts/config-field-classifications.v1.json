@@ -19,7 +19,7 @@
     }
   },
   "gameSettingsChain": {
-    "schema": "host/src/game-browser-contract/index.ts",
+    "schema": "host/src/composition/stardew/browser/settings.ts",
     "store": "host/src/games/stardew/stardew-player-settings.ts",
     "panel": "dialogue-web/src/components/GamePlayerSettings.tsx",
     "runtimeConsumer": "host/src/composition/stardew/player-launched-companion-target.ts",
