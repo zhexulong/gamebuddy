@@ -26,6 +26,7 @@
         "tools/run-tavern-frontend-conformance.mjs",
         "tools/run-stardew-native-local-player-*-smoke.mjs",
         "tools/perf/*.bench.mjs",
+        "tools/live-checkpoint.mjs", // manual Day-2 checkpoint CLI; tools/live-checkpoint.test.mjs imports lib/live-checkpoint.mjs
 
         // Spawned by a sibling by path rather than imported, or run against the file as its subject. A file whose
         // only consumer is a `spawn` is unreachable to an import-graph tool, and deleting it because knip called it

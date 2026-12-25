@@ -42,25 +42,6 @@ export const NOTES_TEMPORAL_COLUMNS = Object.freeze([
   "stance_state",
 ]);
 
-export const LOOP_REQUIRED_FLAGS = Object.freeze(["--game-path", "--save-name"]);
-export const LOOP_OPTIONAL_FLAGS = Object.freeze([
-  "--plan",
-  "--trace-root",
-  "--duration-seconds",
-  "--scenario",
-  "--runner",
-  "--release-dir",
-  "--profile-root",
-  "--run-root",
-  "--timeout-seconds",
-  "--slices",
-  "--days",
-  "--start-day",
-  "--paired-action",
-  "--expected-farmhand-id",
-  "--skip-native-save-after-binding",
-]);
-
 const SIDECAR_SET = new Set(COMPANION_SIDECAR_FILES);
 const SKIPPED_RUNTIME_CACHE_DIRS = new Set(["pi-agent", "sessions", "surface-sessions"]);
 const SKIPPED_MANIFEST_DIRS = new Set(["pi-agent", "sessions"]);
