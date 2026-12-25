@@ -99,4 +99,61 @@ public sealed class ContentDataQueryItemDescriptionTests
 
         ContentDataQuery.PublishedDescription(prose).Should().Be(prose, "a description inside the bound is not a shortened one");
     }
+
+    [Fact]
+    public void AToolRowWithUpgradeFromPublishesWireValidScalarsAndStrings()
+    {
+        BridgeDataQueryRow row = ContentDataQuery.ToolRow(
+            "CopperTrashCan",
+            new ToolData
+            {
+                ClassName = "GenericTool",
+                Name = "Copper Trash Can",
+                DisplayName = "Copper Trash Can",
+                Description = "Reclaims 15% of the monetary value of trashed items.",
+                UpgradeLevel = 1,
+                UpgradeFrom = new List<ToolUpgradeData>
+                {
+                    new()
+                    {
+                        RequireToolId = "(T)TrashCan",
+                        Price = 1000,
+                        TradeItemId = "(O)334",
+                        TradeItemAmount = 5,
+                    },
+                },
+            });
+
+        foreach ((string key, object? value) in row.Fields)
+        {
+            AssertWireValidFieldValue(key, value);
+        }
+
+        row.Fields["upgradeFrom"].Should().BeAssignableTo<IReadOnlyList<string>>();
+        ((IReadOnlyList<string>)row.Fields["upgradeFrom"]!).Should().ContainSingle()
+            .Which.Should().Contain("(T)TrashCan").And.Contain("1000g").And.Contain("(O)334 x5");
+    }
+
+    private static void AssertWireValidFieldValue(string key, object? value)
+    {
+        if (value is null or bool or int or long or float or double) return;
+        if (value is string s)
+        {
+            s.Length.Should().BeLessOrEqualTo(256, $"field `{key}` exceeds the wire's 256-char string bound");
+            return;
+        }
+        if (value is System.Collections.IEnumerable seq)
+        {
+            int count = 0;
+            foreach (object? entry in seq)
+            {
+                count += 1;
+                (entry is bool or int or long or float or double || (entry is string es && es.Length <= 256))
+                    .Should().BeTrue($"field `{key}` contains non-scalar entry `{entry?.GetType().Name ?? "null"}` which fails validateDataQueryResult");
+            }
+            count.Should().BeLessOrEqualTo(16, $"field `{key}` exceeds the wire's 16-item array bound");
+            return;
+        }
+        throw new Xunit.Sdk.XunitException($"field `{key}` has non-wire-valid type `{value.GetType().FullName}`");
+    }
 }

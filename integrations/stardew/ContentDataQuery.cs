@@ -395,9 +395,30 @@ internal static class ContentDataQuery
                 ("displayName", data.DisplayName),
                 ("upgradeLevel", data.UpgradeLevel),
                 ("conventionalUpgradeFrom", data.ConventionalUpgradeFrom),
-                ("upgradeFrom", data.UpgradeFrom),
+                ("upgradeFrom", DescribeToolUpgrades(data.UpgradeFrom)),
                 ("salePrice", data.SalePrice),
                 ("attachmentSlots", data.AttachmentSlots)));
+
+    private const int MaximumToolUpgrades = 15;
+
+    private static IReadOnlyList<string>? DescribeToolUpgrades(IReadOnlyList<ToolUpgradeData>? upgrades)
+    {
+        if (upgrades is null) return null;
+        if (upgrades.Count == 0) return Array.Empty<string>();
+        return Bounded(upgrades.Select(static upgrade =>
+        {
+            List<string> parts = new(4);
+            if (!string.IsNullOrWhiteSpace(upgrade.RequireToolId)) parts.Add($"from {upgrade.RequireToolId}");
+            if (upgrade.Price > 0) parts.Add($"{upgrade.Price.ToString(CultureInfo.InvariantCulture)}g");
+            if (!string.IsNullOrWhiteSpace(upgrade.TradeItemId))
+                parts.Add($"{upgrade.TradeItemId} x{upgrade.TradeItemAmount.ToString(CultureInfo.InvariantCulture)}");
+            if (!string.IsNullOrWhiteSpace(upgrade.Condition)) parts.Add($"if {upgrade.Condition}");
+            string line = parts.Count == 0 ? "upgrade" : string.Join(" ", parts);
+            return line.Length <= MaximumDescriptionLength
+                ? line
+                : string.Concat(line.AsSpan(0, MaximumDescriptionLength - 1), "…");
+        }), MaximumToolUpgrades);
+    }
 
     /// <summary>
     /// One machine: what it accepts, what it produces, and how long it takes.
