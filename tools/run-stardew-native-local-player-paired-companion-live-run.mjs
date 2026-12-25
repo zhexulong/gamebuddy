@@ -4889,9 +4889,6 @@ export function dayAcceptanceReading(accepted) {
   if (accepted === false) return "not_accepted";
   return "not_measured";
 }
-if (import.meta.main) {
-  await runPairedCliEntry({ readPairedOptions, readNativeClientConfig, runPairedLiveRun });
-}
 /**
  * The cross-surface gate in the shape `gateWeightsFrom` reads, or null when it has nothing to publish.
  *
@@ -4949,4 +4946,7 @@ export function daySupplyObservations(observations, foldedSupplyReading = null) 
   const rows = foldedSupplyReading.seedSupply;
   if (!Array.isArray(rows) || rows.length === 0) return window;
   return [...window, foldedSupplyReading];
+}
+if (import.meta.main) {
+  await runPairedCliEntry({ readPairedOptions, readNativeClientConfig, runPairedLiveRun });
 }
