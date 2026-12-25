@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { ComposedReferenceGameApp } from "./components/ComposedReferenceGameApp";
 import "./style.css";
+import "./memory-shared-premises.css";
 
 /**
  * The one browser entry point.
