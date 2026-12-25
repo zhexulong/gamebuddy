@@ -186,25 +186,6 @@ export function describeBehaviourHook(hook: BehaviourHook): string | null {
 }
 
 /**
- * Formats one wire-level hook candidate from the Mod (`point`, `actionId`, optional `edge`) using the same closed
- * sentence tables as the habit list, or `null` when either word falls outside them.
- */
-export function describeHookPointAndAction(
-  point: string | undefined,
-  actionId: string | undefined,
-  edge: BehaviourHookEdge = "enter",
-): string | null {
-  if (point === undefined || actionId === undefined) return null;
-  if (!(BEHAVIOUR_HOOK_POINTS as readonly string[]).includes(point)) return null;
-  return describeBehaviourHook({
-    point: point as BehaviourHookPoint,
-    actionId,
-    edge,
-    debounceMs: BEHAVIOUR_HOOK_LIMITS.minDebounceMs,
-  });
-}
-
-/**
  * The habit list a management surface shows, in the card's own order.
  *
  * <p>
