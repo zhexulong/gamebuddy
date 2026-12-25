@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const WINDOWS_NATIVE_HELPER_SCHEMA = "gamebuddy-win-helper/v1";
 export const WINDOWS_NATIVE_HELPER_DEFAULT_TIMEOUT_MS = 10_000;
@@ -76,6 +77,37 @@ const reparseTagsByClassification = {
   af_unix: "0x80000023",
 } as const;
 const knownReparseTags: ReadonlySet<string> = new Set(Object.values(reparseTagsByClassification));
+
+const NATIVE_HELPER_EXECUTABLE = "gamebuddy-win-helper.exe";
+
+export function resolveWindowsNativeHelperExecutable(
+  environment: NodeJS.ProcessEnv = process.env,
+  moduleUrl: string = import.meta.url,
+): string | undefined {
+  const configured = environment.GAMEBUDDY_WIN_HELPER_PATH;
+  if (configured !== undefined) {
+    if (!isAbsolute(configured)) {
+      throw new WindowsNativeHelperError("invalid_helper_path", "GAMEBUDDY_WIN_HELPER_PATH must be an absolute path");
+    }
+    let stats;
+    try {
+      stats = statSync(configured);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code === "ENOENT" ? "helper_not_found" : "invalid_helper_path";
+      throw new WindowsNativeHelperError(code, "GAMEBUDDY_WIN_HELPER_PATH does not exist");
+    }
+    if (!stats.isFile()) {
+      throw new WindowsNativeHelperError("invalid_helper_path", "GAMEBUDDY_WIN_HELPER_PATH must be a regular file");
+    }
+    return configured;
+  }
+  const candidate = fileURLToPath(new URL(`./${NATIVE_HELPER_EXECUTABLE}`, moduleUrl));
+  try {
+    return statSync(candidate).isFile() ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export class WindowsNativeHelperError extends Error {
   readonly code: WindowsNativeHelperErrorCode;
