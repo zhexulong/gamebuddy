@@ -90,6 +90,7 @@ async function startRealHostProcess(runtimeRoot: string): Promise<SpawnedHost> {
         "world-info.read", "world-info.bind",
         "settings.voice.read", "settings.voice.consent",
         "profile.backup.export",
+        "profile.backup.import",
       ],
       operationIds: [
         "draft.save", "draft.discard", "chat.rename", "memory.mutate",
