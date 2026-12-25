@@ -371,6 +371,40 @@ test("a reflection whose provider call hangs does not hold a runtime mount", asy
   }
 });
 
+test("a reflection that times out aborts the in-flight dreamer before closing its registration", async () => {
+  const reflectionRoot = mkdtempSync(join(tmpdir(), "companion-reflection-timeout-"));
+  const events: string[] = [];
+  let release: (() => void) | undefined;
+  try {
+    const outcome = await reflectCompanionSessionOnce(
+      { runtimeCwd: reflectionRoot, timeoutMs: 30 },
+      {
+        plan: async () => ({
+          kind: "run",
+          attempt: {
+            run: () =>
+              new Promise<void>((resolveRun) => {
+                release = resolveRun;
+              }),
+            abort: () => {
+              events.push("abort");
+              release?.();
+            },
+            close: () => {
+              events.push("close");
+            },
+          },
+        }),
+      },
+    );
+    assert.equal(outcome, "failed");
+    assert.deepEqual(events, ["abort", "close"]);
+  } finally {
+    release?.();
+    rmSync(reflectionRoot, { recursive: true, force: true });
+  }
+});
+
 /**
  * The other half of that preemption: it costs the reflection nothing it has to pay for.
  *

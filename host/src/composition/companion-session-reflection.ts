@@ -254,7 +254,10 @@ export async function reflectCompanionSessionOnce(
             await withTimeout(timeoutMs, () => planned.attempt.run());
             return "completed";
           } catch (error) {
-            if (!preempted) throw error;
+            if (!preempted) {
+              planned.attempt.abort();
+              throw error;
+            }
             return "preempted";
           } finally {
             planned.attempt.close();
