@@ -64,7 +64,7 @@ const PATHS = Object.freeze({
   playerContract: "contracts/stardew-player-window-modes.v1.json",
   hostPlayerModes: "host/src/stardew-player-window-modes.generated.ts",
   webPlayerModes: "dialogue-web/src/stardew-player-window-modes.generated.ts",
-  gameContract: "host/src/game-browser-contract/index.ts",
+  gameContract: "host/src/composition/stardew/browser/settings.ts",
   playerSettingsStore: "host/src/games/stardew/stardew-player-settings.ts",
   actionPolicyProjection: "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
   playerLaunchedTarget: "host/src/composition/stardew/player-launched-companion-target.ts",

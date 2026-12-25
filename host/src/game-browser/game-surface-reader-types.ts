@@ -1,3 +1,4 @@
+// source-expiry: wave3-game-browser-readers
 export type StardewGameSurfaceAttachmentView = Readonly<{
   status: "none" | "attached";
   generation: number;

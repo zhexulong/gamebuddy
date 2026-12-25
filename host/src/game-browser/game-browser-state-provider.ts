@@ -7,6 +7,7 @@ import {
   isComposedGameProfile,
 } from "../game-browser-contract/index.js";
 import type { GameEventStream } from "./game-event-stream.js";
+// source-expiry: wave3-game-browser-readers
 import type { StardewCompatibilityStatus } from "../games/stardew/stardew-compatibility.js";
 import type {
   StardewGameSurfaceActionAuthorityReader,
@@ -22,6 +23,7 @@ import type {
   StardewGameSurfaceWorldBindingReader,
   StardewGameSurfaceWorldBindingView,
 } from "./game-surface-reader-types.js";
+// source-expiry: wave3-game-browser-readers
 import type {
   StardewRoleLifecycleReader,
   StardewRoleLifecycleView,

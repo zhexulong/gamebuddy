@@ -6,10 +6,6 @@ import {
   readWindowsOwnerDeathVerification,
   type WindowsOwnerDeathVerification,
 } from "../composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.internal.js";
-import {
-  isProductionChatRuntimeDeadlineCancellation,
-  type ProductionChatRuntimeDeadlineCancellationInput,
-} from "./continuity-semantic-deadline-cancellation.internal.js";
 
 /**
  * Production-only, fresh-only S4a substrate. It intentionally has no adoption or legacy imports.
@@ -607,9 +603,7 @@ export type ProductionSagaStore = Readonly<{
   commitChatRuntimeTeardown(input: ProductionChatRuntimeTeardownTerminalInput): ProductionChatRuntimeTeardownReadback;
   failChatRuntimeTeardown(input: ProductionChatRuntimeTeardownFailureInput): ProductionChatRuntimeTeardownReadback;
   recoverChatRuntimeTeardown(input: ProductionChatRuntimeTeardownRecoveryInput): ProductionChatRuntimeTeardownReadback;
-  failChatRuntime(
-    input: ProductionChatRuntimeFailureInput | ProductionChatRuntimeDeadlineCancellationInput,
-  ): ProductionChatRuntimeReadback;
+  failChatRuntime(input: ProductionChatRuntimeFailureInput): ProductionChatRuntimeReadback;
   recoverChatRuntime(input: ProductionChatRuntimeRecoveryInput): ProductionChatRuntimeReadback;
   /**
    * Reads the one durable Chat runtime obligation this continuity root carries right now - the intent a
@@ -1023,7 +1017,7 @@ export function openProductionContinuityStore(
         },
         failChatRuntime(input) {
           requireOpen();
-          return failChatRuntime(db, immutable, input, nowMs);
+          return failChatRuntime(db, immutable, input);
         },
         recoverChatRuntime(input) {
           requireOpen();
@@ -3794,28 +3788,18 @@ function readPendingChatRuntimeRecoveryTarget(
 function failChatRuntime(
   db: DatabaseSync,
   bootstrap: ProductionBootstrapContext,
-  input: ProductionChatRuntimeFailureInput | ProductionChatRuntimeDeadlineCancellationInput,
-  nowMs: () => number,
+  input: ProductionChatRuntimeFailureInput,
 ): ProductionChatRuntimeReadback {
   return transaction(db, () => {
     validateExpectedBootstrap(db, bootstrap);
     rejectQuarantined(db);
-    if (!isProductionChatRuntimeDeadlineCancellation(input as object) && !Object.hasOwn(input, "reason"))
-      throw new Error("chat_runtime_permit_conflict");
+    if (!Object.hasOwn(input, "reason")) throw new Error("chat_runtime_permit_conflict");
     validateGamePrincipal(bootstrap, input.principal);
     const row = validChatRuntimePermit(db, bootstrap, input.permit);
     if (!row) throw new Error("chat_runtime_permit_conflict");
-    if (!isProductionChatRuntimeDeadlineCancellation(input as object)) {
-      if (!("reason" in input) || input.reason !== "effect_failed") throw new Error("chat_runtime_permit_conflict");
-      if (row.status !== "pending") return chatRuntimeReadback(db, row);
-      return chatRuntimeReadback(db, transitionChatRuntimeToRecovery(db, row, "effect_failed"));
-    }
-    if (row.status === "recovery_required") {
-      if (row.recovery_reason !== "deadline_expired") throw new Error("chat_runtime_permit_conflict");
-      return chatRuntimeReadback(db, row);
-    }
-    if (row.status !== "pending" || nowMs() < row.deadline_at_ms) throw new Error("chat_runtime_permit_conflict");
-    return chatRuntimeReadback(db, transitionChatRuntimeToRecovery(db, row, "deadline_expired"));
+    if (!("reason" in input) || input.reason !== "effect_failed") throw new Error("chat_runtime_permit_conflict");
+    if (row.status !== "pending") return chatRuntimeReadback(db, row);
+    return chatRuntimeReadback(db, transitionChatRuntimeToRecovery(db, row, "effect_failed"));
   });
 }
 

@@ -32,7 +32,7 @@ import type {
   ComposedPlatformPreferenceV1,
   ComposedReferenceGameBrowserProfile,
 } from "../composed-browser-contract/index.js";
-import type { GameBrowserStateV1 } from "../game-browser-contract/index.js";
+import type { GameBrowserStateV1, GameSettingsCapabilityV1 } from "../game-browser-contract/index.js";
 import type { TavernStateSnapshotV1 } from "./browser-contract/index.js";
 import {
   createTavernStaticArtifactRequestHandler,
@@ -84,6 +84,8 @@ export type ComposedReferenceGameStaticShellCompositionOptions = Readonly<{
    */
   companionAvatar?: CompanionAvatarRequestHandler;
   lifecycleActivationBindingSink?: ComposedReferenceGameBrowserLifecycleActivationBindingSink;
+  /** The game-specific settings capability injected into the composed Game broker. */
+  gameSettings?: GameSettingsCapabilityV1;
 }>;
 
 export type ComposedReferenceGameStaticShellComposition = Readonly<{
@@ -148,25 +150,7 @@ export async function startComposedReferenceGameStaticShellComposition(
             ),
           }),
         }),
-    ...(options.lifecycleActivationBindingSink === undefined ||
-    (options.lifecycleActivationBindingSink.readPlayerSettings === undefined &&
-      options.lifecycleActivationBindingSink.updatePlayerSettings === undefined)
-      ? {}
-      : options.lifecycleActivationBindingSink.readPlayerSettings !== undefined &&
-          options.lifecycleActivationBindingSink.updatePlayerSettings !== undefined
-        ? {
-            stardewSettings: Object.freeze({
-              read: options.lifecycleActivationBindingSink.readPlayerSettings.bind(
-                options.lifecycleActivationBindingSink,
-              ),
-              update: options.lifecycleActivationBindingSink.updatePlayerSettings.bind(
-                options.lifecycleActivationBindingSink,
-              ),
-            }),
-          }
-        : (() => {
-            throw new Error("composed_reference_game_settings_operations_mismounted");
-          })()),
+    ...(options.gameSettings === undefined ? {} : { gameSettings: options.gameSettings }),
   });
   const referenceHandler = createReferencePipelineDialogueWebDelegatedHandler({
     profile: options.profile.tavernProfile,

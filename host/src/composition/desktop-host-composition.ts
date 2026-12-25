@@ -44,6 +44,7 @@ import {
 } from "../player-launched-companion-pipe-server.js";
 import { createPlayerLaunchedCompanionTarget } from "./stardew/player-launched-companion-target.js";
 import { createPlayerLaunchedGamePresentation } from "./stardew/player-launched-game-presentation.js";
+import { createStardewBrowserSettings } from "./stardew/browser/settings.js";
 import { readPlayerLaunchedInstallationLocator } from "./stardew/player-launched-installation-registration.js";
 
 declare const desktopRootLayoutCapabilityBrand: unique symbol;
@@ -177,6 +178,19 @@ export async function prepareDesktopHostLaunch(
  * pauses, or closes the other, and the presentation admission owner serves the
  * composed browser surface over both without becoming a third authority.
  */
+function bindStardewGameSettings(
+  presentation: ReturnType<typeof createPlayerLaunchedGamePresentation>,
+): ReturnType<typeof createStardewBrowserSettings> {
+  const settingsSink = presentation.lifecycleActivationBindingSink;
+  if (settingsSink.readPlayerSettings === undefined || settingsSink.updatePlayerSettings === undefined) {
+    throw new Error("stardew_browser_settings_seam_missing");
+  }
+  return createStardewBrowserSettings({
+    readPlayerSettings: settingsSink.readPlayerSettings.bind(settingsSink),
+    updatePlayerSettings: settingsSink.updatePlayerSettings.bind(settingsSink),
+  });
+}
+
 export async function createDesktopProductComposition(
   rootLayoutCapability: DesktopRootLayoutCapability,
   input: DesktopHostAssemblyInput,
@@ -313,6 +327,7 @@ export async function createDesktopProductComposition(
       readState: target.readPresentationState,
       pushActionPolicy: target.pushPlayerActionPolicy,
     });
+    const stardewGameSettings = bindStardewGameSettings(presentation);
     // The presentation admission child is the last sibling: it serves the
     // composed reference-game surface over the mounted Chat lane and the Game
     // projection, so it must drain before both of them close.
@@ -326,6 +341,7 @@ export async function createDesktopProductComposition(
       eventStream: createChatEventStream(),
       lease: mountedLease,
       presentation,
+      gameSettings: stardewGameSettings,
       chatSelection: shared.chat,
       chatCatalog: shared.catalog,
     });

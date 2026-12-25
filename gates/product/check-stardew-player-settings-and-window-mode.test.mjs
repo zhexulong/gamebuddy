@@ -21,7 +21,7 @@ const FIXTURE_FILES = [
   "contracts/stardew-player-window-modes.v1.json",
   "host/src/stardew-player-window-modes.generated.ts",
   "dialogue-web/src/stardew-player-window-modes.generated.ts",
-  "host/src/game-browser-contract/index.ts",
+  "host/src/composition/stardew/browser/settings.ts",
   "host/src/games/stardew/stardew-player-settings.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
   "host/src/composition/stardew/player-launched-companion-target.ts",
@@ -152,12 +152,12 @@ test("red proof: a player mode the Mod does not implement fails by name", () => 
 test("red proof: hand-copying the vocabulary into the Host contract fails by name", () => {
   const findings = findingsAfter(
     "host-redeclare",
-    "host/src/game-browser-contract/index.ts",
+    "host/src/composition/stardew/browser/settings.ts",
     "export { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode };",
     'export const STARDEW_PLAYER_WINDOW_MODES = ["background", "visible"] as const;\nexport type StardewPlayerWindowMode = "background" | "visible";',
   );
   assert.ok(
-    findings.includes("window_mode_redeclared:host/src/game-browser-contract/index.ts"),
+    findings.includes("window_mode_redeclared:host/src/composition/stardew/browser/settings.ts"),
     `expected redeclaration finding, got: ${findings.join(", ")}`,
   );
 });
@@ -233,7 +233,7 @@ test("red proof: resolving the live window command without the instance guard fa
 test("red proof: promising a live change the frame does not carry fails by name", () => {
   const findings = findingsAfter(
     "live-promise",
-    "host/src/game-browser-contract/index.ts",
+    "host/src/composition/stardew/browser/settings.ts",
     '    windowMode: Type.Literal("next_world_load"),',
     '    windowMode: Type.Literal("within_seconds"),',
   );

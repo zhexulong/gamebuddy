@@ -36,6 +36,7 @@ import { composeReferenceGameBrowserProfile } from "../composed-browser-contract
 import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import { settleMountedAuthoredContext } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
+import type { GameSettingsCapabilityV1 } from "../game-browser-contract/index.js";
 import type { GamePresentationProjection } from "../integration-catalog.js";
 import { ModelProfileStore } from "../settings/model-profile-store.js";
 import {
@@ -141,6 +142,8 @@ export type DesktopPresentationAdmissionInput = Readonly<{
    * projection and no Game route or lifecycle admission exists.
    */
   presentation?: GamePresentationProjection;
+  /** Game-specific settings capability handed down to the composed Game broker. */
+  gameSettings?: GameSettingsCapabilityV1;
   /** Dev/QA artifact roots supply their own inspector; production uses the published helper. */
   inspector?: WindowsReparseInspectorCapability;
   /** Optional Voice surface reader: projects the additive v1 `voice` snapshot field. */
@@ -1227,6 +1230,7 @@ export async function startDesktopPresentationAdmission(
               : { gameEventStream: input.presentation.gameEventStream }),
             lifecycleActivationBindingSink: input.presentation.lifecycleActivationBindingSink,
           }),
+      ...(input.gameSettings === undefined ? {} : { gameSettings: input.gameSettings }),
       inspector,
       // The immutable browser artifact destination of one Host generation.
       artifactRoot: resolve(input.hostArtifactRoot, "browser", "tavern", "v1"),

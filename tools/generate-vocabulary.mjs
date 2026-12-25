@@ -106,6 +106,8 @@ export function readContract(contractPath, read = (target) => readFileSync(targe
       symbol: output.symbol,
       type: shape.typed ? output.type : null,
       namespace: shape.namespaced ? output.namespace : null,
+      sourceExpiry:
+        typeof output.sourceExpiry === "string" && output.sourceExpiry.length > 0 ? output.sourceExpiry : null,
     };
   }
   const purpose = typeof contract.purpose === "string" && contract.purpose.length > 0 ? contract.purpose : null;
@@ -125,11 +127,13 @@ export function readContract(contractPath, read = (target) => readFileSync(targe
  * that line left the path in the command line above it, so the file still named its contract. Naming it once means a
  * hand edit of any line that carries it is visible.
  */
-function header(contract) {
-  return [
+function header(contract, output) {
+  const lines = [
     "// GENERATED FILE - do not edit.",
     `// Regenerate: node ${SELF} --contract ${contract.contractPath} --write`,
   ];
+  if (output.sourceExpiry !== null) lines.push(`// source-expiry: ${output.sourceExpiry}`);
+  return lines;
 }
 
 /**
@@ -150,7 +154,7 @@ const purpose = (contract) => (contract.purpose === null ? [] : [`/** ${contract
 /** The `as const` array: what both TypeScript packages read, and the type of its own members. */
 function renderTs(contract, output) {
   return [
-    ...header(contract),
+    ...header(contract, output),
     ...declared(`export const ${output.symbol} = [`, "] as const;", quoted(contract)),
     "",
     ...purpose(contract),
@@ -162,7 +166,7 @@ function renderTs(contract, output) {
 /** The Host's TypeBox union: one `Type.Literal` per member, so `Static<>` is the closed union the wire validates. */
 function renderTypebox(contract, output) {
   return [
-    ...header(contract),
+    ...header(contract, output),
     'import { type Static, Type } from "typebox";',
     "",
     ...purpose(contract),
@@ -178,7 +182,7 @@ function renderTypebox(contract, output) {
 
 function renderMjs(contract, output) {
   return [
-    ...header(contract),
+    ...header(contract, output),
     ...declared(`export const ${output.symbol} = Object.freeze([`, "]);", quoted(contract)),
   ].join("\n");
 }
@@ -187,7 +191,7 @@ function renderCs(contract, output) {
   const xmlSummary = contract.purpose === null ? [] : [`/// <summary>${contract.purpose}</summary>`];
   const rawName = `Raw${output.symbol}`;
   return [
-    ...header(contract),
+    ...header(contract, output),
     "#nullable enable",
     "",
     `namespace ${output.namespace};`,
