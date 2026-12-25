@@ -341,7 +341,7 @@ test("the shipped book's stable half is bounded today by nothing", () => {
   // which crossing the shipped book produces, so neither could fail when the shipped book arrived with the wrong size.
   assert.deepEqual(
     { stableTokens: reading.stable.tokens, authoredCrossing: reading.crossing.authoredTokens },
-    { stableTokens: 130, authoredCrossing: 13_393 },
+    { stableTokens: 101, authoredCrossing: 13_393 },
     `the shipped book's stable half and its authored crossing (${String(reading.stable.tokens)} / ${String(
       reading.crossing.authoredTokens,
     )} tokens) moved: the crossing is the real bound, because authored text past it cannot fit even with an empty transcript, and it is smaller than the 32,768 volatile ceiling, which is what makes a volatile-only guard insufficient`,

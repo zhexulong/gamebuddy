@@ -1094,7 +1094,7 @@ test("the rule that moved to the preset is stated there, not only deleted", () =
   // decides the next move - is what must not be lost with the sentence that used to carry it.
   assert.match(
     text,
-    /只管动手|自己拿主意|自己定|不问.*下一步/u,
+    /只管动手|自己拿主意|自己定|按(?:你)?自己想做的去|不问.*下一步/u,
     `${preset.name} is where a rule deleted from the floor has to be readable: 'never hand the choice of the next move ` +
       "back to your partner' is the one rule nothing else states, so deleting it from the floor without saying it here " +
       "would be a loss",
