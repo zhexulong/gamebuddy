@@ -181,6 +181,13 @@ export type AppearanceView =
   | Readonly<{ kind: "error" }>
   | Readonly<{ kind: "ready"; appearance: AppearanceChoice; pending: boolean }>;
 
+/** Local Chinese semantic memory search state, read from the Host's embedding preference. */
+export type EmbeddingView =
+  | Readonly<{ kind: "loading" }>
+  | Readonly<{ kind: "unavailable" }>
+  | Readonly<{ kind: "error" }>
+  | Readonly<{ kind: "ready"; revision: number; enabled: boolean }>;
+
 /**
  * Interface-language state. The same record, the same revision and the same rule as the appearance
  * above: the select shows what the store holds, a write is confirmed by its own read-back, and the
@@ -1428,6 +1435,61 @@ export function AppearanceSettingsPanel({
             <option value="light">{labels.appearanceLight}</option>
             <option value="dark">{labels.appearanceDark}</option>
           </select>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function EmbeddingSettingsPanel({
+  embeddingView,
+  labels,
+  onToggle,
+  saving = false,
+  notice = null,
+}: Readonly<{
+  embeddingView: EmbeddingView;
+  labels: ReturnType<typeof messages>;
+  onToggle: (enabled: boolean) => void;
+  saving?: boolean;
+  notice?: string | null;
+}>): ReactElement {
+  const refusal = fieldError(notice, "embedding-switch-refusal");
+  return (
+    <section className="management-settings-section" aria-label={labels.embeddingSettings} data-embedding-settings>
+      <h2>{labels.embeddingSettings}</h2>
+      <p className="management-settings-hint">{labels.embeddingHint}</p>
+      {embeddingView.kind === "loading" && <p>{labels.loading}</p>}
+      {embeddingView.kind === "unavailable" && <p>{labels.embeddingUnavailable}</p>}
+      {embeddingView.kind === "error" && <p>{labels.failure}</p>}
+      {embeddingView.kind === "ready" && (
+        <div className="voice-device-selector">
+          <label className="embedding-switch-field" htmlFor="embedding-enabled">
+            <input
+              id="embedding-enabled"
+              type="checkbox"
+              className="embedding-switch"
+              {...({ switch: "" } as Record<string, string>)}
+              role="switch"
+              aria-checked={embeddingView.enabled}
+              checked={embeddingView.enabled}
+              disabled={saving}
+              aria-invalid={refusal.invalid}
+              aria-describedby={refusal.describedBy}
+              data-embedding-value={embeddingView.enabled ? "on" : "off"}
+              onChange={(event) => onToggle(event.currentTarget.checked)}
+            />
+            <span>{labels.embeddingSwitchLabel}</span>
+          </label>
+          <p className="management-settings-hint" data-embedding-status>
+            {embeddingView.enabled ? labels.embeddingEnabledStatus : labels.embeddingDisabledStatus}
+          </p>
+          <p className="management-settings-hint">{labels.embeddingHintDetail}</p>
+          {notice !== null && (
+            <p role="status" className="error-banner" id={refusal.id} data-embedding-refusal>
+              {notice}
+            </p>
+          )}
         </div>
       )}
     </section>

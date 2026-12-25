@@ -196,6 +196,8 @@ export type PlayerPreference = Readonly<{
    * spellings of "never chosen" to null, so nothing downstream can see the difference.
    */
   samplingTemperature?: SamplingTemperature;
+  /** Whether local Magic Context embedding is enabled; absent means the default on. */
+  localEmbeddingEnabled?: boolean;
 }>;
 
 /**
@@ -213,6 +215,7 @@ export type PlayerPreferenceUpdate =
   | Readonly<{ action: "setGamePromptAddition"; addition: GamePromptAddition }>
   | Readonly<{ action: "setAppearance"; appearance: AppearanceChoice }>
   | Readonly<{ action: "setUiLocale"; uiLocale: UiLocale }>
+  | Readonly<{ action: "setLocalEmbedding"; enabled: boolean }>
   | Readonly<{ action: "setSamplingTemperature"; temperature: SamplingTemperature }>;
 
 type StoredPlayerPreference = Readonly<{
@@ -228,6 +231,7 @@ type StoredPlayerPreference = Readonly<{
   gamePromptAddition: GamePromptAddition;
   appearance: AppearanceChoice;
   uiLocale: UiLocale | null;
+  localEmbeddingEnabled: boolean;
   samplingTemperature: SamplingTemperature;
 }>;
 
@@ -256,23 +260,7 @@ export class PlayerPreferenceStore {
     return await withPathLock(this.path, async () => {
       const current = await this.load();
       if (current.revision !== expectedRevision) throw new PlayerPreferenceRevisionConflict();
-      const decidedThisUpdate = update.action === "accept" || update.action === "revoke";
-      const next: StoredPlayerPreference = Object.freeze({
-        schemaVersion: PLAYER_PREFERENCE_SCHEMA_VERSION,
-        revision: current.revision + 1,
-        locale: update.action === "setLocale" ? update.locale : current.locale,
-        disclosureVersion: update.action === "accept" ? update.disclosureVersion : current.disclosureVersion,
-        consent: update.action === "accept" ? "accepted" : update.action === "revoke" ? "revoked" : current.consent,
-        decidedAtMs: decidedThisUpdate ? Date.now() : current.decidedAtMs,
-        outputDevice: update.action === "setOutputDevice" ? update.outputDevice : current.outputDevice,
-        persona: update.action === "setPersona" ? update.persona : current.persona,
-        paced: update.action === "setPaced" ? update.paced : current.paced,
-        gamePromptAddition: update.action === "setGamePromptAddition" ? update.addition : current.gamePromptAddition,
-        appearance: update.action === "setAppearance" ? update.appearance : current.appearance,
-        uiLocale: update.action === "setUiLocale" ? update.uiLocale : current.uiLocale,
-        samplingTemperature:
-          update.action === "setSamplingTemperature" ? update.temperature : current.samplingTemperature,
-      });
+      const next = applyPreferenceUpdate(current, update);
       await writeAtomically(this.path, next);
       const readBack = await this.load();
       if (JSON.stringify(readBack) !== JSON.stringify(next)) throw new Error("player_preference_readback_mismatch");
@@ -364,6 +352,10 @@ export async function resolveSamplingTemperature(runtimeRoot: string): Promise<S
   return (await new PlayerPreferenceStore(playerPreferencePath(runtimeRoot)).read()).samplingTemperature ?? null;
 }
 
+export async function resolveLocalEmbeddingEnabled(runtimeRoot: string): Promise<boolean> {
+  return (await new PlayerPreferenceStore(playerPreferencePath(runtimeRoot)).read()).localEmbeddingEnabled ?? true;
+}
+
 const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   schemaVersion: PLAYER_PREFERENCE_SCHEMA_VERSION,
   revision: 0,
@@ -377,8 +369,46 @@ const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   gamePromptAddition: "",
   appearance: "system",
   uiLocale: null,
+  localEmbeddingEnabled: true,
   samplingTemperature: null,
 });
+
+function applyPreferenceUpdate(
+  current: StoredPlayerPreference,
+  update: PlayerPreferenceUpdate,
+): StoredPlayerPreference {
+  const revision = current.revision + 1;
+  switch (update.action) {
+    case "setLocale":
+      return Object.freeze({ ...current, revision, locale: update.locale });
+    case "accept":
+      return Object.freeze({
+        ...current,
+        revision,
+        disclosureVersion: update.disclosureVersion,
+        consent: "accepted",
+        decidedAtMs: Date.now(),
+      });
+    case "revoke":
+      return Object.freeze({ ...current, revision, consent: "revoked", decidedAtMs: Date.now() });
+    case "setOutputDevice":
+      return Object.freeze({ ...current, revision, outputDevice: update.outputDevice });
+    case "setPersona":
+      return Object.freeze({ ...current, revision, persona: update.persona });
+    case "setPaced":
+      return Object.freeze({ ...current, revision, paced: update.paced });
+    case "setGamePromptAddition":
+      return Object.freeze({ ...current, revision, gamePromptAddition: update.addition });
+    case "setAppearance":
+      return Object.freeze({ ...current, revision, appearance: update.appearance });
+    case "setUiLocale":
+      return Object.freeze({ ...current, revision, uiLocale: update.uiLocale });
+    case "setLocalEmbedding":
+      return Object.freeze({ ...current, revision, localEmbeddingEnabled: update.enabled });
+    case "setSamplingTemperature":
+      return Object.freeze({ ...current, revision, samplingTemperature: update.temperature });
+  }
+}
 
 function project(value: StoredPlayerPreference): PlayerPreference {
   return Object.freeze({
@@ -393,11 +423,29 @@ function project(value: StoredPlayerPreference): PlayerPreference {
     gamePromptAddition: value.gamePromptAddition,
     appearance: value.appearance,
     uiLocale: value.uiLocale,
+    localEmbeddingEnabled: value.localEmbeddingEnabled,
     samplingTemperature: value.samplingTemperature,
   });
 }
 
+const STORED_PLAYER_PREFERENCE_KEYS = [
+  "schemaVersion",
+  "revision",
+  "locale",
+  "disclosureVersion",
+  "consent",
+  "decidedAtMs",
+  "outputDevice",
+  "persona",
+  "paced",
+  "gamePromptAddition",
+  "appearance",
+  "uiLocale",
+  "samplingTemperature",
+] as const;
+
 function validateStored(value: unknown): StoredPlayerPreference {
+  const hasLocalEmbeddingEnabled = record(value) && Object.hasOwn(value, "localEmbeddingEnabled");
   if (
     !record(value) ||
     value.schemaVersion !== PLAYER_PREFERENCE_SCHEMA_VERSION ||
@@ -412,22 +460,14 @@ function validateStored(value: unknown): StoredPlayerPreference {
     !isGamePromptAddition(value.gamePromptAddition) ||
     !isAppearanceChoice(value.appearance) ||
     !isUiLocaleOrNull(value.uiLocale) ||
+    (hasLocalEmbeddingEnabled && typeof value.localEmbeddingEnabled !== "boolean") ||
     !isSamplingTemperature(value.samplingTemperature) ||
-    !hasExactKeys(value, [
-      "schemaVersion",
-      "revision",
-      "locale",
-      "disclosureVersion",
-      "consent",
-      "decidedAtMs",
-      "outputDevice",
-      "persona",
-      "paced",
-      "gamePromptAddition",
-      "appearance",
-      "uiLocale",
-      "samplingTemperature",
-    ])
+    !hasExactKeys(
+      value,
+      hasLocalEmbeddingEnabled
+        ? [...STORED_PLAYER_PREFERENCE_KEYS, "localEmbeddingEnabled"]
+        : STORED_PLAYER_PREFERENCE_KEYS,
+    )
   )
     throw new Error("invalid_player_preference_store");
 
@@ -455,6 +495,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
     gamePromptAddition: value.gamePromptAddition as GamePromptAddition,
     appearance: value.appearance as AppearanceChoice,
     uiLocale: value.uiLocale as UiLocale | null,
+    localEmbeddingEnabled: hasLocalEmbeddingEnabled ? (value.localEmbeddingEnabled as boolean) : true,
     samplingTemperature: value.samplingTemperature as SamplingTemperature,
   });
 }
@@ -487,6 +528,9 @@ function isUpdate(value: unknown): value is PlayerPreferenceUpdate {
   }
   if (value.action === "setUiLocale") {
     return hasExactKeys(value, ["action", "uiLocale"]) && isUiLocale(value.uiLocale);
+  }
+  if (value.action === "setLocalEmbedding") {
+    return hasExactKeys(value, ["action", "enabled"]) && typeof value.enabled === "boolean";
   }
   if (value.action === "setSamplingTemperature") {
     return hasExactKeys(value, ["action", "temperature"]) && isSamplingTemperature(value.temperature);

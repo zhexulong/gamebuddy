@@ -680,12 +680,17 @@ test("AIRP host-vendor boundary: written magic-context config, protected tools, 
       embedding?: { provider?: string; model?: string; local_dtype?: string };
       smart_notes?: { enabled?: boolean };
     };
-    assert.equal(
-      userConfig.embedding?.provider,
-      "off",
-      "user-scope config must declare embedding.provider='off' (project-security strips project-tier provider)",
+    const expectedDefault = {
+      provider: "local",
+      model: "Xenova/bge-small-zh-v1.5",
+      local_dtype: "q8",
+    };
+    assert.deepEqual(
+      userConfig.embedding,
+      expectedDefault,
+      "user-scope config must declare the default local Chinese q8 embedding (project-security strips project-tier provider)",
     );
-    assert.deepEqual(config.embedding, { provider: "off" }, "default project embedding config stays off");
+    assert.deepEqual(config.embedding, expectedDefault, "default project embedding config is local Chinese q8");
     assert.equal(userConfig.smart_notes?.enabled, false, "smart_notes.enabled stays false");
 
     assert.equal(config.memory?.domain, MAGIC_CONTEXT_MEMORY_DOMAIN);
@@ -773,7 +778,8 @@ test("explicit local Chinese embedding opt-in projects local q8 config while sma
       model: "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
       local_dtype: "q8",
     });
-    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), { provider: "off" });
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), expected);
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}, false), { provider: "off" });
   } finally {
     disposeRuntimeBestEffort(runtime);
   }

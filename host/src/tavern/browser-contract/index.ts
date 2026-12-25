@@ -1176,6 +1176,8 @@ const OperationId = Type.Union([
   Type.Literal("settings.game-prompt.update"),
   Type.Literal("settings.appearance.read"),
   Type.Literal("settings.appearance.update"),
+  Type.Literal("settings.embedding.read"),
+  Type.Literal("settings.embedding.update"),
   Type.Literal("settings.ui-language.read"),
   Type.Literal("settings.ui-language.update"),
   Type.Literal("settings.connection.read"),
@@ -1246,6 +1248,8 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.settings.game-prompt.update"),
   Type.Literal("tavern.operation.settings.appearance.read"),
   Type.Literal("tavern.operation.settings.appearance.update"),
+  Type.Literal("tavern.operation.settings.embedding.read"),
+  Type.Literal("tavern.operation.settings.embedding.update"),
   Type.Literal("tavern.operation.settings.sampler.read"),
   Type.Literal("tavern.operation.settings.sampler.update"),
   Type.Literal("tavern.operation.settings.ui-language.read"),
@@ -2529,6 +2533,15 @@ export const TavernAppearancePreferenceCommandV1Schema = strictObject({
   appearance: TavernAppearanceChoiceV1Schema,
 });
 
+export const TavernEmbeddingPreferenceV1Schema = strictObject({
+  revision: Revision,
+  enabled: Type.Boolean(),
+});
+export const TavernEmbeddingPreferenceCommandV1Schema = strictObject({
+  expectedRevision: Revision,
+  enabled: Type.Boolean(),
+});
+
 /**
  * The interface's own display language: one of the catalogues this product ships.
  *
@@ -3740,6 +3753,29 @@ const RouteDescriptors = Object.freeze([
     success: { status: 200, contentType: "application/json", schema: TavernUiLanguagePreferenceV1Schema },
   }),
   route({
+    routeId: "settings.embedding.read",
+    method: "GET",
+    path: "/api/tavern/v1/settings/embedding",
+    operationId: "settings.embedding.read",
+    ...BrowserSessionRouteFields,
+    success: { status: 200, contentType: "application/json", schema: TavernEmbeddingPreferenceV1Schema },
+  }),
+  route({
+    routeId: "settings.embedding.update",
+    method: "PUT",
+    path: "/api/tavern/v1/settings/embedding",
+    operationId: "settings.embedding.update",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernEmbeddingPreferenceCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernEmbeddingPreferenceV1Schema },
+  }),
+  route({
     routeId: "settings.connection.read",
     method: "GET",
     path: "/api/tavern/v1/settings/connection",
@@ -4376,6 +4412,8 @@ export const TavernBrowserContractV1 = Object.freeze({
     TavernGamePromptAdditionCommandV1Schema,
     TavernAppearancePreferenceV1Schema,
     TavernAppearancePreferenceCommandV1Schema,
+    TavernEmbeddingPreferenceV1Schema,
+    TavernEmbeddingPreferenceCommandV1Schema,
     TavernUiLanguagePreferenceV1Schema,
     TavernUiLanguagePreferenceCommandV1Schema,
     TavernStateSnapshotV1Schema,
@@ -4529,6 +4567,8 @@ export type TavernGamePromptAdditionV1 = Static<typeof TavernGamePromptAdditionV
 export type TavernGamePromptAdditionCommandV1 = Static<typeof TavernGamePromptAdditionCommandV1Schema>;
 export type TavernAppearancePreferenceV1 = Static<typeof TavernAppearancePreferenceV1Schema>;
 export type TavernAppearancePreferenceCommandV1 = Static<typeof TavernAppearancePreferenceCommandV1Schema>;
+export type TavernEmbeddingPreferenceV1 = Static<typeof TavernEmbeddingPreferenceV1Schema>;
+export type TavernEmbeddingPreferenceCommandV1 = Static<typeof TavernEmbeddingPreferenceCommandV1Schema>;
 export type TavernUiLocaleV1 = Static<typeof TavernUiLocaleV1Schema>;
 export type TavernUiLanguagePreferenceV1 = Static<typeof TavernUiLanguagePreferenceV1Schema>;
 export type TavernUiLanguagePreferenceCommandV1 = Static<typeof TavernUiLanguagePreferenceCommandV1Schema>;

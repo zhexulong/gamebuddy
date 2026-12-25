@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
-import { join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve, win32 } from "node:path";
 import test from "node:test";
 
 import {
   HOST_MAGIC_CONTEXT_EMBEDDING_ENV,
+  HOST_MAGIC_CONTEXT_MODEL_CACHE_DIR_ENV,
   hostMagicContextPathInsideRuntimeRoot,
   hostMagicContextRuntimeStorageLayout,
   resolveHostMagicContextEmbeddingConfig,
+  resolveHostMagicContextModelCacheDir,
   scheduleHostLocalEmbeddingPrewarm,
   type HostLocalEmbeddingPrewarmObservation,
 } from "./magic-context-embedding-config.js";
@@ -23,11 +26,12 @@ const PARA_EXPECTED = Object.freeze({
   local_dtype: "q8" as const,
 });
 
-test("host embedding config defaults to off and only recognised opt-ins select a local q8 model", () => {
-  assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), { provider: "off" });
+test("host embedding config defaults to the local Chinese q8 model and recognises explicit, env, and preference precedence", () => {
+  assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), BGE_EXPECTED);
   assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, { [HOST_MAGIC_CONTEXT_EMBEDDING_ENV]: "" }), {
-    provider: "off",
+    ...BGE_EXPECTED,
   });
+  assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}, false), { provider: "off" });
   assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, { [HOST_MAGIC_CONTEXT_EMBEDDING_ENV]: "off" }), {
     provider: "off",
   });
@@ -57,22 +61,66 @@ test("host embedding config defaults to off and only recognised opt-ins select a
     "the explicit option takes precedence over the environment",
   );
   assert.deepEqual(
+    resolveHostMagicContextEmbeddingConfig("local", { [HOST_MAGIC_CONTEXT_EMBEDDING_ENV]: "para-minilm" }, false),
+    BGE_EXPECTED,
+    "the explicit option takes precedence over the preference",
+  );
+  assert.deepEqual(
     resolveHostMagicContextEmbeddingConfig(null, { [HOST_MAGIC_CONTEXT_EMBEDDING_ENV]: "local" }),
     { provider: "off" },
     "an explicit null is an explicit off, not a fall-through to the environment",
   );
+  assert.deepEqual(
+    resolveHostMagicContextEmbeddingConfig("unknown", { [HOST_MAGIC_CONTEXT_EMBEDDING_ENV]: "local" }),
+    { provider: "off" },
+    "an explicit unknown non-empty value fails closed to off",
+  );
 });
 
-test("runtime storage layout keeps model and pooling caches strictly inside the opaque runtime root", () => {
+test("model cache dir uses an absolute override, the shared Windows GameBuddy data root, or the POSIX GameBuddy root", () => {
+  const absoluteOverride = resolve("gamebuddy-models-cache");
+  assert.equal(
+    resolveHostMagicContextModelCacheDir(
+      { [HOST_MAGIC_CONTEXT_MODEL_CACHE_DIR_ENV]: `  ${absoluteOverride}  ` },
+      "win32",
+    ),
+    absoluteOverride,
+  );
+  assert.equal(
+    resolveHostMagicContextModelCacheDir(
+      {
+        [HOST_MAGIC_CONTEXT_MODEL_CACHE_DIR_ENV]: "relative/models",
+        LOCALAPPDATA: "C:\\Users\\player\\AppData\\Local",
+      },
+      "win32",
+    ),
+    win32.join("C:\\Users\\player\\AppData\\Local", "GameBuddy", "data", "models"),
+    "a relative override falls through to the platform default",
+  );
+  assert.equal(
+    resolveHostMagicContextModelCacheDir({ LOCALAPPDATA: "C:\\Users\\player\\AppData\\Local" }, "win32"),
+    win32.join("C:\\Users\\player\\AppData\\Local", "GameBuddy", "data", "models"),
+  );
+  assert.equal(
+    resolveHostMagicContextModelCacheDir({ XDG_DATA_HOME: "/home/player/.local/share" }, "linux"),
+    join("/home/player/.local/share", "gamebuddy", "models"),
+  );
+  assert.equal(
+    resolveHostMagicContextModelCacheDir({}, "linux"),
+    join(homedir(), ".local", "share", "gamebuddy", "models"),
+  );
+});
+
+test("runtime storage layout keeps storage strictly inside the opaque runtime root and shares the user-level model cache", () => {
   const runtimeCwd = resolve("runtime-root");
   const layout = hostMagicContextRuntimeStorageLayout(runtimeCwd);
+  const modelCacheDir = resolveHostMagicContextModelCacheDir();
   assert.equal(layout.runtimeCwd, runtimeCwd);
   assert.equal(layout.dataHome, join(runtimeCwd, "data"));
   assert.equal(layout.storageDir, join(runtimeCwd, "data", "cortexkit", "magic-context"));
-  assert.equal(layout.modelCacheDir, join(layout.storageDir, "models"));
-  assert.equal(layout.poolingMetadataDir, join(layout.storageDir, "models", ".pooling-metadata"));
-  assert.equal(hostMagicContextPathInsideRuntimeRoot(runtimeCwd, layout.modelCacheDir), true);
-  assert.equal(hostMagicContextPathInsideRuntimeRoot(runtimeCwd, layout.poolingMetadataDir), true);
+  assert.equal(layout.modelCacheDir, modelCacheDir);
+  assert.equal(layout.poolingMetadataDir, join(modelCacheDir, ".pooling-metadata"));
+  assert.equal(hostMagicContextPathInsideRuntimeRoot(runtimeCwd, layout.storageDir), true);
   assert.equal(hostMagicContextPathInsideRuntimeRoot(runtimeCwd, join(runtimeCwd, "..", "outside-models")), false);
   assert.equal(hostMagicContextPathInsideRuntimeRoot(runtimeCwd, resolve(runtimeCwd)), true);
 });
@@ -119,8 +167,11 @@ test("local embedding prewarm is skipped when off and runs non-blocking inside t
   assert.equal(observation.model, "Xenova/bge-small-zh-v1.5");
   assert.equal(observation.local_dtype, "q8");
   assert.equal(observation.status, "completed");
-  assert.equal(observation.storageInsideRuntimeRoot, true);
-  assert.equal(hostMagicContextPathInsideRuntimeRoot(runtimeCwd, observation.modelCacheDir), true);
+  assert.equal(
+    observation.storageInsideRuntimeRoot,
+    hostMagicContextPathInsideRuntimeRoot(runtimeCwd, observation.modelCacheDir),
+  );
+  assert.equal(observation.modelCacheDir, resolveHostMagicContextModelCacheDir());
   assert.ok(observation.elapsedMs >= 0);
   assert.deepEqual(observations, [observation]);
 

@@ -375,6 +375,14 @@ const en = {
   appearanceLight: "Light",
   appearanceDark: "Dark",
   appearanceUnavailable: "The appearance preference is unavailable.",
+  embeddingSettings: "Semantic memory search",
+  embeddingHint: "Local Chinese semantic search for Memory.",
+  embeddingSwitchLabel: "Enable local Chinese semantic search",
+  embeddingEnabledStatus: "On — enabled by default.",
+  embeddingDisabledStatus: "Off — Memory search uses keyword/FTS only.",
+  embeddingHintDetail:
+    "Uses the local Xenova/bge-small-zh-v1.5 (q8) model. It downloads once, lazily, to the shared GameBuddy cache on first use. If unavailable or turned off, search falls back to keyword/FTS.",
+  embeddingUnavailable: "Semantic memory search settings are unavailable.",
   voiceSettingsUnavailable: "Voice settings are unavailable.",
 
   connectionSettings: "Connection and model",
@@ -1703,6 +1711,14 @@ const zh: Messages = {
   appearanceLight: "浅色",
   appearanceDark: "深色",
   appearanceUnavailable: "外观偏好不可用。",
+  embeddingSettings: "语义记忆检索",
+  embeddingHint: "本地中文语义检索（embedding）。",
+  embeddingSwitchLabel: "启用本地中文语义检索",
+  embeddingEnabledStatus: "已开启——默认启用。",
+  embeddingDisabledStatus: "已关闭——记忆检索仅使用关键词/FTS。",
+  embeddingHintDetail:
+    "使用本地 Xenova/bge-small-zh-v1.5（q8）模型；首次使用时按需下载一次到共享的 GameBuddy 缓存；模型不可用或关闭时回退到关键词/FTS 检索。",
+  embeddingUnavailable: "语义记忆检索设置不可用。",
   voiceSettingsUnavailable: "语音设置不可用。",
 
   connectionSettings: "连接与模型",

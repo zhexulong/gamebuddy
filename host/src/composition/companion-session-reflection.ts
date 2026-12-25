@@ -18,7 +18,7 @@
  * chapters, m0, or the player's own text.
  */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
 import {
   type HostMagicContextEmbeddingConfig,
@@ -27,6 +27,7 @@ import {
 import { type RuntimeMagicContextRoot, withRuntimeMagicContextRoot } from "../runtime-core.internal.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { SAVE_VISITS_FILE } from "../save-visit-store.js";
+import { resolveLocalEmbeddingEnabled } from "../settings/player-preference-store.js";
 import { readPhysicalFrictionSummary } from "./stardew/physical-friction-ledger.js";
 
 /**
@@ -173,8 +174,10 @@ export type CompanionSessionReflectionInput = Readonly<{
   /** Optional save scope and in-game day counter so session-end notes obey save isolation and game-day TTL. */
   saveId?: string | null;
   totalDays?: number | null;
-  /** Optional explicit embedding selection/override; omitted reads the Host environment opt-in. */
+  /** Optional explicit embedding selection/override; omitted reads the player preference (default on) / env override. */
   localEmbedding?: string | null;
+  /** Optional runtime root holding `settings/player-preference.json`; inferred from `<runtimeRoot>/contexts/<id>` when omitted. */
+  runtimeRoot?: string;
   /** Optional read-only factual summary of observed lived game experience for the reflect prompt. */
   worldExperienceSummary?: string | null;
   /** How long the whole attempt may take. The reclamation gives it its own step budget too. */
@@ -224,7 +227,12 @@ export async function reflectCompanionSessionOnce(
 ): Promise<CompanionSessionReflectionOutcome> {
   const timeoutMs = input.timeoutMs ?? DEFAULT_REFLECTION_TIMEOUT_MS;
   const plan = deps.plan;
-  const embeddingConfig = resolveHostMagicContextEmbeddingConfig(input.localEmbedding);
+  const resolvedCwd = resolve(input.runtimeCwd);
+  const inferredRuntimeRoot =
+    input.runtimeRoot ?? (basename(dirname(resolvedCwd)) === "contexts" ? dirname(dirname(resolvedCwd)) : undefined);
+  const preferenceEnabled =
+    inferredRuntimeRoot !== undefined ? await resolveLocalEmbeddingEnabled(inferredRuntimeRoot) : true;
+  const embeddingConfig = resolveHostMagicContextEmbeddingConfig(input.localEmbedding, process.env, preferenceEnabled);
   const worldExperienceSummary = normalizeWorldExperienceSummary(input.worldExperienceSummary);
   const saveScope = await resolveReflectionSaveScope(input.runtimeCwd, input.saveId, input.totalDays);
   let attempt: CompanionReflectionRun | undefined;

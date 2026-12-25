@@ -4366,6 +4366,7 @@
   [data-model-profiles],
   [data-game-prompt-addition],
   [data-appearance-settings],
+  [data-embedding-settings],
   [data-sampler-temperature],
   [data-settings-presets-disclosure],
   [data-companion-card-export-section],
@@ -5509,6 +5510,37 @@
   .companion-habit-switch:focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+  }
+
+  /* The local semantic-search switch: the native `switch` attribute and `accent-color` paint it
+   where supported; the component's role/aria-checked pair keeps the same semantics elsewhere. */
+  input[type="checkbox"][switch] {
+    accent-color: var(--accent-solid);
+    cursor: pointer;
+  }
+
+  .embedding-switch-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--touch-target-min);
+    font-size: 13px;
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .embedding-switch {
+    margin: 0;
+    background-color: transparent;
+  }
+
+  .embedding-switch:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 4px;
+  }
+
+  .embedding-switch:disabled {
+    cursor: not-allowed;
   }
 
   /* The companion inspector's authored prose: her persona, her scenario, her

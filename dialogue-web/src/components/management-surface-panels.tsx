@@ -58,6 +58,7 @@ import {
   type TavernConnectionProviderV1,
   type TavernConnectionStateV1,
   type TavernConnectionThinkingLevelV1,
+  type TavernEmbeddingPreferenceV1,
   type TavernGamePromptAdditionV1,
   type TavernModelProfilesV1,
   TavernProblemError,
@@ -78,6 +79,8 @@ import {
   type ConnectionView,
   companionLocaleForUiLocale,
   connectionProblemText,
+  EmbeddingSettingsPanel,
+  type EmbeddingView,
   LanguageSettingsPanel,
   type LanguageView,
   type MemoryMutationOutcome,
@@ -1882,6 +1885,9 @@ export function SettingsSurfacePanel({
   const [languageView, setLanguageView] = useState<LanguageView>({ kind: "loading" });
   const [uiLanguageView, setUiLanguageView] = useState<UiLanguageView>({ kind: "loading" });
   const [appearanceView, setAppearanceView] = useState<AppearanceView>({ kind: "loading" });
+  const [embeddingView, setEmbeddingView] = useState<EmbeddingView>({ kind: "loading" });
+  const [embeddingSaving, setEmbeddingSaving] = useState(false);
+  const [embeddingNotice, setEmbeddingNotice] = useState<string | null>(null);
   const [voiceView, setVoiceView] = useState<VoiceView>({ kind: "loading" });
   const [connectionView, setConnectionView] = useState<ConnectionView>({ kind: "loading" });
   /**
@@ -2104,6 +2110,16 @@ export function SettingsSurfacePanel({
       } catch {
         if (active) setAppearanceView({ kind: "unavailable" });
       }
+      // Local Chinese semantic memory search, from the same settings record. A Host that does not
+      // advertise the route leaves the group saying so rather than showing a switch that cannot save.
+      try {
+        const record: TavernEmbeddingPreferenceV1 = await api.readEmbeddingPreference();
+        if (!active) return;
+        adoptRevision(record.revision);
+        setEmbeddingView({ kind: "ready", revision: record.revision, enabled: record.enabled });
+      } catch {
+        if (active) setEmbeddingView({ kind: "unavailable" });
+      }
       // The interface language's read, beside it and from the same record: the shell applied whatever
       // this holds at mount (so the page is already in that language), and this read is what the select
       // shows and the revision its write CASes on.
@@ -2235,6 +2251,44 @@ export function SettingsSurfacePanel({
           setAppearanceView({ kind: "error" });
         }
         report({ kind: "failure", text: problemTextWithCode(labels.failure, error, labels) });
+      }
+    })();
+  };
+
+  /**
+   * Writes the local semantic-search preference. The validated reply is the Host's read-back; a
+   * refusal re-reads the authority when it can, and never discards the switch's last confirmed state
+   * when even that read fails. The error stays visible beside the switch.
+   */
+  const mutateEmbedding = (enabled: boolean): void => {
+    if (embeddingView.kind !== "ready" || embeddingSaving) return;
+    if (enabled === embeddingView.enabled) return;
+    const previous = embeddingView;
+    setEmbeddingSaving(true);
+    setEmbeddingNotice(null);
+    void (async () => {
+      try {
+        const written = await api.updateEmbeddingPreference(
+          { expectedRevision: settingsRevisionRef.current, enabled },
+          csrfToken,
+        );
+        adoptRevision(written.revision);
+        setEmbeddingView({ kind: "ready", revision: written.revision, enabled: written.enabled });
+        setEmbeddingSaving(false);
+      } catch (error) {
+        // A rejection can still hide a committed change, so re-read the authority without losing
+        // the state the switch already showed if that read cannot answer either.
+        try {
+          const record = await api.readEmbeddingPreference();
+          adoptRevision(record.revision);
+          setEmbeddingView({ kind: "ready", revision: record.revision, enabled: record.enabled });
+        } catch {
+          setEmbeddingView(previous);
+        }
+        setEmbeddingSaving(false);
+        const text = problemTextWithCode(labels.failure, error, labels);
+        setEmbeddingNotice(text);
+        report({ kind: "failure", text });
       }
     })();
   };
@@ -2690,6 +2744,15 @@ export function SettingsSurfacePanel({
               appearanceView={appearanceView}
               labels={labels}
               onSelectAppearance={mutateAppearance}
+            />
+          </div>
+          <div data-settings-track="embedding">
+            <EmbeddingSettingsPanel
+              embeddingView={embeddingView}
+              labels={labels}
+              saving={embeddingSaving}
+              notice={embeddingNotice}
+              onToggle={mutateEmbedding}
             />
           </div>
         </div>

@@ -47,6 +47,7 @@ const CORE_OPERATIONS = [
 const LANGUAGE_ROUTES = ["settings.language.read", "settings.language.update"] as const;
 /** The appearance group sits after the language group in the dispatcher's canonical order. */
 const APPEARANCE_ROUTES = ["settings.appearance.read", "settings.appearance.update"] as const;
+const EMBEDDING_ROUTES = ["settings.embedding.read", "settings.embedding.update"] as const;
 /** The interface-language group sits directly after the appearance group in that same order. */
 const UI_LANGUAGE_ROUTES = ["settings.ui-language.read", "settings.ui-language.update"] as const;
 /** The one sampler value a player owns rather than a preset. */
@@ -55,11 +56,19 @@ const SAMPLER_ROUTES = ["settings.sampler.read", "settings.sampler.update"] as c
 const settingsProfile = composeTavernProfile({
   profileId: "gamebuddy.tavern-management.chat-list-title",
   releaseTier: "tavern_management",
-  routeIds: [...CORE_ROUTES, ...LANGUAGE_ROUTES, ...APPEARANCE_ROUTES, ...UI_LANGUAGE_ROUTES, ...SAMPLER_ROUTES],
+  routeIds: [
+    ...CORE_ROUTES,
+    ...LANGUAGE_ROUTES,
+    ...APPEARANCE_ROUTES,
+    ...EMBEDDING_ROUTES,
+    ...UI_LANGUAGE_ROUTES,
+    ...SAMPLER_ROUTES,
+  ],
   operationIds: [
     ...CORE_OPERATIONS,
     ...LANGUAGE_ROUTES,
     ...APPEARANCE_ROUTES,
+    ...EMBEDDING_ROUTES,
     ...UI_LANGUAGE_ROUTES,
     ...SAMPLER_ROUTES,
   ],
@@ -455,6 +464,62 @@ test("the appearance is read and written over its own CSRF-bound route, through 
       (await (await read(origin, "/api/tavern/v1/settings/appearance", session)).json()).appearance,
       "light",
     );
+  });
+});
+
+test("the local embedding preference is read and written over its own CSRF-bound route, through the one record", async () => {
+  await withServer(async (origin) => {
+    const session = await bootstrap(origin);
+
+    const before = await (await read(origin, "/api/tavern/v1/settings/embedding", session)).json();
+    assert.deepEqual(before, { revision: 0, enabled: true });
+    assert.deepEqual(Object.keys(before).sort(), ["enabled", "revision"]);
+
+    const noOrigin = await fetch(`${origin}/api/tavern/v1/settings/embedding`, {
+      method: "PUT",
+      headers: { Cookie: session.cookie, "Content-Type": "application/json", "x-csrf-token": session.csrfToken },
+      body: JSON.stringify({ expectedRevision: 0, enabled: false }),
+    });
+    assert.equal(noOrigin.status, 401);
+    const noCsrf = await fetch(`${origin}/api/tavern/v1/settings/embedding`, {
+      method: "PUT",
+      headers: { Origin: origin, Cookie: session.cookie, "Content-Type": "application/json" },
+      body: JSON.stringify({ expectedRevision: 0, enabled: false }),
+    });
+    assert.equal(noCsrf.status, 403);
+    assert.equal((await (await read(origin, "/api/tavern/v1/settings/embedding", session)).json()).enabled, true);
+
+    for (const invalidBody of [
+      { expectedRevision: 0, enabled: "false" },
+      { expectedRevision: 0 },
+      { expectedRevision: 0, enabled: false, extra: true },
+    ]) {
+      const invalid = await write(origin, "/api/tavern/v1/settings/embedding", session, invalidBody);
+      assert.equal(invalid.status, 400, `expected ${JSON.stringify(invalidBody)} to be refused`);
+    }
+
+    const written = await write(origin, "/api/tavern/v1/settings/embedding", session, {
+      expectedRevision: 0,
+      enabled: false,
+    });
+    assert.equal(written.status, 200);
+    assert.deepEqual(await written.json(), { revision: 1, enabled: false });
+    assert.deepEqual(await (await read(origin, "/api/tavern/v1/settings/embedding", session)).json(), {
+      revision: 1,
+      enabled: false,
+    });
+
+    assert.deepEqual(await (await read(origin, "/api/tavern/v1/settings/language", session)).json(), {
+      revision: 1,
+      locale: null,
+    });
+    const stale = await write(origin, "/api/tavern/v1/settings/embedding", session, {
+      expectedRevision: 0,
+      enabled: true,
+    });
+    assert.equal(stale.status, 409);
+    assert.equal(((await stale.json()) as { code: string }).code, "settings_revision_conflict");
+    assert.equal((await (await read(origin, "/api/tavern/v1/settings/embedding", session)).json()).enabled, false);
   });
 });
 

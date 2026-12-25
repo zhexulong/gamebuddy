@@ -74,6 +74,8 @@ import {
   TavernBrowserValidatorsV1,
   type TavernAppearancePreferenceCommandV1,
   type TavernAppearancePreferenceV1,
+  type TavernEmbeddingPreferenceCommandV1,
+  type TavernEmbeddingPreferenceV1,
   type TavernUiLanguagePreferenceCommandV1,
   type TavernUiLanguagePreferenceV1,
   type TavernConnectionCreateCommandV1,
@@ -205,6 +207,7 @@ const MANAGEMENT_GAME_PROMPT_ROUTES = ["settings.game-prompt.read", "settings.ga
  * record fails closed at composition.
  */
 const MANAGEMENT_APPEARANCE_ROUTES = ["settings.appearance.read", "settings.appearance.update"] as const;
+const MANAGEMENT_EMBEDDING_ROUTES = ["settings.embedding.read", "settings.embedding.update"] as const;
 /**
  * Optional interface-language extension: only a profile that declares these routes mounts the
  * read/write of the language this browser paints its own interface in. It is its own group directly
@@ -478,6 +481,9 @@ const gamePromptAdditionUpdateValidator = Compile(
 );
 const appearancePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernAppearancePreferenceCommandV1Schema,
+);
+const embeddingPreferenceUpdateValidator = Compile(
+  TavernBrowserContractV1.schemas.TavernEmbeddingPreferenceCommandV1Schema,
 );
 const uiLanguagePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernUiLanguagePreferenceCommandV1Schema,
@@ -1122,6 +1128,8 @@ export function createTavernManagementDialogueWebRequestHandler(
       profile.routeIds.includes("settings.delivery.update") ||
       profile.routeIds.includes("settings.appearance.read") ||
       profile.routeIds.includes("settings.appearance.update") ||
+      profile.routeIds.includes("settings.embedding.read") ||
+      profile.routeIds.includes("settings.embedding.update") ||
       profile.routeIds.includes("settings.ui-language.read") ||
       profile.routeIds.includes("settings.ui-language.update") ||
       profile.routeIds.includes("settings.sampler.read") ||
@@ -1454,6 +1462,25 @@ export function createTavernManagementDialogueWebRequestHandler(
         );
       },
       contract: [TavernBrowserValidatorsV1.TavernAppearancePreferenceV1Schema, "player_preference_store_unavailable"],
+    },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/settings/embedding",
+      routeId: "settings.embedding.update",
+      operationId: "settings.embedding.update",
+      available: playerPreferenceStore !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: embeddingPreferenceUpdateValidator,
+      answer: async (body) => {
+        const command = body as TavernEmbeddingPreferenceCommandV1;
+        return embeddingPreference(
+          await playerPreferenceStore!.update(command.expectedRevision, {
+            action: "setLocalEmbedding",
+            enabled: command.enabled,
+          }),
+        );
+      },
+      contract: [TavernBrowserValidatorsV1.TavernEmbeddingPreferenceV1Schema, "player_preference_store_unavailable"],
     },
     // The write half of the display language above: a separate field from the companion language,
     // accepting only a catalogue the browser ships.
@@ -1972,6 +1999,20 @@ export function createTavernManagementDialogueWebRequestHandler(
           return sendProblem(response, 404, "profile_operation_unavailable");
         const preference: TavernAppearancePreferenceV1 = appearancePreference(await playerPreferenceStore.read());
         if (!TavernBrowserValidatorsV1.TavernAppearancePreferenceV1Schema.Check(preference))
+          throw new Error("player_preference_store_unavailable");
+        return sendJson(response, 200, preference);
+      }
+      if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/embedding") {
+        if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
+        if (admitRequest(request, origin) === null) return sendProblem(response, 401, "unauthorized");
+        if (
+          !profile.routeIds.includes("settings.embedding.read") ||
+          !profile.operationIds.includes("settings.embedding.read") ||
+          playerPreferenceStore === undefined
+        )
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const preference: TavernEmbeddingPreferenceV1 = embeddingPreference(await playerPreferenceStore.read());
+        if (!TavernBrowserValidatorsV1.TavernEmbeddingPreferenceV1Schema.Check(preference))
           throw new Error("player_preference_store_unavailable");
         return sendJson(response, 200, preference);
       }
@@ -3199,6 +3240,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
+    MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
     MANAGEMENT_MODEL_PROFILE_ROUTES,
@@ -3232,6 +3274,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
+    MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
     MANAGEMENT_MODEL_PROFILE_ROUTES,
@@ -3496,6 +3539,10 @@ function appearancePreference(preference: PlayerPreference): TavernAppearancePre
   // `?? "system"` for the same reason the addition reads `?? ""`: the store always sets it, and a fixture that does
   // not care about the appearance must not have to learn it.
   return { revision: preference.revision, appearance: preference.appearance ?? "system" };
+}
+
+function embeddingPreference(preference: PlayerPreference): TavernEmbeddingPreferenceV1 {
+  return { revision: preference.revision, enabled: preference.localEmbeddingEnabled ?? true };
 }
 
 /** The interface-language field group of the one player preference record. */

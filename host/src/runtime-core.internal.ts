@@ -51,6 +51,7 @@ import {
 } from "./identity-profile.js";
 import {
   resolveHostMagicContextEmbeddingConfig,
+  resolveHostMagicContextModelCacheDir,
   scheduleHostLocalEmbeddingPrewarm,
 } from "./magic-context-embedding-config.js";
 import { magicContextContentLanguage } from "./magic-context-content-language.js";
@@ -79,6 +80,7 @@ import type { CompanionThinkingLevel } from "./model-thinking-levels.generated.j
 import {
   resolveCompanionLocale,
   resolveGamePromptAddition,
+  resolveLocalEmbeddingEnabled,
   resolveSamplingTemperature,
 } from "./settings/player-preference-store.js";
 import { readSessionSharedPremises } from "./shared-premises-source.js";
@@ -312,6 +314,8 @@ export async function withRuntimeMagicContextRoot<T>(
     const previousDataDir = process.env.XDG_DATA_HOME;
     const previousConfigDir = process.env.XDG_CONFIG_HOME;
     const previousStorageDir = process.env.MAGIC_CONTEXT_STORAGE_DIR;
+    const previousModelCacheDir = process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR;
+    const modelCacheDir = resolveHostMagicContextModelCacheDir();
     try {
       process.env.XDG_DATA_HOME = root.dataHome;
       // The extension resolves its USER-scope config through XDG_CONFIG_HOME and falls back to
@@ -328,6 +332,7 @@ export async function withRuntimeMagicContextRoot<T>(
       // aborted` and the turn terminalizes `failed` with `runtime_unavailable`. Pin the same runtime-owned
       // root the XDG path derives, so the store is the runtime's whatever the surrounding process carries.
       process.env.MAGIC_CONTEXT_STORAGE_DIR = root.storageDir;
+      process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR = modelCacheDir;
       return await work(root);
     } finally {
       if (previousDataDir === undefined) delete process.env.XDG_DATA_HOME;
@@ -336,6 +341,8 @@ export async function withRuntimeMagicContextRoot<T>(
       else process.env.XDG_CONFIG_HOME = previousConfigDir;
       if (previousStorageDir === undefined) delete process.env.MAGIC_CONTEXT_STORAGE_DIR;
       else process.env.MAGIC_CONTEXT_STORAGE_DIR = previousStorageDir;
+      if (previousModelCacheDir === undefined) delete process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR;
+      else process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR = previousModelCacheDir;
     }
   } finally {
     if (magicContextHeldScope === holder) magicContextHeldScope = undefined;
@@ -1312,6 +1319,8 @@ export async function createRuntimeWithFixedToolsCore(
     internalMagicContextFeatureTestOverride?.historianEnabled ?? MAGIC_CONTEXT_HISTORIAN_ENABLED;
   const magicContextEmbedding = resolveHostMagicContextEmbeddingConfig(
     internalMagicContextFeatureTestOverride?.localEmbedding,
+    process.env,
+    await resolveLocalEmbeddingEnabled(paths.root),
   );
   // Read once: the channel writes a diagnostic line when it is used, so calling it per key would repeat it.
   const protectedToolsChannel = readInternalHistorianTestChannel();

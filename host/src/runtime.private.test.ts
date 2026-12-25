@@ -54,6 +54,7 @@ import {
   readAuthoredContextRegistry,
 } from "./test-support/authored-context-catalog.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
+import { PlayerPreferenceStore, playerPreferencePath } from "./settings/player-preference-store.js";
 
 // The compiled test artifact is deliberately not a production artifact, so
 // path-lock's default resolver rejects repository helpers. Every runtime
@@ -1794,8 +1795,13 @@ test("runtime loads only Magic Context and preserves a session partition", async
     const userConfig = JSON.parse(
       await readFile(join(runtime.paths.runtimeCwd, "config", "cortexkit", "magic-context.jsonc"), "utf8"),
     );
-    assert.equal(config.embedding.provider, "off");
-    assert.equal(userConfig.embedding.provider, "off");
+    const expectedDefault = {
+      provider: "local",
+      model: "Xenova/bge-small-zh-v1.5",
+      local_dtype: "q8",
+    };
+    assert.deepEqual(config.embedding, expectedDefault);
+    assert.deepEqual(userConfig.embedding, expectedDefault);
     assert.equal(userConfig.smart_notes.enabled, false);
     assert.equal(MAGIC_CONTEXT_HISTORIAN_ENABLED, true);
     assert.equal(config.historian.disable, undefined);
@@ -1928,6 +1934,28 @@ test("runtime loads only Magic Context and preserves a session partition", async
   }
 });
 
+test("runtime Magic Context embedding config consumes the player-localEmbeddingEnabled preference", async () => {
+  const root = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-runtime-embedding-preference-"));
+  const disabledIdentity = { ...identity, saveId: "save_embedding_preference" };
+  await new PlayerPreferenceStore(playerPreferencePath(root)).update(0, {
+    action: "setLocalEmbedding",
+    enabled: false,
+  });
+  const runtime = await createCompanionRuntime(disabledIdentity, root);
+  try {
+    const projectConfig = JSON.parse(
+      await readFile(join(runtime.paths.runtimeCwd, ".cortexkit", "magic-context.jsonc"), "utf8"),
+    );
+    const userConfig = JSON.parse(
+      await readFile(join(runtime.paths.runtimeCwd, "config", "cortexkit", "magic-context.jsonc"), "utf8"),
+    );
+    assert.deepEqual(projectConfig.embedding, { provider: "off" });
+    assert.deepEqual(userConfig.embedding, { provider: "off" });
+  } finally {
+    runtime.session.dispose();
+  }
+});
+
 test("concurrent runtime bootstraps retain separate Magic Context data roots", async () => {
   const root = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-runtime-concurrency-"));
   const cwdBefore = process.cwd();
@@ -2017,7 +2045,8 @@ test("explicit local embedding opt-in writes local q8 model wiring without chang
       model: "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
       local_dtype: "q8",
     });
-    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), { provider: "off" });
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), expected);
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}, false), { provider: "off" });
   } finally {
     runtime.session.dispose();
   }

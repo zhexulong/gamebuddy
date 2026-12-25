@@ -1,4 +1,5 @@
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative, resolve, win32 } from "node:path";
 
 export type HostMagicContextLocalEmbeddingModel =
   | "Xenova/bge-small-zh-v1.5"
@@ -13,6 +14,7 @@ export type HostMagicContextEmbeddingConfig =
     }>;
 
 export const HOST_MAGIC_CONTEXT_EMBEDDING_ENV = "GAMEBUDDY_LOCAL_EMBEDDING";
+export const HOST_MAGIC_CONTEXT_MODEL_CACHE_DIR_ENV = "MAGIC_CONTEXT_MODEL_CACHE_DIR";
 export const HOST_MAGIC_CONTEXT_EMBEDDING_MODEL_BGE_ZH = "Xenova/bge-small-zh-v1.5" as const;
 export const HOST_MAGIC_CONTEXT_EMBEDDING_MODEL_PARA_MINILM = "Xenova/paraphrase-multilingual-MiniLM-L12-v2" as const;
 
@@ -34,22 +36,58 @@ function normalizedSelection(selection: string | null | undefined): string {
   return typeof selection === "string" ? selection.trim().toLowerCase() : "";
 }
 
+function selectionConfig(selection: string | null | undefined): HostMagicContextEmbeddingConfig | undefined {
+  if (selection === null) return OFF_CONFIG;
+  if (selection === undefined) return undefined;
+  const normalized = normalizedSelection(selection);
+  if (normalized.length === 0) return undefined;
+  if (normalized === "para-minilm" || normalized === "paraphrase-multilingual-minilm-l12-v2") {
+    return PARA_MINILM_CONFIG;
+  }
+  if (normalized === "local" || normalized === "bge-small-zh" || normalized === "bge-small-zh-v1.5") {
+    return BGE_ZH_CONFIG;
+  }
+  return OFF_CONFIG;
+}
+
 /**
  * The one authority for the Host's Magic Context embedding configuration.
  *
- * Production defaults to `{ provider: "off" }` until local model packaging/download UX is finalized. An explicit
- * test/operator opt-in (`GAMEBUDDY_LOCAL_EMBEDDING` or the explicit argument) selects one of the two audited Chinese
- * local models on `q8`; every other value fails closed to `off`.
+ * Production defaults to the local Chinese `bge-small-zh-v1.5` model on `q8` unless the player preference disables
+ * local embedding. An explicit test/operator selection (the argument or `GAMEBUDDY_LOCAL_EMBEDDING`) overrides the
+ * preference; every unrecognised non-empty value fails closed to `off`.
  */
 export function resolveHostMagicContextEmbeddingConfig(
   explicitSelection?: string | null,
   env: HostMagicContextEmbeddingEnvironment = process.env,
+  preferenceEnabled = true,
 ): HostMagicContextEmbeddingConfig {
-  const raw = explicitSelection === undefined ? env[HOST_MAGIC_CONTEXT_EMBEDDING_ENV] : explicitSelection;
-  const selection = normalizedSelection(raw);
-  if (selection === "para-minilm" || selection === "paraphrase-multilingual-minilm-l12-v2") return PARA_MINILM_CONFIG;
-  if (selection === "local" || selection === "bge-small-zh" || selection === "bge-small-zh-v1.5") return BGE_ZH_CONFIG;
-  return OFF_CONFIG;
+  const explicit = selectionConfig(explicitSelection);
+  if (explicit !== undefined) return explicit;
+  const fromEnvironment = selectionConfig(env[HOST_MAGIC_CONTEXT_EMBEDDING_ENV]);
+  if (fromEnvironment !== undefined) return fromEnvironment;
+  if (preferenceEnabled === false) return OFF_CONFIG;
+  return BGE_ZH_CONFIG;
+}
+
+export function resolveHostMagicContextModelCacheDir(
+  env: HostMagicContextEmbeddingEnvironment = process.env,
+  platform = process.platform,
+): string {
+  const override = env[HOST_MAGIC_CONTEXT_MODEL_CACHE_DIR_ENV]?.trim();
+  if (override !== undefined && override.length > 0 && isAbsolute(override)) return override;
+  if (platform === "win32") {
+    const localAppData = env.LOCALAPPDATA?.trim();
+    if (localAppData !== undefined && localAppData.length > 0) {
+      return win32.join(localAppData, "GameBuddy", "data", "models");
+    }
+  }
+  const xdgDataHome = env.XDG_DATA_HOME?.trim();
+  return join(
+    xdgDataHome !== undefined && xdgDataHome.length > 0 ? xdgDataHome : join(homedir(), ".local", "share"),
+    "gamebuddy",
+    "models",
+  );
 }
 
 export function hostMagicContextEmbeddingIsLocal(
@@ -70,12 +108,13 @@ export function hostMagicContextRuntimeStorageLayout(runtimeCwd: string): HostMa
   const absoluteRuntimeCwd = resolve(runtimeCwd);
   const dataHome = join(absoluteRuntimeCwd, "data");
   const storageDir = join(dataHome, "cortexkit", "magic-context");
+  const modelCacheDir = resolveHostMagicContextModelCacheDir();
   return Object.freeze({
     runtimeCwd: absoluteRuntimeCwd,
     dataHome,
     storageDir,
-    modelCacheDir: join(storageDir, "models"),
-    poolingMetadataDir: join(storageDir, "models", ".pooling-metadata"),
+    modelCacheDir,
+    poolingMetadataDir: join(modelCacheDir, ".pooling-metadata"),
   });
 }
 

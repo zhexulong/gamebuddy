@@ -23,6 +23,7 @@ import {
   renderGameEnvironmentFactsObservation,
 } from "./game-world-vocabulary.js";
 import { reloadMagicContextInRuntimeRoot, resolveRuntimePaths } from "./runtime-core.internal.js";
+import { resolveHostMagicContextModelCacheDir } from "./magic-context-embedding-config.js";
 import { reflectCompanionSessionOnce } from "./composition/companion-session-reflection.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { boundObservedSnapshot } from "./games/stardew/stardew-observation-budget.js";
@@ -47,10 +48,17 @@ test("the Magic Context bootstrap pins the runtime's own store over an inherited
     data: process.env.XDG_DATA_HOME,
     config: process.env.XDG_CONFIG_HOME,
     storage: process.env.MAGIC_CONTEXT_STORAGE_DIR,
+    modelCache: process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR,
   };
   const runtimeCwd = mkdtempSync(join(tmpdir(), "gb-magic-context-root-"));
   let observed:
-    | Readonly<{ cwd: string; data: string | undefined; config: string | undefined; storage: string | undefined }>
+    | Readonly<{
+        cwd: string;
+        data: string | undefined;
+        config: string | undefined;
+        storage: string | undefined;
+        modelCache: string | undefined;
+      }>
     | undefined;
   const loader = {
     reload: async (): Promise<void> => {
@@ -59,19 +67,24 @@ test("the Magic Context bootstrap pins the runtime's own store over an inherited
         data: process.env.XDG_DATA_HOME,
         config: process.env.XDG_CONFIG_HOME,
         storage: process.env.MAGIC_CONTEXT_STORAGE_DIR,
+        modelCache: process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR,
       });
     },
   };
   try {
     process.env.MAGIC_CONTEXT_STORAGE_DIR = foreign;
+    delete process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR;
+    const expectedModelCacheDir = resolveHostMagicContextModelCacheDir();
     await reloadMagicContextInRuntimeRoot(loader as unknown as DefaultResourceLoader, runtimeCwd);
     assert.equal(observed?.storage, join(runtimeCwd, "data", "cortexkit", "magic-context"));
     assert.notEqual(observed?.storage, foreign);
     assert.equal(observed?.data, join(runtimeCwd, "data"));
     assert.equal(observed?.config, join(runtimeCwd, "config"));
     assert.equal(observed?.cwd, runtimeCwd);
+    assert.equal(observed?.modelCache, expectedModelCacheDir);
     // The surrounding process's own value is restored, never consumed.
     assert.equal(process.env.MAGIC_CONTEXT_STORAGE_DIR, foreign);
+    assert.equal(process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR, previous.modelCache);
     assert.equal(process.cwd(), previous.cwd);
   } finally {
     if (previous.data === undefined) delete process.env.XDG_DATA_HOME;
@@ -80,6 +93,8 @@ test("the Magic Context bootstrap pins the runtime's own store over an inherited
     else process.env.XDG_CONFIG_HOME = previous.config;
     if (previous.storage === undefined) delete process.env.MAGIC_CONTEXT_STORAGE_DIR;
     else process.env.MAGIC_CONTEXT_STORAGE_DIR = previous.storage;
+    if (previous.modelCache === undefined) delete process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR;
+    else process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR = previous.modelCache;
     process.chdir(previous.cwd);
     rmSync(runtimeCwd, { recursive: true, force: true });
   }
@@ -92,15 +107,19 @@ test("the Magic Context bootstrap pins the runtime's own store over an inherited
  */
 test("the Magic Context bootstrap leaves no storage override behind when none was inherited", async () => {
   const previousStorage = process.env.MAGIC_CONTEXT_STORAGE_DIR;
+  const previousModelCache = process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR;
   const previousCwd = process.cwd();
   const runtimeCwd = mkdtempSync(join(tmpdir(), "gb-magic-context-root-"));
   const loader = { reload: async (): Promise<void> => undefined };
   try {
     delete process.env.MAGIC_CONTEXT_STORAGE_DIR;
+    delete process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR;
     await reloadMagicContextInRuntimeRoot(loader as unknown as DefaultResourceLoader, runtimeCwd);
     assert.equal(process.env.MAGIC_CONTEXT_STORAGE_DIR, undefined);
+    assert.equal(process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR, undefined);
   } finally {
     if (previousStorage !== undefined) process.env.MAGIC_CONTEXT_STORAGE_DIR = previousStorage;
+    if (previousModelCache !== undefined) process.env.MAGIC_CONTEXT_MODEL_CACHE_DIR = previousModelCache;
     process.chdir(previousCwd);
     rmSync(runtimeCwd, { recursive: true, force: true });
   }

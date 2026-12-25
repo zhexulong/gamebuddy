@@ -170,6 +170,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "settings.game-prompt.update"
     | "settings.appearance.read"
     | "settings.appearance.update"
+    | "settings.embedding.read"
+    | "settings.embedding.update"
     | "settings.ui-language.read"
     | "settings.ui-language.update"
     | "settings.connection.read"
@@ -235,6 +237,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.settings.game-prompt.update"
     | "tavern.operation.settings.appearance.read"
     | "tavern.operation.settings.appearance.update"
+    | "tavern.operation.settings.embedding.read"
+    | "tavern.operation.settings.embedding.update"
     | "tavern.operation.settings.ui-language.read"
     | "tavern.operation.settings.ui-language.update"
     | "tavern.operation.settings.sampler.read"
@@ -898,6 +902,18 @@ export type TavernAppearancePreferenceCommandV1 = Readonly<{
   appearance: AppearanceChoice;
 }>;
 
+/** Mirrors the Host's TavernEmbeddingPreferenceV1: whether local Chinese semantic memory search is on. */
+export type TavernEmbeddingPreferenceV1 = Readonly<{
+  revision: number;
+  enabled: boolean;
+}>;
+
+/** Mirrors the Host's TavernEmbeddingPreferenceCommandV1. */
+export type TavernEmbeddingPreferenceCommandV1 = Readonly<{
+  expectedRevision: number;
+  enabled: boolean;
+}>;
+
 /**
  * Mirrors the Host's TavernUiLanguagePreferenceV1: the language this browser paints its own interface
  * in.
@@ -1442,6 +1458,8 @@ const OPERATION_IDS = [
   "settings.game-prompt.update",
   "settings.appearance.read",
   "settings.appearance.update",
+  "settings.embedding.read",
+  "settings.embedding.update",
   "settings.ui-language.read",
   "settings.ui-language.update",
   "settings.sampler.read",
@@ -1527,6 +1545,8 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.settings.game-prompt.update",
   "tavern.operation.settings.appearance.read",
   "tavern.operation.settings.appearance.update",
+  "tavern.operation.settings.embedding.read",
+  "tavern.operation.settings.embedding.update",
   "tavern.operation.settings.ui-language.read",
   "tavern.operation.settings.ui-language.update",
   "tavern.operation.settings.sampler.read",
@@ -1802,6 +1822,8 @@ const GAME_PROMPT_ADDITION_KEYS = ["revision", "addition"] as const;
 const GAME_PROMPT_ADDITION_COMMAND_KEYS = ["expectedRevision", "addition"] as const;
 const APPEARANCE_PREFERENCE_KEYS = ["revision", "appearance"] as const;
 const APPEARANCE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "appearance"] as const;
+const EMBEDDING_PREFERENCE_KEYS = ["revision", "enabled"] as const;
+const EMBEDDING_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "enabled"] as const;
 const UI_LANGUAGE_PREFERENCE_KEYS = ["revision", "locale"] as const;
 const UI_LANGUAGE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "locale"] as const;
 const VOICE_PREFERENCE_KEYS = [
@@ -3435,6 +3457,28 @@ function isAppearanceChoice(value: unknown): value is AppearanceChoice {
   return typeof value === "string" && (APPEARANCE_CHOICES as readonly string[]).includes(value);
 }
 
+export function validateEmbeddingPreference(value: unknown): TavernEmbeddingPreferenceV1 {
+  if (
+    !(
+      isRecord(value) &&
+      hasExactKeys(value, EMBEDDING_PREFERENCE_KEYS) &&
+      isNonNegativeSafeInteger(value.revision) &&
+      typeof value.enabled === "boolean"
+    )
+  )
+    throw new TavernProtocolError();
+  return value as TavernEmbeddingPreferenceV1;
+}
+
+function isEmbeddingPreferenceCommand(value: unknown): value is TavernEmbeddingPreferenceCommandV1 {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, EMBEDDING_PREFERENCE_COMMAND_KEYS) &&
+    isNonNegativeSafeInteger(value.expectedRevision) &&
+    typeof value.enabled === "boolean"
+  );
+}
+
 export function validateUiLanguagePreference(value: unknown): TavernUiLanguagePreferenceV1 {
   if (
     !(
@@ -4247,6 +4291,13 @@ export type ManagementPipelineApi = Readonly<{
     command: TavernAppearancePreferenceCommandV1,
     csrfToken: string,
   ): Promise<TavernAppearancePreferenceV1>;
+  /** GET /api/tavern/v1/settings/embedding (browser session; no CSRF header). */
+  readEmbeddingPreference(): Promise<TavernEmbeddingPreferenceV1>;
+  /** PUT /api/tavern/v1/settings/embedding with browser-session CSRF protection. */
+  updateEmbeddingPreference(
+    command: TavernEmbeddingPreferenceCommandV1,
+    csrfToken: string,
+  ): Promise<TavernEmbeddingPreferenceV1>;
   /**
    * GET /api/platform/v1/locale (browser session; no CSRF header): the language this browser paints its own
    * interface in, or null when the player never chose one.
@@ -4839,6 +4890,24 @@ export function createManagementPipelineApi(
         command,
       );
       return result;
+    },
+    async readEmbeddingPreference(): Promise<TavernEmbeddingPreferenceV1> {
+      return exchange(fetchLike, "GET", "/api/tavern/v1/settings/embedding", 200, validateEmbeddingPreference);
+    },
+    async updateEmbeddingPreference(
+      command: TavernEmbeddingPreferenceCommandV1,
+      csrfToken: string,
+    ): Promise<TavernEmbeddingPreferenceV1> {
+      if (!(isEmbeddingPreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
+      return await exchange(
+        fetchLike,
+        "PUT",
+        "/api/tavern/v1/settings/embedding",
+        200,
+        validateEmbeddingPreference,
+        { "Content-Type": "application/json", "x-csrf-token": csrfToken },
+        command,
+      );
     },
     async readUiLanguagePreference(): Promise<TavernUiLanguagePreferenceV1> {
       return exchange(fetchLike, "GET", "/api/platform/v1/locale", 200, validateUiLanguagePreference);

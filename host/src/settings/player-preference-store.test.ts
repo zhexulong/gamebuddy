@@ -55,6 +55,7 @@ test("player preference defaults to unconfigured and projects one record with ex
       gamePromptAddition: "",
       appearance: "system" as const,
       uiLocale: null,
+      localEmbeddingEnabled: true,
       // Never touched is the preset's call, not a temperature this store invented.
       samplingTemperature: null,
     } satisfies PlayerPreference);
@@ -68,6 +69,7 @@ test("player preference defaults to unconfigured and projects one record with ex
       "decidedAtMs",
       "disclosureVersion",
       "gamePromptAddition",
+      "localEmbeddingEnabled",
       "locale",
       "outputDevice",
       "paced",
@@ -652,6 +654,54 @@ test("an appearance write cannot clobber the other groups and a stale revision i
     const appearance = await store.update(language.revision, { action: "setAppearance", appearance: "dark" });
     assert.equal(appearance.locale, "en-US");
     assert.equal(appearance.appearance, "dark");
+  });
+});
+
+test("the local embedding preference round-trips, defaults on, and refuses malformed updates", async () => {
+  await withStore(async (path, store) => {
+    assert.equal((await store.read()).localEmbeddingEnabled, true);
+
+    const disabled = await store.update(0, { action: "setLocalEmbedding", enabled: false });
+    assert.equal(disabled.localEmbeddingEnabled, false);
+    assert.equal(disabled.revision, 1);
+    assert.equal(disabled.locale, null);
+    assert.equal(disabled.appearance, "system");
+    assert.equal((await new PlayerPreferenceStore(path).read()).localEmbeddingEnabled, false);
+
+    const enabled = await store.update(disabled.revision, { action: "setLocalEmbedding", enabled: true });
+    assert.equal(enabled.localEmbeddingEnabled, true);
+
+    for (const update of [
+      { action: "setLocalEmbedding" },
+      { action: "setLocalEmbedding", enabled: null },
+      { action: "setLocalEmbedding", enabled: "true" },
+      { action: "setLocalEmbedding", enabled: 1 },
+      { action: "setLocalEmbedding", enabled: false, extra: true },
+    ]) {
+      await assert.rejects(
+        store.update(enabled.revision, update as never),
+        /invalid_player_preference_update/u,
+        `expected ${JSON.stringify(update)} to be refused`,
+      );
+    }
+    assert.equal((await store.read()).localEmbeddingEnabled, true, "a refused write leaves the record untouched");
+
+    await assert.rejects(
+      store.update(0, { action: "setLocalEmbedding", enabled: false }),
+      PlayerPreferenceRevisionConflict,
+    );
+  });
+});
+
+test("an existing preference file without localEmbeddingEnabled defaults it on, and a non-boolean value is refused", async () => {
+  await withStore(async (path, store) => {
+    await store.update(0, { action: "setLocale", locale: "en-US" });
+    const stored = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+    delete stored.localEmbeddingEnabled;
+    await writeFile(path, JSON.stringify(stored));
+    assert.equal((await store.read()).localEmbeddingEnabled, true);
+    await writeFile(path, JSON.stringify({ ...stored, localEmbeddingEnabled: "yes" }));
+    await assert.rejects(store.read(), /invalid_player_preference_store/u);
   });
 });
 
