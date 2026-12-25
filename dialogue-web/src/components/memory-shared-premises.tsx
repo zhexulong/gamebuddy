@@ -122,8 +122,7 @@ function SharedPremisesRow({
           type="button"
           className="small-button"
           disabled={!mutationAvailable || draft.value.trim().length === 0}
-          aria-invalid={field.invalid}
-          aria-describedby={field.describedBy}
+          title={mutationAvailable ? undefined : zh ? "当前不可修改" : "Editing is unavailable"}
           onClick={() => void run({ operation: "shared_premises_edit", saveId: entry.saveId, content: draft.value })}
         >
           {zh ? "保存约定并锁定" : "Save promise & lock"}
@@ -132,8 +131,7 @@ function SharedPremisesRow({
           type="button"
           className="small-button"
           disabled={!mutationAvailable}
-          aria-invalid={field.invalid}
-          aria-describedby={field.describedBy}
+          title={mutationAvailable ? undefined : zh ? "当前不可修改" : "Editing is unavailable"}
           onClick={() =>
             void run({ operation: "shared_premises_lock", saveId: entry.saveId, locked: !entry.playerLocked })
           }
@@ -144,8 +142,7 @@ function SharedPremisesRow({
           type="button"
           className="small-button"
           disabled={!mutationAvailable}
-          aria-invalid={field.invalid}
-          aria-describedby={field.describedBy}
+          title={mutationAvailable ? undefined : zh ? "当前不可修改" : "Editing is unavailable"}
           onClick={() =>
             void run({ operation: "shared_premises_pause", saveId: entry.saveId, paused: !entry.autoUpdatePaused })
           }
