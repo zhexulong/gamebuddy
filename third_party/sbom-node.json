@@ -47,7 +47,7 @@
       },
       {
         "name": "gamebuddy:generator-input-lockfile-sha256",
-        "value": "f067876470b408a4c6ef7dfe7b4def2ea34e28af5231029c78e63c327d886ff0"
+        "value": "08b9b1cc627dc6c992786f59e370873d0ea59b7df315846a831660b4f53baec2"
       }
     ]
   },
@@ -2038,7 +2038,7 @@
     {
       "type": "library",
       "name": "@typescript-eslint/eslint-plugin",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2049,14 +2049,14 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://typescript-eslint.io/packages/eslint-plugin"
+          "url": "https://typescript-eslint.io/packages/eslint-plugin/"
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript-eslint/parser",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2067,14 +2067,14 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://typescript-eslint.io/packages/parser"
+          "url": "https://typescript-eslint.io/packages/parser/"
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript-eslint/project-service",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2092,7 +2092,7 @@
     {
       "type": "library",
       "name": "@typescript-eslint/scope-manager",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2103,14 +2103,14 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://typescript-eslint.io/packages/scope-manager"
+          "url": "https://typescript-eslint.io/packages/scope-manager/"
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript-eslint/tsconfig-utils",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2128,7 +2128,7 @@
     {
       "type": "library",
       "name": "@typescript-eslint/type-utils",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2146,7 +2146,7 @@
     {
       "type": "library",
       "name": "@typescript-eslint/types",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2164,7 +2164,7 @@
     {
       "type": "library",
       "name": "@typescript-eslint/typescript-estree",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2175,14 +2175,14 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://typescript-eslint.io/packages/typescript-estree"
+          "url": "https://typescript-eslint.io/packages/typescript-estree/"
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript-eslint/utils",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -2193,14 +2193,14 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://typescript-eslint.io/packages/utils"
+          "url": "https://typescript-eslint.io/packages/utils/"
         }
       ]
     },
     {
       "type": "library",
       "name": "@typescript-eslint/visitor-keys",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -8657,7 +8657,7 @@
     {
       "type": "library",
       "name": "typescript-eslint",
-      "version": "8.71.0",
+      "version": "8.77.0",
       "licenses": [
         {
           "license": {
@@ -8668,7 +8668,7 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://typescript-eslint.io/packages/typescript-eslint"
+          "url": "https://typescript-eslint.io/packages/typescript-eslint/"
         }
       ]
     },
