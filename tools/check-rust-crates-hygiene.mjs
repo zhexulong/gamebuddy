@@ -33,7 +33,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SCAN_ROOTS = ["host/native-rs", "desktop-tauri"];
+const SCAN_ROOTS = ["host/native-rs", "desktop/setup-rs", "desktop-tauri"];
 const SKIPPED_DIRECTORIES = new Set(["target", ".git", "node_modules"]);
 const PERMISSIVE_LICENSE_IDS = new Set(
   "mit apache-2.0 isc bsd-2-clause bsd-3-clause 0bsd zlib unicode-3.0 unicode-dfs-2016 mpl-2.0 mit-0".split(" "),
@@ -429,8 +429,8 @@ export function buildReport(result) {
 
 function buildFixture(baseDir, options) {
   const crateDir = join(baseDir, "host", "native-rs", "gamebuddy-win-helper");
+  for (const scanRoot of SCAN_ROOTS) mkdirSync(join(baseDir, scanRoot), { recursive: true });
   mkdirSync(crateDir, { recursive: true });
-  mkdirSync(join(baseDir, "desktop-tauri"), { recursive: true });
   const manifestLines = [
     "[package]",
     'name = "gamebuddy-win-helper"',
