@@ -213,21 +213,12 @@ export async function hasRequestBody(request: IncomingMessage): Promise<boolean>
   return hasBody;
 }
 
-export function isSameOrigin(request: IncomingMessage, origin: string): boolean {
-  return request.headers.origin === origin;
-}
-
-/**
- * Browsers do not permit script to set Origin and may omit it on same-origin
- * safe-method fetches.  A reference-pipeline read therefore accepts an exact Origin when it
- * exists, or an origin-less browser same-origin Fetch Metadata request.  It
- * still requires the unguessable Strict browser-session cookie.
- */
-export function isBrowserSameOriginRead(request: IncomingMessage, origin: string): boolean {
-  const requestOrigin = request.headers.origin;
-  if (requestOrigin !== undefined) return requestOrigin === origin;
-  return request.headers["sec-fetch-site"] === "same-origin";
-}
+export {
+  hasAdmissibleSecFetchSite,
+  isExactOrigin,
+  isSameOriginMutation as isSameOrigin,
+  isSameOriginRead as isBrowserSameOriginRead,
+} from "./session-broker-auth.js";
 
 export function sendProblem(response: ServerResponse, status: number, code: ProblemCode): void {
   const problem = {

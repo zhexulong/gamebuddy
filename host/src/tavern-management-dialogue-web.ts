@@ -141,7 +141,18 @@ import {
 } from "./composed-reference-game-browser.js";
 // The bind address and `Host`-header authority, owned by the shared dialogue-web engine: this surface serves
 // the same loopback-only listener contract, so it reads the one definition rather than spelling it again.
-import { closeListenerAfterDrain, LOOPBACK_HOST } from "./reference-pipeline-dialogue-web.core.js";
+import {
+  closeListenerAfterDrain,
+  isBrowserSameOriginRead,
+  isExactLoopbackHost,
+  isSameOrigin,
+  LOOPBACK_HOST,
+} from "./reference-pipeline-dialogue-web.core.js";
+import {
+  createRenewalBootstrapToken,
+  DEFAULT_PREVIOUS_SESSION_GRACE_MS,
+  type RenewalBootstrapToken,
+} from "./session-broker-auth.js";
 
 const BROWSER_TTL_MS = 2 * 60 * 60_000;
 // Draft and message text may carry up to 16 KiB of UTF-8 content plus their
@@ -937,6 +948,8 @@ export type TavernManagementDialogueWebOptions = Readonly<{
   }>;
   profile?: ComposedTavernProfile;
   bootstrapToken?: string;
+  /** Deterministic clock seam for the rotation grace window and bounded renewal TTLs. */
+  now?: () => number;
   /**
    * Present only on the composed reference-game shell's delegated mount. The
    * composed broker owns bootstrap/session/CSRF on the one loopback listener
@@ -956,6 +969,11 @@ export type TavernManagementDialogueWebServer = Readonly<{
 }>;
 export type TavernManagementDialogueWebRequestHandler = Readonly<{
   handle(request: IncomingMessage, response: ServerResponse, origin: string): void;
+  /**
+   * Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam. It is
+   * never published over HTTP; the launcher redeems it through the ordinary bootstrap route.
+   */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   /** Rejects future API work and drains facade reads already admitted. */
   close(): Promise<void>;
 }>;
@@ -1295,7 +1313,45 @@ export function createTavernManagementDialogueWebRequestHandler(
   assertPresetComposition(profile, presetAssemblyRead, presetManagementService);
 
   let browser: BrowserSession | undefined;
+  let previousBrowser: BrowserSession | undefined;
+  let previousBrowserGraceExpiresAtMs = 0;
+  let hardWallExpiresAtMs: number | undefined;
   let bootstrapUsed = false;
+  let renewalBootstrapToken: RenewalBootstrapToken | undefined;
+  let consumedRenewalBootstrapToken: string | undefined;
+  const readNow = (): number => (options.now === undefined ? Date.now() : options.now());
+  const currentPreviousBrowser = (): BrowserSession | undefined => {
+    if (previousBrowser === undefined) {
+      return undefined;
+    }
+    const nowMs = readNow();
+    if (previousBrowserGraceExpiresAtMs <= nowMs || previousBrowser.expiresAtMs <= nowMs) {
+      previousBrowser = undefined;
+      previousBrowserGraceExpiresAtMs = 0;
+      return undefined;
+    }
+    return previousBrowser;
+  };
+  const authenticate = (request: IncomingMessage, origin: string): BrowserSession | null => {
+    if (!isBrowserSameOriginRead(request, origin)) {
+      return null;
+    }
+    const bearer = cookie(request.headers.cookie, "gb_tavern_session");
+    if (bearer === undefined) {
+      return null;
+    }
+    const nowMs = readNow();
+    if (browser !== undefined && browser.expiresAtMs > nowMs && tokensEqual(bearer, browser.bearer)) {
+      return browser;
+    }
+    if (request.method === "GET") {
+      const previous = currentPreviousBrowser();
+      if (previous !== undefined && tokensEqual(bearer, previous.bearer)) {
+        return previous;
+      }
+    }
+    return null;
+  };
   /**
    * One admission authority for both mounts. The standalone mount verifies its
    * own browser-session cookie; the delegated mount verifies the composed
@@ -1304,7 +1360,7 @@ export function createTavernManagementDialogueWebRequestHandler(
    * route below checks the one CSRF fact of whichever root admitted it.
    */
   const admitRequest = (request: IncomingMessage, origin: string): AdmissionSession | null => {
-    if (delegatedAdmission === undefined) return authenticate(request, browser, origin);
+    if (delegatedAdmission === undefined) return authenticate(request, origin);
     const context = verifyComposedReferenceGameBrowserAuth(delegatedAdmission.capability, request, origin);
     if (context === null) return null;
     const projection = composedReferenceGameBrowserAuthProjection(context);
@@ -1818,6 +1874,19 @@ export function createTavernManagementDialogueWebRequestHandler(
   ];
   let closed = false;
   let closePromise: Promise<void> | undefined;
+  const issueRenewalBootstrapToken = (renewalOptions?: Readonly<{ ttlMs?: number }>): string => {
+    if (closed) throw new Error("tavern_management_closed");
+    if (delegatedAdmission !== undefined) throw new Error("tavern_management_renewal_unavailable");
+    const minted = createRenewalBootstrapToken(readNow(), renewalOptions?.ttlMs);
+    renewalBootstrapToken = minted;
+    return minted.token;
+  };
+  const presentsPreviousSessionCookie = (request: IncomingMessage): boolean => {
+    const bearer = cookie(request.headers.cookie, "gb_tavern_session");
+    if (bearer === undefined) return false;
+    const previous = currentPreviousBrowser();
+    return previous !== undefined && tokensEqual(bearer, previous.bearer);
+  };
   const activeDispatches = new Set<Promise<void>>();
   const dispatch = async (request: IncomingMessage, response: ServerResponse, origin: string): Promise<void> => {
     setSecurityHeaders(response);
@@ -1826,6 +1895,13 @@ export function createTavernManagementDialogueWebRequestHandler(
       return sendProblem(response, 421, "invalid_request");
     if (closed) return sendProblem(response, 503, "runtime_unavailable");
     const url = new URL(request.url ?? "/", origin);
+    if (
+      request.method !== "GET" &&
+      url.pathname !== "/api/tavern/v1/bootstrap" &&
+      presentsPreviousSessionCookie(request)
+    ) {
+      return sendProblem(response, 401, "unauthorized");
+    }
     try {
       // The composed broker owns bootstrap and the root `state.read` snapshot on
       // this shared prefix; the delegated management mount never answers with a
@@ -1845,15 +1921,34 @@ export function createTavernManagementDialogueWebRequestHandler(
         const body = await readJsonBody(request, MAX_BODY_BYTES);
         if (!bootstrapRequestValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
         const bootstrap = body as Readonly<{ bootstrapToken: string }>;
-        if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken))
+        const nowMs = readNow();
+        const renewal = renewalBootstrapToken;
+        if (renewal !== undefined && tokensEqual(bootstrap.bootstrapToken, renewal.token)) {
+          if (renewal.expiresAtMs <= nowMs) return sendProblem(response, 401, "unauthorized");
+          renewalBootstrapToken = undefined;
+          consumedRenewalBootstrapToken = bootstrap.bootstrapToken;
+        } else if (
+          consumedRenewalBootstrapToken !== undefined &&
+          tokensEqual(bootstrap.bootstrapToken, consumedRenewalBootstrapToken)
+        ) {
           return sendProblem(response, 401, "unauthorized");
-        bootstrapUsed = true;
+        } else if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken)) {
+          return sendProblem(response, 401, "unauthorized");
+        } else {
+          bootstrapUsed = true;
+        }
         const session = Object.freeze({
           bearer: randomToken(),
           csrf: randomToken(),
-          expiresAtMs: Date.now() + BROWSER_TTL_MS,
+          expiresAtMs: hardWallExpiresAtMs ?? nowMs + BROWSER_TTL_MS,
         });
+        const rotatedOut = browser;
         browser = session;
+        hardWallExpiresAtMs = session.expiresAtMs;
+        if (rotatedOut !== undefined && rotatedOut.expiresAtMs > nowMs) {
+          previousBrowser = rotatedOut;
+          previousBrowserGraceExpiresAtMs = nowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+        }
         response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
         return await sendProjectedSnapshot(
           response,
@@ -3063,10 +3158,15 @@ export function createTavernManagementDialogueWebRequestHandler(
       activeDispatches.add(active);
       void active.finally(() => activeDispatches.delete(active));
     },
+    issueRenewalBootstrapToken,
     async close() {
       closePromise ??= (async () => {
         closed = true;
         browser = undefined;
+        previousBrowser = undefined;
+        previousBrowserGraceExpiresAtMs = 0;
+        hardWallExpiresAtMs = undefined;
+        renewalBootstrapToken = undefined;
         await Promise.allSettled([...activeDispatches]);
         // The standalone mount is the owner of these services, so it drains
         // them last. The delegated mount does not own them: the presentation
@@ -3963,34 +4063,6 @@ function stageStCardImportInput(command: StageStCardImportCommandV1): string | U
   if (command.cardSource === "json") return command.card;
   return decodeCanonicalBase64(command.cardFileBase64);
 }
-function authenticate(
-  request: IncomingMessage,
-  browser: BrowserSession | undefined,
-  origin: string,
-): BrowserSession | null {
-  if (
-    browser === undefined ||
-    browser.expiresAtMs < Date.now() ||
-    !isBrowserSameOriginRead(request, origin) ||
-    !tokensEqual(cookie(request.headers.cookie, "gb_tavern_session") ?? "", browser.bearer)
-  )
-    return null;
-  return browser;
-}
-function isSameOrigin(request: IncomingMessage, origin: string): boolean {
-  return request.headers.origin === origin;
-}
-/**
- * Browsers do not permit script to set Origin and may omit it on same-origin
- * safe-method fetches. A management read therefore accepts an exact Origin
- * when it exists, or an origin-less browser same-origin Fetch Metadata
- * request. It still requires the unguessable Strict browser-session cookie.
- */
-function isBrowserSameOriginRead(request: IncomingMessage, origin: string): boolean {
-  const requestOrigin = request.headers.origin;
-  if (requestOrigin !== undefined) return requestOrigin === origin;
-  return request.headers["sec-fetch-site"] === "same-origin";
-}
 function sendProblem(response: ServerResponse, status: number, code: ProblemCode): void {
   const problem = {
     type: `urn:gamebuddy:tavern:${code}`,
@@ -4027,9 +4099,6 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
 }
 function singleHeader(value: string | string[] | undefined): string | null {
   return typeof value === "string" ? value : null;
-}
-function isExactLoopbackHost(request: IncomingMessage, port: number): boolean {
-  return request.headers.host === `${LOOPBACK_HOST}:${port}`;
 }
 function randomToken(): string {
   return randomBytes(32).toString("base64url");

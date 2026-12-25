@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
-import { request as httpRequest, type IncomingMessage } from "node:http";
+import { createServer, request as httpRequest, type IncomingMessage } from "node:http";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
@@ -1153,5 +1153,151 @@ test("each bounded Chat pipeline refusal reaches the wire as a name of its own",
       `${refusal} reaches the wire as ${code}, the same code ${String(collision?.[0])} already answers with - the surface cannot tell the two apart`,
     );
     answered.set(refusal, code);
+  }
+});
+
+test("reference broker rotates with a bounded single-use renewal token, keeps the hard wall, and grants only read/SSE grace to the previous session", async () => {
+  let nowMs = 1_000_000;
+  const stream = createChatEventStream();
+  const recorder = { starts: 0, statuses: 0, closes: 0 };
+  const handler = createReferencePipelineDialogueWebRequestHandler({
+    referenceStateFacade: facade,
+    pipelineService: service(recorder),
+    profile,
+    eventStream: stream,
+    bootstrapToken: token,
+    now: () => nowMs,
+  });
+  const server = createServer((request, response) => {
+    const port = (server.address() as { port: number }).port;
+    handler.handle(request, response, `http://127.0.0.1:${port}`);
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolve());
+  });
+  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const bootstrapWith = async (submitted: string) =>
+    await fetch(`${origin}/api/tavern/v1/bootstrap`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: submitted }),
+    });
+  try {
+    const initial = await bootstrapWith(token);
+    assert.equal(initial.status, 200);
+    const initialRoot = (await initial.json()) as {
+      csrfToken: string;
+      browserSession: { expiresAtMs: number };
+    };
+    const oldCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.equal(initialRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+
+    // An SSE stream established on the old session stays live across the rotation.
+    const live = await openSse(`${origin}/api/tavern/v1/events?apiVersion=1`, {
+      Origin: origin,
+      Cookie: oldCookie,
+      "Sec-Fetch-Site": "same-origin",
+    });
+    assert.equal(live.response.statusCode, 200);
+
+    const renewal = handler.issueRenewalBootstrapToken({ ttlMs: 2_000 });
+    nowMs += 1_000;
+    const rotated = await bootstrapWith(renewal);
+    assert.equal(rotated.status, 200);
+    const rotatedRoot = (await rotated.json()) as {
+      csrfToken: string;
+      browserSession: { expiresAtMs: number };
+    };
+    const newCookie = rotated.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.notEqual(newCookie, oldCookie);
+    assert.notEqual(rotatedRoot.csrfToken, initialRoot.csrfToken);
+    assert.equal(rotatedRoot.browserSession.expiresAtMs, initialRoot.browserSession.expiresAtMs);
+
+    const event = stream.publish({
+      eventType: "draft.changed",
+      selectionGeneration: 1,
+      payload: { revision: 5, present: true },
+    });
+    const frame = parseSseFrame(await live.readFrame());
+    assert.equal(frame.eventType, "draft.changed");
+    assert.equal(frame.event.sequence, event.sequence);
+    await live.close();
+
+    const replayRenewal = await bootstrapWith(renewal);
+    assert.equal(replayRenewal.status, 401);
+    const replayInitial = await bootstrapWith(token);
+    assert.equal(replayInitial.status, 401);
+
+    const oldRead = await fetch(`${origin}/api/tavern/v1/state`, {
+      headers: { Origin: origin, Cookie: oldCookie },
+    });
+    assert.equal(oldRead.status, 200);
+    const newRead = await fetch(`${origin}/api/tavern/v1/state`, {
+      headers: { Origin: origin, Cookie: newCookie },
+    });
+    assert.equal(newRead.status, 200);
+
+    const oldMutation = await fetch(`${origin}/api/tavern/v1/messages`, {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: oldCookie,
+        "Content-Type": "application/json",
+        "X-CSRF-Token": initialRoot.csrfToken,
+        "Idempotency-Key": "A".repeat(22),
+        "Sec-Fetch-Site": "same-origin",
+      },
+      body: JSON.stringify({ apiVersion: 1, selectionGeneration: 1, text: "Hello", locale: "en" }),
+    });
+    assert.equal(oldMutation.status, 401);
+    assert.equal(((await oldMutation.json()) as { code: string }).code, "unauthorized");
+    assert.equal(recorder.starts, 0);
+
+    nowMs += 30_000;
+    const expiredOldRead = await fetch(`${origin}/api/tavern/v1/state`, {
+      headers: { Origin: origin, Cookie: oldCookie },
+    });
+    assert.equal(expiredOldRead.status, 401);
+    const stillNewRead = await fetch(`${origin}/api/tavern/v1/state`, {
+      headers: { Origin: origin, Cookie: newCookie },
+    });
+    assert.equal(stillNewRead.status, 200);
+
+    const shortLived = handler.issueRenewalBootstrapToken({ ttlMs: 1_000 });
+    nowMs += 1_001;
+    const expiredRenewal = await bootstrapWith(shortLived);
+    assert.equal(expiredRenewal.status, 401);
+
+    for (const headers of [
+      { Origin: "http://127.0.0.1:1", "Sec-Fetch-Site": "same-site", Cookie: newCookie },
+      { Origin: origin, "Sec-Fetch-Site": "same-site", Cookie: newCookie },
+      { Origin: origin, "Sec-Fetch-Site": "cross-site", Cookie: newCookie },
+    ]) {
+      const read = await fetch(`${origin}/api/tavern/v1/state`, { headers });
+      assert.equal(read.status, 401);
+    }
+    for (const headers of [
+      { Origin: "http://127.0.0.1:1", "Sec-Fetch-Site": "same-site" },
+      { Origin: origin, "Sec-Fetch-Site": "same-site" },
+    ]) {
+      const mutation = await fetch(`${origin}/api/tavern/v1/messages`, {
+        method: "POST",
+        headers: {
+          Cookie: newCookie,
+          "Content-Type": "application/json",
+          "X-CSRF-Token": rotatedRoot.csrfToken,
+          "Idempotency-Key": "A".repeat(22),
+          ...headers,
+        },
+        body: JSON.stringify({ apiVersion: 1, selectionGeneration: 1, text: "Hello", locale: "en" }),
+      });
+      assert.equal(mutation.status, 401);
+    }
+    assert.equal(recorder.starts, 0);
+  } finally {
+    await handler.close();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

@@ -49,6 +49,10 @@ const NOTICE_TONE: Readonly<Record<ShellStatusNoticeKind, NoticeTone>> = Object.
   setup_required: "accent",
 });
 
+function assertNever(value: never): never {
+  throw new Error(`unexpected_notice_kind:${String(value)}`);
+}
+
 function NoticeIcon({ kind }: { readonly kind: ShellStatusNoticeKind }) {
   switch (kind) {
     case "bootstrap_failed_409":
@@ -61,6 +65,8 @@ function NoticeIcon({ kind }: { readonly kind: ShellStatusNoticeKind }) {
       return <Link2 size={18} aria-hidden="true" />;
     case "setup_required":
       return <Settings size={18} aria-hidden="true" />;
+    default:
+      return assertNever(kind);
   }
 }
 

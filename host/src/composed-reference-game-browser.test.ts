@@ -1510,3 +1510,292 @@ test("the settings capability owns its route path, operation ids and refusal map
     await server.close();
   }
 });
+
+test("composed broker rotates with a short-lived single-use renewal token, keeps the two-hour hard wall, and bounds the previous-session grace window", async () => {
+  let nowMs = 1_000_000;
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithDiscovery }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+    gameDiscovery: {
+      read: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      confirm: async () => ({ apiVersion: 1, status: "registered" }),
+      retry: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      cancel: async () => ({ apiVersion: 1, status: "cancelled" }),
+      manualPicker: async () => ({ apiVersion: 1, status: "accepted" }),
+    },
+  });
+  const server = await start(handler);
+  const renewalBootstrap = async (updatedToken: string) =>
+    await fetch(`${server.origin}/api/composed-reference-game/v1/bootstrap`, {
+      method: "POST",
+      headers: { origin: server.origin, "content-type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: updatedToken }),
+    });
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const initialRoot = (await initial.json()) as {
+      chat: { csrfToken: string; browserSession: { expiresAtMs: number } };
+    };
+    const oldCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.equal(initialRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+
+    const firstRenewal = handler.issueRenewalBootstrapToken({ ttlMs: 2_000 });
+    assert.notEqual(firstRenewal, bootstrapToken);
+    nowMs += 1_000;
+    const rotated = await renewalBootstrap(firstRenewal);
+    assert.equal(rotated.status, 200);
+    const rotatedRoot = (await rotated.json()) as {
+      chat: { csrfToken: string; browserSession: { expiresAtMs: number } };
+    };
+    const newCookie = rotated.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.notEqual(newCookie, oldCookie);
+    assert.notEqual(rotatedRoot.chat.csrfToken, initialRoot.chat.csrfToken);
+    assert.equal(rotatedRoot.chat.browserSession.expiresAtMs, initialRoot.chat.browserSession.expiresAtMs);
+
+    // Single-use renewal replay and initial-token replay both answer the consumed branch.
+    const replayRenewal = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: firstRenewal }),
+    );
+    assert.equal(replayRenewal.status, 401);
+    assert.equal(replayRenewal.cause, "bootstrap_token_consumed");
+    const replayInitial = await bootstrap(server.origin);
+    assert.equal(replayInitial.status, 401);
+    assert.equal(replayInitial.headers.get(BOOTSTRAP_CAUSE_HEADER), "bootstrap_token_consumed");
+
+    // GET and established read routes accept the rotated-out cookie during the grace window.
+    const oldRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldRead.status, 200);
+    const newRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: newCookie },
+    });
+    assert.equal(newRead.status, 200);
+
+    // A mutation presenting the previous-session cookie is refused even with its matching CSRF token.
+    const oldMutation = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/game/installation/discovery/confirm",
+      {
+        origin: server.origin,
+        cookie: oldCookie,
+        "x-csrf-token": initialRoot.chat.csrfToken,
+        "content-type": "application/json",
+        "sec-fetch-site": "same-origin",
+      },
+      JSON.stringify({ apiVersion: 1 }),
+    );
+    assert.equal(oldMutation.status, 401);
+    assert.deepEqual(JSON.parse(oldMutation.body), { code: "unauthorized" });
+
+    // The grace window expires on its exact boundary (30_000 ms default), not by wall-clock sleep.
+    nowMs += 30_000;
+    const expiredOldRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(expiredOldRead.status, 401);
+    const stillNewRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: newCookie },
+    });
+    assert.equal(stillNewRead.status, 200);
+
+    // A renewal token past its TTL is refused; the default is 60 s and the ceiling clamps to 120 s.
+    const shortLived = handler.issueRenewalBootstrapToken({ ttlMs: 1_000 });
+    nowMs += 1_001;
+    const expiredShort = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: shortLived }),
+    );
+    assert.equal(expiredShort.status, 401);
+    assert.equal(expiredShort.cause, "bootstrap_token_expired");
+
+    const defaultTtl = handler.issueRenewalBootstrapToken();
+    nowMs += 60_001;
+    const expiredDefault = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: defaultTtl }),
+    );
+    assert.equal(expiredDefault.status, 401);
+    assert.equal(expiredDefault.cause, "bootstrap_token_expired");
+
+    const clampedTtl = handler.issueRenewalBootstrapToken({ ttlMs: 999_999_999 });
+    nowMs += 120_001;
+    const expiredClamped = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: clampedTtl }),
+    );
+    assert.equal(expiredClamped.status, 401);
+    assert.equal(expiredClamped.cause, "bootstrap_token_expired");
+  } finally {
+    await server.close();
+  }
+});
+
+test("composed broker rejects the cross-port same-site vector on reads, mutations, and bootstrap", async () => {
+  const calls: string[] = [];
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithDiscovery }),
+    bootstrapToken,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+    gameDiscovery: {
+      read: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      confirm: async () => {
+        calls.push("confirm");
+        return { apiVersion: 1, status: "registered" };
+      },
+      retry: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      cancel: async () => ({ apiVersion: 1, status: "cancelled" }),
+      manualPicker: async () => ({ apiVersion: 1, status: "accepted" }),
+    },
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    const root = (await initial.json()) as { chat: { csrfToken: string } };
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const otherPortOrigin = "http://127.0.0.1:1";
+
+    for (const headers of [
+      { origin: otherPortOrigin, "sec-fetch-site": "same-site", cookie },
+      { origin: server.origin, "sec-fetch-site": "same-site", cookie },
+      { origin: server.origin, "sec-fetch-site": "cross-site", cookie },
+      { origin: server.origin, "sec-fetch-site": "none", cookie },
+    ]) {
+      const read = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, { headers });
+      assert.equal(read.status, 401);
+      assert.deepEqual(await read.json(), { code: "unauthorized" });
+    }
+
+    for (const headers of [
+      { origin: otherPortOrigin, "sec-fetch-site": "same-site" },
+      { origin: server.origin, "sec-fetch-site": "same-site" },
+      { origin: server.origin, "sec-fetch-site": "cross-site" },
+    ]) {
+      const mutation = await rawPost(
+        server.origin,
+        "/api/composed-reference-game/v1/game/installation/discovery/confirm",
+        {
+          cookie,
+          "x-csrf-token": root.chat.csrfToken,
+          "content-type": "application/json",
+          ...headers,
+        },
+        JSON.stringify({ apiVersion: 1 }),
+      );
+      assert.equal(mutation.status, 401);
+      assert.deepEqual(JSON.parse(mutation.body), { code: "unauthorized" });
+    }
+    assert.deepEqual(calls, []);
+
+    const bootstrapAttack = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      {
+        origin: otherPortOrigin,
+        "sec-fetch-site": "same-site",
+        "content-type": "application/json",
+      },
+      JSON.stringify({ apiVersion: 1, bootstrapToken }),
+    );
+    assert.equal(bootstrapAttack.status, 401);
+    assert.equal(bootstrapAttack.cause, "bootstrap_origin_header_mismatch");
+
+    const sameOriginHeaderAttack = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      {
+        origin: server.origin,
+        "sec-fetch-site": "same-site",
+        "content-type": "application/json",
+      },
+      JSON.stringify({ apiVersion: 1, bootstrapToken }),
+    );
+    assert.equal(sameOriginHeaderAttack.status, 401);
+    assert.equal(sameOriginHeaderAttack.cause, "bootstrap_fetch_site_rejected");
+  } finally {
+    await server.close();
+  }
+});
+
+test("composed broker keeps 409 and the bootstrap cause on a renewal root failure without corrupting the active session", async () => {
+  let nowMs = 2_000_000;
+  let failChat = false;
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => {
+      const snapshot = stateForChat(context);
+      if (!failChat) {
+        return snapshot;
+      }
+      let profileIdReads = 0;
+      return {
+        ...snapshot,
+        build: new Proxy(snapshot.build, {
+          get(target, property, receiver) {
+            if (property === "profileId") {
+              profileIdReads += 1;
+              if (profileIdReads > 3) throw new Error("injected_chat_projection_failure");
+            }
+            return Reflect.get(target, property, receiver);
+          },
+        }),
+      };
+    },
+    readGame: async (context) => stateForGame(context),
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const oldCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    await initial.json();
+
+    const renewal = handler.issueRenewalBootstrapToken({ ttlMs: 5_000 });
+    failChat = true;
+    const failed = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: renewal }),
+    );
+    assert.equal(failed.status, 409);
+    assert.deepEqual(JSON.parse(failed.body), {
+      code: "state_unavailable",
+      cause: "composed_root_projection_failed",
+    });
+    assert.equal(failed.cause, "composed_root_projection_failed");
+
+    failChat = false;
+    const oldStillActive = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldStillActive.status, 200);
+
+    const replayFailedRenewal = await rawPost(
+      server.origin,
+      "/api/composed-reference-game/v1/bootstrap",
+      { origin: server.origin, "content-type": "application/json" },
+      JSON.stringify({ apiVersion: 1, bootstrapToken: renewal }),
+    );
+    assert.equal(replayFailedRenewal.status, 401);
+    assert.equal(replayFailedRenewal.cause, "bootstrap_token_consumed");
+  } finally {
+    await server.close();
+  }
+});

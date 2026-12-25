@@ -24,9 +24,18 @@ import type { ReferencePipelineStateFacade } from "./tavern/reference-pipeline-s
 // deliberately not configurable.
 import {
   closeListenerAfterDrain,
+  isBrowserSameOriginRead,
+  isExactLoopbackHost,
+  isSameOrigin,
   LOOPBACK_HOST,
   MAX_TAVERN_MESSAGE_BODY_BYTES,
 } from "./reference-pipeline-dialogue-web.core.js";
+import {
+  admitBrokerMutation,
+  createRenewalBootstrapToken,
+  DEFAULT_PREVIOUS_SESSION_GRACE_MS,
+  type RenewalBootstrapToken,
+} from "./session-broker-auth.js";
 
 const BROWSER_TTL_MS = 2 * 60 * 60_000;
 const MAX_BOOTSTRAP_BODY_BYTES = 4 * 1024;
@@ -70,6 +79,8 @@ export type ReferencePipelineDialogueWebOptions = Readonly<{
   eventStream?: ChatEventStream;
   profile?: ComposedTavernProfile;
   bootstrapToken?: string;
+  /** Deterministic clock seam for the rotation grace window and bounded renewal TTLs. */
+  now?: () => number;
   readonly [key: string]: unknown;
 }>;
 export type ReferencePipelineDialogueWebServer = Readonly<{
@@ -79,6 +90,11 @@ export type ReferencePipelineDialogueWebServer = Readonly<{
 }>;
 export type ReferencePipelineDialogueWebRequestHandler = Readonly<{
   handle(request: IncomingMessage, response: ServerResponse, origin: string): void;
+  /**
+   * Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam. It is
+   * never published over HTTP; the launcher redeems it through the ordinary bootstrap route.
+   */
+  issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   /** Rejects future API work and drains facade reads already admitted. */
   close(): Promise<void>;
 }>;
@@ -112,8 +128,62 @@ export function createReferencePipelineDialogueWebRequestHandler(
   if (!isOpaqueHandle(bootstrapToken)) throw new Error("reference_pipeline_bootstrap_token_invalid");
 
   let browser: BrowserSession | undefined;
+  let previousBrowser: BrowserSession | undefined;
+  let previousBrowserGraceExpiresAtMs = 0;
+  let hardWallExpiresAtMs: number | undefined;
   let bootstrapUsed = false;
+  let renewalBootstrapToken: RenewalBootstrapToken | undefined;
+  let consumedRenewalBootstrapToken: string | undefined;
   let closed = false;
+  const readNow = (): number => (options.now === undefined ? Date.now() : options.now());
+  const currentPreviousBrowser = (): BrowserSession | undefined => {
+    if (previousBrowser === undefined) {
+      return undefined;
+    }
+    const nowMs = readNow();
+    if (previousBrowserGraceExpiresAtMs <= nowMs || previousBrowser.expiresAtMs <= nowMs) {
+      previousBrowser = undefined;
+      previousBrowserGraceExpiresAtMs = 0;
+      return undefined;
+    }
+    return previousBrowser;
+  };
+  const authenticate = (request: IncomingMessage, origin: string): BrowserSession | null => {
+    if (!isBrowserSameOriginRead(request, origin)) {
+      return null;
+    }
+    const bearer = cookie(request.headers.cookie, "gb_tavern_session");
+    if (bearer === undefined) {
+      return null;
+    }
+    const nowMs = readNow();
+    if (browser !== undefined && browser.expiresAtMs > nowMs && tokensEqual(bearer, browser.bearer)) {
+      return browser;
+    }
+    if (request.method === "GET") {
+      const previous = currentPreviousBrowser();
+      if (previous !== undefined && tokensEqual(bearer, previous.bearer)) {
+        return previous;
+      }
+    }
+    return null;
+  };
+  const issueRenewalBootstrapToken = (renewalOptions?: Readonly<{ ttlMs?: number }>): string => {
+    if (closed) {
+      throw new Error("reference_pipeline_closed");
+    }
+    const minted = createRenewalBootstrapToken(readNow(), renewalOptions?.ttlMs);
+    renewalBootstrapToken = minted;
+    return minted.token;
+  };
+  const presentsPreviousSessionCookie = (request: IncomingMessage): boolean => {
+    const bearer = cookie(request.headers.cookie, "gb_tavern_session");
+    if (bearer === undefined) {
+      return false;
+    }
+    const previous = currentPreviousBrowser();
+    return previous !== undefined && tokensEqual(bearer, previous.bearer);
+  };
   const activeDispatches = new Set<Promise<void>>();
   const activeStreams = new Set<() => void>();
   const dispatch = async (request: IncomingMessage, response: ServerResponse, origin: string): Promise<void> => {
@@ -123,6 +193,13 @@ export function createReferencePipelineDialogueWebRequestHandler(
       return sendProblem(response, 421, "invalid_request");
     if (closed) return sendProblem(response, 503, "chat_service_closed");
     const url = new URL(request.url ?? "/", origin);
+    if (
+      request.method !== "GET" &&
+      url.pathname !== "/api/tavern/v1/bootstrap" &&
+      presentsPreviousSessionCookie(request)
+    ) {
+      return sendProblem(response, 401, "unauthorized");
+    }
     try {
       if (request.method === "POST" && url.pathname === "/api/tavern/v1/bootstrap") {
         if (url.search !== "") return sendProblem(response, 400, "invalid_request");
@@ -130,25 +207,40 @@ export function createReferencePipelineDialogueWebRequestHandler(
         const body = await readJsonBody(request, MAX_BOOTSTRAP_BODY_BYTES);
         if (!bootstrapRequestValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
         const bootstrap = body as Readonly<{ bootstrapToken: string }>;
-        if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken))
+        const nowMs = readNow();
+        const renewal = renewalBootstrapToken;
+        if (renewal !== undefined && tokensEqual(bootstrap.bootstrapToken, renewal.token)) {
+          if (renewal.expiresAtMs <= nowMs) return sendProblem(response, 401, "unauthorized");
+          renewalBootstrapToken = undefined;
+          consumedRenewalBootstrapToken = bootstrap.bootstrapToken;
+        } else if (
+          consumedRenewalBootstrapToken !== undefined &&
+          tokensEqual(bootstrap.bootstrapToken, consumedRenewalBootstrapToken)
+        ) {
           return sendProblem(response, 401, "unauthorized");
-        bootstrapUsed = true;
+        } else if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken)) {
+          return sendProblem(response, 401, "unauthorized");
+        } else {
+          bootstrapUsed = true;
+        }
         const session = Object.freeze({
           bearer: randomToken(),
           csrf: randomToken(),
-          expiresAtMs: Date.now() + BROWSER_TTL_MS,
+          expiresAtMs: hardWallExpiresAtMs ?? nowMs + BROWSER_TTL_MS,
         });
+        const rotatedOut = browser;
         browser = session;
+        hardWallExpiresAtMs = session.expiresAtMs;
+        if (rotatedOut !== undefined && rotatedOut.expiresAtMs > nowMs) {
+          previousBrowser = rotatedOut;
+          previousBrowserGraceExpiresAtMs = nowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+        }
         response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
         return await sendProjectedSnapshot(response, referenceStateFacade, profile, session);
       }
       if (request.method === "POST" && url.pathname === "/api/tavern/v1/messages") {
-        if (url.search !== "" || !isSameOrigin(request, origin)) return sendProblem(response, 401, "unauthorized");
-        const session = authenticate(request, browser, origin);
-        if (session === null) return sendProblem(response, 401, "unauthorized");
-        const csrfHeader = singleHeader(request.headers["x-csrf-token"]);
-        if (csrfHeader === null) return sendProblem(response, 400, "invalid_request");
-        if (!tokensEqual(csrfHeader, session.csrf)) return sendProblem(response, 403, "csrf_failed");
+        const admitted = admitBrokerMutation(request, url, origin, authenticate, (session) => session.csrf);
+        if (!admitted.ok) return sendProblem(response, admitted.status, admitted.code);
         const idempotencyKey = singleHeader(request.headers["idempotency-key"]);
         if (!isIdempotencyKey(idempotencyKey)) return sendProblem(response, 400, "invalid_request");
         const body = await readJsonBody(request, MAX_TAVERN_MESSAGE_BODY_BYTES);
@@ -167,12 +259,8 @@ export function createReferencePipelineDialogueWebRequestHandler(
         return;
       }
       if (request.method === "POST" && url.pathname === "/api/tavern/v1/messages/swipe") {
-        if (url.search !== "" || !isSameOrigin(request, origin)) return sendProblem(response, 401, "unauthorized");
-        const session = authenticate(request, browser, origin);
-        if (session === null) return sendProblem(response, 401, "unauthorized");
-        const csrfHeader = singleHeader(request.headers["x-csrf-token"]);
-        if (csrfHeader === null) return sendProblem(response, 400, "invalid_request");
-        if (!tokensEqual(csrfHeader, session.csrf)) return sendProblem(response, 403, "csrf_failed");
+        const admitted = admitBrokerMutation(request, url, origin, authenticate, (session) => session.csrf);
+        if (!admitted.ok) return sendProblem(response, admitted.status, admitted.code);
         const body = await readJsonBody(request, MAX_BOOTSTRAP_BODY_BYTES);
         if (!TavernBrowserValidatorsV1.SwipeSelectCommandV1Schema.Check(body))
           return sendProblem(response, 400, "invalid_request");
@@ -180,12 +268,8 @@ export function createReferencePipelineDialogueWebRequestHandler(
         return sendJson(response, 200, result);
       }
       if (request.method === "POST" && url.pathname === "/api/tavern/v1/messages/regenerate") {
-        if (url.search !== "" || !isSameOrigin(request, origin)) return sendProblem(response, 401, "unauthorized");
-        const session = authenticate(request, browser, origin);
-        if (session === null) return sendProblem(response, 401, "unauthorized");
-        const csrfHeader = singleHeader(request.headers["x-csrf-token"]);
-        if (csrfHeader === null) return sendProblem(response, 400, "invalid_request");
-        if (!tokensEqual(csrfHeader, session.csrf)) return sendProblem(response, 403, "csrf_failed");
+        const admitted = admitBrokerMutation(request, url, origin, authenticate, (session) => session.csrf);
+        if (!admitted.ok) return sendProblem(response, admitted.status, admitted.code);
         const idempotencyKey = singleHeader(request.headers["idempotency-key"]);
         if (!isIdempotencyKey(idempotencyKey)) return sendProblem(response, 400, "invalid_request");
         const body = await readJsonBody(request, MAX_BOOTSTRAP_BODY_BYTES);
@@ -198,12 +282,8 @@ export function createReferencePipelineDialogueWebRequestHandler(
         request.method === "POST" &&
         /^\/api\/tavern\/v1\/turns\/[A-Za-z0-9_-]{22,128}\/cancel$/u.test(url.pathname)
       ) {
-        if (url.search !== "" || !isSameOrigin(request, origin)) return sendProblem(response, 401, "unauthorized");
-        const session = authenticate(request, browser, origin);
-        if (session === null) return sendProblem(response, 401, "unauthorized");
-        const csrfHeader = singleHeader(request.headers["x-csrf-token"]);
-        if (csrfHeader === null) return sendProblem(response, 400, "invalid_request");
-        if (!tokensEqual(csrfHeader, session.csrf)) return sendProblem(response, 403, "csrf_failed");
+        const admitted = admitBrokerMutation(request, url, origin, authenticate, (session) => session.csrf);
+        if (!admitted.ok) return sendProblem(response, admitted.status, admitted.code);
         const body = await readJsonBody(request, MAX_BOOTSTRAP_BODY_BYTES);
         if (!cancelTurnRequestValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
         const turnHandle = url.pathname.split("/")[5];
@@ -223,7 +303,7 @@ export function createReferencePipelineDialogueWebRequestHandler(
       }
       if (request.method === "POST" && url.pathname === "/api/tavern/v1/message-submission-status") {
         if (url.search !== "" || !isSameOrigin(request, origin)) return sendProblem(response, 401, "unauthorized");
-        if (authenticate(request, browser, origin) === null) return sendProblem(response, 401, "unauthorized");
+        if (authenticate(request, origin) === null) return sendProblem(response, 401, "unauthorized");
         const body = await readJsonBody(request, MAX_BOOTSTRAP_BODY_BYTES);
         if (!submissionStatusRequestValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
         const status = await pipelineService.readSubmissionStatus(
@@ -236,7 +316,7 @@ export function createReferencePipelineDialogueWebRequestHandler(
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/events") {
         if (url.searchParams.has("unexpected") || (await hasRequestBody(request)))
           return sendProblem(response, 400, "invalid_request");
-        if (!isBrowserSameOriginRead(request, origin) || authenticate(request, browser, origin) === null)
+        if (!isBrowserSameOriginRead(request, origin) || authenticate(request, origin) === null)
           return sendProblem(response, 401, "unauthorized");
         if (eventStream === undefined) return sendProblem(response, 404, "profile_operation_unavailable");
         const apiVersion = url.searchParams.get("apiVersion");
@@ -287,13 +367,13 @@ export function createReferencePipelineDialogueWebRequestHandler(
       }
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/state") {
         if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
-        const session = authenticate(request, browser, origin);
+        const session = authenticate(request, origin);
         if (session === null) return sendProblem(response, 401, "unauthorized");
         return await sendProjectedSnapshot(response, referenceStateFacade, profile, session);
       }
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/draft") {
         if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
-        if (!authenticate(request, browser, origin)) return sendProblem(response, 401, "unauthorized");
+        if (!authenticate(request, origin)) return sendProblem(response, 401, "unauthorized");
         const draft = await referenceStateFacade.readDraft();
         if (!TavernBrowserValidatorsV1.BrowserDraftV1Schema.Check(draft))
           return sendProblem(response, 409, "state_reconciliation_required");
@@ -327,9 +407,14 @@ export function createReferencePipelineDialogueWebRequestHandler(
       activeDispatches.add(active);
       void active.finally(() => activeDispatches.delete(active));
     },
+    issueRenewalBootstrapToken,
     async close() {
       closed = true;
       browser = undefined;
+      previousBrowser = undefined;
+      previousBrowserGraceExpiresAtMs = 0;
+      hardWallExpiresAtMs = undefined;
+      renewalBootstrapToken = undefined;
       for (const close of [...activeStreams]) close();
       // Closing sockets interrupts transport but cannot prove an already
       // admitted facade read is no longer using the mounted lease. Drain the
@@ -500,34 +585,6 @@ async function hasRequestBody(request: IncomingMessage): Promise<boolean> {
   }
   return hasBody;
 }
-function authenticate(
-  request: IncomingMessage,
-  browser: BrowserSession | undefined,
-  origin: string,
-): BrowserSession | null {
-  if (
-    browser === undefined ||
-    browser.expiresAtMs < Date.now() ||
-    !isBrowserSameOriginRead(request, origin) ||
-    !tokensEqual(cookie(request.headers.cookie, "gb_tavern_session") ?? "", browser.bearer)
-  )
-    return null;
-  return browser;
-}
-function isSameOrigin(request: IncomingMessage, origin: string): boolean {
-  return request.headers.origin === origin;
-}
-/**
- * Browsers do not permit script to set Origin and may omit it on same-origin
- * safe-method fetches.  A P3 read therefore accepts an exact Origin when it
- * exists, or an origin-less browser same-origin Fetch Metadata request.  It
- * still requires the unguessable Strict browser-session cookie.
- */
-function isBrowserSameOriginRead(request: IncomingMessage, origin: string): boolean {
-  const requestOrigin = request.headers.origin;
-  if (requestOrigin !== undefined) return requestOrigin === origin;
-  return request.headers["sec-fetch-site"] === "same-origin";
-}
 function sendProblem(response: ServerResponse, status: number, code: ProblemCode): void {
   const problem = {
     type: `urn:gamebuddy:tavern:${code}`,
@@ -637,9 +694,6 @@ function isIdempotencyKey(value: string | null): value is string {
   return value !== null && /^[A-Za-z0-9_-]{22}$/u.test(value);
 }
 
-function isExactLoopbackHost(request: IncomingMessage, port: number): boolean {
-  return request.headers.host === `${LOOPBACK_HOST}:${port}`;
-}
 function randomToken(): string {
   return randomBytes(32).toString("base64url");
 }
