@@ -1,7 +1,7 @@
 {
   "note": "Diagnostic print sites per production host/src file. Update deliberately, in its own commit, when a new bounded operational record is added.",
-  "revision": "eb587a0fc",
-  "total": 77,
+  "revision": "fc03d8d82",
+  "total": 78,
   "counts": {
     "bootstrap/entry/desktop-host-entry.internal.ts": 1,
     "companion-activity.ts": 1,
@@ -21,7 +21,7 @@
     "magic-context-content-language.ts": 1,
     "main.ts": 1,
     "receipt-replay.ts": 1,
-    "runtime-core.internal.ts": 15,
+    "runtime-core.internal.ts": 16,
     "tavern/catalog-service.ts": 4,
     "tavern/chat-pipeline-service.ts": 1,
     "tavern/chat-thread-store.ts": 1,

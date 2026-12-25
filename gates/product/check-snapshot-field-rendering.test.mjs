@@ -130,6 +130,10 @@ function withoutStaminaFact(source) {
   return rewritten;
 }
 
+function withoutStaminaInFactBrief(source) {
+  return source.replace(/\bstamina\b/gu, "staminaHidden").replace(/\bexhausted\b/gu, "exhaustedHidden");
+}
+
 const codes = (violations) => violations.map((violation) => violation.code);
 const dispositionOf = (reading, field) => reading.dispositions.find((entry) => entry.field === field);
 
@@ -200,7 +204,10 @@ test("a field the prose stops rendering is named, so a published fact cannot go 
 
 test("a fact printed only for the player is named, because the player's surface is not her view", async () => {
   const reading = await withFixtureRoot(
-    treeWithAPlayerSurface({ vocabulary: withoutStaminaFact(readReal(SOURCES.vocabulary)) }),
+    treeWithAPlayerSurface({
+      vocabulary: withoutStaminaFact(readReal(SOURCES.vocabulary)),
+      factBrief: withoutStaminaInFactBrief(readReal(SOURCES.factBrief)),
+    }),
     (root) => auditSnapshotRendering({ root, renderers: [...RENDERER_SOURCES, PLAYER_HUD_RENDERER] }),
   );
   assert.deepEqual(

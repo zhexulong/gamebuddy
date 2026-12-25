@@ -284,9 +284,16 @@ export function observationToolNames(source) {
   const producer = functionBody(blankCommentText(source), PRODUCER_FUNCTION);
   if (producer === null) return null;
   const names = new Set();
+  const constants = new Map();
+  for (const match of source.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*"([^"]+)"/gu)) {
+    constants.set(match[1], match[2]);
+  }
   for (const part of producer.split("defineTool({").slice(1)) {
-    const match = /\bname:\s*"([a-z][a-z0-9_]*)"/u.exec(part);
-    if (match?.[1] !== undefined) names.add(match[1]);
+    const match = /\bname:\s*(?:"([a-z][a-z0-9_]*)"|([A-Za-z_$][\w$]*))/u.exec(part);
+    if (match === null) continue;
+    const name = match[1] ?? constants.get(match[2]);
+    if (name === undefined) return null;
+    names.add(name);
   }
   return Object.freeze([...names].sort());
 }

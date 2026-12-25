@@ -594,7 +594,7 @@ test("an arm that dispatches through an owned authority resolves the settlement 
   assert.ok(bodies !== null, "the authority must be locatable, or these assertions prove nothing");
   assert.deepEqual(
     bodies.map((body) => body.name),
-    ["Offer", "Pump"],
+    ["Offer", "Pump", "TryCancelActive", "TryHandleCancel"],
     "the settlement is the method the Mod calls on the same field, not a name this gate knows",
   );
   const joined = bodies.map((body) => body.text).join("\n");

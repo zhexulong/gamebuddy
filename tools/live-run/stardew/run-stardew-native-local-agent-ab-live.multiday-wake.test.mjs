@@ -789,7 +789,8 @@ test("the runner reads the owner's own strings for both markers, so neither can 
   );
   assert.equal(runnerMarker, ownerMarker, "the blind marker must be the owner's wording, not a second copy of it");
 
-  const arrivalLineOwner = /companion_arrival: "([^"]+)",/u.exec(factBrief)?.[1];
+  const worldFactKindZh = factBrief.slice(factBrief.indexOf("const WORLD_FACT_KIND_ZH"));
+  const arrivalLineOwner = /companion_arrival: "([^"]+)",/u.exec(worldFactKindZh)?.[1];
   const runnerArrivalLine = /const arrivalLine = "- ([^"]+)";/u.exec(RUNNER_SURFACE_SOURCE)?.[1];
   assert.ok(
     (arrivalLineOwner ?? "").length > 0,

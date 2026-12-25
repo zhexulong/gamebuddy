@@ -92,13 +92,13 @@ export async function verifySevenNightStorageInvariants({ continuityId, runtimeC
     (await listGameBuddyOngoingNotes({ continuityId, runtimeCwd, saveId: saveA, currentTotalDays: 1 })).length === 0 &&
     (await store.read(saveA, { currentTotalDays: 0 })).premisesText === null;
 
-  // Day 4 prune: aftermath (written day 2, age 2 > 1) drains, personal_thought (age 2 <= 3) stays.
-  await pruneGameBuddyOngoingNotes({ continuityId, runtimeCwd, saveId: saveA, currentTotalDays: 4 });
-  const day4Notes = await listGameBuddyOngoingNotes({ continuityId, runtimeCwd, saveId: saveA, currentTotalDays: 4 });
-  const aftermathDrainedAfterOneDay =
+  // Day 5 prune: aftermath (written day 2, age 3 > 2) drains, personal_thought (age 3 <= 3) stays.
+  await pruneGameBuddyOngoingNotes({ continuityId, runtimeCwd, saveId: saveA, currentTotalDays: 5 });
+  const day5Notes = await listGameBuddyOngoingNotes({ continuityId, runtimeCwd, saveId: saveA, currentTotalDays: 5 });
+  const aftermathDrainedAfterTwoDays =
     day3Notes.some((n) => n.ongoingKind === "aftermath") &&
-    !day4Notes.some((n) => n.ongoingKind === "aftermath") &&
-    day4Notes.some((n) => n.ongoingKind === "personal_thought");
+    !day5Notes.some((n) => n.ongoingKind === "aftermath") &&
+    day5Notes.some((n) => n.ongoingKind === "personal_thought");
 
   // Day 6 prune: personal_thought (written day 2, age 4 > 3) drains cleanly.
   await pruneGameBuddyOngoingNotes({ continuityId, runtimeCwd, saveId: saveA, currentTotalDays: 6 });
@@ -125,7 +125,7 @@ export async function verifySevenNightStorageInvariants({ continuityId, runtimeC
     zeroPremiseDrift,
     saveBIsolated,
     rollbackFenced,
-    aftermathDrainedAfterOneDay,
+    aftermathDrainedAfterTwoDays,
     personalThoughtDrainedAfterThreeDays,
     playerLockedImmutable,
   });

@@ -27,7 +27,7 @@ test("seven-night adversarial storage invariants reject biased fake summaries, e
       zeroPremiseDrift: true,
       saveBIsolated: true,
       rollbackFenced: true,
-      aftermathDrainedAfterOneDay: true,
+      aftermathDrainedAfterTwoDays: true,
       personalThoughtDrainedAfterThreeDays: true,
       playerLockedImmutable: true,
     });
