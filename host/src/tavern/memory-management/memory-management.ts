@@ -230,10 +230,7 @@ export function createMemoryManagementService(
     // function of the content - keyed on the process, one unchanged projection produced a different revision
     // after every remount, so the CAS refused writes for rows nobody had touched. Continuity scoping comes in
     // through the handles it hashes and through the derivation itself.
-    const projectionRevision = project(
-      "projection",
-      JSON.stringify({ memories, chapters, sharedPremises, notes }),
-    );
+    const projectionRevision = project("projection", JSON.stringify({ memories, chapters, sharedPremises, notes }));
     const result: MemoryReadV1 = Object.freeze({
       apiVersion: TAVERN_BROWSER_API_VERSION,
       projectionRevision,
