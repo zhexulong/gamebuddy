@@ -2,8 +2,9 @@
  * Guest-side real-page journey for the Windows Sandbox: called by ui-loop.ps1 with a portable node.exe and
  * playwright-core, against the packaged GameBuddy.Desktop.exe's own Host on a clean machine with no .NET/Node.
  *
- * export phase: open the real launch URL, create a memory in the Memory panel, lock/unlock it, archive it,
- *   export the whole-profile backup from Settings, then import that same file (queued for the next start).
+ * export phase: open the real launch URL, create a memory in the Memory panel, lock/unlock it, export the whole-profile
+ *   backup from Settings while the row is active, archive the row (so durable state differs from the archive), then import
+ *   that same file (queued for the next start).
  * verify phase: open the fresh launch URL after the launcher restart, and assert the archived memory is back
  *   in its active/lockable state — the staged restore was applied by the real Host before it mounted stores.
  *
@@ -67,6 +68,19 @@ function sentinelRow(panel) {
   return panel.locator("[data-memory-handle]").filter({ hasText: SENTINEL }).first();
 }
 
+async function openSettingsAdvanced(page) {
+  await page
+    .getByRole("button", { name: /^(Settings|设置)$/u })
+    .first()
+    .click();
+  await page.locator('[id="settings-tab-advanced"]').waitFor({ state: "visible", timeout: 30_000 });
+  await page.locator('[id="settings-tab-advanced"]').click();
+  const section = page.locator("[data-profile-backup-section]");
+  await section.waitFor({ state: "visible", timeout: 30_000 });
+  if ((await section.getAttribute("open")) === null) await section.locator("summary").click();
+  return section;
+}
+
 async function exportPhase(browser, url) {
   const context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
@@ -104,36 +118,8 @@ async function exportPhase(browser, url) {
   await sentinelRow(panel).locator("[data-memory-lock]").waitFor({ state: "visible", timeout: 20_000 });
   note("memory-unlocked");
 
-  // Archive the row: the backup already holds the active row, so a restored DB makes it active again.
-  await sentinelRow(panel)
-    .getByRole("button", { name: /^(Archive memory|归档记忆)$/u })
-    .click();
-  await sentinelRow(panel)
-    .getByRole("button", { name: /^(Confirm archive|确认归档)$/u })
-    .click();
-  await waitUntil(
-    async () => {
-      const row = sentinelRow(panel);
-      if ((await row.count()) === 0) return false;
-      const text = await row.innerText();
-      return /Archived|已归档/u.test(text) && (await row.locator("[data-memory-lock]").count()) === 0;
-    },
-    30_000,
-    "memory row did not reach the archived state after Confirm archive",
-  );
-  result.archived = true;
-  note("memory-archived");
-
-  // Settings -> Advanced -> backup section: export the whole-profile archive, then import it back.
-  await page
-    .getByRole("button", { name: /^(Settings|设置)$/u })
-    .first()
-    .click();
-  await page.locator('[id="settings-tab-advanced"]').waitFor({ state: "visible", timeout: 30_000 });
-  await page.locator('[id="settings-tab-advanced"]').click();
-  const section = page.locator("[data-profile-backup-section]");
-  await section.waitFor({ state: "visible", timeout: 30_000 });
-  await section.locator("summary").click();
+  // Export first, while the row is active: this archive is the state the restore must bring back.
+  let section = await openSettingsAdvanced(page);
   await page.screenshot({ path: join(outDir, "ui-export-before.png"), fullPage: false }).catch(() => undefined);
   const downloadPromise = page.waitForEvent("download", { timeout: 20_000 });
   await section.locator("[data-profile-backup-export]").click();
@@ -161,14 +147,37 @@ async function exportPhase(browser, url) {
     throw new Error(`exported archive lists ${result.backupAuthorities} authorities, expected 8`);
   note("backup-exported", { bytes: result.backupBytes, authorities: result.backupAuthorities });
 
+  // Archive after the export: the durable state is now different from the archive, so only a real restore
+  // applied at the next Host start brings the row back to active.
+  const memoryPanel = await openMemory(page);
+  await sentinelRow(memoryPanel)
+    .getByRole("button", { name: /^(Archive memory|归档记忆)$/u })
+    .click();
+  await sentinelRow(memoryPanel)
+    .getByRole("button", { name: /^(Confirm archive|确认归档)$/u })
+    .click();
+  await waitUntil(
+    async () => {
+      const row = sentinelRow(memoryPanel);
+      if ((await row.count()) === 0) return false;
+      const text = await row.innerText();
+      return /Archived|已归档/u.test(text) && (await row.locator("[data-memory-lock]").count()) === 0;
+    },
+    30_000,
+    "memory row did not reach the archived state after Confirm archive",
+  );
+  result.archived = true;
+  note("memory-archived");
+
+  section = await openSettingsAdvanced(page);
+  const notice = page.locator("[data-profile-backup-notice]").filter({ hasText: /Restart|重启/u });
   await section.locator("[data-profile-backup-import-input]").setInputFiles(backupPath);
-  const notice = page.locator("[data-profile-backup-notice]");
   await notice.waitFor({ state: "visible", timeout: 60_000 });
   const noticeText = (await notice.innerText()).trim();
   const noticeClass = (await notice.getAttribute("class")) ?? "";
   result.importNotice = noticeText;
   result.importNoticeClass = noticeClass;
-  if (!noticeClass.includes("success-banner") || !/Restart|重启/u.test(noticeText))
+  if (!noticeClass.includes("success-banner"))
     throw new Error(`import notice was not a queued-restore success: ${noticeClass} :: ${noticeText}`);
   note("backup-import-staged");
 

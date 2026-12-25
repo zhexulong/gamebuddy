@@ -30,14 +30,12 @@ function Stop-Launcher {
     if ($id -gt 0) {
         $children = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $id) -ErrorAction SilentlyContinue |
             ForEach-Object { [int]$_.ProcessId })
-        if (Get-Process -Id $id -ErrorAction SilentlyContinue) {
-            Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
-        }
+        & "$env:SystemRoot\System32\taskkill.exe" /PID $id /T /F *> $null
     }
     Start-Sleep -Seconds 4
     foreach ($child in $children) {
         if (Get-Process -Id $child -ErrorAction SilentlyContinue) {
-            Stop-Process -Id $child -Force -ErrorAction SilentlyContinue
+            & "$env:SystemRoot\System32\taskkill.exe" /PID $child /T /F *> $null
         }
     }
     Start-Sleep -Seconds 2
@@ -53,6 +51,15 @@ function Start-Launcher([string]$SharePath, [string]$Root, [string]$Capture) {
     $waited = 0
     while ($waited -lt 120 -and -not (Test-Path -LiteralPath (Join-Path $SharePath 'launch-origin.txt'))) {
         if ($process.HasExited) { return 'FAIL:launcher-exited-before-handoff' }
+        if ($waited -ge 3 -and (($waited - 3) % 2 -eq 0)) {
+            # A restarted launcher opens the presentation only on first run; a second invocation carries the
+            # same Open intent a tray click does, so the primary presents the restored Host.
+            $secondary = Start-Process -FilePath (Join-Path $Root 'GameBuddy.Desktop.exe') -WorkingDirectory $Root -PassThru -WindowStyle Hidden
+            if ($null -ne $secondary) {
+                $secondary.WaitForExit(4000) | Out-Null
+                if (-not $secondary.HasExited) { Stop-Process -Id $secondary.Id -Force -ErrorAction SilentlyContinue }
+            }
+        }
         Start-Sleep -Seconds 1
         $waited++
     }
@@ -103,7 +110,6 @@ try {
     }
 
     Stop-Launcher
-    $handoff = Start-Launcher $Share $ProgramRoot $CaptureExe
     $handoff = Start-Launcher $Share $ProgramRoot $CaptureExe
     Record 'ui' 'restart handoff launch URL captured' $handoff
     if ($handoff -eq 'ok') {

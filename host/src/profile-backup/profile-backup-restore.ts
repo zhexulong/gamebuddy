@@ -208,7 +208,7 @@ function validateEntry(
   if (keys.length !== (hasSchemaVersion ? 5 : 4)) return { ok: false, reason: "entry_invalid" };
   if (!["path", "bytes", "sha256", "content"].every((key) => Object.hasOwn(raw, key)))
     return { ok: false, reason: "entry_invalid" };
-  if (hasSchemaVersion && !positiveSafeInteger(raw.schemaVersion)) return { ok: false, reason: "entry_invalid" };
+  if (hasSchemaVersion && !positiveOrZero(raw.schemaVersion)) return { ok: false, reason: "entry_invalid" };
   const segments = relativeSegments(raw.path);
   if (segments === null) return { ok: false, reason: "entry_invalid" };
   if (!pathWithinAuthority(authority, segments, contextKey)) return { ok: false, reason: "entry_invalid" };

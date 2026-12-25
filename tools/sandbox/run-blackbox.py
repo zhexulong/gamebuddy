@@ -114,6 +114,9 @@ def stage(gate_source, setup_source):
         path = SHARE / stale
         if path.exists():
             path.unlink()
+    operational = SHARE / "operational"
+    if operational.exists():
+        shutil.rmtree(operational)
     print("cleared previous artifacts")
 
 

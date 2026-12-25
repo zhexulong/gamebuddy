@@ -135,6 +135,23 @@ test("an exported profile restores into another runtime root: authorities replac
   }
 });
 
+test("an archive from an unversioned SQLite authority carries schemaVersion 0 and still validates", async () => {
+  const { source, document } = await exportedDocument();
+  try {
+    const withZeroVersion = mutated(document, (value) => {
+      value.authorities.find((authority: { id: string }) => authority.id === "continuity").entries[0].schemaVersion = 0;
+    });
+    const validated = validateProfileBackupDocument(withZeroVersion, manifestFor(source));
+    assert.equal(
+      validated.ok,
+      true,
+      "PRAGMA user_version 0 is an ordinary unversioned SQLite authority, not a malformed entry",
+    );
+  } finally {
+    await rm(source, { recursive: true, force: true });
+  }
+});
+
 test("a malformed, foreign, tampered or escaping archive is refused with a named reason before anything is written", async () => {
   const { source, document } = await exportedDocument();
   try {

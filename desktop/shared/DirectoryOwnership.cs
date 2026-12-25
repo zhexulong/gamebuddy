@@ -35,7 +35,6 @@ internal static class CurrentUserDirectoryOwnership
             {
                 return false;
             }
-            EnableAssignedOwnerPrivilege(token);
             NativeMethods.GetTokenInformation(token, TokenInformationClassUser, nint.Zero, 0, out var requiredLength);
             if (requiredLength == 0)
             {
@@ -78,45 +77,10 @@ internal static class CurrentUserDirectoryOwnership
         }
     }
 
-    private static void EnableAssignedOwnerPrivilege(nint token)
-    {
-        foreach (var privilegeName in new[] { "SeRestorePrivilege", "SeTakeOwnershipPrivilege" })
-        {
-            if (!NativeMethods.LookupPrivilegeValueW(null, privilegeName, out var luid))
-            {
-                continue;
-            }
-            var privileges = new TokenPrivileges
-            {
-                PrivilegeCount = 1,
-                Luid = luid,
-                Attributes = SePrivilegeEnabled,
-            };
-            NativeMethods.AdjustTokenPrivileges(token, false, ref privileges, 0, nint.Zero, nint.Zero);
-        }
-    }
-
-    private const uint SePrivilegeEnabled = 0x00000002;
-
     [StructLayout(LayoutKind.Sequential)]
     private struct TokenUser
     {
         public nint UserSid;
-        public uint Attributes;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Luid
-    {
-        public uint LowPart;
-        public int HighPart;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct TokenPrivileges
-    {
-        public uint PrivilegeCount;
-        public Luid Luid;
         public uint Attributes;
     }
 
@@ -141,20 +105,6 @@ internal static class CurrentUserDirectoryOwnership
             nint tokenInformation,
             uint tokenInformationLength,
             out uint returnLength);
-
-        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool LookupPrivilegeValueW(string? systemName, string name, out Luid luid);
-
-        [DllImport("advapi32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        internal static extern bool AdjustTokenPrivileges(
-            nint tokenHandle,
-            [MarshalAs(UnmanagedType.Bool)] bool disableAllPrivileges,
-            ref TokenPrivileges newState,
-            uint bufferLength,
-            nint previousState,
-            nint returnLength);
 
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         internal static extern uint SetNamedSecurityInfoW(
