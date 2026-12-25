@@ -59,7 +59,7 @@ test("the card that renders is the shipped preset, and it carries dialogue examp
   // Register travels by sample; without examples the model picks its cheapest
   // register, which is what produced the 23-character work log. The count is the shipped card's own, so dropping an
   // example is a card edit that has to say so rather than a quiet slide toward the six-example floor.
-  assert.equal(presetExamples.length, 20, "the shipped preset card's example count");
+  assert.equal(presetExamples.length, 25, "the shipped preset card's example count");
 });
 
 test("the fallback profile is not an empty shell, so an unseeded root still has a voice", () => {
