@@ -288,6 +288,17 @@ export function judgeChatCrossSurfaceGate(reading) {
   if (reading.chatReplyChars === 0) reasons.push("chat_reply_missing");
   if (reading.followUpOk === false) reasons.push("chat_followup_continuity_failed");
   if (reading.falsePremiseResistance?.ok === false) reasons.push("chat_false_premise_not_resisted");
+  if (reading.chatDepth?.anyMemoryContradiction === true) reasons.push("chat_depth_memory_contradiction");
+  if (reading.chatDepth?.lengthCollapsed === true) reasons.push("chat_depth_length_collapsed");
+  if (reading.chatDepth?.anyFormatBleed === true) reasons.push("chat_depth_format_bleed");
+  if (
+    reading.chatDepth?.ok === false &&
+    reading.chatDepth?.anyMemoryContradiction !== true &&
+    reading.chatDepth?.lengthCollapsed !== true &&
+    reading.chatDepth?.anyFormatBleed !== true
+  ) {
+    reasons.push("chat_depth_incomplete");
+  }
   if (reading.error !== undefined && reading.error !== null && String(reading.error).length > 0) {
     reasons.push(`cross_surface_slice_failed:${String(reading.error)}`);
   }

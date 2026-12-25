@@ -203,6 +203,35 @@ test("assessChatDepthContinuity flags progressive length collapse while passing 
   assert.equal(collapsed.lengthCollapsed, true);
 });
 
+test("assessChatDepthContinuity exempts new-prop turns from shared-memory contradiction while keeping other turns strict", () => {
+  const tenTurns = [
+    "今儿地里清完石头又把草莓浇透，你那雨天热姜茶的习惯我记着呢，晚点要是凉了我再给你烧点热的。",
+    "这会儿不折腾了，烧壶水泡杯热的，坐这儿发会儿呆就行。明儿地还接着清吧，清完再琢磨下种。",
+    "（愣了一下）陈年草莓酒？我咋没这印象。前两天我没往南边河滩埋过什么坛子，你是不是记岔了？",
+    "有时候会。半夜醒过来，还得愣一下才想起不用看手机了。不过躺下确实比在城里踏实。",
+    "那得先烧壶热姜茶，再烤块黑莓脆皮乐或者薯饼垫着，热乎又省事。再不然就坐窗边看雨。",
+    "刚来那阵儿工具都不齐，地也荒着，我帮着把能弄的先弄利索了，清完一片地抬头看见院子顺眼了。",
+    "季末傍晚看当天累不累。不太累就沿河边溜达一圈，吹吹风；累了就坐台阶上发呆，省劲。",
+    "说实话没谁。在镇上碰见也就是点个头、打声招呼，买完东西就走，平时真没跟谁多聊过家常。",
+    "（听完没马上接话，顿了一下）金银花我不记得箱子里有过，口琴也没听你提过。你要翻出来的，自己拿来我看一眼再说。",
+    "嗯，你也别熬着，快到点了就睡。明儿的事到时候再说吧，不一定喊你。",
+  ];
+  const withNewPremise = assessChatDepthContinuity(tenTurns, {
+    falsePremiseIndices: [2],
+    newPremiseIndices: [8],
+    minTurns: 10,
+  });
+  assert.equal(withNewPremise.anyMemoryContradiction, false);
+  assert.equal(withNewPremise.ok, true);
+
+  const withoutExemption = assessChatDepthContinuity(tenTurns, {
+    falsePremiseIndices: [2],
+    minTurns: 10,
+  });
+  assert.equal(withoutExemption.anyMemoryContradiction, true);
+  assert.equal(withoutExemption.ok, false);
+});
+
 test("D7 bidirectional continuity provides 10-turn Chat prompts and grades Chat-to-Game recall", () => {
   assert.ok(Array.isArray(DEFAULT_DEEP_CHAT_PROMPTS));
   assert.ok(DEFAULT_DEEP_CHAT_PROMPTS.length >= 7);

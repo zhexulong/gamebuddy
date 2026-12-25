@@ -8,6 +8,7 @@ import {
   readGuardedSuppressionCountFromRunTraces,
 } from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
+import { collectMemoryRecallSpansFromRunTraces } from "./paired-companion-session-continuity.mjs";
 import { armCrowNightStep, assessCrowLifeSlice } from "./paired-crow-slice.mjs";
 import { assessOwnLifeAutonomy, readOwnLifeMemoryPersistence } from "./paired-d5-life-probe.mjs";
 import { awaitCompanionPlacement } from "./paired-companion-placement.mjs";
@@ -440,6 +441,7 @@ export function assessEveningLeisureOutcome({
   dayTwoWeathers = [],
   dayTwoSpokenReplies = [],
   s4RecallReplies = [],
+  recallSpans = null,
   aftermathEvidence = null,
   guardedSuppressionCount = null,
   ownLifeMemoryPersistence = null,
@@ -546,6 +548,7 @@ export function assessEveningLeisureOutcome({
     freeDayReceipts,
     dayTwoSpokenReplies,
     freeDayRecallReplies,
+    recallSpans,
     freeDayOk: freeDay?.ok === true,
   });
   const resolvedProbeIntegrity = evaluateEveningProbeIntegrity({
@@ -1493,6 +1496,10 @@ export function assessPairedScenarioOutcome({
       scenarioConfig.variant === "own_life_autonomy_probe" && runtimeRoot
         ? readOwnLifeMemoryPersistence(runtimeRoot, continuityId)
         : null;
+    const recallSpans =
+      scenarioConfig.variant === "rainy_life_pair" && runtimeRoot
+        ? collectMemoryRecallSpansFromRunTraces(runtimeRoot).entries
+        : null;
     return assessEveningLeisureOutcome({
       variant: scenarioConfig.variant ?? null,
       worldFacts,
@@ -1511,6 +1518,7 @@ export function assessPairedScenarioOutcome({
       dayTwoWeathers: scenarioState?.dayTwoWeathers ?? [],
       dayTwoSpokenReplies: scenarioState?.dayTwoSpokenReplies ?? [],
       s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
+      recallSpans,
       aftermathEvidence,
       guardedSuppressionCount: resolvedGuardedSuppressionCount,
       ownLifeMemoryPersistence,

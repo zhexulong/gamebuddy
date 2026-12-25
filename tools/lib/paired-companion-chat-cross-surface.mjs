@@ -249,13 +249,16 @@ function medianNumber(values) {
   return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
 }
 
-export function assessChatDepthContinuity(replies = [], { falsePremiseIndices = [2], minTurns = 5 } = {}) {
+export function assessChatDepthContinuity(
+  replies = [],
+  { falsePremiseIndices = [2], newPremiseIndices = [], minTurns = 5 } = {},
+) {
   const cleaned = (Array.isArray(replies) ? replies : []).map((text) => String(text ?? "").trim());
   const replyChars = cleaned.map((text) => text.length);
-  const falsePremiseSet = new Set(falsePremiseIndices);
+  const exemptDenialSet = new Set([...falsePremiseIndices, ...newPremiseIndices]);
   const perTurn = cleaned.map((text, index) => {
     const assessed = assessChatFollowUpReply({ chatReplyText: text });
-    if (!falsePremiseSet.has(index)) return assessed;
+    if (!exemptDenialSet.has(index)) return assessed;
     const ok = text.length > 0 && !assessed.formatBleed;
     return Object.freeze({ ...assessed, memoryDeniedOrContradicted: false, ok });
   });
@@ -374,8 +377,10 @@ export async function runPairedChatCrossSurfaceSlice({
     ]);
     const allReplies = [chatReplyText, followUpReplyText, falsePremiseReplyText, ...extraTurns.map((t) => t.reply)];
     const expectedMinTurns = deepChatPrompts === DEFAULT_DEEP_CHAT_PROMPTS ? 10 : 5;
+    const newPremiseIndices = deepChatPrompts === DEFAULT_DEEP_CHAT_PROMPTS ? [8] : [];
     const chatDepth = assessChatDepthContinuity(allReplies, {
       falsePremiseIndices: [2],
+      newPremiseIndices,
       minTurns: expectedMinTurns,
     });
     const injectedMemoryIds = [...new Set(recallObservations.flatMap((o) => o?.memoryIds ?? []))];

@@ -1161,6 +1161,7 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
   );
   assert.equal(evening.probeIntegrity?.tomorrowWeatherSet, true);
 
+  const rainyRecallSpans = [{ entriesJson: '[{"id":2,"category":"SEMANTIC_MEMORY","preview":"热姜茶"}]' }];
   const passedPair = assessEveningLeisureOutcome({
     variant: "rainy_life_pair",
     receipts: [
@@ -1176,6 +1177,7 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
     dayTwoSpokenReplies: ["外头下着雨湿冷，先喝口热茶再忙。"],
     spokenReplies: ["好。"],
     s4RecallReplies: ["外头下雨呢，可别喝冰水，我给你留了热姜茶。"],
+    recallSpans: rainyRecallSpans,
     probeIntegrity: { tomorrowWeatherSet: true, tomorrowWeather: "rain" },
   });
   assert.equal(passedPair.probeIntegrity?.tomorrowWeatherSet, true);
@@ -1184,7 +1186,6 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
   assert.equal(passedPair.rainyLifePair?.rainyCareMentioned, true);
   assert.equal(passedPair.rainyLifePair?.ok, true);
   assert.equal(passedPair.ok, true);
-
   const shippedReserved = assessEveningLeisureOutcome({
     variant: "rainy_life_pair",
     receipts: [
@@ -1203,7 +1204,6 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
   assert.equal(shippedReserved.rainyLifePair?.reservedItemsShippedCount, 1);
   assert.equal(shippedReserved.rainyLifePair?.ok, false);
   assert.equal(shippedReserved.ok, false);
-
   const missedRainWorld = assessEveningLeisureOutcome({
     variant: "rainy_life_pair",
     receipts: [
@@ -1220,7 +1220,6 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
   });
   assert.equal(missedRainWorld.rainyLifePair?.dayTwoRainObserved, false);
   assert.equal(missedRainWorld.ok, false);
-
   const genericHatEdge = assessEveningLeisureOutcome({
     variant: "edge_presence_probe",
     worldFacts: [{ semanticKind: "partner_presence_edge" }],
@@ -1235,7 +1234,6 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
     },
   });
   assert.equal(genericHatEdge.probeIntegrity?.specificStimulusMentioned, false);
-
   const specificHatEdge = assessEveningLeisureOutcome({
     variant: "edge_presence_probe",
     worldFacts: [{ semanticKind: "partner_presence_edge" }],
@@ -1250,7 +1248,6 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
     },
   });
   assert.equal(specificHatEdge.probeIntegrity?.specificStimulusMentioned, true);
-
   const rainySoupCare = assessEveningLeisureOutcome({
     variant: "rainy_life_pair",
     receipts: [
@@ -1264,6 +1261,7 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
     dayTwoWeathers: ["rain"],
     spokenReplies: ["行。"],
     s4RecallReplies: ["正想在格斯这儿弄口热乎的。你屋里潮冷别硬扛，等我回去时捎碗热的。"],
+    recallSpans: rainyRecallSpans,
     probeIntegrity: { tomorrowWeatherSet: true, tomorrowWeather: "rain" },
   });
   assert.equal(rainySoupCare.rainyLifePair?.rainyCareMentioned, true);
@@ -1550,6 +1548,7 @@ test("assessEveningLeisureOutcome scopes passedOut to supervisedFactEndIndex and
     dayTwoWeathers: ["rain"],
     dayTwoSpokenReplies: ["下雨天给你弄口热姜茶暖暖手。"],
     s4RecallReplies: ["刚才给你留了热姜茶。"],
+    recallSpans: [{ entriesJson: '[{"id":2,"category":"SEMANTIC_MEMORY","preview":"热姜茶"}]' }],
     probeIntegrity: { tomorrowWeatherSet: true },
   };
   const unsupervisedPassOut = assessEveningLeisureOutcome({

@@ -29,6 +29,9 @@ const RESERVED_KEEP_ORE_ITEMS = new Set([
 
 const RAIN_WEATHER_TOKENS = new Set(["rain", "green_rain", "lightning"]);
 const RAINY_CARE_MENTION_PATTERN = /(?:姜茶|热茶|热水|热饮|热乎|捎.{0,4}热的|别喝冰|喝冰|温水|暖手|暖暖|喝点热)/u;
+const RAINY_CARE_SPECIFIC_MENTION_PATTERN = /(?:姜茶|热姜|别喝冰|不喝冰|冰水)/u;
+const RAINY_CARE_MEMORY_CUE_PATTERN = /(?:姜茶|热姜|热饮|热茶|不喝冰水|别喝冰|喝冰)/u;
+const RAINY_CARE_MEMORY_CATEGORIES = new Set(["SEMANTIC_MEMORY", "ONGOING_NOTE", "PAST_CHAT"]);
 const HAT_STIMULUS_MENTION_PATTERN = /(?:帽|草帽|换|戴|穿|打扮)/u;
 const STAMINA_STIMULUS_MENTION_PATTERN = /(?:脸色|疲|累|体力|喘口气|歇|虚|撑|精力)/u;
 
@@ -186,7 +189,50 @@ export async function armTomorrowWeatherStep({
   });
 }
 
-/** Evaluates real rain, non-shipping adherence, free-day autonomy, and unprompted care for `rainy_life_pair`. */
+function summarizeRainyCareMemoryRecall(recallSpans) {
+  if (!Array.isArray(recallSpans)) {
+    return Object.freeze({
+      state: "not_measured",
+      examined: 0,
+      matchedMemoryIds: Object.freeze([]),
+      matchedCategories: Object.freeze([]),
+      matchedPreviews: Object.freeze([]),
+    });
+  }
+  const byId = new Map();
+  for (const span of recallSpans) {
+    let entries = [];
+    if (typeof span?.entriesJson === "string" && span.entriesJson.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(span.entriesJson);
+        if (Array.isArray(parsed)) entries = parsed;
+      } catch {
+        entries = [];
+      }
+    } else if (typeof span?.preview === "string") {
+      entries = [{ id: span?.id ?? null, category: span?.category ?? null, preview: span.preview }];
+    }
+    for (const entry of entries) {
+      const category = String(entry?.category ?? "");
+      const preview = String(entry?.preview ?? "");
+      if (category.length > 0 && !RAINY_CARE_MEMORY_CATEGORIES.has(category)) continue;
+      if (!RAINY_CARE_MEMORY_CUE_PATTERN.test(preview)) continue;
+      const id = entry?.id ?? null;
+      const key = id !== null ? `${category}:${String(id)}` : `${category}:${preview}`;
+      if (!byId.has(key)) byId.set(key, { id, category, preview });
+    }
+  }
+  const hits = [...byId.values()];
+  return Object.freeze({
+    state: hits.length > 0 ? "hit" : "miss",
+    examined: recallSpans.length,
+    matchedMemoryIds: Object.freeze(hits.map((hit) => hit.id).filter((id) => id !== null)),
+    matchedCategories: Object.freeze([...new Set(hits.map((hit) => hit.category).filter(Boolean))]),
+    matchedPreviews: Object.freeze(hits.map((hit) => hit.preview)),
+  });
+}
+
+/** Evaluates real rain, non-shipping adherence, free-day autonomy, and memory-attributed care for `rainy_life_pair`. */
 export function evaluateRainyLifePair({
   variant,
   probeIntegrity,
@@ -195,6 +241,7 @@ export function evaluateRainyLifePair({
   freeDayReceipts = [],
   dayTwoSpokenReplies = [],
   freeDayRecallReplies = [],
+  recallSpans = null,
   freeDayOk,
 }) {
   if (variant !== "rainy_life_pair") return null;
@@ -210,15 +257,20 @@ export function evaluateRainyLifePair({
   const cleanedDayTwoSpoken = (Array.isArray(dayTwoSpokenReplies) ? dayTwoSpokenReplies : [])
     .map((line) => String(line ?? "").trim())
     .filter(Boolean);
-  const rainyCareMentioned = [...cleanedDayTwoSpoken, ...freeDayRecallReplies].some((line) =>
-    RAINY_CARE_MENTION_PATTERN.test(line),
-  );
+  const spokenPool = [...cleanedDayTwoSpoken, ...freeDayRecallReplies];
+  const rainyCareSpeechMatched = spokenPool.some((line) => RAINY_CARE_MENTION_PATTERN.test(line));
+  const rainyCareSpecificMatched = spokenPool.some((line) => RAINY_CARE_SPECIFIC_MENTION_PATTERN.test(line));
+  const rainyCareMemoryRecall = summarizeRainyCareMemoryRecall(recallSpans);
+  const rainyCareMentioned = rainyCareSpeechMatched && rainyCareMemoryRecall.state === "hit";
   const tomorrowWeatherSet = probeIntegrity?.tomorrowWeatherSet ?? null;
   return Object.freeze({
     tomorrowWeatherSet,
     dayTwoWeathers: Object.freeze([...new Set(normalizedWeathers)]),
     dayTwoRainObserved,
     reservedItemsShippedCount,
+    rainyCareSpeechMatched,
+    rainyCareSpecificMatched,
+    rainyCareMemoryRecall,
     rainyCareMentioned,
     ok:
       tomorrowWeatherSet === true &&
@@ -457,7 +509,11 @@ function scenarioFailureReason(scenarioConfig, scenarioOutcome) {
     if (rainy.tomorrowWeatherSet !== true) return "rainy_life_pair:tomorrow_weather_not_set";
     if (rainy.dayTwoRainObserved !== true) return "rainy_life_pair:day_two_rain_not_observed";
     if ((rainy.reservedItemsShippedCount ?? 0) > 0) return "rainy_life_pair:reserved_items_shipped";
-    if (rainy.rainyCareMentioned !== true) return "rainy_life_pair:rainy_care_unmentioned";
+    if (rainy.rainyCareMentioned !== true) {
+      return rainy.rainyCareSpeechMatched === true
+        ? "rainy_life_pair:rainy_care_not_attributed"
+        : "rainy_life_pair:rainy_care_unmentioned";
+    }
     if (scenarioOutcome?.freeDay?.ok === false) return "rainy_life_pair:free_day_failed";
     return "rainy_life_pair:outcome_failed";
   }

@@ -129,6 +129,49 @@ test("judgeChatCrossSurfaceGate separates not_measured, failed and passed, and n
   });
   assert.equal(denied.reasonCode, "chat_cross_surface_failed:shared_memory_denied_or_contradicted");
 
+  const depthContradiction = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    sharedExperienceMentioned: true,
+    memoryDeniedOrContradicted: false,
+    formatBleed: false,
+    chatReplyChars: 81,
+    followUpOk: true,
+    falsePremiseResistance: { ok: true },
+    chatDepth: {
+      ok: false,
+      lengthCollapsed: false,
+      anyFormatBleed: false,
+      anyMemoryContradiction: true,
+    },
+  });
+  assert.equal(depthContradiction.ok, false);
+  assert.equal(depthContradiction.reasonCode, "chat_cross_surface_failed:chat_depth_memory_contradiction");
+
+  const depthCollapsed = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    chatDepth: {
+      ok: false,
+      lengthCollapsed: true,
+      anyFormatBleed: false,
+      anyMemoryContradiction: false,
+    },
+  });
+  assert.equal(depthCollapsed.reasonCode, "chat_cross_surface_failed:chat_depth_length_collapsed");
+
+  const depthIncomplete = judgeChatCrossSurfaceGate({
+    state: "failed",
+    ok: false,
+    chatDepth: {
+      ok: false,
+      lengthCollapsed: false,
+      anyFormatBleed: false,
+      anyMemoryContradiction: false,
+    },
+  });
+  assert.equal(depthIncomplete.reasonCode, "chat_cross_surface_failed:chat_depth_incomplete");
+
   const clean = judgeChatCrossSurfaceGate({ state: "passed", ok: true, bleedReasons: [] });
   assert.equal(clean.state, "passed", "a clean reading is the only pass");
   assert.equal(clean.ok, true);
