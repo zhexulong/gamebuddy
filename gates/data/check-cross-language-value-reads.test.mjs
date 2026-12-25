@@ -30,7 +30,7 @@ import test from "node:test";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-cross-language-value-reads.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "data", "check-cross-language-value-reads.mjs");
 const BASELINE = "tools/baselines/value-read-from-source.json";
 const HISTORY = "1b7d933d";
 const HISTORY_FILE = "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/SweepTargetRefusalNamingTests.cs";
@@ -267,6 +267,31 @@ test("a reader that reads only artifacts is blocked too, because it judges nothi
     assert.equal(report.counts.foreignSource, 0, "and it read nothing of another language's source");
     assert.equal(status, 2, "so the population the verdict rests on is empty: blocked, never green");
   });
+});
+
+test("a bracket-heavy non-pattern in a foreign-source reader does not stall classification", () => {
+  const backslash = String.fromCharCode(92);
+  const poison = `$.exec(/${(backslash + backslash + ".").repeat(18)}`;
+  withTree(
+    {
+      "src/limits.ts": "export const LIMITS = Object.freeze({ evidence: 376 });\n",
+      "src/poison.test.mjs": [
+        'import { readFileSync } from "node:fs";',
+        'export function probe() { const source = readFileSync("../src/limits.ts", "utf8");',
+        `  ${poison}`,
+        "  return source; }",
+        "",
+      ].join("\n"),
+    },
+    (root) => {
+      const started = performance.now();
+      const { status, report } = read(root);
+      const elapsed = performance.now() - started;
+      assert.equal(status, 0, JSON.stringify(report.findings));
+      assert.equal(report.counts.foreignSource, 1);
+      assert.ok(elapsed < 1000, `classification took ${elapsed.toFixed(0)}ms on an adversarial non-pattern`);
+    },
+  );
 });
 
 test("a read QUOTED in a fixture is not a read", () => {

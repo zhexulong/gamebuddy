@@ -450,6 +450,7 @@ test("ADR-0010 Class B: every action the ADR names succeeds with a turn in fligh
     apiVersion: 1 as const,
     projectionRevision: PROJECTION_REVISION,
     chapters: Object.freeze([]),
+    notes: Object.freeze([]),
     memories: Object.freeze(
       memories.map((memory) =>
         Object.freeze({

@@ -258,8 +258,10 @@ public sealed class UseBombHandlerTests
                 .FirstOrDefault(candidate => candidate.ActionId == "use_bomb");
 
         registration.Should().NotBeNull();
-        registration!.Lifecycle.Should().Be(GameBuddy.Stardew.Core.Policy.FarmhandActionLifecycle.LiveVerified);
-        registration.Descriptor!.Postcondition.Should().Be("bomb_detonated");
+        GameBuddy.Stardew.Core.Policy.ActionPolicyEngine
+            .ComputeEnabledActions(new GameBuddy.Stardew.Core.Policy.ActionPolicyOptions())
+            .Should().Contain("use_bomb", "the promotion's evidence puts it on the Agent surface without opt-in");
+        registration!.Descriptor!.Postcondition.Should().Be("bomb_detonated");
         registration.Descriptor.NativeBinding.Should().Be("Object.placementAction");
     }
 

@@ -74,7 +74,7 @@ test("one swing, one tile of work, and the engine's own branches decide the floo
     Math.abs(nativeFloorMs({ action: "till_soil", tiles: 1, distance: 3 }) - (480 + 3 * WALK_MS_PER_TILE)) < 1e-9,
   );
   assert.equal(nativeFloorMs({ action: "water_crop" }), 375, "the can animates 3 frames x 125 ms");
-  assert.equal(nativeFloorMs({ action: "harvest_crop" }), TICK_MS.value, "a hand pick has no animation gate");
+  assert.equal(nativeFloorMs({ action: "harvest_crop" }), ANIMATION_CLASS.toolSwing, "harvest_crop runs a tool swing");
   assert.ok(
     Math.abs(nativeFloorMs({ action: "move_to_tile" }) - WALK_MS_PER_TILE) < 1e-9,
     "movement's work IS the walk",
@@ -380,8 +380,8 @@ test("the measurement reads every channel and reads the receipt chain where it c
     assert.equal(till.ratio, 0.5);
 
     const harvest = measurement.rows.find((row) => row.action === "harvest_crop");
-    assert.equal(harvest.floorMs, 16.67);
-    assert.ok(harvest.ratio > 100);
+    assert.equal(harvest.floorMs, 480);
+    assert.ok(harvest.ratio > 4);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -398,13 +398,17 @@ test("the walk the receipts recorded is charged to the floor, and the ratio move
     const harvest = measureActionPace({ bundleRoot: join(walked, ".live-runs") }).rows[0];
     assert.equal(harvest.channel, "receipts");
     assert.equal(harvest.walkTiles, 10);
-    assert.equal(harvest.floorMs, 5067.17, "one hand tick plus ten recorded tiles at the engine's walk");
-    assert.equal(harvest.ratio, 0.43);
+    assert.equal(
+      harvest.floorMs,
+      Math.round((480 + 10 * WALK_MS_PER_TILE) * 100) / 100,
+      "one swing plus ten recorded tiles at the engine's walk",
+    );
+    assert.equal(harvest.ratio, 0.4);
 
     const flatHarvest = measureActionPace({ bundleRoot: join(inRange, ".live-runs") }).rows[0];
     assert.equal(flatHarvest.walkTiles, 0);
-    assert.equal(flatHarvest.floorMs, 16.67);
-    assert.equal(flatHarvest.ratio, 132, "the same 2200 ms against a floor that forgot the walk is 132x");
+    assert.equal(flatHarvest.floorMs, 480);
+    assert.equal(flatHarvest.ratio, 4.58, "the same 2200 ms against a floor that forgot the walk is 4.58x");
 
     // The walk is the ACTION's, not a property of its class: till_soil's floor moves when its own
     // receipts record a walk and stays put when they do not.
@@ -452,7 +456,7 @@ test("a doubled duration names the action, and the bound is the recorded ratio p
   try {
     const bundles = join(root, ".live-runs");
     const recorded = actionPaceRecord({ measurement: measureActionPace({ bundleRoot: bundles }) });
-    assert.equal(recorded.actions.harvest_crop.ratio, 120);
+    assert.equal(recorded.actions.harvest_crop.ratio, 4.17);
     // A single node has no predecessor tile, so this program records NO walk at all: `null`, not a zero that
     // would read as "the action never walks".
     assert.equal(recorded.actions.harvest_crop.walkTiles, null);
@@ -463,7 +467,7 @@ test("a doubled duration names the action, and the bound is the recorded ratio p
     );
     // The bound carries one quantum of the floor's own resolution: a 1 ms stamp cannot bound
     // itself to zero, or the next reading of an instant action is a false regression.
-    assert.equal(paceBound(recorded.actions.harvest_crop), (120 + 1 / 16.67) * (1 + ACTION_PACE_TOLERANCE));
+    assert.equal(paceBound(recorded.actions.harvest_crop), (4.17 + 1 / 480) * (1 + ACTION_PACE_TOLERANCE));
 
     const inBudget = renderActionPace({
       measurement: measureActionPace({ bundleRoot: bundles }),
@@ -489,7 +493,7 @@ test("a doubled duration names the action, and the bound is the recorded ratio p
       assert.equal(rendered.failed, true);
       assert.match(
         rendered.lines.join("\n"),
-        /^action_pace_above_native_floor:harvest_crop:240:4000:16\.67 p95 4000ms n=1 on program \(recorded ratio 120, bound 180\.09\)$/mu,
+        /^action_pace_above_native_floor:harvest_crop:8.33:4000:480 p95 4000ms n=1 on program \(recorded ratio 4.17, bound 6.26\)$/mu,
       );
     } finally {
       await rm(doubled, { recursive: true, force: true });
@@ -606,7 +610,7 @@ test("the CLI names the action and exits 1 on a bundle that doubled", async () =
         failure = error;
       }
       assert.equal(failure?.status, 1, "an action past its recorded ratio must fail the gate");
-      assert.match(failure.stdout, /^action_pace_above_native_floor:harvest_crop:240:4000:16\.67 /mu);
+      assert.match(failure.stdout, /^action_pace_above_native_floor:harvest_crop:8.33:4000:480 /mu);
       assert.doesNotMatch(failure.stdout, /^action_pace_ok /mu);
     } finally {
       await rm(doubled, { recursive: true, force: true });
@@ -643,7 +647,7 @@ test("the CLI names the action and exits 1 on a bundle that doubled", async () =
           failure = error;
         }
         assert.equal(failure?.status, 1, "the walk is what keeps harvest_crop inside its bound");
-        assert.match(failure.stdout, /^action_pace_above_native_floor:harvest_crop:132:2200:16\.67 /mu);
+        assert.match(failure.stdout, /^action_pace_above_native_floor:harvest_crop:4.58:2200:480 /mu);
       } finally {
         await rm(unwalked, { recursive: true, force: true });
       }
@@ -683,7 +687,7 @@ test(
     // per-tile receipt, so its walk reads `tile_advanced`; the actions today's runs execute read
     // `lattice`, the distance between the tiles their own nodes report.
     const harvest =
-      /^action_pace: harvest_crop · tiles 1 · \+ walk (\d+) tiles \((tile_advanced|lattice)\) · ours p50 ([\d.]+)ms p95 [\d.]+ms · floor ([\d.]+)ms \(hand, n=\d+ on receipts\) · ratio ([\d.]+)$/mu.exec(
+      /^action_pace: harvest_crop · tiles 1 · \+ walk (\d+) tiles \((tile_advanced|lattice)\) · ours p50 ([\d.]+)ms p95 [\d.]+ms · floor ([\d.]+)ms \(toolSwing, n=\d+ on receipts\) · ratio ([\d.]+)$/mu.exec(
         stdout,
       );
     assert.ok(harvest, "harvest_crop's line must name the walk it charges to its floor, and its source");

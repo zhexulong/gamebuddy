@@ -41,7 +41,8 @@ export const gateDeclaration = {
   tier: "l0",
   kind: "totality",
 };
-import { readFileSync, readdirSync, statSync } from "node:fs";
+
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
@@ -66,6 +67,8 @@ const FLOOR =
 /** The counter a sender stamps onto a cross-process frame, and how it is seeded. */
 const SENDER_COUNTER = /\bprivate\s+long\s+activeGeneration\s*(?:=\s*([^;]+))?;/u;
 const CLOCK_SEED = /(Now|Clock|Ticks|UtcNow|Stopwatch|Environment)/u;
+
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 function walk(directory, predicate) {
   const found = [];
@@ -109,7 +112,7 @@ export function check(root) {
       const field = match[1] ?? match[2] ?? "";
       if (field === "") continue;
       const cmp = new RegExp(
-        `(?:\\b${field}\\b\\s*(?:<=|<|>=|>)\\s*(?!-?\\d+\\b)[A-Za-z_]|(?<!\\bnew\\s)(?!-?\\d+\\b)[A-Za-z_][\\w.]*\\s*(?:<=|<|>=|>)\\s*(?:this\\.)?(?:\\w+\\.)*\\b${field}\\b)`,
+        `(?:\\b${escapeRegExp(field)}\\b\\s*(?:<=|<|>=|>)\\s*(?!-?\\d+\\b)[A-Za-z_]|(?<!\\bnew\\s)(?!-?\\d+\\b)[A-Za-z_][\\w.]*\\s*(?:<=|<|>=|>)\\s*(?:this\\.)?(?:\\w+\\.)*\\b${escapeRegExp(field)}\\b)`,
         "u",
       );
       const cmpIndex = prodCode.search(cmp);
@@ -123,7 +126,8 @@ export function check(root) {
         ...beforeCmp.matchAll(/\b(?:internal|private|public)\s+(?:static\s+)?\S+\s+([A-Za-z_]\w*)\s*\(/gu),
       ];
       const enforcerMethod = methodMatches.length > 0 ? methodMatches[methodMatches.length - 1][1] : "";
-      if (new RegExp(`Interlocked\\.Exchange\\(\\s*ref\\s+this\\.${field}\\b`, "u").test(prodCode)) continue;
+      if (new RegExp(`Interlocked\\.Exchange\\(\\s*ref\\s+this\\.${escapeRegExp(field)}\\b`, "u").test(prodCode))
+        continue;
       const entry = `${relativePath}:${field}:${enforcerMethod}`;
       if (!floors.includes(entry)) floors.push(entry);
     }
@@ -174,13 +178,13 @@ export function check(root) {
       isStatusReceiverFile ||
       enforcerMethod === "" ||
       enforcerMethod.startsWith("TryValidate") ||
-      new RegExp(`\\b${enforcerMethod}\\s*\\(`, "u").test(block);
+      new RegExp(`\\b${escapeRegExp(enforcerMethod)}\\s*\\(`, "u").test(block);
     const namedInContract = testCases.some(
       ({ block }) =>
         CLOCK.test(block) &&
         APPLIES_OR_REJECTS_ORDER.test(block) &&
         matchesEnforcer(block) &&
-        (new RegExp(`\\b${field}\\b`, "u").test(block) ||
+        (new RegExp(`\\b${escapeRegExp(field)}\\b`, "u").test(block) ||
           (isStatusReceiverFile && owner !== "" && block.includes(owner))),
     );
     const coveredByReflection =
@@ -189,9 +193,11 @@ export function check(root) {
       !isEpochStatusReceiver &&
       testCases.some(
         ({ block }) =>
-          STALE_ORDER_REJECTION.test(block) && matchesEnforcer(block) && new RegExp(`\\b${field}\\b`, "u").test(block),
+          STALE_ORDER_REJECTION.test(block) &&
+          matchesEnforcer(block) &&
+          new RegExp(`\\b${escapeRegExp(field)}\\b`, "u").test(block),
       );
-    if (!namedInContract && !coveredByReflection && !nonStatusFloorCovered) {
+    if (!(namedInContract || coveredByReflection || nonStatusFloorCovered)) {
       findings.push(
         `a generation floor (${relativePath}:${field}) has no restart case: no test exercises ${enforcerMethod || field} stale/restart ordering for ${owner}`,
       );

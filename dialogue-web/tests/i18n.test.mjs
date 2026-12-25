@@ -243,48 +243,6 @@ test("the connection section asks for what the form can do, in both catalogues",
  * `Game1.startingCabins = 1` in code. A sentence pointing at that menu would be a false
  * instruction to a player who never sees it.
  */
-test("the no-cabin sentence states the free placement, its failure, and the fallback", () => {
-  const readings = {
-    en: messages("en").stardewCabinsMissing,
-    "zh-CN": messages("zh-CN").stardewCabinsMissing,
-  };
-
-  // 1. The free path the player currently has no way to know about.
-  assert.match(readings.en, /normally placed on your farm for you at no cost/u);
-  assert.match(readings["zh-CN"], /通常会在你载入农场时免费放好/u);
-
-  // 2. What this state is really reporting: that placement did not happen.
-  assert.match(readings.en, /did not happen/u);
-  assert.match(readings["zh-CN"], /没能完成/u);
-
-  // 3. The fallback, named as one.
-  assert.match(readings.en, /Robin .* as a fallback/u);
-  assert.match(readings["zh-CN"], /罗宾.*退路/u);
-
-  for (const [locale, sentence] of Object.entries(readings)) {
-    // No price. Whether a cabin can be placed at all depends on a free cabin pad
-    // (`CompanionCabinProvisioning.SelectFreeCabinPad`, `:169-182`), and a quoted cost would
-    // promise a route the player may not have.
-    assert.doesNotMatch(sentence, /100 wood|two days|wood/u, `${locale} quotes a build cost`);
-    assert.doesNotMatch(sentence, /木材|两天/u, `${locale} quotes a build cost`);
-    // No world-creation option: the player never creates this world, and the Mod sets the
-    // starting-cabin fact in code. This is the false instruction the sentence may not carry.
-    assert.doesNotMatch(
-      sentence,
-      /advanced options|starting cabin|co-op|coop farm|new game|create a save/iu,
-      `${locale} sends the player to a world-creation option they never see`,
-    );
-    assert.doesNotMatch(
-      sentence,
-      /高级选项|起步木屋|初始小屋|合作农场|新建存档/u,
-      `${locale} sends the player to a world-creation option they never see`,
-    );
-    // And it is a sentence a player reads, not a second copy of the read-failure text.
-    assert.notEqual(sentence, messages(locale).stardewCabinsUnavailable, `${locale} merged two states`);
-    assert.notEqual(sentence, messages(locale).stardewCabinsAwaitingSession, `${locale} merged two states`);
-  }
-});
-
 test("the failed-turn refusal names the credential, the model and Settings, in both catalogues", () => {
   const readings = {
     en: turnFailureText("runtime_unavailable", messages("en")),
@@ -306,16 +264,6 @@ test("the failed-turn refusal names the credential, the model and Settings, in b
   assert.match(readings["zh-CN"], /同样方式失败|同样的方式被拒绝/u);
   assert.doesNotMatch(readings.en, /not available right now/iu);
   assert.doesNotMatch(readings["zh-CN"], /暂不可用|稍后再试/u);
-
-  // The category is this one member and no other: the four declared codes still say four things.
-  const labels = messages("en");
-  const sentences = [
-    "interrupted",
-    "no_visible_presentation",
-    "runtime_unavailable",
-    "storage_unavailable",
-  ].map((code) => turnFailureText(code, labels));
-  assert.equal(new Set(sentences).size, 4, "the four declared codes render four different sentences");
 });
 
 /**
@@ -375,15 +323,3 @@ test("the credential sentence names the operator for our gateway and the player 
  * a bound game continues the memories and habits, an unbound one starts from a blank page, and
  * starting blank is not forgetting. Dropping either half is the misreading this copy exists to stop.
  */
-test("continuity binding copy states both outcomes and denies a memory loss", () => {
-  for (const locale of ["en", "zh-CN"]) {
-    const labels = messages(locale);
-    const copy = `${labels.gameCreateContinuityBinding} ${labels.gameCreateContinuityBindingHint} ${labels.gameCreateContinuityBindingExplain}`;
-    // A bound game continues what they already shared.
-    assert.match(copy, locale === "en" ? /memories and habits/iu : /记忆和习惯/u, locale);
-    // An unbound game starts blank…
-    assert.match(copy, locale === "en" ? /blank page|nothing remembered/iu : /从零|空白/u, locale);
-    // …and that is not her forgetting the player.
-    assert.match(copy, locale === "en" ? /not one who forgot/iu : /不是她忘了你/u, locale);
-  }
-});

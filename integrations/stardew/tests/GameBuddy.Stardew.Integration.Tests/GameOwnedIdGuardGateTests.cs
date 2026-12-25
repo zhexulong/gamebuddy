@@ -35,7 +35,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// instead of teaching the gate about it.
 /// </para>
 /// </summary>
-[Trait("kind", "source-shape")]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the guard text that keeps owned ids from being minted twice while its behaviour tests drive real ids through the guard, so one file keeps both readings together
 public sealed class GameOwnedIdGuardGateTests
 {
     /// <summary>The Mod's own source root: the authority the population is derived from.</summary>

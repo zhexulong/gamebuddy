@@ -86,15 +86,21 @@ export function createStardewInstallationDiscoveryProvider(
   /**
    * Whether a verified root holds a mod loader, as the candidate reports it.
    *
-   * A probe that throws, cannot look, or answers nothing is `missing`: the only defensible claim is what was
-   * actually observed, and an unread folder is not a folder known to be ready.
+   * A probe that throws or cannot look is NOT `missing`: that would claim the product checked a
+   * folder it never read. It is reported as an unreadable probe and the candidate is withheld, so
+   * no row claims a loader state the Host does not know.
    */
-  const modLoaderFor = async (installRoot: string): Promise<StardewCandidateModLoader> => {
+  const modLoaderFor = async (
+    installRoot: string,
+  ): Promise<
+    Readonly<{ kind: "observed"; modLoader: StardewCandidateModLoader }> | Readonly<{ kind: "unreadable" }>
+  > => {
     try {
       const probe = await input.probe(installRoot);
-      return probe.readable && probe.smapi ? "present" : "missing";
+      if (!probe.readable) return Object.freeze({ kind: "unreadable" as const });
+      return Object.freeze({ kind: "observed" as const, modLoader: probe.smapi ? "present" : "missing" });
     } catch {
-      return "missing";
+      return Object.freeze({ kind: "unreadable" as const });
     }
   };
   const source = input.source;
@@ -137,7 +143,12 @@ export function createStardewInstallationDiscoveryProvider(
             diagnostics.push("invalid-app-manifest");
             return;
           }
-          roots.push([sourceKind, installRoot, await modLoaderFor(installRoot)]);
+          const modLoader = await modLoaderFor(installRoot);
+          if (modLoader.kind === "unreadable") {
+            diagnostics.push("mod-loader-unreadable");
+            return;
+          }
+          roots.push([sourceKind, installRoot, modLoader.modLoader]);
         } catch (error) {
           // Absence is not invalidity: a library that does not hold this game has no manifest, and calling that an
           // invalid manifest made an ordinary scan read as a fault.
@@ -187,7 +198,12 @@ export function createStardewInstallationDiscoveryProvider(
         continue;
       }
       if (!probe.gameExecutable) continue;
-      roots.push(["gog", normalized, await modLoaderFor(normalized)]);
+      const modLoader = await modLoaderFor(normalized);
+      if (modLoader.kind === "unreadable") {
+        diagnostics.push("mod-loader-unreadable");
+        continue;
+      }
+      roots.push(["gog", normalized, modLoader.modLoader]);
     }
     return Object.freeze({ roots: Object.freeze(roots), diagnostics: Object.freeze(diagnostics) });
   };
@@ -213,7 +229,14 @@ export function createStardewInstallationDiscoveryProvider(
       });
     }
     diagnostics.push(...facts.diagnostics);
-    for (const root of facts.roots) roots.push(["microsoft-store", root, await modLoaderFor(root)]);
+    for (const root of facts.roots) {
+      const modLoader = await modLoaderFor(root);
+      if (modLoader.kind === "unreadable") {
+        diagnostics.push("mod-loader-unreadable");
+        continue;
+      }
+      roots.push(["microsoft-store", root, modLoader.modLoader]);
+    }
     return Object.freeze({ roots: Object.freeze(roots), diagnostics: Object.freeze(diagnostics) });
   };
 

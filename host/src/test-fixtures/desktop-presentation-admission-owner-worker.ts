@@ -300,20 +300,7 @@ async function artifactFixture(withManifest = true): Promise<{ hostArtifactRoot:
 const gameProfile = composeGameProfile({
   profileId: "gamebuddy.game.preview",
   releaseTier: "game_preview",
-  operationIds: [
-    "game.state.read",
-    "game.prerequisites.setup",
-    "game.launch",
-    "game.stop",
-    "game.resume",
-    "game.resume.cancel",
-    "game.reopen",
-    "game.disconnect",
-    "game.create",
-    "game.stardew.cabins.read",
-    "game.stardew.cabins.confirm",
-    "game.stardew.cabins.occupancy",
-  ],
+  operationIds: ["game.state.read"],
   navigationItemIds: ["game"],
 });
 
@@ -336,41 +323,6 @@ const presentation: GamePresentationProjection = Object.freeze({
   lifecycleActivationBindingSink: Object.freeze({
     bindBrowserAdmissionIssuer: () => {
       issuerBound = true;
-    },
-    // The declared preview surface mounts every lifecycle seam; this fixture
-    // never drives them, so any accidental call is visible as a failure.
-    setupPlayerHost: async () => {
-      throw new Error("unused_setup");
-    },
-    launchPlayerHost: async () => {
-      throw new Error("unused_launch");
-    },
-    stopGame: async () => {
-      throw new Error("unused_stop");
-    },
-    disconnectGame: async () => {
-      throw new Error("unused_disconnect");
-    },
-    reopenActionAuthority: async () => {
-      throw new Error("unused_reopen");
-    },
-    resume: async () => {
-      throw new Error("unused_resume");
-    },
-    createGameSession: async () => {
-      throw new Error("unused_create");
-    },
-    cancelResume: async () => {
-      throw new Error("unused_cancel_resume");
-    },
-    readCabinChoices: async () => {
-      throw new Error("unused_cabin_read");
-    },
-    confirmCabinChoice: async () => {
-      throw new Error("unused_cabin_confirm");
-    },
-    readCabinOccupancy: async () => {
-      throw new Error("unused_cabin_occupancy");
     },
   }),
 });

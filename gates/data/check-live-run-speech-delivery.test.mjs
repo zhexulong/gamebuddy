@@ -222,9 +222,6 @@ test("a record that will not parse is not a measurement of a clean run", () => {
 
 test("the spelling names one reason per entry with the parts it took", () => {
   assert.equal(withheldSpelling({ no_native_presenter: 3 }), "no_native_presenter:x3");
-  assert.equal(
-    withheldSpelling({ no_native_presenter: 3, blank_text: 1 }),
-    "blank_text:x1 · no_native_presenter:x3",
-  );
+  assert.equal(withheldSpelling({ no_native_presenter: 3, blank_text: 1 }), "blank_text:x1 · no_native_presenter:x3");
   assert.equal(withheldSpelling({}), "unnamed");
 });

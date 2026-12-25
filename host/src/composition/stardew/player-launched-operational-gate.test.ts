@@ -34,7 +34,7 @@ type GateFixtureResult = Readonly<{
 }>;
 
 function runGateFixture(scenario: string): Promise<GateFixtureResult> {
-  const fixturePath = resolve(testDirectory, "player-launched-operational-gate-drain-fixture-worker.js");
+  const fixturePath = resolve(testDirectory, "player-launched-operational-gate-drain-fixture-worker.test-support.js");
   return new Promise<GateFixtureResult>((resolveResult, rejectResult) => {
     const child = spawn(process.execPath, ["--experimental-test-module-mocks", fixturePath, scenario], {
       stdio: ["ignore", "pipe", "pipe"],

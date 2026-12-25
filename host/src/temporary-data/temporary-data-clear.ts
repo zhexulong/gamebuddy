@@ -1,7 +1,10 @@
 import { lstat, readdir, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
-import { DESKTOP_HOST_EXIT_RECORD_DIRECTORY } from "../bootstrap/wire/desktop-host-exit-record.internal.js";
+import {
+  DESKTOP_HOST_EXIT_RECORD_DIRECTORY,
+  DESKTOP_HOST_LIVE_MARKER_FILE,
+} from "../bootstrap/wire/desktop-host-exit-record.internal.js";
 
 /**
  * Temporary-data clearing: the one operation that empties the declared
@@ -171,6 +174,26 @@ export function updateStagingDirectory(layout: TemporaryDataRootLayout): string 
 }
 
 /**
+ * The explicit updater-active marker the launcher publishes beside `.updates`
+ * before its first network request and removes on every exit.
+ *
+ * `UpdateInstaller.ActiveMarkerFileName` in the launcher owns the same literal.
+ * A non-empty `.updates` directory only says a download is already staged; the
+ * marker is what says a download or verification is still in flight while the
+ * staging directory is still empty.
+ */
+export const UPDATE_ACTIVE_MARKER_FILE = ".update-active";
+
+export function updateActiveMarkerPath(layout: TemporaryDataRootLayout): string {
+  return join(layout.programRoot, UPDATE_ACTIVE_MARKER_FILE);
+}
+
+/** The Host's own live marker; its presence means the Host can still write host-exit records. */
+export function hostLiveMarkerPath(layout: TemporaryDataRootLayout): string {
+  return join(layout.operationalRoot, DESKTOP_HOST_LIVE_MARKER_FILE);
+}
+
+/**
  * Reads what a clear would remove and what blocks it, without removing
  * anything. Every refusal is reported here as a fact rather than thrown: a
  * surface has to be able to print the list on a refused clear too.
@@ -199,7 +222,7 @@ export async function inspectTemporaryData(
     roots: Object.freeze(rootContents),
     retained: retainedTemporaryDataKinds(layout),
     updateStagingDirectory: updateDirectory,
-    updateInFlight: await holdsAnything(updateDirectory),
+    updateInFlight: await updaterInFlight(layout),
     writerOpenRootIds: Object.freeze([...openWriterRootIds]),
     rootIdentityVerified: await probe.rootIdentityVerified(),
   });
@@ -228,7 +251,7 @@ export async function clearTemporaryData(
   requestedRootIds?: readonly string[],
 ): Promise<TemporaryDataClearReport> {
   const roots = selectDeclaredRoots(layout, requestedRootIds);
-  if (await holdsAnything(updateStagingDirectory(layout))) {
+  if (await updaterInFlight(layout)) {
     throw new TemporaryDataClearRefused("temporary_data_update_in_flight");
   }
   if (!(await probe.rootIdentityVerified())) {
@@ -327,27 +350,57 @@ function assertDeclaredTemporaryDataPath(
   candidate: string,
 ): void {
   const absolute = resolve(candidate);
-  const insideDeclared = declared.some((root) => contains(resolve(root.directory), absolute));
+  const insideDeclared = declared.some((root) => temporaryDataPathContains(root.directory, absolute));
   if (!insideDeclared) throw new TemporaryDataClearRefused("temporary_data_path_outside_declared_roots");
   const retainedDirectories = retainedTemporaryDataKinds(layout)
     .map((entry) => entry.directory)
-    .filter((directory): directory is string => directory !== null)
-    .map((directory) => resolve(directory));
-  if (retainedDirectories.some((directory) => contains(directory, absolute) || contains(absolute, directory))) {
+    .filter((directory): directory is string => directory !== null);
+  if (
+    retainedDirectories.some(
+      (directory) => temporaryDataPathContains(directory, absolute) || temporaryDataPathContains(absolute, directory),
+    )
+  ) {
     throw new TemporaryDataClearRefused("temporary_data_path_outside_declared_roots");
   }
-  const mutableRoots = [layout.dataRoot, layout.operationalRoot, layout.presentationRoot].map((root) => resolve(root));
-  if (!mutableRoots.some((root) => contains(root, absolute))) {
+  const mutableRoots = [layout.dataRoot, layout.operationalRoot, layout.presentationRoot];
+  if (!mutableRoots.some((root) => temporaryDataPathContains(root, absolute))) {
     throw new TemporaryDataClearRefused("temporary_data_path_outside_declared_roots");
   }
 }
 
-function contains(ancestor: string, candidate: string): boolean {
-  return candidate === ancestor || candidate.startsWith(ancestor + sep);
+/**
+ * Case-normalized containment: Windows paths compare case-insensitively, so
+ * two spellings of one directory are one object and must overlap for the path
+ * guard as surely as two identical strings do.
+ */
+export function temporaryDataPathContains(ancestor: string, candidate: string): boolean {
+  const normalizedAncestor = comparableTemporaryDataPath(ancestor);
+  const normalizedCandidate = comparableTemporaryDataPath(candidate);
+  return normalizedCandidate === normalizedAncestor || normalizedCandidate.startsWith(`${normalizedAncestor}${sep}`);
+}
+
+function comparableTemporaryDataPath(path: string): string {
+  return resolve(path)
+    .replace(/[\\/]+$/u, "")
+    .toLowerCase();
+}
+
+async function updaterInFlight(layout: TemporaryDataRootLayout): Promise<boolean> {
+  return (await holdsAnything(updateStagingDirectory(layout))) || (await pathPresent(updateActiveMarkerPath(layout)));
 }
 
 async function holdsAnything(directory: string): Promise<boolean> {
   return (await directoryEntries(directory)).length > 0;
+}
+
+async function pathPresent(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
 }
 
 async function directoryEntries(directory: string): Promise<readonly string[]> {

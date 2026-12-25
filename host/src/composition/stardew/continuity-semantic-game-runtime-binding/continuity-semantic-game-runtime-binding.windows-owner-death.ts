@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { resolveWindowsPowerShell } from "../../../windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "../../../windows-powershell-executable.js";
 import type { ProductionGameOwner } from "../../../continuity-semantic-store/continuity-semantic-production-store.js";
 import {
   mintWindowsOwnerDeathVerification,
@@ -46,7 +46,7 @@ async function queryOwner(owner: ProductionGameOwner): Promise<WindowsOwnerDeath
     const result = await execFileAsync(
       // Absolute path: a reduced or over-long PATH must not read as an
       // ambiguous owner-death verdict.
-      resolveWindowsPowerShell() ?? "powershell.exe",
+      requireWindowsPowerShell(),
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
       { windowsHide: true, timeout: QUERY_TIMEOUT_MS, maxBuffer: MAX_QUERY_OUTPUT_BYTES, encoding: "utf8" },
     );

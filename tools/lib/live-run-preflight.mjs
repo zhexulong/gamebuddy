@@ -27,9 +27,6 @@
  * A provider that cannot answer is the failure that costs the most wall clock for the least evidence - two runs ended
  * `503 auth_unavailable` with zero tokens, and nothing in their results said the provider had never been asked.
  *
- * The Guardian session was retired from the Host bootstrap path (Stage 1): the Host no longer connects a
- * `GameBuddy.HostGuardian.*` endpoint during bootstrap, so absence of one is no longer a preflight prerequisite.
- * `probeGuardianPipe` and `probeDesktopSupervisor` remain exported as read-only diagnostics for the live-run capture
  * harnesses; they do not refuse a run.
  *
  * Every check therefore reports one of three verdicts, not two: `passed`, `blocked` (a condition this host fails) and
@@ -251,6 +248,69 @@ async function readProviderCredential(agentDir, provider) {
   return typeof key === "string" && key.length > 0 ? key : null;
 }
 
+const credentialReferencePresent = (value, env) => {
+  if (typeof value !== "string" || value.length === 0) return false;
+  if (!value.startsWith("$")) return true;
+  const referenced = value.slice(1);
+  return referenced.length > 0 && typeof env?.[referenced] === "string" && env[referenced].trim().length > 0;
+};
+
+/**
+ * Whether a credential for the operator provider is present, reported as status only.
+ * The credential value is never returned, printed, or included in the source label.
+ */
+export async function probeProviderCredentialPresence({
+  agentDir = null,
+  runtimeRoot = null,
+  env = process.env,
+  provider = PROFILE_PROVIDER,
+} = {}) {
+  if (typeof env?.CPA_OAI_API_KEY === "string" && env.CPA_OAI_API_KEY.trim().length > 0)
+    return Object.freeze({ measured: true, present: true, source: "environment:CPA_OAI_API_KEY" });
+  const candidates = [];
+  if (typeof agentDir === "string" && agentDir.length > 0) {
+    candidates.push({ dir: agentDir, source: "agent_dir_auth_json" });
+  } else if (typeof runtimeRoot === "string" && runtimeRoot.length > 0) {
+    try {
+      for (const entry of readdirSync(join(runtimeRoot, "contexts"), { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        candidates.push({ dir: join(runtimeRoot, "contexts", entry.name, "pi-agent"), source: "runtime_auth_store" });
+        if (candidates.length >= 64) break;
+      }
+    } catch (error) {
+      const code = error !== null && typeof error === "object" && "code" in error ? String(error.code) : "unreadable";
+      return Object.freeze({ measured: false, present: false, source: `runtime_auth_store_unavailable:${code}` });
+    }
+  }
+  for (const candidate of candidates) {
+    const key = await readProviderCredential(candidate.dir, provider);
+    if (credentialReferencePresent(key, env))
+      return Object.freeze({ measured: true, present: true, source: candidate.source });
+  }
+  if (candidates.length === 0) return Object.freeze({ measured: false, present: false, source: "location_unresolved" });
+  return Object.freeze({ measured: true, present: false, source: candidates[0].source });
+}
+
+/**
+ * Read-only count of running Stardew processes, or null when the count could not be read.
+ * Never starts, stops, or signals any process.
+ */
+export function probeRunningGameProcesses({ platform = process.platform, spawn = spawnSync } = {}) {
+  if (platform !== "win32") return null;
+  const result = spawn(
+    "powershell",
+    [
+      "-NoProfile",
+      "-Command",
+      "(Get-Process -Name StardewModdingAPI,Stardew* -ErrorAction SilentlyContinue | Measure-Object).Count",
+    ],
+    { encoding: "utf8", timeout: 8_000, windowsHide: true },
+  );
+  if (result.error !== undefined || result.status !== 0) return null;
+  const count = Number.parseInt(String(result.stdout ?? "").trim(), 10);
+  return Number.isInteger(count) && count >= 0 ? count : null;
+}
+
 /**
  * Whether the provider this root's model profile names can answer at all, asked BEFORE the first model turn.
  *
@@ -315,46 +375,12 @@ export function providerReadinessRefusal(readiness) {
   return `provider_not_ready:${readiness.provider}:${readiness.model ?? "unknown"}:${readiness.reason}`;
 }
 
-/* ------------------------------------------------------------------ the Desktop guardian endpoint */
-
-/**
- * The endpoint prefix of the retired native Guardian session, kept for the read-only capture diagnostics.
- *
- * The Host bootstrap no longer connects this endpoint; the native Desktop broker remains in the tree for
- * Stage 2 retirement and still names `GameBuddy.HostGuardian.<bootstrapId>`.
- */
-export const GUARDIAN_ENDPOINT_PREFIX = "GameBuddy.HostGuardian.";
-
-const WINDOWS_NAMED_PIPE_DIRECTORY = "\\\\.\\pipe\\";
-
-/**
- * Whether a Desktop guardian endpoint is bound on this machine right now, read without launching anything.
- *
- * Legacy diagnostic only: the Host bootstrap no longer depends on this endpoint. Read-only, and deliberately
- * never connects.
- */
-export function probeGuardianPipe({
-  readPipeDirectory = () => readdirSync(WINDOWS_NAMED_PIPE_DIRECTORY),
-  prefix = GUARDIAN_ENDPOINT_PREFIX,
-} = {}) {
-  let names;
-  try {
-    names = readPipeDirectory();
-  } catch (error) {
-    const code = typeof error?.code === "string" ? error.code : String(error?.message ?? error);
-    return Object.freeze({ endpoints: Object.freeze([]), examined: 0, unreadable: code });
-  }
-  const endpoints = [...names]
-    .map((name) => String(name))
-    .filter((name) => name.startsWith(prefix))
-    .sort();
-  return Object.freeze({ endpoints: Object.freeze(endpoints), examined: names.length, unreadable: null });
-}
+/* ------------------------------------------------------------------ the Desktop supervisor diagnostic */
 
 /**
  * Whether the native Desktop supervisor is installed for this user, read from the file system alone.
  *
- * Legacy diagnostic for the capture harnesses; the Host bootstrap no longer requires a supervisor.
+ * Read-only diagnostic for the capture harnesses.
  */
 export function probeDesktopSupervisor({ localAppData = process.env.LOCALAPPDATA ?? null, exists = existsSync } = {}) {
   if (typeof localAppData !== "string" || localAppData.length === 0)

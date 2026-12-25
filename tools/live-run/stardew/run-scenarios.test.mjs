@@ -652,7 +652,6 @@ test("the hour-by-hour restatement stays deleted, with the predicates that fed i
     assert.equal(PAIRED_RUNNER.includes(seam), false, `the deleted restatement seam is back: ${seam}`);
 });
 
-
 test("the harness does not nudge a companion that ended its day without sleeping", () => {
   // The harness used to inject a SECOND PLAYER MESSAGE per day ("the day is not over yet..."), which the RUNBOOK
   // forbids in as many words: a second player message is itself a steer, and if it produces the sleep then "it
@@ -758,7 +757,7 @@ test("every shortfall fact the day can state is said in words, and a repeated fa
  * bought. The window is the last eight readings and all eight were farm readings, where the family publishes no rows.
  * </p>
  *
- * red-proof: on the pre-fix runner the day handed the producer the window alone, so there was no reading that carried rows and
+ * red-proof: history  on the pre-fix runner the day handed the producer the window alone, so there was no reading that carried rows and
  * the fact was `not_observed` - the second assertion below is the one that would have failed.
  */
 test("a shop reading the window rolled past still answers where the seed is sold", async () => {
@@ -784,7 +783,11 @@ test("a shop reading the window rolled past still answers where the seed is sold
   );
   // THE WINDOW ITSELF IS THE ANSWER when there is nothing to fold: named by identity rather than counted, because a count is a
   // second population that drifts from the one it describes (`check-derived-population`).
-  assert.deepEqual(daySupplyObservations(farmOnly, null), farmOnly, "no folded reading leaves the window exactly as it was");
+  assert.deepEqual(
+    daySupplyObservations(farmOnly, null),
+    farmOnly,
+    "no folded reading leaves the window exactly as it was",
+  );
   assert.deepEqual(
     daySupplyObservations(farmOnly, { hhmm: 1200, seedSupply: [] }),
     farmOnly,

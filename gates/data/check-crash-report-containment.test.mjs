@@ -244,7 +244,11 @@ test("a child that dies writes its report outside the tree once the environment 
     // THE POPULATION IS THE RUNS THEMSELVES: one uncontained child writes one report, so the expectation is the list of
     // children this case launched and not a number a later edit could leave behind.
     const uncontained = [spawnSync(process.execPath, spawnArgs, { ...spawnOptions, env: inherited })];
-    assert.equal(reports(cwd).length, uncontained.length, "the inherited environment did not write a report into the child's cwd");
+    assert.equal(
+      reports(cwd).length,
+      uncontained.length,
+      "the inherited environment did not write a report into the child's cwd",
+    );
     assert.deepEqual(reports(elsewhere), []);
 
     // The same child, given the environment every child of ours is given: the same report, somewhere else.
@@ -255,7 +259,11 @@ test("a child that dies writes its report outside the tree once the environment 
 
     const containedRuns = [spawnSync(process.execPath, spawnArgs, { ...spawnOptions, env: contained })];
     assert.deepEqual(reports(cwd), [], "a contained child still wrote its report inside the tree");
-    assert.equal(reports(elsewhere).length, containedRuns.length, "the contained child's report did not land outside the tree");
+    assert.equal(
+      reports(elsewhere).length,
+      containedRuns.length,
+      "the contained child's report did not land outside the tree",
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

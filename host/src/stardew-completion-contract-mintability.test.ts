@@ -194,7 +194,7 @@ const ROUND81_SETTLEMENTS: readonly MintedShape[] = [
  * `2026-11-22T06-04-54-555Z-multiday_routine`, day 1 `mine_delve`, whose `refusedReceipts` carried exactly these five rows.
  * They are TWO different facts under one label, which is why they are witnessed here separately:
  *
- *   - the `use_mine_ladder` receipt is a real success the row could not read - the asynchronous `mine_left` shape, which
+ *   - the `exit_mine` receipt is a real success the row could not read - the asynchronous `mine_left` shape, which
  *     `movementactions.cs:1321-1326` mints by appending the exit decision to the travel pair. Its `answers` is
  *     `completion` because it IS the action's postcondition;
  *   - the four `break_rock` receipts are honest swings whose own warrant says the stone is still standing
@@ -208,7 +208,7 @@ const ROUND81_SETTLEMENTS: readonly MintedShape[] = [
  */
 const ROUND90_MINE_DAY: readonly MintedShape[] = [
   [
-    "use_mine_ladder",
+    "exit_mine",
     "mine_left",
     "expected=Mine:23,8;actual=Mine:23,8;question=ExitMine;response=Leave;steps=1;folded=mine_exit_pending@from=UndergroundMine1:1,question=ExitMine,response=Leave,ladder=10,3,target=Mine:23,8,still_in=UndergroundMine1",
     107,

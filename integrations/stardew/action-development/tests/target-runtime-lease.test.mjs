@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readdir, rm, rmdir, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, realpath, rm, rmdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,10 +8,10 @@ import { acquireTargetRuntimeLease } from "../src/target-runtime-lease.mjs";
 const LOCK_NAME = ".gamebuddy-target-runtime-lease-v1";
 
 async function withRoot(run) {
-  const parent = await mkdtemp(path.join(tmpdir(), "stardew-target-runtime-lease-"));
+  const parent = await mkdtemp(path.join(await realpath(tmpdir()), "stardew-target-runtime-lease-"));
   const root = path.join(parent, "target");
   await mkdir(root);
-  try { await run({ parent, root }); } finally { await rm(parent, { recursive: true, force: true }); }
+  try { await run({ parent, root }); } finally { await rm(parent, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 }
 
 async function rejectsCode(operation, code) {

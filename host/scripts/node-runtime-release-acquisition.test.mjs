@@ -49,6 +49,7 @@ test("release workflow supplies only bounded identity facts and keeps acquisitio
   assert.match(workflow, /environment: gamebuddy-production-release/);
   assert.match(workflow, /GAMEBUDDY_RELEASE_ENVIRONMENT: gamebuddy-production-release/);
   assert.match(workflow, /GAMEBUDDY_RELEASE_REF: \$\{\{ github\.ref \}\}/);
+  assert.match(workflow, /uses: actions\/checkout@v4\n\s+with:\n\s+submodules: recursive\n\s+fetch-depth: 0/);
   assert.match(workflow, /pnpm --dir host build:release/);
   // No runtime acquisition input is supplied here at all: the module owns the fixed URL, digest, archive root and
   // scratch location, so any spelling of one in this file is a caller override. Signing is not that - the artifact
@@ -59,14 +60,15 @@ test("release workflow supplies only bounded identity facts and keeps acquisitio
   assert.ok(signingValues.length > 0, "the signing lane's own declarations must be inside the population this reads");
   for (const [, name, value] of signingValues)
     assert.match(value, /^\$\{\{ secrets\.GAMEBUDDY_/u, `${name} must come from the protected environment's secrets, not from this workflow`);
-  // The lane may upload only its own named evidence and the assembled release it hands to the job that publishes
-  // (`b426fd2b`: assemble, bind and publish); the live-evidence upload left with the provider credentials this lane
-  // no longer needs (`d9749fa2`). What has to stay true is the closed loop, so it is asserted as one: the assembled
-  // release is the only artifact this workflow downloads, and exactly one job may write the repository - the one
-  // that publishes it. A second writer, or a distribution uploaded by a job nothing consumes, fails here.
+  // The lane uploads the assembled release handed to the publishing job and the verified Host generation for
+  // local R6/R1 live verification; exactly one job may write the repository - the one that publishes it. A
+  // second writer fails here. The frozen Tavern mounted journeys and their reports live in
+  // frozen-tavern-mounted.yml instead of this release lane.
   const uploaded = [...workflow.matchAll(/uses: actions\/upload-artifact@v4\n\s+with:\n\s+name: ([a-z0-9-]+)/g)].map((match) => match[1]).sort();
   const downloaded = [...workflow.matchAll(/uses: actions\/download-artifact@v4\n\s+with:\n\s+name: ([a-z0-9-]+)/g)].map((match) => match[1]);
-  assert.deepEqual(uploaded, ["gamebuddy-player-release", "tavern-browser-journey-failures", "tavern-frontend-conformance"]);
+  assert.deepEqual(uploaded, ["gamebuddy-host-dist", "gamebuddy-player-release"]);
+  assert.doesNotMatch(workflow, /test:mounted|run-tavern-frontend-conformance|playwright install --with-deps chromium/);
+  assert.match(workflow, /name: gamebuddy-host-dist\n\s+if-no-files-found: error\n\s+include-hidden-files: true\n\s+path: host\/dist/);
   assert.deepEqual(downloaded, ["gamebuddy-player-release"], "the assembled release is consumed by the publishing job and by nothing else");
   assert.equal([...workflow.matchAll(/^\s+contents: write$/gm)].length, 1, "exactly one job may write the repository: the one that publishes");
   assert.doesNotMatch(ordinaryCi, /build:release|node-runtime-release-acquisition|gamebuddy-production-release/i);
@@ -76,6 +78,10 @@ test("release workflow supplies only bounded identity facts and keeps acquisitio
 
 test("release acquisition requires the exact protected Windows release CI identity before fetch", () => {
   assert.doesNotThrow(() => assertProtectedWindowsReleaseCiEnvironment({ env: protectedReleaseEnvironment, platform: "win32" }));
+  assert.doesNotThrow(() => assertProtectedWindowsReleaseCiEnvironment({
+    env: { ...protectedReleaseEnvironment, GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_REF: "refs/heads/main" },
+    platform: "win32",
+  }));
   for (const [label, value] of [
     ["local", { ...protectedReleaseEnvironment, GITHUB_ACTIONS: undefined }],
     ["non-Windows", protectedReleaseEnvironment],

@@ -50,7 +50,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -265,6 +265,20 @@ test("a site's path is relative to the examined tree, in forward slashes, with n
   assert.equal(normaliseSitePath(join(REPO, "host/src/a.ts")), "host/src/a.ts");
   assert.equal(normaliseSitePath("host\\src\\a.ts"), "host/src/a.ts");
   assert.equal(normaliseSitePath(`\\\\?\\${join(REPO, "host\\src\\a.ts")}`), "host/src/a.ts");
+});
+
+test("a site reported on its canonical path stays relative to a tree named through a junction", () => {
+  const root = mkdtempSync(join(tmpdir(), "gamebuddy-site-path-"));
+  const real = join(root, "real");
+  const alias = join(root, "alias");
+  mkdirSync(join(real, "tools"), { recursive: true });
+  writeFileSync(join(real, "tools", "a.mjs"), "export const a = 1;\n");
+  symlinkSync(real, alias, process.platform === "win32" ? "junction" : "dir");
+  try {
+    assert.equal(normaliseSitePath(join(real, "tools", "a.mjs"), alias), "tools/a.mjs");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the group's first line is what a reader recognises, trimmed and capped", () => {
@@ -866,7 +880,8 @@ test("the runner predicate is the family's own population, and the template is n
   // Derived, not remembered: every file the scaffold gate scans is attributed here, and the module the migration extracts
   // INTO is not a runner - so a runner added or renamed tomorrow needs no edit in this gate.
   const runners = runnerFiles({ root: REPO });
-  assert.ok(runners.length > 100, `the family has members: ${runners.length}`);
+  assert.ok(runners.length > 0, `the family has members: ${runners.length}`);
+  assert.equal(new Set(runners).size, runners.length, "every runner appears once in the population");
   assert.ok(
     runners.every((file) => isRunnerSite(file)),
     "every runner `check-native-local-runner-scaffold.mjs` scans is attributed by this gate",

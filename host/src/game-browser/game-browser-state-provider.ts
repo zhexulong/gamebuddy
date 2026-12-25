@@ -185,21 +185,21 @@ function projectGameFacts(views: GameBrowserViews): Readonly<{
           // the projection naming a game it has just said it could not see.
           gameTitle: instanceStatus === "none" || instanceStatus === "unread" ? null : "Stardew Valley",
           generation: views.launchReadinessView.generation,
-          // Published only when the Guardian actually reported an exit for this lifecycle's
-          // game: absent means "this Host observed no exit", which is a different claim from an
-          // exit code of 0 and must not be defaulted. An endgame publishes none, because the
-          // ending it names is the player's own operation rather than a process that ended by
-          // itself.
+          // Published only when the lifecycle owner actually reported an exit for this
+          // lifecycle's game: absent means "this Host observed no exit", which is a different
+          // claim from an exit code of 0 and must not be defaulted. An endgame publishes none,
+          // because the ending it names is the player's own operation rather than a process that
+          // ended by itself.
           ...(views.launchReadinessView.playerHostExitCode === null
             ? {}
             : { playerHostExitCode: views.launchReadinessView.playerHostExitCode }),
         }),
         compatibility: Object.freeze(projectCompatibility(views.lifecycleView)),
         // The coordinator's own account of how this attempt ended is the only honest source of a
-        // Game outcome this provider can attest: `failed` once the owned Player Host launch or
-        // attestation correlation failed and the owner was quarantined, and `succeeded` once the
-        // player's explicit endgame settled the attempt - the operation did what it said. A game
-        // the player ended themselves is terminal the same way but is not a failed outcome, so it
+        // Game outcome this provider can attest: `failed` once the game launch or attestation
+        // correlation failed and the owner was quarantined, and `succeeded` once the player's
+        // explicit endgame settled the attempt - the operation did what it said. A game the
+        // player ended themselves is terminal the same way but is not a failed outcome, so it
         // never borrows the crash's word.
         latestOutcome: endedByEndgame
           ? ("succeeded" as const)

@@ -24,7 +24,7 @@ import { assertCompleteProductionArtifact } from "./production-artifact.mjs";
  * red-proof: history the 2026-11-07 artifact (g-mv94khq7-...) -> exit 1 with
  *                    `production_dynamic_external_module_missing:composition/companion-session-reflection.js`,
  *                    the same injected-missing-module finding
- *                    tools/check-release-generation-self-contained.test.mjs pins
+ *                    gates/product/check-release-generation-self-contained.test.mjs pins
  */
 const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outputRoot = resolve(hostRoot, "dist");

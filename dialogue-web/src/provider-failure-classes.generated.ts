@@ -9,4 +9,5 @@ export const PROVIDER_FAILURES = [
 ] as const;
 
 /** The closed set of classified provider failure causes published to the browser when a turn fails. */
+/** @public */
 export type ProviderFailureV1 = (typeof PROVIDER_FAILURES)[number];

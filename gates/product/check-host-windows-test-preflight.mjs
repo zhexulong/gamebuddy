@@ -164,8 +164,22 @@ function matching(tokens, start, open, close) {
 
 function tokenize(source) {
   const result = [];
+  const newlineOffsets = [];
+  for (let offset = 0; offset < source.length; offset += 1) {
+    if (source[offset] === "\n") newlineOffsets.push(offset);
+  }
+  const lineAt = (offset) => {
+    let low = 0;
+    let high = newlineOffsets.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (newlineOffsets[middle] < offset) low = middle + 1;
+      else high = middle;
+    }
+    return low + 1;
+  };
   for (let index = 0; index < source.length; ) {
-    const line = source.slice(0, index).split("\n").length;
+    const line = lineAt(index);
     const char = source[index];
     if (/\s/u.test(char)) {
       index += 1;

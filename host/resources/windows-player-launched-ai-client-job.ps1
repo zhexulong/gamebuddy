@@ -1,241 +1,15 @@
 [CmdletBinding()]
-param()
+param(
+  [Parameter(Mandatory = $true)]
+  [string]$JobAssemblyPath
+)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'windows_required' }
+if ([string]::IsNullOrWhiteSpace($JobAssemblyPath) -or -not (Test-Path -LiteralPath $JobAssemblyPath -PathType Leaf)) { throw 'job_assembly_missing' }
 
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
+[void][System.Reflection.Assembly]::LoadFrom($JobAssemblyPath)
 
-public sealed class GameBuddySuspendedProcess
-{
-    public IntPtr ProcessHandle;
-    public IntPtr ThreadHandle;
-    public int ProcessId;
-}
-
-public static class GameBuddyPlayerLaunchedJob
-{
-    [StructLayout(LayoutKind.Sequential)]
-    public struct JOBOBJECT_BASIC_LIMIT_INFORMATION
-    {
-        public long PerProcessUserTimeLimit;
-        public long PerJobUserTimeLimit;
-        public uint LimitFlags;
-        public UIntPtr MinimumWorkingSetSize;
-        public UIntPtr MaximumWorkingSetSize;
-        public uint ActiveProcessLimit;
-        public UIntPtr Affinity;
-        public uint PriorityClass;
-        public uint SchedulingClass;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct IO_COUNTERS
-    {
-        public ulong ReadOperationCount;
-        public ulong WriteOperationCount;
-        public ulong OtherOperationCount;
-        public ulong ReadTransferCount;
-        public ulong WriteTransferCount;
-        public ulong OtherTransferCount;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-    {
-        public JOBOBJECT_BASIC_LIMIT_INFORMATION BasicLimitInformation;
-        public IO_COUNTERS IoInfo;
-        public UIntPtr ProcessMemoryLimit;
-        public UIntPtr JobMemoryLimit;
-        public UIntPtr PeakProcessMemoryUsed;
-        public UIntPtr PeakJobMemoryUsed;
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct STARTUPINFO
-    {
-        public int cb;
-        public string lpReserved;
-        public string lpDesktop;
-        public string lpTitle;
-        public int dwX;
-        public int dwY;
-        public int dwXSize;
-        public int dwYSize;
-        public int dwXCountChars;
-        public int dwYCountChars;
-        public int dwFillAttribute;
-        public uint dwFlags;
-        public short wShowWindow;
-        public short cbReserved2;
-        public IntPtr lpReserved2;
-        public IntPtr hStdInput;
-        public IntPtr hStdOutput;
-        public IntPtr hStdError;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct PROCESS_INFORMATION
-    {
-        public IntPtr hProcess;
-        public IntPtr hThread;
-        public uint dwProcessId;
-        public uint dwThreadId;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateJobObjectW(IntPtr attributes, string name);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool SetInformationJobObject(
-        IntPtr job,
-        int infoClass,
-        ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info,
-        uint infoLength);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateProcessW(
-        string applicationName,
-        StringBuilder commandLine,
-        IntPtr processAttributes,
-        IntPtr threadAttributes,
-        bool inheritHandles,
-        uint creationFlags,
-        IntPtr environment,
-        string currentDirectory,
-        ref STARTUPINFO startupInfo,
-        out PROCESS_INFORMATION processInformation);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern uint ResumeThread(IntPtr threadHandle);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool TerminateProcess(IntPtr processHandle, uint exitCode);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool CloseHandle(IntPtr handle);
-
-    private const uint CREATE_SUSPENDED = 0x00000004;
-    private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
-    private const uint CREATE_NO_WINDOW = 0x08000000;
-
-    public static IntPtr CreateKillOnCloseJob()
-    {
-        IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
-        if (job == IntPtr.Zero) throw new InvalidOperationException("job_create_failed");
-        var info = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-        info.BasicLimitInformation.LimitFlags = 0x2000;
-        if (!SetInformationJobObject(job, 9, ref info, (uint)Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION))))
-        {
-            CloseHandle(job);
-            throw new InvalidOperationException("job_limit_failed");
-        }
-        return job;
-    }
-
-    public static GameBuddySuspendedProcess StartSuspended(
-        string application,
-        string commandLine,
-        string cwd,
-        string[] environmentEntries)
-    {
-        var entries = new List<string>(environmentEntries ?? new string[0]);
-        entries.Sort(StringComparer.OrdinalIgnoreCase);
-        var environment = new StringBuilder();
-        foreach (var entry in entries)
-        {
-            int separator = entry.IndexOf('=');
-            if (separator <= 0) throw new InvalidOperationException("launch_env_invalid");
-            environment.Append(entry).Append('\0');
-        }
-        environment.Append('\0');
-        byte[] bytes = Encoding.Unicode.GetBytes(environment.ToString());
-        IntPtr environmentPointer = Marshal.AllocHGlobal(bytes.Length);
-        try
-        {
-            Marshal.Copy(bytes, 0, environmentPointer, bytes.Length);
-            var startup = new STARTUPINFO();
-            startup.cb = Marshal.SizeOf(typeof(STARTUPINFO));
-            var command = new StringBuilder(commandLine);
-            PROCESS_INFORMATION information;
-            bool created = CreateProcessW(
-                application,
-                command,
-                IntPtr.Zero,
-                IntPtr.Zero,
-                false,
-                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
-                environmentPointer,
-                cwd,
-                ref startup,
-                out information);
-            if (!created) throw new InvalidOperationException("process_start_failed");
-            return new GameBuddySuspendedProcess
-            {
-                ProcessHandle = information.hProcess,
-                ThreadHandle = information.hThread,
-                ProcessId = (int)information.dwProcessId
-            };
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(environmentPointer);
-        }
-    }
-
-    public static void AssignAndResume(IntPtr job, GameBuddySuspendedProcess process)
-    {
-        if (process == null || process.ProcessHandle == IntPtr.Zero) throw new InvalidOperationException("process_start_failed");
-        if (!AssignProcessToJobObject(job, process.ProcessHandle))
-        {
-            TerminateAndClose(process);
-            throw new InvalidOperationException("job_assign_failed");
-        }
-        uint resumed = ResumeThread(process.ThreadHandle);
-        if (resumed == 0xFFFFFFFF)
-        {
-            TerminateAndClose(process);
-            throw new InvalidOperationException("resume_failed");
-        }
-        CloseHandle(process.ThreadHandle);
-        process.ThreadHandle = IntPtr.Zero;
-    }
-
-    public static void CloseHandleForProcess(GameBuddySuspendedProcess process)
-    {
-        if (process == null) return;
-        if (process.ThreadHandle != IntPtr.Zero)
-        {
-            CloseHandle(process.ThreadHandle);
-            process.ThreadHandle = IntPtr.Zero;
-        }
-        if (process.ProcessHandle != IntPtr.Zero)
-        {
-            CloseHandle(process.ProcessHandle);
-            process.ProcessHandle = IntPtr.Zero;
-        }
-    }
-
-    public static void TerminateAndClose(GameBuddySuspendedProcess process)
-    {
-        if (process == null) return;
-        if (process.ProcessHandle != IntPtr.Zero) TerminateProcess(process.ProcessHandle, 1);
-        CloseHandleForProcess(process);
-    }
-
-    public static void Close(IntPtr job)
-    {
-        if (job != IntPtr.Zero) CloseHandle(job);
-    }
-}
-'@
 
 function Quote-Argument([string]$value) {
   return '"' + ($value -replace '"', '\"') + '"'
@@ -255,6 +29,36 @@ foreach ($property in $spec.environment.PSObject.Properties) {
 $commandParts = @((Quote-Argument ([string]$spec.executable)))
 foreach ($arg in @($spec.args)) { $commandParts += (Quote-Argument ([string]$arg)) }
 $commandLine = $commandParts -join ' '
+
+$stdioMode = $false
+if ($null -ne $spec.PSObject.Properties['stdio']) { $stdioMode = $spec.stdio -eq $true }
+if ($stdioMode) {
+  $job = [IntPtr]::Zero
+  $suspended = $null
+  $exitCode = 1
+  try {
+    $job = [GameBuddyPlayerLaunchedJob]::CreateKillOnCloseJob()
+    $suspended = [GameBuddyPlayerLaunchedJob]::StartSuspendedWithStdio(
+      [string]$spec.executable,
+      $commandLine,
+      [string]$spec.cwd,
+      [string[]]$envEntries)
+    [GameBuddyPlayerLaunchedJob]::AssignAndResume($job, $suspended)
+    $exitCode = [GameBuddyPlayerLaunchedJob]::WaitForExit($suspended)
+    [GameBuddyPlayerLaunchedJob]::CloseHandleForProcess($suspended)
+    $suspended = $null
+  } catch {
+    if ($null -ne $suspended) {
+      try { [GameBuddyPlayerLaunchedJob]::TerminateAndClose($suspended) } catch {}
+    }
+    $code = if ($_.Exception.Message -match '^[a-z0-9_]+$') { $_.Exception.Message } else { 'launch_failed' }
+    [Console]::Error.WriteLine("stdio_helper_failed:$code")
+    $exitCode = 1
+  } finally {
+    [GameBuddyPlayerLaunchedJob]::Close($job)
+  }
+  exit $exitCode
+}
 
 $job = [IntPtr]::Zero
 $suspended = $null

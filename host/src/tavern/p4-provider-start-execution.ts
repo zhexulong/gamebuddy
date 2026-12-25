@@ -18,12 +18,15 @@ import type {
   RunningTurn,
 } from "./chat-thread-store.js";
 
-export type ProviderStartResult =
+export type TranscriptEntryBindingState = "recorded" | "not_recorded" | "not_applicable";
+type ProviderStartOutcome =
   | Readonly<{ outcome: "completed"; ledger: CompletedTurn }>
   | Readonly<{ outcome: "cancelled"; ledger: CancelledTurn }>
   | Readonly<{ outcome: "failed"; ledger: FailedTurn }>
   | Readonly<{ outcome: "armed"; ledger: AttemptStartingTurn }>
   | Readonly<{ outcome: "not_started"; ledger: AttemptStartingTurn }>;
+export type ProviderStartResult = ProviderStartOutcome &
+  Readonly<{ transcriptEntryBinding: TranscriptEntryBindingState }>;
 export type ProviderStartLedger = AttemptStartingTurn | CompletedTurn | CancelledTurn | FailedTurn;
 
 /** Ephemeral delta projection; it has no message ID or durable authority. */
@@ -58,11 +61,7 @@ export type NativeChatSpeechSink = Readonly<{
  */
 export type NativeChatDeliveryPacing = import("../companion-delivery-pacing.js").CompanionDeliveryPacing;
 
-/**
- * Resolved by the caller rather than read here, so this module never opens the
- * player-preference record on a path that also owns durable turn transitions: a
- * settings read failing must not be able to strand a claimed attempt.
- */
+/** What a paced Chat turn needs beyond the policy itself. */
 export type NativeChatPacingChoice = Readonly<{
   policy: NativeChatDeliveryPacing;
 }>;
@@ -135,7 +134,7 @@ function nativeResponseMessageId(attemptId: string): string {
  */
 export async function settlePublishedCancellation(
   scope: ProviderInvocationScope,
-): Promise<ProviderStartResult | undefined> {
+): Promise<ProviderStartOutcome | undefined> {
   const winner = await scope.finalizeCancellation();
   if (winner === undefined) return undefined;
   switch (winner.status) {
@@ -172,7 +171,7 @@ export async function settlePublishedCancellation(
  * `cancel_claimed` is a winner this runner must terminalize, not an
  * absence of a winner.
  */
-async function currentTerminalResult(scope: ProviderInvocationScope): Promise<ProviderStartResult | undefined> {
+async function currentTerminalResult(scope: ProviderInvocationScope): Promise<ProviderStartOutcome | undefined> {
   const settled = await settlePublishedCancellation(scope);
   if (settled !== undefined) return settled;
   const ledger = await scope.readCurrentTurnLedger();
@@ -188,7 +187,7 @@ async function currentTerminalResult(scope: ProviderInvocationScope): Promise<Pr
  * presentation, and an ordinary Stop that terminalized the attempt first is
  * preserved rather than overwritten.
  */
-async function failRuntimeUnavailable(scope: ProviderInvocationScope): Promise<ProviderStartResult> {
+async function failRuntimeUnavailable(scope: ProviderInvocationScope): Promise<ProviderStartOutcome> {
   const terminal = await currentTerminalResult(scope);
   if (terminal !== undefined) return terminal;
   const observedAtMs = Date.now();
@@ -227,6 +226,18 @@ export async function runMountedProviderStart(
   speechSink?: NativeChatSpeechSink,
   pacing?: NativeChatPacingChoice,
 ): Promise<ProviderStartResult> {
+  const bindingState: { value: TranscriptEntryBindingState } = { value: "not_applicable" };
+  const result = await runMountedProviderStartInner(scope, previewPublisher, speechSink, pacing, bindingState);
+  return Object.freeze({ ...result, transcriptEntryBinding: bindingState.value });
+}
+
+async function runMountedProviderStartInner(
+  scope: ProviderInvocationScope,
+  previewPublisher: NativeChatPreviewPublisher | undefined,
+  speechSink: NativeChatSpeechSink | undefined,
+  pacing: NativeChatPacingChoice | undefined,
+  bindingState: { value: TranscriptEntryBindingState },
+): Promise<ProviderStartOutcome> {
   // Pre-arm linearization: an expired or revoked admission rejects with zero
   // store mutation and no Host prompt invocation.
   scope.assertAdmission();
@@ -311,8 +322,10 @@ export async function runMountedProviderStart(
     if (rows.length === 0) return;
     try {
       await scope.recordTranscriptEntryBinding(rows);
+      bindingState.value = "recorded";
     } catch {
-      process.stderr.write("[binding] transcript entry binding not recorded\n");
+      bindingState.value = "not_recorded";
+      process.stderr.write("[binding] transcript_entry_binding_not_recorded\n");
     }
   };
   try {

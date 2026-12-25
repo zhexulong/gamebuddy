@@ -147,6 +147,138 @@ public sealed class UpgradeRetentionTests
             InstalledGenerationRollback.Restore(scratch.ProgramRoot));
     }
 
+    [Fact]
+    public void Restore_refuses_a_rollback_pointer_that_is_not_a_pointer_and_changes_nothing()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        File.WriteAllText(scratch.RollbackPointerPath, "{ not a pointer");
+        var currentBefore = File.ReadAllBytes(Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName));
+        var rollbackBefore = File.ReadAllBytes(scratch.RollbackPointerPath);
+
+        Assert.Equal(
+            InstalledGenerationRollback.Result.TargetUnavailable,
+            InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+
+        Assert.Equal(GenerationTwo, scratch.SelectedGeneration());
+        Assert.Equal(currentBefore, File.ReadAllBytes(Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName)));
+        Assert.Equal(rollbackBefore, File.ReadAllBytes(scratch.RollbackPointerPath));
+    }
+
+    [Fact]
+    public void Restore_reports_nothing_to_roll_back_when_the_rollback_pointer_is_absent_even_without_a_current_pointer()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        File.Delete(scratch.RollbackPointerPath);
+        File.Delete(Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName));
+
+        Assert.Equal(
+            InstalledGenerationRollback.Result.NothingToRollBack,
+            InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+    }
+
+    [Fact]
+    public void Restore_reports_target_unavailable_not_nothing_when_the_rollback_pointer_is_not_an_ordinary_file()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        File.Delete(scratch.RollbackPointerPath);
+        Directory.CreateDirectory(scratch.RollbackPointerPath);
+
+        Assert.Equal(
+            InstalledGenerationRollback.Result.TargetUnavailable,
+            InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+        Assert.Equal(GenerationTwo, scratch.SelectedGeneration());
+    }
+
+    [Fact]
+    public void Restore_reports_unreadable_when_the_rollback_pointer_cannot_be_read()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        var currentBefore = File.ReadAllBytes(Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName));
+        var rollbackBefore = File.ReadAllBytes(scratch.RollbackPointerPath);
+
+        using (new FileStream(scratch.RollbackPointerPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(
+                InstalledGenerationRollback.Result.Unreadable,
+                InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+        }
+
+        Assert.Equal(currentBefore, File.ReadAllBytes(Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName)));
+        Assert.Equal(rollbackBefore, File.ReadAllBytes(scratch.RollbackPointerPath));
+        Assert.Equal(GenerationTwo, scratch.SelectedGeneration());
+    }
+
+    [Fact]
+    public void Restore_reports_unreadable_when_the_current_pointer_cannot_be_read()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        var currentPath = Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName);
+        var currentBefore = File.ReadAllBytes(currentPath);
+        var rollbackBefore = File.ReadAllBytes(scratch.RollbackPointerPath);
+
+        using (new FileStream(currentPath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(
+                InstalledGenerationRollback.Result.Unreadable,
+                InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+        }
+
+        Assert.Equal(currentBefore, File.ReadAllBytes(currentPath));
+        Assert.Equal(rollbackBefore, File.ReadAllBytes(scratch.RollbackPointerPath));
+    }
+
+    [Fact]
+    public void Restore_reports_pointer_busy_when_the_current_pointer_cannot_be_replaced()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        var currentPath = Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName);
+        var currentBefore = File.ReadAllBytes(currentPath);
+        var rollbackBefore = File.ReadAllBytes(scratch.RollbackPointerPath);
+
+        using (new FileStream(currentPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(
+                InstalledGenerationRollback.Result.PointerBusy,
+                InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+        }
+
+        Assert.Equal(currentBefore, File.ReadAllBytes(currentPath));
+        Assert.Equal(rollbackBefore, File.ReadAllBytes(scratch.RollbackPointerPath));
+    }
+
+    [Fact]
+    public void Restore_reports_pointer_busy_and_changes_nothing_when_the_rollback_pointer_cannot_be_replaced()
+    {
+        using var scratch = new ScratchProgramRoot();
+        scratch.Install(GenerationOne);
+        scratch.Install(GenerationTwo);
+        var currentPath = Path.Combine(scratch.ProgramRoot, SetupLayout.PointerFileName);
+        var currentBefore = File.ReadAllBytes(currentPath);
+        var rollbackBefore = File.ReadAllBytes(scratch.RollbackPointerPath);
+
+        using (new FileStream(scratch.RollbackPointerPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Equal(
+                InstalledGenerationRollback.Result.PointerBusy,
+                InstalledGenerationRollback.Restore(scratch.ProgramRoot));
+        }
+
+        Assert.Equal(currentBefore, File.ReadAllBytes(currentPath));
+        Assert.Equal(rollbackBefore, File.ReadAllBytes(scratch.RollbackPointerPath));
+    }
+
     private static string PointerFor(string generation, string? admissionSha256 = null) =>
         $"{{\"schema\":\"{SetupLayout.PointerSchema}\",\"generation\":\"{generation}\"," +
         $"\"inventoryDigest\":\"{new string('b', 64)}\"," +

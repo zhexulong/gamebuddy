@@ -21,7 +21,14 @@
  * one slow call or a thousand ordinary ones made the bill.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+export const gateDeclaration = {
+  id: "check-live-run-game-thread-cost",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** One frame at 60 fps. A dispatch is allowed a few of these; a hundred is not. */
@@ -46,7 +53,8 @@ export function traceFiles(root) {
     for (const entry of entries) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) walk(path);
-      else if (entry.isFile() && entry.name.startsWith("gamebuddy-trace-") && entry.name.endsWith(".json")) found.push(path);
+      else if (entry.isFile() && entry.name.startsWith("gamebuddy-trace-") && entry.name.endsWith(".json"))
+        found.push(path);
     }
   };
   if (!existsSync(root)) return found;
@@ -61,7 +69,8 @@ export function traceFiles(root) {
 
 /** The family a dispatch belongs to: `mod.dispatch` carries it in `args.type`, `mod.execute.*` in its own name. */
 export function dispatchFamily(event) {
-  if (event?.name === "mod.dispatch") return typeof event.args?.type === "string" ? event.args.type : "dispatch_unnamed";
+  if (event?.name === "mod.dispatch")
+    return typeof event.args?.type === "string" ? event.args.type : "dispatch_unnamed";
   if (typeof event?.name === "string" && event.name.startsWith("mod.execute.")) return event.name;
   return null;
 }
@@ -116,11 +125,20 @@ export function familyCosts(traceText) {
 export function auditGameThreadCost({ root, frameBudgetMs = FRAME_BUDGET_MS, totalBudgetMs = TOTAL_BUDGET_MS }) {
   const files = traceFiles(root);
   if (files.length === 0)
-    return Object.freeze({ verdict: "not_measured", reason: "no_mod_trace_under_this_run_root", families: Object.freeze([]) });
+    return Object.freeze({
+      verdict: "not_measured",
+      reason: "no_mod_trace_under_this_run_root",
+      families: Object.freeze([]),
+    });
   const all = [];
   for (const path of files) {
     const read = familyCosts(readFileSync(path, "utf8"));
-    if (read === null) return Object.freeze({ verdict: "unreadable", reason: `trace_will_not_parse:${path}`, families: Object.freeze([]) });
+    if (read === null)
+      return Object.freeze({
+        verdict: "unreadable",
+        reason: `trace_will_not_parse:${path}`,
+        families: Object.freeze([]),
+      });
     for (const family of read) {
       const existing = all.find((entry) => entry.family === family.family);
       if (existing === undefined) all.push({ ...family });
@@ -165,17 +183,26 @@ if (process.argv[1]?.endsWith("check-live-run-game-thread-cost.mjs")) {
     const checks = [
       [
         "a dispatch costing a hundred frames is over the ceiling",
-        familyCosts(JSON.stringify({ traceEvents: [{ name: "mod.dispatch", ph: "X", dur: 700_680, args: { type: "observe_request" } }] }))[0]
-          .maxMs > FRAME_BUDGET_MS * FRAMES_PER_DISPATCH,
+        familyCosts(
+          JSON.stringify({
+            traceEvents: [{ name: "mod.dispatch", ph: "X", dur: 700_680, args: { type: "observe_request" } }],
+          }),
+        )[0].maxMs >
+          FRAME_BUDGET_MS * FRAMES_PER_DISPATCH,
       ],
       [
         "a dispatch costing one frame is inside it",
         !(
-          familyCosts(JSON.stringify({ traceEvents: [{ name: "mod.dispatch", ph: "X", dur: 16_700, args: { type: "hello" } }] }))[0]
-            .maxMs > FRAME_BUDGET_MS * FRAMES_PER_DISPATCH
+          familyCosts(
+            JSON.stringify({ traceEvents: [{ name: "mod.dispatch", ph: "X", dur: 16_700, args: { type: "hello" } }] }),
+          )[0].maxMs >
+          FRAME_BUDGET_MS * FRAMES_PER_DISPATCH
         ),
       ],
-      ["the family comes from args.type", dispatchFamily({ name: "mod.dispatch", args: { type: "observe_request" } }) === "observe_request"],
+      [
+        "the family comes from args.type",
+        dispatchFamily({ name: "mod.dispatch", args: { type: "observe_request" } }) === "observe_request",
+      ],
       ["a run with no trace is not_measured", auditGameThreadCost({ root: "" }).verdict === "not_measured"],
       ["nearest-rank p50 of five values is the third", percentile([10, 20, 30, 40, 50], 0.5) === 30],
     ];
@@ -194,7 +221,10 @@ if (process.argv[1]?.endsWith("check-live-run-game-thread-cost.mjs")) {
     process.exit(2);
   }
   const reading = auditGameThreadCost({ root });
-  const top = reading.families.slice(0, 5).map((f) => `${f.family} x${String(f.count)} ${f.totalMs.toFixed(0)}ms`).join(" · ");
+  const top = reading.families
+    .slice(0, 5)
+    .map((f) => `${f.family} x${String(f.count)} ${f.totalMs.toFixed(0)}ms`)
+    .join(" · ");
   process.stdout.write(`${reading.verdict} · families ${String(reading.families.length)} · ${top}\n`);
   process.stdout.write(`  ${reading.reason}\n`);
   process.exit(reading.verdict === "failed" ? 1 : 0);
@@ -203,7 +233,7 @@ if (process.argv[1]?.endsWith("check-live-run-game-thread-cost.mjs")) {
 /** Whether the path is a trace this gate could grade - used by whichever run summariser wants to skip early. */
 export function looksLikeAModTrace(path) {
   try {
-    return existsSync(path) && path.endsWith(".json") && readFileSync(path, "utf8").includes("\"traceEvents\"");
+    return existsSync(path) && path.endsWith(".json") && readFileSync(path, "utf8").includes('"traceEvents"');
   } catch {
     return false;
   }

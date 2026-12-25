@@ -11,7 +11,7 @@ import { MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./games/stardew/bridge/protocol
  *
  * <p>
  * THE DEFECT THIS EXISTS FOR. Measured 2026-11-25: the Mod published a 595-character sentence for
- * `use_mine_ladder`'s `expectedTargetId`, this Host's `isValidActionDescriptor` bounded an argument description at 512,
+ * `exit_mine`'s `expectedTargetId`, this Host's `isValidActionDescriptor` bounded an argument description at 512,
  * and one refused descriptor refuses the WHOLE `hello_ack` registration list — so the attach died on one sentence, and
  * no tool ever mounted. The number had been written on the reading side four times and by the C# that WRITES both
  * published shapes (the frame and the exported artifact) not at all: the producer could publish what the consumer

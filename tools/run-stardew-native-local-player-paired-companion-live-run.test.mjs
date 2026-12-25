@@ -2873,7 +2873,7 @@ const RESTATEMENT_FRAME = /这一天要的是|还差的/u;
  * case cannot be confounded with the question a player may ask.
  * </p>
  *
- * red-proof: on `1811a8457` the same day writes `day_purpose_restated` at 16:05 with the counts in its `lines`.
+ * red-proof: history  on `1811a8457` the same day writes `day_purpose_restated` at 16:05 with the counts in its `lines`.
  */
 test("a short day past every milestone recites no arithmetic, because the restatement is gone", async () => {
   const { report, timeline, spoken } = await driveOneStripDay({

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { canonicalTestRoot, removeTestRoot } from "../../lib/canonical-test-root.mjs";
 import {
   assertPromptSurfaceFresh,
   assessPromptSurfaceFreshness,
@@ -99,11 +99,11 @@ const gitPiped = (cwd, args, input) =>
 
 const scratch = [];
 after(() => {
-  for (const dir of scratch) writeFileSync(join(dir, ".keep-undone"), "");
+  for (const dir of scratch) removeTestRoot(dir);
 });
 
 const makeRepo = () => {
-  const dir = mkdtempSync(join(tmpdir(), "prompt-surface-"));
+  const dir = canonicalTestRoot("prompt-surface-");
   scratch.push(dir);
   git(dir, ["init", "-q", "."]);
   git(dir, ["config", "user.email", "gate@example.invalid"]);
@@ -152,13 +152,8 @@ describe("the population is derived from the launched tree, never a hand list", 
     const tree = git(repositoryRoot, ["ls-tree", "-r", "--name-only", "HEAD"]).split("\n");
     const sources = tree.filter((path) => /\.(?:ts|mjs)$/u.test(path) && !/\.test|\.spec/u.test(path));
     const population = promptSurfacePopulation({ repositoryRoot });
-    // The authority is the tree's own text: a module that exports one of these builders composes the prompt, and a
-    // builder that moves to a new module must take its membership with it.
-    const builders = [
-      "export function buildGameCompanionSystemPrompt",
-      "export function buildChatCompanionSystemPrompt",
-      "export function provisionLiveRunPersona",
-    ];
+    // The authority is the tree's own text, read through the gate's OWN declaration table: a module that declares one
+    // of these exports composes the prompt, and a builder that moves to a new module must take its membership with it.
     const declaring = [];
     for (const path of sources) {
       // THE TREE IS HEAD'S, SO THE TEXT MUST BE HEAD'S TOO. Reading a HEAD-listed path out of the working tree reds with
@@ -170,7 +165,10 @@ describe("the population is derived from the launched tree, never a hand list", 
       } catch {
         text = execFileSync("git", ["show", `HEAD:${path}`], { cwd: repositoryRoot, encoding: "utf8" });
       }
-      const declared = builders.filter((builder) => text.includes(builder));
+      const lines = text.split("\n");
+      const declared = PROMPT_TEXT_DECLARATIONS.filter((declaration) =>
+        lines.some((line) => declaration.pattern.test(line)),
+      ).map((declaration) => declaration.id);
       if (declared.length > 0) declaring.push({ path, declared });
     }
     assert.ok(
@@ -180,12 +178,18 @@ describe("the population is derived from the launched tree, never a hand list", 
     for (const { path, declared } of declaring)
       assert.ok(
         population.includes(path),
-        `${path} exports ${declared.join("/")} - the text the model reads - but is not in the population`,
+        `${path} declares ${declared.join("/")} - the text the model reads - but is not in the population`,
+      );
+    const represented = new Set(declaring.flatMap((entry) => entry.declared));
+    for (const declaration of PROMPT_TEXT_DECLARATIONS)
+      assert.ok(
+        represented.has(declaration.id),
+        `no module in the tree declares ${declaration.id} (${declaration.pattern.source}); this reading examined ${sources.length} source(s)`,
       );
   });
 
   test("the reviewed card directory the persona module reads is covered by the preset rule", () => {
-    const persona = readFileSync(join(repositoryRoot, "tools/live-run/core/persona.mjs"), "utf8");
+    const persona = readFileSync(join(repositoryRoot, "tools/lib/live-run-persona.mjs"), "utf8");
     const cardDir = /assets\/tavern\/presets\/[A-Za-z0-9._-]+/u.exec(persona)?.[0];
     assert.ok(cardDir, "persona.mjs no longer names a card directory; this reading needs a new anchor");
     const tree = git(repositoryRoot, ["ls-tree", "-r", "--name-only", "HEAD"]).split("\n");
@@ -479,11 +483,20 @@ describe("a comparison that cannot be made is not_measured with a name, never a 
   });
 
   test("not a repository at all", () => {
-    const dir = mkdtempSync(join(tmpdir(), "prompt-surface-nogit-"));
+    const dir = canonicalTestRoot("prompt-surface-nogit-");
     scratch.push(dir);
-    const assessment = assessPromptSurfaceFreshness({ repositoryRoot: dir });
-    assert.equal(assessment.status, "not_measured");
-    assert.equal(assessment.reason, "no_git");
+    // The temp parent is inside the developer's own home repository on some machines; a ceiling at the fixture's
+    // parent makes this directory truly repository-free there without relying on where TEMP happens to live.
+    const previous = process.env.GIT_CEILING_DIRECTORIES;
+    process.env.GIT_CEILING_DIRECTORIES = dirname(dir);
+    try {
+      const assessment = assessPromptSurfaceFreshness({ repositoryRoot: dir });
+      assert.equal(assessment.status, "not_measured");
+      assert.equal(assessment.reason, "no_git");
+    } finally {
+      if (previous === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+      else process.env.GIT_CEILING_DIRECTORIES = previous;
+    }
   });
 
   test("a revision that does not resolve", () => {
@@ -501,7 +514,7 @@ describe("a comparison that cannot be made is not_measured with a name, never a 
     commit(origin, "base");
     write(origin, PRESET, preset("second"));
     commit(origin, "the branch's own edit");
-    const clone = mkdtempSync(join(tmpdir(), "prompt-surface-shallow-"));
+    const clone = canonicalTestRoot("prompt-surface-shallow-");
     scratch.push(clone);
     git(dirname(clone), ["clone", "--quiet", "--depth", "1", pathToFileURL(origin).href, clone]);
     assert.equal(git(clone, ["rev-parse", "--is-shallow-repository"]), "true", "the fixture must really be shallow");
@@ -749,10 +762,15 @@ describe("the check reports its own cost, and that cost is bounded", () => {
 });
 
 /**
- * The fast answer and git's own answer, on real trees. Each case is a tree the cheap algorithm could plausibly get
- * wrong: a real branch divergence with twelve missing prompt commits across five paths, a cherry-picked copy whose
- * content matches under a new hash, a later edit on top of that copy, a revision that is ahead, and a path both sides
- * changed where exactly one of the two branch commits is present.
+ * The fast answer and git's own answer, on small real git trees. Each case is a tree the cheap algorithm could
+ * plausibly get wrong: a divergence with missing commits across more than one path, a cherry-picked copy whose content
+ * matches under a new hash, a later edit on top of that copy, a revision that is ahead, and a path both sides changed
+ * where exactly one of the two branch commits is present.
+ *
+ * The oracle below is `git log --cherry-pick --right-only`, the O(history) implementation this gate replaced; running it
+ * over the real repository's full divergence takes tens of seconds per path and grows with `main`, so the real tree is
+ * pinned by its own fast answer above and the oracle cross-check runs on these fixture trees. Reading a red revision's
+ * exact findings is covered twice in this file without calling the oracle.
  */
 const blobAt = (dir, revision, path) => {
   try {
@@ -807,14 +825,45 @@ const assertMatchesPatchEquivalence = ({ dir, revision = "HEAD", refs = ["main"]
 };
 
 describe("the verdict is git's own patch equivalence, computed more cheaply", () => {
-  test("the tree rounds 47 and 48 were launched from: every path, every missing commit", (t) => {
-    if (!gitOk(repositoryRoot, ["cat-file", "-e", `${REAL_RED_REVISION}:${REAL_RED_PATH}`])) {
-      t.skip(`not measured: shallow_clone or missing history - ${REAL_RED_REVISION} is not in this object database`);
-      return;
-    }
-    // Five population paths and twelve missing commits on that tree: the case a per-path-only comparison, or a blob
-    // comparison without the history, gets wrong in both directions.
-    assertMatchesPatchEquivalence({ dir: repositoryRoot, revision: REAL_RED_REVISION, refs: ["main"] });
+  test("a divergence across two paths reports every path's own missing commits", () => {
+    const other = "assets/tavern/presets/amber-chat.json";
+    const dir = makeRepo();
+    write(dir, PRESET, preset("game first"));
+    write(dir, other, jsonPreset("chat first"));
+    const base = commit(dir, "base");
+    write(dir, PRESET, preset("game fix"));
+    const gameFix = commit(dir, "the product fixes the game preset");
+    write(dir, other, jsonPreset("chat fix"));
+    commit(dir, "the product fixes the chat preset");
+    write(dir, PRESET, preset("game fix, and a second rule"));
+    commit(dir, "the product adds one more game rule");
+
+    git(dir, ["checkout", "-q", "-b", "feature", base]);
+    write(dir, "host/src/zz-unrelated-plumbing.ts", "export const plumbing = 1;\n");
+    commit(dir, "the branch's own unrelated work");
+    git(dir, ["cherry-pick", gameFix]);
+    assert.equal(
+      blobAt(dir, "feature", PRESET),
+      blobAt(dir, gameFix, PRESET),
+      "the cherry-pick must carry the game edit",
+    );
+    assert.notEqual(
+      blobAt(dir, "feature", PRESET),
+      blobAt(dir, "main", PRESET),
+      "the later game rule must still differ",
+    );
+    const assessment = assertMatchesPatchEquivalence({ dir, revision: "feature" });
+    assert.equal(assessment.status, "behind");
+    assert.deepEqual(
+      assessment.findings.map((finding) => finding.path).sort(),
+      [PRESET, other].sort(),
+      promptSurfaceRefusal(assessment),
+    );
+    const gameFinding = assessment.findings.find((finding) => finding.path === PRESET);
+    assert.ok(
+      !gameFinding.subjects.some((subject) => subject.includes("the product fixes the game preset")),
+      `the carried cherry-pick must not be counted as missing: ${gameFinding.subjects.join(" | ")}`,
+    );
   });
 
   test("a cherry-picked copy is current, and an edit on top of the copy is still current", () => {

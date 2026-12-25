@@ -30,6 +30,9 @@ const TREE = Object.freeze({
   "host/tsconfig.json": '{ "compilerOptions": {} }\n',
   "host/tsconfig.test.json": '{ "extends": "./tsconfig.json" }\n',
   "host/resources/windows-named-mutex-broker.ps1": "Write-Output 'broker'\n",
+  "host/resources/windows-current-user-control-pipe.ps1": "Write-Output 'control-pipe'\n",
+  "host/resources/windows-player-launched-ai-client-job.ps1": "Write-Output 'ai-client-job'\n",
+  "host/resources/windows-player-launched-ai-client-job.cs": "// ai-client-job\n",
   "host/src/test-fixtures/windows-named-mutex-abandon-child.ps1": "Write-Output 'child'\n",
   "host/src/test-fixtures/windows-named-mutex-broker-test-sidecar.ps1": "Write-Output 'sidecar'\n",
   "host/src/test-fixtures/windows-named-mutex-retained-abandon.ps1": "Write-Output 'retained'\n",
@@ -79,11 +82,11 @@ test("a stale artifact names the input, its mtime, the build stamp and that the 
   try {
     await committedTree(root);
     await writeFile(
-      join(root, "host", "src", "protocol.ts"),
+      join(root, "host", "src", "games", "stardew", "bridge", "protocol.ts"),
       "export const protocol = 'another lane is mid-flight';\n",
     );
     await writeFile(join(root, "host", "src", "run-trace.ts"), "export const trace = 'and a second one';\n");
-    const mtimeMs = statSync(join(root, "host", "src", "protocol.ts")).mtimeMs;
+    const mtimeMs = statSync(join(root, "host", "src", "games", "stardew", "bridge", "protocol.ts")).mtimeMs;
 
     const readiness = await assessBenchmarkArtifact({ root, benchFiles: 6 });
     assert.equal(readiness.ready, false);
@@ -94,12 +97,15 @@ test("a stale artifact names the input, its mtime, the build stamp and that the 
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}input /u),
-      new RegExp(`^ {2}input host/src/games/stardew/bridge/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `, "u"),
+      new RegExp(
+        `^ {2}input host/src/games/stardew/bridge/protocol.ts mtime=${new Date(mtimeMs).toISOString()} worktree=modified: `,
+        "u",
+      ),
     );
     assert.match(
       lineWith(readiness.lines, /^ {2}artifact /u),
       new RegExp(
-        `^ {2}artifact host/dist-test/build-manifest.json built=${new Date(BUILT_AT_MS).toISOString()} inputs=9$`,
+        `^ {2}artifact host/dist-test/build-manifest.json built=${new Date(BUILT_AT_MS).toISOString()} inputs=12$`,
         "u",
       ),
     );
@@ -145,10 +151,15 @@ test("a tree with no Host sources has nothing to be stale", async () => {
 
 test("a tree git cannot place is reported as unknown rather than guessed clean", async () => {
   const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-perf-nogit-"));
+  const ceiling = await realpath(tmpdir());
+  const previous = process.env.GIT_CEILING_DIRECTORIES;
   try {
     await writeFile(join(root, "input.ts"), "export const value = 1;\n");
+    process.env.GIT_CEILING_DIRECTORIES = ceiling;
     assert.equal(worktreeState(root, "input.ts"), "unknown");
   } finally {
+    if (previous === undefined) delete process.env.GIT_CEILING_DIRECTORIES;
+    else process.env.GIT_CEILING_DIRECTORIES = previous;
     await rm(root, { recursive: true, force: true });
   }
 });

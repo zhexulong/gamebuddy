@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { ComposedReferenceGameBrowserRootV1 } from "../composed-reference-game-browser-api";
@@ -39,6 +39,12 @@ import type { ComposedPreviewV1 } from "./use-composed-bootstrap";
 const CSRF = "csrf-token";
 const EPOCH = "epoch-1";
 const CURSOR = "cursor-1";
+const ORIGINAL_WINDOW = Object.getOwnPropertyDescriptor(globalThis, "window");
+
+afterEach(() => {
+  if (ORIGINAL_WINDOW === undefined) Reflect.deleteProperty(globalThis, "window");
+  else Object.defineProperty(globalThis, "window", ORIGINAL_WINDOW);
+});
 
 /** The smallest snapshot a session accepts, with the live cursor the stream arms from. */
 function snapshot(
@@ -257,7 +263,7 @@ function harness(view: ViewState) {
   };
 }
 
-test("the stream opens on the cursor the committed snapshot published", () => {
+void test("the stream opens on the cursor the committed snapshot published", () => {
   const h = harness(ready(snapshot()));
 
   assert.equal(h.sources.length, 1);
@@ -271,7 +277,7 @@ test("the stream opens on the cursor the committed snapshot published", () => {
   h.stop();
 });
 
-test("a socket error resyncs through the shell's Chat rule and reconnects from the same position", async () => {
+void test("a socket error resyncs through the shell's Chat rule and reconnects from the same position", async () => {
   const h = harness(ready(snapshot()));
   const state = snapshot();
   h.answer(() => Promise.resolve(state));
@@ -294,7 +300,7 @@ test("a socket error resyncs through the shell's Chat rule and reconnects from t
   h.stop();
 });
 
-test("an epoch the read reports is a new position, not a resumed one", async () => {
+void test("an epoch the read reports is a new position, not a resumed one", async () => {
   const h = harness(ready(snapshot(EPOCH, CURSOR)));
   h.answer(() => Promise.resolve(snapshot("epoch-2", "cursor-2")));
 
@@ -307,7 +313,7 @@ test("an epoch the read reports is a new position, not a resumed one", async () 
   h.stop();
 });
 
-test("a refused resync keeps the projection, says which read, and backs off to the ceiling", async () => {
+void test("a refused resync keeps the projection, says which read, and backs off to the ceiling", async () => {
   const h = harness(ready(snapshot()));
   h.answer(() => Promise.reject(new Error("the link dropped")));
 
@@ -337,7 +343,7 @@ test("a refused resync keeps the projection, says which read, and backs off to t
   h.stop();
 });
 
-test("a resync the Host calls terminal is the Chat problem, never a sentence and never a retry", async () => {
+void test("a resync the Host calls terminal is the Chat problem, never a sentence and never a retry", async () => {
   const h = harness(ready(snapshot()));
   const terminal = new ReferencePipelineSessionError("state_reconciliation_required");
   h.answer(() => Promise.reject(terminal));
@@ -354,7 +360,7 @@ test("a resync the Host calls terminal is the Chat problem, never a sentence and
   h.stop();
 });
 
-test("the cleanup closes the socket and clears the retry it had scheduled", async () => {
+void test("the cleanup closes the socket and clears the retry it had scheduled", async () => {
   const h = harness(ready(snapshot()));
   h.answer(() => Promise.reject(new Error("the link dropped")));
   h.sources[0].options.onError(new Event("error"));
@@ -374,7 +380,7 @@ test("the cleanup closes the socket and clears the retry it had scheduled", asyn
   assert.deepEqual(h.committed, []);
 });
 
-test("a view with no live cursor arms nothing at all", () => {
+void test("a view with no live cursor arms nothing at all", () => {
   const h = harness({ kind: "loading" });
 
   assert.deepEqual(h.sources, []);
@@ -395,7 +401,7 @@ test("a view with no live cursor arms nothing at all", () => {
  * What each test names is what a player would have seen, not what the state cell holds.
  */
 
-test("a committed frame holds the reply on screen until the read that carries its row lands", async () => {
+void test("a committed frame holds the reply on screen until the read that carries its row lands", async () => {
   const h = harness(ready(snapshot()));
   // The reply streams: the preview is the only copy of these words.
   h.sources[0].options.onEvent(deltaFrame(1, REPLY), "cursor-2");
@@ -424,7 +430,7 @@ test("a committed frame holds the reply on screen until the read that carries it
   h.stop();
 });
 
-test("a stream blip mid-turn keeps the words already on screen", async () => {
+void test("a stream blip mid-turn keeps the words already on screen", async () => {
   const h = harness(ready(snapshot()));
   h.sources[0].options.onEvent(deltaFrame(1, HALF_REPLY), "cursor-2");
   await settle();
@@ -444,7 +450,7 @@ test("a stream blip mid-turn keeps the words already on screen", async () => {
   h.stop();
 });
 
-test("a recovery read that finds no open turn spends the reply that was never committed", async () => {
+void test("a recovery read that finds no open turn spends the reply that was never committed", async () => {
   for (const [label, settled] of [
     ["cancelled", turnIn("cancelled")],
     ["gone", null],
@@ -464,7 +470,7 @@ test("a recovery read that finds no open turn spends the reply that was never co
   }
 });
 
-test("a turn state change spends the preview only when that turn is over", async () => {
+void test("a turn state change spends the preview only when that turn is over", async () => {
   const h = harness(ready(snapshot()));
   h.sources[0].options.onEvent(deltaFrame(1, HALF_REPLY), "cursor-2");
   await settle();
@@ -489,7 +495,7 @@ test("a turn state change spends the preview only when that turn is over", async
   h.stop();
 });
 
-test("the shell has no second copy of the stream", () => {
+void test("the shell has no second copy of the stream", () => {
   const shell = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ComposedReferenceGameApp.tsx"), "utf8");
   assert.match(shell, /from "\.\/use-chat-event-stream";/u);
   assert.match(shell, /useChatEventStream\(\{/u);
@@ -497,4 +503,12 @@ test("the shell has no second copy of the stream", () => {
   assert.doesNotMatch(shell, /createSerialDrain/u);
   assert.doesNotMatch(shell, /window\.setTimeout/u);
   assert.doesNotMatch(shell, /const recover =/u);
+});
+
+void test("a stream test that replaces the host window restores it afterwards", () => {
+  assert.equal(
+    Object.hasOwn(globalThis, "window"),
+    false,
+    "the fake window is test-local and must not leak into whatever runs after this file",
+  );
 });

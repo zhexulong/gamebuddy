@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 import { repositoryRoot } from "../../../../tools/lib/repository-root.mjs";
 import {
   addressabilityCoverage,
@@ -33,6 +34,11 @@ import {
   writeObservationSummary,
 } from "../src/analysis/stardew-action-inventory-reconciliation.mjs";
 import { parseDiscoveries } from "../src/analysis/stardew-mod-csharp-source.mjs";
+
+const DECOMPILE_ROOT = join(repositoryRoot(import.meta.url), ...STARDEW_DECOMPILE_ROOT_RELATIVE_PATH.split("/"));
+const DECOMPILE_ROOT_ABSENT = existsSync(DECOMPILE_ROOT)
+  ? false
+  : `stardew_decompile_root_missing: ${DECOMPILE_ROOT}`;
 
 /**
  * Falsifier suite for the observation-gap sections of the action-inventory reconciliation.
@@ -541,7 +547,7 @@ test("a baseline entry whose subject is now read fails as stale, and an unexplai
  * (`stale_baseline_entry:collection:Game1.otherFarmers`) and the entry is deleted. Both readings are pinned here: the
  * committed table now excuses only collections no `Discover*` reads, and putting that one entry back is red by name.
  */
-test("a collection a discovery publishes is not excused, and re-adding its entry reds it by name", () => {
+test("a collection a discovery publishes is not excused, and re-adding its entry reds it by name", { skip: DECOMPILE_ROOT_ABSENT }, () => {
   const report = observeActionGaps({});
   assert.ok(
     report.collections.read.includes("Game1.otherFarmers"),
@@ -763,7 +769,7 @@ test("the human summary names each section and every ungranted gap, on the same 
   assert.match(text, /ungranted observation gap\(s\)/);
 });
 
-test("the real tree is measured, and every red it reports is named", () => {
+test("the real tree is measured, and every red it reports is named", { skip: DECOMPILE_ROOT_ABSENT }, () => {
   const report = observeActionGaps({});
 
   assert.ok(report.collections.population.length >= 15, `population ${report.collections.population.length}`);
@@ -906,7 +912,7 @@ test("the real tree is measured, and every red it reports is named", () => {
  * HUD is gone" - it is that the six families a HUD line used to answer are answered by `<world-state>` now, which is
  * what makes the gate's own question answerable at all.
  */
-test("a map-fixed family is answered by the per-turn text, and an empty per-turn set reds it under the new name", () => {
+test("a map-fixed family is answered by the per-turn text, and an empty per-turn set reds it under the new name", { skip: DECOMPILE_ROOT_ABSENT }, () => {
   const report = observeActionGaps({});
   const rows = new Map(report.quadrant.rows.map((row) => [row.family, row]));
   for (const family of [
@@ -1290,7 +1296,7 @@ const QUADRANT_FAMILIES = Object.freeze([
 ]);
 
 const QUADRANT_TARGET_FIELD = Object.freeze({
-  use_mine_ladder: "MineEntranceTargets",
+  exit_mine: "MineEntranceTargets",
   enter_mine: "MineEntranceTargets",
   water_crop: "CropTargets",
   use_item: "FoodTargets",
@@ -1854,7 +1860,7 @@ test("a handler whose reads cannot be extracted is counted unparsed, printed, an
   assert.match(lines.join(""), /H field coverage\s+read 0 members across 0 handlers; carried 0; absent 0 \(0 red, 0 baselined\); unparsed 2, no family 0, no schema row 0/u);
 });
 
-test("the field-level section on the real tree: every decision read is a row field, and the six left are baselined", () => {
+test("the field-level section on the real tree: every decision read is a row field, and the six left are baselined", { skip: DECOMPILE_ROOT_ABSENT }, () => {
   const report = observeActionGaps({});
 
   // Printed separately from the verdicts because member extraction is heuristic: 16 reads across 9 handlers, 93
@@ -2306,7 +2312,7 @@ test("a scene section without its engine source is blocked, never green", () => 
   );
 });
 
-test("the scene layer on the real tree: the engine's own questions, and the reds it produces today", () => {
+test("the scene layer on the real tree: the engine's own questions, and the reds it produces today", { skip: DECOMPILE_ROOT_ABSENT }, () => {
   const report = observeActionGaps({});
   assert.deepEqual(report.scene.blocked, [], "every scene section measured: the decompiled tree is here");
 

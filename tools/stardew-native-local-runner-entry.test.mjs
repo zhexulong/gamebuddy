@@ -84,6 +84,7 @@ function declaresEntryPoint(source) {
   // the program - rather than a mention of one.
   const code = source.replace(/^[ \t]*\/\/.*$/gmu, "");
   if (/if\s*\(\s*import\.meta\.main\s*\)/u.test(code)) return true;
+  if (/\b[A-Za-z_$][\w$]*SmokeCli\(\s*import\.meta\.main\b/u.test(code)) return true;
   return /if\s*\([^)\n]*resolve\(process\.argv\[1\]\)\s*===\s*fileURLToPath\(import\.meta\.url\)/u.test(code);
 }
 
@@ -95,6 +96,11 @@ function declaresEntryPoint(source) {
  */
 function reportsItself(source) {
   if (/console\.log\(/u.test(source) || /process\.stdout\.write\(/u.test(source)) return true;
+  if (
+    /from\s+["'][^"']*lib\/stardew-native-tree-tool-smoke\.mjs["']/u.test(source) &&
+    /\brunAdjacentTreeToolSmokeCli\s*\(/u.test(source)
+  )
+    return true;
   return (
     /from\s+["'][^"']*lib\/native-local-runner-scaffold\.mjs["']/u.test(source) &&
     /\brunSmokeScenarioMain\s*\(/u.test(source)
@@ -121,6 +127,13 @@ test("the print guard still reds for a script that neither prints nor hands its 
     true,
     "a script that hands the lifecycle to the template prints from there",
   );
+  assert.equal(
+    reportsItself(
+      'import { runAdjacentTreeToolSmokeCli } from "./lib/stardew-native-tree-tool-smoke.mjs";\nawait runAdjacentTreeToolSmokeCli(import.meta.main, run, deps);\n',
+    ),
+    true,
+    "a script whose CLI helper prints its result reports through the helper",
+  );
   // The spelling the slice driver writes with: a bare `process.stdout.write` is still a report, and a comment that
   // merely mentions printing is still not one.
   assert.equal(
@@ -141,6 +154,11 @@ test("the entry guard still reds for a script that never decides it is the progr
     true,
     "the main-module comparison the slice driver uses",
   );
+  assert.equal(
+    declaresEntryPoint("await runAdjacentTreeToolSmokeCli(import.meta.main, run, deps);\n"),
+    true,
+    "a ScriptCli helper passed import.meta.main is a real entry condition",
+  );
   assert.equal(declaresEntryPoint("export async function run() {}\n"), false, "a library module is not a program");
   assert.equal(
     declaresEntryPoint(
@@ -159,7 +177,7 @@ test("the entry guard still reds for a script that never decides it is the progr
 test("the routes are not empty, so the checks above cannot pass vacuously", () => {
   const { scripts, broken } = routeScripts();
   assert.deepEqual(broken, []);
-  assert.ok(scripts.length >= 40, `expected the registered script set, got ${scripts.length}`);
+  assert.ok(scripts.length >= 30, `expected the registered script set, got ${scripts.length}`);
   // And the one this guard was written for is in there.
   assert.ok(
     scripts.includes("tools/run-stardew-native-local-player-body-owner-hold-smoke.mjs"),

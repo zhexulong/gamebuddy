@@ -25,7 +25,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// is never left permanently owned.
 /// </para>
 /// </summary>
-[Trait("kind", "source-shape")]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the tool and approach contract text on the shipped Mod while one behaviour test drives the catalog contract objects, so both live beside the contract they protect
 public sealed class ToolApproachContractSourceShapeTests
 {
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class ToolApproachContractSourceShapeTests
         // started for a tool/target that could actually succeed on arrival. The tool half is the action's OWN claim, not
         // the caller's slot: an empty pack refuses `tool_not_owned:axe` here. Both live in the gate the handler hands the
         // seam, and the seam runs that gate before its reach test (pinned by
-        // `TileTargetRequestSeamTests.TheSeamAuthorizesAdmitsResolvesWalksThenExecutesInThatOrder`); the reach itself is
+        // `TileTargetRequestSeamSourceShapeTests.TheSeamAuthorizesAdmitsResolvesWalksThenExecutesInThatOrder`); the reach itself is
         // the tool family's own predicate, so the walk still happens only for a target a swing can land on.
         int axeCheck = body.IndexOf("ResolveDeclaredTool(Game1.player.Items, \"chop_tree\")", StringComparison.Ordinal);
         int targetCheck = body.IndexOf("AnswerTreeChopSource(location, targetX, targetY, expectedTargetId)", StringComparison.Ordinal);

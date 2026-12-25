@@ -45,8 +45,14 @@ async function stageGeneration(name, { bootstrapEntry = "", wireModule = "", run
     await mkdir(join(root, "bootstrap", "entry"), { recursive: true });
     await mkdir(join(root, "bootstrap", "wire"), { recursive: true });
     await writeFile(join(root, "main.js"), "export const x = 1;\n", "utf8");
-    await writeFile(join(root, "stardew-attachment.js"), "export const y = 2;\n", "utf8");
-    await writeFile(join(root, "farmhand-companion-preview.js"), "export const z = 3;\n", "utf8");
+    await mkdir(join(root, "games", "stardew"), { recursive: true });
+    await mkdir(join(root, "composition", "stardew"), { recursive: true });
+    await writeFile(join(root, "games", "stardew", "stardew-attachment.js"), "export const y = 2;\n", "utf8");
+    await writeFile(
+      join(root, "composition", "stardew", "farmhand-companion-preview.js"),
+      "export const z = 3;\n",
+      "utf8",
+    );
   }
   if (bootstrapEntry) {
     await writeFile(join(root, "bootstrap", "entry", "desktop-host-entry.internal.js"), bootstrapEntry, "utf8");
@@ -79,11 +85,11 @@ describe("check-production-pack-load", () => {
     await stageGeneration("g-ok", {
       wireModule: "export function runDesktopHostBootstrap() {}\n",
       bootstrapEntry:
-        'import { runDesktopHostBootstrap } from "../../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
+        'import { runDesktopHostBootstrap } from "../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
     });
 
     const report = checkProductionPackLoad({ distRoot });
-    assert.equal(report.verdict, "passed");
+    assert.equal(report.verdict, "passed", JSON.stringify(report));
     assert.equal(report.bootstrapImport.ok, true);
   });
 
@@ -102,7 +108,7 @@ describe("check-production-pack-load", () => {
       runtime: false,
       wireModule: "export function runDesktopHostBootstrap() {}\n",
       bootstrapEntry:
-        'import { runDesktopHostBootstrap } from "../../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
+        'import { runDesktopHostBootstrap } from "../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
     });
 
     const report = checkProductionPackLoad({ distRoot });
@@ -117,7 +123,7 @@ describe("check-production-pack-load", () => {
       wireModule:
         'import { runDesktopHostBootstrap } from "../../tools/missing-module.internal.js";\nexport { runDesktopHostBootstrap };\n',
       bootstrapEntry:
-        'import { runDesktopHostBootstrap } from "../../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
+        'import { runDesktopHostBootstrap } from "../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
     });
 
     const report = checkProductionPackLoad({ distRoot });
@@ -130,7 +136,7 @@ describe("check-production-pack-load", () => {
     await stageGeneration("g-voice-ok", {
       wireModule: "export function runDesktopHostBootstrap() {}\n",
       bootstrapEntry:
-        'import { runDesktopHostBootstrap } from "../../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
+        'import { runDesktopHostBootstrap } from "../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
     });
     // Stage a voice entry that mirrors the bundle contract: top-level code
     // reaches an operator token gate and exits 2 without side effects.
@@ -148,7 +154,7 @@ describe("check-production-pack-load", () => {
     );
 
     const report = checkProductionPackLoad({ distRoot });
-    assert.equal(report.verdict, "passed");
+    assert.equal(report.verdict, "passed", JSON.stringify(report));
     assert.equal(report.voice.sidecar, "present");
     assert.equal(report.voice.ok, true);
   });
@@ -157,7 +163,7 @@ describe("check-production-pack-load", () => {
     await stageGeneration("g-voice-broken", {
       wireModule: "export function runDesktopHostBootstrap() {}\n",
       bootstrapEntry:
-        'import { runDesktopHostBootstrap } from "../../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
+        'import { runDesktopHostBootstrap } from "../wire/desktop-runtime-bootstrap.internal.js";\nif (import.meta.main) void runDesktopHostBootstrap();\n',
     });
     const root = join(distRoot, "generations", "g-voice-broken");
     await mkdir(join(root, "voice-gateway", "entry"), { recursive: true });

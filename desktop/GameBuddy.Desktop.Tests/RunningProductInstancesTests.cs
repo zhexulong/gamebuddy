@@ -110,6 +110,24 @@ public sealed class RunningProductInstancesTests
         Assert.True(guard < install.IndexOf("InstallUninstaller(", StringComparison.Ordinal), "the guard must run before the uninstaller is copied over");
     }
 
+    [Fact]
+    public void The_uninstall_refuses_a_running_product_before_it_changes_anything()
+    {
+        // The uninstall removes the desktop shortcut, the program root and the registration. A
+        // product still running from that root holds its images locked, so the refusal has to be
+        // the first statement of the uninstall half rather than a post-condition discovered after
+        // the shortcut and registration are already gone.
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "desktop", "installer", "GameBuddy.Setup", "Program.cs"));
+        var uninstall = source[source.IndexOf("private static void Uninstall(", StringComparison.Ordinal)..];
+        uninstall = uninstall[..uninstall.IndexOf("\n    }", StringComparison.Ordinal)];
+        var guard = uninstall.IndexOf("RefuseWhenProductRunning(", StringComparison.Ordinal);
+        Assert.True(guard >= 0, "the uninstall half must ask whether the product is running");
+        Assert.True(guard < uninstall.IndexOf("DesktopShortcut.Remove(", StringComparison.Ordinal), "the guard must run before the desktop shortcut is removed");
+        Assert.True(guard < uninstall.IndexOf("ScheduleProgramRootRemoval(", StringComparison.Ordinal), "the guard must run before a scheduled removal is staged");
+        Assert.True(guard < uninstall.IndexOf("RemoveProgramRoot(", StringComparison.Ordinal), "the guard must run before the program root is removed");
+        Assert.True(guard < uninstall.IndexOf("SetupRegistration.Remove(", StringComparison.Ordinal), "the guard must run before the registration is removed");
+    }
+
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

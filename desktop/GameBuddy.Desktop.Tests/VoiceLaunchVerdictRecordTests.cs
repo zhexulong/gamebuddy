@@ -49,6 +49,34 @@ public sealed class VoiceLaunchVerdictRecordTests
     }
 
     [Fact]
+    public async Task A_voice_gateway_start_failure_records_its_outcome_code_and_instant()
+    {
+        await using var fixture = await DisposableRootFixture.CreateAsync();
+
+        VoiceLaunchVerdictRecord.Write(
+            fixture.OperationalRoot,
+            VoiceLaunchVerdictRecord.StartFailedOutcome,
+            VoiceLaunchVerdictRecord.StartFailedCode);
+
+        var written = Assert.Single(Directory.GetFiles(fixture.OperationalRoot, "voice-launch-*.json"));
+        using var document = JsonDocument.Parse(File.ReadAllBytes(written));
+        var record = document.RootElement;
+
+        Assert.Equal("gamebuddy-desktop-voice-launch/v1", record.GetProperty("schema").GetString());
+        Assert.Equal(1, record.GetProperty("version").GetInt32());
+        Assert.Equal("voice_launch_start_failed", record.GetProperty("outcome").GetString());
+        Assert.Equal("voice_gateway_start_failed", record.GetProperty("code").GetString());
+        Assert.Equal(
+            ["code", "outcome", "recordedAtUnixMs", "schema", "version"],
+            record.EnumerateObject().Select(property => property.Name).OrderBy(name => name, StringComparer.Ordinal).ToArray());
+
+        var recordedAt = DateTimeOffset.FromUnixTimeMilliseconds(record.GetProperty("recordedAtUnixMs").GetInt64());
+        Assert.True(
+            (DateTimeOffset.UtcNow - recordedAt).Duration() < TimeSpan.FromMinutes(1),
+            $"voice_launch_start_failure_stamp: recorded {recordedAt:O}, which is not this launch");
+    }
+
+    [Fact]
     public async Task Only_the_most_recent_twenty_verdicts_survive_the_launch_that_writes_them()
     {
         await using var fixture = await DisposableRootFixture.CreateAsync();
@@ -99,6 +127,25 @@ public sealed class VoiceLaunchVerdictRecordTests
             $"voice_launch_refusal_unrecorded: the recorded refusal is '{recorded[0].Groups["wired"].Value}', but the code in hand is '{recorded[0].Groups["code"].Value}'");
     }
 
+    [Fact]
+    public void The_launch_entry_records_a_voice_gateway_start_failure_in_the_same_channel()
+    {
+        var source = File.ReadAllText(ProgramSource());
+        var recorded = StartFailureRecorded.Matches(source);
+
+        Assert.True(
+            recorded.Count == 1,
+            $"voice_launch_start_failure_unrecorded: the launch entry records {recorded.Count} voice start failures, expected exactly one");
+        var outcome = recorded[0].Groups["outcome"].Value;
+        var code = recorded[0].Groups["code"].Value;
+        Assert.True(
+            outcome is "VoiceLaunchVerdictRecord.StartFailedOutcome" or "\"voice_launch_start_failed\"",
+            $"voice_launch_start_failure_unrecorded: the recorded outcome is '{outcome}'");
+        Assert.True(
+            code is "VoiceLaunchVerdictRecord.StartFailedCode" or "\"voice_gateway_start_failed\"",
+            $"voice_launch_start_failure_unrecorded: the recorded code is '{code}'");
+    }
+
     /// <summary>The one line the launch entry resolves Voice on, and the variable that keeps its answer.</summary>
     private static readonly Regex VoiceDecision =
         new(@"var\s+(?<decision>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*VoiceLaunchCoordinator\.Resolve\(", RegexOptions.CultureInvariant);
@@ -107,6 +154,10 @@ public sealed class VoiceLaunchVerdictRecordTests
     private static readonly Regex RecordedRefusal = new(
         @"(?<decision>[A-Za-z_][A-Za-z0-9_]*)\.Refusal\s+is\s+\{\s*\}\s+(?<code>[A-Za-z_][A-Za-z0-9_]*)\s*\)\s*VoiceLaunchVerdictRecord\.Write\(layout\.OperationalRoot,\s*(?<wired>[A-Za-z_][A-Za-z0-9_]*)\)",
         RegexOptions.CultureInvariant);
+
+    private static readonly Regex StartFailureRecorded = new(
+        @"catch\s*\([^)]*\)\s*(?:when\s*\([^)]*\)\s*)?\{[^}]*VoiceLaunchVerdictRecord\.Write\(\s*layout\.OperationalRoot,\s*(?<outcome>VoiceLaunchVerdictRecord\.StartFailedOutcome|""[A-Za-z0-9_]+"")\s*,\s*(?<code>VoiceLaunchVerdictRecord\.StartFailedCode|""[A-Za-z0-9_]+"")\s*\)",
+        RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
     private static string ProgramSource() =>
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "Program.cs"));

@@ -42,6 +42,65 @@ const REPOSITORY_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 const SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const DEFINITIONS_PATH = "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs";
 const HANDLERS_DIR = "integrations/stardew/Handlers";
+const ACTIVE_LIFECYCLES = new Set(["published", "live_verified"]);
+
+/**
+ * Shared-signature families whose same-row semantics are two legal player choices rather than a mutually exclusive split.
+ * Each entry is a checked statement: an entry whose group disappears or whose members change fails by name.
+ */
+const MULTI_INTENT_SHARED_GROUPS = new Map(
+  [
+    [
+      "worldObjectTargets|write|expectedTargetId,x,y",
+      {
+        actionIds: ["clear_twig", "move_placed_furniture", "rotate_furniture", "sit_seat"],
+        reason:
+          "one world-object tile can hold a twig or a furniture piece; clear_twig, pickup, rotation and sitting are separate self-named player choices on that family",
+      },
+    ],
+    [
+      "treeChopSourceTargets|write|expectedTargetId,slot,x,y",
+      {
+        actionIds: ["chop_tree", "harvest_tree_moss"],
+        reason: "a mossy mature tree offers both chopping and non-destructive moss harvesting on the same row",
+      },
+    ],
+    [
+      "chests|write|chestId,expectedQualifiedItemId",
+      {
+        actionIds: ["chest_retrieve", "chest_store"],
+        reason: "storing and retrieving are opposite transactions on the same chest",
+      },
+    ],
+    [
+      "tailoringTargets|write|expectedTargetId,leftSlot,rightSlot",
+      {
+        actionIds: ["dye_clothing_with_item", "tailor_clothing"],
+        reason: "one tailoring bench row offers dying an existing garment or crafting a new one",
+      },
+    ],
+  ].map(([key, value]) => [key, Object.freeze({ key, ...value })]),
+);
+
+/**
+ * U1 migration debt: shared-signature groups whose target kinds are mutually exclusive, kept explicitly until converged.
+ * Baseline entries fail stale if the group or its members disappear, so this table only shrinks.
+ */
+const U1_BASELINE = new Map(
+  [
+    [
+      "mineEntranceTargets|write|expectedTargetId,x,y",
+      { actionIds: ["enter_mine", "exit_mine"], reason: "legacy mine entrance/ladder split" },
+    ],
+    [
+      "worldObjectTargets|write|expectedTargetId,slot,x,y",
+      {
+        actionIds: ["break_container", "remove_fence", "remove_placed_item"],
+        reason: "legacy world-object removal triple",
+      },
+    ],
+  ].map(([key, value]) => [key, Object.freeze({ key, ...value })]),
+);
 
 function canonicalEffectsKey(effects) {
   const declared = Array.isArray(effects?.declared)
@@ -100,7 +159,28 @@ export function parseClearingDeclarations(definitionsText) {
   return declarations;
 }
 
-export function evaluateActionMinimality({ actions, inspectDispatches, clearingDeclarations }) {
+export function deriveSharedSignatureGroups(actions) {
+  const groups = new Map();
+  for (const action of Array.isArray(actions) ? actions : []) {
+    if (!action?.targetFamily || !ACTIVE_LIFECYCLES.has(action.lifecycle)) continue;
+    const argKeys = Object.keys(action.argumentSchema ?? {}).sort();
+    const key = `${action.targetFamily}|${String(action.effect ?? "")}|${argKeys.join(",")}`;
+    const existing = groups.get(key) ?? [];
+    existing.push(action.actionId);
+    groups.set(key, existing);
+  }
+  return [...groups.entries()]
+    .filter(([, ids]) => ids.length > 1)
+    .map(([key, ids]) => ({ key, actionIds: Object.freeze([...ids].sort()) }))
+    .sort((left, right) => left.key.localeCompare(right.key));
+}
+
+export function evaluateActionMinimality({
+  actions,
+  inspectDispatches,
+  clearingDeclarations,
+  assertCompleteSurface = false,
+}) {
   const list = Array.isArray(actions) ? actions : [];
   if (list.length === 0) {
     return {
@@ -111,6 +191,49 @@ export function evaluateActionMinimality({ actions, inspectDispatches, clearingD
   }
 
   const violations = [];
+
+  // Rule 0: U1 - every shared (targetFamily, effect, sorted argument keys) group needs a checked ruling.
+  const sharedGroups = deriveSharedSignatureGroups(list);
+  for (const group of sharedGroups) {
+    const justified = MULTI_INTENT_SHARED_GROUPS.get(group.key);
+    if (justified !== undefined) {
+      if (JSON.stringify(justified.actionIds) !== JSON.stringify(group.actionIds))
+        violations.push({
+          code: `stale_multi_intent_ruling:${group.key}`,
+          detail: `ruling names ${justified.actionIds.join(",")} but surface has ${group.actionIds.join(",")}`,
+        });
+      continue;
+    }
+    const baseline = U1_BASELINE.get(group.key);
+    if (baseline !== undefined) {
+      if (JSON.stringify(baseline.actionIds) !== JSON.stringify(group.actionIds))
+        violations.push({
+          code: `stale_u1_baseline:${group.key}`,
+          detail: `baseline names ${baseline.actionIds.join(",")} but surface has ${group.actionIds.join(",")}`,
+        });
+      continue;
+    }
+    violations.push({
+      code: `shared_signature_unsplit:${group.key}`,
+      detail: `${group.actionIds.join(",")} share ${group.key} and have no multi-intent ruling; split by row field or justify the same-row player choice`,
+    });
+  }
+  if (assertCompleteSurface) {
+    for (const [key, ruling] of MULTI_INTENT_SHARED_GROUPS.entries()) {
+      if (!sharedGroups.some((group) => group.key === key))
+        violations.push({
+          code: `stale_multi_intent_ruling:${key}`,
+          detail: `multi-intent ruling names ${ruling.actionIds.join(",")} but no shared group exists`,
+        });
+    }
+    for (const [key, baseline] of U1_BASELINE.entries()) {
+      if (!sharedGroups.some((group) => group.key === key))
+        violations.push({
+          code: `stale_u1_baseline:${key}`,
+          detail: `U1 baseline entry ${baseline.actionIds.join(",")} is no longer a shared group and must be removed`,
+        });
+    }
+  }
 
   // Rule 1: Two actions sharing (targetFamily, effect, postcondition, nativeBinding, effects) violate minimality.
   const contractBuckets = new Map();
@@ -171,6 +294,7 @@ export function evaluateActionMinimality({ actions, inspectDispatches, clearingD
     examined: list.length,
     inspectCount: inspectDispatches.size,
     clearingCount: clearingDeclarations.size,
+    sharedGroups: sharedGroups.length,
     violations,
   };
 }
@@ -212,6 +336,7 @@ export function runMinimalityGate({ root = REPOSITORY_ROOT, revision = null, sur
     actions: loaded.surface.actions,
     inspectDispatches,
     clearingDeclarations,
+    assertCompleteSurface: true,
   });
 }
 
@@ -232,7 +357,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = parseArgs(process.argv.slice(2));
   const verdict = runMinimalityGate(args);
   console.log(
-    `stardew_action_minimality: actions examined ${String(verdict.examined)} · inspect handlers ${String(verdict.inspectCount ?? 0)} · clearing rows ${String(verdict.clearingCount ?? 0)} · violations ${String(verdict.violations.length)}`,
+    `stardew_action_minimality: actions examined ${String(verdict.examined)} · inspect handlers ${String(verdict.inspectCount ?? 0)} · clearing rows ${String(verdict.clearingCount ?? 0)} · shared groups ${String(verdict.sharedGroups ?? 0)} · violations ${String(verdict.violations.length)}`,
   );
   for (const violation of verdict.violations) {
     console.log(`✖ ${violation.code}: ${violation.detail}`);

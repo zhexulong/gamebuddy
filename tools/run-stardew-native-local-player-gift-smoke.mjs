@@ -401,6 +401,7 @@ if (import.meta.main) {
   const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
   try {
     const result = await offerGiftWithin(session, config);
+    process.stdout.write(`${JSON.stringify(result)}\n`);
     if (result.state !== "passed") process.exitCode = 2;
   } finally {
     session.close();

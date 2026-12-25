@@ -90,7 +90,7 @@ const conflicted = (): TavernProblemError =>
     retryable: false,
   });
 
-type HarnessOptions = Readonly<{ field?: string; refusal?: unknown; readBackFails?: boolean }>;
+type HarnessOptions = Readonly<{ field?: string; refusal?: Error; readBackFails?: boolean }>;
 
 function harness(view: ViewState, options: HarnessOptions = {}) {
   const calls: { route: "save" | "discard"; command: unknown; csrfToken: string }[] = [];
@@ -133,7 +133,7 @@ function harness(view: ViewState, options: HarnessOptions = {}) {
   return { draftMutation, calls, committed, notices, seeded };
 }
 
-test("a save sends the field's trimmed words under the generation and revision the mount holds", async () => {
+void test("a save sends the field's trimmed words under the generation and revision the mount holds", async () => {
   const h = harness(ready(), { field: "  the words in flight  " });
 
   await h.draftMutation("save");
@@ -157,7 +157,7 @@ test("a save sends the field's trimmed words under the generation and revision t
   assert.deepEqual(h.committed[0].kind === "ready" ? h.committed[0].draft : null, kept);
 });
 
-test("a discard sends no words at all", async () => {
+void test("a discard sends no words at all", async () => {
   const h = harness(ready(), { field: "text a discard must not carry" });
 
   await h.draftMutation("discard");
@@ -175,7 +175,7 @@ test("a discard sends no words at all", async () => {
   assert.equal(h.committed.length, 1);
 });
 
-test("a refused save says the refusal and takes only the revision - never the words", async () => {
+void test("a refused save says the refusal and takes only the revision - never the words", async () => {
   const refusal = conflicted();
   const h = harness(ready(), { field: "the sentence the player is writing", refusal });
 
@@ -194,7 +194,7 @@ test("a refused save says the refusal and takes only the revision - never the wo
   assert.deepEqual(h.committed[0].kind === "ready" ? h.committed[0].draft : null, durable);
 });
 
-test("a refusal whose read-back also failed keeps the revision it had and says nothing else", async () => {
+void test("a refusal whose read-back also failed keeps the revision it had and says nothing else", async () => {
   const h = harness(ready(), { field: "still the player's", refusal: conflicted(), readBackFails: true });
 
   await h.draftMutation("save");
@@ -206,7 +206,37 @@ test("a refusal whose read-back also failed keeps the revision it had and says n
   assert.deepEqual(h.seeded, []);
 });
 
-test("a shell whose mount never became ready sends nothing at all", async () => {
+void test("an unclassified write failure says the generic failure and still takes the read-back revision", async () => {
+  const h = harness(ready(), {
+    field: "the sentence the player is writing",
+    refusal: new Error("the connection dropped"),
+  });
+
+  await h.draftMutation("save");
+
+  assert.deepEqual(h.notices, [{ kind: "failure", text: messages("en").failure }]);
+  assert.deepEqual(h.seeded, [], "the failed read-back text still never replaces the composer");
+  assert.equal(h.committed.length, 1);
+  assert.deepEqual(h.committed[0].kind === "ready" ? h.committed[0].draft : null, durable);
+});
+
+void test("a ready shell without a Chat session or durable draft sends nothing at all", async () => {
+  for (const view of [
+    { ...ready(), session: null },
+    { ...ready(), draft: null },
+  ]) {
+    for (const kind of ["save", "discard"] as const) {
+      const h = harness(view, { field: "the words the player typed before the Chat half went away" });
+      await h.draftMutation(kind);
+      assert.deepEqual(h.calls, []);
+      assert.deepEqual(h.notices, []);
+      assert.deepEqual(h.committed, []);
+      assert.deepEqual(h.seeded, []);
+    }
+  }
+});
+
+void test("a shell whose mount never became ready sends nothing at all", async () => {
   // The two unready states a mount can hold: the opening read, and the problem page that replaced it.
   for (const view of [
     { kind: "loading" } as const,
@@ -224,7 +254,7 @@ test("a shell whose mount never became ready sends nothing at all", async () => 
   }
 });
 
-test("the shell has no second copy of the seam", () => {
+void test("the shell has no second copy of the seam", () => {
   const shell = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ComposedReferenceGameApp.tsx"), "utf8");
   assert.match(shell, /from "\.\/draft-mutation";/u);
   assert.match(shell, /createDraftMutation\(/u);

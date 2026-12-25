@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GameBuddy.Desktop.Tests.Fixtures;
 using Xunit.Sdk;
 
@@ -47,23 +48,32 @@ public sealed class HostBootstrapAcknowledgementShapeTests
     }
 
     /// <summary>The other direction, unchanged by the fix: additive is not lenient.</summary>
-    [Fact]
-    public async Task An_acknowledgement_missing_a_required_field_is_refused()
+    [Theory]
+    [InlineData("schema")]
+    [InlineData("protocolVersion")]
+    [InlineData("status")]
+    [InlineData("bootstrapId")]
+    [InlineData("generation")]
+    [InlineData("inventoryDigest")]
+    [InlineData("runtimeAdmissionSha256")]
+    [InlineData("rootLayoutSchema")]
+    [InlineData("drainDeadlineMs")]
+    [InlineData("stepHangDeadlineMs")]
+    public async Task An_acknowledgement_missing_a_required_field_is_refused(string missing)
     {
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         await using var harness = await BootstrapHandshakeHarness.CreateAsync(
-            // The child never says how its root layout is shaped, so the launcher cannot act on
-            // the fact it claims to have established.
-            acknowledgementPlan: """{ "omit": [ "rootLayoutSchema" ] }""",
+            acknowledgementPlan: $$"""{ "omit": [ "{{missing}}" ] }""",
             silenceTimeout: Silence);
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal("host_runtime_unavailable", failure.Category);
         // The frame that was refused really was missing that field, so what failed the launch is
         // the shape this test planted and not something else on the way in.
-        Assert.DoesNotContain("rootLayoutSchema", await AppliedAcknowledgementAsync(harness), StringComparison.Ordinal);
+        using var applied = JsonDocument.Parse(await AppliedAcknowledgementAsync(harness));
+        Assert.False(applied.RootElement.TryGetProperty(missing, out _), $"the planted acknowledgement still carried {missing}");
     }
 
     /// <summary>And nor is it untyped: a required field that is not the value it must be is refused.</summary>
@@ -75,11 +85,65 @@ public sealed class HostBootstrapAcknowledgementShapeTests
             acknowledgementPlan: """{ "rewrite": { "protocolVersion": "1" } }""",
             silenceTimeout: Silence);
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal("host_runtime_unavailable", failure.Category);
         Assert.Contains("\"protocolVersion\":\"1\"", await AppliedAcknowledgementAsync(harness), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A well-shaped acknowledgement that names another launch, generation, inventory or
+    /// admission is not this launch's child: the launcher refuses it instead of leasing a
+    /// child that answered for a different fact.
+    /// </summary>
+    [Theory]
+    [InlineData("schema", "\"gamebuddy-desktop-host-bootstrap/v2\"")]
+    [InlineData("status", "\"refused\"")]
+    [InlineData("bootstrapId", "\"not-this-launch-bootstrap-id\"")]
+    [InlineData("generation", "\"g-not-this-launch-0000000000000000000000000000000000000000\"")]
+    [InlineData("inventoryDigest", "\"not-this-launch-inventory-digest\"")]
+    [InlineData("runtimeAdmissionSha256", "\"not-this-launch-runtime-admission\"")]
+    [InlineData("rootLayoutSchema", "\"gamebuddy-windows-root-layout/v0\"")]
+    public async Task An_acknowledgement_bound_to_another_fact_is_refused(string field, string poisoned)
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        await using var harness = await BootstrapHandshakeHarness.CreateAsync(
+            acknowledgementPlan: $$"""{ "rewrite": { "{{field}}": {{poisoned}} } }""",
+            silenceTimeout: Silence);
+
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
+            () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
+
+        Assert.Equal("host_runtime_unavailable", failure.Category);
+        using var applied = JsonDocument.Parse(await AppliedAcknowledgementAsync(harness));
+        Assert.Equal(poisoned, applied.RootElement.GetProperty(field).GetRawText());
+    }
+
+    /// <summary>
+    /// The acknowledgement publishes the child's own exit deadline and the launcher's wait is
+    /// bounded by it: a zero, negative or unbounded number is refused rather than turned into a
+    /// tray that never comes back or a quit that never ends.
+    /// </summary>
+    [Theory]
+    [InlineData("drainDeadlineMs", "0")]
+    [InlineData("drainDeadlineMs", "-1")]
+    [InlineData("drainDeadlineMs", "3600001")]
+    [InlineData("stepHangDeadlineMs", "0")]
+    [InlineData("stepHangDeadlineMs", "3600001")]
+    public async Task An_acknowledgement_with_an_out_of_range_deadline_is_refused(string field, string poisoned)
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        await using var harness = await BootstrapHandshakeHarness.CreateAsync(
+            acknowledgementPlan: $$"""{ "rewrite": { "{{field}}": {{poisoned}} } }""",
+            silenceTimeout: Silence);
+
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
+            () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
+
+        Assert.Equal("host_runtime_unavailable", failure.Category);
+        using var applied = JsonDocument.Parse(await AppliedAcknowledgementAsync(harness));
+        Assert.Equal(poisoned, applied.RootElement.GetProperty(field).GetRawText());
     }
 
     /// <summary>

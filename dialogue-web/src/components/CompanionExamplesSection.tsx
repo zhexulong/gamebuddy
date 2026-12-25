@@ -153,7 +153,7 @@ export function CompanionExamplesSection({
       ) : (
         <>
           {stored.length === 0 && <p data-character-examples-absent>{labels.examplesAbsent}</p>}
-          <div data-character-example-rows tabIndex={0} aria-label={labels.examplesTitle}>
+          <div data-character-example-rows role="region" tabIndex={0} aria-label={labels.examplesTitle}>
             {rows.value.map((row) => (
               <div key={row.rowId} data-character-example-row>
                 <div className="opening-variant-header">

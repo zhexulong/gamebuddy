@@ -1,4 +1,8 @@
-import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
+import {
+  MAX_COMPANION_PRESENTATION_TEXT_CHARS,
+  type TransportCharBudget,
+  transportCharBudget,
+} from "./companion-presentation-transport.js";
 import { IncrementalSpeechAccumulator } from "./companion-speech-incremental.js";
 
 /**
@@ -20,17 +24,6 @@ export type CompanionTypingPace = Readonly<{
 }>;
 
 /**
- * The most characters one delivered piece may carry.
- *
- * <p>
- * A surface only declares one where something outside it refuses more: the Game surface's is the presentation transport's
- * own ceiling, read from `MAX_COMPANION_PRESENTATION_TEXT_CHARS` rather than chosen here. A number invented at this layer
- * deletes speech the transport would have carried - 80 did, cutting 3,920 characters the chat line was built to keep.
- * </p>
- */
-export type CompanionLengthBudget = Readonly<{ maxChars: number }>;
-
-/**
  * The one pacing policy a surface selects, as two independently switchable
  * mechanisms. `null` means off: that mechanism contributes nothing at all, so a
  * surface that switches every mechanism off delivers exactly what it delivered
@@ -38,7 +31,7 @@ export type CompanionLengthBudget = Readonly<{ maxChars: number }>;
  */
 export type CompanionDeliveryPacing = Readonly<{
   typing: CompanionTypingPace | null;
-  lengthBudget: CompanionLengthBudget | null;
+  lengthBudget: TransportCharBudget | null;
 }>;
 
 /**
@@ -49,8 +42,8 @@ export type CompanionDeliveryPacing = Readonly<{
  * <p>
  * `lengthBudget` is the transport's ceiling - the most one `companion_presentation_request` may carry, which
  * is 50 times what the bubble's own two lines hold - and `typing` paces the mid-message working remark, which
- * only the message unit has. Keeping the record whole means the surface still names both even where one of
- * them has nowhere to apply.
+ * only the message unit has - a turn's speech cannot leave before the turn ends, so there is nothing to
+ * delay. Keeping the record whole means the surface still names both even where one of them has nowhere to apply.
  * </p>
  *
  * <p>
@@ -69,16 +62,16 @@ export const GAME_DELIVERY_PACING: CompanionDeliveryPacing = Object.freeze({
     enterKeyMs: 300,
     speed: 1,
   }),
-  lengthBudget: Object.freeze({ maxChars: MAX_COMPANION_PRESENTATION_TEXT_CHARS }),
+  lengthBudget: transportCharBudget(MAX_COMPANION_PRESENTATION_TEXT_CHARS),
 });
 
 /**
  * The Chat surface's pacing when the player turns the switch ON.
  *
- * Same typing mechanism as the game bubble, without the length budget. A Chat transcript row is not sent
- * over the presentation transport at all, so that transport's ceiling does not apply to it: a row is ONE
- * message and its final text is the durable record, so a budget here could not shorten a message without
- * losing text the record keeps.
+ * Same typing mechanism as the game bubble, without the length budget. A Chat transcript row is not sent over
+ * the presentation transport at all, so that transport's ceiling does not apply to it: a row is ONE message
+ * and its final text is the durable record, so a budget here could not shorten a message without losing text
+ * the record keeps.
  */
 export const CHAT_PACED_DELIVERY: CompanionDeliveryPacing = Object.freeze({
   typing: Object.freeze({
@@ -94,7 +87,11 @@ export const CHAT_PACED_DELIVERY: CompanionDeliveryPacing = Object.freeze({
 /**
  * The Chat surface's pacing: both mechanisms off, read as the observer's
  * default for any surface that does not opt in (`native-companion-content.ts`,
- * which is where the Chat transcript's observer is configured).
+ * which is where the Chat transcript's observer is configured). The Chat row is
+ * a durable transcript the player scrolls back through, not a bubble that
+ * appears while the game runs, so splitting it into pieces would edit the record
+ * instead of the delivery - unless the player asks for it, which is what
+ * `CHAT_PACED_DELIVERY` above is for.
  */
 export const CHAT_DELIVERY_PACING: CompanionDeliveryPacing = Object.freeze({
   typing: null,
@@ -124,13 +121,17 @@ export function deliveryPacingFor(
   // (measured 2026-11-30: a 108-character line, `paired-verify-34`). `capacity` arrives on every broadcast
   // (`CompanionBubble.CapacityChars`), so the split is decided from the font in use rather than from a guess.
   if (surface === "game") {
-    const pacing = pacedChosenByPlayer ? GAME_DELIVERY_PACING : CHAT_DELIVERY_PACING;
+    const paceTyping = pacedChosenByPlayer;
+    const baseBudget = GAME_DELIVERY_PACING.lengthBudget;
+    const pacing = paceTyping
+      ? GAME_DELIVERY_PACING
+      : Object.freeze({ ...CHAT_DELIVERY_PACING, lengthBudget: baseBudget });
     if (bubbleCapacityChars === null || !Number.isInteger(bubbleCapacityChars) || bubbleCapacityChars <= 0)
       return pacing;
-    if (pacing.lengthBudget === null) return pacing;
+    if (baseBudget === null) return pacing;
     return Object.freeze({
       ...pacing,
-      lengthBudget: Object.freeze({ maxChars: Math.min(pacing.lengthBudget.maxChars, bubbleCapacityChars) }),
+      lengthBudget: transportCharBudget(Math.min(baseBudget.maxChars, bubbleCapacityChars)),
     });
   }
   return pacedChosenByPlayer ? CHAT_PACED_DELIVERY : CHAT_DELIVERY_PACING;
@@ -175,7 +176,7 @@ export function typingDurationMs(text: string, pace: CompanionTypingPace): numbe
  * budget bounds how much arrives at once, it never deletes speakable dialogue.
  * Concatenating the result always reproduces `text` exactly.
  */
-export function budgetedSpeechPieces(text: string, budget: CompanionLengthBudget): readonly string[] {
+export function budgetedSpeechPieces(text: string, budget: TransportCharBudget): readonly string[] {
   if (text.length <= budget.maxChars) return Object.freeze([text]);
   const units = speechSentences(text);
   const pieces: string[] = [];
@@ -212,7 +213,7 @@ export function budgetedSpeechPieces(text: string, budget: CompanionLengthBudget
  */
 export function budgetedSpeechHead(
   text: string,
-  budget: CompanionLengthBudget,
+  budget: TransportCharBudget,
 ): Readonly<{ text: string; truncatedChars: number; sentencesDropped: number }> {
   if (text.length <= budget.maxChars) return Object.freeze({ text, truncatedChars: 0, sentencesDropped: 0 });
   const units = speechSentences(text).filter((unit) => unit.length > 0);

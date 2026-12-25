@@ -8,9 +8,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { auditToolRefusals } from "../../../gates/data/check-live-run-tool-refusals.mjs";
 import { validateEvidenceBundle } from "../../lib/evidence-bundle.mjs";
-import { planPollCount } from "../../lib/tool-timing.mjs";
 import { buildFailureSnapshot, classifyFailure } from "../../lib/failure-dump.mjs";
+import { resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
+import { oneSubmissionPerProgram } from "../../lib/live-run-execution-trace.mjs";
+import {
+  COMPANION_DID_NOT_SLEEP,
+  COMPANION_SLEEP_REFUSED,
+  COMPANION_SLEPT_HOST_PLAYER_DID_NOT,
+  judgeUncrossedNight,
+  sleepReceiptOf,
+  sleepVerdictCase,
+  summarizeCrossings,
+} from "../../lib/live-run-night-verdict.mjs";
 import { killedReasonCode, reclamationRecord } from "../../lib/live-run-teardown.mjs";
 import {
   assessMultiDayBaseline,
@@ -27,27 +38,16 @@ import { WAKE_REASON, WAKE_REASONS, watchRollover } from "../../lib/multiday-loo
 import { sessionEntries } from "../../lib/session-jsonl.mjs";
 import { executionsFromJournalEvents } from "../../lib/stardew-body-program-journal.mjs";
 import { TERMINAL_STATES } from "../../lib/stardew-native-smoke-harness-v1.mjs";
+import { planPollCount } from "../../lib/tool-timing.mjs";
 import { turnSettled } from "../../lib/turn-settled.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "../../stardew-action-gate-descriptors.mjs";
-import { resolveLiveRunRoot } from "../../lib/live-run-capture.mjs";
 import {
   createLaunchPhaseLog,
   LAUNCH_PHASE_PREFIX,
   readLaunchPhaseHandover,
   writeLaunchPhaseHandover,
 } from "../core/launch-phase.mjs";
-import { oneSubmissionPerProgram } from "../../lib/live-run-execution-trace.mjs";
-import {
-  COMPANION_DID_NOT_SLEEP,
-  COMPANION_SLEEP_REFUSED,
-  COMPANION_SLEPT_HOST_PLAYER_DID_NOT,
-  judgeUncrossedNight,
-  sleepReceiptOf,
-  sleepVerdictCase,
-  summarizeCrossings,
-} from "../../lib/live-run-night-verdict.mjs";
 import { programNodeOutcomes } from "./program-node-outcomes.mjs";
-import { auditToolRefusals } from "../../../gates/data/check-live-run-tool-refusals.mjs";
 import {
   ALL_CLAUSES_PASSED,
   asRecordedFact,
@@ -73,10 +73,10 @@ import {
   ROUND38_CLAUSES,
   RUNNER_FILE,
   RUNNER_SOURCE,
-  TASK_TABLE_SOURCE,
   RUNNER_SURFACE_SOURCE,
   recordedActionReceipt,
   rungClauseList,
+  TASK_TABLE_SOURCE,
   WAKE_PRODUCERS,
   writeSessionRecord,
   writeSessionRecordAt,
@@ -2805,7 +2805,9 @@ test("a night she slept through and the host player did not is not reported as h
         source: "snapshot",
       });
     let engineClock = at(2200, false);
-    const readWorldClock = () => engineClock;
+    let committedClockReads = 0;
+    const readWorldClock = () =>
+      engineClock.timeOfDay === 2210 && ++committedClockReads > 1 ? at(2600, true) : engineClock;
     // The receipts land AFTER the watch begins, because a fact that was already in the log belongs to an earlier night
     // (`factStart`) - and a fixture that pre-loads them would be testing a window the watcher never opens.
     const timers = [
@@ -2813,9 +2815,6 @@ test("a night she slept through and the host player did not is not reported as h
         for (const receipt of receipts) factLog.push(asRecordedFact(receipt));
         engineClock = at(2210, false);
       }, 20),
-      setTimeout(() => {
-        engineClock = at(2600, true);
-      }, 60),
     ];
     const [, , , watchNightRollover] = extractRunnerFunction(
       RUNNER_SURFACE_SOURCE,
@@ -4637,7 +4636,7 @@ test("the same line with the ladder that answered it clears the clause, and says
         {
           atMs: 1_500,
           reasonCode: "mine_left",
-          worldFactPayload: { actionId: "use_mine_ladder", state: "succeeded" },
+          worldFactPayload: { actionId: "exit_mine", state: "succeeded" },
           evidence: { detail: "expected=Mine:23,8;actual=Mine:23,8" },
         },
       ],

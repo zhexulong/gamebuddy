@@ -24,7 +24,8 @@ import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
 import { STARDEW_ACTION_POLICY_CATALOGUE, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
 import { STARDEW_LOOK_UP_TOOL_NAME } from "./games/stardew/tools/game-tools.js";
 import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
-import { STARDEW_SAY_TOOL_NAME } from "./companion-speech-tool.js";
+import { createStardewObservationTools } from "./games/stardew/tools/game-tools.js";
+import { createStardewSayTool, STARDEW_SAY_TOOL_NAME } from "./companion-speech-tool.js";
 
 type PromptFloorRow = Readonly<{
   name: string;
@@ -449,13 +450,24 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
  * only the expression exception and those seven had no route at all. An action declared tomorrow reaches every gate here
  * without an edit to this file.
  * </p>
+ *
+ * <p>
+ * The observation tools are derived from the factory the live adapter calls (`createStardewObservationTools`), and the
+ * speech tool from the factory the live materializer always mounts as a fixed tool (`createStardewSayTool`): the
+ * recorded rows predate `stardew_look_up`, `stardew_yield_turn`, the player relationship reader and `stardew_say`, and a
+ * reading that omits a mounted tool reports the prompt's truthful route as pointing at a tool nobody mounts.
+ * </p>
  */
 export const MOUNTED_GAME_SURFACE_TOOL_NAMES: readonly string[] = Object.freeze([
-  ...GAME_SURFACE_PROMPT_FLOOR.rows.map((row) => row.name),
-  ...SURFACE.filter((action) => action.kind === "execution" && !BUILDER_METHODS.includes(action.actionId)).map(
-    (action) => STARDEW_ACTION_TOOL_NAMES[action.actionId as keyof typeof STARDEW_ACTION_TOOL_NAMES],
-  ),
-  STARDEW_LOOK_UP_TOOL_NAME,
-  STARDEW_SAY_TOOL_NAME,
-  ...(STARDEW_ACTION_POLICY_CATALOGUE.silentEndingToolNames ?? []),
+  ...new Set([
+    ...GAME_SURFACE_PROMPT_FLOOR.rows.map((row) => row.name),
+    ...createStardewObservationTools({} as never).map((tool) => tool.name),
+    createStardewSayTool(async () => ({ ok: false, reasonCode: "no_active_turn" })).name,
+    ...SURFACE.filter((action) => action.kind === "execution" && !BUILDER_METHODS.includes(action.actionId)).map(
+      (action) => STARDEW_ACTION_TOOL_NAMES[action.actionId as keyof typeof STARDEW_ACTION_TOOL_NAMES],
+    ),
+    STARDEW_LOOK_UP_TOOL_NAME,
+    STARDEW_SAY_TOOL_NAME,
+    ...(STARDEW_ACTION_POLICY_CATALOGUE.silentEndingToolNames ?? []),
+  ]),
 ]);

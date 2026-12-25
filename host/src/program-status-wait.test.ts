@@ -65,6 +65,7 @@ function active(nodeStates: readonly string[], eventHighWater = 0) {
     snapshot: {
       programId: "p1",
       state: "active",
+      stopEpoch: 0,
       eventHighWater,
       nodes: nodeStates.map((state, index) => ({ nodeId: `n${index + 1}`, state })),
     },
@@ -360,6 +361,7 @@ test("a node the Mod has not started owes its dispatch before it owes a receipt"
     snapshot: {
       programId: "p1",
       state: "active",
+      stopEpoch: 0,
       nodes: [
         { nodeId: "n01", actionId: "harvest_crop", state: "succeeded" },
         { nodeId: "n02", actionId: "plant_seed", state: "pending" },
@@ -388,6 +390,7 @@ test("a plan whose every node has stopped names its own terminal state as what i
     snapshot: {
       programId: "p1",
       state: "active",
+      stopEpoch: 0,
       nodes: [{ nodeId: "n01", actionId: "harvest_crop", state: "succeeded" }],
     },
   };
@@ -450,7 +453,12 @@ test("every moving node state names the publication that ends it, and nothing fa
     const clock = fakeTime();
     const payload = {
       code: "found",
-      snapshot: { programId: "p1", state: "active", nodes: [{ nodeId: "n01", actionId: "move_to_tile", state }] },
+      snapshot: {
+        programId: "p1",
+        state: "active",
+        stopEpoch: 0,
+        nodes: [{ nodeId: "n01", actionId: "move_to_tile", state }],
+      },
     };
     const outcome = await waitForTerminalProgramStatus(
       async () => payload,
@@ -925,6 +933,34 @@ test("a read that found no plan reports no progress instead of an empty one", ()
   assert.equal(observer.observe({ code: "not_found", snapshot: null }), null);
   assert.equal(observer.observe({ code: "invalid_input", snapshot: null }), null);
   assert.equal(observer.observe({ code: "found", snapshot: null }), null);
+});
+
+test("a malformed found status frame is refused by every reader on the same path", async () => {
+  const observer = createProgramProgressObserver();
+  const malformed = [
+    { code: "found", snapshot: { state: "active", stopEpoch: 0, nodes: [] } },
+    { code: "found", snapshot: { programId: "p1", stopEpoch: 0, nodes: [] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", nodes: [] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0 } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0, nodes: ["not-a-node"] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0, nodes: [{ nodeId: "n1" }] } },
+    { code: "found", snapshot: { programId: "p1", state: "active", stopEpoch: 0, nodes: [{ state: "running" }] } },
+  ];
+  for (const payload of malformed) {
+    assert.equal(observer.observe(payload), null, JSON.stringify(payload));
+    const clock = fakeTime();
+    const waited = (
+      await waitForTerminalProgramStatus(
+        async () => payload,
+        payload,
+        1_000,
+        clock.now,
+        async (milliseconds) => clock.advance(milliseconds),
+      )
+    ).waited;
+    assert.equal(waited.unsettled, null, `unsettled reader must refuse ${JSON.stringify(payload)}`);
+  }
+  assert.equal(observer.inFlight().programmes.length, 0);
 });
 
 test("a stopped plan keeps no clock, so a reused program id cannot inherit one", () => {

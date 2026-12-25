@@ -135,6 +135,5 @@ test("the tree's own action-id list is a subset of the published surface, so a r
     `the Host's descriptor-derived action list carries an id the published surface does not: ${dead.join(", ")} - retire ` +
       "it from the registry in the same change that drops its sentence",
   );
-  for (const actionId of registry)
-    assert.ok(PUBLISHED.has(actionId), `${actionId} is in the registry and the surface`);
+  for (const actionId of registry) assert.ok(PUBLISHED.has(actionId), `${actionId} is in the registry and the surface`);
 });

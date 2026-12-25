@@ -40,25 +40,24 @@ public sealed class CurrentUserRootRegistrationTests
         Assert.Throws<RootRegistrationUnavailableException>(() => CurrentUserRootRegistration.ReadForTesting(relativeRoot));
 
         // A missing required value name is malformed.
-        Assert.Throws<RootRegistrationUnavailableException>(() => CurrentUserRootRegistration.ReadForTesting(new ProgramRootLessMarker()));
+        Assert.Throws<RootRegistrationUnavailableException>(() => CurrentUserRootRegistration.ReadForTesting(new MarkerWithout(CurrentUserRootRegistration.ProgramRootValueName)));
+        Assert.Throws<RootRegistrationUnavailableException>(() => CurrentUserRootRegistration.ReadForTesting(new MarkerWithout(CurrentUserRootRegistration.SchemaValueName)));
     }
 
     [Fact]
     public void ReadRegisteredLayout_reads_only_the_schema_and_program_root()
     {
         var fixture = DisposableCurrentUserRegistration.CreateForProgramRoot(@"C:\Programs\GameBuddy");
+        fixture.WriteValue("unrelatedValue", "ignored");
 
         var registration = CurrentUserRootRegistration.ReadForTesting(fixture);
 
         Assert.Equal(CurrentUserRootRegistration.SchemaVersion, registration.Schema);
         Assert.Equal(@"C:\Programs\GameBuddy", registration.ProgramRoot);
-        Assert.Equal(
-            [CurrentUserRootRegistration.ProgramRootValueName, CurrentUserRootRegistration.SchemaValueName],
-            DisposableCurrentUserRegistration.ExpectedValueNames);
-        Assert.Equal(DisposableCurrentUserRegistration.ExpectedValueNames, fixture.ValueNames());
+        Assert.Contains("unrelatedValue", fixture.ValueNames());
     }
 
-    private sealed class ProgramRootLessMarker : ICurrentUserRegistrationStore
+    private sealed class MarkerWithout(string missing) : ICurrentUserRegistrationStore
     {
         private readonly DisposableCurrentUserRegistration inner =
             DisposableCurrentUserRegistration.CreateForProgramRoot(@"C:\Programs\GameBuddy");
@@ -67,7 +66,7 @@ public sealed class CurrentUserRootRegistrationTests
         {
             var values = ((ICurrentUserRegistrationStore)inner).ReadValues()!;
             return values
-                .Where(pair => !StringComparer.Ordinal.Equals(pair.Key, CurrentUserRootRegistration.ProgramRootValueName))
+                .Where(pair => !StringComparer.Ordinal.Equals(pair.Key, missing))
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         }
     }

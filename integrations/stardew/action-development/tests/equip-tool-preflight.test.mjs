@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { preflightEquipTool } from "../src/equip-tool-preflight.mjs";
 
 async function fixture(callback) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "equip-preflight-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "equip-preflight-"));
   try {
     for (const name of ["game", "game/Mods/GameBuddy", "release", "fixture-transaction", "native-fixture", "lease"]) await mkdir(path.join(root, name), { recursive: true });
     for (const [name, contents] of [

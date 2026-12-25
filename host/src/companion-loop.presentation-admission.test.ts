@@ -336,11 +336,7 @@ test("every_decision_shape_either_reaches_the_player_or_is_carried", async () =>
   const tally = `turns examined ${String(cases.length + 1)} · delivered ${String(delivered.length)} · carried ${String(carried.length)} · violations ${String(violations.length)}`;
   assert.ok(delivered.length > 0, `${tally}: no case reached the model, so the delivered half proves nothing`);
   assert.ok(carried.length > 0, `${tally}: no case was carried, so the carried half proves nothing`);
-  assert.deepEqual(
-    violations,
-    [],
-    `${tally}: these turns asked the provider for words nobody was ever shown`,
-  );
+  assert.deepEqual(violations, [], `${tally}: these turns asked the provider for words nobody was ever shown`);
 });
 
 test("unleased_turns_do_not_inject_speech_surface_block_outside_authority", async () => {
@@ -396,7 +392,11 @@ test("a_turn_with_no_presenter_names_itself", async () => {
   const reading = await flushOf(worldFactOf("time_milestone"), undefined, false);
   assert.equal(reading.delivered, true, "the turn still exists: the model was asked and it answered");
   assert.equal(reading.bubbles, 0, "and no bubble was committed, because there was nowhere to commit one");
-  assert.equal(reading.withheld, NO_NATIVE_PRESENTER, "the turn names the missing presenter instead of reading as silence");
+  assert.equal(
+    reading.withheld,
+    NO_NATIVE_PRESENTER,
+    "the turn names the missing presenter instead of reading as silence",
+  );
 });
 
 /**
@@ -417,7 +417,9 @@ test("a_held_world_is_answered_and_its_words_reach_the_player", async () => {
   for (const declaration of HELD_WORLD_DECLARATIONS) {
     const reading = await flushOf(heldFact(declaration), undefined);
     if (!reading.delivered) {
-      findings.push(`${declaration}: a held world opened no turn at all, which is the defect this exception exists for`);
+      findings.push(
+        `${declaration}: a held world opened no turn at all, which is the defect this exception exists for`,
+      );
       continue;
     }
     delivered.push(declaration);
@@ -425,8 +427,7 @@ test("a_held_world_is_answered_and_its_words_reach_the_player", async () => {
       findings.push(`${declaration}: unauthorized <speech-surface> injection appeared in delivered turn`);
     if (reading.bubbles !== 1)
       findings.push(`${declaration}: committed ${String(reading.bubbles)} bubbles for text the model produced`);
-    if (reading.withheld !== undefined)
-      findings.push(`${declaration}: the bubble is withheld as ${reading.withheld}`);
+    if (reading.withheld !== undefined) findings.push(`${declaration}: the bubble is withheld as ${reading.withheld}`);
     if (!reading.text.includes(HELD_WORLD_ZH[declaration]))
       findings.push(`${declaration}: the turn does not state what is blocking in the words the prompt has for it`);
     if (!reading.text.includes("DialogueBox"))

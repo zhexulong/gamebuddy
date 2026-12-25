@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { promisify } from "node:util";
 
 import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
@@ -41,6 +43,91 @@ async function withRoot(run: (root: string, store: TavernConnectionStore) => Pro
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+}
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * Runs one real store mutation in a child process whose filesystem boundary fails
+ * on the document write or on the readback that follows it. The child uses the
+ * repository's own module-mock pattern so the production writer itself is exercised.
+ */
+async function runConnectionMutationWithFault(
+  input: Readonly<{
+    root: string;
+    operation: "create" | "remove";
+    mode: "document_write_failure" | "document_readback_failure";
+    connectionId?: string;
+    expectedRevision?: number;
+  }>,
+): Promise<void> {
+  const script = `
+    import { mock } from "node:test";
+    import { resolve } from "node:path";
+    const [pathLockUrl, reclaimerUrl, storeUrl, root, operation, mode, connectionId, expectedRevision] = process.argv.slice(1);
+    const filesystem = await import("node:fs/promises");
+    const documentPath = resolve(root, "tavern-connections.json");
+    const realRename = filesystem.rename;
+    const realReadFile = filesystem.readFile;
+    let documentWritten = false;
+    await mock.module("node:fs/promises", {
+      namedExports: {
+        ...filesystem,
+        rename: async (from, to) => {
+          if (resolve(String(to)) === documentPath) {
+            if (mode === "document_write_failure") throw new Error("synthetic_document_write_failure");
+            await realRename(from, to);
+            documentWritten = true;
+            return;
+          }
+          await realRename(from, to);
+        },
+        readFile: async (path, options) => {
+          if (mode === "document_readback_failure" && documentWritten && resolve(String(path)) === documentPath)
+            throw new Error("synthetic_document_readback_failure");
+          return await realReadFile(path, options);
+        },
+      },
+    });
+    const { bindWindowsStaleLockReclaimer } = await import(pathLockUrl);
+    const { createBuildWindowsStaleLockReclaimer } = await import(reclaimerUrl);
+    bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+    const { TavernConnectionStore } = await import(storeUrl);
+    const store = new TavernConnectionStore(root);
+    const expected = mode === "document_write_failure" ? "synthetic_document_write_failure" : "invalid_tavern_connection_store";
+    let rejected = false;
+    try {
+      if (operation === "create") {
+        await store.create({
+          providerId: "deepseek",
+          apiKey: "sk-synthetic-write-failure",
+          baseUrl: null,
+          apiShape: null,
+          modelId: "deepseek-v4.1-flash",
+        });
+      } else {
+        await store.remove(connectionId, Number(expectedRevision));
+      }
+    } catch (error) {
+      if (!(error instanceof Error) || !error.message.includes(expected)) throw error;
+      rejected = true;
+    }
+    if (!rejected) throw new Error("synthetic_mutation_resolved");
+  `;
+  await execFileAsync(process.execPath, [
+    "--experimental-test-module-mocks",
+    "--input-type=module",
+    "--eval",
+    script,
+    new URL("../path-lock.js", import.meta.url).href,
+    new URL("../windows-stale-lock-reclaimer/index.js", import.meta.url).href,
+    new URL("./connection-store.js", import.meta.url).href,
+    input.root,
+    input.operation,
+    input.mode,
+    input.connectionId ?? "",
+    input.expectedRevision === undefined ? "" : String(input.expectedRevision),
+  ]);
 }
 
 test("an unconfigured root has no connection and writes nothing", async () => {
@@ -144,6 +231,107 @@ test("same-provider escape-hatch connections keep their own credential, not the 
     assert.equal(await store.credentialFor(after.connections[0]!), "sk-first-key");
     const keys = JSON.parse(await readFile(connectionKeysPath(root), "utf8"));
     assert.deepEqual(Object.keys(keys), [firstId]);
+    // The first connection still references the shared provider, so the Pi
+    // provider slot is not removed even though the second connection wrote it.
+    assert.deepEqual(JSON.parse(await readFile(connectionAuthPath(root), "utf8")), {
+      [TAVERN_ESCAPE_HATCH_PROVIDER_ID]: { type: "api_key", key: "sk-second-key" },
+    });
+  });
+});
+
+test("removing a keyless connection preserves a foreign Pi provider entry and writes no credential file", async () => {
+  await withRoot(async (root, store) => {
+    const foreign = {
+      [TAVERN_ESCAPE_HATCH_PROVIDER_ID]: { type: "api_key", key: "sk-pi-foreign" },
+      anthropic: { type: "api_key", key: "sk-pi-other" },
+    };
+    await writeFile(connectionAuthPath(root), JSON.stringify(foreign), "utf8");
+    const created = await store.create({
+      providerId: TAVERN_ESCAPE_HATCH_PROVIDER_ID,
+      apiKey: null,
+      baseUrl: "http://127.0.0.1:11434/v1",
+      apiShape: "openai-completions",
+      modelId: "qwen2.5-coder:7b",
+      apiKeyRequired: false,
+    });
+    const record = created.connections[0]!;
+    // A keyless record resolves no credential, even beside Pi's own entry for that provider id.
+    assert.equal(await store.credentialFor(record), null);
+    await store.remove(record.connectionId, created.revision);
+    assert.deepEqual(JSON.parse(await readFile(connectionAuthPath(root), "utf8")), foreign);
+    await assert.rejects(readFile(connectionKeysPath(root), "utf8"), /ENOENT/);
+  });
+});
+
+test("removing a keyless connection beside a keyed same-provider connection keeps the survivor's credential", async () => {
+  await withRoot(async (root, store) => {
+    const keyed = await store.create({
+      providerId: TAVERN_ESCAPE_HATCH_PROVIDER_ID,
+      apiKey: "sk-keep",
+      baseUrl: "http://127.0.0.1:11434/v1",
+      apiShape: "openai-completions",
+      modelId: "qwen2.5-coder:7b",
+    });
+    const keyedId = keyed.connections[0]!.connectionId;
+    const keyless = await store.create({
+      providerId: TAVERN_ESCAPE_HATCH_PROVIDER_ID,
+      apiKey: null,
+      baseUrl: "http://127.0.0.1:9999/v1",
+      apiShape: "openai-completions",
+      modelId: "qwen2.5-coder:7b",
+      apiKeyRequired: false,
+    });
+    const keylessId = keyless.connections[1]!.connectionId;
+    assert.equal(await store.credentialFor(keyless.connections[1]!), null);
+    await store.remove(keylessId, keyless.revision);
+    const after = await store.read();
+    assert.equal(after.connections.length, 1);
+    assert.equal(after.connections[0]!.connectionId, keyedId);
+    assert.equal(await store.credentialFor(after.connections[0]!), "sk-keep");
+    assert.deepEqual(JSON.parse(await readFile(connectionAuthPath(root), "utf8")), {
+      [TAVERN_ESCAPE_HATCH_PROVIDER_ID]: { type: "api_key", key: "sk-keep" },
+    });
+    assert.deepEqual(JSON.parse(await readFile(connectionKeysPath(root), "utf8")), { [keyedId]: "sk-keep" });
+  });
+});
+
+test("removing the last connection preserves a provider slot its own credential does not match", async () => {
+  await withRoot(async (root, store) => {
+    const created = await store.create({
+      providerId: "deepseek",
+      apiKey: "sk-ours",
+      baseUrl: null,
+      apiShape: null,
+      modelId: "deepseek-v4.1-flash",
+    });
+    const connectionId = created.connections[0]!.connectionId;
+    // Pi's provider slot was replaced by another writer after this connection was created.
+    await writeFile(
+      connectionAuthPath(root),
+      JSON.stringify({ deepseek: { type: "api_key", key: "sk-pi-foreign" } }),
+      "utf8",
+    );
+    await store.remove(connectionId, created.revision);
+    assert.deepEqual(JSON.parse(await readFile(connectionAuthPath(root), "utf8")), {
+      deepseek: { type: "api_key", key: "sk-pi-foreign" },
+    });
+    assert.deepEqual(JSON.parse(await readFile(connectionKeysPath(root), "utf8")), {});
+  });
+});
+
+test("a connection's credential resolves only from its own stored key, never the shared provider slot", async () => {
+  await withRoot(async (root, store) => {
+    const created = await store.create({
+      providerId: TAVERN_ESCAPE_HATCH_PROVIDER_ID,
+      apiKey: "sk-own",
+      baseUrl: "http://127.0.0.1:11434/v1",
+      apiShape: "openai-completions",
+      modelId: "qwen2.5-coder:7b",
+    });
+    const record = created.connections[0]!;
+    assert.equal(await store.credentialFor(record), "sk-own");
+    await writeFile(connectionKeysPath(root), JSON.stringify({}), "utf8");
+    assert.equal(await store.credentialFor(record), null);
   });
 });
 
@@ -476,6 +664,88 @@ test("removing a connection drops its stored credential and keeps unrelated prov
     assert.deepEqual(JSON.parse(await readFile(connectionAuthPath(root), "utf8")), {
       anthropic: { type: "api_key", key: "sk-unrelated" },
     });
+  });
+});
+
+test("a failed document write during create leaves no credential files behind", async () => {
+  await withRoot(async (root) => {
+    await runConnectionMutationWithFault({
+      root,
+      operation: "create",
+      mode: "document_write_failure",
+    });
+    await assert.rejects(readFile(connectionDocumentPath(root), "utf8"), /ENOENT/);
+    await assert.rejects(readFile(connectionAuthPath(root), "utf8"), /ENOENT/);
+    await assert.rejects(readFile(connectionKeysPath(root), "utf8"), /ENOENT/);
+    const reread = await new TavernConnectionStore(root).read();
+    assert.equal(reread.revision, 0);
+    assert.deepEqual(reread.connections, []);
+  });
+});
+
+test("a failed document write during removal keeps the record and its credentials intact", async () => {
+  await withRoot(async (root, store) => {
+    const created = await store.create({
+      providerId: "deepseek",
+      apiKey: "sk-synthetic-keep",
+      baseUrl: null,
+      apiShape: null,
+      modelId: "deepseek-v4.1-flash",
+    });
+    const connectionId = created.connections[0]!.connectionId;
+    await runConnectionMutationWithFault({
+      root,
+      operation: "remove",
+      mode: "document_write_failure",
+      connectionId,
+      expectedRevision: created.revision,
+    });
+    const document = await store.read();
+    assert.equal(document.revision, created.revision);
+    assert.deepEqual(
+      document.connections.map((entry) => entry.connectionId),
+      [connectionId],
+    );
+    assert.deepEqual(JSON.parse(await readFile(connectionAuthPath(root), "utf8")), {
+      deepseek: { type: "api_key", key: "sk-synthetic-keep" },
+    });
+    assert.deepEqual(JSON.parse(await readFile(connectionKeysPath(root), "utf8")), {
+      [connectionId]: "sk-synthetic-keep",
+    });
+    assert.equal(await store.credentialFor(document.connections[0]!), "sk-synthetic-keep");
+  });
+});
+
+test("a failed document readback rolls back the removed record and its credentials", async () => {
+  await withRoot(async (root, store) => {
+    const created = await store.create({
+      providerId: "deepseek",
+      apiKey: "sk-synthetic-keep",
+      baseUrl: null,
+      apiShape: null,
+      modelId: "deepseek-v4.1-flash",
+    });
+    const connectionId = created.connections[0]!.connectionId;
+    await runConnectionMutationWithFault({
+      root,
+      operation: "remove",
+      mode: "document_readback_failure",
+      connectionId,
+      expectedRevision: created.revision,
+    });
+    const document = await store.read();
+    assert.equal(document.revision, created.revision);
+    assert.deepEqual(
+      document.connections.map((entry) => entry.connectionId),
+      [connectionId],
+    );
+    assert.deepEqual(JSON.parse(await readFile(connectionAuthPath(root), "utf8")), {
+      deepseek: { type: "api_key", key: "sk-synthetic-keep" },
+    });
+    assert.deepEqual(JSON.parse(await readFile(connectionKeysPath(root), "utf8")), {
+      [connectionId]: "sk-synthetic-keep",
+    });
+    assert.equal(await store.credentialFor(document.connections[0]!), "sk-synthetic-keep");
   });
 });
 

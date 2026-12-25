@@ -190,7 +190,7 @@ const BUILT_BY_GUIDANCE = /^planWorkDescription\s*\(/u;
  * Why the planner's text need not name a tool, as closed classes so the count is a measurement.
  *
  * Each class is a claim about the TOOL, not a place to park an awkward name: `covered_by_this_description` says the
- * answer is already inside the very text that would point at the tool, and the two others say the reading is not an
+ * answer is already inside the very text that would point at the tool, and the others say the reading is not an
  * input to writing a step.
  */
 export const REASON_CLASSES = Object.freeze({
@@ -203,6 +203,9 @@ export const REASON_CLASSES = Object.freeze({
   navigation_route:
     "it answers a route or destination question, and a plan step names its own tile instead of resolving one; the map " +
     "is consulted when a walk is in doubt, not while the script is written",
+  turn_termination:
+    "it ends a turn without acting, which the planner's own sentence already states; a plan is a script of steps, so " +
+    "a silent-ending tool is not an input to writing one",
 });
 
 /**
@@ -247,6 +250,12 @@ export const PLANNER_NEED_NOT_MENTION = Object.freeze({
     reason:
       "a destination query resolved against that same graph, so it shares the map's class: a plan's step carries " +
       "coordinates, and a route search is spent when the walk itself is the question",
+  },
+  stardew_yield_turn: {
+    kind: "turn_termination",
+    reason:
+      "it ends a turn without acting, and the planner's own sentence already says to end the turn only when there " +
+      "is nothing more to plan; a plan is a script of steps, so a silent-ending tool is not an input to writing one",
   },
 });
 

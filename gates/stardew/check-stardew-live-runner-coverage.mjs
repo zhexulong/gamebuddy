@@ -66,7 +66,7 @@
  *
  * red-proof: inject  a catalog registration with no route anywhere -> `action_without_a_live_gate:<action>`
  *   (tools/check-stardew-live-runner-coverage.test.mjs)
- * red-proof: inject  one action removed from the route resolver's tables -> `action_without_a_live_gate:use_mine_ladder`
+ * red-proof: inject  one action removed from the route resolver's tables -> `action_without_a_live_gate:exit_mine`
  *   (tools/check-stardew-live-runner-coverage.test.mjs)
  * red-proof: inject  an index that does not carry a resolved runner file ->
  *   `runner_file_missing:sweep_scythe:run-stardew-native-local-player-sweep-scythe-smoke.mjs`

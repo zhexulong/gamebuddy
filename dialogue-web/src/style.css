@@ -5471,6 +5471,46 @@
     transform: translateY(-1px) rotate(45deg);
   }
 
+  .companion-habit-switch {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin: 0 var(--space-2) 0 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xs);
+    background-color: var(--surface-panel);
+    cursor: pointer;
+    vertical-align: middle;
+  }
+
+  .companion-habit-switch:checked {
+    background-color: var(--accent-solid);
+    border-color: var(--accent-solid);
+  }
+
+  .companion-habit-switch:checked::after {
+    content: "";
+    display: block;
+    width: 5px;
+    height: 9px;
+    border-right: 2px solid var(--surface-canvas);
+    border-bottom: 2px solid var(--surface-canvas);
+    transform: translateY(-1px) rotate(45deg);
+  }
+
+  .companion-habit-switch:disabled {
+    background-color: var(--surface-raised);
+    border-color: var(--border-subtle);
+    cursor: not-allowed;
+  }
+
+  .companion-habit-switch:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
   /* The companion inspector's authored prose: her persona, her scenario, her
    openings and her world book's entry bodies are the same read as the world book
    panels above, so they take those exact declarations rather than a third style.
@@ -5686,6 +5726,55 @@
     font-size: 13px;
     font-weight: 600;
     color: var(--text-primary);
+  }
+
+  .memory-notes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .memory-note-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .memory-note {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+
+  .memory-note-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .memory-note-kind,
+  .memory-note-scope {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .memory-note-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-elevated);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
   }
 
   .memory-item-badge {

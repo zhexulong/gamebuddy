@@ -12,25 +12,19 @@
 // red-proof-expiry: when a case replays one of those trees from the object store and asserts the two asks it names
 // red-proof: history  the same rule applied to the pre-fix trees goes RED twice on real history - `git show 830a18dcf^:host/src/`
 // `stardew-integration-launcher-body-program.internal.ts` reports 2 asks with no look (first at line 237), and
-// `git show 55b97f1c9^:host/src/games/stardew/local-stardew-bridge.ts` reports 2 (first at line 526). The other two commits this lane
-// fixed are declared NOT THIS CLASS and NOT MEASURED in `gateDeclaration.redProof` rather than counted as red.
+// `git show 55b97f1c9^:host/src/games/stardew/local-stardew-bridge.ts` reports 2 (first at line 526).
+// red-proof: history  `62b045078^` - NOT THIS CLASS: the day-window clock loop NAMED its look (`observeFn()` was handed in
+//   already bound), so the defect there is cadence, not a missing argument; green here on purpose.
+// red-proof: history  `94fdbea01^` - NOT MEASURED HERE: the S1 sampler lives in a file this rule's population does not
+//   cover at that revision, so the proof reports it as unmeasured rather than green.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const gateDeclaration = {
-  gate: "observe_entry_seams/v1",
-  invariant:
-    "an observe ask names its look at the call site, because a default that meant 'the census' shipped two full-map walkers nobody wrote",
-  population: "every .observe( / observeFresh( / observe.call( site in host/src and tools, source derived",
-  redProof: [
-    // MEASURED, not assumed: the same rule applied to the pre-fix tree goes red on two of the four commits this lane fixed,
-    // and the other two are a DIFFERENT class this rule does not claim to catch. Saying so is the point - a red proof that
-    // silently counts four would be a claim the gate cannot back.
-    "830a18dcf^ - tools/lib/stardew-native-local-harness-v1.mjs ... see the two below: the launcher facade forwarded the caller's look as `observe: () => bridge.observe()` - RED at host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts:237 (2 asks, no look)",
-    "55b97f1c9^ - chaseCatalogRefresh re-read the world in an unbounded loop - RED at host/src/games/stardew/local-stardew-bridge.ts:526 (2 asks, no look)",
-    "62b045078^ - NOT THIS CLASS: the day-window clock loop NAMED its look (`observeFn()` was handed in already bound), so the defect there is cadence, not a missing argument. Green here, on purpose.",
-    "94fdbea01^ - NOT MEASURED HERE: the S1 sampler lives in a file this rule's population does not cover at that revision, so the proof reports it as unmeasured rather than green.",
-  ],
+  id: "check-observe-entry-seams",
+  domain: "data",
+  tier: "l0",
+  kind: "contract",
 };
 
 export const LOOPS = ["for (", "for(", "while (", "while(", "setInterval(", "do {"];
@@ -83,13 +77,13 @@ export function asksWithoutALook(source, file = "<memory>") {
       // binds the receiver through `observe.call`. It applies only when there ARE arguments, because zero arguments is the
       // swallow itself, awaited or not.
       const prefix = source.slice(Math.max(0, match.index - 80), match.index);
-      const awaited = /await\s+[\w.$?\[\]()"'`]*\s*$/u.test(prefix);
+      const awaited = /await\s+[\w.$?[\]()"'`]*\s*$/u.test(prefix);
       const boundCall = match[0].startsWith("observe.call");
       if (argumentsText.length === 0) {
         findings.push(Object.freeze({ file, line, call: match[0], why: "no_arguments" }));
         continue;
       }
-      if (!awaited && !boundCall) continue;
+      if (!(awaited || boundCall)) continue;
       if (LOOK_WORDS.some((word) => argumentsText.includes(word))) continue;
       findings.push(Object.freeze({ file, line, call: match[0], why: "arguments_do_not_name_a_look" }));
     }
@@ -139,7 +133,14 @@ export function auditEntrySeams({ root, directories, readFile = readFileSync }) 
       // gate, because the line is green.
       text = String(readFile(file, "utf8"));
     } catch (error) {
-      findings.push(Object.freeze({ file, line: 0, call: "unreadable", why: error instanceof Error ? error.message : String(error) }));
+      findings.push(
+        Object.freeze({
+          file,
+          line: 0,
+          call: "unreadable",
+          why: error instanceof Error ? error.message : String(error),
+        }),
+      );
       continue;
     }
     findings.push(...asksWithoutALook(text, file));
@@ -169,7 +170,11 @@ const SELF_CHECK = [
   ["a call that names the look through a parameter passes", "await port.observe(look, asker);", false],
   ["a call through .call names the look and passes", 'observe.call(input.connection, look, "launcher")', false],
   ["the launcher facade that swallowed its caller is caught", "observe: () => bridge.observe(),", true],
-  ["observeFresh is the harness API, not this rule's population", "const snapshot = await observeFresh(client);", false],
+  [
+    "observeFresh is the harness API, not this rule's population",
+    "const snapshot = await observeFresh(client);",
+    false,
+  ],
   ["observeFresh naming the look passes", "await observeFresh(client, { look, actionable: true });", false],
 ];
 
@@ -208,4 +213,5 @@ const main = () => {
   process.exit(reading.verdict === "passed" ? 0 : 1);
 };
 
-if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/"))) main();
+if (process.argv[1] !== undefined && /check-observe-entry-seams\.mjs$/u.test(process.argv[1].replace(/\\/gu, "/")))
+  main();

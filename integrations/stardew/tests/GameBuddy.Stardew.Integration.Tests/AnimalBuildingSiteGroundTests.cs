@@ -81,7 +81,7 @@ public sealed class AnimalBuildingSiteGroundTests
         stoneClearer.Should().Be("break_rock");
         twigWall.Should().BeNull();
         twig.Should().Be(TileOccupantKind.Twig);
-        twigClearer.Should().Be("remove_placed_item", "the axe swing that declares the twig is the one that opens the tile");
+        twigClearer.Should().Be("clear_twig", "the axe swing that declares the twig is the one that opens the tile");
 
         Dictionary<string, int> kinds = new(StringComparer.Ordinal);
         IEnumerable<Vector2> footprint = new[] { new Vector2(1, 0), new Vector2(2, 0) };

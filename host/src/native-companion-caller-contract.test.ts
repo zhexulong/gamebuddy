@@ -13,16 +13,9 @@ import {
 } from "./native-companion-content.js";
 
 /**
- * A live run proved the failure this file exists to prevent: the preference said
- * `paced: true`, the deployed module contained the wiring, and not one
- * `companion.delta` frame reached the browser. The cause was not the observer -
- * it was that the production caller built the observer's options WITHOUT a turn
- * identity, so `emitReaction` returned before choosing a sound and the paced turn
- * behaved exactly like an unpaced one.
- *
- * Two halves: prove the observer really is silent without an identity (so the
- * second half is not asserting nothing), and prove the production caller passes
- * one.
+ * Paced Chat delivery has two halves: the observer must commit the model's reply
+ * verbatim without prepending Host-authored interjections, and the production
+ * caller must forward its resolved pacing policy to the observer.
  */
 
 type Listener = (event: NativeCompanionContentEvent) => void;

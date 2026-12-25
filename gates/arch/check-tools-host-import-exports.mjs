@@ -614,8 +614,9 @@ async function inspectCallerFile(root, callerRel) {
     let imported;
     try {
       imported = readFileSync(path.join(root, targetRel), "utf8");
-    } catch {
-      continue;
+    } catch (error) {
+      if (error?.code === "ENOENT") continue;
+      throw error;
     }
     const importedTree = await parseJavaScript(imported, targetRel);
     const importedLoaders = deriveLoadContext(importedTree.rootNode).ctx.loaders;

@@ -790,7 +790,6 @@ test.describe("installation panel: its actions are never behind its own scroll",
       const surface = document.querySelector<HTMLElement>('[data-testid="game-surface"]');
       const content = surface?.querySelector<HTMLElement>(".surface-content");
       const install = document.querySelector<HTMLElement>(".game-installation-panel");
-      const guide = document.querySelector<HTMLElement>('[data-testid="game-start-guide"]');
       const name = (node: HTMLElement) =>
         (node.getAttribute("aria-label") ?? node.textContent ?? "").replace(/\s+/gu, " ").trim();
       const box = (node: Element | null) => {
@@ -818,12 +817,11 @@ test.describe("installation panel: its actions are never behind its own scroll",
         viewportHeight: window.innerHeight,
         enabled,
         installation: box(install),
-        guideTop: box(guide)?.top ?? null,
       };
     });
     record(
       `first viewport: ${reading.enabled.filter((control) => control.inFirstViewport).length} enabled control(s) inside 0..${reading.viewportHeight}, ` +
-        `installation top=${reading.installation?.top ?? "absent"}, guide top=${reading.guideTop ?? "absent"}`,
+        `installation top=${reading.installation?.top ?? "absent"}`,
     );
     console.log(`[panel-actions] first viewport ${JSON.stringify(reading)}`);
 
@@ -832,7 +830,6 @@ test.describe("installation panel: its actions are never behind its own scroll",
 // The install card is gone from the product and must not come back: SMAPI belongs to its own project, so this
 // panel guides the player to install it rather than offering to write it into their game folder.
 expect(reading.hasInstallCard, "the install card is not offered").toBe(false);
-    expect(reading.guideTop, "the guide is laid out").not.toBeNull();
 
     // 1. The first viewport holds at least one control that can act, and it is the
     //    installation step's own - not a control the Host will refuse for the missing

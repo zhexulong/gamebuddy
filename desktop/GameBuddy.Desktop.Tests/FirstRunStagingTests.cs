@@ -92,6 +92,47 @@ public sealed class FirstRunStagingTests
     }
 
     [Fact]
+    public async Task A_marker_that_cannot_be_written_prevents_the_mint_and_leaves_no_identity()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        await using var fixture = await DisposableRootFixture.CreateAsync();
+        var layout = CurrentUserRootLayout.DeriveForTesting(fixture.Registration, fixture);
+        var markerPath = FirstRunStaging.MarkerPath(layout);
+        Directory.CreateDirectory(markerPath);
+
+        Assert.Throws<DeploymentIdentityMintUnavailableException>(() => DeploymentIdentity.EstablishForCurrentUser(layout));
+
+        // A launch that cannot record that it staged a mint may not mint beside the marker.
+        Assert.True(Directory.Exists(markerPath));
+        Assert.False(File.Exists(Path.Combine(layout.DataRoot, DeploymentIdentity.RecordFileName)));
+        Assert.False(File.Exists(Path.Combine(layout.OperationalRoot, OperationalDeploymentManifest.FileName)));
+    }
+
+    [Fact]
+    public async Task Clear_leaves_a_marker_it_cannot_remove_in_place()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        await using var fixture = await DisposableRootFixture.CreateAsync();
+        var layout = CurrentUserRootLayout.DeriveForTesting(fixture.Registration, fixture);
+        var markerPath = FirstRunStaging.MarkerPath(layout);
+        var markerBytes = Encoding.UTF8.GetBytes("{\"schemaVersion\":\"gamebuddy-deployment-first-run-staging/v1\"}\n");
+        File.WriteAllBytes(markerPath, markerBytes);
+        File.SetAttributes(markerPath, FileAttributes.ReadOnly);
+        try
+        {
+            FirstRunStaging.Clear(layout);
+
+            // The clear fails closed: a marker that could not be removed is still the record of the staged mint.
+            Assert.True(File.Exists(markerPath));
+            Assert.Equal(markerBytes, File.ReadAllBytes(markerPath));
+        }
+        finally
+        {
+            if (File.Exists(markerPath)) File.SetAttributes(markerPath, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
     public void The_marker_is_a_record_and_no_longer_decides_the_session_mode()
     {
         var sources = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop"));

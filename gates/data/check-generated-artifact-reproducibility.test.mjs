@@ -184,7 +184,7 @@ test("a drifted artefact is named by line and member, never by a byte count", ()
 
 test("the mismatch reading names the artefact's own line and the members on each side", () => {
   const produced = Buffer.from(
-    '{\n  "actions": [\n    {\n      "actionId": "use_mine_ladder"\n    }\n  ],\n  "host": [\n    "sweep_scythe"\n  ]\n}\n',
+    '{\n  "actions": [\n    {\n      "actionId": "exit_mine"\n    }\n  ],\n  "host": [\n    "sweep_scythe"\n  ]\n}\n',
   );
   const artefact = Buffer.from(
     '{\n  "actions": [\n    {\n      "actionId": "break_container_source"\n    }\n  ],\n  "host": []\n}\n',
@@ -193,7 +193,7 @@ test("the mismatch reading names the artefact's own line and the members on each
   assert.equal(reading.line, 4, "the artefact's first differing line is the hand-edited action id");
   assert.equal(reading.member, "$.actions by actionId");
   assert.match(reading.detail, /break_container_source/u);
-  assert.match(reading.detail, /use_mine_ladder/u);
+  assert.match(reading.detail, /exit_mine/u);
   assert.match(
     reading.detail,
     /\$\.host: the producer emits 1 member\(s\) the artefact does not carry: "sweep_scythe"/u,

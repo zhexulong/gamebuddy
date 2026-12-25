@@ -92,7 +92,11 @@ async function deliverSaying(pump: CompanionEventPump, revision: number, words: 
       return undefined;
     },
   });
-  assert.equal(delivered.length, 1, `one turn per delivery: ${String(delivered.length)} batches for revision ${String(revision)}`);
+  assert.equal(
+    delivered.length,
+    1,
+    `one turn per delivery: ${String(delivered.length)} batches for revision ${String(revision)}`,
+  );
   return delivered[0] as string;
 }
 

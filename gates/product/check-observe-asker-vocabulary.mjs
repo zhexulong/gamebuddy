@@ -10,6 +10,13 @@
 // second and third spelling left to compare.
 // red-proof: inject a word into `host/src/bridge-protocol/observation-look.ts`'s `OBSERVE_ASKERS` and this gate fails naming it while
 // `cross_language_wire_parity` still passes - measured 2026-12-08 with `probe_sampler`.
+export const gateDeclaration = {
+  id: "check-observe-asker-vocabulary",
+  domain: "product",
+  tier: "l0",
+  kind: "contract",
+};
+
 import { readFileSync } from "node:fs";
 
 export const SCHEMA = "protocol/bridge-v1.schema.json";

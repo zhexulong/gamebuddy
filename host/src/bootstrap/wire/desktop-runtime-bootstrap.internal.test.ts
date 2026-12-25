@@ -1,24 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { PassThrough } from "node:stream";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { driveGuardianRecoveryConversation, MAX_GUARDIAN_WIRE_BYTES } from "./desktop-runtime-bootstrap.internal.js";
-import type {
-  DesktopGuardianRecovery,
-  DesktopGuardianRecoveryTransport,
-  GuardianRecoveryRole,
-} from "../../containment/auth/desktop-guardian-session.internal.js";
-import { ContainmentRoleAlreadyContainedError } from "../../containment/runtime/contract/game-runtime.js";
-import { openRecoverableStardewBootstrapOwner } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
-import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
-import { createTestWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.test-support.js";
 import { assertStatementOrder, functionBody } from "../../test-support/function-body-order.test-support.js";
 import { readSourceShape } from "../../test-support/source-shape.test-support.js";
 
@@ -94,6 +82,8 @@ type WireFixtureResult = Readonly<{
   messages: readonly Record<string, unknown>[];
   exitCode: number | null;
   exitCodeWhileServing: number | null;
+  liveMarkerPresentWhileServing: boolean | null;
+  liveMarkerPresentAfterExit: boolean;
 }>;
 
 async function runWireFixture(
@@ -160,18 +150,31 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       compiledArtifact("bootstrap", "wire", "desktop-host-exit-record.internal.js"),
       join(moduleDirectory, "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
     );
-    await cp(
-      compiledArtifact("containment", "runtime", "contract", "game-runtime.js"),
-      join(moduleDirectory, "containment", "runtime", "contract", "game-runtime.js"),
-    );
-    await cp(
-      compiledArtifact("containment", "auth", "desktop-guardian-session.internal.js"),
-      join(moduleDirectory, "containment", "auth", "desktop-guardian-session.internal.js"),
-    );
     await cp(compiledArtifact("deployment-manifest.js"), join(moduleDirectory, "deployment-manifest.js"));
+    await cp(
+      compiledArtifact("deployment-manifest-top-level-keys.generated.js"),
+      join(moduleDirectory, "deployment-manifest-top-level-keys.generated.js"),
+    );
     await cp(
       compiledArtifact("deployment-principal.generated.js"),
       join(moduleDirectory, "deployment-principal.generated.js"),
+    );
+    await cp(
+      compiledArtifact("profile-backup-restore-refusal-reasons.generated.js"),
+      join(moduleDirectory, "profile-backup-restore-refusal-reasons.generated.js"),
+    );
+    await cp(compiledArtifact("runtime-identity.js"), join(moduleDirectory, "runtime-identity.js"));
+    await cp(
+      compiledArtifact("profile-backup", "profile-backup-restore.js"),
+      join(moduleDirectory, "profile-backup", "profile-backup-restore.js"),
+    );
+    await cp(
+      compiledArtifact("profile-backup", "profile-backup-authorities.js"),
+      join(moduleDirectory, "profile-backup", "profile-backup-authorities.js"),
+    );
+    await cp(
+      compiledArtifact("profile-backup", "profile-backup-limits.js"),
+      join(moduleDirectory, "profile-backup", "profile-backup-limits.js"),
     );
     await cp(
       compiledArtifact("desktop-presentation-handoff.internal.js"),
@@ -226,6 +229,7 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
           : { GAMEBUDDY_TAVERN_NARRATIVE_GATE_NONCE_SHA256: options.nonceSha256 }),
       },
     });
+    const liveMarkerPath = join(rootLayout.operationalRoot, "host-live.json");
     const messages: Record<string, unknown>[] = [];
     worker.on("message", (message: unknown) => {
       messages.push(message as Record<string, unknown>);
@@ -278,7 +282,9 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
     worker.stdin!.write(`${JSON.stringify(frame)}\n`);
     await ackOrExit;
     let exitCodeWhileServing: number | null = null;
+    let liveMarkerPresentWhileServing: boolean | null = null;
     if (acknowledgement !== undefined) {
+      liveMarkerPresentWhileServing = existsSync(liveMarkerPath);
       if (options.inboundMessage === true) {
         worker.send({ not: "an-order" });
         await new Promise((resolveWait) => setTimeout(resolveWait, 300));
@@ -306,6 +312,8 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       messages,
       exitCode: worker.exitCode,
       exitCodeWhileServing,
+      liveMarkerPresentWhileServing,
+      liveMarkerPresentAfterExit: existsSync(liveMarkerPath),
     };
   } finally {
     if (worker !== undefined && worker.exitCode === null) {
@@ -333,6 +341,8 @@ test("desktop bootstrap helper seeds the composed surface from the Host env seam
   assert.equal(JSON.parse(defaulted.acknowledgement!).status, "accepted");
   assert.match(defaulted.stderr, /wire_assembly_surface:default\n/);
   assert.match(defaulted.stderr, /wire_publish_ready:called\n/);
+  assert.equal(defaulted.liveMarkerPresentWhileServing, true);
+  assert.equal(defaulted.liveMarkerPresentAfterExit, false);
 });
 
 test("desktop bootstrap helper announces its bounded status stages before exactly one acknowledgement and nothing else", async (t) => {
@@ -401,6 +411,7 @@ test("desktop bootstrap helper fails closed on an invalid composed surface or ma
     assert.doesNotMatch(result.stderr, /wire_assembly_surface/);
     assert.match(result.stderr, new RegExp(`(?:^|\\n)desktop_runtime_bootstrap_unavailable:${reason}\\n$`));
     assert.equal(result.exitCode, 1);
+    assert.equal(result.liveMarkerPresentAfterExit, false);
   }
 });
 
@@ -420,10 +431,11 @@ test("desktop bootstrap helper ignores an inbound IPC message and stays up until
 });
 
 test("desktop bootstrap helper remains private and has no entrypoint", async () => {
-  const { raw: source, shape: sourceShape } = readSourceShape(
+  const runtimeShape = readSourceShape(
     resolve(sourceRoot, "bootstrap", "wire", "desktop-runtime-bootstrap.internal.ts"),
   );
-  assert.equal(MAX_GUARDIAN_WIRE_BYTES, 16_384);
+  const source = runtimeShape.raw;
+  const sourceShape = runtimeShape.shape;
   assert.match(sourceShape, /export async function runDesktopHostBootstrap\(artifactRoot: string\)/);
   assert.doesNotMatch(source, /import\.meta\.main/);
   assert.doesNotMatch(source, /desktop-host-entry.internal.js/);
@@ -448,10 +460,9 @@ test("desktop bootstrap helper remains private and has no entrypoint", async () 
   );
   assert.doesNotMatch(source, /writeStatus\("guardian-session"\)/);
   assert.doesNotMatch(source, /stardew/);
-  assert.match(
-    sourceShape,
-    /import \{ ContainmentRoleAlreadyContainedError \} from "\.\.\/\.\.\/containment\/runtime\/contract\/game-runtime\.js"/,
-  );
+  assert.doesNotMatch(source, /containment\/(?:runtime|auth)/);
+  assert.doesNotMatch(source, /gamebuddy-desktop-guardian-session\/v1/);
+  assert.doesNotMatch(source, /driveGuardianRecoveryConversation/);
   assert.doesNotMatch(source, /role_already_contained/);
   assert.doesNotMatch(source, /stardew-production-lifecycle-coordinator/);
   assert.doesNotMatch(source, /node:child_process/);
@@ -507,704 +518,3 @@ function findPackageRoot(directory: string): string {
   }
   return candidate;
 }
-
-/**
- * The recovery conversation is a pure protocol: the five frames, their exact
- * ordinal key order, the four acknowledgement positions and the durable
- * callbacks are asserted against a recording transport, so no socket, named
- * pipe, Windows root layout or production artifact is involved.
- */
-const recoveryBinding = Object.freeze({
-  bootstrapId: "a".repeat(64),
-  generation: "generation-1",
-  inventoryDigest: "b".repeat(64),
-  runtimeAdmissionSha256: "c".repeat(64),
-});
-const recoveryCorrelation = Object.freeze({
-  guardianInstanceId: "11111111-1111-4111-8111-111111111111",
-  guardianEpoch: 1,
-  attemptId: "22222222-2222-4222-8222-222222222222",
-});
-const recoveryInstance = "33333333-3333-4333-8333-333333333333";
-const recoveryPreCas = new TextEncoder().encode(
-  '{"guardianInstanceId":"11111111-1111-4111-8111-111111111111","guardianEpoch":1,"attemptId":"22222222-2222-4222-8222-222222222222","bindingRevision":"44444444-4444-4444-8444-444444444444","leaseName":"Local\\GameBuddy-Lease-1"}',
-);
-const recoveryPostCas = new TextEncoder().encode('{"ownerRecordRevision":2}');
-
-/** The exact ordinal key sequence `DesktopHostBootstrapBroker.ExactObject` compares. */
-const recoveryFrameKeys = (...trailing: readonly string[]): readonly string[] => [
-  "schema",
-  "protocolVersion",
-  "operation",
-  "bootstrapId",
-  "generation",
-  "inventoryDigest",
-  "runtimeAdmissionSha256",
-  "operationWaitBudgetMs",
-  "guardianInstanceId",
-  "guardianEpoch",
-  "attemptId",
-  "recoveryInstanceId",
-  ...trailing,
-];
-
-function recoveryAcknowledgement(
-  status: string,
-  overrides: Readonly<Record<string, unknown>> = {},
-): Record<string, unknown> {
-  return {
-    schema: "gamebuddy-desktop-guardian-session/v1",
-    protocolVersion: 1,
-    operation: "recover_attempt",
-    status,
-    ...recoveryBinding,
-    ...recoveryCorrelation,
-    recoveryInstanceId: recoveryInstance,
-    ...overrides,
-  };
-}
-
-function recoveryHarness(acknowledgements: readonly Readonly<Record<string, unknown>>[]): Readonly<{
-  transport: DesktopGuardianRecoveryTransport;
-  events: string[];
-  frames: Array<Record<string, unknown>>;
-}> {
-  const events: string[] = [];
-  const frames: Array<Record<string, unknown>> = [];
-  const pending = [...acknowledgements];
-  const transport: DesktopGuardianRecoveryTransport = Object.freeze({
-    write: (frame) => {
-      events.push(`write:${String(frame.operation)}`);
-      frames.push({ ...frame });
-    },
-    receive: () => {
-      // Fails closed instead of hanging: a conversation that waits for an
-      // acknowledgement the broker would never write is a protocol violation.
-      events.push("receive");
-      const acknowledgement = pending.shift();
-      return acknowledgement === undefined
-        ? Promise.reject(new Error("unexpected_receive"))
-        : Promise.resolve(acknowledgement);
-    },
-  });
-  return { transport, events, frames };
-}
-
-/** The conversation one test drives; every durable step is recorded in `events` in place. */
-function recoveryInput(events: string[]): DesktopGuardianRecovery {
-  return Object.freeze({
-    guardianInstanceId: recoveryCorrelation.guardianInstanceId,
-    guardianEpoch: recoveryCorrelation.guardianEpoch,
-    attemptId: recoveryCorrelation.attemptId,
-    operationWaitBudgetMs: 1_000,
-    recoveryInstanceId: recoveryInstance,
-    preCasFrame: recoveryPreCas,
-    beginRecovery: async (): Promise<Uint8Array> => {
-      events.push("beginRecovery");
-      return recoveryPostCas;
-    },
-    roleContained: async (role: GuardianRecoveryRole): Promise<void> => {
-      events.push(`roleContained:${role}`);
-    },
-  });
-}
-
-test("recovery conversation writes the five Desktop frames in exact ordinal key order and reaches containment", async () => {
-  const harness = recoveryHarness([
-    recoveryAcknowledgement("recovery_accepted"),
-    recoveryAcknowledgement("player_contained"),
-    recoveryAcknowledgement("ai_contained"),
-    recoveryAcknowledgement("contained"),
-  ]);
-  const outcome = await driveGuardianRecoveryConversation(
-    harness.transport,
-    recoveryBinding,
-    recoveryInput(harness.events),
-  );
-
-  assert.deepEqual(outcome, { outcome: "contained" });
-  assert.deepEqual(
-    harness.frames.map((frame) => frame.operation),
-    [
-      "recover_attempt",
-      "recovery_post_cas",
-      "recover_attempt",
-      "recovery_role_cas_ack",
-      "recovery_role_cas_ack",
-      "recovery_finalize_ack",
-      "release",
-    ],
-  );
-  const gate = harness.frames[0]!;
-  const postCas = harness.frames[1]!;
-  const recover = harness.frames[2]!;
-  const playerCas = harness.frames[3]!;
-  const aiCas = harness.frames[4]!;
-  const finalize = harness.frames[5]!;
-  const release = harness.frames[6]!;
-  // The Desktop compares the key SEQUENCE, so the ordinal order is protocol, not
-  // formatting: the bounded wait precedes the correlation, and the private body
-  // or the role follows the recovery actor.
-  assert.deepEqual(Object.keys(gate), recoveryFrameKeys("privateFrame"));
-  assert.deepEqual(Object.keys(postCas), recoveryFrameKeys("privateFrame"));
-  assert.deepEqual(Object.keys(recover), recoveryFrameKeys());
-  assert.deepEqual(Object.keys(playerCas), recoveryFrameKeys("role"));
-  assert.deepEqual(Object.keys(aiCas), recoveryFrameKeys("role"));
-  assert.deepEqual(Object.keys(finalize), recoveryFrameKeys());
-  assert.deepEqual(Object.keys(release), recoveryFrameKeys());
-  // Only the two recovery bodies are private frames: the broker rebuilds the
-  // native recover attempt from the correlation, so that frame carries none.
-  assert.equal(Object.hasOwn(recover, "privateFrame"), false);
-  assert.equal(Object.hasOwn(finalize, "privateFrame"), false);
-  assert.equal(Object.hasOwn(release, "privateFrame"), false);
-  // The bytes the native ingress validates are exactly the frames the durable
-  // steps produced, not a re-encoding of them.
-  assert.deepEqual(Buffer.from(String(gate.privateFrame), "base64url"), Buffer.from(recoveryPreCas));
-  assert.deepEqual(Buffer.from(String(postCas.privateFrame), "base64url"), Buffer.from(recoveryPostCas));
-  assert.equal(String(recover.privateFrame ?? ""), "");
-  // The recovery wire names the OS roles `playerHost`/`aiClient`; the containment
-  // spelling belongs to arm/launch/contain and must never appear here.
-  assert.deepEqual(
-    harness.frames.filter((frame) => frame.role !== undefined).map((frame) => frame.role),
-    ["playerHost", "aiClient"],
-  );
-  // Every durable step runs in the only order the broker accepts: the recovering
-  // CAS strictly after the gate acknowledgement, each role durably recorded
-  // before its CAS acknowledgement, and the waiter installed before the frames it
-  // answers. One acknowledgement answers the post-CAS and native recover frames,
-  // which is why this conversation cannot use the single request/ack helper.
-  assert.deepEqual(harness.events, [
-    "receive",
-    "write:recover_attempt",
-    "beginRecovery",
-    "receive",
-    "write:recovery_post_cas",
-    "write:recover_attempt",
-    "roleContained:playerHost",
-    "receive",
-    "write:recovery_role_cas_ack",
-    "roleContained:aiClient",
-    "receive",
-    "write:recovery_role_cas_ack",
-    "write:recovery_finalize_ack",
-    "write:release",
-  ]);
-});
-
-/**
- * The durable role CAS refusal that means "this record already holds this role as
- * contained" (`containRecoveringRole`, stardew-private-bootstrap-composer.core.internal).
- * A resumed recovery meets it for every role the crashed conversation had already
- * recorded before its CAS acknowledgement was written, and it reaches the wire as
- * the platform contract's typed identity rather than as this message: the message
- * text carries no authority, so nothing here may depend on it.
- */
-const recoveryRoleAlreadyContained = (): Error =>
-  new ContainmentRoleAlreadyContainedError("stardew_bootstrap_owner_recovery_role_already_contained");
-
-/** The same conversation input, with the durable role step replaced by the test's own. */
-function resumedRecoveryInput(
-  events: string[],
-  roleContained: (role: GuardianRecoveryRole) => Promise<void>,
-): DesktopGuardianRecovery {
-  return Object.freeze({ ...recoveryInput(events), roleContained });
-}
-
-test("recovery completes a resume whose first role the record already holds as contained", async () => {
-  const harness = recoveryHarness([
-    recoveryAcknowledgement("recovery_accepted"),
-    recoveryAcknowledgement("player_contained"),
-    recoveryAcknowledgement("ai_contained"),
-    recoveryAcknowledgement("contained"),
-  ]);
-  // The crash happened after the Player role's durable CAS and before its CAS
-  // acknowledgement, so the native side classifies that role contained again while
-  // the durable record already holds it and refuses the transition.
-  const outcome = await driveGuardianRecoveryConversation(
-    harness.transport,
-    recoveryBinding,
-    resumedRecoveryInput(harness.events, async (role) => {
-      harness.events.push(`roleContained:${role}`);
-      if (role === "playerHost") throw recoveryRoleAlreadyContained();
-    }),
-  );
-
-  assert.deepEqual(outcome, { outcome: "contained" });
-  // The remaining role is still durably recorded, and the resume repeats nothing:
-  // the frames and durable steps are exactly the ones an uninterrupted
-  // conversation produces, so no native step and no frame is retried.
-  assert.deepEqual(harness.events, [
-    "receive",
-    "write:recover_attempt",
-    "beginRecovery",
-    "receive",
-    "write:recovery_post_cas",
-    "write:recover_attempt",
-    "roleContained:playerHost",
-    "receive",
-    "write:recovery_role_cas_ack",
-    "roleContained:aiClient",
-    "receive",
-    "write:recovery_role_cas_ack",
-    "write:recovery_finalize_ack",
-    "write:release",
-  ]);
-  assert.deepEqual(
-    harness.frames.map((frame) => frame.operation),
-    [
-      "recover_attempt",
-      "recovery_post_cas",
-      "recover_attempt",
-      "recovery_role_cas_ack",
-      "recovery_role_cas_ack",
-      "recovery_finalize_ack",
-      "release",
-    ],
-  );
-});
-
-test("recovery completes a resume whose every recorded role is already contained", async () => {
-  // The crash happened after the AI role's durable CAS and before the finalize
-  // acknowledgement, so both roles are already recorded and both are refused.
-  const harness = recoveryHarness([
-    recoveryAcknowledgement("recovery_accepted"),
-    recoveryAcknowledgement("player_contained"),
-    recoveryAcknowledgement("ai_contained"),
-    recoveryAcknowledgement("contained"),
-  ]);
-  const outcome = await driveGuardianRecoveryConversation(
-    harness.transport,
-    recoveryBinding,
-    resumedRecoveryInput(harness.events, async (role) => {
-      harness.events.push(`roleContained:${role}`);
-      throw recoveryRoleAlreadyContained();
-    }),
-  );
-
-  assert.deepEqual(outcome, { outcome: "contained" });
-  assert.deepEqual(
-    harness.frames.map((frame) => frame.operation),
-    [
-      "recover_attempt",
-      "recovery_post_cas",
-      "recover_attempt",
-      "recovery_role_cas_ack",
-      "recovery_role_cas_ack",
-      "recovery_finalize_ack",
-      "release",
-    ],
-  );
-  assert.deepEqual(
-    harness.events.filter((event) => event.startsWith("roleContained")),
-    ["roleContained:playerHost", "roleContained:aiClient"],
-  );
-});
-
-test("recovery still fails closed on a durable role CAS that was not already recorded", async () => {
-  // A role the record never accepted is not a containment: the refused CAS must
-  // stop the conversation before that role's acknowledgement and never reach a
-  // terminal frame.
-  const playerRefused = recoveryHarness([
-    recoveryAcknowledgement("recovery_accepted"),
-    recoveryAcknowledgement("player_contained"),
-    recoveryAcknowledgement("ai_contained"),
-  ]);
-  await assert.rejects(
-    () =>
-      driveGuardianRecoveryConversation(
-        playerRefused.transport,
-        recoveryBinding,
-        resumedRecoveryInput(playerRefused.events, async (role) => {
-          playerRefused.events.push(`roleContained:${role}`);
-          throw new Error("stardew_bootstrap_owner_transition_mismatch");
-        }),
-      ),
-    /stardew_bootstrap_owner_transition_mismatch/,
-  );
-  assert.deepEqual(
-    playerRefused.frames.map((frame) => frame.operation),
-    ["recover_attempt", "recovery_post_cas", "recover_attempt"],
-  );
-  assert.deepEqual(
-    playerRefused.events.filter((event) => event.startsWith("roleContained")),
-    ["roleContained:playerHost"],
-  );
-
-  // Tolerating the first role's already-recorded CAS must not make the second
-  // role's refusal tolerable: the Player acknowledgement is written, and nothing
-  // after it is.
-  const aiRefused = recoveryHarness([
-    recoveryAcknowledgement("recovery_accepted"),
-    recoveryAcknowledgement("player_contained"),
-    recoveryAcknowledgement("ai_contained"),
-  ]);
-  await assert.rejects(
-    () =>
-      driveGuardianRecoveryConversation(
-        aiRefused.transport,
-        recoveryBinding,
-        resumedRecoveryInput(aiRefused.events, async (role) => {
-          aiRefused.events.push(`roleContained:${role}`);
-          if (role === "aiClient") throw new Error("stardew_bootstrap_owner_transition_mismatch");
-          throw recoveryRoleAlreadyContained();
-        }),
-      ),
-    /stardew_bootstrap_owner_transition_mismatch/,
-  );
-  assert.deepEqual(
-    aiRefused.frames.map((frame) => frame.operation),
-    ["recover_attempt", "recovery_post_cas", "recover_attempt", "recovery_role_cas_ack"],
-  );
-  assert.deepEqual(
-    aiRefused.events.filter((event) => event.startsWith("roleContained")),
-    ["roleContained:playerHost", "roleContained:aiClient"],
-  );
-});
-
-/**
- * The guard this lane exists for: the refusal the durable engine throws and the
- * refusal the recovery wire tolerates are connected by one test that runs both
- * real sides, not by two tests that each restate their own.
- *
- * The engine is driven against a real crashed record, the error it actually
- * throws drives the real recovery conversation, and the wire is then asked for
- * the same refusal rebuilt as a plain Error - exactly what the retired message
- * match accepted. Renaming the engine's refusal, re-typing it, or widening the
- * wire back to a message comparison fails here and nowhere else.
- */
-test("the durable composer refusal and the recovery wire share one identity, not one message", async () => {
-  // Every `withPathLock` the durable engine runs goes through the bound
-  // stale-lock reclaimer capability, so the guard binds the test-only one.
-  bindWindowsStaleLockReclaimer(createTestWindowsStaleLockReclaimer(simulatedLockHelper));
-  const root = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-recovery-identity-"));
-  const recoveryInstanceId = "66666666-6666-4666-8666-666666666666";
-  try {
-    const persistedOwner = join(root, "stardew-private-bootstrap", "bootstrap-1", "owner.json");
-    await mkdir(dirname(persistedOwner), { recursive: true });
-    // A crash that left the durable attempt mid-recovery with the Player role
-    // already contained and its CAS acknowledgement unwritten: the exact predecessor
-    // a resumed recovery opens, in the composer's strict v4 record shape.
-    await writeFile(
-      persistedOwner,
-      JSON.stringify({
-        schema: "gamebuddy-stardew-private-bootstrap-owner/v4",
-        bootstrapId: "bootstrap-1",
-        playerId: "player-1",
-        companionId: "companion-1",
-        guardian: {
-          bindingRevision: "44444444-4444-4444-8444-444444444444",
-          guardianInstanceId: "11111111-1111-4111-8111-111111111111",
-          guardianEpoch: 1,
-          leaseName: "Local\\GameBuddy-Lease-1",
-          playerJobName: "Local\\GameBuddy-PlayerJob-1",
-          aiJobName: "Local\\GameBuddy-AiJob-1",
-        },
-        ownerRecordRevision: 4,
-        state: "recovering",
-        guardianState: "recovering",
-        playerHostState: "contained",
-        aiClientState: "active",
-        recoveryInstanceId,
-        playerHost: { kind: "external_unattested" },
-        aiClient: { kind: "launch_reserved", launchGeneration: "generation-1" },
-        expiresAtMs: 1_000_000,
-        cleanupDisposition: "pending",
-        managedPaths: ["owner.json"],
-      }),
-      "utf8",
-    );
-
-    const opened = await openRecoverableStardewBootstrapOwner({
-      transactionRoot: root,
-      bootstrapFacts: { bootstrapId: "bootstrap-1", playerId: "player-1", companionId: "companion-1" },
-    });
-    let engineRefusal: ContainmentRoleAlreadyContainedError | undefined;
-    try {
-      await opened.transitions.recoveryRoleContained("playerHost", recoveryInstanceId);
-    } catch (error) {
-      assert.ok(
-        error instanceof ContainmentRoleAlreadyContainedError,
-        `the durable engine must refuse an already contained role with the shared platform identity, got ${String(error)}`,
-      );
-      // The published name is the token a reader greps for, and the message below is deliberately NOT the identity this
-      // case turns on - so the identity is named here as both the class and its name, and never as text.
-      assert.equal(error.name, "ContainmentRoleAlreadyContainedError");
-      engineRefusal = error;
-    }
-    assert.ok(
-      engineRefusal,
-      "the durable engine must refuse an already contained role rather than containing it twice",
-    );
-    const engineRefusalMessage = engineRefusal.message;
-
-    // The wire tolerates the refusal the engine really threw...
-    const tolerated = recoveryHarness([
-      recoveryAcknowledgement("recovery_accepted"),
-      recoveryAcknowledgement("player_contained"),
-      recoveryAcknowledgement("ai_contained"),
-      recoveryAcknowledgement("contained"),
-    ]);
-    assert.deepEqual(
-      await driveGuardianRecoveryConversation(
-        tolerated.transport,
-        recoveryBinding,
-        resumedRecoveryInput(tolerated.events, async (role) => {
-          tolerated.events.push(`roleContained:${role}`);
-          if (role === "playerHost") throw engineRefusal;
-        }),
-      ),
-      { outcome: "contained" },
-    );
-
-    // ...and only that identity: the same refusal rebuilt as a plain Error - what a
-    // message comparison accepted - still closes the recovery session, before the
-    // refused role's acknowledgement is written.
-    const lookAlike = recoveryHarness([
-      recoveryAcknowledgement("recovery_accepted"),
-      recoveryAcknowledgement("player_contained"),
-      recoveryAcknowledgement("ai_contained"),
-    ]);
-    await assert.rejects(
-      () =>
-        driveGuardianRecoveryConversation(
-          lookAlike.transport,
-          recoveryBinding,
-          resumedRecoveryInput(lookAlike.events, async () => {
-            throw new Error(engineRefusalMessage);
-          }),
-        ),
-      (error: unknown) => error instanceof Error && error.message === engineRefusalMessage,
-    );
-    assert.deepEqual(
-      lookAlike.frames.map((frame) => frame.operation),
-      ["recover_attempt", "recovery_post_cas", "recover_attempt"],
-    );
-  } finally {
-    bindWindowsStaleLockReclaimer(undefined);
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-/**
- * Minimal stale-lock reclaimer helper process for the path-lock release step.
- *
- * The real helper is a signed native artifact; its protocol version 1 admits
- * `release_owned_lock` with the exact owning token, and the test-only capability
- * exists precisely so focused suites can stand in for it. Only the release step
- * of the guard's `withPathLock` reaches this, and it must delete the lock leaf
- * while the token still matches, so the helper speaks that one operation.
- */
-function simulatedLockHelper(): ChildProcess {
-  const child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    kill: () => true,
-  });
-  child.stdin.on("data", (chunk: Buffer) => {
-    void (async () => {
-      const request = JSON.parse(chunk.toString("utf8")) as Readonly<{
-        operation: string;
-        token?: string;
-        root: string;
-        segments: readonly string[];
-      }>;
-      const lockPath = resolve(request.root, ...request.segments);
-      let result = "indeterminate";
-      try {
-        const owner = JSON.parse(await readFile(lockPath, "utf8")) as Readonly<{ token?: unknown }>;
-        if (request.operation === "release_owned_lock" && owner.token === request.token) {
-          await rm(lockPath, { force: true });
-          result = "released";
-        } else {
-          result = "kept_token_mismatch";
-        }
-      } catch (error) {
-        result = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "kept_not_regular";
-      }
-      child.stdout.end(`{"schemaVersion":1,"result":"${result}"}\n`);
-      child.stderr.end();
-      queueMicrotask(() => child.emit("close", 0, null));
-    })();
-  });
-  return child as unknown as ChildProcess;
-}
-
-test("recovery reads the shared `unavailable` status by position, never by its text", async () => {
-  // At the gate position the same text means the Guardian refused to open the
-  // gate: the previous lease stays authority and no durable CAS may run.
-  const held = recoveryHarness([recoveryAcknowledgement("unavailable")]);
-  assert.deepEqual(
-    await driveGuardianRecoveryConversation(held.transport, recoveryBinding, recoveryInput(held.events)),
-    { outcome: "gate_held" },
-  );
-  assert.deepEqual(
-    held.frames.map((frame) => frame.operation),
-    ["recover_attempt"],
-  );
-  assert.deepEqual(held.events, ["receive", "write:recover_attempt"]);
-
-  // At a role position it is a native classification: the recovery ran and that
-  // exact role was not contained.
-  const playerFailed = recoveryHarness([
-    recoveryAcknowledgement("recovery_accepted"),
-    recoveryAcknowledgement("unavailable"),
-  ]);
-  assert.deepEqual(
-    await driveGuardianRecoveryConversation(
-      playerFailed.transport,
-      recoveryBinding,
-      recoveryInput(playerFailed.events),
-    ),
-    { outcome: "role_classified", role: "playerHost", classification: "unavailable" },
-  );
-  assert.deepEqual(
-    playerFailed.frames.map((frame) => frame.operation),
-    ["recover_attempt", "recovery_post_cas", "recover_attempt"],
-  );
-  assert.deepEqual(
-    playerFailed.events.filter((event) => event.startsWith("roleContained")),
-    [],
-  );
-
-  const aiFailed = recoveryHarness([
-    recoveryAcknowledgement("recovery_accepted"),
-    recoveryAcknowledgement("player_contained"),
-    recoveryAcknowledgement("quarantined"),
-  ]);
-  assert.deepEqual(
-    await driveGuardianRecoveryConversation(aiFailed.transport, recoveryBinding, recoveryInput(aiFailed.events)),
-    { outcome: "role_classified", role: "aiClient", classification: "quarantined" },
-  );
-  // Only the Player role was acknowledged, so only it reached durable
-  // containment; the AI role's CAS acknowledgement is never written.
-  assert.deepEqual(
-    aiFailed.events.filter((event) => event.startsWith("roleContained")),
-    ["roleContained:playerHost"],
-  );
-  assert.deepEqual(
-    aiFailed.frames.map((frame) => frame.operation),
-    ["recover_attempt", "recovery_post_cas", "recover_attempt", "recovery_role_cas_ack"],
-  );
-});
-
-test("recovery rejects an acknowledgement the broker would never write at that position", async () => {
-  const withoutActor = recoveryAcknowledgement("recovery_accepted");
-  delete withoutActor.recoveryInstanceId;
-  const cases: ReadonlyArray<readonly [string, ReadonlyArray<Readonly<Record<string, unknown>>>, string]> = [
-    [
-      "gate acknowledgement carrying a containment role",
-      [recoveryAcknowledgement("recovery_accepted", { role: "player_host" })],
-      "guardian_recovery_gate_acknowledgement_invalid",
-    ],
-    [
-      "gate acknowledgement without the recovery actor",
-      [withoutActor],
-      "guardian_recovery_gate_acknowledgement_invalid",
-    ],
-    [
-      "gate acknowledgement for another recovery actor",
-      [recoveryAcknowledgement("recovery_accepted", { recoveryInstanceId: "55555555-5555-4555-8555-555555555555" })],
-      "guardian_recovery_gate_acknowledgement_invalid",
-    ],
-    [
-      "gate acknowledgement for another attempt",
-      [recoveryAcknowledgement("recovery_accepted", { attemptId: "66666666-6666-4666-8666-666666666666" })],
-      "guardian_recovery_gate_acknowledgement_invalid",
-    ],
-    [
-      "gate acknowledgement for another guardian epoch",
-      [recoveryAcknowledgement("recovery_accepted", { guardianEpoch: 2 })],
-      "guardian_recovery_gate_acknowledgement_invalid",
-    ],
-    [
-      "gate acknowledgement from the role CAS operation",
-      [recoveryAcknowledgement("recovery_accepted", { operation: "recovery_role_cas_ack" })],
-      "guardian_recovery_gate_acknowledgement_invalid",
-    ],
-    [
-      "gate position answered with a role containment status",
-      [recoveryAcknowledgement("player_contained")],
-      "guardian_recovery_gate_acknowledgement_invalid",
-    ],
-    [
-      "role position answered with a gate status",
-      [recoveryAcknowledgement("recovery_accepted"), recoveryAcknowledgement("recovery_accepted")],
-      "guardian_recovery_player_acknowledgement_invalid",
-    ],
-    [
-      "terminal position answered with a role status",
-      [
-        recoveryAcknowledgement("recovery_accepted"),
-        recoveryAcknowledgement("player_contained"),
-        recoveryAcknowledgement("ai_contained"),
-        recoveryAcknowledgement("ai_contained"),
-      ],
-      "guardian_recovery_settled_acknowledgement_invalid",
-    ],
-    [
-      "terminal position answered with the gate-held status",
-      [
-        recoveryAcknowledgement("recovery_accepted"),
-        recoveryAcknowledgement("player_contained"),
-        recoveryAcknowledgement("ai_contained"),
-        recoveryAcknowledgement("unavailable"),
-      ],
-      "guardian_recovery_settled_acknowledgement_invalid",
-    ],
-  ];
-  for (const [label, acknowledgements, reason] of cases) {
-    const harness = recoveryHarness(acknowledgements);
-    await assert.rejects(
-      () => driveGuardianRecoveryConversation(harness.transport, recoveryBinding, recoveryInput(harness.events)),
-      new RegExp(`desktop_runtime_bootstrap_unavailable:${reason}$`),
-      label,
-    );
-  }
-});
-
-test("recovery refuses malformed input and a missing post-CAS binding without inventing an outcome", async () => {
-  const harness = recoveryHarness([recoveryAcknowledgement("recovery_accepted")]);
-  const input = recoveryInput(harness.events);
-  // A recovery actor the native ingress cannot parse, an empty gate body, and a
-  // zero wait budget are all refused before any frame reaches the wire.
-  await assert.rejects(
-    () =>
-      driveGuardianRecoveryConversation(harness.transport, recoveryBinding, {
-        ...input,
-        recoveryInstanceId: "gamebuddy-stardew-token",
-      }),
-    /desktop_runtime_bootstrap_unavailable:guardian_recovery_input_invalid$/,
-  );
-  await assert.rejects(
-    () =>
-      driveGuardianRecoveryConversation(harness.transport, recoveryBinding, {
-        ...input,
-        preCasFrame: new Uint8Array(0),
-      }),
-    /desktop_runtime_bootstrap_unavailable:guardian_recovery_input_invalid$/,
-  );
-  await assert.rejects(
-    () => driveGuardianRecoveryConversation(harness.transport, recoveryBinding, { ...input, operationWaitBudgetMs: 0 }),
-    /desktop_runtime_bootstrap_unavailable:guardian_recovery_input_invalid$/,
-  );
-  assert.deepEqual(harness.frames, []);
-  assert.deepEqual(harness.events, []);
-
-  // A durable CAS that produced no post-CAS binding cannot be continued: the
-  // native ingress would refuse the frame, so the conversation stops after the
-  // gate frame instead of writing an empty binding.
-  const shortCas = recoveryHarness([recoveryAcknowledgement("recovery_accepted")]);
-  await assert.rejects(
-    () =>
-      driveGuardianRecoveryConversation(shortCas.transport, recoveryBinding, {
-        ...recoveryInput(shortCas.events),
-        beginRecovery: async () => new Uint8Array(0),
-      }),
-    /desktop_runtime_bootstrap_unavailable:guardian_recovery_post_cas_frame_invalid$/,
-  );
-  assert.deepEqual(
-    shortCas.frames.map((frame) => frame.operation),
-    ["recover_attempt"],
-  );
-});

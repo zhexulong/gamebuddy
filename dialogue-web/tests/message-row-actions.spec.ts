@@ -359,8 +359,8 @@ test("a row's keyboard order is the order it draws: edit, copy, pager, Regenerat
     "message-more",
   ]);
 
-  // The overflow is opened and closed from the keyboard, and Escape puts the focus back on the trigger
-  // rather than on `<body>` - the trigger is the only control the player was standing on.
+  // The overflow is opened and closed from the keyboard, and Escape returns focus to the trigger - the only
+  // control the player was standing on.
   const trigger = page.locator('li[data-handle="h2"] [data-testid="message-more"]');
   await trigger.focus();
   await page.keyboard.press("Enter");

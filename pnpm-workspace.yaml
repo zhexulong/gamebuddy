@@ -68,7 +68,7 @@ overrides:
   # 6.10.2 calls minimatch through the v3 default export, which minimatch 9 removed, so
   # a graph-wide override would break that plugin - and it is development-only, where
   # the audit gate does not gate.
-  '@earendil-works/pi-coding-agent>minimatch': 11.0.8
+  '@earendil-works/pi-coding-agent>minimatch': 11.0.10
   # Scope by VERSION RANGE, not by parent: the advisory covers >=7.0.0 <11.0.1, and
   # the vulnerable copy is a 10.x that two exact pins hold in place
   # (pi-coding-agent's and @typescript-eslint/typescript-estree's). 3.1.5 is below
@@ -79,7 +79,10 @@ overrides:
   # (`minimatch.escape()` output matching more or less than it should, and quadratic
   # compile time on long wildcard patterns, both `>= 11.0.0`). The selector now
   # covers the 11.x copies in one place; 3.1.5 still stays out, for the reason above.
-  'minimatch@>=7.0.0 <11.0.8': 11.0.8
+  'minimatch@>=7.0.0 <11.0.10': 11.0.10
+  # semver 7.8.6 fixes GHSA-rfgr-cjwv-66j6 (reDoS in semver.valid / semver.clean parsing) for
+  # the 7.x range that reaches Host through pi-coding-agent and its transitive tooling.
+  'semver@>=7.0.0 <7.8.6': 7.8.6
   # Two Windows command-injection advisories and a batch-file one, all fixed in 7.1.1
   # (`>= 7.0.0 < 7.1.1` supersedes `>= 7.0.4 < 7.1.0`). Only 7.x is in this graph, so a
   # blank `cross-spawn` override would also be correct - the range is written out to
@@ -88,6 +91,8 @@ overrides:
   # `ws` reaches this graph through a dev-only socket client, and the advisory
   # (unbounded automatic pong response) is fixed in 8.23.0; 8.x is the only line here.
   'ws@<8.23.0': 8.23.0
+  # postcss-selector-parser 7.1.8 fixes GHSA-67xj-gfww-g738 (quadratic selector parsing) for the 7.x line.
+  'postcss-selector-parser@>=7.0.0 <7.1.8': 7.1.8
   # dependency-cruiser 17.3.2 pins these two to vulnerable exact versions.
   'dependency-cruiser>ajv': 8.18.0
   'dependency-cruiser>picomatch': 4.0.5

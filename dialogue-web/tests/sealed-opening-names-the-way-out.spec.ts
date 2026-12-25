@@ -87,7 +87,7 @@ function rootWith(transcript: readonly ReturnType<typeof row>[]) {
   return { ...root, chat: mounted };
 }
 
-async function mount(page: import("playwright").Page, transcript: readonly ReturnType<typeof row>[]): Promise<void> {
+async function mount(page: import("@playwright/test").Page, transcript: readonly ReturnType<typeof row>[]): Promise<void> {
   const document = rootWith(transcript);
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(document)));
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(document)));

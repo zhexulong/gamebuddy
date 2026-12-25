@@ -89,7 +89,7 @@ describe("check-fail-closed-forward-path", () => {
       verdict.phases.examined,
       "every phase either offers an in-system step or names only interventions",
     );
-    assert.deepEqual(verdict.phases.exempt, ["launch_failed"], "the quarantine is the one declared debt");
+    assert.deepEqual(verdict.phases.exempt, [], "no phase is exempted: every phase offers an in-system step");
   });
 
   test("a family that loses its step no longer compiles", () => {
@@ -255,13 +255,13 @@ describe("check-fail-closed-forward-path", () => {
 
   test("a Game phase whose derivation offers nothing to press is named", () => {
     const lifecycle = mutated(SOURCES.lifecycle, "lifecycle.ts", [
-      'return build("launching", {}, ["wait_for_game"]);',
-      'return build("launching", {}, []);',
+      'return build("game_not_read", {}, ["reread_game"]);',
+      'return build("game_not_read", {}, []);',
     ]);
     const findings = checkForwardPathOf({ lifecycle }).findings;
     assert.ok(
       findings.some(
-        (entry) => entry.code === "phase_without_forward_action" && entry.detail.includes("phase/launching"),
+        (entry) => entry.code === "phase_without_forward_action" && entry.detail.includes("phase/game_not_read"),
       ),
       JSON.stringify(findings),
     );
@@ -269,104 +269,65 @@ describe("check-fail-closed-forward-path", () => {
 
   test("a forward action the union does not declare is named", () => {
     const lifecycle = mutated(SOURCES.lifecycle, "lifecycle-union.ts", [
-      'return build("launching", {}, ["wait_for_game"]);',
-      'return build("launching", {}, ["wait_for_weather"]);',
+      'return build("game_not_read", {}, ["reread_game"]);',
+      'return build("game_not_read", {}, ["wait_for_weather"]);',
     ]);
     const findings = checkForwardPathOf({ lifecycle }).findings;
     assert.ok(
       findings.some(
         (entry) =>
           entry.code === "phase_action_not_declared" &&
-          entry.detail.includes('phase/launching offers "wait_for_weather"'),
+          entry.detail.includes('phase/game_not_read offers "wait_for_weather"'),
       ),
       JSON.stringify(findings),
     );
   });
+
+  test("the phase vocabulary is read as the product declares it", () => {
+    assert.deepEqual(INTERVENTION_ONLY_DEBT, [], "the read-only surface needs no intervention-only exemption");
+    const verdict = checkForwardPath();
+    assert.equal(verdict.phases.examined, 9);
+    assert.equal(verdict.phases.withInSystem, 9);
+    assert.equal(verdict.phases.interventionOnly, 0);
+  });
 });
 
-/**
- * The rule this gate was missing: a step that leaves the software is not a forward path on the
- * surface. A phase whose whole answer is one is a finding, and the one phase that needs the debt is
- * declared with the step it is owed and an expiry the tree decides.
- */
 describe("check-fail-closed-forward-path · the phase's in-system step", () => {
-  test("a phase whose whole answer leaves the software is named, on the shape a live run measured", () => {
-    // `6a822da9^`: a crash and the player's own quit both reached a phase whose only step was the tray
-    // quit, and a live run found a player with no button. The copy is HEAD's own file with those two
-    // `build(...)` lines put back, so the vocabulary under test is today's and the shape is history's.
+  test("a phase whose whole answer leaves the software is named", () => {
     const lifecycle = mutatedMany(SOURCES.lifecycle, "lifecycle-history.ts", [
       [
-        'if (attemptEndedWithKnownOutcome(instance)) return build("ended_attempt_ready", {}, ["activate"]);',
-        'if (instance.status === "crashed") return build("launch_failed", {}, ["restart_gamebuddy"]);\n' +
-          '  if (instance.status === "stopped") return build("game_ended", {}, ["restart_gamebuddy"]);',
+        'export type InSystemAction = "terminal" | "reread_game";',
+        'export type InSystemAction = "terminal" | "reread_game";\nexport type OutOfBandIntervention = "restart_gamebuddy";',
       ],
       [
-        '  "launch_failed",\n  "ended_attempt_ready",\n  "game_not_read",',
-        '  "launch_failed",\n  "game_ended",\n  "game_not_read",',
+        'return build("game_not_read", {}, ["reread_game"]);',
+        'return build("game_not_read", {}, ["restart_gamebuddy"]);',
       ],
     ]);
     const verdict = checkForwardPathOf({ lifecycle });
     const finding = verdict.findings.find((entry) => entry.code === "phase_without_in_system_step");
     assert.ok(finding, JSON.stringify(verdict.findings, null, 2));
-    assert.match(finding.detail, /phase\/game_ended/u);
+    assert.match(finding.detail, /phase\/game_not_read/u);
     assert.match(finding.detail, /"restart_gamebuddy"/u, "the step it names is what leaves the software");
     assert.equal(verdict.status, "failed");
-    assert.equal(verdict.phases.interventionOnly, 2, "game_ended joins the quarantined launch");
-    assert.deepEqual(verdict.phases.exempt, ["launch_failed"], "only the declared debt is excused");
-  });
-
-  test("the declared debt expires when its phase gains an in-system step", () => {
-    const lifecycle = mutated(SOURCES.lifecycle, "lifecycle-paid.ts", [
-      'return build("launch_failed", {}, ["restart_gamebuddy"]);',
-      'return build("launch_failed", {}, ["reread_game"]);',
-    ]);
-    const verdict = checkForwardPathOf({ lifecycle });
-    const stale = verdict.findings.find((entry) => entry.code === "stale_intervention_only_exemption");
-    assert.ok(stale, JSON.stringify(verdict.findings, null, 2));
-    assert.match(stale.detail, /launch_failed/u);
-    assert.match(stale.detail, /now names reread_game/u, "the step that paid the debt is named");
-  });
-
-  test("the declared debt expires when the Host stops declaring the trap it rests on", () => {
-    // The entry's authority is the Host's own record: while `launch_quarantined` is trapped, a launch
-    // whose outcome nobody knows has no egress inside the Host, so the phase has nothing to press.
-    const trappedTerminals = mutated(SOURCES.trappedTerminals, "trapped-terminals.ts", [
-      "    launch_quarantined:",
-      "    launch_quarantine_proved:",
-    ]);
-    const verdict = checkForwardPathOf({ trappedTerminals });
-    const stale = verdict.findings.find((entry) => entry.code === "stale_intervention_only_exemption");
-    assert.ok(stale, JSON.stringify(verdict.findings, null, 2));
-    assert.match(stale.detail, /launch_failed/u);
-    assert.match(stale.detail, /STARDEW_GAME_LIFECYCLE_TRAPPED_TERMINALS/u);
-    assert.ok(
-      verdict.findings.some(
-        (entry) => entry.code === "phase_without_in_system_step" && entry.detail.includes("phase/launch_failed"),
-      ),
-      "with the trap disproved, the phase is a finding again rather than an excused dead end",
-    );
-  });
-
-  test("the declared debt states the step it is owed and the Host terminal it rests on", () => {
-    assert.ok(INTERVENTION_ONLY_DEBT.length > 0, "the debt is a declaration, not an empty list");
-    for (const entry of INTERVENTION_ONLY_DEBT) {
-      assert.ok(entry.needs.trim().length > 0, `${entry.phase} names no in-system step a player would need`);
-      assert.ok(entry.trapped.trim().length > 0, `${entry.phase} names no Host terminal`);
-    }
+    assert.equal(verdict.phases.interventionOnly, 1);
+    assert.deepEqual(verdict.phases.exempt, [], "there is no declared debt to excuse it");
   });
 
   test("a step both halves declare is named, because whether a player can press it would be two answers", () => {
-    const lifecycle = mutated(SOURCES.lifecycle, "lifecycle-double.ts", [
-      'export type InSystemAction =\n  | "terminal"',
-      'export type InSystemAction =\n  | "restart_gamebuddy"\n  | "terminal"',
+    const lifecycle = mutatedMany(SOURCES.lifecycle, "lifecycle-double.ts", [
+      [
+        'export type InSystemAction = "terminal" | "reread_game";',
+        'export type InSystemAction = "terminal" | "reread_game";\nexport type OutOfBandIntervention = "reread_game";',
+      ],
     ]);
     const findings = checkForwardPathOf({ lifecycle }).findings;
     assert.ok(
       findings.some(
         (entry) =>
           entry.code === "phase_action_double_classified" &&
-          entry.detail.includes("phase/launch_failed") &&
-          entry.detail.includes('"restart_gamebuddy"'),
+          entry.detail.includes("phase/game_not_read") &&
+          entry.detail.includes('"reread_game"'),
       ),
       JSON.stringify(findings),
     );
@@ -374,7 +335,7 @@ describe("check-fail-closed-forward-path · the phase's in-system step", () => {
 
   test("a tree whose in-system vocabulary is empty is blocked, never green", () => {
     const lifecycle = mutated(SOURCES.lifecycle, "lifecycle-no-in-system.ts", [
-      "export type InSystemAction =",
+      'export type InSystemAction = "terminal" | "reread_game";',
       "export type InSystemAction = never;\nexport type UnusedInSystem =",
     ]);
     const verdict = checkForwardPathOf({ lifecycle });

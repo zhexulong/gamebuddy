@@ -379,7 +379,7 @@ function drainsTailMap(sourceFile, node) {
 function processMember(node) {
   if (node === undefined || node === null) return null;
   if (isWholeEnvironment(node)) return { kind: "env", slot: null, whole: true };
-  if (!typescript.isPropertyAccessExpression(node) && !typescript.isElementAccessExpression(node)) return null;
+  if (!(typescript.isPropertyAccessExpression(node) || typescript.isElementAccessExpression(node))) return null;
   const owner = node.expression;
   if (
     typescript.isPropertyAccessExpression(owner) &&
@@ -555,9 +555,11 @@ export function readProcessGlobalMutations({ root = REPOSITORY_ROOT, cache } = {
   };
 }
 
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 /** Whether a name is called through one of `verbs` anywhere in the file's text. */
 function mutationsOf(text, name, verbs) {
-  return new RegExp(`\\b${name.replace(/\$/gu, "\\$")}\\.(?:${verbs.join("|")})\\s*\\(`, "u").test(text);
+  return new RegExp(`\\b${escapeRegExp(name)}\\.(?:${verbs.join("|")})\\s*\\(`, "u").test(text);
 }
 
 /** Whether a row of `MODULE_REGISTRY_DECLARATIONS` declares this module-scope registry. */

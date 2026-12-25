@@ -18,10 +18,10 @@ import {
   releaseReservedChatRuntimeMaterialization,
   reserveChatRuntimeMaterialization,
   withConsumedChatRuntimeBinding,
-} from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
-import { createChatRuntimeBinding } from "../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.js";
-import type { MaterializedChatRuntime } from "../continuity-semantic-chat-runtime-materializer/continuity-semantic-chat-runtime-materializer.internal.js";
-import { createHostChatRuntimeMaterializer } from "../continuity-semantic-chat-runtime-materializer/continuity-semantic-chat-runtime-materializer.js";
+} from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.js";
+import { createChatRuntimeBinding } from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.js";
+import type { MaterializedChatRuntime } from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-materializer.internal.js";
+import { createHostChatRuntimeMaterializer } from "../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-materializer.js";
 import {
   readWindowsOwnerDeathVerification,
   type WindowsOwnerDeathOutcome,
@@ -38,7 +38,7 @@ import {
   openKnownProductionContinuityFromCanonicalAdmission,
   type ProductionAuthorityMountMode,
   provisionFreshProductionContinuityFromCanonicalAdmission,
-} from "../continuity-semantic-provisioning/continuity-semantic-provisioning.internal.js";
+} from "../continuity-semantic-store/continuity-semantic-provisioning.internal.js";
 import { productionChatOwnerProvenDead } from "../continuity-semantic-store/continuity-semantic-production-store.js";
 import type {
   ProductionChatCatalog,
@@ -3123,7 +3123,7 @@ async function createFreshChatRuntimeAuthority(
       // the durable recovery obligation is settled before any Game work is accepted.
       await settleChatTurnRecoveryForMount();
       let reservation:
-        | import("../continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js").ReservedChatRuntimeMaterialization
+        | import("../continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.js").ReservedChatRuntimeMaterialization
         | undefined;
       let permit:
         | import("../continuity-semantic-store/continuity-semantic-production-store.js").ProductionChatRuntimePermit
@@ -4027,7 +4027,7 @@ async function readDurableChatLiveness(manifest: HostDeploymentManifest): Promis
         return Object.freeze({
           chatThreadId: thread.chatThreadId,
           chatSurfaceSessionId: thread.chatSurfaceSessionId,
-          lifecycle: thread.lifecycleStatus ?? "active",
+          lifecycle: thread.lifecycleStatus,
           updatedAtMs: thread.updatedAtMs,
         });
       }),

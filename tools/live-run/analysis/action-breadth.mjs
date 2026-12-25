@@ -103,12 +103,12 @@ import {
 } from "../../lib/live-runner-log.mjs";
 // What a day of a multiday run was ASKED for: the rotation, the task's declared action set, and the sentences the runner
 // writes a day's note from. Read by import, never parsed out of their text, so a task added tomorrow is anchored today.
-import { DAILY_TASK_ACTION_HINTS, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
+import { DAILY_TASK_ACTION_HINTS, DAILY_TASK_PROMPT_ZH, sweepTaskPrompts } from "../../lib/multiday-daily-tasks.mjs";
 import { createReadingLedger, FROM_RESULT, FROM_RUNNER_LOG } from "../../lib/reading-source.mjs";
 import { readStardewActionFamilies } from "../../../packages/stardew-tooling/src/stardew-published-action-registry.mjs";
 // The one definition of what a program execution IS, so this reading cannot count a redelivered journal event twice
 // while the run's own manifest counted it once.
-import { programExecutionRows } from "../game/execution-trace.mjs";
+import { programExecutionRows } from "../../lib/live-run-execution-trace.mjs";
 
 /**
  * Every line this tool prints, kept as well as printed.
@@ -346,8 +346,8 @@ const NOT_MEASURED = "not_measured:";
 /** The Mod families a reader means when they ask "why is the farm count zero". */
 const FIELD_FAMILIES = Object.freeze(["farming_crops", "resource_gathering", "animals_pets"]);
 
-/** Where the runner declares the sentence each task is asked in, and how a day's note is composed from it. */
-const RUNNER_SOURCE = new URL("../game/run-stardew-native-local-agent-ab-live.mjs", import.meta.url);
+/** Where the runner declares the English sentence each task is asked in. */
+const RUNNER_SOURCE = new URL("../stardew/run-stardew-native-local-agent-ab-live.mjs", import.meta.url);
 
 /** One `const NAME = …;` declaration out of a source, by bracket matching: the runner never loads here. */
 function runnerConstant(source, name) {
@@ -363,23 +363,16 @@ function runnerConstant(source, name) {
   throw new Error(`runner_declaration_unterminated:${name}`);
 }
 
-/**
- * The sentence each task is asked in, both locales, read from the runner's OWN tables.
- *
- * The tables are the runner's because the runner is what composes a day's note, and a second copy here would be a second
- * spelling of the same sentence - the defect a task table grown by a spread already caused once (`town_errand`, whose
- * missing key was handed to a whole day as the literal string "undefined"). The literals are evaluated with
- * `sweepTaskPrompts` bound, which is how the sweep tasks' own sentences arrive without being listed twice.
- */
+/** The sentence each task is asked in, both locales: Chinese from the task module, English from the runner table. */
 export function readTaskPrompts() {
   const source = readFileSync(RUNNER_SOURCE, "utf8");
-  const literals = ["DAILY_TASK_PROMPT_ZH", "DAILY_TASK_PROMPT_EN"].map((name) => runnerConstant(source, name));
+  const literal = runnerConstant(source, "DAILY_TASK_PROMPT_EN");
   const build = new Function(
     "sweepTaskPrompts",
-    `${literals.join("\n")}\nreturn { DAILY_TASK_PROMPT_ZH, DAILY_TASK_PROMPT_EN };`,
+    `${literal}
+return DAILY_TASK_PROMPT_EN;`,
   );
-  const { DAILY_TASK_PROMPT_ZH, DAILY_TASK_PROMPT_EN } = build(sweepTaskPrompts);
-  return Object.freeze({ zh: DAILY_TASK_PROMPT_ZH, en: DAILY_TASK_PROMPT_EN });
+  return Object.freeze({ zh: DAILY_TASK_PROMPT_ZH, en: build(sweepTaskPrompts) });
 }
 
 /** The published action ids a task names - the set the day is judged against, or `null` for a task this tree does not declare. */

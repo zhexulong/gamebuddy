@@ -38,10 +38,18 @@ import {
 import { inTownMap, TASK_PURPOSE_CRITERIA, TOWN_MAP_ANSWERS } from "./task-purpose-criteria.mjs";
 import { bestWindow, largestFilledRectangle, windowHoldsAll } from "./tile-patch.mjs";
 
-export { heldSeedShortfall, purposeReceipts, seedSupplyUnused, toolRefusalExclusions, unreachableTiles } from "./day-shortfall-facts.mjs";
+/** @public */
+export {
+  heldSeedShortfall,
+  purposeReceipts,
+  seedSupplyUnused,
+  toolRefusalExclusions,
+  unreachableTiles,
+} from "./day-shortfall-facts.mjs";
 export {
   CARRIED_ITEM_ACTIONS,
   CARRIED_ITEM_SPEND_ACTIONS,
+  /** @public */
   CARRIED_ITEM_USE_ACTIONS,
   inTownMap,
   MOVEMENT_ACTIONS_WITHOUT_ARRIVAL,
@@ -341,7 +349,9 @@ function patchTally(taskId, receipts, reading, area, observations = null) {
       (unreachable.tiles.length === 0
         ? ""
         : ` · unreachable=${String(unreachable.tiles.length)} (${unreachable.tiles
-            .map((entry) => `${entry.actionId}:${entry.reasonCode}${entry.tile === null ? "" : `@${tileKey(entry.tile)}`}`)
+            .map(
+              (entry) => `${entry.actionId}:${entry.reasonCode}${entry.tile === null ? "" : `@${tileKey(entry.tile)}`}`,
+            )
             .join(",")})`),
   });
 }
@@ -904,7 +914,7 @@ export function judgeTaskPurpose(taskId, receipts, observations = null) {
   if (criterionSatisfied(entry, admitted)) {
     // A STEP LIST CAN ONLY PROVE WHAT A RECEIPT NAMES, and some purposes are about a NUMBER the snapshot carries.
     // MEASURED `multiplayer-loop-a998908a` day 3: the sentence she read was 「下矿去看看，往深处走，敲点矿石回来。」, and the
-    // two steps (`enter_mine`, `use_mine_ladder`) were satisfied by entering and taking the ladder **up** - `mine_left` -
+    // two steps (`enter_mine`, `exit_mine`) were satisfied by entering and taking the ladder **up** - `mine_left` -
     // with no rock broken and a deepest floor of 1. The day was recorded `achieved` and proved none of it.
     const held = entry.snapshot === undefined ? null : snapshotHolds(entry.snapshot, observations);
     if (held === null) {
@@ -940,7 +950,7 @@ export function judgeTaskPurpose(taskId, receipts, observations = null) {
   // action it named. That is not "the purpose did not hold"; it is "this run cannot tell", and it is treated as such -
   // FOR THE ACTIONS THIS CRITERION READS. Measured 2026-11-19 (`round77`, day 2, `mine_ladder_to_depth`): the day's
   // seven refused receipts were `move_to_tile`'s adjacency arrival and one `dismiss_modal` that said `modal=none`, while
-  // the criterion reads `enter_mine` and `use_mine_ladder` and that day dispatched NEITHER - so the run was complete
+  // the criterion reads `enter_mine` and `exit_mine` and that day dispatched NEITHER - so the run was complete
   // evidence that no mine was entered, and it answered "cannot tell" instead. The patch criterion has scoped its
   // refusals this way since round38 (`judgePatch`); this is the same rule for a step list, and the exemption is the
   // reason a refusal can only ever produce `unproven` in the first place.

@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json;
 
 using GameBuddy.Desktop.Tests.Fixtures;
@@ -19,7 +18,7 @@ public sealed class VoiceLaunchCoordinatorPackedGenerationTests
     [Fact]
     public async Task Resolve_admits_the_packed_voice_gateway_from_the_real_generation()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildReadOnlyAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
         // The published generation must carry the admission sidecar next to
@@ -71,14 +70,14 @@ public sealed class VoiceLaunchCoordinatorPackedGenerationTests
     [Fact]
     public async Task Resolve_declines_voice_when_the_real_generation_matches_but_consent_is_not_accepted()
     {
-        await using var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        await using var generation = await DisposableInstalledGeneration.BuildReadOnlyAsync();
         await using var selection = InstalledGenerationSelection.Acquire(generation.ProgramRoot);
 
         var preferencePath = Path.Combine(generation.LocalApplicationData, "GameBuddy", "data", "settings", "player-preference.json");
         Directory.CreateDirectory(Path.GetDirectoryName(preferencePath)!);
         // No preference file at all (undecided): must stay pure-text.
         Assert.Null(VoiceLaunchCoordinator.Resolve(generation.GenerationRoot, generation.GenerationId, selection.InventoryDigest, preferencePath).Launch);
-        // Explic itly revoked keeps Voice off even with the artifact present.
+        // Explicitly revoked keeps Voice off even with the artifact present.
         WritePreference(preferencePath, "revoked", null, 1);
         Assert.Null(VoiceLaunchCoordinator.Resolve(generation.GenerationRoot, generation.GenerationId, selection.InventoryDigest, preferencePath).Launch);
     }
@@ -110,6 +109,4 @@ public sealed class VoiceLaunchCoordinatorPackedGenerationTests
         };
         File.WriteAllText(path, JsonSerializer.Serialize(preference));
     }
-
-    private static string Digest(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 }

@@ -49,10 +49,15 @@ export const gateDeclaration = {
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-import { STARDEW_MOD_FOLDER, STARDEW_MOD_FOLDER_ALIASES } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
+import {
+  STARDEW_MOD_FOLDER,
+  STARDEW_MOD_FOLDER_ALIASES,
+} from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const DEFAULT_ROOT = repositoryRoot(import.meta.url);
+
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 function parseRoot(argv) {
   const index = argv.indexOf("--root");
@@ -77,7 +82,7 @@ const report = (path, message) => findings.push({ path, message });
 /** The four named authorities, with the labels a finding quotes. */
 const NAMED_SOURCES = Object.freeze([
   ["integrations/stardew/GameBuddy.Stardew.csproj", PROJECT],
-  ["tools/lib/stardew-fixture-profile.mjs", PROFILE],
+  ["packages/stardew-tooling/src/stardew-fixture-profile.mjs", PROFILE],
   ["tools/live-run/stardew/launch-ladder-live.mjs", LAUNCHER],
   ["tools/lib/stardew-mod-config.ps1", POWERSHELL_HELPER],
 ]);
@@ -108,7 +113,7 @@ if (declared === null) {
 }
 
 for (const [label, source] of [
-  ["tools/lib/stardew-fixture-profile.mjs", profile],
+  ["packages/stardew-tooling/src/stardew-fixture-profile.mjs", profile],
   ["tools/live-run/stardew/launch-ladder-live.mjs", launcher],
 ]) {
   if (!source.includes("STARDEW_MOD_FOLDER")) {
@@ -116,7 +121,7 @@ for (const [label, source] of [
   }
   // A second spelling of the directory name under Mods is the split itself.
   for (const alias of STARDEW_MOD_FOLDER_ALIASES) {
-    const spelled = new RegExp(`"Mods"\\s*,\\s*"${alias.replace(/\./gu, "\\.")}"`, "u");
+    const spelled = new RegExp(`"Mods"\\s*,\\s*"${escapeRegExp(alias)}"`, "u");
     if (spelled.test(source)) report(label, `spells "${alias}" literally under Mods instead of using the constant`);
   }
 }
@@ -155,7 +160,7 @@ for (const path of harnessFiles) {
   const source = readFileSync(path, "utf8");
   for (const alias of DISAGREEING_ALIASES) {
     // A path segment: the alias followed by a separator, so `GameBuddy.Stardew.dll` is not a folder spelling.
-    const spelled = new RegExp(`(?:^|[\\s"'\\\\/])${alias.replace(/\./gu, "\\.")}[/\\\\]`, "mu");
+    const spelled = new RegExp(`(?:^|[\\s"'\\\\/])${escapeRegExp(alias)}[/\\\\]`, "mu");
     if (spelled.test(source)) {
       report(label, `spells "${alias}", which every fixture contradicts; ask ${configPathHelper} for the path`);
     }

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// requires-decompiled-reference: reads the gitignored ref/external/StardewValleyDecompiled engine source tree to reconcile native seams
 /**
  * Tests for `stardew-method-resolution.mjs`.
  *

@@ -21,6 +21,7 @@ import {
   resolveRuntimePaths,
 } from "./runtime-core.internal.js";
 import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
+import { recallDiagnostics } from "./test-support/memory-recall-diagnostics.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
@@ -135,7 +136,10 @@ test("memory.recall spans record injected <memory-recall> entries into RunTrace"
       runtime.sessionManager.buildSessionContext().messages,
     );
     const tailText = JSON.stringify(out.at(-1));
-    assert.ok(tailText.includes("<memory-recall>"), `expected <memory-recall> in tail: ${tailText}`);
+    if (!tailText.includes("<memory-recall>"))
+      assert.fail(
+        `expected <memory-recall> in tail: ${tailText} diagnostics=${recallDiagnostics(runtime.paths.runtimeCwd, continuityId, "咖啡")}`,
+      );
     const recallSpans = trace.spans().filter((span) => span.name === RUN_SPAN_NAMES.memoryRecall);
     assert.equal(recallSpans.length >= 1, true, "expected memory.recall span to be recorded in RunTrace");
     const hitSpan = recallSpans[0]!;
@@ -273,7 +277,10 @@ test("companion_arrival batch triggers reunion_greeting memory recall once via r
       runtime.sessionManager.buildSessionContext().messages,
     );
     const tailText = JSON.stringify(out.at(-1));
-    assert.ok(tailText.includes("<memory-recall>"), `expected <memory-recall> in arrival batch: ${tailText}`);
+    if (!tailText.includes("<memory-recall>"))
+      assert.fail(
+        `expected <memory-recall> in arrival batch: ${tailText} diagnostics=${recallDiagnostics(runtime.paths.runtimeCwd, continuityId, "土豆饼")}`,
+      );
     assert.ok(tailText.includes(anchorCore), `expected reunion anchor in arrival batch: ${tailText}`);
     const recallSpans = trace.spans().filter((span) => span.name === RUN_SPAN_NAMES.memoryRecall);
     assert.ok(recallSpans.some((span) => span.attributes.mode === "reunion_greeting"));

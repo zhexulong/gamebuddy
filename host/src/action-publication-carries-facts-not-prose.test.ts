@@ -44,7 +44,7 @@ import { isValidActionDescriptor, MAX_ARGUMENT_DESCRIPTION_LENGTH } from "./game
  * red-proof: add a `description` member to one action in `FarmhandActionPresentation.cs`, regenerate the artifact -> the
  *   member is named as prose the Mod may not publish, and the length reading names the action and the 1,437 characters.
  * red-proof: publish a 513-character argument description -> read the bound below, which is the Host's
- *   `MAX_ARGUMENT_DESCRIPTION_LENGTH`; measured 2026-11-25 `use_mine_ladder` carried 595 and that ONE descriptor refused
+ *   `MAX_ARGUMENT_DESCRIPTION_LENGTH`; measured 2026-11-25 `exit_mine` carried 595 and that ONE descriptor refused
  *   the whole registration list at hello (`invalid_hello_ack`), so no tool mounted and no live session completed.
  * red-proof: re-admit `description` in `protocol.ts`'s `KNOWN_ACTION_DESCRIPTOR_KEYS` -> the escape-hatch assertion fails.
  */

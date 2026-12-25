@@ -96,8 +96,10 @@ public sealed class OperationalDeploymentManifestTests
         foreach (var (name, builder) in rejected)
         {
             builder.Write(layout.OperationalRoot);
-            Assert.Throws<DeploymentIdentityUnavailableException>(() => OperationalDeploymentManifest.Require(layout));
-            Assert.False(string.IsNullOrEmpty(name));
+            var refusal = Record.Exception(() => OperationalDeploymentManifest.Require(layout));
+            Assert.True(
+                refusal is DeploymentIdentityUnavailableException,
+                $"manifest deviation '{name}' was not refused: {refusal?.GetType().Name ?? "accepted"}");
         }
     }
 

@@ -812,7 +812,7 @@ const ENTER_EXIT_ACTION_ID = "enter_exit";
  * <p>
  * THESE TWO ARE WHAT `enter_exit` ITSELF RESOLVES, and they are not every way out of a map: a mine floor's exit is a
  * ladder TILE the level's own `checkAction` dispatches, published as `mineEntranceTargets` +
- * `fixedInteractionPoints` and owned by `use_mine_ladder`. That population is read where it is published
+ * `fixedInteractionPoints` and owned by `exit_mine`. That population is read where it is published
  * (`planForeignExitOwners`), so this list stays the ACTION's own two tables rather than a list of everything a map can
  * offer.
  * </p>
@@ -960,6 +960,7 @@ export const OCCUPANT_CLEARING_PLAN_ACTION_IDS: readonly string[] = Object.freez
   "break_rock",
   "cut_weeds",
   "cut_grass",
+  "clear_twig",
   "remove_placed_item",
   "pickup_item",
 ]);
@@ -974,7 +975,7 @@ export const PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES = "plan_script_reads_a_sna
 
 /** WHICH HALF OF `snapshot` REFRESHES ITSELF: the families are read fresh for every plan, both rectangle readings only by her own `stardew_observe` calls. */
 export const PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT =
-  "`snapshot` is read fresh for every plan, `snapshot.observed` is not - it is only what your own `stardew_observe` measured, a tile a newer snapshot re-measures is withdrawn rather than updated (`observation.superseded`), and no other call changes it";
+  "`snapshot` is read fresh for every plan; `snapshot.observed` is not, only what your own `stardew_observe` measured; a tile a newer snapshot re-measures is withdrawn rather than updated, and no other call changes it";
 
 /**
  * How many of those tiles one answer names: three.
@@ -1582,11 +1583,11 @@ function planExampleCharge(action: "till_soil" | "water_crop"): string {
  * zero - a floor side of 0 would make the pair the description alone and pass - and `body-program-script.test.ts` refuses an
  * overrun by name (`game_prose_pair_exceeds_budget:<pair>:<budget>`), printing both sides with their sources.
  *
- * RE-RECORDED DOWNWARD TWICE, which is what kept the gate able to fail: 10,631 when `SLEEPING_IS_AN_ACTION` moved into
- * `sleep()`'s description (+82 here, -198 there), then 7,517 when the conduct block became a 283-character input header.
- * A rewrite that says more in fewer words is what fits.
+ * RE-RECORDED DOWNWARD THREE TIMES, which is what kept the gate able to fail: 10,631, then 7,517 when the conduct block
+ * became a 283-character input header, then 6,555 after the 2026-12-24 plan-work description ablation moved the
+ * frozen-snapshot detail to the accepted plan answer and the status/per-tile lists to their owning tools.
  */
-export const GAME_PROSE_PAIR_BUDGET_CHARS = 7517;
+export const GAME_PROSE_PAIR_BUDGET_CHARS = 6555;
 
 /*
  * THE TWO NUMBERS A HELD `stardew_plan_work` TURN IS BOUNDED BY: `PLAN_SELF_WAIT_BUDGET_MS` is the SILENCE window (one
@@ -1665,15 +1666,15 @@ export const PLAN_SELF_WAIT_HOLD_MS = 3 * MAX_PROGRAM_STATUS_WAIT_MS;
  */
 export function planWorkDescription(actions: readonly PublishedPlanAction[]): string {
   return (
-    `Write a JS script over \`snapshot\` and \`builder\`. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message; stardew_action_program_status is for a plan that is not moving, not a progress bar. ONE plan at a time: a second is refused \`active_plan_in_flight\`; \`stopActive: true\` replaces it. Keep composing; end the turn only when you have nothing more to plan. Outputs: \`counts\`, \`failures\`, \`nextStep\`, \`settled\`, \`remaining\`. Use \`stardew_plan_shape\`, \`stardew_look_up\`, \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`), per tile: \`{x,y,tillable,occupantKind:"none"|string,hoed,hoeDirt,watered,crop,passable,surface,treeSpecies,treeGrowthStage,treeMoss,treeStump,treeTapped,detail,observedAtRevision,observedAtMs}\`. \`snapshot.observed\` is the ONE rectangle your last read selected; \`snapshot.observedOnThisMap\` is EVERY rectangle you read on THIS map, merged per tile. An EMPTY-GROUND tile carries \`occupantKind === "none"\`, so \`!t.occupantKind\` is false: test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, remove_placed_item, chop_tree */ }\` (spare protected trees; sow with \`plant_seed\` — sowing costs 0 stamina). ONE submission = ONE frozen snapshot: ${PLAN_SNAPSHOT_IS_REREAD_AND_OBSERVED_IS_NOT}. So a clear you schedule does not change it later in that same script: the NEXT batch is how you see the cleared world, and the answer names any tile this script cleared and then read again with no step (${PLAN_READS_A_SNAPSHOT_THE_SCRIPT_CHANGES}). \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Bad calls drop as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
+    `Write a JS script over \`snapshot\` and \`builder\`. A plan is held until it settles, so its outcome is in this answer; a finished step renews it, up to ${String(PLAN_SELF_WAIT_HOLD_MS / 1_000)} s; one still running then names the step it is on — do NOT poll, each step's receipt arrives later as a new message. ONE plan at a time: a second is refused \`active_plan_in_flight\`; \`stopActive: true\` replaces it. Keep composing; end the turn only when you have nothing more to plan. Outputs: counts, failures, nextStep, settled, remaining. \`stardew_plan_shape\`, \`stardew_look_up\`, \`stardew_observe\` (\`select:[{x:{from,to},y:{from,to}}]\`). \`snapshot.observed\` is the ONE rectangle your last read selected; \`snapshot.observedOnThisMap\` is EVERY rectangle you read on THIS map, merged per tile. \`occupantKind === "none"\` is empty ground (\`!t.occupantKind\` is false): test \`t.occupantKind !== "none"\`. Loop: \`const strip = snapshot.observed; for (const t of strip) { /* cut_weeds, break_rock, cut_grass, clear_twig, chop_tree */ }\` (sowing costs 0 stamina). ONE submission = ONE frozen snapshot; NEXT batch sees cleared. \`sleep()\` takes none, and ends the day only from inside your own farmhouse or cabin (\`not_home\` outdoors). Bad calls drop as \`planStatus: partial\`; continue if \`builder.isFull()\`. Empty \`snapshot.observed\`: observe first:\n` +
     `${planActionVocabularyText(actions)}\n` +
-    "Plain JS (`for`, `if`, `.filter`, `.sort`; no timers, random, network, eval).\n" +
+    "Plain JS (no timers, random, network, eval).\n" +
     "// In order:\n" +
     "const door=snapshot.doorTargets?.[0]??snapshot.warps?.[0];\n" +
     "if (door) builder.enter_exit({ x: door.sourceX, y: door.sourceY });\n" +
-    "// A BATCH IS A SELECTION OVER `snapshot`, AND AN AREA IS ONE READ: one `select` with NO `kinds` comes back\n" +
-    "// per TILE - it is the only reading that covers tiles no family published - into `snapshot.observed`; guard on the\n" +
-    "// step's own state: `soilTiles` publishes only work: ground the Hoe admits;\n" +
+    "// A BATCH IS A SELECTION OVER `snapshot`, AND AN AREA IS ONE READ\n" +
+    "// per TILE - it is the only reading that covers tiles no family published\n" +
+    "// `soilTiles` publishes only work: ground the Hoe admits;\n" +
     "// `cropTargets` carries the crop's own `watered` flag:\n" +
     "for (const soil of snapshot.soilTiles) {\n" +
     "  builder.till_soil({ x: soil.x, y: soil.y, " +
@@ -4142,7 +4143,7 @@ function planDoorNotOnThisMapReason(
  * </p>
  */
 export const FIXED_INTERACTION_POINT_ACTION_IDS: Readonly<Record<string, string>> = Object.freeze({
-  mine_ladder_up: "use_mine_ladder",
+  mine_ladder_up: "exit_mine",
   mine_ladder_down: "enter_mine",
 });
 /**
@@ -4208,7 +4209,7 @@ function planForeignExitOwners(
  * THE REFUSAL STAYS A REFUSAL, AND STOPS BEING A FALSE STATEMENT. Measured round99 (2026-11-24, revision 441): she stood
  * in `UndergroundMine1`, the snapshot published `warps: []`, `doorTargets: []` - true, the level's exits are ladder TILES
  * - and also `mineEntranceTargets` at `(10,3)` with `fixedInteractionPoints` kind `mine_ladder_up` at the same tile, so
- * `use_mine_ladder` compiled there. Her `enter_exit({x:10,y:3})` was answered `... warps=0:doors=0`, which reads as "this
+ * `exit_mine` compiled there. Her `enter_exit({x:10,y:3})` was answered `... warps=0:doors=0`, which reads as "this
  * map publishes no exits at all" and sent her looking for a door that was never the mechanism. The tile is not a door
  * and `enter_exit` still may not take it: the ladder's own action does, and the refusal names it.
  * </p>
@@ -4246,7 +4247,7 @@ function planExitTileRefusal(
   const x = planIntentionText(canonical, "x");
   const y = planIntentionText(canonical, "y");
   if (x === undefined || y === undefined) return null;
-  if (action.actionId === "use_mine_ladder" || action.actionId === "enter_mine") {
+  if (action.actionId === "exit_mine" || action.actionId === "enter_mine") {
     const owners = planForeignExitOwners(snapshot, actions, action, x, y);
     const pair = owners?.kind === undefined ? undefined : FIXED_INTERACTION_POINT_ACTION_IDS[owners.kind];
     if (owners === null || pair === undefined || pair === action.actionId) return null;
@@ -5493,7 +5494,7 @@ function atPlanCall<TResult>(
 
 /** Word-bounded, so an argument value or target id that merely contains the token is not a false hit on it. */
 function mentionsReference(source: string, reference: string): boolean {
-  return new RegExp(`(^|[^A-Za-z0-9_$])${reference.replace(/[.$]/gu, "\\$&")}([^A-Za-z0-9_$]|$)`, "u").test(source);
+  return new RegExp(`(^|[^\\w$])${reference.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}([^\\w$]|$)`, "u").test(source);
 }
 
 /**

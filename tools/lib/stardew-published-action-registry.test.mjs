@@ -126,12 +126,7 @@ test("a catalog with no default watchdog is refused instead of reading as an emp
 
 test("one action declaring two different windows is refused rather than last-wins", async () => {
   await withRegistrations(
-    catalogWithWindows
-      .replace('E("sleep", "world_lifecycle"', 'E("till_soil", "world_lifecycle"')
-      .replace(
-        "Lifecycle(), FarmhandActionLifecycle.LiveVerified",
-        "Lifecycle(), FarmhandActionLifecycle.LiveVerified",
-      ),
+    catalogWithWindows.replace('E("sleep", "world_lifecycle"', 'E("till_soil", "world_lifecycle"'),
     async (registrationsPath) => {
       assert.throws(
         () => readStardewActionWatchdogs({ definitionsPath: registrationsPath }),

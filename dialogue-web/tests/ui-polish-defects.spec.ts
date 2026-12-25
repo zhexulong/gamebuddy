@@ -166,7 +166,7 @@ async function mountShell(
   );
   await page.route(/\/api\/tavern\/v1\/chats(\?|$)/, (route) => route.fulfill(jsonOk({ apiVersion: 1, chats: [] })));
   await page.route("**/api/tavern/v1/memory", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: [], chapters: [] })),
+    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: [], chapters: [], notes: [] })),
   );
   await page.route("**/api/tavern/v1/world-info", (route) =>
     route.fulfill(jsonOk({ state: "none", revision: worldBookRevision, items: [] })),
@@ -1209,10 +1209,9 @@ async function measureGameSectionHeadings(page: Page) {
       };
     };
     // The section headings the surface has: the drawer's own groups and the
-    // capability board, the installation panel and the cabin handoff's sub-panel.
     const sections = [
       ...surface.querySelectorAll<HTMLElement>(
-        ".game-capability-board, .game-installation-panel, .game-group, .game-subpanel",
+        ".game-capability-board, .game-installation-panel, .game-group",
       ),
     ];
     return sections.flatMap((section) => {
@@ -1271,8 +1270,6 @@ test("defect 8: a Game section heading outranks the body it introduces, at 1440 
   await expect(page.getByTestId("game-surface")).toBeVisible();
   // The sections under test are the ones whose reads have to settle first.
   await expect(page.locator(".game-capability-board .game-group-title")).toBeVisible();
-  await expect(page.locator(".section-subtitle").first()).toBeVisible();
-  await expect(page.locator("[data-guide-step]").first()).toBeVisible();
 
   const measured: Record<string, Awaited<ReturnType<typeof measureGameSectionHeadings>>> = {};
   for (const viewport of [
@@ -1320,125 +1317,6 @@ test("defect 8: a Game section heading outranks the body it introduces, at 1440 
   await before.evaluate((node) => node.remove());
   expect(reverted, "the Game surface renders with the pre-fix headings injected").not.toBeNull();
   expect(inversions(reverted!), "the pre-fix declarations are what the assertion above catches").not.toEqual([]);
-});
-
-// --- defect 9 ----------------------------------------------------------------
-
-/**
- * What the drawer shows first on a fresh session, and where the one control it
- * offers sits. Read from the layout, so the answer is the player's and not the
- * source's: the drawer's own children in document order, the enable control's
- * box, the board's box and the installation panel's box.
- *
- * `order` is the drawer's children as `data-testid` / `id` / first class - the
- * reading order the surface really has, which is the property the two defects
- * are about. `below` is every element of the drawer whose top is past the fold.
- */
-async function measureGameFold(page: Page) {
-  return await page.evaluate(() => {
-    const round = (value: number) => Math.round(value);
-    const surface = document.querySelector<HTMLElement>('[data-testid="game-surface"]');
-    if (surface === null) return null;
-    const drawer = surface.querySelector<HTMLElement>(".composed-game-drawer");
-    if (drawer === null) return null;
-    const nameOf = (node: Element) =>
-      node.getAttribute("data-testid") ?? node.id ?? node.className.toString().split(/\s+/u)[0] ?? "";
-    const boxOf = (node: Element | null) => {
-      if (node === null) return null;
-      const box = node.getBoundingClientRect();
-      return { top: round(box.top), bottom: round(box.bottom), height: round(box.height), left: round(box.left) };
-    };
-    const fold = window.innerHeight;
-    const action = drawer.querySelector<HTMLElement>('[data-testid="game-activate"]');
-    const board = drawer.querySelector<HTMLElement>('[data-testid="game-capability-board"]');
-    const install = surface.querySelector<HTMLElement>(".game-installation-panel");
-    return {
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      order: [...drawer.children].map(nameOf),
-      action: boxOf(action),
-      actionName: action === null ? null : (action.textContent ?? "").trim(),
-      board: boxOf(board),
-      install: boxOf(install),
-      installVisible: install !== null && install.getBoundingClientRect().top < fold,
-      actionInFold: action !== null && action.getBoundingClientRect().bottom <= fold,
-      // The reading order, as positions rather than as a list: the action's own
-      // top against the board's.
-      actionBeforeBoard:
-        action !== null &&
-        board !== null &&
-        (action.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
-      emptyCapabilityRegions: drawer.querySelectorAll('[data-capability-state="unpublished"]').length,
-      boardCards: drawer.querySelectorAll("[data-capability-card]").length,
-      boardParagraphs: board === null ? 0 : board.querySelectorAll("p").length,
-    };
-  });
-}
-
-/**
- * Defect 9: on a fresh session the first thing in the reading order is the
- * action the player can take, and it is inside the first viewport at 1440x900.
- *
- * The failure this catches: the drawer led with the capability board while the
- * board had nothing to publish, so the fold spent itself on three cards that
- * each said "nothing" and pushed 启用伙伴陪玩 into the second column (at
- * 1440x900) or below the fold (at 400x800). The guide's own sentence then sent
- * the player "下方「游戏安装」" at a panel that was not on screen.
- *
- * The assertion is the order and the geometry, and it is made at both widths
- * because the narrow one is the worse case: at 400x800 there is no second
- * column for the control to hide in, so its position *is* the reading order.
- */
-test("defect 9: a fresh session opens on the action it can take, inside the first viewport", async ({ page }) => {
-  await mountShell(page, { locale: "en" });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole("button", { name: "Game", exact: true }).click();
-  await expect(page.getByTestId("game-surface")).toBeVisible();
-  await expect(page.locator(".game-capability-board")).toBeVisible();
-  await expect(page.getByTestId("game-activate")).toBeVisible();
-  await expect(page.locator(".game-installation-panel")).toBeVisible();
-
-  const measured: Record<string, Awaited<ReturnType<typeof measureGameFold>>> = {};
-  for (const viewport of [
-    { width: 1440, height: 900, label: "1440x900" },
-    { width: 400, height: 800, label: "400x800" },
-  ] as const) {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await expect(page.getByTestId("game-activate")).toBeVisible();
-    const reading = await measureGameFold(page);
-    console.log(`[defect-9 fold @${viewport.label}] ${JSON.stringify(reading)}`);
-    measured[viewport.label] = reading;
-    expect(reading, `the Game surface renders its first viewport at ${viewport.label}`).not.toBeNull();
-
-    // The action is the first group in the reading order: the drawer's first
-    // child is the group that holds it, not the board that has nothing to say.
-    expect(
-      reading!.order[0],
-      `the first group on the surface is the one carrying the action at ${viewport.label} (order: ${reading!.order.join(" > ")})`,
-    ).toBe("game-group-next-step");
-    expect(
-      reading!.actionBeforeBoard,
-      `the action precedes the empty board in document order at ${viewport.label}`,
-    ).toBe(true);
-    // …and it is really inside the first viewport, not merely earlier in the DOM.
-    expect(
-      reading!.actionInFold,
-      `the action's bottom (${reading!.action?.bottom}) is inside the ${viewport.height} px viewport at ${viewport.label}`,
-    ).toBe(true);
-    expect(reading!.actionName, `the control is the one a fresh session can press at ${viewport.label}`).toBe(
-      "Enable companion play",
-    );
-  }
-
-  // The guide no longer points at a panel that is not on screen: the sentence
-  // sends the player to this page rather than "below", because at 1440x900 the
-  // installation panel starts at y=856 in a 900 px window and at 400x800 it is
-  // not in the viewport at all.
-  await expect(page.locator('[data-guide-step="1"] .game-guide-step-detail')).toContainText(
-    "under Game installation on this page",
-  );
-  await expect(page.locator('[data-guide-step="1"] .game-guide-step-detail')).not.toContainText(
-    "under Game installation first",
-  );
 });
 
 // --- defect 10 ---------------------------------------------------------------

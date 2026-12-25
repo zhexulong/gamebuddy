@@ -326,6 +326,7 @@ function planOfSize(nodes: number, atMs: number) {
     snapshot: Object.freeze({
       programId: `plan_${String(nodes)}`,
       state: settledBy >= nodes ? "succeeded" : "active",
+      stopEpoch: 0,
       nodes: Array.from({ length: nodes }, (_, index) =>
         Object.freeze({ nodeId: `n${String(index + 1)}`, actionId: "move_to_tile", state: stateOf(index) }),
       ),
@@ -606,11 +607,21 @@ test("HostService detaches an active plan wait when player input arrives mid-tur
       waitForTerminalProgramStatus(
         async () => ({
           code: "found",
-          snapshot: { programId: "plan_long", state: "active", nodes: [{ nodeId: "n1", state: "running" }] },
+          snapshot: {
+            programId: "plan_long",
+            state: "active",
+            stopEpoch: 0,
+            nodes: [{ nodeId: "n1", state: "running" }],
+          },
         }),
         {
           code: "found",
-          snapshot: { programId: "plan_long", state: "active", nodes: [{ nodeId: "n1", state: "running" }] },
+          snapshot: {
+            programId: "plan_long",
+            state: "active",
+            stopEpoch: 0,
+            nodes: [{ nodeId: "n1", state: "running" }],
+          },
         },
         { silenceMs: 6_000, holdMs: 90_000 },
       ),

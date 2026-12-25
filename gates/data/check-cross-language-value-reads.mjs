@@ -137,7 +137,7 @@ const HAS_CAPTURE = /\((?!\?)|\(\?<[A-Za-z_]/u;
 /** A capture group read out of a match: `[1]`, `.groups.x`, `Groups["body"]`, `Groups[2]`. */
 const GROUP_READ = /(?:\.Groups\s*\[|\?\.\s*groups\b|\.groups\b|\.Groups\.Values|\[\s*[1-9]\s*\])/u;
 const JS_REGEX_APPLICATION =
-  /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*(?:\?\.)?\.\s*(match|matchAll|exec)\s*\(\s*\/((?:\\.|[^/\n])*)\//gu;
+  /([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\s*(?:\?\.)?\.\s*(match|matchAll|exec)\s*\(\s*\/((?:\\.|[^/\\\n])*)\//gu;
 const CS_REGEX_APPLICATION =
   /Regex\s*\.\s*(?:Match|Matches|MatchCount)\s*\(\s*([^,;]+?)\s*,\s*(?:@"((?:[^"]|"")*)"|"((?:[^"\\]|\\.)*)")/gu;
 /** How far either side of a read the value it is reduced to is looked for, and how far back its own block may open. */
@@ -493,10 +493,12 @@ export function labelOf(pattern) {
     : `group_${(stripped.slice(0, firstGroup.index).match(/\(/gu) ?? []).length + 1}`;
 }
 
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 /** A pattern or substring asserted to EXIST over a name: the legitimate neighbour of the class. */
 function shapeProbe(body, names) {
   for (const name of names) {
-    const escaped = name.replace(/\$/gu, "\\$");
+    const escaped = escapeRegExp(name);
     if (new RegExp(`\\b${escaped}\\b\\s*(?:\\?\\.)?\\.\\s*(?:match|matchAll|test)\\s*\\(`, "u").test(body))
       return { name, how: "pattern" };
     if (

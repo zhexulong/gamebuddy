@@ -10,6 +10,7 @@ import {
   type MemoryChapterV1,
   type MemoryItemV1,
   type MemorySharedPremiseV1,
+  type MemoryNoteV1,
   type TavernConnectionApiShapeV1,
   type TavernConnectionStateV1,
   type TavernConnectionThinkingLevelV1,
@@ -266,6 +267,8 @@ export type MemoryView =
       /** The continuity's narrative chapters; they exist independently of the Memory rows. */
       chapters: readonly MemoryChapterV1[];
       sharedPremises: readonly MemorySharedPremiseV1[];
+      /** The companion's ongoing notes (aftermath / personal_thought), across save partitions. */
+      notes: readonly MemoryNoteV1[];
     }>
   | Readonly<{
       kind: "ready";
@@ -273,6 +276,7 @@ export type MemoryView =
       projectionRevision: string;
       chapters: readonly MemoryChapterV1[];
       sharedPremises: readonly MemorySharedPremiseV1[];
+      notes: readonly MemoryNoteV1[];
     }>;
 
 /**
@@ -1683,6 +1687,11 @@ export function MemoryPanel({
       | { operation: "create"; content: string }
       | { operation: "update"; handle: string; content: string }
       | { operation: "archive"; handle: string }
+      | { operation: "pin"; handle: string }
+      | { operation: "unpin"; handle: string }
+      | { operation: "dismiss_note"; handle: string }
+      | { operation: "lock_note"; handle: string }
+      | { operation: "unlock_note"; handle: string }
       | { operation: "update_chapter"; handle: string; content: string }
       | { operation: "delete_chapter"; handle: string }
       | { operation: "shared_premises_edit"; saveId: string; content: string }
@@ -1692,7 +1701,7 @@ export function MemoryPanel({
 }>): ReactElement {
   const statusText = (status: string, pinned: boolean, origin: string): string => {
     const base = MEMORY_STATUS_LABELS[status]?.[locale === "zh-CN" ? "zh" : "en"] ?? status;
-    const pinnedLabels = locale === "zh-CN" ? ["固定 · 已锁", "固定"] : ["Pinned · Locked", "Pinned"];
+    const pinnedLabels = [labels.memoryPinnedLocked, labels.memoryPinned];
     return pinned ? `${base} · ${pinnedLabels[origin === "player" ? 0 : 1]}` : base;
   };
   // The filter is presentation state, not a projection: switching it re-reads
@@ -1719,6 +1728,7 @@ export function MemoryPanel({
   const rows = memoryView.kind === "ready" ? memoryView.rows : [];
   const chapters = memoryView.kind === "ready" || memoryView.kind === "empty" ? memoryView.chapters : [];
   const sharedPremises = memoryView.kind === "ready" || memoryView.kind === "empty" ? memoryView.sharedPremises : [];
+  const notes = memoryView.kind === "ready" || memoryView.kind === "empty" ? memoryView.notes : [];
   /** The chapter whose correction is open, or `null` when no row is (or its row is gone). */
   const openChapter = chapters.find((chapter) => chapter.handle === chapterEditOpen.value) ?? null;
   const correctingHandle = openChapter === null ? null : openChapter.handle;
@@ -1795,6 +1805,65 @@ export function MemoryPanel({
         mutationAvailable={mutationAvailable}
         onMutate={onMutate}
       />
+      {notes.length > 0 && (
+        <section className="memory-notes" aria-label={labels.memoryNotes} data-memory-notes>
+          <h3 className="memory-chapters-title">{labels.memoryNotes}</h3>
+          <ul className="memory-note-list">
+            {notes.map((note) => (
+              <li
+                key={note.handle}
+                className="memory-note"
+                data-memory-note={note.kind}
+                data-memory-note-locked={note.locked}
+              >
+                <div className="memory-note-head">
+                  <span className="memory-note-kind" data-memory-note-kind={note.kind}>
+                    {note.kind === "aftermath"
+                      ? labels.memoryNoteAftermath
+                      : note.kind === "personal_thought"
+                        ? labels.memoryNotePersonalThought
+                        : labels.memoryNoteUnclassified}
+                  </span>
+                  <span
+                    className="memory-note-scope"
+                    data-memory-note-scope={note.saveId === null ? "continuity" : "save"}
+                  >
+                    {note.saveId === null
+                      ? labels.memoryNoteContinuityScope
+                      : `${labels.memoryNoteSaveScope}: ${note.saveId}`}
+                  </span>
+                  {note.locked && <span className="memory-note-badge">{labels.memoryNoteLocked}</span>}
+                </div>
+                <p>{note.content}</p>
+                {mutationAvailable && (
+                  <div className="composer-actions">
+                    <button
+                      type="button"
+                      className="small-button"
+                      data-memory-note-lock={note.locked ? "release" : "lock"}
+                      onClick={() => {
+                        void onMutate({ operation: note.locked ? "unlock_note" : "lock_note", handle: note.handle });
+                      }}
+                    >
+                      {note.locked ? labels.memoryUnpin : labels.memoryPin}
+                    </button>
+                    <button
+                      type="button"
+                      className="small-button danger"
+                      data-memory-note-dismiss
+                      onClick={() => {
+                        void onMutate({ operation: "dismiss_note", handle: note.handle });
+                      }}
+                    >
+                      {labels.memoryNoteDismiss}
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {chapters.length > 0 && (
         <section className="memory-chapters" aria-label={labels.memoryChapters} data-memory-chapters>
           <h3 className="memory-chapters-title">{labels.memoryChapters}</h3>
@@ -2028,6 +2097,9 @@ export function MemoryPanel({
               onUpdate={(content) => onMutate({ operation: "update", handle: item.handle, content })}
               onArchive={() => {
                 void onMutate({ operation: "archive", handle: item.handle });
+              }}
+              onToggleLock={() => {
+                void onMutate({ operation: item.pinned ? "unpin" : "pin", handle: item.handle });
               }}
             />
           ))}
@@ -2329,6 +2401,7 @@ export function MemoryRow({
   mutationAvailable,
   onUpdate,
   onArchive,
+  onToggleLock,
 }: Readonly<{
   item: MemoryItemV1;
   statusText: string;
@@ -2338,6 +2411,7 @@ export function MemoryRow({
   mutationAvailable: boolean;
   onUpdate: (content: string) => Promise<MemoryMutationOutcome>;
   onArchive: () => void;
+  onToggleLock: () => void;
 }>): ReactElement {
   /*
    * The row's editor and the player's correction, both held by the shell.
@@ -2445,8 +2519,20 @@ export function MemoryRow({
               {labels.editMemory}
             </button>
           )}
+          {/* The player's own lock: a pinned row is permanent, which the companion's lifecycle may not rewrite.
+              Only an active row can be locked and only a locked row unlocked - an archived row is already out. */}
+          {item.status === "permanent" && (
+            <button type="button" className="small-button" data-memory-lock-release onClick={onToggleLock}>
+              {labels.memoryUnpin}
+            </button>
+          )}
+          {item.status === "active" && (
+            <button type="button" className="small-button" data-memory-lock onClick={onToggleLock}>
+              {labels.memoryPin}
+            </button>
+          )}
           {archiveArmed ? (
-            <div className="memory-archive-confirm" onKeyDown={archivePair.onConfirmKeyDown}>
+            <div className="memory-archive-confirm" role="group" onKeyDown={archivePair.onConfirmKeyDown}>
               <span className="memory-archive-confirm-prompt">{labels.memoryArchiveConfirmPrompt}</span>
               <button ref={archivePair.cancelRef} type="button" className="small-button" onClick={archivePair.cancel}>
                 {labels.memoryArchiveConfirmNo}

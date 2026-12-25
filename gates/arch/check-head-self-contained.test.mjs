@@ -77,7 +77,7 @@ function commit(root, paths) {
 
 test("a staged module is not a committed one", () => {
   const root = makeRepository({
-    "host/src/consumer.ts": 'import { read } from "../../tools/definition.js";\n\nexport const value = read();\n',
+    "host/src/consumer.ts": 'import { read } from "./definition.js";\n\nexport const value = read();\n',
     "host/src/definition.ts": "export const read = () => 1;\n",
   });
   commit(root, ["host/src/consumer.ts"]);
@@ -98,7 +98,7 @@ test("a staged module is not a committed one", () => {
 
 test("a module committed with its importer is held", () => {
   const root = makeRepository({
-    "host/src/consumer.ts": 'import { read } from "../../tools/definition.js";\n\nexport const value = read();\n',
+    "host/src/consumer.ts": 'import { read } from "./definition.js";\n\nexport const value = read();\n',
     "host/src/definition.ts": "export const read = () => 1;\n",
   });
   commit(root, ["host/src/consumer.ts", "host/src/definition.ts"]);
@@ -109,9 +109,22 @@ test("a module committed with its importer is held", () => {
   assert.equal(reading.population, 2);
 });
 
+test("an extensionless import whose path contains a dotted suffix resolves its .ts module", () => {
+  const root = makeRepository({
+    "dialogue-web/src/consumer.ts":
+      'import { read } from "./model-thinking-levels.generated";\n\nexport const value = read();\n',
+    "dialogue-web/src/model-thinking-levels.generated.ts": "export const read = () => 1;\n",
+  });
+  commit(root, ["dialogue-web/src/consumer.ts", "dialogue-web/src/model-thinking-levels.generated.ts"]);
+
+  const reading = auditHeadSelfContained({ repositoryRoot: root });
+  assert.deepEqual(reading.violations, []);
+  assert.equal(reading.status, "passed");
+});
+
 test("a target that was never written is a finding, not a skip", () => {
   const root = makeRepository({
-    "host/src/consumer.ts": 'import { read } from "../../tools/never-written.js";\n\nexport const value = read();\n',
+    "host/src/consumer.ts": 'import { read } from "./never-written.js";\n\nexport const value = read();\n',
   });
   commit(root, ["host/src/consumer.ts"]);
 
@@ -137,8 +150,7 @@ test("an empty population is blocked, not passed", () => {
 test("a gitignored build output is not a missing commit", () => {
   const root = makeRepository({
     ".gitignore": "dist/\n",
-    "tools/runner.mjs": 'import { generated } from "../../tools/dist/generated.mjs";\n\nexport const value = generated;\n',
-    "tools/dist/generated.mjs": "export const generated = 1;\n",
+    "tools/runner.mjs": 'import { generated } from "./dist/generated.mjs";\n\nexport const value = generated;\n',
   });
   commit(root, [".gitignore", "tools/runner.mjs"]);
 

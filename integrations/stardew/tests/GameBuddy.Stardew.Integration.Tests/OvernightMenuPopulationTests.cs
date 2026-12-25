@@ -30,6 +30,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// how the two farm-event menus were missed.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the overnight menu population source while its behaviour tests drive real menus, so the source guard and the menu cases stay together
 public sealed class OvernightMenuPopulationTests
 {
     private static readonly Regex EndOfNightPush = new(

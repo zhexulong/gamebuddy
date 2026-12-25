@@ -19,9 +19,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
+import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
-  VIOLATION,
   batchContents,
   changedProse,
   documentLeaves,
@@ -29,8 +28,8 @@ import {
   judge,
   presetPromptLeaves,
   runCheck,
+  VIOLATION,
 } from "./check-persona-prose.mjs";
-import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const GATE = resolve(dirname(fileURLToPath(import.meta.url)), "check-persona-prose.mjs");
 const CARD = "assets/tavern/presets/default-companion/card.json";
@@ -227,11 +226,7 @@ test("an uncommitted rewrite is blocked rather than a violation, and the same dr
   const worktree = run(root);
   assert.equal(worktree.status, 2, "a working-tree drift is not a shipped change, so it cannot be a violation");
   assert.match(worktree.stdout, /uncommitted_persona_edit:1_prose_field\(s\)_differ_from_HEAD/);
-  assert.match(
-    worktree.stdout,
-    new RegExp(`${VIOLATION}:${CARD.replaceAll("/", "/")}`),
-    "the drifting field is still named",
-  );
+  assert.ok(worktree.stdout.includes(`${VIOLATION}:${CARD}`), "the drifting field is still named");
   git(root, ["add", "-A"]);
   const staged = run(root, ["--staged", "--message", "chore: rewrite without a decision"]);
   assert.equal(staged.status, 1, "the commit is the unit that ships, so the staged arm is where it is a violation");

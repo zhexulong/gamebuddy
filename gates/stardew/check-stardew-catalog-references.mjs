@@ -35,10 +35,18 @@
 // source-expiry: delete this gate when CI compiles the Mod on a hosted runner (a compile-only project split or an
 //   unlicensed build path), because then the compiler owns this fact and this file is a second spelling of it.
 
-import { readFileSync, readdirSync } from "node:fs";
+export const gateDeclaration = {
+  id: "check-stardew-catalog-references",
+  domain: "stardew",
+  tier: "l1",
+  kind: "contract",
+};
+
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+
 const ROOT = "integrations/stardew";
 const CATALOG = `${ROOT}/HarmonyEngineTargetCatalog.cs`;
 const SKIP = new Set(["bin", "obj", "tests", "node_modules", "action-development"]);
@@ -59,7 +67,8 @@ export function declaredMembers(text) {
   // `internal static readonly HarmonyEngineTarget ShippingMenuOkClicked = ...` and `const string X = ...` are the same
   // kind of declaration: a name a call site may put after `HarmonyEngineTargetCatalog.`.
   for (const match of text.matchAll(/\b(?:const|static\s+readonly)\s+[\w.<>?[\]]+\s+(\w+)\s*=/gu)) names.add(match[1]);
-  for (const match of text.matchAll(/\b(?:internal\s+|public\s+|private\s+)?static\s+[\w.<>?[\]]+\s+(\w+)\s*[(<]/gu)) names.add(match[1]);
+  for (const match of text.matchAll(/\b(?:internal\s+|public\s+|private\s+)?static\s+[\w.<>?[\]]+\s+(\w+)\s*[(<]/gu))
+    names.add(match[1]);
   return names;
 }
 
@@ -93,17 +102,29 @@ export function declarationFiles(files) {
 
 function main() {
   if (process.argv.includes("--self-check")) {
-    const declared = declaredMembers("internal static class C { private const string A = \"a\"; internal static MethodInfo? Resolve(string n) => null; }");
-    if (!(declared.has("A") && declared.has("Resolve"))) throw new Error(`self-check: declarations not read (${[...declared].join(",")})`);
-    const missing = unruled(declared, new Map([["A", ["x.cs:1"]], ["Missing", ["y.cs:2"]]]));
-    if (missing.length !== 1 || missing[0].name !== "Missing") throw new Error("self-check: a missing member was not named");
+    const declared = declaredMembers(
+      'internal static class C { private const string A = "a"; internal static MethodInfo? Resolve(string n) => null; }',
+    );
+    if (!(declared.has("A") && declared.has("Resolve")))
+      throw new Error(`self-check: declarations not read (${[...declared].join(",")})`);
+    const missing = unruled(
+      declared,
+      new Map([
+        ["A", ["x.cs:1"]],
+        ["Missing", ["y.cs:2"]],
+      ]),
+    );
+    if (missing.length !== 1 || missing[0].name !== "Missing")
+      throw new Error("self-check: a missing member was not named");
     process.stdout.write("self-check: declarations read, a missing member named\n");
     return 0;
   }
 
   const files = sources(ROOT);
   const declaring = declarationFiles(files);
-  const declared = new Set(declaring.flatMap((file) => [...declaredMembers(withoutComments(readFileSync(file, "utf8")))]));
+  const declared = new Set(
+    declaring.flatMap((file) => [...declaredMembers(withoutComments(readFileSync(file, "utf8")))]),
+  );
   const references = referencedMembers(files.filter((file) => !declaring.includes(file)));
   const missing = unruled(declared, references);
   process.stdout.write(

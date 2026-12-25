@@ -3,9 +3,8 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { assertApprovedProductionBundledRuntimeAvailable, publishProductionArtifact, reachableProductionModules, readArtifactConfig, verifyWindowsReparseInspectorPair, verifyWindowsBootstrapGuardianPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
+import { assertApprovedProductionBundledRuntimeAvailable, publishProductionArtifact, reachableProductionModules, readArtifactConfig, verifyWindowsReparseInspectorPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
 import { buildWindowsReparseInspector, outputRoot as windowsReparseInspectorBuildRoot } from "./build-windows-reparse-inspector.mjs";
-import { buildWindowsBootstrapGuardian, outputRoot as windowsBootstrapGuardianBuildRoot } from "./build-windows-bootstrap-guardian.mjs";
 import { buildWindowsStardewFolderPicker, outputRoot as windowsStardewFolderPickerBuildRoot } from "./build-windows-stardew-folder-picker.mjs";
 import { runBoundedChild } from "./child-process-tool.mjs";
 import { createMagicContextArtifactManifest, describeMagicContextArtifactManifestDifference } from "./magic-context-artifact-manifest.mjs";
@@ -142,7 +141,17 @@ export async function resolveTypeScriptInvocation({ root = hostRoot, project }) 
   } catch (error) {
     throw new Error("typescript_entry_unresolvable", { cause: error });
   }
-  if (!isContained(repositoryRoot, canonicalPath)) throw new Error("typescript_entry_escapes_repository_root");
+  const canonicalRepositoryRoot = await realpath(repositoryRoot);
+  const canonicalModuleRoots = await Promise.all([
+    realpath(resolve(repositoryRoot, "node_modules")),
+    realpath(resolve(resolvedRoot, "node_modules")),
+  ]);
+  if (
+    !isContained(repositoryRoot, canonicalPath) &&
+    !isContained(canonicalRepositoryRoot, canonicalPath) &&
+    !canonicalModuleRoots.some((moduleRoot) => isContained(moduleRoot, canonicalPath))
+  )
+    throw new Error("typescript_entry_escapes_repository_root");
   return Object.freeze({
     command: process.execPath,
     args: Object.freeze([canonicalPath, "--project", project]),
@@ -232,13 +241,23 @@ function assertCommandPath(path, errorCode) {
   return path;
 }
 
-async function resolvedRegularRepositoryCommand(path, errorCode) {
+async function resolvedRegularRepositoryCommand(path, errorCode, { moduleRoot = resolve(repositoryRoot, "node_modules") } = {}) {
   try {
     assertCommandPath(path, errorCode);
     const state = await lstat(path);
     if (state.isSymbolicLink() || !state.isFile()) throw new Error(errorCode);
     const canonicalPath = await realpath(path);
-    if (!isContained(repositoryRoot, canonicalPath)) throw new Error(errorCode);
+    const canonicalRepositoryRoot = await realpath(repositoryRoot);
+    const canonicalModuleRoots = await Promise.all([
+      realpath(resolve(repositoryRoot, "node_modules")),
+      realpath(moduleRoot),
+    ]);
+    if (
+      !isContained(repositoryRoot, canonicalPath) &&
+      !isContained(canonicalRepositoryRoot, canonicalPath) &&
+      !canonicalModuleRoots.some((root) => isContained(root, canonicalPath))
+    )
+      throw new Error(errorCode);
     return assertCommandPath(canonicalPath, errorCode);
   } catch (error) {
     if (error?.message === errorCode) throw error;
@@ -267,9 +286,11 @@ export async function browserBuildInvocation({ stagingRoot, configPath }) {
   if (!isPrivateBrowserStagingRoot(stagingRoot)) throw new Error("invalid_browser_staging_root");
   if (typeof configPath !== "string" || !isAbsolute(configPath) || !isContained(hostRoot, configPath))
     throw new Error("invalid_browser_build_config");
+  const dialogueNodeModules = resolve(dialogueWebRoot, "node_modules");
   const vite = await resolvedRegularRepositoryCommand(
-    resolve(dialogueWebRoot, "node_modules", "vite", "bin", "vite.js"),
+    resolve(dialogueNodeModules, "vite", "bin", "vite.js"),
     "browser_build_vite_unresolvable",
+    { moduleRoot: dialogueNodeModules },
   );
   return Object.freeze({
     command: process.execPath,
@@ -414,7 +435,11 @@ async function importStagedWindowsReparseInspectorAdapter(stagingRoot) {
 export async function writeBrowserViteConfig({ stagingRoot }) {
   const configPath = resolve(stagingRoot, "dialogue-web.vite.config.mjs");
   const adapterPath = await resolveStagedWindowsReparseInspectorAdapter(stagingRoot);
-  const viteConfigPath = await resolvedRegularRepositoryCommand(resolve(dialogueWebRoot, "vite.config.ts"), "browser_build_vite_config_unresolvable");
+  const viteConfigPath = await resolvedRegularRepositoryCommand(
+    resolve(dialogueWebRoot, "vite.config.ts"),
+    "browser_build_vite_config_unresolvable",
+    { moduleRoot: resolve(dialogueWebRoot, "node_modules") },
+  );
   const viteConfigImport = relative(dirname(configPath), viteConfigPath).split(sep).join("/");
   if (!viteConfigImport.startsWith("../") || resolve(dirname(configPath), viteConfigImport) !== viteConfigPath || adapterPath !== resolve(dirname(configPath), "windows-reparse-inspector", "index.js"))
     throw new Error("browser_build_vite_config_invalid");
@@ -543,9 +568,6 @@ async function buildComposedProductionArtifact({
       await buildWindowsStardewFolderPicker();
       if (config.windowsStardewFolderPicker === undefined) throw new Error("windows_stardew_folder_picker_descriptor_missing");
       await verifyWindowsStardewFolderPickerPair({ root: resolve(windowsStardewFolderPickerBuildRoot, ".."), descriptor: { ...config.windowsStardewFolderPicker, destination: "win-x64" } });
-      await buildWindowsBootstrapGuardian();
-      if (config.windowsBootstrapGuardian === undefined) throw new Error("windows_bootstrap_guardian_descriptor_missing");
-      await verifyWindowsBootstrapGuardianPair({ root: resolve(windowsBootstrapGuardianBuildRoot, "win-x64"), descriptor: { ...config.windowsBootstrapGuardian, destination: "." } });
     }
     const invocation = await resolveTypeScriptInvocation({ project: "tsconfig.production.json" });
     await runChild({ ...invocation, args: [...invocation.args, "--outDir", stagingRoot] });

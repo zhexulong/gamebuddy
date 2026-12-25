@@ -66,7 +66,7 @@ const audit = (over = {}) =>
 const describe = (problems) =>
   problems.map((problem) => `  ${problem.code}: ${problem.detail}`).join("\n") || "  (none)";
 
-test("every chain step names a driver that exists, prints its fact, and the kit's own population is not empty", () => {
+test("every chain step names a driver that exists, prints its fact, and a declared game driver is readable", () => {
   assert.ok(CAPTURE_MODULES.length > 0, "the capture directory is empty");
   const reading = audit();
   assert.deepEqual(
@@ -75,7 +75,19 @@ test("every chain step names a driver that exists, prints its fact, and the kit'
     `the chain vocabulary and the kit disagree (examined ${String(reading.examined)} declaration(s) over ${String(reading.population.length)} chain driver(s): ${reading.population.join(", ")}):\n${describe(reading.problems)}`,
   );
   assert.notEqual(reading.examined, 0, "the vocabulary declares no step at all");
-  assert.notEqual(reading.population.length, 0, "no roster driver declares requiresGame and can be read");
+  const gameDrivers = DRIVERS.filter((driver) => driver.requiresGame === true);
+  if (gameDrivers.length === 0)
+    assert.equal(
+      reading.population.length,
+      0,
+      "no roster driver declares requiresGame, so the chain-driver population is genuinely empty rather than silently unreadable",
+    );
+  else
+    assert.notEqual(
+      reading.population.length,
+      0,
+      "roster drivers declare requiresGame but none can be read, so no chain driver covers the game chain",
+    );
 });
 
 test("the alignment counts are the vocabulary's own, chain by chain", () => {
@@ -196,7 +208,7 @@ test("a driver that opens a world and names no step is refused, by name", () => 
   const ghost = { key: "aa-ghost", file: "aa-ghost.cjs", out: "aa-ghost.txt", requiresGame: true };
   const reading = audit({
     drivers: [...DRIVERS, ghost],
-    readSource: (file) => (file === ghost.file ? readSource("w-game-launch.cjs") : readSource(file)),
+    readSource: (file) => (file === ghost.file ? readSource("a-surfaces.cjs") : readSource(file)),
   });
   assert.ok(
     reading.problems.some((problem) => problem.code === "driver_without_step" && problem.detail.includes("aa-ghost")),
@@ -205,36 +217,71 @@ test("a driver that opens a world and names no step is refused, by name", () => 
 });
 
 test("deleting a step names the driver that lost its home", () => {
-  const withoutDeath = CHAIN_STEPS.filter((entry) => entry.id !== "daily-game-dies");
-  const reading = audit({ entries: withoutDeath });
+  const driver = { key: "aa-game", file: "a-surfaces.cjs", out: "aa-game.txt", requiresGame: true };
+  const stepEntry = Object.freeze({
+    kind: "step",
+    id: "aa-game-step",
+    chain: "daily",
+    title: "a synthetic game step",
+    driver: "aa-game",
+    fact: "a-surfaces",
+    owner: "synthetic",
+  });
+  const complete = audit({ entries: [...CHAIN_STEPS, stepEntry], drivers: [...DRIVERS, driver] });
+  assert.deepEqual(
+    complete.problems,
+    [],
+    `the synthetic complete pair must pass before deleting a step proves anything:\n${describe(complete.problems)}`,
+  );
+  const withoutStep = audit({ entries: CHAIN_STEPS, drivers: [...DRIVERS, driver] });
   assert.ok(
-    reading.problems.some(
-      (problem) => problem.code === "driver_without_step" && problem.detail.includes("x-game-death"),
+    withoutStep.problems.some(
+      (problem) => problem.code === "driver_without_step" && problem.detail.includes("aa-game"),
     ),
-    `removing daily-game-dies must name x-game-death as the driver left with no step:\n${describe(reading.problems)}`,
+    `removing aa-game-step must name aa-game as the driver left with no step:\n${describe(withoutStep.problems)}`,
   );
 });
 
 test("a step that names a driver the roster lost is refused, with both names", () => {
-  const reading = audit({ drivers: DRIVERS.filter((driver) => driver.key !== "w-game-launch") });
+  const orphan = Object.freeze({
+    kind: "step",
+    id: "aa-orphan",
+    chain: "daily",
+    title: "a synthetic step naming a driver outside the roster",
+    driver: "aa-missing-driver",
+    fact: "a-surfaces",
+    owner: "synthetic",
+  });
+  const reading = audit({ entries: [...CHAIN_STEPS, orphan] });
   assert.ok(
     reading.problems.some(
       (problem) =>
         problem.code === "step_driver_not_in_roster" &&
-        problem.detail.includes("w-game-launch") &&
-        problem.detail.includes("oobe-cabin-seat"),
+        problem.detail.includes("aa-missing-driver") &&
+        problem.detail.includes("aa-orphan"),
     ),
     `a step whose driver left the roster must name the step and the driver:\n${describe(reading.problems)}`,
   );
 });
 
 test("a step whose fact no driver prints is refused", () => {
-  const renamed = CHAIN_STEPS.map((entry) =>
-    entry.id === "oobe-attach" ? Object.freeze({ ...entry, fact: "attachment=attached-to-nothing" }) : entry,
-  );
+  const renamed = [
+    ...CHAIN_STEPS,
+    Object.freeze({
+      kind: "step",
+      id: "aa-missing-fact",
+      chain: "daily",
+      title: "a synthetic step whose fact is printed nowhere",
+      driver: "a-surfaces",
+      fact: "a fact no driver prints",
+      owner: "synthetic",
+    }),
+  ];
   const reading = audit({ entries: renamed });
   assert.ok(
-    reading.problems.some((problem) => problem.code === "step_fact_absent" && problem.detail.includes("oobe-attach")),
+    reading.problems.some(
+      (problem) => problem.code === "step_fact_absent" && problem.detail.includes("aa-missing-fact"),
+    ),
     `a fact no driver prints must be refused:\n${describe(reading.problems)}`,
   );
 });
@@ -242,12 +289,14 @@ test("a step whose fact no driver prints is refused", () => {
 test("an empty population is blocked and named, never green", () => {
   const reading = audit({ drivers: [] });
   assert.ok(reading.problems.some((problem) => problem.code === "empty_roster"));
-  const nobodyOpensAGame = audit({ drivers: DRIVERS.map((driver) => ({ ...driver, requiresGame: false })) });
+  const unreadable = audit({
+    drivers: [{ key: "ghost", file: "absent.cjs", out: "ghost.txt", requiresGame: true }],
+  });
   assert.ok(
-    nobodyOpensAGame.problems.some(
-      (problem) => problem.code === "empty_population" && problem.detail.includes("declares requiresGame"),
+    unreadable.problems.some(
+      (problem) => problem.code === "empty_population" && problem.detail.includes("declare requiresGame"),
     ),
-    `a kit that cannot answer which driver opens a world must say so:\n${describe(nobodyOpensAGame.problems)}`,
+    `a kit that declares game drivers but can read none of them must say so:\n${describe(unreadable.problems)}`,
   );
 });
 
@@ -256,33 +305,13 @@ test("a duplicated step id and an unknown kind are refused", () => {
   const reading = audit({ entries: doubled });
   assert.ok(reading.problems.some((problem) => problem.code === "duplicate_step_id"));
   const oddKind = CHAIN_STEPS.map((entry) =>
-    entry.id === "daily-stop" ? Object.freeze({ ...entry, kind: "epilogue" }) : entry,
+    entry.id === CHAIN_STEPS[0].id ? Object.freeze({ ...entry, kind: "epilogue" }) : entry,
   );
   const other = audit({ entries: oddKind });
   assert.ok(
-    other.problems.some((problem) => problem.code === "unknown_kind" && problem.detail.includes("daily-stop")),
+    other.problems.some((problem) => problem.code === "unknown_kind" && problem.detail.includes(CHAIN_STEPS[0].id)),
     `a kind outside ${STEP_KINDS.join("/")} must be refused:\n${describe(other.problems)}`,
   );
-});
-
-test("a cabin-seat step names the rung the driver records, not one of the two branches it accepts", () => {
-  // `capture/w-game-launch.cjs` records ONE rung (`cabin ready`) for two different worlds: the engine
-  // releasing its unclaimed native Farmhand slot, or the Mod building a cabin on a free pad
-  // (`CHAIN_LOG_PATTERNS`). The declaration first named the released-slot sentence for the OOBE step, which
-  // reads a run on a built-cabin world - `frontend--r23` measured that sentence's sibling - as a step that
-  // never happened. One rung, one fact, both chains.
-  const seats = CHAIN_STEPS.filter((entry) => entry.id === "oobe-cabin-seat" || entry.id === "daily-cabin-seat");
-  assert.deepEqual(
-    seats.map((entry) => entry.id),
-    ["oobe-cabin-seat", "daily-cabin-seat"],
-    "both chains have a seat step, and both are held here",
-  );
-  for (const entry of seats)
-    assert.equal(
-      entry.fact,
-      "cabin ready",
-      `${entry.id} must name the rung the driver records: a branch sentence reports the other branch's seat as unmeasured`,
-    );
 });
 
 test("daily-play names the account member the turn reader reads, and names the lane that owns it", () => {

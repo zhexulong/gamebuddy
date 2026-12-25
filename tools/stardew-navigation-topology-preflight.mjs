@@ -30,12 +30,7 @@ export const ASSEMBLY_NAME = "Stardew Valley.dll";
 export { MOD_BUNDLE_FILE_NAMES };
 export const BUNDLE_MANIFEST_UNIQUE_ID = "zhexulong.GameBuddy";
 export const BUNDLE_MANIFEST_ENTRY_DLL = "GameBuddy.Stardew.dll";
-export const M8_ANCHORS = Object.freeze([
-  "enter_mine",
-  "use_mine_ladder",
-  "select_mine_elevator_floor",
-  "reach_mine_floor",
-]);
+export const M8_ANCHORS = Object.freeze(["enter_mine", "exit_mine", "select_mine_elevator_floor", "reach_mine_floor"]);
 export const DISPATCH_ANCHORS = Object.freeze(["warpFarmer", ".Execute(", "EnterMineShaft"]);
 export const ORDINARY_WARP_ANCHOR = "warps";
 export const NAVIGATION_SOURCES = Object.freeze([

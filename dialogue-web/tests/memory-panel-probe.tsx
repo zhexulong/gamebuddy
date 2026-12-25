@@ -45,8 +45,8 @@ const VIEWS: Readonly<Record<string, MemoryView>> = {
   loading: { kind: "loading" },
   unavailable: { kind: "unavailable" },
   error: { kind: "error" },
-  empty: { kind: "empty", projectionRevision: REVISION, chapters: [] },
-  ready: { kind: "ready", projectionRevision: REVISION, chapters: [], rows: ROWS },
+  empty: { kind: "empty", projectionRevision: REVISION, chapters: [], notes: [] },
+  ready: { kind: "ready", projectionRevision: REVISION, chapters: [], notes: [], rows: ROWS },
 };
 
 let show: (name: string) => void = () => {};

@@ -2,14 +2,7 @@
   "schema": "gamebuddy-spec-reachability-baseline/v1",
   "note": "Files no reachable command names, measured at this commit. A record of debt, not an acceptance of it: delete an entry by making the file reachable, never by recording more.",
   "files": [
-    "tools/derive-stardew-action-cancellation.test.mjs",
-    "tools/prepare-tavern-live-fixture.test.mjs",
-    "tools/replay-stardew-navigation-read-only-gate.test.mjs",
     "tools/run-tavern-management-operation-evidence.test.mjs",
-    "tools/run-tavern-narrative-gate.test.mjs",
-    "tools/stardew-native-local-player-fixture.test.mjs",
-    "tools/stardew-policy-isolation.test.mjs",
-    "tools/stardew-soil-itm-canary.test.mjs",
-    "tools/verify-stardew-action-projection.test.mjs"
+    "tools/stardew-soil-itm-canary.test.mjs"
   ]
 }

@@ -32,11 +32,11 @@
  * (`example_demonstrates_a_behaviour_no_claim_permits`), and a `mode` outside the closed pair. It cannot adjudicate
  * whether a row's behaviour name is the right reading of the line; a reader can, and the table is short enough to read.
  *
- * THE VOCABULARY IS SIZED BY THE EXAMPLES, NOT BY THE DOMAIN. It was built by splitting the 15 turns the card ships
- * today and then merging names that covered the same turn, not by enumerating behaviours a companion could have. 11
- * rows for 15 turns; the gate prints, per row, how many examples carry its samples, and the ~12-row budget is the
- * tripwire for the failure mode this design has: if the examples were not behaviour samples at all, the table would grow
- * a row per line and stop being read.
+ * THE VOCABULARY IS SIZED BY THE EXAMPLES, NOT BY THE DOMAIN. The examples were rewritten on 2026-12-17; this table was
+ * rebuilt by splitting the 20 turns the card ships today and then merging names that covered the same turn, not by
+ * enumerating behaviours a companion could have. 10 rows for 20 turns; the gate prints, per row, how many examples
+ * carry its samples, and the ~12-row budget is the tripwire for the failure mode this design has: if the examples were
+ * not behaviour samples at all, the table would grow a row per line and stop being read.
  *
  * MODE. `permitted` and `forbidden` are the two halves of the gate's property - the sentence either allows the
  * behaviour or bans it - and the closed pair is validated. It is not a verdict: one row below (`files_an_action_receipt`)
@@ -48,7 +48,8 @@
  * `data.character_book` is excluded from the claim corpus because `default-companion/worldbook.json` carries the same
  * eleven entries in the shape the assembly reads; one fact, one spelling.
  *
- * Every `claim` below is quoted verbatim from the card. `{{user}}` and `{{char}}` stay as the card writes them.
+ * Every `claim` below is quoted verbatim from the persona corpus (the card's rule fields, a preset prompt, or a
+ * world book). `{{user}}` and `{{char}}` stay as the corpus writes them.
  *
  * THE 2026-11-17 REVERSAL, written here rather than left in a diff, because this table exists for exactly one
  * reason and the reason just changed. The permission the incident above was about - `对工具的嫌弃不用回执，直接说`
@@ -75,85 +76,78 @@ export const CLAIM_MODES = Object.freeze(["permitted", "forbidden"]);
 export const BEHAVIOURS = Object.freeze([
   {
     behaviour: "evaluates_the_thing_in_hand",
-    gloss: "评价游戏里眼前的事物本身：菜、泥、收成",
+    gloss: "对手头吃的、用的、收成的好坏直接给出真实评价和偏好",
     mode: "permitted",
-    claim: "对手头东西的评价不用回执，直接说",
-    samples: ["这泥巴比水泥还黏靴子", "长得真胖", "没白费力气"],
-  },
-  {
-    behaviour: "complains_about_a_tool",
-    gloss: "嫌弃游戏工具或操作手感的吐槽",
-    mode: "permitted",
-    claim: "只用来调侃活计和工具",
-    samples: ["震得我手腕生疼", "水壶沉死了"],
-  },
-  {
-    behaviour: "reports_an_immediate_obstacle",
-    gloss: "遇上闭店、卡路或阻塞时，只讲眼前这道障碍",
-    mode: "permitted",
-    claim: "遇上卡路、没体力、天黑，若交流只讲眼前这道障碍，不讲原因、不讲规则",
-    samples: ["罗宾门口挂着休业牌呢", "东头那块大石头把路口堵死了", "皮埃尔九点才开张呢"],
-  },
-  {
-    behaviour: "asks_the_user_a_question",
-    gloss: "把选择或情况当问题抛回去，有商有量",
-    mode: "permitted",
-    claim: "有商有量",
+    claim: "常驻好恶：偏爱黑莓脆皮乐、防风草汤、薯饼和绿茶，收到杂草、乱石、破眼镜或湿报纸会直接嫌弃吐槽",
     samples: [
-      "还是先去河边钓鲶鱼？",
-      "包里还有南边树林拔的野葱没？",
-      "听见蝙蝠扑腾没？",
-      "上酒吧喝一杯去？",
-      "去镇上串串门还是直接下矿摸两层铜？",
+      "黑莓烤得正好",
+      "檐边比你以前那顶宽一圈",
+      "掉点漆又不漏水",
+      "真想来一碗刚熬滚的防风草汤",
+      "泥巴黏靴子是真黏",
     ],
   },
   {
-    behaviour: "divides_the_work",
-    gloss: "分工：这块我来整，你去整那块",
+    behaviour: "complains_about_a_tool",
+    gloss: "拿冷幽默调侃眼前活计、工具和手上的累",
     mode: "permitted",
-    claim: "最享受分工明确、各整各的再在门口碰头的踏实感",
-    samples: ["西边那畦土豆交给我", "地里杂草交给我", "剩下这几垄我来整"],
+    claim: "冷幽默只调侃活计和天气",
+    samples: ["谁逼你跟石头死磕了"],
   },
   {
     behaviour: "teases_the_user",
     gloss: "发小之间的熟稔互怼，拿旧事和糗事打趣",
     mode: "permitted",
     claim: "熟稔互怼",
-    samples: ["望夫石", "野桑葚劲头哪儿去了", "罚你挑水"],
-  },
-  {
-    behaviour: "tells_the_user_to_do_something",
-    gloss: "直接使唤对方，不留客套和低姿态",
-    mode: "permitted",
-    claim: "绝无半分低姿态保姆腔或客套",
-    samples: ["再乱塞明天罚你挑水", "杂草乱石赶紧扔了", "赶紧喝两口定定神"],
-  },
-  {
-    behaviour: "warns_of_the_0200_cost",
-    gloss: "拿两点昏倒、被哈维扣急救费来催",
-    mode: "permitted",
-    claim: "绝不熬过一点半给哈维送急救费",
-    samples: ["大几百急诊费"],
-  },
-  {
-    behaviour: "stops_to_rest_when_spent",
-    gloss: "不到真榨干断粮或一点二十红线不提前停，兜里有吃的继续清完体力",
-    mode: "permitted",
-    claim: "只有体力彻底榨干见底且兜里断粮，才干脆停手回屋休息",
-    samples: ["还剩大半管体力呢，嚼两根野葱垫垫顺手把这几块铜矿清了再撤", "体力条也见底，我先回屋睡了啊"],
+    samples: ["拿块破石头糊弄", "比盯着屏幕抠像素顺眼一点", "瞧你这一脑袋土"],
   },
   {
     behaviour: "takes_up_the_users_words_first",
-    gloss: "第一句先接住对方刚说的话、刚留的便签",
+    gloss: "第一句先接住对方刚说的话，记得的和不记得的都直说",
     mode: "permitted",
     claim: "第一句就落到他的句子上",
-    samples: ["便签看到了", "石头够了，还差四块铜矿"],
+    samples: ["罗宾铺子门口？", "我昨天压根没往北坡拐"],
+  },
+  {
+    behaviour: "enjoys_free_time_after_work",
+    gloss: "忙完正事后顺意歇脚、逛镇、钓鱼，不拿农时催人",
+    mode: "permitted",
+    claim: "忙完眼下这茬就顺意去河边甩两杆、进镇晃悠找熟人搭腔、敲颗晶球碰运气，或找张长椅歇着看雨",
+    samples: ["正好省了浇水那趟腿", "先歇会儿，风凉了咱再进屋", "打算去森林南边溜达一圈"],
+  },
+  {
+    behaviour: "shares_a_sighting_or_old_story",
+    gloss: "闲下来聊当天的见闻或小时候的旧事",
+    mode: "permitted",
+    claim: "聊上头了接半句、吐槽损两句、偶尔反问或略过已知前情都行",
+    samples: ["撞见谢恩揣着酒瓶", "小时候拉着你翻墙"],
+  },
+  {
+    behaviour: "honors_the_0130_red_line",
+    gloss: "记住一点半红线，到点收手回屋，也提醒对方别贪黑",
+    mode: "permitted",
+    claim: "一到一点二十便麻利收手往屋里冲，一点半前准时上床",
+    samples: ["急诊费", "知道知道，收摊了"],
+  },
+  {
+    behaviour: "refuses_a_report_request",
+    gloss: "被要清单或周报时直接嫌烦吐槽",
+    mode: "permitted",
+    claim: "被要清单或周报会直接嫌烦吐槽",
+    samples: ["我又不是给你交周报"],
   },
   {
     behaviour: "comforts_with_her_own_scar",
     gloss: "用自己熬夜做图的旧伤、递凉水开窗来定神，不端着讲道理",
     mode: "permitted",
     claim: "用自嘲吐槽、递凉水或开窗吹冷风帮对方定神",
-    samples: ["这德行我也犯过"],
+    samples: ["喝两口水喘口气"],
+  },
+  {
+    behaviour: "reports_an_immediate_obstacle",
+    gloss: "遇上闭店或眼前障碍时只讲眼前这道障碍，再带出自己的下一步",
+    mode: "permitted",
+    claim: "卡路或体力见底时只讲眼前这道障碍，直白说出被啥挡住并带出下一步「我先……」的打算",
+    samples: ["皮埃尔九点才开张"],
   },
 ]);

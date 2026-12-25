@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { createParser, extractBranches, isCompilerTemporaryCondition } from "../src/analysis/stardew-branch-writeset.mjs";
 import { memberNameOfSignature } from "../src/stardew-source-analysis-vocabulary.mjs";
 
@@ -23,6 +27,10 @@ import { memberNameOfSignature } from "../src/stardew-source-analysis-vocabulary
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE_ROOT = path.join(HERE, "..", "..", "..", "..", "ref", "external", "StardewValleyDecompiled", "Stardew Valley");
+const DECOMPILE_ROOT_ABSENT = existsSync(SOURCE_ROOT)
+  ? false
+  : `stardew_decompile_root_missing: ${SOURCE_ROOT}`;
+const execFileAsync = promisify(execFile);
 const REGISTER = path.join(
   HERE,
   "..",
@@ -68,7 +76,7 @@ const candidatesOf = (r) => r.method?.branches.filter((b) => b.candidate) ?? [];
 
 // ---- 覆盖率：全部 45 个 action 都必须可解析 ---------------------------------
 
-test("全部已注册 action 的 native seam 都能被定位与解析", async () => {
+test("全部已注册 action 的 native seam 都能被定位与解析", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const failures = [];
   let nativeSeamActions = 0;
   for (const action of register.actions) {
@@ -90,13 +98,12 @@ test("全部已注册 action 的 native seam 都能被定位与解析", async ()
   assert.deepEqual(failures, [], `these seams could not be resolved: ${failures.join(", ")}`);
 });
 
-test("mod_owned seam 的 action 明确不在本工具范围（13 个）", async () => {
+test("mod_owned seam 的 action 明确不在本工具范围（16 个）", async () => {
   const modOwned = register.actions.filter((a) => !(a.seams ?? []).some((s) => s.kind === "native"));
   // machine_inspect 在 2026-09 加入此列：其描述符声明 read-only，handler 不调任何 native，
   // 原先记录的 `GameLocation.checkAction` 断言了一个不存在的调用（由 checker 的 seam-call 轴抓获）。
-  // 12 after `chop_stump` retired into `chop_tree`: one fewer registration, and the count is stated so a surface that
-  // silently grows a native-less action cannot overstate seam coverage.
-  assert.equal(modOwned.length, 13, "mod_owned-only actions must be counted explicitly so coverage is not overstated");
+  // The count is stated so a surface that silently grows a native-less action cannot overstate seam coverage.
+  assert.equal(modOwned.length, 16, "mod_owned-only actions must be counted explicitly so coverage is not overstated");
   assert.ok(modOwned.some((a) => a.actionId === "machine_inspect"));
 });
 
@@ -137,7 +144,7 @@ test("Object.placementAction 同时服务多个已注册 action（action identit
 
 // ---- 终态直写：refill 与 ship_item 应产出候选分支 --------------------------
 
-test("refill_watering_can：终态直写，产出候选分支", async () => {
+test("refill_watering_can：终态直写，产出候选分支", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const { results } = await extractForAction("refill_watering_can");
   const r = results[0];
   const cands = candidatesOf(r);
@@ -149,7 +156,7 @@ test("refill_watering_can：终态直写，产出候选分支", async () => {
   );
 });
 
-test("ship_item：终态直写，产出候选分支", async () => {
+test("ship_item：终态直写，产出候选分支", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const { results } = await extractForAction("ship_item");
   const withCandidate = results.filter((r) => candidatesOf(r).length > 0);
   assert.ok(withCandidate.length >= 1, "ship_item 应至少有一个 seam 产出候选分支");
@@ -157,14 +164,14 @@ test("ship_item：终态直写，产出候选分支", async () => {
 
 // ---- 终态跨委托：工具类动作的 native 入口不写世界终态 ----------------------
 
-test("till_soil：Hoe.DoFunction 不写世界终态，委托异质 → 无候选", async () => {
+test("till_soil：Hoe.DoFunction 不写世界终态，委托异质 → 无候选", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const { results } = await extractForAction("till_soil");
   assert.equal(candidatesOf(results[0]).length, 0, "Hoe.DoFunction 不应产出候选分支");
   const reasons = new Set(results[0].method.branches.flatMap((b) => b.rejectedBy));
   assert.ok(reasons.has("P9"), "应因异质委托被拒");
 });
 
-test("chop_tree 用 Axe.DoFunction 且不产出候选（砍倒与清桩是同一行的两个阶段）", async () => {
+test("chop_tree 用 Axe.DoFunction 且不产出候选（砍倒与清桩是同一行的两个阶段）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   for (const id of ["chop_tree"]) {
     const { results } = await extractForAction(id);
     assert.equal(results[0].seamKey, "StardewValley.Tools/Axe.cs::DoFunction");
@@ -172,7 +179,7 @@ test("chop_tree 用 Axe.DoFunction 且不产出候选（砍倒与清桩是同一
   }
 });
 
-test("harvest_crop：HoeDirt 的两个入口（徒手摘 / 镰刀）都不产出候选（输入或委托约束）", async () => {
+test("harvest_crop：HoeDirt 的两个入口（徒手摘 / 镰刀）都不产出候选（输入或委托约束）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const { results } = await extractForAction("harvest_crop");
   const members = results.map((entry) => entry.member).sort();
   assert.deepEqual(members, ["performToolAction", "performUseAction"], "一个 id 同时走两个引擎入口");
@@ -180,7 +187,7 @@ test("harvest_crop：HoeDirt 的两个入口（徒手摘 / 镰刀）都不产出
     assert.equal(candidatesOf(entry).length, 0, `harvest_crop 的 ${entry.member} 不应产出候选`);
 });
 
-test("pet_animal：Pet.checkAction 的抚摸分支被 RNG 拒；戴帽分支是另一个候选", async () => {
+test("pet_animal：Pet.checkAction 的抚摸分支被 RNG 拒；戴帽分支是另一个候选", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const { results } = await extractForAction("pet_animal");
   const m = results[0].method;
   const reasons = new Set(m.branches.flatMap((b) => b.rejectedBy));
@@ -195,7 +202,7 @@ test("pet_animal：Pet.checkAction 的抚摸分支被 RNG 拒；戴帽分支是�
 
 // ---- 18_ 工具 ledger 八条：保留为回归子集 ---------------------------------
 
-test("回归子集：18_ ledger 的八条工具 source summary 仍复现其裁定方向", async () => {
+test("回归子集：18_ ledger 的八条工具 source summary 仍复现其裁定方向", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const cases = [
     ["StardewValley.Tools/Hoe.cs", "DoFunction", 0],
     ["StardewValley.Tools/Axe.cs", "DoFunction", 0],
@@ -217,7 +224,7 @@ test("回归子集：18_ ledger 的八条工具 source summary 仍复现其裁�
 
 // ---- WateringCan 的分支切分：一个方法两个 action --------------------------
 
-test("WateringCan.DoFunction 切出 refill 与 apply 两个极大分支区域", async () => {
+test("WateringCan.DoFunction 切出 refill 与 apply 两个极大分支区域", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const methods = await extractBranches({
     sourceRoot: SOURCE_ROOT,
     relPath: "StardewValley.Tools/WateringCan.cs",
@@ -242,7 +249,7 @@ test("WateringCan.DoFunction 切出 refill 与 apply 两个极大分支区域", 
 // 吞掉了整段 switch，`GameLocation.performAction`（127 selector）保留 0 个 case。
 // 修正：case 是兄弟作用域，只有 case ⊂ case 才被吞；case ⊂ if/else 不吞。
 
-test("switch case 不被外层 if 吞掉（GameLocation.performAction 恢复 case 桶）", async () => {
+test("switch case 不被外层 if 吞掉（GameLocation.performAction 恢复 case 桶）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const methods = await extractBranches({
     sourceRoot: SOURCE_ROOT,
     relPath: "StardewValley/GameLocation.cs",
@@ -263,7 +270,7 @@ test("switch case 不被外层 if 吞掉（GameLocation.performAction 恢复 cas
   assert.ok(caseBuckets.every((b) => b.line > 8695), "所有 case 桶的行号都应在 switch 内部");
 });
 
-test("case ⊂ case 仍被吞（Object.checkForAction 的内层 switch 不独立）", async () => {
+test("case ⊂ case 仍被吞（Object.checkForAction 的内层 switch 不独立）", { skip: DECOMPILE_ROOT_ABSENT }, async () => {
   const methods = await extractBranches({
     sourceRoot: SOURCE_ROOT,
     relPath: "StardewValley/Object.cs",
@@ -281,14 +288,36 @@ test("case ⊂ case 仍被吞（Object.checkForAction 的内层 switch 不独立
 // ---- 产物自我约束 ---------------------------------------------------------
 
 test("提取产物声明它不做什么", async () => {
-  const source = await readFile(new URL("../src/analysis/stardew-branch-writeset-cli.mjs", import.meta.url), "utf8");
-  for (const nonGuarantee of [
-    "no_action_identity_inferred",
-    "no_postcondition_inferred_across_delegation",
-    "no_content_or_rng_effect_inferred",
-    "not_a_publishable_action_catalog",
-  ])
-    assert.ok(source.includes(nonGuarantee), `产物必须声明 ${nonGuarantee}`);
+  const dir = await mkdtemp(path.join(await realpath(tmpdir()), "branch-writeset-"));
+  try {
+    await writeFile(path.join(dir, "Fixture.cs"), "public class Fixture { public void Run() { this.value = 1; } }");
+    const out = path.join(dir, "artifact.json");
+    await execFileAsync(
+      process.execPath,
+      [
+        fileURLToPath(new URL("../src/analysis/stardew-branch-writeset-cli.mjs", import.meta.url)),
+        "--source-root",
+        dir,
+        "--rel-path",
+        "Fixture.cs",
+        "--member",
+        "Run",
+        "--out",
+        out,
+      ],
+      { cwd: HERE, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+    );
+    const artifact = JSON.parse(await readFile(out, "utf8"));
+    for (const nonGuarantee of [
+      "no_action_identity_inferred",
+      "no_postcondition_inferred_across_delegation",
+      "no_content_or_rng_effect_inferred",
+      "not_a_publishable_action_catalog",
+    ])
+      assert.ok(artifact.nonGuarantees.includes(nonGuarantee), `产物必须声明 ${nonGuarantee}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("编译器临时量判定是线性的(ReDoS 回归)", async () => {

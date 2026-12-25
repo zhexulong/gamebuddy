@@ -21,7 +21,9 @@ export type SurfaceActionFacts = Readonly<{
  * `character_` prefix is what keeps gear writes out. The population is printed by the caller's gate so a shrinking set
  * (a posture whose effects were reclassified) is visible rather than silently smaller.
  */
-export function cancelSafeHookActionIds(artifact: Readonly<{ actions?: readonly SurfaceActionFacts[] }>): ReadonlySet<string> {
+export function cancelSafeHookActionIds(
+  artifact: Readonly<{ actions?: readonly SurfaceActionFacts[] }>,
+): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const action of artifact.actions ?? []) {
     if (action.kind !== "execution") continue;

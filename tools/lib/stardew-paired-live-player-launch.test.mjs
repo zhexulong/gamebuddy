@@ -177,6 +177,22 @@ test("private profile copies deploy the release bundle to both Mod paths and wri
   }
 });
 
+test("the paired AI client environment preserves Windows-uppercase SystemRoot and WINDIR spellings", () => {
+  const environment = buildPairedLiveAiClientEnvironment({
+    launchGeneration: "pl_0123456789abcdef",
+    windowMode: "minimized",
+    baseEnvironment: {
+      SYSTEMROOT: "C:\\Windows",
+      WINDIR: "C:\\Windows",
+      USERPROFILE: "C:\\Users\\fixture",
+      GAMEBUDDY_STARDEW_LAUNCH_GENERATION: "stale",
+    },
+  });
+  assert.equal(environment.SystemRoot, "C:\\Windows");
+  assert.equal(environment.WINDIR, "C:\\Windows");
+  assert.equal(environment.GAMEBUDDY_STARDEW_LAUNCH_GENERATION, "pl_0123456789abcdef");
+});
+
 test("the AI client environment carries launch generation and window mode but no inherited probe state", () => {
   const environment = buildPairedLiveAiClientEnvironment({
     launchGeneration: "pl_0123456789abcdef",
@@ -310,6 +326,18 @@ test("waiting for the AI client fails fast on a named probe refusal and never pa
           },
         }),
       /paired_live_ai_client_ready_timeout/,
+    );
+    await writeFile(
+      logPath,
+      Buffer.from(
+        "GameBuddy FarmhandProvisioner reached readyToPlay with the expected native Farmhand identity and save/world scope.\n",
+        "utf16le",
+      ).toString("utf8"),
+    );
+    assert.equal(
+      await waitForPairedLiveAiClient({ aiLogPath: logPath, evidencePath, timeoutMs: 1_000 }),
+      true,
+      "the AI client's UTF-16LE-derived log must still match the readiness marker",
     );
     assert.deepEqual(parsePairedLiveProbeFailure('{"stage":"load_failed"}\nnot-json\n'), {
       stage: "load_failed",

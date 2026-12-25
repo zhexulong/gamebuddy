@@ -1,7 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
+import { prepareWindowsPlayerLaunchedAiClientJobAssembly } from "./windows-player-launched-ai-client-job-assembly.js";
 
 export type ContainedPlayerLaunchedAiClient = Readonly<{
   pid: number;
@@ -16,8 +17,8 @@ type LaunchSpec = Readonly<{
   environment: Readonly<Record<string, string>>;
 }>;
 
-const START_TIMEOUT_MS = 15_000;
-const STOP_TIMEOUT_MS = 5_000;
+const START_TIMEOUT_MS = 15_000; // policy-anchor: host/src/composition/desktop-host-reclamation-budget.test.ts START_TIMEOUT_MS
+const STOP_TIMEOUT_MS = 5_000; // policy-anchor: host/src/composition/desktop-host-reclamation-budget.test.ts STOP_TIMEOUT_MS
 
 /**
  * Starts the isolated AI client inside a Windows Job Object whose only owner is
@@ -34,9 +35,20 @@ export async function startContainedPlayerLaunchedAiClient(spec: LaunchSpec): Pr
   )
     throw new Error("invalid_ai_client_launch_spec");
   const helperAsset = fileURLToPath(new URL("./windows-player-launched-ai-client-job.ps1", import.meta.url));
+  const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helperAsset);
   const child: ChildProcessWithoutNullStreams = spawn(
-    resolveWindowsPowerShell() ?? "powershell.exe",
-    ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helperAsset],
+    requireWindowsPowerShell(),
+    [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      helperAsset,
+      "-JobAssemblyPath",
+      jobAssembly,
+    ],
     { stdio: "pipe", windowsHide: true },
   );
   const launchLine = JSON.stringify(spec);

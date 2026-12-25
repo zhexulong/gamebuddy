@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve, sep, win32 } from "node:path";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { isAbsolute, join, resolve, sep, win32 } from "node:path";
 import type { ConnectedSemanticGameLease } from "../../continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.js";
 import type { SemanticGameProductionAuthority } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
@@ -20,15 +20,18 @@ import type {
   PlayerLaunchedSetupStatus,
 } from "../../player-launched-companion-session.js";
 import { resolveCompanionLocale } from "../../settings/player-preference-store.js";
-import { readStardewCompanionModPackage } from "../../stardew-game-install/deployment.js";
+import {
+  readStardewCompanionModPackage,
+  writeStardewCompanionModPackage,
+} from "../../stardew-game-install/deployment.js";
 import {
   discoverStardewGameInstallation,
   probeStardewGameRoot,
   STARDEW_SMAPI_EXECUTABLE_FILE,
 } from "../../stardew-game-install/discovery.js";
+import { resolveWindowsPowerShell } from "../../windows-powershell-executable.js";
 import { createTavernConnectionService } from "../../tavern/connection-service.js";
 import { readPlayerLaunchedInstallationLocator } from "./player-launched-installation-registration.js";
-import { STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS } from "./stardew-native-role-launch-plan.private.js";
 import { ensurePlayerLaunchedWorldBinding } from "./player-launched-world-binding.js";
 import {
   createStardewOwnedFarmhandGameSessionMaterializer,
@@ -113,9 +116,9 @@ const ATTACH_RETRY_MS = 250;
 const PLAYER_SESSION_WINDOW_MS = 30_000;
 const AI_CLIENT_START_WINDOW_MS = 45_000;
 const LAN_JOIN_WINDOW_MS = 20_000;
-const MANIFEST_TIMEOUT_MS = 45_000;
-const BRIDGE_CONNECT_WINDOW_MS = 45_000;
 const BRIDGE_RETRY_MS = 100;
+const MANIFEST_TIMEOUT_MS = 45_000; // policy-anchor: integrations/stardew/ModConfig.cs FarmhandProvisionerConfig TimeoutSeconds
+const BRIDGE_CONNECT_WINDOW_MS = 45_000;
 
 export function createPlayerLaunchedCompanionTarget(
   options: PlayerLaunchedCompanionTargetOptions,
@@ -386,13 +389,9 @@ export function createPlayerLaunchedCompanionTarget(
     const profileRoot = join(resolve(material.sessionDirectory), "ai-client");
     const modDir = join(profileRoot, "Mods", "GameBuddy");
     await rm(profileRoot, { recursive: true, force: true });
-    await mkdir(modDir, { recursive: true });
-    for (const entry of pkg.entries) {
-      const destination = join(modDir, entry);
-      await mkdir(dirname(destination), { recursive: true });
-      await copyFile(join(pkg.root, entry), destination);
-    }
     record.profileRoot = profileRoot;
+    const writeFailure = await writeStardewCompanionModPackage(pkg, modDir);
+    if (writeFailure !== undefined) throw new Error(writeFailure);
     const settings = await new StardewPlayerSettingsStore(options.manifest.runtimeRoot).read();
     const locale = await resolveCompanionLocale(options.manifest.runtimeRoot);
     const policy = projectStardewModActionPolicy(settings, locale);
@@ -419,7 +418,7 @@ export function createPlayerLaunchedCompanionTarget(
         ManifestPath: manifestPath,
         SessionToken: material.sessionToken,
         IntegrationVersion: material.integrationVersion,
-        TimeoutSeconds: 45,
+        TimeoutSeconds: 45, // policy-anchor: integrations/stardew/ModConfig.cs FarmhandProvisionerConfig TimeoutSeconds
       },
     };
     await writeFile(join(modDir, "config.json"), `${JSON.stringify(config)}\n`, {
@@ -429,13 +428,11 @@ export function createPlayerLaunchedCompanionTarget(
     const environment: Record<string, string> = {
       GAMEBUDDY_STARDEW_LAUNCH_GENERATION: material.launchGeneration,
     };
-    for (const name of STARDEW_NATIVE_ROLE_ENVIRONMENT_KEYS) {
-      if (name === "GAMEBUDDY_STARDEW_LAUNCH_GENERATION") continue;
+    for (const name of ["SystemRoot", "SYSTEMROOT", "windir", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
       const value = process.env[name];
       if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[name] = value;
     }
-    if (environment.SystemRoot === undefined || environment.WINDIR === undefined)
-      throw new Error("child_environment_unavailable");
+    if (resolveWindowsPowerShell(environment) === undefined) throw new Error("child_environment_unavailable");
     const launch = await startContainedPlayerLaunchedAiClient({
       executable: smapiExecutable,
       args: ["--mods-path", join(profileRoot, "Mods")],

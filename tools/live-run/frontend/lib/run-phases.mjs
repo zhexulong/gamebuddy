@@ -125,6 +125,7 @@ export function roundSchedule({ shared, invocations, bringers }) {
 const DONE_CAPTURE = /^DONE-CAPTURE failed=(\d+) of (\d+) /u;
 const FAILED_DRIVERS = /failed-drivers=\[([^\]]*)\]/u;
 const NOT_MEASURED_DRIVERS = /not-measured-drivers=\[([^\]]*)\]/u;
+const BLOCKED_BY_PRODUCT_DRIVERS = /blocked-by-product-drivers=\[([^\]]*)\]/u;
 
 const bracketed = (line, pattern) => {
   const match = pattern.exec(line);
@@ -135,13 +136,26 @@ const bracketed = (line, pattern) => {
     .filter((part) => part.length > 0);
 };
 
+const integerField = (line, field) => {
+  const match = new RegExp(`(?:^|\\s)${field}=(\\d+)(?=\\s|$)`, "u").exec(line);
+  return match === null ? null : Number(match[1]);
+};
+
+const namedRows = (line, pattern, valueKey) =>
+  bracketed(line, pattern).map((entry) => {
+    const colon = entry.indexOf(":");
+    return colon < 0
+      ? Object.freeze({ key: entry, [valueKey]: "unnamed" })
+      : Object.freeze({ key: entry.slice(0, colon), [valueKey]: entry.slice(colon + 1) });
+  });
+
 /**
  * Every `DONE-CAPTURE` line in a capture log, oldest first, parsed into the facts a round summary needs.
  *
  * The caller reads the log BEFORE a capture invocation and again after it and takes the entry the invocation
  * appended, so an append-only log spanning several invocations (and several runs of the same `--out`) never
  * lends one invocation another one's totals. Entries are `key:reason`, which the capture phase writes from the
- * driver's own verdict (`capture/game-states-verdict.mjs`, `capture/game-launch-verdict.mjs`).
+ * driver's own verdict (`capture/game-launch-verdict.mjs`).
  */
 export function captureTotals(text) {
   const readings = [];
@@ -149,24 +163,143 @@ export function captureTotals(text) {
     const line = raw.trim();
     const head = DONE_CAPTURE.exec(line);
     if (head === null) continue;
+    const notMeasured = Object.freeze(namedRows(line, NOT_MEASURED_DRIVERS, "reason"));
+    const blockedByProduct = Object.freeze(namedRows(line, BLOCKED_BY_PRODUCT_DRIVERS, "gap"));
     readings.push(
       Object.freeze({
         line,
         failed: Number(head[1]),
         of: Number(head[2]),
+        ran: integerField(line, "ran"),
+        skipped: integerField(line, "skipped") ?? 0,
+        notSelected: integerField(line, "not-selected"),
+        notMeasuredCount: integerField(line, "not-measured") ?? notMeasured.length,
+        blockedByProductCount: integerField(line, "blocked-by-product") ?? blockedByProduct.length,
         failedDrivers: Object.freeze(bracketed(line, FAILED_DRIVERS)),
-        notMeasured: Object.freeze(
-          bracketed(line, NOT_MEASURED_DRIVERS).map((entry) => {
-            const colon = entry.indexOf(":");
-            return colon < 0
-              ? Object.freeze({ key: entry, reason: "unnamed" })
-              : Object.freeze({ key: entry.slice(0, colon), reason: entry.slice(colon + 1) });
-          }),
-        ),
+        notMeasured,
+        blockedByProduct,
       }),
     );
   }
   return readings;
+}
+
+/**
+ * The verdict vocabulary a round's completion can carry.
+ *
+ * These are the same five outcomes the rest of the kit already uses: `failed` for a red phase,
+ * `blocked` for a chain stopped at a product-owned gap, `not_measured` for a driver whose prerequisite
+ * was absent, `skipped` for a phase or driver a marker kept from running, and `passed` only when every
+ * scheduled invocation measured every driver it ran. `not_measured` and `skipped` must never be folded
+ * into `passed`: an exit code alone cannot tell them apart, so the summary and the completion line are
+ * where the difference has to be printed.
+ */
+export const ROUND_VERDICT = Object.freeze({
+  passed: "passed",
+  failed: "failed",
+  blocked: "blocked",
+  notMeasured: "not_measured",
+  skipped: "skipped",
+});
+
+const GAP_PRECEDENCE = Object.freeze([ROUND_VERDICT.blocked, ROUND_VERDICT.notMeasured, ROUND_VERDICT.skipped]);
+
+const gapVerdict = (gaps) => {
+  for (const kind of GAP_PRECEDENCE) if (gaps.some((gap) => gap.kind === kind)) return kind;
+  return ROUND_VERDICT.passed;
+};
+
+/** Every named reason a capture totals line gives for not measuring its drivers, as its own record. */
+export function captureGaps(label, totals) {
+  if (totals === null || totals === undefined) return [];
+  const gaps = [];
+  for (const row of totals.notMeasured ?? [])
+    gaps.push(
+      Object.freeze({ label, kind: ROUND_VERDICT.notMeasured, key: row.key, reason: `not_measured:${row.reason}` }),
+    );
+  const unlistedNotMeasured = Math.max(
+    0,
+    (totals.notMeasuredCount ?? totals.notMeasured?.length ?? 0) - (totals.notMeasured?.length ?? 0),
+  );
+  if (unlistedNotMeasured > 0)
+    gaps.push(
+      Object.freeze({
+        label,
+        kind: ROUND_VERDICT.notMeasured,
+        key: "unlisted",
+        reason: `not_measured:${unlistedNotMeasured}_driver(s)_without_a_driver_name`,
+      }),
+    );
+  for (const row of totals.blockedByProduct ?? [])
+    gaps.push(
+      Object.freeze({
+        label,
+        kind: ROUND_VERDICT.blocked,
+        key: row.key,
+        reason: `blocked_by_product:${row.gap}`,
+      }),
+    );
+  const unlistedBlocked = Math.max(
+    0,
+    (totals.blockedByProductCount ?? totals.blockedByProduct?.length ?? 0) - (totals.blockedByProduct?.length ?? 0),
+  );
+  if (unlistedBlocked > 0)
+    gaps.push(
+      Object.freeze({
+        label,
+        kind: ROUND_VERDICT.blocked,
+        key: "unlisted",
+        reason: `blocked_by_product:${unlistedBlocked}_driver(s)_without_a_driver_name`,
+      }),
+    );
+  if ((totals.skipped ?? 0) > 0)
+    gaps.push(
+      Object.freeze({
+        label,
+        kind: ROUND_VERDICT.skipped,
+        key: null,
+        reason: `skipped:${totals.skipped}_driver(s)_skipped_by_done_marker`,
+      }),
+    );
+  return gaps;
+}
+
+/** Every gap a round's invocations reported, in schedule order. */
+export function roundGaps(round) {
+  const gaps = [];
+  for (const entry of Array.isArray(round?.invocations) ? round.invocations : []) {
+    const capture = (entry.phases ?? []).find((reading) => reading.phase === "capture") ?? null;
+    if (capture === null) continue;
+    if (capture.totals === null || capture.totals === undefined) {
+      gaps.push(
+        Object.freeze({
+          label: entry.label,
+          kind: ROUND_VERDICT.notMeasured,
+          key: "capture",
+          reason: "not_measured:capture_totals_missing",
+        }),
+      );
+      continue;
+    }
+    gaps.push(...captureGaps(entry.label, capture.totals));
+  }
+  return gaps;
+}
+
+/**
+ * One round's verdict from its own readings: a red phase fails it, a product gap blocks it, and a
+ * skipped or not-measured driver leaves it short of `passed` even when every exit code is 0.
+ */
+export function roundVerdict(round) {
+  if ((round?.reds ?? []).length > 0) return ROUND_VERDICT.failed;
+  const invocations = Array.isArray(round?.invocations) ? round.invocations : [];
+  const gaps = Array.isArray(round?.gaps) ? round.gaps : roundGaps(round);
+  const gapKind = gapVerdict(gaps);
+  if (gapKind !== ROUND_VERDICT.passed) return gapKind;
+  const skippedSomething = invocations.some(
+    (entry) => entry.untried !== undefined || (entry.skipped ?? []).length > 0 || (entry.phases ?? []).length === 0,
+  );
+  return skippedSomething ? ROUND_VERDICT.skipped : ROUND_VERDICT.passed;
 }
 
 // ---------------------------------------------------------------------------------------------------- the round
@@ -255,15 +388,20 @@ export async function runRound({ schedule, runPhase, log = () => {} }) {
       );
   }
 
+  const frozenInvocations = Object.freeze(invocations);
+  const frozenReds = Object.freeze(reds);
+  const gaps = Object.freeze(roundGaps({ invocations: frozenInvocations }));
   return Object.freeze({
     schedule,
     prerequisites: Object.freeze(prerequisites),
-    invocations: Object.freeze(invocations),
-    reds: Object.freeze(reds),
+    invocations: frozenInvocations,
+    reds: frozenReds,
+    gaps,
+    verdict: roundVerdict({ reds: frozenReds, invocations: frozenInvocations, gaps }),
     ended,
     // The worst code the round saw, never a code chosen to describe the round: a red phase's own exit code is the
     // one an operator has already been reading in that phase's log.
-    code: reds.reduce((worst, red) => Math.max(worst, red.code), 0),
+    code: frozenReds.reduce((worst, red) => Math.max(worst, red.code), 0),
   });
 }
 
@@ -335,7 +473,12 @@ const entryCapture = (entry) => entry.phases.find((reading) => reading.phase ===
 function describeInvocation(entry) {
   if (entry.untried !== undefined)
     return `ROUND: ${labelOf(entry)} not attempted: ${entry.untried} - the round ended before this invocation could mount anything`;
-  const ran = entry.phases.map((reading) => `${reading.phase}=${reading.code}`);
+  const ran = entry.phases.map((reading) => {
+    if (reading.phase !== "capture" || reading.code !== 0) return `${reading.phase}=${reading.code}`;
+    if (reading.totals === null || reading.totals === undefined) return `${reading.phase}=not_measured`;
+    const verdict = gapVerdict(captureGaps(entry.label, reading.totals));
+    return `${reading.phase}=${verdict === ROUND_VERDICT.passed ? 0 : verdict}`;
+  });
   const skipped = entry.skipped.map((skip) => `${skip.phase}=not-attempted(${skip.reason})`);
   const outcome = entry.phases.length === 0 ? "not attempted" : "attempted";
   const red = entry.phases.find((reading) => reading.code !== 0) ?? null;
@@ -402,10 +545,28 @@ export function describeRound(round) {
     lines.push(
       `ROUND: ${starved.length} world-owning driver(s) measured nothing because their borrowed prerequisite was red on their mount: ${starved.map(({ entry }) => entry.label).join(", ")} - not a silent count, and not a product verdict`,
     );
-  if (reds.length === 0) lines.push("ROUND: no phase is red, and the round exits 0");
-  else
+  if (reds.length === 0) {
+    const verdict = round.verdict ?? roundVerdict(round);
+    const gaps = Array.isArray(round.gaps) ? round.gaps : roundGaps(round);
+    if (verdict === ROUND_VERDICT.passed) lines.push("ROUND: no phase is red, and the round exits 0");
+    else {
+      for (const gap of gaps)
+        lines.push(
+          `ROUND: ${gap.label} measured nothing (${gap.kind}): ${gap.key === null ? "" : `${gap.key} `}${gap.reason}`,
+        );
+      const named = gaps.map((gap) => `${gap.label}/${gap.key ?? "driver"}:${gap.kind}(${gap.reason})`).join(", ");
+      lines.push(
+        `ROUND: verdict=${verdict} - no phase failed and the round exits ${round.code ?? 0}, but ${gaps.length} named gap(s) mean this round did not measure every scheduled driver: ${named} - this is not a green completion`,
+      );
+    }
+  } else
     lines.push(
       `ROUND: ${reds.length} red phase(s): ${reds.map((red) => `${red.label}/${red.phase}=${red.code}`).join(" ")} - the round exits ${round.code}; every scheduled invocation produced its own reading or its own named skip, and none was dropped to make the round green`,
     );
   return lines;
+}
+
+/** The completion line `run.mjs` prints after the summary, carrying the round's own verdict. */
+export function describeCompletion(round) {
+  return `DONE-FULL-RUN verdict=${round.verdict ?? roundVerdict(round)}`;
 }

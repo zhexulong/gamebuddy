@@ -3,6 +3,7 @@ import type { WorldFact } from "../../event-pump.js";
 import type { Snapshot } from "../../games/stardew/bridge/protocol.js";
 import { SEASON_NAMES_EN } from "../../game-world-vocabulary.js";
 import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premises-store.js";
+import { sanitizeMemoryProtocolText } from "../../untrusted-prompt-content.js";
 
 export type ExperienceEpisodeRecorder = (
   input: Readonly<{
@@ -22,6 +23,13 @@ export type StardewExperienceSummaryOptions = Readonly<{
   recorder?: ExperienceEpisodeRecorder;
 }>;
 
+export type StardewExperienceFlushOutcome = Readonly<{
+  recorded: boolean;
+  status: "recorded" | "empty" | "duplicate" | "failed";
+  reason: string | null;
+  failureCount: number;
+}>;
+
 export type StardewExperienceSummaryTracker = Readonly<{
   observeProgramNodes: (
     nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
@@ -36,13 +44,15 @@ export type StardewExperienceSummaryTracker = Readonly<{
     evidence?: unknown,
   ) => void;
   observeWorldFact: (fact: WorldFact, snapshot?: Snapshot | null) => Promise<void>;
-  flush: () => Promise<boolean>;
+  flush: () => Promise<StardewExperienceFlushOutcome>;
   syncSharedPremisesForDayBoundary: (
     input: Readonly<{ saveId: string; totalDays: number | null; store?: SharedPremisesStore }>,
   ) => Promise<boolean>;
   formatLivedExperienceForReflection: () => string | null;
 }>;
 
+const EPISODE_TEXT_BOUND = 280;
+const MAX_FLUSHED_SIGNATURES = 64;
 const SEASON_LABELS_ZH = ["春", "夏", "秋", "冬"] as const;
 
 const WEATHER_LABELS_ZH: Readonly<Record<string, string>> = Object.freeze({
@@ -60,7 +70,15 @@ const ACTION_ACTIVITY_BUCKETS: readonly Readonly<{
   en: string;
 }>[] = Object.freeze([
   {
-    actions: ["cut_weeds", "cut_grass", "break_rock", "remove_placed_item", "break_resource_clump", "chop_tree"],
+    actions: [
+      "cut_weeds",
+      "cut_grass",
+      "break_rock",
+      "remove_placed_item",
+      "clear_twig",
+      "break_resource_clump",
+      "chop_tree",
+    ],
     zh: "清理地里杂草与石块",
     en: "cleared farm debris and weeds",
   },
@@ -103,7 +121,7 @@ const ACTION_ACTIVITY_BUCKETS: readonly Readonly<{
     en: "fished by the water",
   },
   {
-    actions: ["enter_mine", "use_mine_ladder"],
+    actions: ["enter_mine", "exit_mine"],
     zh: "下矿探索",
     en: "explored the mines",
   },
@@ -527,6 +545,16 @@ function dayKeyOf(header: DayHeader | null): string {
   return `${String(header.year)}-${String(header.seasonIndex)}-${String(header.dayOfMonth)}`;
 }
 
+function boundEpisodeText(value: string): string {
+  if (value.length <= EPISODE_TEXT_BOUND) return value;
+  let compact = "";
+  for (const character of value) {
+    if (compact.length + character.length > EPISODE_TEXT_BOUND - 1) break;
+    compact += character;
+  }
+  return `${compact}…`;
+}
+
 async function defaultEpisodeRecorder(
   input: Parameters<ExperienceEpisodeRecorder>[0],
 ): Promise<Awaited<ReturnType<ExperienceEpisodeRecorder>>> {
@@ -558,6 +586,24 @@ export function createStardewExperienceSummaryTracker(
     latestEvidenceAtMs: number;
   }> | null = null;
   const flushedSignatures = new Set<string>();
+  let lastFlushedDayKey: string | null = null;
+  let failureCount = 0;
+
+  const makeFlushOutcome = (
+    recorded: boolean,
+    status: StardewExperienceFlushOutcome["status"],
+    reason: string | null = null,
+  ): StardewExperienceFlushOutcome => Object.freeze({ recorded, status, reason, failureCount });
+
+  const rememberFlushedSignature = (signature: string): void => {
+    flushedSignatures.add(signature);
+    while (flushedSignatures.size > MAX_FLUSHED_SIGNATURES) {
+      const oldest = flushedSignatures.values().next().value;
+      if (oldest === undefined) break;
+      flushedSignatures.delete(oldest);
+    }
+  };
+
   let livedSucceededReceipts = 0;
   let livedObstacleReceipts = 0;
   const livedVisitedPlaces = new Set<string>();
@@ -856,12 +902,17 @@ export function createStardewExperienceSummaryTracker(
     });
   };
 
-  const flush = async (): Promise<boolean> => {
+  const flush = async (): Promise<StardewExperienceFlushOutcome> => {
     capturePendingSharedPremisesContext();
-    const content = buildNeutralSummary();
-    if (content === null) return false;
-    const signature = `${dayKeyOf(activeDay)}::${content}`;
-    if (flushedSignatures.has(signature)) return false;
+    const dayKey = dayKeyOf(activeDay);
+    const rawContent = buildNeutralSummary();
+    if (rawContent === null) {
+      return makeFlushOutcome(false, lastFlushedDayKey === dayKey ? "duplicate" : "empty");
+    }
+    const content = boundEpisodeText(sanitizeMemoryProtocolText(rawContent, EPISODE_TEXT_BOUND));
+    if (content.length === 0) return makeFlushOutcome(false, "empty");
+    const signature = `${dayKey}::${content}`;
+    if (flushedSignatures.has(signature)) return makeFlushOutcome(false, "duplicate");
     try {
       const outcome = await recorder({
         continuityId: options.continuityId,
@@ -870,12 +921,20 @@ export function createStardewExperienceSummaryTracker(
         ...(options.sourceSessionId === undefined ? {} : { sourceSessionId: options.sourceSessionId }),
       });
       if (outcome.recorded) {
-        flushedSignatures.add(signature);
+        rememberFlushedSignature(signature);
+        lastFlushedDayKey = dayKey;
         resetDayCounters();
+        return makeFlushOutcome(true, "recorded");
       }
-      return outcome.recorded;
-    } catch {
-      return false;
+      failureCount += 1;
+      return makeFlushOutcome(false, "failed", "recorder_not_recorded");
+    } catch (error) {
+      failureCount += 1;
+      const reason =
+        error instanceof Error && error.message.trim().length > 0
+          ? error.message.trim()
+          : String(error).trim() || "recorder_failed";
+      return makeFlushOutcome(false, "failed", reason);
     }
   };
 
@@ -1028,7 +1087,6 @@ export function createStardewExperienceSummaryTracker(
     capturePendingSharedPremisesContext();
     const ctx = pendingSharedPremisesContext;
     if (ctx === null || ctx.evidenceIds.length === 0) return false;
-    pendingSharedPremisesContext = null;
     if (activityLabels.size > 0 || notableEvents.size > 0) resetDayCounters();
     const premisesText = buildLivedInPremisesText(ctx.activities, ctx.notables, zh);
     const store = input.store ?? new SharedPremisesStore(sharedPremisesStorePath(options.runtimeCwd));
@@ -1038,6 +1096,7 @@ export function createStardewExperienceSummaryTracker(
       latestEvidenceAtMs: ctx.latestEvidenceAtMs,
       writtenAtTotalDays: Math.max(1, input.totalDays - 1),
     });
+    if (pendingSharedPremisesContext === ctx) pendingSharedPremisesContext = null;
     return true;
   };
 

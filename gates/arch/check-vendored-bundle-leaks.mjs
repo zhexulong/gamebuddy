@@ -44,7 +44,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptPath = fileURLToPath(import.meta.url);
-const repositoryRoot = resolve(dirname(scriptPath), "..");
+const repositoryRoot = resolve(dirname(scriptPath), "../..");
 
 /** Bundle text that is shipped to a player. A source map carries the same strings, so it is examined too. */
 const BUNDLE_EXTENSIONS = new Set([".js", ".mjs", ".cjs", ".map"]);
@@ -65,7 +65,12 @@ const ESCAPE_SEQUENCE = /\\[xu][0-9a-fA-F]|\\[0-7]/u;
 const BUILD_MACHINE_MARKERS = ["\\node_modules\\", "\\.bun\\", "\\vendor\\", "/node_modules/", "/.bun/", "/vendor/"];
 
 /** Normalises how a bundler writes a path: separators doubled, and `\\/` for a forward slash. */
-const normalizeSeparators = (line) => line.replaceAll("\\\\", "\\").replaceAll("\\/", "/");
+const normalizeSeparators = (line) =>
+  line.replace(/\\+(\/)?/gu, (match, slash = "") => {
+    const backslashes = match.length - slash.length;
+    const remaining = Math.max(0, Math.ceil(backslashes / 2) - (slash.length > 0 ? 1 : 0));
+    return "\\".repeat(remaining) + slash;
+  });
 
 function fail(reason) {
   throw new Error(`vendored_bundle_leak_gate_failed:${reason}`);

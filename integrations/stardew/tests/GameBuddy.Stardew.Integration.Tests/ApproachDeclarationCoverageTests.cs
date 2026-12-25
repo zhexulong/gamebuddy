@@ -40,6 +40,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// by 96 px rather than a tile ring.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the shipped approach declarations as source text while its behaviour tests drive real approach targets, keeping the catalogue property and its source guard together
 public sealed class ApproachDeclarationCoverageTests
 {
     private const string ModDirectory = "integrations/stardew";

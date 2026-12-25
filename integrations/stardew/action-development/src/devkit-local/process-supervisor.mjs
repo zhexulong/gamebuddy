@@ -93,6 +93,7 @@ function killWindowsProcessTree(pid, { signal }, spawnProcess = spawn) {
   });
 }
 
+/** @public */
 export function createWindowsProcessTreeKillerForTest(spawnProcess) {
   return (pid, options) => killWindowsProcessTree(pid, options, spawnProcess);
 }
@@ -543,6 +544,7 @@ async function terminateControlChild(child, completionObserver, killTree, cleanu
   }
 }
 
+/** @public */
 export async function runOneShotControlChild({
   command,
   args = [],

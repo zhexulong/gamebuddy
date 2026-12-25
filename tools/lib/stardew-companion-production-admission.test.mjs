@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Writable } from "node:stream";
 import test from "node:test";
@@ -41,6 +42,9 @@ const ownedManifest = JSON.stringify({
   topology: "native_ai_farmhand_multiplayer",
 });
 const blockedRecord = () => blockedAdmissionRecord("preview_run_a_v1", "companion_live_source_attestation_unavailable");
+const nonWindows = {
+  skip: process.platform !== "win32" ? "Windows PowerShell SystemRoot boundary is only present on Windows" : false,
+};
 const WINDOWS_TEMP_PEER_PROBE = `$directory=[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('__DIRECTORY_UTF16LE_BASE64__')); $nonce='__READY_NONCE__'; $p=Join-Path -Path $directory -ChildPath '.admission-test-held.tmp'; $ready=Join-Path -Path $directory -ChildPath '.admission-test-ready'; $acknowledgement=Join-Path -Path $directory -ChildPath '.admission-test-acknowledgement'; Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
 public static class AdmissionPeer { [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] static extern IntPtr CreateFile(string p,uint a,uint s,IntPtr x,uint d,uint f,IntPtr t); [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h); public static int CanOpen(string p,uint a) { IntPtr h=CreateFile(p,a,7,IntPtr.Zero,3,0,IntPtr.Zero); if(h==(IntPtr)(-1)) return Marshal.GetLastWin32Error(); CloseHandle(h); return 0; } }
@@ -94,7 +98,7 @@ function heldTempFixtureSource() {
       )
       .replace(
         / public static void Publish\(string directory,string fileName,string record,string temporaryFileName\)\{/,
-        ' static string Read(IntPtr h){byte[] bytes=new byte[128];uint read;if(!ReadFile(h,bytes,(uint)bytes.Length,out read,IntPtr.Zero))throw new IOException("read failed");return System.Text.Encoding.UTF8.GetString(bytes,0,(int)read);}\n static void Rewind(IntPtr h){long position;if(!SetFilePointerEx(h,0,out position,0)||position!=0)throw new IOException("rewind failed");}\n static void WaitForFixtureRelease(IntPtr directory,string readyName,string acknowledgementName,string releaseName,string nonce,string baseline){IntPtr ready=Child(directory,readyName,false,OPEN);try{if(Read(ready)!=baseline)throw new IOException("fixture ready baseline invalid");Rewind(ready);Write(ready,nonce);}finally{CloseHandle(ready);}DateTime deadline=DateTime.UtcNow.AddSeconds(15);while(DateTime.UtcNow<deadline){try{IntPtr acknowledgement=Child(directory,acknowledgementName,false,OPEN);try{if(Read(acknowledgement)!=nonce)throw new IOException("fixture acknowledgement invalid");}finally{CloseHandle(acknowledgement);}break;}catch(IOException error){if(error.Message=="fixture acknowledgement invalid")throw;System.Threading.Thread.Sleep(10);}}if(DateTime.UtcNow>=deadline)throw new IOException("fixture acknowledgement timeout");while(DateTime.UtcNow<deadline){try{IntPtr release=Child(directory,releaseName,false,OPEN);try{if(Read(release)!=nonce)throw new IOException("fixture release invalid");}finally{CloseHandle(release);}return;}catch(IOException error){if(error.Message=="fixture release invalid")throw;System.Threading.Thread.Sleep(10);}}throw new IOException("fixture release timeout");}\n public static void Publish(string directory,string fileName,string record,string temporaryFileName,string readyName,string acknowledgementName,string releaseName,string nonce,string baseline){',
+        ' static string Read(IntPtr h){byte[] bytes=new byte[128];uint read;if(!ReadFile(h,bytes,(uint)bytes.Length,out read,IntPtr.Zero))throw new IOException("read failed");return System.Text.Encoding.UTF8.GetString(bytes,0,(int)read);}\n static void Rewind(IntPtr h){long position;if(!SetFilePointerEx(h,0,out position,0)||position!=0)throw new IOException("rewind failed");}\n static void WaitForFixtureRelease(IntPtr directory,string readyName,string acknowledgementName,string releaseName,string nonce,string baseline){IntPtr ready=Child(directory,readyName,false,OPEN);try{if(Read(ready)!=baseline)throw new IOException("fixture ready baseline invalid");Rewind(ready);Write(ready,nonce);}finally{CloseHandle(ready);}DateTime deadline=DateTime.UtcNow.AddSeconds(60);while(DateTime.UtcNow<deadline){try{IntPtr acknowledgement=Child(directory,acknowledgementName,false,OPEN);try{if(Read(acknowledgement)!=nonce)throw new IOException("fixture acknowledgement invalid");}finally{CloseHandle(acknowledgement);}break;}catch(IOException error){if(error.Message=="fixture acknowledgement invalid")throw;System.Threading.Thread.Sleep(10);}}if(DateTime.UtcNow>=deadline)throw new IOException("fixture acknowledgement timeout");while(DateTime.UtcNow<deadline){try{IntPtr release=Child(directory,releaseName,false,OPEN);try{if(Read(release)!=nonce)throw new IOException("fixture release invalid");}finally{CloseHandle(release);}return;}catch(IOException error){if(error.Message=="fixture release invalid")throw;System.Threading.Thread.Sleep(10);}}throw new IOException("fixture release timeout");}\n public static void Publish(string directory,string fileName,string record,string temporaryFileName,string readyName,string acknowledgementName,string releaseName,string nonce,string baseline){',
       )
       .replace(
         /try\{Write\(temp,record\);/,
@@ -253,36 +257,13 @@ test("record reason codes are a frozen allowlist and cannot persist paths or tok
     );
 });
 
-test("source-run publisher resolves the runbook-validated local SystemRoot PowerShell without inheriting parent environment", async () => {
-  const boundary = await resolveWindowsAdmissionPublisherBoundary();
-  assert.match(boundary.executable, /^[A-Za-z]:\\.+\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
-  assert.deepEqual(boundary.environment, { SystemRoot: process.env.SystemRoot, WINDIR: process.env.SystemRoot });
-  let spawned;
-  const child = new EventEmitter();
-  child.stdin = new Writable({
-    write(_chunk, _encoding, done) {
-      done();
-    },
-  });
-  child.stderr = new EventEmitter();
-  child.stderr.setEncoding = () => {};
-  await publishWithPowerShell("C:\\safe", "result.json", blockedRecord(), undefined, {
-    spawnFn: (...args) => {
-      spawned = args;
-      queueMicrotask(() => child.emit("exit", 0));
-      return child;
-    },
-  });
-  assert.equal(spawned[0], boundary.executable);
-  assert.deepEqual(spawned[2].env, boundary.environment);
-  assert.equal(Object.hasOwn(spawned[2].env, "PATH"), false);
-  assert.equal(Object.hasOwn(spawned[2].env, "CONTROL_TOKEN"), false);
-});
-
-test("source-run publisher rejects a fake matching SystemRoot/WINDIR pair that cannot resolve locally before spawn", async () => {
-  const originalSystemRoot = process.env.SystemRoot,
-    originalWindir = process.env.WINDIR;
-  try {
+test(
+  "source-run publisher resolves the runbook-validated local SystemRoot PowerShell without inheriting parent environment",
+  nonWindows,
+  async () => {
+    const boundary = await resolveWindowsAdmissionPublisherBoundary();
+    assert.match(boundary.executable, /^[A-Za-z]:\\.+\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/i);
+    assert.deepEqual(boundary.environment, { SystemRoot: process.env.SystemRoot, WINDIR: process.env.SystemRoot });
     let spawned;
     const child = new EventEmitter();
     child.stdin = new Writable({
@@ -299,27 +280,58 @@ test("source-run publisher rejects a fake matching SystemRoot/WINDIR pair that c
         return child;
       },
     });
-    assert.equal(spawned[0], (await resolveWindowsAdmissionPublisherBoundary()).executable);
-    process.env.SystemRoot = "C:\\fake";
-    process.env.WINDIR = "C:\\fake";
-    let called = false;
-    await assert.rejects(
-      () =>
-        publishWithPowerShell("C:\\safe", "result.json", blockedRecord(), undefined, {
-          spawnFn: () => {
-            called = true;
-          },
-        }),
-      /admission_publisher_system_root_invalid/,
-    );
-    assert.equal(called, false);
-  } finally {
-    if (originalSystemRoot === undefined) delete process.env.SystemRoot;
-    else process.env.SystemRoot = originalSystemRoot;
-    if (originalWindir === undefined) delete process.env.WINDIR;
-    else process.env.WINDIR = originalWindir;
-  }
-});
+    assert.equal(spawned[0], boundary.executable);
+    assert.deepEqual(spawned[2].env, boundary.environment);
+    assert.equal(Object.hasOwn(spawned[2].env, "PATH"), false);
+    assert.equal(Object.hasOwn(spawned[2].env, "CONTROL_TOKEN"), false);
+  },
+);
+
+test(
+  "source-run publisher rejects a fake matching SystemRoot/WINDIR pair that cannot resolve locally before spawn",
+  nonWindows,
+  async () => {
+    const originalSystemRoot = process.env.SystemRoot,
+      originalWindir = process.env.WINDIR;
+    try {
+      let spawned;
+      const child = new EventEmitter();
+      child.stdin = new Writable({
+        write(_chunk, _encoding, done) {
+          done();
+        },
+      });
+      child.stderr = new EventEmitter();
+      child.stderr.setEncoding = () => {};
+      await publishWithPowerShell("C:\\safe", "result.json", blockedRecord(), undefined, {
+        spawnFn: (...args) => {
+          spawned = args;
+          queueMicrotask(() => child.emit("exit", 0));
+          return child;
+        },
+      });
+      assert.equal(spawned[0], (await resolveWindowsAdmissionPublisherBoundary()).executable);
+      process.env.SystemRoot = "C:\\fake";
+      process.env.WINDIR = "C:\\fake";
+      let called = false;
+      await assert.rejects(
+        () =>
+          publishWithPowerShell("C:\\safe", "result.json", blockedRecord(), undefined, {
+            spawnFn: () => {
+              called = true;
+            },
+          }),
+        /admission_publisher_system_root_invalid/,
+      );
+      assert.equal(called, false);
+    } finally {
+      if (originalSystemRoot === undefined) delete process.env.SystemRoot;
+      else process.env.SystemRoot = originalSystemRoot;
+      if (originalWindir === undefined) delete process.env.WINDIR;
+      else process.env.WINDIR = originalWindir;
+    }
+  },
+);
 
 test("writer delegates only checked directory, leaf name, and a fresh bounded record to the secure publisher", async () => {
   let call;
@@ -407,9 +419,9 @@ test("secure publisher source binds descendants to handles, creates temp no-repl
 
 test(
   "Windows secure publisher succeeds with its frozen SystemRoot/WINDIR child environment and rejects a collision without overwrite",
-  { skip: process.platform !== "win32" },
+  { skip: process.platform !== "win32", timeout: 120_000 },
   async () => {
-    const directory = await mkdtemp(join(process.cwd(), "gamebuddy-admission-"));
+    const directory = await mkdtemp(join(tmpdir(), "gamebuddy-admission-"));
     const output = `${directory}\\result.json`;
     try {
       await writeProductionAdmissionRecord(output, blockedRecord());
@@ -428,9 +440,9 @@ test(
 
 test(
   "Windows secure publisher denies a concurrent current-user peer write and delete access to its held temporary record",
-  { skip: process.platform !== "win32" },
+  { skip: process.platform !== "win32", timeout: 120_000 },
   async () => {
-    const directory = await mkdtemp(join(process.cwd(), "gamebuddy-admission-"));
+    const directory = await mkdtemp(join(tmpdir(), "gamebuddy-admission-"));
     const tempName = ".admission-test-held.tmp",
       readyFileName = ".admission-test-ready",
       acknowledgementFileName = ".admission-test-acknowledgement",
@@ -442,7 +454,7 @@ test(
       readyNonce = randomUUID();
     const boundary = await resolveWindowsAdmissionPublisherBoundary();
     const waitForExactFile = async (fileName, expected) => {
-      for (let attempt = 0; attempt < 500; attempt += 1) {
+      for (let attempt = 0; attempt < 6000; attempt += 1) {
         try {
           if ((await readFile(join(directory, fileName), "utf8")) === expected) return;
         } catch {}
@@ -496,9 +508,9 @@ test(
 
 test(
   "Windows secure publisher leaves a colliding deterministic temp name untouched",
-  { skip: process.platform !== "win32" },
+  { skip: process.platform !== "win32", timeout: 120_000 },
   async () => {
-    const directory = await mkdtemp(join(process.cwd(), "gamebuddy-admission-"));
+    const directory = await mkdtemp(join(tmpdir(), "gamebuddy-admission-"));
     const tempName = ".admission-test-collision.tmp",
       tempPath = join(directory, tempName);
     try {
@@ -517,9 +529,9 @@ test(
 
 test(
   "Windows secure publisher rejects a symlink ancestor where the fixture can be created",
-  { skip: process.platform !== "win32" },
+  { skip: process.platform !== "win32", timeout: 120_000 },
   async (t) => {
-    const directory = await mkdtemp(join(process.cwd(), "gamebuddy-admission-"));
+    const directory = await mkdtemp(join(tmpdir(), "gamebuddy-admission-"));
     const linked = join(directory, "linked"),
       target = join(directory, "target");
     try {

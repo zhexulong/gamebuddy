@@ -21,7 +21,7 @@ export const gateDeclaration = {
   id: "check-stardew-modentry-partial-growth",
   domain: "stardew",
   tier: "l0",
-  kind: "architecture",
+  kind: "ratchet",
 };
 
 import { readFileSync } from "node:fs";

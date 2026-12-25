@@ -20,7 +20,7 @@
  * </p>
  *
  * <ul>
- *   <li>A BOUND DECLARATION: every `lengthBudget: Object.freeze({ maxChars: ... })` in `host/src` (tests excluded). The
+ *   <li>A BOUND DECLARATION: every `lengthBudget: transportCharBudget(...)` call in `host/src` (tests excluded). The
  *     delivery is allowed exactly one, and its number is the thing this gate judges. A second budget anywhere is a
  *     finding too - two bounds that agree today are a disagreement scheduled for later.</li>
  *   <li>A STRAY CHARACTER BOUND: every other `maxChars:` value site in `host/src`. A type declaration
@@ -63,7 +63,7 @@
  *   node tools/check-delivery-truncation-bound.mjs --json          # the census, machine-readable
  *   node tools/check-delivery-truncation-bound.mjs --root <dir>    # the gate's own fixture (a copied tree)
  *
- * red-proof: `tools/check-delivery-truncation-bound.test.mjs` injects `maxChars: 80` and reads
+ * red-proof: `tools/check-delivery-truncation-bound.test.mjs` injects `transportCharBudget(80)` and reads
  *            `delivery_bound_is_hand_picked` naming it; it also injects a second budget, a Mod/schema disagreement, a
  *            bound that resolves through a local constant (which must pass), and a bubble with its clamp removed.
  */
@@ -81,7 +81,7 @@ export const gateDeclaration = {
 // red-proof-expiry: when a case writes round62's `maxChars: 80` ceiling into a tree and asserts the
 //   gate names the transport's real bound
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -178,11 +178,11 @@ export const BOUND_RULES = Object.freeze({
   },
 });
 
-/** A budget declaration's own shape: the policy object literal every surface states its ceiling in. */
-const BUDGET_SITE = /lengthBudget:\s*Object\.freeze\(\{\s*maxChars:\s*([^\n}]+?)\s*\}\)/gu;
+/** A budget declaration's own shape: the branded policy field every surface states its ceiling through. */
+const BUDGET_SITE = /lengthBudget:\s*transportCharBudget\(([^\n]+)\)/gu;
 
 /** Any other `maxChars:` value site, so a second ceiling anywhere in the Host is a site this gate examines. */
-const BOUND_VALUE_SITE = /\bmaxChars:\s*([^\n,}]+)/gu;
+const BOUND_VALUE_SITE = /\bmaxChars:\s*([^\n,}=;{)]+)/gu;
 
 /**
  * A budget whose value is `Math.min(<the budget's own maxChars read>, <the Mod's published capacity>)`: the one bound capped by
@@ -210,7 +210,7 @@ function hostSourceFiles(root) {
     }
   };
   const start = join(root, HOST_SOURCE);
-  if (!existsSync(start) || !statSync(start).isDirectory()) return found;
+  if (!(existsSync(start) && statSync(start).isDirectory())) return found;
   walk(start);
   return found.sort();
 }
@@ -265,9 +265,7 @@ function census(root) {
   let shapes = 0;
   for (const [index, file] of files.entries()) {
     const source = sources[index];
-    const budgetValues = new Set();
     for (const match of source.matchAll(BUDGET_SITE)) {
-      budgetValues.add(match.index);
       const written = match[1].trim();
       // A CLAMP OVER THE ONE BUDGET IS NOT A SECOND BUDGET. The Mod publishes the bubble's capacity on every broadcast
       // (`CompanionBubble.CapacityChars`, 2026-11-30), so the Host's delivery may cap a line at what the bubble really holds -
@@ -298,14 +296,8 @@ function census(root) {
         shapes += 1;
         continue;
       }
-      // The policy's own declaration is the budget site above; a read of it (`lengthBudget.maxChars`) is not a site.
+      // A read of the budget (`lengthBudget.maxChars`) is not a value site.
       if (value.includes(".")) continue;
-      let inside = false;
-      for (const at of budgetValues) {
-        const window = source.slice(at, at + 120);
-        if (window.includes(`maxChars: ${value}`)) inside = true;
-      }
-      if (inside) continue;
       stray.push(
         Object.freeze({
           site: `${file}:${lineOf(source, match.index)}`,
@@ -335,7 +327,7 @@ function lineOf(source, index) {
 function readsTransportConstant(source) {
   const body = source
     .split("\n")
-    .filter((line) => !/^\s*import\b/u.test(line) && !/^\s*\}\s*from\s+/u.test(line))
+    .filter((line) => !(/^\s*import\b/u.test(line) || /^\s*\}\s*from\s+/u.test(line)))
     .join("\n");
   return body.includes(TRANSPORT_CONSTANT);
 }
@@ -345,9 +337,7 @@ function transport(root) {
   const readings = [];
   for (const declaration of TRANSPORT_DECLARATIONS) {
     const absolute = join(root, declaration.path);
-    if (!existsSync(absolute))
-      readings.push(Object.freeze({ producer: declaration.producer, path: declaration.path, value: null }));
-    else
+    if (existsSync(absolute))
       readings.push(
         Object.freeze({
           producer: declaration.producer,
@@ -355,6 +345,7 @@ function transport(root) {
           value: declaration.read(readFileSync(absolute, "utf8")),
         }),
       );
+    else readings.push(Object.freeze({ producer: declaration.producer, path: declaration.path, value: null }));
   }
   const values = [...new Set(readings.map((reading) => reading.value))];
   return Object.freeze({

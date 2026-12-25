@@ -90,7 +90,11 @@ export function closureOriginsFromInventory(entries) {
 
 const slash = (path) => path.replaceAll("\\", "/");
 const pnpmCliPath = () => process.platform === "win32"
-  ? resolve(process.env.APPDATA ?? resolve(process.env.USERPROFILE ?? process.cwd(), "AppData", "Roaming"), "npm", "node_modules", "pnpm", "bin", "pnpm.cjs")
+  ? [
+      resolve(process.env.APPDATA ?? resolve(process.env.USERPROFILE ?? process.cwd(), "AppData", "Roaming"), "npm", "node_modules", "pnpm", "bin", "pnpm.cjs"),
+      process.env.PNPM_HOME === undefined ? undefined : resolve(process.env.PNPM_HOME, "..", "pnpm", "bin", "pnpm.cjs"),
+      process.env.npm_execpath,
+    ].find((candidate) => typeof candidate === "string" && candidate.length > 0 && existsSync(candidate))
   : undefined;
 
 /**

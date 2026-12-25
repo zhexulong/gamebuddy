@@ -150,8 +150,8 @@ export const CHAT_TRANSCRIPT_DELIVERY_UNIT = "message" as const;
  *
  * <p>
  * THE CUT DELETES TEXT, AND NOTHING HERE CAN DELIVER IT. The bubble's unit is the turn and its one channel is
- * `onFinalText`, so a turn past the transport's ceiling has no second commit to carry its tail (`deliverTurn`); the sound
- * that opens the bubble is spent from the same ceiling. This count IS the loss, named on the record every caller reads
+ * `onFinalText`, so a turn past the transport's ceiling has no second commit to carry its tail (`deliverTurn`). This
+ * count IS the loss, named on the record every caller reads
  * (`companion-loop.ts` prints `speech_truncated:` for the turn it happened on and hands the same bubble to the run's
  * account), rather than a number a prompt asked her to budget by.
  * </p>
@@ -633,8 +633,8 @@ export function attachNativeCompanionContent(
     Object.freeze({ delivered: 0 as const, reason });
 
   /**
-   * The turn's one bubble: its reaction sound, then every message's presented text in arrival order, cut at the
-   * presentation transport's own ceiling.
+   * The turn's one bubble: every message's presented text in arrival order, cut at the presentation
+   * transport's own ceiling.
    *
    * <p>
    * MEASURED 2026-11-11 (round46b, 15 minutes): 27 prompt turns produced 55 assistant messages and 49
@@ -653,7 +653,7 @@ export function attachNativeCompanionContent(
     const head =
       lengthBudget === null
         ? Object.freeze({ text: speech, truncatedChars: 0, sentencesDropped: 0 })
-        : budgetedSpeechHead(speech, { maxChars: lengthBudget.maxChars });
+        : budgetedSpeechHead(speech, lengthBudget);
     const text = head.text;
     const bubble = Object.freeze({
       chars: text.length,
@@ -690,7 +690,7 @@ export function attachNativeCompanionContent(
   };
 
   const rearmTurnDeliveryForSteer = (): void => {
-    if (!turnUnit || !opened || revoked || closed) return;
+    if (!(turnUnit && opened) || revoked || closed) return;
     if (turnDelivered && turnParagraphs.length === 0) {
       turnDelivered = false;
     }
@@ -702,8 +702,7 @@ export function attachNativeCompanionContent(
     if (!turnUnit) return withheld(TURN_WITHHELD.messageUnit);
     if (turnDelivered) return withheld(TURN_WITHHELD.alreadyDelivered);
     if (revoked || closed) return withheld(TURN_WITHHELD.stopped);
-    // A turn that said nothing has no bubble: the sound is a head on speech, never a line of its own. It has still ENDED,
-    // and the answer says so.
+    // A turn that said nothing has no bubble: there is no speech to present. It has still ENDED, and the answer says so.
     if (turnParagraphs.length === 0) return withheld(TURN_WITHHELD.nothingToSay);
     const committed = commitTurnBubble(turnParagraphs.join(" "), turnStopReason);
     return Object.freeze({ delivered: 1 as const, bubble: committed.bubble });

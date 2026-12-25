@@ -198,6 +198,7 @@ export function selectPiVariantEntry(
  * is the projection's own tail - read through the same pairing every other operation uses, so an edit that
  * replaced the text is read as the text it now contributes.
  */
+/** @public */
 export function piActivePathTailReplyText(session: Pick<PiVariantBranchSession, "sessionManager">): string | null {
   const entries = projectedEntries(session);
   for (let index = entries.length - 1; index >= 0; index -= 1) {

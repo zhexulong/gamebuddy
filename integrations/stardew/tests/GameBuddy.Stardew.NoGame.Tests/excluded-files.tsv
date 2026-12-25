@@ -103,6 +103,7 @@ ExecutionRequestFingerprintCoverageTests.cs	mod-assembly	ExecutionRequestFingerp
 ExecutionRevisionCasModelPropertyTests.cs	mod-assembly	BridgeSession, BridgeHello, ExecutionManager, ModEntry, DummyMonitor@NativeFarmingContractTests.cs, Netcode, StardewValley (and FsCheck.Xunit, which only the integration project references)
 ExecutionTerminalUniquenessTests.cs	mod-assembly	Netcode, StardewValley, ExecutionManager, BridgeSession, BridgeHello, Farmer
 FacilityActionTests.cs	mod-assembly	Handlers
+FalseNormalObservationAndShopTests.cs	mod-assembly	ExecutionManager, StardewValley, Game1, StardewValley.GameData, TargetFamilyWorld@TargetFamilyCompletenessTests.cs, HeadlessGameWorld@HeadlessGameWorld.cs
 FarmAnimalPetActionTests.cs	mod-assembly	FarmhandExecutionJournal, AdmissionActionabilityProfile
 FarmhandExecutionJournalTests.cs	mod-assembly	FarmhandExecutionAdmission, FarmhandExecutionJournalRecord, FarmhandExecutionJournalState, FarmhandExecutionReceipt, IModGlobalDataPersistence
 FarmhandExecutionJournalWriteCostTests.cs	mod-assembly	FarmhandExecutionJournal, FarmhandExecutionAdmission, FarmhandExecutionJournalRecord, FarmhandExecutionJournalState, FarmhandExecutionReceipt, IModGlobalDataPersistence
@@ -351,7 +352,7 @@ PostconditionSaysWhenItReadTheWorldGateTests.cs	mod-assembly	未能找到类型�
 PublishedTargetTileAddressabilityTests.cs	game	命名空间“Microsoft”中不存在类型或命名空间名“Xna”(是否缺少程序集引用?)
 RadiusWindowBudgetAuthorityTests.cs	mod-assembly	当前上下文中不存在名称“HeadlessGameWorld”
 ReachabilityVerdictClaimTests.cs	game	命名空间“Microsoft”中不存在类型或命名空间名“Xna”(是否缺少程序集引用?)
-RefusalForANonChangingActionGateTests.cs	game	未能找到类型或命名空间名“Netcode”(是否缺少 using 指令或程序集引用?)
+RefusalForANonChangingActionGateTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 RefusalNamesAStepTheCallerCanTakeTests.cs	game	命名空间“Microsoft”中不存在类型或命名空间名“Xna”(是否缺少程序集引用?)
 RefusalNamesItsFactTests.cs	mod-assembly	命名空间“GameBuddy.Stardew”中不存在类型或命名空间名“Navigation”(是否缺少程序集引用?)
 RefusalWithNoAdmissibleActionGateTests.cs	mod-assembly	未能找到类型或命名空间名“ActorDispositionKind”(是否缺少 using 指令或程序集引用?)
@@ -384,7 +385,7 @@ DispositionProjectionSourceShapeTests.cs	game	reads the engine surface the no-ga
 EquipToolReceiptSourceShapeTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 RipeCropFieldSetupRefusalNamesTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 SeamThatWasAdoptedIsNotHandedNullGateTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
-TileTargetRequestSeamTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
+TileTargetRequestSeamSourceShapeTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 ToolApproachContractSourceShapeTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 ToolLightActionTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
 ToolPreconditionUniformityTests.cs	game	reads the engine surface the no-game lane cannot link: the derivation's compiler fixpoint refuses it with only GameBuddy.Stardew.Core referenced (audit-stardew-nogame-subset)
@@ -398,8 +399,34 @@ CutWeedsSwingTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGame
 OfferGiftBoundaryTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 FarmhandGiftLedgerTests.cs	mod-assembly	GameBuddy.Stardew (pure ledger, no engine state)
 AccompanyPlayerGateTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
-RefusalForANonChangingActionGateTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 EngineSwingAimTests.cs	mod-assembly	the population is scanned from integrations/stardew sources through ExecutionManager's own call sites
 ToolSwingSettlementEvidenceTests.cs	mod-assembly	ExecutionManager, StardewValley, HeadlessGameWorld@HeadlessGameWorld.cs
 DeclaredToolSelectionSupport.cs	mod-assembly	the reader returns ExecutionManager members, so the helper needs the Mod assembly too
 GiftProposalSettlementTests.cs	mod-assembly	the three observations are a present/absent flag, two response flags and a deadline, but the verdict names ExecutionState from the Mod assembly
+
+AccompanyPlayerReceiptTests.cs	mod-assembly	ExecutionManager, BridgeExecution, TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Farmer, Microsoft.Xna, HeadlessGameWorld
+ActionRunnerHarness.cs	mod-assembly	ExecutionManager, TargetFamilyWorld, TargetFamilyCompletenessTests, SoundsHelper, StardewValley, Game1, GameLocation, Farmer, Microsoft.Xna, Netcode, IClickableMenu, LocalizedContentManager
+ActionRunnerHarnessTests.cs	mod-assembly	ExecutionManager, TargetFamilyCompletenessTests, StardewValley, Game1, Microsoft.Xna, HeadlessGameWorld
+ActionSurfaceDeterministicMatrixTests.cs	mod-assembly	ExecutionManager, ModEntry, FarmhandActionCatalog, FarmhandActionRouter, FarmhandActionSurfaceExport, BridgeExecution, StardewValley, Game1, Farmer, HeadlessGameWorld
+ActiveExecutionRequestIdTests.cs	mod-assembly	ExecutionManager
+ChestColorAndTextSignDiscoveryTests.cs	mod-assembly	TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Microsoft.Xna, HeadlessGameWorld
+ChestDiscoveryBoundTests.cs	game	StardewValley, Game1, GameLocation, Farmer, Microsoft.Xna, Netcode, HeadlessGameWorld
+CombatFeasibilityTests.cs	game	StardewValley, Game1, Farmer, Microsoft.Xna, HeadlessGameWorld
+CombatScenarioMatrixTests.cs	game	StardewValley, Game1, Farmer, HeadlessGameWorld
+DoorRowNamesItsBuildingTests.cs	mod-assembly	ExecutionManager, StardewValley, Game1, GameLocation, Farmer, Microsoft.Xna, Netcode, LocalizedContentManager, HeadlessGameWorld
+HazardEvadeProductionTests.cs	mod-assembly	ExecutionManager, TargetFamilyCompletenessTests, StardewValley, Game1, Microsoft.Xna, HeadlessGameWorld
+HeadlessDualActorSpikeTests.cs	mod-assembly	TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Game1, Farmer, Microsoft.Xna, Netcode, HeadlessGameWorld
+HistoricalRunnerScenariosTests.cs	mod-assembly	ExecutionManager, Handlers, FarmhandActionCatalog, FarmhandActionRouter, BridgeExecution, SoundsHelper, StardewValley, Game1, GameLocation, Microsoft.Xna, Netcode, IClickableMenu
+MachineTargetResolvedAtExecutionTests.cs	mod-assembly	ExecutionManager, TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Game1, GameLocation, Microsoft.Xna, LocalizedContentManager, HeadlessGameWorld
+ObserveEnvelopeMembersTests.cs	mod-assembly	BridgeObserve, BridgeEnvelope, BridgeProtocol, BridgeScope
+PairedCompanionSpatialSetupTests.cs	mod-assembly	ExecutionManager, TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Game1, Microsoft.Xna, HeadlessGameWorld
+PathClearChainContinuationTests.cs	mod-assembly	ExecutionManager, TargetFamilyWorld, TargetFamilyCompletenessTests, FarmhandExecutionJournal, StardewValley, Game1, Microsoft.Xna, HeadlessGameWorld
+PlaceLabelNamesThePlaceTests.cs	mod-assembly	ExecutionManager, StardewValley, Game1, GameLocation, Netcode, HeadlessGameWorld
+PlaceOwnedObjectResolvedAtExecutionTests.cs	mod-assembly	ExecutionManager, StardewValley, Microsoft.Xna, HeadlessGameWorld
+PlayerSocialQueryTests.cs	mod-assembly	TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, GameLocation, Farmer, HeadlessGameWorld
+RemovePlacedItemStaminaTests.cs	mod-assembly	ExecutionManager, TargetFamilyCompletenessTests, StardewValley, Game1, HeadlessGameWorld
+TargetFamilyCompletenessTests.WorldChain.cs	mod-assembly	ExecutionManager, BridgeScope, TargetFamilyWorld, TargetFamilyCompletenessTests, FarmhandExecutionJournal
+ThirdPartyModItemChainTests.cs	mod-assembly	TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Game1, HeadlessGameWorld
+UseBombFuseLifecycleTests.cs	mod-assembly	ExecutionManager, TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Game1, GameLocation, Microsoft.Xna, HeadlessGameWorld
+WindowModeReleaseTests.cs	mod-assembly	ModEntry, WindowModeController, WindowModeEnvironmentGroup
+OpenGeodeActionSourceShapeTests.cs	mod-assembly	ModEntry, Handlers, FarmhandActionCatalog, BridgeExecution, BridgeEnvelope, BridgeProtocol, BridgeScope, Game1, GameLocation

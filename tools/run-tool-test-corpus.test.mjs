@@ -109,6 +109,8 @@ test("a red member fails the step and is named once, with the derivation still o
     "the responsible member is named once, not once per failing test",
   );
   assert.match(run.stdout, /^ {2}member test:broken · exit 1 · \u2716 the injected suite breaks$/m);
+  assert.match(run.stdout, /^    clue: ✖ the injected suite breaks/m);
+  assert.match(run.stdout, /^    clue: Error: injected$/m);
   assert.doesNotMatch(run.stdout, /corpus_derivation:defect/);
 });
 

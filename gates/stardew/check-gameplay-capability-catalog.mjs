@@ -53,7 +53,7 @@ const basisSourcePath = path.join(root, "design", "legacy", "12_STARDEW_PRIMITIV
  * capabilities replace a label the product no longer publishes. It is read from its own source
  * so this gate never restates the table: `host/src/games/stardew/tools/action-registry.ts` owns it, and a second
  * hand-written copy here would be a disagreement scheduled for later. */
-const hostRegistryPath = path.join(root, "host", "src", "action-registry.ts");
+const hostRegistryPath = path.join(root, "host", "src", "games", "stardew", "tools", "action-registry.ts");
 
 const requiredRecordFields = Object.freeze([
   "intentVariantId",
@@ -171,12 +171,16 @@ export function retiredMigrationFamiliesFromSource(registrySource) {
   const marker = "export const RETIRED_ACTION_POLICY_MIGRATIONS = Object.freeze({";
   const start = registrySource.indexOf(marker);
   if (start < 0) {
-    throw new Error("host/src/games/stardew/tools/action-registry.ts no longer declares RETIRED_ACTION_POLICY_MIGRATIONS.");
+    throw new Error(
+      "host/src/games/stardew/tools/action-registry.ts no longer declares RETIRED_ACTION_POLICY_MIGRATIONS.",
+    );
   }
   const bodyStart = start + marker.length;
   const bodyEnd = registrySource.indexOf("\n});", bodyStart);
   if (bodyEnd < 0) {
-    throw new Error("RETIRED_ACTION_POLICY_MIGRATIONS has no closing brace in host/src/games/stardew/tools/action-registry.ts.");
+    throw new Error(
+      "RETIRED_ACTION_POLICY_MIGRATIONS has no closing brace in host/src/games/stardew/tools/action-registry.ts.",
+    );
   }
   const families = new Map();
   for (const match of registrySource

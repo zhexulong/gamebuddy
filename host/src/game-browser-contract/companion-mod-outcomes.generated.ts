@@ -20,4 +20,5 @@ export const CompanionModOutcome = Type.Union([
   Type.Literal("companion-mod-package-invalid"),
   Type.Literal("companion-mod-deployment-incomplete"),
 ]);
+/** @public */
 export type CompanionModOutcomeV1 = Static<typeof CompanionModOutcome>;

@@ -1230,13 +1230,20 @@ export function ChatsSurfacePanel({
 function memoryViewOf(result: MemoryReadV1): MemoryView {
   const sharedPremises = result.sharedPremises ?? [];
   return result.memories.length === 0
-    ? { kind: "empty", projectionRevision: result.projectionRevision, chapters: result.chapters, sharedPremises }
+    ? {
+        kind: "empty",
+        projectionRevision: result.projectionRevision,
+        chapters: result.chapters,
+        sharedPremises,
+        notes: result.notes,
+      }
     : {
         kind: "ready",
         rows: result.memories,
         projectionRevision: result.projectionRevision,
         chapters: result.chapters,
         sharedPremises,
+        notes: result.notes,
       };
 }
 
@@ -1321,6 +1328,11 @@ export function MemorySurfacePanel({
       | Readonly<{ operation: "create"; content: string }>
       | Readonly<{ operation: "update"; handle: string; content: string }>
       | Readonly<{ operation: "archive"; handle: string }>
+      | Readonly<{ operation: "pin"; handle: string }>
+      | Readonly<{ operation: "unpin"; handle: string }>
+      | Readonly<{ operation: "dismiss_note"; handle: string }>
+      | Readonly<{ operation: "lock_note"; handle: string }>
+      | Readonly<{ operation: "unlock_note"; handle: string }>
       | Readonly<{ operation: "update_chapter"; handle: string; content: string }>
       | Readonly<{ operation: "delete_chapter"; handle: string }>
       | Readonly<{ operation: "shared_premises_edit"; saveId: string; content: string }>
@@ -1625,9 +1637,73 @@ function parseSamplingTemperature(
  * (`PROFILE_BACKUP_AUTHORITIES`); a translated table here would be a second list that omits the
  * next authority the Host adds.
  */
-function ProfileBackupPanel({ api, labels }: Readonly<{ api: ManagementPipelineApi; labels: Messages }>): ReactElement {
+function profileBackupRestoreReasonText(labels: Messages, reason: string): string {
+  switch (reason) {
+    case "document_unreadable":
+      return labels.profileBackupImportReasonDocumentUnreadable;
+    case "format_unrecognized":
+      return labels.profileBackupImportReasonFormatUnrecognized;
+    case "manifest_invalid":
+      return labels.profileBackupImportReasonManifestInvalid;
+    case "deployment_mismatch":
+      return labels.profileBackupImportReasonDeploymentMismatch;
+    case "authority_set_mismatch":
+      return labels.profileBackupImportReasonAuthoritySetMismatch;
+    case "entry_invalid":
+      return labels.profileBackupImportReasonEntryInvalid;
+    case "entry_digest_mismatch":
+      return labels.profileBackupImportReasonEntryDigestMismatch;
+    case "entry_size_mismatch":
+      return labels.profileBackupImportReasonEntrySizeMismatch;
+    case "restore_unwritable":
+      return labels.profileBackupImportReasonRestoreUnwritable;
+    case "apply_failed":
+      return labels.profileBackupImportReasonApplyFailed;
+    default:
+      return labels.profileBackupImportReasonUnknown;
+  }
+}
+
+function ProfileBackupPanel({
+  api,
+  labels,
+  csrfToken,
+}: Readonly<{ api: ManagementPipelineApi; labels: Messages; csrfToken: string }>): ReactElement {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Readonly<{ ok: boolean; text: string }> | null>(null);
+  const importInput = useRef<HTMLInputElement | null>(null);
+  const importBackup = (file: File | undefined): void => {
+    if (busy || file === undefined) return;
+    setBusy(true);
+    setNotice(null);
+    void (async () => {
+      try {
+        const documentText = await file.text();
+        const result = await api.importProfileBackup({ apiVersion: 1, document: documentText }, csrfToken);
+        if (result.status === "staged") {
+          setNotice({
+            ok: true,
+            text: labels.profileBackupImportStaged
+              .replace("{{authorities}}", String(result.authorities))
+              .replace("{{entries}}", String(result.entries)),
+          });
+          return;
+        }
+        let text = labels.profileBackupImportRefused.replace(
+          "{{reason}}",
+          profileBackupRestoreReasonText(labels, result.reason),
+        );
+        if (result.authority !== null)
+          text += labels.profileBackupImportRefusedAuthority.replace("{{authority}}", result.authority);
+        setNotice({ ok: false, text });
+      } catch {
+        setNotice({ ok: false, text: labels.profileBackupImportFailed });
+      } finally {
+        setBusy(false);
+        if (importInput.current !== null) importInput.current.value = "";
+      }
+    })();
+  };
   const exportBackup = (): void => {
     if (busy) return;
     setBusy(true);
@@ -1678,6 +1754,26 @@ function ProfileBackupPanel({ api, labels }: Readonly<{ api: ManagementPipelineA
           onClick={exportBackup}
         >
           {busy ? labels.profileBackupBusy : labels.profileBackupExport}
+        </button>
+        <input
+          ref={importInput}
+          type="file"
+          accept=".json,application/json"
+          className="card-import-file-input"
+          aria-label={labels.profileBackupImport}
+          tabIndex={-1}
+          disabled={busy}
+          data-profile-backup-import-input
+          onChange={(event) => importBackup(event.currentTarget.files?.[0])}
+        />
+        <button
+          type="button"
+          className="small-button"
+          data-profile-backup-import
+          disabled={busy}
+          onClick={() => importInput.current?.click()}
+        >
+          {busy ? labels.profileBackupImportBusy : labels.profileBackupImport}
         </button>
       </div>
       {notice !== null && (
@@ -2536,7 +2632,13 @@ export function SettingsSurfacePanel({
   return (
     <>
       <SurfaceNotice notice={inline} />
-      <div className="settings-tablist" role="tablist" aria-label={labels.settingsPanel} onKeyDown={moveBetweenTabs}>
+      <div
+        className="settings-tablist"
+        role="tablist"
+        tabIndex={0}
+        aria-label={labels.settingsPanel}
+        onKeyDown={moveBetweenTabs}
+      >
         {tabs.map((entry) => (
           <button
             key={entry.id}
@@ -2563,21 +2665,17 @@ export function SettingsSurfacePanel({
         {selectedTab.label}
       </p>
       <SettingsTabPanel id="connection" selected={settingsTab === "connection"}>
-        <div className="settings-tracks" data-settings-tracks>
+        <div data-settings-tracks>
           {/* The channel, and the models it runs: one fact decides whether a reply can happen at all, and
               the two profiles beside it say what that reply is asked with. */}
-          <div className="settings-track" data-settings-track="channel">
-            {connectionRegion}
-          </div>
-          <div className="settings-track" data-settings-track="models">
-            {modelProfilesRegion}
-          </div>
+          <div data-settings-track="channel">{connectionRegion}</div>
+          <div data-settings-track="models">{modelProfilesRegion}</div>
         </div>
       </SettingsTabPanel>
       <SettingsTabPanel id="preferences" selected={settingsTab === "preferences"}>
-        <div className="settings-tracks" data-settings-tracks>
+        <div data-settings-tracks>
           {/* How the companion reads to this player, and how the product is drawn around her. */}
-          <div className="settings-track" data-settings-track="language">
+          <div data-settings-track="language">
             <LanguageSettingsPanel
               languageView={languageView}
               uiLanguageView={uiLanguageView}
@@ -2587,7 +2685,7 @@ export function SettingsSurfacePanel({
               onSelectUiLanguage={mutateUiLocale}
             />
           </div>
-          <div className="settings-track" data-settings-track="appearance">
+          <div data-settings-track="appearance">
             <AppearanceSettingsPanel
               appearanceView={appearanceView}
               labels={labels}
@@ -2597,10 +2695,10 @@ export function SettingsSurfacePanel({
         </div>
       </SettingsTabPanel>
       <SettingsTabPanel id="advanced" selected={settingsTab === "advanced"}>
-        <div className="settings-tracks" data-settings-tracks>
+        <div data-settings-tracks>
           {/* What a player changes about how the model is asked: the game's supplementary instruction and the
               sampler temperature, both open because both are read whenever a request is composed. */}
-          <div className="settings-track" data-settings-track="instructions">
+          <div data-settings-track="instructions">
             <GamePromptAdditionPanel
               view={promptAdditionView}
               draft={promptAddition.value}
@@ -2625,7 +2723,7 @@ export function SettingsSurfacePanel({
             of the rest instead of a thousand pixels below it. A closed row keeps its fields mounted, so a
             half-typed instruction or a chosen device is still there when it is opened again.
           */}
-          <div className="settings-track" data-settings-track="machine">
+          <div data-settings-track="machine">
             <VoiceSettingsPanel
               voiceView={voiceView}
               labels={labels}
@@ -2634,7 +2732,7 @@ export function SettingsSurfacePanel({
               onSelectDevice={(deviceId) => mutateVoice("setOutputDevice", deviceId)}
               onSelectPersona={(persona) => mutateVoice("setPersona", persona)}
             />
-            <ProfileBackupPanel api={api} labels={labels} />
+            <ProfileBackupPanel api={api} labels={labels} csrfToken={csrfToken} />
             {/* The one disclosure this surface already had, and the last block of its column: a `<details>`
                 grows its own column and cannot move the other one (`[data-settings-tracks]` aligns its
                 tracks at their start). */}

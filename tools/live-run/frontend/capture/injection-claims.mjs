@@ -40,6 +40,7 @@ const { injectionFacts, readCapturedRequests } = observation;
 export const INJECTION_CLAIMS = Object.freeze(["memory", "playerMemory", "worldBook", "preset"]);
 
 /** A claim's verdict vocabulary. `proven` is the only member that says the context reached the provider. */
+/** @public */
 export const CLAIM_VERDICTS = Object.freeze([
   "proven",
   "carried_direction_failed",

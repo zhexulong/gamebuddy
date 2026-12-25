@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import test from "node:test";
 import { readWorldBook, validateWorldBook, writeWorldBook, type WorldBook, type WorldBookEntry } from "../worldbook.js";
 import type { UpdateCompanionWorldBookCommandV1 } from "./browser-contract/index.js";
@@ -124,7 +124,7 @@ const [GREENHOUSE, SPRINKLER, RAIN] = [0, 1, 2] as const;
 
 /** A temp root holding the card's own book. */
 async function bookRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-world-book-carry-"));
+  const root = await canonicalTestRoot("gamebuddy-world-book-carry-");
   await writeWorldBook(join(root, "worldbook.json"), cardBook());
   return root;
 }

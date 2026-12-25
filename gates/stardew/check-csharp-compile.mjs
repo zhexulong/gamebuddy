@@ -85,6 +85,12 @@ export const EXCLUSIONS = Object.freeze([
   },
   {
     project:
+      "integrations/stardew/tests/GameBuddy.Stardew.HeadlessActionRunner/GameBuddy.Stardew.HeadlessActionRunner.csproj",
+    refusal: "The mod build package can't find your game folder",
+    cost: "the headless action runner is not compile-checked here; it inherits the Mod's prerequisite through its project reference",
+  },
+  {
+    project:
       "tools/stardew-navigation-multisource-characterization/StardewNavigationMultiSourceCharacterization.csproj",
     refusal: "ProductionModBuildPath is required",
     cost: "the multisource characterization probe is not compile-checked here",
@@ -168,7 +174,18 @@ function gamePathArguments() {
 function build(project, root) {
   const built = spawnSync(
     "dotnet",
-    ["build", project, "-c", CONFIGURATION, "--nologo", "-v", "q", ...gamePathArguments()],
+    [
+      "build",
+      project,
+      "-c",
+      CONFIGURATION,
+      "--nologo",
+      "-v",
+      "q",
+      "--disable-build-servers",
+      "-p:UseSharedCompilation=false",
+      ...gamePathArguments(),
+    ],
     { cwd: root, encoding: "utf8", windowsHide: true, timeout: BUILD_TIMEOUT_MS },
   );
   return { exitCode: built.status ?? 1, output: `${built.stdout ?? ""}${built.stderr ?? ""}` };

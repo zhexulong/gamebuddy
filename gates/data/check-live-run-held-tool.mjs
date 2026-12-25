@@ -22,6 +22,13 @@
  *
  * Exit 0 passed, 1 failed, 2 blocked (no readable run), 3 unmeasured (no tool receipts).
  */
+export const gateDeclaration = {
+  id: "check-live-run-held-tool",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
 import { existsSync, readFileSync } from "node:fs";
 
 /** How many tool receipts a run must have before "the hand never moved" is a statement rather than a small sample. */

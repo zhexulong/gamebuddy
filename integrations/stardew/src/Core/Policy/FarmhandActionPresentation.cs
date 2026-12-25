@@ -171,7 +171,7 @@ public static class FarmhandActionPresentationCatalog
             ["sweep_scythe"] = new FarmhandActionPresentation(
                 @"Sweep the Scythe Arc",
                 ["tool", "weed", "grass"]),
-            ["use_mine_ladder"] = new FarmhandActionPresentation(
+            ["exit_mine"] = new FarmhandActionPresentation(
                 @"Leave the mine by its ladder",
                 ["mine_entrance"]),
             ["load_building_chest"] = new FarmhandActionPresentation(
@@ -204,6 +204,9 @@ public static class FarmhandActionPresentationCatalog
             ["use_bomb"] = new FarmhandActionPresentation(
                 @"Place a bomb and let it go off",
                 ["bomb", "tile"]),
+            ["clear_twig"] = new FarmhandActionPresentation(
+                @"Clear ground twig litter",
+                ["world_object"]),
             ["remove_placed_item"] = new FarmhandActionPresentation(
                 @"Remove a placed object",
                 ["world_object"]),

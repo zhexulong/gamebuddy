@@ -123,7 +123,7 @@ async function mountGame(page: Page, options: Readonly<{ locale?: string; publis
   );
   await page.route(/\/api\/tavern\/v1\/chats(\?|$)/, (route) => route.fulfill(jsonOk({ apiVersion: 1, chats: [] })));
   await page.route("**/api/tavern/v1/memory", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: [], chapters: [] })),
+    route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: [], chapters: [], notes: [] })),
   );
   await page.route("**/api/tavern/v1/world-info", (route) =>
     route.fulfill(jsonOk({ state: "none", revision: worldBookRevision, items: [] })),
@@ -192,7 +192,7 @@ async function readDrawer(page: Page): Promise<DrawerReading> {
         ...box(child)!,
       })),
       board: box(board),
-      activate: box(drawer.querySelector('[data-testid="game-activate"]')),
+      activate: box(drawer.querySelector('[data-testid="game-reread"]')),
       install: box(document.querySelector(".game-installation-panel")),
       blankUnderBoard,
     };
@@ -232,7 +232,7 @@ test("the empty capability board does not occupy half the drawer alone", async (
   // next false alarm; the structure it was standing in for is asserted around it, above (no blank
   // under the board) and below (no overlaps).
 
-  // The reading order is untouched: the guide leads, and the board still follows it in the DOM.
+  // The reading order is untouched: the next-step group leads, and the board still follows it in the DOM.
   expect(wide.order[0], "the guide is still the first group").toBe("game-group-next-step");
   const boardIndex = wide.order.indexOf("game-capability-board");
   expect(boardIndex, "and the board still follows it").toBeGreaterThan(0);

@@ -7,7 +7,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { setTimeout as sleep } from "node:timers/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -86,26 +85,32 @@ test("the exporter is built from the current catalog before its bytes are compar
   // it ran a Debug DLL built before the catalog edit - stale bytes on both sides compare equal, so the gate reported a fresh tree while
   // the tree was three artifacts behind. Building here closes that class: the comparison can only be between the current sources and the
   // committed artifacts.
-  const result = await Promise.race([
-    new Promise((resolve, reject) => {
-      const child = spawn("dotnet", ["build", EXPORT_PROJECT, "-c", "Debug", "--nologo", "-v", "q"], {
-        cwd: TEST_DIRECTORY,
-        shell: false,
-        windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      const stderr = [];
-      child.stdout.on("data", () => undefined);
-      child.stderr.on("data", (chunk) => stderr.push(chunk));
-      child.on("error", reject);
-      child.on("close", (code, signal) => resolve({ code, signal, stderr: Buffer.concat(stderr) }));
-    }),
+  const build = new Promise((resolve, reject) => {
+    const child = spawn("dotnet", ["build", EXPORT_PROJECT, "-c", "Debug", "--nologo", "-v", "q"], {
+      cwd: TEST_DIRECTORY,
+      shell: false,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const stderr = [];
+    child.stdout.on("data", () => undefined);
+    child.stderr.on("data", (chunk) => stderr.push(chunk));
+    child.on("error", reject);
+    child.on("close", (code, signal) => resolve({ code, signal, stderr: Buffer.concat(stderr) }));
+  });
+  let timer;
+  const timeout = new Promise((_, reject) => {
     // A `dotnet build` that never returns must fail this test BY NAME rather than hold the suite open: the build can sit
-    // on a locked output directory, and this runs on every commit that touches the catalog.
-    sleep(180_000).then(() => {
-      throw new Error("action_surface_export_build_timeout:180000ms");
-    }),
-  ]);
+    // on a locked output directory, and this runs on every commit that touches the catalog. The timer is cleared when
+    // the build settles so a fast build does not hold the runner's event loop open for the full budget.
+    timer = setTimeout(() => reject(new Error("action_surface_export_build_timeout:180000ms")), 180_000);
+  });
+  let result;
+  try {
+    result = await Promise.race([build, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 
   assert.equal(
     result.code,

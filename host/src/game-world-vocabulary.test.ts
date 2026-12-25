@@ -1963,7 +1963,7 @@ test("a_row_states_the_state_its_producer_carries: the merged rows print each ph
   );
   // ONE FAMILY, TWO DIRECTIONS, AND THE LINE HAS TO SAY WHICH. MEASURED round f4c1fc76 (2026-12-08): a floor published its
   // way out and its way down under one family with nothing between them, the companion pressed the exit ladder with
-  // `use_mine_ladder`, and `deepestMineAtLeast: 2` was unreachable - 293 `mineLevel` readings, every one `1`.
+  // `exit_mine`, and `deepestMineAtLeast: 2` was unreachable - 293 `mineLevel` readings, every one `1`.
   const mineFloor = render({
     mineEntranceTargets: [
       { targetId: "mine_entrance_0000000000000010", x: 10, y: 3, kind: "exit" },

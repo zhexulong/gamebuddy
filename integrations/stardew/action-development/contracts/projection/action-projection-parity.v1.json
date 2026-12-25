@@ -378,7 +378,7 @@
         ]
       },
       {
-        "actionId": "use_mine_ladder",
+        "actionId": "exit_mine",
         "identityVersion": 1,
         "lifecycle": "live_verified",
         "kind": "execution",
@@ -1424,6 +1424,61 @@
         ]
       },
       {
+        "actionId": "clear_twig",
+        "identityVersion": 1,
+        "lifecycle": "published",
+        "kind": "execution",
+        "argumentSchema": {
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "expectedTargetId": {
+            "type": "string",
+            "description": "The identity of the object on this tile. OMIT IT: the body mints it from the LIVE tile at execution (`resolvedAtExecution`), by the family this action's own row declares, and the receipt states `targetId_source=resolved_at_execution` with the identity and kind it used. Sent anyway, it is compared against what the tile holds now and a different object answers `<action>_target_changed:<expected>:<found>`.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "outputFacts": {},
+        "resourceTemplate": {
+          "claims": [
+            {
+              "key": "embodied_actor",
+              "value": "ScopePlayer"
+            },
+            {
+              "key": "tool:axe",
+              "value": "AnyUpgrade"
+            }
+          ]
+        },
+        "effect": "write",
+        "postcondition": {
+          "name": "placed_item_removed"
+        },
+        "targetFamily": "worldObjectTargets",
+        "nativeBinding": "Object.performToolAction",
+        "effects": {
+          "declared": [],
+          "none": "addressed_row_only"
+        },
+        "label": "Clear ground twig litter",
+        "targetKinds": [
+          "world_object"
+        ],
+        "clears": [
+          "twig"
+        ]
+      },
+      {
         "actionId": "remove_placed_item",
         "identityVersion": 1,
         "lifecycle": "live_verified",
@@ -1480,9 +1535,6 @@
         "label": "Remove a placed object",
         "targetKinds": [
           "world_object"
-        ],
-        "clears": [
-          "twig"
         ]
       },
       {
@@ -5247,7 +5299,7 @@
       "use_raft",
       "mount_transport",
       "enter_mine",
-      "use_mine_ladder",
+      "exit_mine",
       "enter_exit",
       "till_soil",
       "pickup_item",
@@ -5266,6 +5318,7 @@
       "bait_crab_pot",
       "place_owned_object",
       "use_bomb",
+      "clear_twig",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",
@@ -5379,7 +5432,7 @@
       "use_raft",
       "mount_transport",
       "enter_mine",
-      "use_mine_ladder",
+      "exit_mine",
       "enter_exit",
       "till_soil",
       "water_crop",
@@ -5397,6 +5450,7 @@
       "bait_crab_pot",
       "place_owned_object",
       "use_bomb",
+      "clear_twig",
       "remove_placed_item",
       "move_placed_furniture",
       "break_container",

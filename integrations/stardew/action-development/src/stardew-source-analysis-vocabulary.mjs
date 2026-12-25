@@ -52,7 +52,7 @@
  * `shake` and `performRemoveAction` are the two halves of the same statement - the player acted on
  * an object - and both carry registered seams (`harvest_bush`, `shake_tree`, `harvest_fruit_tree`;
  * `move_placed_furniture`), so they were already in the swept population. `answerDialogue` is the
- * player's answer to a dialogue, which `answer_dialogue`, `ride_bus` and `use_mine_ladder` all
+ * player's answer to a dialogue, which `answer_dialogue`, `ride_bus` and `exit_mine` all
  * settle on.
  */
 export const STARDEW_INTERACTION_SHAPES = Object.freeze([

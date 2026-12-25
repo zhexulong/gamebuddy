@@ -353,6 +353,7 @@ function resolveSecondaryBindings(snapshot, contract) {
  * The finding is one line, and it carries both sides: a reader must be able to see WHICH argument differs without
  * re-running anything.
  */
+/** @public */
 export function compareRequests(action, runnerRequests, contractRequests) {
   const runner = (runnerRequests ?? []).map(canonicalFrame);
   const contract = (contractRequests ?? []).map(canonicalFrame);
@@ -1241,6 +1242,7 @@ export async function main(argv) {
 }
 
 /** `derived` facts for one action, used by `--dry-run` on an ad-hoc invocation and by the tests. */
+/** @public */
 export function derivedFactsFor(actionId) {
   return deriveActionFacts(actionId);
 }

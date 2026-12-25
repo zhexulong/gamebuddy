@@ -3,10 +3,6 @@
   "note": "Line-range citations of source code, recorded from a real scan by `node gates/stardew/check-stardew-source-citations.mjs --update` and never by hand. Each row is `{ path, cited }`: the file the claim is written in and the citation text, with no line number. A row whose citation is converted stops matching and reds the gate until it is deleted; a range that is not recorded here is red the moment it lands. Converting a citation changes the tree, then `--update` records what is left.",
   "rows": [
     {
-      "path": "desktop/GameBuddy.Desktop.Tests/GuardianPerAttemptTopologyTests.cs",
-      "cited": "WindowsNative.cs:95-97"
-    },
-    {
       "path": "dialogue-web/tests/i18n.test.mjs",
       "cited": "CompanionCabinProvisioning.cs:250-258"
     },
@@ -141,26 +137,6 @@
     {
       "path": "host/src/body-program-script.test.ts",
       "cited": "farmhandexecutioncontroller.modalactions.cs:129-131"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-launch-native-parity.test.ts",
-      "cited": "GuardianSupervisor.cs:362-367"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-launch-native-parity.test.ts",
-      "cited": "GuardianSupervisor.cs:396-400"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-platform.test.ts",
-      "cited": "DesktopHostBootstrapBroker.cs:198-215"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-platform.ts",
-      "cited": "DesktopHostBootstrapBroker.cs:198-215"
-    },
-    {
-      "path": "host/src/composition/stardew/stardew-guardian-platform.ts",
-      "cited": "WindowsJobRecoveryClassifier.cs:33-40"
     },
     {
       "path": "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts",
@@ -695,22 +671,6 @@
       "cited": "farmhandexecutioncontroller.targetdiscovery.cs:1068-1080"
     },
     {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:245-252"
-    },
-    {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:268-286"
-    },
-    {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "DesktopHostBootstrapBroker.cs:60-79"
-    },
-    {
-      "path": "tools/lib/guardian-role-broker.mjs",
-      "cited": "GuardianSupervisor.cs:143-162"
-    },
-    {
       "path": "tools/lib/multiday-baseline.mjs",
       "cited": "StardewSalientEventHooks.cs:64-75"
     },
@@ -740,10 +700,6 @@
     },
     {
       "path": "tools/live-run/frontend/capture/game-launch-verdict.mjs",
-      "cited": "HostFarmhandProvisioner.cs:572-580"
-    },
-    {
-      "path": "tools/live-run/frontend/capture/w-game-launch.cjs",
       "cited": "HostFarmhandProvisioner.cs:572-580"
     },
     {

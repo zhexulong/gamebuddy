@@ -42,7 +42,7 @@ import { checkRefusalActionNames, FINDING, readHoldKinds } from "./check-refusal
 
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(HERE, "..");
+const REPO_ROOT = path.resolve(HERE, "..", "..");
 const CHECKER = path.join(HERE, "check-refusal-action-names.mjs");
 
 /** The commit before this unit: the tree that shipped both spellings of the missing action. */

@@ -2,12 +2,12 @@
 //   invalid required-input references` (tools/ci-snapshot.test.mjs)
 import assert from "node:assert/strict";
 import { execFile as execFileCallback } from "node:child_process";
-import { chmod, cp, link, lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, cp, link, lstat, mkdir, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import nodeTest from "node:test";
 import { promisify } from "node:util";
 import { cleanupAtomicDirectory, commitAtomicDirectory, prepareAtomicDirectory } from "./lib/atomic-directory.mjs";
+import { canonicalTestRoot } from "./lib/canonical-test-root.mjs";
 import { REQUIRED_INPUTS_PATH, REQUIRED_INPUTS_SCHEMA, sha256 } from "./ci-snapshot-lib.mjs";
 import { createCiSnapshot } from "./create-ci-snapshot.mjs";
 import { materializeCiSnapshot } from "./materialize-ci-snapshot.mjs";
@@ -27,10 +27,11 @@ async function git(root, args) {
   return await execFile("git", args, { cwd: root, windowsHide: true });
 }
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-ci-snapshot-"));
+  const root = canonicalTestRoot("gamebuddy-ci-snapshot-");
   await git(root, ["init", "--initial-branch=main"]);
   await git(root, ["config", "user.name", "Snapshot Test"]);
   await git(root, ["config", "user.email", "snapshot@example.invalid"]);
+  await git(root, ["config", "core.autocrlf", "false"]);
   await mkdir(join(root, ".ci"), { recursive: true });
   await mkdir(join(root, "src"), { recursive: true });
   await writeFile(join(root, "README.md"), "base\n");
@@ -202,7 +203,7 @@ test("rejects an existing snapshot directory rather than mixing evidence", async
   }));
 
 test("fails closed when a competing destination appears before transactional commit", async () => {
-  const parent = await mkdtemp(join(tmpdir(), "gamebuddy-ci-transaction-"));
+  const parent = canonicalTestRoot("gamebuddy-ci-transaction-");
   const output = join(parent, "snapshot");
   const transaction = await prepareAtomicDirectory(output, { code: "ci_snapshot" });
   try {

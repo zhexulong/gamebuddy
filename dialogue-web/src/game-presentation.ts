@@ -211,6 +211,9 @@ const SOURCE_READ_FAILURE_DIAGNOSTICS: readonly string[] = [
   // Steam client is missing.
   "microsoft-store-unavailable",
   "microsoft-store-root-unreadable",
+  // A folder whose mod-loader state could not be read: the search is incomplete, not a folder
+  // confirmed to be missing SMAPI.
+  "mod-loader-unreadable",
 ];
 
 /**

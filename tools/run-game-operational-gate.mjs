@@ -164,7 +164,9 @@ export async function runOperationalGateIpc({
     teardownHandle.unref?.();
     void Promise.resolve(termination).then(
       (terminated) => {
-        if (terminated !== true) finish(blocked("teardown_failure"));
+        if (terminated === true) return;
+        if (outcome?.state === "PASSED" && !childExited) return;
+        finish(blocked("teardown_failure"));
       },
       () => finish(blocked("teardown_failure")),
     );
@@ -182,6 +184,18 @@ export async function runOperationalGateIpc({
     terminate();
   };
 
+  const armTimeout = () => {
+    if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+    timeoutHandle = setTimeout(() => {
+      if (phase === "tearing_down") finish(blocked("teardown_failure"));
+      else {
+        outcome = gateFailed("harness_timeout");
+        terminate();
+      }
+    }, timeoutMs);
+    timeoutHandle.unref?.();
+  };
+
   const onMessage = (message) => {
     if (settled) return;
     if (phase === "awaiting_ready") {
@@ -196,6 +210,7 @@ export async function runOperationalGateIpc({
       }
       ready = candidate;
       phase = "dispatching";
+      armTimeout();
       dispatchCount += 1;
       if (dispatchCount !== 1) {
         fail("game_task_dispatch_duplicate");
@@ -271,7 +286,8 @@ export async function runOperationalGateIpc({
   };
 
   const onDisconnect = () => {
-    fail(phase === "tearing_down" ? "teardown_failure" : "game_task_disconnect");
+    if (phase === "tearing_down") return;
+    fail("game_task_disconnect");
   };
 
   const onError = () => {
@@ -314,14 +330,7 @@ export async function runOperationalGateIpc({
     return blocked("operational_gate_transport_unavailable");
   }
 
-  timeoutHandle = setTimeout(() => {
-    if (phase === "tearing_down") finish(blocked("teardown_failure"));
-    else {
-      outcome = gateFailed("harness_timeout");
-      terminate();
-    }
-  }, timeoutMs);
-  timeoutHandle.unref?.();
+  armTimeout();
   return resultPromise;
 }
 

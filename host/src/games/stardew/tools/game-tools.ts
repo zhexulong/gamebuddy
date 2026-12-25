@@ -1208,28 +1208,27 @@ export function createStardewObservationTools(
       // A LOCAL READ IS NOT WHERE THE WORLD IS RE-STATED. MEASURED `multiplayer-loop-1d1b05d0`: twenty rectangle reads in
       // one day each re-appended roughly 1.4 KB of the whole `<world-state>` behind the rows she had just read. The rule
       // is stated once, here, in the schema she reads before every call - not repeated back inside each answer.
-      "Only the no-argument call states the whole world (`<world-state>`: clock, weather, every published family); a `select` or `tiles` answer is the local reading of what you asked and does not repeat it, so call this tool with no arguments when you need the world itself. " +
-      "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, and `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), grouping empty tiles by `surface` (`土地`/`泥地`/`草地`/`石地`/`木地`/`铺地`/`水面`) and state deviations (`不可锄`/`可过`/`不可过`/`已锄`/`已浇水`/`有作物`/`青苔`) and populating `snapshot.observed` (this rectangle) plus `snapshot.observedOnThisMap` (every rectangle you have read on this map) for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
-      "`tiles` with no `kinds` is the same per-tile read for exactly the coordinates named: a tile far outside the published snapshot is still read, so name the coordinates rather than widening a rectangle around them. " +
-      "`kinds` names the published ROW families - the targets standing in the world (`weedTargets`, `soilTiles`, `debrisTargets`, ...); a name that is no row family refuses and says where that fact is read. " +
+      "Only the no-argument call states the whole world (`<world-state>`: clock, weather, every published family); a `select` or `tiles` answer is the local reading and does not repeat it. " +
+      "One `select` with `x` and `y` and no `kinds` reads a per-tile rectangle in one call (`tillable`, `occupant`, `occupantKind`, `hoed`, `watered`, `crop`, `passable`, `surface`, `detail`, `treeSpecies`/`treeGrowthStage`/`treeMoss`/`treeStump`/`treeTapped`), settling `snapshot.observed` (this rectangle) and `snapshot.observedOnThisMap` (every rectangle read on this map) for `stardew_plan_work` (oversized rectangles refuse with limit vs size). " +
+      "`tiles` is the same per-tile read for those coordinates, even far outside the snapshot. " +
+      "`kinds` names the published ROW families - the targets standing in the world (`weedTargets`, `soilTiles`, `debrisTargets`, ...); unknown names refuse and say where to read. " +
       // THE SENTENCE A PLAUSIBLE GUESS NEEDED. MEASURED `multiplayer-loop-cf23f2ae`: she wrote `limit` INSIDE a
       // condition and Pi's own validator refused the call before this tool ever ran, with a sentence that names neither
       // the key nor where it belongs. `limit` is a sibling of `select`; nothing she could read said so.
-      "One `select` condition holds exactly `x`, `y` and `kinds` - nothing else: `limit` is a sibling of `select`, written beside it, never inside a condition. " +
+      "One `select` condition holds exactly `x`, `y` and `kinds` - nothing else: `limit` is a sibling of `select`, never inside a condition. " +
       "`limit` (1-" +
       String(OBSERVATION_SELECTION_ROWS_LIMIT_MAX) +
       ", default " +
       String(MAX_TARGET_TILES_SHOWN) +
-      ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing tiles (`UNREADABLE`), and unmeasured kinds (`NOT MEASURED`). " +
+      ") caps rows per kind, counting `omitted`. Answers distinguish empty (`EMPTY`), missing (`UNREADABLE`), and unmeasured (`NOT MEASURED`). " +
       // THE FALSE FRIEND. `stardew_observe` takes no `subject`: a model that asks it for the inventory gets a schema refusal
       // and spends another turn guessing (`cf5a22e4` did exactly that on its fifth call). The reading lives in
       // `stardew_look_up`, and naming it here is the whole correction - no argument, no alias, no second spelling. The
       // SAME confusion one argument over: the blind eval asked for `kinds: ["toolSlots"]`, an ACTOR fact the observation
       // payload carries, so the actor's own facts are named here as facts of the payload rather than of the world.
-      "The inventory, a catalog entry, or a published action's own description is read by `stardew_look_up`, not here: this " +
-      "tool takes no `subject`. The actor's own facts - the pack, its tool slots, the tool in hand, stamina - are no row " +
-      "families: the payload carries them under their own names (`snapshot.toolSlots`, `snapshot.inventoryItemFacts`, " +
-      "...). " +
+      "The inventory, a catalog entry, or an action's own description is read by `stardew_look_up`, not here: this " +
+      "tool takes no `subject`. The actor's own facts - pack, tool slots, tool in hand, stamina - are no ROW " +
+      "families: the payload carries them (`snapshot.toolSlots`, `snapshot.inventoryItemFacts`, ...). " +
       "`select` is not a map-wide search: with `kinds` it filters already-published rows, and without `kinds` it reads one local tile rectangle (capped at 4096 tiles). " +
       "For map-wide facts use `stardew_look_up` (`shops`, `npcs`, `players`, `crops`); use `stardew_find_destination` for travel destinations.",
     parameters: Type.Object(
@@ -1581,7 +1580,7 @@ export function createStardewObservationTools(
     name: "stardew_search_interactions",
     label: "Search Stardew Interactions",
     description:
-      "Search the live Stardew interaction surface by keyword (empty query lists up to `limit` entries with `omitted` count). Excludes denied/unpublished actions. THE WORDS ARE THE MOD'S OWN ENGLISH: ids and labels read 'cut_weeds', 'Break a rock' — a query in another language matches nothing, and an empty answer carries a sample of what exists so the vocabulary can be read off it.",
+      "Search the live Stardew interaction surface by keyword (empty query lists up to `limit` entries with `omitted` count). Excludes denied/unpublished actions. THE WORDS ARE THE MOD'S OWN ENGLISH: ids and labels read 'cut_weeds' (the builder method `stardew_plan_work` exposes) and 'Break a rock' — a query in another language matches nothing, and an empty answer carries a sample of what exists so the vocabulary can be read off it.",
     parameters: Type.Object({
       query: Type.String({
         minLength: 0,
@@ -2370,8 +2369,10 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
       "Refill one selected, partially filled Watering Can from a live adjacent native water source. x, y and expectedTargetId must be copied exactly from the refillWateringCanTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). slot may be omitted; the body resolves it from the live target at execution.",
     remove_fence:
       "Take one placed fence or fence gate off its tile with the tool the fence's own data accepts. x, y, expectedTargetId and the TOOL's slot must be copied exactly from the worldObjectTargets entry of the MOST RECENT observe result. Fence.performToolAction answers false on every branch, including the one that destroyed the fence, so success is the fence GONE from the location plus the drops it produced; a tool that cannot remove that exact fence is refused by name (`remove_fence_tool_cannot_remove_target`).",
+    clear_twig:
+      "Clear one wild twig-litter object (`occupantKind: twig`) on a farm or mine tile with an Axe from the pack. Read x and y (and optionally expectedTargetId from the `worldObjectTargets` entry of the most recent observe result; omit expectedTargetId to resolve the live twig at execution). This action refuses any non-twig target (`clear_twig_target_not_twig`) and proves the tile is empty afterwards; player-placed objects and containers use `remove_placed_item`.",
     remove_placed_item:
-      "Remove a placed object from the world: slot is optional because the handler picks an Axe or Pickaxe from the pack and restores the previous selection on exit (or pass a tool slot from toolSlots). Pass x and y (and optionally expectedTargetId from worldObjectTargets, or omit expectedTargetId to resolve the live object at (x, y) on execution). A pack with neither tool, or a tool that cannot remove THIS object, is refused by name, and success is the object GONE from the tile.",
+      "Remove one player-placed object from the world: slot is optional because the handler picks an Axe or Pickaxe from the pack and restores the previous selection on exit (or pass a tool slot from toolSlots). Pass x and y (and optionally expectedTargetId from worldObjectTargets, or omit expectedTargetId to resolve the live object at (x, y) on execution). Wild twig litter is refused (`remove_placed_item_target_is_natural_litter`) and belongs to `clear_twig`; containers use `break_container`, fences use `remove_fence`, furniture uses `move_placed_furniture`.",
     respond_level_up:
       'Settle the level-up the actor is being shown (do not use dismiss_modal on LevelUpMenu): choice "confirm" for an ordinary level, or "branch_a"/"branch_b" for one of the two professions a level-5 or level-10 menu offers. For ordinary levels ("confirm"), `snapshot.pendingLevelUps` contains `"skill@level"` strings (NOT objects and NOT passable directly as `expectedSkill`); parse each via `const [s, l] = String(u).split("@").map(Number); builder.respond_level_up({ choice: "confirm", expectedSkill: s, expectedLevel: l })` (e.g. `"3@1"` -> expectedSkill: 3, expectedLevel: 1), or read the `Modal: LevelUpMenu` line in `<world-state>`. `snapshot.pendingLevelUpChoices` is populated only for level-5/10 profession menus.',
     ride_bus:
@@ -2416,7 +2417,7 @@ export const DECLARED_ACTION_TOOL_DESCRIPTIONS: Readonly<Record<StardewDescripto
       "Put one crafted explosive from the pack on a tile you name yourself and let the game's own fuse run out. Before lighting it the Mod checks that a reachable tile outside the blast square exists; if not it refuses bomb_no_escape_path without consuming the bomb. slot, x, y and expectedQualifiedItemId must be copied exactly from the MOST RECENT observe result for the current location: slot is the backpack slot holding the bomb (a `toolSlots` row lists tools only, so an item's slot comes from `inventoryItemFacts`) and expectedQualifiedItemId is that stack's own `(O)` id. There is no target id to copy: a bomb goes on a bare tile the caller names, and discovery publishes no 'a tile a bomb may go on' family. Every refusal happens before anything is placed and names its cause: `bomb_not_held` (the pack does not hold that explosive), `bomb_target_out_of_map`, `bomb_target_not_standable` (the engine's own placement predicate), `bomb_would_catch_a_farmer` and `bomb_would_catch_a_building` (the blast square holds another player, a building or a machine - refused, never warned about). Success is `bomb_detonated`, which requires the engine's own sprite to have run its whole fuse out; a fuse that did not finish is `bomb_fuse_interrupted`, so never report the placement call as the explosion.",
     use_item:
       "Eat one ordinary edible Farmhand inventory item. This does NOT use a tool on a world object; for that use stardew_break_resource_clump, stardew_chop_tree, stardew_break_rock, stardew_clear_hoedirt, stardew_refill_watering_can, stardew_harvest_crop, stardew_cut_weeds, stardew_cut_grass or stardew_till_soil instead. slot and expectedQualifiedItemId must be copied exactly from the foodTargets entries of the MOST RECENT observe result for the current location (never invent or guess coordinates). The item is consumed as the action is accepted, so a later interruption does not un-eat it. Native eating animation and the authoritative receipt determine completion.",
-    use_mine_ladder:
+    exit_mine:
       "Leave the mine level you are inside through its own exit ladder, so you are not trapped when nothing can be mined. x, y must be copied exactly from the mineEntranceTargets entries of the most recent observe result: inside a mine level that family publishes the ladder tiles, and the exit ladder is the one this action owns. The game opens its own Leave question and performs the warp, so no destination is accepted here. A row that belongs to the DESCENDING ladder is refused by name and points at stardew_enter_mine; to choose a floor you have already reached, use stardew_select_mine_elevator_floor. expectedTargetId may be omitted; the body resolves it from the live target at execution.",
     use_obelisk:
       "Activate a discovered warp obelisk. Stand within reach of it first. Read the opaque target id, `route`, tile and `destination` from the `obeliskTargets` entries of the most recent observation. The Mod chooses the destination from the target itself (a Data/Buildings obelisk building, or the island farm obelisk tile), so name the structure and never a destination; the arrival is the terminal, not the dispatch.",

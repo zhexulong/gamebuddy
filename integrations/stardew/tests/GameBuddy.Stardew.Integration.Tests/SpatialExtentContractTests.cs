@@ -52,6 +52,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Collection(HeadlessGameWorld.Collection)]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the spatial extent contract source while its behaviour tests drive real extents, keeping the source rule beside the extent cases it guards
 public sealed class SpatialExtentContractTests
 {
     /// <summary>The footprint disagreement, in the vocabulary the rest of this repository uses for a gate finding.</summary>

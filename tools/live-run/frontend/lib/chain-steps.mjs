@@ -24,10 +24,9 @@
 // `chain-steps.test.mjs` against `phases/drivers.mjs` and the capture source itself.
 //
 // `gap:<reason>` - the READING is missing: a seam exists, its fact is written by any ordinary run, and no
-// driver opens it. No step is declared this way today. The four that were - `owner.json`, the session document,
-// the recovery journal and her client's trace - are read by `w-game-launch` through `capture/run-records.cjs`,
-// one reader per fact, each with its own named absence. The form stays because the next seam will need it, and
-// `namedGaps()` prints its population so an empty bucket is visible as empty rather than assumed gone.
+// driver opens it. No step is declared this way today. The browser-launched OOBE/daily readings retired with
+// the browser lifecycle controls; the form stays because the next seam will need it, and `namedGaps()` prints
+// its population so an empty bucket is visible as empty rather than assumed gone.
 //
 // `elsewhere:<owner>` - the FACT is not this kit's to produce at all. One step is declared this way:
 // `daily-play` (the player says something to her in the world). It belongs to the GAME LANE, because the
@@ -42,9 +41,8 @@
 // An `elsewhere:` step carries an `owner` from `ELSEWHERE_OWNERS` and a one-line `reason`, and
 // `chain-steps.test.mjs` prints the population of each form so a defect cannot be parked in the new one.
 //
-// Her turn account used to be a fifth reading gap and is not one any more: the Host prints
-// `GAME_TURN_ACCOUNT` on the product entry's stderr, `phases/launch.mjs` keeps those bytes in a file, and
-// `capture/turn-account.cjs` reads the line `w-game-launch` waits for (`daily-agent-awake`).
+// The Host prints `GAME_TURN_ACCOUNT` on the product entry's stderr, `phases/launch.mjs` keeps those bytes in
+// a file, and `capture/turn-account.cjs` reads the account member `daily-play` names below.
 //
 // One fact per step, and it is a literal that the named driver (or a capture module that driver
 // requires) really writes. Two spellings of one fact is how a table starts disagreeing with itself.
@@ -87,237 +85,7 @@ const step = (entry) => Object.freeze({ kind: "step", ...entry });
  * that wants to point at one line quotes it in its own prose.
  */
 export const CHAIN_STEPS = Object.freeze([
-  // ---------------------------------------------------------------- OOBE: a player's first ever run
-  step({
-    id: "oobe-installation-registered",
-    chain: "oobe",
-    title: "the installation is registered",
-    driver: "w-game-launch",
-    fact: 'prerequisites === "met"',
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts registerInstallationLocator",
-  }),
-  step({
-    id: "oobe-lifecycle-activated",
-    chain: "oobe",
-    title: "the lifecycle is activated and staged",
-    driver: "w-game-launch",
-    fact: "lifecycle/activate",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts activate",
-  }),
-  step({
-    id: "oobe-launch-admitted",
-    chain: "oobe",
-    title: "the launch is admitted",
-    driver: "w-game-launch",
-    fact: "launch admitted",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts launchPlayerHost",
-  }),
-  step({
-    id: "oobe-guardian-armed",
-    chain: "oobe",
-    title: "the Guardian is armed and holds the game it launches",
-    driver: "w-game-launch",
-    fact: "guardian armed",
-    owner:
-      "integrations/stardew/GameBuddy.Stardew.csproj (role broker) + host/src/composition/stardew/stardew-guardian-platform.ts",
-  }),
-  step({
-    id: "oobe-game-process",
-    chain: "oobe",
-    title: "the game process exists",
-    driver: "w-game-launch",
-    fact: "process started",
-    owner: "host/src/games/stardew/stardew-player-host-process-owner.ts",
-  }),
-  step({
-    id: "oobe-world-created",
-    chain: "oobe",
-    title: "the game creates the world through its own path",
-    driver: "w-game-launch",
-    fact: "this run starts from its own world",
-    owner: "integrations/stardew/WorldCreationBootstrap.cs EstablishCompanionCabinLayout",
-  }),
-  step({
-    id: "oobe-save-loaded",
-    chain: "oobe",
-    title: "the world is loaded",
-    driver: "w-game-launch",
-    fact: "Context: loaded save",
-    owner: "integrations/stardew/ModEntry.cs (the Mod's own SMAPI log line)",
-  }),
-  step({
-    id: "oobe-cabin-seat",
-    chain: "oobe",
-    title:
-      "the companion has a cabin to be provisioned into (the rung's two proofs: the engine's released unclaimed native slot, or a cabin the Mod built on a free pad)",
-    driver: "w-game-launch",
-    // The rung, not one of its two sentences. The driver accepts both (`capture/w-game-launch.cjs`
-    // `CHAIN_LOG_PATTERNS`, where the Mod's own line is a build on a free pad or a released native slot), and a
-    // fresh world takes either branch: `frontend--r23` met the build, `livenow10` met the release. Naming one
-    // sentence here made the step read as unmeasured on the other branch, which is how the first draft of this
-    // declaration would have reported a seat the run had already measured.
-    fact: "cabin ready",
-    owner: "integrations/stardew/HostFarmhandProvisioning/CompanionCabinProvisioning.cs",
-  }),
-  step({
-    id: "oobe-cabin-read",
-    chain: "oobe",
-    title: "the Host answers the cabin read",
-    driver: "w-game-launch",
-    fact: "cabin read(auto)",
-    owner: "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts (cabin choices)",
-  }),
-  step({
-    id: "oobe-cabin-confirm",
-    chain: "oobe",
-    title: "the confirmation is pressed and accepted by the route",
-    driver: "w-game-launch",
-    fact: "cabin confirm",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts confirmCabinChoice",
-  }),
-  step({
-    id: "oobe-manifest-issued",
-    chain: "oobe",
-    title: "the Mod issues her signed manifest",
-    driver: "w-game-launch",
-    fact: "stardew-attachment-response.json",
-    owner: "integrations/stardew/HostFarmhandProvisioner.cs HandleRequest",
-  }),
-  step({
-    id: "oobe-manifest-admitted",
-    chain: "oobe",
-    title: "the Host admits the manifest and reserves her client",
-    // MEASURED, and the reading is a join rather than an existence check: `capture/run-records.cjs`
-    // `ownerAdmissionOf` reads the reservation (`state=reserved` plus the `ai-client` half of `managedPaths`)
-    // and refuses it unless the companion it reserves is the one the manifest the attachment response names
-    // binds. A file that exists and names another run's companion is `owner_json_without_the_manifest_this_run_issued`.
-    driver: "w-game-launch",
-    fact: "owner.json carries the ai-client managed paths",
-    owner: "host/src/games/stardew/lifecycle/stardew-private-bootstrap-owner-records.private.ts",
-  }),
-  step({
-    id: "oobe-bridge-identity",
-    chain: "oobe",
-    title: "the request's identity is the live world's",
-    // MEASURED: `sessionIdentityOf`. The document's own joins are the reading - the host player IS the world's
-    // player, and the cabin bound to this run's companion carries the farmhand id.
-    driver: "w-game-launch",
-    fact: "stardew-session.json saveId/worldId/nonce",
-    owner: "host/src/games/stardew/stardew-attachment.ts confirmAndRequest",
-  }),
-  step({
-    id: "oobe-run-enter",
-    chain: "oobe",
-    title: "her runtime enters the world and binds continuity",
-    // MEASURED: `recoveryJournalOf`. The journal's path IS the first identity (`stardew-recovery/<continuityId>/<saveId>/<worldId>`),
-    // so the reader addresses the file instead of scanning for one, and the header's `scope.continuityId` has
-    // to be the continuity this run declared - which is the fact the `continuityId` fix was about.
-    driver: "w-game-launch",
-    fact: "stardew-logical-action-recovery-journal.jsonl header",
-    owner: "host/src/continuity-semantic-deployment-composition/continuity-semantic-game-facade.internal.ts runEnter",
-  }),
-  step({
-    id: "oobe-attach",
-    chain: "oobe",
-    title: "the attachment is published",
-    driver: "w-game-launch",
-    fact: "attachment=attached",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts (attachment projection)",
-  }),
-  step({
-    id: "oobe-client-in-world",
-    chain: "oobe",
-    title: "her own game client is in the world",
-    // MEASURED: `aiClientTraceOf`. Her trace is not in the run root - `ModTraceRecorder` writes it into SMAPI's
-    // own log directory - so it is selected by the frame only a process with a local bridge session dispatches
-    // (`hello`; only the AI-client profile is authored with `EnableLocalBridge: true`) inside the run's own
-    // window, and the pid this run recorded travels with the reading as corroboration.
-    driver: "w-game-launch",
-    fact: "her client's own gamebuddy-trace, hello and companion_presentation_request",
-    owner: "host/src/games/stardew/stardew-ai-client-process-owner.ts",
-  }),
-
   // ---------------------------------------------------------------- daily use: a world that exists
-  step({
-    id: "daily-launch-admitted",
-    chain: "daily",
-    title: "the launch is admitted",
-    driver: "w-game-launch",
-    fact: "launch admitted",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts launchPlayerHost",
-  }),
-  step({
-    id: "daily-guardian-armed",
-    chain: "daily",
-    title: "the Guardian is armed and holds the game it launches",
-    driver: "w-game-launch",
-    fact: "guardian armed",
-    owner: "host/src/composition/stardew/stardew-guardian-platform.ts",
-  }),
-  step({
-    id: "daily-game-process",
-    chain: "daily",
-    title: "the game process exists",
-    driver: "w-game-launch",
-    fact: "process started",
-    owner: "host/src/games/stardew/stardew-player-host-process-owner.ts",
-  }),
-  step({
-    id: "daily-cabin-seat",
-    chain: "daily",
-    title: "she has a seat: the engine hands one over, or the Mod builds one",
-    driver: "w-game-launch",
-    fact: "cabin ready",
-    owner: "integrations/stardew/HostFarmhandProvisioning/CompanionCabinProvisioning.cs",
-  }),
-  step({
-    id: "daily-cabin-read",
-    chain: "daily",
-    title: "the Host answers the cabin read",
-    driver: "w-game-launch",
-    fact: "cabin read(auto)",
-    owner: "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts (cabin choices)",
-  }),
-  step({
-    id: "daily-cabin-confirm",
-    chain: "daily",
-    title: "the confirmation is pressed and accepted by the route",
-    driver: "w-game-launch",
-    fact: "cabin confirm",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts confirmCabinChoice",
-  }),
-  step({
-    id: "daily-manifest-issued",
-    chain: "daily",
-    title: "the Mod issues her signed manifest",
-    driver: "w-game-launch",
-    fact: "stardew-attachment-response.json",
-    owner: "integrations/stardew/HostFarmhandProvisioner.cs HandleRequest",
-  }),
-  step({
-    id: "daily-attach",
-    chain: "daily",
-    title: "the attachment is published and her client runs",
-    driver: "w-game-launch",
-    fact: "attachment=attached",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts (attachment projection)",
-  }),
-  step({
-    id: "daily-agent-awake",
-    chain: "daily",
-    title: "her agent is awake while the world runs, opened by the world's own facts and not by the player",
-    // The Host, not a caller, owns her turns: `acceptHostMintedFact` enqueues the fact and starts the flush
-    // with nothing waiting on it, and `CompanionLoop.flush` answers one Pi turn per delivered batch and
-    // prints this line. So "she is working while the player plays" has an observable fact of its own, and it
-    // is a different fact from the player speaking to her (`daily-play`). The bytes reach the kit on the
-    // product entry's stderr, which `phases/launch.mjs` now keeps in `paths.entryStderrFile`, and
-    // `capture/turn-account.cjs` parses the line `w-game-launch` waits for after the attachment lands. The
-    // step is awake only when at least one turn opened FOR A WORLD FACT: a session where only the player's
-    // own words opened turns does not prove it.
-    driver: "w-game-launch",
-    fact: "GAME_TURN_ACCOUNT turns opened",
-    owner: "host/src/host-service.ts acceptHostMintedFact -> flushSoon; host/src/companion-loop.ts flush",
-  }),
   step({
     id: "daily-play",
     chain: "daily",
@@ -342,50 +110,6 @@ export const CHAIN_STEPS = Object.freeze([
     reason: "the words enter through the engine's own chat box, which the game lane owns",
     owner:
       "the game lane: tools/live-run/stardew/run-stardew-native-local-agent-ab-live.mjs (tools.acceptPlayerText) over tools/live-run/core/player-input-admission.mjs; the route itself is integrations/stardew/ModEntry.cs:243,499,522 -> host/src/host-service.ts acceptIntegrationFact -> acceptPlayerInput",
-  }),
-  Object.freeze({
-    id: "daily-stop",
-    chain: "daily",
-    kind: "exit",
-    title: "the player stops driving the world and the AI authority closes",
-    driver: "w-game-launch",
-    fact: "game/stop",
-    owner: "dialogue-web/src/components/GameSurface.tsx handleGameStop",
-  }),
-  /*
-   * THE THREE SCENARIOS THAT END A WORLD ARE MEASURED IN AN INVOCATION OF THEIR OWN, and this table is where a
-   * reader checks it. One mounted Host carries one world (`lib/world-invocations.mjs`: the runner pays for a
-   * `cleanup` + `launch` + `capture` per roster driver marked `ownWorld`, with the launch-chain driver first on
-   * that mount), so these three steps are produced there and nowhere else - not in the shared invocation that
-   * runs every other driver. Driver w's steps above are produced in the shared invocation AND in each of these,
-   * because w runs on every mount that needs a world brought up.
-   */
-  Object.freeze({
-    id: "daily-endgame",
-    chain: "daily",
-    kind: "exit",
-    title: "the player ends the game explicitly",
-    driver: "y-game-endgame",
-    fact: "game/endgame",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts endgameGame",
-  }),
-  Object.freeze({
-    id: "daily-disconnect",
-    chain: "daily",
-    kind: "exit",
-    title: "the surface disconnects and the world keeps running",
-    driver: "z-game-disconnect",
-    fact: "game/disconnect",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts disconnectGame",
-  }),
-  Object.freeze({
-    id: "daily-game-dies",
-    chain: "daily",
-    kind: "branch",
-    title: "the game dies under the session",
-    driver: "x-game-death",
-    fact: "stardew_player_host_exited",
-    owner: "host/src/composition/stardew/stardew-production-lifecycle-coordinator.internal.ts recordPlayerHostExit",
   }),
 ]);
 
@@ -535,12 +259,13 @@ export function auditChainAlignment({ entries, drivers, readSource }) {
     problems.push(...driverFormProblems(entry));
   }
 
-  const population = roster.filter((driver) => driver.requiresGame === true && readSource(driver.file) !== null);
+  const gameDrivers = roster.filter((driver) => driver.requiresGame === true);
+  const population = gameDrivers.filter((driver) => readSource(driver.file) !== null);
   if (roster.length === 0) problems.push({ code: "empty_roster", detail: "the driver roster is empty" });
-  if (population.length === 0)
+  if (gameDrivers.length > 0 && population.length === 0)
     problems.push({
       code: "empty_population",
-      detail: `none of ${String(roster.length)} roster driver(s) declares requiresGame and can be read, so no driver in this kit opens a world to measure a chain over`,
+      detail: `${String(gameDrivers.length)} roster driver(s) declare requiresGame and none can be read, so the kit claims to open a world and reaches no driver to measure a chain over`,
     });
 
   const named = new Set(steps.filter((entry) => driverForm(entry) === "measured").map((e) => e.driver));

@@ -664,6 +664,36 @@ test("buildGameSurfaceAuthoredCatalog mounts the reviewed always-on WorldBook as
   assert.equal(source?.budgetTokens, Math.ceil((source?.content.length ?? 0) / 4));
 });
 
+test("a managed World Info layer whose durable content is corrupt JSON fails closed instead of yielding no volatile entries", () => {
+  const binding = Object.freeze({
+    source: "managed_world_info" as const,
+    publicTitle: "Pelican Town",
+    revision: 1,
+    canonicalHash: "a".repeat(64),
+  });
+  const scope = {
+    continuityId: "continuity",
+    sessionId: "pi-session",
+    surface: "game" as const,
+    threadId: "game-session",
+    profile: { profileId: "profile", revision: 1, canonicalHash: "a".repeat(64) },
+  };
+  for (const content of ["{ not json", JSON.stringify({ publicTitle: "Pelican Town", entries: "not-an-array" })]) {
+    assert.throws(
+      () =>
+        buildGameSurfaceAuthoredCatalog(
+          scope,
+          undefined,
+          { char: null },
+          undefined,
+          Object.freeze({ binding, content }),
+        ),
+      /tavern_volatile_context_invalid_source/,
+      content,
+    );
+  }
+});
+
 test("buildGameSurfaceAuthoredCatalog refuses a non-game binding", async () => {
   const worldBook = validateWorldBook({
     schemaVersion: 1,

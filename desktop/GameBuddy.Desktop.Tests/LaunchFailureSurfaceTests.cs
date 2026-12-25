@@ -11,10 +11,10 @@ namespace GameBuddy.Desktop.Tests;
 ///
 /// The measured failure this covers produced none of the three: the Host child threw
 /// `semantic_chat_liveness_unrecoverable` while provisioning, the launcher rethrew it as
-/// `guardian_launch_unavailable:host_runtime_unavailable`, and the entry wrote one stderr line and
+/// `host_launch_unavailable:host_runtime_unavailable`, and the entry wrote one stderr line and
 /// returned - no tray (it only starts after the acknowledgement), no dialog, no record.
 /// </summary>
-public sealed class LaunchFailureSurfaceTests
+public sealed class LaunchFailureSurfaceTests : IDisposable
 {
     private const string CompositionFailureCode = "semantic_chat_liveness_unrecoverable";
     private const string ChildCategory = "host_runtime_unavailable";
@@ -22,8 +22,23 @@ public sealed class LaunchFailureSurfaceTests
     private const string StatusSchema = "gamebuddy-desktop-host-bootstrap-status/v1";
 
     private readonly ITestOutputHelper output;
+    private readonly List<string> scratchRoots = [];
 
     public LaunchFailureSurfaceTests(ITestOutputHelper output) => this.output = output;
+
+    public void Dispose()
+    {
+        foreach (var root in scratchRoots)
+        {
+            try
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
 
     [Fact]
     public void A_composition_failure_is_told_and_recorded()
@@ -31,7 +46,7 @@ public sealed class LaunchFailureSurfaceTests
         var operationalRoot = ScratchOperationalRoot();
 
         var notice = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             ChildCategory,
             AnnouncedStage,
             CompositionFailureCode,
@@ -77,7 +92,7 @@ public sealed class LaunchFailureSurfaceTests
     public void A_failure_that_named_no_code_still_says_what_stopped_and_what_to_do()
     {
         var notice = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             ChildCategory,
             stage: null,
             childCode: null,
@@ -94,7 +109,7 @@ public sealed class LaunchFailureSurfaceTests
     public void A_record_that_cannot_be_written_is_never_a_second_failure_of_the_launch()
     {
         var notice = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             ChildCategory,
             AnnouncedStage,
             CompositionFailureCode,
@@ -108,7 +123,7 @@ public sealed class LaunchFailureSurfaceTests
     public void A_child_code_is_carried_only_when_it_is_one_bounded_code()
     {
         var direct = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             ChildCategory,
             AnnouncedStage,
             CompositionFailureCode,
@@ -118,7 +133,7 @@ public sealed class LaunchFailureSurfaceTests
         // Anything that is not already one bounded lowercase code is not quoted as if it were: the
         // window carries a code the Host emitted, never a child's prose or a path.
         var prose = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             ChildCategory,
             AnnouncedStage,
             "Error: something went wrong at C:\\Users\\player\\GameBuddy",
@@ -137,18 +152,18 @@ public sealed class LaunchFailureSurfaceTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         await using var harness = await BootstrapHandshakeHarness.CreateAsync(refusal: CompositionFailureCode);
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         // The two structured facts the visible surface reads, taken from the child itself.
         Assert.Equal(ChildCategory, failure.Category);
         Assert.Equal(CompositionFailureCode, failure.ChildStderr);
         Assert.Equal(
-            "guardian_launch_unavailable:host_runtime_unavailable " + failure.Diagnostic,
-            Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable, failure.Category, failure.Diagnostic));
+            "host_launch_unavailable:host_runtime_unavailable " + failure.Diagnostic,
+            Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable, failure.Category, failure.Diagnostic));
 
         var notice = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             failure.Category,
             failure.BootstrapStage,
             failure.ChildStderr,
@@ -188,14 +203,14 @@ public sealed class LaunchFailureSurfaceTests
             // enough that a loaded machine still delivers the frame the child announced first.
             silenceTimeout: TimeSpan.FromSeconds(3));
 
-        var failure = await Assert.ThrowsAsync<GuardianLaunchUnavailableException>(
+        var failure = await Assert.ThrowsAsync<HostLaunchUnavailableException>(
             () => harness.Supervisor.StartHostAsync(harness.Selection, harness.Runtime, harness.Layout, CancellationToken.None));
 
         Assert.Equal(RuntimeSupervisor.BootstrapTimeoutCategory, failure.Category);
         Assert.Equal(AnnouncedStage, failure.BootstrapStage);
 
         var notice = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             failure.Category,
             failure.BootstrapStage,
             failure.ChildStderr,
@@ -212,7 +227,7 @@ public sealed class LaunchFailureSurfaceTests
     public void The_window_the_player_sees_carries_the_sentence()
     {
         var notice = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             ChildCategory,
             AnnouncedStage,
             CompositionFailureCode,
@@ -259,7 +274,7 @@ public sealed class LaunchFailureSurfaceTests
     public void A_chat_root_refusal_names_what_is_missing_and_not_a_retry(string code, string sentence)
     {
         var notice = Program.Record(
-            DesktopLaunchResult.GuardianLaunchUnavailable,
+            DesktopLaunchResult.HostLaunchUnavailable,
             ChildCategory,
             stage: null,
             childCode: code,
@@ -277,10 +292,11 @@ public sealed class LaunchFailureSurfaceTests
     private static string Status(string stage) =>
         JsonSerializer.Serialize(new Dictionary<string, object> { ["schema"] = StatusSchema, ["protocolVersion"] = 1, ["stage"] = stage });
 
-    private static string ScratchOperationalRoot()
+    private string ScratchOperationalRoot()
     {
         var root = Path.Combine(Path.GetTempPath(), "gamebuddy-launch-failure-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
+        scratchRoots.Add(root);
         return root;
     }
 

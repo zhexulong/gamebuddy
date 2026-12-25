@@ -1,4 +1,5 @@
 using GameBuddy.Setup;
+using Xunit.Sdk;
 
 namespace GameBuddy.Desktop.Tests;
 
@@ -20,7 +21,7 @@ public sealed class DesktopShortcutTests
     [Fact]
     public void TryCreate_writes_a_link_to_the_installed_launcher_into_the_desktop_folder()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         using var scratch = new ScratchDirectory();
         var launcher = Path.Combine(scratch.Path, "GameBuddy.Desktop.exe");
         File.WriteAllText(launcher, "launcher");
@@ -42,7 +43,7 @@ public sealed class DesktopShortcutTests
     [Fact]
     public void TryCreate_reports_absence_instead_of_throwing_when_it_cannot_write()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         using var scratch = new ScratchDirectory();
         var launcher = Path.Combine(scratch.Path, "GameBuddy.Desktop.exe");
         File.WriteAllText(launcher, "launcher");
@@ -57,7 +58,7 @@ public sealed class DesktopShortcutTests
     [Fact]
     public void Remove_deletes_only_the_link_this_installer_owns()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         using var scratch = new ScratchDirectory();
         var launcher = Path.Combine(scratch.Path, "GameBuddy.Desktop.exe");
         File.WriteAllText(launcher, "launcher");

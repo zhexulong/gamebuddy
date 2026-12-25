@@ -170,7 +170,7 @@ export const gateDeclaration = {
   kind: "totality",
 };
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -210,24 +210,16 @@ export const EXEMPTIONS = Object.freeze([
     reason: "superseded",
     detail:
       "its two halves run as their own steps: `pnpm test` (ci.yml, the host job) and the three `--filter " +
-      "@gamebuddy/dialogue-web test:static|test:artifact|test:mounted` steps that are `test:dialogue-web`'s whole " +
-      "command. The aggregate itself has no caller, and `pnpm --dir vendor/pi-koe run test:all` is another package's " +
-      "script of the same name",
+      "@gamebuddy/dialogue-web test:static|test:artifact|test:mounted` steps across ci.yml and frozen-tavern-mounted.yml " +
+      "that are `test:dialogue-web`'s whole command. The aggregate itself has no caller, and `pnpm --dir vendor/pi-koe " +
+      "run test:all` is another package's script of the same name",
   },
   {
     script: "test:dialogue-web",
     reason: "superseded",
     detail:
-      "its three parts are three ci.yml steps of their own: `pnpm --filter @gamebuddy/dialogue-web test:static`, " +
-      "`test:artifact` and `test:mounted`",
-  },
-  {
-    script: "test:first-viewport-forward-path",
-    reason: "superseded",
-    detail:
-      "`pnpm --filter @gamebuddy/dialogue-web test:mounted` (ci.yml) runs `playwright test --project=chromium " +
-      '--workers=1` over `dialogue-web/playwright.config.ts`\'s `testDir: "./tests"` with `testMatch: "**/*.spec.ts"`, ' +
-      "which is this script's one spec and its exact flags",
+      "its three parts are separate steps of their own: `pnpm --filter @gamebuddy/dialogue-web test:static` and " +
+      "`test:artifact` in ci.yml, and `test:mounted` in frozen-tavern-mounted.yml",
   },
   {
     script: "test:stardew-action-candidates",

@@ -4,8 +4,11 @@ export {
   parseGogRegistryGames,
 } from "./gog-source.js";
 export {
+  /** @public */
   createWindowsMicrosoftStoreInstallationSource,
+  /** @public */
   type StardewMicrosoftStoreSource,
+  /** @public */
   type StardewMicrosoftStoreSourceFacts,
 } from "./microsoft-store-source.js";
 export {
@@ -14,6 +17,7 @@ export {
   STARDEW_NOT_A_STARDEW_INSTALL,
   STARDEW_SMAPI_EXECUTABLE_FILE,
   createWindowsGogDiscoveryProposal,
+  /** @public */
   createWindowsMicrosoftStoreDiscoveryProposal,
   discoverStardewGameInstallation,
   probeStardewGameRoot,
@@ -25,7 +29,6 @@ export {
 } from "./discovery.js";
 export {
   decideStardewCompanionModDeployment,
-  deployStardewCompanionMod,
   isCanonicalWindowsDirectory,
   type StardewCompanionModDeploymentFailure,
   type StardewCompanionModDeploymentResult,

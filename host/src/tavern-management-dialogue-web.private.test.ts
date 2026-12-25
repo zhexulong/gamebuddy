@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import { Readable } from "node:stream";
 import test from "node:test";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
@@ -200,6 +200,7 @@ const memoryReadStub: MemoryReadV1 = Object.freeze({
   apiVersion: 1,
   projectionRevision: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
   chapters: Object.freeze([]),
+  notes: Object.freeze([]),
   memories: Object.freeze([
     Object.freeze({
       handle: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
@@ -2657,7 +2658,7 @@ function cardOwnedBook(): import("./worldbook.js").WorldBook {
 }
 
 test("companion.worldbook.update rewrites the real durable book through the route, CASed on the revision it read", async () => {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-world-book-route-"));
+  const root = await canonicalTestRoot("gamebuddy-world-book-route-");
   await writeWorldBook(join(root, "worldbook.json"), cardOwnedBook());
   const calls = { refreshes: 0, announced: null as readonly number[] | null };
   // A REAL loopback server and real `fetch`, not an in-process response object: this route
@@ -2874,8 +2875,8 @@ test("companion.worldbook.update rewrites the real durable book through the rout
 });
 
 test("companion.worldbook.update names a companion with no book and a book it cannot read", async () => {
-  const absent = await mkdtemp(join(tmpdir(), "gamebuddy-world-book-absent-"));
-  const broken = await mkdtemp(join(tmpdir(), "gamebuddy-world-book-broken-"));
+  const absent = await canonicalTestRoot("gamebuddy-world-book-absent-");
+  const broken = await canonicalTestRoot("gamebuddy-world-book-broken-");
   await writeFile(join(broken, "worldbook.json"), "{ not json", "utf8");
   for (const [root, expectedStatus, expectedCode] of [
     [absent, 404, "companion_world_book_absent"],
@@ -3242,7 +3243,7 @@ const authoredRecords = [
 ] as const;
 
 test("a stale persona, scenario or greeting save names the record that moved, not the chat", async () => {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-authored-conflict-"));
+  const root = await canonicalTestRoot("gamebuddy-authored-conflict-");
   try {
     const artifactStore = new TavernArtifactStore(root);
     const server = await startTavernManagementDialogueWebServer({

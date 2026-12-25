@@ -46,6 +46,13 @@
  *   node tools/check-spec-waiver-comments.mjs --json
  *   node tools/check-spec-waiver-comments.mjs --root <dir> # the gate's own fixture
  */
+export const gateDeclaration = {
+  id: "check-spec-waiver-comments",
+  domain: "data",
+  tier: "l1",
+  kind: "contract",
+};
+
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 

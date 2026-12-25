@@ -32,6 +32,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// described here.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the durable admission population source while its behaviour tests drive real admissions, so the source guard and the live admission cases stay in one file
 public sealed class DurableAdmissionPopulationGateTests
 {
     private readonly ITestOutputHelper output;

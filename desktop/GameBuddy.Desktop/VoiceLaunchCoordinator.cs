@@ -64,7 +64,7 @@ internal static class VoiceLaunchCoordinator
         {
             gateway = new InstalledVoiceGatewayAdmission().Admit(generationRoot, expectedGeneration, expectedInventoryDigest);
         }
-        catch (GuardianLaunchUnavailableException)
+        catch (HostLaunchUnavailableException)
         {
             return VoiceLaunchDecision.Declined();
         }
@@ -101,11 +101,11 @@ internal static class VoiceLaunchCoordinator
         {
             listener.Start();
             var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            if (port is < MinPort or > MaxPort) throw new GuardianLaunchUnavailableException("voice_launch_unavailable");
+            if (port is < MinPort or > MaxPort) throw new HostLaunchUnavailableException("voice_launch_unavailable");
             return port;
         }
-        catch (GuardianLaunchUnavailableException) { throw; }
-        catch (System.Net.Sockets.SocketException exception) { throw new GuardianLaunchUnavailableException("voice_launch_unavailable", exception); }
+        catch (HostLaunchUnavailableException) { throw; }
+        catch (System.Net.Sockets.SocketException exception) { throw new HostLaunchUnavailableException("voice_launch_unavailable", exception); }
         finally { listener.Stop(); }
     }
 

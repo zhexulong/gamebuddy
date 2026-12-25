@@ -205,16 +205,18 @@ test("mine ladder friction sample judges the exit action on a descent ladder red
   assert.ok(scenario !== undefined);
   const surface = await buildBlindEvalToolSurface({ scenario });
   const wrongScript =
-    'for (const m of (snapshot.mineEntranceTargets ?? [])) { if (m.kind === "descent") builder.use_mine_ladder({ x: m.x, y: m.y }); }';
+    'for (const m of (snapshot.mineEntranceTargets ?? [])) { if (m.kind === "descent") builder.exit_mine({ x: m.x, y: m.y }); }';
   const wrongRun = await runBlindEvalLoop({
     surface,
     scenario,
     completeTurn: scriptedPlanDriver({ ...scenario, referenceScript: wrongScript }),
   });
   assert.equal(wrongRun.scenarioJudgement.passed, false);
+  const firstRefusal = String(wrongRun.compiledPlans[0]?.reasonCode ?? "");
   assert.ok(
-    wrongRun.scenarioJudgement.findings.includes("wrong_ladder_action_at:8,9"),
-    `expected the wrong ladder action to be named, got ${wrongRun.scenarioJudgement.findings.join(",")}`,
+    wrongRun.scenarioJudgement.findings.includes("wrong_ladder_action_at:8,9") ||
+      firstRefusal.startsWith("plan_script_exit_belongs_to_another_action:"),
+    `expected compile-time or judge refusal for wrong ladder action, got findings=${wrongRun.scenarioJudgement.findings.join(",")} reason=${firstRefusal}`,
   );
 
   const goodSurface = await buildBlindEvalToolSurface({ scenario });

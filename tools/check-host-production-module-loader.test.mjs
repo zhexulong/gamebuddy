@@ -9,11 +9,7 @@ const moduleLoader = await readFile(join(root, "lib", "host-production-module.mj
 // naming it is, because the exception is about NAMING the root (a deny-list string, a fixture, a built->source
 // translation), never about loading it: a tool that imports from `host/dist` must go through
 // `lib/host-production-module.mjs`, and that is what the loader assertions above hold.
-const allowedProductionRootReferences = new Map([
-  ["check-text-hygiene.mjs", "carries `host/dist/` in its deny-list"],
-  ["audit-totality.mjs", "maps a harness specifier under `host/dist/` back to the `host/src/` module it names"],
-  ["audit-totality.test.mjs", "writes that specifier into a fixture root, to prove a reader is distinguished"],
-]);
+const allowedProductionRootReferences = new Map([]);
 
 // The mutable production root is exactly `host/dist`. `host/dist-test` and
 // `host/dist-reference-check` are test infrastructure, not the generation

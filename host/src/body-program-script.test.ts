@@ -990,13 +990,13 @@ test("a snapshot with no exit table says unmeasured, and a published empty one s
  * `fixedInteractionPoints` kind `mine_ladder_up` at `(10,3)` and `mine_ladder_down` at `(8,9)`. Her
  * `builder.enter_exit({ x: 10, y: 3 });` was answered
  * `plan_script_door_not_on_this_map:10:3:map=UndergroundMine1:warps=0:doors=0`, which reads as "this map publishes no
- * exits" and sent her looking for a door that was never the mechanism. `use_mine_ladder` compiled at that tile the whole
+ * exits" and sent her looking for a door that was never the mechanism. `exit_mine` compiled at that tile the whole
  * time - the next case is that measurement.
  * </p>
  *
  * <p>
  * THE REFUSAL STAYS: `enter_exit` resolves doors and warps, and a ladder is neither (tile 115 is dispatched by
- * `MineShaft.checkAction` and its owner is `use_mine_ladder`). What changes is that it stops claiming the map has no
+ * `MineShaft.checkAction` and its owner is `exit_mine`). What changes is that it stops claiming the map has no
  * exits and names the one it has, in the map's own word for the mechanism, beside the action that takes it.
  * </p>
  */
@@ -1005,7 +1005,7 @@ test("round99: a mine floor's ladder tile is refused as another action's exit, n
 
   assert.equal(
     refusalOf(result),
-    "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mine_ladder_up:use_action=use_mine_ladder",
+    "plan_script_exit_belongs_to_another_action:10:3:map=UndergroundMine1:exit=mine_ladder_up:use_action=exit_mine",
     "the tile IS a way out of this map, and the line has to say which mechanism and which action owns it",
   );
   assert.equal(
@@ -1049,15 +1049,12 @@ test("round99: a mine floor's ladder tile is refused as another action's exit, n
  */
 test("the mine floor's own exit compiles as the step that owns it, on the same snapshot", () => {
   const nodes = nodesOf(
-    compile(
-      'builder.use_mine_ladder({ x: 10, y: 3, expectedTargetId: "mine_entrance_0000000000000010" });',
-      mineFloor(),
-    ),
+    compile('builder.exit_mine({ x: 10, y: 3, expectedTargetId: "mine_entrance_0000000000000010" });', mineFloor()),
   );
 
   assert.deepEqual(
     nodes.map((node) => [node.nodeId, node.actionId]),
-    [["n01", "use_mine_ladder"]],
+    [["n01", "exit_mine"]],
     "the ladder action walks itself (`self_walked`), so the plan is her one step and no compiler-written walk",
   );
 });
@@ -2885,7 +2882,7 @@ test("the one-plan-at-a-time gate names the lost facts when the sentence comes o
   const without = shipped.replace(/ ONE plan at a time:[\s\S]*?(?= Keep composing;)/u, "");
   assert.notEqual(without, shipped, "the sentence is in the text, so removing it is a real removal");
   assert.ok(
-    without.includes("not a progress bar. Keep composing;"),
+    without.includes("arrives later as a new message. Keep composing;"),
     "and what is left is the text that shipped before this unit",
   );
   assert.deepEqual(
@@ -4877,10 +4874,10 @@ test("stardew_plan_work says when it returns, for which plan, and that the turn 
   // call the tool. Removed 2026-11-15 - "...so end your turn and speak to the player" made every settled plan owe a
   // bubble, and `conversational-stance-gate.test.ts` is what keeps it out.
   assert.doesNotMatch(planWork, /speak to the player/u, "and the description leaves speaking to the preset");
-  assert.match(
+  assert.doesNotMatch(
     planWork,
-    /stardew_action_program_status is for a plan that is not moving, not a progress bar/u,
-    "and the status tool is pointed at its one remaining use",
+    /stardew_action_program_status is for a plan that is not moving/u,
+    "the status pointer is owned by stardew_action_program_status's own description, not repeated here",
   );
 });
 

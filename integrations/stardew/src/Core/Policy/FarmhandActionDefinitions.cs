@@ -122,7 +122,7 @@ public sealed record FarmhandActionArgument(
     /// The longest sentence <see cref="Description"/> may carry: the HOST'S number, and the frame is what bounds it.
     /// `hello_ack` carries every registration inside `MAX_MESSAGE_BYTES` (128 KiB) so 2,048 was a ceiling no frame could
     /// carry - 71 argument sentences at 2,048 is 145,408 characters, against an artifact already at 120,907 bytes. At 595
-    /// the Host refused `use_mine_ladder.expectedTargetId` and with it the WHOLE registration list; the refusal below and the agreement test hold this constant to the wire's.
+    /// the Host refused `exit_mine.expectedTargetId` and with it the WHOLE registration list; the refusal below and the agreement test hold this constant to the wire's.
     /// </summary>
     public const int MaximumDescriptionLength = 512;
 }
@@ -954,7 +954,7 @@ public static partial class FarmhandActionCatalog
         // The way OUT of a mine level, and its own action rather than an `enter_mine` argument: the level's exit ladder
         // (Buildings tile 115) opens the game's `ExitMine` question, whose Leave response performs the warp itself
         // (MineShaft.cs:3073-3081 -> GameLocation.cs:12388-12401). `enter_mine` owns the descent ladder (173) and
-        // refuses this tile by name with `use_action=use_mine_ladder`; this action owns 115 and refuses 173 the same
+        // refuses this tile by name with `use_action=exit_mine`; this action owns 115 and refuses 173 the same
         // way. Round30 measured the gap: a companion inside a freshly generated level was published no ladder at all
         // and stayed in the mine until it passed out. Experimental: it has no live gate yet, and promotion to
         // LiveVerified is a separate catalog edit owned by the parent.
@@ -962,7 +962,7 @@ public static partial class FarmhandActionCatalog
         // count. `ResolvedTargetAtExecutionDeclarationTests` holds this declaration, and the four facility actions that
         // keep `expectedTargetId` mandatory (ship_item, enter_mine, ride_minecart, shop_purchase) stay that way because
         // their scope can hold two of the thing - which is the same test's other half.
-        E("use_mine_ladder", "world_navigation", FarmhandActionHandlerGroup.Movement, SelfWalked(ResolvesTargetAtExecution(TileA(null, null, "mine_left", ("x", "integer"), ("y", "integer"), ("expectedTargetId", "string")), ResolvedMineExitLadderMeaning)), FarmhandActionLifecycle.LiveVerified, "mineEntranceTargets"),
+        E("exit_mine", "world_navigation", FarmhandActionHandlerGroup.Movement, SelfWalked(ResolvesTargetAtExecution(TileA(null, null, "mine_left", ("x", "integer"), ("y", "integer"), ("expectedTargetId", "string")), ResolvedMineExitLadderMeaning)), FarmhandActionLifecycle.LiveVerified, "mineEntranceTargets"),
         // `enter_exit` resolves a warp from (x,y) and refuses when the actor is more than one tile from it
 // (`Utility.tileWithinRadiusOfPlayer(sourceX, sourceY, 1, player)`), so the body must already stand beside the
 // door. Measured 2026-10-25: the companion submitted this as a one-node program from its bed six tiles away and
@@ -1023,12 +1023,12 @@ E("enter_exit", "movement_navigation", FarmhandActionHandlerGroup.Movement, Tran
         // `bomb_not_held`. That is the gate descriptor's precondition, so the row is `LiveVerified` and
         // `tools/stardew-action-gate-descriptors.mjs` carries its `gate()` row in this same commit.
         E("use_bomb", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, SelfWalked(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, ItemSlotMeaning), new FarmhandActionArgument("expectedQualifiedItemId", "string") }, new Dictionary<string, string>(), EmbodiedActorResource, "write", "bomb_detonated", "Object.placementAction")), FarmhandActionLifecycle.LiveVerified),
-        // The twig it removes is declared here, because the declaration is the only answer a refusal has: a strip's twig litter
-        // reaches a planner as `occupantKind: twig` (`TileOccupancy.ObjectKind`), and "what removes it" is this row, whose own
-        // admission is the native `IsTwig() && t is Axe` branch (`Object.cs:1182`). It declares NO occupant beyond that: a
-        // stone is `break_rock`'s, a weed is `cut_weeds`'s, and everything else in the objects layer is `TileOccupantKind.OtherObject`,
-        // which `TileOccupantKind.Unclearable` declares with the reason no route is opened through it.
-        E("remove_placed_item", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(ResolvesToolSlotAtExecution(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, AutoSelectedToolSlotMeaning), new FarmhandActionArgument("expectedTargetId", "string") }, new Dictionary<string, string>(), ToolResource("axe_or_pickaxe", FarmhandResourceTemplateValue.AnyUpgrade), "write", "placed_item_removed", "Object.performRemoveAction"))), FarmhandClearingCost.TargetDecidesTool, destructive: false, TileOccupantKind.Twig))), FarmhandActionLifecycle.LiveVerified, "worldObjectTargets"),
+        // Twig litter is removed by its own natural clearing verb, not by the player-object removal action: a strip's twig
+        // reaches a planner as `occupantKind: twig` (`TileOccupancy.ObjectKind`) and the native admission is the axe branch
+        // (`Object.cs:1182`). The row declares the twig it clears and carries no slot argument because the axe claim alone
+        // selects the tool; `remove_placed_item` keeps only player-placed objects and multi-hit containers.
+        E("clear_twig", "resource_gathering", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(Clears(SelfWalked(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("expectedTargetId", "string") }, new Dictionary<string, string>(), ToolResource("axe", FarmhandResourceTemplateValue.AnyUpgrade), "write", "placed_item_removed", "Object.performToolAction")), "axe", destructive: false, TileOccupantKind.Twig))), FarmhandActionLifecycle.Published, "worldObjectTargets"),
+        E("remove_placed_item", "buildings_farm_management", FarmhandActionHandlerGroup.ResourceTools, ResolvesTargetAtExecution(Finishes(SelfWalked(ResolvesToolSlotAtExecution(new FarmhandActionDescriptor(new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("slot", "integer", null, AutoSelectedToolSlotMeaning), new FarmhandActionArgument("expectedTargetId", "string") }, new Dictionary<string, string>(), ToolResource("axe_or_pickaxe", FarmhandResourceTemplateValue.AnyUpgrade), "write", "placed_item_removed", "Object.performRemoveAction"))))), FarmhandActionLifecycle.LiveVerified, "worldObjectTargets"),
         // PICKING FURNITURE UP IS NOT `remove_placed_item` WITH A DIFFERENT TOOL. Furniture is
         // `Furniture` in `location.furniture` (GameLocation.cs:452), never in `location.objects`, it is
         // addressed by its own tile rather than by a key, and the native pickup
@@ -2428,7 +2428,7 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
             ["use_raft"] = Effects(MovesActor("actor_position", "isRafting")),
             ["mount_transport"] = None(FarmhandActionEffects.ActorBodyOnly),
             ["enter_mine"] = Effects(MovesActor("actor_location", "Game1.enterMine")),
-            ["use_mine_ladder"] = Effects(MovesActor("actor_location", "TryAnswerLocationQuestion")),
+            ["exit_mine"] = Effects(MovesActor("actor_location", "TryAnswerLocationQuestion")),
             ["enter_exit"] = Effects(MovesActor("actor_location", "warpFarmer"), RequiresPlace("exit_tile_of_this_map", "ResolveLocationWarp")),
             ["till_soil"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["pickup_item"] = Effects(Produces("pack_item", "postcondition")),
@@ -2448,7 +2448,9 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
             ["place_owned_object"] = Effects(Consumes("pack_item", "place_owned_object_not_owned_in_slot")),
             // The bomb leaves the pack: `placementAction` is what consumes it (`Utility.tryToPlaceItem`'s own decrement,
             // Utility.cs:6955), and the refusal that names a missing one is the action's own `bomb_not_held`.
-            ["use_bomb"] = Effects(Consumes("pack_item", "bomb_not_held")),            ["remove_placed_item"] = None(FarmhandActionEffects.AddressedRowOnly),
+            ["use_bomb"] = Effects(Consumes("pack_item", "bomb_not_held")),
+            ["clear_twig"] = None(FarmhandActionEffects.AddressedRowOnly),
+            ["remove_placed_item"] = None(FarmhandActionEffects.AddressedRowOnly),
             ["move_placed_furniture"] = Effects(Produces("carried_furniture", "postcondition")),
             ["break_container"] = None(Unproven("container_loot")),
             ["rotate_furniture"] = None(FarmhandActionEffects.AddressedRowOnly),

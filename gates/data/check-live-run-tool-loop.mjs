@@ -23,6 +23,13 @@
  *
  * Exit 0 passed, 1 failed, 2 blocked (no readable receipts), 3 unmeasured.
  */
+export const gateDeclaration = {
+  id: "check-live-run-tool-loop",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -481,7 +488,7 @@ export function readDayReports(runDir) {
  * <p>
  * IT DELIBERATELY DOES NOT SAY SHE GAVE UP. A second trip to the shop is not in a day report, so a name like
  * "did_not_try_again" would promise more than the population can prove - the same defect as a task called `mine_ladder_to_depth`
- * whose criterion only asked for `enter_mine` and `use_mine_ladder`. What this gate knows is the pair: the bag was filled and
+ * whose criterion only asked for `enter_mine` and `exit_mine`. What this gate knows is the pair: the bag was filled and
  * then emptied with ground ready.
  * </p>
  */

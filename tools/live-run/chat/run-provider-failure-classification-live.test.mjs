@@ -213,7 +213,7 @@ test("a transport failure is classified by the layer it failed at, and never car
     },
   });
   assert.equal(timeout.failure, "timeout");
-  assert.equal(JSON.stringify(timeout).includes("api.deepseek.com"), false, "an evidence line never carries the URL");
+  assert.equal(/api\.deepseek\.com/u.test(JSON.stringify(timeout)), false, "an evidence line never carries the URL");
 });
 
 test("the runner's skip-a-turn predicate and the judgement's readable-reply branch are one answer", () => {

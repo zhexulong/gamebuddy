@@ -286,11 +286,7 @@ public sealed partial class ModEntry : Mod
         // `multiplayer-loop-e36222b1` measured the host's update handler entering 95 times in a run whose engine was neither paused
         // nor in a menu, while the client's identical code entered it 15 480 times; a second event that keeps counting names SMAPI's
         // handler removal, and one that also stops names the game loop itself.
-        helper.Events.GameLoop.UpdateTicking += (_, _) =>
-        {
-            long ticking = Interlocked.Increment(ref this.tickingCounter);
-                    ModTickHeartbeat.Publish(this.Helper.DirectoryPath, ticking, Interlocked.Read(ref this.tickCounter));
-        };
+        helper.Events.GameLoop.UpdateTicking += this.OnUpdateTicking;
         helper.Events.GameLoop.DayStarted += this.OnDayStarted;
         helper.Events.Player.Warped += this.OnWarped;
         helper.Events.GameLoop.Saving += this.OnSaving;
@@ -1744,6 +1740,8 @@ public sealed partial class ModEntry : Mod
     /// still means SMAPI stopped raising `UpdateTicked` in this process, and both stopping means the game loop itself did. Measured on
     /// `multiplayer-loop-e36222b1`: the host's update handler entered 95 times and the client's 15 480 times, with the engine neither
     /// paused nor in a menu, so this file is what separates the two owners.
+    private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e) => ModTickHeartbeat.Publish(this.Helper.DirectoryPath, Interlocked.Increment(ref this.tickingCounter), Interlocked.Read(ref this.tickCounter));
+
     private void OnUpdateTicked(object? sender, UpdateTickedEventArgs e)
     {
         this.DrainPlayerLaunchUiActions();

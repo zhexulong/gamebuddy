@@ -30,7 +30,9 @@ function snapshotWith({ revision, empty = true, carried = PACK }) {
     inventorySlots: 12,
     capabilities: ["cancel_active_execution", "inspect_self", ACTION],
     // Only `kind`, `targetId` and the tile are this contract's; the row's item fields are the pedestal's own.
-    worldObjectTargets: empty ? [{ targetId: PEDESTAL_ID, kind: "empty_pedestal", location: "Farm", x: TILE.x, y: TILE.y, slot: -1 }] : [],
+    worldObjectTargets: empty
+      ? [{ targetId: PEDESTAL_ID, kind: "empty_pedestal", location: "Farm", x: TILE.x, y: TILE.y, slot: -1 }]
+      : [],
     inventoryItemFacts: carried > 0 ? [{ slot: SLOT, qualifiedItemId: ITEM, stack: carried }] : [],
   };
 }
@@ -155,7 +157,9 @@ test("place_item_on_pedestal: a receipt that did not spend a carried item fails 
   const session = run();
   mutate(session, (receipt) => {
     if (receipt.state === "succeeded")
-      receipt.evidence = { detail: receipt.evidence.detail.replace(`carried_after=${PACK - 1}`, `carried_after=${PACK}`) };
+      receipt.evidence = {
+        detail: receipt.evidence.detail.replace(`carried_after=${PACK - 1}`, `carried_after=${PACK}`),
+      };
     return receipt;
   });
   const result = await session.result();

@@ -400,15 +400,73 @@ test("a payload that is not a JSON.stringify constant is not read as a secret wr
   assert.deepEqual(credentialWrites(banner), []);
 });
 
-test("population 2 is derived from the real composer, and covers both staged profiles", () => {
+/** The live writer's inline shape: an object literal carrying secrets, written through a template JSON.stringify. */
+const PLAYER_LAUNCHED_TARGET = `import { join } from "node:path";
+export async function stage(material: { sessionDirectory: string }) {
+  const profileRoot = join(resolve(material.sessionDirectory), "ai-client");
+  const modDir = join(profileRoot, "Mods", "GameBuddy");
+  const config = {
+    EnableLocalBridge: true,
+    BridgeToken: "live-bridge-secret",
+    FarmhandProvisioner: {
+      SessionToken: "live-session-secret",
+    },
+  };
+  await writeFile(join(modDir, "config.json"), \`\${JSON.stringify(config)}\n\`, { encoding: "utf8" });
+}
+`;
+
+test("population 2 derives the inline player-launched target write and its staged profile destination", () => {
+  const writes = credentialWrites(PLAYER_LAUNCHED_TARGET);
+  assert.deepEqual(writes, [
+    {
+      destination: "<resolve(material.sessionDirectory)>/ai-client/Mods/GameBuddy/config.json",
+      payload: "config",
+    },
+  ]);
+  assert.deepEqual(destinationSuffixes(writes), [
+    "GameBuddy/config.json",
+    "Mods/GameBuddy/config.json",
+    "ai-client/Mods/GameBuddy/config.json",
+  ]);
+});
+
+test("population 2 is derived from the real player-launched target, and covers its staged profile", () => {
   const writes = credentialPayloadPopulation(REPOSITORY_ROOT);
   assert.deepEqual(
     writes.map((write) => `${write.file}: ${write.destination}`),
     [
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts: <transactionDirectory>/ai-client/Mods/GameBuddy/config.json",
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts: <transactionDirectory>/player-host/Mods/GameBuddy/config.json",
+      "host/src/composition/stardew/player-launched-companion-target.ts: <resolve(material.sessionDirectory)>/ai-client/Mods/GameBuddy/config.json",
     ],
   );
+});
+
+test("removing the live writer makes the gate red, while another writer elsewhere does not hide it", () => {
+  const root = mkdtempSync(join(tmpdir(), "gb-credential-payload-sentinel-"));
+  try {
+    const write = (relativePath, contents) => {
+      const path = join(root, relativePath);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, contents);
+    };
+    write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
+    write("host/src/tavern/connection-store.ts", STORE);
+    // The old composer shape still writes two payloads: the sentinel must still name the live target.
+    write("host/src/composition/stardew/payload-writer.ts", COMPOSER);
+    write("host/src/composition/stardew/player-launched-companion-target.ts", "export const moved = 1;\n");
+    const result = evaluate({ root });
+    assert.deepEqual(
+      result.violations.map((violation) => violation.code),
+      ["credential_payload_population_empty"],
+    );
+    assert.match(
+      result.violations[0].detail,
+      /host\/src\/composition\/stardew\/player-launched-companion-target\.ts exists but no write of a live-secret payload/u,
+    );
+    assert.equal(result.payloadWrites.length, 1, "the other writer genuinely still contributes payloads");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("an assembler that names a population-2 destination is the violation, with its own code", () => {
@@ -421,7 +479,7 @@ test("an assembler that names a population-2 destination is the violation, with 
     };
     write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
     write("host/src/tavern/connection-store.ts", STORE);
-    write("host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts", COMPOSER);
+    write("host/src/composition/stardew/payload-writer.ts", COMPOSER);
     write(
       "tools/diagnostic-bundle.mjs",
       `import { copyFile } from "node:fs/promises";\nimport { join } from "node:path";\nconst PROFILE_FILES = Object.freeze(["Mods/GameBuddy/config.json"]);\nexport async function bundle(attempt, out) {\n  for (const relative of PROFILE_FILES) await copyFile(join(attempt, relative), out);\n}\n`,
@@ -446,7 +504,7 @@ test("a bare config.json is NOT a population-2 violation, because four unrelated
     };
     write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
     write("host/src/tavern/connection-store.ts", STORE);
-    write("host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts", COMPOSER);
+    write("host/src/composition/stardew/payload-writer.ts", COMPOSER);
     write(
       "tools/unrelated-copy.mjs",
       `import { copyFile } from "node:fs/promises";\nimport { join } from "node:path";\nexport async function copy(root, out) {\n  await copyFile(join(root, "config.json"), out);\n}\n`,
@@ -457,7 +515,7 @@ test("a bare config.json is NOT a population-2 violation, because four unrelated
   }
 });
 
-test("a root that has the composer but derives no payload write fails instead of passing vacuously", () => {
+test("a root that has the live target but derives no payload write fails instead of passing vacuously", () => {
   const root = mkdtempSync(join(tmpdir(), "gb-credential-payload-vacuous-"));
   try {
     const write = (relativePath, contents) => {
@@ -467,10 +525,7 @@ test("a root that has the composer but derives no payload write fails instead of
     };
     write("host/src/runtime-identity.ts", RUNTIME_IDENTITY);
     write("host/src/tavern/connection-store.ts", STORE);
-    write(
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-      "export const moved = 1;\n",
-    );
+    write("host/src/composition/stardew/player-launched-companion-target.ts", "export const moved = 1;\n");
     assert.deepEqual(
       evaluate({ root }).violations.map((violation) => violation.code),
       ["credential_payload_population_empty"],

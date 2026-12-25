@@ -4,7 +4,10 @@ import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { STARDEW_COMPLETION_CONTRACTS, STARDEW_UNFINISHED_SUCCESSES } from "./games/stardew/stardew-completion-contracts.js";
+import {
+  STARDEW_COMPLETION_CONTRACTS,
+  STARDEW_UNFINISHED_SUCCESSES,
+} from "./games/stardew/stardew-completion-contracts.js";
 
 /**
  * `every_succeeded_verdict_the_mod_can_mint_is_read_or_a_named_not_yet:<action>:<code>` - the two-arm success is
@@ -75,7 +78,13 @@ function csharpSources(): Array<{ file: string; text: string }> {
   const files: string[] = [];
   const walk = (directory: string) => {
     for (const entry of readdirSync(directory)) {
-      if (entry === "obj" || entry === "bin" || entry === "tests" || entry === "action-development" || entry === "node_modules")
+      if (
+        entry === "obj" ||
+        entry === "bin" ||
+        entry === "tests" ||
+        entry === "action-development" ||
+        entry === "node_modules"
+      )
         continue;
       const path = join(directory, entry);
       if (statSync(path).isDirectory()) walk(path);
@@ -166,7 +175,8 @@ function callArguments(text: string, open: number): string[] {
 }
 
 /** The row text of each action, comments removed, keyed by the property name the table declares it under. */
-function contractArms(contracts: string): Map<string, string> {  const tableStart = contracts.indexOf("export const STARDEW_COMPLETION_CONTRACTS");
+function contractArms(contracts: string): Map<string, string> {
+  const tableStart = contracts.indexOf("export const STARDEW_COMPLETION_CONTRACTS");
   const tableEnd = contracts.indexOf('} satisfies Record<ExecutionRequest["action"]');
   assert.ok(
     tableStart >= 0 && tableEnd > tableStart,
@@ -359,8 +369,7 @@ test("every_succeeded_verdict_the_mod_can_mint_is_read_or_a_named_not_yet:<actio
       .map((finding) => finding.slice("unfinished_success_with_no_reading:".length, finding.indexOf(" ("))),
   );
   const declared = census.mints.filter(
-    (mint) =>
-      (STARDEW_UNFINISHED_SUCCESSES as unknown as Declarations)[mint.actionId]?.[mint.reasonCode] !== undefined,
+    (mint) => (STARDEW_UNFINISHED_SUCCESSES as unknown as Declarations)[mint.actionId]?.[mint.reasonCode] !== undefined,
   );
   process.stdout.write(
     `codes examined ${String(census.mints.length)} · read ${String(census.mints.length - declared.length - unread.size)} · declared ${String(declared.length)} · unread ${String(unread.size)} · forwarding ${String(census.forwarding)}\n`,
@@ -380,7 +389,11 @@ test("every_succeeded_verdict_the_mod_can_mint_is_read_or_a_named_not_yet:<actio
     [],
     "a succeeded code this gate could not read is a code no row was checked against, and passing it would be silent",
   );
-  assert.deepEqual(census.findings, [], "a succeeded terminal the Host has not decided about is the defect this gate holds");
+  assert.deepEqual(
+    census.findings,
+    [],
+    "a succeeded terminal the Host has not decided about is the defect this gate holds",
+  );
 });
 
 /**

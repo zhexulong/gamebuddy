@@ -67,7 +67,7 @@ function failingBundle({ failure, repro }) {
       reason: "headless_environment",
     },
     verdict: { state: "failed", reasonCode: "native_door_locked", rubric: { broken: [], unmeasured: [] } },
-    timeline: { path: "timeline.jsonl", records: 0, sources: ["player", "llm"] },
+    timeline: { path: "timeline.jsonl", records: 0, reason: "headless_environment", sources: ["player", "llm"] },
     actionTrace: { path: "actionTrace.jsonl", records: TRACE.length },
     keyFrames: { status: "skipped", reason: "headless_environment", dir: null },
     // Every bundle the contract accepts carries both, because a run that cannot say how much memory it used or what its

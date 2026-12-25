@@ -2,15 +2,14 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
-
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-descriptors.mjs";
 import {
   findPlaceholderWritePostconditions,
   readDurableLiveEvidence,
   readWritePostconditionBaseline,
   validatePromotionSources,
 } from "./check-stardew-action-promotion.mjs";
-import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-descriptors.mjs";
-import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const root = repositoryRoot(import.meta.url);
 const sources = await Object.fromEntries(
@@ -396,7 +395,7 @@ test("the promoted actions' terminals are re-derivable from the recorded runs", 
     byAction.set(receipt.actionId, receipt);
   }
   const expected = {
-    use_mine_ladder: {
+    exit_mine: {
       reasonCode: "mine_left",
       artifact:
         "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/target-version-evidence/use-mine-ladder-native-local-live-run.json",
@@ -535,6 +534,19 @@ test("an unreadable or unreasoned baseline is a finding, never an empty pass", (
     ).problem,
     "write_postcondition_baseline_duplicates",
   );
+});
+
+test("a long non-mount tail in the tool source does not stall route reading", () => {
+  const poison = `makeGameActionTool({{\naction: "0",${"\n".repeat(26)}x${`\r\n//`.repeat(2_000)}`;
+  const started = performance.now();
+  const failures = failuresFor({ gameTools: `${sources.gameTools}\n${poison}` });
+  const elapsed = performance.now() - started;
+  assert.deepEqual(
+    failures.filter((failure) => failure.startsWith("host_tool_count:")),
+    [],
+    "a non-mount tail must not become or hide a mounted tool",
+  );
+  assert.ok(elapsed < 1500, `route reading took ${elapsed.toFixed(0)}ms on an adversarial non-mount tail`);
 });
 
 test("the promotion gate refuses to run the postcondition check without its inputs", () => {

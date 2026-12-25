@@ -27,8 +27,8 @@ import {
   auditStardewDecisionClosure,
   MOD_DEFINITIONS_PATH,
   PROTOCOL_PATH,
-  SNAPSHOT_VOCABULARY_PATH,
   projectionFields,
+  SNAPSHOT_VOCABULARY_PATH,
 } from "./audit-stardew-decision-closure.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -589,7 +589,8 @@ test("the Mod's descriptor record parses to exactly the member vocabulary it dec
   // the Host had kept in tables keyed by action id (`FarmhandActionPresentation.cs`), and the SENTENCE that entered with
   // them LEFT on 2026-11-25: prose about the model's experience of a tool is the Host's (`game-tools.ts`
   // `DECLARED_ACTION_TOOL_DESCRIPTIONS`), so the record publishes facts and no description. The pair is OPTIONAL and
-  // travels as one: an action that publishes none omits both.
+  // travels as one: an action that publishes none omits both. `clears` entered when the descriptor began publishing
+  // the occupant kinds an action clears, beside `targetKinds`.
   const vocabulary = recordMemberVocabulary(sourceOf(SURFACE_PUBLICATION_PATH), "FarmhandActionDescriptorProjection");
   assert.deepEqual(vocabulary.members, [
     { name: "actionId", bucket: "required" },
@@ -609,6 +610,7 @@ test("the Mod's descriptor record parses to exactly the member vocabulary it dec
     { name: "effects", bucket: "optional" },
     { name: "label", bucket: "optional" },
     { name: "targetKinds", bucket: "optional" },
+    { name: "clears", bucket: "optional" },
   ]);
   // The other record is parsed by the same reader and must not bleed into this one: `Enum` and `Description` also carry
   // `WhenWritingNull` and belong to FarmhandActionArgumentSchema.
@@ -1028,11 +1030,55 @@ test("an argument description is admitted at exactly the shape the Host enforces
 
 /** The first regex literal in `text`, as a `RegExp`; throws rather than returning a permissive default. */
 function regexLiteralIn(text, what) {
-  const literal = /\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])+\/[gimsuy]*/u.exec(text)?.[0];
-  if (literal === undefined) throw new Error(`decision_closure_target_family_rule_unreadable:${what}`);
-  const lastSlash = literal.lastIndexOf("/");
-  return new RegExp(literal.slice(1, lastSlash), literal.slice(lastSlash + 1));
+  for (let start = text.indexOf("/"); start >= 0; start = text.indexOf("/", start + 1)) {
+    let index = start + 1;
+    let inClass = false;
+    let escaped = false;
+    while (index < text.length) {
+      const character = text[index];
+      if (character === "\n" || character === "\r" || character === "\u2028" || character === "\u2029") break;
+      if (escaped) {
+        escaped = false;
+        index += 1;
+        continue;
+      }
+      if (character === "\\") {
+        escaped = true;
+        index += 1;
+        continue;
+      }
+      if (inClass) {
+        if (character === "]") inClass = false;
+        index += 1;
+        continue;
+      }
+      if (character === "[") {
+        inClass = true;
+        index += 1;
+        continue;
+      }
+      if (character === "/") {
+        if (index === start + 1) break;
+        let end = index + 1;
+        while (end < text.length && "gimsuy".includes(text[end])) end += 1;
+        return new RegExp(text.slice(start + 1, index), text.slice(index + 1, end));
+      }
+      index += 1;
+    }
+  }
+  throw new Error(`decision_closure_target_family_rule_unreadable:${what}`);
 }
+
+test("the regex-literal reader refuses bracket-heavy non-literals without backtracking", () => {
+  const candidate = `/${"[]".repeat(28)}X`;
+  const started = performance.now();
+  assert.throws(
+    () => regexLiteralIn(candidate, "bracket_stress"),
+    /decision_closure_target_family_rule_unreadable:bracket_stress/u,
+  );
+  const elapsed = performance.now() - started;
+  assert.ok(elapsed < 500, `regex literal reading took ${elapsed.toFixed(0)}ms on an adversarial bracket run`);
+});
 
 /**
  * The three predicates, each re-derived from its own site's source.

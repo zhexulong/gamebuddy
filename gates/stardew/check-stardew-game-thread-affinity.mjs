@@ -97,9 +97,9 @@ import { createRequire } from "node:module";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Language, Parser } from "web-tree-sitter";
-import { stripComments } from "./audit-stardew-test-shape.mjs";
 import { describeUntracked, untrackedSources } from "../../tools/lib/indexed-sources.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { stripComments } from "./audit-stardew-test-shape.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -134,6 +134,13 @@ const DECLARATION_KINDS = new Set([
   "constructor_declaration",
   "operator_declaration",
   "local_function_statement",
+]);
+const TYPE_DECLARATION_KINDS = new Set([
+  "class_declaration",
+  "struct_declaration",
+  "record_declaration",
+  "interface_declaration",
+  "enum_declaration",
 ]);
 const LAMBDA_KINDS = new Set(["lambda_expression", "anonymous_method_expression"]);
 
@@ -171,14 +178,59 @@ export function sourceFiles(root = SOURCE_ROOT, { exclude = new Set() } = {}) {
   return found.sort();
 }
 
+/** Remove balanced generic argument lists, including nested ones, from a type or callee expression. */
+function withoutGenericArguments(text) {
+  const source = String(text);
+  let result = "";
+  let genericStart = -1;
+  let depth = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "<") {
+      if (depth === 0) genericStart = index;
+      depth += 1;
+      continue;
+    }
+    if (character === ">" && depth > 0) {
+      depth -= 1;
+      if (depth === 0) genericStart = -1;
+      continue;
+    }
+    if (depth === 0) result += character;
+  }
+  if (depth > 0 && genericStart >= 0) result += source.slice(genericStart);
+  return result;
+}
+
 /** The last identifier of a callee expression: `this.Helper.Thing<T>(` -> `Thing`. */
 function calleeName(text) {
-  return text
-    .replace(/<[^<>]*>/gu, "")
-    .split(".")
-    .pop()
-    .trim();
+  return withoutGenericArguments(text).split(".").pop().trim();
 }
+
+/**
+ * A callee expression's last identifier and the receiver written before it.
+ *
+ * `qualifier` is `null` for a bare name, `"this"` for `this.Name`, a Mod type name for `Type.Name`, `"external"` for a
+ * PascalCase static type this Mod does not declare (`Volatile.Read`, `File.ReadAllTextAsync`, `JsonDocument.Parse`) and
+ * `"receiver"` for an expression whose type the source read cannot know (`this.held.Twiddle`, `world.ReadRow`). A
+ * qualified BCL call must not be confused with a same-named Mod declaration: `Volatile.Read` is not this Mod's `Read`.
+ */
+function calleeHead(text, modTypes) {
+  const normalized = withoutGenericArguments(text).trim();
+  if (/^[A-Za-z_]\w*$/u.test(normalized)) return { name: normalized, qualifier: null };
+  if (/^this\.([A-Za-z_]\w*)$/u.test(normalized)) return { name: normalized.slice(5), qualifier: "this" };
+  const parts = normalized.split(".").map((part) => part.trim());
+  if (parts.length < 2) return null;
+  const last = parts.at(-1);
+  if (!/^[A-Za-z_]\w*$/u.test(last)) return null;
+  const first = parts[0];
+  if (parts.length === 2 && modTypes.has(first)) return { name: last, qualifier: first };
+  if (parts.length === 2 && /^[A-Z]/u.test(first)) return { name: last, qualifier: "external" };
+  return { name: last, qualifier: "receiver" };
+}
+
+/** Whether a receiver can name a Mod method directly: bare, `this.`, or a Mod-declared type. */
+const isModQualifier = (qualifier, modTypes) => qualifier === null || qualifier === "this" || modTypes.has(qualifier);
 
 /**
  * The methods a hop hands work to: the method group each argument names, and every call inside a lambda argument.
@@ -186,13 +238,16 @@ function calleeName(text) {
  * `Task.Run(this.RunAsync)` names one; `new Timer(_ => this.Flush(), ...)` names the lambda's calls. A period, a
  * `null` or a cancellation token names nothing the Mod declares, and resolves to nothing.
  */
-function hopRoots(argumentList, source) {
+function hopRoots(argumentList, source, modTypes) {
   const roots = [];
   const visit = (node) => {
     if (node.type === "invocation_expression") {
       const fn = node.childForFieldName("function");
-      if (fn)
-        roots.push({ name: calleeName(source.slice(fn.startIndex, fn.endIndex)), line: node.startPosition.row + 1 });
+      if (fn !== null) {
+        const head = calleeHead(source.slice(fn.startIndex, fn.endIndex), modTypes);
+        if (head !== null && isModQualifier(head.qualifier, modTypes))
+          roots.push({ name: head.name, qualifier: head.qualifier, line: node.startPosition.row + 1 });
+      }
       return;
     }
     for (const child of node.namedChildren) visit(child);
@@ -206,16 +261,17 @@ function hopRoots(argumentList, source) {
     }
     if (expression.type === "object_creation_expression") {
       const type = expression.childForFieldName("type");
-      if (type)
-        roots.push({
-          name: calleeName(source.slice(type.startIndex, type.endIndex)),
-          line: expression.startPosition.row + 1,
-        });
+      if (type !== null) {
+        const typeName = calleeName(source.slice(type.startIndex, type.endIndex));
+        if (modTypes.has(typeName))
+          roots.push({ name: typeName, qualifier: typeName, line: expression.startPosition.row + 1 });
+      }
       continue;
     }
     const text = source.slice(expression.startIndex, expression.endIndex).trim();
-    if (/^(?:this\.)?[A-Za-z_]\w*$/u.test(text))
-      roots.push({ name: calleeName(text), line: expression.startPosition.row + 1 });
+    const head = calleeHead(text, modTypes);
+    if (head !== null && isModQualifier(head.qualifier, modTypes))
+      roots.push({ name: head.name, qualifier: head.qualifier, line: expression.startPosition.row + 1 });
   }
   return roots;
 }
@@ -225,26 +281,39 @@ export async function readMod({ root = SOURCE_ROOT, exclude = new Set() } = {}) 
   const files = sourceFiles(root, { exclude });
   const declarations = [];
   const hops = [];
-  for (const file of files) {
+  const parsed = files.map((file) => {
     const source = readFileSync(file, "utf8");
     const relativePath = relative(resolve(root, "..", ".."), file)
       .split("\\")
       .join("/");
-    collectFile(parser.parse(source).rootNode, source, relativePath, declarations, hops);
-  }
+    return { source, relativePath, rootNode: parser.parse(source).rootNode };
+  });
+  const modTypes = new Set();
+  for (const file of parsed) collectTypes(file.rootNode, file.source, modTypes);
+  for (const file of parsed) collectFile(file.rootNode, file.source, file.relativePath, modTypes, declarations, hops);
   return { files: files.length, declarations, hops };
 }
 
 const sliceOf = (source, node) => (node === null ? "" : source.slice(node.startIndex, node.endIndex));
 
+/** Every type name this Mod declares, so a qualified call can be told apart from a BCL static. */
+function collectTypes(node, source, types) {
+  if (TYPE_DECLARATION_KINDS.has(node.type)) {
+    const name = node.childForFieldName("name");
+    if (name !== null) types.add(sliceOf(source, name));
+  }
+  for (const child of node.namedChildren) collectTypes(child, source, types);
+}
+
 /** The declaration a node opens, or `null` when it opens none. */
-function openedDeclaration(node, source, relativePath) {
+function openedDeclaration(node, source, relativePath, ownerType) {
   if (!DECLARATION_KINDS.has(node.type)) return null;
   const nameNode = node.childForFieldName("name");
   const bodyNode = node.childForFieldName("body");
   return {
     name: nameNode === null ? "(anonymous)" : sliceOf(source, nameNode),
     file: relativePath,
+    ownerType,
     line: node.startPosition.row + 1,
     body: bodyNode === null ? "" : stripComments(sliceOf(source, bodyNode)),
     calls: [],
@@ -258,16 +327,18 @@ function hopHead(node) {
   return null;
 }
 
-/** One call, or `null` for a node that makes none. */
-function recordedCall(node, source) {
+/** One call, or `null` for a node that makes none (including a qualified BCL static call). */
+function recordedCall(node, source, modTypes) {
   if (node.type !== "invocation_expression") return null;
   const fn = node.childForFieldName("function");
   if (fn === null) return null;
-  return { name: calleeName(sliceOf(source, fn)), line: node.startPosition.row + 1 };
+  const head = calleeHead(sliceOf(source, fn), modTypes);
+  if (head === null || head.qualifier === "external") return null;
+  return { name: head.name, qualifier: head.qualifier, line: node.startPosition.row + 1 };
 }
 
 /** One thread hop, or `null` for a node that starts no thread. */
-function recordedHop(node, source, relativePath, owner) {
+function recordedHop(node, source, relativePath, owner, modTypes) {
   const head = hopHead(node);
   if (head === null) return null;
   const headText = sliceOf(source, head);
@@ -279,28 +350,32 @@ function recordedHop(node, source, relativePath, owner) {
     line: node.startPosition.row + 1,
     owner,
     head: power,
-    roots: argumentList === null ? [] : hopRoots(argumentList, source),
+    roots: argumentList === null ? [] : hopRoots(argumentList, source, modTypes),
     configureAwait: /\.ConfigureAwait\s*\(\s*false\s*\)/u.test(headText),
   };
 }
 
 /** One file's declarations, calls and hops. A hop outside any declaration (a field initializer) is still a hop. */
-function collectFile(rootNode, source, relativePath, declarations, hops) {
+function collectFile(rootNode, source, relativePath, modTypes, declarations, hops) {
   const stack = [];
+  const types = [];
   const walk = (node) => {
-    const record = openedDeclaration(node, source, relativePath);
+    const typeNode = TYPE_DECLARATION_KINDS.has(node.type) ? node.childForFieldName("name") : null;
+    if (typeNode !== null) types.push(sliceOf(source, typeNode));
+    const record = openedDeclaration(node, source, relativePath, types.at(-1) ?? null);
     if (record !== null) {
       declarations.push(record);
       stack.push(record);
     }
     if (stack.length > 0) {
-      const call = recordedCall(node, source);
+      const call = recordedCall(node, source, modTypes);
       if (call !== null) stack.at(-1).calls.push(call);
     }
-    const hop = recordedHop(node, source, relativePath, stack.at(-1) ?? null);
+    const hop = recordedHop(node, source, relativePath, stack.at(-1) ?? null, modTypes);
     if (hop !== null) hops.push(hop);
     for (const child of node.namedChildren) walk(child);
     if (record !== null) stack.pop();
+    if (typeNode !== null) types.pop();
   };
   walk(rootNode);
 }
@@ -310,8 +385,17 @@ function collectFile(rootNode, source, relativePath, declarations, hops) {
  *
  * `edge` needs exactly one candidate. Two or more is `ambiguous` and is NOT followed - see CALL RESOLUTION.
  */
-export function resolveCallee(name, from, byName) {
-  const candidates = byName.get(name) ?? [];
+export function resolveCallee(name, from, byName, qualifier = null) {
+  let candidates = byName.get(name) ?? [];
+  if (qualifier === "this" && from.ownerType !== null) {
+    const sameType = candidates.filter(
+      (candidate) => candidate.file === from.file && candidate.ownerType === from.ownerType,
+    );
+    if (sameType.length > 0) candidates = sameType;
+  } else if (qualifier !== null && qualifier !== "receiver") {
+    const sameType = candidates.filter((candidate) => candidate.ownerType === qualifier);
+    if (sameType.length > 0) candidates = sameType;
+  }
   if (candidates.length === 0) return { kind: "external", candidates };
   const sameFile = candidates.filter((candidate) => candidate.file === from.file);
   if (sameFile.length === 1) return { kind: "edge", candidates: sameFile };
@@ -333,7 +417,20 @@ export function offLoopClosure({ declarations, hops }) {
   const queue = [];
   for (const hop of hops) {
     if (hop.configureAwait && hop.owner) queue.push(hop.owner);
-    for (const root of hop.roots) for (const declaration of byName.get(root.name) ?? []) queue.push(declaration);
+    for (const root of hop.roots) {
+      let candidates = byName.get(root.name) ?? [];
+      if (root.qualifier === "this")
+        candidates = candidates.filter(
+          (candidate) =>
+            candidate.file === hop.file &&
+            (hop.owner?.ownerType === null ||
+              hop.owner?.ownerType === undefined ||
+              candidate.ownerType === hop.owner.ownerType),
+        );
+      else if (root.qualifier !== null)
+        candidates = candidates.filter((candidate) => candidate.ownerType === root.qualifier);
+      for (const declaration of candidates) queue.push(declaration);
+    }
   }
   followCalls(queue, byName, reached, unresolved);
   return {
@@ -362,7 +459,7 @@ function followCalls(queue, byName, reached, unresolved) {
     if (reached.has(key)) continue;
     reached.add(key);
     for (const call of current.calls) {
-      const resolution = resolveCallee(call.name, current, byName);
+      const resolution = resolveCallee(call.name, current, byName, call.qualifier);
       if (resolution.kind === "edge") {
         for (const next of resolution.candidates) queue.push(next);
         continue;

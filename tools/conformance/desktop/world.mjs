@@ -33,8 +33,6 @@ import { fileURLToPath } from "node:url";
 
 import {
   FACTS,
-  GUARDIAN_ATTEMPT_RECORD,
-  GUARDIAN_PIPE_PREFIX,
   HOST_TEARDOWN_RECORD,
   PRIMARY_INTENT_PIPE_PREFIX,
   PRIMARY_INTENTS,
@@ -106,19 +104,6 @@ function resolveLauncherBinary({ tempRoot, explicit }) {
   return binary;
 }
 
-/** The guardian pair the generation admits: the native helper this repository builds and its manifest. */
-function guardianPair() {
-  const directory = join(REPOSITORY_ROOT, "host", "native", "windows-bootstrap-guardian", ".dist", "win-x64");
-  const executable = join(directory, "GameBuddy.WindowsBootstrapGuardian.exe");
-  if (!existsSync(executable)) {
-    throw new Blocked(
-      "desktop_conformance_guardian_image_absent",
-      `${executable} (build it with: node host/scripts/build-windows-bootstrap-guardian.mjs)`,
-    );
-  }
-  return { executable, bytes: readFileSync(executable) };
-}
-
 /** A published generation root, validated structurally the way the product's own fixture validates one. */
 function publishedGenerationRoot() {
   const named =
@@ -155,11 +140,8 @@ function payload(path) {
 const ADMISSION_FILES = [
   "host-runtime-admission.json",
   "production-inventory.json",
-  "guardian-admission.json",
   "runtime/node.exe",
   "bootstrap/entry/desktop-host-entry.internal.js",
-  "native/windows-bootstrap-guardian/win-x64/GameBuddy.WindowsBootstrapGuardian.exe",
-  "native/windows-bootstrap-guardian/win-x64/windows-bootstrap-guardian.manifest.json",
 ];
 
 /**
@@ -185,13 +167,7 @@ function installGeneration({ programRoot, publishedRoot, scratch }) {
   } else {
     mkdirSync(join(generationRoot, "runtime"), { recursive: true });
     mkdirSync(join(generationRoot, "bootstrap", "entry"), { recursive: true });
-    mkdirSync(join(generationRoot, "native", "windows-bootstrap-guardian", "win-x64"), { recursive: true });
     copyFileSync(process.execPath, join(generationRoot, "runtime", "node.exe"));
-    const guardian = guardianPair();
-    copyFileSync(
-      guardian.executable,
-      join(generationRoot, "native", "windows-bootstrap-guardian", "win-x64", "GameBuddy.WindowsBootstrapGuardian.exe"),
-    );
   }
 
   // The peer, at the exact bootstrap entry path the admission names.
@@ -201,17 +177,6 @@ function installGeneration({ programRoot, publishedRoot, scratch }) {
   const bootstrapPath = join(generationRoot, "bootstrap", "entry", "desktop-host-entry.internal.js");
   writeFileSync(bootstrapPath, installed);
 
-  // The guardian manifest is the exact document the admission compares, and it names the helper
-  // by digest; both are recomputed here so a published pair and an installed one are one shape.
-  const guardianDirectory = join(generationRoot, "native", "windows-bootstrap-guardian", "win-x64");
-  const guardianExecutable = join(guardianDirectory, "GameBuddy.WindowsBootstrapGuardian.exe");
-  const guardianDigest = sha256(readFileSync(guardianExecutable));
-  const guardianManifestPath = join(guardianDirectory, "windows-bootstrap-guardian.manifest.json");
-  writeFileSync(
-    guardianManifestPath,
-    `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsBootstrapGuardian.exe","sha256":"${guardianDigest}"}\n`,
-  );
-
   // The runtime image: whatever the generation carries, by digest.
   const runtimePath = join(generationRoot, "runtime", "node.exe");
   const runtimeDigest = sha256(readFileSync(runtimePath));
@@ -219,7 +184,7 @@ function installGeneration({ programRoot, publishedRoot, scratch }) {
 
   const inventory = {
     schema: "gamebuddy-host-production-inventory/v4",
-    entries: [payload(runtimePath), payload(bootstrapPath), payload(guardianExecutable), payload(guardianManifestPath)],
+    entries: [payload(runtimePath), payload(bootstrapPath)],
     // This layout names no external runtime closure: the image the launcher starts is inside the
     // generation, and an empty closure is the product's own shape for exactly that.
     externalRuntimeClosure: { schema: "host-external-runtime-closure/v1", files: [] },
@@ -246,22 +211,6 @@ function installGeneration({ programRoot, publishedRoot, scratch }) {
   };
   const admissionPath = join(generationRoot, "host-runtime-admission.json");
   writeFileSync(admissionPath, `${JSON.stringify(admission)}\n`);
-
-  writeFileSync(
-    join(generationRoot, "guardian-admission.json"),
-    `${JSON.stringify({
-      schema: "gamebuddy-host-guardian-admission/v1",
-      inventoryDigest: inventory.digest,
-      helperPath: "native/windows-bootstrap-guardian/win-x64/GameBuddy.WindowsBootstrapGuardian.exe",
-      manifestPath: "native/windows-bootstrap-guardian/win-x64/windows-bootstrap-guardian.manifest.json",
-      helperSha256: guardianDigest,
-      manifestSha256: sha256(readFileSync(guardianManifestPath)),
-      manifestSchemaVersion: 1,
-      manifestProtocolVersion: 1,
-      manifestRid: "win-x64",
-      manifestHelperFileName: "GameBuddy.WindowsBootstrapGuardian.exe",
-    })}\n`,
-  );
 
   writeFileSync(
     join(programRoot, "current.json"),
@@ -318,6 +267,7 @@ function processIdentityOrNull(pid, attempts = 40) {
 }
 
 /** A process that is alive and is nobody's: the harness's own stand-in for a foreign owner. */
+/** @public */
 export function startStandinProcess() {
   const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 600000)"], { stdio: "ignore", windowsHide: true });
   return child;
@@ -372,6 +322,7 @@ export function isRunning(pid) {
  * Whether a named pipe answers a connection right now, bounded: the only reading of "is that channel
  * still being served" available to a process that is not the peer the product admits.
  */
+/** @public */
 export async function pipeReachable(name, boundMs = 1_500) {
   return await new Promise((resolveReading) => {
     const socket = net.connect(name);
@@ -390,11 +341,6 @@ export async function pipeReachable(name, boundMs = 1_500) {
       resolveReading(false);
     });
   });
-}
-
-/** The pipe the launcher serves this launch's authenticated Host session on. */
-export function guardianPipeName(bootstrapId) {
-  return `\\\\.\\pipe\\${GUARDIAN_PIPE_PREFIX}${bootstrapId}`;
 }
 
 /**
@@ -714,11 +660,13 @@ export async function launchDesktop(world, scenario) {
 }
 
 /** The facts a peer wrote, read from its transcript by a case that needs them before the launch ends. */
+/** @public */
 export function transcriptFacts(path) {
   return readTranscript(path);
 }
 
 /** The bootstrap id a peer read out of the one frame the launcher writes, or `null` before it has. */
+/** @public */
 export function bootstrapIdIn(facts) {
   return (
     facts.find((entry) => entry.fact === FACTS.bootstrapFrame && typeof entry.bootstrapId === "string")?.bootstrapId ??
@@ -759,26 +707,4 @@ export function teardownRecords(world) {
         return { name, record: null };
       }
     });
-}
-
-/** The one attempt record the next launch recovers from, or `null` when there is none. */
-function attemptRecordPath(world) {
-  return operationalPath(world, GUARDIAN_ATTEMPT_RECORD.directory, GUARDIAN_ATTEMPT_RECORD.file);
-}
-
-export function writeAttemptRecord(world, record) {
-  const path = attemptRecordPath(world);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(record)}\n`);
-  return path;
-}
-
-export function readAttemptRecord(world) {
-  const path = attemptRecordPath(world);
-  if (!existsSync(path)) return null;
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return { unreadable: true };
-  }
 }

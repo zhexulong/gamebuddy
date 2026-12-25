@@ -1,3 +1,4 @@
+// requires-decompiled-reference: reads the gitignored ref/external/StardewValleyDecompiled engine source tree to reconcile native seams
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
@@ -130,11 +131,11 @@ test("工具类 DoFunction 的 seam 引用正确：终态在委托目标", async
   // 这六条是产品事实：每个工具 DoFunction 自己不写世界终态，终态在它委托的方法里。
   // 任何一条落到别的判据都是真实回归，所以它们在断言里逐个具名。
   const historical = [
-    "break_rock_source",
+    "break_container",
     "chop_tree",
-    "chop_tree_source",
-    "clear_hoedirt",
+    "cut_weeds",
     "dig_artifact_spot",
+    "sweep_scythe",
     "till_soil",
   ];
   const ids = deleg.map((x) => x.actionId).sort();
@@ -163,7 +164,7 @@ test("seam 引用指向非终态位置的 action 全部被列出（可疑，需�
   //   `playerReachedBusDoor` -> `busDriveOff` -> `Game1.warpFarmer`，比审计展开的一层深；
   //   与 `ship_item` 同类，是诚实的 suspect（该 action 自己的收据 + live 已证明它确实到达）。
   for (const id of [
-    "advance_day",
+    "sleep",
     "chest_store",
     "cut_grass",
     "harvest_crop",

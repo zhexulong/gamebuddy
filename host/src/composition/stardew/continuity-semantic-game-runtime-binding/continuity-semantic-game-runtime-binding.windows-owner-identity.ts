@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { resolveWindowsPowerShell } from "../../../windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "../../../windows-powershell-executable.js";
 import { describeOwnerIdentityQueryFailure } from "../../../windows-owner-identity-query-failure.js";
 import {
   brandRuntimeOwnerIdentity,
@@ -56,7 +56,7 @@ function runCurrentProcessIdentityQuery(expectedProcessId: number): WindowsOwner
     execFileAsync(
       // Absolute path: a reduced or over-long PATH must not read as a failed
       // owner-identity query.
-      resolveWindowsPowerShell() ?? "powershell.exe",
+      requireWindowsPowerShell(),
       ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
       {
         windowsHide: true,

@@ -1418,7 +1418,9 @@ export function describeRefusalRemedy(reasonCode: string | null, evidence: unkno
  * refused receipt, and a body hold is only the majority of them. One function, one spelling; the alias exists because
  * `tools/**` pins the name and the tool layer's own import is not this unit's to change.
  */
-export const describeBodyHoldRefusal = describeRefusalRemedy;
+export function describeBodyHoldRefusal(reasonCode: string | null, evidence: unknown): StardewActionRemedy | null {
+  return describeRefusalRemedy(reasonCode, evidence);
+}
 
 /**
  * The Stardew refusal vocabulary, as the value the Host kernel consumes.

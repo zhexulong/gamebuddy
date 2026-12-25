@@ -92,6 +92,15 @@ export const GROUND_CLAUSES = Object.freeze([
     caller: "DescribeSoilRefusal",
     callerAsks: "IsTileBlockedBy(",
   }),
+  // The tile-layer clause of the multi-layer refusal walk: each caller continues through
+  // DescribeLocationConstraint (the engine's collision test) and the feature/object layers, so the map-only read is
+  // one layer of the answer and never the walking answer alone. Expires when either caller stops asking that constraint.
+  Object.freeze({
+    member: "DescribeTileLayer",
+    callers: Object.freeze(["DescribeTargetOccupant", "DescribeTerrainLayer"]),
+    callerAsks: "DescribeLocationConstraint(",
+    forbidUncorroboratedCallers: true,
+  }),
 ]);
 
 /**

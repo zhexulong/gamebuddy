@@ -8,6 +8,13 @@
 import type { FactKind } from "./games/stardew/bridge/protocol.js";
 import { lobbyChatInputText } from "./lobby-line-anchor.js";
 
+const WORLD_FACT_SOURCE_LABEL = /^[a-z][a-z0-9_-]{0,63}$/u;
+
+/** The one spelling of the source label rule the pump applies to every admitted fact. */
+export function isWorldFactSourceLabel(value: unknown): value is string {
+  return typeof value === "string" && WORLD_FACT_SOURCE_LABEL.test(value);
+}
+
 export type WorldFact = Readonly<{
   /** Adapter-owned source label, or Host's explicitly non-world transport label. */
   source: string;

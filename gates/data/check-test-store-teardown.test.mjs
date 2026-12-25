@@ -11,8 +11,12 @@ import { HOST_SOURCE, deriveStoreOpeners, inspect, openingLines, ratchet } from 
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-test-store-teardown.mjs");
-const REAL_OPENERS = ["createChatThreadStore", "openProductionContinuityStore"];
+const GATE = join(REPOSITORY_ROOT, "gates", "data", "check-test-store-teardown.mjs");
+const REAL_OPENERS = [
+  "createChatThreadStore",
+  "migrateProductionContinuityStoreSchema",
+  "openProductionContinuityStore",
+];
 
 function withFixtureTree(build, run) {
   const root = mkdtempSync(join(tmpdir(), "gb-store-teardown-"));
@@ -44,7 +48,7 @@ test("the openers are derived from the production modules that open a file-backe
   const { modules, names } = deriveStoreOpeners(HOST_SOURCE);
   assert.deepEqual([...names].sort(), REAL_OPENERS);
   assert.deepEqual([...modules].map(([module, list]) => `${module}: ${list.join(",")}`).sort(), [
-    "continuity-semantic-store/continuity-semantic-production-store.ts: openProductionContinuityStore",
+    "continuity-semantic-store/continuity-semantic-production-store.ts: openProductionContinuityStore,migrateProductionContinuityStoreSchema",
     "tavern/chat-thread-store.ts: createChatThreadStore",
   ]);
 });

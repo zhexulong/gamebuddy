@@ -471,7 +471,7 @@ internal sealed partial class ExecutionManager : IExecutionLedger, IDispatchExec
     ///
     /// <para>
     /// It is one method because two actions answer the same kind of question: this suite's <c>answer_dialogue</c>, and
-    /// <c>use_mine_ladder</c>, which drives the <c>ExitMine</c> question the mine level's own exit-ladder branch opens
+    /// <c>exit_mine</c>, which drives the <c>ExitMine</c> question the mine level's own exit-ladder branch opens
     /// (MineShaft.cs:3073-3081). The second must not re-implement the answer, or the two could disagree about which
     /// leaf settles a location question at all.
     /// </para>

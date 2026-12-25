@@ -56,7 +56,7 @@ const LEGACY_MODULES = Object.freeze([
   "game-surface-recovery.ts",
   "game-surface-lifecycle/",
 ]);
-const SEMANTIC_AUTHORITY_MODULES = Object.freeze(["continuity-semantic-provisioning/", "continuity-semantic-store/"]);
+const SEMANTIC_AUTHORITY_MODULES = Object.freeze(["continuity-semantic-store/"]);
 const SEMANTIC_PRODUCTION_COORDINATOR = "continuity-semantic-production-coordinator/";
 const SEMANTIC_PRODUCTION_COORDINATOR_PUBLIC_MODULE =
   "continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.ts";

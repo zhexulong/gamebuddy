@@ -65,6 +65,7 @@ function unobserved(reason) {
  * position it measures is the position the product actually placed it at. On a card that declares none the
  * sentinel becomes the whole value, which is still the product's own `characterVoice` path.
  */
+/** @public */
 export function characterVoiceWithSentinel(voice, sentinel = WIRE_CARD_VOICE_SENTINEL) {
   const base = typeof voice?.text === "string" ? voice.text : "";
   return Object.freeze({

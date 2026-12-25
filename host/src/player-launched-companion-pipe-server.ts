@@ -9,7 +9,7 @@ import {
   PLAYER_LAUNCHED_PROTOCOL_VERSION,
   type PlayerLaunchedCompanionSessionService,
 } from "./player-launched-companion-session.js";
-import { resolveWindowsPowerShell } from "./windows-powershell-executable.js";
+import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_LINE_BYTES = 16 * 1024;
@@ -61,7 +61,7 @@ export async function startPlayerLaunchedCompanionPipeServer(
   const child =
     testDependencies?.spawnHelper?.() ??
     spawn(
-      resolveWindowsPowerShell() ?? "powershell.exe",
+      requireWindowsPowerShell(),
       [
         "-NoLogo",
         "-NoProfile",
@@ -76,6 +76,7 @@ export async function startPlayerLaunchedCompanionPipeServer(
       { stdio: "pipe", windowsHide: true },
     );
   let closed = false;
+  let helperProtocolFailed = false;
   let closedPromise: Promise<void> | undefined;
   const connections = new Set<string>();
   const write = (connectionId: string, reply: unknown): void => {
@@ -88,6 +89,12 @@ export async function startPlayerLaunchedCompanionPipeServer(
     for (const connectionId of connections) service.endConnection(connectionId);
     connections.clear();
   };
+  const failHelperProtocol = (): void => {
+    if (closed || helperProtocolFailed) return;
+    helperProtocolFailed = true;
+    markHelperUnavailable();
+    if (!child.killed) child.kill();
+  };
   child.stdout.on("error", markHelperUnavailable);
   child.on("error", markHelperUnavailable);
   child.stdout.once("end", markHelperUnavailable);
@@ -97,7 +104,7 @@ export async function startPlayerLaunchedCompanionPipeServer(
   readline.on("error", markHelperUnavailable);
   readline.once("close", markHelperUnavailable);
   readline.on("line", (line) => {
-    if (closed) return;
+    if (closed || helperProtocolFailed) return;
     let frame: HelperFrame;
     try {
       const parsed = JSON.parse(line) as unknown;
@@ -113,6 +120,7 @@ export async function startPlayerLaunchedCompanionPipeServer(
         throw new Error("invalid_helper_frame");
       frame = parsed as HelperFrame;
     } catch {
+      failHelperProtocol();
       return;
     }
     connections.add(frame.connectionId);

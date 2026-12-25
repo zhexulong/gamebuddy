@@ -1,24 +1,30 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
+import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import { withContinuitySurfaceTransitionLock } from "./continuity-transition-lock.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const temporaryRoots: string[] = [];
+
 async function createRuntimeRoot(prefix: string): Promise<string> {
-  return await mkdtemp(join(await realpath(tmpdir()), prefix));
+  const root = await canonicalTestRoot(prefix);
+  temporaryRoots.push(root);
+  return root;
 }
 
 test.before(async () => {
   bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 });
 
-test.after(() => {
+test.after(async () => {
+  for (const root of temporaryRoots) await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   bindWindowsStaleLockReclaimer(undefined);
 });
 const lockTarget = (runtimeRoot: string, continuityId: string) =>

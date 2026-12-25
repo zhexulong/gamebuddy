@@ -1,13 +1,5 @@
 import { win32 } from "node:path";
 
-import type {
-  DesktopGuardianRecovery,
-  DesktopGuardianRecoveryTransport,
-  GuardianRecoveryAck,
-  GuardianRecoveryClassification,
-  GuardianRecoveryRole,
-} from "../../containment/auth/desktop-guardian-session.internal.js";
-import { DESKTOP_BOOTSTRAP_REFUSAL_PREFIX } from "../../containment/auth/desktop-guardian-session.internal.js";
 import {
   createDesktopProductComposition,
   prepareDesktopHostLaunch,
@@ -24,11 +16,16 @@ import {
   type DesktopHostExitReason,
   type DesktopHostReclamationOperation,
 } from "../../composition/desktop-host-reclamation.js";
-import { DESKTOP_HOST_EXIT_RECORD_DIRECTORY, recordDesktopHostExit } from "./desktop-host-exit-record.internal.js";
-import { ContainmentRoleAlreadyContainedError } from "../../containment/runtime/contract/game-runtime.js";
+import {
+  clearDesktopHostLiveMarker,
+  DESKTOP_HOST_EXIT_RECORD_DIRECTORY,
+  publishDesktopHostLiveMarker,
+  recordDesktopHostExit,
+} from "./desktop-host-exit-record.internal.js";
 import { loadHostDeploymentManifest } from "../../deployment-manifest.js";
 import { createDesktopPresentationHandoffPublisher } from "../../desktop-presentation-handoff.internal.js";
 import { parseStrictJson } from "../../strict-json-reader.js";
+import { applyPendingProfileBackupRestore } from "../../profile-backup/profile-backup-restore.js";
 import { connectHealthyVoiceGateway } from "../../voice-bootstrap.js";
 import type { VoiceSurfaceReader } from "../../tavern/reference-pipeline-state.js";
 import {
@@ -40,20 +37,7 @@ import {
 } from "../../windows-reparse-inspector/index.js";
 
 const MAX_WIRE_BYTES = 32_768;
-
-/**
- * The most one Guardian session frame may weigh, in either direction.
- *
- * It is exported because it is not this wire's private number: the Desktop broker that serves the
- * session reads and writes under its own `MaxWireBytes` (DesktopHostBootstrapBroker.cs:14), and a
- * frame this side would refuse is one that channel cannot carry either. A launch frame is the only
- * frame whose size the product's own data decides - it carries the role's encoded launch plan - so
- * the budget that keeps it inside this bound is stated where the plan is built and asserted against
- * this constant by a gate.
- */
-export const MAX_GUARDIAN_WIRE_BYTES = 16_384;
-const MAX_PRIVATE_FRAME_BYTES = 65_536;
-const guardianSessionSchema = "gamebuddy-desktop-guardian-session/v1";
+const DESKTOP_BOOTSTRAP_REFUSAL_PREFIX = "desktop_runtime_bootstrap_unavailable:";
 const bootstrapSchema = "gamebuddy-desktop-host-bootstrap/v1";
 const statusSchema = "gamebuddy-desktop-host-bootstrap-status/v1";
 const rootLayoutSchema = "gamebuddy-windows-root-layout/v1";
@@ -64,37 +48,6 @@ const rootLayoutSchema = "gamebuddy-windows-root-layout/v1";
 const statusToken = /^[a-z][a-z0-9-]{0,63}$/;
 const sha256 = /^[a-f0-9]{64}$/;
 const generation = /^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/;
-// The native recovery ingress parses the recovery actor and the binding
-// revision as exact GUIDs, so a recovery actor that is not one can never be
-// acknowledged as a recovery of this attempt.
-const opaqueGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// One bounded wait budget for arm/contain/recovery. A launch deadline is
-// deliberately not reusable as a generic operation horizon.
-const MAX_GUARDIAN_OPERATION_WAIT_BUDGET_MS = 300_000; // transport-limit: desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs MaximumDeadline
-// The recovery wire answers four acknowledgements with one identical key set, and
-// a recovery ack identifies the recovery actor instead of a containment role.
-const recoveryAcknowledgementKeys = [
-  "schema",
-  "protocolVersion",
-  "operation",
-  "status",
-  "bootstrapId",
-  "generation",
-  "inventoryDigest",
-  "runtimeAdmissionSha256",
-  "guardianInstanceId",
-  "guardianEpoch",
-  "attemptId",
-  "recoveryInstanceId",
-] as const;
-// The durable role CAS reports "this record already holds this role as contained"
-// with its own typed refusal instead of re-transitioning. Only that refusal is
-// tolerated by the recovery conversation, and it is matched by the identity the
-// platform contract exports rather than by the engine's message text: the engine
-// belongs to a game composition while this wire is deliberately generic (the
-// focused source-shape test refuses any occurrence of the game's name in this
-// file), and a message literal only that engine can rename would silently turn
-// the one refusal a resumed recovery tolerates back into a closed session.
 
 type DesktopRootLayout = Readonly<{
   programRoot: string;
@@ -110,8 +63,6 @@ type DesktopHostBootstrapFrame = Readonly<{
   runtimeAdmissionSha256: string;
   rootLayout: DesktopRootLayout;
 }>;
-
-type DesktopGuardianSessionBinding = Omit<DesktopHostBootstrapFrame, "rootLayout">;
 
 const desktopRootLayoutCapabilities = new WeakSet<object>();
 const desktopRootLayouts = new WeakMap<object, DesktopRootLayout>();
@@ -148,67 +99,80 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
   const frame = parseBootstrapFrame(controller.frame);
   await writeStatus("root-layout");
   const rootLayout = await validateRootLayout(frame.rootLayout, artifactRoot);
-  await writeStatus("voice-surface");
-  const voice = await connectOptionalVoiceSurface();
-  await writeStatus("deployment-manifest");
-  // The composed surface's readiness is one fact with two private observers: the
-  // developer/QA composition gate, which reads it over this child's IPC channel and
-  // is therefore a no-op in production, and the installed Desktop shell, which owns
-  // the handoff pipe below and is absent in every gate. Neither is this child's to
-  // address: it publishes on whichever of the two exists and never fails on either.
-  const publishDesktopPresentationHandoff = createDesktopPresentationHandoffPublisher(frame.bootstrapId);
-  const publishLaunchUrl = (launchUrl: string): void => {
-    publishCompositionReady(launchUrl);
-    publishDesktopPresentationHandoff(launchUrl);
-  };
-  const assemblyInput = await loadDesktopHostAssemblyInput(
-    publishLaunchUrl,
-    voice?.reader,
-    voice?.speechSink,
-    voice?.listOutputDevices,
-  );
-  // The composition root performs what a launch prepares and names the two stages it
-  // announces; this wire publishes them on the status channel the launcher reads and never
-  // learns what they are about - it names no game, no installation and no Mod, which is what
-  // `tools/check-host-game-physical-seam.mjs` reads this file's imported names and call
-  // sites for. The outcome is still the last announced stage, so an operator reads the same
-  // diagnostic as before.
-  const preparation = await prepareDesktopHostLaunch(artifactRoot, assemblyInput.manifest);
-  await writeStatus(preparation.stage);
-  await writeStatus(preparation.outcome);
-  const rootAuthority = mintDesktopRootLayoutCapability(rootLayout);
-  const composition = await createDesktopProductCompositionForBootstrap(rootAuthority, assemblyInput);
-  // Everything from here on is a step of the exit reclamation, and every one of
-  // them is named. The record is the operator-readable half: the process's own
-  // terminal code can only say "this launch did not reclaim everything", so the
-  // per-step outcome is written beside the deployment manifest instead.
-  const exitRecordDirectory = win32.join(rootLayout.operationalRoot, DESKTOP_HOST_EXIT_RECORD_DIRECTORY);
-  let exitFailure: unknown;
-  let termination: ReturnType<typeof waitForTermination> | undefined;
-  try {
-    termination = waitForTermination();
-    // ONE channel proves the Desktop which started this process still exists: the controller
-    // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
-    // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
-    // signal, no IPC message.
-    const armedTermination = termination;
-    controller.onLost(() => armedTermination.request());
-    await writeAcknowledgement(frame);
-    await termination.promise;
-  } catch (error) {
-    exitFailure = error;
+  if (!(await publishDesktopHostLiveMarker(rootLayout.operationalRoot, process.pid))) {
+    throw unavailable("host_live_marker_unwritable");
   }
-  const reason = await reclaimDesktopHostExit(composition, voice, termination);
-  if (reason.outcome === "clean" && exitFailure === undefined) return;
-  await recordDesktopHostExit(exitRecordDirectory, {
-    kind: exitFailure === undefined ? "incomplete_exit" : "crash",
-    reason: exitFailure === undefined ? reason.reason : boundedReclamationCode(exitFailure),
-    pid: process.pid,
-    recordedAtUnixMs: Date.now(),
-    steps: reason.steps,
-  });
-  if (exitFailure !== undefined) throw exitFailure;
-  throw new Error(reason.reason);
+  try {
+    await writeStatus("voice-surface");
+    const voice = await connectOptionalVoiceSurface();
+    await writeStatus("deployment-manifest");
+    // The composed surface's readiness is one fact with two private observers: the
+    // developer/QA composition gate, which reads it over this child's IPC channel and
+    // is therefore a no-op in production, and the installed Desktop shell, which owns
+    // the handoff pipe below and is absent in every gate. Neither is this child's to
+    // address: it publishes on whichever of the two exists and never fails on either.
+    const publishDesktopPresentationHandoff = createDesktopPresentationHandoffPublisher(frame.bootstrapId);
+    const publishLaunchUrl = (launchUrl: string): void => {
+      publishCompositionReady(launchUrl);
+      publishDesktopPresentationHandoff(launchUrl);
+    };
+    const assemblyInput = await loadDesktopHostAssemblyInput(
+      publishLaunchUrl,
+      voice?.reader,
+      voice?.speechSink,
+      voice?.listOutputDevices,
+    );
+    // A whole-profile backup the player imported while the previous Host ran is applied here, before anything
+    // mounts an authority or writes a store: the restore replaces the declared roots wholesale, which is only safe
+    // when no store holds them open. A refused restore fails this launch closed (the launcher records the bounded
+    // code); a document accepted at import cannot be refused here unless it was altered after staging.
+    const restore = await applyPendingProfileBackupRestore({ deployment: assemblyInput.manifest });
+    if (restore.status === "refused") throw unavailable("profile_backup_restore_refused");
+    // The composition root performs what a launch prepares and names the two stages it
+    // announces; this wire publishes them on the status channel the launcher reads and never
+    // learns what they are about - it names no game, no installation and no Mod, which is what
+    // `tools/check-host-game-physical-seam.mjs` reads this file's imported names and call
+    // sites for. The outcome is still the last announced stage, so an operator reads the same
+    // diagnostic as before.
+    const preparation = await prepareDesktopHostLaunch(artifactRoot, assemblyInput.manifest);
+    await writeStatus(preparation.stage);
+    await writeStatus(preparation.outcome);
+    const rootAuthority = mintDesktopRootLayoutCapability(rootLayout);
+    const composition = await createDesktopProductCompositionForBootstrap(rootAuthority, assemblyInput);
+    // Everything from here on is a step of the exit reclamation, and every one of
+    // them is named. The record is the operator-readable half: the process's own
+    // terminal code can only say "this launch did not reclaim everything", so the
+    // per-step outcome is written beside the deployment manifest instead.
+    const exitRecordDirectory = win32.join(rootLayout.operationalRoot, DESKTOP_HOST_EXIT_RECORD_DIRECTORY);
+    let exitFailure: unknown;
+    let termination: ReturnType<typeof waitForTermination> | undefined;
+    try {
+      termination = waitForTermination();
+      // ONE channel proves the Desktop which started this process still exists: the controller
+      // channel, which the launcher holds open for the whole run and closes on a quit. Its EOF is
+      // what a quit closes, and ADR-0012 §6.3/§9.3 makes it the only trigger this process has - no
+      // signal, no IPC message.
+      const armedTermination = termination;
+      controller.onLost(() => armedTermination.request());
+      await writeAcknowledgement(frame);
+      await termination.promise;
+    } catch (error) {
+      exitFailure = error;
+    }
+    const reason = await reclaimDesktopHostExit(composition, voice, termination);
+    if (reason.outcome === "clean" && exitFailure === undefined) return;
+    await recordDesktopHostExit(exitRecordDirectory, {
+      kind: exitFailure === undefined ? "incomplete_exit" : "crash",
+      reason: exitFailure === undefined ? reason.reason : boundedReclamationCode(exitFailure),
+      pid: process.pid,
+      recordedAtUnixMs: Date.now(),
+      steps: reason.steps,
+    });
+    if (exitFailure !== undefined) throw exitFailure;
+    throw new Error(reason.reason);
+  } finally {
+    await clearDesktopHostLiveMarker(rootLayout.operationalRoot);
+  }
 }
 
 /**
@@ -632,214 +596,6 @@ function publishCompositionReady(launchUrl: string): void {
   } catch {
     // Gate evidence publication is best-effort; the composition is already running.
   }
-}
-
-type GuardianRecoveryOperation =
-  | "recover_attempt"
-  | "recovery_post_cas"
-  | "recovery_role_cas_ack"
-  | "recovery_finalize_ack"
-  | "release";
-function matchesBinding(value: Record<string, unknown>, binding: DesktopGuardianSessionBinding): boolean {
-  return (
-    value.bootstrapId === binding.bootstrapId &&
-    value.generation === binding.generation &&
-    value.inventoryDigest === binding.inventoryDigest &&
-    value.runtimeAdmissionSha256 === binding.runtimeAdmissionSha256
-  );
-}
-function validOpaque(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= 1024;
-}
-function validWaitBudget(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 2_147_483_647;
-}
-function guardianRecoveryFrame(
-  operation: GuardianRecoveryOperation,
-  binding: DesktopGuardianSessionBinding,
-  input: DesktopGuardianRecovery,
-  extra: Readonly<{ privateFrame?: Uint8Array; role?: GuardianRecoveryRole }> = {},
-): Record<string, unknown> {
-  return Object.freeze({
-    schema: guardianSessionSchema,
-    protocolVersion: 1,
-    operation,
-    bootstrapId: binding.bootstrapId,
-    generation: binding.generation,
-    inventoryDigest: binding.inventoryDigest,
-    runtimeAdmissionSha256: binding.runtimeAdmissionSha256,
-    operationWaitBudgetMs: input.operationWaitBudgetMs,
-    guardianInstanceId: input.guardianInstanceId,
-    guardianEpoch: input.guardianEpoch,
-    attemptId: input.attemptId,
-    recoveryInstanceId: input.recoveryInstanceId,
-    ...(extra.privateFrame === undefined
-      ? {}
-      : { privateFrame: Buffer.from(extra.privateFrame).toString("base64url") }),
-    ...(extra.role === undefined ? {} : { role: extra.role }),
-  });
-}
-
-function validRecoveryInput(input: DesktopGuardianRecovery): boolean {
-  if (
-    !validOpaque(input.guardianInstanceId) ||
-    !Number.isSafeInteger(input.guardianEpoch) ||
-    input.guardianEpoch < 1 ||
-    !validOpaque(input.attemptId)
-  )
-    return false;
-  if (typeof input.recoveryInstanceId !== "string" || !opaqueGuid.test(input.recoveryInstanceId)) return false;
-  if (
-    !validWaitBudget(input.operationWaitBudgetMs) ||
-    input.operationWaitBudgetMs > MAX_GUARDIAN_OPERATION_WAIT_BUDGET_MS
-  )
-    return false;
-  if (
-    !(input.preCasFrame instanceof Uint8Array) ||
-    input.preCasFrame.byteLength === 0 ||
-    input.preCasFrame.byteLength > MAX_PRIVATE_FRAME_BYTES
-  )
-    return false;
-  return typeof input.beginRecovery === "function" && typeof input.roleContained === "function";
-}
-
-/**
- * The recovery wire answers four acknowledgements with one identical key set, so
- * the accepted statuses are a function of the position the conversation reached
- * rather than of the frame: the broker reports `unavailable` both for a gate it
- * refused to open and for a role it could not classify as contained.
- */
-function recoveryAcknowledgementStatus(
-  value: Record<string, unknown>,
-  input: DesktopGuardianRecovery,
-  binding: DesktopGuardianSessionBinding,
-  expectedStatuses: readonly string[],
-): string | undefined {
-  if (
-    !exactKeys(value, recoveryAcknowledgementKeys) ||
-    value.schema !== guardianSessionSchema ||
-    value.protocolVersion !== 1 ||
-    value.operation !== "recover_attempt" ||
-    typeof value.status !== "string" ||
-    !expectedStatuses.includes(value.status) ||
-    !matchesBinding(value, binding) ||
-    value.guardianInstanceId !== input.guardianInstanceId ||
-    value.guardianEpoch !== input.guardianEpoch ||
-    value.attemptId !== input.attemptId ||
-    value.recoveryInstanceId !== input.recoveryInstanceId
-  )
-    return undefined;
-  return value.status;
-}
-
-function isRecoveryClassification(value: string): value is GuardianRecoveryClassification {
-  return value === "unavailable" || value === "quarantined";
-}
-
-function roleClassified(role: GuardianRecoveryRole, classification: string | undefined): GuardianRecoveryAck {
-  if (classification === undefined || !isRecoveryClassification(classification))
-    throw unavailable("guardian_recovery_classification_invalid");
-  return Object.freeze({ outcome: "role_classified", role, classification });
-}
-
-/**
- * Runs one durable role CAS, tolerating the one rejection a resumed recovery
- * legitimately meets.
- *
- * A recovery that crashed between a role's durable CAS and that role's CAS
- * acknowledgement comes back with the native side classifying the role
- * contained again while the durable record already says so too. The durable
- * engine reports exactly that case with its shared typed refusal instead of
- * re-transitioning, and the record agreeing with the native classification is
- * not a failure, so the conversation continues at the same acknowledgement
- * position.
- *
- * Nothing is retried to make that work and no frame is written twice: the
- * resume repeats no native step. Every other rejection is a live CAS failure
- * that must still close the session, because a role the durable record did not
- * accept is not a containment.
- */
-async function recordRecoveredRole(input: DesktopGuardianRecovery, role: GuardianRecoveryRole): Promise<void> {
-  try {
-    await input.roleContained(role);
-  } catch (error) {
-    if (!(error instanceof ContainmentRoleAlreadyContainedError)) throw error;
-  }
-}
-
-/**
- * Drives the complete bounded recovery conversation the Desktop broker serves.
- *
- * The broker answers two written frames with one acknowledgement (the post-CAS
- * binding and the native recover attempt both precede the first role
- * classification) and it only writes a role classification once the durable step
- * it belongs to has run, so the waiter for each acknowledgement is installed
- * before the frames it answers are written. A conversation that does not reach
- * its exact terminal acknowledgement fails closed: an uncertain native recovery
- * is never reported as containment. The one durable rejection it does accept is
- * a role the record already holds as contained, which is what a resumed recovery
- * meets and not an uncertainty.
- *
- * Exported for the focused protocol test; the frame order above only exists here.
- */
-export async function driveGuardianRecoveryConversation(
-  transport: DesktopGuardianRecoveryTransport,
-  binding: DesktopGuardianSessionBinding,
-  input: DesktopGuardianRecovery,
-): Promise<GuardianRecoveryAck> {
-  if (!validRecoveryInput(input)) throw unavailable("guardian_recovery_input_invalid");
-  // Gate. The broker injects the native recovery token into this one frame, and
-  // it opens the gate only while it holds the exact recorded lease binding.
-  const gate = transport.receive();
-  transport.write(guardianRecoveryFrame("recover_attempt", binding, input, { privateFrame: input.preCasFrame }));
-  const gateStatus = recoveryAcknowledgementStatus(await gate, input, binding, ["recovery_accepted", "unavailable"]);
-  // `unavailable` at this position is the gate refusing to open: nothing
-  // downstream ran, no durable CAS may run, and the previous lease stays
-  // authority.
-  if (gateStatus === undefined) throw unavailable("guardian_recovery_gate_acknowledgement_invalid");
-  if (gateStatus === "unavailable") return Object.freeze({ outcome: "gate_held" as const });
-  // The durable recovering CAS may only run while the gate is held, and the
-  // post-CAS binding it produces is validated against that exact gate, so it
-  // cannot be an input.
-  const postCasFrame = await input.beginRecovery();
-  if (
-    !(postCasFrame instanceof Uint8Array) ||
-    postCasFrame.byteLength === 0 ||
-    postCasFrame.byteLength > MAX_PRIVATE_FRAME_BYTES
-  )
-    throw unavailable("guardian_recovery_post_cas_frame_invalid");
-  // One acknowledgement answers these two frames: the post-CAS binding and the
-  // native recover attempt the broker rebuilds from the correlation alone.
-  const player = transport.receive();
-  transport.write(guardianRecoveryFrame("recovery_post_cas", binding, input, { privateFrame: postCasFrame }));
-  transport.write(guardianRecoveryFrame("recover_attempt", binding, input));
-  const playerStatus = recoveryAcknowledgementStatus(await player, input, binding, [
-    "player_contained",
-    "unavailable",
-    "quarantined",
-  ]);
-  if (playerStatus === undefined) throw unavailable("guardian_recovery_player_acknowledgement_invalid");
-  if (playerStatus !== "player_contained") return roleClassified("playerHost", playerStatus);
-  await recordRecoveredRole(input, "playerHost");
-  const ai = transport.receive();
-  transport.write(guardianRecoveryFrame("recovery_role_cas_ack", binding, input, { role: "playerHost" }));
-  const aiStatus = recoveryAcknowledgementStatus(await ai, input, binding, [
-    "ai_contained",
-    "unavailable",
-    "quarantined",
-  ]);
-  if (aiStatus === undefined) throw unavailable("guardian_recovery_ai_acknowledgement_invalid");
-  if (aiStatus !== "ai_contained") return roleClassified("aiClient", aiStatus);
-  await recordRecoveredRole(input, "aiClient");
-  const settled = transport.receive();
-  transport.write(guardianRecoveryFrame("recovery_role_cas_ack", binding, input, { role: "aiClient" }));
-  transport.write(guardianRecoveryFrame("recovery_finalize_ack", binding, input));
-  // The release closes the native control pipe and the recovery gate, so it is
-  // the last frame this conversation ever writes.
-  transport.write(guardianRecoveryFrame("release", binding, input));
-  const settledStatus = recoveryAcknowledgementStatus(await settled, input, binding, ["contained"]);
-  if (settledStatus !== "contained") throw unavailable("guardian_recovery_settled_acknowledgement_invalid");
-  return Object.freeze({ outcome: "contained" as const });
 }
 
 /**

@@ -124,7 +124,7 @@ export function openLaneLog(logPath) {
  * left unread - see the drain comment in `launchStardewLiveRun` for the freeze that costs.
  */
 export function pipeConsoleInto(laneLog, { stdout, stderr }) {
-  stdout?.pipe(laneLog);
+  stdout?.pipe(laneLog, { end: false });
   stderr?.on("data", (chunk) => laneLog.write(chunk));
 }
 

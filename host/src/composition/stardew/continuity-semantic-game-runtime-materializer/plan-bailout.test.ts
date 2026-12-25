@@ -464,7 +464,11 @@ test("a_local_cause_never_stops_a_plan_at_two_and_does_at_the_gate_s_ceiling", (
       reasonCode: "sweep_target_not_scythe_work:none",
     }));
   assert.equal(planBailoutCause(rowsFor(2)), null, "two local answers are two tiles, not a loop");
-  assert.equal(planBailoutCause(rowsFor(4)), null, `below the ceiling of ${String(PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT)}`);
+  assert.equal(
+    planBailoutCause(rowsFor(4)),
+    null,
+    `below the ceiling of ${String(PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT)}`,
+  );
   const atCeiling = planBailoutCause(rowsFor(PLAN_BAILOUT_LOCAL_SAME_CAUSE_COUNT));
   assert.ok(atCeiling !== null, "at the ceiling the plan stops");
   assert.equal(atCeiling.blocker, "local");

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -296,7 +297,7 @@ export async function runPairedChatCrossSurfaceSlice({
   } = await loadHostChatHelpers();
   bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
   const modelConfig = await readPairedChatModelConfig(runtimeRoot);
-  const chatSessionId = `chat-cross-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const chatSessionId = `chat-cross-${randomUUID()}`;
   const activeMemories = readActiveContinuityMemories(runtimeRoot, identity?.continuityId ?? "");
   const hasFarmWorkMemory = activeMemories.some(
     (row) =>

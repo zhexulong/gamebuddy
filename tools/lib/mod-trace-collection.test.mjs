@@ -65,7 +65,11 @@ test("other files in the directory are not examined at all", () => {
 });
 
 test("a directory that is not there answers empty rather than throwing", () => {
-  const read = collectModTraces({ errorLogsDir: join(tmpdir(), "does-not-exist-mod-traces"), runStartedAtMs: 0, destinationDir: tmpdir() });
+  const read = collectModTraces({
+    errorLogsDir: join(tmpdir(), "does-not-exist-mod-traces"),
+    runStartedAtMs: 0,
+    destinationDir: tmpdir(),
+  });
   assert.equal(read.examined, 0);
   assert.equal(read.copied.length, 0);
 });

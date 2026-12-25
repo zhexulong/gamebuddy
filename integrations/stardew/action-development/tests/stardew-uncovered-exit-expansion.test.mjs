@@ -1,3 +1,4 @@
+// requires-decompiled-reference: reads the gitignored ref/external/StardewValleyDecompiled engine source tree to reconcile native seams
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { rm, writeFile } from "node:fs/promises";
@@ -71,25 +72,24 @@ function expansion() {
   return artifactPromise;
 }
 
-test("只展开未覆盖的 gameplay 出口（4 个）", async () => {
+test("只展开未覆盖的 gameplay 出口（3 个）", async () => {
   const a = await expansion();
   assert.equal(a.artifactKind, "stardew_uncovered_exit_expansion");
   // `canBePlacedHere` 在 2e9e13e 之前因 place_wood_fence 的错误 seam 引用被算作已覆盖；
   // 修正为真实变异点 placementAction 后，它诚实地回到未覆盖集。
-  //
   // 6 → 4：`checkForAction` 与 `performObjectDropInAction` 已随其他 lane 的 action 注册
-  // （register 里的 seam 现在能承载这两个出口）退出未覆盖集，而不是被静默丢弃。
-  assert.equal(a.counts.uncoveredExits, 4);
+  // （register 里的 seam 现在能承载这两个出口）退出未覆盖集，而不是被静默丢弃；
+  // `rotate` 现由已发布的 `rotate_furniture` 直接承载。
+  assert.equal(a.counts.uncoveredExits, 3);
   const names = a.expansions.map((e) => e.nativeMember).sort();
-  assert.deepEqual(names, ["animateSpecialMove", "canBePlacedHere", "performAction", "rotate"]);
+  assert.deepEqual(names, ["animateSpecialMove", "canBePlacedHere", "performAction"]);
 });
 
 test("单实现出口 vs 多实现出口被区分", async () => {
   const a = await expansion();
   const byName = new Map(a.expansions.map((e) => [e.nativeMember, e]));
-  assert.equal(byName.get("rotate").shape, "single_implementor");
-  assert.equal(byName.get("rotate").implementorCount, 1);
   assert.equal(byName.get("animateSpecialMove").shape, "single_implementor");
+  assert.equal(byName.get("animateSpecialMove").implementorCount, 1);
   assert.equal(byName.get("canBePlacedHere").shape, "multi_implementor");
   assert.ok(byName.get("canBePlacedHere").implementorCount >= 4);
 });

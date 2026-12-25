@@ -50,7 +50,7 @@ const SCAN_EXTENSIONS = Object.freeze([".ts", ".tsx"]);
 const MAX_SCANNED_BYTES = 2 * 1024 * 1024;
 
 /** A call whose name is a state setter or a notice reporter. Logging is not one of them. */
-const REPORTING_CALL = /^(?:set[A-Z][\w$]*|commit|report|notify|onError)$/u;
+const REPORTING_CALL = /^(?:set[A-Z][\w$]*|commit(?:[A-Z][\w$]*)?|report|notify|onError)$/u;
 
 const requireFromDialogueWeb = createRequire(join(import.meta.dirname, "..", "..", "dialogue-web", "package.json"));
 
@@ -222,30 +222,6 @@ function declaresWithin(ts, clause, name) {
  */
 export const DECLARED = Object.freeze([
   Object.freeze({
-    path: "dialogue-web/src/components/use-appearance.ts",
-    witness: "// The OS answer stands in until the Host can answer; the stored choice is untouched.",
-    sites: 1,
-    reason:
-      "a cosmetic read the Host refuses leaves `system` in force: the OS answer paints, the record still holds what " +
-      "the player chose, and a preference nobody could read is indistinguishable from one nobody ever set",
-  }),
-  Object.freeze({
-    path: "dialogue-web/src/components/GameSurface.tsx",
-    witness: "/* retain the current authoritative projection */",
-    sites: 12,
-    reason:
-      "every one of these is the read-back inside an operation's own catch: the operation's failure is what " +
-      "the outer handler reports, and the projection on screen is still the last authoritative read. Reporting " +
-      "the read-back as well would replace the sentence about the act the player took with one about a refresh",
-  }),
-  Object.freeze({
-    path: "dialogue-web/src/components/GameSurface.tsx",
-    witness: "{ // Preserve the original key while the command outcome is uncertain. }",
-    sites: 1,
-    reason:
-      "the cancelled re-read leaves the idempotency key in place, which is what the enclosing handler reports about",
-  }),
-  Object.freeze({
     path: "dialogue-web/src/components/CharactersPanel.tsx",
     witness: "// The refusal stands on its own; the next save is CASed on the revision shown.",
     sites: 3,
@@ -253,6 +229,14 @@ export const DECLARED = Object.freeze([
       "the inner catch is the revision re-read inside a save's own handler; the refusal it exists to make " +
       "retryable is reported by the same handler one line below (`setPersonaNotice`/`setScenarioNotice`/" +
       "`setOpeningNotice`)",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/CompanionExamplesSection.tsx",
+    witness: "// The refusal stands on its own; the next save is CASed on the revision shown.",
+    sites: 1,
+    reason:
+      "the inner catch is the revision re-read inside a save's own handler; the refusal it exists to make " +
+      "retryable is reported by the same handler one line below (`setNotice`)",
   }),
   Object.freeze({
     path: "dialogue-web/src/components/management-surface-panels.tsx",
@@ -264,7 +248,7 @@ export const DECLARED = Object.freeze([
       "authoring form and the unsaved words in it",
   }),
   Object.freeze({
-    path: "dialogue-web/src/components/ComposedReferenceGameApp.tsx",
+    path: "dialogue-web/src/components/use-chat-event-stream.ts",
     witness: "await recover(true)",
     sites: 2,
     reason:
@@ -272,7 +256,7 @@ export const DECLARED = Object.freeze([
       "`problemView(error)` - or, for a read that failed but did not terminate, `setStreamNotice`",
   }),
   Object.freeze({
-    path: "dialogue-web/src/components/ComposedReferenceGameApp.tsx",
+    path: "dialogue-web/src/components/draft-mutation.ts",
     witness: "{ // The read-back failed too",
     sites: 1,
     reason:
@@ -315,15 +299,6 @@ export const DECLARED = Object.freeze([
     reason:
       "the same `readJson` contract as the management client: `undefined` is handed to the body decoder and " +
       "becomes a thrown protocol error, never a silent absence",
-  }),
-  Object.freeze({
-    path: "dialogue-web/src/components/use-composed-bootstrap.ts",
-    witness: "// The first-paint cache stands in; nothing about the conversation depends on this read.",
-    sites: 1,
-    reason:
-      "the language the surface paints with is a preference, and the first-paint cache is the answer when the " +
-      "Host cannot answer: the player still gets a language, the conversation does not depend on the read, and " +
-      "a notice about it would be the only thing on a first frame that is otherwise ready",
   }),
 ]);
 

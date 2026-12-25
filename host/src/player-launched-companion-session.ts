@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 export const PLAYER_LAUNCHED_PROTOCOL_VERSION = 1 as const;
 export const PLAYER_LAUNCHED_SESSION_MAX_LINE_BYTES = 16 * 1024;
+/** @public */
 export const PLAYER_LAUNCHED_MANIFEST_LIFETIME_MS = 120_000;
 export const PLAYER_LAUNCHED_SESSION_MATERIAL_LIFETIME_MS = 5 * 60_000;
 

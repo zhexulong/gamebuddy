@@ -39,6 +39,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// </para>
 /// </summary>
 [Collection(HeadlessGameWorld.Collection)]
+// MIXED SHAPE AND BEHAVIOUR: the file pins the crop field ledger source while its behaviour tests drive real crop tiles and ledger reads, keeping the source guard beside the behaviour it protects
 public sealed class CropFieldLedgerTests
 {
     private const string LedgerTypeName = "GameBuddy.Stardew.Sensory.CropFieldLedger";

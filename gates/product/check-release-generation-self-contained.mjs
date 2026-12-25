@@ -70,7 +70,7 @@
  * imports behind a variable is visible on the first line of output rather than after the next live run.
  *
  * Usage:
- *   node tools/check-release-generation-self-contained.mjs [--root <host/dist>] [--generation <id>] [--quiet]
+ *   node gates/product/check-release-generation-self-contained.mjs [--root <host/dist>] [--generation <id>] [--quiet]
  *
  * Output is one JSON object on stdout: `{gate,generation,population,declarations,imports,unassessed,violations,status}`.
  * `status` is `passed`, `failed`, `blocked`, or `not_measured`. `blocked` is an empty population, because a
@@ -82,15 +82,15 @@
  *
  * red-proof: inject  deleting an emitted module from a copy of the generation -> `import_target_missing`
  *                    naming both the importer and the target it demanded
- *                    (tools/check-release-generation-self-contained.test.mjs)
+ *                    (gates/product/check-release-generation-self-contained.test.mjs)
  * red-proof: history the generation at 2026-11-07 (g-mv94khq7-...) declares nothing wrong inside itself and
  *                    still fails: `declared_dynamic_module_missing:composition/companion-session-reflection.js`
- *                    (tools/check-release-generation-self-contained.test.mjs)
+ *                    (gates/product/check-release-generation-self-contained.test.mjs)
  * red-proof: inject  a generation whose inventory records no emitted module -> `status:"blocked"`, exit 1
- *                    (tools/check-release-generation-self-contained.test.mjs)
+ *                    (gates/product/check-release-generation-self-contained.test.mjs)
  * red-proof: fixture a generation module whose dynamic argument is a variable -> `unassessed` names it and
  *                    the run says so, rather than passing in silence
- *                    (tools/check-release-generation-self-contained.test.mjs)
+ *                    (gates/product/check-release-generation-self-contained.test.mjs)
  */
 
 export const gateDeclaration = {

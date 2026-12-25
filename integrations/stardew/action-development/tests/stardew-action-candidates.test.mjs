@@ -1,3 +1,4 @@
+// requires-decompiled-reference: reads the gitignored ref/external/StardewValleyDecompiled engine source tree to reconcile native seams
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFile, rm } from "node:fs/promises";
@@ -114,7 +115,7 @@ test("已注册但九谓词拒的 seam 都被列出，供解释而非当作缺�
   const ids = a.registeredWithoutCandidateSeam.map((r) => r.actionId);
   // 已知的内部方法直调型 action
   // 已知的终态跨委托型 action（P1 修正后 pet_animal 的戴帽分支成为候选，故已移出此列）
-  for (const expected of ["till_soil", "chop_tree_source", "ship_item"])
+  for (const expected of ["till_soil", "chop_tree", "ship_item"])
     assert.ok(ids.includes(expected), `${expected} 应在此列（终态跨委托或 Mod 直调内部方法）`);
   // 每个都要带 member 与 file，便于打开核对
   for (const r of a.registeredWithoutCandidateSeam) {

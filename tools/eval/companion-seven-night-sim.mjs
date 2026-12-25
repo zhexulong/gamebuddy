@@ -1,5 +1,4 @@
-import { copyFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { copyFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -10,6 +9,7 @@ import {
   recordGameBuddyOngoingNote,
 } from "../../vendor/magic-context/packages/pi-plugin/dist/memory/index.js";
 
+import { canonicalTestRoot } from "../lib/canonical-test-root.mjs";
 import { loadHostTestModule } from "../lib/host-test-module.mjs";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
@@ -165,7 +165,7 @@ export async function runSevenNightSimulation(thinkingLevel) {
     loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
   ]);
   const effectiveThinking = thinkingLevel ?? DEFAULT_COMPANION_MODEL_CONFIG.thinkingLevel;
-  const root = await mkdtemp(join(tmpdir(), "gb-seven-night-sim-"));
+  const root = canonicalTestRoot("gb-seven-night-sim-");
   const continuityId = "continuity_seven_night_sim";
   const saveA = "sim_save_a";
   const saveB = "sim_save_b";

@@ -3,17 +3,18 @@
 // capture to hold the body and the advertisement beside it. A capture that sampled once, or that only recorded a
 // path, fails here rather than in a run that already cost a launch.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 import { startAttachmentRequestCapture } from "./attachment-request-capture.mjs";
 
 const advertisement = '{"saveId":"454941739","worldId":"-8562175747207173782","nonce":"b77e469c"}';
 const request = '{"sessionNonce":"b77e469c","saveId":"454941739","worldId":"-8562175747207173782"}';
 
-test("a request that lives for one game tick is still captured with the advertisement beside it", async () => {
-  const root = join(process.cwd(), ".tmp", "attachment-request-capture");
-  rmSync(root, { recursive: true, force: true });
+test("a request that lives for one game tick is still captured with the advertisement beside it", async (t) => {
+  const root = canonicalTestRoot("attachment-request-capture-");
+  t.after(() => removeTestRoot(root));
   const session = join(root, "lane.stage", "root", "GameBuddy", "data", "stardew-private-bootstrap", "b-1", "session");
   mkdirSync(session, { recursive: true });
   writeFileSync(join(session, "stardew-session.json"), advertisement);
@@ -40,9 +41,9 @@ test("a request that lives for one game tick is still captured with the advertis
   assert.equal(typeof lines[0].atMs, "number");
 });
 
-test("a session directory that does not exist yet is picked up, and an empty lane is not a failure", async () => {
-  const root = join(process.cwd(), ".tmp", "attachment-request-capture-empty");
-  rmSync(root, { recursive: true, force: true });
+test("a session directory that does not exist yet is picked up, and an empty lane is not a failure", async (t) => {
+  const root = canonicalTestRoot("attachment-request-capture-empty-");
+  t.after(() => removeTestRoot(root));
   mkdirSync(join(root, "lane.stage"), { recursive: true });
   const sink = join(root, "captured.jsonl");
 

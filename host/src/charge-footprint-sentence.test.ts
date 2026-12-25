@@ -25,9 +25,17 @@ test("the sentence names every charge in the table, with the tiles it covers", (
       shape.tiles === 1
         ? new RegExp(`charge ${String(charge)} is the named tile alone`, "u")
         : new RegExp(`charge ${String(charge)} is .*${String(shape.tiles)} tiles`, "u");
-    assert.match(sentence, named, `charge ${String(charge)} (${String(shape.tiles)} tiles) is missing from: ${sentence}`);
+    assert.match(
+      sentence,
+      named,
+      `charge ${String(charge)} (${String(shape.tiles)} tiles) is missing from: ${sentence}`,
+    );
   }
-  assert.match(sentence, /facing axis/u, "the direction is stated, because the box reaches forward from the named tile");
+  assert.match(
+    sentence,
+    /facing axis/u,
+    "the direction is stated, because the box reaches forward from the named tile",
+  );
 });
 
 test("every description that takes a charge states the ladder the table holds", () => {
@@ -36,6 +44,10 @@ test("every description that takes a charge states the ladder the table holds", 
     assert.ok(description.includes(sentence), `${action} takes a charge but does not state the ladder`);
     // AND IT KEEPS SAYING IT IS A REFUSAL, NOT A CLAMP: the two halves of one rule, because a model that reads only the
     // ladder will try a charge the held tool cannot reach.
-    assert.match(description, /refused by name, never clamped/u, `${action} stopped naming what an unreachable charge does`);
+    assert.match(
+      description,
+      /refused by name, never clamped/u,
+      `${action} stopped naming what an unreachable charge does`,
+    );
   }
 });

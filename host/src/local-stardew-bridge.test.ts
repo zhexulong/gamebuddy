@@ -1753,6 +1753,77 @@ test("local Stardew bridge pushes the action policy as one frame and reports whe
   }
 });
 
+test("one-way pushes surface a connected transport failure instead of reporting no world", async () => {
+  const pipeName = `gamebuddy_one_way_push_${process.pid}_${Date.now()}`;
+  let peer: Socket | undefined;
+  const server = createServer((socket: Socket) => {
+    peer = socket;
+    let buffer = Buffer.alloc(0);
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      while (buffer.byteLength >= 4) {
+        const length = buffer.readInt32LE(0);
+        if (buffer.byteLength < 4 + length) return;
+        const request = JSON.parse(buffer.subarray(4, 4 + length).toString("utf8")) as BridgeMessage;
+        buffer = buffer.subarray(4 + length);
+        if (request.type === "hello") {
+          socket.write(
+            frame({
+              ...request,
+              messageId: "mod_hello_one_way",
+              type: "hello_ack",
+              payload: {
+                sessionId: "session_one_way",
+                capabilities: [],
+                catalogRevision: 1,
+                policyIdentity: mockPolicyIdentity,
+                enabledActionIds: [],
+                presentationLocale: "en-US",
+                registrations: [
+                  {
+                    actionId: "move_to_tile",
+                    familyId: "movement_navigation",
+                    identityVersion: 1,
+                    lifecycle: "published",
+                    kind: "execution",
+                  },
+                ],
+                runtimeRole: "native_local_fixture",
+                launchGeneration: null,
+              },
+            }),
+          );
+        }
+      }
+    });
+  });
+  await new Promise<void>((resolvePromise, reject) =>
+    server.listen(`\\\\.\\pipe\\${pipeName}`, () => resolvePromise()).once("error", reject),
+  );
+  try {
+    const client = await LocalStardewBridgeClient.connect(scope, pipeName, token, testAdapter);
+    const transport = client.transport;
+    const send = transport.send;
+    transport.send = () => {
+      throw new Error("transport_write_failed");
+    };
+    const policy = { deniedActions: [], deniedActionFamilies: [] };
+    const hooks = { hooks: [] };
+    const status = { statusId: "status_01", sequence: 1, state: "idle" as const, reasonKey: "" as const, ttlMs: 1000 };
+    assert.throws(() => client.pushActionPolicy(policy), /transport_write_failed/);
+    assert.throws(() => client.pushBehaviourHooks(hooks), /transport_write_failed/);
+    assert.throws(() => client.pushCompanionStatus(status), /transport_write_failed/);
+    transport.send = send;
+    client.close();
+    assert.equal(client.pushActionPolicy(policy), false);
+    assert.equal(client.pushBehaviourHooks(hooks), false);
+    assert.equal(client.pushCompanionStatus(status), false);
+  } finally {
+    peer?.destroy();
+    await close(server);
+  }
+});
+
 test("local Stardew bridge authenticates and observes Mod-declared capabilities", async () => {
   const pipeName = `gamebuddy_phase2_${process.pid}_${Date.now()}`;
   let peer: Socket | undefined;

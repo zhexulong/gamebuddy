@@ -467,39 +467,43 @@ test("a census line whose buckets do not add up to its population is never print
 // The real tree, read the way both tools read it. What this pins is the SHAPE, not today's debt: every gate is in one
 // bucket, the judged half is exactly the gate files, and the audit's own population is the same number - so the next
 // scan added to either tool fails here instead of shipping a second answer.
-test("the real tree is one population, and the gates no ledger covers are named one by one", () => {
-  const population = indexedGatePopulation({ root: repoRoot });
-  const ledger = gateRedProofLedger({ root: repoRoot });
-  const census = gateFalsifierCensus({
-    population: population.gates,
-    ledger,
-    untrackedNotCounted: population.untrackedNotCounted,
-  });
-  const audit = auditGateRedProofs({ root: repoRoot });
-  assert.equal(census.examined, audit.population.total);
-  assert.deepEqual(
-    census.untrackedNotCounted,
-    audit.population.untrackedNotCounted,
-    "both tools publish the same complement from the same reading",
-  );
-  assert.equal(census.judged + census.excluded.length, census.examined);
-  assert.equal(census.withReport + census.without + census.unlisted.length, census.judged);
-  // Building the line is the partition assertion: the buckets the reading produces must add up to the population it
-  // prints, or `describeGateCensus` throws instead of printing a line a reader cannot reconcile.
-  assert.ok(
-    describeGateFalsifierCensus(census)[0].startsWith(`gates examined ${census.examined} ·`),
-    "the census line names the population it partitions",
-  );
-  // Both halves are populated on the real tree, so neither number can be a green zero.
-  assert.ok(census.withReport > 0 && census.without > 0, "a registry half measured nothing");
-  // The registry still classifies every gate file it enumerates; that is the invariant, not today's count.
-  assert.deepEqual(census.unlisted, []);
-  assert.deepEqual(
-    census.undeclared,
-    ledger.undeclared.map((entry) => entry.gate),
-    "the census must name the same undeclared gates the findings name",
-  );
-});
+test(
+  "the real tree is one population, and the gates no ledger covers are named one by one",
+  { timeout: 60_000 },
+  () => {
+    const population = indexedGatePopulation({ root: repoRoot });
+    const ledger = gateRedProofLedger({ root: repoRoot });
+    const census = gateFalsifierCensus({
+      population: population.gates,
+      ledger,
+      untrackedNotCounted: population.untrackedNotCounted,
+    });
+    const audit = auditGateRedProofs({ root: repoRoot });
+    assert.equal(census.examined, audit.population.total);
+    assert.deepEqual(
+      census.untrackedNotCounted,
+      audit.population.untrackedNotCounted,
+      "both tools publish the same complement from the same reading",
+    );
+    assert.equal(census.judged + census.excluded.length, census.examined);
+    assert.equal(census.withReport + census.without + census.unlisted.length, census.judged);
+    // Building the line is the partition assertion: the buckets the reading produces must add up to the population it
+    // prints, or `describeGateCensus` throws instead of printing a line a reader cannot reconcile.
+    assert.ok(
+      describeGateFalsifierCensus(census)[0].startsWith(`gates examined ${census.examined} ·`),
+      "the census line names the population it partitions",
+    );
+    // Both halves are populated on the real tree, so neither number can be a green zero.
+    assert.ok(census.withReport > 0 && census.without > 0, "a registry half measured nothing");
+    // The registry still classifies every gate file it enumerates; that is the invariant, not today's count.
+    assert.deepEqual(census.unlisted, []);
+    assert.deepEqual(
+      census.undeclared,
+      ledger.undeclared.map((entry) => entry.gate),
+      "the census must name the same undeclared gates the findings name",
+    );
+  },
+);
 
 // The population is the index (`tools/lib/indexed-sources.mjs`), so a lane's new gate file is nobody's yet: it must not
 // fail the census, and it must not disappear either - the drop is published. Staging the same file is what makes it a

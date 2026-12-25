@@ -4,16 +4,18 @@
 // source-expiry: when the wire publishes the occupant vocabulary and each action's clearing declaration (round-trip
 // conformance in `gates/stardew/`), the population moves into the generated contract and this reading goes.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   clearingActionsOf,
   OCCUPANT_CLEARING_ACTIONS,
   occupantClearingFromSurface,
   occupantClearingPairs,
+  resolveActionSurfaceContractPath,
 } from "./stardew-occupant-clearing.js";
 
 /**
@@ -130,17 +132,36 @@ test("the relation states each occupant once, and the pair line covers each acti
     );
 });
 
-test("a twig is cleared by remove_placed_item and no other verb is named for it", () => {
+test("a twig is cleared by clear_twig and no other verb is named for it", () => {
   // THE MEASURED MISWRITE, as the run wrote it: `sweep_scythe` at a twig. The scythe is not a clearer of anything the
-  // declaration answers here, and a twig's own clearer is the axe branch (`remove_placed_item`), which is the action the
+  // declaration answers here, and a twig's own clearer is the axe branch (`clear_twig`), which is the action the
   // Mod's refusals published beside the occupant.
-  assert.deepEqual(clearingActionsOf("twig"), ["remove_placed_item"]);
+  assert.deepEqual(clearingActionsOf("twig"), ["clear_twig"]);
   assert.deepEqual(clearingActionsOf("sweep_scythe"), [], "an action id is not an occupant word, and has no clearer");
-  assert.equal(occupantClearingPairs().includes("twig -> remove_placed_item"), true);
+  assert.equal(occupantClearingPairs().includes("twig -> clear_twig"), true);
   // A WORD NOTHING PUBLISHED OPENS ANSWERS EMPTY rather than inventing a step: the Mod declares those words and the reason
   // it keeps them standing (`TileOccupantKind.Unclearable`), so an empty answer is a fact a reader can stop on.
   assert.deepEqual(clearingActionsOf("bush"), []);
   assert.deepEqual(clearingActionsOf("none"), [], "the free-tile word is not an occupant, so no action clears it");
+});
+
+test("the contract resolves from the installed generation layout, not only from a repository checkout", () => {
+  // rc.86 shipped without this: the packaged Host exited at module load with
+  // `stardew_occupant_clearing_contract_unreadable` because the only candidate was a repository path that an
+  // installed generation does not have. The generation now carries the contract beside its compiled modules.
+  const root = mkdtempSync(join(tmpdir(), "gamebuddy-occupant-clearing-"));
+  try {
+    const moduleDir = join(root, "games", "stardew");
+    mkdirSync(moduleDir, { recursive: true });
+    const contractDir = join(root, "integrations", "stardew", "action-development", "contracts", "generated");
+    mkdirSync(contractDir, { recursive: true });
+    const contract = join(contractDir, "action-surface.v1.json");
+    writeFileSync(contract, JSON.stringify({ schema: "gamebuddy-action-descriptors/v1", actions: [] }));
+    const moduleUrl = pathToFileURL(join(moduleDir, "stardew-occupant-clearing.js")).href;
+    assert.equal(resolveActionSurfaceContractPath(moduleUrl), contract);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the source of the relation is this declaration, not a second reading of the remedy's own prose", () => {

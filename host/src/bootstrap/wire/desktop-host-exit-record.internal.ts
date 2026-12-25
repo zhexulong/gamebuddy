@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { win32 } from "node:path";
 
 import type { DesktopHostReclamationStepOutcome } from "../../composition/desktop-host-reclamation.js";
@@ -23,6 +23,45 @@ export const DESKTOP_HOST_EXIT_RECORD_SCHEMA = "gamebuddy-desktop-host-exit-reco
 
 /** The directory name under the operational root; the launcher/docs name this same literal. */
 export const DESKTOP_HOST_EXIT_RECORD_DIRECTORY = "host-exit";
+
+/**
+ * The one live marker a running Desktop Host publishes beside the exit records.
+ *
+ * The exit record writer is the Host process itself, so while this marker exists
+ * the Host can still write under `host-exit`. A temporary-data clear reads its
+ * presence as `host_exit_records` writer-open and refuses to empty that root.
+ * The marker is removed on every exit path this module's caller owns; a marker
+ * left by a hard kill stays until an operator removes it, which keeps the clear
+ * refused rather than guessing that the writer is gone.
+ */
+export const DESKTOP_HOST_LIVE_MARKER_SCHEMA = "gamebuddy-desktop-host-live/v1";
+export const DESKTOP_HOST_LIVE_MARKER_FILE = "host-live.json";
+
+export function desktopHostLiveMarkerPath(operationalRoot: string): string {
+  return win32.join(operationalRoot, DESKTOP_HOST_LIVE_MARKER_FILE);
+}
+
+export async function publishDesktopHostLiveMarker(operationalRoot: string, pid: number): Promise<boolean> {
+  try {
+    await mkdir(operationalRoot, { recursive: true });
+    await writeFile(
+      desktopHostLiveMarkerPath(operationalRoot),
+      `${JSON.stringify({ schema: DESKTOP_HOST_LIVE_MARKER_SCHEMA, pid })}\n`,
+      { encoding: "utf8" },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function clearDesktopHostLiveMarker(operationalRoot: string): Promise<void> {
+  try {
+    await rm(desktopHostLiveMarkerPath(operationalRoot), { force: true });
+  } catch {
+    // A marker that cannot be removed keeps the clear refused, which is the safe answer.
+  }
+}
 
 export type DesktopHostExitKind = "incomplete_exit" | "crash";
 

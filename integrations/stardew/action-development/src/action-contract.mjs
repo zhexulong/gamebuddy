@@ -63,6 +63,7 @@ export function validateActionDevelopmentContract(input) {
   return Object.freeze(input);
 }
 
+/** @public */
 export function validateActionContractPickupItem(contract) {
   const validated = validateActionDevelopmentContract(contract);
   if (validated.actionId !== "pickup_item") fail("wrong_action_id");

@@ -4,4 +4,5 @@ import { type Static, Type } from "typebox";
 
 /** The three primary tavern navigation item identifiers declared by the browser contract and live gates. */
 export const NavigationItemId = Type.Union([Type.Literal("chat"), Type.Literal("memory"), Type.Literal("characters")]);
+/** @public */
 export type TavernBrowserNavigationItemIdV1 = Static<typeof NavigationItemId>;

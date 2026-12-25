@@ -662,7 +662,7 @@ export function ruleChecks({ findings = [], blocked = null } = {}) {
 }
 
 /** The one JSON report the default run ends with — the line `tools/lib/harness-conformance.mjs` reads. */
-function reportLine({ report = null, blocked = null } = {}) {
+export function reportLine({ report = null, blocked = null } = {}) {
   const checks = ruleChecks({ findings: report?.findings ?? [], blocked });
   const status = blocked !== null ? "blocked" : checks.some((check) => check.status === "failed") ? "failed" : "passed";
   return JSON.stringify({
@@ -674,6 +674,9 @@ function reportLine({ report = null, blocked = null } = {}) {
     authority: report?.authority?.symbol ?? null,
     findings: report?.findings ?? [],
     checks,
+    ...(blocked === "stardew_decompile_root_missing"
+      ? { allowEmpty: `${DECOMPILED_ROOT} is absent from this checkout, so no cited engine member can be read` }
+      : {}),
     status,
   });
 }

@@ -128,7 +128,7 @@ internal sealed class LaunchFailureNotice
             "The installed copy of GameBuddy is incomplete.",
         DesktopLaunchResult.GenerationAdmissionRefused =>
             "The installed copy of GameBuddy did not pass its own integrity check.",
-        DesktopLaunchResult.GuardianLaunchUnavailable =>
+        DesktopLaunchResult.HostLaunchUnavailable =>
             "GameBuddy's background service stopped before it was ready.",
         DesktopLaunchResult.DeploymentIdentityUnavailable =>
             "The record that identifies this GameBuddy installation is missing.",

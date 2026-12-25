@@ -35,13 +35,13 @@ import { bindWindowsStaleLockReclaimer } from "../../host/src/path-lock.ts";
 import { resolveSurfaceModelSelection } from "../../host/src/settings/model-selection.ts";
 import { createTavernConnectionService } from "../../host/src/tavern/connection-service.ts";
 import { connectionDocumentPath, TavernConnectionStore } from "../../host/src/tavern/connection-store.ts";
-import { createBuildWindowsStaleLockReclaimer } from "../../host/src/windows-stale-lock-reclaimer/index.ts";
 import { readChatModelRoute } from "../src/chat-model-route.ts";
+import { createSimulatedWindowsStaleLockReclaimer } from "./simulated-lock-reclaimer.ts";
 
 const CONNECTION = Object.freeze({ providerId: "deepseek", modelId: "deepseek-v4-pro" });
 
-test.before(async () => {
-  bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+test.before(() => {
+  bindWindowsStaleLockReclaimer(createSimulatedWindowsStaleLockReclaimer());
 });
 
 test.after(() => {

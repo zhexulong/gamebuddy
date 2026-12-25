@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 // requires-game-folder: builds GameBuddy.Stardew.csproj, and Pathoschild.Stardew.ModBuildConfig 4.4.0 emits `<Error Condition="!Exists('$(GamePath)')">` in its BeforeBuild target, so dotnet refuses before any compiler runs. Point GAMEBUDDY_STARDEW_GAME_PATH at a folder holding Stardew Valley.dll to run it.
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -37,7 +37,7 @@ async function locate(root, name) {
 }
 
 test("real fresh-build PE tracer publishes and executes both unsigned compiled contracts from temp outputs", { timeout: 240000 }, async () => {
-  const temporaryRoot = await mkdtemp(path.join(tmpdir(), "stardew-static-tracer-"));
+  const temporaryRoot = await mkdtemp(path.join(await realpath(tmpdir()), "stardew-static-tracer-"));
   try {
     for (const project of projects) await execFileAsync("dotnet", ["build", project, "--nologo", "--verbosity", "quiet"]);
     for (const name of names) {

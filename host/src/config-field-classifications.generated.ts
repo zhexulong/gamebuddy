@@ -8,4 +8,5 @@ export const CONFIG_FIELD_CLASSIFICATIONS = [
 ] as const;
 
 /** The four classes every configuration field belongs to, and nowhere else. */
+/** @public */
 export type ConfigFieldClassification = (typeof CONFIG_FIELD_CLASSIFICATIONS)[number];

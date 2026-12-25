@@ -131,7 +131,7 @@ public sealed class LauncherProvisioningWiringTests
         // out with the named failure: catching it unnamed is exactly how the reason
         // was lost before. (The Voice catch inside this path stays unnamed on
         // purpose - a Voice child that cannot start is not a launch failure at all.)
-        Assert.Contains("catch (GuardianLaunchUnavailableException exception)", productionPath, StringComparison.Ordinal);
+        Assert.Contains("catch (HostLaunchUnavailableException exception)", productionPath, StringComparison.Ordinal);
         // The named failure, the step's own reason and the child's own words travel together, and the two
         // structured facts the player's window and the record read ride beside them: neither surface
         // re-parses the operator's one line.
@@ -152,11 +152,11 @@ public sealed class LauncherProvisioningWiringTests
         // substituted, so the blocker is named without the launch stage's code
         // changing shape for consumers that match on it.
         Assert.Equal(
-            "guardian_launch_unavailable:host_runtime_unavailable",
-            Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable, "host_runtime_unavailable"));
+            "host_launch_unavailable:host_runtime_unavailable",
+            Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable, "host_runtime_unavailable"));
         Assert.Equal(
-            "guardian_launch_unavailable:voice_launch_unavailable",
-            Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable, "voice_launch_unavailable"));
+            "host_launch_unavailable:voice_launch_unavailable",
+            Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable, "voice_launch_unavailable"));
         Assert.Equal(
             "host_generation_unavailable:host_runtime_unavailable",
             Program.OutcomeCode(DesktopLaunchResult.HostGenerationUnavailable, "host_runtime_unavailable"));
@@ -165,13 +165,13 @@ public sealed class LauncherProvisioningWiringTests
     [Fact]
     public void The_default_category_is_withheld_so_the_line_never_states_a_reason_it_does_not_have()
     {
-        // `guardian_launch_unavailable` is both a primary code and the default
+        // `host_launch_unavailable` is both a primary code and the default
         // category, but the two mean different things: as a primary code it names
         // the launch stage, and as a default category it names no reason at all.
         // Reporting it for the stage would read as a specific second fact.
         Assert.Equal(
             "generation_admission_refused",
-            Program.OutcomeCode(DesktopLaunchResult.GenerationAdmissionRefused, GuardianLaunchUnavailableException.DefaultCategory));
+            Program.OutcomeCode(DesktopLaunchResult.GenerationAdmissionRefused, HostLaunchUnavailableException.DefaultCategory));
         Assert.Equal(
             "generation_admission_refused",
             Program.OutcomeCode(DesktopLaunchResult.GenerationAdmissionRefused, reason: null));
@@ -199,7 +199,7 @@ public sealed class LauncherProvisioningWiringTests
             Assert.Equal(withoutReason, withoutReason.Split(':')[0]);
         }
 
-        Assert.Equal("guardian_launch_unavailable", Program.OutcomeCode(DesktopLaunchResult.GuardianLaunchUnavailable));
+        Assert.Equal("host_launch_unavailable", Program.OutcomeCode(DesktopLaunchResult.HostLaunchUnavailable));
         Assert.Equal("host_session_failed", Program.OutcomeCode(DesktopLaunchResult.HostSessionFailed));
     }
 
@@ -211,14 +211,13 @@ public sealed class LauncherProvisioningWiringTests
 
         var productionPath = ProductionEntry();
 
-        // The three results only the testing entrypoints produce are not failures: they
+        // The two results only the testing entrypoints produce are not failures: they
         // deliberately fall through to the unattributed code, so they are out of scope
         // for the production failure vocabulary this test pins.
         var nonFailure = new[]
         {
             DesktopLaunchResult.RegistrationReady,
             DesktopLaunchResult.HostStarted,
-            DesktopLaunchResult.GuardianStarted,
         };
 
         // The failure vocabulary is the enum itself, minus its no-claim member and minus the
@@ -258,7 +257,7 @@ public sealed class LauncherProvisioningWiringTests
         Assert.Equal("deployment_identity_establish_unavailable", Program.OutcomeCode(DesktopLaunchResult.DeploymentIdentityEstablishUnavailable));
         Assert.Equal("deployment_identity_conflict", Program.OutcomeCode(DesktopLaunchResult.DeploymentIdentityConflict));
         Assert.True(claimed.ContainsKey("root_layout_unavailable"));
-        Assert.True(claimed.ContainsKey("guardian_launch_unavailable"));
+        Assert.True(claimed.ContainsKey("host_launch_unavailable"));
     }
 
     [Fact]

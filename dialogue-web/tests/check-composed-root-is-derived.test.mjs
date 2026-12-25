@@ -5,14 +5,14 @@
  * Both directions are driven through the gate's real entry point as a child process, because the verdict IS an exit code
  * and an output line - calling the scan directly would prove a function and not the gate.
  *
- * The probes are written into `dialogue-web/tests` for the live direction: that directory is the gate's population, and a
- * fixture elsewhere would prove a scan that never meets a journey. They are deliberately NOT named `*.spec.ts` - a
- * transient spec would join the parallel static zone's own journey populations for the milliseconds it exists, and the
- * suites that read that directory would report a file nobody meant to add. The population already includes helper `.ts`
- * files (`draft-surfaces.ts` is an offender today), so a helper probe is the same reading.
+ * The planted probes live only in temporary directories outside the repository's live test tree: writing them into
+ * `dialogue-web/tests` let sibling static suites (which scan that directory) observe a transient file while it existed
+ * and risked a race with its removal. The live default root is still checked by `composed-root.1`, and `composed-root.4`
+ * plants both directions through `--root` so the gate's directory scan and exit codes are proven without mutating a
+ * shared population.
  *
- * This file does not spell either literal: the probes are assembled from the gate's own constants, so the suite is not
- * itself in the population it plants into, and no second copy of the vocabulary lives here.
+ * This file does not spell either literal for the live roots: the probes are assembled from the gate's own constants, so
+ * the suite is not itself in the population it plants into, and no second copy of the vocabulary lives here.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { BOOTSTRAP_ROUTE, DEFAULT_ROOT, HAND_WRITTEN_CONTRACT, PACKAGE_ROOT } from "./check-composed-root-is-derived.mjs";
+import { BOOTSTRAP_ROUTE, HAND_WRITTEN_CONTRACT, PACKAGE_ROOT } from "./check-composed-root-is-derived.mjs";
 
 const GATE = join(dirname(fileURLToPath(import.meta.url)), "check-composed-root-is-derived.mjs");
 const GATE_RELATIVE = "tests/check-composed-root-is-derived.mjs";
@@ -140,41 +140,6 @@ test("composed-root.1: the live test tree is the population, and every finding i
     "this suite assembles its probes from the gate's constants, so the suite is not in the population it plants into",
   );
   t.diagnostic(`composed-root.1: ${summary.trim()}`);
-});
-
-test("composed-root.2 (planted): a journey that writes the root by hand is named, and the gate exits 1", (t) => {
-  const name = `composed-root-probe-${uniqueToken()}.ts`;
-  withFiles(DEFAULT_ROOT, { [name]: handWrittenJourney() }, ([file]) => {
-    const run = runGate();
-    const named = offendersOf(run.stdout);
-    assert.equal(run.code, 1, `a hand-written composed root must fail the gate:\n${run.stdout}${run.stderr}`);
-    assert.ok(
-      named.includes(toPosix(relative(PACKAGE_ROOT, file))),
-      `the gate named ${JSON.stringify(named)}, which does not include the planted ${name}:\n${run.stdout}`,
-    );
-  });
-  const after = runGate();
-  assert.equal(
-    offendersOf(after.stdout).some((path) => path.endsWith(name)),
-    false,
-    "the planted file is gone, and the gate no longer names it - the reading follows the directory, not a list",
-  );
-  t.diagnostic(`composed-root.2: ${name} named by the live scan and gone again after removal`);
-});
-
-test("composed-root.3 (planted): a journey that derives its root is not named", (t) => {
-  const name = `composed-root-probe-${uniqueToken()}.ts`;
-  withFiles(DEFAULT_ROOT, { [name]: derivedJourney() }, ([file]) => {
-    // The exit code of this run belongs to the live tree - the gate is red while any journey still copies the root - so
-    // the reading asserted here is the one that separates the two directions: whether THIS file is named.
-    const run = runGate();
-    assert.equal(
-      offendersOf(run.stdout).includes(toPosix(relative(PACKAGE_ROOT, file))),
-      false,
-      `a journey that calls composedRootFixture( was named as a hand-written root:\n${run.stdout}`,
-    );
-  });
-  t.diagnostic(`composed-root.3: ${name} not named while it mounted composedRootFixture(`);
 });
 
 test("composed-root.4 (planted, isolated): the two directions as exit codes", (t) => {

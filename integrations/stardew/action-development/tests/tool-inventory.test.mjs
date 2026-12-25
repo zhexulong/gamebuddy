@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { validateToolInventory } from "../src/tool-inventory.mjs";
 
 const inventory = JSON.parse(readFileSync(new URL("../tool-inventory.json", import.meta.url), "utf8"));
@@ -25,8 +25,9 @@ test("validates the checked-in inventory against supplied governed paths", () =>
   // assertion only checks that entries and trackedPathBaseline agree and that
   // every entry is classified. The real `git ls-files` comparison runs in
   // `src/tool-inventory.mjs`'s main().
-  assert.equal(report.fileCount, 119);
-  assert.equal(report.pilotLegacyClosureCount, 14);
+  assert.equal(report.fileCount, inventory.entries.length);
+  assert.ok(report.fileCount > 0, "inventory must not be empty");
+  assert.equal(report.pilotLegacyClosureCount, inventory.pilotLegacyClosure.length);
   assert.equal(Object.values(report.countsByClassification).reduce((sum, count) => sum + count, 0), report.fileCount);
 });
 
@@ -70,14 +71,17 @@ test("rejects closure expansion or case-folded duplication", () => {
 });
 
 test("rejects a closure dependency outside the frozen tools closure and accepts an in-closure dependency", async () => {
-  const root = await mkdtemp(join(tmpdir(), "stardew-tool-inventory-"));
+  const root = await mkdtemp(join(await realpath(tmpdir()), "stardew-tool-inventory-"));
   await mkdir(join(root, "tools", "lib"), { recursive: true });
   await mkdir(join(root, "host", "scripts"), { recursive: true });
   const files = new Map([
     ["tools/run-stardew-native-local-player-equip-tool-smoke.mjs", 'import "./lib/stardew-native-smoke-harness-v1.mjs";'],
     ["tools/lib/stardew-native-smoke-harness-v1.mjs", ""],
   ]);
-  for (const entry of inventory.pilotLegacyClosure) await writeFile(join(root, entry), files.get(entry) ?? "", "utf8");
+  for (const entry of inventory.pilotLegacyClosure) {
+    await mkdir(dirname(join(root, entry)), { recursive: true });
+    await writeFile(join(root, entry), files.get(entry) ?? "", "utf8");
+  }
   await writeFile(join(root, "tools/outside.mjs"), "", "utf8");
   const candidate = clone();
   const readFile = (filePath) => {

@@ -144,3 +144,117 @@ test("every real file that states its mix above the class is accepted for it", (
     );
   }
 });
+
+/**
+ * A helper declared BELOW the test that calls it.
+ *
+ * WHY (measured against the gate): `methodBodies` matched `name(` anywhere, so the first match for `Source` was the
+ * CALL inside the test, not the declaration below it. Because that call sat in an argument list whose lambda contains
+ * `=>`, the scanner read the lambda as the helper's expression body, never saw `File.ReadAllText`, and classified a
+ * genuine source-shape file as behaviour-only - whose `[Trait("kind", "source-shape")]` then failed as misdescribing.
+ * The body map must be built from declarations only; a call site is not a declaration however much follows it.
+ */
+test("a helper declared below the test that calls it is still followed", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "stardew-test-shape-"));
+  workspaces.push(directory);
+  const source = `using System;
+using System.IO;
+using FluentAssertions;
+using Xunit;
+
+namespace Fixture;
+
+[Trait("kind", "source-shape")]
+public sealed class LaterHelperSourceShapeTests
+{
+    [Fact]
+    public void PinsThroughAHelperDeclaredAfterTheCall()
+    {
+        Inspect(Source(), value => value.Should().Contain("closed"));
+    }
+
+    private static void Inspect(string text, Action<string> check) => check(text);
+
+    private static string Source() => File.ReadAllText("Mod.cs");
+}
+`;
+  writeFileSync(path.join(directory, "LaterHelperSourceShapeTests.cs"), source);
+  const report = auditStardewTestShape({ directory });
+  assert.equal(report.rows[0].kind, "shape-only", JSON.stringify(report.rows[0]));
+  assert.deepEqual(report.findings, []);
+});
+
+/**
+ * The population is the tests the project actually runs, whatever attribute shape a test carries.
+ *
+ * Skipped facts, FsCheck property cases and the tree's own GameFolderFact are all cases a reader must
+ * classify; leaving them out hid two skipped tests and three property files from the shape census.
+ */
+test("skipped facts, property cases and GameFolderFact are tests the shape census sees", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "stardew-test-shape-"));
+  workspaces.push(directory);
+  writeFileSync(
+    path.join(directory, "FixtureTests.cs"),
+    `using FluentAssertions;
+using FsCheck.Xunit;
+using Xunit;
+
+namespace Fixture;
+
+public sealed class FixtureTests
+{
+    [Fact(Skip = "needs the game install")]
+    public void SkippedBehaviour()
+    {
+        Produce().Should().Be("done");
+    }
+
+    [Property(MaxTest = 10)]
+    public void PropertyBehaviour()
+    {
+        Produce().Should().Be("done");
+    }
+
+    [GameFolderFact]
+    public void GameFolderBehaviour()
+    {
+        Produce().Should().Be("done");
+    }
+}
+`,
+  );
+  const [row] = auditStardewTestShape({ directory }).rows;
+  assert.equal(row.kind, "behaviour-only");
+  assert.equal(row.testCount, 3);
+});
+
+test("a test attribute inside a string literal does not invent a test", () => {
+  const directory = mkdtempSync(path.join(tmpdir(), "stardew-test-shape-"));
+  workspaces.push(directory);
+  writeFileSync(
+    path.join(directory, "FixtureSourceShapeTests.cs"),
+    `using FluentAssertions;
+using Xunit;
+
+namespace Fixture;
+
+[Trait("kind", "source-shape")]
+public sealed class FixtureSourceShapeTests
+{
+    private const string Template = "[Fact] public void Phantom() { }";
+
+    [Fact]
+    public void PinsTheText()
+    {
+        string source = File.ReadAllText("ModEntry.cs");
+        source.Should().Contain("no_native_path");
+        Template.Should().Contain("[Fact]");
+    }
+}
+`,
+  );
+  const report = auditStardewTestShape({ directory });
+  assert.equal(report.rows[0].testCount, 1);
+  assert.equal(report.rows[0].pinCount, 1);
+  assert.deepEqual(report.findings, []);
+});

@@ -24,8 +24,8 @@ import { keepsOwnToolOnPlanSurface } from "./action-policy/plan-surface.js";
 import { projectArchiveToolDescription } from "./companion-archive-tool-descriptions.js";
 import type { CompanionInterruption } from "./companion-interruption.js";
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
-import type { ChatRuntimeBindingExecution } from "./continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.js";
-import { prepareExactChatRuntimeConstruction } from "./continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.js";
+import type { ChatRuntimeBindingExecution } from "./continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.js";
+import { prepareExactChatRuntimeConstruction } from "./continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.js";
 import type { ProductionChatRuntimePermit } from "./continuity-semantic-store/continuity-semantic-production-store.js";
 import { createExpressionTurnGate, type ExpressionTurnGate } from "./expression-turn-gate.js";
 import type { GameConnection } from "./game-connection.js";
@@ -854,7 +854,7 @@ export type ChatSurfaceConstructionFacts = Readonly<{
  *
  * SCOPE: Chat surface only. It is not a bag for another surface's facts and not a place to put a value this module
  * could read itself - it exists because `presetRequestMacros` renders the chat THREAD's bound persona and scenario, and
- * the thread lives in `continuity-semantic-chat-runtime-construction`, which this module cannot see.
+ * the thread lives in `continuity-semantic-chat-runtime`, which this module cannot see.
  *
  * CONSOLIDATION TRIGGER: if a second Chat-only member is needed, consolidate this function's Chat-only parameters
  * (`tavernNarrativeGateNonceSha256` beside this one) into this object then, and delete the scalars. Otherwise this

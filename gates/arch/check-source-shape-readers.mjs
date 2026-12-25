@@ -70,7 +70,7 @@
  *   node tools/check-source-shape-readers.mjs --root <dir>  # the gate's own fixture
  *
  * red-proof: history and inject. tools/check-source-shape-readers.test.mjs replays the real 2026-11-12 defect: it
- *            `git show`s the Host test file that shipped the raw-text signature match at `1c38ab9d`, reads that
+ *            `git show`s `contained-game-runtime.internal.test.ts` at `1c38ab9d`, reads that
  *            revision through this gate, and requires the finding to name the file, the line, the token count and the
  *            pattern exactly - an assertion the formatter turned red with the product unchanged. Injecting a raw read
  *            matched across three tokens into a fixture reports the same finding shape

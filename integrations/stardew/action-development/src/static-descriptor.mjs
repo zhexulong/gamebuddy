@@ -20,6 +20,7 @@ export function validateEquipToolStaticDescriptor(descriptor) {
 }
 
 
+/** @public */
 export function validatePickupItemStaticDescriptor(descriptor) {
   const keys = new Set(["schema", "developmentOnly", "gameId", "actionId", "identityVersion", "familyId", "effect", "target", "arguments", "terminal"]);
   exact(descriptor, keys, "shape");

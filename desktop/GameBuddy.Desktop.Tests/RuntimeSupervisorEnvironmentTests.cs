@@ -105,7 +105,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
         using var layout = CreateLayout();
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
     }
 
     [Theory]
@@ -118,7 +118,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { Surface = surface }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { Surface = surface }));
     }
 
     [Theory]
@@ -132,7 +132,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { TavernNarrativeGateNonceSha256 = nonce }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { TavernNarrativeGateNonceSha256 = nonce }));
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
         {
             VoicePort = port,
             VoiceToken = "vGQf7mKx2LpR9sBw4Aa1",
@@ -192,7 +192,7 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
         {
             VoicePort = 49731,
             VoiceToken = token,
@@ -206,8 +206,8 @@ public sealed class RuntimeSupervisorEnvironmentTests
         using var layout = CreateLayout();
         TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoicePort = 49731 }));
-        Assert.Throws<GuardianLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoiceToken = "vGQf7mKx2LpR9sBw4Aa1" }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoicePort = 49731 }));
+        Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions { VoiceToken = "vGQf7mKx2LpR9sBw4Aa1" }));
     }
 
     [Fact]
@@ -243,25 +243,80 @@ public sealed class RuntimeSupervisorEnvironmentTests
     }
 
     [Fact]
-    public void Supervisor_source_forwards_the_assembly_input_environment_to_the_bundled_host_child()
+    public void BuildBootstrapEnvironment_forwards_proxy_settings_only_when_present()
     {
-        var source = File.ReadAllText(SupervisorSource());
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var layout = CreateLayout();
+        TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
 
-        Assert.Contains("HostBootstrapEnvironmentOptions? options = null", source, StringComparison.Ordinal);
-        Assert.Contains("var environmentBlock = BuildBootstrapEnvironment(layout, options)", source, StringComparison.Ordinal);
-        Assert.Contains("DeploymentManifestFileName", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_HOST_DEPLOYMENT_MANIFEST\"", source, StringComparison.Ordinal);
-        // The mount the Host performs is its own decision from the records in the runtime root, so
-        // the launcher carries no mount choice into the child: a name here that said `fresh` or
-        // `known` would be a second authority over a continuity fact the Host already holds.
-        Assert.DoesNotContain("GAMEBUDDY_HOST_GAME_SESSION_MODE", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_HOST_SURFACE\"", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_TAVERN_NARRATIVE_GATE_NONCE_SHA256\"", source, StringComparison.Ordinal);
-        Assert.Contains("string.Concat(values.OrderBy(item => item.Key, StringComparer.Ordinal)", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_VOICE_PORT\"", source, StringComparison.Ordinal);
-        Assert.Contains("\"GAMEBUDDY_VOICE_TOKEN\"", source, StringComparison.Ordinal);
-        Assert.Contains("+ \"\\0\"", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Environment.GetEnvironmentVariable(\"GAMEBUDDY", source, StringComparison.Ordinal);
+        var names = new[] { "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY" };
+        var previous = names.ToDictionary(name => name, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
+        try
+        {
+            Environment.SetEnvironmentVariable("HTTP_PROXY", "http://proxy.invalid:8080");
+            Environment.SetEnvironmentVariable("HTTPS_PROXY", "https://proxy.invalid:8443");
+            Environment.SetEnvironmentVariable("NO_PROXY", "localhost;127.0.0.1");
+            var withProxy = ParseEnvironmentBlock(RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+            Assert.Equal("http://proxy.invalid:8080", withProxy["HTTP_PROXY"]);
+            Assert.Equal("https://proxy.invalid:8443", withProxy["HTTPS_PROXY"]);
+            Assert.Equal("localhost;127.0.0.1", withProxy["NO_PROXY"]);
+            AssertDeclaredBlock(withProxy);
+
+            // A blank or absent proxy name is not carried as an empty variable.
+            Environment.SetEnvironmentVariable("HTTP_PROXY", "   ");
+            Environment.SetEnvironmentVariable("HTTPS_PROXY", string.Empty);
+            Environment.SetEnvironmentVariable("NO_PROXY", null);
+            var withoutProxy = ParseEnvironmentBlock(RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+            foreach (var name in names) Assert.False(withoutProxy.ContainsKey(name), $"{name} was carried when absent or blank");
+            AssertDeclaredBlock(withoutProxy);
+        }
+        finally
+        {
+            foreach (var (name, value) in previous) Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
+    [Fact]
+    public void BuildBootstrapEnvironment_accepts_the_management_surface()
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var layout = CreateLayout();
+        TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
+
+        var environment = ParseEnvironmentBlock(RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout, new HostBootstrapEnvironmentOptions
+        {
+            Surface = HostBootstrapEnvironmentOptions.ManagementSurface,
+        }));
+
+        Assert.Equal("management", environment["GAMEBUDDY_HOST_SURFACE"]);
+        AssertDeclaredBlock(environment);
+    }
+
+    [Theory]
+    [InlineData("PATH", null)]
+    [InlineData("WINDIR", null)]
+    [InlineData("WINDIR", "   ")]
+    [InlineData("USERPROFILE", null)]
+    [InlineData("SystemRoot", null)]
+    [InlineData("TEMP", null)]
+    [InlineData("TMP", null)]
+    [InlineData("LOCALAPPDATA", null)]
+    public void BuildBootstrapEnvironment_fails_closed_when_a_required_environment_variable_is_missing_or_blank(string name, string? blankValue)
+    {
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
+        using var layout = CreateLayout();
+        TestDeploymentManifest.WriteDeploymentManifest(layout.Layout.OperationalRoot);
+        var previous = Environment.GetEnvironmentVariable(name);
+        Assert.False(string.IsNullOrWhiteSpace(previous), $"the test host does not provide {name}; the case cannot observe a refusal");
+        try
+        {
+            Environment.SetEnvironmentVariable(name, blankValue);
+            Assert.Throws<HostLaunchUnavailableException>(() => RuntimeSupervisor.BuildBootstrapEnvironment(layout.Layout));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, previous);
+        }
     }
 
     private static Dictionary<string, string> ParseEnvironmentBlock(string block)
@@ -322,5 +377,4 @@ public sealed class RuntimeSupervisorEnvironmentTests
         public string GetLocalApplicationDataPath() => path;
     }
 
-    private static string SupervisorSource() => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "GameBuddy.Desktop", "RuntimeSupervisor.cs"));
 }

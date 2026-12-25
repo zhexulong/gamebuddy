@@ -49,20 +49,11 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { canonicalTestRoot } from "../lib/canonical-test-root.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SCENARIO = "tools/scenario.mjs";
@@ -319,7 +310,7 @@ if (Buffer.compare(produced, artifact) !== 0) {
 `;
 
 const fixture = ({ formatter = FORMATTER } = {}) => {
-  const root = mkdtempSync(join(tmpdir(), "pre-commit-hook-"));
+  const root = canonicalTestRoot("pre-commit-hook-");
   const write = (relative, content) => {
     mkdirSync(dirname(join(root, relative)), { recursive: true });
     writeFileSync(join(root, relative), content);

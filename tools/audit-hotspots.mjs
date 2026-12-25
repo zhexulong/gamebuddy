@@ -89,13 +89,19 @@
  * churn 41.0 s, test importers 0.14 s, tool mentions 0.16 s) of which the largest single item is the size ratchet's
  * own reading rather than a new one.
  */
+export const gateDeclaration = {
+  id: "audit-hotspots",
+  domain: "meta",
+  tier: "l2",
+  kind: "contract",
+};
+
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-
-import { runWhenEntry } from "./scripts/cli-entry.mjs";
 import { measure } from "./scripts/check-file-complexity-gate.mjs";
+import { runWhenEntry } from "./scripts/cli-entry.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 

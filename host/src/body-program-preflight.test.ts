@@ -4,7 +4,11 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { type BodyProgramNodeCatalogue, bodyProgramPreflightRefusal, NODE_REFUSAL_DELTAS } from "./games/stardew/tools/body-program-preflight.js";
+import {
+  type BodyProgramNodeCatalogue,
+  bodyProgramPreflightRefusal,
+  NODE_REFUSAL_DELTAS,
+} from "./games/stardew/tools/body-program-preflight.js";
 import { planActionsFromRegistrations } from "./games/stardew/tools/body-program-script.js";
 import type { ActionRegistration } from "./games/stardew/bridge/protocol.js";
 
@@ -194,7 +198,11 @@ test("every declared node refusal names its clause, its node, its action and a r
     const fields = new Map(
       message.split(";").map((pair) => [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)]),
     );
-    assert.equal(fields.get("rejectionCode"), reason, `${reason}: the clause that refused must be the code the answer carries`);
+    assert.equal(
+      fields.get("rejectionCode"),
+      reason,
+      `${reason}: the clause that refused must be the code the answer carries`,
+    );
     assert.equal(fields.get("node"), "n07", `${reason}: the answer must name the node it judged`);
     assert.ok((fields.get("action") ?? "").length > 0, `${reason}: the answer must name the action it judged`);
     assert.ok((fields.get("field") ?? "").length > 0, `${reason}: the answer must name the field, or say unknown`);

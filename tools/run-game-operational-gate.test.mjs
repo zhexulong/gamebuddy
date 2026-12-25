@@ -135,6 +135,22 @@ test("production IPC dispatches exactly one natural-language task and accepts on
   assert.equal(h.terminateCalls, 1);
 });
 
+test("a disconnect while the runner is closing an already passed child does not revoke the result", async () => {
+  const h = transportHarness({ terminateResult: true });
+  const resultPromise = runOperationalGateIpc({
+    transport: h.transport,
+    task: "inspect the chest",
+    nonceSha256: nonce,
+    timeoutMs: 200,
+    teardownTimeoutMs: 200,
+  });
+  h.emit(ready);
+  await new Promise((resolve) => setImmediate(resolve));
+  h.emit(terminal);
+  h.disconnect();
+  assert.equal((await resultPromise).state, "PASSED");
+});
+
 test("malformed, foreign, duplicate, stdout-forged, timeout, disconnect, and teardown failures fail closed", async () => {
   const cases = [
     ["malformed ready", (h) => h.emit({ ...ready, extra: true }), "game_task_ready_invalid"],
@@ -291,35 +307,6 @@ test("fixture contains only schema, natural language task, target facts, and env
   assert.equal(fixture.environment.platform, "windows");
 });
 
-test("current owner records both predecessors as closed and the direct route as removed", async () => {
-  const owner = await readFile(new URL("../design/domains/stardew/integration.md", import.meta.url), "utf8");
-
-  // The direct route is GONE, not transitional. The removal rule it used to carry is
-  // now satisfied, so the owner must record the removal rather than a pending plan.
-  assert.match(owner, /直接 `pipeName`\/`bridgeToken` attach 已移除/);
-  assert.match(owner, /不保留 fallback、兼容路径或 alternate production mode/);
-
-  // Both predecessor blockers are now recorded as CLOSED, which is what turns the
-  // topology task's activation rule from blocked into satisfied. Asserting the closure
-  // (not merely its absence) is the point: a later reader must be able to tell that the
-  // route removal is now authorized rather than still predecessor-gated.
-  assert.match(owner, /installation registration \*\*已闭合\*\*(？|\()/);
-  assert.match(owner, /bootstrap containment 已闭合/);
-  assert.match(owner, /不再被 registration 阻塞/);
-
-  // The closure must be non-vacuous: the owner has to name the durable record, the
-  // production wiring and the two reviews, not just assert a status word.
-  assert.match(owner, /gamebuddy-stardew-installation-registration\/v1/);
-  assert.match(owner, /registration-authority-review\.md/);
-  assert.match(owner, /registration-topology-review\.md/);
-
-  // The single-owner statement survives closure and is what Tasks 2-3 must preserve.
-  assert.match(owner, /`StardewProductionLifecycleCoordinator` 仍是唯一产品 owner/);
-  // Unchanged unrelated facts that this test has always pinned.
-  assert.match(owner, /action platform 与部分 M1–M10 action 已有局部 closure；这不等于完整 Game release/);
-  assert.match(owner, /ordinary Navigation 已独立完成自身 live gate 并正式发布/);
-});
-
 test("runner source uses the production launcher-owned manifest and fresh STOP composition", async () => {
   const source = await readFile(new URL("./run-game-operational-gate.mjs", import.meta.url), "utf8");
   const launcher = await readFile(new URL("../host/scripts/start-production-artifact.mjs", import.meta.url), "utf8");
@@ -410,10 +397,11 @@ test("content-free PASSED report with action counts is exclusively writable", as
   }
 });
 
-test("gate window-mode validation accepts only the frozen five modes", () => {
-  for (const mode of ["visible", "foreground", "minimized", "hidden", "background"]) {
+test("gate window-mode validation accepts only the frozen four modes", () => {
+  for (const mode of ["visible", "foreground", "minimized", "background"]) {
     assert.equal(validateGateWindowMode(mode), true);
   }
+  assert.equal(validateGateWindowMode("hidden"), false);
   assert.equal(validateGateWindowMode("foregrounded"), false);
   assert.equal(validateGateWindowMode(""), false);
   assert.equal(validateGateWindowMode(undefined), false);

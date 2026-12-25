@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { PassThrough } from "node:stream";
 import { test } from "node:test";
 
@@ -32,22 +32,24 @@ import { createPlayerLaunchedGamePresentation } from "./player-launched-game-pre
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 
-function listenServer(server: ReturnType<typeof createServer>): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("player_launched_listen_timeout")), 5_000);
+const LISTEN_TIMEOUT_MS = 5_000;
+
+async function listenOnLoopback(server: ReturnType<typeof createServer>): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("listen_timeout")), LISTEN_TIMEOUT_MS);
     server.once("error", (error) => {
-      clearTimeout(timeout);
+      clearTimeout(timer);
       reject(error);
     });
     server.listen(0, "127.0.0.1", () => {
-      clearTimeout(timeout);
+      clearTimeout(timer);
       resolve();
     });
   });
 }
 
 test("player-launched game presentation projects an attached companion and honest idle state", async () => {
-  const runtimeRoot = await mkdtemp(join(tmpdir(), "gb-player-launched-presentation-"));
+  const runtimeRoot = await canonicalTestRoot("gb-player-launched-presentation-");
   try {
     const manifest = Object.freeze({
       schemaVersion: 2,
@@ -108,7 +110,7 @@ test("player-launched game presentation projects an attached companion and hones
 });
 
 test("player-launched game presentation exposes durable Stardew settings read and update through the browser route", async () => {
-  const runtimeRoot = await mkdtemp(join(tmpdir(), "gb-player-launched-settings-"));
+  const runtimeRoot = await canonicalTestRoot("gb-player-launched-settings-");
   let server: ReturnType<typeof createServer> | undefined;
   let handler: ReturnType<typeof createComposedReferenceGameBrowserRequestHandler> | undefined;
   try {
@@ -189,7 +191,7 @@ test("player-launched game presentation exposes durable Stardew settings read an
     server = createServer((request, response) =>
       handler!.handle(request, response, `http://127.0.0.1:${(server!.address() as { port: number }).port}`),
     );
-    await listenServer(server!);
+    await listenOnLoopback(server!);
     const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const initial = await fetch(`${origin}/api/composed-reference-game/v1/bootstrap`, {
       method: "POST",
@@ -311,7 +313,7 @@ test("player-launched game presentation exposes durable Stardew settings read an
 });
 
 test("player-launched game presentation confirms a discovered installation, registers it, and reports the Mod deployment", async () => {
-  const runtimeRoot = await mkdtemp(join(tmpdir(), "gb-player-launched-discovery-"));
+  const runtimeRoot = await canonicalTestRoot("gb-player-launched-discovery-");
   let server: ReturnType<typeof createServer> | undefined;
   let handler: ReturnType<typeof createComposedReferenceGameBrowserRequestHandler> | undefined;
   try {
@@ -416,7 +418,7 @@ test("player-launched game presentation confirms a discovered installation, regi
     server = createServer((request, response) =>
       handler!.handle(request, response, `http://127.0.0.1:${(server!.address() as { port: number }).port}`),
     );
-    await listenServer(server!);
+    await listenOnLoopback(server!);
     const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const initial = await fetch(`${origin}/api/composed-reference-game/v1/bootstrap`, {
       method: "POST",

@@ -65,18 +65,6 @@ test("desktop product composition builds the Stardew player-launched target and 
   assert.equal(first.outcome, "clean");
 });
 
-test("desktop composition retains the typed root capability and closes idempotently", async () => {
-  const composition = createDesktopPrivateHostComposition(rootLayoutCapability);
-
-  assert.deepEqual(Object.keys(composition), ["close"]);
-  assert.deepEqual(Reflect.ownKeys(composition), ["close"]);
-  assert.equal("stardewBootstrapGuardianOwnerFactory" in composition, false);
-  const typedComposition: DesktopPrivateHostComposition = composition;
-  assert.equal(typeof typedComposition.close, "function");
-  const [first, second] = await Promise.all([composition.close(), composition.close()]);
-  assert.deepEqual(first, second);
-  assert.equal(first.outcome, "clean");
-});
 test("desktop product composition wires the semantic authority, Chat runtime, and player-launched Stardew target into reverse-order children", async () => {
   const { shape: source } = readSourceShape(
     resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "composition", "desktop-host-composition.ts"),

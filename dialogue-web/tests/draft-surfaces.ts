@@ -198,6 +198,7 @@ export async function stubShell(page: Page): Promise<{ languageWrites: () => num
             editedByPlayer: false,
           },
         ],
+        notes: [],
       }),
     ),
   );
@@ -373,7 +374,7 @@ export function textControls(controls: readonly DraftControl[]): DraftControl[] 
  * walk had already filled.
  */
 export async function revealEditors(region: Locator): Promise<void> {
-  const revealers = region.locator("[data-draft-revealer]");
+  const revealers = region.locator("[data-draft-revealer]").filter({ visible: true });
   for (let open = await revealers.count(); open > 0; open -= 1) {
     await revealers.first().click();
     await expect(revealers).toHaveCount(open - 1);
@@ -389,7 +390,7 @@ export async function revealEditors(region: Locator): Promise<void> {
  * once leaves the surface with all of its disclosures open.
  */
 export async function openDisclosures(region: Locator): Promise<void> {
-  const closed = region.locator("details:not([open]) > summary");
+  const closed = region.locator("details:not([open]) > summary").filter({ visible: true });
   for (let remaining = await closed.count(); remaining > 0; remaining -= 1) await closed.first().click();
 }
 
@@ -456,10 +457,7 @@ export const CONTROL_EXEMPTIONS: Readonly<Record<string, string>> = {
  * Every entry is asserted against what the gate really pressed, so an exemption that stops being
  * needed fails the run instead of quietly protecting nothing.
  */
-export const OPENER_EXEMPTIONS: Readonly<Record<string, string>> = {
-  "button[data-world-book-entry-add]":
-    "it adds a ROW to the book the editor already drafts whole, and it stays on screen rather than replacing itself, so it cannot be a revealer: the row's title, summary and keys are the same `characters.world-book-item` draft the row above them is",
-};
+export const OPENER_EXEMPTIONS: Readonly<Record<string, string>> = {};
 
 /**
  * Surfaces this gate does not walk, with the reason.

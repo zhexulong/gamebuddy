@@ -91,7 +91,7 @@ export type ChatThread = Readonly<{
   /** Player-authored display metadata only; it never derives from transcript content. */
   title?: string | null;
   /** Lifecycle metadata is independent from content revision/timestamps. */
-  lifecycleStatus?: ChatLifecycleStatus;
+  lifecycleStatus: ChatLifecycleStatus;
   /** Monotonically increasing durable lifecycle-management revision. */
   managementRevision?: number;
   /** Exact durable pre-trash state; present only while lifecycleStatus is trashed. */

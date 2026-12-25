@@ -7,7 +7,6 @@ using Xunit;
 
 namespace GameBuddy.Stardew.Core.Tests;
 
-[Collection(TimingCases.Name)]
 public sealed class BodyProgramStopEpochOrderingTests
 {
     [Fact]

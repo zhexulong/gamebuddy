@@ -28,8 +28,9 @@ It prints one line:
 What it does, in this order, and stops at the first step that fails:
 
 1. reads the manifest and refuses it unless the download URL is on the repository the manifest itself names;
-2. downloads the installer **without following redirects** - a redirect is where a pinned address stops meaning
-   what it says;
+2. downloads the installer, following a redirect only inside GitHub's own asset delivery (`github.com` and
+   `release-assets.githubusercontent.com`, over HTTPS) and refusing any other hop - GitHub answers asset downloads
+   with a 302, so a hop to another host is the thing to refuse rather than the hop itself;
 3. checks the installer's size and SHA-256 against the manifest, which catches a truncated download from a dropped
    connection and a stale file served from an edge cache;
 4. writes it to a temporary name beside its final path and renames only after the check passes, so a half-written

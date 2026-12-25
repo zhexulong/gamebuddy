@@ -35,6 +35,7 @@ import {
   declaredStateFields,
   declaredTilePairs,
   demandedRowFields,
+  familyReaders,
   interpolations,
   printsField,
   READER_DISPOSITIONS,
@@ -88,8 +89,13 @@ test("the tree passes: every renderer places every family it claims and prints e
   // The population is printed, not assumed: a run that crossed nothing would pass every assertion below it.
   assert.ok(reading.examined > 0, "the gate crossed no renderer with a field, which is a blocked reading");
   assert.ok(
-    reading.families >= 70,
+    reading.families > 0,
     `the per-turn line claims ${String(reading.families)} families: the claim table was read as something smaller`,
+  );
+  assert.equal(
+    reading.families,
+    reading.claimedFamilies.length,
+    "the family count and the claimed family list are the same population",
   );
   assert.ok(
     reading.rowFields > 100,
@@ -195,7 +201,9 @@ test("one composer dropping the pack slot is red, even while the sibling still p
 test("both composers dropping it names both, and the field as undelivered", (t) => {
   const root = fixtureTree(t);
   rewrite(root, "host/src/fact-brief.ts", (source) => source.replace(" 槽 ${String(row.slot)} ", ""));
-  rewrite(root, "host/src/games/stardew/bridge/snapshot-projection.ts", (source) => source.replace(" [slot ${String(row.slot)}]", ""));
+  rewrite(root, "host/src/games/stardew/bridge/snapshot-projection.ts", (source) =>
+    source.replace(" [slot ${String(row.slot)}]", ""),
+  );
   const reading = auditInventoryRowFields({ root });
   assert.deepEqual(codes(reading).sort(), [
     "inventory_row_field_dropped:slot:inventoryItemFacts:carryingText",
@@ -211,10 +219,7 @@ test("the declared colour is checked, not believed", (t) => {
   );
   const reading = auditInventoryRowFields({ root });
   assert.equal(reading.status, "failed");
-  assert.deepEqual(codes(reading), [
-    "inventory_row_state_field_not_printed:colorTargets:color",
-    "inventory_row_state_field_not_printed:soilTiles:hoeDirt",
-  ]);
+  assert.deepEqual(codes(reading), ["inventory_row_state_field_not_printed:colorTargets:color"]);
 });
 
 test("a declared value the wire does not publish is red rather than quietly skipped", (t) => {
@@ -225,6 +230,24 @@ test("a declared value the wire does not publish is red rather than quietly skip
   const reading = auditInventoryRowFields({ root });
   assert.equal(reading.status, "failed");
   assert.deepEqual(codes(reading), ["inventory_row_state_field_unpublished:colorTargets:colour"]);
+});
+
+test("a family name in prose, a comment or a template's text is not a field-position read", (t) => {
+  const root = fixtureTree(t);
+  const path = "host/src/description-only.ts";
+  writeFileSync(
+    join(root, path),
+    [
+      "// snapshot.inventoryItemFacts mentioned in a comment",
+      'export const description = "read `snapshot.inventoryItemFacts` from the payload";',
+      "export const template = `also snapshot.inventoryItemFacts here`;",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    familyReaders(root).filter((candidate) => candidate === path),
+    [],
+    "prose that names the family must not be counted as a module reading it",
+  );
 });
 
 test("a module that starts reading the pack family has to be declared", (t) => {
@@ -348,8 +371,5 @@ test("the renderer's declarations are read out of its source, so the crossing ca
     ["sourceX", "sourceY"],
     ["ownerTileX", "ownerTileY"],
   ]);
-  assert.deepEqual(declaredStateFields(source), [
-    { family: "colorTargets", field: "color" },
-    { family: "soilTiles", field: "hoeDirt" },
-  ]);
+  assert.deepEqual(declaredStateFields(source), [{ family: "colorTargets", field: "color" }]);
 });

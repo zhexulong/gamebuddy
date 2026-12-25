@@ -2,8 +2,8 @@
   "schema": "gamebuddy-host-production-artifact-config/v3",
   "entryRoots": [
     "main.js",
-    "stardew-attachment.js",
-    "farmhand-companion-preview.js"
+    "games/stardew/stardew-attachment.js",
+    "composition/stardew/farmhand-companion-preview.js"
   ],
   "bundledRuntime": {
     "kind": "verified_host_bundled_node_runtime",
@@ -37,6 +37,10 @@
     {
       "source": "resources/windows-player-launched-ai-client-job.ps1",
       "destination": "windows-player-launched-ai-client-job.ps1"
+    },
+    {
+      "source": "resources/windows-player-launched-ai-client-job.cs",
+      "destination": "windows-player-launched-ai-client-job.cs"
     }
   ],
   "browserArtifact": {
@@ -64,12 +68,6 @@
     "destination": "native/windows-stardew-folder-picker/win-x64",
     "helper": "GameBuddy.WindowsStardewFolderPicker.exe",
     "manifest": "windows-stardew-folder-picker.manifest.json"
-  },
-  "windowsBootstrapGuardian": {
-    "kind": "verified_windows_bootstrap_guardian",
-    "destination": "native/windows-bootstrap-guardian/win-x64",
-    "helper": "GameBuddy.WindowsBootstrapGuardian.exe",
-    "manifest": "windows-bootstrap-guardian.manifest.json"
   },
   "externalRuntimeClosure": {
     "kind": "declared_external_runtime_closure",
@@ -124,9 +122,15 @@
       },
       {
         "package": "@cortexkit/pi-magic-context",
-        "module": "continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
-        "expression": "\"@cortexkit/pi-magic-context/tavern\"",
-        "occurrence": 0
+        "module": "tavern/memory-management/memory-management.js",
+        "expression": "\"@cortexkit/pi-magic-context/memory\"",
+        "occurrence": 1
+      },
+      {
+        "package": "@cortexkit/pi-magic-context",
+        "module": "tavern/memory-management/memory-management.js",
+        "expression": "\"@cortexkit/pi-magic-context/memory\"",
+        "occurrence": 2
       }
     ]
   },
@@ -141,6 +145,11 @@
       "manifest.json"
     ],
     "manifest": "manifest.json"
+  },
+  "stardewActionSurfaceContract": {
+    "kind": "verified_stardew_action_surface_contract",
+    "source": "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+    "destination": "integrations/stardew/action-development/contracts/generated/action-surface.v1.json"
   },
   "voiceGateway": {
     "kind": "verified_voice_gateway",

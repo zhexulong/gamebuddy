@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import type { ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { PassThrough } from "node:stream";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import { createTestWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.test-support.js";
+import {
+  createPersistentWindowsStaleLockHelperChild,
+  createTestWindowsStaleLockReclaimer,
+} from "./windows-stale-lock-reclaimer/index.test-support.js";
 import {
   StardewLogicalActionRecoveryJournal,
   recoveryJournalWriteProfile,
@@ -1064,41 +1064,21 @@ test("a warm journal does not fold its own bytes, and folds foreign bytes again"
   }
 });
 
-type LockRequest = Readonly<{
-  operation: "reclaim_stale_lock" | "release_owned_lock";
-  token?: string;
-  root: string;
-  segments: readonly string[];
-}>;
-function testLockChild(): ChildProcess {
-  const child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    kill: () => true,
-  });
-  child.stdin.on("data", (chunk: Buffer) => {
-    const request = JSON.parse(chunk.toString("utf8")) as LockRequest;
-    void (async () => {
-      let result = "indeterminate";
-      if (request.operation === "release_owned_lock") {
-        try {
-          const path = resolve(request.root, ...request.segments);
-          const parsed = JSON.parse(await readFile(path, "utf8")) as { token?: unknown };
-          if (parsed.token === request.token) {
-            await rm(path, { force: true });
-            result = "released";
-          } else result = "kept_token_mismatch";
-        } catch (error) {
-          result = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "kept_not_regular";
-        }
+function testLockChild() {
+  return createPersistentWindowsStaleLockHelperChild(async (request) => {
+    if (request.operation !== "release_owned_lock") return "indeterminate";
+    try {
+      const path = resolve(request.root, ...request.segments);
+      const parsed = JSON.parse(await readFile(path, "utf8")) as { token?: unknown };
+      if (parsed.token === request.token) {
+        await rm(path, { force: true });
+        return "released";
       }
-      child.stdout.end(`${JSON.stringify({ schemaVersion: 1, result })}\n`);
-      child.stderr.end();
-      queueMicrotask(() => child.emit("close", 0, null));
-    })();
+      return "kept_token_mismatch";
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "kept_not_regular";
+    }
   });
-  return child as unknown as ChildProcess;
 }
 
 test.beforeEach(() => bindWindowsStaleLockReclaimer(createTestWindowsStaleLockReclaimer(testLockChild)));

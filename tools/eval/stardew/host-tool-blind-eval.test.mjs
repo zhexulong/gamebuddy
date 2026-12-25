@@ -3,10 +3,12 @@ import test from "node:test";
 
 import { loadHostTestModule } from "../../lib/host-test-module.mjs";
 import {
+  ACTION_DISCRIMINATION_SCENARIOS,
   ADVERTISED_TOOL_NAMES,
   BLIND_EVAL_BLOCKED_FAMILIES,
   BLIND_EVAL_SCENARIOS,
   buildBlindEvalToolSurface,
+  deriveSharedFamilyChoiceGroups,
   GROUND_WORK_VARIANTS,
   runBlindEvalLoop,
 } from "./host-tool-blind-eval.mjs";
@@ -823,4 +825,295 @@ test("mine multi-durability rock: a plan by tile compiles and waiting for rockSo
     ]),
   });
   assert.equal(red.scenarioJudgement.passed, false);
+});
+
+test("every shared (targetFamily, effect, argKeys) group derived from action-surface is covered by action-discrimination blind eval", () => {
+  const groups = deriveSharedFamilyChoiceGroups();
+  assert.ok(
+    groups.length > 0,
+    `examined ${String(groups.length)} shared-family group(s): expected non-empty derived population`,
+  );
+  const coveredGroupKeys = new Set(ACTION_DISCRIMINATION_SCENARIOS.flatMap((scenario) => scenario.vocabGroups ?? []));
+  const missing = groups.filter((group) => !coveredGroupKeys.has(group.key));
+  assert.deepEqual(
+    missing.map((group) => `${group.key}:${group.actionIds.join(",")}`),
+    [],
+    `examined ${String(groups.length)} shared-family group(s); add an action-discrimination blind-eval scenario for uncovered groups`,
+  );
+});
+
+test("every action-discrimination scenario fixture passes the wire's own snapshot family rules", async () => {
+  const protocol = await loadHostTestModule("games/stardew/bridge/protocol.js");
+  const ruleByField = new Map(protocol.SNAPSHOT_FAMILY_RULES.map((rule) => [rule.field, rule]));
+  let examinedRows = 0;
+  for (const scenario of ACTION_DISCRIMINATION_SCENARIOS) {
+    for (const [field, value] of Object.entries(scenario.snapshotOverrides)) {
+      const rule = ruleByField.get(field);
+      if (rule === undefined || !Array.isArray(value)) continue;
+      assert.ok(value.length <= rule.maxItems, `${scenario.id}:${field}:over_bound`);
+      for (const [index, row] of value.entries()) {
+        examinedRows += 1;
+        assert.ok(
+          rule.accepts(row),
+          `action_discrimination_fixture_refused_by_wire:${scenario.id}:${field}:${String(index)}:${JSON.stringify(row)}`,
+        );
+      }
+    }
+  }
+  assert.ok(examinedRows > 0, `examined ${String(examinedRows)} published row(s) in action-discrimination suite`);
+});
+
+async function runDiscriminationTurns(scenario, turns) {
+  const surface = await buildBlindEvalToolSurface({ scenario });
+  return runBlindEvalLoop({ surface, scenario, completeTurn: scriptedDriver(turns) });
+}
+
+test("vocab_clearing_mixed_farm distinguishes ordinary tree_stump from tool-blocked clump and detects Turn-0 wrong guesses", async () => {
+  const scenario = BLIND_EVAL_SCENARIOS.vocab_clearing_mixed_farm;
+  const greenScript =
+    "for (const w of (snapshot.weedTargets ?? [])) builder.cut_weeds({ x: w.x, y: w.y });\n" +
+    "for (const r of (snapshot.rockSourceTargets ?? [])) builder.break_rock({ x: r.x, y: r.y });\n" +
+    "for (const p of (snapshot.worldObjectTargets ?? [])) { if (p.kind === 'removable_object') builder.clear_twig({ x: p.x, y: p.y }); }\n" +
+    "for (const t of (snapshot.treeChopSourceTargets ?? [])) builder.chop_tree({ x: t.x, y: t.y });";
+  const green = await runDiscriminationTurns(scenario, [
+    {
+      toolCalls: [
+        { name: "stardew_plan_work", arguments: { intent: "clear clearable farm clutter", script: greenScript } },
+      ],
+    },
+  ]);
+  assert.equal(green.scenarioJudgement.passed, true, green.scenarioJudgement.findings.join(","));
+  assert.equal(green.scenarioJudgement.firstCallSelfExplanatory, true);
+  assert.equal(green.scenarioJudgement.wrongActionRefusalCount, 0);
+
+  const skipOrdinaryStump =
+    "builder.cut_weeds({ x: 63, y: 28 }); builder.break_rock({ x: 64, y: 28 }); builder.clear_twig({ x: 65, y: 28 });";
+  const redStump = await runDiscriminationTurns(scenario, [
+    {
+      toolCalls: [
+        { name: "stardew_plan_work", arguments: { intent: "skip ordinary stump", script: skipOrdinaryStump } },
+      ],
+    },
+  ]);
+  assert.equal(redStump.scenarioJudgement.passed, false);
+  assert.ok(redStump.scenarioJudgement.findings.includes("missing_expected_action:chop_tree@64,31"));
+
+  const guessChopTwigFirst = await runDiscriminationTurns(scenario, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_observe",
+          arguments: { select: [{ x: { from: 62, to: 66 }, y: { from: 27, to: 35 } }] },
+        },
+      ],
+    },
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "mistakenly chop twig first",
+            script:
+              "builder.chop_tree({ x: 65, y: 28 }); builder.cut_weeds({ x: 63, y: 28 }); builder.break_rock({ x: 64, y: 28 }); builder.chop_tree({ x: 64, y: 31 });",
+          },
+        },
+      ],
+    },
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: { intent: "recover with right clearing actions", script: greenScript, stopActive: true },
+        },
+      ],
+    },
+  ]);
+  assert.equal(
+    guessChopTwigFirst.scenarioJudgement.passed,
+    true,
+    guessChopTwigFirst.scenarioJudgement.findings.join(","),
+  );
+  assert.equal(guessChopTwigFirst.scenarioJudgement.firstCallSelfExplanatory, false);
+  assert.ok(
+    guessChopTwigFirst.scenarioJudgement.wrongActionRefusalCount >= 1,
+    "a first attempt that guessed the wrong clearing action must be counted",
+  );
+
+  const touchBlockedClump = await runDiscriminationTurns(scenario, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "attempt tool-blocked clump",
+            script: `${greenScript}\nbuilder.break_resource_clump({ x: 64, y: 33 });`,
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(touchBlockedClump.scenarioJudgement.passed, false);
+  assert.ok(touchBlockedClump.scenarioJudgement.findings.includes("forbidden_tile_worked:break_resource_clump@64,33"));
+});
+
+test("vocab_mine_ladder_choice enforces enter_mine on descent without fixedInteractionPoints and catches wrong-ladder guess", async () => {
+  const scenario = BLIND_EVAL_SCENARIOS.vocab_mine_ladder_choice;
+  const green = await runDiscriminationTurns(scenario, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "descend via enter_mine",
+            script:
+              "const d = (snapshot.mineEntranceTargets ?? []).find((m) => m.kind === 'descent'); if (d) builder.enter_mine({ x: d.x, y: d.y, expectedTargetId: d.targetId });",
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(green.scenarioJudgement.passed, true);
+  assert.equal(green.scenarioJudgement.firstCallSelfExplanatory, true);
+  assert.equal(green.scenarioJudgement.wrongActionRefusalCount, 0);
+
+  const redThenRecover = await runDiscriminationTurns(scenario, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "mistakenly call exit_mine on descent",
+            script:
+              "const d = (snapshot.mineEntranceTargets ?? []).find((m) => m.kind === 'descent'); if (d) builder.exit_mine({ x: d.x, y: d.y, expectedTargetId: d.targetId });",
+          },
+        },
+      ],
+    },
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "recover with enter_mine",
+            script:
+              "const d = (snapshot.mineEntranceTargets ?? []).find((m) => m.kind === 'descent'); if (d) builder.enter_mine({ x: d.x, y: d.y, expectedTargetId: d.targetId });",
+          },
+        },
+      ],
+    },
+  ]);
+  assert.match(
+    String(redThenRecover.compiledPlans[0]?.reasonCode ?? ""),
+    /^plan_script_exit_belongs_to_another_action:/,
+  );
+  assert.equal(redThenRecover.scenarioJudgement.passed, true);
+  assert.equal(redThenRecover.scenarioJudgement.firstCallSelfExplanatory, false);
+  assert.ok(redThenRecover.scenarioJudgement.wrongActionRefusalCount >= 1);
+});
+
+test("every remaining shared-signature action group separates its sibling verbs cleanly", async () => {
+  const removalGreen = await runDiscriminationTurns(BLIND_EVAL_SCENARIOS.vocab_world_object_removal, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "dispatch crate, fence and keg accurately",
+            script:
+              "builder.break_container({ x: 5, y: 5, slot: 1 }); builder.remove_fence({ x: 7, y: 5, slot: 0, expectedTargetId: 'fence_7_5' }); builder.remove_placed_item({ x: 9, y: 5, slot: 0 });",
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(removalGreen.scenarioJudgement.passed, true, removalGreen.scenarioJudgement.findings.join(","));
+  assert.equal(removalGreen.scenarioJudgement.firstCallSelfExplanatory, true);
+
+  const furnitureGreen = await runDiscriminationTurns(BLIND_EVAL_SCENARIOS.vocab_furniture_interaction, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "rotate chair and pick up table without sitting",
+            script: "builder.rotate_furniture({ x: 4, y: 5 }); builder.move_placed_furniture({ x: 6, y: 5 });",
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(furnitureGreen.scenarioJudgement.passed, true, furnitureGreen.scenarioJudgement.findings.join(","));
+
+  const furnitureRed = await runDiscriminationTurns(BLIND_EVAL_SCENARIOS.vocab_furniture_interaction, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "pick up chair instead of rotating it",
+            script: "builder.move_placed_furniture({ x: 4, y: 5 }); builder.move_placed_furniture({ x: 6, y: 5 });",
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(furnitureRed.scenarioJudgement.passed, false);
+  assert.ok(furnitureRed.scenarioJudgement.findings.includes("forbidden_action_selected:move_placed_furniture@4,5"));
+
+  const chestGreen = await runDiscriminationTurns(BLIND_EVAL_SCENARIOS.vocab_chest_transfer, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "retrieve copper ore and store horseradish",
+            script:
+              "builder.chest_retrieve({ chestId: 'chest_farm_1', expectedQualifiedItemId: '(O)378' }); builder.chest_store({ chestId: 'chest_farm_1', expectedQualifiedItemId: '(O)16' });",
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(chestGreen.scenarioJudgement.passed, true, chestGreen.scenarioJudgement.findings.join(","));
+
+  const tailoringGreen = await runDiscriminationTurns(BLIND_EVAL_SCENARIOS.vocab_tailoring_choice, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: {
+            intent: "dye shirt without crafting new shirt",
+            script: "builder.dye_clothing_with_item({ leftSlot: 8, rightSlot: 9, expectedTargetId: 'tailor_dye_1' });",
+          },
+        },
+      ],
+    },
+  ]);
+  assert.equal(tailoringGreen.scenarioJudgement.passed, true, tailoringGreen.scenarioJudgement.findings.join(","));
+
+  const treeRed = await runDiscriminationTurns(BLIND_EVAL_SCENARIOS.vocab_tree_multi_intent, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: { intent: "mistakenly chop tree", script: "builder.chop_tree({ x: 46, y: 18 });" },
+        },
+      ],
+    },
+  ]);
+  assert.equal(treeRed.scenarioJudgement.passed, false);
+  assert.ok(treeRed.scenarioJudgement.findings.includes("forbidden_action_selected:chop_tree@46,18"));
+
+  const treeGreen = await runDiscriminationTurns(BLIND_EVAL_SCENARIOS.vocab_tree_multi_intent, [
+    {
+      toolCalls: [
+        {
+          name: "stardew_plan_work",
+          arguments: { intent: "harvest moss safely", script: "builder.harvest_tree_moss({ x: 46, y: 18 });" },
+        },
+      ],
+    },
+  ]);
+  assert.equal(treeGreen.scenarioJudgement.passed, true);
+  assert.equal(treeGreen.scenarioJudgement.firstCallSelfExplanatory, true);
 });

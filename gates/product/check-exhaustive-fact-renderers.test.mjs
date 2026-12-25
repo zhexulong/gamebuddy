@@ -1,11 +1,16 @@
-// red-proof: each case builds a producer/renderer pair whose drift the gate must name; the tree-level red proof is d097daf88^'s renderer under --root.
+// red-proof: inject  each case builds a producer/renderer pair whose drift the gate must name; the tree-level red proof is d097daf88^'s renderer under --root.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { checkFactRenderers, withoutComments, declaredKinds, handledKinds } from "./check-exhaustive-fact-renderers.mjs";
+import {
+  checkFactRenderers,
+  withoutComments,
+  declaredKinds,
+  handledKinds,
+} from "./check-exhaustive-fact-renderers.mjs";
 
 const PRODUCER = "tools/lib/day-shortfall-facts.mjs";
 const RENDERER = "tools/run-stardew-native-local-player-paired-companion-live-run.mjs";
@@ -18,7 +23,9 @@ function fixture(producer, renderer) {
   return root;
 }
 
-const producerWith = (...kinds) => `export const SHORTFALL_FACT_KINDS = Object.freeze([${kinds.map((k) => `"${k}"`).join(", ")}]);
+const producerWith = (
+  ...kinds
+) => `export const SHORTFALL_FACT_KINDS = Object.freeze([${kinds.map((k) => `"${k}"`).join(", ")}]);
 
 function patchDayShortfallFacts() {
   return [\`tilled_not_sown:\${n}\`];

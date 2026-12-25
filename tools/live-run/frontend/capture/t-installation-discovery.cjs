@@ -81,6 +81,8 @@ const SOURCE_FAILURE_DIAGNOSTICS = [
   "gog-unavailable",
   "gog-metadata-unreadable",
   "gog-metadata-malformed",
+  // A folder whose mod-loader state could not be probed: the search is incomplete.
+  "mod-loader-unreadable",
 ];
 
 /** The panel's DOM facts. Self-contained: a serialized page function cannot see module scope. */

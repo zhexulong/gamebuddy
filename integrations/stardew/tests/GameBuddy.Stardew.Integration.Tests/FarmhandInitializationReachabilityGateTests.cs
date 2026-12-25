@@ -31,7 +31,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// an initialization that throws is refused without deleting the identity.
 /// </para>
 /// </summary>
-[Trait("kind", "source-shape")]
+// MIXED SHAPE AND BEHAVIOUR: one case reads the production source to derive its refusal population, while the falsifier cases drive the gate itself over synthetic source arrays; keeping both beside the gate they prove keeps its pin and its negative cases in one place.
 public sealed class FarmhandInitializationReachabilityGateTests
 {
     /// <summary>

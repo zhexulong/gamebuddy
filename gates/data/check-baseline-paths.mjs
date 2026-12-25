@@ -217,7 +217,10 @@ export function checkBaselinePaths({ baselines, index }) {
   const rows = [];
   let references = 0;
   for (const baseline of baselines) {
-    const found = pathReferences(baseline.parsed);
+    // `recorded` is the absence ledger `check-gate-premises` owns: every path under it is recorded BECAUSE it is not
+    // in the tree, and that gate expires the entry the moment the path returns. Reading it as a member baseline is a
+    // category error, so its paths are out of this rule for the same reason a `bundle` artifact reference is.
+    const found = pathReferences(baseline.parsed).filter((reference) => !reference.pointer.startsWith("$.recorded["));
     references += found.length;
     for (const reference of found) {
       const present = resolves(reference.value, { index });

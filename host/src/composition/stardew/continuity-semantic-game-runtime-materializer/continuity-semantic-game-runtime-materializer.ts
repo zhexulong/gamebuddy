@@ -1597,8 +1597,8 @@ function planNextStep(
   return Object.freeze({
     action: remedy.action,
     guidance:
-      remedy.guidance.length > MAX_PLAN_NEXT_STEP_CHARS
-        ? `${remedy.guidance.slice(0, MAX_PLAN_NEXT_STEP_CHARS)}\u2026`
+      remedy.guidance.length > MAX_PLAN_VERIFICATION_TEXT_CHARS
+        ? `${remedy.guidance.slice(0, MAX_PLAN_VERIFICATION_TEXT_CHARS)}\u2026`
         : remedy.guidance,
   });
 }
@@ -1609,9 +1609,6 @@ export const MAX_PLAN_VERIFICATION_DIAGNOSTICS = 8;
 
 /** How much of one diagnostic's own text a refusal repeats before the cut is marked. */
 export const MAX_PLAN_VERIFICATION_TEXT_CHARS = 240;
-
-/** How much of the one next-step sentence a plan answer repeats before the cut is marked. */
-export const MAX_PLAN_NEXT_STEP_CHARS = MAX_PLAN_VERIFICATION_TEXT_CHARS;
 
 /**
  * One of the Mod's own diagnostic messages, verbatim, cut at ITS bound (`MAX_PLAN_VERIFICATION_TEXT_CHARS` - wider than a

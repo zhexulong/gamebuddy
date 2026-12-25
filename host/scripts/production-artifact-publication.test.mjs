@@ -76,8 +76,8 @@ test("publishes only the entry-reachable semantic implementation closure", async
     "continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js",
     "continuity-semantic-deployment-composition/continuity-semantic-deployment-composition.js",
     "continuity-semantic-store/continuity-semantic-production-store.js",
-    "continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.js",
-    "continuity-semantic-chat-runtime-materializer/continuity-semantic-chat-runtime-materializer.js",
+    "continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.js",
+    "continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-materializer.js",
     "composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.js",
     "composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.js",
   ];

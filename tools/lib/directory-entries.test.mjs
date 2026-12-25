@@ -39,6 +39,16 @@ test("the reader is asked for dirents, because every caller branches on isDirect
 test("a directory that cannot be read is no entries, not a throw - every caller returns on that error", (t) => {
   const root = fixture(t);
   assert.deepEqual(sortedDirents(join(root, "absent")), []);
+  const denied = Object.assign(new Error("permission denied"), { code: "EACCES" });
+  assert.deepEqual(
+    sortedDirents("/somewhere", {
+      readdir: () => {
+        throw denied;
+      },
+    }),
+    [],
+    "a permission failure is the same empty reading as an absent directory",
+  );
 });
 
 test("an existing directory is read, and its subdirectories stay entries rather than being descended here", (t) => {

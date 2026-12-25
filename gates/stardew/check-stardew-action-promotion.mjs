@@ -6,22 +6,22 @@ export const gateDeclaration = {
 };
 
 import { constants } from "node:fs";
-import { access, readFile, readdir } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-descriptors.mjs";
-import { namedRunner } from "../../tools/lib/stardew-action-gate-route.mjs";
-import { frozenStringArray } from "./check-action-surface-parity.mjs";
-import { TARGET_FIELD as STARDEW_SNAPSHOT_TARGET_FIELD } from "./audit-stardew-discovery-channels.mjs";
+// ONE READING OF THE HELLO'S PROJECTION for both artifacts that must agree about it: the producer that publishes the
+// source snapshot and this gate. Two readers would be two spellings of the same fact.
+import { helloProjectedRegistrationCatalogs } from "../../integrations/stardew/action-development/src/action-source-projection-producer.mjs";
 import {
   handlerDispatch,
   handlerFieldReads,
 } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 import { readModSources } from "../../integrations/stardew/action-development/src/analysis/stardew-mod-csharp-source.mjs";
-// ONE READING OF THE HELLO'S PROJECTION for both artifacts that must agree about it: the producer that publishes the
-// source snapshot and this gate. Two readers would be two spellings of the same fact.
-import { helloProjectedRegistrationCatalogs } from "../../integrations/stardew/action-development/src/action-source-projection-producer.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { namedRunner } from "../../tools/lib/stardew-action-gate-route.mjs";
+import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-descriptors.mjs";
+import { TARGET_FIELD as STARDEW_SNAPSHOT_TARGET_FIELD } from "./audit-stardew-discovery-channels.mjs";
+import { frozenStringArray } from "./check-action-surface-parity.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 
@@ -267,7 +267,7 @@ export function writePostconditionEngineFacts({ sources = readModSources() } = {
 /**
  * The lag this whole ladder keeps producing: a live run passes, its receipt is
  * recorded, and the catalog keeps saying `experimental` - so the Agent cannot see
- * the action at all. Measured 2026-11-04: `use_mine_ladder` had its
+ * the action at all. Measured 2026-11-04: `exit_mine` had its
  * `mine_left` receipt and was still experimental, and the first-day mine task in
  * round34 could not descend.
  *
@@ -377,10 +377,13 @@ export function validatePromotionSources({
   if (envelopeProblem !== null) failures.push(envelopeProblem);
   const hostDeclarationReadable = hostValidators.problem === undefined;
   const hostActionIds = hostValidators.actions;
-  if (!hostDeclarationReadable) failures.push(hostValidators.problem);
-  else
-    for (const actionId of hostActionIds)
+  if (!hostDeclarationReadable) {
+    failures.push(hostValidators.problem);
+  } else {
+    for (const actionId of hostActionIds) {
       if (!executionRequestUnion.includes(actionId)) failures.push(`host_request_declaration_not_in_union:${actionId}`);
+    }
+  }
   for (const actionId of executionRequestUnion)
     if (hostDeclarationReadable && !hostActionIds.includes(actionId))
       failures.push(`host_request_declaration_missing:${actionId}`);
@@ -688,7 +691,7 @@ export function executionRequestEnvelopeProblem(source) {
     "u",
   );
   if (!derivedSet.test(source)) return "execution_request_envelope_action_set_not_declaration_derived";
-  if (!body.includes("isExecutionAction(value.action)") || !body.includes('return "unknown_action";'))
+  if (!(body.includes("isExecutionAction(value.action)") && body.includes('return "unknown_action";')))
     return "execution_request_envelope_not_declaration_derived";
   return null;
 }
@@ -702,11 +705,30 @@ function parseExplicitRoutes(gameTools, actionRegistry = "") {
   // `host_tool_count:move_to_tile:0` for a mount whose only change was an explanatory comment between `action:` and
   // `toArgs:` (measured 2026-12-07, `ef0903b67`) - a gate failing on formatting rather than on the route it exists to read.
   const problems = [];
-  const tools = [
-    ...gameTools.matchAll(
-      /makeGameActionTool\(\{[\s\S]*?\n\s*action: "([a-z0-9_]+)",(?:\s*\n\s*(?:\/\/[^\n]*)?)*\s*\n\s*toArgs:/g,
-    ),
-  ].map((entry) => ({ visibleAction: entry[1], adapterAction: entry[1] }));
+  const tools = [];
+  const marker = "makeGameActionTool({";
+  for (let start = gameTools.indexOf(marker); start >= 0; ) {
+    const next = gameTools.indexOf(marker, start + marker.length);
+    const end = next < 0 ? gameTools.length : next;
+    const lines = gameTools.slice(start + marker.length, end).split(/\r?\n/u);
+    let actionId = null;
+    let actionIndex = -1;
+    for (let index = 1; index < lines.length; index += 1) {
+      const found = /^[^\S\r\n]*action: "([a-z0-9_]+)",$/u.exec(lines[index]);
+      if (found !== null) {
+        actionId = found[1];
+        actionIndex = index;
+        break;
+      }
+    }
+    if (actionId !== null) {
+      let target = actionIndex + 1;
+      while (target < lines.length && /^[^\S\r\n]*(?:\/\/.*)?$/u.test(lines[target])) target += 1;
+      if (target < lines.length && /^[^\S\r\n]*toArgs:/u.test(lines[target]))
+        tools.push({ visibleAction: actionId, adapterAction: actionId });
+    }
+    start = next;
+  }
   // Loop-mounted families (e.g. the facility actions built with
   // `for (const action of ["dress_mannequin", ...] as const)`) do not repeat the
   // id as a string literal; their `action: action` line is a variable. Expand
@@ -791,10 +813,12 @@ function validateHostWrapperFactory(gameTools, routes) {
   const factory = extractUniqueHostWrapperFactoryBody(gameTools);
   if (factory === null) failures.push("host_wrapper_factory_boundary_invalid");
   if (
-    !factory?.includes("executeGameAction(") ||
-    !factory?.includes("definition.action") ||
-    !factory?.includes("definition.toArgs") ||
-    !factory?.includes("callerRequestIds(params)")
+    !(
+      factory?.includes("executeGameAction(") &&
+      factory?.includes("definition.action") &&
+      factory?.includes("definition.toArgs") &&
+      factory?.includes("callerRequestIds(params)")
+    )
   )
     failures.push("host_shared_wrapper_factory_invalid");
 

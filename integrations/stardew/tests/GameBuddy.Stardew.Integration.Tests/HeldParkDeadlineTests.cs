@@ -36,6 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// execution to state and no session to answer.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the held park deadline source while its behaviour tests drive real deadlines, so the source rule and the timing cases stay beside each other
 public sealed class HeldParkDeadlineTests
 {
     [Fact]

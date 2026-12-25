@@ -29,7 +29,7 @@
  * number that will be refused at the commit.
  */
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
@@ -37,7 +37,7 @@ import { join, resolve, sep } from "node:path";
 export const UNCOMMITTED_MEASUREMENT = "baseline_would_record_uncommitted_measurements";
 
 /** Environment keys by which git redirects a child git process back to the parent hook's repository/index. */
-const REPO_BINDING_ENV_KEYS = Object.freeze([
+export const REPO_BINDING_ENV_KEYS = Object.freeze([
   "GIT_DIR",
   "GIT_WORK_TREE",
   "GIT_INDEX_FILE",
@@ -75,7 +75,14 @@ const firstLine = (text) =>
  * checkout "not the repository" and block every recording.
  */
 const sameTree = (left, right) => {
-  const [a, b] = [resolve(left), resolve(right)];
+  const canonical = (value) => {
+    try {
+      return realpathSync.native(value);
+    } catch {
+      return resolve(value);
+    }
+  };
+  const [a, b] = [canonical(left), canonical(right)];
   return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 };
 

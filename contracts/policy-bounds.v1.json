@@ -10,7 +10,7 @@
   },
   "bounds": [
     {
-      "key": "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
+      "key": "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=6555",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
@@ -18,16 +18,6 @@
       "key": "host/src/games/stardew/tools/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts::MAX_GUARDIAN_DEADLINE_HORIZON_MS=300000",
-      "bucket": "external_abi",
-      "evidence": "transport-limit to desktop/GameBuddy.Desktop/DesktopHostBootstrapBroker.cs MaximumDeadline: the bound is the other binary's contract, not ours to choose"
-    },
-    {
-      "key": "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts::MAX_GUARDIAN_OPERATION_WAIT_BUDGET_MS=300000",
-      "bucket": "external_abi",
-      "evidence": "same transport-limit as the horizon above: it exists so the Host cannot outwait the broker's own deadline"
     },
     {
       "key": "host/src/companion-bootstrap-evidence.ts::DETERMINISTIC_BOOTSTRAP_DELIVERY_DEADLINE_MS=1500",
@@ -55,32 +45,22 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/composition/stardew/stardew-guardian-object-presence.ts::PROBE_TIMEOUT_MS=30000",
+      "key": "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=250",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/composition/stardew/stardew-guardian-platform.ts::DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS=60000",
+      "key": "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=250",
+      "key": "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
-      "bucket": "heuristic_retry",
-      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
-      "bucket": "heuristic_retry",
-      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
+      "key": "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
@@ -95,12 +75,12 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::maxRetries=5",
+      "key": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts::maxRetries=5",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::retryDelay=50",
+      "key": "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts::retryDelay=50",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
@@ -125,21 +105,6 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::STARDEW_CHILD_ENVIRONMENT_MAX_BYTES=1024",
-      "bucket": "heuristic_retry",
-      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::TimeoutSeconds=45",
-      "bucket": "heuristic_retry",
-      "evidence": "the Mod's own provisioning budget is ModConfig.cs:484 (TimeoutSeconds = 45) and this mirrors it, but that declaration is an object/record property the chain reader cannot express yet, so the pair stays a trace note rather than a check"
-    },
-    {
-      "key": "host/src/games/stardew/lifecycle/stardew-process-implementations.ts::timeout=10000",
-      "bucket": "heuristic_retry",
-      "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
       "key": "host/src/host-service.ts::PROVIDER_EMPTY_COMPLETION_RETRY_DELAY_MS=250",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -158,11 +123,6 @@
       "key": "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
-    },
-    {
-      "key": "host/src/games/stardew/bridge/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
-      "bucket": "heuristic_retry",
-      "evidence": "the granularity that turns a frame byte budget into a tile cap: a chosen trade-off, not computable and not a platform fact"
     },
     {
       "key": "host/src/games/stardew/bridge/protocol.ts::COMPANION_STATUS_MAX_TTL_MS=120000",
@@ -325,11 +285,6 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
-      "key": "integrations/stardew/TileAreaQuery.cs::BytesPerTileBudget=300",
-      "bucket": "heuristic_retry",
-      "evidence": "the Mod-side twin of TILE_AREA_BYTES_PER_TILE_BUDGET, chosen rather than derived"
-    },
-    {
       "key": "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -338,38 +293,107 @@
       "key": "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
+    },
+    {
+      "key": "host/src/companion-loop.ts::DEFAULT_PROVIDER_IDLE_TIMEOUT_MS=90000",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen provider-idle watchdog ceiling; no outer contract or engine fact states it, so it starts in the strict bucket and is recorded as debt"
+    },
+    {
+      "key": "host/src/companion-speech-tool.ts::STARDEW_SAY_MAX_CHARS=400",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen per-utterance speech tool cap; not computable from a transport or engine fact and no behavioural cost test pins it, so it is recorded as debt"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::ATTACH_RETRY_MS=250",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen attach polling interval inside the declared launcher windows; no inequality or external owner states it, so it is recorded as debt"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::MANIFEST_TIMEOUT_MS=45000",
+      "bucket": "domain_chain",
+      "evidence": "the manifest wait matches the Mod FarmhandProvisionerConfig.TimeoutSeconds=45 in integrations/stardew/ModConfig.cs; the Mod provisioner timeout owns the outer stage the Host waits on"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::BRIDGE_RETRY_MS=100",
+      "bucket": "heuristic_retry",
+      "evidence": "a chosen bridge-connect polling interval inside BridgeConnectWindow; no inequality or external owner states it, so it is recorded as debt"
+    },
+    {
+      "key": "host/src/composition/stardew/player-launched-companion-target.ts::TimeoutSeconds=45",
+      "bucket": "domain_chain",
+      "evidence": "the generated Mod config mirrors FarmhandProvisionerConfig.TimeoutSeconds=45 in integrations/stardew/ModConfig.cs; the Mod config bounds the accepted provisioner timeout"
+    },
+    {
+      "key": "host/src/game-adapter-contract/adapter-conformance-fixture.ts::maxConcurrentActions=1",
+      "bucket": "domain_chain",
+      "evidence": "the fake adapter publishes the minimum 1 of the adapter contract maxConcurrentActions range 1..64 declared in host/src/game-adapter-contract/contract.ts and the schema"
+    },
+    {
+      "key": "host/src/player-launched-ai-client-containment.ts::START_TIMEOUT_MS=15000",
+      "bucket": "domain_chain",
+      "evidence": "desktop-host-reclamation-budget.test.ts checks the drain_game_lifecycle reclamation bound covers this containment helper start wait as one owned operation"
+    },
+    {
+      "key": "host/src/player-launched-ai-client-containment.ts::STOP_TIMEOUT_MS=5000",
+      "bucket": "domain_chain",
+      "evidence": "desktop-host-reclamation-budget.test.ts checks the drain_game_lifecycle reclamation bound covers this containment helper stop wait as one owned operation"
+    },
+    {
+      "key": "integrations/stardew/src/Core/BombEscapePolicy.cs::DefaultExpansionBudget=256",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded TerrainReach cell-expansion ceiling for the bomb escape precheck; BombEscapePolicyTests asserts an exhausted search is refused by name rather than read as no path"
+    },
+    {
+      "key": "integrations/stardew/src/Core/CombatBodyArbitration.cs::DefaultExpansionBudget=64",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded TerrainReach cell-expansion ceiling for hazard evade; CombatBodyArbitrationTests asserts CellsExamined stays within HazardEvadePolicy.DefaultExpansionBudget"
+    },
+    {
+      "key": "host/src/windows-stale-lock-reclaimer/index.ts::cleanupTimeoutMs=1000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded helper termination deadline after timeout/error; the session transition table and index.test.ts assert busy timeout -> terminating and cleanup_deadline -> absent so a hung helper cannot block lock operations"
+    },
+    {
+      "key": "host/src/game-adapter-host/adapter-process.ts::DEFAULT_REQUEST_TIMEOUT_MS=30000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded default wait for one Host-to-Adapter RPC; adapter-process.test.ts proves a stalled request is rejected by name, pending requests are rejected on close, and late unmatched replies fail closed"
+    },
+    {
+      "key": "host/src/windows-player-launched-ai-client-job-assembly.ts::COMPILER_TIMEOUT_MS=60000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded watchdog for the one-time helper C# compile; adapter-process.test.ts exercises the cached helper assembly and a compile timeout fails closed instead of hanging launch"
+    },
+    {
+      "key": "host/src/game-adapter-host/action-program.ts::PROGRAM_STOP_POLL_INTERVAL_MS=25",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded polling cadence for the program shouldStop callback while an action.execute node is in flight; action-program.test.ts proves the poll triggers session.stop and cancels pending nodes instead of waiting for the action timeout"
     }
   ],
   "ratchet": {
     "heuristic_retry": [
-      "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=7517",
+      "host/src/games/stardew/tools/body-program-script.ts::GAME_PROSE_PAIR_BUDGET_CHARS=6555",
       "host/src/games/stardew/tools/body-program-script.ts::PLAN_SELF_WAIT_BUDGET_MS=6000",
       "host/src/companion-bootstrap-evidence.ts::DETERMINISTIC_BOOTSTRAP_DELIVERY_DEADLINE_MS=1500",
       "host/src/companion-control-server.ts::REQUEST_TIMEOUT_MS=10000",
       "host/src/composition/chat-lane-fence.ts::DEFAULT_DRAIN_TIMEOUT_MS=30000",
       "host/src/composition/companion-session-reflection.ts::COMPANION_REFLECTION_MAX_ATTEMPTS=3",
       "host/src/composition/companion-session-reflection.ts::DEFAULT_REFLECTION_TIMEOUT_MS=60000",
-      "host/src/composition/stardew/stardew-guardian-object-presence.ts::PROBE_TIMEOUT_MS=30000",
-      "host/src/composition/stardew/stardew-guardian-platform.ts::DESKTOP_RUNTIME_OPERATION_WAIT_BUDGET_MS=60000",
-      "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=250",
-      "host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
-      "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
-      "host/src/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
+      "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=250",
+      "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
+      "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
+      "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
       "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts::CHAT_RUNTIME_BOOTSTRAP_MATERIALIZATION_DEADLINE_MS=120000",
       "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts::PROVIDER_INVOCATION_ADMISSION_DEADLINE_MS=120000",
-      "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::maxRetries=5",
-      "host/src/continuity-semantic-provisioning/continuity-semantic-provisioning.internal.ts::retryDelay=50",
+      "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts::maxRetries=5",
+      "host/src/continuity-semantic-store/continuity-semantic-provisioning.internal.ts::retryDelay=50",
       "host/src/continuity-semantic-store/continuity-semantic-production-store.ts::PRODUCTION_CONTINUITY_BUSY_TIMEOUT_MS=5000",
       "host/src/games/stardew/tools/game-tools.ts::DEFAULT_DISPATCH_DEADLINE_MS=30000",
       "host/src/gameplay-task-subagent.ts::GAMEPLAY_TASK_DELEGATE_BUDGET_MS=45000",
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::STARDEW_CHILD_ENVIRONMENT_MAX_BYTES=1024",
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts::TimeoutSeconds=45",
-      "host/src/games/stardew/lifecycle/stardew-process-implementations.ts::timeout=10000",
       "host/src/host-service.ts::PROVIDER_EMPTY_COMPLETION_RETRY_DELAY_MS=250",
       "host/src/observation-compressor.ts::EDGE_TTL_MS=180000",
       "host/src/path-lock.ts::LOCK_TIMEOUT_MS=10000",
       "host/src/program-status-wait.ts::PROGRAM_STATUS_POLL_INTERVAL_MS=250",
-      "host/src/games/stardew/bridge/protocol-target-facts.ts::TILE_AREA_BYTES_PER_TILE_BUDGET=300",
       "host/src/shared-premises.ts::SHARED_PREMISES_MAX_CHARS=600",
       "host/src/stardew-game-install/gog-source.ts::timeout=10000",
       "host/src/strict-json-reader.ts::STRICT_JSON_READER_DEFAULT_BUDGET_BYTES=65536",
@@ -396,11 +420,14 @@
       "integrations/stardew/SleepModalProbe.cs::TimeoutSeconds=60",
       "integrations/stardew/StardewBodyController.CharacterDetour.cs::CharacterDetourBfsBudget=256",
       "integrations/stardew/StardewBodyController.cs::NativePathNodeBudget=40000",
-      "integrations/stardew/TileAreaQuery.cs::BytesPerTileBudget=300",
       "integrations/stardew/WorldCreationBootstrap.cs::LiveLocaleTimeoutSeconds=30",
       "integrations/stardew/WorldModel.cs::TransientRetryWindowMs=2000",
       "integrations/stardew/farmhandexecutioncontroller.tailoringactions.cs::TailoringPairScanBudget=512",
-      "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256"
+      "integrations/stardew/src/Core/ClearingPlanner.cs::ExpansionBudget=256",
+      "host/src/companion-loop.ts::DEFAULT_PROVIDER_IDLE_TIMEOUT_MS=90000",
+      "host/src/companion-speech-tool.ts::STARDEW_SAY_MAX_CHARS=400",
+      "host/src/composition/stardew/player-launched-companion-target.ts::ATTACH_RETRY_MS=250",
+      "host/src/composition/stardew/player-launched-companion-target.ts::BRIDGE_RETRY_MS=100"
     ]
   }
 }

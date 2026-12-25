@@ -129,7 +129,7 @@ static void WaitForStandardInputEnd()
 static bool NonEmpty(JsonElement value) => value.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(value.GetString());
 
 static bool ExactProperties(JsonElement value, params string[] names) =>
-    value.ValueKind == JsonValueKind.Object && value.EnumerateObject().Select(property => property.Name).SequenceEqual(names, StringComparer.Ordinal);
+    value.ValueKind == JsonValueKind.Object && value.EnumerateObject().Count() == names.Length && names.All(name => value.TryGetProperty(name, out _));
 
 internal static partial class WindowsNative
 {

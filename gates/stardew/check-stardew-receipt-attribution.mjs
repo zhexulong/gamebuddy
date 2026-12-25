@@ -23,7 +23,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const REPOSITORY_ROOT = resolve(fileURLToPath(import.meta.url), "../..");
+const REPOSITORY_ROOT = resolve(fileURLToPath(import.meta.url), "../../..");
 const SOURCE_ROOT = resolve(REPOSITORY_ROOT, "integrations/stardew");
 const SOURCE_EXTENSIONS = new Set([".cs"]);
 const EXCLUDED_PARTS = new Set(["bin", "obj", "tests"]);

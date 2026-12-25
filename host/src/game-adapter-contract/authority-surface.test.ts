@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.js";
 import { validateAdapterCatalogPublish } from "./adapter-schema.js";
-import { GAME_ADAPTER_PROTOCOL, GameAdapterValidators } from "./protocol.js";
+import { GAME_ADAPTER_PROTOCOL, GameAdapterValidators } from "./contract.js";
 
 const REPO_ROOT = new URL("../../../", import.meta.url);
 const ACTION_SURFACE_PATH = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
@@ -42,6 +42,7 @@ type SourceReceipt = Readonly<{
 type ProjectedAction = Readonly<{
   id: string;
   inputSchema: Readonly<{ properties?: Record<string, { resolvedAtExecution?: boolean }> }>;
+  resultSchema?: Readonly<{ properties?: Record<string, unknown> }>;
   [key: string]: unknown;
 }>;
 
@@ -67,6 +68,34 @@ function projectArgument(source: SourceArgument): Record<string, unknown> {
   return { ...source };
 }
 
+function projectOutputFact(type: string): Record<string, unknown> {
+  if (type === "string") return { type: "string", minLength: 1, maxLength: 512 };
+  if (type === "integer") return { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+  if (type === "boolean") return { type: "boolean" };
+  if (type === "destination_arrival")
+    return {
+      type: "object",
+      additionalProperties: false,
+      required: ["type", "canonicalValue"],
+      properties: {
+        type: { type: "string", enum: ["destination_arrival"] },
+        canonicalValue: { type: "string", minLength: 1, maxLength: 128 },
+      },
+    };
+  if (type === "destination_selector") return projectArgument({ type });
+  throw new Error(`output_fact_type_not_supported:${type}`);
+}
+
+function projectResultSchema(action: SourceAction): Record<string, unknown> {
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties: Object.fromEntries(
+      Object.entries(action.outputFacts).map(([name, type]) => [name, projectOutputFact(type)]),
+    ),
+  };
+}
+
 function projectCatalog(actions: readonly SourceAction[]): ProjectedCatalog {
   return {
     catalogRevision: 1,
@@ -82,7 +111,7 @@ function projectCatalog(actions: readonly SourceAction[]): ProjectedCatalog {
           Object.entries(action.argumentSchema).map(([name, schema]) => [name, projectArgument(schema)]),
         ),
       },
-      resultSchema: { type: "object", properties: {}, additionalProperties: false },
+      resultSchema: projectResultSchema(action),
       policyTags: [action.effect],
     })),
     limits: { maxConcurrentActions: 1, maxInputBytes: 65_536 },
@@ -110,6 +139,12 @@ function catalogProjectionFindings(actions: readonly SourceAction[], projected: 
     if (JSON.stringify(actual) !== JSON.stringify(expected))
       findings.push(
         `${action.actionId}: lost resolvedAtExecution declarations (${expected.join(",")} -> ${actual.join(",")})`,
+      );
+    const expectedOutput = Object.keys(action.outputFacts).sort();
+    const actualOutput = Object.keys(candidate.resultSchema?.properties ?? {}).sort();
+    if (JSON.stringify(actualOutput) !== JSON.stringify(expectedOutput))
+      findings.push(
+        `${action.actionId}: lost outputFacts declarations (${expectedOutput.join(",")} -> ${actualOutput.join(",")})`,
       );
   }
   return findings;
@@ -162,6 +197,22 @@ test("authority catalog gate names an invalid action schema and a dropped resolv
     true,
     `dropped resolvedAtExecution must be named, saw ${JSON.stringify(droppedFindings)}`,
   );
+
+  const droppedOutput = structuredClone(projectCatalog(executionActions));
+  const outputAction = droppedOutput.actions.find(
+    (action) =>
+      Object.keys(executionActions.find((source) => source.actionId === action.id)?.outputFacts ?? {}).length > 0,
+  );
+  assert.ok(outputAction?.resultSchema?.properties, "the action surface declares outputFacts");
+  const outputFact = Object.keys(outputAction.resultSchema.properties)[0];
+  assert.ok(outputFact);
+  delete outputAction.resultSchema.properties[outputFact];
+  const outputFindings = catalogProjectionFindings(executionActions, droppedOutput);
+  assert.match(
+    outputFindings.join("\n"),
+    /lost outputFacts declarations/u,
+    `dropped outputFacts must be named, saw ${JSON.stringify(outputFindings)}`,
+  );
 });
 
 const RECEIPT_FIELD_PROJECTION = Object.freeze({
@@ -192,6 +243,7 @@ function receiptProjectionFindings(receipts: readonly SourceReceipt[]): string[]
       payload: {
         actionId: receipt.actionId,
         actionVersion: 1,
+        catalogRevision: 1,
         actionIdempotencyKey: `corpus_${index}`,
         status: receipt.state,
         evidence: receipt.evidence,
@@ -224,6 +276,26 @@ test("full Stardew live receipt corpus maps into production action.receipt witho
   t.diagnostic(
     `authority_receipt_corpus: ${corpus.receipts.length} real receipts, ${sourceFields.size} source fields, ${Object.keys(RECEIPT_METADATA_FIELDS).length} classified metadata field(s), ${findings.length} findings`,
   );
+});
+
+test("authority receipt gate requires a positive catalogRevision on projected action receipts", () => {
+  const wire = (catalogRevision: number | undefined) => ({
+    protocol: GAME_ADAPTER_PROTOCOL,
+    type: "action.receipt",
+    requestId: "evt_catalog_revision",
+    replyTo: "req_catalog_revision",
+    payload: {
+      actionId: "probe_move",
+      actionVersion: 1,
+      actionIdempotencyKey: "act_catalog_revision",
+      status: "succeeded",
+      worldRevision: 1,
+      ...(catalogRevision === undefined ? {} : { catalogRevision }),
+    },
+  });
+  assert.equal(GameAdapterValidators.ActionReceipt.Check(wire(1)), true);
+  assert.equal(GameAdapterValidators.ActionReceipt.Check(wire(undefined)), false);
+  assert.equal(GameAdapterValidators.ActionReceipt.Check(wire(0)), false);
 });
 
 test("authority receipt gate names an unclassified real field and an unknown terminal state", () => {

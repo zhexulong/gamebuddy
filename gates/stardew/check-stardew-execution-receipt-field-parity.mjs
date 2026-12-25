@@ -78,6 +78,9 @@ export const DOCUMENTED_EXTRAS = Object.freeze({
     // (`["chore"]` beside `["detail"]`) rather than as a member of the wire receipt, because that object is already the
     // receipt's slot for evidence about what it did.
     "chore",
+    // `evicted` in the C# record: the addresses this terminal proved the world reading no longer describes, projected
+    // into the receipt's own `evidence` object (`["evicted"]`) like `chore`.
+    "evicted",
   ]),
   "protocol.ts/ExecutionReceipt": Object.freeze([]),
   "protocol.ts/validateReceipt": Object.freeze([]),
@@ -108,6 +111,10 @@ export const DOCUMENTED_OPTIONAL_MISCLASSIFICATIONS = Object.freeze({
     "required on the wire and optional in this Host type, on purpose: `validateReceipt` refuses a frame without it, while " +
     "a test or a tool that reads a receipt for another purpose (a cancel sender in `execution-correlation-ledger.test.ts`) " +
     "must not have to invent a statement it is not making. The pump treats an absent one as no statement.",
+  "game-integration-adapter.ts/IntegrationExecutionReceipt/origin":
+    "required on the wire and optional in the adapter-neutral projection, because the projection is built both from live " +
+    "receipts and from recovered journal entries whose origin may be absent in an older document; the Stardew adapter " +
+    "forwards a validated origin when present and omits an absent one rather than inventing a programme.",
 });
 
 /**
@@ -142,6 +149,12 @@ export const DOCUMENTED_EXTRA_REASONS = Object.freeze({
     "`BridgeBodyProgramNodeStatus.Chore`, and `host/src/fact-brief.ts#choreFamilyOf` reads THAT field to say what is " +
     "left of the chore - a reader that used to scan `evidence.detail` for the clause with `indexOf`, which is why the " +
     "typed field exists at all.",
+  "BridgeProtocolModels.cs/LocalExecutionReceipt/evicted":
+    "`Evicted` is the typed list of addresses a terminal proved the world reading no longer describes, minted by " +
+    "`RecallTerminal`/`RememberTerminal` from the request identity, the reason code's `_gone` word or the action's own " +
+    "`Chore` claim. The wire receipt gains no member for it: `BridgeSession.ReceiptEvidence` projects it into the " +
+    "receipt's own `evidence` object as `evicted`, where `host/src/fact-brief.ts#provedGoneTargets` reads it directly " +
+    "instead of scanning four `;`-separated keys whose formatting change read as `nothing was removed`.",
 });
 
 // ---------------------------------------------------------------------------
@@ -393,17 +406,19 @@ export function extractTsTypeProperties(source, typeName) {
 
 export function extractValidateReceiptSets(source) {
   const tokens = tokenize(source);
+  // The receipt validator is `receiptRefusalClause`; `validateReceipt` is its wire-code wrapper. Parse the
+  // function that actually owns the field allowlist so a renamespaced wrapper cannot hide the validator.
   const fnIndex = tokens.findIndex(
     (token, index) =>
       token.type === "word" &&
       token.value === "function" &&
       tokens[index + 1]?.type === "word" &&
-      tokens[index + 1].value === "validateReceipt" &&
+      tokens[index + 1].value === "receiptRefusalClause" &&
       tokens[index + 2]?.value === "(",
   );
-  if (fnIndex < 0) throw new Error("function validateReceipt not found");
+  if (fnIndex < 0) throw new Error("function receiptRefusalClause not found");
   const signatureClose = balanced(tokens, fnIndex + 2);
-  if (signatureClose < 0) throw new Error("validateReceipt signature unbalanced");
+  if (signatureClose < 0) throw new Error("receiptRefusalClause signature unbalanced");
   let bodyOpen = -1;
   for (let index = signatureClose + 1; index < tokens.length; index += 1) {
     if (tokens[index].value === "{") {
@@ -411,9 +426,9 @@ export function extractValidateReceiptSets(source) {
       break;
     }
   }
-  if (bodyOpen < 0) throw new Error("validateReceipt body not found");
+  if (bodyOpen < 0) throw new Error("receiptRefusalClause body not found");
   const bodyClose = balanced(tokens, bodyOpen);
-  if (bodyClose < 0) throw new Error("validateReceipt body unbalanced");
+  if (bodyClose < 0) throw new Error("receiptRefusalClause body unbalanced");
   const body = tokens.slice(bodyOpen + 1, bodyClose);
 
   const allowedAt = body.findIndex(
@@ -423,7 +438,7 @@ export function extractValidateReceiptSets(source) {
       body[index + 1]?.value === "=" &&
       body[index + 2]?.value === "[",
   );
-  if (allowedAt < 0) throw new Error("validateReceipt allowedKeys array not found");
+  if (allowedAt < 0) throw new Error("receiptRefusalClause allowedKeys array not found");
   const arrayClose = balanced(body, allowedAt + 2);
   if (arrayClose < 0) throw new Error("validateReceipt allowedKeys array unbalanced");
   const base = [];

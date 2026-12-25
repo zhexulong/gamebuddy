@@ -36,6 +36,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// "one at a time", and `DisableParallelization` is what makes it hold.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the window mode contract source while its behaviour tests drive real window mode environment groups, so both readings of the contract stay together
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class WindowModeEnvironmentGroup
 {

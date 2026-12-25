@@ -57,6 +57,7 @@ export function newIdempotencyKey(): string {
     .replace(/=+$/g, "");
 }
 
+/** @public */
 export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
@@ -69,7 +70,9 @@ export function delay(ms: number): Promise<void> {
  * fails over to its unavailable presentation with the exact generation-bound
  * idempotency key preserved for an idempotent replay).
  */
+/** @public */
 export const RESUME_REREAD_INTERVAL_MS = 500;
+/** @public */
 export const RESUME_REREAD_MAX_ATTEMPTS = 60;
 
 /**
@@ -82,6 +85,7 @@ export const RESUME_REREAD_MAX_ATTEMPTS = 60;
  * covers a restart plus a lost window plus the first-frame race; after it the snapshot stands and the next Game
  * command's own confirmation read is the way forward.
  */
+/** @public */
 export const GAME_STREAM_RESYNC_LIMIT = 3;
 
 /**
@@ -99,7 +103,9 @@ export const GAME_STREAM_RESYNC_LIMIT = 3;
  * player is not looking at. Thirty reads is the whole budget: after it, the wait is over and the
  * refresh control is the player's again, as a second chance rather than the only path.
  */
+/** @public */
 export const CABIN_REREAD_INTERVAL_MS = 1_000;
+/** @public */
 export const CABIN_REREAD_MAX_ATTEMPTS = 30;
 
 /**
@@ -108,6 +114,8 @@ export const CABIN_REREAD_MAX_ATTEMPTS = 30;
  * `reconnecting` is already under backend recovery, and `stopped` is the
  * deliberate end state after STOP, so neither is player-resumable here.
  */
+/** @public */
 export const RESUMABLE_CONNECTION_STATUSES: ReadonlySet<string> = new Set(["failed", "disconnected"]);
 
+/** @public */
 export const STARDEW_GAME_INTEGRATION_ID = "stardew" as const;

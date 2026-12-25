@@ -5,10 +5,7 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 // consulting a mutable production inventory file.
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
-import {
-  inspectWindowsPathIdentityChain,
-  type WindowsReparseInspectorCapability,
-} from "./path-identity/index.js";
+import { inspectWindowsPathIdentityChain, type WindowsReparseInspectorCapability } from "./path-identity/index.js";
 
 export type StardewModPackageContract = Readonly<{
   schema: "gamebuddy-stardew-mod-package-contract/v1";

@@ -403,38 +403,46 @@ test("round99's own programs replay as a reading, not as a pass or a failure", {
   assert.equal(bundleDirectories(ROUND_99).length, measurement.bundles, "the reading saw every bundle directory");
 });
 
-test("the ceiling sits above every round94-99 reading and below a doubled one", () => {
-  // The corpus the line was set from, derived from the artifacts rather than listed by hand: every bundle of
-  // the last two recorded days. A population of zero is a blocked reading, not a pass.
-  const recent = readdirSync(LADDER)
-    .filter((name) => name.startsWith("2026-11-23") || name.startsWith("2026-11-24"))
-    .map((name) => join(LADDER, name));
-  const measurements = recent.map((directory) => measureProgramPace({ bundleRoot: directory }));
-  const pricesASchedule = (measurement) =>
-    measurement.status === "measured" && measurement.examined >= PROGRAM_PACE_POPULATION_FLOOR;
-  const measured = measurements.filter(pricesASchedule);
-  // The population is the scan, not a number: every bundle of the last two recorded days is either priced or
-  // named as one this reading did not price, so a bundle cannot leave the corpus between the scan and the
-  // ceiling reading.
-  assert.deepEqual(
-    [...measured, ...measurements.filter((measurement) => !pricesASchedule(measurement))]
-      .map((measurement) => measurement.bundleRoot)
-      .sort(),
-    [...recent].sort(),
-    "every bundle of the corpus is either priced or counted as unpriced",
-  );
-  assert.equal(measured.length > 0, true, "a population of zero is a blocked reading, not a pass");
-  for (const measurement of measured)
-    assert.equal(
-      measurement.ratio < PROGRAM_PACE_CEILING,
-      true,
-      `${measurement.bundleRoot} reads ${String(measurement.ratio)} against the ${String(PROGRAM_PACE_CEILING)} ceiling`,
+test(
+  "the ceiling sits above every round94-99 reading and below a doubled one",
+  {
+    skip: existsSync(LADDER)
+      ? false
+      : ".live-runs/game-ladder is a local live-run artifact tree, absent from this checkout",
+  },
+  () => {
+    // The corpus the line was set from, derived from the artifacts rather than listed by hand: every bundle of
+    // the last two recorded days. A population of zero is a blocked reading, not a pass.
+    const recent = readdirSync(LADDER)
+      .filter((name) => name.startsWith("2026-11-23") || name.startsWith("2026-11-24"))
+      .map((name) => join(LADDER, name));
+    const measurements = recent.map((directory) => measureProgramPace({ bundleRoot: directory }));
+    const pricesASchedule = (measurement) =>
+      measurement.status === "measured" && measurement.examined >= PROGRAM_PACE_POPULATION_FLOOR;
+    const measured = measurements.filter(pricesASchedule);
+    // The population is the scan, not a number: every bundle of the last two recorded days is either priced or
+    // named as one this reading did not price, so a bundle cannot leave the corpus between the scan and the
+    // ceiling reading.
+    assert.deepEqual(
+      [...measured, ...measurements.filter((measurement) => !pricesASchedule(measurement))]
+        .map((measurement) => measurement.bundleRoot)
+        .sort(),
+      [...recent].sort(),
+      "every bundle of the corpus is either priced or counted as unpriced",
     );
-  // The tightened line is placed by two readings, not by comfort: the pooled corpus is 0.45 and twice the worst
-  // of rounds 94-99 is 0.80, so a ceiling anywhere in between catches a doubling while every good day passes.
-  assert.equal(PROGRAM_PACE_CEILING, 0.6);
-  assert.equal(PROGRAM_PACE_CEILING > 0.45, true, "the pooled corpus aggregate is 0.45");
-  assert.equal(PROGRAM_PACE_CEILING < 0.68, true, "twice round99's 0.34 must cross the line, and it does at 0.68");
-  const worst = Math.max(...measured.map((measurement) => measurement.ratio));
-  assert.equal(worst * 2 > PROGRAM_PACE_CEILING, true, "twice the worst of rounds 94-99 must be red");
-});
+    assert.equal(measured.length > 0, true, "a population of zero is a blocked reading, not a pass");
+    for (const measurement of measured)
+      assert.equal(
+        measurement.ratio < PROGRAM_PACE_CEILING,
+        true,
+        `${measurement.bundleRoot} reads ${String(measurement.ratio)} against the ${String(PROGRAM_PACE_CEILING)} ceiling`,
+      );
+    // The tightened line is placed by two readings, not by comfort: the pooled corpus is 0.45 and twice the worst
+    // of rounds 94-99 is 0.80, so a ceiling anywhere in between catches a doubling while every good day passes.
+    assert.equal(PROGRAM_PACE_CEILING, 0.6);
+    assert.equal(PROGRAM_PACE_CEILING > 0.45, true, "the pooled corpus aggregate is 0.45");
+    assert.equal(PROGRAM_PACE_CEILING < 0.68, true, "twice round99's 0.34 must cross the line, and it does at 0.68");
+    const worst = Math.max(...measured.map((measurement) => measurement.ratio));
+    assert.equal(worst * 2 > PROGRAM_PACE_CEILING, true, "twice the worst of rounds 94-99 must be red");
+  },
+);

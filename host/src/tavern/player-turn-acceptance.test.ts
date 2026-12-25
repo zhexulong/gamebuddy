@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 
-if (process.platform !== "win32") throw new Error("durable acceptance requires real Windows production mounting");
-
 import { rm } from "node:fs/promises";
 import test from "node:test";
 import type { MountedChatRuntimeLease } from "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
@@ -86,16 +84,23 @@ test("public player turn acceptor calls only its private bridge, never raw store
   );
 });
 
-test("player turn opaque admission is one-shot, rejects reentry and close drains the accepted store transaction", async () => {
-  const root = await canonicalTestRoot("gamebuddy-p4-admission-");
-  try {
-    const coordinatorUrl = new URL(
-      "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js",
-      import.meta.url,
-    ).href;
-    const deploymentUrl = new URL("../deployment-manifest.js", import.meta.url).href;
-    const storeUrl = new URL("./chat-thread-store.js", import.meta.url).href;
-    const script = `
+const realWindowsMount = {
+  skip: process.platform !== "win32" ? "durable acceptance requires real Windows production mounting" : false,
+};
+
+test(
+  "player turn opaque admission is one-shot, rejects reentry and close drains the accepted store transaction",
+  realWindowsMount,
+  async () => {
+    const root = await canonicalTestRoot("gamebuddy-p4-admission-");
+    try {
+      const coordinatorUrl = new URL(
+        "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.js",
+        import.meta.url,
+      ).href;
+      const deploymentUrl = new URL("../deployment-manifest.js", import.meta.url).href;
+      const storeUrl = new URL("./chat-thread-store.js", import.meta.url).href;
+      const script = `
       const [coordinatorUrl, deploymentUrl, storeUrl, root] = process.argv.slice(1);
       const { bindWindowsStaleLockReclaimer } = await import(new URL("../path-lock.js", storeUrl).href);
       const { createBuildWindowsStaleLockReclaimer } = await import(
@@ -164,73 +169,77 @@ test("player turn opaque admission is one-shot, rejects reentry and close drains
       process.stdout.write(JSON.stringify({ firstReceipt, afterFirst, afterOuter, closePendingBeforeMutation, receipt, afterClose, events, state }));
       await authority.close();
     `;
-    const child = spawn(
-      process.execPath,
-      ["--input-type=module", "--eval", script, coordinatorUrl, deploymentUrl, storeUrl, root],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
-    );
-    const output: Buffer[] = [],
-      errors: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => output.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
-    const [code] = (await once(child, "exit")) as [number | null];
-    assert.equal(code, 0, Buffer.concat(errors).toString("utf8"));
-    const result = JSON.parse(Buffer.concat(output).toString("utf8")) as {
-      firstReceipt: { turnId: string };
-      afterFirst: boolean;
-      afterOuter: boolean;
-      closePendingBeforeMutation: boolean;
-      receipt: { messageId: string; idempotencyKey: string };
-      afterClose: boolean;
-      events: string[];
-      state: {
-        messages: { kind: string; role: string; messageId: string }[];
-        turnLedger: { messageId: string } | null;
-        idempotency: { key: string }[];
+      const child = spawn(
+        process.execPath,
+        ["--input-type=module", "--eval", script, coordinatorUrl, deploymentUrl, storeUrl, root],
+        { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+      );
+      const output: Buffer[] = [],
+        errors: Buffer[] = [];
+      child.stdout.on("data", (chunk: Buffer) => output.push(chunk));
+      child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
+      const [code] = (await once(child, "exit")) as [number | null];
+      assert.equal(code, 0, Buffer.concat(errors).toString("utf8"));
+      const result = JSON.parse(Buffer.concat(output).toString("utf8")) as {
+        firstReceipt: { turnId: string };
+        afterFirst: boolean;
+        afterOuter: boolean;
+        closePendingBeforeMutation: boolean;
+        receipt: { messageId: string; idempotencyKey: string };
+        afterClose: boolean;
+        events: string[];
+        state: {
+          messages: { kind: string; role: string; messageId: string }[];
+          turnLedger: { messageId: string } | null;
+          idempotency: { key: string }[];
+        };
       };
-    };
-    assert.equal(result.firstReceipt.turnId, "ignored");
-    assert.equal(result.afterFirst, true);
-    assert.equal(result.afterOuter, true);
-    assert.equal(result.closePendingBeforeMutation, true);
-    assert.equal(result.afterClose, true);
-    // The fresh root's initial Chat opens on the companion's own seeded greeting
-    // (359389da seeds the reviewed preset; 2a0fe8db draws the opening from that
-    // greeting record), so the transcript is that opening plus exactly the one
-    // message the accepted store transaction wrote.
-    assert.deepEqual(
-      result.state.messages.map(({ kind, role }) => `${kind}:${role}`),
-      ["opening:companion", "player:player"],
-    );
-    assert.equal(result.state.messages[1]?.messageId, result.receipt.messageId);
-    assert.equal(result.state.turnLedger?.messageId, result.receipt.messageId);
-    assert.deepEqual(
-      result.state.idempotency.map(({ key }) => key),
-      [result.receipt.idempotencyKey],
-    );
-    assert.deepEqual(result.events, [
-      "reentrant-rejected",
-      "admitted",
-      "close-started",
-      "mutation-start",
-      "receipt",
-      "close-settled",
-    ]);
-  } finally {
-    await cleanupTestRoot(root);
-  }
-});
+      assert.equal(result.firstReceipt.turnId, "ignored");
+      assert.equal(result.afterFirst, true);
+      assert.equal(result.afterOuter, true);
+      assert.equal(result.closePendingBeforeMutation, true);
+      assert.equal(result.afterClose, true);
+      // The fresh root's initial Chat opens on the companion's own seeded greeting
+      // (359389da seeds the reviewed preset; 2a0fe8db draws the opening from that
+      // greeting record), so the transcript is that opening plus exactly the one
+      // message the accepted store transaction wrote.
+      assert.deepEqual(
+        result.state.messages.map(({ kind, role }) => `${kind}:${role}`),
+        ["opening:companion", "player:player"],
+      );
+      assert.equal(result.state.messages[1]?.messageId, result.receipt.messageId);
+      assert.equal(result.state.turnLedger?.messageId, result.receipt.messageId);
+      assert.deepEqual(
+        result.state.idempotency.map(({ key }) => key),
+        [result.receipt.idempotencyKey],
+      );
+      assert.deepEqual(result.events, [
+        "reentrant-rejected",
+        "admitted",
+        "close-started",
+        "mutation-start",
+        "receipt",
+        "close-settled",
+      ]);
+    } finally {
+      await cleanupTestRoot(root);
+    }
+  },
+);
 
-test("facade genuine mount binds root and principal before durable writes, replays exact receipts, and closes", async () => {
-  const root = await canonicalTestRoot("gamebuddy-p4-mounted-");
-  try {
-    const coordinatorUrl = new URL(
-      "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js",
-      import.meta.url,
-    ).href;
-    const facadeUrl = new URL("./player-turn-acceptance.js", import.meta.url).href;
-    const deploymentUrl = new URL("../deployment-manifest.js", import.meta.url).href;
-    const script = `
+test(
+  "facade genuine mount binds root and principal before durable writes, replays exact receipts, and closes",
+  realWindowsMount,
+  async () => {
+    const root = await canonicalTestRoot("gamebuddy-p4-mounted-");
+    try {
+      const coordinatorUrl = new URL(
+        "../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js",
+        import.meta.url,
+      ).href;
+      const facadeUrl = new URL("./player-turn-acceptance.js", import.meta.url).href;
+      const deploymentUrl = new URL("../deployment-manifest.js", import.meta.url).href;
+      const script = `
       const [coordinatorUrl, facadeUrl, deploymentUrl, root] = process.argv.slice(1);
       const { bindWindowsStaleLockReclaimer } = await import(new URL("../path-lock.js", facadeUrl).href);
       const { createBuildWindowsStaleLockReclaimer } = await import(
@@ -288,52 +297,53 @@ test("facade genuine mount binds root and principal before durable writes, repla
       let closed = false; try { await facade.accept({ text: "Again", locale: "en-US", idempotencyKey: "bcdefghijklmnopqrstuvw", expectedDraftRevision: 1 }); } catch (error) { closed = /p4_durable_turn_acceptance_unavailable/.test(String(error)); }
       process.stdout.write(JSON.stringify({ accepted, replay, changedPayload, busy, rejected, callbackInvocations, mountedShape, unchangedAfterRejected, state, closed })); await authority.close();
     `;
-    const child = spawn(
-      process.execPath,
-      ["--input-type=module", "--eval", script, coordinatorUrl, facadeUrl, deploymentUrl, root],
-      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
-    );
-    const output: Buffer[] = [],
-      errors: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => output.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
-    const [code] = (await once(child, "exit")) as [number | null];
-    assert.equal(code, 0, Buffer.concat(errors).toString("utf8"));
-    const result = JSON.parse(Buffer.concat(output).toString("utf8")) as {
-      accepted: { status: string; messageId: string };
-      replay: { status: string; messageId: string };
-      changedPayload: boolean;
-      busy: boolean;
-      rejected: boolean[];
-      callbackInvocations: number[];
-      mountedShape: boolean;
-      unchangedAfterRejected: boolean[];
-      state: {
-        messages: { kind: string; role: string; messageId: string }[];
-        draft: { revision: number; text: string | null };
-        turnLedger: unknown;
-        idempotency: unknown[];
+      const child = spawn(
+        process.execPath,
+        ["--input-type=module", "--eval", script, coordinatorUrl, facadeUrl, deploymentUrl, root],
+        { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
+      );
+      const output: Buffer[] = [],
+        errors: Buffer[] = [];
+      child.stdout.on("data", (chunk: Buffer) => output.push(chunk));
+      child.stderr.on("data", (chunk: Buffer) => errors.push(chunk));
+      const [code] = (await once(child, "exit")) as [number | null];
+      assert.equal(code, 0, Buffer.concat(errors).toString("utf8"));
+      const result = JSON.parse(Buffer.concat(output).toString("utf8")) as {
+        accepted: { status: string; messageId: string };
+        replay: { status: string; messageId: string };
+        changedPayload: boolean;
+        busy: boolean;
+        rejected: boolean[];
+        callbackInvocations: number[];
+        mountedShape: boolean;
+        unchangedAfterRejected: boolean[];
+        state: {
+          messages: { kind: string; role: string; messageId: string }[];
+          draft: { revision: number; text: string | null };
+          turnLedger: unknown;
+          idempotency: unknown[];
+        };
+        closed: boolean;
       };
-      closed: boolean;
-    };
-    assert.equal(result.accepted.status, "accepted_queued");
-    assert.deepEqual(result.replay, result.accepted);
-    assert.equal(result.changedPayload, true);
-    assert.equal(result.busy, true);
-    assert.equal(result.mountedShape, true);
-    assert.deepEqual(result.rejected, [true, true, true, true]);
-    assert.deepEqual(result.callbackInvocations, [0, 0, 0, 0]);
-    assert.deepEqual(result.unchangedAfterRejected, [true, true, true, true]);
-    assert.deepEqual(
-      result.state.messages.map(({ kind, role }) => `${kind}:${role}`),
-      ["opening:companion", "player:player"],
-    );
-    assert.equal(result.state.messages[1]?.messageId, result.accepted.messageId);
-    assert.deepEqual(result.state.draft, { revision: 1, text: null });
-    assert.notEqual(result.state.turnLedger, null);
-    assert.equal(result.state.idempotency.length, 1);
-    assert.equal(result.closed, true);
-  } finally {
-    await cleanupTestRoot(root);
-  }
-});
+      assert.equal(result.accepted.status, "accepted_queued");
+      assert.deepEqual(result.replay, result.accepted);
+      assert.equal(result.changedPayload, true);
+      assert.equal(result.busy, true);
+      assert.equal(result.mountedShape, true);
+      assert.deepEqual(result.rejected, [true, true, true, true]);
+      assert.deepEqual(result.callbackInvocations, [0, 0, 0, 0]);
+      assert.deepEqual(result.unchangedAfterRejected, [true, true, true, true]);
+      assert.deepEqual(
+        result.state.messages.map(({ kind, role }) => `${kind}:${role}`),
+        ["opening:companion", "player:player"],
+      );
+      assert.equal(result.state.messages[1]?.messageId, result.accepted.messageId);
+      assert.deepEqual(result.state.draft, { revision: 1, text: null });
+      assert.notEqual(result.state.turnLedger, null);
+      assert.equal(result.state.idempotency.length, 1);
+      assert.equal(result.closed, true);
+    } finally {
+      await cleanupTestRoot(root);
+    }
+  },
+);

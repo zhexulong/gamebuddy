@@ -31,9 +31,9 @@
  * </p>
  */
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import test from "node:test";
 
 import { buildChatCompanionSystemPrompt } from "./companion-prompt-assembly.js";
@@ -88,7 +88,7 @@ function presentationFor(surface: "chat" | "game"): PresentationRuntime {
 }
 
 async function withRoot(run: (root: string) => Promise<void>): Promise<void> {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-harness-isolation-"));
+  const root = await canonicalTestRoot("gamebuddy-harness-isolation-");
   try {
     await run(root);
   } finally {

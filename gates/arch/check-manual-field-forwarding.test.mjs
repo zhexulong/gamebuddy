@@ -1,4 +1,4 @@
-// red-proof: inject (1) dropping `windowMode` from `writeMergingForeignKeys` -> `serialization_field_dropped:...windowMode`; (2) dropping `WindowMode` from composer `aiClientConfig` -> `serialization_field_dropped:...WindowMode`; (3) empty tree -> exit 2 (`blocked`).
+// red-proof: inject (1) dropping `windowMode` from `writeMergingForeignKeys` -> `serialization_field_dropped:...windowMode`; (2) empty tree -> exit 2 (`blocked`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -35,45 +35,13 @@ test("red proof: dropping windowMode in writeMergingForeignKeys triggers seriali
   try {
     const file = join(root, "host", "src", "games", "stardew", "stardew-player-settings.ts");
     const original = readFileSync(file, "utf8");
-    const mutated = original.replace(
-      "      ...(next.windowMode === undefined ? {} : { windowMode: next.windowMode }),",
-      "",
-    );
+    const mutated = original.replace("      windowMode: next.windowMode,\n", "");
     assert.notEqual(mutated, original);
     writeFileSync(file, mutated, "utf8");
     const result = evaluateManualFieldForwarding(root);
     assert.equal(result.status, "failed");
     assert.ok(
       result.findings.some((f) => f.code === "serialization_field_dropped" && f.detail.includes("windowMode")),
-      JSON.stringify(result.findings),
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("red proof: dropping WindowMode from composer aiClientConfig triggers serialization_field_dropped", () => {
-  const root = createTempHostTree("composer-drop");
-  try {
-    const file = join(
-      root,
-      "host",
-      "src",
-      "games",
-      "stardew",
-      "lifecycle",
-      "stardew-private-bootstrap-composer.core.internal.ts",
-    );
-    const original = readFileSync(file, "utf8");
-    const mutated = original
-      .replace("          WindowMode: actionPolicy.WindowMode,\r\n", "")
-      .replace("          WindowMode: actionPolicy.WindowMode,\n", "");
-    assert.notEqual(mutated, original);
-    writeFileSync(file, mutated, "utf8");
-    const result = evaluateManualFieldForwarding(root);
-    assert.equal(result.status, "failed");
-    assert.ok(
-      result.findings.some((f) => f.code === "serialization_field_dropped" && f.detail.includes("WindowMode")),
       JSON.stringify(result.findings),
     );
   } finally {

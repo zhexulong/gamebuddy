@@ -126,12 +126,17 @@ test("the deletion commit's own gate text names the file it deleted, for both ga
   );
   const result = premisesAt(DELETION_COMMIT, present);
   assert.equal(result.status, "failed");
+  // Other inputs those old gate texts named have moved since; the reading under test is the deleted HUD, named for both
+  // gates.
   assert.deepEqual(
-    result.findings.map((finding) => finding.code).sort(),
+    result.findings
+      .filter((finding) => finding.path === DELETED_INPUT)
+      .map((finding) => finding.code)
+      .sort(),
     [`gate_premise_missing:${CONSUMERS_GATE}:${DELETED_INPUT}`, `gate_premise_missing:${GAP_GATE}:${DELETED_INPUT}`],
     "the commit that deleted the HUD is the reading this gate exists to produce",
   );
-  assert.equal(result.missing, 2);
+  assert.ok(result.missing >= 2, `the deleted HUD is counted with the rest: missing ${result.missing}`);
   assert.ok(result.inputs > 10, `the population is the whole premise, not one path: examined ${result.inputs}`);
 });
 
@@ -143,7 +148,9 @@ test("the gate that SPAWNS the analyzer inherits its inputs, which is why `reads
     },
   ]);
   assert.ok(
-    inherited.findings.some((finding) => finding.gate === "tools/check-stardew-observation-gap.mjs"),
+    inherited.findings.some(
+      (finding) => finding.gate === "tools/check-stardew-observation-gap.mjs" && finding.path === DELETED_INPUT,
+    ),
     "the spawner inherits the analyzer's input",
   );
 
@@ -152,12 +159,14 @@ test("the gate that SPAWNS the analyzer inherits its inputs, which is why `reads
     { gate: "tools/check-stardew-observation-consumers.mjs", reads: ["tools/check-snapshot-field-rendering.mjs"] },
   ]);
   assert.ok(
-    !withoutInheritance.findings.some((finding) => finding.gate === "tools/check-stardew-observation-gap.mjs"),
+    !withoutInheritance.findings.some(
+      (finding) => finding.gate === "tools/check-stardew-observation-gap.mjs" && finding.path === DELETED_INPUT,
+    ),
     "reading only the gate's own text is exactly how this defect survived: its own file names no HUD",
   );
   assert.ok(
     withoutInheritance.findings.some(
-      (finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs",
+      (finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs" && finding.path === DELETED_INPUT,
     ),
     "the gate whose own file names the input is still caught, so the two cases are told apart",
   );
@@ -320,4 +329,33 @@ test("the gate is reachable: a script runs it, and the prelive register says whe
     typeof entry.runsIn === "string" && entry.runsIn.length > 0,
     "the row must say where it runs, not only that it exists",
   );
+});
+
+test("a public checkout skips declared paths under absent external mounts; a present mount still reports a missing document", () => {
+  const cases = [
+    ["design", "design/fact-authority.md"],
+    ["ref/external/StardewValleyDecompiled", "ref/external/StardewValleyDecompiled"],
+  ];
+  for (const [mount, premise] of cases) {
+    const gate = "gates/sample/check-external-premise.mjs";
+    const source = "const PREMISE = " + JSON.stringify(premise) + ";" + String.fromCharCode(10);
+    const read = (file) => {
+      if (file === gate) return source;
+      throw new Error("missing " + file);
+    };
+    const files = new Map();
+    const exists = (path) => files.has(path);
+    const absent = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
+    assert.deepEqual(absent.findings, []);
+    assert.equal(absent.skippedExternal, 1);
+    assert.equal(absent.inputs, 0);
+    files.set(mount, true);
+    const missing = checkPremises({ root: ROOT, registry: [{ gate }], gates: [gate], read, exists });
+    assert.equal(missing.skippedExternal, 0);
+    assert.equal(missing.inputs, 1);
+    assert.deepEqual(
+      missing.findings.map((entry) => entry.code),
+      premise === mount ? [] : ["gate_premise_missing:" + gate + ":" + premise],
+    );
+  }
 });

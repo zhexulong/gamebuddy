@@ -55,3 +55,36 @@ class Mutated {
   });
   assert.ok(report.findings.some((finding) => finding.code === "native_pathfinder_missing_plan_or_refusal_evidence"));
 });
+
+test("a precomputed-path constructor is corroborated by its non-empty stack guard, not a goal predicate", () => {
+  const good = `
+class Mutated {
+  private static PathFindController? Install(GameLocation location, Farmer actor, IReadOnlyList<Point> path) {
+    if (path.Count == 0) return null;
+    var steps = new Stack<Point>();
+    foreach (Point step in path) steps.Push(step);
+    return new PathFindController(steps, location, actor, new Point(path[^1].X, path[^1].Y));
+  }
+}`;
+  const report = checkStardewNativePathfinderSource({
+    roots: [],
+    sourceOverrides: { [MOVEMENT]: good },
+  });
+  assert.deepEqual(report.findings, []);
+});
+
+test("a precomputed-path constructor that installs an unchecked empty stack is rejected", () => {
+  const bad = `
+class Mutated {
+  private static PathFindController? Install(GameLocation location, Farmer actor, IReadOnlyList<Point> path) {
+    var steps = new Stack<Point>();
+    foreach (Point step in path) steps.Push(step);
+    return new PathFindController(steps, location, actor, new Point(path[^1].X, path[^1].Y));
+  }
+}`;
+  const report = checkStardewNativePathfinderSource({
+    roots: [],
+    sourceOverrides: { [MOVEMENT]: bad },
+  });
+  assert.ok(report.findings.some((finding) => finding.code === "native_pathfinder_precomputed_path_unchecked"));
+});

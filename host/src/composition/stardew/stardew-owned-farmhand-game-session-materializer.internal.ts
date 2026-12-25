@@ -10,8 +10,8 @@ import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import type {
   FarmhandActionPolicyRequest,
   FarmhandBehaviourHooksRequest,
+  Scope,
 } from "../../games/stardew/bridge/protocol.js";
-import type { StardewPrivateFarmhandBridgeConnection } from "../../games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.js";
 import { LocalStardewBridgeClient } from "../../games/stardew/local-stardew-bridge.js";
 import { bindIntegrationIdentity } from "../../integration-catalog.js";
 import {
@@ -36,6 +36,13 @@ export type StardewFarmhandGameSessionFacade = ConstructedUnmountedGameSemanticF
      */
     pushBehaviourHooks(hooks: FarmhandBehaviourHooksRequest): boolean;
   }>;
+
+export type StardewPrivateFarmhandBridgeConnection = Readonly<{
+  scope: Scope;
+  pipeName: string;
+  token: string;
+  launchGeneration: string;
+}>;
 
 export type StardewOwnedFarmhandGameSessionMaterializer = Readonly<{
   materialize(

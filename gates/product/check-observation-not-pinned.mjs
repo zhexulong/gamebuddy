@@ -66,7 +66,7 @@ export const gateDeclaration = {
   kind: "totality",
 };
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -277,33 +277,88 @@ function enclosingMethod(code, index) {
  */
 function constructions(recordName, parameters, sources) {
   const sites = [];
-  const opening = new RegExp(`(?:new\\s+${recordName}|\\b${recordName}\\s+[A-Za-z_]\\w*\\s*=\\s*new)\\s*\\(`, "gu");
+  const openings = [
+    new RegExp(`(?:new\\s+${recordName}|\\b${recordName}\\s+[A-Za-z_]\\w*\\s*=\\s*new)\\s*\\(`, "gu"),
+    // An expression-bodied factory returning the record: `BridgeTileAreaCell CellOf(BridgeTileAreaRow row) => new(...)`.
+    new RegExp(`\\b${recordName}\\s+[A-Za-z_]\\w*\\s*\\([^)]*\\)\\s*=>\\s*new\\s*\\(`, "gu"),
+  ];
   for (const { path, code } of sources)
-    for (const match of code.matchAll(opening)) {
-      const { text } = balanced(code, match.index + match[0].length - 1);
-      const types = declaredTypes(code);
-      const fields = topLevelCommas(text).map((arg, position) => {
-        const named = /^([A-Za-z_]\w*)\s*:\s*([\s\S]*)$/u.exec(arg);
-        const value = (named ? named[2] : arg).trim();
-        const declared = parameters[position]?.name;
-        const spelled = LITERAL.exec(value)?.[1];
-        const reads = [];
-        for (const read of value.matchAll(ENGINE_READ)) {
-          const type = types.get(read[1]);
-          if (type === undefined) continue;
-          reads.push({ type, property: read[3] ?? read[2], expression: `${read[1]}.${read[2]}` });
-        }
-        return {
-          position,
-          field: named ? camel(named[1]) : declared === undefined ? undefined : camel(declared),
-          value,
-          literal: spelled === undefined ? undefined : literalValue(spelled),
-          reads,
-        };
-      });
-      sites.push({ path, code, index: match.index, line: lineAt(code, match.index), fields });
-    }
+    for (const opening of openings)
+      for (const match of code.matchAll(opening)) {
+        const { text } = balanced(code, match.index + match[0].length - 1);
+        const types = declaredTypes(code);
+        const method = enclosingMethod(code, match.index + 1);
+        const locals = new Map();
+        for (const local of (method?.body ?? "").matchAll(
+          /\b(?:string|var|int|float|double|bool|long|Vector2|[A-Z][\w.]+)\??\s+([a-z]\w*)\s*=\s*([^;]+);/gu,
+        ))
+          if (!locals.has(local[1])) locals.set(local[1], local[2].trim());
+        const fields = topLevelCommas(text).map((arg, position) => {
+          const named = /^([A-Za-z_]\w*)\s*:\s*([\s\S]*)$/u.exec(arg);
+          let value = (named ? named[2] : arg).trim();
+          // A local alias still names the same producer: `string occupantKind = TileOccupancy.Of(...)` then
+          // `OccupantKind: occupantKind` is the classifier call, not a second spelling of the category.
+          for (let depth = 0; depth < 8 && /^[a-z]\w*$/u.test(value) && locals.has(value); depth += 1)
+            value = locals.get(value);
+          const declared = parameters[position]?.name;
+          const spelled = LITERAL.exec(value)?.[1];
+          const reads = [];
+          for (const read of value.matchAll(ENGINE_READ)) {
+            const type = types.get(read[1]);
+            if (type === undefined) continue;
+            reads.push({ type, property: read[3] ?? read[2], expression: `${read[1]}.${read[2]}` });
+          }
+          const member = /^([a-z]\w*)\??\.\s*([A-Z]\w*)$/u.exec(value);
+          const sourceRecord = member === null ? undefined : types.get(member[1]);
+          return {
+            position,
+            field: named ? camel(named[1]) : declared === undefined ? undefined : camel(declared),
+            value,
+            literal: spelled === undefined ? undefined : literalValue(spelled),
+            reads,
+            passesFrom:
+              member === null || sourceRecord === undefined
+                ? undefined
+                : { record: sourceRecord, field: camel(member[2]) },
+          };
+        });
+        sites.push({ path, code, index: match.index, line: lineAt(code, match.index), fields });
+      }
   return sites;
+}
+
+/**
+ * A record's constructions, following a converter that only carries another record's fields.
+ *
+ * `BridgeTileAreaCell` is built by `TileAreaGridEncoding.CellOf(BridgeTileAreaRow row) => new(row.Tillable, ...)`, so
+ * the engine reads this row publishes live in the `BridgeTileAreaRow` construction that feeds that converter. The
+ * trace is read from the converter's own member accesses - never a name list - and a row whose source construction is
+ * gone has no construction at all, which is reported as not measured rather than passed.
+ */
+function recordConstructions(recordName, records, sources, seen = new Set()) {
+  if (!records.has(recordName) || seen.has(recordName)) return [];
+  const direct = constructions(recordName, records.get(recordName), sources);
+  if (direct.length === 0) return [];
+  const passThrough = direct.every(
+    (site) =>
+      site.fields.length > 0 &&
+      site.fields.every((field) => field.passesFrom !== undefined) &&
+      site.fields.every((field) => field.passesFrom.record === direct[0].fields[0].passesFrom.record),
+  );
+  if (!passThrough) return direct;
+  const sourceRecord = direct[0].fields[0].passesFrom.record;
+  const sourceSites = recordConstructions(sourceRecord, records, sources, new Set([...seen, recordName]));
+  if (sourceSites.length === 0) return [];
+  const template = direct[0];
+  return sourceSites.map((sourceSite) => ({
+    ...sourceSite,
+    fields: template.fields.map((cellField) => {
+      const carried = sourceSite.fields.find((field) => field.field === cellField.passesFrom.field);
+      return carried === undefined
+        ? { ...cellField, reads: [] }
+        : { ...carried, position: cellField.position, field: cellField.field };
+    }),
+  }));
 }
 
 /**
@@ -368,7 +423,7 @@ function classifiers(sources) {
   for (const { path, code } of sources) {
     if (!/TileOccupantKind\.\w+/u.test(code)) continue;
     for (const match of code.matchAll(
-      /^[ \t]*(?:internal|private|public|static)(?:[ \t]+[\w<>\[\],.?]+)+[ \t]+(\w+)[ \t]*\(/gmu,
+      /^[ \t]*(?:internal|private|public|static)(?:[ \t]+[\w<>[\],.?]+)+[ \t]+(\w+)[ \t]*\(/gmu,
     )) {
       const method = enclosingMethod(code, match.index + 1);
       if (method === null) continue;
@@ -406,6 +461,16 @@ function observationRowTypes(defs) {
   const rectangle = defs.tileAreaResult?.properties?.rows;
   if (typeof rectangle?.items?.$ref === "string")
     add(rectangle.items.$ref.slice(rectangle.items.$ref.lastIndexOf("/") + 1), "tileAreaResult.rows");
+  const grid = defs.tileAreaResult?.properties?.grid;
+  const gridSpec = [grid, ...(grid?.oneOf ?? [])]
+    .map((candidate) =>
+      typeof candidate?.$ref === "string" ? defs[candidate.$ref.slice(candidate.$ref.lastIndexOf("/") + 1)] : candidate,
+    )
+    .find((candidate) => typeof candidate?.properties?.legend?.items?.$ref === "string");
+  if (gridSpec !== undefined) {
+    const ref = gridSpec.properties.legend.items.$ref;
+    add(ref.slice(ref.lastIndexOf("/") + 1), "tileAreaResult.grid.legend");
+  }
   return rows;
 }
 
@@ -438,7 +503,7 @@ export function auditObservationPinning({ root }) {
   for (const [rowType] of rows) {
     const recordName = `Bridge${upperCamel(rowType)}`;
     if (!records.has(recordName)) continue;
-    const sites = constructions(recordName, records.get(recordName) ?? [], sources);
+    const sites = recordConstructions(recordName, records, sources);
     // A RECORD WITH NO CONSTRUCTION IS NOT A MEASURED ROW: it publishes nothing this gate can read, and calling that
     // "examined" would let a producer this reader could not parse read as a tree with no defects.
     if (sites.length > 0) produced.set(rowType, sites);
@@ -484,7 +549,7 @@ export function auditObservationPinning({ root }) {
       for (const field of site.fields) {
         if (field.field === undefined) continue;
         const declaration = defs[rowType]?.properties?.[field.field];
-        if (declaration === undefined || Object.prototype.hasOwnProperty.call(declaration, "const")) continue;
+        if (declaration === undefined || Object.hasOwn(declaration, "const")) continue;
         for (const read of field.reads) {
           const key = `${read.type}.${read.property}`;
           if (!expressed.has(key)) expressed.set(key, []);
@@ -498,7 +563,7 @@ export function auditObservationPinning({ root }) {
     const sites = produced.get(rowType);
     for (const [field, declaration] of Object.entries(declared)) {
       if (declaration === null || typeof declaration !== "object") continue;
-      if (!Object.prototype.hasOwnProperty.call(declaration, "const")) continue;
+      if (!Object.hasOwn(declaration, "const")) continue;
       const value = declaration.const;
       const where = `${rowType}.${field}`;
       if (sites === undefined) {

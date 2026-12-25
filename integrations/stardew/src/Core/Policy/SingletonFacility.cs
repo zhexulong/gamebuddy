@@ -35,7 +35,7 @@ namespace GameBuddy.Stardew.Core.Policy;
 /// <c>DesertVendor</c> stall) and the engine has no "the counter she is at": only tile counters are radius-gated, while
 /// <c>Utility.TryOpenShopMenu</c>'s room overload opens from anywhere.</item>
 /// </list>
-/// <c>use_mine_ladder</c> is the one that qualifies: <c>MineShaft.findLadder</c> keeps a single <c>tileBeneathLadder</c>
+/// <c>exit_mine</c> is the one that qualifies: <c>MineShaft.findLadder</c> keeps a single <c>tileBeneathLadder</c>
 /// for tile 115, nothing at run time writes a 115, and <c>ExitMine_Leave</c> is a pure function of <c>mineLevel</c> - so
 /// the way out is the FLOOR's, not a particular tile's, and the caller names the floor by standing on it.
 /// </para>

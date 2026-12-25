@@ -52,23 +52,13 @@ const GENERIC_LAYERS = new Set(["bootstrap", "containment", "composition"]);
 //     importer that may not reach a game?" — composition is the composition
 //     root and must reach exactly one selected game adapter.
 const GAME_FREE_GENERIC_LAYERS = new Set(["bootstrap", "containment"]);
-// The one generic path a game may import: the stable game-facing containment
-// contract. ADR-0007 states `games/stardew` may import the contract and must
-// never import `runtime/core`, auth transport, bootstrap roots, Desktop,
-// Guardian, Windows or native. Only the exact contract module is exempt.
-const GAME_IMPORTABLE_GENERIC_PATH = "containment/runtime/contract/game-runtime";
-const STARDew_PROCESS_IMPLEMENTATIONS = "games/stardew/lifecycle/stardew-process-implementations";
-const STARDew_REGISTRATION = "stardew-installation-registration.internal";
-const STARDew_REGISTRATION_OWNER = "games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal";
+// ADR-0007 states `games/stardew` must never import the generic layers: no
+// generic containment contract remains for it to reach, and the old staging
+// provenance allowance was retired with the private bootstrap composer.
+const STARDew_REGISTRATION = "games/stardew/stardew-installation-registration.internal";
+const STARDew_REGISTRATION_OWNER = "composition/stardew/player-launched-installation-owner";
 const STARDew_REGISTRATION_OWNER_FACADE = "withStardewLifecycleInstallationRegistrationOwner";
-const ALLOWED_STARDew_GENERIC_IMPORTERS = new Map([
-  [
-    "bootstrap/roots/stardew-private-mod-profile-staging",
-    new Set(["games/stardew/lifecycle/stardew-private-bootstrap-composer.internal"]),
-  ],
-]);
 const RAW_STARDew_MODULES = [
-  "windows-bootstrap-guardian",
   "windows-stardew-folder-picker",
   "windows-stale-lock-reclaimer",
   "windows-reparse-inspector",
@@ -86,7 +76,6 @@ const RAW_BUILTIN_MODULES = new Set([
   "winreg",
   "node:winreg",
 ]);
-const APPROVED_STARDew_RAW_BUILTIN_MODULES = new Set(["node:child_process"]);
 // `containment/runtime/README.md`:6-7 -- "Does not know: Game names, game rules,
 // installation or recipe facts" -- so a source of that layer must not NAME a game
 // either, not merely be unable to import one. The port used to declare
@@ -206,19 +195,11 @@ function sourcePath(path, root) {
     .replaceAll("\\", "/")
     .replace(/\.[^.]+$/, "");
 }
-function isStardewProcessImplementation(path, root) {
-  return sourcePath(path, root) === STARDew_PROCESS_IMPLEMENTATIONS;
-}
 function isStardewRegistration(path, root) {
   return sourcePath(path, root) === STARDew_REGISTRATION;
 }
 function isStardewRegistrationOwner(path, root) {
   return sourcePath(path, root) === STARDew_REGISTRATION_OWNER;
-}
-function isAllowedStardewGenericImport(importer, target, root) {
-  const targetPath = sourcePath(target, root);
-  if (targetPath === GAME_IMPORTABLE_GENERIC_PATH) return true;
-  return ALLOWED_STARDew_GENERIC_IMPORTERS.get(targetPath)?.has(sourcePath(importer, root)) === true;
 }
 /**
  * The game identities this tree ships, read from `games/` itself so a second game is
@@ -404,24 +385,6 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
   const violations = integrity.map(({ path, detail }) =>
     violation("unsafe_source_path", path, null, null, 0, detail, root),
   );
-  // Placement is checked independently of import traversal so a stale copy cannot
-  // hide merely because no inspected production module imports it.
-  for (const source of allFiles) {
-    const sourcePath = relative(actualSourceRoot, source).replaceAll("\\", "/");
-    if (sourcePath.startsWith("containment/windows/stardew-process-implementations.")) {
-      violations.push(
-        violation(
-          "stardew_implementation_in_generic_windows",
-          source,
-          null,
-          null,
-          0,
-          "stardew_process_implementations_must_live_under_games_stardew_lifecycle",
-          root,
-        ),
-      );
-    }
-  }
   // The generic runtime's own vocabulary, answered against words read from the game
   // side. Both halves derive from the tree: the population by walking the layer, the
   // game identities from `games/` and the residue nouns declared above.
@@ -524,12 +487,7 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
         );
         continue;
       }
-      if (
-        RAW_BUILTIN_MODULES.has(reference.specifier) &&
-        importerIsGame &&
-        (!isStardewProcessImplementation(importer, root) ||
-          !APPROVED_STARDew_RAW_BUILTIN_MODULES.has(reference.specifier))
-      ) {
+      if (RAW_BUILTIN_MODULES.has(reference.specifier) && importerIsGame) {
         violations.push(
           violation(
             "game_imports_desktop_raw_module",
@@ -623,7 +581,7 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
         continue;
       }
       const targetIsGame = gamePath(target, root);
-      if (importerIsGame && genericPath(target, root) && !isAllowedStardewGenericImport(importer, target, root))
+      if (importerIsGame && genericPath(target, root))
         violations.push(
           violation(
             "game_imports_generic_layer",
@@ -647,7 +605,7 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
             root,
           ),
         );
-      else if (importerIsGame && !isAllowedStardewGenericImport(importer, target, root) && rawTarget(target, root))
+      else if (importerIsGame && rawTarget(target, root))
         violations.push(
           violation(
             "game_imports_desktop_raw_module",
@@ -667,15 +625,9 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
   // above cannot see a name - `deployCompanionGameMod` lives in the generic composition root, so the path rule had
   // nothing to report while the wire staged a game installation at boot.
   //
-  // The population excludes the paths this gate itself declares game-facing in `ALLOWED_STARDew_GENERIC_IMPORTERS`
-  // (`bootstrap/roots/stardew-private-mod-profile-staging`, whose README owns "published Stardew artifact provenance
-  // verification"). The exclusion is therefore not a second list: it is read from the one declaration the gate
-  // already carries, and it expires the day that row is deleted. `callSites` is printed because a tree whose wire
-  // imports nothing to call would otherwise agree with itself; the run is already blocked when the tree holds no
-  // production module at all.
-  const wireFiles = productionFiles.filter(
-    (path) => layer(path, root) === WIRE_LAYER && !ALLOWED_STARDew_GENERIC_IMPORTERS.has(sourcePath(path, root)),
-  );
+  // `callSites` is printed because a tree whose wire imports nothing to call would otherwise agree with itself; the
+  // run is already blocked when the tree holds no production module at all.
+  const wireFiles = productionFiles.filter((path) => layer(path, root) === WIRE_LAYER);
   const wireVocabulary = new Set([...identities, ...GAME_PROPER_NOUNS, ...WIRE_FORBIDDEN_NOUNS]);
   const parsedTargets = new Map();
   const targetOf = (path) => {

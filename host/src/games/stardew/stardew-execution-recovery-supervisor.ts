@@ -69,9 +69,7 @@ export function isExactReceiptRecoveryPort(value: unknown): value is ExactReceip
 export class StardewExecutionRecoverySupervisor implements ReceiptRecoverySupervisor<ExecutionReceipt> {
   constructor(private readonly coordinator: ActionExecutionCoordinator) {}
 
-  public async recoverFromFreshBinding(
-    port: ExactReceiptRecoveryPort,
-  ): Promise<readonly ReceiptRecoveryOutcome[]> {
+  public async recoverFromFreshBinding(port: ExactReceiptRecoveryPort): Promise<readonly ReceiptRecoveryOutcome[]> {
     const outcomes: ReceiptRecoveryOutcome[] = [];
     for (const dispatch of this.coordinator.uncertainDispatches()) {
       try {

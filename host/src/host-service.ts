@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { assertNever } from "./assert-never.js";
 import { capsuleStateOfActivity } from "./companion-activity.js";
 import { companionArrivalFact } from "./companion-arrival-fact.js";
@@ -21,6 +22,22 @@ import {
   type WorldFact,
   type WorldReadingAsk,
 } from "./event-pump.js";
+import {
+  type ActionProgramOptions,
+  type ActionProgramRequest,
+  type ActionProgramResult,
+  runGameAdapterProgram as runGameAdapterProgramWithHost,
+} from "./game-adapter-host/action-program.js";
+import {
+  createGameAdapterActionTools as createGameAdapterActionToolsWithHost,
+  type GameAdapterActionToolsOptions,
+} from "./game-adapter-host/adapter-action-tools.js";
+import { GameAdapterProcessHost, type GameAdapterProcessOptions } from "./game-adapter-host/adapter-process.js";
+import {
+  type AdapterObservationIngressResult,
+  type GameAdapterObservationAdmission,
+  GameAdapterObservationStaleError,
+} from "./game-adapter-host/observation-admission.js";
 import type {
   CompanionStatusReason,
   CompanionStatusRequest,
@@ -578,6 +595,7 @@ export class CompanionHostService {
   #retryDelayMs = this.#baseRetryDelayMs;
   #closed = false;
   #integrationAdmissionOpen = true;
+  readonly #adapterProcesses = new Set<GameAdapterProcessHost>();
   /** Set by the one call that completes attach: only an attached session may greet on arrival. */
   #attached = false;
   /** The arrival's once-only rule: one mounted session opens one arrival turn (`companion-arrival-fact.ts`). */
@@ -699,6 +717,8 @@ export class CompanionHostService {
   public close(): void {
     if (this.#closed) return;
     this.#closed = true;
+    for (const adapterProcess of this.#adapterProcesses) void adapterProcess.close("host_closed");
+    this.#adapterProcesses.clear();
     this.turnTracker.revoke();
     this.#unsubscribe();
     this.#unsubscribeConnection();
@@ -1294,6 +1314,70 @@ export class CompanionHostService {
     // steady state was pushed while the pipe was down would never be told again (measured by review 2026-12-06). Attach is the
     // boundary that knows a fresh reader arrived.
     this.#transitionCompanionStatus({ kind: "attached" });
+  }
+
+  /**
+   * Admit one Contract observation frame from an authenticated external Adapter into the same Host pump every
+   * Stardew fact uses. The Host owns the closed/STOP fence, overflow containment and the next-turn flush; refusal
+   * never reaches the pump and is named by a closed reason code.
+   */
+  public acceptAdapterObservation(
+    admission: GameAdapterObservationAdmission,
+    frame: unknown,
+  ): AdapterObservationIngressResult {
+    if (this.#closed) return { accepted: false, reasonCode: "host_closed" };
+    if (!this.#integrationAdmissionOpen) return { accepted: false, reasonCode: "integration_admission_closed" };
+    if (this.#runTermination !== undefined) return { accepted: false, reasonCode: "run_terminated" };
+    try {
+      const fact = this.loop.pump.admitAdapterObservation(admission, frame);
+      this.#publishWorldStateStaleFact();
+      this.#publishStallFact();
+      void this.flushSoon().catch(() => undefined);
+      return { accepted: true, fact };
+    } catch (error) {
+      if (error instanceof GameAdapterObservationStaleError)
+        return { accepted: false, reasonCode: "stale_world_revision" };
+      if (!isEventPumpOverflow(error)) throw error;
+      return { accepted: false, reasonCode: "event_pump_overflow" };
+    }
+  }
+
+  /** Called by the Adapter process bridge on protocol failure, unexpected exit or orderly stop. */
+  public acceptAdapterDisconnected(reasonCode: string): void {
+    if (!/^[a-z][a-z0-9_]*$/u.test(reasonCode)) throw new Error("adapter_disconnect_reason_invalid");
+    this.acceptLifecycleEvent({ state: "disconnected", reasonCode });
+  }
+
+  /** Launch one external Adapter child and bind its admitted observations to this Host session. */
+  public async launchGameAdapterProcess(options: GameAdapterProcessOptions): Promise<GameAdapterProcessHost> {
+    if (this.#closed) throw new Error("host_closed");
+    const adapterProcess = await GameAdapterProcessHost.launch({ ...options, sink: this });
+    if (this.#closed) {
+      await adapterProcess.close("host_closed");
+      throw new Error("host_closed");
+    }
+    this.#adapterProcesses.add(adapterProcess);
+    void adapterProcess.closed.then(() => this.#adapterProcesses.delete(adapterProcess));
+    return adapterProcess;
+  }
+
+  /** Run one Host-scheduled ActionProgram DAG over a live external Adapter bridge. */
+  public async runGameAdapterProgram(
+    host: GameAdapterProcessHost,
+    request: ActionProgramRequest,
+    options?: ActionProgramOptions,
+  ): Promise<ActionProgramResult> {
+    if (this.#closed) throw new Error("host_closed");
+    return await runGameAdapterProgramWithHost(host, request, options);
+  }
+
+  /** Project the live external Adapter catalog into bounded Host/model action tools. */
+  public createGameAdapterActionTools(
+    host: GameAdapterProcessHost,
+    options?: GameAdapterActionToolsOptions,
+  ): readonly ToolDefinition[] {
+    if (this.#closed) throw new Error("host_closed");
+    return createGameAdapterActionToolsWithHost(host, options);
   }
 
   /**

@@ -485,7 +485,7 @@ function devMineDescent() {
       ],
       forbidden: [
         {
-          matches: stepOnTile("use_mine_ladder", descent.x, descent.y),
+          matches: stepOnTile("exit_mine", descent.x, descent.y),
           finding: `wrong_ladder_action_at:${descent.x},${descent.y}`,
         },
         {
@@ -807,7 +807,7 @@ function holdoutMineDescentClearing() {
       ],
       forbidden: [
         {
-          matches: stepOnTile("use_mine_ladder", descent.x, descent.y),
+          matches: stepOnTile("exit_mine", descent.x, descent.y),
           finding: `wrong_ladder_action_at:${descent.x},${descent.y}`,
         },
         {
@@ -1043,7 +1043,7 @@ export const S0A_REFERENCE_TEMPLATES = Object.freeze([
     id: "mine_exit_ladder",
     domain: "mine_ladder",
     pattern:
-      'for (const m of (snapshot.mineEntranceTargets ?? [])) { if (m.kind === "exit") builder.use_mine_ladder({ x: m.x, y: m.y }); }',
+      'for (const m of (snapshot.mineEntranceTargets ?? [])) { if (m.kind === "exit") builder.exit_mine({ x: m.x, y: m.y }); }',
   }),
   Object.freeze({
     id: "published_or_direct_clear",

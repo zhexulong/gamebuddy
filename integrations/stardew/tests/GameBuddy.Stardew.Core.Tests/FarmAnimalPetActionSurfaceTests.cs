@@ -70,9 +70,10 @@ public sealed class FarmAnimalPetActionSurfaceTests
                 "both kinds wander, so x/y is geometry and the creature is named by identity");
         descriptor.Effect.Should().Be("write");
         descriptor.Postcondition.Should().Be("native_action_postcondition");
-        registration.Lifecycle.Should().Be(
-            FarmhandActionLifecycle.LiveVerified,
-            "a target-version live slice observed both seams and left receipts, so the rung is earned");
+        // Not a restated rung: `ComputeEnabledActions` is the one place that decides which rungs reach the Agent, so a
+        // demotion fails here without a second copy of the promotion fact.
+        ActionPolicyEngine.ComputeEnabledActions(new ActionPolicyOptions())
+            .Should().Contain("pet_animal", "a target-version live slice earned its place on the Agent surface");
 
         FarmhandActionPresentation presentation = FarmhandActionPresentationCatalog.ByActionId["pet_animal"];
         presentation.TargetKinds.Should().BeEquivalentTo(

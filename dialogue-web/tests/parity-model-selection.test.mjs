@@ -30,9 +30,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { withConsumedChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.internal.ts";
-import { createTestChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime-binding/continuity-semantic-chat-runtime-binding.test-support.ts";
-import { prepareExactChatRuntimeConstruction } from "../../host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts";
+import { withConsumedChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts";
+import { createTestChatRuntimeBinding } from "../../host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.test-support.ts";
+import { prepareExactChatRuntimeConstruction } from "../../host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-construction.internal.ts";
 import { createGameRuntimeAttachment } from "../../host/src/composition/stardew/continuity-semantic-game-runtime-materializer/game-runtime-attachment.ts";
 import { resolveFarmhandPreviewModelConfig } from "../../host/src/composition/stardew/farmhand-companion-preview.ts";
 import { DEFAULT_IDENTITY_PROFILE, identityProfileMetadata, writeIdentityProfile } from "../../host/src/identity-profile.ts";
@@ -40,7 +40,7 @@ import { bindWindowsStaleLockReclaimer } from "../../host/src/path-lock.ts";
 import { identityKey, resolveRuntimePaths } from "../../host/src/runtime-identity.ts";
 import { createChatThreadStore, createProfileAwareChatThreadCreationCapability } from "../../host/src/tavern/chat-thread-store.ts";
 import { connectionDocumentPath, TavernConnectionStore } from "../../host/src/tavern/connection-store.ts";
-import { createBuildWindowsStaleLockReclaimer } from "../../host/src/windows-stale-lock-reclaimer/index.ts";
+import { createSimulatedWindowsStaleLockReclaimer } from "./simulated-lock-reclaimer.ts";
 
 const principal = Object.freeze({ continuityId: "continuity_01", companionId: "companion_01", playerId: "player_01" });
 /** The Game surface's identity carries a save and a world; the Chat one does not. */
@@ -54,10 +54,11 @@ const GAME_PROFILE_LEVEL = "medium";
 /** The one connection every state is built around, so a surface's answer can be compared by name. */
 const CONNECTION = Object.freeze({ providerId: "deepseek", modelId: "deepseek-v4-pro", thinkingLevel: CONNECTION_LEVEL });
 
-// The connection store and the Chat thread store take durable path locks, so the test needs the same
-// test-only reclaimer binding every other path-lock consumer's test uses.
-test.before(async () => {
-  bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+// The connection store and the Chat thread store take durable path locks, so the test binds the same
+// test-only reclaimer seam every other path-lock consumer's test uses instead of the compiled native
+// helper, which the static zone does not build.
+test.before(() => {
+  bindWindowsStaleLockReclaimer(createSimulatedWindowsStaleLockReclaimer());
 });
 
 test.after(() => {

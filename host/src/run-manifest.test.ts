@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 import type { IntegrationActionPolicy } from "./game-integration-adapter.js";
 import { type CompanionRunManifest, writeOrVerifyRunManifest } from "./run-manifest.js";
 import type { RuntimePaths } from "./runtime.js";
@@ -29,14 +29,15 @@ const manifest: CompanionRunManifest = {
   },
 };
 
-async function canonicalTemporaryRoot(): Promise<string> {
-  const root = process.platform === "win32" ? process.env.LOCALAPPDATA : tmpdir();
-  if (typeof root !== "string" || root.length === 0) throw new Error("test_local_app_data_unavailable");
-  return realpath(root);
-}
+const temporaryRoots: string[] = [];
+
+test.after(async () => {
+  for (const root of temporaryRoots) await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 async function paths(): Promise<RuntimePaths> {
-  const root = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-run-manifest-"));
+  const root = await canonicalTestRoot("gamebuddy-run-manifest-");
+  temporaryRoots.push(root);
   return {
     root,
     runtimeCwd: root,
@@ -67,6 +68,24 @@ test("run manifest preserves configuration mismatch semantics", async () => {
   const runtimePaths = await paths();
   await writeFile(runtimePaths.runManifestPath, JSON.stringify(manifest), "utf8");
   await assert.rejects(() => writeOrVerifyRunManifest(runtimePaths, { ...manifest, mountedTools: ["other_tool"] }), {
+    message: "run_manifest_mismatch",
+  });
+});
+
+test("run manifest accepts a root whose player-authored book, presentation and profile changed after first mount", async () => {
+  const runtimePaths = await paths();
+  await writeOrVerifyRunManifest(runtimePaths, manifest);
+  const edited: CompanionRunManifest = {
+    ...manifest,
+    identityProfile: { profileId: "profile_01", revision: 2, canonicalHash: "b".repeat(64) },
+    worldBook: { worldBookId: "book_01", revision: 1, canonicalHash: "c".repeat(64) },
+    presentation: { locale: "en-US", text: true, speech: null },
+  };
+
+  await writeOrVerifyRunManifest(runtimePaths, edited);
+
+  assert.deepEqual(JSON.parse(await readFile(runtimePaths.runManifestPath, "utf8")), edited);
+  await assert.rejects(() => writeOrVerifyRunManifest(runtimePaths, { ...edited, mountedTools: ["other_tool"] }), {
     message: "run_manifest_mismatch",
   });
 });

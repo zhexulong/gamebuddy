@@ -7,7 +7,8 @@ const REPO = fileURLToPath(new URL("../..", import.meta.url));
 const HOST_BOOTSTRAP = "host/scripts/compiled-test-bootstrap.mjs";
 const HOST_TEST = "host/dist-test/action-surface-contract-mutation.test.js";
 const HOST_RECEIPT_TEST = "host/dist-test/action-surface-matrix-receipts.test.js";
-const INTEGRATION_TEST = "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj";
+const INTEGRATION_TEST =
+  "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/GameBuddy.Stardew.Integration.Tests.csproj";
 const SURFACE = "integrations/stardew/action-development/contracts/generated/action-surface.v1.json";
 const LIVE_REPLAYS = "integrations/stardew/tests/live-failure-replays.v1.json";
 const MATRIX_TIMEOUT_MS = 180_000;
@@ -38,7 +39,11 @@ export function parseHostTest(output) {
   const pass = Number(/^ℹ pass (\d+)$/mu.exec(output)?.[1] ?? "0");
   const fail = Number(/^ℹ fail (\d+)$/mu.exec(output)?.[1] ?? "0");
   if (tests < 3 || fail > 0 || pass !== tests)
-    return { status: "failed", examined: tests, reason: `host_contract_mutation_tests_failed:pass=${pass};fail=${fail};tests=${tests}` };
+    return {
+      status: "failed",
+      examined: tests,
+      reason: `host_contract_mutation_tests_failed:pass=${pass};fail=${fail};tests=${tests}`,
+    };
   return { status: "passed", examined: tests };
 }
 
@@ -48,21 +53,28 @@ export function parseHostReceiptTest(output) {
   const fail = Number(/^ℹ fail (\d+)$/mu.exec(output)?.[1] ?? "0");
   const skip = Number(/^ℹ skipped (\d+)$/mu.exec(output)?.[1] ?? "0");
   if (tests < 2 || fail > 0 || pass !== tests || skip > 0)
-    return { status: "failed", examined: tests, reason: `host_receipt_contract_tests_failed:pass=${pass};fail=${fail};skip=${skip};tests=${tests}` };
+    return {
+      status: "failed",
+      examined: tests,
+      reason: `host_receipt_contract_tests_failed:pass=${pass};fail=${fail};skip=${skip};tests=${tests}`,
+    };
   return { status: "passed", examined: tests };
 }
 
 function firstFailureLine(output) {
-  return output.split("\n").map((line) => line.trim()).find((line) =>
-    /FINDING |AssertionError|error CS\d+|失败 |Failed |error: /u.test(line),
-  )?.slice(0, 400) ?? "action_contract_gate_without_failure_line";
+  return (
+    output
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => /FINDING |AssertionError|error CS\d+|失败 |Failed |error: /u.test(line))
+      ?.slice(0, 400) ?? "action_contract_gate_without_failure_line"
+  );
 }
 
 export function parseLiveFailureReplayManifest(manifest, surfaceActionIds) {
   if (manifest?.schema !== "gamebuddy-stardew-live-failure-replays/v1" || !Array.isArray(manifest.entries))
     return { status: "failed", entries: [], reason: "live_replay_manifest_invalid_shape" };
-  if (manifest.entries.length === 0)
-    return { status: "failed", entries: [], reason: "live_replay_manifest_empty" };
+  if (manifest.entries.length === 0) return { status: "failed", entries: [], reason: "live_replay_manifest_empty" };
   const findings = [];
   for (const entry of manifest.entries) {
     if (!entry?.id || !entry?.actionId) findings.push(`entry_missing_identity:${entry?.id ?? "unknown"}`);
@@ -95,19 +107,31 @@ export function liveFailureReplayRung(manifest, surfaceActionIds, resultXml) {
   const replayEntries = parsed.entries.filter((entry) => entry.test);
   const notReplayable = parsed.entries.length - replayEntries.length;
   if (replayEntries.length === 0)
-    return { status: "failed", entries: parsed.entries, replay: 0, notReplayable, reason: "live_replay_no_harness_cases" };
+    return {
+      status: "failed",
+      entries: parsed.entries,
+      replay: 0,
+      notReplayable,
+      reason: "live_replay_no_harness_cases",
+    };
   const results = parseTrxResults(resultXml ?? "");
   const findings = [];
   for (const entry of replayEntries) {
-    const outcome = [...results.entries()].find(([name]) =>
-      name === entry.test || name.endsWith(`.${entry.test}`) || name.startsWith(`${entry.test}(`),
+    const outcome = [...results.entries()].find(
+      ([name]) => name === entry.test || name.endsWith(`.${entry.test}`) || name.startsWith(`${entry.test}(`),
     )?.[1];
     if (!outcome) findings.push(`${entry.id}: replay test did not execute (${entry.test})`);
     else if (outcome !== "Passed") findings.push(`${entry.id}: replay test outcome was ${outcome}`);
   }
   return findings.length === 0
     ? { status: "passed", entries: parsed.entries, replay: replayEntries.length, notReplayable }
-    : { status: "failed", entries: parsed.entries, replay: replayEntries.length, notReplayable, reason: findings.join("; ") };
+    : {
+        status: "failed",
+        entries: parsed.entries,
+        replay: replayEntries.length,
+        notReplayable,
+        reason: findings.join("; "),
+      };
 }
 
 export function actionSurfaceContractRung({
@@ -116,15 +140,25 @@ export function actionSurfaceContractRung({
 } = {}) {
   const startedAt = Date.now();
   if (!exists(HOST_TEST) || !exists(HOST_RECEIPT_TEST) || !exists(HOST_BOOTSTRAP))
-    return { status: "failed", ms: 0, examined: 0, mutation: { status: "failed", reason: "host_contract_test_artifact_missing" } };
+    return {
+      status: "failed",
+      ms: 0,
+      examined: 0,
+      mutation: { status: "failed", reason: "host_contract_test_artifact_missing" },
+    };
   if (!exists(INTEGRATION_TEST) || !exists(SURFACE))
-    return { status: "failed", ms: 0, examined: 0, matrix: { status: "failed", reason: "action_matrix_sources_missing" } };
+    return {
+      status: "failed",
+      ms: 0,
+      examined: 0,
+      matrix: { status: "failed", reason: "action_matrix_sources_missing" },
+    };
 
-  const host = run(
-    process.execPath,
-    ["--import", `./${HOST_BOOTSTRAP}`, "--test", HOST_TEST],
-    { cwd: REPO, encoding: "utf8", timeout: HOST_TIMEOUT_MS },
-  );
+  const host = run(process.execPath, ["--import", `./${HOST_BOOTSTRAP}`, "--test", HOST_TEST], {
+    cwd: REPO,
+    encoding: "utf8",
+    timeout: HOST_TIMEOUT_MS,
+  });
   const hostOutput = `${host.stdout ?? ""}${host.stderr ?? ""}`;
   const hostParsed = parseHostTest(hostOutput);
   const mutation =
@@ -155,9 +189,10 @@ export function actionSurfaceContractRung({
     },
   );
   const matrixOutput = `${matrixRun.stdout ?? ""}${matrixRun.stderr ?? ""}`;
-  const matrixParsed = matrixRun.error?.code === "ETIMEDOUT"
-    ? { status: "failed", examined: 0, reason: `action_matrix_timeout:${MATRIX_TIMEOUT_MS}ms` }
-    : parseMatrixReport(matrixOutput, expected);
+  const matrixParsed =
+    matrixRun.error?.code === "ETIMEDOUT"
+      ? { status: "failed", examined: 0, reason: `action_matrix_timeout:${MATRIX_TIMEOUT_MS}ms` }
+      : parseMatrixReport(matrixOutput, expected);
   const matrix =
     matrixRun.status === 0 && matrixParsed.status === "passed"
       ? matrixParsed
@@ -167,16 +202,12 @@ export function actionSurfaceContractRung({
   if (matrix.status !== "passed" || !existsSync(receiptsPath)) {
     receipts = { status: "failed", examined: 0, reason: "action_matrix_receipts_missing" };
   } else {
-    const receiptRun = run(
-      process.execPath,
-      ["--import", `./${HOST_BOOTSTRAP}`, "--test", HOST_RECEIPT_TEST],
-      {
-        cwd: REPO,
-        encoding: "utf8",
-        timeout: HOST_TIMEOUT_MS,
-        env: { ...process.env, GAMEBUDDY_ACTION_SURFACE_MATRIX_RECEIPTS: receiptsPath },
-      },
-    );
+    const receiptRun = run(process.execPath, ["--import", `./${HOST_BOOTSTRAP}`, "--test", HOST_RECEIPT_TEST], {
+      cwd: REPO,
+      encoding: "utf8",
+      timeout: HOST_TIMEOUT_MS,
+      env: { ...process.env, GAMEBUDDY_ACTION_SURFACE_MATRIX_RECEIPTS: receiptsPath },
+    });
     const receiptOutput = `${receiptRun.stdout ?? ""}${receiptRun.stderr ?? ""}`;
     const parsed = parseHostReceiptTest(receiptOutput);
     receipts =
@@ -193,7 +224,12 @@ export function actionSurfaceContractRung({
   const manifestParsed = parseLiveFailureReplayManifest(manifest, surfaceActionIds);
   let replay;
   if (matrix.status !== "passed") {
-    replay = { status: "skipped", replay: 0, notReplayable: manifestParsed.entries.length, reason: "action_matrix_red" };
+    replay = {
+      status: "skipped",
+      replay: 0,
+      notReplayable: manifestParsed.entries.length,
+      reason: "action_matrix_red",
+    };
   } else if (manifestParsed.status !== "passed") {
     replay = { ...manifestParsed, replay: 0, notReplayable: manifestParsed.entries.length };
   } else {
@@ -221,15 +257,23 @@ export function actionSurfaceContractRung({
     const trxPath = path.join(resultsDir, trxName);
     const resultXml = existsSync(trxPath) ? readFileSync(trxPath, "utf8") : "";
     const parsedReplay = liveFailureReplayRung(manifest, surfaceActionIds, resultXml);
-    replay = replayRun.status === 0 && parsedReplay.status === "passed"
-      ? parsedReplay
-      : { ...parsedReplay, status: "failed", reason: parsedReplay.reason ?? firstFailureLine(`${replayRun.stdout ?? ""}${replayRun.stderr ?? ""}`) };
+    replay =
+      replayRun.status === 0 && parsedReplay.status === "passed"
+        ? parsedReplay
+        : {
+            ...parsedReplay,
+            status: "failed",
+            reason: parsedReplay.reason ?? firstFailureLine(`${replayRun.stdout ?? ""}${replayRun.stderr ?? ""}`),
+          };
     rmSync(resultsDir, { recursive: true, force: true });
   }
 
   const examined = matrix.examined ?? 0;
   const status =
-    mutation.status === "passed" && matrix.status === "passed" && receipts.status === "passed" && replay.status === "passed"
+    mutation.status === "passed" &&
+    matrix.status === "passed" &&
+    receipts.status === "passed" &&
+    replay.status === "passed"
       ? "passed"
       : "failed";
   return {
@@ -245,8 +289,9 @@ export function actionSurfaceContractRung({
 }
 
 export function actionSurfaceContractLine(result) {
-  const detail = result.status === "passed"
-    ? `examined ${result.examined} · mutation ${result.mutation?.status} (${result.mutation?.examined}) · matrix ${result.matrix?.status} (${result.examined}) · receipts ${result.receipts?.status} (${result.receipts?.examined}) · replay ${result.replay?.status} (replay=${result.replay?.replay};not_replayable=${result.replay?.notReplayable})`
-    : `${result.reason ?? "action_contract_failed"} · mutation=${result.mutation?.status ?? "skipped"} · matrix=${result.matrix?.status ?? "skipped"} · receipts=${result.receipts?.status ?? "skipped"} · replay=${result.replay?.status ?? "skipped"}`;
+  const detail =
+    result.status === "passed"
+      ? `examined ${result.examined} · mutation ${result.mutation?.status} (${result.mutation?.examined}) · matrix ${result.matrix?.status} (${result.examined}) · receipts ${result.receipts?.status} (${result.receipts?.examined}) · replay ${result.replay?.status} (replay=${result.replay?.replay};not_replayable=${result.replay?.notReplayable})`
+      : `${result.reason ?? "action_contract_failed"} · mutation=${result.mutation?.status ?? "skipped"} · matrix=${result.matrix?.status ?? "skipped"} · receipts=${result.receipts?.status ?? "skipped"} · replay=${result.replay?.status ?? "skipped"}`;
   return `  l2: action surface contract ${result.status} (${detail}) in ${result.ms}ms`;
 }

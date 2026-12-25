@@ -169,6 +169,104 @@ function withoutComments(source) {
     .join("\n");
 }
 
+/** Code with comments and string/template text blanked, so prose quoting `.family` is not a field-position read. */
+function codeOnly(source) {
+  const out = [];
+  let index = 0;
+  const length = source.length;
+  const emitBlank = (character) => out.push(character === "\n" ? "\n" : " ");
+  const scanString = (quote) => {
+    out.push(quote);
+    index += 1;
+    while (index < length) {
+      const character = source[index];
+      if (character === "\\") {
+        out.push(" ");
+        index += 1;
+        if (index < length) emitBlank(source[index++]);
+        continue;
+      }
+      if (character === quote) {
+        out.push(character);
+        index += 1;
+        return;
+      }
+      emitBlank(character);
+      index += 1;
+    }
+  };
+  const scanTemplate = () => {
+    out.push("`");
+    index += 1;
+    while (index < length) {
+      const character = source[index];
+      if (character === "\\") {
+        out.push(" ");
+        index += 1;
+        if (index < length) emitBlank(source[index++]);
+        continue;
+      }
+      if (character === "`") {
+        out.push("`");
+        index += 1;
+        return;
+      }
+      if (character === "$" && source[index + 1] === "{") {
+        out.push("  ");
+        index += 2;
+        scanCode(true);
+        continue;
+      }
+      emitBlank(character);
+      index += 1;
+    }
+  };
+  const scanCode = (untilBrace) => {
+    let depth = 0;
+    while (index < length) {
+      const character = source[index];
+      if (untilBrace && character === "}" && depth === 0) {
+        out.push("}");
+        index += 1;
+        return;
+      }
+      if (character === "/" && source[index + 1] === "/") {
+        out.push("  ");
+        index += 2;
+        while (index < length && source[index] !== "\n") {
+          out.push(" ");
+          index += 1;
+        }
+        continue;
+      }
+      if (character === "/" && source[index + 1] === "*") {
+        out.push("  ");
+        index += 2;
+        while (index < length && !(source[index] === "*" && source[index + 1] === "/")) emitBlank(source[index++]);
+        if (index < length) {
+          out.push("  ");
+          index += 2;
+        }
+        continue;
+      }
+      if (character === '"' || character === "'") {
+        scanString(character);
+        continue;
+      }
+      if (character === "`") {
+        scanTemplate();
+        continue;
+      }
+      if (character === "{") depth += 1;
+      if (character === "}" && depth > 0) depth -= 1;
+      out.push(character);
+      index += 1;
+    }
+  };
+  scanCode(false);
+  return out.join("");
+}
+
 /** Every non-test `.ts` module under a root directory. */
 function modulesUnder(root, directory) {
   const found = [];
@@ -201,7 +299,7 @@ export function familyReaders(root) {
     for (const path of modulesUnder(root, directory)) {
       const source = read(root, path);
       if (source === null) continue;
-      if (pattern.test(withoutComments(source))) readers.push(path);
+      if (pattern.test(codeOnly(source))) readers.push(path);
     }
   return readers.sort();
 }

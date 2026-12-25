@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { assertStatementOrder, functionBody } from "../../test-support/function-body-order.test-support.js";
 import { readSourceShape } from "../../test-support/source-shape.test-support.js";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 
 const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const packageRoot = findPackageRoot(sourceDirectory);
@@ -116,7 +116,7 @@ test("a rejected bootstrap frame reports one bounded failure code on stderr", as
 test("Host bootstrap reaches private composition construction for a valid root and rejects an invalid root", async (t) => {
   if (process.platform !== "win32")
     return t.skip("Windows-only bootstrap root, reparse, and current-user ownership admission");
-  const fixtureRoot = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-desktop-bootstrap-"));
+  const fixtureRoot = await canonicalTestRoot("gamebuddy-desktop-bootstrap-");
   try {
     const generationRoot = join(fixtureRoot, "Programs", "GameBuddy", "generation");
     const rootLayout = {
@@ -131,6 +131,12 @@ test("Host bootstrap reaches private composition construction for a valid root a
         async (path) => await mkdir(path, { recursive: true }),
       ),
     );
+    ownAsCurrentUser([
+      rootLayout.programRoot,
+      rootLayout.dataRoot,
+      rootLayout.operationalRoot,
+      rootLayout.presentationRoot,
+    ]);
     await mkdir(join(generationRoot, "bootstrap", "entry"), { recursive: true });
     await mkdir(join(generationRoot, "bootstrap", "wire"), { recursive: true });
     await mkdir(join(generationRoot, "composition"), { recursive: true });
@@ -144,8 +150,6 @@ test("Host bootstrap reaches private composition construction for a valid root a
     // only the narrow facade the wire imports and fails loudly if construction is
     // reached, so the valid-root case proves the wire reached composition construction
     // while the invalid-root case proves it stopped at root validation first.
-    await mkdir(join(generationRoot, "containment", "auth"), { recursive: true });
-    await mkdir(join(generationRoot, "containment", "runtime", "contract"), { recursive: true });
     await writeFile(
       join(generationRoot, "composition", "desktop-host-composition.js"),
       'export async function prepareDesktopHostLaunch() { return Object.freeze({ stage: "companion-mod", outcome: "companion-mod-current" }); }\nexport async function createDesktopProductComposition() { throw new Error("fixture_composition_unexpectedly_constructed"); }\n',
@@ -168,8 +172,29 @@ test("Host bootstrap reaches private composition construction for a valid root a
       join(generationRoot, "deployment-manifest.js"),
     );
     await cp(
+      resolve(sourceDirectory, "..", "..", "deployment-manifest-top-level-keys.generated.js"),
+      join(generationRoot, "deployment-manifest-top-level-keys.generated.js"),
+    );
+    await cp(
       resolve(sourceDirectory, "..", "..", "deployment-principal.generated.js"),
       join(generationRoot, "deployment-principal.generated.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup-restore-refusal-reasons.generated.js"),
+      join(generationRoot, "profile-backup-restore-refusal-reasons.generated.js"),
+    );
+    await cp(resolve(sourceDirectory, "..", "..", "runtime-identity.js"), join(generationRoot, "runtime-identity.js"));
+    await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup", "profile-backup-restore.js"),
+      join(generationRoot, "profile-backup", "profile-backup-restore.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup", "profile-backup-authorities.js"),
+      join(generationRoot, "profile-backup", "profile-backup-authorities.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "profile-backup", "profile-backup-limits.js"),
+      join(generationRoot, "profile-backup", "profile-backup-limits.js"),
     );
     await cp(
       resolve(sourceDirectory, "..", "..", "desktop-presentation-handoff.internal.js"),
@@ -182,14 +207,6 @@ test("Host bootstrap reaches private composition construction for a valid root a
     await cp(
       resolve(sourceDirectory, "..", "..", "composition", "desktop-host-reclamation.js"),
       join(generationRoot, "composition", "desktop-host-reclamation.js"),
-    );
-    await cp(
-      resolve(sourceDirectory, "..", "..", "containment", "auth", "desktop-guardian-session.internal.js"),
-      join(generationRoot, "containment", "auth", "desktop-guardian-session.internal.js"),
-    );
-    await cp(
-      resolve(sourceDirectory, "..", "..", "containment", "runtime", "contract", "game-runtime.js"),
-      join(generationRoot, "containment", "runtime", "contract", "game-runtime.js"),
     );
     // The wire resolves the native reparse inspector pair from the artifact root - the
     // generation directory that contains both `bootstrap` and `native` - exactly as the
@@ -252,12 +269,11 @@ test("Host bootstrap reaches private composition construction for a valid root a
 });
 
 test("Desktop bootstrap source consumes only frame facts before fresh root validation and acknowledgement", async () => {
-  const { raw: source, shape: sourceShape } = readSourceShape(
-    resolve(sourceRoot, "bootstrap", "wire", "desktop-runtime-bootstrap.internal.ts"),
-  );
-  const { shape: entrySource } = readSourceShape(
-    resolve(sourceRoot, "bootstrap", "entry", "desktop-host-entry.internal.ts"),
-  );
+  const wireShape = readSourceShape(resolve(sourceRoot, "bootstrap", "wire", "desktop-runtime-bootstrap.internal.ts"));
+  const entryShape = readSourceShape(resolve(sourceRoot, "bootstrap", "entry", "desktop-host-entry.internal.ts"));
+  const source = wireShape.raw;
+  const sourceShape = wireShape.shape;
+  const entrySource = entryShape.shape;
 
   for (const forbidden of ["process.argv", "node:child_process", "spawn(", "console.", "current.json"])
     assert.equal(source.includes(forbidden), false, `forbidden bootstrap ingress: ${forbidden}`);
@@ -279,7 +295,7 @@ test("Desktop bootstrap source consumes only frame facts before fresh root valid
     source,
     /node:crypto|createHash|readdir\(|readVerifiedArtifactFile|artifactPath|safeArtifactAncestors/,
   );
-  assert.match(source, /gamebuddy-desktop-guardian-session\/v1/);
+  assert.doesNotMatch(source, /gamebuddy-desktop-guardian-session\/v1/);
   // The private composition factory is invoked once, positionally, through the two
   // authorities it consumes; the call is asserted by its arguments rather than by the
   // line breaks the formatter chose between them.
@@ -396,6 +412,14 @@ async function runEntry(
  * acknowledgement itself, so every document that reaches stdout here must be the
  * status schema - not the empty stdout this assertion predated the status channel with.
  */
+function ownAsCurrentUser(paths: readonly string[]): void {
+  const owner = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
+  for (const path of paths) {
+    const result = spawnSync("icacls.exe", [path, "/setowner", owner, "/Q"], { encoding: "utf8" });
+    assert.equal(result.status, 0, `icacls setowner failed for fixture root: ${result.stderr || result.stdout}`);
+  }
+}
+
 function assertStdoutCarriesNoAcknowledgement(stdout: Buffer): void {
   for (const line of stdout.toString("utf8").split(/\r?\n/)) {
     if (line.length === 0) continue;

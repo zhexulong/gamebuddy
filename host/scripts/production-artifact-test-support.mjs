@@ -2,7 +2,7 @@ import { closureOriginsFromInventory } from "./production-artifact-closure-stagi
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { copyApprovedResources, readArtifactConfig, verifyArtifact, verifyWindowsReparseInspectorPair, verifyWindowsStaleLockReclaimerPair, verifyWindowsBootstrapGuardianPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
+import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifyWindowsReparseInspectorPair, verifyWindowsStaleLockReclaimerPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
 import { publishVoiceGatewayFixture, verifyPublishedVoiceGateway } from "./voice-artifact-fixture-publisher.mjs";
 
 const MARKER = "TEST_ONLY_NOT_A_PRODUCTION_ARTIFACT.txt";
@@ -23,7 +23,6 @@ const windowsHelpers = [
   ["windowsReparseInspector", "native/windows-reparse-inspector/win-x64", verifyWindowsReparseInspectorPair, true],
   ["windowsStaleLockReclaimer", "native/windows-stale-lock-reclaimer/.dist/win-x64", verifyWindowsStaleLockReclaimerPair, false],
   ["windowsStardewFolderPicker", "native/windows-stardew-folder-picker/.dist/win-x64", verifyWindowsStardewFolderPickerPair, false],
-  ["windowsBootstrapGuardian", "native/windows-bootstrap-guardian/.dist/win-x64", verifyWindowsBootstrapGuardianPair, false],
 ];
 
 /**
@@ -102,8 +101,8 @@ async function copyConfiguredWindowsHelpers({ hostRoot, stagingRoot, config, ori
     const sourceRoot = resolve(hostRoot, sourcePath);
     const sourceDescriptor = configKey === "windowsReparseInspector"
       ? descriptor
-      : { ...descriptor, destination: configKey === "windowsBootstrapGuardian" ? "." : "win-x64" };
-    const source = await verify({ root: configKey === "windowsReparseInspector" ? hostRoot : (configKey === "windowsBootstrapGuardian" ? sourceRoot : resolve(sourceRoot, "..")), descriptor: sourceDescriptor });
+      : { ...descriptor, destination: "win-x64" };
+    const source = await verify({ root: configKey === "windowsReparseInspector" ? hostRoot : resolve(sourceRoot, ".."), descriptor: sourceDescriptor });
     const destinationRoot = resolve(stagingRoot, descriptor.destination);
     for (const name of [descriptor.helper, descriptor.manifest]) {
       const destination = resolve(destinationRoot, name);
@@ -149,6 +148,9 @@ export async function publishTestArtifact({ hostRoot, emittedRoot, outputRoot, r
       const from = resolve(emittedRoot, item); const to = resolve(staging, item); await regular(from, "test_emitted_source_invalid"); await mkdir(dirname(to), { recursive: true }); await copyFile(from, to);
     }
     const origins = await copyApprovedResources({ hostRoot, stagingRoot: staging, config });
+    if (config.stardewActionSurfaceContract !== undefined) {
+      for (const [path, origin] of await ensureStardewActionSurfaceContract({ stagingRoot: staging, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+    }
     await copyRuntime(staging, runtimeSource, origins);
     // The fixture stager reproduces the production shape: the generation owns its
     // closure tree and resolves it in place, so tests cannot pass via the
@@ -184,11 +186,6 @@ export async function publishTestArtifact({ hostRoot, emittedRoot, outputRoot, r
       await writeFile(sidecarPath, `${JSON.stringify({ ...staged, inventoryDigest: inventory.digest })}\n`);
       await verifyPublishedVoiceGateway({ artifactRoot: staging, descriptor: config.voiceGateway, expectedInventoryDigest: inventory.digest });
     }
-    if (process.platform === "win32" && config.windowsBootstrapGuardian !== undefined) {
-      const verified = await verifyWindowsBootstrapGuardianPair({ root: staging, descriptor: config.windowsBootstrapGuardian });
-      const manifestSha256 = digest(await readFile(verified.manifest));
-      await writeFile(resolve(staging, "guardian-admission.json"), `${JSON.stringify({ schema: "gamebuddy-host-guardian-admission/v1", inventoryDigest: inventory.digest, helperPath: `${config.windowsBootstrapGuardian.destination}/${config.windowsBootstrapGuardian.helper}`, manifestPath: `${config.windowsBootstrapGuardian.destination}/${config.windowsBootstrapGuardian.manifest}`, helperSha256: verified.helperSha256, manifestSha256, manifestSchemaVersion: 1, manifestProtocolVersion: 1, manifestRid: "win-x64", manifestHelperFileName: config.windowsBootstrapGuardian.helper })}\n`, { flag: "wx" });
-    }
     const admission = testAdmission(inventory, generation, config.bundledRuntime);
     await writeFile(resolve(staging, ADMISSION), admission, { flag: "wx" });
     await rename(staging, finalRoot);
@@ -208,6 +205,9 @@ async function selectedTestArtifact({ hostRoot, outputRoot }) {
   const config = testConfig(await readArtifactConfig(hostRoot), { runtimePath: "runtime/node.exe", bootstrapPath: "bootstrap/entry/desktop-host-entry.internal.js" });
   const manifest = JSON.parse(await readFile(resolve(artifactRoot, "production-inventory.json"), "utf8"));
   const origins = new Map(config.resources.map((resource) => [resource.destination, { kind: "allowlisted_resource", source: resource.source, destination: resource.destination, config: "production-artifact.config.json" }]));
+  if (config.stardewActionSurfaceContract !== undefined) {
+    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
+  }
   if (process.platform === "win32") {
     for (const [configKey, , verify, hasAudit] of windowsHelpers) {
       const descriptor = config[configKey];
@@ -241,6 +241,6 @@ async function selectedTestArtifact({ hostRoot, outputRoot }) {
   return { ...inventory, generation: pointer.generation, artifactRoot };
 }
 export async function assertCompleteTestArtifact(options) { return selectedTestArtifact(options); }
-export async function resolveTestArtifactEntry({ hostRoot, outputRoot, entry }) { if (typeof entry !== "string" || !/^[A-Za-z0-9._-]+\.js$/.test(entry)) throw new Error("test_entry_not_configured"); const config = await readArtifactConfig(hostRoot); if (!config.entryRoots.includes(entry)) throw new Error("test_entry_not_configured"); const selected = await selectedTestArtifact({ hostRoot, outputRoot }); const entryPath = resolve(selected.artifactRoot, entry); if (!inside(selected.artifactRoot, entryPath)) throw new Error("test_entry_not_configured"); await regular(entryPath, "test_entry_missing"); return { ...selected, entryPath, artifactKind: "test" }; }
+export async function resolveTestArtifactEntry({ hostRoot, outputRoot, entry }) { if (typeof entry !== "string" || !/^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.js$/.test(entry)) throw new Error("test_entry_not_configured"); const config = await readArtifactConfig(hostRoot); if (!config.entryRoots.includes(entry)) throw new Error("test_entry_not_configured"); const selected = await selectedTestArtifact({ hostRoot, outputRoot }); const entryPath = resolve(selected.artifactRoot, entry); if (!inside(selected.artifactRoot, entryPath)) throw new Error("test_entry_not_configured"); await regular(entryPath, "test_entry_missing"); return { ...selected, entryPath, artifactKind: "test" }; }
 export async function recheckTestArtifactEntry({ hostRoot, selected }) { const rechecked = await selectedTestArtifact({ hostRoot, outputRoot: resolve(selected.artifactRoot, "..", "..") }); if (rechecked.generation !== selected.generation || rechecked.digest !== selected.digest) throw new Error("test_selected_generation_integrity_mismatch"); await regular(selected.entryPath, "test_entry_missing"); return selected; }
 export async function resolveTestArtifactModule({ selected, module }) { if (typeof module !== "string" || !/^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.js$/.test(module)) throw new Error("test_module_not_configured"); const modulePath = resolve(selected.artifactRoot, module); if (!inside(selected.artifactRoot, modulePath)) throw new Error("test_module_escapes_generation"); const entry = selected.entries.find((value) => value.path === module); if (entry?.type !== "file" || digest(await readFile(modulePath)) !== entry.sha256) throw new Error("test_module_integrity_mismatch"); return { ...selected, module, modulePath }; }

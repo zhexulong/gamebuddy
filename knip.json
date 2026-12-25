@@ -1,4 +1,6 @@
 {
+  // Same-file exports are not API surface; the linter/compiler already catch dead locals.
+  "ignoreExportsUsedInFile": true,
   "workspaces": {
     ".": {
       "entry": [
@@ -17,6 +19,11 @@
         // `RUNNER_FILE_PATTERN` (gates/stardew/check-stardew-live-runner-coverage.mjs:112, and the same shape in
         // gates/stardew/audit-stardew-native-local-runner-contract.mjs:202) and `benchFiles()`
         // (tools/perf/run-benchmarks.mjs:28 - `readdirSync(...).filter(name => name.endsWith(".bench.mjs"))`).
+        // Invoked by the `prelive:clean` script after `--`, so knip's script arg reader does not see it as the node target.
+        "tools/run-prelive-clean.mjs",
+        // Frozen Chat/Tavern mounted debt report: no workflow invokes it after the release lane stopped running
+        // non-blocking frozen browser work; kept for manual debt evidence and named by tavern.json.
+        "tools/run-tavern-frontend-conformance.mjs",
         "tools/run-stardew-native-local-player-*-smoke.mjs",
         "tools/perf/*.bench.mjs",
 
@@ -25,7 +32,6 @@
         // unused would remove a working gate. `report-run-cost.mjs` is run by `run-chat-live-audit.mjs` and imports
         // `run-cost-usage.mjs`; `check-lockfile-freeze.mjs` is spawned twice by `scripts/pre-commit.mjs`.
         "tools/lib/chat-run-audit.mjs!",
-        "tools/lib/stardew-decompile-root.mjs!",
         "tools/lib/stardew-native-multiplayer-sensitivity.mjs!",
         "tools/lib/stardew-native-smoke-harness-v1.mjs!",
         "tools/lib/stardew-shared-world-navigation.mjs!",
@@ -71,7 +77,6 @@
         "tools/run-stardew-body-smoke.mjs",
         "tools/run-stardew-bridge-disconnect-smoke.mjs",
         "tools/run-stardew-bridge-reconnect-smoke.mjs",
-        "tools/run-stardew-native-local-player-clear-debris-probe.mjs",
         "tools/run-stardew-native-local-stop-deadline-probe.mjs",
 
         // Named by a gate that judges the file, or the generator of an artifact a gate compares byte for byte.
@@ -81,7 +86,6 @@
         "tools/lib/source-citation.mjs", // imported by gates/stardew/check-stardew-source-citations.mjs:87
         "tools/lib/stardew-actor-holds.mjs", // imported by gates/stardew/check-stardew-actor-admissibility.mjs:80
         "tools/live-run/stardew/capability-audit.mjs", // read by tools/live-run/stardew/run-stardew-native-local-agent-ab-live.support.mjs:48
-        "tools/live-run/stardew/stardew-world-survival-live.mjs", // silent-catch site row in tools/lib/silent-failure.mjs:691
         "tools/record-stardew-live-receipts.mjs", // regenerates host/src/test-fixtures/stardew-live-receipts.json, named by gates/stardew/check-stardew-action-promotion.mjs:48
         "tools/run-windows-sensevoice-final-transcript-gate.mjs", // read by tools/lib/voice-gateway-probe-client.test.mjs:54
         "tools/run-windows-voice-output-gate.mjs", // read by tools/lib/voice-gateway-probe-client.test.mjs:53
@@ -108,21 +112,33 @@
         // `runbook:` rows are weaker evidence than an import edge and say so: nothing loads these two, a person runs
         // them by hand after reading the line.
         "tools/diagnose-chat-turn-abort.mjs", // runbook: design/architecture/historian-prompt-rubric.md:215
-        "tools/grade-historian-voice.mjs" // runbook: design/architecture/historian-prompt-rubric.md:322
+        "tools/grade-historian-voice.mjs", // runbook: design/architecture/historian-prompt-rubric.md:322
+
+        // Manual/runbook probes, and tools spawned by name or read by path rather than statically imported.
+        "tools/ab-historian-voice.mjs", // runbook: .agents/skills/stardew-live-loop/SKILL.md:111 and design/tasks/active/stardew-multiday-loop-and-harness-hardening-implementation.md:61
+        "tools/check-paired-run-locale.mjs", // tools/check-paired-run-locale.test.mjs:17 joins the path
+        "tools/config-field-classifications.generated.mjs", // gates/product/check-config-field-classification.mjs:72 reads it by path
+        "tools/luanti-second-implementation/run-adapter-probe.mjs", // manual second-implementation probe; tools/luanti-second-implementation/README.md
+        "tools/luanti-second-implementation/adapter/adapter.mjs", // spawned by run-adapter-probe.mjs:46
+        "tools/luanti-second-implementation/run-host-probe.mjs", // manual Host-path second-implementation probe; tools/luanti-second-implementation/README.md
+        "tools/probe-companion-memory-controls.mjs", // runbook: design/tasks/active/companion-proactive-life-progress-and-live-ledger.md
+        "tools/run-companion-classify-scoring.mjs", // runbook: design/tasks/active/emotional-memory-hooks-and-dreamer-historian-adaptation-plan.md:254
+        "tools/run-memory-fold-live-gate.mjs", // runbook: design/architecture/historian-prompt-rubric.md:262
+        "tools/run-stardew-paired-channel-smoke.mjs", // spawned by run-stardew-multiplayer-live-loop.mjs:67
+        "tools/live-run/slices/double-navigate.mjs", // manual slice: tools/live-run/slices/harness.mjs:6
+        "tools/live-run/slices/orphaned-sleep.mjs", // manual slice: tools/live-run/slices/harness.mjs:6
+        "tools/live-run/slices/outdoor-sleep.mjs", // manual slice: tools/live-run/slices/harness.mjs:6
+        "tools/live-run/slices/patch-3x20.mjs", // manual slice: design/tasks/active/stardew-coding-harness-loop-closure-plan.md:189
+        "tools/migrate-runner-to-template.mjs!", // entry point of the template migration tool; its exported template constants are its interface
       ],
       "project": [
         "tools/**/*.mjs"
       ],
       "ignoreDependencies": [
-        // @biomejs/biome is used, but through a path knip cannot follow. knip resolves a
-        // dependency from a package.json script's binary token (`lint: "biome lint ..."`,
-        // `format:check: "biome format ..."`) or from the import graph. Both formatter and
-        // linter now go through tools/scripts/check-{format,lint}-ratchet.mjs, which spawn
-        // node_modules/@biomejs/biome/bin/biome by absolute path; 76cb49da (2026-10-14)
-        // turned the last of those two script tokens into a ratchet call, so the only
-        // signal knip had disappeared while the dependency stayed load-bearing. Dropping
-        // it would break both ratchets; this names the one dependency and why.
-        "@biomejs/biome"
+        // vendor/magic-context is excluded from the pnpm workspace and built with Bun;
+        // its extension sources import these host packages through the vendor resolver.
+        "@earendil-works/pi-coding-agent",
+        "@opencode-ai/plugin"
       ]
     },
     "packages/game-action-program": {
@@ -137,8 +153,8 @@
         "src/main.ts!",
         "src/runtime-core.internal.ts!",
         "src/voice-gateway-client.ts!",
-        "src/stardew-attachment.ts!",
-        "src/farmhand-companion-preview.ts!",
+        "src/games/stardew/stardew-attachment.ts!",
+        "src/composition/stardew/farmhand-companion-preview.ts!",
         "src/tavern/player-turn-acceptance.ts!",
         "src/tavern/provider-attempt-claim.ts!",
         "src/tavern/chat-provider-start.ts!",
@@ -153,12 +169,12 @@
         //   desktop-presentation-admission-{chat-only,management,owner}-worker.ts
         //     <- host/src/composition/desktop-presentation-admission-owner.private.test.ts:73,109,201
         "src/composition/desktop-host-composition-drain-fixture-worker.ts!",
-        "src/composition/stardew/player-launched-companion-target-operational-fixture-worker.ts!",
-        "src/composition/stardew/player-launched-operational-gate-drain-fixture-worker.ts!",
+        "src/composition/stardew/player-launched-companion-target-operational-fixture-worker.test-support.ts!",
+        "src/composition/stardew/player-launched-operational-gate-drain-fixture-worker.test-support.ts!",
         "src/test-fixtures/desktop-presentation-admission-chat-only-worker.ts!",
         "src/test-fixtures/desktop-presentation-admission-management-worker.ts!",
         "src/test-fixtures/desktop-presentation-admission-owner-worker.ts!",
-        "src/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.ts",
+        "src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.test-support.ts",
         "src/wire-declaration.test-support.ts!",
         "src/test-support/deterministic-bridge.ts!",
         "src/test-fixtures/semantic-initial-chat-process-worker.ts",
@@ -167,36 +183,28 @@
         "scripts/compile-default-companion-preset.mjs!",
         "src/game-browser-contract/index.ts!",
         "src/game-adapter-contract/index.ts!",
-        "src/game-adapter-contract/fake-adapter.fixture-worker.ts!",
+        "src/game-adapter-contract/fake-adapter.fixture-worker.test-support.ts!",
+        "src/game-adapter-host/observation-adapter.fixture-worker.test-support.ts!", // host/src/game-adapter-host/adapter-process.test.ts:28
         "src/tavern/types.ts!",
         "src/tavern/provider-catalog.ts!",
         "src/tavern/connection-store.ts!",
         "src/tavern/companion-world-book-service.ts!",
         "src/tavern/st-card-import-history.ts!",
-        "src/snapshot-projection.ts!",
         "src/native-companion-content.ts!",
         "src/host-service.ts!",
         "src/event-pump.ts!",
         "src/identity-profile.ts!",
-        "src/action-registry.ts!",
-        "src/stardew-compatibility.ts!",
         "src/settings/player-preference-store.ts!",
         "src/composition/desktop-host-composition.ts!",
-        "src/composition/stardew/stardew-guardian-platform.ts!",
-        "src/games/stardew/provider.ts!",
-        "src/stardew-ai-client-process-owner.ts!",
-        "src/games/stardew/lifecycle/stardew-role-lifecycle-projection.internal.ts!",
         "src/voice-gateway-artifact-admission.ts!",
         "scripts/dotnet-sdk-lock.mjs!",
         "scripts/run-tests.mjs!",
-        "src/containment/runtime/contract/game-runtime.ts!",
-        "src/stardew-logical-action-recovery-journal.ts!",
-        "src/composition/stardew/stardew-native-role-launch-plan.private.ts!",
         "src/continuity-semantic-deployment-composition/continuity-semantic-chat-facade.internal.ts!",
-        "src/games/stardew/lifecycle/stardew-private-bootstrap-composer.test-fixtures.ts!",
-        "src/containment/auth/desktop-guardian-session.internal.ts!",
         "src/continuity-semantic-store/continuity-semantic-production-store.ts!",
-        "src/tavern/world-info-management/tavern-lorebook-importer.ts!"
+        "src/tavern/world-info-management/tavern-lorebook-importer.ts!",
+        "src/action-policy/action-policy.test-support.ts!", // compiled-test-bootstrap.mjs:7 imports dist-test/action-policy/action-policy.test-support.js
+        "src/config-field-classifications.generated.ts", // check-fact-seams.mjs reads the generated contract output by path
+        "scripts/build-tavern-preset.mjs", // runbook: generates the reviewed default-companion card/worldbook assets
       ],
       "project": [
         "src/**/*.{ts,tsx,mjs}",
@@ -223,7 +231,8 @@
         "src/components/memory-notebook-labels.ts!",
         "tests/**/*.mjs",
         "tests/**/*.ts",
-        "src/composed-reference-game-browser-api.ts!"
+        "src/composed-reference-game-browser-api.ts!",
+        "src/stardew-cabin-occupancy-unknown-reasons.generated.ts", // generated contract output read by tools/check-fact-seams.mjs:317
       ],
       "project": [
         "src/**/*.{ts,tsx,mjs}"
@@ -272,6 +281,9 @@
     "where.exe",
     "taskkill.exe",
     "game-action",
-    "reg"
+    "reg",
+    "icacls.exe",
+    "tasklist.exe",
+    "dotnet-stryker"
   ]
 }

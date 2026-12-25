@@ -278,6 +278,9 @@ test("a document with no readable order is refused by name, never read as everyt
 
 test("every marker in the table is either the one cut or a slot, and exactly one says cut", () => {
   const kinds = Object.values(PRESET_MARKERS);
-  assert.deepEqual(kinds.filter((kind) => kind === "cut"), ["cut"]);
+  assert.deepEqual(
+    kinds.filter((kind) => kind === "cut"),
+    ["cut"],
+  );
   assert.ok(kinds.filter((kind) => kind === "slot").length > 0);
 });

@@ -27,7 +27,7 @@ import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository
  */
 
 const repositoryRoot = findRepositoryRoot(import.meta.url);
-const gatePath = join(repositoryRoot, "tools", "check-preset-round-trip.mjs");
+const gatePath = join(repositoryRoot, "gates", "product", "check-preset-round-trip.mjs");
 const builtStore = join(repositoryRoot, "host", "dist-test", "tavern", "preset-store.js");
 const REQUIRES_HOST_BUILD = existsSync(builtStore)
   ? false

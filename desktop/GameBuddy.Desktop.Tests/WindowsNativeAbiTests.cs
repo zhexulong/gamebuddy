@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using Xunit.Sdk;
 
 namespace GameBuddy.Desktop.Tests;
 
@@ -43,13 +44,13 @@ public sealed class WindowsNativeAbiTests
     [Fact]
     public void Windows_CreateFileW_read_share_handle_allows_direct_CreateProcessW_of_a_disposable_fixture()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
 
         var directory = Path.Combine(Path.GetTempPath(), "GameBuddy.Desktop.Tests", "WindowsNativeAbi", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
         {
-            var executable = Path.Combine(directory, "RoleRootFixture.exe");
+            var executable = Path.Combine(directory, "WindowsAbiReportFixture.exe");
             File.Copy(DisposableFixtureExecutable(), executable);
             var report = Path.Combine(directory, "report.txt");
             using var admitted = WindowsNative.CreateFile(
@@ -95,7 +96,7 @@ public sealed class WindowsNativeAbiTests
     [Fact]
     public async Task Windows_synchronous_bootstrap_pipe_io_writes_reads_closes_and_cancels_without_an_async_handle_mode()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) throw SkipException.ForSkip("Requires Windows.");
 
         Assert.True(WindowsNative.CreatePipe(out var reader, out var writer, IntPtr.Zero, 0));
         using (reader)
@@ -171,7 +172,7 @@ public sealed class WindowsNativeAbiTests
 
     private static string DisposableFixtureExecutable()
     {
-        var path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "host", "native", "windows-bootstrap-guardian", ".dist", "fixtures", "RoleRootFixture.exe"));
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "WindowsAbiReportFixture", "WindowsAbiReportFixture.exe");
         Assert.True(File.Exists(path), $"The Windows-native ABI fixture is unavailable: {path}");
         return path;
     }

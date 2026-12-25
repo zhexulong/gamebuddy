@@ -258,6 +258,44 @@ test("a declared root that overlaps the durable root is refused instead of empti
   assert.equal(await readFile(join(misDeclared.presentationRoot, "keep"), "utf8"), "durable");
 });
 
+test("an overlapping root is refused when its path differs from the durable root only by case", async () => {
+  const layout = await realLayout();
+  const misDeclared = { ...layout, presentationRoot: join(layout.dataRoot.toUpperCase(), "presentation") };
+  await mkdir(misDeclared.presentationRoot, { recursive: true });
+  await writeFile(join(misDeclared.presentationRoot, "keep"), "durable", "utf8");
+
+  await assert.rejects(
+    clearTemporaryData(misDeclared, probe()),
+    (error: unknown) =>
+      error instanceof TemporaryDataClearRefused && error.code === "temporary_data_path_outside_declared_roots",
+  );
+  await assert.rejects(
+    inspectTemporaryData(misDeclared, probe()),
+    (error: unknown) =>
+      error instanceof TemporaryDataClearRefused && error.code === "temporary_data_path_outside_declared_roots",
+  );
+  assert.equal(await readFile(join(misDeclared.presentationRoot, "keep"), "utf8"), "durable");
+});
+
+test("the clear refuses while the updater is active with an empty staging directory", async () => {
+  const layout = await realLayout();
+  await writeHostExitRecord(layout, "host-exit-1-7.json", "{}\n");
+  await mkdir(updateStagingDirectory(layout), { recursive: true });
+  await writeFile(join(layout.programRoot, ".update-active"), "{}\n", "utf8");
+  assert.deepEqual(await readdir(updateStagingDirectory(layout)), []);
+
+  assert.equal((await inspectTemporaryData(layout, probe())).updateInFlight, true);
+  await assert.rejects(
+    clearTemporaryData(layout, probe()),
+    (error: unknown) => error instanceof TemporaryDataClearRefused && error.code === "temporary_data_update_in_flight",
+  );
+  assert.deepEqual(await readdir(declaredTemporaryDataRoots(layout)[1]!.directory), ["host-exit-1-7.json"]);
+
+  await rm(join(layout.programRoot, ".update-active"));
+  const report = await clearTemporaryData(layout, probe());
+  assert.equal(report.removedFiles, 1);
+});
+
 test("the maintenance handle reports the presentation root busy exactly while the presenter serves", async () => {
   const layout = await realLayout();
   await writeHostExitRecord(layout, "host-exit-1-7.json", "{}\n");
@@ -287,12 +325,13 @@ test("the maintenance handle reports the presentation root busy exactly while th
 test("the maintenance handle refuses when a root is no longer the admitted object", async () => {
   const layout = await realLayout();
   await writeHostExitRecord(layout, "host-exit-1-7.json", "{}\n");
-  let reads = 0;
-  const maintenance = await createDesktopTemporaryDataMaintenance(layout, async () => {
-    reads += 1;
-    const admitted: TemporaryDataRootIdentity = { volumeIdentity: "v", fileId: "f", isReparsePoint: false };
-    return reads <= 2 ? admitted : { volumeIdentity: "v", fileId: "swapped", isReparsePoint: false };
-  });
+  let swapped = false;
+  const maintenance = await createDesktopTemporaryDataMaintenance(layout, async () => ({
+    volumeIdentity: "v",
+    fileId: swapped ? "swapped" : "f",
+    isReparsePoint: false,
+  }));
+  swapped = true;
 
   await assert.rejects(
     maintenance.clear(),
@@ -300,4 +339,60 @@ test("the maintenance handle refuses when a root is no longer the admitted objec
       error instanceof TemporaryDataClearRefused && error.code === "temporary_data_root_identity_unverified",
   );
   assert.deepEqual(await readdir(declaredTemporaryDataRoots(layout)[1]!.directory), ["host-exit-1-7.json"]);
+});
+
+test("the maintenance handle re-verifies the host-exit root itself, not only its parent", async () => {
+  const layout = await realLayout();
+  await writeHostExitRecord(layout, "host-exit-1-7.json", "{}\n");
+  const hostExitDirectory = declaredTemporaryDataRoots(layout)[1]!.directory;
+  let hostExitSwapped = false;
+  const maintenance = await createDesktopTemporaryDataMaintenance(layout, async (directory) => ({
+    volumeIdentity: "v",
+    fileId: directory === hostExitDirectory ? (hostExitSwapped ? "swapped" : "host-exit") : "parent",
+    isReparsePoint: false,
+  }));
+  hostExitSwapped = true;
+
+  assert.equal((await maintenance.inspect()).rootIdentityVerified, false);
+  await assert.rejects(
+    maintenance.clear(),
+    (error: unknown) =>
+      error instanceof TemporaryDataClearRefused && error.code === "temporary_data_root_identity_unverified",
+  );
+  assert.deepEqual(await readdir(hostExitDirectory), ["host-exit-1-7.json"]);
+});
+
+test("the maintenance handle refuses host-exit records while the Host live marker is present", async () => {
+  const layout = await realLayout();
+  await writeHostExitRecord(layout, "host-exit-1-7.json", "{}\n");
+  const hostExitDirectory = declaredTemporaryDataRoots(layout)[1]!.directory;
+  const liveMarker = join(layout.operationalRoot, "host-live.json");
+  const identity: TemporaryDataRootIdentity = { volumeIdentity: "v", fileId: "f", isReparsePoint: false };
+  const maintenance: TemporaryDataMaintenance = await createDesktopTemporaryDataMaintenance(
+    layout,
+    async () => identity,
+  );
+  await writeFile(liveMarker, "{}\n", "utf8");
+
+  assert.deepEqual((await maintenance.inspect()).writerOpenRootIds, ["host_exit_records"]);
+  await assert.rejects(
+    maintenance.clear(["host_exit_records"]),
+    (error: unknown) => error instanceof TemporaryDataClearRefused && error.code === "temporary_data_writer_open",
+  );
+  const report = await maintenance.clear();
+  assert.deepEqual(
+    report.roots.map((entry) => [entry.rootId, entry.outcome]),
+    [
+      ["presentation", "cleared"],
+      ["host_exit_records", "writer_open"],
+    ],
+  );
+  assert.deepEqual(await readdir(hostExitDirectory), ["host-exit-1-7.json"]);
+
+  await rm(liveMarker);
+  const cleared = await maintenance.clear(["host_exit_records"]);
+  assert.deepEqual(
+    cleared.roots.map((entry) => [entry.rootId, entry.outcome]),
+    [["host_exit_records", "cleared"]],
+  );
 });

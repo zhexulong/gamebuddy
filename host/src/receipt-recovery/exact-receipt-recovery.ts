@@ -41,9 +41,7 @@ export type RecoveredExecutionReceipt = Readonly<{
  * Instance-bound port exposed only by a freshly authenticated binding. It is intentionally read-only: recovery cannot
  * reissue an action, construct a request, or mint a cancel identity.
  */
-export type ReceiptRecoveryPort<
-  Receipt extends RecoveredExecutionReceipt = RecoveredExecutionReceipt,
-> = Readonly<{
+export type ReceiptRecoveryPort<Receipt extends RecoveredExecutionReceipt = RecoveredExecutionReceipt> = Readonly<{
   queryExecutionReceipt(query: ReceiptRecoveryQuery): Promise<Receipt>;
 }>;
 
@@ -57,13 +55,13 @@ export type ReceiptRecoveryOutcome =
  * There is no retry loop and no connection lifecycle here: a later real binding transition may call it again, and the
  * coordinator remains the only receipt-admission owner.
  */
-export type ReceiptRecoverySupervisor<
-  Receipt extends RecoveredExecutionReceipt = RecoveredExecutionReceipt,
-> = Readonly<{
-  recoverFromFreshBinding(port: ReceiptRecoveryPort<Receipt>): Promise<readonly ReceiptRecoveryOutcome[]>;
-}>;
+export type ReceiptRecoverySupervisor<Receipt extends RecoveredExecutionReceipt = RecoveredExecutionReceipt> =
+  Readonly<{
+    recoverFromFreshBinding(port: ReceiptRecoveryPort<Receipt>): Promise<readonly ReceiptRecoveryOutcome[]>;
+  }>;
 
 /** What a game hands the kernel so a runtime can own exactly one supervised pass. */
+/** @public */
 export type ReceiptRecoverySupervisorFactory<Receipt extends RecoveredExecutionReceipt = RecoveredExecutionReceipt> = (
   coordinator: ActionExecutionCoordinator,
 ) => ReceiptRecoverySupervisor<Receipt>;

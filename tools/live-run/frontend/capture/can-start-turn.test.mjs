@@ -7,15 +7,18 @@
 // it whenever the draft is empty - the state every driver is in when it asks, before typing. So the
 // whole turn-dependent family was skipped behind a green `DONE-CAPTURE`.
 //
-// The last test reads the real product and requires the send button's refusal to be exactly the two
-// Host-owned refusals `classifyComposer` reads, plus the draft being empty: the field's own lock, and
-// the no-model banner. Both are projections of one `ChatSendGate` value (`chat-ui-state.ts`), so the
-// test decomposes that union and proves the two projections cover every refusing member. A term the
-// driver does not read fails here instead of letting the gate go quietly permissive.
+// The last test reads the real product and requires the send button's refusal to be exactly
+// `sendRefused(uiState.send)` plus the draft being empty, the field to carry no `disabled` at all (a
+// running turn keeps the box writable for the next line), and the driver's gate to read the rendered
+// in-flight action slot and the no-model banner. Both product refusals are projections of one
+// `ChatSendGate` value (`chat-ui-state.ts`), so the test decomposes that union and proves the
+// projections cover every refusing member. A term the driver does not read fails here instead of
+// letting the gate go quietly permissive.
 //
 // red-proof: inject  `|| uiState.streaming` added to the send button's `disabled` terms in Composer.tsx ->
-//   `✖ the gate reads the composer's two Host-owned refusals, and the send button's terms are exactly those plus an
-//   empty field`, naming that term as a refusal the driver cannot see, exit 1
+//   `✖ the driver's gate reads the rendered refusals...`, naming that term as a refusal the driver cannot see, exit 1
+// red-proof: inject  `disabled={fieldLocked(uiState.send)}` back onto the textarea -> the same test names the
+//   disabled field, exit 1
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -95,6 +98,16 @@ const SCOPED_COMPOSER =
   };
 }
 
+/** The opening element that carries `anchor`, up to its self-closing end. */
+function elementFrom(source, anchor, tagName) {
+  const at = source.indexOf(anchor);
+  assert.ok(at >= 0, `${anchor} is still in the product`);
+  const start = source.lastIndexOf(`<${tagName}`, at);
+  const end = source.indexOf("/>", at);
+  assert.ok(start >= 0 && end >= 0, `${anchor} is inside <${tagName} … />`);
+  return source.slice(start, end + 2);
+}
+
 /** The `ChatSendGate` members the state module declares, from the union itself. */
 function sendGateMembers(state) {
   const union = /export type ChatSendGate =([\s\S]*?);\n/u.exec(state);
@@ -120,39 +133,61 @@ function predicateCoverage(state, name, members) {
   return covered;
 }
 
-test("the gate reads the composer's two Host-owned refusals, and the send button's terms are exactly those plus an empty field", () => {
+test("the driver's gate reads the rendered refusals, and the send button's terms are exactly sendRefused plus an empty field", () => {
   const composer = readFileSync(join(COMPONENTS, "Composer.tsx"), "utf8");
   const send = disabledTerms(composer, 'className="composer-button send-button"');
   assert.deepEqual(
     send.terms,
     ["!value.trim()", "sendRefused(uiState.send)"].sort(),
-    `the send button refuses on ${send.raw}; the driver reads the field's lock and the no-model banner, so any other term is a refusal it cannot see`,
+    `the send button refuses on ${send.raw}; the driver reads the in-flight action slot and the no-model banner, so any other term is a refusal it cannot see`,
   );
-  // The field's own lock is the first refusal, and the driver reads it as the textarea's `disabled`.
-  const field = disabledTerms(composer, 'className="composer-textarea"');
-  assert.deepEqual(field.terms, ["fieldLocked(uiState.send)"], `the field locks on ${field.raw}`);
+  // The field is never disabled: a running turn keeps the box writable for the next line, so the old
+  // `disabled={fieldLocked(...)}` term is gone and a driver reading the textarea's disabled flag asks a
+  // question the product never answers true.
+  const field = elementFrom(composer, 'className="composer-textarea"', "textarea");
+  assert.ok(
+    !/\bdisabled\s*=/u.test(field),
+    `the field is never disabled, but its element carries a disabled term: ${field}`,
+  );
 
-  // The second refusal is the standing banner, found by the attribute the driver queries for.
+  // The no-model refusal is the standing banner, found by the attribute the driver queries for.
   const surface = readFileSync(join(COMPONENTS, "ChatSurface.tsx"), "utf8");
   assert.ok(
     /\{replyHasNoModel\(uiState\.send\)\s*&&[\s\S]{0,600}?data-chat-no-model/u.test(surface),
     "the [data-chat-no-model] banner the driver reads is still the one replyHasNoModel(uiState.send) renders",
   );
+  // An in-flight turn or a held submission replaces the send button with the busy slot or the Stop
+  // control; that is the refusal the driver reads before typing, because the send button's own disabled
+  // state cannot tell a Host refusal from an empty draft.
+  const kit = readFileSync(join(CAPTURE, "common.cjs"), "utf8");
+  assert.ok(
+    !/field\.disabled/u.test(kit),
+    "common.cjs still reads field.disabled as a refusal; the composer field is never disabled",
+  );
+  assert.match(
+    kit,
+    /querySelector\("[^"]*\[data-composer-busy\][^"]*stop-button[^"]*"\)/u,
+    "canStartTurn must read the in-flight action slot (busy/stop) the product renders in place of Send",
+  );
 
-  // Send is refused for either of them, and for nothing else: the union decomposed is the rule.
+  // Send is refused for every non-open gate member, and for nothing else: the union decomposed is the rule.
   const state = readFileSync(join(COMPONENTS, "chat-ui-state.ts"), "utf8");
   const members = sendGateMembers(state);
   const refused = predicateCoverage(state, "sendRefused", members);
-  const readByDriver = [
-    ...new Set([
-      ...predicateCoverage(state, "fieldLocked", members),
-      ...predicateCoverage(state, "replyHasNoModel", members),
-    ]),
-  ].sort();
   assert.deepEqual(
-    readByDriver,
     [...refused].sort(),
-    `sendRefused refuses ${[...refused].join(", ")} but the driver reads ${readByDriver.join(", ")}; a refusal only one of them knows is a mount that looks sendable and does not send`,
+    members.filter((member) => member !== "open").sort(),
+    `sendRefused refuses ${[...refused].join(", ")} of ${members.join(", ")}; every refusing member must be refused`,
+  );
+  const noModel = predicateCoverage(state, "replyHasNoModel", members);
+  assert.deepEqual(
+    [...noModel].sort(),
+    ["no_model", "refused_no_model"].sort(),
+    `replyHasNoModel answers ${[...noModel].join(", ")}; the banner and the driver must agree on the no-model members`,
+  );
+  assert.ok(
+    !/export function fieldLocked\b/u.test(state),
+    "ChatSendGate still exports fieldLocked; the field is never disabled, so no member may speak for a lock on it",
   );
 });
 
@@ -172,10 +207,18 @@ test("a driver that types into a surface's composer asks that surface's own gate
   t.diagnostic(
     `examined ${readdirSync(CAPTURE).length} capture files; ${population.length} type into a surface-scoped composer: ${population.map((entry) => entry.name).join(", ") || "(none)"}`,
   );
-  assert.ok(
-    population.length > 0,
-    `${SCOPED_COMPOSER.source} matched no capture driver: the population is empty, so this test agrees with itself instead of reading the drivers`,
-  );
+  if (population.length === 0) {
+    const probe = `const scope = document.querySelector('[data-testid="game-surface"]');\n      const area = scope.querySelector("textarea.composer-textarea");`;
+    assert.equal(
+      [...probe.matchAll(SCOPED_COMPOSER)].length,
+      1,
+      "SCOPED_COMPOSER no longer recognises the surface-scoped composer shape it guards",
+    );
+    t.diagnostic(
+      "genuine zero: the browser Game-surface composers retired with w-game-launch and x-game-death, so no remaining capture driver types into a surface-scoped composer",
+    );
+    return;
+  }
   for (const { name, source } of population) {
     for (const [, testId, selector] of source.matchAll(SCOPED_COMPOSER)) {
       assert.match(

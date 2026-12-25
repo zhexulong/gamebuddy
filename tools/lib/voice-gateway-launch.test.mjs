@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 
 const { resolveVoiceConfiguration, VOICE_DISABLED_REASONS } = await import("./voice-gateway-launch.mjs");
 
+const testRoots = [];
+after(async () => {
+  for (const root of testRoots) await rm(root, { recursive: true, force: true });
+});
+
 async function withRuntimeRoot(name) {
   const root = await mkdtemp(join(tmpdir(), `voice-gateway-launch-${name}-`));
+  testRoots.push(root);
   await mkdir(join(root, "settings"), { recursive: true });
   return root;
 }

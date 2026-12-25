@@ -116,7 +116,7 @@ async function mountShell(
   await page.route("**/api/composed-reference-game/v1/game/stardew/cabins", (route) => route.fulfill(jsonOk({ apiVersion: 1, choices: [] })));
   await page.route("**/api/composed-reference-game/v1/game/installation/discovery", (route) => route.fulfill(jsonOk({ apiVersion: 1, candidates: [], diagnostics: [] })));
   await page.route(/\/api\/tavern\/v1\/chats(\?|$)/, (route) => route.fulfill(jsonOk({ apiVersion: 1, chats: [] })));
-  await page.route("**/api/tavern/v1/memory", (route) => route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: null, memories: [], chapters: [] })));
+  await page.route("**/api/tavern/v1/memory", (route) => route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: null, memories: [], chapters: [], notes: [] })));
   await page.route("**/api/tavern/v1/world-info", (route) => route.fulfill(jsonOk({ state: "none", revision: null, items: [] })));
   await page.route("**/api/tavern/v1/settings/voice-preference", (route) =>
     route.fulfill(jsonOk({ revision: 1, disclosureVersion: null, consent: "undecided", decidedAtMs: null, outputDevice: null, persona: null })),

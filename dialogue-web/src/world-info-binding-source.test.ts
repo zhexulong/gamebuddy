@@ -133,3 +133,28 @@ void test("no mounted session is a reconciliation failure, not generation zero",
       error instanceof ReferencePipelineSessionError && error.code === "state_reconciliation_required",
   );
 });
+
+void test("a root with no Chat half is a reconciliation failure, not a missing World Info projection", () => {
+  assert.throws(
+    () => worldInfoBindingSource({ ...root(5, "world-info-rev-5"), chat: null }, 5),
+    (error: unknown) =>
+      error instanceof ReferencePipelineSessionError && error.code === "state_reconciliation_required",
+  );
+});
+
+void test("a mounted Chat with no World Info projection binds no revision at the mounted generation", () => {
+  const snapshot = chatSnapshot(5, "world-info-rev-5");
+  const source = worldInfoBindingSource(
+    {
+      apiVersion: 1,
+      build: { browserContract: "composed_reference_game_browser_api/v1", profileId: COMPOSED_PROFILE_ID },
+      chat: {
+        ...snapshot,
+        chat: snapshot.chat === null ? null : { ...snapshot.chat, worldInfo: null },
+      },
+      game: null,
+    },
+    5,
+  );
+  assert.deepEqual(source, { kind: "mounted", worldInfo: null, selectionGeneration: 5 });
+});

@@ -150,21 +150,6 @@ export async function openGameDrawer(page: Page): Promise<void> {
 }
 
 /**
- * Step 1's other staging control, where the panel keeps it.
- *
- * The Host refuses setup until companion play has been enabled (`gameActivationRequired`), so the
- * guide leads with activation alone and offers setup behind "Already enabled companion play?".
- * A journey that means "set Stardew Valley up" opens that disclosure first - which is also the
- * only way a player reaches it.
- */
-export async function openStagingAlternate(panel: ReturnType<Page["getByRole"]>): Promise<void> {
-  const disclosure = panel.getByTestId("game-guide-step-one-alternate");
-  await expect(disclosure).toBeVisible();
-  await disclosure.locator("summary").click();
-  await expect(disclosure.getByRole("button", { name: "Set up Stardew Valley" })).toBeVisible();
-}
-
-/**
  * The staged projection the Host really produces once the lifecycle owns a
  * staged Player Host (`game-browser-state-provider.test.ts` pins this exact
  * shape): prerequisites met, no instance yet, and the one expected generation.

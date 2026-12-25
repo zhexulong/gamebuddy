@@ -9,6 +9,7 @@
  * sentence for.
  * </p>
  */
+/** @public */
 export const SHORTFALL_FACT_KINDS = Object.freeze([
   "seed_ledger",
   "seed_supply",

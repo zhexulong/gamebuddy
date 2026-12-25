@@ -23,8 +23,10 @@ internal static class InstalledGenerationRollback
         Restored,
         /// <summary>Nothing was installed before this one, so there is nothing to step back to.</summary>
         NothingToRollBack,
-        /// <summary>The stored pointer is absent, unreadable, or names a generation that is no longer present.</summary>
+        /// <summary>The stored pointer names a generation that is no longer present, or is not an ordinary pointer file.</summary>
         TargetUnavailable,
+        /// <summary>A pointer file exists but could not be read; nothing was swapped.</summary>
+        Unreadable,
         /// <summary>The selected pointer is held by a running instance; the swap is refused rather than raced.</summary>
         PointerBusy,
     }
@@ -35,29 +37,62 @@ internal static class InstalledGenerationRollback
     {
         try
         {
-            programRoot = InstalledGenerationPaths.CanonicalDirectory(programRoot);
-            var currentPath = InstalledGenerationPaths.ChildFile(programRoot, "current.json");
-            string rollbackPath;
+            var canonicalRoot = InstalledGenerationPaths.CanonicalDirectory(programRoot);
+
+            var rollbackCandidate = Path.Combine(canonicalRoot, RollbackPointerFileName);
+            FileAttributes rollbackAttributes;
             try
             {
-                rollbackPath = InstalledGenerationPaths.ChildFile(programRoot, RollbackPointerFileName);
+                rollbackAttributes = File.GetAttributes(rollbackCandidate);
             }
-            catch (GuardianLaunchUnavailableException)
+            catch (FileNotFoundException) { return Result.NothingToRollBack; }
+            catch (DirectoryNotFoundException) { return Result.NothingToRollBack; }
+            catch (IOException) { return Result.Unreadable; }
+            catch (UnauthorizedAccessException) { return Result.Unreadable; }
+
+            if ((rollbackAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+                return Result.TargetUnavailable;
+
+            var rollbackPath = InstalledGenerationPaths.ChildFile(canonicalRoot, RollbackPointerFileName);
+
+            byte[] rollbackBytes;
+            try
             {
-                return Result.NothingToRollBack;
+                rollbackBytes = File.ReadAllBytes(rollbackPath);
             }
+            catch (FileNotFoundException) { return Result.NothingToRollBack; }
+            catch (DirectoryNotFoundException) { return Result.NothingToRollBack; }
+            catch (IOException) { return Result.Unreadable; }
+            catch (UnauthorizedAccessException) { return Result.Unreadable; }
 
-            var rollbackBytes = File.ReadAllBytes(rollbackPath);
-            if (!SelectsAnInstalledGeneration(programRoot, rollbackBytes)) return Result.TargetUnavailable;
+            if (!SelectsAnInstalledGeneration(canonicalRoot, rollbackBytes)) return Result.TargetUnavailable;
 
-            var currentBytes = File.ReadAllBytes(currentPath);
-            WriteThroughTemporary(currentPath, rollbackBytes);
-            WriteThroughTemporary(rollbackPath, currentBytes);
-            return Result.Restored;
+            var currentPath = InstalledGenerationPaths.ChildFile(canonicalRoot, "current.json");
+
+            byte[] currentBytes;
+            try
+            {
+                currentBytes = File.ReadAllBytes(currentPath);
+            }
+            catch (FileNotFoundException) { return Result.TargetUnavailable; }
+            catch (DirectoryNotFoundException) { return Result.TargetUnavailable; }
+            catch (IOException) { return Result.Unreadable; }
+            catch (UnauthorizedAccessException) { return Result.Unreadable; }
+
+            if (!CanReplace(currentPath) || !CanReplace(rollbackPath)) return Result.PointerBusy;
+
+            try
+            {
+                WriteThroughTemporary(currentPath, rollbackBytes);
+                WriteThroughTemporary(rollbackPath, currentBytes);
+                return Result.Restored;
+            }
+            catch (IOException) { return Result.PointerBusy; }
+            catch (UnauthorizedAccessException) { return Result.PointerBusy; }
         }
-        catch (GuardianLaunchUnavailableException) { return Result.TargetUnavailable; }
-        catch (UnauthorizedAccessException) { return Result.PointerBusy; }
-        catch (IOException) { return Result.PointerBusy; }
+        catch (HostLaunchUnavailableException) { return Result.TargetUnavailable; }
+        catch (IOException) { return Result.Unreadable; }
+        catch (UnauthorizedAccessException) { return Result.Unreadable; }
     }
 
     /// <summary>
@@ -91,7 +126,18 @@ internal static class InstalledGenerationRollback
         catch (JsonException) { return false; }
         catch (KeyNotFoundException) { return false; }
         catch (InvalidOperationException) { return false; }
-        catch (GuardianLaunchUnavailableException) { return false; }
+        catch (HostLaunchUnavailableException) { return false; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static bool CanReplace(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }

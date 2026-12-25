@@ -150,7 +150,7 @@ export const TARGET_FIELD = Object.freeze({
   // `ExitMine` question from a tile in the same `Buildings` layer, and `DiscoverMineEntranceTargets`
   // publishes both ladder kinds under one opaque id family (`mine_entrance_<16 hex>`), because a caller
   // cannot tell the kinds apart. Declared here rather than adding a snapshot field the action never reads.
-  use_mine_ladder: "MineEntranceTargets",
+  exit_mine: "MineEntranceTargets",
   // `fish_here` names one water tile through the engine's own castable answer (`canFishHere` + `isTileFishable`),
   // published as `waterTargets`; the id each row carries is the address the handler recomputes for that tile before
   // it casts, so a stale row is refused by name rather than cast at.
@@ -178,6 +178,7 @@ export const TARGET_FIELD = Object.freeze({
   // The world-object lane. All three read the lane's single projection, so all three
   // discover their target through `worldObjectTargets`.
   place_owned_object: "WorldObjectTargets",
+  clear_twig: "WorldObjectTargets",
   remove_placed_item: "WorldObjectTargets",
   // The furniture pickup names a piece through the same lane projection: `DiscoverWorldObjectTargets`
   // publishes `placed_furniture` rows with `slot: -1`, because no tool lifts one - the pickup is the
@@ -1268,10 +1269,12 @@ ${read(PLAN_LIFECYCLE_DECLARATIONS)}`,
     else if (!CONTENT_TABLE_REASON_KINDS.includes(row.reasonKind))
       gaps.push({ subject: row.cache, gap: `content_table_reason_invalid:${row.cache}` });
   }
-  if (modSources !== null)
-    for (const cache of Object.keys(CONTENT_TABLE_REASONS))
-      if (!contentRows.some((row) => row.cache === cache))
-        gaps.push({ subject: cache, gap: `stale_content_table_reason:${cache}` });
+  for (const cache of Object.keys(CONTENT_TABLE_REASONS)) {
+    const coveredByTable = coveredByCache.has(cache);
+    const absentFromMeasuredEngine = engine !== null && !enginePopulation.includes(cache);
+    if (modSources !== null && (coveredByTable || absentFromMeasuredEngine))
+      gaps.push({ subject: cache, gap: `stale_content_table_reason:${cache}` });
+  }
   if (engine !== null)
     for (const cache of referenced)
       if (!enginePopulation.includes(cache)) gaps.push({ subject: cache, gap: `content_table_not_in_engine:${cache}` });

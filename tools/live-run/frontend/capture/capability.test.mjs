@@ -23,10 +23,10 @@
 exactly the case that names it.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import {
   continuityLine,
@@ -36,6 +36,17 @@ import {
 } from "./capability.cjs";
 
 const row = (role, text = "x") => ({ role, text });
+
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
+function scratchRoot(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  testRoots.push(root);
+  return root;
+}
 
 test("a chat with an opening greeting is healthy, not duplicated", () => {
   const rows = [row("companion", "opening"), row("player", "hi"), row("companion", "hello")];
@@ -65,7 +76,7 @@ test("an unanswered player line is reported only when the caller says the turn i
 });
 
 test("the worldbook reader takes the always-on entries from the file, not from a list here", () => {
-  const directory = mkdtempSync(join(tmpdir(), "capability-"));
+  const directory = scratchRoot("capability-");
   const path = join(directory, "worldbook.json");
   writeFileSync(
     path,
@@ -99,7 +110,7 @@ test("the worldbook reader takes the always-on entries from the file, not from a
  * neither reading would mean anything.
  */
 test("an entry the book switches off is expected to reach nothing, and flipping the flag changes that", () => {
-  const directory = mkdtempSync(join(tmpdir(), "capability-enabled-"));
+  const directory = scratchRoot("capability-enabled-");
   const path = join(directory, "worldbook.json");
   const book = (enabled) => ({
     entries: [

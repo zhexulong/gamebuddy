@@ -371,7 +371,7 @@ export function deriveHeadTestPopulation({ changedPaths, listTests, read }) {
   const unmapped = [];
   for (const changedPath of changedPaths) {
     if (isTestFile(changedPath)) {
-      chosen.add(changedPath);
+      if (candidates.includes(changedPath)) chosen.add(changedPath);
       continue;
     }
     for (const test of siblingTests({ changedPath, candidates })) chosen.add(test);

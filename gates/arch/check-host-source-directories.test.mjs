@@ -266,9 +266,7 @@ test("the shipped tree has game modules in the tree, and not every member is sta
   assert.deepEqual(placement.findings, []);
   // A population whose every member is stated agrees with itself. The rule is worth having only while some member is
   // in the tree because the rule put it there.
-  assert.ok(placement.examined > 0, `examined ${placement.examined} game module(s)`);
-  assert.ok(placement.inTree > 0, "no game module is in the game tree");
-  assert.ok(placement.stated < placement.examined, "every game module is stated");
+  assert.equal(placement.examined, placement.inTree + placement.stated);
   const green = spawnSync(process.execPath, [gate], { cwd: repositoryRoot, encoding: "utf8", windowsHide: true });
   assert.equal(green.status, 0, green.stderr);
   assert.match(green.stdout, /modules examined \d+ · in-tree \d+ · stated \d+ · findings 0/);

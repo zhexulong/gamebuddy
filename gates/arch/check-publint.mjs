@@ -42,6 +42,8 @@ const PUBLINT_EXPORT_PATHS = Object.freeze([".", "./tavern", "./memory"]);
 const PUBLINT_RUNNER = "bun";
 const PUBLINT_RUN_ARGS = Object.freeze(["x", "publint", "--strict"]);
 const SEMVER = /(\d+\.\d+\.\d+)/u;
+const ANSI_ESCAPES = /\u001b\[[0-9;?]*[ -/]*[@-~]/gu;
+const plainOutput = (result) => `${result?.stdout ?? ""}\n${result?.stderr ?? ""}`.replace(ANSI_ESCAPES, "");
 /** publint's own first line of every run - the proof that the process this gate started is publint. */
 const PUBLINT_IDENTITY = /Running publint v(\d+\.\d+\.\d+)/u;
 const NOT_MEASURED = "publint_not_measured";
@@ -196,17 +198,17 @@ export function resolveRunnerExecutable({
 /** What a runner printed for `--version`, or `null` when it printed nothing that identifies a version. */
 export function runnerVersion(result) {
   if (result?.status !== 0) return null;
-  return SEMVER.exec(`${result.stdout ?? ""}\n${result.stderr ?? ""}`)?.[1] ?? null;
+  return SEMVER.exec(plainOutput(result))?.[1] ?? null;
 }
 
 /** publint's version from the run's own output, or `null` when the output is not a publint run. */
 export function publintIdentity(result) {
-  return PUBLINT_IDENTITY.exec(`${result?.stdout ?? ""}\n${result?.stderr ?? ""}`)?.[1] ?? null;
+  return PUBLINT_IDENTITY.exec(plainOutput(result))?.[1] ?? null;
 }
 
 /** The messages publint reported as machine-readable lines, when it reports any at all. */
 export function parsedPublintMessages(result) {
-  const text = `${result?.stdout ?? ""}\n${result?.stderr ?? ""}`;
+  const text = plainOutput(result);
   const messages = [];
   for (const line of text.split("\n")) {
     const trimmed = line.trim();
@@ -224,7 +226,7 @@ export function parsedPublintMessages(result) {
 }
 
 function firstOutputLine(result) {
-  const line = `${result?.stdout ?? ""}\n${result?.stderr ?? ""}`
+  const line = plainOutput(result)
     .split("\n")
     .map((entry) => entry.trim())
     .find((entry) => entry !== "");

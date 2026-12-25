@@ -47,8 +47,8 @@
  */
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync } from "node:fs";
-import { copyFile, cp, mkdir, readdir, realpath, symlink } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { cp, readdir, realpath, symlink } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
@@ -90,12 +90,7 @@ export const LANE_MOUNTS = Object.freeze([
   { path: "ref", neededBy: "prelive l0b recomputes the action inventory from ref/external/StardewValleyDecompiled" },
 ]);
 
-/**
- * Where the live-run launcher looks for the stale-lock pair. The publisher does not write here - it publishes
- * `host/native/windows-stale-lock-reclaimer/.dist/win-x64` - so a lane that has published and not propagated reports
- * `windows_stale_lock_reclaimer_unavailable:builder_did_not_produce_the_pair`.
- */
-export const LANE_NATIVE_PAIR_ROOT = "native/windows-stale-lock-reclaimer/.dist/win-x64";
+/** The publisher the live-run launcher imports by resolved URL; it writes the pair under its own output root. */
 const NATIVE_PAIR_PUBLISHER = "host/scripts/build-windows-stale-lock-reclaimer.mjs";
 
 function print(line) {
@@ -193,12 +188,6 @@ async function publishNativeHelperPair({ target }) {
     return;
   }
   print(`native: ${relative(target, pair.helperPath)} published from this lane's sources`);
-  const destination = join(target, LANE_NATIVE_PAIR_ROOT);
-  await mkdir(destination, { recursive: true });
-  for (const source of [pair.helperPath, pair.manifestPath]) {
-    await copyFile(source, join(destination, basename(source)));
-  }
-  print(`native: the same pair placed under ${LANE_NATIVE_PAIR_ROOT}, where the live-run launcher checks for it`);
 }
 
 /** Repo-relative package directories under the vendored submodules that carry a built `dist` in this tree. */

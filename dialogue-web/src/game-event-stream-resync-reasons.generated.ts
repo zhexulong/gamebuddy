@@ -3,4 +3,5 @@
 export const GAME_RESYNC_REASONS = ["gap", "epoch_changed", "ambiguous_cursor"] as const;
 
 /** The three closed reasons the Game browser SSE channel emits a stream_resync_required frame. */
+/** @public */
 export type GameResyncReasonV1 = (typeof GAME_RESYNC_REASONS)[number];

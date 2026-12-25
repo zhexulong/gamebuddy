@@ -2,8 +2,6 @@ import { type Static, type TSchema, Type } from "typebox";
 import { Compile, type Validator } from "typebox/compile";
 import { Format } from "typebox/format";
 import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "../stardew-player-window-modes.generated.js";
-import { StardewCabinOccupancyUnknownReasonV1 } from "./stardew-cabin-occupancy-unknown-reasons.generated.js";
-import { StardewCabinQuarantineReleaseV1 } from "./stardew-cabin-quarantine-releases.generated.js";
 import { CompanionModOutcome } from "./companion-mod-outcomes.generated.js";
 
 export const GAME_BROWSER_API_V1 = "game_browser_api/v1" as const;
@@ -13,7 +11,6 @@ const GAME_BROWSER_API_VERSION = 1 as const;
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const OPAQUE_HANDLE_PATTERN = "^[A-Za-z0-9_-]{22,128}$";
-const IDEMPOTENCY_KEY_PATTERN = "^[A-Za-z0-9_-]{22}$";
 
 const isCanonicalUnpaddedBase64Url = (value: string): boolean => {
   if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) return false;
@@ -32,13 +29,6 @@ const OpaqueHandle = Type.String({
   pattern: OPAQUE_HANDLE_PATTERN,
   format: "game-browser-canonical-base64url-v1",
 });
-const IdempotencyKey = Type.String({
-  minLength: 22,
-  maxLength: 22,
-  pattern: IDEMPOTENCY_KEY_PATTERN,
-  format: "game-browser-canonical-base64url-v1",
-});
-const PositiveGeneration = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 const NonNegativeGeneration = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 /** Loose safe identifier for published integration ids and opaque durable session handles (not a proof or canonical handle). */
 const SAFE_ID = Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_-]{1,128}$" });
@@ -63,68 +53,11 @@ const GameProblemCode = Type.Union([
   Type.Literal("idempotency_in_progress"),
   Type.Literal("idempotency_expired"),
   Type.Literal("game_unavailable"),
-  Type.Literal("game_prerequisites_missing"),
-  Type.Literal("game_instance_not_found"),
-  Type.Literal("game_attachment_conflict"),
-  Type.Literal("game_operation_in_progress"),
-  Type.Literal("stardew_cabin_choice_stale"),
-  Type.Literal("stardew_manifest_handoff_uncertain"),
-  Type.Literal("game_runtime_unavailable"),
-  // The launch that never reached the game: the Host's connection to the part that starts the game
-  // can be absent or end mid-command, and a launch frame this side refuses to write never left it
-  // either - in every one of those the game was never asked to start anything, so the refusal is a
-  // refusal and not an outcome the Host cannot state. It is its own code because the nearest two
-  // readings are both false claims here: `state_unavailable` tells the player the result is unknown,
-  // and `game_runtime_unavailable` carries the panel's "the result is uncertain" line, which is what
-  // the panel shows for a refusal whose effect the Host cannot rule out. It names the CONDITION only -
-  // which step failed travels in no field.
-  Type.Literal("game_launch_unreachable"),
-  Type.Literal("game_storage_unavailable"),
-  // The composed reference-game shell's own route and transport refusals. They are
-  // produced by `composed-reference-game-browser.ts` for its bootstrap, state,
-  // lifecycle and game routes, so they belong to this surface's vocabulary rather
-  // than to a client-side allowlist. The client already reads `not_found` as an
-  // absent route and `state_unavailable` (and any 5xx) as retryable.
   Type.Literal("closed"),
   Type.Literal("malformed_request"),
   Type.Literal("not_found"),
   Type.Literal("state_unavailable"),
-  Type.Literal("game_endgame_settlement_unavailable"),
-  // The player's own Stardew settings: the record they edited moved under them. It is a
-  // refusal, not a fault - nothing was written, and the fresh record is the thing to act on.
   Type.Literal("stardew_settings_revision_conflict"),
-  // The player-host role exited: the Guardian that owns the game process reported the
-  // native exit code it ended with, so the cabin handoff cannot be read for a game that is
-  // no longer there. It is its own code because `state_unavailable` is the opposite claim -
-  // the Host does not know - and because the code states the CONDITION only: the exit fact
-  // itself (the code the OS gave) travels in exactly one field, `game.instance.playerHostExitCode`,
-  // and appears nowhere else.
-  Type.Literal("stardew_player_host_exited"),
-  // The other named answer the cabin read gives, which it has produced since 2026-10-28 without
-  // this union declaring it: a live, generation-correlated host world that offers no cabin the
-  // companion may use. Its cure is the game's own - have Robin build one - so it must reach the
-  // player as that fact rather than as an internal error.
-  Type.Literal("stardew_player_host_cabin_missing"),
-  // An earlier attempt still holds the installation registration. The activation route answers
-  // this instead of the generic `state_unavailable` because the two facts have opposite fixes: a
-  // missing registration is the installation step, a held one is "close the game and this
-  // GameBuddy session". It names the CONDITION only - which attempt holds it travels in no field.
-  Type.Literal("stardew_bootstrap_registration_held"),
-  // The create whose world is the player's own. The save slot the new world would be registered on
-  // already binds the world an earlier session created and the recovery deliberately preserved, so
-  // this create refuses instead of taking it over (`STARDEW_GAME_CREATE_WORLD_HELD_BY_PLAYER_RESUME_REQUIRED`,
-  // stardew-production-lifecycle-coordinator.internal.ts:969-970). Its fix is the opposite of the
-  // generic `state_unavailable`'s: retrying create on the same slot fails identically, and the world
-  // the player already has is resumed, never recreated. It names the CONDITION only - which session
-  // holds the world travels in no field.
-  Type.Literal("stardew_game_create_world_held_by_player"),
-  // The create whose slot an earlier GameBuddy attempt still holds. That attempt's lease was not
-  // proven gone, so nothing was finalized and nothing released
-  // (`STARDEW_GAME_CREATE_SLOT_HOLDER_NOT_PROVEN_GONE`, stardew-production-lifecycle-coordinator.internal.ts:950).
-  // Its own code rather than the one above because the two facts have opposite fixes: there the
-  // world is the player's and is resumed, here a leftover attempt of this product is what has to be
-  // closed out. It names the CONDITION only - which attempt holds it travels in no field.
-  Type.Literal("stardew_game_create_slot_held_by_earlier_attempt"),
 ]);
 
 /**
@@ -144,10 +77,10 @@ export const GAME_BROWSER_PROBLEM_CODES_V1: readonly Static<typeof GameProblemCo
 const PrerequisiteStatus = Type.Union([Type.Literal("unknown"), Type.Literal("met"), Type.Literal("failed")]);
 
 /**
- * The Player Host instance slot `game.state.read` publishes.
+ * The game instance slot `game.state.read` publishes.
  *
  * `unread` is the Host's own word for "the read of the player's game produced no fact":
- * the coordinator's Player Host slot answered `unavailable` (the evidence read failed) or
+ * the lifecycle owner's game read answered `unavailable` (the evidence read failed) or
  * `unknown` (a player-external game it could not verify). It is deliberately not `none`,
  * which means "nothing is running yet"; a game the Host has not read has established no
  * instance fact at all. `game-browser/game-browser-state-provider.ts` is its only writer.
@@ -397,10 +330,6 @@ export const GameBrowserStateV1Schema = strictObject({
 
 // ─── Read commands ──────────────────────────────────────────────────────────
 
-export const GamePrerequisitesReadCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-});
-
 export const GameStateReadCommandV1Schema = strictObject({
   apiVersion: ApiVersion,
 });
@@ -498,231 +427,6 @@ export const GameDiscoveryMutationResultV1Schema = Type.Union([
   strictObject({ apiVersion: ApiVersion, status: Type.Literal("reparse_point") }),
 ]);
 export type GameDiscoveryMutationResultV1 = Static<typeof GameDiscoveryMutationResultV1Schema>;
-
-/**
- * How many choices one cabin prompt may offer.
- *
- * Stated here, beside the schema that publishes it, because the client that validates the broker's
- * answer (`composed-reference-game-browser-client.ts`) has to stop at the same number: two copies of
- * `64` agree only until one of them moves.
- */
-export const STARDEW_CABIN_CHOICES_MAX = 64;
-
-export const StardewCabinChoicesV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  choices: Type.Array(
-    strictObject({
-      displayLabel: Type.String({ minLength: 1, maxLength: 128 }),
-      availability: Type.Literal("available"),
-      choiceHandle: Type.String({ minLength: 43, maxLength: 43, format: "game-browser-canonical-base64url-v1" }),
-      expiresAtMs: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
-    }),
-    { maxItems: STARDEW_CABIN_CHOICES_MAX },
-  ),
-});
-
-/**
- * The cabin-quarantine press's answer: the Mod's three answers, with their reason, their cabin, and the
- * two clocks that make the answer evidence instead of a memory.
- *
- * `publishedAtUnixMs` is null exactly when no AUTHENTICATED document answered - an absent, unreadable or
- * forged one carries a stamp nobody can attribute, and publishing it would make the freshness claim
- * unfalsifiable. The world and farmhand the answer is about are deliberately absent: they are the
- * attempt's own identity, they travel nowhere, and the release re-derives them on the Host.
- *
- * Both vocabularies it carries are generated from one contract each
- * (`contracts/stardew-cabin-occupancy-unknown-reasons.v1.json` and
- * `contracts/stardew-cabin-quarantine-releases.v1.json`): the browser cannot import this package, so the
- * union validated here and the array the client validates against are outputs of the same fact, and the
- * Host's probe derives its reason union from the same one (`stardew-attachment.ts`).
- */
-export const StardewCabinOccupancyAnswerV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  occupancy: strictObject({
-    answer: Type.Union([Type.Literal("not_bound"), Type.Literal("already_bound"), Type.Literal("unknown")]),
-    reason: Type.Union([StardewCabinOccupancyUnknownReasonV1, Type.Null()]),
-    cabinId: Type.Union([Type.String({ minLength: 1, maxLength: 128 }), Type.Null()]),
-    boundBy: Type.Union([Type.Literal("companion"), Type.Literal("manifest_farmhand"), Type.Null()]),
-    publishedAtUnixMs: Type.Union([Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }), Type.Null()]),
-    observedAtUnixMs: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
-  }),
-  release: StardewCabinQuarantineReleaseV1,
-});
-
-// ─── Mutation commands ──────────────────────────────────────────────────────
-
-export const GamePrerequisitesSetupCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-});
-
-export const GameLaunchCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedInstanceGeneration: PositiveGeneration,
-});
-
-export const GameStopCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedAttachmentGeneration: PositiveGeneration,
-});
-
-/**
- * `game.resume` names the durable Game session it reconnects. Resume is the one
- * command whose subject is a previously ended activation rather than the live
- * one, so it is the one command that must carry the session's opaque handle: the
- * coordinator resolves it through the store's registered world binding and fails
- * closed on any handle it cannot read. It is an interpretive identity, never a
- * proof and never a launch fact (no path, process, pipe, token or native frame).
- *
- * The key is optional because a resume that names nothing has a real typed
- * answer - `unavailable`, with no activation created - and that is what a
- * session-less command keeps getting. A named handle that resolves to no
- * resumable world is a refusal the coordinator reports by name, so a player is
- * told which session could not be resumed instead of "try again later".
- */
-export const GameResumeCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedAttachmentGeneration: PositiveGeneration,
-  gameSessionId: Type.Optional(SAFE_ID),
-});
-
-/**
- * Minimal strict `game.create` command (boundary card D1). It carries only
- * the selected published integration and the player's explicit continuity
- * binding choice (null = default, no binding). It never carries an expected
- * attachment generation, a gameSessionId (the store mints it), or any
- * bootstrap/native/launch fact. The coordinator mints the store-level
- * creation request identity in its own idempotency slot.
- */
-export const GameCreateCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  integrationId: SAFE_ID,
-  continuityIdentityId: Type.Union([SAFE_ID, Type.Null()]),
-});
-
-/**
- * Redacted outcome of an admitted `game.create` (boundary card D1).
- * `accepted` means the binding/observation is still in progress, `attached`
- * means the world binding and the first activation completed, `unavailable`
- * means the create failed without any resumable half-record. The opaque
- * `gameSessionId` is only an interpretive projection: every later use must be
- * re-verified through the store. The status binds the handle exactly:
- * `accepted`/`attached` always carry the store-minted `gameSessionId` (never
- * null) and `unavailable` always carries null (never an id). It never carries
- * session internals, launch, path, process, token, generation-proof, lease,
- * digest, receipt, or attestation facts.
- */
-export const GameCreateResultV1Schema = Type.Union([
-  strictObject({
-    apiVersion: ApiVersion,
-    status: Type.Union([Type.Literal("accepted"), Type.Literal("attached")]),
-    gameSessionId: SAFE_ID,
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    status: Type.Literal("unavailable"),
-    gameSessionId: Type.Null(),
-  }),
-]);
-
-/**
- * Independent `game.resume.cancel` command (boundary card D3). It is never
- * folded into create and never reuses game.disconnect/game.stop (both require
- * a live attachment); it pins the exact in-flight reconnect attempt via the
- * armed attachment generation, mirroring the resume tuple discipline.
- */
-export const GameResumeCancelCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedAttachmentGeneration: PositiveGeneration,
-});
-
-/**
- * Single-value cancelled outcome (single-literal precedent: game.reopen
- * `reopened`). The Player world and the durable session state are untouched;
- * the session stays resumable.
- */
-export const GameResumeCancelResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  status: Type.Literal("cancelled"),
-});
-
-/**
- * Redacted outcome of an admitted `game.resume`. The strict status vocabulary
- * distinguishes an attempt that is admitted and still in progress from one
- * that established a completed attachment and from an outcome that is
- * unavailable. It never carries session, launch, path, process, token,
- * generation-proof, lease, digest, receipt, or attestation facts.
- */
-export const GameResumeResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  status: Type.Union([Type.Literal("accepted"), Type.Literal("attached"), Type.Literal("unavailable")]),
-});
-
-export const GameReopenActionAuthorityCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedAttachmentGeneration: PositiveGeneration,
-});
-
-/**
- * Redacted outcome of an admitted `game.reopen`. The strict single-value
- * vocabulary reports that the paused action authority was reopened to active
- * by this fresh explicit Game instruction. It never carries session, launch,
- * path, process, token, generation-proof, lease, digest, receipt, or
- * attestation facts.
- */
-export const GameReopenActionAuthorityResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  status: Type.Literal("reopened"),
-});
-
-export const GameDisconnectCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedAttachmentGeneration: PositiveGeneration,
-});
-
-/**
- * Explicit endgame command. This is the only operation that may terminate the
- * Player; ordinary close, AI crash, controller EOF and reconnect failure must
- * never produce it (see the Game session survival task). It is deliberately a
- * separate authenticated operation instead of a flag on `game.stop`, because
- * `game.stop` only stops AI authority and leaves the Player world running.
- */
-export const GameEndgameCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  expectedAttachmentGeneration: PositiveGeneration,
-  confirm: Type.Literal(true),
-});
-
-/**
- * Redacted endgame outcome. `gameended` is projected only from authoritative
- * game state, i.e. after the exact attempt was actually terminated. It never
- * carries session, launch, path, process, token, generation-proof, lease,
- * digest, receipt, or attestation facts.
- */
-export const GameEndgameResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  status: Type.Union([Type.Literal("gameended"), Type.Literal("unavailable")]),
-});
-
-export const StardewCabinConfirmCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  idempotencyKey: IdempotencyKey,
-  choiceHandle: Type.String({ minLength: 43, maxLength: 43, format: "game-browser-canonical-base64url-v1" }),
-  confirmed: Type.Literal(true),
-});
-
-export const StardewCabinConfirmResultV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  status: Type.Literal("manifest_admitted"),
-});
 
 // ─── The player's own Stardew settings ─────────────────────────────────────
 
@@ -856,28 +560,12 @@ export const GameProblemV1Schema = strictObject({
  * array, so an operation added here is checked without touching the gate.
  */
 export const GAME_BROWSER_OPERATION_IDS_V1 = Object.freeze([
-  /** Reserved: no route serves it; the composed state read publishes the prerequisites projection. */
-  "game.prerequisites.read",
-  "game.prerequisites.setup",
   "game.state.read",
-  "game.launch",
-  /** Reserved: no route serves it; the Stardew profile does not list it in its operationIds. */
-  "game.attach",
-  "game.stop",
-  "game.resume",
-  "game.resume.cancel",
-  "game.reopen",
-  "game.disconnect",
-  "game.create",
-  "game.endgame",
   "game.installation.discovery.read",
   "game.installation.discovery.confirm",
   "game.installation.discovery.retry",
   "game.installation.discovery.cancel",
   "game.installation.discovery.manual_picker",
-  "game.stardew.cabins.read",
-  "game.stardew.cabins.confirm",
-  "game.stardew.cabins.occupancy",
   /**
    * The player's own mod settings. Declared as the pair it is: one read the settings
    * surface mounts on, and one revision-checked save. Nothing else about the Mod's
@@ -908,24 +596,7 @@ export type GameBrowserContractReservationV1 = Readonly<{
   readonly reason: string;
 }>;
 
-export const GAME_BROWSER_CONTRACT_RESERVATIONS_V1: readonly GameBrowserContractReservationV1[] = Object.freeze([
-  Object.freeze({
-    kind: "game-operation",
-    member: "game.prerequisites.read",
-    servedBy: "host/src/composed-reference-game-browser.ts",
-    instead: "game.state.read",
-    reason:
-      "by design: the composed state read already publishes the prerequisites projection, so no separate prerequisites operation is planned",
-  }),
-  Object.freeze({
-    kind: "game-operation",
-    member: "game.attach",
-    servedBy: "host/src/composed-reference-game-browser.ts",
-    instead: "game.state.read",
-    reason:
-      "no route serves it; the Stardew profile does not list it in its operationIds, and the composed state read publishes the attachment slot",
-  }),
-]);
+export const GAME_BROWSER_CONTRACT_RESERVATIONS_V1: readonly GameBrowserContractReservationV1[] = Object.freeze([]);
 
 const contractDeclaredOperationIds = new Set<string>(GAME_BROWSER_OPERATION_IDS_V1);
 const contractDeclaredNavigationItemIds = new Set<string>(["game"]);
@@ -1042,30 +713,11 @@ export const GameBrowserContractV1 = Object.freeze({
     GameEventStreamV1Schema,
     GameFactPatchV1Schema,
     GameEventV1Schema,
-    GamePrerequisitesReadCommandV1Schema,
-    GamePrerequisitesSetupCommandV1Schema,
     GameStateReadCommandV1Schema,
-    GameLaunchCommandV1Schema,
-    GameStopCommandV1Schema,
-    GameResumeCommandV1Schema,
-    GameResumeResultV1Schema,
-    GameCreateCommandV1Schema,
-    GameCreateResultV1Schema,
-    GameResumeCancelCommandV1Schema,
-    GameResumeCancelResultV1Schema,
-    GameDisconnectCommandV1Schema,
-    GameEndgameCommandV1Schema,
-    GameEndgameResultV1Schema,
-    GameReopenActionAuthorityCommandV1Schema,
-    GameReopenActionAuthorityResultV1Schema,
     GameDiscoveryReadResultV1Schema,
     GameDiscoveryConfirmCommandV1Schema,
     GameDiscoveryActionCommandV1Schema,
     GameDiscoveryMutationResultV1Schema,
-    StardewCabinChoicesV1Schema,
-    StardewCabinConfirmCommandV1Schema,
-    StardewCabinConfirmResultV1Schema,
-    StardewCabinOccupancyAnswerV1Schema,
     StardewPlayerSettingsV1Schema,
     StardewPlayerSettingsReadCommandV1Schema,
     StardewPlayerSettingsCommandV1Schema,
@@ -1089,25 +741,6 @@ export type GameBrowserStateV1 = Static<typeof GameBrowserStateV1Schema>;
 export type GameEventStreamV1 = Static<typeof GameEventStreamV1Schema>;
 export type GameFactPatchV1 = Static<typeof GameFactPatchV1Schema>;
 export type GameEventV1 = Static<typeof GameEventV1Schema>;
-export type GamePrerequisitesSetupCommandV1 = Static<typeof GamePrerequisitesSetupCommandV1Schema>;
-export type GameLaunchCommandV1 = Static<typeof GameLaunchCommandV1Schema>;
-export type GameStopCommandV1 = Static<typeof GameStopCommandV1Schema>;
-export type GameResumeCommandV1 = Static<typeof GameResumeCommandV1Schema>;
-export type GameCreateCommandV1 = Static<typeof GameCreateCommandV1Schema>;
-export type GameCreateResultV1 = Static<typeof GameCreateResultV1Schema>;
-export type GameResumeCancelCommandV1 = Static<typeof GameResumeCancelCommandV1Schema>;
-export type GameResumeCancelResultV1 = Static<typeof GameResumeCancelResultV1Schema>;
-
-export type GameResumeResultV1 = Static<typeof GameResumeResultV1Schema>;
-export type GameReopenActionAuthorityCommandV1 = Static<typeof GameReopenActionAuthorityCommandV1Schema>;
-export type GameReopenActionAuthorityResultV1 = Static<typeof GameReopenActionAuthorityResultV1Schema>;
-export type GameDisconnectCommandV1 = Static<typeof GameDisconnectCommandV1Schema>;
-export type GameEndgameCommandV1 = Static<typeof GameEndgameCommandV1Schema>;
-export type GameEndgameResultV1 = Static<typeof GameEndgameResultV1Schema>;
-export type StardewCabinChoicesV1 = Static<typeof StardewCabinChoicesV1Schema>;
-export type StardewCabinOccupancyAnswerV1 = Static<typeof StardewCabinOccupancyAnswerV1Schema>;
-export type StardewCabinConfirmCommandV1 = Static<typeof StardewCabinConfirmCommandV1Schema>;
-export type StardewCabinConfirmResultV1 = Static<typeof StardewCabinConfirmResultV1Schema>;
 export type StardewPlayerSettingsV1 = Static<typeof StardewPlayerSettingsV1Schema>;
 export type StardewPlayerSettingsReadCommandV1 = Static<typeof StardewPlayerSettingsReadCommandV1Schema>;
 export type StardewPlayerSettingsCommandV1 = Static<typeof StardewPlayerSettingsCommandV1Schema>;

@@ -18,12 +18,13 @@ import type {
   SpeechDeliverPayload,
   WelcomePayload,
 } from "./adapter-conformance-fixture.js";
-import { GAME_ADAPTER_PROTOCOL, validateGameAdapterMessage } from "./protocol.js";
+import { validateAdapterData } from "./adapter-schema.js";
+import { GAME_ADAPTER_PROTOCOL, validateGameAdapterMessage } from "./contract.js";
 
 const REQUEST_TIMEOUT_MS = 5_000;
 const CHILD_CLOSE_TIMEOUT_MS = 2_000;
 
-type AdapterInitiatedType = "hello" | "session.claim" | "catalog.publish";
+type AdapterInitiatedType = "hello" | "session.claim" | "catalog.publish" | "observation";
 type ObservationReply = GameAdapterWireMessageOf<"observation.result"> | GameAdapterWireMessageOf<"error">;
 
 type PendingRequest = Readonly<{
@@ -81,6 +82,7 @@ function delay(milliseconds: number): Promise<void> {
 
 function waitForExit(child: ChildProcessWithoutNullStreams): Promise<number | null> {
   if (child.exitCode !== null) return Promise.resolve(child.exitCode);
+  if (child.signalCode !== null) return Promise.resolve(null);
   return new Promise((resolve) => {
     child.once("exit", (code) => resolve(code));
   });
@@ -95,6 +97,8 @@ export class AdapterConformanceHost {
   readonly #eventQueue: GameAdapterWireMessage[] = [];
   readonly #sentFrames: GameAdapterWireMessage[] = [];
   readonly #receivedFrames: GameAdapterWireMessage[] = [];
+  readonly #observationKinds = new Map<string, unknown>();
+  readonly #catalogActions = new Map<string, CatalogPublishPayload["actions"][number]>();
   #requestSequence = 0;
   #boundSessionId: string | undefined;
   #stderr = "";
@@ -113,10 +117,10 @@ export class AdapterConformanceHost {
       this.#stderr += chunk.toString("utf8");
     });
     child.stdin.on("error", (error: Error) => this.#fail(new Error(`fake_adapter_stdin_error:${error.message}`)));
-    child.on("exit", (code) => {
+    child.on("exit", (code, signal) => {
       this.#exitCode = code;
       if (!this.#closing) {
-        this.#fail(new Error(`fake_adapter_exited_unexpectedly:${String(code)}`));
+        this.#fail(new Error(`fake_adapter_exited_unexpectedly:${String(code ?? signal ?? "unknown")}`));
       }
     });
   }
@@ -125,7 +129,7 @@ export class AdapterConformanceHost {
     const rootDirectory = await mkdtemp(join(tmpdir(), "gb-game-adapter-conformance-"));
     const journalPath = join(rootDirectory, "side-effects.jsonl");
     await writeFile(journalPath, "", "utf8");
-    const fixturePath = fileURLToPath(new URL("./fake-adapter.fixture-worker.js", import.meta.url));
+    const fixturePath = fileURLToPath(new URL("./fake-adapter.fixture-worker.test-support.js", import.meta.url));
     const child = spawn(process.execPath, [fixturePath, journalPath], {
       stdio: ["pipe", "pipe", "pipe"],
     });
@@ -140,8 +144,17 @@ export class AdapterConformanceHost {
     return this.#receivedFrames;
   }
 
+  get pid(): number | undefined {
+    return this.#child.pid;
+  }
+
   stderrText(): string {
     return this.#stderr;
+  }
+
+  kill(signal: NodeJS.Signals = "SIGKILL"): void {
+    if (this.#child.exitCode !== null || this.#child.signalCode !== null) return;
+    this.#child.kill(signal);
   }
 
   async readSideEffects(): Promise<readonly SideEffectRecord[]> {
@@ -174,10 +187,16 @@ export class AdapterConformanceHost {
     return frame;
   }
 
-  async executeAction(payload: ActionExecutePayload): Promise<GameAdapterWireMessageOf<"action.receipt">> {
+  async executeActionReply(
+    payload: ActionExecutePayload,
+  ): Promise<GameAdapterWireMessageOf<"action.receipt"> | GameAdapterWireMessageOf<"error">> {
     const response = await this.#request("action.execute", payload, this.#requireSessionId());
+    if (response.type === "error") return response;
     if (response.type !== "action.receipt") {
       throw new Error(`expected_action_receipt:${response.type}`);
+    }
+    if (response.payload.catalogRevision !== payload.catalogRevision) {
+      throw new Error("action_receipt_catalog_revision_mismatch");
     }
     if (
       response.payload.actionId !== payload.actionId ||
@@ -186,6 +205,14 @@ export class AdapterConformanceHost {
       !isDeepStrictEqual(response.payload.programContext, payload.programContext)
     ) {
       throw new Error("action_receipt_does_not_correlate_with_request");
+    }
+    return response;
+  }
+
+  async executeAction(payload: ActionExecutePayload): Promise<GameAdapterWireMessageOf<"action.receipt">> {
+    const response = await this.executeActionReply(payload);
+    if (response.type !== "action.receipt") {
+      throw new Error(`expected_action_receipt:${response.type}`);
     }
     return response;
   }
@@ -251,6 +278,7 @@ export class AdapterConformanceHost {
   async close(): Promise<number | null> {
     if (this.#closed) return this.#exitCode;
     this.#closing = true;
+    this.#rejectAll(new Error("fake_adapter_closed"));
     this.#child.stdin.end();
     const exited = await Promise.race([
       waitForExit(this.#child).then(() => true),
@@ -260,7 +288,6 @@ export class AdapterConformanceHost {
       this.#child.kill();
       await Promise.race([waitForExit(this.#child), delay(CHILD_CLOSE_TIMEOUT_MS)]);
     }
-    this.#rejectAll(new Error("fake_adapter_closed"));
     this.#closed = true;
     await rm(this.#rootDirectory, { recursive: true, force: true });
     return this.#exitCode;
@@ -327,6 +354,41 @@ export class AdapterConformanceHost {
     return message;
   }
 
+  #acceptAdapterDeclarationsAndValidateData(message: GameAdapterWireMessage): Error | undefined {
+    if (message.type === "hello") {
+      this.#observationKinds.clear();
+      for (const kind of message.payload.observationKinds) this.#observationKinds.set(kind.kind, kind.result);
+      return undefined;
+    }
+    if (message.type === "catalog.publish") {
+      this.#catalogActions.clear();
+      for (const action of message.payload.actions) this.#catalogActions.set(`${action.id}@${action.version}`, action);
+      return undefined;
+    }
+    const issueError = (issues: ReturnType<typeof validateAdapterData>): Error | undefined =>
+      issues.length === 0
+        ? undefined
+        : new Error(
+            `adapter_frame_schema_invalid:${issues
+              .slice(0, 4)
+              .map((entry) => `${entry.path}:${entry.code}`)
+              .join(",")}`,
+          );
+    if (message.type === "observation" || message.type === "observation.result") {
+      const resultSchema = this.#observationKinds.get(message.payload.kind);
+      if (resultSchema === undefined) return new Error(`adapter_observation_kind_undeclared:${message.payload.kind}`);
+      return issueError(validateAdapterData(resultSchema, message.payload.data, "$.payload.data"));
+    }
+    if (message.type === "action.receipt") {
+      const descriptor = this.#catalogActions.get(`${message.payload.actionId}@${message.payload.actionVersion}`);
+      if (descriptor === undefined)
+        return new Error(`adapter_action_undeclared:${message.payload.actionId}@${message.payload.actionVersion}`);
+      if (message.payload.result === undefined) return undefined;
+      return issueError(validateAdapterData(descriptor.resultSchema, message.payload.result, "$.payload.result"));
+    }
+    return undefined;
+  }
+
   #handleLine(line: string): void {
     let parsed: unknown;
     try {
@@ -341,6 +403,11 @@ export class AdapterConformanceHost {
       return;
     }
     const message = parsed as GameAdapterWireMessage;
+    const validationError = this.#acceptAdapterDeclarationsAndValidateData(message);
+    if (validationError !== undefined) {
+      this.#fail(validationError);
+      return;
+    }
     this.#receivedFrames.push(message);
     const replyTo = "replyTo" in message ? message.replyTo : undefined;
     if (replyTo !== undefined) {
@@ -354,7 +421,12 @@ export class AdapterConformanceHost {
       pending.resolve(message);
       return;
     }
-    if (message.type !== "hello" && message.type !== "session.claim" && message.type !== "catalog.publish") {
+    if (
+      message.type !== "hello" &&
+      message.type !== "session.claim" &&
+      message.type !== "catalog.publish" &&
+      message.type !== "observation"
+    ) {
       this.#fail(new Error(`unexpected_adapter_frame:${message.type}`));
       return;
     }
@@ -493,6 +565,7 @@ function cancelPendingNodes(states: ReadonlyMap<string, NodeState>): void {
 async function dispatchNode(
   host: AdapterConformanceHost,
   programId: string,
+  catalogRevision: number,
   ready: NodeState,
   options: RunProgramOptions,
   scheduledNodeIds: string[],
@@ -502,6 +575,7 @@ async function dispatchNode(
   const receiptPromise = host.executeAction({
     actionId: ready.spec.actionId,
     actionVersion: ready.spec.actionVersion,
+    catalogRevision,
     arguments: ready.spec.arguments,
     actionIdempotencyKey: `act_${programId}_${ready.spec.nodeId}`,
     programContext: { programId, nodeId: ready.spec.nodeId },
@@ -552,7 +626,14 @@ export async function runHostProgram(
     }
     markBlockedNodes(states, stateOf);
     if ([...states.values()].every((node) => node.state === "terminal")) break;
-    await dispatchNode(host, programId, findReadyNode(states, stateOf, programId), options, scheduledNodeIds);
+    await dispatchNode(
+      host,
+      programId,
+      catalog.catalogRevision,
+      findReadyNode(states, stateOf, programId),
+      options,
+      scheduledNodeIds,
+    );
   }
   const outcomes = collectProgramOutcomes(states, programId);
   return {

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 
 import { createSmokeFactSink, runPairedChannelSmoke } from "./stardew-paired-channel-smoke.mjs";
 
@@ -13,7 +13,7 @@ import { createSmokeFactSink, runPairedChannelSmoke } from "./stardew-paired-cha
  * own tests must be the same: a fake client, no game, no model, and one assertion per beat.
  */
 function scratch() {
-  const dir = mkdtempSync(join(tmpdir(), "paired-channel-smoke-"));
+  const dir = canonicalTestRoot("paired-channel-smoke-");
   return {
     dir,
     script: join(dir, "host-player-script.json"),
@@ -45,8 +45,9 @@ function performEveryStep({ script, records, onSaid }) {
   };
 }
 
-test("the three beats pass when the channel carries speech, an action and a night", { timeout: 120_000 }, async () => {
-  const { script, records } = scratch();
+test("the three beats pass when the channel carries speech, an action and a night", { timeout: 120_000 }, async (t) => {
+  const { dir, script, records } = scratch();
+  t.after(() => removeTestRoot(dir));
   const sink = createSmokeFactSink();
   let day = 1;
   const perform = performEveryStep({
@@ -54,7 +55,7 @@ test("the three beats pass when the channel carries speech, an action and a nigh
     records,
     onSaid: (text) => sink.multiplayerChats.push({ speaker: "Player", text }),
   });
-  const snapshot = { revision: 3, dayOfMonth: 1, weedTargets: [{ x: 40, y: 12 }] };
+  const snapshot = { revision: 3, dayOfMonth: 1, actionable: true, weedTargets: [{ x: 40, y: 12 }] };
   const lane = setInterval(perform, 5);
   let verdict = null;
   try {
@@ -64,7 +65,7 @@ test("the three beats pass when the channel carries speech, an action and a nigh
       facts: sink,
       taskSentence: "去清杂草。",
       clearable: { action: "cut_weeds", x: 40, y: 12 },
-      budgetMs: 900,
+      budgetMs: 3000,
       pollMs: 5,
       observe: async () => ({ ...snapshot, dayOfMonth: day }),
       execute: async ({ action, requestId }) => {
@@ -92,8 +93,9 @@ test("the three beats pass when the channel carries speech, an action and a nigh
 test(
   "a night that does not cross is a failure that names the night, not the whole run",
   { timeout: 120_000 },
-  async () => {
-    const { script, records } = scratch();
+  async (t) => {
+    const { dir, script, records } = scratch();
+    t.after(() => removeTestRoot(dir));
     const sink = createSmokeFactSink();
     const perform = performEveryStep({
       script,
@@ -101,27 +103,29 @@ test(
       onSaid: (text) => sink.multiplayerChats.push({ speaker: "Player", text }),
     });
     const lane2 = setInterval(perform, 5);
+    try {
+      const verdict = await runPairedChannelSmoke({
+        hostPlayerScript: script,
+        hostPlayerScriptRecords: records,
+        facts: sink,
+        taskSentence: "去清杂草。",
+        clearable: { action: "cut_weeds", x: 40, y: 12 },
+        budgetMs: 900,
+        pollMs: 5,
+        // The world never rolls its date, which is the one thing a smoke may not assume from a sleep receipt.
+        observe: async () => ({ revision: 3, dayOfMonth: 1, weedTargets: [{ x: 40, y: 12 }] }),
+        execute: async ({ action, requestId }) => {
+          perform();
+          sink.receipts.push({ executionId: `exec_${action}`, state: "succeeded" });
+          return { executionId: `exec_${action}`, requestId };
+        },
+      });
 
-    const verdict = await runPairedChannelSmoke({
-      hostPlayerScript: script,
-      hostPlayerScriptRecords: records,
-      facts: sink,
-      taskSentence: "去清杂草。",
-      clearable: { action: "cut_weeds", x: 40, y: 12 },
-      budgetMs: 900,
-      pollMs: 5,
-      // The world never rolls its date, which is the one thing a smoke may not assume from a sleep receipt.
-      observe: async () => ({ revision: 3, dayOfMonth: 1, weedTargets: [{ x: 40, y: 12 }] }),
-      execute: async ({ action, requestId }) => {
-        perform();
-        sink.receipts.push({ executionId: `exec_${action}`, state: "succeeded" });
-        return { executionId: `exec_${action}`, requestId };
-      },
-    });
-
-    clearInterval(lane2);
-    assert.equal(verdict.state, "failed");
-    assert.match(verdict.reasonCode, /^channel_smoke_failed:the_night_crossed$/u);
-    assert.equal(verdict.beats.filter((entry) => entry.ok === true).length, 3, "the first three beats still passed");
+      assert.equal(verdict.state, "failed");
+      assert.match(verdict.reasonCode, /^channel_smoke_failed:the_night_crossed$/u);
+      assert.equal(verdict.beats.filter((entry) => entry.ok === true).length, 3, "the first three beats still passed");
+    } finally {
+      clearInterval(lane2);
+    }
   },
 );

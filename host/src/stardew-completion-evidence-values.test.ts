@@ -319,6 +319,26 @@ function parseContractSource(name: string, raw: string): ContractModule {
       body: text.slice(brace + 1, closeBrace),
     });
   }
+  for (const match of text.matchAll(/^(?:export\s+)?const\s+([A-Za-z_]\w*)\s*(?::[^=\n]+)?=\s*\(/gmu)) {
+    const openParen = match.index + match[0].length - 1;
+    const closeParen = scanBalanced(text, openParen, "(", ")");
+    if (closeParen < 0) continue;
+    const brace = findFunctionBodyBrace(text, closeParen + 1);
+    if (brace < 0) continue;
+    if (!/^\s*(?::[^=]+)?=>\s*$/u.test(text.slice(closeParen + 1, brace))) continue;
+    const closeBrace = scanBalanced(text, brace, "{", "}");
+    if (closeBrace < 0) continue;
+    const params = splitTopLevel(text.slice(openParen + 1, closeParen), ",", true)
+      .map((parameter) => parameter.trim().split(/[:\s=]/u)[0] ?? "")
+      .filter((parameter) => parameter.length > 0);
+    if (!module.functions.has(match[1] as string)) {
+      module.functions.set(match[1] as string, {
+        name: match[1] as string,
+        params,
+        body: text.slice(brace + 1, closeBrace),
+      });
+    }
+  }
   for (const match of text.matchAll(/^(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*(?::[^=\n]+)?=\s*/gmu)) {
     const start = match.index + match[0].length;
     let index = start;

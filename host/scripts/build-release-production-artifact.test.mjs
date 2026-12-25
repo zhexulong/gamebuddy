@@ -46,6 +46,20 @@ test("protected release gate remains fixed upstream of the no-argument entry", a
   );
 });
 
+test("release Mod build uses pinned Stardew reference assemblies instead of a licensed game install", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  assert.match(
+    workflow,
+    /repository: StardewModders\/mod-reference-assemblies\n\s+ref: [0-9a-f]{40}\n\s+path: \.tmp\/stardew-mod-reference-assemblies/,
+  );
+  assert.match(
+    workflow,
+    /dotnet build integrations\/stardew\/GameBuddy\.Stardew\.csproj -c Release "-p:GamePath=\$gamePath"/,
+  );
+  assert.doesNotMatch(workflow, /dotnet build integrations\/stardew\/GameBuddy\.Stardew\.csproj -c Release\s*$/mu);
+  assert.match(workflow, /reference_assembly_leaked_into_mod_output/);
+});
+
 test("release workflow delegates always cleanup to the no-input owned-root cleanup entry", async () => {
   const workflow = await readFile(workflowPath, "utf8");
   const cleanup = workflowStep(workflow, "Remove this release run's acquisition scratch");

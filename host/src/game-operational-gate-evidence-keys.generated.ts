@@ -13,4 +13,5 @@ export const GAME_OPERATIONAL_GATE_EVIDENCE_KEYS = [
 ] as const;
 
 /** The nine exact wire keys of a game operational gate terminal evidence record shared by the Host validator and operational gate runner. */
+/** @public */
 export type GameOperationalGateEvidenceKey = (typeof GAME_OPERATIONAL_GATE_EVIDENCE_KEYS)[number];

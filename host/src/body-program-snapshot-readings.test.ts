@@ -3,19 +3,18 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
+import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 import {
   type CompiledPlan,
   compilePlanScript,
   PLAN_GUARDED_FAMILIES,
   PLAN_ITERATION_CONDITIONS,
-  type PlanIterationCondition,
   PLAN_ROW_IDENTITY,
   PLAN_SNAPSHOT_READINGS,
+  type PlanIterationCondition,
   type PublishedPlanAction,
   planActionsFromRegistrations,
 } from "./games/stardew/tools/body-program-script.js";
-import type { ActionRegistration, Snapshot } from "./games/stardew/bridge/protocol.js";
 
 /**
  * A DEFENCE THE SUBMITTER CANNOT KNOW IS NOT THE SUBMITTER'S: the arguments that are READINGS of the submit-moment
@@ -230,11 +229,11 @@ function snapshotWith(action: PublishedPlanAction, overrides: Json = {}): Snapsh
 }
 
 /** A literal she could write for one argument: her intentions as she means them, her readings as a stale copy. */
-function literalFor(argument: DeclaredArgument): string {
+function literalFor(argument: DeclaredArgument, tile: Readonly<{ x: number; y: number }> = ROW_TILE): string {
   if (argument.enum !== undefined) return JSON.stringify(argument.enum[0]);
   if (argument.type === "integer") {
-    if (argument.name === "x") return String(ROW_TILE.x);
-    if (argument.name === "y") return String(ROW_TILE.y);
+    if (argument.name === "x") return String(tile.x);
+    if (argument.name === "y") return String(tile.y);
     return String(HER_SLOT);
   }
   if (argument.type === "boolean") return "true";
@@ -243,10 +242,14 @@ function literalFor(argument: DeclaredArgument): string {
   return "{ kind: 'label', label: 'shop' }";
 }
 
-function callScript(action: PublishedPlanAction, omit: readonly string[] = []): string {
+function callScript(
+  action: PublishedPlanAction,
+  omit: readonly string[] = [],
+  tile: Readonly<{ x: number; y: number }> = ROW_TILE,
+): string {
   const fields = action.arguments
     .filter((argument) => !omit.includes(argument.name))
-    .map((argument) => `${argument.name}: ${literalFor(argument)}`);
+    .map((argument) => `${argument.name}: ${literalFor(argument, tile)}`);
   return `builder.${action.actionId}({ ${fields.join(", ")} });`;
 }
 
@@ -374,21 +377,25 @@ test("a copied reading the snapshot does not hold is refused by name at submit t
   assert.ok(fields !== undefined, `the Snapshot type publishes ${family}`);
   const live = snapshotCarrying(bareSnapshot(copying.actionId), family, [rowAt(fields, { x: 79, y: 18 })]);
   const result = compile(
-    [callScript(copying), callScript(copying).replace("expectedTargetId", "expectedTargetId")].join("\n"),
+    [callScript(copying, [], { x: 79, y: 18 }), callScript(copying, [], { x: 80, y: 19 })].join("\n"),
     live,
   );
-  // THE FIRST CALL'S TARGET IS IN THE SNAPSHOT, the second's is not: whichever of the two the surface's own call writes is
-  // refused, and the plan carries only the step that could be bound.
-  assert.ok(
-    result.status === "partial" || result.status === "refused",
+  // THE FIRST CALL'S TARGET IS IN THE SNAPSHOT, the second's is not: the refusal names only the second, and the plan
+  // carries only the step that could be bound.
+  assert.equal(
+    result.status,
+    "partial",
     `a copied target the snapshot does not hold must be refused: ${JSON.stringify(result)}`,
   );
-  const reason = result.status === "partial" || result.status === "refused" ? result.reasonCode : "compiled";
   assert.equal(
-    reason.startsWith(`plan_script_target_not_in_the_submitted_snapshot:${family}:`) ||
-      reason.startsWith("plan_script_target_outside_the_read:"),
-    true,
-    `the refusal names the family to re-read and the tile she named, not ${reason}`,
+    result.reasonCode,
+    `plan_script_target_not_in_the_submitted_snapshot:${family}:80,19`,
+    "the refusal names the family to re-read and the tile she named",
+  );
+  assert.deepEqual(
+    nodesOf(result).map((node) => node.arguments.x),
+    [{ type: "integer", canonicalValue: "79" }],
+    "the step whose target IS in the snapshot still runs",
   );
   // AND THE TILE-ADDRESSED CASE IS THE BODY'S: the same silence on an action that resolves at execution compiles.
   const resolvedAction = PLAN_ACTIONS.find(

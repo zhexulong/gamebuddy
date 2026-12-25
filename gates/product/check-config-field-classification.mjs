@@ -75,16 +75,14 @@ const PATHS = Object.freeze({
 });
 
 /** The production modules that author a game's config. A fixture probe named by one of these is a production leak. */
-const PRODUCTION_BOOTSTRAP = Object.freeze([
-  "host/src/games/stardew/lifecycle",
-  "host/src/composition/stardew/player-launched-companion-target.ts",
-]);
+const PRODUCTION_BOOTSTRAP = Object.freeze(["host/src/composition/stardew"]);
 
-/** The modules that author a config for a role: the bootstrap composer and the launchers. */
+/** The modules that author a config for a role: the player-launched target and the launchers. */
 const INJECTORS = Object.freeze([
-  "host/src/games/stardew/lifecycle",
-  "host/src/composition/stardew/stardew-integration-launcher.ts",
+  "host/src/composition/stardew/player-launched-companion-target.ts",
   "tools/start-farmhand-launcher.ps1",
+  "tools/provision-stardew-multiplayer-profiles.mjs",
+  "tools/lib/stardew-paired-live-player-launch.mjs",
 ]);
 
 const cap = (name) => name[0].toUpperCase() + name.slice(1);

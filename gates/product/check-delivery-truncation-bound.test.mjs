@@ -81,7 +81,7 @@ test("the tree's own delivery takes its ceiling from the transport, and the gate
 });
 
 test("the bound this unit deleted is red, and the finding names it as it is written", () => {
-  const injected = REAL[PACING].replace(`maxChars: ${TRANSPORT_CONSTANT}`, "maxChars: 80");
+  const injected = REAL[PACING].replace(`transportCharBudget(${TRANSPORT_CONSTANT})`, "transportCharBudget(80)");
   assert.notEqual(injected, REAL[PACING], "the fixture must really restore the 80 this gate exists for");
   withFixtureRoot({ [PACING]: injected }, (root) => {
     const reading = readDeliveryBounds(root);
@@ -98,7 +98,7 @@ test("the bound this unit deleted is red, and the finding names it as it is writ
 test("a bound declared through a local constant still resolves, so indirection is not itself a finding", () => {
   // `const SOME_CEILING = MAX_...` is what a layering refactor produces; the gate must follow it rather than refuse it.
   const injected = REAL[PACING]
-    .replace(`maxChars: ${TRANSPORT_CONSTANT}`, "maxChars: SOME_CEILING")
+    .replace(`transportCharBudget(${TRANSPORT_CONSTANT})`, "transportCharBudget(SOME_CEILING)")
     .replace(
       `export const GAME_DELIVERY_PACING`,
       `const SOME_CEILING = ${TRANSPORT_CONSTANT};\n\nexport const GAME_DELIVERY_PACING`,
@@ -117,7 +117,7 @@ test("a bound declared through a local constant still resolves, so indirection i
 
 test("a number hidden behind a constant that is itself a literal is still hand-picked", () => {
   const injected = REAL[PACING]
-    .replace(`maxChars: ${TRANSPORT_CONSTANT}`, "maxChars: SOME_CEILING")
+    .replace(`transportCharBudget(${TRANSPORT_CONSTANT})`, "transportCharBudget(SOME_CEILING)")
     .replace(`export const GAME_DELIVERY_PACING`, "const SOME_CEILING = 80;\n\nexport const GAME_DELIVERY_PACING");
   assert.notEqual(injected, REAL[PACING], "the fixture must really hide the literal");
   withFixtureRoot({ [PACING]: injected }, (root) => {
@@ -130,7 +130,7 @@ test("a number hidden behind a constant that is itself a literal is still hand-p
 });
 
 test("a second length budget is a finding even when both numbers are the transport's", () => {
-  const injected = `${REAL[PACING]}\nexport const SECOND_PACING = Object.freeze({ lengthBudget: Object.freeze({ maxChars: ${TRANSPORT_CONSTANT} }) });\n`;
+  const injected = `${REAL[PACING]}\nexport const SECOND_PACING = Object.freeze({ lengthBudget: transportCharBudget(${TRANSPORT_CONSTANT}) });\n`;
   withFixtureRoot({ [PACING]: injected }, (root) => {
     const reading = readDeliveryBounds(root);
     assert.ok(
@@ -158,7 +158,11 @@ test("a wire whose declarations disagree blocks, because no bound can be judged 
 
 test("a Host declaration nothing reads is a finding, or the copy is prose", () => {
   const injected = REAL["host/src/games/stardew/bridge/protocol.ts"].replaceAll(TRANSPORT_CONSTANT, "4_000");
-  assert.notEqual(injected, REAL["host/src/games/stardew/bridge/protocol.ts"], "the fixture must really restate the number beside it");
+  assert.notEqual(
+    injected,
+    REAL["host/src/games/stardew/bridge/protocol.ts"],
+    "the fixture must really restate the number beside it",
+  );
   withFixtureRoot({ "host/src/games/stardew/bridge/protocol.ts": injected }, (root) => {
     const reading = readDeliveryBounds(root);
     assert.ok(
@@ -183,7 +187,7 @@ test("a bubble that lost its clamp is a finding, because the `…` is what makes
 
 test("a tree whose delivery declares no bound blocks instead of passing on an empty population", () => {
   const injected = REAL[PACING].replace(
-    `  lengthBudget: Object.freeze({ maxChars: ${TRANSPORT_CONSTANT} }),`,
+    `  lengthBudget: transportCharBudget(${TRANSPORT_CONSTANT}),`,
     "  lengthBudget: null,",
   );
   assert.notEqual(injected, REAL[PACING], "the fixture must really declare no bound");

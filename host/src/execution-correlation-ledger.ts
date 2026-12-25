@@ -95,7 +95,9 @@ export function isTerminalExecutionState(state: ExecutionState): boolean {
  * request at most once after the Mod has supplied an execution id.
  */
 const refusalKeyOf = (
-  request: Readonly<{ action: string; args?: Readonly<Record<string, unknown>>; expectedRevision?: number }> | undefined,
+  request:
+    | Readonly<{ action: string; args?: Readonly<Record<string, unknown>>; expectedRevision?: number }>
+    | undefined,
 ): string =>
   request === undefined
     ? ""

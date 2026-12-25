@@ -160,6 +160,7 @@ type ScopeOverrides = Readonly<{
   branchVariantAnchor?: ProviderInvocationScope["branchVariantAnchor"];
   /** Makes the variant commit raise this exact store code, before it writes. */
   refuseVariantCommitWith?: string;
+  recordTranscriptEntryBinding?: ProviderInvocationScope["recordTranscriptEntryBinding"];
 }>;
 
 function createScope(overrides: ScopeOverrides = {}) {
@@ -422,7 +423,7 @@ function createScope(overrides: ScopeOverrides = {}) {
     // The runner records the durable message -> entry binding through this ingress once its prompt has
     // settled. These cases append no session entry, so the runner proves nothing and calls it with
     // nothing; the double answers that, and a case that ever appends entries would have to say so.
-    recordTranscriptEntryBinding: async () => undefined,
+    recordTranscriptEntryBinding: overrides.recordTranscriptEntryBinding ?? (async () => undefined),
     // Deliberate partial double: it supplies only the scope members these cases reach, and its runtime
     // session carries only the ports and the readable entry list the runner reads. The cast states that
     // plainly rather than relying on an assertion TS happens to accept.
@@ -668,6 +669,81 @@ test("P4c runs when native assistant output settles before the provider observer
     presentationTransitions.map(({ operation }) => operation),
     ["commit_presentation", "claim_completion", "complete"],
   );
+});
+
+test("a rejected binding write is a named state and leaves the completed turn successful", async () => {
+  let observer: Observer | undefined;
+  const entries: Array<Readonly<Record<string, unknown>>> = [];
+  const recorded: Array<readonly Readonly<{ messageId: string; entryId: string }>[]> = [];
+  const sessionManager = Object.freeze({
+    getEntries: () => entries,
+    getBranch: () => entries,
+  });
+  const { scope } = createScope({
+    presentationCommitted: () => true,
+    recordTranscriptEntryBinding: async (rows) => {
+      recorded.push(rows);
+      throw new Error("transcript_entry_binding_store_unavailable");
+    },
+    runtimeSession: Object.freeze({
+      sessionManager,
+      installTavernProviderStartObserver(onStart: Observer) {
+        observer = onStart;
+        return () => undefined;
+      },
+      session: (() => {
+        const listeners = new Set<(event: unknown) => void>();
+        const emit = (event: unknown): void => {
+          for (const listener of [...listeners]) listener(event);
+        };
+        return Object.freeze({
+          subscribe(listener: (event: unknown) => void) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+          async prompt() {
+            entries.push(
+              Object.freeze({
+                id: "entry_player",
+                type: "message",
+                message: Object.freeze({ role: "user", content: [nativeText("Hello")] }),
+              }),
+              Object.freeze({
+                id: "entry_reply",
+                type: "message",
+                message: nativeAssistant([nativeText("Visible native content.")]),
+              }),
+            );
+            const partial = nativeAssistant([nativeText("")]);
+            emit({ type: "message_start", message: partial });
+            emit({ type: "message_end", message: nativeAssistant([nativeText("Visible native content.")]) });
+            observer?.(Object.freeze({ statusClass: "success" as const }));
+          },
+        });
+      })(),
+    }),
+  });
+  const stderr: string[] = [];
+  const originalWrite = process.stderr.write;
+  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+    stderr.push(String(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  let result: Awaited<ReturnType<typeof runMountedProviderStart>>;
+  try {
+    result = await runMountedProviderStart(scope);
+  } finally {
+    process.stderr.write = originalWrite;
+  }
+
+  assert.equal(result.outcome, "completed", "a binding write failure never fails the turn it describes");
+  assert.equal(result.transcriptEntryBinding, "not_recorded");
+  assert.deepEqual(
+    recorded.map((rows) => rows.map(({ messageId, entryId }) => `${messageId}:${entryId}`)),
+    [["player_01:entry_player", "chat_native_attempt_01:entry_reply"]],
+    "the runner attempted the exact rows the prompt produced",
+  );
+  assert.match(stderr.join(""), /transcript_entry_binding_not_recorded/);
 });
 
 test("Chat's preview and voice never receive reasoning, and the answer arrives in order", async () => {

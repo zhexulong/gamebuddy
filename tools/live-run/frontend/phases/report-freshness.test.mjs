@@ -287,3 +287,42 @@ test("the worktree reading is taken from the stage, not from the repository the 
     await rm(stage.root, { recursive: true, force: true });
   }
 });
+
+test("a report whose sweep driver wrote no facts file prints not measured, never a green sweep claim", async () => {
+  const runStartMs = Date.now() - 60 * 60 * 1000;
+  const stage = await fabricate({
+    runStartMs,
+    files: [
+      ...screenshots(1, runStartMs + 30_000),
+      {
+        name: "a-surfaces.txt",
+        body: "SKIPPED:no_surfaces_to_read\n",
+        mtimeMs: runStartMs + 30_000,
+      },
+    ],
+  });
+  try {
+    const result = runPhase(stage.paths);
+
+    assert.equal(
+      result.status,
+      0,
+      `expected a pinned report, got ${result.status}: ${(result.stdout ?? "").slice(-400)}`,
+    );
+    const report = readFileSync(join(stage.outRoot, "REPORT.txt"), "utf8");
+    assert.doesNotMatch(
+      report,
+      /every computed check passed/u,
+      "a sweep that wrote no facts file must not be reported as every check passing",
+    );
+    assert.match(report, /not measured/u, "the report must say the sweep measured nothing");
+    const readme = readmeOf(stage.outRoot);
+    assert.match(
+      readme,
+      /overlays: not measured/u,
+      "a facts file with no measured facts must not summarize as zero overlays (measured)",
+    );
+  } finally {
+    await rm(stage.root, { recursive: true, force: true });
+  }
+});

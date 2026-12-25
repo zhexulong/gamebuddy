@@ -11,24 +11,25 @@
 // The deployment manifest's `runtimeRoot` is set to the launcher's OWN declared data root
 // (desktopCompositionMutableRootPaths(root).data) — never overridden to the temp root, which is what
 // made the declared layout look unused in older one-off runs.
-import { access, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { appendFileSync, existsSync } from "node:fs";
+
 import { spawn, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync } from "node:fs";
+import { access, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runPaths, loadRunConfig } from "../lib/config.mjs";
 import { COMPANION_LOCALE } from "../../../../packages/stardew-tooling/src/companion-locale.mjs";
 import { acquireCdpPortLock, cdpPortLockDir } from "../lib/cdp-port-lock.mjs";
-import { seedRunConnection } from "../lib/seed-connection.mjs";
-import { seedRunLocale } from "../lib/seed-locale.mjs";
-import { seedRunPreset } from "../lib/preset-seed.mjs";
-import { processRow } from "../lib/process-table.mjs";
+import { loadRunConfig, runPaths } from "../lib/config.mjs";
 import {
+  describeQuietRefusal,
   MACHINE_NOT_QUIET,
   MACHINE_NOT_QUIET_UNREADABLE,
-  describeQuietRefusal,
   machineQuietReading,
 } from "../lib/machine-quiet.mjs";
+import { seedRunPreset } from "../lib/preset-seed.mjs";
+import { processRow } from "../lib/process-table.mjs";
+import { seedRunConnection } from "../lib/seed-connection.mjs";
+import { seedRunLocale } from "../lib/seed-locale.mjs";
 import { startWireCapture } from "../lib/wire-capture.mjs";
 
 const run = loadRunConfig({ runConfigFile: process.argv[2] });
@@ -159,7 +160,7 @@ async function cdpEvaluate(wsUrl, expression) {
       return;
     }
     const settle = pending.get(value.id);
-    if (settle === undefined) return;
+    if (typeof settle !== "function") return;
     pending.delete(value.id);
     settle(value);
   });
@@ -245,11 +246,11 @@ async function main() {
   // Measured twice tonight: both runs that started at `launch` reported
   // `LAUNCH SCRIPT FAILED: Error [ERR_MODULE_NOT_FOUND] …\worktree\tools\desktop-composition-launch.m…`.
   const launcherPath = join(paths.worktree, "tools", "desktop-composition-launch.mjs");
-  const missingPrerequisite = !existsSync(paths.worktree)
-    ? `worktree_missing:${paths.worktree}`
-    : existsSync(launcherPath)
+  const missingPrerequisite = existsSync(paths.worktree)
+    ? existsSync(launcherPath)
       ? null
-      : `launcher_missing:${launcherPath}`;
+      : `launcher_missing:${launcherPath}`
+    : `worktree_missing:${paths.worktree}`;
   if (missingPrerequisite !== null) {
     say(`LAUNCH REFUSED: ${missingPrerequisite} — run the pin and build phases first`);
     await writeFile(

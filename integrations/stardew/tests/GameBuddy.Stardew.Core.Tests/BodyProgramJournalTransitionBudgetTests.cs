@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.BodyPrograms;
@@ -18,10 +17,11 @@ namespace GameBuddy.Stardew.Core.Tests;
 /// price of every later write and nothing measured the write.
 /// </para>
 /// <para>
-/// WHAT THIS CASE MEASURES is the thing a player feels: the wall time of one node transition (complete the running node,
-/// challenge the next, consume the grant, begin native dispatch) on a journal already sitting at its ceiling, with two
-/// sixty-node programmes inside it. On the real journal that was 850-1044 ms; the budget below is the same 25 ms shape the
-/// graph case uses, because a transition that costs more than a frame is a hitch the player sees.
+/// WHAT THIS CASE MEASURES is one node transition (consume the Host grant and begin native dispatch) on a journal
+/// already sitting at its ceiling, with two sixty-node programmes inside it. The cost is the managed bytes allocated on
+/// the measuring thread, which is deterministic for a fixed journal shape and does not move with machine speed or
+/// scheduler preemption the way wall time and process CPU time did. The same transition is also measured on a journal
+/// with almost no history, and that reading is printed as context for how much of the allocation is the history.
 /// </para>
 /// </summary>
 [Collection(TimingCases.Name)]
@@ -34,27 +34,30 @@ public sealed class BodyProgramJournalTransitionBudgetTests
     private const int LongProgramNodes = 60;
 
     /// <summary>
-    /// The ceiling for one transition on a journal at its real size: ONE frame at sixty per second.
+    /// The ceiling for one transition on a journal at its real size, in bytes allocated on the measuring thread.
     ///
     /// <para>
-    /// A RATIO WAS TRIED FIRST AND REJECTED, on the measurement: when the walk stopped re-reading the history the saturated
-    /// transition fell from 41.70 ms to 8.12 ms and the near-empty one from 0.84 ms to 0.13 ms, so a ratio gate would have
-    /// called a five-times improvement six times worse. What the player feels is the pause, and the pause is absolute. The
-    /// headroom is deliberate: 3x the fixed cost, and still two thirds of the cost of the code this gate exists to catch.
+    /// THE CEILING IS DERIVED FROM THE TWO MEASURED ENDPOINTS. The current implementation allocates 12.61 MB per
+    /// transition on average across the five samples (12,608,651 B, range 10.97-14.24 MB); the old whole-history
+    /// re-reading path (`bef1d78c5`) allocated 20.18 MB (20,176,200 B), and the old per-pair reachability path
+    /// (`f76a9a165^`) allocated 647.36 MB (647,362,029 B). 16.0 MB is the geometric midpoint of the current baseline and
+    /// the history-re-reading regression (15.95 MB), leaving 27% headroom over the baseline and staying 21% below that
+    /// regression; a return to either old shape fails rather than only failing on a loaded runner.
     /// </para>
     /// </summary>
-    private const double TransitionBudgetMs = 16.7;
+    private const long TransitionAllocationBudgetBytes = 16_000_000;
+    private const int TransitionSamples = 5;
 
     private readonly ITestOutputHelper output;
 
     public BodyProgramJournalTransitionBudgetTests(ITestOutputHelper output) => this.output = output;
 
     [Fact]
-    public void OneNodeTransitionOnASaturatedJournalCostsLessThanABudgetThePlayerCanFeel()
+    public void OneNodeTransitionOnASaturatedJournalAllocatesLessThanTheBudgetDerivedFromItsBaseline()
     {
         MemoryStore store = new();
         OpenBodyProgramJournalAuthority authority = Open(store);
-        // Short programmes fill the PROGRAM window without spending the event budget, and two sixty-node ones keep the pair walk as expensive as a real day.
+        // Short programmes fill the PROGRAM window without spending the event budget, and two sixty-node ones keep the validation walk as expensive as a real day.
         for (int index = 0; index < SaturatedPrograms; index++)
         {
             string programId = ProgramId(index);
@@ -63,19 +66,41 @@ public sealed class BodyProgramJournalTransitionBudgetTests
             Settle(authority, programId, nodeCount);
         }
 
-        string target = ProgramId(SaturatedPrograms);
-        authority.Submit(Program(target, LongProgramNodes)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
-        BodyProgramControllerResult<NodeAdmissionChallenge> challenge = authority.TryCreateAdmissionChallenge(target);
-        challenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        // Warm the grant and dispatch paths outside the measured window so serializer caches and one-time runtime setup
+        // are initialized before the bytes are counted.
+        MemoryStore warmStore = new();
+        OpenBodyProgramJournalAuthority warm = Open(warmStore);
+        warm.Submit(Program("budget_warm_0", 4)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+        BodyProgramControllerResult<NodeAdmissionChallenge> warmChallenge = warm.TryCreateAdmissionChallenge("budget_warm_0");
+        warmChallenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        BodyProgramControllerResult<HostAdmissionGrant> warmGrant = warm.TryConsumeHostGrant(Grant(warmChallenge.Value!));
+        warmGrant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        warm.TryBeginNativeDispatch(warmGrant.Value!, Execution(warmGrant.Value!))
+            .Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
 
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        BodyProgramControllerResult<HostAdmissionGrant> grant = authority.TryConsumeHostGrant(Grant(challenge.Value!));
-        grant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
-        BodyProgramControllerResult<NodeExecutionBinding> dispatch = authority.TryBeginNativeDispatch(grant.Value!, Execution(grant.Value!));
-        dispatch.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
-        stopwatch.Stop();
-
-        double saturated = stopwatch.Elapsed.TotalMilliseconds;
+        long saturatedAllocatedTotal = 0;
+        for (int sample = 0; sample < TransitionSamples; sample++)
+        {
+            string target = ProgramId(SaturatedPrograms + sample);
+            authority.Submit(Program(target, LongProgramNodes)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
+            BodyProgramControllerResult<NodeAdmissionChallenge> challenge = authority.TryCreateAdmissionChallenge(target);
+            challenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+            HostAdmissionGrant request = Grant(challenge.Value!);
+            // Collect before each sample so the runtime's buffer pool and GC state start every sample alike; without
+            // this, whether the serializer reuses a pooled buffer inside the measured window varies between processes.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            BodyProgramControllerResult<HostAdmissionGrant> grant = authority.TryConsumeHostGrant(request);
+            BodyProgramControllerResult<NodeExecutionBinding> dispatch = grant.IsSuccess
+                ? authority.TryBeginNativeDispatch(grant.Value!, Execution(grant.Value!))
+                : default;
+            saturatedAllocatedTotal += GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            grant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+            dispatch.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        }
+        double saturated = (double)saturatedAllocatedTotal / TransitionSamples;
 
         // THE SAME TRANSITION ON A JOURNAL WITH ALMOST NO HISTORY, measured the same way in the same process.
         MemoryStore emptyStore = new();
@@ -87,24 +112,30 @@ public sealed class BodyProgramJournalTransitionBudgetTests
         empty.Submit(Program(smallTarget, 4)).Code.Should().Be(BodyProgramSubmitCode.Accepted);
         BodyProgramControllerResult<NodeAdmissionChallenge> smallChallenge = empty.TryCreateAdmissionChallenge(smallTarget);
         smallChallenge.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
+        HostAdmissionGrant smallRequest = Grant(smallChallenge.Value!);
 
-        Stopwatch small = Stopwatch.StartNew();
-        BodyProgramControllerResult<HostAdmissionGrant> smallGrant = empty.TryConsumeHostGrant(Grant(smallChallenge.Value!));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        long smallAllocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        BodyProgramControllerResult<HostAdmissionGrant> smallGrant = empty.TryConsumeHostGrant(smallRequest);
+        BodyProgramControllerResult<NodeExecutionBinding> smallDispatch = smallGrant.IsSuccess
+            ? empty.TryBeginNativeDispatch(smallGrant.Value!, Execution(smallGrant.Value!))
+            : default;
+        long nearlyEmptyAllocated = GC.GetAllocatedBytesForCurrentThread() - smallAllocatedBefore;
         smallGrant.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
-        empty.TryBeginNativeDispatch(smallGrant.Value!, Execution(smallGrant.Value!));
-        small.Stop();
-        double nearlyEmpty = Math.Max(small.Elapsed.TotalMilliseconds, 0.05);
+        smallDispatch.Code.Should().Be(BodyProgramControllerResultCode.Succeeded);
 
-        // PRINTED, NOT ASSERTED: the near-empty number is the reader's context for how much of the pause is the history.
+        // PRINTED, NOT ASSERTED: the near-empty number is the reader's context for how much of the allocation is the history.
         output.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"saturated {saturated:F2} ms · nearly empty {nearlyEmpty:F2} ms (x{saturated / nearlyEmpty:F1}) · writes {store.WriteCount}"));
+                $"saturated alloc {saturated:F0} B ({saturated / (1024 * 1024):F2} MiB) · nearly empty {nearlyEmptyAllocated} B (x{saturated / Math.Max(nearlyEmptyAllocated, 1):F1}) · writes {store.WriteCount}"));
         saturated.Should().BeLessThan(
-            TransitionBudgetMs,
+            TransitionAllocationBudgetBytes,
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"one transition on {SaturatedPrograms} programs measured {saturated:F2} ms; the Mod runs this on the game thread four times per node, so a pause longer than a frame is one the player sees"));
+                $"one transition on {SaturatedPrograms} programs allocated {saturated:F0} B on the measuring thread; the journal validates and encodes its whole history on every write, so re-reading it or walking every claim pair allocates megabytes more per transition and is paid four times per node"));
     }
 
     private static void Settle(OpenBodyProgramJournalAuthority authority, string programId, int nodeCount)

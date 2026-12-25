@@ -74,15 +74,23 @@ export function actionRegistryRevision(value: unknown): string {
 /**
  * The immutable half of a manifest, which is what `run_manifest_mismatch` compares.
  *
- * It excludes exactly the fields the player owns at runtime. Today that is `model` alone: the
- * selected provider/model is the player's activated connection, so a root that gained one between
- * two mounts must still open, while every genuinely fixed fact - identity, tool set, adapter
- * policy, knowledge bundle, presentation - stays verified.
+ * It excludes exactly the fields the player owns at runtime: the activated connection (`model`),
+ * the companion's authored world book, the presentation profile (locale) and the identity profile.
+ * Each is written after the first mount or edited by the player through the product's own surfaces;
+ * a root that gained or changed one must still open, while every genuinely fixed fact - identity,
+ * tool set, adapter policy, knowledge bundle - stays verified.
  */
+const PLAYER_OWNED_RUN_MANIFEST_FIELDS: ReadonlySet<string> = new Set([
+  "model",
+  "worldBook",
+  "presentation",
+  "identityProfile",
+]);
+
 function immutableFingerprint(value: unknown): string {
   const immutable =
     typeof value === "object" && value !== null && !Array.isArray(value)
-      ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "model"))
+      ? Object.fromEntries(Object.entries(value).filter(([key]) => !PLAYER_OWNED_RUN_MANIFEST_FIELDS.has(key)))
       : value;
   return createHash("sha256").update(JSON.stringify(immutable)).digest("hex");
 }

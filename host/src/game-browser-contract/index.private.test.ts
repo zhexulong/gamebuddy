@@ -10,32 +10,16 @@ import {
   GameBrowserContractV1,
   GameBrowserFixtureV1,
   GameBrowserValidatorsV1,
-  GameLaunchCommandV1Schema,
-  GameStopCommandV1Schema,
-  GameResumeCommandV1Schema,
-  GameResumeResultV1Schema,
-  GameCreateCommandV1Schema,
-  GameCreateResultV1Schema,
-  GameResumeCancelCommandV1Schema,
-  GameResumeCancelResultV1Schema,
-  GameReopenActionAuthorityCommandV1Schema,
-  GameReopenActionAuthorityResultV1Schema,
-  GameDisconnectCommandV1Schema,
-  GamePrerequisitesSetupCommandV1Schema,
   GameBrowserStateV1Schema,
   GameDiscoveryActionCommandV1Schema,
   GameDiscoveryConfirmCommandV1Schema,
   GameDiscoveryMutationResultV1Schema,
   GameDiscoveryReadResultV1Schema,
   isComposedGameProfile,
-  StardewCabinChoicesV1Schema,
-  StardewCabinConfirmCommandV1Schema,
-  StardewCabinConfirmResultV1Schema,
 } from "./index.js";
 import * as contractModule from "./index.js";
 
 const handle = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
-const idempotencyKey = "ABEiM0RVZneImaq7zN3u_w";
 
 const baseState = {
   apiVersion: 1,
@@ -57,53 +41,6 @@ const baseState = {
     latestOutcome: "none" as const,
   },
 };
-
-test("Stardew cabin handoff contract exposes only opaque choices and exact confirmation", () => {
-  const opaque32 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-  assert.equal(
-    Compile(StardewCabinChoicesV1Schema).Check({
-      apiVersion: 1,
-      choices: [{ displayLabel: "Cabin 1", availability: "available", choiceHandle: opaque32, expiresAtMs: 100_000 }],
-    }),
-    true,
-  );
-  assert.equal(
-    Compile(StardewCabinChoicesV1Schema).Check({
-      apiVersion: 1,
-      choices: [
-        {
-          displayLabel: "Cabin 1",
-          availability: "available",
-          choiceHandle: opaque32,
-          expiresAtMs: 100_000,
-          cabinId: "raw",
-        },
-      ],
-    }),
-    false,
-  );
-  assert.equal(
-    Compile(StardewCabinConfirmCommandV1Schema).Check({
-      apiVersion: 1,
-      idempotencyKey,
-      choiceHandle: opaque32,
-      confirmed: true,
-    }),
-    true,
-  );
-  assert.equal(
-    Compile(StardewCabinConfirmCommandV1Schema).Check({
-      apiVersion: 1,
-      idempotencyKey,
-      choiceHandle: opaque32,
-      confirmed: false,
-    }),
-    false,
-  );
-  assert.equal(Compile(StardewCabinConfirmResultV1Schema).Check({ apiVersion: 1, status: "manifest_admitted" }), true);
-  assert.ok(GAME_BROWSER_OPERATION_IDS_V1.includes("game.stardew.cabins.read"));
-  assert.ok(GAME_BROWSER_OPERATION_IDS_V1.includes("game.stardew.cabins.confirm"));
-});
 
 test("Game installation discovery contract is redacted and exact", () => {
   const opaqueHandle = "A".repeat(43);
@@ -583,14 +520,6 @@ test("GameBrowserStateV1 rejects invalid outcome value", () => {
 
 // ─── Read commands ──────────────────────────────────────────────────────────
 
-test("game.prerequisites.read is a simple apiVersion-only command", () => {
-  const validator = GameBrowserValidatorsV1.GamePrerequisitesReadCommandV1Schema;
-  assert.equal(validator.Check({ apiVersion: 1 }), true);
-  assert.equal(validator.Check({ apiVersion: 1, extra: true }), false);
-  assert.equal(validator.Check({ apiVersion: 2 }), false);
-  assert.equal(validator.Check({}), false);
-});
-
 test("game.state.read is a simple apiVersion-only command", () => {
   const validator = GameBrowserValidatorsV1.GameStateReadCommandV1Schema;
   assert.equal(validator.Check({ apiVersion: 1 }), true);
@@ -599,413 +528,14 @@ test("game.state.read is a simple apiVersion-only command", () => {
 
 // ─── Mutation commands ──────────────────────────────────────────────────────
 
-test("game.prerequisites.setup carries idempotency key but no generation", () => {
-  const validator = Compile(GamePrerequisitesSetupCommandV1Schema);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey }), true);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey: handle }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey: "short" }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey: `${idempotencyKey}=` }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey: `${idempotencyKey.slice(0, -1)}B` }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey: idempotencyKey.slice(0, -1) }), false);
-  assert.equal(validator.Check({ apiVersion: 1 }), false);
-  // Rejects expectedInstanceGeneration (not applicable to prerequisites)
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedInstanceGeneration: 1 }), false);
-});
-
-test("game.launch carries idempotency key and expected instance generation", () => {
-  const validator = Compile(GameLaunchCommandV1Schema);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedInstanceGeneration: 1 }), true);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedInstanceGeneration: 0 }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedInstanceGeneration: -1 }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey }), false);
-  assert.equal(validator.Check({ apiVersion: 1, expectedInstanceGeneration: 1 }), false);
-});
-
-test("game.stop carries idempotency key and expected attachment generation", () => {
-  const validator = Compile(GameStopCommandV1Schema);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1 }), true);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 0 }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey }), false);
-  assert.equal(validator.Check({ apiVersion: 1, expectedAttachmentGeneration: 1 }), false);
-  // Rejects extra fields
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1, extra: true }), false);
-});
-
-test("game.resume carries idempotency key and expected attachment generation", () => {
-  const validator = Compile(GameResumeCommandV1Schema);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1 }), true);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 0 }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey }), false);
-  assert.equal(validator.Check({ apiVersion: 1, expectedAttachmentGeneration: 1 }), false);
-});
-
-test("game.resume names the durable session it reconnects, and no other shape of handle is a session", () => {
-  const validator = Compile(GameResumeCommandV1Schema);
-  const sessionHandle = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
-  assert.equal(
-    validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1, gameSessionId: sessionHandle }),
-    true,
-  );
-  // The handle is an opaque store identity. A path, a pid, a pipe or a token is not
-  // one, and the schema is where that is decided - not each caller.
-  for (const forbidden of ["C:\\saves\\world", "../../etc", "", "has space", "a".repeat(129)]) {
-    assert.equal(
-      validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1, gameSessionId: forbidden }),
-      false,
-      forbidden,
-    );
-  }
-});
-
-test("game.resume carries no launch fact, in its command or in its result", () => {
-  // Recursive read of what the two schemas DECLARE: every property name and every
-  // declared string value, at any depth. A launch fact is a path, a process, a
-  // pipe, a token or a native frame, and none of them may appear as a key here.
-  const declared = (node: unknown, out: string[] = []): string[] => {
-    if (node === null || typeof node !== "object") return out;
-    for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      if (key === "properties" && value !== null && typeof value === "object")
-        out.push(...Object.keys(value as Record<string, unknown>));
-      if (typeof value === "string") out.push(value);
-      declared(value, out);
-    }
-    return out;
-  };
-  const forbidden = /(dataroot|process|pid|pipe|token|native|frame|path|endpoint|launch)/iu;
-  for (const [name, schema] of [
-    ["command", GameResumeCommandV1Schema],
-    ["result", GameResumeResultV1Schema],
-  ]) {
-    const names = declared(schema);
-    assert.ok(names.includes("gameSessionId") || name === "result", `${name}: the declared keys were read`);
-    const leaked = names.filter((entry) => forbidden.test(entry));
-    assert.deepEqual(leaked, [], `${name}: a launch fact ${leaked.join(", ")} has no business on the resume wire`);
-  }
-  // And a payload carrying one is refused, on both halves.
-  const command = Compile(GameResumeCommandV1Schema);
-  for (const extra of ["dataRoot", "pid", "pipeEndpoint", "controlToken", "nativeFrame"]) {
-    assert.equal(
-      command.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1, [extra]: "x" }),
-      false,
-      extra,
-    );
-  }
-});
-
-test("game.resume result is strict, redacted, and covers the exact frozen status vocabulary", () => {
-  const validator = Compile(GameResumeResultV1Schema);
-  const statuses = ["accepted", "attached", "unavailable"] as const;
-  for (const status of statuses) {
-    assert.equal(validator.Check({ apiVersion: 1, status }), true);
-    // The aggregate validators expose the exact same compiled schema.
-    assert.equal(GameBrowserValidatorsV1.GameResumeResultV1Schema.Check({ apiVersion: 1, status }), true);
-  }
-  // Rejects invented statuses.
-  assert.equal(validator.Check({ apiVersion: 1, status: "invented_status" }), false);
-  assert.equal(validator.Check({ apiVersion: 1 }), false);
-  assert.equal(validator.Check({ status: "accepted" }), false);
-  assert.equal(validator.Check({ apiVersion: 2, status: "accepted" }), false);
-  // Rejects extra fields: session/launch/process/token/generation/lease/digest/receipt/attestation.
-  for (const extra of [
-    "sessionId",
-    "processPath",
-    "pipeEndpoint",
-    "controlToken",
-    "launchGeneration",
-    "lease",
-    "digest",
-    "receipt",
-    "attestation",
-    "extraneous",
-  ]) {
-    assert.equal(validator.Check({ apiVersion: 1, status: "accepted", [extra]: "forbidden" }), false, extra);
-  }
-});
-
-test("game.create carries only apiVersion, idempotencyKey, integrationId, and continuityIdentityId", () => {
-  const validator = Compile(GameCreateCommandV1Schema);
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "stardew",
-      continuityIdentityId: null,
-    }),
-    true,
-  );
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "stardew",
-      continuityIdentityId: "continuity-1",
-    }),
-    true,
-  );
-  // Rejects missing fields.
-  assert.equal(
-    validator.Check({ apiVersion: 1, idempotencyKey, integrationId: "stardew", continuityIdentityId: undefined }),
-    false,
-  );
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, integrationId: "stardew" }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, continuityIdentityId: null }), false);
-  assert.equal(validator.Check({ apiVersion: 1, integrationId: "stardew", continuityIdentityId: null }), false);
-  // Rejects extra fields: no expectedAttachmentGeneration, gameSessionId, or
-  // any bootstrap/native/launch fact on the create wire.
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "stardew",
-      continuityIdentityId: null,
-      expectedAttachmentGeneration: 1,
-    }),
-    false,
-  );
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "stardew",
-      continuityIdentityId: null,
-      gameSessionId: "session-abc",
-    }),
-    false,
-  );
-  for (const extra of ["launchGeneration", "path", "pipeEndpoint", "token", "principal", "rootLayout"]) {
-    assert.equal(
-      validator.Check({
-        apiVersion: 1,
-        idempotencyKey,
-        integrationId: "stardew",
-        continuityIdentityId: null,
-        [extra]: "forbidden",
-      }),
-      false,
-      extra,
-    );
-  }
-  // integrationId follows the loose safe-id pattern only (not a canonical handle).
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "Bad id!",
-      continuityIdentityId: null,
-    }),
-    false,
-  );
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "",
-      continuityIdentityId: null,
-    }),
-    false,
-  );
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "x".repeat(129),
-      continuityIdentityId: null,
-    }),
-    false,
-  );
-  // continuityIdentityId must be a safe id or null.
-  assert.equal(
-    validator.Check({
-      apiVersion: 1,
-      idempotencyKey,
-      integrationId: "stardew",
-      continuityIdentityId: "not valid!",
-    }),
-    false,
-  );
-});
-
-test("game.create result is strict and binds the opaque session handle to its status (null⇔unavailable)", () => {
-  const validator = Compile(GameCreateResultV1Schema);
-  const opaqueSessionId = "a1b2c3d4e5f60718293a4b5c6d7e8f90";
-  // Positive: accepted/attached always carry the store-minted opaque id.
-  for (const status of ["accepted", "attached"] as const) {
-    assert.equal(validator.Check({ apiVersion: 1, status, gameSessionId: opaqueSessionId }), true, status);
-    assert.equal(
-      GameBrowserValidatorsV1.GameCreateResultV1Schema.Check({ apiVersion: 1, status, gameSessionId: opaqueSessionId }),
-      true,
-      status,
-    );
-  }
-  // Positive: unavailable always carries null.
-  assert.equal(validator.Check({ apiVersion: 1, status: "unavailable", gameSessionId: null }), true);
-  assert.equal(
-    GameBrowserValidatorsV1.GameCreateResultV1Schema.Check({
-      apiVersion: 1,
-      status: "unavailable",
-      gameSessionId: null,
-    }),
-    true,
-  );
-  // Negative: accepted/attached must never carry null; unavailable must never carry an id.
-  assert.equal(validator.Check({ apiVersion: 1, status: "accepted", gameSessionId: null }), false);
-  assert.equal(validator.Check({ apiVersion: 1, status: "attached", gameSessionId: null }), false);
-  assert.equal(validator.Check({ apiVersion: 1, status: "unavailable", gameSessionId: opaqueSessionId }), false);
-  assert.equal(
-    GameBrowserValidatorsV1.GameCreateResultV1Schema.Check({ apiVersion: 1, status: "attached", gameSessionId: null }),
-    false,
-  );
-  assert.equal(
-    GameBrowserValidatorsV1.GameCreateResultV1Schema.Check({
-      apiVersion: 1,
-      status: "unavailable",
-      gameSessionId: opaqueSessionId,
-    }),
-    false,
-  );
-  // Rejects invented statuses and missing apiVersion.
-  assert.equal(validator.Check({ apiVersion: 1, status: "invented_status", gameSessionId: null }), false);
-  assert.equal(validator.Check({ apiVersion: 1, status: "invented_status", gameSessionId: opaqueSessionId }), false);
-  assert.equal(validator.Check({ apiVersion: 1, gameSessionId: null }), false);
-  assert.equal(validator.Check({ status: "accepted", gameSessionId: opaqueSessionId }), false);
-  assert.equal(validator.Check({ apiVersion: 2, status: "accepted", gameSessionId: opaqueSessionId }), false);
-  // Rejects extra fields: session internals/launch/process/token/generation/proofs.
-  for (const extra of [
-    "sessionId",
-    "launchGeneration",
-    "processPath",
-    "pipeEndpoint",
-    "controlToken",
-    "lease",
-    "digest",
-    "receipt",
-    "attestation",
-    "extraneous",
-  ]) {
-    assert.equal(
-      validator.Check({ apiVersion: 1, status: "accepted", gameSessionId: opaqueSessionId, [extra]: "forbidden" }),
-      false,
-      extra,
-    );
-    assert.equal(
-      validator.Check({ apiVersion: 1, status: "unavailable", gameSessionId: null, [extra]: "forbidden" }),
-      false,
-      extra,
-    );
-  }
-  // The session handle is a loose safe id, not a canonical base64url handle.
-  assert.equal(validator.Check({ apiVersion: 1, status: "accepted", gameSessionId: "!bad!" }), false);
-  assert.equal(validator.Check({ apiVersion: 1, status: "accepted", gameSessionId: 42 }), false);
-});
-
 test("GameOperationId is the exported public type over GAME_BROWSER_OPERATION_IDS_V1", () => {
-  const accepted: GameOperationId = "game.create";
-  assert.equal(accepted, "game.create");
+  const accepted: GameOperationId = "game.state.read";
+  assert.equal(accepted, "game.state.read");
   assert.ok(GAME_BROWSER_OPERATION_IDS_V1.includes(accepted));
   // @ts-expect-error invented operation ids are not GameOperationId
   const rejected: GameOperationId = "game.invented";
   void rejected;
 });
-
-test("game.resume.cancel pins the exact in-flight attempt generation and returns a single cancelled literal", () => {
-  const commandValidator = Compile(GameResumeCancelCommandV1Schema);
-  assert.equal(commandValidator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 2 }), true);
-  assert.equal(commandValidator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 0 }), false);
-  assert.equal(commandValidator.Check({ apiVersion: 1, idempotencyKey }), false);
-  assert.equal(commandValidator.Check({ apiVersion: 1, expectedAttachmentGeneration: 2 }), false);
-  assert.equal(
-    commandValidator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 2, extra: true }),
-    false,
-  );
-  assert.equal(
-    commandValidator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 2, gameSessionId: "s" }),
-    false,
-  );
-  const resultValidator = Compile(GameResumeCancelResultV1Schema);
-  assert.equal(resultValidator.Check({ apiVersion: 1, status: "cancelled" }), true);
-  assert.equal(
-    GameBrowserValidatorsV1.GameResumeCancelResultV1Schema.Check({ apiVersion: 1, status: "cancelled" }),
-    true,
-  );
-  assert.equal(resultValidator.Check({ apiVersion: 1, status: "invented" }), false);
-  assert.equal(resultValidator.Check({ apiVersion: 1 }), false);
-  assert.equal(resultValidator.Check({ status: "cancelled" }), false);
-  assert.equal(resultValidator.Check({ apiVersion: 2, status: "cancelled" }), false);
-  for (const extra of ["gameSessionId", "attachmentGeneration", "lease", "receipt", "attestation", "extraneous"]) {
-    assert.equal(resultValidator.Check({ apiVersion: 1, status: "cancelled", [extra]: "forbidden" }), false, extra);
-  }
-});
-
-test("game.create and game.resume.cancel are declared operation ids", () => {
-  assert.equal(
-    GAME_BROWSER_OPERATION_IDS_V1.includes("game.create"),
-    true,
-    "game.create must be a declared operation id",
-  );
-  assert.equal(
-    GAME_BROWSER_OPERATION_IDS_V1.includes("game.resume.cancel"),
-    true,
-    "game.resume.cancel must be a declared operation id",
-  );
-});
-
-test("game.reopen carries idempotency key, expected attachment generation, and a strict frozen result", () => {
-  const commandValidator = Compile(GameReopenActionAuthorityCommandV1Schema);
-  assert.equal(commandValidator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 2 }), true);
-  assert.equal(commandValidator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 0 }), false);
-  assert.equal(commandValidator.Check({ apiVersion: 1, idempotencyKey }), false);
-  assert.equal(commandValidator.Check({ apiVersion: 1, expectedAttachmentGeneration: 1 }), false);
-  // Rejects extra fields
-  assert.equal(
-    commandValidator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1, extra: true }),
-    false,
-  );
-  const resultValidator = Compile(GameReopenActionAuthorityResultV1Schema);
-  assert.equal(resultValidator.Check({ apiVersion: 1, status: "reopened" }), true);
-  // The aggregate validators expose the exact same compiled schema.
-  assert.equal(
-    GameBrowserValidatorsV1.GameReopenActionAuthorityResultV1Schema.Check({ apiVersion: 1, status: "reopened" }),
-    true,
-  );
-  // Rejects invented statuses.
-  assert.equal(resultValidator.Check({ apiVersion: 1, status: "invented" }), false);
-  assert.equal(resultValidator.Check({ apiVersion: 1 }), false);
-  assert.equal(resultValidator.Check({ status: "reopened" }), false);
-  assert.equal(resultValidator.Check({ apiVersion: 2, status: "reopened" }), false);
-  // Rejects extra fields: session/launch/process/token/generation/lease/digest/receipt/attestation.
-  for (const extra of [
-    "sessionId",
-    "processPath",
-    "pipeEndpoint",
-    "controlToken",
-    "launchGeneration",
-    "lease",
-    "digest",
-    "receipt",
-    "attestation",
-    "extraneous",
-  ]) {
-    assert.equal(resultValidator.Check({ apiVersion: 1, status: "reopened", [extra]: "forbidden" }), false, extra);
-  }
-});
-
-test("game.reopen is a declared operation id", () => {
-  assert.equal(
-    GAME_BROWSER_OPERATION_IDS_V1.includes("game.reopen"),
-    true,
-    "game.reopen must be a declared operation id",
-  );
-});
-
-test("game.disconnect carries idempotency key and expected attachment generation", () => {
-  const validator = Compile(GameDisconnectCommandV1Schema);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 1 }), true);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey, expectedAttachmentGeneration: 0 }), false);
-  assert.equal(validator.Check({ apiVersion: 1, idempotencyKey }), false);
-  assert.equal(validator.Check({ apiVersion: 1, expectedAttachmentGeneration: 1 }), false);
-});
-
-// ─── Problem codes ──────────────────────────────────────────────────────────
 
 test("Game problem codes are a closed union", () => {
   const validator = GameBrowserValidatorsV1.GameProblemV1Schema;
@@ -1061,23 +591,13 @@ test("composeGameProfile creates a valid frozen Game profile", () => {
   const profile = composeGameProfile({
     profileId: "gamebuddy.game.preview",
     releaseTier: "game_preview",
-    operationIds: [
-      "game.prerequisites.read",
-      "game.state.read",
-      "game.launch",
-      "game.attach",
-      "game.stop",
-      "game.disconnect",
-    ],
+    operationIds: ["game.state.read", "game.installation.discovery.read", "game.stardew.settings.read"],
     navigationItemIds: ["game"],
   });
   assert.deepEqual(profile.operationIds, [
-    "game.prerequisites.read",
     "game.state.read",
-    "game.launch",
-    "game.attach",
-    "game.stop",
-    "game.disconnect",
+    "game.installation.discovery.read",
+    "game.stardew.settings.read",
   ]);
   assert.deepEqual(profile.navigationItemIds, ["game"]);
   assert.equal(profile.profileId, "gamebuddy.game.preview");
@@ -1216,14 +736,9 @@ test("Game controls are absent from an empty profile that has no Game operations
     navigationItemIds: [],
   });
   assert.equal(profile.operationIds.length, 0);
-  assert.equal(profile.operationIds.includes("game.prerequisites.read" as never), false);
   assert.equal(profile.operationIds.includes("game.state.read" as never), false);
-  assert.equal(profile.operationIds.includes("game.launch" as never), false);
-  assert.equal(profile.operationIds.includes("game.attach" as never), false);
-  assert.equal(profile.operationIds.includes("game.stop" as never), false);
-  assert.equal(profile.operationIds.includes("game.resume" as never), false);
-  assert.equal(profile.operationIds.includes("game.disconnect" as never), false);
-  assert.equal(profile.operationIds.includes("game.prerequisites.setup" as never), false);
+  assert.equal(profile.operationIds.includes("game.installation.discovery.read" as never), false);
+  assert.equal(profile.operationIds.includes("game.stardew.settings.read" as never), false);
 });
 
 test("Game controls are present exactly when the Game profile mounts matching operations", () => {

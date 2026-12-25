@@ -86,7 +86,7 @@ async function stubMemory(page: Page): Promise<Command[]> {
   await page.route("**/api/tavern/v1/memory", async (route) => {
     const request = route.request();
     if (request.method() === "GET") {
-      await route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories, chapters: [] }));
+      await route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories, chapters: [], notes: [] }));
       return;
     }
     const command = request.postDataJSON() as Command;
@@ -97,7 +97,7 @@ async function stubMemory(page: Page): Promise<Command[]> {
       memories = memories.map((memory) =>
         memory.handle === command.handle ? { ...memory, content: command.content } : memory,
       );
-    await route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: nextProjectionRevision, memories, chapters: [] }));
+    await route.fulfill(jsonOk({ apiVersion: 1, projectionRevision: nextProjectionRevision, memories, chapters: [], notes: [] }));
   });
   return writes;
 }

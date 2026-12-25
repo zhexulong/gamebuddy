@@ -981,7 +981,9 @@ function assignStatus(records) {
 function inheritedStatuses(record, status) {
   return [
     ...record.members.map((member) => status.get(member)),
-    ...record.memberFiles.filter((entry) => entry.owed !== false).map((entry) => (entry.proven ? "proven" : "unproven")),
+    ...record.memberFiles
+      .filter((entry) => entry.owed !== false)
+      .map((entry) => (entry.proven ? "proven" : "unproven")),
   ];
 }
 
@@ -1202,8 +1204,8 @@ function describeGap({ record, status }) {
     return `delegates to ${[
       ...record.members.map((member) => `${member}=${status.get(member)}`),
       ...record.memberFiles
-      .filter((entry) => entry.owed !== false && !entry.proven)
-      .map((entry) => `${entry.file}=no proof of its own`),
+        .filter((entry) => entry.owed !== false && !entry.proven)
+        .map((entry) => `${entry.file}=no proof of its own`),
     ].join(", ")}`;
   return `no \`red-proof:\` marker in ${record.owned.join(", ") || "any owned file"}`;
 }

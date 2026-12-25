@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, readdir, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -35,7 +35,7 @@ async function removeFixtureTree(directory) {
   }
 }
 async function context(callback) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "immutable-release-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "immutable-release-"));
   const releaseDir = path.join(root, "release"); const modsPath = path.join(root, "game", "Mods"); const runRoot = path.join(root, "runs");
   await mkdir(releaseDir); await mkdir(modsPath, { recursive: true }); await mkdir(runRoot);
   for (const [name, contents] of Object.entries(CONTENTS)) await writeFile(path.join(releaseDir, name), contents);
@@ -49,8 +49,8 @@ function errorCode(code) { return new RegExp(`stardew_immutable_release_bundle_$
 
 const HAS_DISTINCT_TEST_VOLUMES = path.parse(process.cwd()).root.toLowerCase() !== path.parse(os.tmpdir()).root.toLowerCase();
 test("accepts physically separate release and runtime roots on different volumes", { skip: !HAS_DISTINCT_TEST_VOLUMES }, async () => {
-  const sourceParent = await mkdtemp(path.join(process.cwd(), ".immutable-release-cross-volume-"));
-  const runtimeParent = await mkdtemp(path.join(os.tmpdir(), "immutable-release-cross-volume-"));
+  const sourceParent = await mkdtemp(path.join(await realpath(process.cwd()), ".immutable-release-cross-volume-"));
+  const runtimeParent = await mkdtemp(path.join(await realpath(os.tmpdir()), "immutable-release-cross-volume-"));
   const releaseDir = path.join(sourceParent, "release");
   const modsPath = path.join(runtimeParent, "game", "Mods");
   const runRoot = path.join(runtimeParent, "runs");
@@ -154,8 +154,17 @@ test("detects source drift during copy through the pinned-handle final source re
   const large = Buffer.alloc(64 * 1024 * 1024, 7);
   await writeFile(path.join(options.releaseDir, "GameBuddy.Stardew.dll"), large);
   const changed = { ...CONTENTS, "GameBuddy.Stardew.dll": large };
-  const promise = createImmutableReleaseBundleBinding({ ...options, expectedDigest: digest(changed) });
-  while (!(await readdir(options.runRoot)).includes(".gamebuddy-release-run-1")) await new Promise((resolve) => setImmediate(resolve));
+  let settled = false;
+  const promise = createImmutableReleaseBundleBinding({ ...options, expectedDigest: digest(changed) }).finally(() => {
+    settled = true;
+  });
+  void promise.catch(() => {});
+  const deadline = Date.now() + 10_000;
+  while (!(await readdir(options.runRoot)).includes(".gamebuddy-release-run-1")) {
+    if (settled) break;
+    if (Date.now() >= deadline) throw new Error("immutable_release_staging_not_observed");
+    await new Promise((resolve) => setImmediate(resolve));
+  }
   await writeFile(path.join(options.releaseDir, "GameBuddy.Stardew.dll"), "switched");
   await assert.rejects(promise, errorCode("source_drift"));
 }));

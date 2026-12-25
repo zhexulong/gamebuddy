@@ -12,10 +12,7 @@ import { MAX_PLAN_NODES } from "./games/stardew/tools/body-program-script.js";
 
 const hostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const MODELS = resolve(hostRoot, "../integrations/stardew/src/Core/BodyPrograms/BodyProgramModels.cs");
-const VERIFIER = resolve(
-  hostRoot,
-  "../integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs",
-);
+const VERIFIER = resolve(hostRoot, "../integrations/stardew/src/Core/BodyPrograms/OpenBodyProgramJournalAuthority.cs");
 
 /**
  * The one node bound the Mod declares, read out of the constant its own verifier enforces.

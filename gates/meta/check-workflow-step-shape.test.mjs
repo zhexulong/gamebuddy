@@ -21,7 +21,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
@@ -86,7 +86,6 @@ function fixtureTree(workflows) {
   return root;
 }
 
-
 test("the compile step 65833b48d left with no selector is red, and names the step and the property", () => {
   const { steps } = parseWorkflowSteps({ text: workflowOf(BROKEN_65833B48D) });
   const compile = steps[0];
@@ -114,7 +113,11 @@ test("the same region as 4166b815c and b59089e03 wrote it is green", () => {
   assert.deepEqual(problems, []);
   assert.deepEqual(
     steps.map((step) => step.order),
-    [["name", "id", "run", "timeout-minutes"], ["name", "run"], ["name", "run"]],
+    [
+      ["name", "id", "run", "timeout-minutes"],
+      ["name", "run"],
+      ["name", "run"],
+    ],
   );
   assert.deepEqual(findingsOf(workflowOf(RESTORED)), []);
   // The compile step kept its command: the repair is visible in the object, not only in the absence of a finding.
@@ -224,10 +227,7 @@ test("a CRLF copy is examined exactly like an LF one", () => {
  */
 const RULE_FIXTURES = new Map([
   ["step_not_a_mapping", ["      - echo hi"]],
-  [
-    "step_duplicate_key",
-    ["      - name: x", "        run: pnpm a", "        run: pnpm b"],
-  ],
+  ["step_duplicate_key", ["      - name: x", "        run: pnpm a", "        run: pnpm b"]],
   ["step_run_and_uses", ["      - run: echo a", "        uses: actions/checkout@v4"]],
   ["step_neither_run_nor_uses", ["      - name: x", "        timeout-minutes: 5"]],
   ["step_run_empty", ["      - name: x", "        run:"]],
@@ -260,10 +260,15 @@ test("this repository's own workflows have a shape, and the reading is not vacuo
   const reading = await auditWorkflowStepShape({ root: REPOSITORY_ROOT });
   assert.equal(reading.status, "passed", JSON.stringify(reading.violations));
   assert.deepEqual(reading.problems, []);
-  assert.equal(reading.files, 4);
+  const workflowFiles = readdirSync(join(REPOSITORY_ROOT, ".github", "workflows")).filter((name) =>
+    /\.ya?ml$/u.test(name),
+  ).length;
+  assert.equal(reading.files, workflowFiles);
   assert.ok(reading.examined > 100, `examined ${reading.examined}`);
   // Every step runs a command or uses an action - the partition the rules rest on, asserted on the real tree.
-  const { steps } = parseWorkflowSteps({ text: readFileSync(join(REPOSITORY_ROOT, ".github", "workflows", "ci.yml"), "utf8") });
+  const { steps } = parseWorkflowSteps({
+    text: readFileSync(join(REPOSITORY_ROOT, ".github", "workflows", "ci.yml"), "utf8"),
+  });
   assert.equal(
     steps.filter((step) => step.entries.has("run")).length + steps.filter((step) => step.entries.has("uses")).length,
     steps.length,

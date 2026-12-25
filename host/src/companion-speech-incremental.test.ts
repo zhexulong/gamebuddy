@@ -90,7 +90,11 @@ test("a tool invocation is never a line the player reads", async () => {
   const leaked = '<stardew_express_emote> <parameter name="emote">sleep</parameter> </stardew_express_emote>';
   assert.equal(stripToolInvocationBlocks(leaked), "", "the block is a call, not a sentence");
   assert.equal(stripToolInvocationBlocks(`走了。${leaked}`), "走了。", "and the speech beside it survives");
-  assert.equal(unterminatedToolInvocationAt("<stardew_express_emote> <parameter"), 0, "an unfinished call holds the buffer");
+  assert.equal(
+    unterminatedToolInvocationAt("<stardew_express_emote> <parameter"),
+    0,
+    "an unfinished call holds the buffer",
+  );
   assert.equal(unterminatedToolInvocationAt("走了。"), -1, "ordinary dialogue has no call in it");
 
   const accumulator = new IncrementalSpeechAccumulator();

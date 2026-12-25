@@ -4,6 +4,7 @@ import test from "node:test";
 import { TERMINAL_EXECUTION_STATES } from "../terminal-execution-states.generated.js";
 import {
   validateAdapterCatalogPublish,
+  validateAdapterData,
   validateAdapterDeclaration,
   validateAdapterObservationKinds,
 } from "./adapter-schema.js";
@@ -17,7 +18,7 @@ import {
   GameAdapterSchemas,
   GameAdapterValidators,
   validateGameAdapterMessage,
-} from "./protocol.js";
+} from "./contract.js";
 
 const hello = Object.freeze({
   protocol: GAME_ADAPTER_PROTOCOL,
@@ -54,6 +55,7 @@ const actionExecute = Object.freeze({
   payload: {
     actionId: "probe_move",
     actionVersion: 1,
+    catalogRevision: 1,
     arguments: { to: "farm" },
     actionIdempotencyKey: "act_dag-ok_a",
     programContext: { programId: "dag-ok", nodeId: "a" },
@@ -70,6 +72,7 @@ const actionReceipt = Object.freeze({
   payload: {
     actionId: "probe_move",
     actionVersion: 1,
+    catalogRevision: 1,
     actionIdempotencyKey: "act_dag-ok_a",
     programContext: { programId: "dag-ok", nodeId: "a" },
     status: "succeeded",
@@ -108,6 +111,36 @@ test("core message schemas accept the closed happy-path frames", () => {
     const result = validateGameAdapterMessage(message);
     assert.equal(result.ok, true, `${String(message.type)}: ${JSON.stringify(result)}`);
     assert.equal(result.ok && result.type, message.type);
+  }
+});
+
+test("action.execute and action.receipt require a positive catalogRevision binding", () => {
+  const withoutCatalogRevision = (payload: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(payload).filter(([key]) => key !== "catalogRevision"));
+  const frames = [
+    [GameAdapterValidators.ActionExecute, actionExecute],
+    [GameAdapterValidators.ActionReceipt, actionReceipt],
+  ] as const;
+  for (const [validator, frame] of frames) {
+    const payload = frame.payload as unknown as Record<string, unknown>;
+    assert.equal(validator.Check(frame), true, `${frame.type} accepts catalogRevision`);
+    assert.equal(
+      validator.Check({ ...frame, payload: withoutCatalogRevision(payload) }),
+      false,
+      `${frame.type} requires catalogRevision`,
+    );
+    assert.equal(
+      validateGameAdapterMessage({ ...frame, payload: withoutCatalogRevision(payload) }).ok,
+      false,
+      `${frame.type} without catalogRevision fails the closed union`,
+    );
+    for (const invalid of [0, -1, 1.5, "1"]) {
+      assert.equal(
+        validator.Check({ ...frame, payload: { ...payload, catalogRevision: invalid } }),
+        false,
+        `${frame.type} rejects catalogRevision ${JSON.stringify(invalid)}`,
+      );
+    }
   }
 });
 
@@ -158,6 +191,41 @@ test("action and stop receipts accept exactly the generated terminal state vocab
   assert.equal(GameAdapterValidators.StopSettled.Check(stopSettled), true);
   assert.equal(
     GameAdapterValidators.StopSettled.Check({ ...stopSettled, payload: { stopEpoch: 7, status: "done" } }),
+    false,
+  );
+});
+
+const observationEvent = Object.freeze({
+  protocol: GAME_ADAPTER_PROTOCOL,
+  type: "observation",
+  requestId: "evt_observation_1",
+  sessionId: "ses_probe",
+  seq: 42,
+  payload: {
+    kind: "probe_cells",
+    worldRevision: 11,
+    observedAt: "2026-12-20T00:00:00Z",
+    data: { cells: ["a1", "a2"] },
+    rendered: "world event: a1,a2",
+  },
+});
+
+test("adapter-initiated observation events carry session, sequence, revision and bounded rendered text", () => {
+  const result = validateGameAdapterMessage(observationEvent);
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.ok && result.type, "observation");
+  assert.equal(GameAdapterValidators.Observation.Check(observationEvent), true);
+  assert.equal(validateGameAdapterMessage({ ...observationEvent, sessionId: undefined }).ok, false);
+  assert.equal(validateGameAdapterMessage({ ...observationEvent, seq: 0 }).ok, false);
+  assert.equal(
+    validateGameAdapterMessage({ ...observationEvent, payload: { ...observationEvent.payload, extra: true } }).ok,
+    false,
+  );
+  assert.equal(
+    validateGameAdapterMessage({
+      ...observationEvent,
+      payload: { ...observationEvent.payload, observedAt: "yesterday" },
+    }).ok,
     false,
   );
 });
@@ -307,6 +375,39 @@ test("adapter declarations enforce the supported closed schema subset", () => {
     ],
   });
   assert.deepEqual(observation, []);
+});
+
+test("adapter runtime data validation catches undeclared shapes after the schema subset passes", () => {
+  const schema = {
+    type: "object",
+    additionalProperties: false,
+    required: ["cells"],
+    properties: {
+      cells: {
+        type: "array",
+        minItems: 1,
+        maxItems: 2,
+        items: { type: "string", minLength: 1, maxLength: 8 },
+      },
+      count: { type: "integer", minimum: 1, maximum: 4 },
+      mode: { type: "string", enum: ["a", "b"] },
+    },
+  };
+  assert.deepEqual(validateAdapterData(schema, { cells: ["ok"], count: 2, mode: "a" }), []);
+  const invalid = validateAdapterData(schema, { cells: [], count: 1.5, mode: "c", extra: true });
+  assert.deepEqual(
+    invalid.map((entry) => entry.code).sort(),
+    [
+      "adapter_data_additional_property",
+      "adapter_data_enum_mismatch",
+      "adapter_data_min_items",
+      "adapter_data_type_mismatch",
+    ].sort(),
+  );
+  assert.deepEqual(
+    validateAdapterData(schema, { count: 1 }).map((entry) => entry.code),
+    ["adapter_data_required_missing"],
+  );
 });
 
 test("catalog.publish payload and adapter hello observation kinds use the same closed subset", () => {

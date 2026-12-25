@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { DEFAULT_ACTION_POLICY, STARDEW_ACTION_TOOL_NAMES } from "./games/stardew/tools/action-registry.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
+import {
+  createStardewActionTools,
+  createStardewObservationTools,
+  type MoveCapableIntegration,
+} from "./games/stardew/tools/game-tools.js";
 import type { ExecutionReceipt, ExecutionRequest, Scope } from "./games/stardew/bridge/protocol.js";
 import { EXECUTION_REQUEST_ARGUMENT_RULES } from "./games/stardew/bridge/protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";

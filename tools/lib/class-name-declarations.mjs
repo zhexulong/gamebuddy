@@ -69,14 +69,6 @@ const CSS_CLASS = /\.([A-Za-z_-][\w-]*)/gu;
  */
 export const EXEMPT_NAMES = Object.freeze([
   Object.freeze({
-    className: "action-btn",
-    reason:
-      "an umbrella over sixteen buttons in MessageBubble, every one of which also carries a declared " +
-      "modifier (`.copy-btn`, `.edit-save-btn`, `.rewind-btn`, `.regenerate-btn`, `.delete-btn`) that owns its " +
-      "treatment; the umbrella is what a future shared rule would attach to, and removing it would break the " +
-      "name the modifiers' siblings are written against",
-  }),
-  Object.freeze({
     className: "game-player-settings",
     reason:
       "the section also carries `surface-model-settings`, whose declared rule is the treatment; this name is the " +

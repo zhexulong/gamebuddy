@@ -79,22 +79,6 @@ module.exports = {
       },
       to: {
         path: "^host/src/(?:bootstrap|containment|composition)/",
-        // The same two exceptions ADR-0007 records, in the same shape the seam gate
-        // allows them:
-        //   - `containment/runtime/contract/game-runtime`: the stable game-facing
-        //     contract. The exemption names the exact module, not the directory,
-        //     because a second module added under contract/ has no such permission
-        //     (tools/check-host-game-physical-seam.mjs exempts only this module).
-        //   - `bootstrap/roots/stardew-private-mod-profile-staging`: the staging
-        //     provenance contract, which carries no process, transport, pipe, token or
-        //     launch authority. The seam gate narrows it further, to its one lifecycle
-        //     importer; a forbidden rule cannot express an importer-specific exception,
-        //     so the seam gate owns that clause.
-        // runtime/core and the auth transport are NOT exempt: the game layer has no
-        // edge to either, and the slots were removed with the retired seam in
-        // 3b12a18/3485dbf.
-        pathNot:
-          "^host/src/(?:containment/runtime/contract/game-runtime\\.ts|bootstrap/roots/stardew-private-mod-profile-staging)",
       },
     },
     {
@@ -124,10 +108,9 @@ module.exports = {
     // With this off, each TypeScript module is transpiled to JavaScript and the result
     // is parsed, so `import type` edges are erased before the graph exists. The rule
     // that matters here is `games-must-not-import-unapproved-generic-layers`: a
-    // `games/**` type-only import of `containment/auth` is not in this graph at all --
-    // `containment/auth/desktop-guardian-session.internal.ts` never appears among the
-    // modules the graph reads -- and the rule reports passed over it. That is how the
-    // edge fixed in 1634c8cc survived until the seam checker caught it.
+    // `games/**` type-only import of a generic layer is not in this graph at all and the
+    // rule reports passed over it. That is how the edge fixed in 1634c8cc survived until
+    // the seam checker caught it.
     //
     // The authority for type-only edges is gates/product/check-host-game-physical-seam.mjs,
     // which reads source text (`import type`, `import("path").Type`, `require`,

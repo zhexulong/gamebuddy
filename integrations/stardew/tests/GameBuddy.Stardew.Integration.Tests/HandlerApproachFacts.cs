@@ -44,7 +44,7 @@ internal static class HandlerApproachFacts
     /// <summary>
     /// The whole REQUEST PATH one handler arm reaches, joined: its own body first, then every request half it calls, to
     /// a bounded depth. A request half that hands its reach-then-approach arm to a private sibling (the merged
-    /// `pickup_item` does: the public half dispatches to `RequestLocalForagePickup`, which begins the leg) is otherwise
+    /// `pickup_item` does: the public half dispatches to `ExecuteLocalForagePickup`, which begins the leg) is otherwise
     /// reported as legless by a reader that only looks at the arm.
     /// </summary>
     internal static string RequestPath(IReadOnlyDictionary<string, string> sources, string arm)

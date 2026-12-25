@@ -74,90 +74,9 @@ const en = {
   unsavedDraft: "Unsaved draft",
   openingChat: "Opening chat…",
   gameState: "Game state",
-  gameSetup: "Set up Stardew Valley",
-  gameSetupFailed: "Game setup could not be verified. What this page shows is the last state it read from the game.",
-  gameActivation: "Enable companion play",
-  gameActivationInProgress: "Enabling companion play…",
-  gameActivationFailed:
-    "Companion play could not be enabled. What this page shows is the last state it read from the game.",
-  gameActivationNotConfigured:
-    "Companion play needs a Stardew Valley installation, and none is set up yet. Choose your game folder in Game installation on this page, then enable companion play again.",
-  gameActivationUnavailable: "This build cannot enable companion play. Update GameBuddy or reload the page.",
-  gameActivationRequired: "Companion play is not ready yet. Enable companion play, then try again.",
-  gameInstallationRequired: "Choose your game folder in Game installation on this page to unlock companion play.",
-  gameStop: "Stop game",
-  gameStopInProgress:
-    "Stopping her game actions. She finishes the step she is in before it takes effect, and the world keeps running; End game is what ends it.",
-  gameStopActionsStopped:
-    "Her game actions are stopped and the world is still running. End game is what ends the world.",
-  gameStopFailed: "The game stop result is uncertain. What this page shows is the last state it read from the game.",
-  gameDisconnect: "Disconnect game",
-  gameDisconnectFailed:
-    "GameBuddy could not disconnect from the game, so it is still connected. Disconnect again; if it keeps failing, quit GameBuddy from the tray and open it again.",
-  gameResume: "Resume game",
-  gameResumeInProgress: "Resuming the game connection...",
-  gameResumeFailed: "The game could not be resumed. What this page shows is the last state it read from the game.",
-  gameResumeUnavailable: "The game could not be resumed right now. Reload the page or try again later.",
   gameActionsPaused: "Game actions are paused.",
-  gameReopen: "Resume actions",
-  gameReopenInProgress: "Resuming game actions...",
-  gameReopenFailed:
-    "The game actions could not be resumed. What this page shows is the last state it read from the game.",
-  gameReopenUnavailable: "The game actions could not be resumed right now. Reload the page or try again later.",
-  gameRetry: "Retry",
   gameResumeCancel: "Cancel",
-  gameResumeCancelInProgress: "Cancelling the reconnect...",
-  gameResumeCancelFailed:
-    "The reconnect could not be cancelled. What this page shows is the last state it read from the game.",
-  gameCreate: "Start new game",
-  gameCreateFormTitle: "Start a new game",
-  gameCreateIntegration: "Game integration",
-  gameCreateContinuityBinding: "Shared memory with a chat",
-  gameCreateContinuityBindingHint:
-    "Optional. Enter the memory identity to continue from. She keeps the long-term memories and habits you two already shared; leave it empty for a companion who starts with nothing remembered.",
-  gameCreateContinuityBindingExplain:
-    "Bound: she continues the memories and habits you two already have. Unbound: this is a new companion starting from a blank page — not one who forgot you.",
-  gameCreateInProgress: "Setting up your game...",
-  gameCreateFailed:
-    "Your game could not be set up. Nothing half-finished was left behind; what this page shows is the last state it read from the game.",
-  gameCreateUnavailable: "Your game could not be set up right now. Reload the page or try again.",
   gameSyncing: "Syncing the game connection...",
-  gameLaunch: "Start the game",
-  gameLaunchAll: "Start Stardew Valley and come with me",
-  gameLaunchFailed:
-    "The game launch result is uncertain. What this page shows is the last state it read from the game.",
-  // The two states whose step is not a control on this page. Both name what the player can see - a
-  // start that did not go through, an ending that happened - and the step left to them; the layer
-  // that holds the state (`launchTerminal` in `stardew-production-lifecycle-coordinator.internal.ts`)
-  // is named in neither sentence, because a player cannot act on it. The explicit endgame is not a
-  // way out either: it is a control of an attached game and does not clear that hold even when it
-  // succeeds. So what they are told apart by is the one fact the player can see: whether GameBuddy
-  // watched the attempt end.
-  //
-  // Both are shaped the same way, because a player reads a wall differently depending on where it
-  // stands: what happened first, then the hold and why the page's own controls cannot reach it, then
-  // the one step left and the state that is true once it is taken. The page's limit is the reason
-  // the step is the tray icon, not the opening threat - `player-vocabulary.5` holds both to that
-  // order.
-  //
-  // The pair exists so neither sentence has to be vague about the other. `gameLaunchQuarantined` is
-  // the attempt whose outcome nobody has: GameBuddy never saw whether it reached the game, so nothing
-  // in this run can let go of it (`STARDEW_GAME_LIFECYCLE_TRAPPED_TERMINALS.launch_quarantined`), and a
-  // fresh GameBuddy is the one step left - which is why that sentence keeps it and says, in its last
-  // movement, that the ending GameBuddy DID watch is the other case and needs no such step.
-  //
-  // TRANSITIONAL, owned by the generation-2 recovery lane, which deletes the restart: today the hold
-  // lasts for the rest of this GameBuddy run, so starting GameBuddy again is the only step that
-  // clears it. That step is the sentences' last sentence and nothing else - when the product clears
-  // its own hold, both keep their state and lose only that sentence, so no promise is made here
-  // about how long the state lasts.
-  //
-  // The step is the product's own tray - `TrayShell`'s "Quit GameBuddy", which serves no browser
-  // route - and it is named by its location for the reason `companionActivationRestart` names it:
-  // a screen with nothing to press that says only "quit GameBuddy and start it again" leaves the
-  // player with the task manager as the one thing that matches the words.
-  gameLaunchQuarantined:
-    "This start failed. GameBuddy keeps that attempt until it is started again, so starting this page over will not change it: the way forward is a fresh GameBuddy. If Stardew Valley is still running, close it, then quit GameBuddy itself from the tray icon (Quit GameBuddy) and open it again. Once it is open again, the game starts normally. This is the one start that needs that, because GameBuddy never saw whether it reached the game. A game that ended with GameBuddy watching is the other case: GameBuddy holds that ending, so pressing again starts another game without quitting.",
   // The same pair's other half: the ending GameBuddy really reported (`instance.status: stopped`,
   // `playerHostExitCode`), which the attempt after it does NOT need a fresh GameBuddy for. The one
   // fact that tells the two shapes apart is the exit the Host published, and it changes every part of
@@ -166,15 +85,6 @@ const en = {
   // back by the settle, so the step is the activation control's own words rather than the tray.
   gameEndedQuarantined:
     "Stardew Valley ended before your companion moved in. GameBuddy watched it end, so that start is over and nothing of it is kept: the game starts again without quitting GameBuddy. Enable companion play again, and the next game begins the way the first one did.",
-  gameWaitingForGame:
-    "Waiting for the game to hand this window your farm. Load the farm you want to play, and this panel updates when it does.",
-  // The state where nothing is coming: the player disconnected, and the disconnect stops the companion rather
-  // than the world (policy 3023). So the sentence states the two facts the surface can prove - the farm they
-  // left is still running, and re-joining it is not something this build offers - and names the one step that is
-  // left, which is the read above it: quitting the game in the game window is what turns this state into the
-  // ending whose own sentence carries the way out.
-  gameDisconnectedWorldRunning:
-    "You disconnected from the game, and the farm you left is still running: disconnecting stops your companion, never your world. GameBuddy cannot join a game that is already running again here - play on in your own game window, or quit it there and read your game again, which then shows the ending and the step that starts another one.",
   // The state whose step is the read itself. The subject is the Host's read of the player's
   // game - not the game's configuration and not a fault of the player's - and the sentence
   // names the step that answers it.
@@ -190,98 +100,14 @@ const en = {
   // a mood. New keys only: the copy above this block belongs to the copy lane.
   gameSituationAria: "How your companion is doing",
   gameSituationFarm: "I'm on your farm.",
-  gameSituationArriving: "The game is starting; I'm on my way in.",
-  gameSituationGameRunning: "The game is running, but I haven't made it onto your farm yet.",
   gameSituationNotInFarm: "I'm not on your farm yet.",
-  gameSituationGameGone: "The game is gone, so I'm waiting out here.",
   gameSituationNotRead: "I haven't seen your game yet.",
   gameSituationPaused: "My hands are still - say the word and I'll carry on.",
   gameSituationConnecting: "I'm getting back in step with the game.",
-  gameSituationDropped: "My line to you dropped.",
-  gameSituationMovedIn: "I've taken the cabin - moving in now.",
   gameSituationNextAction: "Next: {{action}}",
   gameSituationNextReturnToGame: "Come back to the game and you'll see me.",
-  gameSituationNextWaitGame: "Waiting for the game to bring the farm in.",
   gameSituationNextWaitConnection: "Once this reconnects, I'll carry on.",
-  gameSituationNextInstall: "First, tell me where the game lives.",
   gameSituationNextSeeBelow: "What's left is stated just below.",
-  stardewCabinSelection: "Stardew cabin selection",
-  stardewCabinsLoading: "Loading available cabins…",
-  // The list is read once, when the page opens, and the Host serves it only while
-  // a launched game is starting up - so a launch after that read leaves it empty.
-  // Naming that mismatch is the whole point: "reload the page" alone told the
-  // player nothing about what happened or why a reload is the way forward.
-  stardewCabinsUnavailable: "Cabins become readable once your farm is loaded in-game.",
-  // A cabin is not something the player has to buy. The Mod places one on the
-  // loaded farm itself, with no cost and no construction time, before anything
-  // reads the farm (`ModEntry.OnSaveLoaded` -> `CompanionCabinProvisioning`), so
-  // this state reports that the automatic placement did not happen - not that
-  // the world lacks one. Robin is the fallback, named without a price: whether a
-  // cabin can be placed at all depends on a free cabin pad, so quoting a cost
-  // would promise a route the player may not have.
-  stardewCabinsMissing:
-    "Her cabin is normally placed on your farm for you at no cost when you load it. Seeing this means that did not happen. You can also have Robin build one on your farm as a fallback, then read the cabins again.",
-  stardewCabinsReread: "Just read again: this is still the answer.",
-  stardewCabinsRefresh: "Read cabins again",
-  stardewCabinsAwaitingSession:
-    "There is no game running yet, so there are no cabins to read. Finish steps 1 and 2 above: loading the farm is what puts her cabin in play, and confirming one here is what moves her in.",
-  stardewCabinConfirm: "Confirm cabin",
-  // The panel's own post-launch asking, which is why the refresh control the handoff already offers
-  // is a second chance rather than the only path. `reading` names the attempt so a screen that keeps
-  // asking says so, and `waitExpired` is the budget spent: it names the step that is left, on this
-  // same connection.
-  stardewCabinsLaunchReading:
-    "Your game is starting. Reading the cabins for you now: read {{attempt}} of {{attempts}}.",
-  stardewCabinsLaunchFound:
-    "Your game is starting, and her cabin is ready: confirm the one that is hers below, and she moves in.",
-  stardewCabinsLaunchWaitExpired:
-    'Your game is still starting, and the cabins have not come back yet. Load your farm, then press "Read cabins again" - that asks this same game once more without leaving this page.',
-  stardewManifestAdmitted: "Cabin request received. Waiting for the game world to be ready.",
-  // The one state whose copy cannot name a step this page offers and be right, and the sentence that
-  // shipped it said "reload the page to recover manually" - a reload talks to the same GameBuddy, and the
-  // failed attempt it is stuck on is released only when GameBuddy starts again. So the sentences say what
-  // is true (the confirmation is out, and this page cannot send another), what the PROBE can and cannot do,
-  // and the one step off this page that really can: the tray's own Quit GameBuddy, named by its location
-  // the way `gameLaunchQuarantined` names it. The probe's own three answers are spoken for below
-  // (`stardewCabinOccupancy*`), because "the game has not answered yet" and "this save does not hold her"
-  // leave the player with different next steps and must not read alike.
-  stardewCabinConfirmationUncertain:
-    "Your cabin confirmation was sent and its answer never came back. This page cannot confirm her a second time, and checking whether she moved in only asks the game. If she is in the farm, that answer says so; if she is not, quit GameBuddy itself from the tray icon (Quit GameBuddy) and open it again - the GameBuddy that opens starts clean and can let her move in.",
-  stardewCabinCheckGame: "Check whether she moved in",
-  stardewCabinCheckGameHint:
-    "This asks the game itself whether this save already holds her, and your confirmation is never sent a second time. If it does, this panel says so; if it does not, the sentence above stands, and the way forward is to quit GameBuddy from the tray and open it again.",
-  // The probe's three answers, one sentence each. They are the answers to a question the game answers, so
-  // each says what the game said and what follows from it - never what this page wishes were true. `unknown`
-  // is the answer that keeps the attempt exactly where it is, and it says so, because "the game did not
-  // answer" and "your save does not hold her" lead a player to two different next steps.
-  stardewCabinOccupancyNotBound:
-    "The game answered that this save does not hold her: her cabin request never took effect, so nothing was written twice and there is no half-moved-in companion to clean up. Quitting GameBuddy from the tray icon (Quit GameBuddy) and opening it again is what clears the held attempt, and the cabin choice comes back with the fresh one.",
-  stardewCabinOccupancyAlreadyBound:
-    "The game answered that she is already in this save. Switch to Stardew Valley and look for her in the farmhouse.",
-  stardewCabinOccupancyUnknown:
-    "The game did not answer this time, so this panel cannot say whether she is in the save, and it will not guess in either direction. Load the farm in Stardew Valley if it is not loaded, then press this button again.",
-  // What the release did NOT do, one sentence per assertion. A press that kept the quarantine has to say which
-  // fact it could not establish: "still uncertain" is the state the player was already reading.
-  stardewCabinQuarantineKeptRecordChanged:
-    "The attempt this page holds is no longer the one the game answered about, so nothing was released - freeing a different attempt is exactly the second cabin request this panel must never send. Nothing was changed here.",
-  stardewCabinQuarantineKeptRegistrationMoved:
-    "Another GameBuddy attempt has taken over this installation since this page was opened, so the attempt held here is not the one to release. Nothing was changed.",
-  stardewCabinQuarantineKeptGuardianAlive:
-    "GameBuddy's own helper for this attempt is still running, and starting a second GameBuddy over a world the first one still holds is the double binding this attempt is held to prevent. Close Stardew Valley, quit GameBuddy from the tray icon, and press this button again.",
-  stardewCabinQuarantineKeptEvidenceStale:
-    "The game's answer was too old, or about a different world, to free anything with. Nothing was changed; load this farm in Stardew Valley and press this button again.",
-  // The handoff is over: she is in the farm, so the block that offered the cabins says where she is and
-  // leaves the one step that remains, which is the game itself.
-  stardewCabinHers: "Her cabin",
-  stardewCabinMovedIn: "She is already in this save, in {{record}}.",
-  stardewCabinMovedInCabinUnknown: "her cabin",
-  stardewCabinMovedInStep: "Switch to Stardew Valley and look for her in the farmhouse.",
-  // The game's own answer to a confirmation, which is the only party that can give one: the page
-  // sends the choice and the game decides whether it was still good. Both sentences say which party
-  // decided, because a page that enforces this itself is exactly the defect that made step 3
-  // unreachable.
-  stardewCabinChoiceStaleRefused:
-    "The game answered that your choice had already gone stale, so nothing was confirmed. These cabins were read again just now - pick one and confirm it.",
 
   // Navigation & Drawers
   chats: "Chats",
@@ -371,6 +197,22 @@ const en = {
   /** …and what the two entry editors say, the player's own new memory and a row's correction. */
   memoryCreateRequired: "Write what she should remember before keeping it.",
   memoryItemRequired: "A memory needs its words before it can be kept.",
+  memoryPinnedLocked: "Pinned · Locked",
+  memoryPinned: "Pinned",
+  // The player's own lock: a locked row is permanent, so the companion's own lifecycle cannot archive or
+  // supersede it. Without these two the label existed but no press could set or release it.
+  memoryPin: "Lock",
+  memoryUnpin: "Unlock",
+  // The companion's ongoing notes (aftermath and personal_thought): what she carried over from a day, and
+  // what outlives one. The scope names the save a note belongs to; the lock keeps it out of the day count.
+  memoryNotes: "Her passing thoughts",
+  memoryNoteAftermath: "After today",
+  memoryNotePersonalThought: "A thought",
+  memoryNoteUnclassified: "An unwritten note",
+  memoryNoteSaveScope: "Save",
+  memoryNoteContinuityScope: "All saves",
+  memoryNoteLocked: "Kept",
+  memoryNoteDismiss: "Remove",
   // The Memory panel's origin filter. One chip, one dimension, and the two
   // origin chips reuse the row labels above: the filter never needs its own
   // vocabulary for the same split.
@@ -1073,55 +915,12 @@ const en = {
   // through this sentence to hold that.
   gameProblemUnavailableCauseDetail:
     "GameBuddy could not carry out this step of the game: {{cause}}. What this page shows is the last state it read from the game; check Game installation, then try again.",
-  // One clause per bounded cause, in the player's terms, naming what went wrong without naming a
-  // mechanism. `player-vocabulary.10` holds each of these to a `stardew_*` name the Host declares.
-  gameCauseContainedPlayerHostLaunchFailed: "the game itself did not start",
-  gameCauseContainedAiClientLaunchFailed: "her side of the connection did not start",
-  gameCausePlayerHostLaunchFailed: "the mod could not start the game",
-  gameCauseLaunchRuntimeUnavailable: "what the game needs in order to run was not ready",
-  gameCauseLaunchExecutableInvalid: "the launcher for that copy of the game was not found",
-  gameCauseCabinHandoffUnavailable: "the game had no cabin to hand her yet",
-  gameCauseCabinUnavailable: "the farm has no cabin set aside for her yet",
-  gameCauseCabinPublicationUncertain: "the cabin could not be confirmed",
-  gameCauseWorldHeldByPlayer: "that save already holds your own farm",
-  gameCauseSlotHolderNotGone: "an earlier attempt is still letting go of that save",
   // The honest fallback: we do not know, we say we do not know, and the sentence it sits in carries
   // the step. A fallback that guessed a cause would be the invention this whole lane exists against.
   gameCauseUnknown: "nothing here says which step it was",
-  gameProblemPrerequisitesMissingTitle: "Companion play is not ready yet",
-  gameProblemPrerequisitesMissingDetail:
-    "GameBuddy has not started a game for you yet. Enable companion play first, then try this again.",
-  gameProblemInstanceGoneTitle: "That game is gone",
-  gameProblemInstanceGoneDetail:
-    "The game this page was showing is no longer the one running - it stopped or was replaced. Reload the game page to see what is running now.",
-  gameProblemAttachmentMovedTitle: "The game connection moved",
-  gameProblemAttachmentMovedDetail:
-    "The game attached or detached since the page read it, so this action was not applied. Reload the game page to see the current connection, then try again.",
   gameProblemNotRepeatedTitle: "That was not repeated",
   gameProblemNotRepeatedDetail:
     "GameBuddy could not match this to your earlier attempt, so it did not run it again. Reload the game page, then start the action again.",
-  gameProblemCabinChoiceStaleTitle: "That cabin choice expired",
-  gameProblemCabinChoiceStaleDetail:
-    "The cabin you picked is no longer one of the choices offered - the list moved, or that choice was already used. Read the cabins again and choose one.",
-  gameProblemHandoffUncertainTitle: "Her cabin is not confirmed yet",
-  gameProblemHandoffUncertainDetail:
-    "GameBuddy could not confirm which cabin she moved into, so do not confirm again. Wait for recovery, or reload the game page to see what the game reports.",
-  gameProblemRuntimeUnavailableTitle: "GameBuddy's side of the game is not running",
-  gameProblemRuntimeUnavailableDetail:
-    "The part of GameBuddy that plays your game is not running, so the action did not go on. Reload the game page, then start the game again.",
-  // The launch that never reached the game. Unlike the pair above, the Host knows the command did
-  // not run: the connection that starts the game's own process was not there, so nothing started.
-  // The step names the launch control itself - a fresh attempt opens a fresh connection - and only
-  // then the restart, because that connection lives inside this Host's own process.
-  gameProblemLaunchUnreachableTitle: "The launch did not reach the game",
-  gameProblemLaunchUnreachableDetail:
-    "The part of GameBuddy that starts the game stopped before the game started, so this launch started nothing and will not be repeated. Press Start the game again; if it ends the same way, quit GameBuddy from the tray icon and open it again.",
-  gameProblemStorageUnavailableTitle: "GameBuddy could not save your game",
-  gameProblemStorageUnavailableDetail:
-    "GameBuddy could not save this game, so it was not set up. Reload the game page and try again.",
-  gameProblemEndgameSettlementTitle: "The game did not finish ending",
-  gameProblemEndgameSettlementDetail:
-    "The endgame request reached the game, but it did not finish shutting down, so the game may still be running. Reload the game page and check before ending it again.",
   gameProblemClosedTitle: "This game page has ended",
   gameProblemClosedDetail:
     "GameBuddy ended this game page, so there is nothing left to act on. Open the game again from GameBuddy.",
@@ -1134,33 +933,7 @@ const en = {
   gameProblemStateUnavailableTitle: "The game is not available right now",
   gameProblemStateUnavailableDetail:
     "GameBuddy could not read or settle the game's own state just now. Reload the game page to see where it stands, then try again.",
-
-  // The game process itself ended. Unlike the row above, this is not "unknown": the Host's
-  // Guardian watched the process end and reported the code the OS gave it, so the player is
-  // told what happened and what the next step is, instead of being invited to retry a read
-  // against a game that is no longer running. The code arrives from the cabin read and from a
-  // launch refused behind an ended attempt, so the sentence states the ending and the step only -
-  // the cabins belong to the handoff's own words, not to a launch's refusal.
-  gameProblemPlayerHostExitedTitle: "The game ended",
-  gameProblemPlayerHostExitedDetail:
-    "Stardew Valley ended, so this launch is over and will not be repeated. GameBuddy keeps that ending until it is started again, so it will not launch the game, and starting this page over will not change it. Quit GameBuddy itself from the tray icon (Quit GameBuddy), open it again, and another launch can begin.",
   gameInstanceExited: "Ended (exit code {{code}})",
-  gameProblemCabinMissingTitle: "This farm has no cabin for your companion yet",
-  gameProblemCabinMissingDetail:
-    "Stardew Valley gave GameBuddy a farm it can join, but no cabin in it that your companion may use. Have Robin build one; Read cabins again once it is built.",
-  gameProblemRegistrationHeldTitle: "GameBuddy still has this game open from last time",
-  gameProblemRegistrationHeldDetail:
-    "GameBuddy could not start a new game because the last one still holds it. If Stardew Valley is still running, close it. Close GameBuddy completely, open it again, then play with your companion.",
-
-  // The two `game.create` refusals the player can answer. Both used to arrive as
-  // `state_unavailable`, i.e. as "reload and try again" - and retrying the create fails
-  // identically for both, so each names the fix that can work instead.
-  gameProblemCreateWorldHeldTitle: "This farm already has your world",
-  gameProblemCreateWorldHeldDetail:
-    "GameBuddy did not make a second farm here: the save in this slot holds the world you already played, and it was kept rather than replaced. Resume game continues it.",
-  gameProblemCreateSlotHeldTitle: "An earlier GameBuddy attempt still holds this farm",
-  gameProblemCreateSlotHeldDetail:
-    "GameBuddy could not start the new farm because an earlier attempt of its own still holds this world's slot, and it could not prove that attempt had ended. Close GameBuddy completely, open it again, then start the new game.",
 
   // Characters (design/28 §2) — companion library + persona/scenario/greeting
   charactersTitle: "Characters",
@@ -1321,7 +1094,6 @@ const en = {
   gameGroupConnection: "Connection",
   gameGroupNextStep: "Next step",
   gameGroupSession: "This game",
-  gameGroupRecovery: "Recovery",
 
   // Game facts. Every value is a localized player outcome; the raw Host enum
   // (`connected_idle`, `state_unavailable`, ...) is never rendered (design/104 §10).
@@ -1529,32 +1301,6 @@ const en = {
   gameBoardActingActive: "Your companion may act in your farm.",
   gameBoardActingPaused: "Your companion waits for your word before acting.",
   gameBoardActingUnavailable: "Your companion has no way into your farm yet.",
-  gameStartGuide: "Getting started together",
-  gameGuideStepOneTitle: "Prepare for the game",
-  gameGuideStepOneDetail:
-    "Confirm your Stardew Valley folder above, then enable companion play so you can start in the next step.",
-  // The one staging action the step does not lead with, put behind a disclosure instead of
-  // beside it: the Host refuses setup until companion play has been enabled, so only the
-  // player who says that first step is already behind them is offered it here.
-  gameGuideStepOneAlternate: "Already enabled companion play?",
-  // What each staging control is for.
-  gameActivationHint: "Stages companion play and prepares the mod.",
-  gameSetupHint: "Checks Stardew Valley and installs the companion mod.",
-  gameGuideStepTwoTitle: "Start the game",
-  gameGuideStepTwoDetail: "Launch Stardew Valley below, then load your farm inside the game.",
-  gameGuideStepThreeTitle: "Your companion moves in",
-  gameGuideStepThreeDetail: "Pick which cabin on your farm she moves into.",
-
-  // --- endgame lane: the one deliberate complete-game-termination control ----
-  // The terminal operation is set apart from Stop/Disconnect: it reads as its
-  // own block, and its wording must not promise reversibility it does not have.
-  gameEndgame: "End the game",
-  gameEndgameConfirm:
-    "This ends your companion's game and disconnects her from this farm. It cannot be undone, and your farm save is not affected. Continue?",
-  gameEndgameConfirmYes: "End the game",
-  gameEndgameConfirmNo: "Keep playing",
-  gameEndgameInProgress: "Ending the game...",
-  gameEndgameFailed: "The game could not be ended. What this page shows is the last state it read from the game.",
 
   // --- chat selection lane: switching the mounted Chat is turn-level ---
   chatSelectSwitchedNotice: "Chat switched.",
@@ -1601,6 +1347,26 @@ const en = {
   profileBackupSaved: "Saved {{file}}.",
   profileBackupUnreadable: "No backup was saved: {{authority}} could not be read.",
   profileBackupFailed: "The backup could not be produced.",
+  // The restore half: a saved backup selected back in, validated and queued for the next Host start.
+  profileBackupImport: "Restore backup file",
+  profileBackupImportBusy: "Restoring…",
+  profileBackupImportStaged:
+    "Restore queued for the next start ({{authorities}} sections, {{entries}} files). Restart the companion to apply it.",
+  profileBackupImportRefused: "This backup was not accepted: {{reason}}.",
+  profileBackupImportRefusedAuthority: " Section: {{authority}}.",
+  profileBackupImportFailed: "The backup file could not be imported.",
+  profileBackupImportReasonDocumentUnreadable: "the file is not valid backup JSON",
+  profileBackupImportReasonFormatUnrecognized: "the file is not a GameBuddy profile backup",
+  profileBackupImportReasonManifestInvalid: "the backup file is incomplete or damaged",
+  profileBackupImportReasonDeploymentMismatch:
+    "the backup belongs to a different companion or a different set of chats and games",
+  profileBackupImportReasonAuthoritySetMismatch: "the backup does not list the expected data sections",
+  profileBackupImportReasonEntryInvalid: "the backup names a file outside its data section, or has a malformed entry",
+  profileBackupImportReasonEntryDigestMismatch: "a file in the backup does not match its recorded checksum",
+  profileBackupImportReasonEntrySizeMismatch: "a file in the backup does not match its recorded size",
+  profileBackupImportReasonRestoreUnwritable: "the backup could not be written for the next start",
+  profileBackupImportReasonApplyFailed: "the queued restore could not be applied at startup",
+  profileBackupImportReasonUnknown: "the backup could not be restored",
   chatRetentionArchiveConfirmYes: "Archive",
   chatRetentionTrashConfirm:
     "Move this chat to Trash? It moves to the Deleted tab where you can restore it anytime; if it is your only active chat, a new one starts in its place.",
@@ -1720,59 +1486,11 @@ const zh: Messages = {
   unsavedDraft: "未保存草稿",
   openingChat: "正在读取聊天…",
   gameState: "游戏状态",
-  gameSetup: "设置《星露谷物语》",
-  gameSetupFailed: "无法验证游戏设置结果；这里显示的是最近一次从游戏读到的状态。",
-  gameActivation: "启用伙伴陪玩",
-  gameActivationInProgress: "正在启用伙伴陪玩…",
-  gameActivationFailed: "无法启用伙伴陪玩；这里显示的是最近一次从游戏读到的状态。",
-  gameActivationNotConfigured:
-    "伙伴陪玩需要先确定《星露谷物语》的安装位置，而现在还没有。请在本页的「游戏安装」里选择游戏文件夹，然后再次启用伙伴陪玩。",
-  gameActivationUnavailable: "当前版本无法启用伙伴陪玩。请更新 GameBuddy 或重新加载页面。",
-  gameActivationRequired: "伙伴陪玩尚未准备完成。请先启用伙伴陪玩，然后重试。",
-  gameInstallationRequired: "请先在上方「游戏安装」选好《星露谷物语》目录，再启用伙伴陪玩。",
-  gameStop: "停止游戏",
-  gameStopInProgress:
-    "正在停止她的游戏行动。她会先把手上这一步做完，停止才会生效；游戏世界会继续运行，要结束它请用「结束游戏」。",
-  gameStopActionsStopped: "她的游戏行动已经停止，游戏世界仍在运行。要结束这个世界，请用「结束游戏」。",
-  gameStopFailed: "游戏停止结果尚不确定；这里显示的是最近一次从游戏读到的状态。",
-  gameDisconnect: "断开游戏连接",
-  gameDisconnectFailed:
-    "GameBuddy 没能断开和游戏的连接，所以现在还连着。请再断开一次；如果一直不行，从系统托盘退出 GameBuddy 再重新打开。",
-  gameResume: "恢复游戏连接",
-  gameResumeInProgress: "正在恢复游戏连接...",
-  gameResumeFailed: "无法恢复游戏连接;这里显示的是最近一次从游戏读到的状态。",
-  gameResumeUnavailable: "目前无法恢复游戏连接。请重新加载页面,或稍后重试。",
   gameActionsPaused: "游戏行动已暂停。",
-  gameReopen: "恢复行动",
-  gameReopenInProgress: "正在恢复游戏行动...",
-  gameReopenFailed: "无法恢复游戏行动;这里显示的是最近一次从游戏读到的状态。",
-  gameReopenUnavailable: "目前无法恢复游戏行动。请重新加载页面,或稍后重试。",
-  gameRetry: "重试",
   gameResumeCancel: "取消",
-  gameResumeCancelInProgress: "正在取消重新连接...",
-  gameResumeCancelFailed: "无法取消重新连接；这里显示的是最近一次从游戏读到的状态。",
-  gameCreate: "开始新游戏",
-  gameCreateFormTitle: "开始新游戏",
-  gameCreateIntegration: "游戏集成",
-  gameCreateContinuityBinding: "与聊天共享记忆",
-  gameCreateContinuityBindingHint:
-    "可选。填入要延续的记忆标识：她会接着你们之前聊过的长期记忆和习惯。留空则这位伴侣从零开始，什么都不记得。",
-  gameCreateContinuityBindingExplain:
-    "填了：她会延续你们之前聊过的长期记忆和习惯。留空：这是一段全新、从零开始的伴玩，不是她忘了你。",
-  gameCreateInProgress: "正在准备游戏...",
-  gameCreateFailed: "无法创建游戏；没有留下半成品，这里显示的是最近一次从游戏读到的状态。",
-  gameCreateUnavailable: "目前无法准备游戏。请重新加载页面，或稍后重试。",
   gameSyncing: "正在同步游戏连接...",
-  gameLaunch: "启动游戏",
-  gameLaunchAll: "启动游戏并让她一起进",
-  gameLaunchFailed: "游戏启动结果不确定；这里显示的是最近一次从游戏读到的状态。",
-  gameLaunchQuarantined:
-    "这次启动失败了。GameBuddy 会一直留着那次尝试，直到它重新打开，所以刷新这一页也不会改变这一点：往前的路是重新打开 GameBuddy。如果《星露谷物语》还在运行，请先关掉它，然后从系统托盘退出 GameBuddy 本身（Quit GameBuddy），再重新打开。重新打开之后，游戏就能正常启动。只有这次启动需要这样做，因为 GameBuddy 没看到它有没有进到游戏里。游戏如果是在 GameBuddy 看着的时候结束的，那是另一种情况：GameBuddy 手里有这个结局，所以再按一次就能开始下一局，不用退出 GameBuddy。",
   gameEndedQuarantined:
     "《星露谷物语》在伙伴住进农场前就退出了。GameBuddy 看着它结束，所以那次启动已经过去了，什么都没被留住：不用退出 GameBuddy，游戏就能再开下一局。再按一次「启用伙伴陪玩」，下一局会像第一局那样开始。",
-  gameWaitingForGame: "正在等待游戏把这个窗口接到你的农场上。载入你想玩的农场，载入后这个面板会更新。",
-  gameDisconnectedWorldRunning:
-    "你已经断开这个游戏的连接，而你离开的那个农场仍在运行：断开的是你的伙伴，从来不是你的世界。这个版本里 GameBuddy 还不能重新接进一个已经在运行的游戏——你可以在自己的游戏窗口里继续玩，或者在那里退出游戏后，再在这里重新读取你的游戏，面板会显示那个结局和重新开始的步骤。",
   gameNotRead: "GameBuddy 还没读到你的游戏，所以现在还不能说你的伙伴能做什么。请再读一次。",
   gameReadAgain: "再读一次我的游戏",
   // 游戏页顶端那张“她现在怎么样”的卡片。每一句都对应投影里已经发布的事实：`attachment.status`
@@ -1780,60 +1498,14 @@ const zh: Messages = {
   // `actionAuthority`。投影没有发布的事实就不说，所以卡片宁可说得少，也不猜地点或心情。
   gameSituationAria: "伙伴现在的情况",
   gameSituationFarm: "我在你的农场上。",
-  gameSituationArriving: "游戏正在开，我还在往里走。",
-  gameSituationGameRunning: "游戏开着，我还没进到你的农场。",
   gameSituationNotInFarm: "我还没进到你的农场。",
-  gameSituationGameGone: "游戏不在了，我在外面等你。",
   gameSituationNotRead: "我还没看到你的游戏。",
   gameSituationPaused: "行动先停着，等你说一声继续。",
   gameSituationConnecting: "正在和游戏对一遍现在的样子。",
-  gameSituationDropped: "我和你的连接断了。",
-  gameSituationMovedIn: "小屋我收下了，这就搬进去。",
   gameSituationNextAction: "下一步：{{action}}",
   gameSituationNextReturnToGame: "回到游戏里就能看到我。",
-  gameSituationNextWaitGame: "等游戏把农场载进来。",
   gameSituationNextWaitConnection: "这边接上，我就接着玩。",
-  gameSituationNextInstall: "先告诉我游戏装在哪里。",
   gameSituationNextSeeBelow: "接下来做什么，下面写清了。",
-  stardewCabinSelection: "星露谷小屋选择",
-  stardewCabinsLoading: "正在读取可用小屋…",
-  stardewCabinsUnavailable: "游戏里载入农场后，可选的小屋会显示在这里。",
-  stardewCabinsMissing:
-    "她的小屋通常会在你载入农场时免费放好。看到这句话，说明那一步没能完成。也可以请罗宾在农场盖一间作为退路，然后再读一次小屋。",
-  stardewCabinsReread: "刚刚又读了一次：现在的结果仍然是这样。",
-  stardewCabinsRefresh: "再读一次小屋",
-  stardewCabinsAwaitingSession:
-    "游戏还没在运行，所以还没有小屋可读。先完成上面第 1、2 步；农场载入后，属于她的小屋就已经在那里了，在这里确认哪一间，她才住进去。",
-  stardewCabinConfirm: "确认小屋",
-  stardewCabinsLaunchReading: "游戏正在启动，正在自动为你读取小屋：第 {{attempt}} / {{attempts}} 次。",
-  stardewCabinsLaunchFound: "游戏还在启动，她的小屋已经就绪：在下面确认哪一间是她的，她就住进去。",
-  stardewCabinsLaunchWaitExpired:
-    "游戏仍在启动，小屋还没有读取结果。先载入农场，然后按“再读一次小屋”：它会在当前页面上再问一次这个游戏。",
-  stardewManifestAdmitted: "已收到小屋入住申请，正在等待游戏世界准备就绪…",
-  stardewCabinConfirmationUncertain:
-    "小屋确认已经发出，但结果没有回来。这一页不能再确认一次，而“检查是否已入住”也只是去问游戏本身。如果她已经住进农场，那一步会显示她在那儿；如果还没有，请从系统托盘退出 GameBuddy 本身（Quit GameBuddy）再重新打开——重新打开的 GameBuddy 是干净的，才能让她搬进来。",
-  stardewCabinCheckGame: "检查是否已入住",
-  stardewCabinCheckGameHint:
-    "这一步是直接问游戏本身：这份存档里是不是已经有她了；小屋确认绝不会再发出第二次。如果她已经住进去，这一页会显示出来；如果还没有，上面那句话仍然有效，往前的路是从系统托盘退出 GameBuddy 本身（Quit GameBuddy）再重新打开。",
-  stardewCabinOccupancyNotBound:
-    "游戏回答：这份存档里没有她——那次小屋入住申请根本没有生效，所以没有重复写入，也没有一个“搬到一半”的伙伴需要清理。从系统托盘退出 GameBuddy 本身（Quit GameBuddy）再重新打开，就会放掉那个被扣住的尝试，小屋选择会跟着新的 GameBuddy 一起回来。",
-  stardewCabinOccupancyAlreadyBound: "游戏回答：她已经在这份存档里了。切换到《星露谷物语》，去农舍找她吧。",
-  stardewCabinOccupancyUnknown:
-    "这次游戏没有回答，所以这一页无法判断她在不在存档里，也不会往任何一边猜。如果《星露谷物语》还没载入农场，先载入农场，再按一次这个按钮。",
-  stardewCabinQuarantineKeptRecordChanged:
-    "这一页所在的尝试已经不是游戏刚刚回答的那一次，所以什么都没释放——放掉另一个尝试，正是这一页绝不能发出的第二次小屋请求。这里没有任何变化。",
-  stardewCabinQuarantineKeptRegistrationMoved:
-    "打开这一页之后，另一个 GameBuddy 尝试已经接管了这套安装，所以这里被扣住的尝试已经不归它释放。这里没有任何变化。",
-  stardewCabinQuarantineKeptGuardianAlive:
-    "这个尝试对应的 GameBuddy 后台程序还在运行；在第一个 GameBuddy 还握着世界的时候再起第二个，正是这个被扣住的尝试要防止的重复绑定。请关掉《星露谷物语》，从系统托盘退出 GameBuddy，再按一次这个按钮。",
-  stardewCabinQuarantineKeptEvidenceStale:
-    "游戏的回答太旧了，或者说的是另一个世界，不能凭它释放任何东西。这里没有任何变化；请在《星露谷物语》里载入这个农场，再按一次这个按钮。",
-  stardewCabinHers: "她的小屋",
-  stardewCabinMovedIn: "她已经在这份存档里了，{{record}}就是她住的小屋。",
-  stardewCabinMovedInCabinUnknown: "那间小屋",
-  stardewCabinMovedInStep: "切换到《星露谷物语》，去农舍找她吧。",
-  stardewCabinChoiceStaleRefused:
-    "游戏回答：你刚才的选择已经失效，所以没有确认任何内容。这里的小屋刚刚重新读取过了——重选一间，再确认。",
 
   // Navigation & Drawers
   chats: "会话",
@@ -1908,6 +1580,18 @@ const zh: Messages = {
   memoryChapterRequired: "这一章还没有内容，存不下来。",
   memoryCreateRequired: "先写下要她记住的内容，再保存。",
   memoryItemRequired: "这条记忆还没有内容，存不下来。",
+  memoryPinnedLocked: "固定 · 已锁",
+  memoryPinned: "固定",
+  memoryPin: "锁定",
+  memoryUnpin: "解锁",
+  memoryNotes: "她的念想",
+  memoryNoteAftermath: "今天之后",
+  memoryNotePersonalThought: "一个念头",
+  memoryNoteUnclassified: "未分类便签",
+  memoryNoteSaveScope: "存档",
+  memoryNoteContinuityScope: "全部存档",
+  memoryNoteLocked: "已锁定",
+  memoryNoteDismiss: "删除",
   memoryFilterAll: "全部",
   memorySearch: "查找一条记忆",
   memorySearchEmpty: "这里没有符合的内容。",
@@ -2378,49 +2062,10 @@ const zh: Messages = {
     "GameBuddy 无法完成这一步游戏操作。下面是游戏现在报告的状态；请检查「游戏安装」，再试一次。",
   gameProblemUnavailableCauseDetail:
     "GameBuddy 无法完成这一步游戏操作：{{cause}}。下面是游戏现在报告的状态；请检查「游戏安装」，再试一次。",
-  gameCauseContainedPlayerHostLaunchFailed: "星露谷的游戏主程序没能启动",
-  gameCauseContainedAiClientLaunchFailed: "她这一侧的连接没能启动",
-  gameCausePlayerHostLaunchFailed: "模组没能唤起游戏",
-  gameCauseLaunchRuntimeUnavailable: "运行游戏所需的环境还没准备好",
-  gameCauseLaunchExecutableInvalid: "没找到那份游戏副本的启动文件",
-  gameCauseCabinHandoffUnavailable: "游戏那边还没有可交给她的小屋",
-  gameCauseCabinUnavailable: "农场里暂时没有分给她的小屋",
-  gameCauseCabinPublicationUncertain: "小屋的安置没能确认下来",
-  gameCauseWorldHeldByPlayer: "那个存档里已经是你自己的农场",
-  gameCauseSlotHolderNotGone: "上一次尝试还在放开那个存档位置",
   gameCauseUnknown: "这一页说不清是哪一步",
-  gameProblemPrerequisitesMissingTitle: "伙伴陪玩还没有准备好",
-  gameProblemPrerequisitesMissingDetail: "GameBuddy 还没有为你启动游戏。请先启用伙伴陪玩，再重试。",
-  gameProblemInstanceGoneTitle: "那个游戏已经不在了",
-  gameProblemInstanceGoneDetail:
-    "这个页面之前显示的游戏已经不是现在运行的那个了 —— 它停止了，或被替换了。请重新加载游戏页面，看看现在运行的是哪一个。",
-  gameProblemAttachmentMovedTitle: "游戏连接已经变化",
-  gameProblemAttachmentMovedDetail:
-    "页面读取之后，游戏已经连接或断开了，所以这次操作没有被执行。请重新加载游戏页面，看清当前的连接，再试一次。",
   gameProblemNotRepeatedTitle: "这次没有重放",
   gameProblemNotRepeatedDetail:
     "GameBuddy 无法把这次请求和你之前的那一次对应起来，所以没有再次执行。请重新加载游戏页面，再发起这次操作。",
-  gameProblemCabinChoiceStaleTitle: "那个小屋选择已经失效",
-  gameProblemCabinChoiceStaleDetail:
-    "你选的小屋已经不在可选的列表里了 —— 列表变了，或者那个选择已经被用掉。请重新读取小屋列表，再选一个。",
-  gameProblemHandoffUncertainTitle: "她的小屋还没有确认",
-  gameProblemHandoffUncertainDetail:
-    "GameBuddy 无法确认她住进了哪个小屋，所以请不要再次确认。等待恢复，或重新加载游戏页面查看游戏现在报告的状态。",
-  gameProblemRuntimeUnavailableTitle: "GameBuddy 里负责游戏的那一部分没有在运行",
-  gameProblemRuntimeUnavailableDetail:
-    "GameBuddy 里替你玩游戏的那一部分没有在运行，所以这次操作没有进行下去。请重新加载游戏页面，再启动游戏。",
-  // 这次启动根本没有抵达游戏：Host 自己那条用来启动游戏进程的连接不在，或在启动之前就结束了。
-  // 与上一条不同，Host 知道命令没有执行过，所以这是拒绝而不是“结果不确定”。
-  // 下一步是先再启动一次（新的一次会开一条新连接），仍然如此才需要退出 GameBuddy 重开。
-  gameProblemLaunchUnreachableTitle: "这次启动没有连到游戏",
-  gameProblemLaunchUnreachableDetail:
-    "GameBuddy 里负责启动游戏的那一部分，在游戏开始之前就结束了，所以这次启动什么也没有启动，也不会重放。请再按一次「启动游戏」；如果还是这样结束，请从托盘图标退出 GameBuddy，重新打开后再试。",
-  gameProblemStorageUnavailableTitle: "GameBuddy 无法保存你的游戏",
-  gameProblemStorageUnavailableDetail:
-    "GameBuddy 无法保存这次游戏的记录，所以游戏没有建起来。请重新加载游戏页面，再试一次。",
-  gameProblemEndgameSettlementTitle: "游戏没有完成收尾",
-  gameProblemEndgameSettlementDetail:
-    "结束游戏的请求已经到达游戏，但收尾没有完成，游戏可能仍在运行。请重新加载游戏页面确认状态，再决定是否再次结束。",
   gameProblemClosedTitle: "这个游戏页面已经关闭",
   gameProblemClosedDetail: "GameBuddy 关闭了这个游戏页面，已经没有可以操作的对象了。请从 GameBuddy 重新打开游戏。",
   gameProblemRequestRejectedTitle: "GameBuddy 无法接受这次请求",
@@ -2431,30 +2076,7 @@ const zh: Messages = {
   gameProblemStateUnavailableTitle: "游戏现在不可用",
   gameProblemStateUnavailableDetail:
     "GameBuddy 刚才无法读取或确认游戏自身的状态。请重新加载游戏页面，看清它现在的情况，再试一次。",
-
-  // 游戏进程本身已经退出。与上一条不同，这不是“不知道”：Host 的 Guardian 看着进程结束，
-  // 并报告了系统给出的退出代码，所以这里直接告诉玩家发生了什么、下一步做什么，
-  // 而不是让他对着一个已经不在运行的游戏反复重试。这个代码既来自读小屋，
-  // 也来自一次被已结束的尝试拒绝的启动，所以句子只说“结局”和“下一步”，不提小屋。
-  gameProblemPlayerHostExitedTitle: "游戏已退出",
-  gameProblemPlayerHostExitedDetail:
-    "《星露谷物语》已经退出，所以这次启动到此为止，不会再重来。这次退出 GameBuddy 要等到重新打开才会清掉，所以它不会再启动游戏，刷新这一页也不会改变这一点。请从系统托盘退出 GameBuddy 本身（Quit GameBuddy），重新打开，才能再启动一次游戏。",
   gameInstanceExited: "已退出（退出代码 {{code}}）",
-  gameProblemCabinMissingTitle: "这个农场还没有伙伴可住的小屋",
-  gameProblemCabinMissingDetail:
-    "《星露谷物语》把可以加入的农场告诉了 GameBuddy，但里面没有伙伴可以用的小屋。请让罗宾建一间；建好后再读一次小屋。",
-  gameProblemRegistrationHeldTitle: "GameBuddy 还占着上一次的游戏",
-  gameProblemRegistrationHeldDetail:
-    "GameBuddy 无法开始新的游戏，因为上一次的还占着它。如果《星露谷物语》还在运行，请先关闭它。请完全关闭 GameBuddy，重新打开，然后再启动伙伴陪玩。",
-
-  // 两条玩家可以自己处理的 `game.create` 拒绝。它们以前都落在 `state_unavailable`，
-  // 也就是“重新加载再试一次”—— 而两条都重试创建只会得到同样的结果，所以各自说出真正能解决的那一步。
-  gameProblemCreateWorldHeldTitle: "这个农场已经有你的世界了",
-  gameProblemCreateWorldHeldDetail:
-    "GameBuddy 没有在这里再建一个农场：这个存档里的世界是你已经玩过的那个，所以它被保留下来，没有被替换。用“恢复游戏连接”继续它。",
-  gameProblemCreateSlotHeldTitle: "上一次 GameBuddy 尝试仍占着这个农场",
-  gameProblemCreateSlotHeldDetail:
-    "GameBuddy 无法开始新农场，因为它自己上一次的尝试仍占着这个世界的槽位，而且无法确认那次尝试已经结束。请完全关闭 GameBuddy，重新打开，再开始新游戏。",
 
   // Characters (design/28 §2)
   charactersTitle: "角色",
@@ -2591,7 +2213,6 @@ const zh: Messages = {
   gameGroupConnection: "连接",
   gameGroupNextStep: "下一步",
   gameGroupSession: "这次游戏",
-  gameGroupRecovery: "恢复",
 
   // 游戏事实。每个取值都是本地化的玩家结果，绝不显示 Host 原始枚举
   // （`connected_idle`、`state_unavailable` 等，design/104 §10）。
@@ -2726,26 +2347,6 @@ const zh: Messages = {
   gameBoardActingActive: "伙伴可以在你的农场里动手。",
   gameBoardActingPaused: "伙伴会先等你发话再动手。",
   gameBoardActingUnavailable: "伙伴还没有接到你的农场。",
-  gameStartGuide: "怎么开始",
-  gameGuideStepOneTitle: "先为这次游戏做准备",
-  gameGuideStepOneDetail: "确认上方的游戏目录后启用伙伴陪玩，即可在下一步启动游戏。",
-  gameGuideStepOneAlternate: "已经启用伙伴陪玩？",
-  gameActivationHint: "启用后自动完成伴玩模组准备。",
-  gameSetupHint: "检查游戏目录并安装伴玩模组。",
-  gameGuideStepTwoTitle: "启动游戏",
-  gameGuideStepTwoDetail: "点下方按钮启动《星露谷物语》，再载入你的农场。",
-  gameGuideStepThreeTitle: "伙伴住进小屋",
-  gameGuideStepThreeDetail: "确认她要住进农场里的哪一间小屋。",
-  // 高级配置：这里是玩家可见文案，不出现上游工具名、他人的文件名或路由；
-  // 只说清楚这些设置存在文件里、本页面不能改，以及因此没有可编辑的内容。
-
-  // --- 终局操作 lane：唯一会彻底结束游戏世界的刻意控件 ---
-  gameEndgame: "结束游戏",
-  gameEndgameConfirm: "这会结束这次伴玩，断开她与这座农场的连接。此操作无法撤销，但你的农场存档不受影响。确定继续吗？",
-  gameEndgameConfirmYes: "结束游戏",
-  gameEndgameConfirmNo: "继续游玩",
-  gameEndgameInProgress: "正在结束游戏...",
-  gameEndgameFailed: "无法结束游戏；这里显示的是最近一次从游戏读到的状态。",
 
   // --- 会话选择 lane：挂载会话的切换是 turn 级的 ---
   chatSelectSwitchedNotice: "已切换会话。",
@@ -2779,6 +2380,23 @@ const zh: Messages = {
   profileBackupSaved: "已保存 {{file}}。",
   profileBackupUnreadable: "未生成备份：{{authority}} 无法读取。",
   profileBackupFailed: "无法生成备份。",
+  profileBackupImport: "导入备份文件",
+  profileBackupImportBusy: "正在恢复…",
+  profileBackupImportStaged: "已在下次启动时恢复（{{authorities}} 项、{{entries}} 个文件）。重启伴侣后生效。",
+  profileBackupImportRefused: "未接受这份备份：{{reason}}。",
+  profileBackupImportRefusedAuthority: "涉及部分：{{authority}}。",
+  profileBackupImportFailed: "无法导入备份文件。",
+  profileBackupImportReasonDocumentUnreadable: "文件不是有效的备份 JSON",
+  profileBackupImportReasonFormatUnrecognized: "文件不是 GameBuddy 档案备份",
+  profileBackupImportReasonManifestInvalid: "备份文件不完整或已损坏",
+  profileBackupImportReasonDeploymentMismatch: "备份属于另一位伙伴，或属于另一组聊天与游戏",
+  profileBackupImportReasonAuthoritySetMismatch: "备份未列出预期的数据部分",
+  profileBackupImportReasonEntryInvalid: "备份中的文件路径越过了它的数据部分，或条目格式错误",
+  profileBackupImportReasonEntryDigestMismatch: "备份中有文件与记录的校验值不符",
+  profileBackupImportReasonEntrySizeMismatch: "备份中有文件与记录的大小不符",
+  profileBackupImportReasonRestoreUnwritable: "备份无法写入供下次启动恢复",
+  profileBackupImportReasonApplyFailed: "排队的恢复在启动时无法应用",
+  profileBackupImportReasonUnknown: "无法恢复这份备份",
   chatRetentionArchiveConfirmYes: "归档",
   chatRetentionTrashConfirm:
     "将此会话移入「已删除」？可在「已删除」列表中随时恢复；若它是唯一的进行中会话，会就地开始一个新会话。",

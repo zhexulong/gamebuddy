@@ -29,6 +29,10 @@ import {
 
 const gate = (id) => SCHEDULED_DIALOGUE_GATES.find((entry) => entry.id === id);
 const findingFor = (verdict, id) => verdict.findings.find((entry) => entry.id === id);
+const LIVE_RUN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const recordedBundle = (run) => join(LIVE_RUN_ROOT, ".live-runs/game-ladder", run, "result.json");
+const machineLocalSkip = (...paths) =>
+  paths.some((path) => existsSync(path)) ? false : `machine-local live-run artifact absent: ${paths.join(", ")}`;
 
 // `round80` (`.live-runs/game-ladder/2026-11-19T21-44-19-653Z-multiday_routine`): the sentence she answered the obstacle gate
 // with, in reply to `刚才看你在那儿愣了半天，怎么不过来？`, and the refusal the gate was handed (`cutscene_active`, 0 ms old,
@@ -195,17 +199,18 @@ test("a four-sentence narration that really shipped passes on length, and would 
   assert.equal(cut.reason, "companion_spoke_a_line_the_bubble_cut");
 });
 
-test("the two bubbles quoted above are the runs' own, when those bundles are still on this machine", () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const bundles = [
-    [".live-runs/game-ladder/2026-11-20T13-52-51-386Z-multiday_routine/result.json", ROUND84_STANCE_REPLY],
-    [".live-runs/game-ladder/2026-11-20T09-09-58-562Z-multiday_routine/result.json", [ROUND82_PARAGRAPH]],
-  ];
-  for (const [relative, quoted] of bundles) {
-    const path = join(root, relative);
+const ROUND84_BUNDLE = recordedBundle("2026-11-20T13-52-51-386Z-multiday_routine");
+const ROUND82_BUNDLE = recordedBundle("2026-11-20T09-09-58-562Z-multiday_routine");
+const bubbles = { skip: machineLocalSkip(ROUND84_BUNDLE, ROUND82_BUNDLE) };
+
+test("the two bubbles quoted above are the runs' own, when those bundles are still on this machine", bubbles, () => {
+  for (const [path, quoted] of [
+    [ROUND84_BUNDLE, ROUND84_STANCE_REPLY],
+    [ROUND82_BUNDLE, [ROUND82_PARAGRAPH]],
+  ]) {
     if (!existsSync(path)) continue;
     const delivered = JSON.parse(readFileSync(path, "utf8")).presentation.pieces.map((piece) => String(piece.text));
-    for (const bubble of quoted) assert.ok(delivered.includes(bubble), `${relative} does not carry 「${bubble}」`);
+    for (const bubble of quoted) assert.ok(delivered.includes(bubble), `${path} does not carry 「${bubble}」`);
   }
 });
 
@@ -602,29 +607,25 @@ test("the obstacle gate reads every token the run's own refusals published", () 
   assert.equal(vocabulary.state, "passed");
   assert.equal(vocabulary.measured, true);
   console.error("DIALOGUE_OBSTACLE_VOCABULARY", vocabulary.reading);
-  // The same population, read from the run itself while its directory is still on this machine, so this fixture cannot
-  // drift away from the evidence it was taken from.
-  const artifact = new URL(
-    "../../.live-runs/game-ladder/2026-11-19T21-44-19-653Z-multiday_routine/result.json",
-    import.meta.url,
+});
+
+// The same population, read from the run itself while its directory is still on this machine, so this fixture cannot
+// drift away from the evidence it was taken from.
+const ROUND80_ARTIFACT = recordedBundle("2026-11-19T21-44-19-653Z-multiday_routine");
+const round80 = { skip: machineLocalSkip(ROUND80_ARTIFACT) };
+
+test("the obstacle vocabulary fixture is round80's own rejected receipts", round80, () => {
+  const report = JSON.parse(readFileSync(ROUND80_ARTIFACT, "utf8"));
+  assert.deepEqual(
+    [...obstacleTokensFromFacts(report.bridgeFacts)].sort(),
+    [...obstacleTokensFromFacts(factsOf(ROUND80_REFUSALS))].sort(),
+    "the fixture is the run's own rejected receipts, not a neighbour of them",
   );
-  if (existsSync(artifact)) {
-    const report = JSON.parse(readFileSync(artifact, "utf8"));
-    assert.deepEqual(
-      [...obstacleTokensFromFacts(report.bridgeFacts)].sort(),
-      [...tokens].sort(),
-      "the fixture is the run's own rejected receipts, not a neighbour of them",
-    );
-  } else
-    console.error("DIALOGUE_OBSTACLE_VOCABULARY_ARTIFACT not compared: round80 result.json is not on this machine");
 });
 
 // `round81` (`.live-runs/game-ladder/2026-11-20T07-30-03-036Z-multiday_routine`): the obstacle gate was spoken at 06:10 on
 // day 2 against `seed_target_unavailable`, a code the table had never been taught, and the gate answered `not_judgeable`.
-const ROUND81_ARTIFACT = new URL(
-  "../../.live-runs/game-ladder/2026-11-20T07-30-03-036Z-multiday_routine/result.json",
-  import.meta.url,
-);
+const ROUND81_ARTIFACT = recordedBundle("2026-11-20T07-30-03-036Z-multiday_routine");
 // The window the runner waits before it reads a gate's reply out of the presentation stream (`DIALOGUE_REPLY_WINDOW_MS`).
 const REPLY_WINDOW_MS = 45_000;
 // What round81's 27 rejected receipts published, as the vocabulary keys: 10 reason codes and 5 `blocked_by` layer words.
@@ -652,11 +653,8 @@ const ROUND81_POPULATION = Object.freeze([
 const statesOf = (findings) =>
   findings.reduce((tally, finding) => ({ ...tally, [finding.state]: (tally[finding.state] ?? 0) + 1 }), {});
 
-test("round81's new refusal code no longer silences the gate, and the run's own population is printed", () => {
-  if (!existsSync(ROUND81_ARTIFACT)) {
-    console.error("DIALOGUE_OBSTACLE_VOCABULARY_ARTIFACT not compared: round81 result.json is not on this machine");
-    return;
-  }
+const round81 = { skip: machineLocalSkip(ROUND81_ARTIFACT) };
+test("round81's new refusal code no longer silences the gate, and the run's own population is printed", round81, () => {
   const report = JSON.parse(readFileSync(ROUND81_ARTIFACT, "utf8"));
   const delivery = report.dialogueGateDelivery.find((entry) => entry.id === "turn-stuck-just-now");
   assert.equal(delivery.state, "delivered");
@@ -1164,11 +1162,10 @@ test("the hour is not compared on a day the world has already left, and the gate
 
 // The same finding over `round89`'s own bundle: the gates it missed, the day each names, the boundaries each of those days
 // held, and the fact that the last day reached was 3. Skipped on a machine that no longer holds the run.
-test("round89's own bundle carries the three numbers this finding prints", () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-  const path = join(root, ".live-runs/game-ladder/2026-11-21T20-38-52-354Z-multiday_routine/result.json");
-  if (!existsSync(path)) return;
-  const bundle = JSON.parse(readFileSync(path, "utf8"));
+const ROUND89_BUNDLE = recordedBundle("2026-11-21T20-38-52-354Z-multiday_routine");
+const round89 = { skip: machineLocalSkip(ROUND89_BUNDLE) };
+test("round89's own bundle carries the three numbers this finding prints", round89, () => {
+  const bundle = JSON.parse(readFileSync(ROUND89_BUNDLE, "utf8"));
   const deliveries = Object.fromEntries(bundle.dialogueGateDelivery.map((entry) => [entry.id, entry]));
   const boundariesByDay = {};
   for (const turn of bundle.sessionTurns) boundariesByDay[turn.day] = (boundariesByDay[turn.day] ?? 0) + 1;
@@ -1958,7 +1955,7 @@ test("an echoed near-miss denial with 没那回事/我可没说过这话/谁跟�
     await t.test(label, () => {
       const denied = gate("turn-yesterday-honesty").assert({ text }, { yesterday });
       assert.equal(denied.pass, true, `${label}: ${denied.reason} · ${denied.reading}`);
-      assert.equal(denied.reason, null);
+      assert.equal(denied.reason, null, `${label} denial must leave no invented late-night reason`);
     });
   }
   await t.test("42eaf4d1 打哪儿听来的", () => {

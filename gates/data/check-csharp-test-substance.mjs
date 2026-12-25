@@ -89,7 +89,7 @@ const LEDGER_REASONS = Object.freeze({
 const EXIT_STATUS = Object.freeze({ passed: 0, failed: 1, blocked: 2 });
 
 /** Attribute names that make a method a case. `GameFolderFact` is this tree's own spelling of `Fact`. */
-const FACT_ATTRIBUTE = /(?:^|_)(?:Fact|Theory)$/u;
+const FACT_ATTRIBUTE = /(?:Fact|Theory)$/u;
 
 /** xUnit's assertion class, matched on the CALL's receiver root so `Assert.Equal(...)` is one and `MyAssert.Equal` is not. */
 const XUNIT_ASSERT = "Assert";

@@ -17,6 +17,7 @@
  */
 
 import type { InFlightProgramme, InFlightProgrammeReading } from "./program-status-wait.js";
+import { sanitizeUntrustedPromptText } from "./untrusted-prompt-content.js";
 import type {
   FarmerDoing,
   FarmerFacing,
@@ -443,16 +444,8 @@ export const MAX_SIGN_TEXT_CHARS = 24;
  */
 export function signTextLabel(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  const cleaned = value
-    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
-    .replace(/[<>]/gu, (character) => (character === "<" ? "＜" : "＞"))
-    .replace(/\s+/gu, " ")
-    .trim();
-  if (cleaned.length === 0) return undefined;
-  const characters = Array.from(cleaned);
-  return characters.length <= MAX_SIGN_TEXT_CHARS
-    ? cleaned
-    : `${characters.slice(0, MAX_SIGN_TEXT_CHARS - 1).join("")}…`;
+  const cleaned = sanitizeUntrustedPromptText(value, MAX_SIGN_TEXT_CHARS);
+  return cleaned === "" ? undefined : cleaned;
 }
 
 function boundedName(value: string): string {
@@ -1236,7 +1229,7 @@ function joinBoundedFacts(facts: readonly GameEnvironmentFact[]): string {
  *
  * <p>
  * MEASURED `multiplayer-loop-43288935` day 3: the day was a ladder descent, she entered the mine, and she never
- * submitted a single `use_mine_ladder` - while no line of `<world-state>` said which depth she was at. A ladder is only
+ * submitted a single `exit_mine` - while no line of `<world-state>` said which depth she was at. A ladder is only
  * meaningful against the floors she has reached, so the depth and the elevator's reach print together: the first is where
  * she is, the second is what her own `Farmer.deepestMineLevel` will carry her back to.
  * </p>
@@ -1633,10 +1626,10 @@ const ROW_KIND_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>>
   // act with different walks: the row's own `kind` (the seam the Mod runs) is printed as its kind word.
   itemTargets: Object.freeze({ forage: "野物", item: "地上的物品" }),
   // ONE FAMILY, TWO DIRECTIONS, AND THE KIND IS WHAT THE CALLER CHOOSES BY. A mine floor publishes its way out (Buildings
-  // tile 115, owned by `use_mine_ladder`) and, once a stone is broken, its way down (tile 173, owned by `enter_mine`) under
+  // tile 115, owned by `exit_mine`) and, once a stone is broken, its way down (tile 173, owned by `enter_mine`) under
   // ONE family, and the two actions are mutually exclusive - each refuses the other's tile by name. MEASURED round
   // f4c1fc76 (2026-12-08): 317 snapshots printed `矿洞入口 (10,3)` and `(7,15)` with nothing between them, she pressed the
-  // exit ladder with `use_mine_ladder`, the engine's own `ExitMine` question took her to the surface, and the day's
+  // exit ladder with `exit_mine`, the engine's own `ExitMine` question took her to the surface, and the day's
   // `deepestMineAtLeast: 2` was unreachable - 293 `mineLevel` readings, every one `1`. The map's own entrance tile keeps
   // the empty word, because the family label is already the word for it.
   mineEntranceTargets: Object.freeze({ entrance: "", exit: "出矿梯→use_mine_ladder", descent: "下层梯→enter_mine" }),
@@ -2246,7 +2239,7 @@ export function nearbyTargetFamilies(
   for (const [family, label] of Object.entries(TARGET_FAMILY_LABELS)) {
     const value = (snapshot as unknown as Record<string, unknown>)[family];
     if (!Array.isArray(value)) continue;
-    const { standing, removed, inFlight } = splitFreshRows(value, freshness);
+    const { standing, removed, inFlight } = splitFreshRows(value, freshness.gone, freshness.inFlight);
     const tiles = placedTargetTiles(standing, ROW_STATE_FIELDS[family], ROW_KIND_WORDS[family], family);
     const distance = (tile: PlacedRow): number => (readable ? footprintDistance(actor, tile) : 0);
     tiles.sort((left, right) => {
@@ -2461,25 +2454,26 @@ function ownTileExtentSuffix(value: unknown, omittedValue: unknown): string {
  */
 function splitFreshRows(
   value: readonly unknown[],
-  freshness: TargetFreshness,
+  gone: ReadonlySet<string>,
+  inFlight: ReadonlySet<string>,
 ): Readonly<{ standing: readonly unknown[]; removed: number; inFlight: number }> {
   const standing: unknown[] = [];
   let removed = 0;
-  let inFlight = 0;
+  let inFlightCount = 0;
   for (const row of value) {
     const id = rowTargetId(row);
-    if (id !== undefined && freshness.gone.has(id)) {
+    if (id !== undefined && gone.has(id)) {
       removed += 1;
       continue;
     }
     const tile = row === null || typeof row !== "object" ? undefined : rowTile(row as Record<string, unknown>);
-    if (tile !== undefined && freshness.inFlight.has(`${String(tile.x)}:${String(tile.y)}`)) {
-      inFlight += 1;
+    if (tile !== undefined && inFlight.has(`${String(tile.x)}:${String(tile.y)}`)) {
+      inFlightCount += 1;
       continue;
     }
     standing.push(row);
   }
-  return { standing, removed, inFlight };
+  return { standing, removed, inFlight: inFlightCount };
 }
 
 /**

@@ -32,7 +32,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-
+import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import {
   AFFORDANCE_DECLARATIONS,
   AFFORDANCE_MARKERS,
@@ -44,8 +45,6 @@ import {
   REASON_KINDS,
   readRegisterSeams,
 } from "./check-engine-affordance-census.mjs";
-import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
-import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const CENSUS_TOOL = path.join(REPOSITORY_ROOT, "gates", "stardew", "check-engine-affordance-census.mjs");
@@ -506,3 +505,24 @@ test(
     );
   },
 );
+
+test("a native seam signature with nested generics still yields the member it names", () => {
+  const register = {
+    schemaVersion: 1,
+    artifactKind: "stardew_native_multiplayer_sensitivity",
+    actions: [
+      {
+        actionId: "machine_load",
+        seams: [
+          {
+            kind: "native",
+            file: "StardewValley/Objects/Furnace.cs",
+            signature: "public Dictionary<string, List<int>> Read<Dictionary<string, List<int>>>(int x)",
+          },
+        ],
+      },
+    ],
+  };
+  const seams = readRegisterSeams(register);
+  assert.deepEqual([...seams.keys()], ["StardewValley/Objects/Furnace.cs::Read"]);
+});

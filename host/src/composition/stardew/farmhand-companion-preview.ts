@@ -28,7 +28,7 @@ import {
   type RuntimeSession,
 } from "../../runtime.js";
 import { resolveRuntimePaths } from "../../runtime-identity.js";
-import { readGameModelConfig } from "./continuity-semantic-game-runtime-materializer/game-runtime-attachment.js";
+import { requirePreviewModelConfig } from "./continuity-semantic-game-runtime-materializer/game-runtime-attachment.js";
 import { isExactReceiptRecoveryPort } from "../../games/stardew/stardew-execution-recovery-supervisor.js";
 import { STARDEW_REFUSAL_VOCABULARY } from "../../games/stardew/stardew-action-remedy.js";
 import {
@@ -435,15 +435,12 @@ export async function resolveFarmhandPreviewModelConfig(
   identity: GameCompanionIdentity,
   root: string,
 ): Promise<CompanionModelConfig> {
-  // ONE MODULE PER SURFACE CONSULTS THE RULE. The Game surface's model rule is read in the runtime materializer
-  // (readGameModelConfig), and this entry ADAPTS its answer instead of asking the rule a second time: an absent model is the
-  // fresh-install state there, and a refusal here, because a preview has no Settings screen to send the player to.
-  const configuration = await readGameModelConfig({
+  // ONE MODULE PER SURFACE CONSULTS THE RULE. Preview asks with the Game surface's own profile and refuses every
+  // outcome but `selected` by its own name: it has no Settings screen to send the player to.
+  return requirePreviewModelConfig({
     runtimeRoot: root,
     agentDir: resolveRuntimePaths(identity, root).agentDir,
   });
-  if (configuration === undefined) throw new Error("farmhand_preview_model_configuration_unavailable");
-  return configuration;
 }
 
 function productionDependencies(): FarmhandCompanionPreviewDependencies {

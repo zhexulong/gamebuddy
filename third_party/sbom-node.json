@@ -47,7 +47,7 @@
       },
       {
         "name": "gamebuddy:generator-input-lockfile-sha256",
-        "value": "4337739ec6cde03e8581696c5394646b0a6b85d71775ebac7cbe3506b9f2eab0"
+        "value": "52f7b497699d3103c0a115f8c923a9af1df09cf61d3d4b2533b8f103d704f4e2"
       }
     ]
   },
@@ -1179,7 +1179,7 @@
     {
       "type": "library",
       "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "licenses": [
         {
           "license": {
@@ -1462,7 +1462,7 @@
     {
       "type": "library",
       "name": "@oxc-project/types",
-      "version": "0.147.0,0.153.0",
+      "version": "0.147.0,0.156.0",
       "licenses": [
         {
           "license": {
@@ -1678,7 +1678,7 @@
     {
       "type": "library",
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.2.13",
+      "version": "1.2.19",
       "licenses": [
         {
           "license": {
@@ -3077,7 +3077,7 @@
     {
       "type": "library",
       "name": "cross-spawn",
-      "version": "7.0.6",
+      "version": "7.1.1",
       "licenses": [
         {
           "license": {
@@ -3125,24 +3125,6 @@
         {
           "type": "website",
           "url": "https://github.com/csstree/csstree#readme"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "name": "cssesc",
-      "version": "3.0.0",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "website",
-          "url": "https://mths.be/cssesc"
         }
       ]
     },
@@ -3383,7 +3365,7 @@
     {
       "type": "library",
       "name": "dompurify",
-      "version": "3.4.17",
+      "version": "3.5.1",
       "licenses": [
         {
           "license": {
@@ -6389,7 +6371,7 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "10.2.6,11.0.3",
+      "version": "11.0.10",
       "licenses": [
         {
           "license": {
@@ -7091,7 +7073,7 @@
     {
       "type": "library",
       "name": "postcss",
-      "version": "8.5.29",
+      "version": "8.5.29,8.5.35",
       "licenses": [
         {
           "license": {
@@ -7127,7 +7109,7 @@
     {
       "type": "library",
       "name": "postcss-selector-parser",
-      "version": "7.1.6",
+      "version": "7.1.8",
       "licenses": [
         {
           "license": {
@@ -7595,7 +7577,7 @@
     {
       "type": "library",
       "name": "rolldown",
-      "version": "1.2.13",
+      "version": "1.2.19",
       "licenses": [
         {
           "license": {
@@ -7739,7 +7721,7 @@
     {
       "type": "library",
       "name": "semver",
-      "version": "7.7.3,7.8.5",
+      "version": "7.8.6",
       "licenses": [
         {
           "license": {
@@ -8045,7 +8027,7 @@
     {
       "type": "library",
       "name": "source-map-js",
-      "version": "1.2.2",
+      "version": "1.2.2,1.3.0",
       "licenses": [
         {
           "license": {
@@ -8837,7 +8819,7 @@
     {
       "type": "library",
       "name": "vite",
-      "version": "8.3.3",
+      "version": "8.3.7",
       "licenses": [
         {
           "license": {
@@ -9053,7 +9035,7 @@
     {
       "type": "library",
       "name": "ws",
-      "version": "8.22.0",
+      "version": "8.23.0",
       "licenses": [
         {
           "license": {

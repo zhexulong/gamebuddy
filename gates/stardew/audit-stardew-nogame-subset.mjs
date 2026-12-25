@@ -46,7 +46,7 @@
  *
  * red-proof: history  four suite files shipped without a line in the project's `<Compile Include>` list -
  *   BodyProgramJournalSchemaTests.cs (cdacf139), SeedSupplyAddressSourceShapeTests.cs (80965015), SuiteRedProofTests.cs
- *   (df96b6a1), TileTargetRequestSeamTests.cs (213d8c87) - and the tree still carried them, so this is the tree's own
+ *   (df96b6a1), TileTargetRequestSeamSourceShapeTests.cs (213d8c87) - and the tree still carried them, so this is the tree's own
  *   reading rather than a replay: `headless_file_not_included: <file>` per file, exit 1. The four are in the project's
  *   list today; the marker records the reading that made this gate, not a claim about the current tree.
  *

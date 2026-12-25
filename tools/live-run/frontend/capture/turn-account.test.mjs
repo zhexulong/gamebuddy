@@ -17,13 +17,19 @@
 //                   `turn_account_absent`; pointed at the live run's own `state/entry-stderr.log` it answers
 //                   `awake` with the counts (`.tmp/lane-agentawake.md`).
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 const require = createRequire(import.meta.url);
+
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
 const {
   ACCOUNT_LINE_SHAPE,
   TURN_ACCOUNT_FACT,
@@ -80,6 +86,7 @@ const withOpenedBlock = (block) =>
 
 const inTemporaryFile = (text) => {
   const root = mkdtempSync(join(tmpdir(), "turn-account-"));
+  testRoots.push(root);
   const file = join(root, "entry-stderr.log");
   writeFileSync(file, text, "utf8");
   return file;

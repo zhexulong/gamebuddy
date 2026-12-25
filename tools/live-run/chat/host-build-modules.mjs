@@ -10,20 +10,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const HOST_ROOT = resolve(fileURLToPath(new URL("../../../host/", import.meta.url)));
 
 /** The host-owned modules this admission reads its identity and endpoint from. */
+/** @public */
 export let hostRuntimeIdentityPromise;
 export const loadHostRuntimeIdentity = () =>
   (hostRuntimeIdentityPromise ??= import(pathToFileURL(join(HOST_ROOT, "dist-test", "runtime-identity.js")).href));
+/** @public */
 export let hostProviderCatalogPromise;
 export const loadHostProviderCatalog = () =>
   (hostProviderCatalogPromise ??= import(
     pathToFileURL(join(HOST_ROOT, "dist-test", "tavern", "provider-catalog.js")).href
   ));
 
+/** @public */
 export let hostConnectionStorePromise;
 export const loadHostConnectionStore = () =>
   (hostConnectionStorePromise ??= import(
     pathToFileURL(join(HOST_ROOT, "dist-test", "tavern", "connection-store.js")).href
   ));
+/** @public */
 export let hostConnectionProbePromise;
 export const loadHostConnectionProbe = () =>
   (hostConnectionProbePromise ??= import(

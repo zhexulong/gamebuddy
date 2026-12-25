@@ -21,14 +21,14 @@ import {
  * live failure can never be reported as a success.
  */
 
-test("send_multiplayer_chat resolves to its Host fixture scenario and its experimental opt-in", () => {
+test("send_multiplayer_chat resolves to its Host fixture scenario without stale experimental opt-in", () => {
   const plan = resolveMultiplayerGatePlan({ action: "send_multiplayer_chat" });
   // The chat deed's Host Given is the LOBBY itself; the scenario adds no world
   // mutation (ModEntry.Fixtures.cs: `native_farmhand_chat_v1` only asserts the
   // Cabin exists and logs "lobby present; no world mutation").
   assert.equal(plan.scenario, "native_farmhand_chat_v1");
-  // Experimental in the Mod catalog, so the AI profile must opt in explicitly.
-  assert.equal(plan.experimental, true);
+  // Lifecycle is read from the Mod's exported action surface; LiveVerified needs no opt-in.
+  assert.equal(plan.experimental, false);
   assert.equal(plan.runner, "run-stardew-native-local-player-send-multiplayer-chat-smoke.mjs");
 });
 
@@ -38,7 +38,7 @@ test("talk_to_npc resolves to the shared-world Given its register demands", () =
   // mp-semantic, so only a two-process run can clear it. The scenario name comes
   // from STARDEW_SHARED_WORLD_ACTION_SCENARIOS, never from a literal here.
   assert.equal(plan.scenario, "native_farmhand_talk_to_npc_v1");
-  assert.equal(plan.experimental, true);
+  assert.equal(plan.experimental, false);
   assert.equal(plan.runner, "run-stardew-native-local-player-talk-to-npc-smoke.mjs");
   assert.equal(Object.hasOwn(MULTIPLAYER_GATE_ACTIONS, "talk_to_npc"), true);
 });
@@ -120,6 +120,9 @@ test("the three parameters the topology cannot be started without are required",
   assert.equal(parsed.gamePath, "C:/game");
   assert.equal(parsed.expectedFarmhandId, "123456789");
   assert.equal(parsed.saveName, "GameBuddyFixture_Example");
+  const minting = parseGateArgs(["--game-path", "C:/game", "--save-name", "GameBuddyFixture_Example"]);
+  assert.equal(minting.expectedFarmhandId, undefined);
+  assert.equal(minting.saveName, "GameBuddyFixture_Example");
   // The chat gate is the default, and the timeout is bounded.
   assert.equal(parsed.action, "send_multiplayer_chat");
   assert.equal(parsed.timeoutSeconds, 300);
@@ -195,10 +198,10 @@ test("the private profile copies are armed, and the shared profiles are never wr
       expectedFarmhandId: "123456789",
     });
 
-    // The AI copy opts into the Experimental action; the Host copy carries the
-    // fixture scenario the chat lobby needs.
+    // The AI copy carries no opt-in for a LiveVerified action; the Host copy carries
+    // the fixture scenario the chat lobby needs.
     const armedAi = JSON.parse(await readFile(join(armed.aiRoot, "Mods/GameBuddy/config.json"), "utf8"));
-    assert.deepEqual(armedAi.ExperimentalActions, ["send_multiplayer_chat"]);
+    assert.deepEqual(armedAi.ExperimentalActions, []);
     const armedHost = JSON.parse(await readFile(join(armed.hostRoot, "Mods/GameBuddy/config.json"), "utf8"));
     assert.equal(armedHost.HostAutomation.FixtureScenario, "native_farmhand_chat_v1");
     assert.equal(armedHost.HostAutomation.SaveName, "GameBuddyFixture_X");

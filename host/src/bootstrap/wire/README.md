@@ -7,7 +7,7 @@ Strict bootstrap frame parsing, root admission, and acknowledgement framing.
 Stardew modules or game lifecycle policy.
 
 ## Dependency direction
-Wire consumes generic auth contracts and the private composition seam.
+Wire consumes the private composition seam.
 
 ## Placement and move rule
 Move fixed protocol validation here; game-specific assembly belongs in composition.

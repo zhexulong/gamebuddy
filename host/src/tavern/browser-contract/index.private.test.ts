@@ -113,6 +113,7 @@ test("Tavern Browser v1 provides a bounded, unmounted Chat Core registry", () =>
       "chat.trash",
       "chat.export",
       "profile.backup.export",
+      "profile.backup.import",
       "presets.read",
       "presets.import",
       "presets.export",
@@ -450,6 +451,7 @@ test("memory read projection contains only safe bounded rows and validates stric
       },
     ],
     chapters: [],
+    notes: [],
   };
   assert.equal(TavernBrowserValidatorsV1.MemoryReadV1Schema.Check(memory), true);
   // The member is required, not quietly relaxed: a read that omits the continuity's chapters is not a
@@ -2162,6 +2164,20 @@ test("every route freezes the exact security, binding, and success policy matrix
       "none",
       "none",
       [],
+      [],
+      [],
+      200,
+      "application/json",
+    ],
+    [
+      "profile.backup.import",
+      "POST",
+      "/api/tavern/v1/profile/backup/import",
+      "browser_session",
+      "same-origin",
+      "required",
+      "none",
+      ["x-csrf-token"],
       [],
       [],
       200,

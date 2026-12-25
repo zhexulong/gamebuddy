@@ -600,7 +600,7 @@ test("a_box_past_a_family's_radius_is_told_which_family_never_covered_it_and_to_
     `and the repair is the rectangle read, named with its own tile count: ${hint}`,
   );
   // THE STEP EACH TILE ADMITS, from the tile's own `occupantKind`, written once rather than as a list of verbs.
-  assert.match(hint, /twig -> remove_placed_item/u, `the relation between an occupant and its verb is stated: ${hint}`);
+  assert.match(hint, /twig -> clear_twig/u, `the relation between an occupant and its verb is stated: ${hint}`);
   assert.match(hint, /weed -> cut_weeds/u, `and it is the relation, not one worked example: ${hint}`);
   // NOT A SENTENCE PER FAMILY: five of her six loops had no rows at all, and the hint names the box's families ONCE.
   assert.equal(

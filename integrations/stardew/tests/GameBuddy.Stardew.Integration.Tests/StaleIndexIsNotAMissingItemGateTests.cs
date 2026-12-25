@@ -74,6 +74,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// re-resolved inline, without the helper, would be reported here - which is the intent: one seat for that decision.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the stale index guard source while its behaviour tests drive real inventories, so the source rule and the inventory cases stay beside each other
 public sealed class StaleIndexIsNotAMissingItemGateTests
 {
     private const string ModDirectory = "integrations/stardew";

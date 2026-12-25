@@ -123,6 +123,14 @@ export const OPEN_VOCABULARY_EXEMPTIONS = Object.freeze([
       "path for a field this list has never seen.",
   },
   {
+    file: "dialogue-web/src/components/management-surface-panels.tsx",
+    subject: "reason",
+    count: 1,
+    reason:
+      "`profileBackupRestoreReasonText` reads the Host's refusal reason as a string so a reason this build has no " +
+      "sentence for still reaches the player as `profileBackupImportReasonUnknown` instead of vanishing.",
+  },
+  {
     file: "dialogue-web/src/game-presentation.ts",
     subject: "source",
     count: 1,

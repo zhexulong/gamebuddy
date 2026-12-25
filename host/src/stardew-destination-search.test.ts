@@ -156,7 +156,10 @@ test("a resident's name recalls the home it lives in", () => {
 test("a shop's stock name recalls the shop from a purchase intent", () => {
   const result = findDestination(
     published([
-      destination("SeedShop", { relatedNpcs: ["Pierre", "皮埃尔"], serviceTerms: ["SeedShop", "防风草种子", "土豆种子"] }),
+      destination("SeedShop", {
+        relatedNpcs: ["Pierre", "皮埃尔"],
+        serviceTerms: ["SeedShop", "防风草种子", "土豆种子"],
+      }),
       destination("Mine"),
     ]),
     "种子",
@@ -288,7 +291,7 @@ test("the farm's water landmark answers to its own names and keeps the farm's id
  * The real directory the measured defects ran through, with the names, residents and stock terms their own rows give
  * them: `Data/Locations` keys, and the display names as the game's `StringsFromCSFiles` table resolves them in Chinese,
  * with the English row beside.
- */const REAL_DIRECTORY: readonly DestinationIndexRow[] = [
+ */ const REAL_DIRECTORY: readonly DestinationIndexRow[] = [
   destination("矿井", { identity: "Mine", fallbackLabel: "Mines", aliases: ["Mines"] }),
   destination("煤矿森林", {
     identity: "Forest",
@@ -460,7 +463,9 @@ test("every declared spelling is answered by the place that declares it", () => 
     );
     const declares =
       row !== undefined &&
-      [row.label, row.fallbackLabel, ...row.aliases].some((name) => name !== null && name.toLowerCase() === spelling.toLowerCase());
+      [row.label, row.fallbackLabel, ...row.aliases].some(
+        (name) => name !== null && name.toLowerCase() === spelling.toLowerCase(),
+      );
     if (!declares) refusals.push(`${spelling}: resolved to ${row?.label ?? "nothing"}, which does not declare it`);
   }
 

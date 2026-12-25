@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -28,16 +27,22 @@ import { LocalStardewBridgeClient } from "./games/stardew/local-stardew-bridge.j
 import type { ActionRegistration, Scope } from "./games/stardew/bridge/protocol.js";
 import { createStardewIntegrationLaunchHandleFromAuthenticatedBridge } from "./composition/stardew/stardew-integration-launcher.js";
 import type { RuntimePaths } from "./runtime.js";
+import { canonicalTestRootSync } from "./test-support/canonical-test-root.test-support.js";
 
+const runtimeRoot = canonicalTestRootSync("gamebuddy-gameplay-task-tests-");
 const paths: RuntimePaths = {
-  root: tmpdir(),
-  runtimeCwd: join(tmpdir(), "gamebuddy-gameplay-task-tests"),
-  agentDir: join(tmpdir(), "gamebuddy-gameplay-task-tests", "pi-agent"),
-  sessionDir: join(tmpdir(), "gamebuddy-gameplay-task-tests", "sessions"),
-  identityProfilePath: join(tmpdir(), "gamebuddy-gameplay-task-tests", "identity-profile.json"),
-  identityProfileBindingPath: join(tmpdir(), "gamebuddy-gameplay-task-tests", "identity-profile-binding.json"),
-  runManifestPath: join(tmpdir(), "gamebuddy-gameplay-task-tests", "companion-run-manifest.json"),
+  root: runtimeRoot,
+  runtimeCwd: runtimeRoot,
+  agentDir: join(runtimeRoot, "pi-agent"),
+  sessionDir: join(runtimeRoot, "sessions"),
+  identityProfilePath: join(runtimeRoot, "identity-profile.json"),
+  identityProfileBindingPath: join(runtimeRoot, "identity-profile-binding.json"),
+  runManifestPath: join(runtimeRoot, "companion-run-manifest.json"),
 };
+
+test.after(async () => {
+  await rm(runtimeRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 const integration: StardewBridgeConnection = {
   scope: {
@@ -966,6 +971,62 @@ test("Gameplay worker fake session blocks a second action until the owned receip
 // authoritative task-owned receipt keeps being refused by the same bounded name -
 // both when the owned receipt is still nonterminal and when the task never
 // dispatched the execution the report names.
+test("Gameplay worker supplies request metadata internally when model tool arguments omit it", async () => {
+  await mkdir(paths.runtimeCwd, { recursive: true });
+  const state: MutableIntegrationState = {
+    connected: true,
+    sessionId: "session_01",
+    capabilities: ["equip_tool"],
+    snapshot: liveSnapshot(["equip_tool"]),
+    latestReceipt: null,
+    latestReasonCode: null,
+    catalogRegistrations: TEST_MOD_REGISTRATIONS,
+  };
+  const calls = { execute: [] as string[], cancel: [] as string[] };
+  await withScriptedMod(state, calls, async (mod) => {
+    mod.setExecute(async (request) => {
+      calls.execute.push(request.action);
+      return {
+        requestId: request.requestId,
+        executionId: "execution_internal_1",
+        actionId: request.action,
+        state: "succeeded",
+        reasonCode: "tool_equipped",
+        revision: request.expectedRevision,
+        evidence: { detail: "tool=Axe;before=none;expected=Axe;after=Axe" },
+      };
+    });
+    const worker = new GameplayTaskSubagent(
+      paths,
+      mod.connection,
+      undefined,
+      {
+        create: async ({ customTools }) =>
+          fakeSession(customTools, async (tools) => {
+            const result = (await invoke(tools, "stardew_equip_tool", { tool: "axe" })) as {
+              details?: { receiptJson?: string | null };
+            };
+            assert.equal(typeof result.details?.receiptJson, "string");
+            const receipt = JSON.parse(result.details!.receiptJson!) as { requestId: string; executionId: string };
+            assert.ok(receipt.requestId.length > 0);
+            await mod.publishLatestReceipt();
+            await invoke(tools, "report_to_parent", {
+              state: "completed",
+              reasonCode: "done",
+              evidence: { requestId: receipt.requestId, executionId: receipt.executionId },
+            });
+          }),
+      },
+      undefined,
+      testDispatchAdmissionFactory(mod.connection),
+    );
+    const result = await worker.run("equip the axe");
+    assert.equal(result.state, "completed");
+    assert.deepEqual(calls.execute, ["equip_tool"]);
+    assert.equal(worker.lastTaskRecord?.executions.length, 1);
+  });
+});
+
 test("report rejection keeps refusing a completion with no authoritative task-owned receipt", async () => {
   await mkdir(paths.runtimeCwd, { recursive: true });
   const state: MutableIntegrationState = {

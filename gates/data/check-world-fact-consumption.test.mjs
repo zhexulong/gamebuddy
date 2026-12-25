@@ -19,7 +19,12 @@ const kinds = (...names) => new Map(names.map((name, index) => [name, `Sensory/F
 
 test("a kind with a reader passes, and the reading counts both sides", () => {
   const all = new Set(["day_started", "crop_field_ledger"]);
-  const report = auditConsumption({ kinds: kinds("day_started", "crop_field_ledger"), mentions: all, rendered: all, woke: new Set() });
+  const report = auditConsumption({
+    kinds: kinds("day_started", "crop_field_ledger"),
+    mentions: all,
+    rendered: all,
+    woke: new Set(),
+  });
   assert.equal(report.status, "passed");
   assert.equal(report.examined, 2);
   assert.equal(report.consumed, 2);

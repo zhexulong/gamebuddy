@@ -997,9 +997,9 @@ public sealed record BridgeMineElevatorFloorTarget(
  *
  * <p>
  * KIND IS NOT DECORATION. A floor publishes TWO of these - the way out (Buildings tile 115) and, once a stone is broken,
- * the way down (tile 173) - and the two ACTIONS that consume them are mutually exclusive: `use_mine_ladder` owns 115 and
+ * the way down (tile 173) - and the two ACTIONS that consume them are mutually exclusive: `exit_mine` owns 115 and
  * `enter_mine` owns 173. MEASURED round f4c1fc76 (2026-12-08): 317 snapshots published both rows with one kind, the
- * companion picked `(10,3)` with `use_mine_ladder`, and the engine's own `ExitMine` question sent her to the surface - the
+ * companion picked `(10,3)` with `exit_mine`, and the engine's own `ExitMine` question sent her to the surface - the
  * day's `deepestMineAtLeast: 2` was unreachable because the two choices looked identical, not because she would not descend.
  * </p>
  */
@@ -1310,7 +1310,7 @@ public sealed record BridgeSnapshot(
     // WHERE IN THE MINE, from the engine's own two readings: `MineShaft.mineLevel` for a location that is a shaft, and the
     // farmhand's `Farmer.deepestMineLevel` for how far the elevator admits her. Null when the location is not a shaft is a
     // fact and not a zero: level 0 does not exist, and a reader that saw 0 would have to guess whether it was the surface.
-    // MEASURED `multiplayer-loop-43288935` day 3: `mine_ladder_to_depth` expected `use_mine_ladder`, she entered the mine and
+    // MEASURED `multiplayer-loop-43288935` day 3: `mine_ladder_to_depth` expected `exit_mine`, she entered the mine and
     // never submitted one - and no snapshot field said which depth she was at, so neither she nor a reader could tell a
     // ladder she had already used from one she needed.
     int? MineLevel,

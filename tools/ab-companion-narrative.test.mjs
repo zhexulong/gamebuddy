@@ -132,11 +132,11 @@ test("leisure suite scans multi-turn history and activates companion backstory w
   assert.ok(mugFollowup && mugFollowup.history.length === 2);
   const built = buildArmMessages("A", mugFollowup, shipped);
   assert.equal(built.history.length, 2);
-  assert.ok(built.system.includes("大学美院熬夜与腰间旧咖啡杯"));
-  assert.ok(built.system.includes("写字楼四年与双双辞职的雨夜"));
+  assert.ok(built.system.includes("大学学视觉传达把画室当宿舍住"));
+  assert.ok(built.system.includes("彻底攒够失望是在闷热的梅雨夜"));
 
   const villagerChat = LEISURE_CHAT_SCENES.find((scene) => scene.id === "l3_snack_and_villagers_chat");
   const builtVillager = buildArmMessages("B", villagerChat, shipped);
-  assert.ok(builtVillager.system.includes("私心零嘴、黑莓甜点与日常穿戴"));
-  assert.ok(builtVillager.system.includes("鹈鹕镇街坊与邻里眼缘"));
+  assert.ok(builtVillager.system.includes("黑莓脆皮乐、薯饼、防风草汤和苦绿茶"));
+  assert.ok(builtVillager.system.includes("总念叨一点半门禁的哈维医生"));
 });

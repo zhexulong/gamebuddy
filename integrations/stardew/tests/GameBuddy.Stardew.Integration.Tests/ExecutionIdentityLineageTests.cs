@@ -48,7 +48,7 @@ public sealed class ExecutionIdentityLineageTests
         "water_crop",
         "mount_transport",
         "enter_mine",
-        "use_mine_ladder",
+        "exit_mine",
     };
 
     /// <summary>
@@ -174,7 +174,7 @@ public sealed class ExecutionIdentityLineageTests
                 "water_crop" => this.executions.RequestLocalWaterCrop(request.RequestId, 0, 0, "target", 0, deadline),
                 "mount_transport" => this.executions.RequestLocalMountTransport(request.RequestId, 0, 0, "target", deadline),
                 "enter_mine" => this.executions.RequestLocalEnterMine(request.RequestId, 0, 0, "target", deadline),
-                "use_mine_ladder" => this.executions.RequestLocalUseMineLadder(request.RequestId, 0, 0, "target", deadline),
+                "exit_mine" => this.executions.RequestLocalUseMineLadder(request.RequestId, 0, 0, "target", deadline),
                 _ => throw new ArgumentOutOfRangeException(nameof(request), this.actionId, "no request entry point is recorded for this action"),
             };
         }

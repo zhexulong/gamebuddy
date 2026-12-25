@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { canonicalTestRootSync } from "./test-support/canonical-test-root.test-support.js";
 import { after, before, test } from "node:test";
 
 import { DEFAULT_IDENTITY_PROFILE, writeIdentityProfile } from "./identity-profile.js";
@@ -17,7 +17,7 @@ before(async () => {
 });
 
 function freshRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), "gb-premises-source-"));
+  const root = canonicalTestRootSync("gb-premises-source-");
   roots.push(root);
   return root;
 }

@@ -10,7 +10,7 @@ import { createUnmountedDialogueSemanticFacade } from "../continuity-semantic-de
 import {
   createCanonicalProductionAuthorityAdmission,
   provisionFreshProductionContinuity,
-} from "../continuity-semantic-provisioning/continuity-semantic-provisioning.internal.js";
+} from "../continuity-semantic-store/continuity-semantic-provisioning.internal.js";
 import {
   mintGameSessionWorldBindingSlotLeaseVerdict,
   openProductionContinuityStore,

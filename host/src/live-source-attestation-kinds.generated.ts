@@ -13,4 +13,5 @@ export const LIVE_SOURCE_ATTESTATION_KINDS = [
 ] as const;
 
 /** The nine ephemeral live-source attestation event kinds emitted by the production Game child and checked by the live-evidence parser. */
+/** @public */
 export type LiveSourceAttestationKind = (typeof LIVE_SOURCE_ATTESTATION_KINDS)[number];

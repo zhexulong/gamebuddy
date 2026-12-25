@@ -68,6 +68,13 @@
  * </p>
  */
 
+export const gateDeclaration = {
+  id: "check-live-run-tool-refusals",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -455,7 +462,7 @@ export function frictionFindings(reading, drops = null) {
         why: finding.why,
         measured,
         top: codes,
-        verdict: !measured ? "not_measured" : observed > finding.limit ? "failed" : "passed",
+        verdict: measured ? (observed > finding.limit ? "failed" : "passed") : "not_measured",
       });
     }),
   );

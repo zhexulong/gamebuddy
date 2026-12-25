@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using GameBuddy.Desktop.Tests.Fixtures;
 
@@ -163,24 +164,65 @@ public sealed class VoiceGatewaySupervisorTests
         // The child is serving before the channel ends, so this reads the watch and not a child that
         // never reached its own loop.
         var serving = System.IO.Path.Combine(root.Path, "voice", "serving");
-        var served = Task.Run(async () =>
-        {
-            while (!File.Exists(serving)) await Task.Delay(25);
-        });
-        var exitedEarly = await Task.WhenAny(served, lease.WaitForExitAsync(CancellationToken.None));
-        Assert.True(exitedEarly == served, "the launched gateway left before it ever served");
+        var exit = lease.WaitForExitAsync(CancellationToken.None);
+        await WaitForFileAsync(serving, exit, TimeSpan.FromSeconds(20));
 
         // Closing this handle is what the kernel does to every handle a dead process held, and it is
         // the only thing that happens here: nothing kills the child.
         var started = Stopwatch.GetTimestamp();
         supervisor.CloseOwnerChannel();
-        var exit = lease.WaitForExitAsync(CancellationToken.None);
-        var gone = await Task.WhenAny(exit, Task.Delay(TimeSpan.FromSeconds(20))) == exit;
+        var gone = true;
+        try { await exit.WaitAsync(TimeSpan.FromSeconds(20)); }
+        catch (TimeoutException) { gone = false; }
         var elapsed = Stopwatch.GetElapsedTime(started);
 
         Assert.True(gone, $"the voice child was still serving {elapsed.TotalMilliseconds:0} ms after the owner channel ended; a gateway that outlives Desktop holds its loopback endpoint and its waveOut helper with nothing left to talk to it");
         Assert.True(elapsed < TimeSpan.FromSeconds(5), $"the voice child took {elapsed.TotalMilliseconds:0} ms to leave after the owner channel ended");
+    }
 
+    [Fact]
+    public async Task StartAsync_gives_the_child_only_the_declared_environment()
+    {
+        using var root = TemporaryRoot.Create();
+        var entry = root.EnvironmentDumpingEntry("voice/entry.js");
+        var plan = VoiceGatewaySupervisor.BuildLaunchPlan(TestNodeRuntime.ResolveExecutable(), new AdmittedVoiceGateway(entry, root.Protocol()), 49731, ValidToken, cloudTtsAdmitted: false);
+        await using var supervisor = new VoiceGatewaySupervisor();
+        await using var lease = await supervisor.StartAsync(plan, CancellationToken.None);
+        var environmentPath = System.IO.Path.Combine(root.Path, "voice", "environment.json");
+        var exit = lease.WaitForExitAsync(CancellationToken.None);
+
+        await WaitForFileAsync(environmentPath, exit, TimeSpan.FromSeconds(20));
+
+        using var observedDocument = JsonDocument.Parse(await File.ReadAllTextAsync(environmentPath));
+        var observed = observedDocument.RootElement.EnumerateObject().ToDictionary(
+            property => property.Name,
+            property => property.Value.GetString()!,
+            StringComparer.OrdinalIgnoreCase);
+        var expected = plan.Environment;
+        Assert.True(
+            observed.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase).SequenceEqual(expected.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase),
+            $"the child environment was [{string.Join(",", observed.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase))}], expected [{string.Join(",", expected.Keys.OrderBy(key => key, StringComparer.OrdinalIgnoreCase))}]");
+        foreach (var pair in expected)
+            Assert.Equal(pair.Value, observed[pair.Key]);
+        Assert.DoesNotContain(observed.Keys, key => key.Equals("PATH", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(observed.Keys, key => key.Equals("APPDATA", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task StartAsync_after_start_refuses_a_second_child_and_leaves_the_first_serving()
+    {
+        using var root = TemporaryRoot.Create();
+        var entry = root.GatewayEntry("voice/entry.js");
+        var plan = VoiceGatewaySupervisor.BuildLaunchPlan(TestNodeRuntime.ResolveExecutable(), new AdmittedVoiceGateway(entry, root.Protocol()), 49731, ValidToken, cloudTtsAdmitted: false);
+        await using var supervisor = new VoiceGatewaySupervisor();
+        await using var lease = await supervisor.StartAsync(plan, CancellationToken.None);
+        var exit = lease.WaitForExitAsync(CancellationToken.None);
+        await WaitForFileAsync(System.IO.Path.Combine(root.Path, "voice", "serving"), exit, TimeSpan.FromSeconds(20));
+
+        var second = await Assert.ThrowsAsync<InvalidOperationException>(() => supervisor.StartAsync(plan, CancellationToken.None));
+
+        Assert.Contains("already started", second.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(exit.IsCompleted, "the first voice child must keep serving after a refused second start");
     }
 
     [Fact]
@@ -310,6 +352,26 @@ public sealed class VoiceGatewaySupervisorTests
     }
 
     [Fact]
+    public async Task CloseAsync_kills_a_child_that_ignores_the_owner_channel_and_observes_it_exit()
+    {
+        using var root = TemporaryRoot.Create();
+        var entry = root.StubbornEntry("voice/entry.js");
+        var plan = VoiceGatewaySupervisor.BuildLaunchPlan(TestNodeRuntime.ResolveExecutable(), new AdmittedVoiceGateway(entry, root.Protocol()), 49731, ValidToken, cloudTtsAdmitted: false);
+        var supervisor = new VoiceGatewaySupervisor();
+        await using var lease = await supervisor.StartAsync(plan, CancellationToken.None);
+        var serving = System.IO.Path.Combine(root.Path, "voice", "serving");
+        var exit = lease.WaitForExitAsync(CancellationToken.None);
+        await WaitForFileAsync(serving, exit, TimeSpan.FromSeconds(20));
+        var pid = int.Parse((await File.ReadAllTextAsync(serving)).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+
+        await supervisor.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+        await supervisor.DisposeAsync();
+        await supervisor.CloseAsync(CancellationToken.None);
+
+        Assert.True(await WaitForProcessExitAsync(pid, TimeSpan.FromSeconds(5)), $"the voice child {pid} was still running after CloseAsync returned");
+    }
+
+    [Fact]
     public async Task CloseAsync_and_DisposeAsync_are_idempotent_without_a_started_child()
     {
         var supervisor = new VoiceGatewaySupervisor();
@@ -330,66 +392,34 @@ public sealed class VoiceGatewaySupervisorTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => supervisor.StartAsync(plan, CancellationToken.None));
     }
 
-    // The already-started guard cannot be reached without a real admitted Node
-    // runtime (a second StartAsync requires the first child to be running), so it
-    // is pinned by the source test below instead of a behavioral process test.
-
-    [Fact]
-    public void Supervisor_source_launches_only_the_admitted_node_with_a_cleared_environment()
+    private static async Task WaitForFileAsync(string path, Task exit, TimeSpan timeout)
     {
-        var source = File.ReadAllText(Source());
-
-        Assert.Contains("FileName = plan.NodePath", source, StringComparison.Ordinal);
-        Assert.Contains("start.Environment.Clear()", source, StringComparison.Ordinal);
-        Assert.Contains("UseShellExecute = false", source, StringComparison.Ordinal);
-        Assert.Contains("CreateNoWindow = true", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Environment.GetEnvironmentVariable(\"PATH\")", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("PATH", source, StringComparison.Ordinal);
+        var deadline = DateTime.UtcNow + timeout;
+        while (!File.Exists(path))
+        {
+            if (exit.IsCompleted) Assert.Fail($"the voice child exited before writing {Path.GetFileName(path)}");
+            if (DateTime.UtcNow >= deadline) Assert.Fail($"the voice child did not write {Path.GetFileName(path)} within {timeout.TotalSeconds:0} s");
+            await Task.Delay(25);
+        }
     }
 
-    [Fact]
-    public void Supervisor_source_never_restarts_replays_or_retries_the_child()
+    private static async Task<bool> WaitForProcessExitAsync(int pid, TimeSpan timeout)
     {
-        var source = File.ReadAllText(Source());
-        var start = source.IndexOf("child.Start()", StringComparison.Ordinal);
-
-        Assert.True(start >= 0);
-        Assert.Equal(start, source.LastIndexOf("child.Start()", StringComparison.Ordinal));
-        Assert.DoesNotContain("Restart", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Replay", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("Retry", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("while", source, StringComparison.Ordinal);
-        Assert.Contains("a supervisor starts exactly one child and never restarts it", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Supervisor_source_closes_once_kills_the_exact_tree_and_observes_child_exit()
-    {
-        var source = File.ReadAllText(Source());
-        var close = source.IndexOf("internal async ValueTask CloseAsync", StringComparison.Ordinal);
-
-        Assert.True(close >= 0);
-        Assert.Contains("Interlocked.Exchange(ref closed, 1) != 0) return;", source[close..], StringComparison.Ordinal);
-        Assert.Contains("Interlocked.Exchange(ref process, null)", source[close..], StringComparison.Ordinal);
-        Assert.Contains("child.Kill(entireProcessTree: true)", source[close..], StringComparison.Ordinal);
-        Assert.Contains("await child.WaitForExitAsync(cancellationToken)", source[close..], StringComparison.Ordinal);
-        Assert.Contains("public ValueTask DisposeAsync() => CloseAsync(CancellationToken.None)", source, StringComparison.Ordinal);
-        Assert.Contains("internal sealed class VoiceGatewayLease", source, StringComparison.Ordinal);
-        Assert.Contains("internal Task WaitForExitAsync(CancellationToken cancellationToken = default) => supervisor.WaitForExitAsync(cancellationToken)", source, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Supervisor_source_hands_the_child_an_owner_channel_and_closes_it_before_the_kill()
-    {
-        var source = File.ReadAllText(Source());
-
-        Assert.Contains("RedirectStandardInput = true", source, StringComparison.Ordinal);
-        Assert.Contains("Interlocked.Exchange(ref ownerChannel, child.StandardInput)", source, StringComparison.Ordinal);
-        Assert.Contains("OwnerWatchPreload", source, StringComparison.Ordinal);
-        var close = source.IndexOf("internal async ValueTask CloseAsync", StringComparison.Ordinal);
-        var channelClose = source.IndexOf("CloseOwnerChannel();", close, StringComparison.Ordinal);
-        var kill = source.IndexOf("child.Kill(entireProcessTree: true)", close, StringComparison.Ordinal);
-        Assert.True(channelClose >= 0 && channelClose < kill, "the owner channel is released before the child is killed");
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(pid);
+                if (process.HasExited) return true;
+            }
+            catch (ArgumentException)
+            {
+                return true;
+            }
+            await Task.Delay(25);
+        }
+        return false;
     }
 
     [Fact]
@@ -398,7 +428,7 @@ public sealed class VoiceGatewaySupervisorTests
         var source = File.ReadAllText(Source());
 
         Assert.DoesNotContain("GuardianSupervisor", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("GuardianLaunchUnavailableException", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("HostLaunchUnavailableException", source, StringComparison.Ordinal);
         Assert.DoesNotContain("RuntimeSupervisor", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DesktopHostBootstrapBroker", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Program", source, StringComparison.Ordinal);
@@ -484,6 +514,31 @@ public sealed class VoiceGatewaySupervisorTests
                 createServer((request, response) => response.end("ok")).listen(0, "127.0.0.1", () => {
                   writeFileSync(join(__dirname, "serving"), String(process.pid));
                 });
+                """);
+            return path;
+        }
+        internal string EnvironmentDumpingEntry(string relative)
+        {
+            var path = System.IO.Path.Combine(Path, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, """
+                const { writeFileSync } = require("node:fs");
+                const { join } = require("node:path");
+                writeFileSync(join(__dirname, "environment.json"), JSON.stringify(process.env));
+                """);
+            return path;
+        }
+        internal string StubbornEntry(string relative)
+        {
+            var path = System.IO.Path.Combine(Path, relative.Replace('/', System.IO.Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, """
+                const { writeFileSync } = require("node:fs");
+                const { join } = require("node:path");
+                process.stdin.removeAllListeners("end");
+                process.stdin.pause();
+                writeFileSync(join(__dirname, "serving"), String(process.pid));
+                setInterval(() => {}, 1000);
                 """);
             return path;
         }

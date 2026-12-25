@@ -5,7 +5,8 @@ import { declaredOccupantKinds, litterAnsweredByPlayerFixture, litterRouteCheck 
 
 test("the declaration is read from the catalogue row that owns the action", () => {
   // The reading is line-scoped on purpose: one action is one `E("id", ...)` row, and the kinds it clears appear on it.
-  assert.deepEqual([...declaredOccupantKinds("remove_placed_item")], ["twig"]);
+  assert.deepEqual([...declaredOccupantKinds("clear_twig")], ["twig"]);
+  assert.deepEqual([...declaredOccupantKinds("remove_placed_item")], []);
   const tree = declaredOccupantKinds("chop_tree");
   assert.ok(tree.has("tree"), "a felled tree is chop_tree's");
   assert.ok(tree.has("treestump"), "and so is the stump, on the same row");
@@ -17,22 +18,32 @@ test("the declaration is read from the catalogue row that owns the action", () =
 });
 
 test("a clearer that declares the kind is the row the catalogue routes to, not an offender", () => {
-  // THE FALSIFIER FOR THE OLD RULE. `remove_placed_item` sits in `worldObjectTargets`, so the first version of this check
-  // failed it for clearing a twig. The catalogue's own row declares `TileOccupantKind.Twig` for it, with the engine branch
-  // (`IsTwig() && t is Axe`) written beside the declaration.
+  // THE FALSIFIER FOR THE OLD RULE. `clear_twig` sits in `worldObjectTargets` and declares `TileOccupantKind.Twig`
+  // with the axe branch (`IsTwig() && t is Axe`) written beside the declaration.
   assert.equal(
-    litterAnsweredByPlayerFixture("blocker_occupant=twig@65,28;clears_with=remove_placed_item", declaredOccupantKinds),
+    litterAnsweredByPlayerFixture("blocker_occupant=twig@65,28;clears_with=clear_twig", declaredOccupantKinds),
     null,
   );
 
   const check = litterRouteCheck([
     {
-      actionId: "remove_placed_item",
+      actionId: "clear_twig",
       detail: "location=Farm;tile=48,12;item=(O)294;type=Litter;tool=(T)Axe;swings=1;removed=true;drops=(O)388 ×1",
     },
   ]);
   assert.equal(check.status, "passed", "the catalogue doing what it says is not the defect");
   assert.match(check.reading, /receipts examined 1 · offenders 0/u);
+});
+
+test("remove_placed_item no longer has a claim on wild twig litter", () => {
+  const check = litterRouteCheck([
+    {
+      actionId: "remove_placed_item",
+      detail: "location=Farm;tile=48,12;item=(O)294;type=Litter;tool=(T)Axe;swings=1;removed=true",
+    },
+  ]);
+  assert.equal(check.status, "failed");
+  assert.match(check.detail, /remove_placed_item answered twig/u);
 });
 
 test("an action that declares no occupant has no claim on a wild object", () => {
@@ -87,7 +98,7 @@ test("an action whose row cannot be found is counted, not convicted", () => {
 
 test("the population is the receipts it examined, and it says so", () => {
   const check = litterRouteCheck([
-    { actionId: "remove_placed_item", detail: "location=Farm;tile=48,12;type=Litter;removed=true" },
+    { actionId: "clear_twig", detail: "location=Farm;tile=48,12;type=Litter;removed=true" },
     { actionId: "break_rock", detail: "location=Farm;tile=48,11;type=Stone;removed=true" },
     { actionId: "cut_weeds", detail: "location=Farm;tile=48,10;type=Weeds;removed=true" },
   ]);

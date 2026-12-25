@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { PassThrough } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
@@ -14,8 +12,10 @@ import {
   withStardewLifecycleInstallationRegistrationOwner,
 } from "../stardew-installation-registration.internal.js";
 import { bindWindowsStaleLockReclaimer, reclaimStaleLock } from "../../../path-lock.js";
-import { createTestWindowsStaleLockReclaimer } from "../../../windows-stale-lock-reclaimer/index.test-support.js";
-import { createHarness } from "./stardew-private-bootstrap-composer.test-fixtures.js";
+import {
+  createPersistentWindowsStaleLockHelperChild,
+  createTestWindowsStaleLockReclaimer,
+} from "../../../windows-stale-lock-reclaimer/index.test-support.js";
 
 /**
  * Registration / Gate 6 — lock and session lifetime, across two real processes.
@@ -50,55 +50,27 @@ const roots: string[] = [];
  * category the native helper would return, deleting the residue when the policy
  * says the owner is proven dead.
  */
-function reclaimingLockHelper(): ChildProcess {
-  const child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    kill: () => true,
+function reclaimingLockHelper() {
+  return createPersistentWindowsStaleLockHelperChild(async (request) => {
+    const absolute = resolve(request.root, ...request.segments);
+    if (request.operation === "reclaim_stale_lock") {
+      // The real helper only reaches here when the Host already proved the
+      // policy from fresh, identity-stable bytes; reproducing the delete is
+      // the part the Host cannot do itself.
+      const raw = await readFile(absolute, "utf8").catch(() => undefined);
+      if (raw === undefined) return "missing";
+      await rm(absolute, { force: true });
+      return "reclaimed";
+    }
+    const raw = await readFile(absolute, "utf8").catch(() => undefined);
+    if (raw === undefined) return "missing";
+    const owner = JSON.parse(raw) as { token?: string };
+    if (owner.token === request.token) {
+      await rm(absolute, { force: true });
+      return "released";
+    }
+    return "kept_token_mismatch";
   });
-  child.stdin.on("data", (chunk: Buffer) => {
-    void (async () => {
-      let result = "indeterminate";
-      try {
-        const request = JSON.parse(chunk.toString("utf8")) as {
-          operation: string;
-          policy?: string;
-          token?: string;
-          root: string;
-          segments: readonly string[];
-        };
-        const absolute = resolve(request.root, ...request.segments);
-        if (request.operation === "reclaim_stale_lock") {
-          // The real helper only reaches here when the Host already proved the
-          // policy from fresh, identity-stable bytes; reproducing the delete is
-          // the part the Host cannot do itself.
-          const raw = await readFile(absolute, "utf8").catch(() => undefined);
-          if (raw === undefined) result = "missing";
-          else {
-            await rm(absolute, { force: true });
-            result = "reclaimed";
-          }
-        } else if (request.operation === "release_owned_lock") {
-          const raw = await readFile(absolute, "utf8").catch(() => undefined);
-          if (raw === undefined) result = "missing";
-          else {
-            const owner = JSON.parse(raw) as { token?: string };
-            if (owner.token === request.token) {
-              await rm(absolute, { force: true });
-              result = "released";
-            } else result = "kept_token_mismatch";
-          }
-        }
-      } catch {
-        result = "indeterminate";
-      }
-      child.stdout.end(`${JSON.stringify({ schemaVersion: 1, result })}\n`);
-      child.stderr.end();
-      queueMicrotask(() => child.emit("close", 0, null));
-    })();
-  });
-  return child as unknown as ChildProcess;
 }
 
 test.beforeEach(() => bindWindowsStaleLockReclaimer(createTestWindowsStaleLockReclaimer(reclaimingLockHelper)));
@@ -352,17 +324,18 @@ test("the registration lock is released once the attempt is bound, so the refusa
   const lockPath = join(root, `${REGISTRATION_RELATIVE}.lock`);
 
   // Binding the attempt takes the lock for the preparation scope only.
-  const harness = createHarness();
-  const browserSessionId = "browser-lock-scope";
-  const confirmed = harness.composition.broker
-    .confirm({
-      playerId: "player-1",
-      companionId: "companion-1",
-      browserSessionId,
-      expiresAtMs: 5_000,
-    })
-    .consume(browserSessionId);
-  await harness.testCore.reserveOwnedPlayerHostBootstrapForActivation(root, confirmed);
+  const marker = {
+    schema: "gamebuddy-stardew-installation-owner-transaction/v1",
+    operation: "prepare_bind",
+    bootstrapCorrelation: "bootstrap-1",
+    registrationRevision: 2,
+    ownerRecordRevision: 1,
+  } as const;
+  await withStardewLifecycleInstallationRegistrationOwner(root, async (storage) => {
+    await storage.writeMarker(marker);
+    await storage.bindPreparedPointer(1, marker);
+    await storage.clearMarker(marker);
+  });
 
   assert.deepEqual((await readStardewInstallationRegistration(root))?.activeAttempt, {
     bootstrapCorrelation: "bootstrap-1",

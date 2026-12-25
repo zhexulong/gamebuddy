@@ -8,7 +8,7 @@ import {
  * What a message the player sends from the Chat would actually reach a model through.
  *
  * The Host answers this question in exactly one place - `resolveExactChatRuntimeModelSelection`
- * in `continuity-semantic-chat-runtime-construction` - and its inputs are the two settings
+ * in `continuity-semantic-chat-runtime` - and its inputs are the two settings
  * projections read here: the Chat model profile (`settings/model-profiles.json`), which the Host
  * reads first, and the player's active connection, which selects the turn's model when there is
  * one. The profile names no model and no provider - it owns only the thinking level - so the

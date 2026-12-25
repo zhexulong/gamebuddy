@@ -4,7 +4,7 @@
  *
  * <p>
  * WHY IT EXISTS. Measured 2026-11-25: the Mod published a 595-character argument sentence
- * (`use_mine_ladder.expectedTargetId`), the Host's `isValidActionDescriptor` bounded an argument description at 512,
+ * (`exit_mine.expectedTargetId`), the Host's `isValidActionDescriptor` bounded an argument description at 512,
  * and ONE refused descriptor refuses the WHOLE `hello_ack` registration list - so the attach died on a sentence and the
  * round mounted no tool. Nothing in the entry point had noticed, because `action-surface-check` - the reader that had
  * been answering `stardew_action_surface_invalid_action` for that very artifact - ran in no rung: the Mod's own
@@ -28,9 +28,9 @@
  * red-proof: history  the `49104c70`-era artifact (595-character sentence, the Mod's own bytes) -> the reader refuses
  *   with `stardew_action_surface_invalid_action` and this gate exits 1 naming the artifact.
  * red-proof: history  the `49104c70`-era C# catalog, judged by `check-head-build` instead: the producer's own refusal
- *   fires first (`farmhand action 'use_mine_ladder' argument 'expectedTargetId' description is 595 characters, over the
+ *   fires first (`farmhand action 'exit_mine' argument 'expectedTargetId' description is 595 characters, over the
  *   512 ...`), which is why the artifact cannot be exported at all.
- * red-proof: inject  `use_mine_ladder.expectedTargetId.description` padded to 595 characters in a COPY of
+ * red-proof: inject  `exit_mine.expectedTargetId.description` padded to 595 characters in a COPY of
  *   `contracts/generated/action-surface.v1.json`, read through `--package <copy>` -> exit 1,
  *   `stardew_action_surface_artifact_refused: stardew_action_surface_bounds`; the same copy unmodified prints
  *   `actions examined 106` and exits 0 (gates/stardew/check-action-surface-artifact.test.mjs)

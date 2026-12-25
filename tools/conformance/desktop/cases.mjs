@@ -22,7 +22,7 @@
  * A DEFECT IS NAMED, NOT FIXED. Where the launcher does not meet a contract today the case fails
  * and names the defect; nothing here patches the product.
  */
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 
 import {
@@ -30,10 +30,6 @@ import {
   BEHAVIOURS,
   FACTS,
   FRAME_CAP_BYTES,
-  GUARDIAN_ATTEMPT_RECORD,
-  GUARDIAN_PIPE_PREFIX,
-  GUARDIAN_SESSION_SCHEMA,
-  helloFrame,
   PRESENTATION_PIPE_PREFIX,
   PRIMARY_INTENTS,
   refusedPresentationFrame,
@@ -55,12 +51,9 @@ function scenarioBase(world, caseId, overrides = {}) {
     behaviour: BEHAVIOURS.standard,
     transcript: join(world.scratch, `${caseId}.ndjson`),
     facts: FACTS,
-    pipes: { guardianPipePrefix: GUARDIAN_PIPE_PREFIX, presentationPipePrefix: PRESENTATION_PIPE_PREFIX },
-    schemas: { guardianSession: GUARDIAN_SESSION_SCHEMA },
-    helloFrame: helloFrame({}),
+    pipes: { presentationPipePrefix: PRESENTATION_PIPE_PREFIX },
     acknowledgmentFrame: acknowledgmentFrame({ drainDeadlineMs: 3_000, stepHangDeadlineMs: 1_000 }),
     refusedPresentationFrame: refusedPresentationFrame({}),
-    malformedFrame: JSON.stringify({ schema: GUARDIAN_SESSION_SCHEMA }),
     bounds: { connectMs: 6_000, helloMs: 6_000, settleMs: 700 },
     envNames: [
       CANARY_NAME,
@@ -288,21 +281,6 @@ const cases = [
     },
   },
 ];
-
-/** The exact record shape the launcher writes when an attempt arms and its settlement cannot prove the process gone. */
-function _attemptRecordFor(identity, recordedAt) {
-  return {
-    schema: GUARDIAN_ATTEMPT_RECORD.schema,
-    version: GUARDIAN_ATTEMPT_RECORD.version,
-    outcome: GUARDIAN_ATTEMPT_RECORD.settledUnverified,
-    bootstrapId: randomBytes(32).toString("hex"),
-    attemptId: randomUUID(),
-    pid: identity.pid,
-    startedAtUnixMs: identity.startedAtUnixMs,
-    executablePath: identity.executablePath,
-    recordedAtUnixMs: recordedAt,
-  };
-}
 
 /** Wait until the launcher answers the one channel a script may address, bounded. */
 async function waitForIntentChannel(boundMs) {

@@ -217,6 +217,13 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:test-suite-wiring",
   },
   {
+    path: "gates/meta/check-ci-operation-redundancy.mjs",
+    reason:
+      "elsewhere: reads the workflow/package-script/tool-corpus operation graph for duplicate leaf " +
+      "operations in one CI job; runs in the CI gates job beside the workflow gates",
+    runsIn: "pnpm check:ci-operation-redundancy",
+  },
+  {
     path: "gates/meta/check-workflow-step-shape.mjs",
     reason:
       "elsewhere: reads `.github/workflows/*.yml` as STEP OBJECTS (exactly one of `run`/`uses`, no duplicate key inside a " +
@@ -664,9 +671,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/meta/check-gate-premises.mjs",
     reason:
-      "elsewhere: static gate over the inputs each source gate DECLARES - it reads the gate files, the modules they " +
-      "spawn or import, and a stat of every derived path, so it runs in the derived CI gates job on every push; its " +
-      "own suite replays the deletion commit (`213cde50`) that left two gates red on a file that was already gone",
+      "environment: reads design/ mount documents and the gitignored ref/external/StardewValleyDecompiled tree; a hosted checkout has neither",
     runsIn: "pnpm check:gate-premises",
   },
   {
@@ -804,7 +809,7 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/data/check-live-run-report-consistency.mjs",
     reason:
-      "elsewhere: reads a finished run's own artefacts - the verdict in \`trace/paired-report.json\` and the gate records and receipts in " +
+      "arguments: reads a finished run's own artefacts - the verdict in \`trace/paired-report.json\` and the gate records and receipts in " +
       "\`trace/timeline.jsonl\` - which a prelive rung does not have; the paired runner calls it per finished run, its own test drives " +
       "the contradicting and the consistent report, and \`multiplayer-loop-b7aa8017\` is its red proof",
     runsIn: "pnpm check:live-run-report-consistency",

@@ -1,0 +1,30 @@
+{
+  "schema": "stardew-action-smoke-contract/v1",
+  "action": "clear_twig",
+  "program": true,
+  "bindRow": "worldObjectTargets",
+  "rowBindings": {
+    "x": "x",
+    "y": "y",
+    "expectedTargetId": "targetId"
+  },
+  "discovery": {
+    "cardinality": "at_least_one",
+    "select": "first",
+    "requiredFields": [
+      "x",
+      "y",
+      "targetId"
+    ],
+    "require": {
+      "kind": "removable_object",
+      "qualifiedItemId": "(O)294"
+    }
+  },
+  "args": {},
+  "stale": {
+    "refusedWith": [
+      "clear_twig_target_not_found"
+    ]
+  }
+}

@@ -94,7 +94,7 @@ internal sealed partial class ExecutionManager
         this.ledger.RecordAddressedTarget(requestId, expectedTargetId);
 
         return GameBuddy.Stardew.Core.PickupSubjectKind.IsForageTarget(expectedTargetId)
-            ? this.RequestLocalForagePickup(requestId, executionId, location, targetX, targetY, expectedQualifiedItemId, expectedTargetId, requestedDeadlineMs, nowMs, resolvedAtExecution)
+            ? this.ExecuteLocalForagePickup(requestId, executionId, location, targetX, targetY, expectedQualifiedItemId, expectedTargetId, requestedDeadlineMs, nowMs, resolvedAtExecution)
             : this.ExecuteGroundItemPickup(requestId, executionId, boundActor, location, targetX, targetY, expectedQualifiedItemId, expectedTargetId, requestedDeadlineMs, nowMs, resolvedAtExecution);
     }
 
@@ -112,7 +112,7 @@ internal sealed partial class ExecutionManager
     /// (<see cref="TryBeginToolApproach"/>), so the radius now decides WHETHER TO WALK, never whether to answer.
     /// </para>
     /// </summary>
-    private LocalExecutionReceipt RequestLocalForagePickup(string requestId, string executionId, StardewValley.GameLocation location, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs, long nowMs, bool resolvedAtExecution)
+    private LocalExecutionReceipt ExecuteLocalForagePickup(string requestId, string executionId, StardewValley.GameLocation location, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs, long nowMs, bool resolvedAtExecution)
     {
         if (!Utility.tileWithinRadiusOfPlayer(targetX, targetY, 1, Game1.player))
             return this.TryBeginToolApproach(

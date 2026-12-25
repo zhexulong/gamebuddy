@@ -24,7 +24,7 @@ import {
 } from "./run-game.mjs";
 import { registerRunProcess, registeredRunProcesses } from "./run-owner.mjs";
 
-const STAGE = "E:\\projects\\ai-game-companion\\.live-runs\\gc1.stage";
+const STAGE = "E:\\gb-fixtures\\.live-runs\\gc1.stage";
 const GAME_DIR = "D:\\Steam\\steamapps\\common\\Stardew Valley";
 const START = "2026-11-16T09:14:58.5472220+08:00";
 

@@ -186,10 +186,7 @@ export function publishFindings({ where, worldModel, facts }) {
     "public static string HoldReasonCode(ActorDispositionKind kind) => kind switch",
   );
   const rows = [];
-  const census = new Map([
-    ["Classify", 0],
-    ...(factory === null ? [] : [[factory.name, 0]]),
-  ]);
+  const census = new Map([["Classify", 0], ...(factory === null ? [] : [[factory.name, 0]])]);
   const forms = [
     "`return new ActorDisposition(...)`",
     ...(factory === null ? [] : [`\`return ${factory.name}(ActorTransientKind.X)\``]),

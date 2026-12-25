@@ -1,14 +1,11 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-  recheckProductionEntry,
-  resolveProductionEntry,
-  resolveProductionModule,
-} from "../../host/scripts/production-artifact.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const hostRoot = resolve(repositoryRoot, "host");
 const outputRoot = resolve(hostRoot, "dist");
+
+const productionArtifact = () => import("../../host/scripts/production-artifact.mjs");
 
 /**
  * Loads an emitted Host module only from the immutable production generation
@@ -16,6 +13,7 @@ const outputRoot = resolve(hostRoot, "dist");
  * imports the mutable `host/dist` root directly.
  */
 export async function selectHostProductionArtifact() {
+  const { recheckProductionEntry, resolveProductionEntry } = await productionArtifact();
   const selected = await resolveProductionEntry({ hostRoot, outputRoot, entry: "main.js" });
   await recheckProductionEntry({ hostRoot, selected });
   return selected;
@@ -23,6 +21,7 @@ export async function selectHostProductionArtifact() {
 
 /** Load from one already-selected immutable generation. */
 export async function loadSelectedHostProductionModule(selected, module) {
+  const { resolveProductionModule } = await productionArtifact();
   const resolved = await resolveProductionModule({ selected, module });
   return await import(pathToFileURL(resolved.modulePath).href);
 }

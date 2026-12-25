@@ -10,6 +10,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  closeWindowsStaleLockReclaimer,
   createPublishedWindowsStaleLockReclaimer,
   reclaimStaleLock,
   releaseOwnedLock,
@@ -17,8 +18,11 @@ import {
   type WindowsStaleLockReclaimCategory,
   type WindowsStaleLockReleaseCategory,
 } from "./index.js";
-import { createTestWindowsStaleLockReclaimer } from "./index.test-support.js";
-import { reclaimerState } from "./internal.js";
+import {
+  createPersistentWindowsStaleLockHelperChild,
+  createTestWindowsStaleLockReclaimer,
+} from "./index.test-support.js";
+import { reclaimerState, transitionReclaimerSession } from "./internal.js";
 
 /** Drive-rooted on Windows, POSIX-absolute elsewhere; both are admitted by the
  * frozen root/segments derivation so the request grammar is tested identically
@@ -76,9 +80,11 @@ for (const outcome of ["malformed", "unavailable", "timeout", "nonzero", "stderr
 
 test("reclaimStaleLock sends exactly the frozen root/segments request grammar for each operation", async () => {
   const requests: string[] = [];
-  let calls = 0;
   const capability = createTestWindowsStaleLockReclaimer(() =>
-    syntheticChild(calls++ === 0 ? "reclaimed" : "released", requests),
+    createPersistentWindowsStaleLockHelperChild((request) => {
+      requests.push(JSON.stringify(request));
+      return request.operation === "reclaim_stale_lock" ? "reclaimed" : "released";
+    }),
   );
   const root = process.platform === "win32" ? "C:\\" : "/";
   await reclaimStaleLock(capability, absoluteCandidate, "stale_valid_dead");
@@ -478,6 +484,7 @@ test("published adapter reclaims a real stale lock through a verified emitted pa
     return;
   }
   const root = await realpath(await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-published-real-")));
+  let capability: Awaited<ReturnType<typeof createPublishedWindowsStaleLockReclaimer>> | undefined;
   try {
     const pairRoot = resolve(root, ...publishedPairDestination.split("/"));
     await mkdir(pairRoot, { recursive: true });
@@ -491,15 +498,122 @@ test("published adapter reclaims a real stale lock through a verified emitted pa
       fixtureInventory(sha256, createHash("sha256").update(manifest).digest("hex")),
       "utf8",
     );
-    const capability = await createPublishedWindowsStaleLockReclaimer(root);
+    capability = await createPublishedWindowsStaleLockReclaimer(root);
     const lockPath = resolve(root, "candidate.lock");
     await writeFile(lockPath, "stale crash residue", "utf8");
     await utimes(lockPath, staleAgo(), staleAgo());
     assert.equal(await reclaimStaleLock(capability, lockPath, "stale_malformed"), "reclaimed");
     await assert.rejects(lstat(lockPath), { code: "ENOENT" });
+    const token = "00000000-0000-4000-8000-000000000000";
+    await writeFile(lockPath, JSON.stringify({ token, pid: process.pid, createdAtMs: Date.now() }), "utf8");
+    assert.equal(await releaseOwnedLock(capability, lockPath, token), "released");
+    await assert.rejects(lstat(lockPath), { code: "ENOENT" });
   } finally {
+    if (capability !== undefined) await closeWindowsStaleLockReclaimer(capability);
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("one capability serves sequential operations through one verified helper process", async () => {
+  let spawns = 0;
+  const capability = createTestWindowsStaleLockReclaimer(() => {
+    spawns += 1;
+    return createPersistentWindowsStaleLockHelperChild((request) => {
+      if (request.operation === "reclaim_stale_lock") return "reclaimed";
+      if (request.operation === "release_owned_lock") return "released";
+      return "indeterminate";
+    });
+  });
+  assert.equal(await reclaimStaleLock(capability, absoluteCandidate, "stale_malformed"), "reclaimed");
+  assert.equal(
+    await releaseOwnedLock(capability, absoluteCandidate, "00000000-0000-4000-8000-000000000000"),
+    "released",
+  );
+  assert.equal(
+    spawns,
+    1,
+    "a ready helper process serves the next operation instead of spawning and re-verifying another 73 MB helper",
+  );
+});
+
+test("an unsolicited line from an idle helper poisons that process and the next operation spawns a fresh one", async () => {
+  let spawns = 0;
+  let firstChild: ChildProcess | undefined;
+  const lifecycle: string[] = [];
+  const capability = createTestWindowsStaleLockReclaimer(() => {
+    spawns += 1;
+    const child = createPersistentWindowsStaleLockHelperChild(() => "released", { lifecycle });
+    if (spawns === 1) firstChild = child;
+    return child;
+  });
+  assert.equal(
+    await releaseOwnedLock(capability, absoluteCandidate, "00000000-0000-4000-8000-000000000000"),
+    "released",
+  );
+  // A verified helper that speaks without a request has violated the session
+  // protocol; it must be killed and never answer a later operation.
+  (firstChild!.stdout as unknown as { write(chunk: string): void }).write(responseLine("kept_token_mismatch"));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(lifecycle, ["killed", "closed"]);
+  assert.equal(
+    await releaseOwnedLock(capability, absoluteCandidate, "00000000-0000-4000-8000-000000000000"),
+    "released",
+  );
+  assert.equal(spawns, 2, "the poisoned process is replaced by a freshly spawned and verified helper");
+});
+
+test("closing a busy capability is refused by name, and closing an idle one kills the process so the next operation respawns", async () => {
+  const token = "00000000-0000-4000-8000-000000000000";
+  let spawns = 0;
+  let releaseFirst!: (category: string) => void;
+  const firstResponse = new Promise<string>((resolve) => {
+    releaseFirst = resolve;
+  });
+  let markSeen!: () => void;
+  const seen = new Promise<void>((resolve) => {
+    markSeen = resolve;
+  });
+  const lifecycle: string[] = [];
+  const capability = createTestWindowsStaleLockReclaimer(() => {
+    spawns += 1;
+    return createPersistentWindowsStaleLockHelperChild(
+      async () => {
+        markSeen();
+        return spawns === 1 ? await firstResponse : "missing";
+      },
+      { lifecycle },
+    );
+  });
+  const pending = releaseOwnedLock(capability, absoluteCandidate, token);
+  await seen;
+  await assert.rejects(
+    closeWindowsStaleLockReclaimer(capability),
+    /windows_stale_lock_reclaimer_unavailable:illegal_transition:busy:shutdown_requested/,
+  );
+  releaseFirst("missing");
+  assert.equal(await pending, "missing");
+  await closeWindowsStaleLockReclaimer(capability);
+  assert.deepEqual(lifecycle, ["killed", "closed"]);
+  assert.equal(await releaseOwnedLock(capability, absoluteCandidate, token), "missing");
+  assert.equal(spawns, 2, "a closed capability spawns a freshly verified helper for the next operation");
+  await closeWindowsStaleLockReclaimer(capability);
+});
+
+test("the session transition table lists every allowed phase movement and refuses the rest", () => {
+  assert.equal(transitionReclaimerSession("absent", "operation_requested"), "busy");
+  assert.equal(transitionReclaimerSession("ready", "operation_requested"), "busy");
+  assert.equal(transitionReclaimerSession("busy", "response_received"), "ready");
+  assert.equal(transitionReclaimerSession("busy", "timeout"), "terminating");
+  assert.equal(transitionReclaimerSession("ready", "invalid_output"), "terminating");
+  assert.equal(transitionReclaimerSession("ready", "shutdown_requested"), "terminating");
+  assert.equal(transitionReclaimerSession("busy", "shutdown_requested"), undefined);
+  assert.equal(transitionReclaimerSession("terminating", "shutdown_requested"), undefined);
+  assert.equal(transitionReclaimerSession("terminating", "child_close"), "absent");
+  assert.equal(transitionReclaimerSession("terminating", "cleanup_deadline"), "absent");
+  assert.equal(transitionReclaimerSession("absent", "child_close"), undefined);
+  assert.equal(transitionReclaimerSession("ready", "response_received"), undefined);
+  assert.equal(transitionReclaimerSession("busy", "operation_requested"), undefined);
+  assert.equal(transitionReclaimerSession("terminating", "operation_requested"), undefined);
 });
 
 test("operation serialization waits for a killed helper to close before starting the next operation", async () => {

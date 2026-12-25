@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using FluentAssertions;
 using Xunit;
 
@@ -83,7 +85,16 @@ public sealed class PlantableTargetSlotBudgetSourceShapeTests
         throw new InvalidOperationException("unbalanced braces");
     }
 
-    private static string Source() => ControllerPartials.All();
+    private static string Source()
+    {
+        string root = System.IO.Path.GetDirectoryName(RepositoryFile())!;
+        return string.Join(
+            "\n",
+            System.IO.Directory.EnumerateFiles(root, "farmhandexecutioncontroller*.cs")
+                .Concat(System.IO.Directory.EnumerateFiles(root, "farmhandtargetdiscovery*.cs"))
+                .OrderBy(path => path, StringComparer.Ordinal)
+                .Select(path => System.IO.File.ReadAllText(path)));
+    }
 
     private static string RepositoryFile()
     {

@@ -206,6 +206,8 @@ async function removePublishedCandidate(temporaryPath, lockPath, {
   try {
     [temporaryStat, lockStat] = await Promise.all([lstat(temporaryPath), lstat(lockPath)]);
     if (temporaryStat.dev !== lockStat.dev || temporaryStat.ino !== lockStat.ino) return false;
+    const [temporaryBytes, lockBytes] = await Promise.all([readFile(temporaryPath), readFile(lockPath)]);
+    if (!temporaryBytes.equals(lockBytes)) return false;
   } catch {
     return false;
   }

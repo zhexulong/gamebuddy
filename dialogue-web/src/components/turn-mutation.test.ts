@@ -130,7 +130,7 @@ function harness(view: ViewState) {
   return { turnMutation, committed, sentences, pollFailures, problems, polls: () => polls, viewRef, turnKeyRef };
 }
 
-test("an admitted press publishes its record before the wire call and spends the last refusal", () => {
+void test("an admitted press publishes its record before the wire call and spends the last refusal", () => {
   const view = ready(snapshot("available"));
   const h = harness(view);
 
@@ -151,7 +151,7 @@ test("an admitted press publishes its record before the wire call and spends the
   assert.deepEqual(h.problems, []);
 });
 
-test("a profile that offers no available chat.submit sends nothing at all", () => {
+void test("a profile that offers no available chat.submit sends nothing at all", () => {
   for (const availability of ["busy", "unavailable", "absent"] as const) {
     const view = ready(snapshot(availability));
     const h = harness(view);
@@ -166,7 +166,7 @@ test("a profile that offers no available chat.submit sends nothing at all", () =
   }
 });
 
-test("a record the state cannot produce is reported as the chat's problem, and still nothing is sent", () => {
+void test("a record the state cannot produce is reported as the chat's problem, and still nothing is sent", () => {
   // `chat.submit` is available but there is no mounted Chat, so `pendingSubmission` rejects: the
   // projection the press was admitted against is not one a turn can start from.
   const view = ready(snapshot("available", false));
@@ -180,7 +180,7 @@ test("a record the state cannot produce is reported as the chat's problem, and s
   assert.equal(h.polls(), 0);
 });
 
-test("an answered refusal spends the record it published and forgets the turn it named", () => {
+void test("an answered refusal spends the record it published and forgets the turn it named", () => {
   const view = ready(snapshot("available"));
   const h = harness(view);
   const pending = h.turnMutation.begin(KEY, view);
@@ -196,7 +196,7 @@ test("an answered refusal spends the record it published and forgets the turn it
   assert.equal(h.turnKeyRef.current, null);
 });
 
-test("an unanswered attempt keeps its record and its turn key for the poll to resolve", () => {
+void test("an unanswered attempt keeps its record and its turn key for the poll to resolve", () => {
   const view = ready(snapshot("available"));
   const h = harness(view);
   const pending = h.turnMutation.begin(KEY, view);
@@ -209,7 +209,7 @@ test("an unanswered attempt keeps its record and its turn key for the poll to re
   assert.equal(h.turnKeyRef.current, "turn-key-of-the-attempt");
 });
 
-test("a shell holding no record commits nothing, and a view that is not ready is left alone", () => {
+void test("a shell holding no record commits nothing, and a view that is not ready is left alone", () => {
   const idle = ready(snapshot("available"));
   const h = harness(idle);
   h.turnMutation.settleFailure(refused());
@@ -221,7 +221,22 @@ test("a shell holding no record commits nothing, and a view that is not ready is
   assert.deepEqual(unready.committed, []);
 });
 
-test("the shell has no second copy of the seam", () => {
+void test("a ready shell with no Chat half starts no turn and settles nothing", () => {
+  const view: ReadyView = { ...ready(snapshot("available")), session: null };
+  const h = harness(view);
+
+  assert.equal(h.turnMutation.begin(KEY, view), null);
+  assert.deepEqual(h.committed, []);
+  assert.deepEqual(h.sentences, []);
+  assert.deepEqual(h.pollFailures, []);
+  assert.equal(h.polls(), 0);
+
+  h.turnMutation.settleFailure(refused());
+  assert.deepEqual(h.committed, [], "there is no pending record on a Chat half that is not mounted");
+  assert.equal(h.turnKeyRef.current, null, "an answered refusal still forgets the turn key it named");
+});
+
+void test("the shell has no second copy of the seam", () => {
   const shell = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ComposedReferenceGameApp.tsx"), "utf8");
   assert.match(shell, /from "\.\/turn-mutation";/u);
   assert.match(shell, /createTurnMutation\(/u);

@@ -154,6 +154,7 @@ function renderTs(contract, output) {
     ...declared(`export const ${output.symbol} = [`, "] as const;", quoted(contract)),
     "",
     ...purpose(contract),
+    "/** @public */",
     `export type ${output.type} = (typeof ${output.symbol})[number];`,
   ].join("\n");
 }
@@ -170,6 +171,7 @@ function renderTypebox(contract, output) {
       "]);",
       contract.members.map((member) => `Type.Literal("${member}")`),
     ),
+    "/** @public */",
     `export type ${output.type} = Static<typeof ${output.symbol}>;`,
   ].join("\n");
 }

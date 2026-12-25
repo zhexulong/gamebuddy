@@ -4,15 +4,6 @@
   "rule": "One entry per surviving literal count. Identity is file + authority + literal - never the line - so a reformat is the same site and a third copy beside two is not. `line` is documentation only. The recorded residual may only shrink: `literal_population_baseline_stale` fails a site the tree no longer has, and `literal_population_baseline_grew` fails a site that gained copies. Every entry's `reason` opens with one of `[derivable-now]` (an authority exists that both sides could read - the reason names the derivation), `[not-a-population]` (a character count, a guard, a ternary, or a recorder the test seeded - `new Set(actual)` has no members to print) or `[needs-a-decision]` (the two readings disagree about what the fact IS). An entry with no such verdict fails as `literal_population_baseline_unexplained`.",
   "sites": [
     {
-      "file": "host/src/composition/stardew/stardew-native-role-launch-plan.private.test.ts",
-      "authority": "first",
-      "literal": "36",
-      "shape": "unresolved",
-      "sites": 1,
-      "line": 40,
-      "reason": "[not-a-population] a character count of a minted GUID; the regex one line above already pins the exact 36-character form and its grouping."
-    },
-    {
       "file": "host/src/runtime-identity.test.ts",
       "authority": "first",
       "literal": "64",

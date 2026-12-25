@@ -100,24 +100,17 @@ import { bundleDirectories } from "./program-pace.mjs";
  * no row of this table, so the table cannot silently fall behind the Mod.
  */
 export const NOTHING_CHANGED_TERMINALS = Object.freeze({
-  soil_already_tilled: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:648",
-  weed_target_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:1319",
-  rock_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:382",
-  tree_chop_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:79",
-  already_equipped: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:807",
+  soil_already_tilled: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:759",
+  weed_target_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:1429",
+  rock_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:425",
+  tree_chop_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:88",
+  already_equipped: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:935",
   nothing_to_dismiss: "integrations/stardew/farmhandexecutioncontroller.modalactions.cs:100",
-  nothing_to_answer: "integrations/stardew/farmhandexecutioncontroller.modalactions.cs:556",
+  nothing_to_answer: "integrations/stardew/farmhandexecutioncontroller.modalactions.cs:642",
 });
 
 /** The states that name a refusal rather than a change, whichever side of the wire spells them. */
-export const REFUSED_STATES = Object.freeze([
-  "failed",
-  "rejected",
-  "cancelled",
-  "invalidated",
-  "blocked",
-  "uncertain",
-]);
+export const REFUSED_STATES = Object.freeze(["failed", "rejected", "cancelled", "invalidated", "blocked", "uncertain"]);
 
 const REFUSED = new Set(REFUSED_STATES);
 
@@ -284,7 +277,8 @@ export function outcomeOf({ tool, answer, unreadable = false, outcomes }) {
   if (answer === null) return { kind: "no_receipt", why: tool };
   if (typeof answer.programId === "string" || answer?.planStatus === "refused") {
     if (answer.planStatus === "refused") return { kind: "refused", why: answer.reasonCode ?? "plan refused" };
-    const settleable = (nodes) => Array.isArray(nodes) && nodes.length > 0 && nodes.every((node) => typeof node?.state === "string");
+    const settleable = (nodes) =>
+      Array.isArray(nodes) && nodes.length > 0 && nodes.every((node) => typeof node?.state === "string");
     let nodes = answer.settled === true && settleable(answer.nodes) ? answer.nodes : null;
     if (nodes === null) {
       const final = outcomes.get(answer.programId);
@@ -495,7 +489,8 @@ export function measureTurnWaste({ bundleRoot } = {}) {
           // a tool, and counting them all as "the same selection" turned 5 000 unrecorded reads into 166
           // repeated ones when this was first run over the corpus. An unknown selection is printed apart
           // and never narrowed to a repeat.
-          const knownSelection = call.arguments !== null && typeof call.arguments === "object" && Object.keys(call.arguments).length > 0;
+          const knownSelection =
+            call.arguments !== null && typeof call.arguments === "object" && Object.keys(call.arguments).length > 0;
           if (!knownSelection) {
             readsWithoutSelection += 1;
             readsSinceAction = new Map();
@@ -519,10 +514,7 @@ export function measureTurnWaste({ bundleRoot } = {}) {
       const notMeasured = classified.filter((entry) => entry.outcome.kind === "not_measured");
       if (notMeasured.length > 0) {
         for (const entry of notMeasured)
-          notMeasuredByCause.set(
-            entry.outcome.why,
-            (notMeasuredByCause.get(entry.outcome.why) ?? 0) + 1,
-          );
+          notMeasuredByCause.set(entry.outcome.why, (notMeasuredByCause.get(entry.outcome.why) ?? 0) + 1);
         continue;
       }
       if (classified.every((entry) => entry.outcome.kind !== "changed")) {
@@ -556,9 +548,10 @@ export function measureTurnWaste({ bundleRoot } = {}) {
   // ceiling applied to all history is a ceiling over other people's days (measured 2026-11-24: 74 of the
   // 106 recorded runs sit above 0.5, all of them 2026-10 runs whose turns were reads). The corpus
   // numbers are printed beside it so nothing is hidden.
-  const newest = [...bundleReadings]
-    .filter((reading) => reading.turns >= TURN_WASTE_POPULATION_FLOOR)
-    .sort((left, right) => (left.bundle < right.bundle ? 1 : -1))[0] ?? null;
+  const newest =
+    [...bundleReadings]
+      .filter((reading) => reading.turns >= TURN_WASTE_POPULATION_FLOOR)
+      .sort((left, right) => (left.bundle < right.bundle ? 1 : -1))[0] ?? null;
   return Object.freeze({
     bundleRoot: root,
     status: turns.examined === 0 ? "no_turns" : "measured",
@@ -567,14 +560,20 @@ export function measureTurnWaste({ bundleRoot } = {}) {
     withoutRecord: Object.freeze(withoutRecord),
     turns: Object.freeze(turns),
     submissions: Object.freeze(submissions),
-    empty: Object.freeze({ turns: emptyTurns, byCause: Object.freeze(Object.fromEntries([...byCause.entries()].sort())) }),
+    empty: Object.freeze({
+      turns: emptyTurns,
+      byCause: Object.freeze(Object.fromEntries([...byCause.entries()].sort())),
+    }),
     refusedResubmissions,
     refusedResubmissionKeys: Object.freeze(
       [...retriedKeys.entries()].sort(([left], [right]) => (left < right ? -1 : 1)),
     ),
     repeatedReads,
     repeatedReadKeys: Object.freeze([...repeatedReadKeys.entries()]),
-    reads: Object.freeze({ examined: [...reads.values()].reduce((total, count) => total + count, 0), byTool: Object.freeze(Object.fromEntries([...reads.entries()].sort())) }),
+    reads: Object.freeze({
+      examined: [...reads.values()].reduce((total, count) => total + count, 0),
+      byTool: Object.freeze(Object.fromEntries([...reads.entries()].sort())),
+    }),
     readsWithoutSelection,
     notMeasured: Object.freeze({
       submissions: notMeasuredSubmissionTotal,
@@ -598,7 +597,12 @@ export function compareTurnWaste({ measurement, ceiling = TURN_WASTE_CEILING } =
   if (measurement.bundlesJudged === 0)
     return Object.freeze({ kind: "insufficient_population", turns: measurement.turns.withSubmission });
   if (measurement.newest.share > ceiling)
-    return Object.freeze({ kind: "above", share: measurement.newest.share, ceiling, bundle: measurement.newest.bundle });
+    return Object.freeze({
+      kind: "above",
+      share: measurement.newest.share,
+      ceiling,
+      bundle: measurement.newest.bundle,
+    });
   return Object.freeze({ kind: "ok", share: measurement.newest.share, ceiling, bundle: measurement.newest.bundle });
 }
 
@@ -608,7 +612,9 @@ function detailLines(measurement) {
   const causes = Object.entries(measurement.empty.byCause)
     .map(([cause, count]) => `${cause}:${String(count)}`)
     .join(", ");
-  lines.push(`  the submissions inside them (every run in the population), by cause: ${causes.length === 0 ? "none" : causes}`);
+  lines.push(
+    `  the submissions inside them (every run in the population), by cause: ${causes.length === 0 ? "none" : causes}`,
+  );
   for (const [key, count] of measurement.refusedResubmissionKeys)
     lines.push(`  refused resubmission: ${key} re-sent ${String(count)} time(s) while nothing had moved`);
   for (const [key, count] of measurement.repeatedReadKeys)
@@ -675,7 +681,9 @@ function memberLines(reading) {
   for (const [cause, entries] of ordered)
     lines.push(
       `    ${cause} ${String(entries.reduce((total, entry) => total + entry.count, 0))}: ` +
-        entries.map((entry) => (entry.count === 1 ? entry.line : `${entry.line} (×${String(entry.count)})`)).join(" · "),
+        entries
+          .map((entry) => (entry.count === 1 ? entry.line : `${entry.line} (×${String(entry.count)})`))
+          .join(" · "),
     );
   return lines;
 }
@@ -683,7 +691,10 @@ function memberLines(reading) {
 /** Everything the gate prints for this section, and whether it failed. */
 export function renderTurnWaste({ measurement, verdict, bundleRoot }) {
   const lines = [];
-  const withoutRecord = measurement.withoutRecord.length === 0 ? "" : ` · without a session record ${String(measurement.withoutRecord.length)}`;
+  const withoutRecord =
+    measurement.withoutRecord.length === 0
+      ? ""
+      : ` · without a session record ${String(measurement.withoutRecord.length)}`;
   lines.push(
     `turn_waste_population: bundleRoot=${bundleRoot} bundles=${String(measurement.bundles)} ` +
       `bundles with a session record ${String(measurement.bundlesWithRecord)}${withoutRecord} · ` +

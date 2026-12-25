@@ -16,7 +16,7 @@
  */
 // source-invariant: TypeScript types allow unbounded arrays, repeated per-item envelope fields, and multi-kilobyte `description` strings on `defineTool`; this gate inspects `host/src` ASTs.
 // source-expiry: when `defineTool` enforces typed paginated list envelopes and static description length limits, retire this AST scan.
-// red-proof: inject  (1) a catalog tool serializing `actions` via `JSON.stringify(actions)` with no `.slice(` / `omitted` -> `tool_list_output_unbounded`; (2) `actions.map((a) => ({ actionId: a.id, availableNow: true, snapshotRevision: 1 }))` -> `tool_json_carries_redundant_row_boilerplate`; (3) a `description` > 1800 chars -> `tool_description_exceeds_budget` (gates/product/check-model-tool-text-efficiency.test.mjs)
+// red-proof: inject  (1) a catalog tool serializing `actions` via `JSON.stringify(actions)` with no `.slice(` / `omitted` -> `tool_list_output_unbounded`; (2) `actions.map((a) => ({ actionId: a.id, availableNow: true, snapshotRevision: 1 }))` -> `tool_json_carries_redundant_row_boilerplate`; (3) a `description` over `MAX_TOOL_DESCRIPTION_CHARS` -> `tool_description_exceeds_budget` (gates/product/check-model-tool-text-efficiency.test.mjs)
 
 export const gateDeclaration = {
   id: "check-model-tool-text-efficiency",
@@ -36,13 +36,14 @@ const ts = loadHostTypeScript(REPO_ROOT);
 /**
  * The ceiling one mounted tool's `description` may reach.
  *
- * RAISED FOR A MEASURED REASON, NOT TO FIT A REGRESSION. The plan tool's description now carries the typed `snapshot.observed`
- * contract (every field the rectangle read publishes, and the `occupantKind === "none"` trap that made `!t.occupantKind` false on
- * every tile) plus the two facts three of this repository's own gates pin there: `sleep()`'s refusal and the per-family iteration
- * condition. At 1800 the only way to fit was to delete a fact a gate requires - measured, the water example and the `cropTargets`
- * loop were both removed to get under the old ceiling and two gates went red naming them. Two thousand one hundred leaves the
- * contract and the pinned facts intact while still refusing the shapes this gate exists for (`JSON.stringify(actions)` rows, a
- * catalog dump, a repeated envelope key list).
+ * LOWERED AFTER THE MEASURED ABLATION, NEVER TO HIDE A REGRESSION. The plan tool's description carries the typed
+ * `snapshot.observed` contract and the facts later gates pin there: `sleep()`'s refusal, the per-family iteration condition,
+ * one-plan-at-a-time, the two rectangle populations (`snapshot.observed` / `snapshot.observedOnThisMap`) and the crop loop's
+ * `watered` guard. The 2026-12-24 plan-work description ablation moved the detailed frozen-snapshot correction to the
+ * accepted plan answer and the duplicate status/per-tile lists to their owning tools: measured static lower bounds are now
+ * `stardew_plan_work` 1980 chars (was 2675) and `stardew_observe` 2085 chars. Two thousand one hundred leaves those facts
+ * intact while still refusing the shapes this gate exists for (`JSON.stringify(actions)` rows, a catalog dump, a repeated
+ * envelope key list, a multi-kilobyte description).
  */
 export const MAX_TOOL_DESCRIPTION_CHARS = 2100;
 

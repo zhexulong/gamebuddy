@@ -1237,7 +1237,7 @@ test("the chat loop publishes the shared run verdict and never derives it from `
   // pass is the defect `core/evidence-verdict.mjs` exists to remove. The verdict reads the trace's probe
   // events, so a run with no probe manifest publishes `unobserved` instead of the run's own closure.
   assert.equal(
-    /buildChatRunVerdict\((?:[^)]|\n)*?(?:collected|boundary_failed)/u.test(source),
+    /buildChatRunVerdict\([^)]*?(?:collected|boundary_failed)/u.test(source),
     false,
     "the verdict must come from the probe events, never from the run's lifecycle status",
   );

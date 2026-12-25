@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
 /**
  * Chat live audit run harness (design/tasks/active/chat-run-audit-and-release-verdict.md Task 2).
  *
@@ -57,6 +56,8 @@ import { spawn } from "node:child_process";
  * 4. Never upgrade `blocked`/`inconclusive` to `passed`, and never suppress an
  *    audit signal to make a run look clean.
  */
+import { spawn } from "node:child_process";
+
 import { randomBytes } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

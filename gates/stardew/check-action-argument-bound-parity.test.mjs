@@ -90,14 +90,24 @@ test("the committed tree's hand-written bounds are the ones the Mod declares", (
   );
 });
 
-test("the one tile an edge exit names is compared, not skipped", () => {
+test("the one tile an edge exit names stays in the declaration-derived population", () => {
   const report = reading();
-  const travel = report.rows.find((row) => row.argument === "travel.x");
-  assert.ok(travel !== undefined, "travel.x must be in the hand-written population: it is the defect this gate is for");
-  assert.equal(travel.declared, "-1..1000");
-  assert.equal(travel.written, "-1..1000");
-  // A row the declaration bounds and no hand-written schema states is reported with its name rather than dropped: the
-  // descriptor-derived mounts read the declaration directly, which is the correct number and no hand-written statement.
+  // `enter_exit` is descriptor-derived now: its declaration is the only authority for the -1 edge-exit floor, and
+  // the gate reports it as declared-only rather than dropping the member or inventing a hand-written copy.
+  assert.ok(report.declaredOnlyMembers.includes("enter_exit.x"));
+  assert.ok(report.declaredOnlyMembers.includes("enter_exit.y"));
+  const bounds = declaredArgumentBounds(JSON.parse(SURFACE_TEXT));
+  assert.deepEqual(bounds.get("enter_exit.x"), { minimum: -1, maximum: 1000 });
+  assert.deepEqual(bounds.get("enter_exit.y"), { minimum: -1, maximum: 1000 });
+  assert.equal(
+    report.rows.some((row) => row.argument === "enter_exit.x" && row.written !== undefined),
+    false,
+  );
+  // A hand-written member is still compared against its declaration.
+  const move = report.rows.find((row) => row.argument === "move_to_tile.x");
+  assert.ok(move !== undefined, "move_to_tile.x must be in the compared population");
+  assert.equal(move.declared, "0..1000");
+  assert.equal(move.written, "0..1000");
   assert.ok(report.declaredOnlyMembers.includes("till_soil.charge"));
 });
 
@@ -121,24 +131,25 @@ test("the tree the fix replaced cannot read its own bounds, and the gate names t
   assert.ok(report.findings.every((finding) => finding.code === "argument_bound_unreadable"));
 });
 
-test("a warp source written with the walk target's floor is the round99 defect, named with both ranges", () => {
-  // The exact shape: the two transition actions take a tile one outside the map, and the walk-target constant says 0.
-  // Only the MEMBERS are switched - the constants' own declarations stay, or the injection would restate one constant
-  // and every tile argument in the file would move with it.
-  let switched = TOOLS_TEXT;
-  for (const member of ["x", "y"])
-    switched = switched.replaceAll(`${member}: WARP_SOURCE_COORDINATE_SCHEMA`, `${member}: TILE_COORDINATE_SCHEMA`);
-  assert.notEqual(switched, TOOLS_TEXT, "blocked: the injection matched nothing, so the fixture proves nothing");
-  const report = reading({ tools: switched });
+test("a declaration written with a wider floor than the hand-written constant is named with both ranges", () => {
+  // The exact shape: a declared lower floor (-1, the edge-exit coordinate) beside a hand-written schema that starts at
+  // the walk-target floor 0. Mutating the declaration proves the comparison reads both authorities.
+  const surface = JSON.parse(SURFACE_TEXT);
+  const moveToTile = surface.actions.find((action) => action.actionId === "move_to_tile");
+  assert.ok(moveToTile !== undefined, "blocked: move_to_tile is not in the declaration");
+  moveToTile.argumentSchema.x.minimum = -1;
+  const report = reading({ surface });
   assert.equal(report.status, "failed");
-  for (const argument of ["travel.x", "travel.y", "enter_exit.x", "enter_exit.y"])
-    assert.ok(
-      named(report, "argument_bound_disagrees_with_its_declaration", argument),
-      `${argument} must be named: ${JSON.stringify(report.findings)}`,
-    );
-  const travelX = report.findings.find((finding) => finding.argument === "travel.x");
-  assert.equal(travelX.id, "argument_bound_disagrees_with_its_declaration:travel.x:declared=-1..1000:written=0..1000");
-  assert.equal(report.disagreeing, 4);
+  assert.ok(
+    named(report, "argument_bound_disagrees_with_its_declaration", "move_to_tile.x"),
+    `move_to_tile.x must be named: ${JSON.stringify(report.findings)}`,
+  );
+  const finding = report.findings.find((entry) => entry.argument === "move_to_tile.x");
+  assert.equal(
+    finding.id,
+    "argument_bound_disagrees_with_its_declaration:move_to_tile.x:declared=-1..1000:written=0..1000",
+  );
+  assert.equal(report.disagreeing, 1);
 });
 
 test("a bound the declaration does not state is a second authority even when it happens to agree", () => {

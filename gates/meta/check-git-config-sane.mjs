@@ -29,6 +29,13 @@
  * healthy and the absent readings stay clean - so the assertion `examined 4 · findings 2` fails the moment either rule
  * stops firing. gates/meta/check-git-config-sane.test.mjs holds that falsifier.
  */
+export const gateDeclaration = {
+  id: "check-git-config-sane",
+  domain: "meta",
+  tier: "l2",
+  kind: "contract",
+};
+
 import { execFileSync } from "node:child_process";
 
 const KEYS = Object.freeze(["core.worktree", "core.bare"]);

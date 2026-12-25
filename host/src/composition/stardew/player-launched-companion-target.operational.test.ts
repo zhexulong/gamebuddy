@@ -24,13 +24,19 @@ type TargetFixtureResult = Readonly<{
   materializerOptions?: unknown;
   runtimeShape?: Readonly<{ piSessionId: string; gameSessionId: string; hasEvidence: boolean }>;
   targetLaunchCwd?: string;
+  stagedModFiles?: readonly string[];
+  stagedManifest?: string;
+  aiClientProfileExists?: boolean;
   calls: readonly string[];
   outcome?: string;
   errorMessage?: string;
 }>;
 
 function runTargetFixture(scenario: string): Promise<TargetFixtureResult> {
-  const fixturePath = resolve(testDirectory, "player-launched-companion-target-operational-fixture-worker.js");
+  const fixturePath = resolve(
+    testDirectory,
+    "player-launched-companion-target-operational-fixture-worker.test-support.js",
+  );
   return new Promise<TargetFixtureResult>((resolveResult, rejectResult) => {
     const child = spawn(process.execPath, ["--experimental-test-module-mocks", fixturePath, scenario], {
       stdio: ["ignore", "pipe", "pipe"],
@@ -83,6 +89,12 @@ test("player-launched target arms gate evidence, defers ingress, and exposes a n
   assert.equal(result.phaseWhileLive, "live");
   assert.equal(result.afterStopError, "player_launched_operational_runtime_unavailable");
   assert.deepEqual(result.materializerOptions, { gameOperationalGateNonceSha256: "a".repeat(64) });
+  assert.deepEqual([...(result.stagedModFiles ?? [])].sort(), [
+    "GameBuddy.Stardew.dll",
+    "config.json",
+    "manifest.json",
+  ]);
+  assert.match(result.stagedManifest ?? "", /"Version":"0.1.0"/u);
   assert.deepEqual(result.calls, [
     "activate",
     "dispatch:inspect the chest",
@@ -130,4 +142,13 @@ test("player-launched operational wait rejects with the real activation failure 
   assert.equal(result.activationCalls, 0);
   assert.deepEqual(result.materializerOptions, { gameOperationalGateNonceSha256: "a".repeat(64) });
   assert.equal(result.runtimeShape, undefined);
+});
+
+test("player-launched target refuses a staged package whose bytes do not match the published digests", async () => {
+  const result = await runTargetFixture("staged-package-integrity-failure");
+  assert.equal(result.outcome, undefined, result.errorMessage);
+  assert.equal(result.started, true);
+  assert.deepEqual(result.waitOutcome, { ok: false, message: "mod_deployment_incomplete" });
+  assert.equal(result.stagedModFiles, undefined);
+  assert.equal(result.aiClientProfileExists, false);
 });

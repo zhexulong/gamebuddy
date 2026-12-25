@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readdir, rmdir, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, realpath, rmdir, unlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -20,7 +20,7 @@ async function cleanup(root) {
   }
 }
 async function withRoot(run) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "release-publisher-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "release-publisher-"));
   try { await run(root); } finally { await cleanup(root); }
 }
 async function source(root, manifest = {}) {

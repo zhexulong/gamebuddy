@@ -142,7 +142,7 @@ test("pacing loses no text: the pieces plus the committed reply carry the whole 
 
 test("game pacing preserves the reply verbatim without inventing language-specific prefixes", async () => {
   const { pieces, finals } = await streamReply(fakeSession(), "水浇完了。", {
-    pacing: GAME_DELIVERY_PACING as unknown as typeof CHAT_PACED_DELIVERY,
+    pacing: GAME_DELIVERY_PACING,
   });
   assert.deepEqual(pieces, []);
   assert.deepEqual(finals, ["水浇完了。"]);

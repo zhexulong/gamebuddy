@@ -983,7 +983,7 @@ test("the Memory panel shows the companion's chapters and opens one for correcti
       editedByPlayer: false,
     },
   ];
-  const memoryRead = () => ({ apiVersion: 1, projectionRevision, memories: [], chapters });
+  const memoryRead = () => ({ apiVersion: 1, projectionRevision, memories: [], chapters, notes: [] });
   const rootWithMemory = () => ({
     ...composedRoot,
     chat: {
@@ -1151,7 +1151,7 @@ test("the Memory panel's search narrows the mounted rows without asking the Host
   );
   await page.route("**/api/tavern/v1/memory", (route) => {
     memoryReads += 1;
-    return route.fulfill(json200({ apiVersion: 1, projectionRevision, memories, chapters: [] }));
+    return route.fulfill(json200({ apiVersion: 1, projectionRevision, memories, chapters: [], notes: [] }));
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);

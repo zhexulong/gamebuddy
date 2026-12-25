@@ -117,9 +117,21 @@ const REGISTER = Object.freeze([
     detail: "reads design/gameplay-capability-catalog.json from the design/ mount",
   },
   {
+    script: "check:gate-premises",
+    reason: "environment",
+    detail:
+      "reads design/ mount documents and the gitignored ref/external/StardewValleyDecompiled tree; a hosted checkout has neither",
+  },
+  {
     script: "check:tavern-references",
     reason: "environment",
     detail: "reads design/references/tavern/st-semantic-references-v1.json; measured ENOENT on a checkout",
+  },
+  {
+    script: "check:generated-artifact-reproducibility",
+    reason: "environment",
+    detail:
+      "native-multiplayer-sensitivity.v1.json needs the gitignored ref/external/StardewValleyDecompiled tree, and action-surface/deadline-windows/handler-groups need the built actiondevelopmentactionsurfaceexport assembly; a hosted checkout has neither, so the gate exits 2 with generated_artifact_producer_unavailable. With both inputs present it reproduces all 64 derivable artefacts with 0 mismatches",
   },
   {
     script: "check:stardew-loop-closure",
@@ -143,9 +155,26 @@ const REGISTER = Object.freeze([
     detail: "reads the gitignored decompiled tree; it also reports 2 seam-call mismatches where the tree exists",
   },
   {
+    script: "check:stardew-source-citations",
+    reason: "environment",
+    detail:
+      "reads the gitignored ref/external/StardewValleyDecompiled tree; a hosted checkout exits 2 stardew_decompile_root_missing",
+  },
+  {
+    script: "check:agent-overrides",
+    reason: "environment",
+    detail:
+      "resolves the pi-subagents package layer under the user's Pi agent directory, which a hosted checkout does not have",
+  },
+  {
     script: "check:live-run-artifact-freshness",
     reason: "environment",
     detail: "compares live-run outputs against source age; there is no run to judge on a push",
+  },
+  {
+    script: "check:live-run-report-consistency",
+    reason: "arguments",
+    detail: "requires --run-dir or --run-root naming a finished run's artefacts",
   },
   {
     script: "check:production-pack-load",

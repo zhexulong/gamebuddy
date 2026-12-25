@@ -39,7 +39,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptPath = fileURLToPath(import.meta.url);
-const repositoryRoot = resolve(dirname(scriptPath), "..");
+const repositoryRoot = resolve(dirname(scriptPath), "../..");
 const hostRoot = resolve(repositoryRoot, "host");
 const distRootDefault = join(hostRoot, "dist");
 
@@ -96,7 +96,11 @@ export function checkProductionPackLoad({ distRoot = distRootDefault } = {}) {
 
   // 1. Declared entry roots must exist (exact files, no extension guessing —
   //    mirror of the artifact file-set semantics).
-  const declaredEntries = ["main.js", "stardew-attachment.js", "farmhand-companion-preview.js"];
+  const declaredEntries = [
+    "main.js",
+    "games/stardew/stardew-attachment.js",
+    "composition/stardew/farmhand-companion-preview.js",
+  ];
   for (const entry of declaredEntries) {
     const entryPath = join(generationRoot, entry);
     const present = existsSync(entryPath) && readFileSync(entryPath, "utf8").length > 0;

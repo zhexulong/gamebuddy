@@ -546,7 +546,7 @@ try {
         # bridge and then strand the real child outside owned cleanup.
         $previewArguments = @(
             "scripts/start-production-artifact.mjs",
-            "farmhand-companion-preview.js"
+            "composition/stardew/farmhand-companion-preview.js"
         )
         if ($RequireActiveStopProof) {
             $previewArguments += "--require-active-stop-proof"

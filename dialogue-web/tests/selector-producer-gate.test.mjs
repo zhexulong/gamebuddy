@@ -263,7 +263,7 @@ export function directionOf(sourceFile, node) {
     return null;
   };
   for (const name of names) {
-    const escaped = name.replace(/[$]/gu, "\\$");
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     let matched = null;
     walk(sourceFile, (candidate) => {
       if (matched !== null || !ts.isCallExpression(candidate)) return;
@@ -431,14 +431,6 @@ export function harnessWrittenNames(files = journeySources()) {
 export const ABSENCE_LEDGER = Object.freeze([
   Object.freeze({
     kind: "testid",
-    name: "game-guide-step-one-order",
-    wouldBeWrittenBy: "src/components/GameStatePanel.tsx",
-    why:
-      "the ordered sub-list of the two staging steps was replaced by one step plus a disclosure; the guide region that would render it again is `GameStatePanel`, and the name-free force beside the guard is `stepOneOrderedLists`, which counts `<ol>` inside step one itself",
-    assertedAt: "tests/game-start-guide-single-step.spec.ts",
-  }),
-  Object.freeze({
-    kind: "testid",
     name: "game-mod-loader-install",
     wouldBeWrittenBy: "src/components/StardewInstallationDiscovery.tsx",
     why:
@@ -604,6 +596,20 @@ test("selector-producer.4 (planted): a comment is not a producer", (t) => {
     "no source in this tree names the removed drawer backdrop, in a comment or anywhere else",
   );
   t.diagnostic("selector-producer.4: comments are stripped before the product side is built");
+});
+
+test("selector-producer.6 (planted): a name with regex metacharacters is matched literally", () => {
+  const source = [
+    '({ "x[0]y": locator("probe-literal") });',
+    'expect(reading["x[0]y"]).toHaveCount(0);',
+  ].join("\n");
+  const sourceFile = ts.createSourceFile("probe.spec.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  let node = null;
+  walk(sourceFile, (candidate) => {
+    if (node === null && ts.isStringLiteral(candidate) && candidate.text === "probe-literal") node = candidate;
+  });
+  assert.ok(node !== null, "the planted probe carries a literal to locate");
+  assert.equal(directionOf(sourceFile, node), "absent", "the property name must not be interpreted as a regex pattern");
 });
 
 test("selector-producer.5: a declared absence owns its spellings only with a name-agnostic sweep beside them", (t) => {

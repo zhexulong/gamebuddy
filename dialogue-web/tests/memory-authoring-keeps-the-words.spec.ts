@@ -106,12 +106,14 @@ async function stubMemory(
     refusal: unknown | "offline";
     rereadFails?: boolean;
     seedMemories?: ReadonlyArray<Record<string, unknown>>;
+    seedNotes?: ReadonlyArray<Record<string, unknown>>;
   }>,
 ): Promise<{ writes: Command[] }> {
   const writes: Command[] = [];
   let reads = 0;
   let memories: ReadonlyArray<Record<string, unknown>> = options.seedMemories ?? [];
   let chapters: ReadonlyArray<Record<string, unknown>> = [sealedChapter];
+  let notes: ReadonlyArray<Record<string, unknown>> = options.seedNotes ?? [];
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(composedRoot)));
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(composedRoot)));
   await page.route("**/api/tavern/v1/draft", (route) =>
@@ -128,7 +130,7 @@ async function stubMemory(
         return;
       }
       await route.fulfill(
-        jsonOk({ apiVersion: 1, projectionRevision, memories, chapters }),
+        jsonOk({ apiVersion: 1, projectionRevision, memories, chapters, notes }),
       );
       return;
     }
@@ -164,8 +166,25 @@ async function stubMemory(
     // not. It is still the chapter the fold sealed - only the words in it are now the player's.
     if (command.operation === "update_chapter")
       chapters = [{ ...sealedChapter, content: command.content, status: "sealed", editedByPlayer: true }];
+    // A locked row is permanent; unlocking returns it to active. The status and the flag move together, as
+    // the Host's projection derives one from the other.
+    if (command.operation === "pin")
+      memories = memories.map((memory) =>
+        memory.handle === command.handle ? { ...memory, status: "permanent", pinned: true } : memory,
+      );
+    if (command.operation === "unpin")
+      memories = memories.map((memory) =>
+        memory.handle === command.handle ? { ...memory, status: "active", pinned: false } : memory,
+      );
+    // The notes: removing one takes it out of the projection; locking flips the player's keep.
+    if (command.operation === "dismiss_note")
+      notes = notes.filter((note) => note.handle !== command.handle);
+    if (command.operation === "lock_note")
+      notes = notes.map((note) => (note.handle === command.handle ? { ...note, locked: true } : note));
+    if (command.operation === "unlock_note")
+      notes = notes.map((note) => (note.handle === command.handle ? { ...note, locked: false } : note));
     await route.fulfill(
-      jsonOk({ apiVersion: 1, projectionRevision: nextProjectionRevision, memories, chapters }),
+      jsonOk({ apiVersion: 1, projectionRevision: nextProjectionRevision, memories, chapters, notes }),
     );
   });
   return { writes };
@@ -194,6 +213,78 @@ async function openCreateForm(surface: Locator): Promise<{
     refusal: surface.locator("[data-memory-create-refusal]"),
   };
 }
+
+test.describe("the player's lock on a memory", () => {
+  test("locking a row makes it permanent and unlocking returns it, each over the declared command", async ({ page }) => {
+    const stub = await stubMemory(page, { refusals: 0, refusal: "offline", seedMemories: [storedMemory] });
+    const surface = await openMemory(page);
+    await surface.locator("[data-memory-lock]").click();
+    await expect.poll(() => stub.writes.length).toBe(1);
+    expect(stub.writes[0]).toEqual({
+      apiVersion: 1,
+      operation: "pin",
+      expectedProjectionRevision: projectionRevision,
+      handle: storedMemory.handle,
+    });
+    await expect(surface.locator("[data-memory-lock-release]")).toBeVisible();
+    await expect(surface.locator("[data-memory-lock]")).toHaveCount(0);
+
+    await surface.locator("[data-memory-lock-release]").click();
+    await expect.poll(() => stub.writes.length).toBe(2);
+    expect(stub.writes[1]).toEqual({
+      apiVersion: 1,
+      operation: "unpin",
+      expectedProjectionRevision: nextProjectionRevision,
+      handle: storedMemory.handle,
+    });
+    await expect(surface.locator("[data-memory-lock]")).toBeVisible();
+  });
+});
+
+test.describe("her ongoing notes", () => {
+  const noteHandle = "N".repeat(42) + "A";
+  test("a note is visible with its kind and save, can be locked, and can be removed", async ({ page }) => {
+    const stub = await stubMemory(page, {
+      refusals: 0,
+      refusal: "offline",
+      seedNotes: [
+        {
+          handle: noteHandle,
+          content: "雨停了她还想着院子里的木椅。",
+          kind: "aftermath",
+          saveId: "save_a",
+          locked: false,
+        },
+      ],
+    });
+    const surface = await openMemory(page);
+    const note = surface.locator("[data-memory-note=aftermath]");
+    await expect(note).toBeVisible();
+    await expect(note.locator("[data-memory-note-scope=save]")).toContainText("save_a");
+    await expect(note.locator("[data-memory-note-kind=aftermath]")).toHaveText(catalogue.memoryNoteAftermath);
+
+    await note.locator("[data-memory-note-lock]").click();
+    await expect.poll(() => stub.writes.length).toBe(1);
+    expect(stub.writes[0]).toEqual({
+      apiVersion: 1,
+      operation: "lock_note",
+      expectedProjectionRevision: projectionRevision,
+      handle: noteHandle,
+    });
+    await expect(note).toHaveAttribute("data-memory-note-locked", "true");
+    await expect(note.locator("[data-memory-note-lock]")).toHaveAttribute("data-memory-note-lock", "release");
+
+    await note.locator("[data-memory-note-dismiss]").click();
+    await expect.poll(() => stub.writes.length).toBe(2);
+    expect(stub.writes[1]).toEqual({
+      apiVersion: 1,
+      operation: "dismiss_note",
+      expectedProjectionRevision: nextProjectionRevision,
+      handle: noteHandle,
+    });
+    await expect(surface.locator("[data-memory-note=aftermath]")).toHaveCount(0);
+  });
+});
 
 test.describe("the player's new memory", () => {
   for (const outcome of [

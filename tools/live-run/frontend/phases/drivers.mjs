@@ -58,47 +58,7 @@ export const DRIVERS = Object.freeze([
   // runs last because it edits and then restores durable state, and a driver that ran after it would read the
   // book it temporarily changed.
   { key: "v-injection-claims", file: "v-injection-claims.cjs", out: "v-injection-claims.txt" },
-  // The product's headline path, and the only driver that opens the game: register the installation,
-  // activate the lifecycle, ask the Host to launch, say one line into the Game surface and read the
-  // companion's answer back - or name the prerequisite this machine does not hold
-  // (`not_measured: guardian_pipe_unreachable`, see the driver's header). It is in the default roster
-  // because a frontend run that never opened the game did not cover the path the product exists for;
-  // its own budgets bound the cost of a machine that HAS the game, and its start checks what this
-  // machine has before a browser is touched, so a machine without it pays a second and gets a named
-  // `not_measured` line rather than a silent hole in the report. What this one needs, in the driver's
-  // own words (`machinePrerequisites` and `probes/prerequisite-check.mjs` `launch:chain`): the Stardew
-  // installation, SMAPI beside it, the Mod built and deployed, and a generation that ships the resident
-  // Guardian image (`roleBroker.mode: armable`). `requiresGame` is the machine fact that justifies its
-  // place in the default roster, not a gate: the driver still runs where the game is absent, and says so.
-  { key: "w-game-launch", file: "w-game-launch.cjs", out: "w-game-launch.txt", requiresGame: true },
-  // The states a player actually meets AFTER a launch, which "did it start" does not cover: the game dying under
-  // a turn (driver X), the explicit endgame that must still settle in the session that saw the exit - invariant
-  // 506 (driver Y), and the surface disconnecting while the game keeps running (driver Z).
-  //
-  // `ownWorld` IS THE ONE FACT THAT DECIDES WHICH DRIVERS SHARE A MOUNTED HOST, and it is `true` here because each
-  // of these three scenarios ENDS or OCCUPIES the world it is measured on (x kills it, y ends it, z is measured on
-  // its staying up). The product draws neither the launch nor the activation control while an instance exists
-  // (`dialogue-web/src/game-lifecycle-controls.ts:93-101`), and its step out of a world it has ended is
-  // `restart_gamebuddy`, outside the surface (`:426-430`) - so no two of these can be measured on one world.
-  //
-  // SO THE RUN GIVES EACH ONE A MOUNTED HOST OF ITS OWN: `lib/world-invocations.mjs` derives the split from this
-  // flag, and `run.mjs` pays for a `cleanup` + `launch` + `capture` per world-owning driver. The launch-chain
-  // driver above runs FIRST on that mount, because it is the only driver that brings a world to
-  // `attachment=attached` (`capture/w-game-launch.cjs` `driveCabinHandoff`): measured 2026-11-22 (lane YZOWN,
-  // `.tmp/lane-yzown.md`), a state driver alone on a fresh mount presses the launch control and the launch
-  // settles at `instance=running/attachment=none` after 307s and never attaches.
-  //
-  // A hand-run stepwise invocation that puts two of them on one mount still cannot split itself, and the second
-  // one says `not_measured: world_not_owned_by_this_driver` by name (`capture/game-states-verdict.mjs`) instead of
-  // reporting the product defect `instance_status_never_running` for the run's own ordering - measured 2026-11-22,
-  // `.tmp/livenow-r28.log:5202,5264`.
-  { key: "x-game-death", file: "x-game-death.cjs", out: "x-game-death.txt", requiresGame: true, ownWorld: true },
-  { key: "y-game-endgame", file: "y-game-endgame.cjs", out: "y-game-endgame.txt", requiresGame: true, ownWorld: true },
-  {
-    key: "z-game-disconnect",
-    file: "z-game-disconnect.cjs",
-    out: "z-game-disconnect.txt",
-    requiresGame: true,
-    ownWorld: true,
-  },
+  // The browser-launched game drivers (launch, death, endgame, disconnect) were retired with the browser
+  // lifecycle controls: the game path is player-launched and measured by the paired live tooling under
+  // tools/live-run/stardew/, not by this browser capture roster.
 ]);

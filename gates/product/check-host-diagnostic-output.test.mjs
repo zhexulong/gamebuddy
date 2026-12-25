@@ -11,7 +11,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const HOST_SOURCE = join(REPOSITORY_ROOT, "host", "src");
-const GATE = join(REPOSITORY_ROOT, "tools", "check-host-diagnostic-output.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "product", "check-host-diagnostic-output.mjs");
 
 /**
  * Writes a whole source tree under a throwaway root, so every check below exercises the gate's own

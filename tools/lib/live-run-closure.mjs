@@ -34,6 +34,7 @@ export const RUN_CLOSURE_SCHEMA = "gamebuddy-live-run-closure/v1";
 export const RUN_LAUNCH_SCHEMA = "gamebuddy-live-run-launch/v1";
 
 /** Which endings a reader may branch on. `closed` is the only one that says the run finished its own unwind. */
+/** @public */
 export const RUN_ENDING_STATES = Object.freeze(["closed", "died", "killed", "taken_over"]);
 
 const posix = (value) => value.split(sep).join("/");

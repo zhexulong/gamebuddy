@@ -11,7 +11,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { openRunProgress, RUN_PROGRESS_FILE, readNewestRunProgress, readRunProgressFile } from "../../lib/live-run-progress.mjs";
+import {
+  openRunProgress,
+  RUN_PROGRESS_FILE,
+  readNewestRunProgress,
+  readRunProgressFile,
+} from "../../lib/live-run-progress.mjs";
 
 function tempDir() {
   const dir = mkdtempSync(join(tmpdir(), "run-progress-"));

@@ -947,7 +947,7 @@ test("a swing at something the scythe does not own names the action that does", 
   assert.match(nothing.guidance, /Nothing on this tile is work for a scythe/u);
   // THE RELATION, NOT A LIST OF VERBS: an empty tile tells her which occupant each verb answers for, from the one
   // declaration both this table and the plan compiler read (`stardew-occupant-clearing.ts`).
-  assert.match(nothing.guidance, /twig -> remove_placed_item/u);
+  assert.match(nothing.guidance, /twig -> clear_twig/u);
   assert.match(nothing.guidance, /stone -> break_rock/u);
   assert.doesNotMatch(nothing.guidance, /re-issue the same request/u);
   const tree = remedyForRefusal("sweep_target_not_scythe_work:tree", "clears_with=chop_tree");
@@ -977,10 +977,10 @@ test("a swing at a twig names the action that clears a twig, from the relation r
   // The refusal as the run published it: the occupant, its tile, the clearer the Mod's own catalogue answered.
   const measured = remedyForRefusal(
     "sweep_target_not_scythe_work:twig",
-    "blocker_occupant=twig@62,11;clears_with=remove_placed_item;blocked_by=terrain:twig",
+    "blocker_occupant=twig@62,11;clears_with=clear_twig;blocked_by=terrain:twig",
   );
   assert.ok(measured !== null, "a twig under the scythe has an answer");
-  assert.match(measured.guidance, /remove_placed_item/u, "the step that takes a twig is named");
+  assert.match(measured.guidance, /clear_twig/u, "the step that takes a twig is named");
   assert.doesNotMatch(
     measured.guidance,
     /till_soil|break_rock|break_resource_clump/u,
@@ -991,7 +991,7 @@ test("a swing at a twig names the action that clears a twig, from the relation r
   assert.ok(withheld !== null, "a twig with no evidence still has an answer");
   assert.match(
     withheld.guidance,
-    /remove_placed_item/u,
+    /clear_twig/u,
     `the occupant alone names its verb, so a refusal that lost its evidence still says what to do: ${withheld.guidance}`,
   );
   // AN OCCUPANT NOTHING PUBLISHED CLEARS says so instead of naming a step that would refuse.

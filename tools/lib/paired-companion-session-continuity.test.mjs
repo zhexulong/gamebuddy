@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 import {
   assessDreamerReflectionHealth,
   collectMemoryRecallSpansFromRunTraces,
@@ -49,7 +49,7 @@ function rebuildFixture(root, overrides = {}) {
 }
 
 test("a failed cross-surface chat reading cannot leave the paired reflection boundary ok", async () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-continuity-cross-surface-"));
+  const root = canonicalTestRoot("paired-continuity-cross-surface-");
   try {
     // The reading `multiplayer-loop-dfee20d0` produced: her Chat reply carried a whole parenthetical aside.
     const rebuilt = await rebuildFixture(root, {
@@ -64,12 +64,12 @@ test("a failed cross-surface chat reading cannot leave the paired reflection bou
     assert.equal(rebuilt.boundary.chatCrossSurfaceGate.state, "failed");
     assert.match(String(rebuilt.boundary.reasonCode), /chat_emitted_parenthetical_aside/);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
 test("a cross-surface reading the boundary never took is not_measured, never a pass", async () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-continuity-cross-surface-unmeasured-"));
+  const root = canonicalTestRoot("paired-continuity-cross-surface-unmeasured-");
   try {
     const rebuilt = await rebuildFixture(root);
     assert.equal(rebuilt.boundary.chatCrossSurface, null, "no slice ran, so the reading is absent rather than clean");
@@ -77,7 +77,7 @@ test("a cross-surface reading the boundary never took is not_measured, never a p
     assert.equal(rebuilt.boundary.ok, false, "a missing reading is not a passing boundary");
     assert.equal(rebuilt.boundary.reasonCode, "chat_cross_surface_not_measured");
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
@@ -136,7 +136,7 @@ test("judgeChatCrossSurfaceGate separates not_measured, failed and passed, and n
 });
 
 test("rebuildPairedSessionAfterNight closes session, runs reflection, and reopens a distinct Pi session on shared continuity", async () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-continuity-test-"));
+  const root = canonicalTestRoot("paired-continuity-test-");
   try {
     const events = [];
     const oldSession = {
@@ -182,12 +182,12 @@ test("rebuildPairedSessionAfterNight closes session, runs reflection, and reopen
     assert.equal(rebuilt.boundary.reflectionOutcome, "completed");
     assert.equal(rebuilt.boundary.dreamRuns, 1);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
 test("collectMemoryRecallSpansFromRunTraces extracts memory.recall events from Chrome trace files", () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-recall-trace-"));
+  const root = canonicalTestRoot("paired-recall-trace-");
   try {
     const sessionDir = join(root, "contexts", "key1", "surface-sessions", "game-2");
     mkdirSync(sessionDir, { recursive: true });
@@ -226,12 +226,12 @@ test("collectMemoryRecallSpansFromRunTraces extracts memory.recall events from C
       ["42"],
     );
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
 test("assessDreamerReflectionHealth validates dream_runs >= 1 and zero pollution in notes/primers", () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-dreamer-health-"));
+  const root = canonicalTestRoot("paired-dreamer-health-");
   try {
     const dbPath = join(root, "context.db");
     const db = new DatabaseSync(dbPath);
@@ -277,7 +277,7 @@ test("assessDreamerReflectionHealth validates dream_runs >= 1 and zero pollution
     assert.equal(dirty.ok, false);
     assert.equal(dirty.pollutionViolations.length, 1);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 

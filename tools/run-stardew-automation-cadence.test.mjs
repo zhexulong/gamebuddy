@@ -143,7 +143,7 @@ test("a cadence's steps are the plan's cadence table", () => {
       ...Object.keys(MULTIPLAYER_GATE_ACTIONS).map((action) => ["b4_shared_world", action]),
     ],
   );
-  assert.deepEqual(Object.keys(MULTIPLAYER_GATE_ACTIONS), ["send_multiplayer_chat", "talk_to_npc"]);
+  assert.deepEqual(Object.keys(MULTIPLAYER_GATE_ACTIONS), ["send_multiplayer_chat", "talk_to_npc", "accompany_player"]);
 });
 
 test("the B2 block judges the published gates the shared-world lane does not own", () => {

@@ -304,6 +304,7 @@ export function validateBodyProgramControlRequest(
     : "invalid_body_program_reprioritize_request";
 }
 
+/** @public */
 export function validateBodyProgramControlResultEnvelope(
   type: "program_stop_result" | "program_reprioritize_result",
   payload: Record<string, unknown>,

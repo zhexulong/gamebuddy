@@ -52,6 +52,28 @@ test("current production config fixes the bundled Node runtime and bootstrap ent
 });
 
 
+test("the production config stages the generated action-surface contract the packaged Host reads at module load", async () => {
+  const config = await readArtifactConfig(hostRoot);
+  assert.deepEqual(config.stardewActionSurfaceContract, {
+    kind: "verified_stardew_action_surface_contract",
+    source: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+    destination: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+  });
+  // The source is the generated artifact itself; a config naming a file the repository does not hold would only
+  // fail at publish time, after a long build. The destination must be the path an installed generation's
+  // `games/stardew/` module resolves through its own `../../` candidate (rc.86 exited because nothing was there).
+  const source = JSON.parse(
+    await readFile(join(hostRoot, "..", config.stardewActionSurfaceContract.source), "utf8"),
+  );
+  assert.equal(source.schema, "gamebuddy-action-descriptors/v1");
+  assert.ok(Array.isArray(source.actions) && source.actions.length > 0);
+  const resolved = new URL(
+    `../../${config.stardewActionSurfaceContract.destination}`,
+    "file:///C:/gen/games/stardew/stardew-occupant-clearing.js",
+  );
+  assert.equal(resolved.pathname, `/C:/gen/${config.stardewActionSurfaceContract.destination}`);
+});
+
 /**
  * The fixed save templates under `fixtures/stardew/templates/` are local
  * native-action test inputs (see fixtures/stardew/README.md) and must never
@@ -207,17 +229,17 @@ test("production TypeScript emits exactly the two roots' reachable closure", asy
     });
     assert.equal(result.code, 0, result.stderr.toString("utf8"));
     const emitted = (await readdir(emittedRoot, { recursive: true })).map((path) => path.replaceAll("\\", "/"));
-    for (const root of ["main.js", "stardew-attachment.js", "farmhand-companion-preview.js", ...REQUIRED_VERIFICATION_ROOTS]) assert.ok(emitted.includes(root));
+    for (const root of ["main.js", "games/stardew/stardew-attachment.js", "composition/stardew/farmhand-companion-preview.js", ...REQUIRED_VERIFICATION_ROOTS]) assert.ok(emitted.includes(root));
     assert.ok(!emitted.includes("dialogue-web-main.js"), "removed entry must not be emitted");
     for (const required of [
       "tavern/player-turn-acceptance.internal.js",
       "tavern/provider-attempt-claim.internal.js",
-      "continuity-semantic-provisioning/continuity-semantic-provisioning.internal.js",
+      "continuity-semantic-store/continuity-semantic-provisioning.internal.js",
       "continuity-semantic-store/continuity-semantic-production-store.js",
       "continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js",
     ]) assert.ok(emitted.includes(required));
     const provisioner = await readFile(
-      join(emittedRoot, "continuity-semantic-provisioning", "continuity-semantic-provisioning.internal.js"),
+      join(emittedRoot, "continuity-semantic-store", "continuity-semantic-provisioning.internal.js"),
       "utf8",
     );
     for (const forbiddenTestControl of [

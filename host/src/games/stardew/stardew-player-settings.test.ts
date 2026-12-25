@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 
 import { bindWindowsStaleLockReclaimer } from "../../path-lock.js";
-import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
+import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
+import { createInProcessWindowsStaleLockReclaimerForTest } from "../../test-support/windows-lock-reclaimer.test-support.js";
 import {
   DEFAULT_STARDEW_PLAYER_SETTINGS,
   StardewPlayerSettingsStore,
@@ -14,19 +14,24 @@ import {
 } from "./stardew-player-settings.js";
 import { SettingsRevisionConflict } from "../../settings/settings-revision-conflict.js";
 
-// The record's durable path lock releases through the Windows stale-lock
-// reclaimer; bind the same capability the production runtime binds.
-bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
+// The subject is the settings record's CAS and merge behavior, not the native helper. Binding
+// the build helper spawns the 73 MB executable and re-hashes it for every lock release, which
+// exceeds the helper timeout under full compiled-suite load and turns a stale-revision refusal
+// into `durable_path_lock_release_failed:windows_reclaimer_unavailable`; the helper's own
+// provenance and protocol remain covered by its dedicated suites.
+bindWindowsStaleLockReclaimer(createInProcessWindowsStaleLockReclaimerForTest());
 
-async function canonicalTemporaryRoot(): Promise<string> {
-  const root = process.platform === "win32" ? process.env.LOCALAPPDATA : tmpdir();
-  if (typeof root !== "string" || root.length === 0) throw new Error("test_local_app_data_unavailable");
-  return realpath(root);
-}
+const temporaryRoots: string[] = [];
 
 async function createRoot(): Promise<string> {
-  return await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-stardew-player-settings-"));
+  const root = await canonicalTestRoot("gamebuddy-stardew-player-settings-");
+  temporaryRoots.push(root);
+  return root;
 }
+
+test.after(async () => {
+  for (const root of temporaryRoots) await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 async function seedDocument(root: string, document: unknown): Promise<string> {
   const path = stardewPlayerSettingsPath(root);
@@ -42,6 +47,7 @@ test("an absent record projects every family consented and a solo night", async 
     revision: 0,
     deniedActionFamilies: [],
     advanceDayMinimumOnlineFarmers: 1,
+    windowMode: "background",
   });
   assert.equal(DEFAULT_STARDEW_PLAYER_SETTINGS.revision, 0);
 });
@@ -57,6 +63,7 @@ test("one save advances the revision and both values", async () => {
     // Stored sorted, so two records with the same denials compare equal.
     deniedActionFamilies: ["animals_pets", "farming_crops"],
     advanceDayMinimumOnlineFarmers: 2,
+    windowMode: "background",
   });
   assert.deepEqual(await store.read(), saved);
 });
@@ -72,6 +79,7 @@ test("a stale revision is refused and changes nothing", async () => {
     revision: 1,
     deniedActionFamilies: ["farming_crops"],
     advanceDayMinimumOnlineFarmers: 1,
+    windowMode: "background",
   });
 });
 

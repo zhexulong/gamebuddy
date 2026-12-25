@@ -23,6 +23,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// site with the engine cited, and no test here claims that retail data names a fish or a shop item.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the item display name source while its behaviour tests drive real item names, so the source guard and the naming behaviour stay in one file
 public sealed class ItemDisplayNameTests
 {
     private const string ReaderPath = "integrations/stardew/ItemDisplayName.cs";

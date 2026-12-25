@@ -5,7 +5,7 @@
  * 一个基准清单从没听说过的文件也必须被量到。纯判定用例覆盖分类本身，fixture 用例跑真实脚本确认失败码与退出码。
  */
 // red-proof: inject  `lines > ceiling` widened to `lines >= ceiling` in verdict -> a file exactly at its
-//                    extension's ceiling is reported over it and the suite answers `× verdict.2:` (11 pass,
+//                    extension's ceiling is reported over it and the suite answers `✖ verdict.2:` (11 pass,
 //                    1 fail), exit 1; the unmodified suite answers 13 passing
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -308,4 +308,93 @@ test("planted.K: 只记录已提交的读数，但已登记的文件不因未提
     assert.equal(runGate(root).status, 1);
     process.stdout.write("planted.K: uncommitted growth keeps the committed ceiling and stays red\n");
   });
+});
+
+/** The jobs in a workflow file whose steps run this gate, derived from the workflow text itself. */
+function jobsRunningComplexityGate(workflowText) {
+  const jobs = new Map();
+  let current = null;
+  for (const line of workflowText.split(/\r?\n/u)) {
+    const header = /^  ([A-Za-z0-9_-]+):\s*$/u.exec(line);
+    if (header !== null) {
+      current = header[1];
+      jobs.set(current, []);
+      continue;
+    }
+    if (/^\S/u.test(line)) current = null;
+    else if (current !== null) jobs.get(current).push(line);
+  }
+  const commands =
+    /(?:^|\s)(?:pnpm\s+(?:run\s+)?check:complexity-gate|node\s+tools\/scripts\/check-file-complexity-gate\.mjs)(?:\s|$)/u;
+  return [...jobs].filter(([, lines]) => lines.some((line) => commands.test(line))).map(([name]) => name);
+}
+
+/** Why a job running this gate cannot read its baseline `revision` from its checkout, or `[]` when it can. */
+function checkoutHistoryFindings(workflowText, jobName) {
+  const lines = workflowText.split(/\r?\n/u);
+  const byJob = new Map();
+  let current = null;
+  for (const line of lines) {
+    const header = /^  ([A-Za-z0-9_-]+):\s*$/u.exec(line);
+    if (header !== null) {
+      current = header[1];
+      byJob.set(current, []);
+      continue;
+    }
+    if (/^\S/u.test(line)) current = null;
+    else if (current !== null) byJob.get(current).push(line);
+  }
+  const jobLines = byJob.get(jobName) ?? [];
+  const findings = [];
+  let checkouts = 0;
+  for (let index = 0; index < jobLines.length; index += 1) {
+    if (!/uses:\s*actions\/checkout@/u.test(jobLines[index])) continue;
+    checkouts += 1;
+    const indent = jobLines[index].length - jobLines[index].trimStart().length;
+    let fetchDepth = null;
+    for (let next = index + 1; next < jobLines.length; next += 1) {
+      const line = jobLines[next];
+      if (line.trim() === "") continue;
+      const lineIndent = line.length - line.trimStart().length;
+      if (lineIndent <= indent && /^\s*-\s/u.test(line)) break;
+      const depth = /^\s*fetch-depth:\s*(\S+)/u.exec(line);
+      if (depth !== null) fetchDepth = depth[1];
+    }
+    if (fetchDepth !== "0")
+      findings.push(
+        `job ${jobName} checks out actions/checkout with fetch-depth: ${fetchDepth ?? "default (1)"}, so the baseline revision is unreadable`,
+      );
+  }
+  if (checkouts === 0) findings.push(`job ${jobName} runs the complexity gate without an actions/checkout step`);
+  return findings;
+}
+
+test("planted.L: the workflow job that runs this gate checks out the baseline revision's history", () => {
+  const workflow = readFileSync(join(SCRIPTS_ROOT, "..", "..", ".github", "workflows", "ci.yml"), "utf8");
+  const jobs = jobsRunningComplexityGate(workflow);
+  assert.ok(
+    jobs.length > 0,
+    "no workflow job runs the complexity gate, so the baseline revision is never re-read in CI",
+  );
+  for (const job of jobs) {
+    const findings = checkoutHistoryFindings(workflow, job);
+    assert.deepEqual(findings, [], `the baseline revision cannot be read in CI:\n${findings.join("\n")}`);
+  }
+  const shallow = [
+    "jobs:",
+    "  host:",
+    "    steps:",
+    "      - uses: actions/checkout@v4",
+    "        with:",
+    "          submodules: recursive",
+    "      - run: pnpm check:complexity-gate",
+  ].join("\n");
+  assert.deepEqual(jobsRunningComplexityGate(shallow), ["host"]);
+  assert.match(
+    checkoutHistoryFindings(shallow, "host").join("\n"),
+    /fetch-depth: default \(1\).*baseline revision is unreadable/u,
+    "a shallow checkout must be refused by the same rule",
+  );
+  const deep = shallow.replace("submodules: recursive", "submodules: recursive\n          fetch-depth: 0");
+  assert.deepEqual(checkoutHistoryFindings(deep, "host"), []);
 });

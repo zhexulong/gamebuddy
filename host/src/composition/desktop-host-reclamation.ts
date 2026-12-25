@@ -22,14 +22,15 @@
  * detail:
  *
  * - A child may only ever be terminated through the identity it was started
- *   with - the exact authenticated Guardian attempt/role and the Job Object
- *   membership established at create time (`PROC_THREAD_ATTRIBUTE_JOB_LIST`),
- *   never a PID scan and never a name match. That membership IS the answer to
- *   "is this process ours".
- * - An ordinary close stops AI authority only. The Player Host and the player's
- *   world are NOT terminated here: they belong to the player, and only the
- *   explicit authenticated endgame ends them. `drain_game_lifecycle` therefore
- *   drains and contains the AI role and leaves the Player's world alive.
+ *   with - the exact child-process identity and the Job Object membership
+ *   established at create time (`PROC_THREAD_ATTRIBUTE_JOB_LIST`), never a PID
+ *   scan and never a name match. That membership IS the answer to "is this
+ *   process ours".
+ * - An ordinary close stops AI authority only. The player-launched game world
+ *   and its processes are NOT terminated here: they belong to the player, and
+ *   an explicit authenticated endgame is a separate operation.
+ *   `drain_game_lifecycle` therefore drains and contains the AI role and leaves
+ *   the player's world alive.
  */
 export const DESKTOP_HOST_RECLAMATION_STEPS = Object.freeze([
   /** Stop accepting new work and release the presentation listener's port. */

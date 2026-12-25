@@ -51,7 +51,7 @@ test("her own tone is legible on the panel and edited through memory.mutate", as
       await route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ apiVersion: 1, projectionRevision, memories, chapters: [] }),
+        body: JSON.stringify({ apiVersion: 1, projectionRevision, memories, chapters: [], notes: [] }),
       });
       return;
     }
@@ -61,7 +61,7 @@ test("her own tone is legible on the panel and edited through memory.mutate", as
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ apiVersion: 1, projectionRevision: nextProjectionRevision, memories, chapters: [] }),
+      body: JSON.stringify({ apiVersion: 1, projectionRevision: nextProjectionRevision, memories, chapters: [], notes: [] }),
     });
   });
 

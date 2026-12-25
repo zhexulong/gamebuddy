@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 
 // red-proof: inject  remove the session file from a constructed run directory -> the cache and micro-fold rows become
 //   `not_measured:<metric>:<why>` instead of `0`, and the test that asserts a `0` fails; write a plan-id ledger line into
@@ -119,12 +119,12 @@ const fold = (tokensBefore, source) => ({
 
 let scratch = [];
 const tempDir = () => {
-  const dir = mkdtempSync(join(tmpdir(), "memory-cache-ledger-"));
+  const dir = canonicalTestRoot("memory-cache-ledger-");
   scratch.push(dir);
   return dir;
 };
 test.after(() => {
-  for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
+  for (const dir of scratch) removeTestRoot(dir);
   scratch = [];
 });
 

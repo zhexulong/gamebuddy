@@ -25,8 +25,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const RUNNER = join(dirname(fileURLToPath(import.meta.url)), "run-stardew-native-local-agent-ab-live.mjs");
 /** The functions the hooks call, and the assembly they reach. Renaming one of these must fail this gate, not skip it. */
@@ -214,7 +214,7 @@ export function analyse(source) {
       for (const match of text.matchAll(/(?:^|[\s({,;])(?:const|let|var|class|function)\s+([A-Za-z_$][\w$]*)/g)) {
         locals.add(match[1]);
       }
-      for (const match of text.matchAll(/(?:async\s+)?function\s*[A-Za-z_$\w]*\s*\(([^)]*)\)/g)) {
+      for (const match of text.matchAll(/(?:async\s+)?function\s*[\w$]*\s*\(([^)]*)\)/g)) {
         for (const token of match[1].matchAll(IDENTIFIER)) locals.add(token[0]);
       }
       for (const match of text.matchAll(/\(([^()]*)\)\s*(?:=>|\{)/g)) {

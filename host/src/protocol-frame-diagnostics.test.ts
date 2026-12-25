@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { diagnoseBridgeMessage, newEnvelope, type Scope, validateBridgeMessage } from "./games/stardew/bridge/protocol.js";
+import {
+  diagnoseBridgeMessage,
+  newEnvelope,
+  type Scope,
+  validateBridgeMessage,
+} from "./games/stardew/bridge/protocol.js";
 
 const SCOPE: Scope = Object.freeze({
   integrationId: "stardew",
@@ -73,5 +78,5 @@ test("diagnoseBridgeMessage names the nested failing clause for semantic_event a
     now,
   );
   assert.equal(validateBridgeMessage(badReceipt, SCOPE, now), "invalid_receipt");
-  assert.equal(diagnoseBridgeMessage(badReceipt, SCOPE, now), "invalid_receipt:chore");
+  assert.equal(diagnoseBridgeMessage(badReceipt, SCOPE, now), "invalid_receipt:keys_unexpected:chore");
 });

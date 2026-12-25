@@ -47,7 +47,8 @@ const FARM = "Farm";
 const REFUSAL_REVISION = 473;
 /** The warp it lost to: `snapshot_changed/warped` at revision 481, the Farm at `(64,15)`. */
 const WARP_REVISION = 481;
-const REFUSAL_EVIDENCE = "source=3,12;door=3,12;actor=9,9;distance=6;target=Farm:64,15;blocked_by=range:adjacent:6;held_ms=376";
+const REFUSAL_EVIDENCE =
+  "source=3,12;door=3,12;actor=9,9;distance=6;target=Farm:64,15;blocked_by=range:adjacent:6;held_ms=376";
 
 /** One reading of the world, in the shape `composeWorldState` states it. */
 function readingSnapshot(revision: number, location: string, x: number, y: number, timeOfDay: number): Snapshot {
@@ -214,7 +215,11 @@ test("a_carried_fact_states_the_world_it_belongs_to: round91's pair, in a batch 
   pump.enqueueFact(clockMark(720, WARP_REVISION), FACT_PRODUCER.adapterIngress);
   await pump.flush(sink);
   const besideNewerWorld = sink.batches.at(-1)?.text ?? "";
-  assert.equal(statedRevision(besideNewerWorld), WARP_REVISION, `the batch states the world it reads beside: ${besideNewerWorld}`);
+  assert.equal(
+    statedRevision(besideNewerWorld),
+    WARP_REVISION,
+    `the batch states the world it reads beside: ${besideNewerWorld}`,
+  );
   const carriedInTheBatch = lineAbout(besideNewerWorld, "enter_exit");
   assert.match(carriedInTheBatch, /at_revision=473;stale_because=revision 481/u);
   assert.equal(carriedInTheBatch.includes("current"), false, "a fact from a world she has left is not current");
@@ -238,7 +243,11 @@ test("a_carried_fact_states_the_world_it_belongs_to: round91's pair, in a batch 
       });
   });
   const steerText = steered?.text ?? "";
-  assert.equal(steered === undefined, false, "the refusal is steerable, or this replay never reaches round91's message");
+  assert.equal(
+    steered === undefined,
+    false,
+    "the refusal is steerable, or this replay never reaches round91's message",
+  );
   assert.equal(worldStateOf(steerText), undefined, `a steer states no world: ${steerText}`);
   const carriedInTheSteer = lineAbout(steerText, "enter_exit");
   assert.match(

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,6 +14,7 @@ import { PERMITTED_TOOL_CLASSES, planToolSurface } from "./tool-surface.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import { createCompanionRuntime, resolveRuntimePaths } from "./runtime.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
+import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
 
 bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 
@@ -482,7 +482,7 @@ test("the population is the harness's source, not a list: a section or a tool it
  * </p>
  */
 test("no surface's Magic Context config injects a system-prompt section, on either surface", async () => {
-  const root = await mkdtemp(join(tmpdir(), "gamebuddy-surface-isolation-config-"));
+  const root = await canonicalTestRoot("gamebuddy-surface-isolation-config-");
   const identity = Object.freeze({
     continuityId: "continuity_surface_isolation_config",
     playerId: "player_surface_isolation_config",

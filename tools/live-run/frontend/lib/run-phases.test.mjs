@@ -47,7 +47,15 @@ import {
 import { worldInvocations } from "./world-invocations.mjs";
 
 const ROSTER = worldInvocations(DRIVERS);
-const SCHEDULE = roundSchedule(ROSTER);
+const SCHEDULE = roundSchedule({
+  shared: ["a-surfaces", "w-game-launch"],
+  invocations: [
+    { driver: "x-game-death", drivers: ["w-game-launch", "x-game-death"] },
+    { driver: "y-game-endgame", drivers: ["w-game-launch", "y-game-endgame"] },
+    { driver: "z-game-disconnect", drivers: ["w-game-launch", "z-game-disconnect"] },
+  ],
+  bringers: ["w-game-launch"],
+});
 const SHARED_CAPTURE = `${SCHEDULE.shared.drivers.join(",")}/capture`;
 
 /** What a fixture phase call is keyed by: the exact `--driver=` set it was given, then the phase. */
@@ -56,6 +64,54 @@ const callKey = (phase, options) => `${(options.drivers ?? ["-"]).join(",")}/${p
 /** A green `DONE-CAPTURE` line for a capture invocation given N drivers. */
 const greenCapture = (count) =>
   `DONE-CAPTURE failed=0 of ${count} ran=${count} skipped=0 not-selected=0 not-measured=0 blocked-by-product=0`;
+
+/** A `DONE-CAPTURE` line carrying named gaps, with the fields the capture phase emits. */
+const captureWithGaps = ({ of, ran = of, skipped = 0, notMeasured = [], blockedByProduct = [] }) => {
+  const fields = [
+    `DONE-CAPTURE failed=0 of ${of}`,
+    `ran=${ran}`,
+    `skipped=${skipped}`,
+    "not-selected=0",
+    `not-measured=${notMeasured.length}`,
+    `blocked-by-product=${blockedByProduct.length}`,
+  ];
+  if (notMeasured.length > 0)
+    fields.push(`not-measured-drivers=[${notMeasured.map(([key, reason]) => `${key}:${reason}`).join(",")}]`);
+  if (blockedByProduct.length > 0)
+    fields.push(`blocked-by-product-drivers=[${blockedByProduct.map(([key, gap]) => `${key}:${gap}`).join(",")}]`);
+  return fields.join(" ");
+};
+
+/** The completion line `run.mjs` prints after the summary, or `null` before the producer names its verdict. */
+async function completionOf(round) {
+  const module = await import("./run-phases.mjs");
+  return typeof module.describeCompletion === "function" ? module.describeCompletion(round) : null;
+}
+
+/**
+ * The guard: a round that did not measure every scheduled driver must not print a green completion.
+ *
+ * A falsifier feeds this helper the pre-fix output shape (a green summary line beside a bare
+ * `DONE-FULL-RUN`) and asserts it throws, so the guard cannot pass because it only ever inspects
+ * rounds that are already non-green.
+ */
+function assertNotGreenCompletion({ round, summary, completion }) {
+  assert.notEqual(
+    round.verdict,
+    "passed",
+    `a round with a skipped/not-measured/blocked driver must not report verdict passed: ${summary.join("\n")}`,
+  );
+  assert.doesNotMatch(
+    summary.join("\n"),
+    /^ROUND: no phase is red, and the round exits 0$/mu,
+    "the green completion line must not be printed over a path that measured nothing",
+  );
+  assert.match(
+    completion,
+    /^DONE-FULL-RUN verdict=(failed|blocked|not_measured|skipped)$/u,
+    `the completion line must name its non-green verdict, got ${JSON.stringify(completion)}`,
+  );
+}
 
 /**
  * A round driven against a fixture of phase exits.
@@ -86,7 +142,7 @@ async function driveRound(schedule, { fail = {}, captures = {}, refusals = {} } 
     };
   };
   const round = await runRound({ schedule, runPhase, log: (line) => log.push(line) });
-  return { round, log, calls, summary: describeRound(round) };
+  return { round, log, calls, summary: describeRound(round), completion: await completionOf(round) };
 }
 
 const worldKeys = (schedule) => schedule.worlds.map((world) => world.label);
@@ -334,4 +390,96 @@ test("the capture totals are read per invocation, never inherited from the line 
   assert.equal(readings[1].of, 2);
   assert.deepEqual(readings[1].notMeasured, [{ key: "x-game-death", reason: "world_not_owned_by_this_driver" }]);
   assert.deepEqual(readings[1].failedDrivers, ["w-game-launch"]);
+});
+
+test("a round whose capture executed every driver but one declared NOT-MEASURED is not_measured, never a green completion", async () => {
+  const { round, summary, completion } = await driveRound(SCHEDULE, {
+    captures: {
+      [SHARED_CAPTURE]: captureWithGaps({
+        of: 2,
+        notMeasured: [["x-game-death", "game_never_reached_ready"]],
+      }),
+    },
+  });
+
+  assert.equal(round.code, 0, "nothing failed, so the exit code stays the phase codes' own max");
+  assertNotGreenCompletion({ round, summary, completion });
+  assert.match(
+    summary.join("\n"),
+    /ROUND: verdict=not_measured[^\n]*x-game-death[^\n]*game_never_reached_ready/u,
+    `the summary must name the driver that measured nothing and why, got:\n${summary.join("\n")}`,
+  );
+  assert.match(
+    summary.find((line) => line.startsWith("ROUND: shared attempted:")),
+    /capture=not_measured/u,
+    "the invocation line must not print a bare successful exit code for a capture that measured nothing",
+  );
+});
+
+test("a round whose capture hit the product's named gap is blocked, not passed", async () => {
+  const { round, summary, completion } = await driveRound(SCHEDULE, {
+    captures: {
+      [SHARED_CAPTURE]: captureWithGaps({
+        of: 2,
+        blockedByProduct: [["w-game-launch", "instance_status_never_running"]],
+      }),
+    },
+  });
+
+  assert.equal(round.code, 0);
+  assertNotGreenCompletion({ round, summary, completion });
+  assert.equal(round.verdict, "blocked");
+  assert.match(summary.join("\n"), /ROUND: verdict=blocked[^\n]*w-game-launch[^\n]*instance_status_never_running/u);
+});
+
+test("a round whose capture skipped drivers by done marker is skipped, not passed", async () => {
+  const { round, summary, completion } = await driveRound(SCHEDULE, {
+    captures: { [SHARED_CAPTURE]: captureWithGaps({ of: 2, ran: 1, skipped: 1 }) },
+  });
+
+  assert.equal(round.code, 0);
+  assertNotGreenCompletion({ round, summary, completion });
+  assert.equal(round.verdict, "skipped");
+  assert.match(summary.join("\n"), /ROUND: verdict=skipped[^\n]*skipped/u);
+});
+
+test("a capture that exited 0 with no DONE-CAPTURE totals line is not_measured, never passed", async () => {
+  const { round, summary, completion } = await driveRound(SCHEDULE, {
+    captures: { [SHARED_CAPTURE]: "" },
+  });
+
+  assert.equal(round.code, 0);
+  assertNotGreenCompletion({ round, summary, completion });
+  assert.equal(round.verdict, "not_measured");
+  assert.match(summary.join("\n"), /capture_totals_missing/u);
+});
+
+test("a red phase outranks a not-measured member, and a fully measured round stays passed", async () => {
+  const red = await driveRound(SCHEDULE, {
+    fail: { [SHARED_CAPTURE]: 3 },
+    captures: {
+      [SHARED_CAPTURE]:
+        "DONE-CAPTURE failed=1 of 2 ran=2 skipped=0 not-selected=0 not-measured=1 blocked-by-product=0 failed-drivers=[w-game-launch] not-measured-drivers=[x-game-death:game_never_reached_ready]",
+    },
+  });
+  assert.equal(red.round.verdict, "failed", "a red phase is failed even when a sibling driver measured nothing");
+  assert.match(red.completion, /^DONE-FULL-RUN verdict=failed$/u);
+
+  const green = await driveRound(SCHEDULE);
+  assert.equal(green.round.verdict, "passed");
+  assert.match(green.completion, /^DONE-FULL-RUN verdict=passed$/u);
+  assert.equal(green.summary.at(-1), "ROUND: no phase is red, and the round exits 0");
+});
+
+test("FALSIFIER the green-completion guard turns red on the pre-fix output shape", () => {
+  assert.throws(
+    () =>
+      assertNotGreenCompletion({
+        round: { verdict: "passed" },
+        summary: ["ROUND: no phase is red, and the round exits 0"],
+        completion: "DONE-FULL-RUN",
+      }),
+    /must not report verdict passed|green completion line must not be printed/u,
+    "the guard must reject the old green summary line and the bare DONE-FULL-RUN completion",
+  );
 });

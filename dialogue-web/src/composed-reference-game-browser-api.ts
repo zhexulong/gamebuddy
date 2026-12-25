@@ -12,14 +12,6 @@ import { GAME_RESYNC_REASONS, type GameResyncReasonV1 } from "./game-event-strea
 import type { Locale } from "./i18n.js";
 import { STARDEW_PLAYER_WINDOW_MODES, type StardewPlayerWindowMode } from "./stardew-player-window-modes.generated.js";
 import { type TavernStateSnapshotV1, validateSnapshot } from "./reference-pipeline-api.js";
-import {
-  CABIN_OCCUPANCY_UNKNOWN_REASONS,
-  type CabinOccupancyUnknownReason,
-} from "./stardew-cabin-occupancy-unknown-reasons.generated.js";
-import {
-  CABIN_QUARANTINE_RELEASES,
-  type CabinQuarantineRelease,
-} from "./stardew-cabin-quarantine-releases.generated.js";
 
 /**
  * Browser-only boundary for the composed reference-game profile.
@@ -36,12 +28,12 @@ const COMPOSED_REFERENCE_GAME_BROWSER_API_VERSION = 1 as const;
 const COMPOSED_REFERENCE_GAME_PROFILE_ID = "gamebuddy.composed.reference-game" as const;
 const COMPOSED_REFERENCE_GAME_TAVERN_PROFILE_ID = "gamebuddy.chat-core.reference-pipeline" as const;
 const COMPOSED_REFERENCE_GAME_PROFILE_ID_GAME = "gamebuddy.game.preview" as const;
+const GAME_EVENTS_PATH = "/api/composed-reference-game/v1/events";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const OPAQUE_HANDLE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
 const MAX_GAME_LABEL_LENGTH = 256;
-const MAX_CABIN_DISPLAY_LABEL_LENGTH = 128;
-const MAX_CABIN_CHOICES = 64;
+const MAX_ATTACHMENT_LABEL_LENGTH = 128;
 const MAX_GAME_MESSAGE_LENGTH = 512;
 
 const PREREQUISITE_STATUSES = ["unknown", "met", "failed"] as const;
@@ -67,20 +59,6 @@ const CONNECTION_STATUSES = [
 ] as const;
 const OUTCOMES = ["none", "succeeded", "failed", "cancelled"] as const;
 const ACTION_AUTHORITY_STATUSES = ["unavailable", "active", "paused"] as const;
-const CABIN_CHOICES_KEYS = ["apiVersion", "choices"] as const;
-const CABIN_CHOICE_KEYS = ["displayLabel", "availability", "choiceHandle", "expiresAtMs"] as const;
-const CABIN_OCCUPANCY_KEYS = ["apiVersion", "occupancy", "release"] as const;
-const CABIN_OCCUPANCY_FIELDS_KEYS = [
-  "answer",
-  "reason",
-  "cabinId",
-  "boundBy",
-  "publishedAtUnixMs",
-  "observedAtUnixMs",
-] as const;
-/** The Mod's three answers. */
-const CABIN_OCCUPANCY_ANSWERS = ["not_bound", "already_bound", "unknown"] as const;
-const CABIN_CONFIRMATION_KEYS = ["apiVersion", "status"] as const;
 const INSTALLATION_DISCOVERY_KEYS = ["apiVersion", "candidates", "diagnostics"] as const;
 /**
  * A candidate's required members, and the members the contract declares `Type.Optional`.
@@ -132,19 +110,11 @@ export const GAME_PROBLEM_CODES = [
   "idempotency_in_progress",
   "idempotency_expired",
   "game_unavailable",
-  "game_prerequisites_missing",
-  "game_instance_not_found",
-  "game_attachment_conflict",
-  "game_operation_in_progress",
-  ...STARDEW_PROBLEM_CODES,
-  "game_runtime_unavailable",
-  "game_launch_unreachable",
-  "game_storage_unavailable",
   "closed",
   "malformed_request",
   "not_found",
   "state_unavailable",
-  "game_endgame_settlement_unavailable",
+  ...STARDEW_PROBLEM_CODES,
 ] as const;
 export type GameProblemCode = (typeof GAME_PROBLEM_CODES)[number];
 
@@ -465,13 +435,6 @@ export class ComposedReferenceGameProblemError extends Error {
   }
 }
 
-export type StardewCabinChoiceV1 = Readonly<{
-  displayLabel: string;
-  availability: "available";
-  choiceHandle: string;
-  expiresAtMs: number;
-}>;
-
 /**
  * One action family the player may withhold, and whether they have. Checked means
  * the companion may use it; the surface unticks to withhold.
@@ -561,125 +524,6 @@ export type StardewInstallationMutationV1 = Readonly<{
   companionMod?: (typeof COMPANION_MOD_OUTCOMES)[number];
 }>;
 
-type StardewCabinChoicesV1 = Readonly<{
-  apiVersion: 1;
-  choices: readonly StardewCabinChoiceV1[];
-}>;
-
-/**
- * The cabin press's answer: the Mod's three answers, with their reason, and what the Host did with it.
- *
- * `publishedAtUnixMs` is null exactly when no authenticated document answered, and the two clocks are
- * carried so `unknown/session_document_stale` means what it says over the wire and not only inside the
- * Host's own tests. The world and farmhand the answer is about never travel: they are the attempt's own.
- */
-export type StardewCabinOccupancyAnswerV1 = Readonly<{
-  apiVersion: 1;
-  occupancy: Readonly<{
-    answer: (typeof CABIN_OCCUPANCY_ANSWERS)[number];
-    reason: CabinOccupancyUnknownReason | null;
-    cabinId: string | null;
-    boundBy: "companion" | "manifest_farmhand" | null;
-    publishedAtUnixMs: number | null;
-    observedAtUnixMs: number;
-  }>;
-  release: CabinQuarantineRelease;
-}>;
-
-type StardewCabinConfirmationRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  choiceHandle: string;
-  confirmed: true;
-}>;
-
-type GameSetupRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-}>;
-
-/** The one-click mod-loader install carries nothing but its idempotency key. */
-type GameLaunchRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  expectedInstanceGeneration: number;
-}>;
-
-type GameStopRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  expectedAttachmentGeneration: number;
-}>;
-
-type GameDisconnectRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  expectedAttachmentGeneration: number;
-}>;
-
-export type GameResumeRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  expectedAttachmentGeneration: number;
-}>;
-
-export type GameResumeResultV1 = Readonly<{
-  apiVersion: 1;
-  status: "accepted" | "attached" | "unavailable";
-}>;
-
-export type GameReopenRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  expectedAttachmentGeneration: number;
-}>;
-
-export type GameReopenResultV1 = Readonly<{
-  apiVersion: 1;
-  status: "reopened";
-}>;
-
-export type GameCreateRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  integrationId: string;
-  continuityIdentityId: string | null;
-}>;
-
-export type GameCreateResultV1 = Readonly<{
-  apiVersion: 1;
-  status: "accepted" | "attached" | "unavailable";
-  gameSessionId: string | null;
-}>;
-
-export type GameResumeCancelRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  expectedAttachmentGeneration: number;
-}>;
-
-export type GameResumeCancelResultV1 = Readonly<{
-  apiVersion: 1;
-  status: "cancelled";
-}>;
-
-export type GameEndgameRequestV1 = Readonly<{
-  apiVersion: 1;
-  idempotencyKey: string;
-  expectedAttachmentGeneration: number;
-  confirm: true;
-}>;
-
-export type GameEndgameResultV1 = Readonly<{
-  apiVersion: 1;
-  status: "gameended" | "unavailable";
-}>;
-
-type StardewCabinConfirmationV1 = Readonly<{
-  apiVersion: 1;
-  status: "manifest_admitted";
-}>;
-
 export type ComposedReferenceGameBrowserApi = Readonly<{
   bootstrap(bootstrapToken: string): Promise<ComposedReferenceGameBrowserRootV1>;
   readState(): Promise<ComposedReferenceGameBrowserRootV1>;
@@ -694,24 +538,6 @@ export type ComposedReferenceGameBrowserApi = Readonly<{
    * adopt a CSRF token.
    */
   readGameState(): Promise<GameBrowserStateV1>;
-  activateLifecycle(): Promise<void>;
-  setupGame(request: GameSetupRequestV1): Promise<void>;
-  launchGame(request: GameLaunchRequestV1): Promise<void>;
-  stopGame(request: GameStopRequestV1): Promise<void>;
-  disconnectGame(request: GameDisconnectRequestV1): Promise<void>;
-  resumeGame(request: GameResumeRequestV1): Promise<GameResumeResultV1>;
-  reopenGame(request: GameReopenRequestV1): Promise<GameReopenResultV1>;
-  createGameSession(request: GameCreateRequestV1): Promise<GameCreateResultV1>;
-  cancelResume(request: GameResumeCancelRequestV1): Promise<GameResumeCancelResultV1>;
-  endgameGame(request: GameEndgameRequestV1): Promise<GameEndgameResultV1>;
-  readStardewCabins(): Promise<StardewCabinChoicesV1>;
-  /**
-   * The press's own question: does this save hold her?
-   *
-   * A POST with no body: the answer can license one Host-side release, so this is an operation on the
-   * attempt rather than a read of a projection, and the attempt it is about is the session's own.
-   */
-  readStardewCabinOccupancy(): Promise<StardewCabinOccupancyAnswerV1>;
   /** The player's own Stardew settings: the one settings route group the Game surface owns. */
   readStardewPlayerSettings(): Promise<StardewPlayerSettingsV1>;
   saveStardewPlayerSettings(request: StardewPlayerSettingsRequestV1): Promise<StardewPlayerSettingsV1>;
@@ -720,13 +546,6 @@ export type ComposedReferenceGameBrowserApi = Readonly<{
   retryStardewInstallationDiscovery(): Promise<StardewInstallationDiscoveryV1>;
   cancelStardewInstallationDiscovery(): Promise<StardewInstallationMutationV1>;
   openStardewInstallationPicker(): Promise<StardewInstallationMutationV1>;
-  /**
-   * The one-click mod-loader install, for the game folder the Host has bound.
-   *
-   * It takes no folder argument: the Host writes into the registration's own locator, so
-   * this client method cannot point it anywhere else.
-   */
-  confirmStardewCabin(request: StardewCabinConfirmationRequestV1): Promise<StardewCabinConfirmationV1>;
   /**
    * `GET /api/composed-reference-game/v1/events`: the Game surface's own push channel.
    *
@@ -780,22 +599,8 @@ function isOpaqueHandle(value: unknown): value is string {
   return typeof value === "string" && OPAQUE_HANDLE_PATTERN.test(value) && isCanonicalUnpaddedBase64Url(value);
 }
 
-function isCanonicalBase64UrlBytes(value: unknown, byteLength: number): value is string {
-  return (
-    typeof value === "string" && value.length === Math.ceil((byteLength * 8) / 6) && isCanonicalUnpaddedBase64Url(value)
-  );
-}
-
-function isStardewChoiceHandle(value: unknown): value is string {
-  return isCanonicalBase64UrlBytes(value, 32);
-}
-
 function isInstallationCandidateId(value: unknown): value is string {
   return typeof value === "string" && OPAQUE_HANDLE_PATTERN.test(value) && isCanonicalUnpaddedBase64Url(value);
-}
-
-function isIdempotencyKey(value: unknown): value is string {
-  return isCanonicalBase64UrlBytes(value, 16);
 }
 
 function isSafeId(value: unknown): value is string {
@@ -804,79 +609,6 @@ function isSafeId(value: unknown): value is string {
 
 function isNullableLabel(value: unknown, maximum: number): value is string | null {
   return value === null || isBoundedString(value, 1, maximum);
-}
-
-function validateStardewCabinChoices(value: unknown): StardewCabinChoicesV1 {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, CABIN_CHOICES_KEYS) ||
-    value.apiVersion !== 1 ||
-    !Array.isArray(value.choices) ||
-    value.choices.length > MAX_CABIN_CHOICES
-  ) {
-    throw new ComposedReferenceGameProtocolError("invalid_stardew_cabin_choices");
-  }
-  const choices: StardewCabinChoiceV1[] = [];
-  for (const choice of value.choices) {
-    if (
-      !isRecord(choice) ||
-      !hasExactKeys(choice, CABIN_CHOICE_KEYS) ||
-      !isBoundedString(choice.displayLabel, 1, MAX_CABIN_DISPLAY_LABEL_LENGTH) ||
-      choice.availability !== "available" ||
-      !isStardewChoiceHandle(choice.choiceHandle) ||
-      !isSafeInteger(choice.expiresAtMs, 0)
-    ) {
-      throw new ComposedReferenceGameProtocolError("invalid_stardew_cabin_choice");
-    }
-    choices.push(
-      Object.freeze({
-        displayLabel: choice.displayLabel,
-        availability: choice.availability,
-        choiceHandle: choice.choiceHandle,
-        expiresAtMs: choice.expiresAtMs,
-      }),
-    );
-  }
-  return Object.freeze({ apiVersion: 1, choices: Object.freeze(choices) });
-}
-
-/**
- * The press's answer, held to the contract the Host validates its own reply against.
- *
- * The reason is validated against the same nine the Host's probe can produce, and `reason` is null
- * exactly when the answer is not `unknown`: a reply that said `not_bound` and carried a reason would be
- * two answers in one frame, and the surface would have to pick one.
- */
-function validateStardewCabinOccupancy(value: unknown): StardewCabinOccupancyAnswerV1 {
-  const invalid = new ComposedReferenceGameProtocolError("invalid_stardew_cabin_answer");
-  if (!isRecord(value) || !hasExactKeys(value, CABIN_OCCUPANCY_KEYS) || value.apiVersion !== 1) throw invalid;
-  const occupancy = value.occupancy;
-  if (!isRecord(occupancy) || !hasExactKeys(occupancy, CABIN_OCCUPANCY_FIELDS_KEYS)) throw invalid;
-  if (!CABIN_OCCUPANCY_ANSWERS.includes(occupancy.answer as (typeof CABIN_OCCUPANCY_ANSWERS)[number])) throw invalid;
-  const reason = occupancy.reason;
-  if (reason !== null && !CABIN_OCCUPANCY_UNKNOWN_REASONS.includes(reason as CabinOccupancyUnknownReason))
-    throw invalid;
-  if ((occupancy.answer === "unknown") !== (reason !== null)) throw invalid;
-  if (!isNullableLabel(occupancy.cabinId, MAX_CABIN_DISPLAY_LABEL_LENGTH)) throw invalid;
-  if (occupancy.boundBy !== null && occupancy.boundBy !== "companion" && occupancy.boundBy !== "manifest_farmhand")
-    throw invalid;
-  if ((occupancy.answer === "already_bound") !== (occupancy.cabinId !== null && occupancy.boundBy !== null))
-    throw invalid;
-  if (occupancy.publishedAtUnixMs !== null && !isSafeInteger(occupancy.publishedAtUnixMs, 0)) throw invalid;
-  if (!isSafeInteger(occupancy.observedAtUnixMs, 0)) throw invalid;
-  if (!CABIN_QUARANTINE_RELEASES.includes(value.release as CabinQuarantineRelease)) throw invalid;
-  return Object.freeze({
-    apiVersion: 1,
-    occupancy: Object.freeze({
-      answer: occupancy.answer as StardewCabinOccupancyAnswerV1["occupancy"]["answer"],
-      reason: reason as StardewCabinOccupancyAnswerV1["occupancy"]["reason"],
-      cabinId: occupancy.cabinId as string | null,
-      boundBy: occupancy.boundBy as StardewCabinOccupancyAnswerV1["occupancy"]["boundBy"],
-      publishedAtUnixMs: occupancy.publishedAtUnixMs as number | null,
-      observedAtUnixMs: occupancy.observedAtUnixMs as number,
-    }),
-    release: value.release as StardewCabinOccupancyAnswerV1["release"],
-  });
 }
 
 const SETTINGS_REQUIRED_KEYS = [
@@ -1080,79 +812,6 @@ function validateStardewInstallationMutation(value: unknown): StardewInstallatio
   return Object.freeze({ apiVersion: 1, status });
 }
 
-function validateStardewCabinConfirmation(value: unknown): StardewCabinConfirmationV1 {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, CABIN_CONFIRMATION_KEYS) ||
-    value.apiVersion !== 1 ||
-    value.status !== "manifest_admitted"
-  ) {
-    throw new ComposedReferenceGameProtocolError("invalid_stardew_cabin_confirmation");
-  }
-  return Object.freeze({ apiVersion: 1, status: "manifest_admitted" });
-}
-
-function validateGameResumeResult(value: unknown): GameResumeResultV1 {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["apiVersion", "status"]) ||
-    value.apiVersion !== 1 ||
-    (value.status !== "accepted" && value.status !== "attached" && value.status !== "unavailable")
-  ) {
-    throw new ComposedReferenceGameProtocolError("invalid_game_resume_result");
-  }
-  return Object.freeze({ apiVersion: 1, status: value.status });
-}
-
-function validateGameReopenResult(value: unknown): GameReopenResultV1 {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["apiVersion", "status"]) ||
-    value.apiVersion !== 1 ||
-    value.status !== "reopened"
-  ) {
-    throw new ComposedReferenceGameProtocolError("invalid_game_reopen_result");
-  }
-  return Object.freeze({ apiVersion: 1, status: "reopened" });
-}
-
-function validateGameCreateResult(value: unknown): GameCreateResultV1 {
-  if (!isRecord(value) || !hasExactKeys(value, ["apiVersion", "status", "gameSessionId"]) || value.apiVersion !== 1) {
-    throw new ComposedReferenceGameProtocolError("invalid_game_create_result");
-  }
-  if (value.status === "unavailable" && value.gameSessionId === null) {
-    return Object.freeze({ apiVersion: 1, status: "unavailable", gameSessionId: null });
-  }
-  if ((value.status === "accepted" || value.status === "attached") && isSafeId(value.gameSessionId)) {
-    return Object.freeze({ apiVersion: 1, status: value.status, gameSessionId: value.gameSessionId });
-  }
-  throw new ComposedReferenceGameProtocolError("invalid_game_create_result");
-}
-
-function validateGameResumeCancelResult(value: unknown): GameResumeCancelResultV1 {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["apiVersion", "status"]) ||
-    value.apiVersion !== 1 ||
-    value.status !== "cancelled"
-  ) {
-    throw new ComposedReferenceGameProtocolError("invalid_game_resume_cancel_result");
-  }
-  return Object.freeze({ apiVersion: 1, status: "cancelled" });
-}
-
-function validateGameEndgameResult(value: unknown): GameEndgameResultV1 {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ["apiVersion", "status"]) ||
-    value.apiVersion !== 1 ||
-    (value.status !== "gameended" && value.status !== "unavailable")
-  ) {
-    throw new ComposedReferenceGameProtocolError("invalid_game_endgame_result");
-  }
-  return Object.freeze({ apiVersion: 1, status: value.status });
-}
-
 function isGameStreamCheckpoint(value: unknown): value is Readonly<{ epoch: string; cursor: string }> {
   return (
     isRecord(value) &&
@@ -1206,7 +865,7 @@ function validateGameFactPatch(value: unknown): GameFactPatchV1 {
         !isOneOf(game.attachment.status, ATTACHMENT_STATUSES) ||
         !isSafeInteger(game.attachment.generation, 0) ||
         (game.attachment.cabinLabel !== undefined &&
-          !isNullableLabel(game.attachment.cabinLabel, MAX_CABIN_DISPLAY_LABEL_LENGTH)) ||
+          !isNullableLabel(game.attachment.cabinLabel, MAX_ATTACHMENT_LABEL_LENGTH)) ||
         !isOneOf(game.connectionStatus, CONNECTION_STATUSES) ||
         !isRecord(game.capabilitySummary) ||
         !isCapabilitySummary(game.capabilitySummary)
@@ -1321,7 +980,7 @@ function isGameProjection(value: unknown): value is GameBrowserStateV1 {
     !isOneOf(game.attachment.status, ATTACHMENT_STATUSES) ||
     !isSafeInteger(game.attachment.generation, 0) ||
     (game.attachment.cabinLabel !== undefined &&
-      !isNullableLabel(game.attachment.cabinLabel, MAX_CABIN_DISPLAY_LABEL_LENGTH))
+      !isNullableLabel(game.attachment.cabinLabel, MAX_ATTACHMENT_LABEL_LENGTH))
   ) {
     return false;
   }
@@ -1488,18 +1147,6 @@ function problemFromResponse(response: Response, value: unknown): ComposedRefere
   return new ComposedReferenceGameProblemError(value.code, response.status);
 }
 
-async function exchangeEmpty(fetchLike: typeof fetch, path: string, init: RequestInit): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetchLike(path, { ...init, credentials: "same-origin" });
-  } catch {
-    throw new ComposedReferenceGameProtocolError("network_error");
-  }
-  if (!response.ok) throw problemFromResponse(response, await readJson(response));
-  if (response.status !== 204 || (await response.text()) !== "")
-    throw new ComposedReferenceGameProtocolError("unexpected_status");
-}
-
 async function exchange<T>(
   fetchLike: typeof fetch,
   path: string,
@@ -1564,212 +1211,6 @@ export function createComposedReferenceGameBrowserApi(
         validateGameState(value, csrfToken),
       );
     },
-    async activateLifecycle(): Promise<void> {
-      // The route carries no command body: the admission already names the exact
-      // authenticated browser session, and the lifecycle owner derives the
-      // installation, registration and attempt from it. A body here (or a query
-      // string) is refused by the route with 409 malformed_request.
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      await exchangeEmpty(fetchLike, "/api/composed-reference-game/v1/lifecycle/activate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-      });
-    },
-    async setupGame(request: GameSetupRequestV1): Promise<void> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !hasExactKeys(request as Record<string, unknown>, ["apiVersion", "idempotencyKey"])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_setup_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      await exchangeEmpty(fetchLike, "/api/composed-reference-game/v1/game/prerequisites/setup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify(request),
-      });
-    },
-    async launchGame(request: GameLaunchRequestV1): Promise<void> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeInteger(request.expectedInstanceGeneration, 1) ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "expectedInstanceGeneration",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_launch_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      await exchangeEmpty(fetchLike, "/api/composed-reference-game/v1/game/launch", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify(request),
-      });
-    },
-    async stopGame(request: GameStopRequestV1): Promise<void> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeInteger(request.expectedAttachmentGeneration, 1) ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "expectedAttachmentGeneration",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_stop_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      await exchangeEmpty(fetchLike, "/api/composed-reference-game/v1/game/stop", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify(request),
-      });
-    },
-    async disconnectGame(request: GameDisconnectRequestV1): Promise<void> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeInteger(request.expectedAttachmentGeneration, 1) ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "expectedAttachmentGeneration",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_disconnect_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      await exchangeEmpty(fetchLike, "/api/composed-reference-game/v1/game/disconnect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify(request),
-      });
-    },
-    async resumeGame(request: GameResumeRequestV1): Promise<GameResumeResultV1> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeInteger(request.expectedAttachmentGeneration, 1) ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "expectedAttachmentGeneration",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_resume_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/resume",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify(request),
-        },
-        validateGameResumeResult,
-      );
-    },
-    async reopenGame(request: GameReopenRequestV1): Promise<GameReopenResultV1> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeInteger(request.expectedAttachmentGeneration, 1) ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "expectedAttachmentGeneration",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_reopen_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/reopen",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify(request),
-        },
-        validateGameReopenResult,
-      );
-    },
-    async cancelResume(request: GameResumeCancelRequestV1): Promise<GameResumeCancelResultV1> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeInteger(request.expectedAttachmentGeneration, 1) ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "expectedAttachmentGeneration",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_resume_cancel_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/resume/cancel",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify(request),
-        },
-        validateGameResumeCancelResult,
-      );
-    },
-    async createGameSession(request: GameCreateRequestV1): Promise<GameCreateResultV1> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeId(request.integrationId) ||
-        !(request.continuityIdentityId === null || isSafeId(request.continuityIdentityId)) ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "integrationId",
-          "continuityIdentityId",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_create_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/create",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify(request),
-        },
-        validateGameCreateResult,
-      );
-    },
-    async endgameGame(request: GameEndgameRequestV1): Promise<GameEndgameResultV1> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isSafeInteger(request.expectedAttachmentGeneration, 1) ||
-        request.confirm !== true ||
-        !hasExactKeys(request as Record<string, unknown>, [
-          "apiVersion",
-          "idempotencyKey",
-          "expectedAttachmentGeneration",
-          "confirm",
-        ])
-      )
-        throw new ComposedReferenceGameProtocolError("invalid_game_endgame_request");
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/endgame",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify(request),
-        },
-        validateGameEndgameResult,
-      );
-    },
     async readStardewPlayerSettings(): Promise<StardewPlayerSettingsV1> {
       return exchange(
         fetchLike,
@@ -1804,23 +1245,6 @@ export function createComposedReferenceGameBrowserApi(
           body: JSON.stringify(request),
         },
         validateStardewPlayerSettings,
-      );
-    },
-    async readStardewCabins(): Promise<StardewCabinChoicesV1> {
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/stardew/cabins",
-        { method: "GET" },
-        validateStardewCabinChoices,
-      );
-    },
-    async readStardewCabinOccupancy(): Promise<StardewCabinOccupancyAnswerV1> {
-      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/stardew/cabins/occupancy",
-        { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken } },
-        validateStardewCabinOccupancy,
       );
     },
     async readStardewInstallationDiscovery(): Promise<StardewInstallationDiscoveryV1> {
@@ -1885,30 +1309,6 @@ export function createComposedReferenceGameBrowserApi(
         validateStardewInstallationMutation,
       );
     },
-    async confirmStardewCabin(request: StardewCabinConfirmationRequestV1): Promise<StardewCabinConfirmationV1> {
-      if (
-        request.apiVersion !== 1 ||
-        !isIdempotencyKey(request.idempotencyKey) ||
-        !isStardewChoiceHandle(request.choiceHandle) ||
-        request.confirmed !== true ||
-        !hasExactKeys(request as Record<string, unknown>, ["apiVersion", "idempotencyKey", "choiceHandle", "confirmed"])
-      ) {
-        throw new ComposedReferenceGameProtocolError("invalid_stardew_cabin_confirmation_request");
-      }
-      if (csrfToken === undefined) {
-        throw new ComposedReferenceGameProtocolError("missing_composed_session");
-      }
-      return exchange(
-        fetchLike,
-        "/api/composed-reference-game/v1/game/stardew/cabins/confirm",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify(request),
-        },
-        validateStardewCabinConfirmation,
-      );
-    },
     openGameEvents(options) {
       if (
         typeof EventSource !== "function" ||
@@ -1921,7 +1321,7 @@ export function createComposedReferenceGameBrowserApi(
       if (options.cursor !== undefined && !isOpaqueHandle(options.cursor))
         throw new ComposedReferenceGameProtocolError("invalid_game_events_cursor");
       const query = options.cursor === undefined ? "" : `?cursor=${encodeURIComponent(options.cursor)}`;
-      const source = new EventSource(`/api/composed-reference-game/v1/events${query}`, { withCredentials: true });
+      const source = new EventSource(`${GAME_EVENTS_PATH}${query}`, { withCredentials: true });
       const handle = (raw: Event): void => {
         const message = raw as MessageEvent<string>;
         try {

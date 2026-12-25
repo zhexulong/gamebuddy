@@ -110,6 +110,13 @@
  *   third copy could certify the declaration it was copied from, which is how `game_compatibility_error` sat in the
  *   game contract with no producer at all until the copy beside it was deleted.
  */
+export const gateDeclaration = {
+  id: "check-fact-seams",
+  domain: "arch",
+  tier: "l1",
+  kind: "contract",
+};
+
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
@@ -171,6 +178,7 @@ export const SEAMS = Object.freeze([
   },
   ...[
     ["deployment principal keys", "deployment-principal", "the deployment identity lane"],
+    ["deployment manifest top-level keys", "deployment-manifest-top-level-keys", "the deployment identity lane"],
     ["observe-scene truncation reasons", "observe-scene-truncation-reasons", "the stardew harness lane"],
     ["chat turn terminal states", "chat-turn-terminal-states", "the chat live-run lane"],
     ["chat lifecycle statuses", "chat-lifecycle-statuses", "the tavern chat management lane"],
@@ -205,6 +213,7 @@ export const SEAMS = Object.freeze([
     // and one contract owns the four words, so this is one authority emitted in two module formats - the shape this seam exists
     // for - not a second declaration.
     ["the config-field classification vocabulary", "config-field-classifications", "the vocabulary contract lane"],
+    ["profile backup restore refusal reasons", "profile-backup-restore-refusal-reasons", "the profile backup lane"],
   ].map((args) => generatedContractSeam(...args)),
   // ─── The game contract's status vocabularies, held to the contract by the drift gate ───
   //
@@ -324,25 +333,6 @@ export const SEAMS = Object.freeze([
       generator: "tools/generate-vocabulary.mjs",
     },
     owner: "the cabin-occupancy lane",
-  },
-  {
-    fact: "stardew cabin quarantine releases",
-    authority: {
-      file: "host/src/game-browser-contract/stardew-cabin-quarantine-releases.generated.ts",
-      name: "StardewCabinQuarantineReleaseV1",
-    },
-    readers: [
-      {
-        file: "dialogue-web/src/stardew-cabin-quarantine-releases.generated.ts",
-        name: "CABIN_QUARANTINE_RELEASES",
-      },
-    ],
-    derives: {
-      kind: "generated",
-      file: "contracts/stardew-cabin-quarantine-releases.v1.json",
-      generator: "tools/generate-vocabulary.mjs",
-    },
-    owner: "the cabin-quarantine lane",
   },
   // ─── The tavern contract's vocabularies, held to the contract by the same drift gate ───
   //
@@ -683,7 +673,7 @@ function literalMembers(code, open) {
 }
 
 /** The vocabulary a declaration's initialiser states, or null. */
-export function vocabularyAt(code, at) {
+export function vocabularyAt(code, at, minimum = MINIMUM_MEMBERS) {
   let index = at;
   const wrappers = [];
   const skip = () => {
@@ -702,7 +692,7 @@ export function vocabularyAt(code, at) {
   }
   if (code[index] !== "[") return null;
   const members = literalMembers(code, index);
-  if (members.length < MINIMUM_MEMBERS) return null;
+  if (members.length < minimum) return null;
   return {
     members,
     kind: wrappers.includes("Type.Union") ? "typebox-union" : "array",
@@ -1006,9 +996,7 @@ function producersOf(root, readerFile, literal) {
     if (file === readerFile) continue;
     try {
       if (readRaw(root, file).includes(literal)) producers.push(file);
-    } catch {
-      continue;
-    }
+    } catch {}
   }
   return producers;
 }
@@ -1215,7 +1203,7 @@ function membersFollowingSpreads(root, file, code, declaration, vocabulary, visi
   for (const spread of spreadsIn(code, declaration.at)) {
     const target = importedDeclaration(root, file, code, spread);
     if (target === null) continue;
-    const nested = declarationIn(root, target.file, target.name, visiting);
+    const nested = declarationIn(root, target.file, target.name, visiting, 1);
     if (nested !== undefined) members.push(...nested.members);
   }
   return [...new Set(members)];
@@ -1232,7 +1220,7 @@ function declarationAt(scan, file, name) {
  * the population would report that as "the declaration is gone", which is the wrong sentence and sends the next reader
  * looking for a deletion. The record pins IDENTITY; the scan pins MEMBERSHIP.
  */
-function declarationIn(root, file, name, visiting = new Set()) {
+function declarationIn(root, file, name, visiting = new Set(), minimum = MINIMUM_MEMBERS) {
   let code;
   try {
     code = readSource(root, file);
@@ -1241,7 +1229,7 @@ function declarationIn(root, file, name, visiting = new Set()) {
   }
   for (const declaration of constDeclarations(code)) {
     if (declaration.name !== name) continue;
-    const vocabulary = vocabularyAt(code, declaration.at) ?? discriminantUnionAt(code, declaration.at);
+    const vocabulary = vocabularyAt(code, declaration.at, minimum) ?? discriminantUnionAt(code, declaration.at);
     if (vocabulary === null) continue;
     const members = membersFollowingSpreads(root, file, code, declaration, vocabulary);
     return {
@@ -1575,19 +1563,6 @@ export const KEY_SEQUENCES = Object.freeze([
       file: "host/scripts/host-runtime-admission.keys.json",
     },
     owner: "the release publication lane",
-  },
-  {
-    fact: "guardian session hello",
-    reader: {
-      file: "tools/lib/guardian-role-broker.mjs",
-      schema: "gamebuddy-desktop-guardian-session/v1",
-    },
-    authority: "host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts",
-    derives: {
-      kind: "json",
-      file: "host/src/bootstrap/wire/desktop-guardian-session-hello.keys.json",
-    },
-    owner: "the desktop guardian lane",
   },
 ]);
 

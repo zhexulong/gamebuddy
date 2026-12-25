@@ -40,6 +40,7 @@ import {
   type GreetingV1,
   isComposedTavernProfile,
   MAX_COMPANION_AVATAR_UPLOAD_BODY_BYTES,
+  MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
   MAX_ST_CARD_IMPORT_BODY_BYTES,
   MAX_WORLD_INFO_IMPORT_BODY_BYTES,
   type MemoryMutationCommandV1,
@@ -53,6 +54,7 @@ import {
   type PresetExportQueryV1,
   type PresetExportV1,
   type PresetImportCommandV1,
+  type ProfileBackupImportCommandV1,
   type RenameChatTitleCommandV1,
   type ReviewStCardImportCommandV1,
   type SaveDraftCommandV1,
@@ -112,6 +114,7 @@ import type { CompanionDeletionService } from "./tavern/companion-deletion-servi
 import type { ChatForkService } from "./tavern/chat-fork-service.js";
 import type { CompanionActivationService } from "./tavern/companion-activation-service.js";
 import type { ProfileBackupExport } from "./profile-backup/profile-backup-export.js";
+import type { ProfileBackupRestoreResult } from "./profile-backup/profile-backup-restore.js";
 import type { PresetAssemblyRead } from "./tavern/preset-assembly-read.js";
 import type { GameBrowserStateV1 } from "./game-browser-contract/index.js";
 import { TavernConnectionRevisionConflict } from "./tavern/connection-store.js";
@@ -416,7 +419,7 @@ const MANAGEMENT_CHAT_EXPORT_ROUTES = ["chat.export"] as const;
  * It appends last in the same frozen canonical order, and like every other option a profile that
  * advertises it without the bound export member fails closed at composition.
  */
-const MANAGEMENT_PROFILE_BACKUP_ROUTES = ["profile.backup.export"] as const;
+const MANAGEMENT_PROFILE_BACKUP_ROUTES = ["profile.backup.export", "profile.backup.import"] as const;
 /**
  * Optional preset readout: only a profile that declares this route mounts `GET /api/tavern/v1/presets`,
  * the assembly's own reading of every preset the durable store holds. It appends last in the same
@@ -446,6 +449,7 @@ const worldInfoItemValidator = Compile(TavernBrowserContractV1.schemas.WorldInfo
 const worldInfoCreateValidator = Compile(TavernBrowserContractV1.schemas.WorldInfoCreateCommandV1Schema);
 const worldInfoUpdateValidator = Compile(TavernBrowserContractV1.schemas.WorldInfoUpdateCommandV1Schema);
 const worldInfoImportValidator = Compile(TavernBrowserContractV1.schemas.WorldInfoImportCommandV1Schema);
+const profileBackupImportValidator = Compile(TavernBrowserContractV1.schemas.ProfileBackupImportCommandV1Schema);
 const presetImportValidator = Compile(TavernBrowserContractV1.schemas.PresetImportCommandV1Schema);
 const presetDeleteValidator = Compile(TavernBrowserContractV1.schemas.PresetDeleteCommandV1Schema);
 const presetBindValidator = Compile(TavernBrowserContractV1.schemas.PresetBindCommandV1Schema);
@@ -479,9 +483,7 @@ const uiLanguagePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernUiLanguagePreferenceCommandV1Schema,
 );
 const createCompanionValidator = Compile(TavernBrowserContractV1.schemas.CreateCompanionCommandV1Schema);
-const updateCompanionHabitsValidator = Compile(
-  TavernBrowserContractV1.schemas.UpdateCompanionHabitsCommandV1Schema,
-);
+const updateCompanionHabitsValidator = Compile(TavernBrowserContractV1.schemas.UpdateCompanionHabitsCommandV1Schema);
 const updateCompanionExamplesValidator = Compile(
   TavernBrowserContractV1.schemas.UpdateCompanionExamplesCommandV1Schema,
 );
@@ -639,25 +641,19 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    * any other handle is reported 404 rather than projected as a different identity.
    */
   companionHabitsService?: Readonly<{
-    read(handle: string): Promise<
-      | Readonly<{
-        profileRevision: number;
-        items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
-        staleDisabledIds: readonly string[];
-      }>
-      | null
-    >;
+    read(handle: string): Promise<Readonly<{
+      profileRevision: number;
+      items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+      staleDisabledIds: readonly string[];
+    }> | null>;
     update(
       handle: string,
       command: UpdateCompanionHabitsCommandV1,
-    ): Promise<
-      | Readonly<{
-        profileRevision: number;
-        items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
-        staleDisabledIds: readonly string[];
-      }>
-      | null
-    >;
+    ): Promise<Readonly<{
+      profileRevision: number;
+      items: readonly Readonly<{ id: string; text: string; disabled: boolean }>[];
+      staleDisabledIds: readonly string[];
+    }> | null>;
   }>;
   companionExamplesService?: Readonly<{
     read(handle: string): Promise<Readonly<{
@@ -715,6 +711,8 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    */
   profileBackupService?: Readonly<{
     export(): Promise<ProfileBackupExport>;
+    /** Accepts one archive for restoration at the next Host start; validated and staged, nothing mounted is replaced. */
+    import(document: string): Promise<ProfileBackupRestoreResult>;
   }>;
   /**
    * The preset readout (`presets.read`): what the assembly does with each preset the store holds.
@@ -1369,6 +1367,19 @@ export function createTavernManagementDialogueWebRequestHandler(
    * below walks this table instead of spelling the gate out again per route.
    */
   const managementWriteRoutes: readonly ManagementWriteRoute[] = [
+    {
+      method: "POST",
+      path: "/api/tavern/v1/profile/backup/import",
+      routeId: "profile.backup.import",
+      operationId: null,
+      available: profileBackupService?.import !== undefined,
+      // The command wraps the archive in JSON, so its envelope can double the archive's own ceiling before the
+      // body bound is reached; a body above it is refused as payload_too_large rather than truncated.
+      maxBytes: MAX_PROFILE_BACKUP_IMPORT_BODY_BYTES,
+      validator: profileBackupImportValidator,
+      answer: (body) => profileBackupService!.import((body as ProfileBackupImportCommandV1).document),
+      contract: [TavernBrowserValidatorsV1.ProfileBackupImportResultV1Schema, "profile_backup_restore_unavailable"],
+    },
     // The settings field groups: one Host-owned player preference record, one revision CAS, and an
     // answer that is the record's own projection of the field this route wrote.
     {
@@ -2639,10 +2650,7 @@ export function createTavernManagementDialogueWebRequestHandler(
             return sendProblem(response, 404, "profile_operation_unavailable");
           const body = await readJsonBody(request, MAX_BODY_BYTES);
           if (!updateCompanionHabitsValidator.Check(body)) return sendProblem(response, 400, "invalid_request");
-          const saved = await companionHabitsService.update(
-            habitsHandle,
-            body as UpdateCompanionHabitsCommandV1,
-          );
+          const saved = await companionHabitsService.update(habitsHandle, body as UpdateCompanionHabitsCommandV1);
           if (saved === null) return sendProblem(response, 404, "companion_not_found");
           const result: CompanionHabitsV1 = Object.freeze({
             apiVersion: TAVERN_BROWSER_API_VERSION,
@@ -3197,7 +3205,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_P9_ROUTES,
     MANAGEMENT_CHARACTER_VOICE_ROUTES,
     MANAGEMENT_CHARACTER_EXAMPLES_ROUTES,
-  MANAGEMENT_CHARACTER_HABITS_ROUTES,
+    MANAGEMENT_CHARACTER_HABITS_ROUTES,
     MANAGEMENT_IMPORT_ROUTES,
     MANAGEMENT_CHAT_OPENING_ROUTES,
     MANAGEMENT_CHAT_CREATE_ROUTES,
@@ -3230,7 +3238,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_P9_ROUTES,
     MANAGEMENT_CHARACTER_VOICE_ROUTES,
     MANAGEMENT_CHARACTER_EXAMPLES_ROUTES,
-  MANAGEMENT_CHARACTER_HABITS_ROUTES,
+    MANAGEMENT_CHARACTER_HABITS_ROUTES,
     MANAGEMENT_IMPORT_ROUTES,
     MANAGEMENT_CHAT_OPENING_ROUTES,
     MANAGEMENT_CHAT_CREATE_ROUTES,

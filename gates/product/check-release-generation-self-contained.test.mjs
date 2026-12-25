@@ -1,5 +1,5 @@
 /**
- * Falsifiers for tools/check-release-generation-self-contained.mjs.
+ * Falsifiers for gates/product/check-release-generation-self-contained.mjs.
  *
  * Every case builds a throwaway `host/dist`-shaped root - a `current.json`, a `generations/<id>/` with a
  * `production-inventory.json` and the emitted modules the config declares - so the gate's rules are driven
@@ -40,7 +40,7 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { auditReleaseGenerationSelfContained } from "./check-release-generation-self-contained.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
-const GATE = join(REPOSITORY_ROOT, "tools", "check-release-generation-self-contained.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "product", "check-release-generation-self-contained.mjs");
 const CONFIG_PATH = join(REPOSITORY_ROOT, "host", "production-artifact.config.json");
 
 /** The smallest config the gate can be driven with: one entry, one verification root, one dynamic module. */
@@ -72,7 +72,7 @@ function declaredModules(config) {
   ].sort();
 }
 
-const MAIN = 'import { child } from "../../tools/composition/child.js";\nexport const entry = child;\n';
+const MAIN = 'import { child } from "./composition/child.js";\nexport const entry = child;\n';
 const CHILD = "export const child = 1;\n";
 
 /**

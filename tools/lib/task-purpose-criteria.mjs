@@ -156,7 +156,7 @@ const criterion = (purpose, steps, { ordered = true, because, snapshot } = {}) =
  * What a task's reason rests on, one fact at a time.
  *
  * A `missingFact` sentence is a claim about TODAY's catalog, and until these declarations existed nothing re-read it:
- * `mine_ladder_to_depth` named `use_mine_ladder` as `Experimental` long after the action was promoted to
+ * `mine_ladder_to_depth` named `exit_mine` as `Experimental` long after the action was promoted to
  * `LiveVerified` with a live gate, and the tree went on answering "this task cannot be decided" for a criterion that
  * was writable. So the reason's load-bearing facts are declared in the closed vocabulary
  * `tools/check-stardew-task-gap-reasons.mjs` checks - a lifecycle, a postcondition, an action's presence, an evidence
@@ -728,7 +728,7 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
   ),
   tidy_and_repair: criterion(
     "debris was cleared and something placed was put away",
-    [step("break_resource_clump"), step("remove_placed_item")],
+    [step("break_resource_clump"), anyOf("clear_twig", "remove_placed_item")],
     { ordered: false },
   ),
   tend_the_animals: criterion(
@@ -830,24 +830,24 @@ export const TASK_PURPOSE_CRITERIA = Object.freeze({
       ],
     },
   ),
-  // WAS A GAP, AND THE GAP EXPIRED. It said the exit half `use_mine_ladder` was registered
+  // WAS A GAP, AND THE GAP EXPIRED. It said the exit half `exit_mine` was registered
   // `FarmhandActionLifecycle.Experimental` at a named line of `FarmhandActionDefinitions.cs`, so "the action is not
   // published, so no run can dispatch it and no receipt can prove a ladder was taken". The action is `LiveVerified` and
   // has been since it gained `run-stardew-native-local-player-use-mine-ladder-smoke.mjs`, a gate row in
   // `stardew-action-gate-descriptors.mjs`, a fixture scenario, and `check-stardew-promotion-parity` in
   // `harness-conformance.mjs` - and the line the reason cited now holds a different declaration, which is why the entry
   // went on reading as true. Both halves are published facts today: `enter_mine`'s `mine_entered` terminal names the
-  // level it entered, and `use_mine_ladder`'s `mine_left` terminal names the ladder and the level it left
+  // level it entered, and `exit_mine`'s `mine_left` terminal names the ladder and the level it left
   // (`from`, `question=ExitMine`, `response=Leave`, `ladder`), so the purpose is decided by two receipts in the order the
   // world saw them.
   mine_ladder_to_depth: criterion(
     "a mine level was worked deeper - down to the mine's second floor at least - something was broken there, and it was then left by its own exit ladder",
-    [step("enter_mine"), step("break_rock"), step("use_mine_ladder")],
+    [step("enter_mine"), step("break_rock"), step("exit_mine")],
     {
       snapshot: { deepestMineAtLeast: 2 },
       because:
         "`break_rock` between the two proves she worked a floor, and the snapshot's `mineLevel` proves it was below the " +
-        "entrance: `use_mine_ladder` alone is `mine_left`, the way UP (`UseMineLadderExitTests` pins that postcondition), " +
+        "entrance: `exit_mine` alone is `mine_left`, the way UP (`UseMineLadderExitTests` pins that postcondition), " +
         "so a ladder taken after entering proves a round trip and nothing more",
     },
   ),

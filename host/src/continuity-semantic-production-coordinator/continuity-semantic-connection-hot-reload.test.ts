@@ -22,7 +22,7 @@ import { once } from "node:events";
 import { rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test, { before } from "node:test";
+import test, { before, describe } from "node:test";
 import { canonicalTestRootSync } from "../test-support/canonical-test-root.test-support.js";
 import { bindVerifiedWindowsLockReclaimerForTest } from "../test-support/windows-lock-reclaimer.test-support.js";
 
@@ -325,169 +325,175 @@ const realWindowsMount = {
   skip: process.platform !== "win32" ? "requires real Windows production mount construction" : false,
 };
 
-test(
-  "an idle mounted Chat adopts a newly activated connection in place, byte-identically",
-  realWindowsMount,
-  async (t) => {
-    const root = canonicalTestRootSync("semantic-connection-hot-reload-");
+describe("concurrent cases", { concurrency: 3 }, () => {
+  test(
+    "an idle mounted Chat adopts a newly activated connection in place, byte-identically",
+    realWindowsMount,
+    async (t) => {
+      const root = canonicalTestRootSync("semantic-connection-hot-reload-");
+      try {
+        const observed = await runHotReloadScenario(root, "with-turns");
+        t.diagnostic(
+          JSON.stringify({
+            mountedOnA: observed.mountedOnA,
+            reloaded: observed.reloaded,
+            entries: observed.before.session.entries,
+            transcript: observed.before.transcript,
+          }),
+        );
+        // (a) The mount runs on the connection that was active when it opened, on the
+        // thinking level Pi clamped that model to (a mount clamps, so this reload must
+        // reach the same state).
+        assert.equal(observed.mountedOnA.status, "applied");
+        assert.equal(observed.mountedOnA.modelSelection.provider, "gamebuddy-openai-compatible");
+        assert.equal(observed.mountedOnA.modelSelection.modelId, "model-a");
+        // The Pi session itself records that model as the conversation's own.
+        assert.ok(
+          observed.before.session.entries.some(
+            (entry: unknown[]) =>
+              entry[0] === "model_change" && entry[1] === "gamebuddy-openai-compatible" && entry[2] === "model-a",
+          ),
+          `expected the mount's own model_change entry, got ${JSON.stringify(observed.before.session.entries)}`,
+        );
+        // (b) The player activates B...
+        assert.deepEqual(observed.activatedB, { provider: "OpenAI-compatible endpoint", modelId: "model-b" });
+        // (c) ...and the mounted runtime carries B, read back from the live session.
+        assert.equal(observed.reloaded.status, "applied");
+        assert.deepEqual(observed.reloaded.modelSelection, {
+          provider: "gamebuddy-openai-compatible",
+          modelId: "model-b",
+          thinkingLevel: observed.mountedOnA.modelSelection.thinkingLevel,
+        });
+        // While the transcript, the ledger and the Pi session's own entries are unchanged.
+        assert.equal(observed.unchanged.sessionText, true);
+        assert.equal(observed.unchanged.entries, true);
+        assert.equal(observed.unchanged.transcript, true);
+        assert.deepEqual(observed.after.transcript, observed.before.transcript);
+        assert.ok(observed.before.transcript.messages.length >= 3, "the Chat must hold a turn, not only its opening");
+        assert.equal(observed.before.transcript.ledger.status, "completed");
+        assert.equal(observed.after.transcript.ledger.status, "completed");
+      } finally {
+        cleanup(root);
+      }
+    },
+  );
+
+  test("a Chat holding nothing but its opening adopts it silently", realWindowsMount, async (t) => {
+    const root = canonicalTestRootSync("semantic-connection-hot-reload-opening-");
     try {
-      const observed = await runHotReloadScenario(root, "with-turns");
+      const observed = await runHotReloadScenario(root, "opening-only");
       t.diagnostic(
         JSON.stringify({
-          mountedOnA: observed.mountedOnA,
+          before: observed.before.transcript,
           reloaded: observed.reloaded,
-          entries: observed.before.session.entries,
-          transcript: observed.before.transcript,
+          after: observed.after.transcript,
         }),
       );
-      // (a) The mount runs on the connection that was active when it opened, on the
-      // thinking level Pi clamped that model to (a mount clamps, so this reload must
-      // reach the same state).
-      assert.equal(observed.mountedOnA.status, "applied");
-      assert.equal(observed.mountedOnA.modelSelection.provider, "gamebuddy-openai-compatible");
       assert.equal(observed.mountedOnA.modelSelection.modelId, "model-a");
-      // The Pi session itself records that model as the conversation's own.
-      assert.ok(
-        observed.before.session.entries.some(
-          (entry: unknown[]) =>
-            entry[0] === "model_change" && entry[1] === "gamebuddy-openai-compatible" && entry[2] === "model-a",
-        ),
-        `expected the mount's own model_change entry, got ${JSON.stringify(observed.before.session.entries)}`,
-      );
-      // (b) The player activates B...
-      assert.deepEqual(observed.activatedB, { provider: "OpenAI-compatible endpoint", modelId: "model-b" });
-      // (c) ...and the mounted runtime carries B, read back from the live session.
       assert.equal(observed.reloaded.status, "applied");
-      assert.deepEqual(observed.reloaded.modelSelection, {
-        provider: "gamebuddy-openai-compatible",
-        modelId: "model-b",
-        thinkingLevel: observed.mountedOnA.modelSelection.thinkingLevel,
-      });
-      // While the transcript, the ledger and the Pi session's own entries are unchanged.
+      assert.equal(observed.reloaded.modelSelection.modelId, "model-b");
+      // Nothing but the opening, and the reload added nothing to it.
+      assert.equal(observed.before.transcript.ledger, null);
+      assert.deepEqual(observed.after.transcript, observed.before.transcript);
       assert.equal(observed.unchanged.sessionText, true);
       assert.equal(observed.unchanged.entries, true);
-      assert.equal(observed.unchanged.transcript, true);
-      assert.deepEqual(observed.after.transcript, observed.before.transcript);
-      assert.ok(observed.before.transcript.messages.length >= 3, "the Chat must hold a turn, not only its opening");
-      assert.equal(observed.before.transcript.ledger.status, "completed");
-      assert.equal(observed.after.transcript.ledger.status, "completed");
     } finally {
       cleanup(root);
     }
-  },
-);
+  });
 
-test("a Chat holding nothing but its opening adopts it silently", realWindowsMount, async (t) => {
-  const root = canonicalTestRootSync("semantic-connection-hot-reload-opening-");
-  try {
-    const observed = await runHotReloadScenario(root, "opening-only");
-    t.diagnostic(
-      JSON.stringify({
-        before: observed.before.transcript,
-        reloaded: observed.reloaded,
-        after: observed.after.transcript,
-      }),
-    );
-    assert.equal(observed.mountedOnA.modelSelection.modelId, "model-a");
-    assert.equal(observed.reloaded.status, "applied");
-    assert.equal(observed.reloaded.modelSelection.modelId, "model-b");
-    // Nothing but the opening, and the reload added nothing to it.
-    assert.equal(observed.before.transcript.ledger, null);
-    assert.deepEqual(observed.after.transcript, observed.before.transcript);
-    assert.equal(observed.unchanged.sessionText, true);
-    assert.equal(observed.unchanged.entries, true);
-  } finally {
-    cleanup(root);
-  }
+  test(
+    "a Chat with a turn in flight keeps it, and the next prompt adopts the selection",
+    realWindowsMount,
+    async (t) => {
+      const root = canonicalTestRootSync("semantic-connection-hot-reload-in-flight-");
+      try {
+        const observed = await runHotReloadScenario(root, "in-flight");
+        t.diagnostic(
+          JSON.stringify({
+            ledger: observed.ledgerBefore,
+            reloaded: observed.reloaded,
+            promptStartedWith: observed.promptStartedWith,
+          }),
+        );
+        // The turn is real: accepted and durable, and not terminal.
+        assert.equal(observed.ledgerBefore.status, "accepted_queued");
+        assert.deepEqual(observed.activatedB, { provider: "OpenAI-compatible endpoint", modelId: "model-b" });
+        // (d) The reload refused by name and the runtime kept the model its turn started with...
+        assert.equal(observed.reloaded.status, "turn_in_flight");
+        assert.equal(observed.reloaded.modelSelection.provider, "gamebuddy-openai-compatible");
+        assert.equal(observed.reloaded.modelSelection.modelId, "model-a");
+        assert.equal(observed.unchanged.sessionText, true);
+        assert.equal(observed.unchanged.transcript, true);
+        // ...and the selection was not lost: the next prompt begins on B.
+        assert.deepEqual(observed.promptStartedWith, {
+          provider: "gamebuddy-openai-compatible",
+          modelId: "model-b",
+          thinkingLevel: observed.reloaded.modelSelection.thinkingLevel,
+        });
+      } finally {
+        cleanup(root);
+      }
+    },
+  );
+
+  /**
+   * The fresh install's whole journey, in the production authority and one real Pi session.
+   *
+   * This is the unit the owner's ruling needed proof for: a product with no model OPENS, and
+   * bringing the first connection later does not remount it. The scenario mounts before any
+   * connection exists, so every fact below is about that state rather than about a configured root
+   * degenerating into one.
+   */
+  test(
+    "a mount that opened with no model opens, refuses the send, and adopts the first connection in place",
+    realWindowsMount,
+    async (t) => {
+      const root = canonicalTestRootSync("semantic-connection-hot-reload-no-model-");
+      try {
+        const observed = await runHotReloadScenario(root, "no-model");
+        t.diagnostic(
+          JSON.stringify({
+            mounted: observed.mountedOnA,
+            refusal: observed.promptRefusal,
+            refusedTurn: observed.refusedTurn,
+            reloaded: observed.reloaded,
+            filesAtMount: observed.sessionFilesAtMount,
+            filesAfterReload: observed.sessionFilesAfterReload,
+          }),
+        );
+        // (a) It mounted. Not "it refused honestly" - the mount succeeded with nothing configured, and
+        // it answers `null` because the player has selected nothing. Naming Pi's `unknown` placeholder
+        // here would be a model the player never chose.
+        assert.deepEqual(observed.mountedOnA, { status: "applied", modelSelection: null });
+        // The mount is a real Pi session, not a placeholder shell: its file exists before anything is
+        // sent, which is what later makes acquiring a model a reload instead of a remount.
+        assert.equal(observed.sessionFilesAtMount.length, 1);
+
+        // (b) The send is refused at the point of use, and the turn settles durably failed. Pi's own
+        // prompt guard is what refuses: the session runs on its placeholder model, which has no
+        // configured auth, so nothing leaves the machine and no provider is contacted. The player-facing
+        // sentence is the surface's, worded from that durable `runtime_unavailable` - which is why the
+        // refusal does not have to be a message the player reads directly.
+        assert.match(String(observed.promptRefusal), /No API key found for the selected model/u);
+        assert.equal(observed.refusedTurn.status, "failed");
+        assert.equal(observed.refusedTurn.reason, "runtime_unavailable");
+
+        // (c) The player brings a connection. The ALREADY MOUNTED runtime adopts it...
+        assert.deepEqual(observed.activatedB, { provider: "OpenAI-compatible endpoint", modelId: "model-b" });
+        assert.equal(observed.reloaded.status, "applied");
+        assert.equal(observed.reloaded.modelSelection.provider, "gamebuddy-openai-compatible");
+        assert.equal(observed.reloaded.modelSelection.modelId, "model-b");
+        // ...without a remount: the same lease object (same thread/surface pair), the same single Pi
+        // session file, and the conversation's own record untouched by acquiring a model.
+        assert.deepEqual(observed.leaseAfterReload, {
+          chatThreadId: observed.chatThreadId,
+          chatSurfaceSessionId: observed.chatSurfaceSessionId,
+        });
+        assert.deepEqual(observed.sessionFilesAfterReload, observed.sessionFilesAtMount);
+      } finally {
+        cleanup(root);
+      }
+    },
+  );
 });
-
-test("a Chat with a turn in flight keeps it, and the next prompt adopts the selection", realWindowsMount, async (t) => {
-  const root = canonicalTestRootSync("semantic-connection-hot-reload-in-flight-");
-  try {
-    const observed = await runHotReloadScenario(root, "in-flight");
-    t.diagnostic(
-      JSON.stringify({
-        ledger: observed.ledgerBefore,
-        reloaded: observed.reloaded,
-        promptStartedWith: observed.promptStartedWith,
-      }),
-    );
-    // The turn is real: accepted and durable, and not terminal.
-    assert.equal(observed.ledgerBefore.status, "accepted_queued");
-    assert.deepEqual(observed.activatedB, { provider: "OpenAI-compatible endpoint", modelId: "model-b" });
-    // (d) The reload refused by name and the runtime kept the model its turn started with...
-    assert.equal(observed.reloaded.status, "turn_in_flight");
-    assert.equal(observed.reloaded.modelSelection.provider, "gamebuddy-openai-compatible");
-    assert.equal(observed.reloaded.modelSelection.modelId, "model-a");
-    assert.equal(observed.unchanged.sessionText, true);
-    assert.equal(observed.unchanged.transcript, true);
-    // ...and the selection was not lost: the next prompt begins on B.
-    assert.deepEqual(observed.promptStartedWith, {
-      provider: "gamebuddy-openai-compatible",
-      modelId: "model-b",
-      thinkingLevel: observed.reloaded.modelSelection.thinkingLevel,
-    });
-  } finally {
-    cleanup(root);
-  }
-});
-
-/**
- * The fresh install's whole journey, in the production authority and one real Pi session.
- *
- * This is the unit the owner's ruling needed proof for: a product with no model OPENS, and
- * bringing the first connection later does not remount it. The scenario mounts before any
- * connection exists, so every fact below is about that state rather than about a configured root
- * degenerating into one.
- */
-test(
-  "a mount that opened with no model opens, refuses the send, and adopts the first connection in place",
-  realWindowsMount,
-  async (t) => {
-    const root = canonicalTestRootSync("semantic-connection-hot-reload-no-model-");
-    try {
-      const observed = await runHotReloadScenario(root, "no-model");
-      t.diagnostic(
-        JSON.stringify({
-          mounted: observed.mountedOnA,
-          refusal: observed.promptRefusal,
-          refusedTurn: observed.refusedTurn,
-          reloaded: observed.reloaded,
-          filesAtMount: observed.sessionFilesAtMount,
-          filesAfterReload: observed.sessionFilesAfterReload,
-        }),
-      );
-      // (a) It mounted. Not "it refused honestly" - the mount succeeded with nothing configured, and
-      // it answers `null` because the player has selected nothing. Naming Pi's `unknown` placeholder
-      // here would be a model the player never chose.
-      assert.deepEqual(observed.mountedOnA, { status: "applied", modelSelection: null });
-      // The mount is a real Pi session, not a placeholder shell: its file exists before anything is
-      // sent, which is what later makes acquiring a model a reload instead of a remount.
-      assert.equal(observed.sessionFilesAtMount.length, 1);
-
-      // (b) The send is refused at the point of use, and the turn settles durably failed. Pi's own
-      // prompt guard is what refuses: the session runs on its placeholder model, which has no
-      // configured auth, so nothing leaves the machine and no provider is contacted. The player-facing
-      // sentence is the surface's, worded from that durable `runtime_unavailable` - which is why the
-      // refusal does not have to be a message the player reads directly.
-      assert.match(String(observed.promptRefusal), /No API key found for the selected model/u);
-      assert.equal(observed.refusedTurn.status, "failed");
-      assert.equal(observed.refusedTurn.reason, "runtime_unavailable");
-
-      // (c) The player brings a connection. The ALREADY MOUNTED runtime adopts it...
-      assert.deepEqual(observed.activatedB, { provider: "OpenAI-compatible endpoint", modelId: "model-b" });
-      assert.equal(observed.reloaded.status, "applied");
-      assert.equal(observed.reloaded.modelSelection.provider, "gamebuddy-openai-compatible");
-      assert.equal(observed.reloaded.modelSelection.modelId, "model-b");
-      // ...without a remount: the same lease object (same thread/surface pair), the same single Pi
-      // session file, and the conversation's own record untouched by acquiring a model.
-      assert.deepEqual(observed.leaseAfterReload, {
-        chatThreadId: observed.chatThreadId,
-        chatSurfaceSessionId: observed.chatSurfaceSessionId,
-      });
-      assert.deepEqual(observed.sessionFilesAfterReload, observed.sessionFilesAtMount);
-    } finally {
-      cleanup(root);
-    }
-  },
-);

@@ -111,3 +111,53 @@ test("orthogonal lifecycle actions on the same engine object pass cleanly", () =
   });
   assert.equal(verdict.status, "passed", JSON.stringify(verdict.violations));
 });
+
+test("U1 refuses a new shared-signature group whose single-row player choices are not ruled", () => {
+  const action = (actionId) => ({
+    actionId,
+    targetFamily: "weedTargets",
+    lifecycle: "published",
+    effect: "write",
+    argumentSchema: { x: {}, y: {} },
+    postcondition: { name: `cleared_${actionId}` },
+    nativeBinding: "Object.performToolAction",
+    effects: { declared: [], none: "addressed_row_only" },
+  });
+  const verdict = evaluateActionMinimality({
+    actions: [action("cut_weed_a"), action("cut_weed_b")],
+    inspectDispatches: new Map(),
+    clearingDeclarations: new Map(),
+  });
+  assert.equal(verdict.status, "failed");
+  assert.ok(
+    verdict.violations.some((finding) => finding.code === "shared_signature_unsplit:weedTargets|write|x,y"),
+    JSON.stringify(verdict.violations),
+  );
+});
+
+test("complete-surface mode refuses a stale multi-intent ruling when its group disappeared", () => {
+  const verdict = evaluateActionMinimality({
+    actions: [
+      {
+        actionId: "move_to_tile",
+        targetFamily: "tileTargets",
+        lifecycle: "published",
+        effect: "write",
+        argumentSchema: { x: {}, y: {} },
+        postcondition: { name: "target_reached" },
+        nativeBinding: null,
+        effects: { declared: [], none: "observation_only" },
+      },
+    ],
+    inspectDispatches: new Map(),
+    clearingDeclarations: new Map(),
+    assertCompleteSurface: true,
+  });
+  assert.equal(verdict.status, "failed");
+  assert.ok(
+    verdict.violations.some(
+      (finding) => finding.code === "stale_multi_intent_ruling:worldObjectTargets|write|expectedTargetId,x,y",
+    ),
+    JSON.stringify(verdict.violations),
+  );
+});

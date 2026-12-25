@@ -55,22 +55,25 @@ import {
   HOOK_CANDIDATE_SEMANTIC_KIND,
   heldWorldOf,
   IDLE_INTENTION_SEMANTIC_KIND,
+  MAX_BATCH_BYTES,
   PARTNER_PRESENCE_EDGE_SEMANTIC_KIND,
   type PlayerInput,
   type WorldFact,
 } from "./event-pump-contracts.js";
+import { ADAPTER_OBSERVATION_SEMANTIC_KIND } from "./game-adapter-host/observation-admission.js";
+import { formatLandmarkTopology } from "./game-landmark-topology.js";
 import { isStaticCarriedGear, prioritizeActionableInventoryRows } from "./game-lookup.js";
 import {
-  chestDisplayName,
   COUNTED_AFTER_THE_STEP,
+  chestDisplayName,
   formatBodyState,
   formatGameClock,
   formatGameEnvironmentFacts,
   formatRipeCrops,
   gameLocationName,
   isBodyBusyForRecall,
-  MAX_COUNTED_FAMILIES_NAMED,
   isSceneHoldDisposition,
+  MAX_COUNTED_FAMILIES_NAMED,
   MAX_TARGET_FAMILIES_SHOWN,
   NO_TARGET_FRESHNESS,
   nearbyTargetFamilies,
@@ -88,8 +91,10 @@ import { boundedField, MAX_WORLD_FACT_LINES } from "./model-field-budget.js";
 import type { ObservationEdge } from "./observation-compressor.js";
 import type { InFlightProgrammeReading } from "./program-status-wait.js";
 import { NO_REFUSAL_VOCABULARY, type RefusalVocabulary } from "./refusal-vocabulary/index.js";
-import { formatLandmarkTopology } from "./game-landmark-topology.js";
+import { isolateUntrustedPromptText, sanitizeUntrustedPromptText } from "./untrusted-prompt-content.js";
 
+/** One adapter observation field's share of a `<world-facts>` line, from the delivery byte bound and line cap. */
+const MAX_ADAPTER_OBSERVATION_FIELD_CHARS = Math.floor(MAX_BATCH_BYTES / MAX_WORLD_FACT_LINES);
 /**
  * The closed set of block names a delivery may use.
  *
@@ -2137,6 +2142,8 @@ function worldFactLine(fact: WorldFact, at: string, partnerObservationDigest?: s
       return null;
     case PARTNER_PRESENCE_EDGE_SEMANTIC_KIND:
       return partnerPresenceEdgeLine(fact, at, partnerObservationDigest);
+    case ADAPTER_OBSERVATION_SEMANTIC_KIND:
+      return adapterObservationLine(fact, at);
     case HOOK_CANDIDATE_SEMANTIC_KIND:
       return null;
     default:
@@ -2173,6 +2180,24 @@ function partnerPresenceEdgeLine(fact: WorldFact, at: string, partnerObservation
     return sentence(`- ${at}同伴动态变化：${edges.join("；")}`);
   }
   return sentence(genericWorldFactLine(fact, at, PARTNER_PRESENCE_EDGE_SEMANTIC_KIND));
+}
+
+function adapterObservationLine(fact: WorldFact, at: string): FactRendering | null {
+  const payload = fact.payload;
+  const rawKind = typeof payload.kind === "string" && payload.kind.length > 0 ? payload.kind : "observation";
+  const kind = sanitizeUntrustedPromptText(rawKind, MAX_ADAPTER_OBSERVATION_FIELD_CHARS) || "observation";
+  const rendered = typeof payload.rendered === "string" ? payload.rendered.trim() : "";
+  let structured = "";
+  if (payload.data !== undefined) {
+    try {
+      structured = JSON.stringify(payload.data) ?? "";
+    } catch {
+      structured = "";
+    }
+  }
+  const content = [rendered, structured].filter((part) => part !== "").join(" ");
+  const isolated = isolateUntrustedPromptText(content, MAX_ADAPTER_OBSERVATION_FIELD_CHARS);
+  return sentence(`- ${at}适配器观察（${kind}）：${isolated === "" ? "（无内容）" : isolated}`);
 }
 
 function extractPartnerDigestEdgeSummaries(digest: string): string[] {

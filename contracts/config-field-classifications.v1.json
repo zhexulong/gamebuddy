@@ -22,7 +22,7 @@
     "schema": "host/src/game-browser-contract/index.ts",
     "store": "host/src/games/stardew/stardew-player-settings.ts",
     "panel": "dialogue-web/src/components/GamePlayerSettings.tsx",
-    "runtimeConsumer": "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
+    "runtimeConsumer": "host/src/composition/stardew/player-launched-companion-target.ts",
     "liveFrame": "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
     "modPolicyReceiver": "integrations/stardew/ModEntry.cs"
   },
@@ -36,6 +36,12 @@
       "source": "modConfig",
       "name": "EnableLocalBridge",
       "class": "deployment_only"
+    },
+    {
+      "source": "modConfig",
+      "name": "InviteKey",
+      "class": "player_setting",
+      "domain": "controls"
     },
     {
       "source": "modConfig",

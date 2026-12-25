@@ -80,7 +80,7 @@
  * red-proof: history  the same commit's runner half shipped `连片最大的一块现在是 ${w}x${h} 格` in `morningStallNudgeLines`,
  *   read off the criterion field `largestRectangle`; the sentence injected into a copy of a scanned file is refused as
  *   `criterion_field_in_the_product_layer` AND `declared_dimension_in_the_product_layer` for the `3x20` it also states
- * red-proof: tree     the thirteen `3x20`/`20x3` comments in `host/src` (`game-connection.ts`, `game-world-vocabulary.ts`,
+ * red-proof: history  the thirteen `3x20`/`20x3` comments in `host/src` (`game-connection.ts`, `game-world-vocabulary.ts`,
  *   `local-stardew-bridge.ts`, `stardew-action-remedy.ts`, `body-program-packing.ts`, `body-program-script.ts`), the
  *   `3-wide, 20-long` phrase in `game-world-vocabulary.ts`, `mine_ladder_to_depth`/`town_market`, and
  *   `admittedActionIds` in `stardew-completion-contracts.ts` are findings on this tree's own bytes - twenty of them,
@@ -105,12 +105,6 @@ export const gateDeclaration = {
   domain: "product",
   tier: "l1",
   kind: "totality",
-  redProof: [
-    "history  the seven `host/src` files as they stood at `30e445ba7` read `failed (20 finding(s))`: `mine_delve` twice (from " +
-      "`d281707ab`), `mine_ladder_to_depth`, `town_market`, fourteen spellings of the declared `3x20`, and `admittedActionIds` twice",
-    "inject  either authority handed nothing -> `evaluation_vocabulary_empty`, blocked, exit 2 (the falsifier's own case); " +
-      "this tree reads `examined 437 file(s) · 71 term(s) · findings 0`, exit 0",
-  ],
 };
 
 // source-invariant: the facts this gate needs are DECLARATIONS - the days the rotation can hand out, the extent one criterion

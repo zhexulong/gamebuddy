@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import test from "node:test";
+import test, { describe } from "node:test";
 import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
 import { canonicalTestRoot } from "../test-support/canonical-test-root.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
@@ -123,162 +123,163 @@ async function writeSelections(root: string, paths: ReturnType<typeof resolveTav
   );
 }
 
-test("Companion Library persists inert selected companion metadata and Manage Chats opens exact threads", async () => {
-  const { root, paths, artifacts, service, threads } = await setup();
-  try {
-    const companion = await service.createNewCompanion({
-      companionId: "companion",
-      continuityId: "continuity",
-      name: "Buddy",
-      profileId: "profile",
-      profileRevision: 1,
-      profileHash: hash,
-    });
-    assert.equal(companion.name, "Buddy");
-    assert.deepEqual(
-      (await service.listCompanions()).map((item) => item.companionId),
-      ["companion"],
-    );
-    await writeSelections(root, paths);
-    const created = await service.createNewChat({
+const selectionCases = [
+  {
+    kind: "persona",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.playerRoot, "personas", "persona"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      personaId: "wrong-persona",
+      name: "Wrong",
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
       chatThreadId: "thread",
       chatSurfaceSessionId: "surface",
       personaId: "persona",
+      opening: { kind: "blank" },
+    }),
+    error: /invalid_tavern_selection/,
+  },
+  {
+    kind: "scenario",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.companionRoot, "scenarios", "scenario"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      scenarioId: "wrong-scenario",
+      name: "Wrong scenario",
+      description: "A mismatched scenario fixture.",
+      text: "Wrong",
+      provenance: "authored" as const,
+      owner: "chat_override" as const,
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+      chatThreadId: "thread",
+      chatSurfaceSessionId: "surface",
       scenarioId: "scenario",
-      opening: { kind: "greeting", greetingSetId: "greetings", variantId: "alternate", messageId: "opening" },
-    });
-    assert.deepEqual(
-      created.messages.map((item) => item.text),
-      ["Welcome back."],
-    );
-    assert.deepEqual(created.thread.stableArtifactBindings, [
-      {
-        kind: "persona",
-        sourceId: "persona",
-        revision: 2,
-        canonicalHash: (
-          await artifacts.read(
-            tavernRevisionPath(join(paths.playerRoot, "personas", "persona"), 2),
-            validateTavernArtifact,
-          )
-        ).canonicalHash,
-      },
-      {
-        kind: "scenario",
-        sourceId: "scenario",
-        revision: 2,
-        canonicalHash: (
-          await artifacts.read(
-            tavernRevisionPath(join(paths.companionRoot, "scenarios", "scenario"), 2),
-            validateTavernArtifact,
-          )
-        ).canonicalHash,
-      },
-    ]);
-    assert.equal(created.messages[0]!.greetingSource!.sourceRevision, 2);
-    assert.equal(
-      created.messages[0]!.greetingSource!.canonicalHash,
-      (
-        await artifacts.read(
-          tavernRevisionPath(join(paths.companionRoot, "greetings", "greetings"), 2),
-          validateTavernArtifact,
-        )
-      ).canonicalHash,
-    );
-    assert.equal(created.thread.personaId, "persona");
-    assert.equal(created.thread.scenarioId, "scenario");
-    assert.deepEqual(
-      (await service.listChats()).map((item) => item.chatThreadId),
-      ["thread"],
-    );
-    assert.deepEqual(await service.openChat("thread", "surface"), created);
-    // Library only validates the exact inert mapping; the runtime owner is
-    // solely responsible for committing active selection after Pi activation.
-    await assert.rejects(service.openChat("thread", "other"), /chat_thread_surface_mismatch/);
-  } finally {
-    threads.close?.();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+      opening: { kind: "blank" },
+    }),
+    error: /invalid_tavern_selection/,
+  },
+  {
+    kind: "dialogue examples",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) =>
+      join(paths.companionRoot, "dialogue-examples", "examples"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      examplesId: "wrong-examples",
+      blocks: ["Wrong"],
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+      chatThreadId: "thread",
+      chatSurfaceSessionId: "surface",
+      dialogueExamplesId: "examples",
+      opening: { kind: "blank" },
+    }),
+    error: /invalid_tavern_selection/,
+  },
+  {
+    kind: "greeting",
+    directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.companionRoot, "greetings", "greetings"),
+    artifact: (revision: number) => ({
+      schemaVersion: 1 as const,
+      revision,
+      greetingSetId: "wrong-greetings",
+      variants: [{ variantId: "alternate", text: "Wrong" }],
+    }),
+    request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+      chatThreadId: "thread",
+      chatSurfaceSessionId: "surface",
+      opening: { kind: "greeting", greetingSetId: "greetings", variantId: "alternate" },
+    }),
+    error: /invalid_tavern_greeting/,
+  },
+] as const;
 
-test("New Chat rejects corrupt, mismatched, and junk revisions on each Library selection path without lower fallback", async () => {
-  const selections = [
-    {
-      kind: "persona",
-      directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.playerRoot, "personas", "persona"),
-      artifact: (revision: number) => ({
-        schemaVersion: 1 as const,
-        revision,
-        personaId: "wrong-persona",
-        name: "Wrong",
-      }),
-      request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
+describe("concurrent cases", { concurrency: 3 }, () => {
+  test("Companion Library persists inert selected companion metadata and Manage Chats opens exact threads", async () => {
+    const { root, paths, artifacts, service, threads } = await setup();
+    try {
+      const companion = await service.createNewCompanion({
+        companionId: "companion",
+        continuityId: "continuity",
+        name: "Buddy",
+        profileId: "profile",
+        profileRevision: 1,
+        profileHash: hash,
+      });
+      assert.equal(companion.name, "Buddy");
+      assert.deepEqual(
+        (await service.listCompanions()).map((item) => item.companionId),
+        ["companion"],
+      );
+      await writeSelections(root, paths);
+      const created = await service.createNewChat({
         chatThreadId: "thread",
         chatSurfaceSessionId: "surface",
         personaId: "persona",
-        opening: { kind: "blank" },
-      }),
-      error: /invalid_tavern_selection/,
-    },
-    {
-      kind: "scenario",
-      directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.companionRoot, "scenarios", "scenario"),
-      artifact: (revision: number) => ({
-        schemaVersion: 1 as const,
-        revision,
-        scenarioId: "wrong-scenario",
-        name: "Wrong scenario",
-        description: "A mismatched scenario fixture.",
-        text: "Wrong",
-        provenance: "authored" as const,
-        owner: "chat_override" as const,
-      }),
-      request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
-        chatThreadId: "thread",
-        chatSurfaceSessionId: "surface",
         scenarioId: "scenario",
-        opening: { kind: "blank" },
-      }),
-      error: /invalid_tavern_selection/,
-    },
-    {
-      kind: "dialogue examples",
-      directory: (paths: ReturnType<typeof resolveTavernPaths>) =>
-        join(paths.companionRoot, "dialogue-examples", "examples"),
-      artifact: (revision: number) => ({
-        schemaVersion: 1 as const,
-        revision,
-        examplesId: "wrong-examples",
-        blocks: ["Wrong"],
-      }),
-      request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
-        chatThreadId: "thread",
-        chatSurfaceSessionId: "surface",
-        dialogueExamplesId: "examples",
-        opening: { kind: "blank" },
-      }),
-      error: /invalid_tavern_selection/,
-    },
-    {
-      kind: "greeting",
-      directory: (paths: ReturnType<typeof resolveTavernPaths>) => join(paths.companionRoot, "greetings", "greetings"),
-      artifact: (revision: number) => ({
-        schemaVersion: 1 as const,
-        revision,
-        greetingSetId: "wrong-greetings",
-        variants: [{ variantId: "alternate", text: "Wrong" }],
-      }),
-      request: (): Parameters<ReturnType<typeof createTavernLibraryService>["createNewChat"]>[0] => ({
-        chatThreadId: "thread",
-        chatSurfaceSessionId: "surface",
-        opening: { kind: "greeting", greetingSetId: "greetings", variantId: "alternate" },
-      }),
-      error: /invalid_tavern_greeting/,
-    },
-  ] as const;
-  for (const selection of selections) {
+        opening: { kind: "greeting", greetingSetId: "greetings", variantId: "alternate", messageId: "opening" },
+      });
+      assert.deepEqual(
+        created.messages.map((item) => item.text),
+        ["Welcome back."],
+      );
+      assert.deepEqual(created.thread.stableArtifactBindings, [
+        {
+          kind: "persona",
+          sourceId: "persona",
+          revision: 2,
+          canonicalHash: (
+            await artifacts.read(
+              tavernRevisionPath(join(paths.playerRoot, "personas", "persona"), 2),
+              validateTavernArtifact,
+            )
+          ).canonicalHash,
+        },
+        {
+          kind: "scenario",
+          sourceId: "scenario",
+          revision: 2,
+          canonicalHash: (
+            await artifacts.read(
+              tavernRevisionPath(join(paths.companionRoot, "scenarios", "scenario"), 2),
+              validateTavernArtifact,
+            )
+          ).canonicalHash,
+        },
+      ]);
+      assert.equal(created.messages[0]!.greetingSource!.sourceRevision, 2);
+      assert.equal(
+        created.messages[0]!.greetingSource!.canonicalHash,
+        (
+          await artifacts.read(
+            tavernRevisionPath(join(paths.companionRoot, "greetings", "greetings"), 2),
+            validateTavernArtifact,
+          )
+        ).canonicalHash,
+      );
+      assert.equal(created.thread.personaId, "persona");
+      assert.equal(created.thread.scenarioId, "scenario");
+      assert.deepEqual(
+        (await service.listChats()).map((item) => item.chatThreadId),
+        ["thread"],
+      );
+      assert.deepEqual(await service.openChat("thread", "surface"), created);
+      // Library only validates the exact inert mapping; the runtime owner is
+      // solely responsible for committing active selection after Pi activation.
+      await assert.rejects(service.openChat("thread", "other"), /chat_thread_surface_mismatch/);
+    } finally {
+      threads.close?.();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  for (const selection of selectionCases) {
     for (const invalid of ["corrupt-highest", "mismatched-highest", "junk-filename"] as const) {
-      await test(`${selection.kind} selection rejects ${invalid}`, async () => {
+      test(`${selection.kind} selection rejects ${invalid}`, async () => {
         const { root, paths, service, threads } = await setup();
         try {
           await service.createNewCompanion({
@@ -309,221 +310,225 @@ test("New Chat rejects corrupt, mismatched, and junk revisions on each Library s
       });
     }
   }
-});
 
-test("Library companion enumeration and current companion fail closed for corrupt companion records", async () => {
-  const { root, paths, service, threads } = await setup();
-  try {
-    await service.createNewCompanion({
-      companionId: "companion",
-      continuityId: "continuity",
-      name: "Buddy",
-      profileId: "profile",
-      profileRevision: 1,
-      profileHash: hash,
-    });
-    const companionPath = join(paths.companionRoot, "companion.json");
-    await writeFile(companionPath, "{ corrupt", "utf8");
-    await assert.rejects(service.listCompanions(), /tavern_artifact_unreadable/);
-    await assert.rejects(
-      service.createNewChat({ chatThreadId: "thread", chatSurfaceSessionId: "surface", opening: { kind: "blank" } }),
-      /tavern_artifact_unreadable/,
-    );
-  } finally {
-    threads.close?.();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+  test("Library companion enumeration and current companion fail closed for corrupt companion records", async () => {
+    const { root, paths, service, threads } = await setup();
+    try {
+      await service.createNewCompanion({
+        companionId: "companion",
+        continuityId: "continuity",
+        name: "Buddy",
+        profileId: "profile",
+        profileRevision: 1,
+        profileHash: hash,
+      });
+      const companionPath = join(paths.companionRoot, "companion.json");
+      await writeFile(companionPath, "{ corrupt", "utf8");
+      await assert.rejects(service.listCompanions(), /tavern_artifact_unreadable/);
+      await assert.rejects(
+        service.createNewChat({ chatThreadId: "thread", chatSurfaceSessionId: "surface", opening: { kind: "blank" } }),
+        /tavern_artifact_unreadable/,
+      );
+    } finally {
+      threads.close?.();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 
-test("New Chat requires the companion record the seed installs, and refuses an unverified greeting", async () => {
-  const { root, paths, service, threads } = await setup();
-  try {
-    // No `companion.json`: the seed installs that record through the library's
-    // own creation path, so its absence means the two producers of the record
-    // disagree. The library fails closed instead of opening a Chat on a record
-    // it never wrote - a missing artifact is never the ordinary case.
-    await assert.rejects(
-      service.createNewChat({ chatThreadId: "thread", chatSurfaceSessionId: "surface", opening: { kind: "blank" } }),
-      /tavern_artifact_unreadable/,
-    );
+  test("New Chat requires the companion record the seed installs, and refuses an unverified greeting", async () => {
+    const { root, paths, service, threads } = await setup();
+    try {
+      // No `companion.json`: the seed installs that record through the library's
+      // own creation path, so its absence means the two producers of the record
+      // disagree. The library fails closed instead of opening a Chat on a record
+      // it never wrote - a missing artifact is never the ordinary case.
+      await assert.rejects(
+        service.createNewChat({ chatThreadId: "thread", chatSurfaceSessionId: "surface", opening: { kind: "blank" } }),
+        /tavern_artifact_unreadable/,
+      );
 
-    await service.createNewCompanion({
-      companionId: "companion",
-      continuityId: "continuity",
-      name: "Buddy",
-      profileId: "profile",
-      profileRevision: 1,
-      profileHash: hash,
-    });
-    const state = await service.createNewChat({
-      chatThreadId: "thread",
-      chatSurfaceSessionId: "surface",
-      opening: { kind: "blank" },
-    });
-    assert.equal(state.messages.length, 0);
-    assert.equal(state.thread.companionId, "companion");
-    assert.equal(state.thread.continuityId, "continuity");
+      await service.createNewCompanion({
+        companionId: "companion",
+        continuityId: "continuity",
+        name: "Buddy",
+        profileId: "profile",
+        profileRevision: 1,
+        profileHash: hash,
+      });
+      const state = await service.createNewChat({
+        chatThreadId: "thread",
+        chatSurfaceSessionId: "surface",
+        opening: { kind: "blank" },
+      });
+      assert.equal(state.messages.length, 0);
+      assert.equal(state.thread.companionId, "companion");
+      assert.equal(state.thread.continuityId, "continuity");
 
-    await writeSelections(root, paths);
-    await assert.rejects(
-      service.createNewChat({
-        chatThreadId: "thread-two",
-        chatSurfaceSessionId: "surface-two",
-        opening: { kind: "greeting", greetingSetId: "greetings", variantId: "missing" },
-      }),
-      /tavern_greeting_variant_not_found/,
-    );
-  } finally {
-    threads.close?.();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+      await writeSelections(root, paths);
+      await assert.rejects(
+        service.createNewChat({
+          chatThreadId: "thread-two",
+          chatSurfaceSessionId: "surface-two",
+          opening: { kind: "greeting", greetingSetId: "greetings", variantId: "missing" },
+        }),
+        /tavern_greeting_variant_not_found/,
+      );
+    } finally {
+      threads.close?.();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 
-test("createNewChat consumes provisioned scenario and first greeting opening with M0 binding", async () => {
-  const { root, paths, artifacts, service, threads } = await setup();
-  try {
-    await service.createNewCompanion({
-      companionId: "companion",
-      continuityId: "continuity",
-      name: "Buddy",
-      profileId: "profile",
-      profileRevision: 1,
-      profileHash: hash,
-    });
+  test("createNewChat consumes provisioned scenario and first greeting opening with M0 binding", async () => {
+    const { root, paths, artifacts, service, threads } = await setup();
+    try {
+      await service.createNewCompanion({
+        companionId: "companion",
+        continuityId: "continuity",
+        name: "Buddy",
+        profileId: "profile",
+        profileRevision: 1,
+        profileHash: hash,
+      });
 
-    const scenarioService = createScenarioManagementService(artifacts, paths.companionRoot);
-    const greetingService = createGreetingManagementService(artifacts, paths.companionRoot);
+      const scenarioService = createScenarioManagementService(artifacts, paths.companionRoot);
+      const greetingService = createGreetingManagementService(artifacts, paths.companionRoot);
 
-    await scenarioService.create({
-      name: "Default Scenario",
-      description: "You and Buddy sit by the fireplace in the tavern.",
-    });
-    await greetingService.create({
-      label: "Initial Greeting",
-      variants: [{ label: "Default", text: "Greetings, traveler! Pull up a chair." }],
-    });
+      await scenarioService.create({
+        name: "Default Scenario",
+        description: "You and Buddy sit by the fireplace in the tavern.",
+      });
+      await greetingService.create({
+        label: "Initial Greeting",
+        variants: [{ label: "Default", text: "Greetings, traveler! Pull up a chair." }],
+      });
 
-    const digest = createHash("sha256").update(resolve(paths.companionRoot), "utf8").digest("hex").slice(0, 32);
-    const scenarioId = `player-scenario-${digest}`;
-    const greetingSetId = `greeting-set-${digest}`;
+      const digest = createHash("sha256").update(resolve(paths.companionRoot), "utf8").digest("hex").slice(0, 32);
+      const scenarioId = `player-scenario-${digest}`;
+      const greetingSetId = `greeting-set-${digest}`;
 
-    const chatState = await service.createNewChat({
-      chatThreadId: "thread-narrative",
-      chatSurfaceSessionId: "surface-narrative",
-      scenarioId,
-      opening: {
-        kind: "greeting",
-        greetingSetId,
-        variantId: "greeting-1",
-        messageId: "msg-first-greeting",
-      },
-    });
+      const chatState = await service.createNewChat({
+        chatThreadId: "thread-narrative",
+        chatSurfaceSessionId: "surface-narrative",
+        scenarioId,
+        opening: {
+          kind: "greeting",
+          greetingSetId,
+          variantId: "greeting-1",
+          messageId: "msg-first-greeting",
+        },
+      });
 
-    assert.equal(chatState.messages.length, 1);
-    assert.equal(chatState.messages[0]?.text, "Greetings, traveler! Pull up a chair.");
-    assert.equal(chatState.messages[0]?.messageId, "msg-first-greeting");
+      assert.equal(chatState.messages.length, 1);
+      assert.equal(chatState.messages[0]?.text, "Greetings, traveler! Pull up a chair.");
+      assert.equal(chatState.messages[0]?.messageId, "msg-first-greeting");
 
-    const scenarioBinding = chatState.thread.stableArtifactBindings?.find((b) => b.kind === "scenario");
-    assert.ok(scenarioBinding !== undefined);
-    assert.equal(scenarioBinding.sourceId, scenarioId);
-    assert.equal(scenarioBinding.revision, 1);
-  } finally {
-    threads.close?.();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+      const scenarioBinding = chatState.thread.stableArtifactBindings?.find((b) => b.kind === "scenario");
+      assert.ok(scenarioBinding !== undefined);
+      assert.equal(scenarioBinding.sourceId, scenarioId);
+      assert.equal(scenarioBinding.revision, 1);
+    } finally {
+      threads.close?.();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 
-test("New Chat opening variants are recorded on the unlocked chat, read back durably, and refused once sealed", async () => {
-  const { root, paths, artifacts, service, threads } = await setup();
-  try {
-    await service.createNewCompanion({
-      companionId: "companion",
-      continuityId: "continuity",
-      name: "Buddy",
-      profileId: "profile",
-      profileRevision: 1,
-      profileHash: hash,
-    });
-    await artifacts.write(
-      tavernRevisionPath(join(paths.companionRoot, "greetings", "openings"), 1),
-      {
-        schemaVersion: 1,
-        revision: 1,
-        greetingSetId: "openings",
-        label: "Openings",
-        variants: [
-          { variantId: "greeting-1", label: "Default", text: "Hello there." },
-          { variantId: "greeting-2", label: "Warm", text: "Good to see you again." },
-          { variantId: "greeting-3", label: "Brief", text: "Hey." },
-        ],
-      },
-      validateTavernArtifact,
-    );
-    const created = await service.createNewChat({
-      chatThreadId: "thread",
-      chatSurfaceSessionId: "surface",
-      opening: { kind: "greeting", greetingSetId: "openings", variantId: "greeting-1", messageId: "opening" },
-    });
-    assert.equal(created.messages[0]?.greetingSource?.variantId, "greeting-1");
+  test("New Chat opening variants are recorded on the unlocked chat, read back durably, and refused once sealed", async () => {
+    const { root, paths, artifacts, service, threads } = await setup();
+    try {
+      await service.createNewCompanion({
+        companionId: "companion",
+        continuityId: "continuity",
+        name: "Buddy",
+        profileId: "profile",
+        profileRevision: 1,
+        profileHash: hash,
+      });
+      await artifacts.write(
+        tavernRevisionPath(join(paths.companionRoot, "greetings", "openings"), 1),
+        {
+          schemaVersion: 1,
+          revision: 1,
+          greetingSetId: "openings",
+          label: "Openings",
+          variants: [
+            { variantId: "greeting-1", label: "Default", text: "Hello there." },
+            { variantId: "greeting-2", label: "Warm", text: "Good to see you again." },
+            { variantId: "greeting-3", label: "Brief", text: "Hey." },
+          ],
+        },
+        validateTavernArtifact,
+      );
+      const created = await service.createNewChat({
+        chatThreadId: "thread",
+        chatSurfaceSessionId: "surface",
+        opening: { kind: "greeting", greetingSetId: "openings", variantId: "greeting-1", messageId: "opening" },
+      });
+      assert.equal(created.messages[0]?.greetingSource?.variantId, "greeting-1");
 
-    // The choice is RECORDED, not merely accepted: a fresh durable read (not the
-    // returned object) must observe the chosen variant on the opening message.
-    await service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", direction: "next" });
-    const reread = await threads.resumeThread("thread", "surface");
-    assert.equal(reread.messages[0]?.greetingSource?.variantId, "greeting-2");
-    assert.equal(reread.messages[0]?.text, "Good to see you again.");
-    assert.equal(
-      reread.thread.openingSelection.kind === "greeting" ? reread.thread.openingSelection.source.variantId : null,
-      "greeting-2",
-    );
+      // The choice is RECORDED, not merely accepted: a fresh durable read (not the
+      // returned object) must observe the chosen variant on the opening message.
+      await service.commitOpeningVariant({
+        chatThreadId: "thread",
+        chatSurfaceSessionId: "surface",
+        direction: "next",
+      });
+      const reread = await threads.resumeThread("thread", "surface");
+      assert.equal(reread.messages[0]?.greetingSource?.variantId, "greeting-2");
+      assert.equal(reread.messages[0]?.text, "Good to see you again.");
+      assert.equal(
+        reread.thread.openingSelection.kind === "greeting" ? reread.thread.openingSelection.source.variantId : null,
+        "greeting-2",
+      );
 
-    // A targeted index is exact, and an out-of-range one is a bounded refusal rather
-    // than a silent no-op.
-    await service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", targetIndex: 2 });
-    const targeted = await threads.resumeThread("thread", "surface");
-    assert.equal(targeted.messages[0]?.greetingSource?.variantId, "greeting-3");
-    await assert.rejects(
-      service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", targetIndex: 9 }),
-      /chat_opening_variant_not_found/,
-    );
+      // A targeted index is exact, and an out-of-range one is a bounded refusal rather
+      // than a silent no-op.
+      await service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", targetIndex: 2 });
+      const targeted = await threads.resumeThread("thread", "surface");
+      assert.equal(targeted.messages[0]?.greetingSource?.variantId, "greeting-3");
+      await assert.rejects(
+        service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", targetIndex: 9 }),
+        /chat_opening_variant_not_found/,
+      );
 
-    // The first player message seals the opening; the choice is then refused with its
-    // bounded code and the durable variant is untouched.
-    await threads.appendPlayer("thread", { messageId: "player_1", text: "Hi", occurredAtMs: 11 });
-    await assert.rejects(
-      service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", direction: "prev" }),
-      /chat_opening_locked/,
-    );
-    const sealed = await threads.resumeThread("thread", "surface");
-    assert.equal(sealed.messages[0]?.greetingSource?.variantId, "greeting-3");
-  } finally {
-    threads.close?.();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+      // The first player message seals the opening; the choice is then refused with its
+      // bounded code and the durable variant is untouched.
+      await threads.appendPlayer("thread", { messageId: "player_1", text: "Hi", occurredAtMs: 11 });
+      await assert.rejects(
+        service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", direction: "prev" }),
+        /chat_opening_locked/,
+      );
+      const sealed = await threads.resumeThread("thread", "surface");
+      assert.equal(sealed.messages[0]?.greetingSource?.variantId, "greeting-3");
+    } finally {
+      threads.close?.();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 
-test("a Chat whose opening is not a greeting refuses the opening choice with a bounded code", async () => {
-  const { root, service, threads } = await setup();
-  try {
-    await service.createNewCompanion({
-      companionId: "companion",
-      continuityId: "continuity",
-      name: "Buddy",
-      profileId: "profile",
-      profileRevision: 1,
-      profileHash: hash,
-    });
-    await service.createNewChat({
-      chatThreadId: "thread",
-      chatSurfaceSessionId: "surface",
-      opening: { kind: "blank" },
-    });
-    await assert.rejects(
-      service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", direction: "next" }),
-      /chat_opening_not_greeting/,
-    );
-  } finally {
-    threads.close?.();
-    await rm(root, { recursive: true, force: true });
-  }
+  test("a Chat whose opening is not a greeting refuses the opening choice with a bounded code", async () => {
+    const { root, service, threads } = await setup();
+    try {
+      await service.createNewCompanion({
+        companionId: "companion",
+        continuityId: "continuity",
+        name: "Buddy",
+        profileId: "profile",
+        profileRevision: 1,
+        profileHash: hash,
+      });
+      await service.createNewChat({
+        chatThreadId: "thread",
+        chatSurfaceSessionId: "surface",
+        opening: { kind: "blank" },
+      });
+      await assert.rejects(
+        service.commitOpeningVariant({ chatThreadId: "thread", chatSurfaceSessionId: "surface", direction: "next" }),
+        /chat_opening_not_greeting/,
+      );
+    } finally {
+      threads.close?.();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

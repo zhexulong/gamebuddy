@@ -552,13 +552,9 @@ test("a candidate's own line carries where it is, so two installations are not o
   // With a location the row states it, and the parentheses are the locale's own.
   assert.equal(installationCandidateLabel(en, "D: · SteamLibrary"), "Stardew Valley (D: · SteamLibrary)");
   assert.equal(installationCandidateLabel(zh, "D: · SteamLibrary"), "《星露谷物语》（D: · SteamLibrary）");
-  // The property two rows depend on: equal when they agree, different when they do not.
+  // The property two rows depend on: different locations stay different rows.
   assert.notEqual(
     installationCandidateLabel(en, "C: · Steam"),
-    installationCandidateLabel(en, "D: · SteamLibrary"),
-  );
-  assert.equal(
-    installationCandidateLabel(en, "D: · SteamLibrary"),
     installationCandidateLabel(en, "D: · SteamLibrary"),
   );
 });
@@ -692,110 +688,6 @@ test("the instance reads the exit the Host published, code and all, in both lang
   assert.ok(!withoutExit.includes("exit code"), "the panel invented an exit code");
 });
 
-test("the cabin read's exit refusal reaches the player as the ending it is, not as a retry", () => {
-  const cabinReadRefused = () => new ComposedReferenceGameProblemError("stardew_player_host_exited", 409);
-  for (const locale of locales) {
-    const labels = messages(locale);
-    const view = composedProblemView(cabinReadRefused(), labels);
-    assert.equal(view.kind, "problem");
-    assert.ok(view.title.length > 0 && view.detail.length > 0, `${locale} has no sentence for the refusal`);
-    assert.ok(!view.title.includes("stardew_player_host_exited"), `${locale} prints the raw code`);
-    assert.ok(!view.detail.includes("stardew_player_host_exited"), `${locale} prints the raw code`);
-    // It is a refusal, not an unsettled operation: the read did not happen and cannot.
-    assert.deepEqual(gameOperationFailure(cabinReadRefused(), labels), {
-      kind: "refused",
-      sentence: view.detail,
-    });
-    // The step is the one that can change the answer. Restarting GameBuddy is what a
-    // quarantined lifecycle needs; "read it again" is the retry that cannot help.
-    assert.equal(view.step.kind, "outside_surface");
-    assert.equal(view.step.step, "restart_gamebuddy");
-    // The negative: the same read with no exit reported keeps the "we do not know" sentence,
-    // which is a retry - so the two situations really do read differently.
-    const unknown = composedProblemView(new ComposedReferenceGameProblemError("state_unavailable", 503), labels);
-    assert.notEqual(unknown.title, view.title, `${locale} reads "gone" and "unknown" the same way`);
-    assert.equal(unknown.step.kind, "control");
-    assert.ok(
-      !unknown.detail.includes("{{code}}") && !unknown.title.includes("{{code}}"),
-      `${locale} left a template marker in the unknown sentence`,
-    );
-  }
-});
-
-/**
- * The create the player can answer: the world a new farm would be registered on is the player's own,
- * kept rather than replaced. The refusal used to arrive as `state_unavailable`, i.e. as "reload and
- * try again" - advice that fails identically on that slot. Its step is the one that can work: the
- * resume control, which is why the said_as phrase is that control's own label.
- */
-test("a create whose world is already the player's names the resume step, not a retry", (t) => {
-  for (const locale of locales) {
-    const labels = messages(locale);
-    // The negative half of the distinction: a create that could not happen (the composition has no
-    // world-creation seam) keeps the generic sentence, so the two facts cannot read alike.
-    const unavailable = composedProblemView(
-      new ComposedReferenceGameProblemError("state_unavailable", 409, "request-1", "stardew_game_world_creation_unavailable"),
-      labels,
-    );
-    assert.equal(unavailable.title, labels.gameProblemStateUnavailableTitle, `${locale} moved the generic sentence`);
-
-    const held = () => new ComposedReferenceGameProblemError("stardew_game_create_world_held_by_player", 409);
-    const view = composedProblemView(held(), labels);
-    assert.equal(view.kind, "problem");
-    assert.equal(view.title, labels.gameProblemCreateWorldHeldTitle, `${locale} words the refusal twice`);
-    assert.equal(view.detail, labels.gameProblemCreateWorldHeldDetail, `${locale} words the refusal twice`);
-    assert.ok(!view.detail.includes("stardew_game_create_world_held_by_player"), `${locale} prints the raw code`);
-    assert.notEqual(view.title, unavailable.title, `${locale} reads "the world is yours" and "unavailable" the same way`);
-    // It is a refusal - the Host stated no world was created - and its step is the resume control,
-    // which this card cannot draw, so the detail names it.
-    assert.deepEqual(gameOperationFailure(held(), labels), { kind: "refused", sentence: view.detail });
-    assert.equal(view.step.kind, "control");
-    assert.equal(view.step.id, "game-resume");
-    assert.ok(view.detail.includes(labels.gameResume), `${locale} does not name the control the step is`);
-    t.diagnostic(`${locale}: ${view.title} | ${view.detail}`);
-  }
-});
-
-/**
- * The create whose slot an earlier attempt of this product's own still holds. Nothing was finalized
- * and nothing released, so the leftover attempt is what has to end - the same step as the
- * registration an earlier attempt still holds, and a different one from the world above.
- */
-test("a create whose slot an earlier attempt holds names the restart step, not the resume one", (t) => {
-  for (const locale of locales) {
-    const labels = messages(locale);
-    const held = () => new ComposedReferenceGameProblemError("stardew_game_create_slot_held_by_earlier_attempt", 409);
-    const view = composedProblemView(held(), labels);
-    assert.equal(view.kind, "problem");
-    assert.equal(view.title, labels.gameProblemCreateSlotHeldTitle, `${locale} words the refusal twice`);
-    assert.equal(view.detail, labels.gameProblemCreateSlotHeldDetail, `${locale} words the refusal twice`);
-    assert.ok(!view.detail.includes("stardew_game_create_slot_held_by_earlier_attempt"), `${locale} prints the raw code`);
-    assert.deepEqual(gameOperationFailure(held(), labels), { kind: "refused", sentence: view.detail });
-    assert.equal(view.step.kind, "outside_surface");
-    assert.equal(view.step.step, "restart_gamebuddy");
-    // The two create refusals are two sentences with two steps: one asks the player to resume the
-    // world they already have, the other to close out an attempt of GameBuddy's own.
-    const other = composedProblemView(new ComposedReferenceGameProblemError("stardew_game_create_world_held_by_player", 409), labels);
-    assert.notEqual(view.title, other.title, `${locale} reads both create refusals the same way`);
-    assert.notEqual(view.detail, other.detail, `${locale} reads both create refusals the same way`);
-    t.diagnostic(`${locale}: ${view.title} | ${view.detail}`);
-  }
-});
-
-/**
- * THE SELECTION VOCABULARY, read from the two declarations that own it.
- *
- * A confirmation and the folder picker answer one union, and every member of it is a sentence the
- * player can be shown. The mapping from wire status to panel state used to be a chain of `if`s in the
- * component whose last arm read "an outcome I do not know" as `error` - so a member the Host could
- * publish had no state of its own, and the sentence a player got was whichever arm happened to catch
- * it. Measured 2026-11-19: the Host refused a spent search offer with `unavailable` and the panel told
- * the player their folder could not be used, on a folder the Host had found.
- *
- * So the population is the union itself, on both sides of the boundary: the client's mirror and the
- * Host's schema must declare the same members, and each member must reach a state of its own with a
- * sentence of its own in both locales. A new status fails here until someone decides what it says.
- */
 const CLIENT_GAME_API = join(WEB_ROOT, "src", "composed-reference-game-browser-api.ts");
 const HOST_GAME_CONTRACT = join(WEB_ROOT, "..", "host", "src", "game-browser-contract", "index.ts");
 

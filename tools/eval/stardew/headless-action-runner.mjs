@@ -855,7 +855,7 @@ export async function runHeadlessScenario(options) {
     });
     const initialization = await runner.initializeScenario(scenario);
     await runner.authenticate();
-    let observation = await runner.observe();
+    let observation = await runner.observe({ light: false });
     const observations = [observation.snapshot];
     const steps = [];
 
@@ -899,7 +899,7 @@ export async function runHeadlessScenario(options) {
           throw error;
         }
       }
-      observation = await runner.observe();
+      observation = await runner.observe({ light: false });
       observations.push(observation.snapshot);
       steps.push({
         id: step.id,

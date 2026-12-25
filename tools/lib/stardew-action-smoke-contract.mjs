@@ -103,12 +103,16 @@ import {
   fixtureScenario,
 } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs";
 import { STARDEW_CONTRACT_HELPER_RUNNERS } from "../stardew-action-gate-descriptors.mjs";
-import { parseJavaScript } from "./javascript-ast.mjs";
 import { createContractInputRules, parseTargetBindingPath } from "./stardew-action-contract-inputs.mjs";
 import { ISOLATION_MODES } from "./stardew-action-gate-groups.mjs";
 import { validatePrerequisiteDeclarations } from "./stardew-contract-prerequisites.mjs";
 
 export { parseTargetBindingPath, SNAPSHOT_ARGUMENT_PATHS } from "./stardew-action-contract-inputs.mjs";
+
+async function parseJavaScriptTree(source, fileName) {
+  const { parseJavaScript } = await import("./javascript-ast.mjs");
+  return parseJavaScript(source, fileName);
+}
 
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -679,9 +683,9 @@ export function validateSmokeContract(
       fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}`);
     if (!isPlainObject(binding)) fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}`);
     assertKeys(binding, SECONDARY_BINDING_KEYS, `secondaryBindings.${argument}`);
-    if (!isNonEmptyString(binding.source) || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.source))
+    if (!(isNonEmptyString(binding.source) && /^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.source)))
       fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:source`);
-    if (!isNonEmptyString(binding.field) || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.field))
+    if (!(isNonEmptyString(binding.field) && /^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(binding.field)))
       fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:field`);
     if (binding.source === bindRow)
       fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:same_source`);
@@ -691,7 +695,7 @@ export function validateSmokeContract(
       Object.keys(where).length === 0 ||
       Object.entries(where).some(
         ([field, value]) =>
-          !/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(field) || !["string", "number", "boolean"].includes(typeof value),
+          !(/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(field) && ["string", "number", "boolean"].includes(typeof value)),
       )
     )
       fail("secondary_bindings_invalid", `${resolvedFacts.actionId}:${argument}:where`);
@@ -1532,7 +1536,7 @@ export async function checkContractCoverage({
       );
       continue;
     }
-    const tree = await parseJavaScript(readFileSync(runnerPath, "utf8"), runner);
+    const tree = await parseJavaScriptTree(readFileSync(runnerPath, "utf8"), runner);
     if (tree.rootNode.hasError) fail("runner_unparsed", `${contract.action}:${runner}`);
     readings.push(
       Object.freeze({
@@ -1605,7 +1609,7 @@ async function classCensus({ runnerDirectory, families }) {
     .sort();
   const readers = new Set();
   for (const runner of runnerFiles) {
-    const tree = await parseJavaScript(readFileSync(resolve(runnerDirectory, runner), "utf8"), runner);
+    const tree = await parseJavaScriptTree(readFileSync(resolve(runnerDirectory, runner), "utf8"), runner);
     if (tree.rootNode.hasError) fail("runner_unparsed", `${runner}:class_census`);
     if (runnerAssertions(tree.rootNode, { families }).afterStaleWorld.size > 0) readers.add(runner);
   }

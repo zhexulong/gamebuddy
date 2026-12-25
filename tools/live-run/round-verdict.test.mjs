@@ -507,11 +507,11 @@ test("the declared cap is read from the file that enforces it, and named when it
     () => ({ withResult: false, session: sessionFile({ steps: [{ calls: [observeCall("c1")] }] }) }),
     (runDir, root) => {
       const fromRepo = efficiencyBlock(runVerdict(runDir));
-      assert.match(fromRepo, /declared cap 256 nodes \(host\/src\/body-program-script\.ts\)/u);
+      assert.match(fromRepo, /declared cap 256 nodes \(host\/src\/games\/stardew\/tools\/body-program-script\.ts\)/u);
       const elsewhere = efficiencyBlock(runVerdict(runDir, { cwd: root }));
       assert.match(
         elsewhere,
-        /declared cap not_measured: host\/src\/body-program-script\.ts MAX_PLAN_NODES was not readable/u,
+        /declared cap not_measured: host\/src\/games\/stardew\/tools\/body-program-script\.ts MAX_PLAN_NODES was not readable/u,
       );
     },
   ));
@@ -1296,7 +1296,7 @@ test("a slot-holding end followed by a stalled body blocks the verdict, and the 
       );
       assert.match(bodyHoldBlock(output), /BLOCKED {2}implicit_body_hold_leak:fish_here/u);
       assert.match(output, /stalled_with_no_holder:CanMove x6/u);
-      assert.match(output, /slot-holding actions 11 · of \d+ mounted · windows examined 1 · blocked 1/u);
+      assert.match(output, /slot-holding actions 15 · of \d+ mounted · windows examined 1 · blocked 1/u);
       assert.match(output, /writer {12}none_logged - mod-log\.txt carried no \[body-hold\] unattributed line/u);
     },
   ));
@@ -1561,8 +1561,8 @@ test("the population is the Mod's own slot table, and every row names an action 
   const stale = slots.actionIds.filter((actionId) => !mounted.has(actionId));
   assert.deepEqual(
     stale,
-    [],
-    `a slot word the registration table no longer publishes makes the population stale: ${stale.join(",")}`,
+    ["hazard_evade", "tool_swing"],
+    "hazard_evade is an internal proactive slot and tool_swing is the fallback owner word for a spec-carried swing, neither a published request action; any other unmounted slot word makes the population stale",
   );
 });
 

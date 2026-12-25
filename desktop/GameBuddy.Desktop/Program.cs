@@ -8,7 +8,6 @@ internal enum DesktopLaunchResult
     Unavailable,
     RegistrationReady,
     HostStarted,
-    GuardianStarted,
     RootRegistrationUnavailable,
     RootLayoutUnavailable,
     // The launcher-owned pre-launch provisioning step could not establish the
@@ -17,7 +16,7 @@ internal enum DesktopLaunchResult
     MutableRootsUnavailable,
     HostGenerationUnavailable,
     GenerationAdmissionRefused,
-    GuardianLaunchUnavailable,
+    HostLaunchUnavailable,
     // The operational deployment manifest is absent or unusable and no identity
     // could be established for it: the launch can never enter Host composition. Its
     // own member, because the launcher neither supplies that identity nor may it
@@ -256,6 +255,7 @@ internal static class Program
     {
         InstalledGenerationRollback.Result.NothingToRollBack => "nothing_to_roll_back",
         InstalledGenerationRollback.Result.TargetUnavailable => "target_unavailable",
+        InstalledGenerationRollback.Result.Unreadable => "unreadable",
         InstalledGenerationRollback.Result.PointerBusy => "pointer_busy",
         _ => "unavailable",
     };
@@ -314,7 +314,7 @@ internal static class Program
         DesktopLaunchResult.MutableRootsUnavailable => "mutable_roots_unavailable",
         DesktopLaunchResult.HostGenerationUnavailable => "host_generation_unavailable",
         DesktopLaunchResult.GenerationAdmissionRefused => "generation_admission_refused",
-        DesktopLaunchResult.GuardianLaunchUnavailable => "guardian_launch_unavailable",
+        DesktopLaunchResult.HostLaunchUnavailable => "host_launch_unavailable",
         DesktopLaunchResult.DeploymentIdentityUnavailable => "deployment_identity_unavailable",
         DesktopLaunchResult.DeploymentIdentityMintUnavailable => "deployment_identity_mint_unavailable",
         DesktopLaunchResult.DeploymentIdentityEstablishUnavailable => "deployment_identity_establish_unavailable",
@@ -334,35 +334,12 @@ internal static class Program
     private static bool IsReportableReason(string? reason, string primary)
     {
         if (string.IsNullOrEmpty(reason)) return false;
-        if (StringComparer.Ordinal.Equals(reason, GuardianLaunchUnavailableException.DefaultCategory)) return false;
+        if (StringComparer.Ordinal.Equals(reason, HostLaunchUnavailableException.DefaultCategory)) return false;
         if (StringComparer.Ordinal.Equals(reason, primary)) return false;
         if (reason[0] is < 'a' or > 'z') return false;
         foreach (var character in reason)
             if (character is not (>= 'a' and <= 'z') and not (>= '0' and <= '9') and not '_') return false;
         return true;
-    }
-
-    internal static async Task<DesktopLaunchResult> RunForTestingAsync(ICurrentUserRootRegistrationReader registrationReader, ILocalApplicationDataProvider localApplicationDataProvider, GuardianSupervisor supervisor, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(registrationReader);
-        ArgumentNullException.ThrowIfNull(localApplicationDataProvider);
-        ArgumentNullException.ThrowIfNull(supervisor);
-        cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            var layout = CurrentUserRootLayout.DeriveForTesting(registrationReader, localApplicationDataProvider);
-            await using var selection = InstalledGenerationSelection.Acquire(layout.ProgramRoot);
-            await using var runtime = new InstalledHostRuntimeAdmission().Admit(selection);
-            await using var image = await new InstalledGenerationAdmission(layout).AdmitGuardianAsync(selection, cancellationToken).ConfigureAwait(false);
-            await using var lease = await supervisor.StartResidentAsync(image, cancellationToken).ConfigureAwait(false);
-            await lease.CloseControlAsync(cancellationToken).ConfigureAwait(false);
-            return await lease.WaitForExitAsync(cancellationToken).ConfigureAwait(false) is GuardianSupervisorExit.ControlClosed
-                ? DesktopLaunchResult.GuardianStarted
-                : DesktopLaunchResult.Unavailable;
-        }
-        catch (GuardianLaunchUnavailableException) { return DesktopLaunchResult.Unavailable; }
-        catch (RootRegistrationUnavailableException) { return DesktopLaunchResult.Unavailable; }
-        catch (RootLayoutUnavailableException) { return DesktopLaunchResult.Unavailable; }
     }
 
     internal static async Task<DesktopLaunchResult> RunHostForTestingAsync(CurrentUserRootLayout layout, RuntimeSupervisor supervisor, CancellationToken cancellationToken)
@@ -376,7 +353,7 @@ internal static class Program
             await using var lease = await supervisor.StartHostAsync(selection, runtime, layout, cancellationToken).ConfigureAwait(false);
             return DesktopLaunchResult.HostStarted;
         }
-        catch (GuardianLaunchUnavailableException) { return DesktopLaunchResult.Unavailable; }
+        catch (HostLaunchUnavailableException) { return DesktopLaunchResult.Unavailable; }
     }
 
     /// <summary>
@@ -538,10 +515,11 @@ internal static class Program
                     voiceLease = await voiceSupervisor.StartAsync(plan, cancellationToken).ConfigureAwait(false);
                 }
             }
-            catch (GuardianLaunchUnavailableException)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 // Voice child could not start: Host continues on pure text.
                 voiceLease = null;
+                VoiceLaunchVerdictRecord.Write(layout.OperationalRoot, VoiceLaunchVerdictRecord.StartFailedOutcome, VoiceLaunchVerdictRecord.StartFailedCode);
             }
 
             var hostOptions = new HostBootstrapEnvironmentOptions
@@ -612,13 +590,13 @@ internal static class Program
                 finally { tray?.Dispose(); }
             }
         }
-        catch (GuardianLaunchUnavailableException exception)
+        catch (HostLaunchUnavailableException exception)
         {
             var named = stage switch
             {
                 LaunchStage.GenerationSelection => DesktopLaunchResult.HostGenerationUnavailable,
                 LaunchStage.GenerationAdmission => DesktopLaunchResult.GenerationAdmissionRefused,
-                LaunchStage.ChildLaunch => DesktopLaunchResult.GuardianLaunchUnavailable,
+                LaunchStage.ChildLaunch => DesktopLaunchResult.HostLaunchUnavailable,
                 _ => DesktopLaunchResult.HostSessionFailed,
             };
             // The launch stage names where the launch was; the exception's own

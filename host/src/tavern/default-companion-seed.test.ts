@@ -56,7 +56,7 @@ async function release(root: string): Promise<void> {
 }
 
 test("a fresh runtime root presents as 琥珀 with the preset's opening and world book", async () => {
-  const root = await canonicalTestRoot("default-companion-seed-");
+  const root = await canonicalTestRoot("dc-seed-");
   try {
     const outcome = await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     assert.equal(outcome.seeded, true);
@@ -110,7 +110,7 @@ test("a fresh runtime root presents as 琥珀 with the preset's opening and worl
 });
 
 test("a restart after a fresh seed never overwrites the player's edits", async () => {
-  const root = await canonicalTestRoot("default-companion-reseed-");
+  const root = await canonicalTestRoot("dc-reseed-");
   try {
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     const paths = resolveRuntimePaths(identity, root);
@@ -136,7 +136,7 @@ test("a restart after a fresh seed never overwrites the player's edits", async (
 // `catalog-service.ts` makes when it builds her catalogue, so a record this test
 // can read is a record the fork's tail can append.
 test("a fresh seed writes the card's post_history_instructions as her own record, verbatim", async () => {
-  const root = await canonicalTestRoot("default-companion-post-history-");
+  const root = await canonicalTestRoot("dc-post-");
   try {
     assert.ok(DEFAULT_COMPANION_PRESET.postHistoryInstructions !== undefined);
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
@@ -167,7 +167,7 @@ test("a fresh seed writes the card's post_history_instructions as her own record
 // Absence is a state of its own: no file at all, not an empty one - the same
 // distinction the reader makes between `null` and a zero-length record.
 test("a preset whose card declares no post_history_instructions writes no record at all", async () => {
-  const root = await canonicalTestRoot("default-companion-post-history-absent-");
+  const root = await canonicalTestRoot("dc-post-absent-");
   try {
     const { postHistoryInstructions: _closing, ...withoutField } = DEFAULT_COMPANION_PRESET;
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root, withoutField);
@@ -184,7 +184,7 @@ test("a preset whose card declares no post_history_instructions writes no record
 });
 
 test("a fresh seed installs the library companion record, so the seeded companion opens a second Chat", async () => {
-  const root = await canonicalTestRoot("default-companion-seed-chat-");
+  const root = await canonicalTestRoot("dc-seed-chat-");
   try {
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     const paths = resolveRuntimePaths(identity, root);
@@ -237,7 +237,7 @@ test("a fresh seed installs the library companion record, so the seeded companio
 // persist it into `identity-profile.json`, and the rendered prompt must carry
 // it AFTER the Host floor.
 test("the seed persists the card's characterVoice and the rendered prompt carries it after the floor", async () => {
-  const root = await canonicalTestRoot("default-companion-seed-voice-");
+  const root = await canonicalTestRoot("dc-seed-voice-");
   try {
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     const paths = resolveRuntimePaths(identity, root);
@@ -278,7 +278,7 @@ test("the seed persists the card's characterVoice and the rendered prompt carrie
   }
 });
 test("the seeded companion's scenario reaches the browser with its macros rendered", async () => {
-  const root = await canonicalTestRoot("default-companion-surface-");
+  const root = await canonicalTestRoot("dc-surface-");
   try {
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     const paths = resolveRuntimePaths(identity, root);
@@ -310,7 +310,7 @@ test("the seeded companion's scenario reaches the browser with its macros render
 // must never be confused - "she has a picture and it is the owner's file" and
 // "her picture was present and refused by name".
 test("a preset carrying a picture puts it on her companion root, where the avatar face reads it", async () => {
-  const root = await canonicalTestRoot("default-companion-seed-avatar-");
+  const root = await canonicalTestRoot("dc-seed-avatar-");
   try {
     await seedDefaultCompanionIntoFreshRuntimeRoot(identity, root);
     const paths = resolveRuntimePaths(identity, root);
@@ -343,7 +343,7 @@ test("a preset carrying a picture puts it on her companion root, where the avata
 });
 
 test("a preset picture that is present and unusable is refused by name, and seeds nothing", async () => {
-  const root = await canonicalTestRoot("default-companion-seed-avatar-refused-");
+  const root = await canonicalTestRoot("dc-seed-avatar-refused-");
   try {
     const paths = resolveRuntimePaths(identity, root);
     const avatarPath = companionAvatarPath(root, identity.playerId, {

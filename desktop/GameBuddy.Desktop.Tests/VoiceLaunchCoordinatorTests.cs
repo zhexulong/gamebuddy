@@ -45,20 +45,19 @@ public sealed class VoiceLaunchCoordinatorTests
     public void Resolve_returns_null_for_undecided_or_revoked_consent()
     {
         using var root = TemporaryRoot.Create();
-        var gateway = WriteSidecar(root);
+        WriteSidecar(root);
         // Undecided default (no preference file).
         Assert.Null(ResolveLaunch(root.Path, "g-voice-1-00000000000000000000000000000000", "a".PadLeft(64, 'a'), root.PreferencePath));
         // Revoked.
         WritePreference(root, "revoked", null, 1);
         Assert.Null(ResolveLaunch(root.Path, "g-voice-1-00000000000000000000000000000000", "a".PadLeft(64, 'a'), root.PreferencePath));
-        Assert.NotNull(gateway);
     }
 
     [Fact]
     public void Resolve_returns_a_paired_launch_for_accepted_consent_with_an_admitted_artifact()
     {
         using var root = TemporaryRoot.Create();
-        WriteSidecar(root);
+        var gateway = WriteSidecar(root);
         WriteAcceptedPreference(root);
         var generation = "g-voice-1-00000000000000000000000000000000";
         var digest = "a".PadLeft(64, 'a');
@@ -68,8 +67,10 @@ public sealed class VoiceLaunchCoordinatorTests
         Assert.NotNull(launch);
         Assert.InRange(launch.Port, 1, 65_535);
         Assert.Matches("^[A-Za-z0-9_-]{16,256}$", launch.Token);
-        Assert.NotNull(launch.Gateway.EntryPath);
-        Assert.NotNull(launch.Gateway.ProtocolPath);
+        Assert.Equal(gateway.EntryPath, launch.Gateway.EntryPath);
+        Assert.Equal(gateway.ProtocolPath, launch.Gateway.ProtocolPath);
+        Assert.True(File.Exists(launch.Gateway.EntryPath));
+        Assert.True(File.Exists(launch.Gateway.ProtocolPath));
         // No stored endpoint selection => the Windows default output.
         Assert.Equal("default", launch.OutputDevice);
     }

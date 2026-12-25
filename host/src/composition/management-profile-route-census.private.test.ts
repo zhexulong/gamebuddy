@@ -93,6 +93,7 @@ async function withProductionSurface(run: (origin: string) => Promise<void>): Pr
     libraryService: unusedService,
     companionVoiceService: unusedService,
     companionExamplesService: unusedService,
+    companionHabitsService: unusedService,
     companionWorldBookService: unusedService,
     companionProfileService: unusedService,
     companionCardExportService: unusedService,

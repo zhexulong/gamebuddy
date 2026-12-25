@@ -431,7 +431,7 @@ test("Reference live runner stays on the composition bootstrap and authenticated
   assert.match(source, /dialogue_terminal_signal_unobserved/);
   assert.match(
     source,
-    /evaluateNarrativeGateMarker\(\r?\n      marker,\r?\n      nonceSha256,\r?\n      runtimeSession\.observed \? runtimeSession\.piSessionId : undefined,/,
+    /evaluateNarrativeGateMarker\(\r?\n\s+marker,\r?\n\s+nonceSha256,\r?\n\s+runtimeSession\.observed \? runtimeSession\.piSessionId : undefined,/,
   );
   assert.doesNotMatch(source, /markerSessionId = typeof marker\?\.sessionId/);
   // The attempt kind is a CLOSED vocabulary and the only place a position is

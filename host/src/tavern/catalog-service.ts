@@ -572,10 +572,15 @@ function deriveVolatileWorldInfoSources(
   try {
     parsed = JSON.parse(worldInfoContent(sourceValue));
   } catch {
-    // A native WorldBook that could not be parsed as managed World Info carries no keyword entries here.
+    // A native WorldBook carries a raw prose premise, not managed JSON. A managed World Info
+    // source is always canonical JSON, so corrupt content is unreadable rather than empty.
+    if ("content" in sourceValue) throw new Error("tavern_volatile_context_invalid_source");
     return Object.freeze([]);
   }
-  if (!isRecord(parsed) || !Array.isArray(parsed.entries)) return Object.freeze([]);
+  if (!isRecord(parsed) || !Array.isArray(parsed.entries)) {
+    if ("content" in sourceValue) throw new Error("tavern_volatile_context_invalid_source");
+    return Object.freeze([]);
+  }
   // A NATIVE book is JSON too (it has `entries`), but its entries are `{entryId,title,content,…}`, not
   // `{publicTitle,summary,…}`. Without this shape test the managed branch below would THROW on a native book
   // and the throw would be swallowed into "no volatile sources" — the silent half of this defect.
@@ -584,8 +589,10 @@ function deriveVolatileWorldInfoSources(
       (entry: unknown) =>
         !isRecord(entry) || typeof entry.publicTitle !== "string" || typeof entry.summary !== "string",
     )
-  )
+  ) {
+    if ("content" in sourceValue) throw new Error("tavern_volatile_context_invalid_source");
     return Object.freeze([]);
+  }
   const revision = sourceValue.binding.revision;
   const canonical = sourceValue.binding.canonicalHash;
   return Object.freeze(

@@ -20,7 +20,8 @@
  * its drift unnoticed. Both are failures here rather than a comment in a document.
  */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -43,16 +44,21 @@ export function journeyImports(directory = HERE) {
     });
 }
 
-test("frontend-coverage.1: every journey collects its pages through the seam", (t) => {
-  const imports = journeyImports();
-  assert.ok(imports.length > 0, "no journey found, so this gate would pass by measuring nothing");
-  const findings = imports
+/** The findings for any scanned population, so the mutation case runs the gate's own rule. */
+export function bypassFindings(imports) {
+  return imports
     .filter((entry) => entry.seam.length === 0)
     .map(
       (entry) =>
         `tests/${entry.journey}: imports ${entry.playwright.join(", ") || "no Playwright test object"} and not ` +
         `"${SEAM}", so its pages are never measured`,
     );
+}
+
+test("frontend-coverage.1: every journey collects its pages through the seam", (t) => {
+  const imports = journeyImports();
+  assert.ok(imports.length > 0, "no journey found, so this gate would pass by measuring nothing");
+  const findings = bypassFindings(imports);
   t.diagnostic(`frontend-coverage.1: ${imports.length} journey(s), ${findings.length} bypassing the seam`);
   assert.deepEqual(findings, [], "a journey must import test/expect from ./frontend-coverage to be measured");
 });
@@ -69,11 +75,26 @@ test("frontend-coverage.2: the floors name exactly the groups the classifier pro
 });
 
 test("frontend-coverage.3 (mutation): a bypassing journey is named, and a seam import is not", (t) => {
-  // A synthetic pair, so the rule is proved on text rather than only on today's tree.
-  const bypass = 'import { expect, test } from "@playwright/test";';
-  const seam = 'import { expect, test } from "./frontend-coverage";';
-  assert.ok(/from\s+["']([^"']*@playwright\/test)["']/u.test(bypass), "the bypass shape must be recognised");
-  assert.ok(!/from\s+["']([^"']*@playwright\/test)["']/u.test(seam), "the seam import must not be a finding");
-  assert.ok(/from\s+["'](\.[^"']*frontend-coverage)["']/u.test(seam), "the seam import must match the seam rule");
-  t.diagnostic("frontend-coverage.3: bypass text is reported; seam text is not");
+  const directory = mkdtempSync(join(tmpdir(), "gamebuddy-coverage-seam-"));
+  try {
+    writeFileSync(
+      join(directory, "bypass.spec.ts"),
+      'import { expect, test } from "@playwright/test";\n',
+      "utf8",
+    );
+    writeFileSync(
+      join(directory, "seam.spec.ts"),
+      'import { expect, test } from "./frontend-coverage";\n',
+      "utf8",
+    );
+    writeFileSync(join(directory, "no-playwright.spec.ts"), 'export const none = true;\n', "utf8");
+    const findings = bypassFindings(journeyImports(directory));
+    assert.deepEqual(findings, [
+      `tests/bypass.spec.ts: imports @playwright/test and not "${SEAM}", so its pages are never measured`,
+      `tests/no-playwright.spec.ts: imports no Playwright test object and not "${SEAM}", so its pages are never measured`,
+    ]);
+    t.diagnostic(`frontend-coverage.3: ${findings.length} planted bypass(es) reported; seam import skipped`);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });

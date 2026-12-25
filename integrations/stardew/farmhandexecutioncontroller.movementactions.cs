@@ -1460,7 +1460,7 @@ internal sealed partial class ExecutionManager
                 ? locationMatches
                 : Game1.player.currentLocation is StardewValley.Locations.MineShaft elevatorMine
                     && elevatorMine.mineLevel == int.Parse(specification.TargetLocation.Substring("UndergroundMine".Length)),
-            "use_mine_ladder" => locationMatches,
+            "exit_mine" => locationMatches,
             "use_obelisk" => locationMatches,
             // A warp totem's landing tile is also chosen inside the game's own delayed callback
             // (Object.totemWarpForReal) and Game1.warpFarmer may nudge it, so the destination LOCATION is the only legal
@@ -1485,7 +1485,7 @@ internal sealed partial class ExecutionManager
                                 ? "obelisk_arrived"
                                 : specification.Action == "use_warp_item"
                                     ? "warp_item_arrived"
-                                    : specification.Action == "use_mine_ladder"
+                                    : specification.Action == "exit_mine"
                                         ? "mine_left"
                                         : "travel_completed"
             : specification.Action == "enter_exit"
@@ -1500,13 +1500,13 @@ internal sealed partial class ExecutionManager
                                 ? "obelisk_postcondition_mismatch"
                                 : specification.Action == "use_warp_item"
                                     ? "warp_item_arrival_mismatch"
-                                    : specification.Action == "use_mine_ladder"
+                                    : specification.Action == "exit_mine"
                                         ? "mine_exit_postcondition_mismatch"
                                         : "travel_postcondition_mismatch";
         string minecartEvidence = specification.MinecartNetworkId is null || specification.MinecartDestinationId is null
             ? string.Empty
             : $";network={specification.MinecartNetworkId};destination={specification.MinecartDestinationId}";
-        string mineExitDecisionEvidence = specification.Action == "use_mine_ladder"
+        string mineExitDecisionEvidence = specification.Action == "exit_mine"
             ? $";question={MineExitQuestionKey};response={MineExitResponseKey}"
             : string.Empty;
         this.slots.Travel.Clear();

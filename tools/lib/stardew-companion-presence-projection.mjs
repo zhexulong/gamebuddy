@@ -345,13 +345,13 @@ const BODY_CLAIM_SCHEMA = "gamebuddy_body_claim_reading/v1";
  * <p>
  * The ACTION ID is the axis rather than the reason code, because which action ran survives every terminal outcome:
  * `move_to_tile` proves the body stood on a tile it walked to, whatever route chose it, and a `navigate_to_destination`
- * / `enter_exit` / `enter_mine` / `use_mine_ladder` receipt proves it left one place for another. `warped` is the same
+ * / `enter_exit` / `enter_mine` / `exit_mine` receipt proves it left one place for another. `warped` is the same
  * fact minted as a semantic event instead of an execution - the world moved the body - so it counts for transit too.
  * </p>
  */
 const BODY_ARRIVAL_ACTIONS = Object.freeze(new Set(["move_to_tile"]));
 const BODY_TRANSIT_ACTIONS = Object.freeze(
-  new Set(["navigate_to_destination", "enter_exit", "enter_mine", "use_mine_ladder"]),
+  new Set(["navigate_to_destination", "enter_exit", "enter_mine", "exit_mine"]),
 );
 const BODY_MOVE_ACTIONS = Object.freeze(new Set([...BODY_ARRIVAL_ACTIONS, ...BODY_TRANSIT_ACTIONS]));
 const WARP_REASON = "warped";

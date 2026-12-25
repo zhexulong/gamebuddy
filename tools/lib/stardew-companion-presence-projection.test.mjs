@@ -164,7 +164,7 @@ test("readBodyClaims charges round99's 「还在往上爬。」, whose window he
 });
 
 test("the same run's second 「在往上爬。」 is examined and discharged by the ladder it named", () => {
-  // 10:35:04 the ladder answered (`mine_left` on `use_mine_ladder`) and the world warped her out, 5 s before the line.
+  // 10:35:04 the ladder answered (`mine_left` on `exit_mine`) and the world warped her out, 5 s before the line.
   // Green here means the rule LOOKED and the receipt backed it - not that the rule skipped her.
   const reading = readBodyClaims({ utterances: ROUND_99.utterances, receipts: ROUND_99.receipts });
   const backed = reading.claims.find((claim) => claim.atMs === 1795516509505);

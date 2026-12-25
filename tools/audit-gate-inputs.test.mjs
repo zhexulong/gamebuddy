@@ -28,7 +28,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -48,6 +48,8 @@ import {
   zeroReadFlags,
   zeroReadVerdict,
 } from "./audit-gate-inputs.mjs";
+
+process.env.GIT_CEILING_DIRECTORIES = realpathSync(tmpdir());
 
 const TOOL = fileURLToPath(new URL("./audit-gate-inputs.mjs", import.meta.url));
 
@@ -457,7 +459,7 @@ process.stdout.write(JSON.stringify({ gate: "builtin", examined: typeof readFile
   assert.equal(byId.get("check:injected").source, "authority");
   assert.equal(
     byId.get("check:injected").because,
-    "path_not_written_in_this_reading:tools/check-injected.mjs:readFile (as read)",
+    "path_not_written_in_this_reading:tools/check-injected.mjs:readFile (as read); root is path, a parameter of load)",
   );
   assert.equal(byId.get("check:injected").zeroRead, "green-with-zero");
 
@@ -470,6 +472,48 @@ process.stdout.write(JSON.stringify({ gate: "builtin", examined: typeof readFile
 
   assert.equal(byId.get("check:builtin").source, "unknown");
   assert.equal(byId.get("check:builtin").because, "no_file_read_reachable");
+});
+
+test("a prose string cannot make a gate report not_measured, and a verdict string still can", () => {
+  assert.equal(
+    zeroReadFlags(`const reason = "the catch returns unreadable rather than not_measured or passed";`).notMeasured,
+    false,
+  );
+  assert.equal(zeroReadFlags(`status: "not_measured";`).notMeasured, true);
+});
+
+test("a population zero that records a finding, returns 2, or sets a blocked ternary is a guard", async (t) => {
+  const root = fixtureTree(t, {
+    "package.json": scripts([
+      ["check:findings-guard", "node tools/check-findings-guard.mjs"],
+      ["check:return-guard", "node tools/check-return-guard.mjs"],
+      ["check:ternary-guard", "node tools/check-ternary-guard.mjs"],
+      ["check:variable-guard", "node tools/check-variable-guard.mjs"],
+    ]),
+    "tools/check-findings-guard.mjs": `const population = [];
+const findings = [];
+if (population.length === 0) findings.push("population_empty");
+process.exitCode = findings.length > 0 ? 1 : 0;
+`,
+    "tools/check-return-guard.mjs": `const entries = [];
+function main() {
+  if (entries.length === 0) return 2;
+  return 0;
+}
+process.exitCode = main();
+`,
+    "tools/check-ternary-guard.mjs": `const examined = 0;
+const status = examined === 0 ? "blocked" : "passed";
+process.exitCode = status === "blocked" ? 2 : 0;
+`,
+    "tools/check-variable-guard.mjs": `const report = { counts: { readers: 0 } };
+const blocked = report.counts.readers === 0;
+if (blocked) process.exit(2);
+`,
+  });
+  const { byId } = await readingOf(root);
+  for (const id of ["check:findings-guard", "check:return-guard", "check:ternary-guard", "check:variable-guard"])
+    assert.equal(byId.get(id).zeroRead, "blocked", `${id} must be recognised as a zero-population guard`);
 });
 
 test("a scan whose root is a parameter names the parameter instead of naming nothing", async (t) => {
@@ -501,6 +545,48 @@ process.stdout.write(JSON.stringify({ gate: "walker", examined: files.length }) 
     /^directory_scan:tools\/check-walker\.mjs:readdirSync \(root is directory, a parameter of walk\)$/u,
   );
   assert.deepEqual(gate.reads, []);
+});
+
+test("a path table inside a function body is not a module-level hand-list", async (t) => {
+  const root = fixtureTree(t, {
+    "package.json": scripts([
+      ["check:local-table", "node tools/check-local-table.mjs"],
+      ["check:arrow-table", "node tools/check-arrow-table.mjs"],
+    ]),
+    "tools/check-local-table.mjs": `import { readFileSync } from "node:fs";
+function helper() {
+  const FILES = ["host/src/a.ts", "host/src/b.ts"];
+  return FILES.map((file) => readFileSync(file, "utf8"));
+}
+process.stdout.write(String(helper().length));
+`,
+    "tools/check-arrow-table.mjs": `import { readFileSync } from "node:fs";
+const helper = () => {
+  const FILES = ["host/src/a.ts", "host/src/b.ts"];
+  return FILES.map((file) => readFileSync(file, "utf8"));
+};
+process.stdout.write(String(helper().length));
+`,
+  });
+  const { byId } = await readingOf(root);
+
+  for (const id of ["check:local-table", "check:arrow-table"]) {
+    const gate = byId.get(id);
+    assert.notEqual(gate.source, "hand-listed", `${id}: a local array is not the gate's module-level population`);
+    assert.equal(gate.source, "authority", `${id}: the path is derived, not written down as a population`);
+  }
+});
+
+test("a command entry inside node_modules is an installed dependency, not this repository's source", async (t) => {
+  const root = fixtureTree(t, {
+    "package.json": scripts([["check:dependency-bin", "node node_modules/dep/bin/cli.mjs"]]),
+    "node_modules/dep/bin/cli.mjs": "import { readFileSync } from 'node:fs'; readFileSync('host/src/a.ts', 'utf8');\n",
+  });
+  const { byId } = await readingOf(root);
+  const gate = byId.get("check:dependency-bin");
+  assert.equal(gate.source, "external");
+  assert.equal(gate.zeroRead, "unseen");
+  assert.match(gate.because, /node_modules/u);
 });
 
 test("a command decided by a program this repository does not carry is external, not unknown", async (t) => {
@@ -581,7 +667,7 @@ test("the checked-in causes explain every real member, and a real member without
   // nothing at all until the read model was extended. Delete its row and the finding names it, with the call.
   const without = {
     ...population,
-    members: population.members.filter((row) => row.gate !== "tools/check-dist-runtime-exports.mjs"),
+    members: population.members.filter((row) => row.gate !== "check:dist-runtime-exports"),
   };
   const red = judgeZeroReadPopulation({ members, population: without });
   assert.deepEqual(
@@ -590,13 +676,15 @@ test("the checked-in causes explain every real member, and a real member without
   );
   assert.match(
     red.findings[0].detail,
-    /^tools\/check-dist-runtime-exports\.mjs — module_load:tools\/check-dist-runtime-exports\.mjs:import$/u,
+    /^check:dist-runtime-exports — module_load:gates\/product\/check-dist-runtime-exports\.mjs:import$/u,
   );
 
   // And a real `empty-is-correct` row with its reason stripped is refused, not silently accepted.
   const stripped = {
     ...population,
-    members: population.members.map((row) => (row.class === "empty-is-correct" ? { ...row, because: "" } : row)),
+    members: population.members.map((row) =>
+      row.gate === "check:diff" && row.class === "empty-is-correct" ? { ...row, because: "" } : row,
+    ),
   };
   const noReason = judgeZeroReadPopulation({ members, population: stripped });
   assert.deepEqual(

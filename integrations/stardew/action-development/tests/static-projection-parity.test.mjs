@@ -276,15 +276,21 @@ test("rejects protocol, ownership, guard-order, and absence drift with exact cod
   ];
   fails("local_ownership_widened", () => validateActionProjectionParity(widenedLocal));
 
+  const nativeExecutable = snapshot.ownership.nativeActionIds.find((actionId) =>
+    snapshot.lifecycle.executableActionIds.includes(actionId),
+  );
+  assert.ok(nativeExecutable !== undefined, "snapshot must have an executable native-owned action");
   const overlappedLocal = clone(snapshot);
   overlappedLocal.ownership.localFixtureOwnedActionIds = [
     ...overlappedLocal.ownership.localFixtureOwnedActionIds,
-    "travel",
+    nativeExecutable,
   ];
   fails("ownership_overlap", () => validateActionProjectionParity(overlappedLocal));
 
   const partitionBreak = clone(snapshot);
-  partitionBreak.ownership.nativeActionIds = partitionBreak.ownership.nativeActionIds.filter((actionId) => actionId !== "travel");
+  partitionBreak.ownership.nativeActionIds = partitionBreak.ownership.nativeActionIds.filter(
+    (actionId) => actionId !== nativeExecutable,
+  );
   fails("ownership_partition_mismatch", () => validateActionProjectionParity(partitionBreak));
 
   const escapingFixture = clone(snapshot);

@@ -23,7 +23,12 @@ import {
 import { createStardewActionTools, createStardewObservationTools } from "./tools/game-tools.js";
 import { createStardewKnowledgeTools, type KnowledgeBundle } from "../../knowledge.js";
 import type { GameConnection, StardewBridgeConnection } from "../../game-connection.js";
-import type { ActionRegistration, ExecutionReceipt } from "./bridge/protocol.js";
+import {
+  type ActionRegistration,
+  type ExecutionOrigin,
+  type ExecutionReceipt,
+  validateExecutionOrigin,
+} from "./bridge/protocol.js";
 import { hasStardewCompletionEvidence } from "./stardew-completion-contracts.js";
 import { planActionsFromRegistrations } from "./tools/body-program-script.js";
 import { StardewExecutionRecoverySupervisor } from "./stardew-execution-recovery-supervisor.js";
@@ -265,6 +270,7 @@ function parseStardewReceipt(details: unknown): IntegrationExecutionReceipt | nu
       requestId: value.requestId,
       executionId: value.executionId,
       actionId: value.actionId,
+      ...(validateExecutionOrigin(value.origin) === null ? { origin: value.origin as ExecutionOrigin } : {}),
       state: value.state,
       reasonCode: value.reasonCode,
       revision: typeof value.revision === "number" ? value.revision : null,
@@ -294,6 +300,7 @@ function toIntegrationReceipt(receipt: ExecutionReceipt): IntegrationExecutionRe
     requestId: receipt.requestId,
     executionId: receipt.executionId,
     actionId: receipt.actionId,
+    ...(receipt.origin === undefined ? {} : { origin: receipt.origin }),
     state: receipt.state,
     reasonCode: receipt.reasonCode,
     revision: receipt.revision,

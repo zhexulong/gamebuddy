@@ -262,6 +262,7 @@ export function receiptTargetTile(receipt, { parseEvidence }) {
  * RECORDED as such (`state: "not_dispatched"` + `reasonCode`), never skipped silently: a probe trace with a missing
  * step is a trace whose "she followed me" claim has no pointer in it.
  */
+/** @public */
 export async function runProbeScript({ slice, plan, observe, dispatch, now = () => Date.now(), startedAtMs = now() }) {
   const records = [];
   for (const step of plan.steps) {

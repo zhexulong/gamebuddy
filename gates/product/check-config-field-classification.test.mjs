@@ -25,9 +25,10 @@ const FIXTURE_FILES = [
   "host/src/settings/player-preference-store.ts",
   "host/src/game-browser-contract/index.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
-  "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   "host/src/composition/stardew/player-launched-companion-target.ts",
-  "host/src/composition/stardew/stardew-integration-launcher.ts",
+  "tools/start-farmhand-launcher.ps1",
+  "tools/provision-stardew-multiplayer-profiles.mjs",
+  "tools/lib/stardew-paired-live-player-launch.mjs",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
   "tools/start-farmhand-launcher.ps1",
 ];
@@ -139,7 +140,7 @@ test("red proof: a fixture probe that defaults to ON fails by name", async () =>
 
 test("red proof: a production bootstrap that names a fixture probe fails by name", async () => {
   const { detail } = await findingsAfter("probe-leak", (root) => {
-    const stub = join(root, "host/src/games/stardew/lifecycle/stardew-private-bootstrap-fixture-leak.ts");
+    const stub = join(root, "host/src/composition/stardew/player-launched-fixture-leak.ts");
     mkdirSync(dirname(stub), { recursive: true });
     writeFileSync(stub, "export const leaked = (config: { SleepModalProbe: unknown }) => config.SleepModalProbe;\n");
   });
@@ -152,15 +153,14 @@ test("red proof: a production bootstrap that names a fixture probe fails by name
 test("red proof: a deployment field no bootstrap injects fails by name", async () => {
   // EVERY spelling of the name: the property is "the composer injects this field", so renaming one occurrence would leave
   // the gate reading a field it still injects.
-  const { detail } = await findingsAfter("uninjected", (root) =>
-    editFile(
-      root,
-      "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-      "FarmhandProvisioner",
-      "ProvisionerBinding",
-      { all: true },
-    ),
-  );
+  const { detail } = await findingsAfter("uninjected", (root) => {
+    for (const file of [
+      "host/src/composition/stardew/player-launched-companion-target.ts",
+      "tools/provision-stardew-multiplayer-profiles.mjs",
+      "tools/lib/stardew-paired-live-player-launch.mjs",
+    ])
+      editFile(root, file, "FarmhandProvisioner", "ProvisionerBinding", { all: true });
+  });
   assert.ok(
     detail.some((finding) => finding.startsWith("deployment_only_not_injected:FarmhandProvisioner")),
     `expected an uninjected finding, got: ${detail.join(", ")}`,

@@ -185,6 +185,17 @@ test("a config that leaves the inherited cell to the device, or spells it, is re
   }
 });
 
+test("the default viewport resolves through a spread of a declared cell", () => {
+  const space = workspace({ specs: { "cell.spec.ts": ONE_CELL } });
+  try {
+    const verdict = space.read();
+    assert.deepEqual(codes(verdict), [], "the copied default cell must resolve to its declared dimensions");
+    assert.equal(verdict.status, "passed");
+  } finally {
+    rmSync(space.root, { recursive: true, force: true });
+  }
+});
+
 test("an exemption that matches no site is expired, and one that matches is counted", () => {
   const space = workspace({ specs: { "spelled-locally.spec.ts": SPELLED_LOCALLY } });
   try {

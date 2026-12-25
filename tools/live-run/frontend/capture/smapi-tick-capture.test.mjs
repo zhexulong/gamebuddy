@@ -20,13 +20,25 @@
  *            each state it read` fails with `ENOENT: … scandir …\smapi` (measured, `tests 9 / pass 8 / fail 1`).
  */
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
+function scratchRoot(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  testRoots.push(root);
+  return root;
+}
+
 const { createSmapiLogReading } = require("./smapi-log-attribution.cjs");
 const { createSmapiTickCapture, saveOrExitLine, KEPT_TICKS, SAVE_OR_EXIT_NAMES } = require("./smapi-tick-capture.cjs");
 
@@ -36,7 +48,7 @@ const OWN_MODS = `${STAGE}\\root\\GameBuddy\\data\\stardew-private-bootstrap\\77
 const OWN_WORLD = "GameBuddyFarm_455317305";
 
 /** Another lane's mods path, and the world its save line names. */
-const OTHER_MODS = "E:\\projects\\ai-game-companion\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
+const OTHER_MODS = "E:\\gb-fixtures\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
 const OTHER_WORLD = "GameBuddyFixturePaired_453048112";
 
 /** SMAPI's header for a session started with `--mods-path`, plus the lines a run's own game writes. */
@@ -51,8 +63,8 @@ const OWN_SAVE_LINE = "[05:01:53 TRACE game] SaveGame.Save() completed without e
 
 /** A machine's one SMAPI log directory, and this run's state directory beside it. */
 function machine() {
-  const logDir = mkdtempSync(join(tmpdir(), "gb-smapi-ticks-"));
-  const stateDir = mkdtempSync(join(tmpdir(), "gb-smapi-state-"));
+  const logDir = scratchRoot("gb-smapi-ticks-");
+  const stateDir = scratchRoot("gb-smapi-state-");
   writeFileSync(join(logDir, "SMAPI-latest.txt"), [...header(OWN_MODS), OWN_SAVE, OWN_SAVE_LINE].join("\r\n"), "utf8");
   return { logDir, captureDir: join(stateDir, "smapi"), log: join(logDir, "SMAPI-latest.txt") };
 }

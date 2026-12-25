@@ -1,4 +1,4 @@
-// red-proof: inject a dropped store write -> `settings_field_dropped_in_store_write:windowMode`; a dropped staged policy forward -> `settings_field_dropped_in_player_launched_target:WindowMode`; a dropped staged key -> `settings_projection_dropped_in_composer:WindowMode`; a mode the Mod cannot implement -> `window_mode_missing_in_mod:background`; a hide without the instance guard -> `window_mode_hide_guard_missing`; a default that is not the product's -> `window_mode_default_not_background:visible`
+// red-proof: inject a dropped store write -> `settings_field_dropped_in_store_write:windowMode`; a dropped staged policy forward -> `settings_field_dropped_in_player_launched_target:WindowMode`; a mode the Mod cannot implement -> `window_mode_missing_in_mod:background`; a hide without the instance guard -> `window_mode_hide_guard_missing`; a default that is not the product's -> `window_mode_default_not_background:visible`
 // names - a dropped settings field, a player mode the Mod cannot implement, a re-declared vocabulary, a lost instance
 // guard, a promise with no carrier, a default that is not the product's. The copy is real source, so the mechanism is
 // the gate's own and not a mock of it.
@@ -25,7 +25,6 @@ const FIXTURE_FILES = [
   "host/src/games/stardew/stardew-player-settings.ts",
   "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
   "host/src/composition/stardew/player-launched-companion-target.ts",
-  "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
   "dialogue-web/src/composed-reference-game-browser-api.ts",
   "dialogue-web/src/components/GamePlayerSettings.tsx",
   "dialogue-web/src/i18n.ts",
@@ -97,19 +96,6 @@ test("red proof: dropping WindowMode from the player-launched target staged conf
   assert.ok(
     findings.includes("settings_field_dropped_in_player_launched_target:WindowMode"),
     `expected player-launched target finding, got: ${findings.join(", ")}`,
-  );
-});
-
-test("red proof: dropping WindowMode from staged composer aiClientConfig fails by name", () => {
-  const findings = findingsAfter(
-    "composer-drop",
-    "host/src/games/stardew/lifecycle/stardew-private-bootstrap-composer.core.internal.ts",
-    "WindowMode: actionPolicy.WindowMode,",
-    "",
-  );
-  assert.ok(
-    findings.includes("settings_projection_dropped_in_composer:WindowMode"),
-    `expected composer finding, got: ${findings.join(", ")}`,
   );
 });
 

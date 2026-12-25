@@ -20,12 +20,6 @@
       "count": 1
     },
     {
-      "file": "GameBuddy.Stardew.Core.Tests/FarmAnimalPetActionSurfaceTests.cs",
-      "actionId": "pet_farm_animal",
-      "lifecycle": "LiveVerified",
-      "count": 1
-    },
-    {
       "file": "GameBuddy.Stardew.Core.Tests/farmhandactionsurfaceexporttests.cs",
       "actionId": "observe_scene",
       "lifecycle": "Published",
@@ -165,7 +159,7 @@
     },
     {
       "file": "GameBuddy.Stardew.Integration.Tests/MineFloorDescentGuardTests.cs",
-      "actionId": "use_mine_ladder",
+      "actionId": "exit_mine",
       "lifecycle": "LiveVerified",
       "count": 1
     },
@@ -249,7 +243,7 @@
     },
     {
       "file": "GameBuddy.Stardew.Integration.Tests/UseMineLadderExitTests.cs",
-      "actionId": "use_mine_ladder",
+      "actionId": "exit_mine",
       "lifecycle": "LiveVerified",
       "count": 1
     },

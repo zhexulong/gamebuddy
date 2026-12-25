@@ -11,7 +11,7 @@ const [entry, ...requestedArgs] = process.argv.slice(2);
 if (!entry) throw new Error("production_entry_required");
 const requireActiveStopProof = requestedArgs[0] === "--require-active-stop-proof";
 const configArgs = requireActiveStopProof ? requestedArgs.slice(1) : requestedArgs;
-if (requireActiveStopProof && entry !== "farmhand-companion-preview.js")
+if (requireActiveStopProof && entry !== "composition/stardew/farmhand-companion-preview.js")
   throw new Error("active_stop_proof_entry_invalid");
 const activeStopProofBinding = requireActiveStopProof ? randomBytes(32).toString("hex") : undefined;
 const activeStopProof = activeStopProofBinding === undefined

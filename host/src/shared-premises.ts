@@ -3,6 +3,8 @@
  * mounted once per session and refreshed only at settled `day_started` boundaries.
  */
 
+import { containsMemoryProtocolMarker, sanitizeMemoryProtocolText } from "./untrusted-prompt-content.js";
+
 export const SHARED_PREMISES_CATEGORY = "interaction" as const;
 export const SHARED_PREMISES_STATUS = "permanent" as const;
 
@@ -131,6 +133,13 @@ export function validateSharedPremises(
       detail: "empty shared premises add nothing; remove or withdraw the entry instead",
     });
   }
+  if (containsMemoryProtocolMarker(text)) {
+    return Object.freeze({
+      ok: false,
+      code: "shared_premises_protocol_marker",
+      detail: "shared premises may not contain memory protocol markers or Host block delimiters",
+    });
+  }
   if ([...text].length > SHARED_PREMISES_MAX_CHARS) {
     return Object.freeze({
       ok: false,
@@ -246,5 +255,6 @@ export function selectSharedPremises(
  * Renders the bounded Shared Premises section after card directives and before turn state.
  */
 export function renderSharedPremisesBlock(text: string): string {
-  return ["<<<SHARED PREMISES", text, "SHARED PREMISES>>>"].join("\n");
+  const sanitized = sanitizeMemoryProtocolText(text, SHARED_PREMISES_MAX_CHARS);
+  return ["<<<SHARED PREMISES", sanitized, "SHARED PREMISES>>>"].join("\n");
 }

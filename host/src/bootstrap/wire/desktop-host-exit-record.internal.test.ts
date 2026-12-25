@@ -8,10 +8,14 @@ import test from "node:test";
 import type { DesktopHostReclamationStepOutcome } from "../../composition/desktop-host-reclamation.js";
 import {
   buildDesktopHostExitRecord,
+  clearDesktopHostLiveMarker,
   DESKTOP_HOST_EXIT_RECORD_DIRECTORY,
   DESKTOP_HOST_EXIT_RECORD_SCHEMA,
+  DESKTOP_HOST_LIVE_MARKER_SCHEMA,
   desktopHostExitRecordFileName,
+  desktopHostLiveMarkerPath,
   isBoundedExitToken,
+  publishDesktopHostLiveMarker,
   recordDesktopHostExit,
 } from "./desktop-host-exit-record.internal.js";
 
@@ -90,7 +94,15 @@ test("writing a record creates its directory and returns the exact path it wrote
   if (process.platform !== "win32") return t.skip("the operational root and its record path are Windows-shaped");
   const fixtureRoot = await mkdtemp(join(await realpath(tmpdir()), "gamebuddy-exit-"));
   try {
-    const directory = join(fixtureRoot, "GameBuddy", "operational", DESKTOP_HOST_EXIT_RECORD_DIRECTORY);
+    const operationalRoot = join(fixtureRoot, "GameBuddy", "operational");
+    assert.equal(await publishDesktopHostLiveMarker(operationalRoot, 4321), true);
+    const marker = JSON.parse((await readFile(desktopHostLiveMarkerPath(operationalRoot), "utf8")).trim()) as Record<
+      string,
+      unknown
+    >;
+    assert.equal(marker.schema, DESKTOP_HOST_LIVE_MARKER_SCHEMA);
+    assert.equal(marker.pid, 4321);
+    const directory = join(operationalRoot, DESKTOP_HOST_EXIT_RECORD_DIRECTORY);
     const path = await recordDesktopHostExit(directory, {
       kind: "crash",
       reason: "desktop_runtime_bootstrap_unavailable",
@@ -114,6 +126,10 @@ test("writing a record creates its directory and returns the exact path it wrote
     assert.equal(written.schema, DESKTOP_HOST_EXIT_RECORD_SCHEMA);
     assert.equal(written.reason, "desktop_runtime_bootstrap_unavailable");
     assert.equal(written.pid, 99);
+
+    await clearDesktopHostLiveMarker(operationalRoot);
+    assert.deepEqual(await readdir(operationalRoot), [DESKTOP_HOST_EXIT_RECORD_DIRECTORY]);
+    await assert.rejects(readFile(desktopHostLiveMarkerPath(operationalRoot), "utf8"));
   } finally {
     await rm(fixtureRoot, { recursive: true, force: true });
   }

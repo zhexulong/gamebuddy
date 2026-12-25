@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { access, copyFile, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -21,8 +21,6 @@ const GENERATIONS = "generations";
 const PUBLISHER_LOCK = ".publisher.lock";
 const PUBLISHER_LOCK_WAIT_MS = 5_000;
 const PUBLISHER_LOCK_RETRY_MS = 50;
-const GUARDIAN_ADMISSION = "guardian-admission.json";
-const GUARDIAN_ADMISSION_SCHEMA = "gamebuddy-host-guardian-admission/v1";
 const RUNTIME_ADMISSION = "host-runtime-admission.json";
 const RUNTIME_ADMISSION_SCHEMA = "host-runtime-admission/v1";
 const BUNDLED_RUNTIME = Object.freeze({
@@ -40,9 +38,9 @@ const BUNDLED_RUNTIME = Object.freeze({
 const slash = (path) => path.replaceAll("\\", "/");
 const inside = (root, path) => { const value = relative(root, path); return value === "" || (!value.startsWith(`..${sep}`) && value !== ".." && !isAbsolute(value)); };
 const digest = (content) => createHash("sha256").update(content).digest("hex");
-const configuredEntry = (entryRoots, entry) => typeof entry === "string" && entryRoots.includes(entry) && basename(entry) === entry && !entry.includes("/") && !entry.includes("\\") && !entry.includes("..");
 const configuredVerificationRoot = (value) => typeof value === "string"
   && /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.js$/.test(value);
+const configuredEntry = (entryRoots, entry) => typeof entry === "string" && entryRoots.includes(entry) && configuredVerificationRoot(entry);
 /**
  * The verification roots a canonical config must declare, in order. Exported because two suites build a
  * fixture config and each used to keep its OWN copy of this list - and one of them kept seven entries
@@ -98,13 +96,7 @@ const WINDOWS_STARDEW_FOLDER_PICKER = Object.freeze({
   helper: "GameBuddy.WindowsStardewFolderPicker.exe",
   manifest: "windows-stardew-folder-picker.manifest.json",
 });
-const WINDOWS_BOOTSTRAP_GUARDIAN = Object.freeze({
-  kind: "verified_windows_bootstrap_guardian",
-  destination: "native/windows-bootstrap-guardian/win-x64",
-  helper: "GameBuddy.WindowsBootstrapGuardian.exe",
-  manifest: "windows-bootstrap-guardian.manifest.json",
-});
-/** The verified Stardew Mod package copied into every production generation. */
+
 const STARDEW_MOD_PACKAGE = Object.freeze({
   kind: "verified_stardew_mod_package",
   destination: "native/stardew-mod/GameBuddy",
@@ -117,6 +109,23 @@ const STARDEW_MOD_PACKAGE = Object.freeze({
   ],
   manifest: "manifest.json",
 });
+/**
+ * The generated action-surface contract the Host reads at module load (`games/stardew/stardew-occupant-clearing.ts`).
+ * The generation carries the repository's generated file so an installed Host resolves it from its own tree instead
+ * of a repository path it does not have. The installed layout resolves `../../integrations/...` from
+ * `games/stardew/`, so the generation stages the contract at the same repository-relative destination.
+ */
+const STARDEW_ACTION_SURFACE_CONTRACT = Object.freeze({
+  kind: "verified_stardew_action_surface_contract",
+  source: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+  destination: "integrations/stardew/action-development/contracts/generated/action-surface.v1.json",
+});
+function validateStardewActionSurfaceContract(value) {
+  if (!exactKeys(value, ["kind", "source", "destination"])
+    || Object.keys(STARDEW_ACTION_SURFACE_CONTRACT).some((key) => value[key] !== STARDEW_ACTION_SURFACE_CONTRACT[key]))
+    throw new Error("invalid_stardew_action_surface_contract_descriptor");
+  return Object.freeze({ ...STARDEW_ACTION_SURFACE_CONTRACT });
+}
 /** The fixed Voice Gateway artifact the release publisher stages from the
  * `voice-gateway/.dist` build output into every voice-enabled generation. The
  * shared fixture publisher copies one entry file and one protocol file into
@@ -383,6 +392,7 @@ function validateResource(resource) {
     ["resources/windows-named-mutex-broker.ps1", "windows-named-mutex-broker.ps1"],
     ["resources/windows-current-user-control-pipe.ps1", "windows-current-user-control-pipe.ps1"],
     ["resources/windows-player-launched-ai-client-job.ps1", "windows-player-launched-ai-client-job.ps1"],
+    ["resources/windows-player-launched-ai-client-job.cs", "windows-player-launched-ai-client-job.cs"],
   ]);
   if (allowed.get(resource.source) !== resource.destination) throw new Error("resource_not_allowlisted");
 }
@@ -418,12 +428,6 @@ function validateWindowsStardewFolderPicker(value) {
     || Object.keys(WINDOWS_STARDEW_FOLDER_PICKER).some((key) => value[key] !== WINDOWS_STARDEW_FOLDER_PICKER[key]))
     throw new Error("invalid_windows_stardew_folder_picker_descriptor");
   return Object.freeze({ ...WINDOWS_STARDEW_FOLDER_PICKER });
-}
-function validateWindowsBootstrapGuardian(value) {
-  if (!exactKeys(value, ["kind", "destination", "helper", "manifest"])
-    || Object.keys(WINDOWS_BOOTSTRAP_GUARDIAN).some((key) => value[key] !== WINDOWS_BOOTSTRAP_GUARDIAN[key]))
-    throw new Error("invalid_windows_bootstrap_guardian_descriptor");
-  return Object.freeze({ ...WINDOWS_BOOTSTRAP_GUARDIAN });
 }
 function validateStardewModPackage(value) {
   if (!exactKeys(value, ["kind", "destination", "contract", "entries", "manifest"])
@@ -476,9 +480,6 @@ function canonicalWindowsStaleLockReclaimerManifest(sha256) {
 function canonicalWindowsStardewFolderPickerManifest(sha256) {
   return `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStardewFolderPicker.exe","sha256":"${sha256}"}\n`;
 }
-function canonicalWindowsBootstrapGuardianManifest(sha256) {
-  return `{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsBootstrapGuardian.exe","sha256":"${sha256}"}\n`;
-}
 /** Verifies construction provenance only. Current live probe evidence is owned
  * exclusively by the release gate process and cannot be supplied to this API. */
 export async function verifyWindowsReparseInspectorPair({ root, descriptor = WINDOWS_REPARSE_INSPECTOR }) {
@@ -525,20 +526,6 @@ export async function verifyWindowsStardewFolderPickerPair({ root, descriptor = 
     return Object.freeze({ helperSha256, pairRoot, helper, manifest });
   } catch { throw new Error("windows_stardew_folder_picker_pair_invalid"); }
 }
-export async function verifyWindowsBootstrapGuardianPair({ root, descriptor = WINDOWS_BOOTSTRAP_GUARDIAN }) {
-  const pairRoot = resolve(root, descriptor.destination.replaceAll("/", sep));
-  const helper = resolve(pairRoot, descriptor.helper);
-  const manifest = resolve(pairRoot, descriptor.manifest);
-  try {
-    await safeAncestors(root, pairRoot, "windows_bootstrap_guardian"); await directory(pairRoot, "windows_bootstrap_guardian");
-    const entries = (await readdir(pairRoot)).sort();
-    if (JSON.stringify(entries) !== JSON.stringify([descriptor.helper, descriptor.manifest].sort())) throw new Error("entries");
-    for (const path of [helper, manifest]) { await safeAncestors(pairRoot, path, "windows_bootstrap_guardian"); await regular(path, "windows_bootstrap_guardian"); }
-    const helperSha256 = digest(await readFile(helper));
-    if (await readFile(manifest, "utf8") !== canonicalWindowsBootstrapGuardianManifest(helperSha256)) throw new Error("manifest");
-    return Object.freeze({ helperSha256, pairRoot, helper, manifest });
-  } catch { throw new Error("windows_bootstrap_guardian_pair_invalid"); }
-}
 function validateExternalClosure(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)
     || value.kind !== "declared_external_runtime_closure"
@@ -573,7 +560,7 @@ export async function readArtifactConfigFromText(text) {
 }
 
 function validateArtifactConfig(config) {
-  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsReparseInspector", "windowsStaleLockReclaimer", "windowsStardewFolderPicker", "windowsBootstrapGuardian", "stardewModPackage", "voiceGateway", "externalRuntimeClosure"];
+  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsReparseInspector", "windowsStaleLockReclaimer", "windowsStardewFolderPicker", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
   if (config === null || typeof config !== "object" || Array.isArray(config)
     || config.schema !== "gamebuddy-host-production-artifact-config/v3"
     || Object.keys(config).some((key) => !allowedKeys.includes(key))
@@ -594,8 +581,8 @@ function validateArtifactConfig(config) {
   if (config.windowsReparseInspector !== undefined) config.windowsReparseInspector = validateWindowsReparseInspector(config.windowsReparseInspector);
   if (config.windowsStaleLockReclaimer !== undefined) config.windowsStaleLockReclaimer = validateWindowsStaleLockReclaimer(config.windowsStaleLockReclaimer);
   if (config.windowsStardewFolderPicker !== undefined) config.windowsStardewFolderPicker = validateWindowsStardewFolderPicker(config.windowsStardewFolderPicker);
-  if (config.windowsBootstrapGuardian !== undefined) config.windowsBootstrapGuardian = validateWindowsBootstrapGuardian(config.windowsBootstrapGuardian);
   if (config.stardewModPackage !== undefined) config.stardewModPackage = validateStardewModPackage(config.stardewModPackage);
+  if (config.stardewActionSurfaceContract !== undefined) config.stardewActionSurfaceContract = validateStardewActionSurfaceContract(config.stardewActionSurfaceContract);
   if (config.voiceGateway !== undefined) config.voiceGateway = validateVoiceGatewayDescriptor(config.voiceGateway);
   config.externalRuntimeClosure = validateExternalClosure(config.externalRuntimeClosure);
   return config;
@@ -654,7 +641,7 @@ async function verifyEntrypointClosure({ artifactRoot, artifactFiles, entryRoots
     entryRoots: roots,
   });
   for (const item of artifactFiles) {
-    if (item === "production-inventory.json" || item === GUARDIAN_ADMISSION || item === RUNTIME_ADMISSION || item === VOICE_GATEWAY_ADMISSION) continue;
+    if (item === "production-inventory.json" || item === RUNTIME_ADMISSION || item === VOICE_GATEWAY_ADMISSION) continue;
     if (origins.has(slash(item))) continue;
     if (extname(item) === ".js") {
       if (!reachable.has(item)) throw new Error(`production_module_unreachable_from_entry_roots:${item}`);
@@ -816,6 +803,44 @@ async function verifiedStardewModPackageOrigins({ stagingRoot, descriptor }) {
   }
   return origins;
 }
+function assertActionSurfaceContractShape(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)
+    || value.schema !== "gamebuddy-action-descriptors/v1" || !Array.isArray(value.actions))
+    throw new Error("stardew_action_surface_contract_invalid_shape");
+}
+function actionSurfaceContractOrigin(descriptor, sha256) {
+  return Object.freeze({
+    kind: descriptor.kind,
+    source: descriptor.source,
+    destination: descriptor.destination,
+    sha256,
+  });
+}
+/** Copies the generated contract from the fixed repository location into staging and verifies the copy. */
+export async function ensureStardewActionSurfaceContract({ stagingRoot, descriptor }) {
+  const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  const source = resolve(repositoryRoot, ...descriptor.source.split("/"));
+  const destination = resolve(stagingRoot, ...descriptor.destination.split("/"));
+  await safeAncestors(repositoryRoot, source, "stardew_action_surface_contract_source");
+  await regular(source, "stardew_action_surface_contract_source");
+  const sourceDigest = digest(await readFile(source));
+  assertActionSurfaceContractShape(JSON.parse(await readFile(source, "utf8")));
+  await mkdir(dirname(destination), { recursive: true });
+  await safeAncestors(stagingRoot, dirname(destination), "stardew_action_surface_contract_destination");
+  await copyFile(source, destination);
+  await safeAncestors(stagingRoot, destination, "stardew_action_surface_contract_destination");
+  await regular(destination, "stardew_action_surface_contract_destination");
+  if (digest(await readFile(destination)) !== sourceDigest) throw new Error("stardew_action_surface_contract_hash_mismatch");
+  return new Map([[descriptor.destination, actionSurfaceContractOrigin(descriptor, sourceDigest)]]);
+}
+export async function verifiedStardewActionSurfaceContractOrigins({ stagingRoot, descriptor }) {
+  const path = resolve(stagingRoot, ...descriptor.destination.split("/"));
+  await safeAncestors(stagingRoot, path, "stardew_action_surface_contract_destination");
+  await regular(path, "stardew_action_surface_contract_destination");
+  const bytes = await readFile(path);
+  assertActionSurfaceContractShape(JSON.parse(bytes.toString("utf8")));
+  return new Map([[descriptor.destination, actionSurfaceContractOrigin(descriptor, digest(bytes))]]);
+}
 /** Stages the voice gateway entry, protocol and native PowerShell helpers
  * from the fixed repository release bundle into the generation staging root
  * and returns the verified origin facts. Sources are the fixed repository
@@ -864,32 +889,6 @@ async function verifiedVoiceGatewayOrigins({ stagingRoot, descriptor, expectedIn
   }
   return origins;
 }
-function windowsBootstrapGuardianOrigin(descriptor, helperSha256) {
-  return Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256 });
-}
-function canonicalGuardianAdmission({ inventoryDigest, descriptor, helperSha256, manifestSha256 }) {
-  return `${JSON.stringify({
-    schema: GUARDIAN_ADMISSION_SCHEMA,
-    inventoryDigest,
-    helperPath: `${descriptor.destination}/${descriptor.helper}`,
-    manifestPath: `${descriptor.destination}/${descriptor.manifest}`,
-    helperSha256,
-    manifestSha256,
-    manifestSchemaVersion: 1,
-    manifestProtocolVersion: 1,
-    manifestRid: "win-x64",
-    manifestHelperFileName: descriptor.helper,
-  })}\n`;
-}
-async function emitGuardianAdmission({ stagingRoot, inventory, descriptor }) {
-  const verified = await verifyWindowsBootstrapGuardianPair({ root: stagingRoot, descriptor });
-  const manifestSha256 = digest(await readFile(verified.manifest));
-  await writeFile(
-    resolve(stagingRoot, GUARDIAN_ADMISSION),
-    canonicalGuardianAdmission({ inventoryDigest: inventory.digest, descriptor, helperSha256: verified.helperSha256, manifestSha256 }),
-    { flag: "wx" },
-  );
-}
 /** Rewrites the voice admission sidecar's inventoryDigest to the generation's
  * full inventory digest once the inventory exists. The staged sidecar (written
  * by `ensureVoiceGateway` before the inventory is computable) carries the
@@ -907,21 +906,6 @@ async function emitVoiceGatewayAdmission({ stagingRoot, descriptor, expectedInve
   await writeFile(sidecarPath, `${JSON.stringify(rewritten)}\n`, canCreate ? { flag: "wx" } : undefined);
   await verifyPublishedVoiceGateway({ artifactRoot: stagingRoot, descriptor, expectedInventoryDigest });
   return rewritten;
-}
-async function ensureWindowsBootstrapGuardianPair({ hostRoot, stagingRoot, descriptor }) {
-  const buildPairRoot = resolve(hostRoot, "native", "windows-bootstrap-guardian", ".dist", "win-x64");
-  const source = await verifyWindowsBootstrapGuardianPair({ root: buildPairRoot, descriptor: { ...descriptor, destination: "." } });
-  const destinationRoot = resolve(stagingRoot, descriptor.destination.replaceAll("/", sep));
-  for (const name of [descriptor.helper, descriptor.manifest]) {
-    const destination = resolve(destinationRoot, name); await mkdir(dirname(destination), { recursive: true }); await copyFile(resolve(source.pairRoot, name), destination);
-    await safeAncestors(stagingRoot, destination, "windows_bootstrap_guardian_destination"); await regular(destination, "windows_bootstrap_guardian_destination");
-  }
-  return verifyWindowsBootstrapGuardianPair({ root: stagingRoot, descriptor });
-}
-async function verifiedWindowsBootstrapGuardianOrigins({ stagingRoot, descriptor }) {
-  const verified = await verifyWindowsBootstrapGuardianPair({ root: stagingRoot, descriptor });
-  const origin = windowsBootstrapGuardianOrigin(descriptor, verified.helperSha256);
-  return new Map([...[descriptor.helper, descriptor.manifest].map((name) => [`${descriptor.destination}/${name}`, origin])]);
 }
 function runtimeOrigin(descriptor) {
   return Object.freeze({ kind: descriptor.kind, sourceUrl: descriptor.sourceUrl, archiveSha256: descriptor.archiveSha256 });
@@ -1047,7 +1031,7 @@ export async function createInventory({ artifactRoot, origins = new Map(), exter
   if (entryRoots !== undefined) await verifyEntrypointClosure({ artifactRoot, artifactFiles, entryRoots, origins, runtimeBootstrapPath });
   const entries = [];
   for (const item of artifactFiles) {
-    if (item === "production-inventory.json" || item === GUARDIAN_ADMISSION || item === RUNTIME_ADMISSION || item === VOICE_GATEWAY_ADMISSION) continue;
+    if (item === "production-inventory.json" || item === RUNTIME_ADMISSION || item === VOICE_GATEWAY_ADMISSION) continue;
     // `files` has rejected traversal and symbolic links; normalize only its
     // canonical relative path before exact membership checking. Windows
     // arbitrary-reparse enforcement remains blocked by design/42.
@@ -1421,13 +1405,12 @@ async function publishProductionArtifactWithRuntimeCopier({ hostRoot, emittedRoo
       await ensureWindowsStardewFolderPickerPair({ hostRoot, stagingRoot, descriptor: config.windowsStardewFolderPicker });
       for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
     }
-    if (process.platform === "win32" && config.windowsBootstrapGuardian !== undefined) {
-      await ensureWindowsBootstrapGuardianPair({ hostRoot, stagingRoot, descriptor: config.windowsBootstrapGuardian });
-      for (const [path, origin] of await verifiedWindowsBootstrapGuardianOrigins({ stagingRoot, descriptor: config.windowsBootstrapGuardian })) origins.set(path, origin);
-    }
     if (config.stardewModPackage !== undefined) {
       await ensureStardewModPackage({ stagingRoot, descriptor: config.stardewModPackage });
       for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
+    }
+    if (config.stardewActionSurfaceContract !== undefined) {
+      for (const [path, origin] of await ensureStardewActionSurfaceContract({ stagingRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
     }
     if (config.voiceGateway !== undefined) {
       for (const [path, origin] of await ensureVoiceGateway({
@@ -1451,8 +1434,6 @@ async function publishProductionArtifactWithRuntimeCopier({ hostRoot, emittedRoo
     await writeFile(resolve(stagingRoot, "production-inventory.json"), `${JSON.stringify(inventory, null, 2)}\n`);
     await assertReleasePersonaHygiene({ artifactRoot: stagingRoot });
     await verifyArtifact({ artifactRoot: stagingRoot, hostRoot, config, expectedInventory: inventory, origins, browserArtifactSnapshot, runtimeDescriptor, closureHostRoot: stagingRoot });
-    if (process.platform === "win32" && config.windowsBootstrapGuardian !== undefined)
-      await emitGuardianAdmission({ stagingRoot, inventory, descriptor: config.windowsBootstrapGuardian });
     if (config.voiceGateway !== undefined)
       await emitVoiceGatewayAdmission({ stagingRoot, descriptor: config.voiceGateway, expectedInventoryDigest: inventory.digest });
     await emitRuntimeAdmission({ stagingRoot, inventory, generation, descriptor: runtimeDescriptor });
@@ -1557,11 +1538,11 @@ export async function assertCompleteProductionArtifact({ hostRoot, outputRoot })
   if (process.platform === "win32" && config.windowsStardewFolderPicker !== undefined) {
     for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
   }
-  if (process.platform === "win32" && config.windowsBootstrapGuardian !== undefined) {
-    for (const [path, origin] of await verifiedWindowsBootstrapGuardianOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsBootstrapGuardian })) origins.set(path, origin);
-  }
   if (config.stardewModPackage !== undefined) {
     for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
+  }
+  if (config.stardewActionSurfaceContract !== undefined) {
+    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
   }
   if (config.voiceGateway !== undefined) {
     for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot: artifactRoot, descriptor: config.voiceGateway, expectedInventoryDigest: manifest.digest })) origins.set(path, origin);
@@ -1660,11 +1641,11 @@ export async function recheckProductionEntry({ hostRoot, selected }) {
   if (process.platform === "win32" && config.windowsStardewFolderPicker !== undefined) {
     for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
   }
-  if (process.platform === "win32" && config.windowsBootstrapGuardian !== undefined) {
-    for (const [path, origin] of await verifiedWindowsBootstrapGuardianOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsBootstrapGuardian })) origins.set(path, origin);
-  }
   if (config.stardewModPackage !== undefined) {
     for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
+  }
+  if (config.stardewActionSurfaceContract !== undefined) {
+    for (const [path, origin] of await verifiedStardewActionSurfaceContractOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.stardewActionSurfaceContract })) origins.set(path, origin);
   }
   if (config.voiceGateway !== undefined) {
     for (const [path, origin] of await verifiedVoiceGatewayOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.voiceGateway, expectedInventoryDigest: manifest.digest })) origins.set(path, origin);

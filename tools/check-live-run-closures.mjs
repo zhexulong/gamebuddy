@@ -30,6 +30,13 @@
  *   node tools/check-live-run-closures.mjs --root DIR --allow-empty "no live run has happened in this clone"
  *   node tools/check-live-run-closures.mjs --root DIR --json
  */
+export const gateDeclaration = {
+  id: "check-live-run-closures",
+  domain: "data",
+  tier: "l1",
+  kind: "totality",
+};
+
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 

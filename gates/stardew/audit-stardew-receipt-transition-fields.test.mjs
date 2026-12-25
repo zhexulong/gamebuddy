@@ -29,6 +29,7 @@ const sourceOf = (relativePath) => readFileSync(path.join(repositoryRoot, relati
 
 const TILL = "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs";
 const PICKUP = "integrations/stardew/farmhandexecutioncontroller.cs";
+const PICKUP_RECEIPT = "integrations/stardew/farmhandexecutioncontroller.frameloop.cs";
 const WEARABLE = "integrations/stardew/farmhandexecutioncontroller.actorstateactions.cs";
 
 const lineOfMatch = (source, needle) => source.slice(0, source.indexOf(needle)).split("\n").length;
@@ -73,11 +74,11 @@ test("every allowance states a reason and an expiring file|field|value", () => {
 // Red proof: the two fabricated deltas, re-injected at the lines they shipped on.
 // ---------------------------------------------------------------------------
 
-test('red: `before = "none"` in till_soil is reported at its own line', () => {
+test("red: a fabricated `before` literal in till_soil is reported at its own line", () => {
   const original = sourceOf(TILL);
-  const anchor = "string before = DescribeSoilFeature(dirtBefore);";
-  assert.ok(original.includes(anchor), "the fix this proof reverts must still be the one in place");
-  const mutated = original.replace(anchor, 'string before = "none";');
+  const anchor = "before={DescribeSoilFeature(dirt)}";
+  assert.ok(original.includes(anchor), "the measured read this proof reverts must still be the one in place");
+  const mutated = original.replace(anchor, "before=none");
   assert.notEqual(mutated, original);
   const report = checkStardewReceiptTransitionProvenance({ overrides: { [TILL]: mutated } });
 
@@ -85,27 +86,27 @@ test('red: `before = "none"` in till_soil is reported at its own line', () => {
   assert.equal(fabricated.length, 1, JSON.stringify(report.violations, null, 2));
   assert.equal(fabricated[0].file, TILL);
   assert.equal(fabricated[0].field, "before");
-  assert.equal(fabricated[0].line, lineOfMatch(mutated, 'string before = "none";'));
-  assert.match(mutated.split("\n")[fabricated[0].line - 1], /^\s*string before = "none";/u);
+  assert.equal(fabricated[0].line, lineOfMatch(mutated, "before=none"));
+  assert.match(mutated.split("\n")[fabricated[0].line - 1], /before=none/u);
   assert.ok(
     fabricated[0].detail.startsWith(`fabricated_delta:${TILL}:${fabricated[0].line}:before`),
     fabricated[0].detail,
   );
-  assert.match(fabricated[0].detail, /bound to the literal `none`/u);
+  assert.match(fabricated[0].detail, /written as the literal `none`/u);
   assert.equal(report.status, "blocked");
 });
 
 test("red: `chunk_removed=true` in the pickup receipt is reported at its own line", () => {
-  const original = sourceOf(PICKUP);
+  const original = sourceOf(PICKUP_RECEIPT);
   const anchor = "chunk_removed={chunkRemoved}{chunkReason}";
   assert.ok(original.includes(anchor), "the fix this proof reverts must still be the one in place");
   const mutated = original.replace(anchor, "chunk_removed=true");
   assert.notEqual(mutated, original);
-  const report = checkStardewReceiptTransitionProvenance({ overrides: { [PICKUP]: mutated } });
+  const report = checkStardewReceiptTransitionProvenance({ overrides: { [PICKUP_RECEIPT]: mutated } });
 
   const fabricated = findings(report, "fabricated_delta");
   assert.equal(fabricated.length, 1, JSON.stringify(report.violations, null, 2));
-  assert.equal(fabricated[0].file, PICKUP);
+  assert.equal(fabricated[0].file, PICKUP_RECEIPT);
   assert.equal(fabricated[0].field, "chunk_removed");
   // The line is the evidence string's, not the comment that spells the old literal: the gate reads code.
   assert.match(mutated.split("\n")[fabricated[0].line - 1], /chunk_removed=true;inventory_before=/u);

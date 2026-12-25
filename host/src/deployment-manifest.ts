@@ -2,6 +2,7 @@ import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, resolve } from "node:path";
 
 import { DEPLOYMENT_PRINCIPAL_KEYS, type DeploymentPrincipalKey } from "./deployment-principal.generated.js";
+import { DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS } from "./deployment-manifest-top-level-keys.generated.js";
 import { readStrictJsonFile } from "./strict-json-reader.js";
 
 export const DEPLOYMENT_MANIFEST_SCHEMA_VERSION = 2 as const;
@@ -20,14 +21,6 @@ export type HostDeploymentManifest = Readonly<{
 }>;
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
-const TOP_LEVEL_KEYS = [
-  "schemaVersion",
-  "topology",
-  "runtimeRoot",
-  "principal",
-  "bootstrapOperationId",
-  "authorityGeneration",
-] as const;
 
 /**
  * Loads the operator-provided, versioned deployment identity shared by future
@@ -42,7 +35,7 @@ export async function loadHostDeploymentManifest(manifestPath: string): Promise<
   } catch {
     throw invalid();
   }
-  const raw = exactDataObject(parsed, TOP_LEVEL_KEYS);
+  const raw = exactDataObject(parsed, DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS);
   if (!raw) throw invalid();
   if (
     raw.schemaVersion !== DEPLOYMENT_MANIFEST_SCHEMA_VERSION ||

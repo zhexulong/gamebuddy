@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -983,13 +984,17 @@ function taskScopedTool(
         if (!admission.ok) {
           throw new Error(admission.reasonCode);
         }
-        const requestId = isRecord(params) ? params.requestId : undefined;
-        if (typeof requestId !== "string" || requestId.length === 0)
-          throw new Error("gameplay_task_request_id_required");
+        const caller = isRecord(params) ? params : {};
+        const requestId =
+          typeof caller.requestId === "string" && caller.requestId.length > 0 ? caller.requestId : randomUUID();
+        const idempotencyKey =
+          typeof caller.idempotencyKey === "string" && caller.idempotencyKey.length > 0
+            ? caller.idempotencyKey
+            : randomUUID();
         // Record ownership before yielding to the transport. Do not infer an
         // execution id or issue a cancel until the Mod has returned one.
-        const expectedTargetId =
-          isRecord(params) && typeof params.expectedTargetId === "string" ? params.expectedTargetId : undefined;
+        const expectedTargetId = typeof caller.expectedTargetId === "string" ? caller.expectedTargetId : undefined;
+        const forwardedParams = { ...caller, requestId, idempotencyKey };
         record.pendingDispatch = {
           actionId,
           requestId,
@@ -998,7 +1003,7 @@ function taskScopedTool(
           ...(expectedTargetId === undefined ? {} : { expectedTargetId }),
         };
         try {
-          const result = await tool.execute(toolCallId, params, signal, onUpdate, ctx);
+          const result = await tool.execute(toolCallId, forwardedParams, signal, onUpdate, ctx);
           settlePendingDispatch(record, integration, integrationAdapter, result.details, cancelSettledPendingDispatch);
           return result;
         } catch (error) {

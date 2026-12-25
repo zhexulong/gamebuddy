@@ -162,6 +162,50 @@ test("Windows stale-lock reclaimer executes the strict root/segments protocol wi
   }
 });
 
+test("Windows stale-lock reclaimer serves newline-delimited requests until the first invalid frame", async (t) => {
+  if (process.platform !== "win32") {
+    t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
+    return;
+  }
+  try { await access(helperPath); }
+  catch { t.skip("BLOCKED: exact helper publication is unavailable; session framing closure cannot be claimed"); return; }
+
+  const root = await mkdtemp(resolve(tmpdir(), "gamebuddy-reclaimer-session-"));
+  try {
+    const first = resolve(root, "first.lock");
+    const afterInvalid = resolve(root, "third.lock");
+    const token = "00000000-0000-4000-8000-000000000000";
+    const thirdOwner = JSON.stringify({ token, pid: process.pid, createdAtMs: Date.now() });
+    await writeFile(first, "stale crash residue", "utf8");
+    await makeStale(first);
+    await writeFile(afterInvalid, thirdOwner, "utf8");
+    const child = spawn(helperPath, [], { shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const stdout = []; const stderr = [];
+    child.stdout.on("data", (chunk) => stdout.push(chunk));
+    child.stderr.on("data", (chunk) => stderr.push(chunk));
+    const done = new Promise((resolveRun, rejectRun) => {
+      child.once("error", rejectRun);
+      child.once("close", (code, signal) => resolveRun({ code, signal }));
+    });
+    child.stdin.write(`${reclaimRequest(first, "stale_malformed").toString("utf8")}\n`);
+    child.stdin.write('{"schemaVersion":1,"operation":"delete_anything"}\n');
+    child.stdin.write(`${releaseRequest(afterInvalid, token).toString("utf8")}\n`);
+    child.stdin.end();
+    const result = await done;
+    assert.equal(result.code, 0);
+    assert.equal(result.signal, null);
+    assert.equal(Buffer.concat(stderr).toString("utf8"), "");
+    assert.equal(
+      Buffer.concat(stdout).toString("utf8"),
+      '{"schemaVersion":1,"result":"reclaimed"}\n{"schemaVersion":1,"result":"indeterminate"}\n',
+    );
+    await assert.rejects(lstat(first), { code: "ENOENT" });
+    assert.equal(await readFile(afterInvalid, "utf8"), thirdOwner, "no frame after the invalid one is processed");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("Windows stale-lock reclaimer never deletes a post-open pathname replacement", async (t) => {
   if (process.platform !== "win32") {
     t.skip("not measured on a POSIX host: the builder resolves the pinned C:\\Program Files\\dotnet\\dotnet.exe and its locked SDK to compile the native helper, so only a Windows host can build the pair these cases drive; CI's windows-latest `pnpm test` job is where it runs.");
@@ -199,7 +243,7 @@ test("Windows stale-lock reclaimer never deletes a post-open pathname replacemen
     const result = await done;
     clearInterval(churn);
     assert.equal(result.stderr, "");
-    assert.match(result.stdout, /"result":"(?:kept_identity_changed|kept_path_replaced|kept_malformed_fresh|kept_policy_mismatch)"/);
+    assert.match(result.stdout, /"result":"(?:kept_identity_changed|kept_path_replaced|kept_malformed_fresh|kept_policy_mismatch|indeterminate)"/);
     const finalBytes = await readFile(lockPath, "utf8");
     assert.match(finalBytes, /^replacement-iteration-\d+$/);
 

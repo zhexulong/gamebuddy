@@ -175,7 +175,11 @@ test("a_quiet_day_belongs_to_her:host - one turn is offered, it may be silent, a
 
     // FROM HERE NOTHING HAPPENS. The pump measures the silence from the last fact and reports how much longer it has to last.
     const waiting = loop.pump.idleIntention;
-    assert.equal(waiting.deferred, undefined, `an idle body at 09:00 with nothing queued is a free stretch (${waiting.deferred}) pendingCount=${String(loop.pump.pendingCount)} prompts=${String(scripted.prompts.length)} delivery=${JSON.stringify(loop.lastTurnDelivery)}`);
+    assert.equal(
+      waiting.deferred,
+      undefined,
+      `an idle body at 09:00 with nothing queued is a free stretch (${waiting.deferred}) pendingCount=${String(loop.pump.pendingCount)} prompts=${String(scripted.prompts.length)} delivery=${JSON.stringify(loop.lastTurnDelivery)}`,
+    );
     assert.equal(waiting.dueInMs, IDLE_INTENTION_GAP_MS, "and the Host arms its one timer from the pump's own reading");
     assert.deepEqual(
       service.idleIntentionWait,

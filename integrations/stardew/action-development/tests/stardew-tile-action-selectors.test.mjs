@@ -1,5 +1,6 @@
+// requires-decompiled-reference: reads the gitignored ref/external/StardewValleyDecompiled engine source tree to reconcile native seams
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -260,7 +261,7 @@ namespace StardewValley
 `;
 
 test("合成 fixture：分类器五类 + 别名共享 + helper 数据表回填 + if 形态", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "tile-selector-"));
+  const dir = await mkdtemp(path.join(await realpath(os.tmpdir()), "tile-selector-"));
   try {
     const rel = "StardewValley/GameLocation.cs";
     await mkdir(path.join(dir, "StardewValley"), { recursive: true });
@@ -304,7 +305,7 @@ test("合成 fixture：分类器五类 + 别名共享 + helper 数据表回填 +
 });
 
 test("helper 追踪深度有界：--helper-depth 参数不爆炸", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "tile-selector-depth-"));
+  const dir = await mkdtemp(path.join(await realpath(os.tmpdir()), "tile-selector-depth-"));
   try {
     const rel = "StardewValley/GameLocation.cs";
     await mkdir(path.join(dir, "StardewValley"), { recursive: true });

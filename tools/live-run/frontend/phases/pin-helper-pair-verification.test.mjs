@@ -17,15 +17,17 @@
 // repository the pin reads.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { canonicalTestRoot, removeTestRoot } from "../../../lib/canonical-test-root.mjs";
 
 const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
+const NON_WINDOWS = process.platform !== "win32" ? "pin.ps1 is a Windows PowerShell script" : false;
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const STALE_LOCK_RECLAIMER_BUILDER = join(REPO_ROOT, "host", "scripts", "build-windows-stale-lock-reclaimer.mjs");
+const WINDOWS_NATIVE_DOTNET = join(REPO_ROOT, "host", "scripts", "windows-native-dotnet.mjs");
 const DOTNET_SDK_LOCK = join(REPO_ROOT, "host", "scripts", "dotnet-sdk-lock.mjs");
 
 /** A file the pin's materialization steps look for, committed so the worktree checks it out. */
@@ -56,9 +58,13 @@ function seedPoisonedReclaimerPair(repo) {
   mkdirSync(scripts, { recursive: true });
   copyFileSync(STALE_LOCK_RECLAIMER_BUILDER, join(scripts, "build-windows-stale-lock-reclaimer.mjs"));
   copyFileSync(DOTNET_SDK_LOCK, join(scripts, "dotnet-sdk-lock.mjs"));
+  copyFileSync(WINDOWS_NATIVE_DOTNET, join(scripts, "windows-native-dotnet.mjs"));
   const pair = join(repo, "host", "native", "windows-stale-lock-reclaimer", ".dist", "win-x64");
   seedFile(join(pair, "GameBuddy.WindowsStaleLockReclaimer.exe"), "the helper some other publish wrote\n");
-  seedFile(join(pair, "GameBuddy.WindowsStaleLockReclaimer.pdb"), "a publish residue a single-file publish never writes\n");
+  seedFile(
+    join(pair, "GameBuddy.WindowsStaleLockReclaimer.pdb"),
+    "a publish residue a single-file publish never writes\n",
+  );
   seedFile(
     join(pair, "windows-stale-lock-reclaimer.manifest.json"),
     '{"schemaVersion":1,"protocolVersion":1,"rid":"win-x64","helperFileName":"GameBuddy.WindowsStaleLockReclaimer.exe","sha256":"b10eddbfb18436d1a7fb6bb95ff0a078a4d7dbf801ff91026e2d0b7264e7a1c9"}\n',
@@ -101,9 +107,9 @@ function runPin({ repo, stageRoot, worktree, logPath }) {
 
 test(
   "a poisoned helper pair in the main checkout refuses the pin by name instead of being copied",
-  { timeout: 180_000 },
+  { skip: NON_WINDOWS, timeout: 180_000 },
   async () => {
-    const root = mkdtempSync(join(tmpdir(), "gb-pin-helper-pair-"));
+    const root = canonicalTestRoot("gb-pin-helper-pair-");
     const repo = join(root, "repo");
     const stageRoot = join(root, "shots.stage");
     const worktree = join(stageRoot, "worktree");
@@ -111,6 +117,7 @@ test(
 
     mkdirSync(repo, { recursive: true });
     execFileSync("git", ["init", "-q", repo], { windowsHide: true });
+    execFileSync("git", ["-C", repo, "config", "core.autocrlf", "false"], { windowsHide: true });
     seedMaterialization(repo);
     seedPoisonedReclaimerPair(repo);
     execFileSync("git", ["-C", repo, "add", "-A", "--force"], { windowsHide: true });
@@ -128,7 +135,7 @@ test(
       assert.match(
         log,
         /windows-stale-lock-reclaimer \.dist copied; win-x64 entries=\[/u,
-        `the pin must have reached its helper-pair copy step; it said:\n${log.slice(-2000)}`,
+        `the pin must have reached its helper-pair copy step; exit=${result.code}; it said:\n${log.slice(-2000)}\noutput:\n${result.output.slice(-2000)}`,
       );
       assert.match(
         log,
@@ -136,14 +143,18 @@ test(
         `a pair its builder refuses must be named before the build phase pays for it; the pin said:\n${log.slice(-2000)}`,
       );
       assert.match(log, /DONE-PIN-FAIL \(a native helper pair did not survive the copy\)/u);
-      assert.equal(result.code, 1, `the pin must refuse a pair its builder rejects; it said:\n${result.output.slice(-1500)}`);
+      assert.equal(
+        result.code,
+        1,
+        `the pin must refuse a pair its builder rejects; it said:\n${result.output.slice(-1500)}`,
+      );
 
       // The refusal must arrive at the copy, not 137 s into a build: nothing downstream may have run.
       assert.doesNotMatch(log, /DONE-PIN$/mu, "the pin ended as a success with a helper its builder refuses");
       assert.doesNotMatch(log, /=== 5\. CONTAINMENT CHECK ===/u, "the pin went on past the copy it refuses");
     } finally {
       spawnSync("git", ["-C", repo, "worktree", "prune"], { windowsHide: true });
-      rmSync(root, { recursive: true, force: true });
+      removeTestRoot(root);
     }
   },
 );

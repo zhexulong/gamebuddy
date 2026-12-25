@@ -50,7 +50,7 @@ export const gateDeclaration = {
   kind: "ratchet",
 };
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCsharpParser } from "../../tools/lib/csharp-parser.mjs";
@@ -80,14 +80,14 @@ const SCOPES = Object.freeze([
   {
     root: "host/src",
     // Tests and their scaffolding are not policy: a fixture chooses a value to prove a bound, and a support module exists
-    // only to serve one. The `-test-fixtures.ts` / `-fixture-worker.ts` spellings are scaffolding that lives outside a
-    // `test-support/` directory, which is why the directory patterns alone left them in.
+    // only to serve one. The `-test-fixtures.ts`, `.test-support.ts` and `-fixture-worker.ts` spellings are scaffolding that
+    // lives outside a `test-support/` directory, which is why the directory patterns alone left them in.
     exclude: [
       /\.test\.ts$/u,
       /(?:^|\/)test-fixtures\//u,
       /(?:^|\/)test-support\//u,
       /-test-fixtures\.ts$/u,
-      /-test-support\.ts$/u,
+      /[-.]test-support\.ts$/u,
       /-fixture-worker\.ts$/u,
     ],
   },
@@ -259,6 +259,8 @@ function anchorWindow(lines, lineIndex) {
   return window.join("\n");
 }
 
+const escapeRegExp = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
 /**
  * Whether an owner file states the bound an anchor names.
  *
@@ -272,11 +274,11 @@ function anchorWindow(lines, lineIndex) {
 function statesTheBound({ owner, named, path, value }) {
   const spellings = new Set([String(value), String(value).replace(/\B(?=(\d{3})+(?!\d))/gu, "_")]);
   for (const spelling of spellings)
-    if (new RegExp(`(?<![\\d.])${spelling.replace(/\./gu, "\\.")}(?![\\d])`, "u").test(owner)) return true;
+    if (new RegExp(`(?<![\\d.])${escapeRegExp(spelling)}(?![\\d])`, "u").test(owner)) return true;
   for (const token of named) {
     const symbol = token.replaceAll("`", "").trim();
     if (symbol === path || symbol.length < 3 || !/^[\w.]+$/u.test(symbol)) continue;
-    if (new RegExp(`\\b${symbol.replaceAll(".", "\\.")}\\b`, "u").test(owner)) return true;
+    if (new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "u").test(owner)) return true;
   }
   return false;
 }

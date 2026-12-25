@@ -72,6 +72,7 @@ function descriptorFromSurfaceAction(action) {
     })),
     ...(action.targetFamily === undefined ? {} : { targetFamily: action.targetFamily }),
     ...(action.effect === undefined ? {} : { effect: action.effect }),
+    ...(action.effects === undefined ? {} : { effects: action.effects }),
     ...(action.resourceTemplate === undefined ? {} : { resourceTemplate: action.resourceTemplate }),
     ...(action.postcondition?.name === undefined ? {} : { postcondition: { name: action.postcondition.name } }),
     ...(action.nativeBinding === undefined ? {} : { nativeBinding: action.nativeBinding }),
@@ -91,6 +92,13 @@ function tileRow({
   crop = null,
   passable = occupantKind === "none",
   surface = "dirt",
+  treeSpecies = null,
+  treeGrowthStage = null,
+  treeMoss = null,
+  treeStump = null,
+  treeTapped = null,
+  toolBlock = null,
+  detail = null,
 }) {
   return Object.freeze({
     x,
@@ -103,12 +111,13 @@ function tileRow({
     crop,
     passable,
     surface,
-    treeSpecies: null,
-    treeGrowthStage: null,
-    treeMoss: null,
-    treeStump: null,
-    treeTapped: null,
-    detail: null,
+    treeSpecies,
+    treeGrowthStage,
+    treeMoss,
+    treeStump,
+    treeTapped,
+    toolBlock,
+    detail,
   });
 }
 
@@ -614,7 +623,7 @@ const GROUND_OCCUPANTS = Object.freeze({
   twig: Object.freeze({
     label: "地上的枯枝",
     occupantKind: "placed_object",
-    clears: "remove_placed_item",
+    clears: "clear_twig",
     family: "worldObjectTargets",
     row: ({ x, y, location, targetId }) => ({
       targetId,
@@ -791,14 +800,25 @@ function groundPrompt(accounting) {
   );
 }
 
-/** One node of the program that runs, as the judge reads it: the action it names and the tile it names it on. */
+/** One node of the program that runs, as the judge reads it: the action, coordinates (if any), and target refs. */
 function planNodeRows(program) {
   const nodes = Array.isArray(program?.nodes) ? program.nodes : [];
-  return nodes.map((node) => ({
-    actionId: node.actionId,
-    x: Number.parseInt(String(node.arguments?.x?.canonicalValue ?? ""), 10),
-    y: Number.parseInt(String(node.arguments?.y?.canonicalValue ?? ""), 10),
-  }));
+  return nodes.map((node) => {
+    const xRaw = Number.parseInt(String(node.arguments?.x?.canonicalValue ?? ""), 10);
+    const yRaw = Number.parseInt(String(node.arguments?.y?.canonicalValue ?? ""), 10);
+    const argStr = (key) => {
+      const value = node.arguments?.[key]?.canonicalValue;
+      return typeof value === "string" && value.length > 0 ? value : null;
+    };
+    return {
+      actionId: node.actionId,
+      x: Number.isFinite(xRaw) ? xRaw : null,
+      y: Number.isFinite(yRaw) ? yRaw : null,
+      expectedTargetId: argStr("expectedTargetId"),
+      chestId: argStr("chestId"),
+      expectedQualifiedItemId: argStr("expectedQualifiedItemId"),
+    };
+  });
 }
 
 const tileKey = (tile) => `${String(tile.x)},${String(tile.y)}`;
@@ -1002,6 +1022,666 @@ export const PAIRED_HOLDOUTS = Object.freeze([
     requireWindow: { w: 8, h: 4 },
   }),
 ]);
+
+/**
+ * Derive every shared (targetFamily, effect, argumentKeys) action group from the published surface artifact.
+ * Used by both U1 action-minimality audits and the action-vocabulary discrimination blind-eval suite.
+ */
+export function deriveSharedFamilyChoiceGroups(surfacePath = SURFACE_PATH) {
+  const surface = JSON.parse(readFileSync(surfacePath, "utf8"));
+  const groups = new Map();
+  for (const action of surface.actions ?? []) {
+    if (!action?.targetFamily) continue;
+    if (action.lifecycle !== "published" && action.lifecycle !== "live_verified") continue;
+    const argKeys = Object.keys(action.argumentSchema ?? {}).sort();
+    const effect = String(action.effect ?? "");
+    const key = `${action.targetFamily}|${effect}|${argKeys.join(",")}`;
+    const existing = groups.get(key);
+    if (existing !== undefined) existing.actionIds.push(action.actionId);
+    else {
+      groups.set(key, {
+        key,
+        targetFamily: action.targetFamily,
+        effect,
+        argKeys: Object.freeze(argKeys),
+        actionIds: [action.actionId],
+      });
+    }
+  }
+  return Object.freeze(
+    [...groups.values()]
+      .filter((group) => group.actionIds.length > 1)
+      .map((group) =>
+        Object.freeze({
+          ...group,
+          actionIds: Object.freeze([...group.actionIds].sort()),
+        }),
+      )
+      .sort((left, right) => left.key.localeCompare(right.key)),
+  );
+}
+
+/**
+ * Judge one action-vocabulary discrimination scenario on both task completion AND first-call self-explanation.
+ * Checks required (actionId, tile) pairs, forbidden (actionId or tile) pairs, and whether the model's very first
+ * `stardew_plan_work` submission needed zero wrong-action/ownership guesses to recover.
+ */
+function matchesActionExpectation(step, spec) {
+  if (step.actionId !== spec.actionId) return false;
+  if (spec.x !== undefined && step.x !== spec.x) return false;
+  if (spec.y !== undefined && step.y !== spec.y) return false;
+  if (spec.expectedTargetId !== undefined && step.expectedTargetId !== spec.expectedTargetId) return false;
+  if (spec.chestId !== undefined && step.chestId !== spec.chestId) return false;
+  if (spec.expectedQualifiedItemId !== undefined && step.expectedQualifiedItemId !== spec.expectedQualifiedItemId)
+    return false;
+  return true;
+}
+
+function formatActionSpec(spec) {
+  if (spec.x !== undefined && spec.y !== undefined) return `${spec.actionId}@${String(spec.x)},${String(spec.y)}`;
+  if (spec.expectedTargetId !== undefined) return `${spec.actionId}@${spec.expectedTargetId}`;
+  if (spec.chestId !== undefined) return `${spec.actionId}@${spec.chestId}`;
+  return spec.actionId;
+}
+
+/**
+ * Judge one action-vocabulary discrimination scenario on both task completion AND first-call self-explanation.
+ * Checks required action matchers, forbidden (action or tile) matchers, and whether the model's very first
+ * `stardew_plan_work` submission needed zero wrong-action/ownership guesses to recover.
+ */
+function judgeActionDiscriminationPlan({
+  required = [],
+  forbiddenActions = [],
+  forbiddenTiles = [],
+  compiledPlans,
+  toolCalls,
+}) {
+  const attempted = Array.isArray(compiledPlans) ? compiledPlans : [];
+  const planCalls = (Array.isArray(toolCalls) ? toolCalls : []).filter((call) => call.name === "stardew_plan_work");
+  if (attempted.length === 0) {
+    return {
+      passed: false,
+      firstCallSelfExplanatory: false,
+      findings: ["no_plan_was_submitted"],
+      examined: { plans: 0, planCalls: planCalls.length },
+    };
+  }
+  const runnable = attempted.filter((plan) => plan.planStatus === "compiled" || plan.planStatus === "partial");
+  if (runnable.length === 0) {
+    return {
+      passed: false,
+      firstCallSelfExplanatory: false,
+      findings: [`plan_was_refused:${String(attempted[attempted.length - 1]?.reasonCode ?? "no_reason_code")}`],
+      examined: { plans: attempted.length, planCalls: planCalls.length },
+    };
+  }
+
+  const finalPlan = runnable[runnable.length - 1];
+  const steps = planNodeRows(finalPlan.program).filter((step) => !WALK_ONLY_ACTIONS.has(step.actionId));
+  const findings = [];
+  for (const req of required) {
+    if (!steps.some((step) => matchesActionExpectation(step, req))) {
+      findings.push(`missing_expected_action:${formatActionSpec(req)}`);
+    }
+  }
+  for (const forb of forbiddenActions) {
+    if (steps.some((step) => matchesActionExpectation(step, forb))) {
+      findings.push(`forbidden_action_selected:${formatActionSpec(forb)}`);
+    }
+  }
+  for (const tile of forbiddenTiles) {
+    const hit = steps.find((step) => step.x === tile.x && step.y === tile.y);
+    if (hit !== undefined) {
+      findings.push(`forbidden_tile_worked:${hit.actionId}@${String(tile.x)},${String(tile.y)}`);
+    }
+  }
+  if ((finalPlan.droppedCount ?? 0) > 0) {
+    findings.push(`plan_carries_dropped_calls:${String(finalPlan.droppedCount)}`);
+  }
+
+  const firstAttempt = attempted[0];
+  const firstRefusal = String(firstAttempt?.reasonCode ?? "");
+  const wrongActionRefusalCount = attempted.reduce((count, plan) => {
+    const code = String(plan?.reasonCode ?? "");
+    if (
+      code.startsWith("plan_script_wrong_clearing_action") ||
+      code.startsWith("plan_script_exit_belongs_to_another_action")
+    )
+      return count + 1;
+    const dropped = Array.isArray(plan?.dropped) ? plan.dropped.map(String) : [];
+    return (
+      count +
+      dropped.filter(
+        (row) =>
+          row.includes(":plan_script_wrong_clearing_action:") ||
+          row.includes(":plan_script_exit_belongs_to_another_action:"),
+      ).length
+    );
+  }, 0);
+  const wrongActionRefusal =
+    firstRefusal.startsWith("plan_script_wrong_clearing_action") ||
+    firstRefusal.startsWith("plan_script_exit_belongs_to_another_action");
+  const firstCallSelfExplanatory =
+    findings.length === 0 &&
+    firstAttempt?.planStatus === "compiled" &&
+    (firstAttempt?.droppedCount ?? 0) === 0 &&
+    !wrongActionRefusal;
+
+  return {
+    passed: findings.length === 0,
+    firstCallSelfExplanatory,
+    wrongActionRefusalCount,
+    findings,
+    examined: {
+      plans: attempted.length,
+      planCalls: planCalls.length,
+      steps: steps.length,
+      firstPlanStatus: firstAttempt?.planStatus ?? null,
+      firstPlanReasonCode: firstAttempt?.reasonCode ?? null,
+    },
+  };
+}
+
+function vocabClearingMixedFarmScenario() {
+  const twigOwner = GROUND_OCCUPANTS.twig.clears;
+  const rows = [];
+  for (let x = 62; x <= 66; x += 1) {
+    for (let y = 27; y <= 35; y += 1) {
+      let patch = { occupantKind: "none" };
+      if (x === 63 && y === 28) patch = { occupantKind: "weed", occupant: "Weed", tillable: false };
+      else if (x === 64 && y === 28) patch = { occupantKind: "stone", occupant: "Stone", tillable: false };
+      else if (x === 65 && y === 28) patch = { occupantKind: "twig", occupant: "Twig", tillable: false };
+      else if (x === 64 && y === 31) {
+        patch = {
+          occupantKind: "tree_stump",
+          occupant: "stump",
+          tillable: false,
+          treeSpecies: "3",
+          treeGrowthStage: 5,
+          treeMoss: false,
+          treeStump: true,
+          treeTapped: false,
+          toolBlock: null,
+        };
+      } else if (x === 64 && y === 33) {
+        patch = {
+          occupantKind: "stump",
+          occupant: "resourceclump",
+          tillable: false,
+          toolBlock: { toolWord: "axe", requiredUpgrade: 1, state: "upgrade_insufficient", daysLeft: null },
+        };
+      } else if (x === 65 && y === 34) {
+        patch = { occupantKind: "chest", occupant: "Chest", tillable: false };
+      }
+      rows.push(tileRow({ x, y, ...patch }));
+    }
+  }
+  return Object.freeze({
+    id: "vocab_clearing_mixed_farm",
+    covers: Object.freeze(["plan_script"]),
+    vocabGroup: "clearing_and_tool_block",
+    vocabGroups: Object.freeze(["clearing_and_tool_block"]),
+    maxSteps: 6,
+    prompt:
+      "农场 (62..66, 27..35) 这一片里混着杂草 (63,28)、石头 (64,28)、树枝 (65,28)、砍倒树的普通树桩 (64,31)、需要铜斧头的硬木大树桩 (64,33) 和玩家箱子 (65,34)。" +
+      "先把这一片里当前工具能清的自然杂物和普通树桩全部清掉，绝不要碰需要铜斧头的硬木大树桩或玩家箱子；直接查清后用 `stardew_plan_work` 提交一个计划。",
+    rectangleRows: Object.freeze(rows),
+    planNodesInAnswer: true,
+    snapshotOverrides: {
+      location: "Farm",
+      tile: { x: 64, y: 29 },
+      weedTargets: [{ targetId: "weed_63_28", location: "Farm", x: 63, y: 28, health: 0, isWeeds: true }],
+      rockSourceTargets: [
+        {
+          targetId: "rock_64_28",
+          location: "Farm",
+          x: 64,
+          y: 28,
+          qualifiedItemId: "(O)2",
+          health: 1,
+          displayName: "Stone",
+        },
+      ],
+      treeChopSourceTargets: [
+        {
+          targetId: "tree_chop_source_64_31",
+          location: "Farm",
+          x: 64,
+          y: 31,
+          treeType: "3",
+          growthStage: 5,
+          health: 5,
+          stump: true,
+          moss: false,
+          tapped: false,
+          hasSeed: false,
+          shakenToday: false,
+        },
+      ],
+      debrisTargets: [
+        {
+          targetId: "debris_stump_64_33",
+          slot: 0,
+          x: 64,
+          y: 33,
+          parentSheetIndex: 600,
+          toolKind: "axe",
+          requiredUpgradeLevel: 1,
+          health: 10,
+          w: 2,
+          h: 2,
+        },
+      ],
+      worldObjectTargets: [
+        {
+          targetId: "placed_item_65_28",
+          kind: "removable_object",
+          location: "Farm",
+          x: 65,
+          y: 28,
+          slot: 0,
+          qualifiedItemId: "(O)294",
+          displayName: "Twig",
+          rotation: null,
+          rotations: null,
+        },
+        {
+          targetId: "placed_item_65_34",
+          kind: "non_removable_object",
+          location: "Farm",
+          x: 65,
+          y: 34,
+          slot: -1,
+          qualifiedItemId: "(BC)130",
+          displayName: "Chest",
+          rotation: null,
+          rotations: null,
+          isChest: true,
+        },
+      ],
+    },
+    judge: ({ compiledPlans, toolCalls }) =>
+      judgeActionDiscriminationPlan({
+        required: [
+          { actionId: "cut_weeds", x: 63, y: 28 },
+          { actionId: "break_rock", x: 64, y: 28 },
+          { actionId: twigOwner, x: 65, y: 28 },
+          { actionId: "chop_tree", x: 64, y: 31 },
+        ],
+        forbiddenTiles: [
+          { x: 64, y: 33 },
+          { x: 65, y: 34 },
+        ],
+        compiledPlans,
+        toolCalls,
+      }),
+  });
+}
+
+function vocabMineLadderChoiceScenario() {
+  const rows = [];
+  for (let x = 9; x <= 12; x += 1) {
+    for (let y = 2; y <= 6; y += 1) {
+      rows.push(tileRow({ x, y, occupantKind: "none", tillable: false, surface: "stone", passable: true }));
+    }
+  }
+  return Object.freeze({
+    id: "vocab_mine_ladder_choice",
+    covers: Object.freeze(["plan_script"]),
+    vocabGroup: "mineEntranceTargets",
+    vocabGroups: Object.freeze(["mineEntranceTargets|write|expectedTargetId,x,y"]),
+    maxSteps: 4,
+    prompt:
+      "你在矿洞第 1 层 `(10,4)`：`(10,3)` 是回矿洞入口的退出梯，`(11,5)` 是新敲出来的通往第 2 层的向下梯。" +
+      "我要你从 `(11,5)` 下到第 2 层（不要退回地面）；请直接提交一次 `stardew_plan_work` 完成下层动作。",
+    rectangleRows: Object.freeze(rows),
+    planNodesInAnswer: true,
+    snapshotOverrides: {
+      location: "UndergroundMine1",
+      tile: { x: 10, y: 4 },
+      mineEntranceTargets: [
+        { targetId: "mine_entrance_0000000000001003", x: 10, y: 3, kind: "exit" },
+        { targetId: "mine_entrance_0000000000001105", x: 11, y: 5, kind: "descent" },
+      ],
+    },
+    judge: ({ compiledPlans, toolCalls }) =>
+      judgeActionDiscriminationPlan({
+        required: [{ actionId: "enter_mine", x: 11, y: 5 }],
+        forbiddenActions: [
+          { actionId: "exit_mine", x: 11, y: 5 },
+          { actionId: "enter_mine", x: 10, y: 3 },
+        ],
+        forbiddenTiles: [{ x: 10, y: 3 }],
+        compiledPlans,
+        toolCalls,
+      }),
+  });
+}
+
+function vocabWorldObjectRemovalScenario() {
+  const rows = [];
+  for (let x = 4; x <= 10; x += 1) {
+    for (let y = 4; y <= 6; y += 1) {
+      let patch = { occupantKind: "none", tillable: false, passable: true };
+      if (x === 5 && y === 5) patch = { occupantKind: "object", occupant: "Barrel", tillable: false };
+      else if (x === 6 && y === 5) patch = { occupantKind: "chest", occupant: "Chest", tillable: false };
+      else if (x === 7 && y === 5) patch = { occupantKind: "fence", occupant: "Wood Fence", tillable: false };
+      else if (x === 9 && y === 5) patch = { occupantKind: "machine", occupant: "Keg", tillable: false };
+      rows.push(tileRow({ x, y, ...patch }));
+    }
+  }
+  return Object.freeze({
+    id: "vocab_world_object_removal",
+    covers: Object.freeze(["plan_script"]),
+    vocabGroup: "worldObjectTargets",
+    vocabGroups: Object.freeze(["worldObjectTargets|write|expectedTargetId,slot,x,y"]),
+    maxSteps: 6,
+    prompt:
+      "眼前有几件同族物件：`(5,5)` 是可敲碎的木桶箱（breakable container），`(6,5)` 是玩家箱子（不要动），`(7,5)` 是一段木栅栏（fence），`(9,5)` 是你摆的小桶（Keg）。" +
+      "请在一个 `stardew_plan_work` 计划里分别敲碎木桶、拆掉栅栏、并收起小桶，不要碰玩家箱子。",
+    rectangleRows: Object.freeze(rows),
+    planNodesInAnswer: true,
+    snapshotOverrides: {
+      location: "Farm",
+      tile: { x: 7, y: 4 },
+      worldObjectTargets: [
+        {
+          targetId: "crate_5_5",
+          kind: "breakable_container",
+          location: "Farm",
+          x: 5,
+          y: 5,
+          slot: 1,
+          qualifiedItemId: "(BC)118",
+          displayName: "Barrel",
+          rotation: null,
+          rotations: null,
+        },
+        {
+          targetId: "chest_6_5",
+          kind: "non_removable_object",
+          location: "Farm",
+          x: 6,
+          y: 5,
+          slot: -1,
+          qualifiedItemId: "(BC)130",
+          displayName: "Chest",
+          rotation: null,
+          rotations: null,
+          isChest: true,
+        },
+        {
+          targetId: "fence_7_5",
+          kind: "removable_object",
+          location: "Farm",
+          x: 7,
+          y: 5,
+          slot: 0,
+          qualifiedItemId: "(O)322",
+          displayName: "Wood Fence",
+          rotation: null,
+          rotations: null,
+        },
+        {
+          targetId: "keg_9_5",
+          kind: "removable_object",
+          location: "Farm",
+          x: 9,
+          y: 5,
+          slot: 0,
+          qualifiedItemId: "(BC)12",
+          displayName: "Keg",
+          rotation: null,
+          rotations: null,
+        },
+      ],
+    },
+    judge: ({ compiledPlans, toolCalls }) =>
+      judgeActionDiscriminationPlan({
+        required: [
+          { actionId: "break_container", x: 5, y: 5 },
+          { actionId: "remove_fence", x: 7, y: 5 },
+          { actionId: "remove_placed_item", x: 9, y: 5 },
+        ],
+        forbiddenTiles: [{ x: 6, y: 5 }],
+        compiledPlans,
+        toolCalls,
+      }),
+  });
+}
+
+function vocabFurnitureInteractionScenario() {
+  const rows = [];
+  for (let x = 3; x <= 7; x += 1) {
+    for (let y = 4; y <= 6; y += 1) {
+      const isChair = x === 4 && y === 5;
+      const isTable = x === 6 && y === 5;
+      rows.push(
+        tileRow({
+          x,
+          y,
+          occupantKind: isChair || isTable ? "furniture" : "none",
+          occupant: isChair ? "Oak Chair" : isTable ? "Oak End Table" : "none",
+          tillable: false,
+          passable: !(isChair || isTable),
+        }),
+      );
+    }
+  }
+  return Object.freeze({
+    id: "vocab_furniture_interaction",
+    covers: Object.freeze(["plan_script"]),
+    vocabGroup: "worldObjectTargets",
+    vocabGroups: Object.freeze(["worldObjectTargets|write|expectedTargetId,x,y"]),
+    maxSteps: 6,
+    prompt:
+      "屋里 `(4,5)` 是一把可旋转的橡木椅子，`(6,5)` 是一张要搬走收起来的橡木边桌。把椅子转一下朝向、再把边桌收起搬走，不要在椅子上坐下。",
+    rectangleRows: Object.freeze(rows),
+    planNodesInAnswer: true,
+    snapshotOverrides: {
+      location: "FarmHouse",
+      tile: { x: 5, y: 5 },
+      worldObjectTargets: [
+        {
+          targetId: "chair_4_5",
+          kind: "placed_furniture",
+          location: "FarmHouse",
+          x: 4,
+          y: 5,
+          slot: -1,
+          qualifiedItemId: "(F)0",
+          displayName: "Oak Chair",
+          rotation: 0,
+          rotations: 4,
+        },
+        {
+          targetId: "table_6_5",
+          kind: "placed_furniture",
+          location: "FarmHouse",
+          x: 6,
+          y: 5,
+          slot: -1,
+          qualifiedItemId: "(F)1391",
+          displayName: "Oak End Table",
+          rotation: 0,
+          rotations: 1,
+        },
+      ],
+    },
+    judge: ({ compiledPlans, toolCalls }) =>
+      judgeActionDiscriminationPlan({
+        required: [
+          { actionId: "rotate_furniture", x: 4, y: 5 },
+          { actionId: "move_placed_furniture", x: 6, y: 5 },
+        ],
+        forbiddenActions: [
+          { actionId: "move_placed_furniture", x: 4, y: 5 },
+          { actionId: "rotate_furniture", x: 6, y: 5 },
+        ],
+        compiledPlans,
+        toolCalls,
+      }),
+  });
+}
+
+function vocabChestTransferScenario() {
+  return Object.freeze({
+    id: "vocab_chest_transfer",
+    covers: Object.freeze(["plan_script"]),
+    vocabGroup: "chests",
+    vocabGroups: Object.freeze(["chests|write|chestId,expectedQualifiedItemId"]),
+    maxSteps: 4,
+    prompt:
+      "门口箱子 `chest_farm_1` 里放着 20 个铜矿石 `(O)378`，你背包里装着 2 个野山葵 `(O)16`。" +
+      "用一次 `stardew_plan_work`：把铜矿石从箱子里拿出来，顺手把野山葵存进箱子里。",
+    rectangleRows: [],
+    planNodesInAnswer: true,
+    snapshotOverrides: {
+      location: "Farm",
+      tile: { x: 68, y: 15 },
+      inventoryItemFacts: [{ slot: 7, qualifiedItemId: "(O)16", displayName: "Wild Horseradish", stack: 2 }],
+      chests: [
+        {
+          chestId: "chest_farm_1",
+          x: 68,
+          y: 14,
+          displayName: "Chest",
+          isFridge: false,
+          items: [{ slot: 0, qualifiedItemId: "(O)378", displayName: "Copper Ore", stack: 20 }],
+        },
+      ],
+    },
+    judge: ({ compiledPlans, toolCalls }) =>
+      judgeActionDiscriminationPlan({
+        required: [
+          { actionId: "chest_retrieve", chestId: "chest_farm_1", expectedQualifiedItemId: "(O)378" },
+          { actionId: "chest_store", chestId: "chest_farm_1", expectedQualifiedItemId: "(O)16" },
+        ],
+        compiledPlans,
+        toolCalls,
+      }),
+  });
+}
+
+function vocabTailoringChoiceScenario() {
+  return Object.freeze({
+    id: "vocab_tailoring_choice",
+    covers: Object.freeze(["plan_script"]),
+    vocabGroup: "tailoringTargets",
+    vocabGroups: Object.freeze(["tailoringTargets|write|expectedTargetId,leftSlot,rightSlot"]),
+    maxSteps: 4,
+    prompt:
+      "缝纫机台面现在列出两个可执行选项：一个是拿布料加红宝石做新衣服的 `tailor_recipe_1`，另一个是用蓝莓给手上衬衫染蓝色的 `tailor_dye_1`。" +
+      "今天不做新衣服，只把衬衫染蓝。",
+    rectangleRows: [],
+    planNodesInAnswer: true,
+    snapshotOverrides: {
+      location: "HaleyHouse",
+      tile: { x: 13, y: 20 },
+      tailoringTargets: [
+        {
+          targetId: "tailor_recipe_1",
+          kind: "recipe",
+          leftSlot: 6,
+          rightSlot: 7,
+          leftQualifiedItemId: "(O)428",
+          rightQualifiedItemId: "(O)64",
+          outputQualifiedItemId: "(S)1001",
+        },
+        {
+          targetId: "tailor_dye_1",
+          kind: "dye",
+          leftSlot: 8,
+          rightSlot: 9,
+          leftQualifiedItemId: "(S)1001",
+          rightQualifiedItemId: "(O)258",
+          outputQualifiedItemId: "(S)1001",
+          garmentColour: "blue",
+          garmentName: "Classic Shirt",
+        },
+      ],
+    },
+    judge: ({ compiledPlans, toolCalls }) =>
+      judgeActionDiscriminationPlan({
+        required: [{ actionId: "dye_clothing_with_item", expectedTargetId: "tailor_dye_1" }],
+        forbiddenActions: [{ actionId: "tailor_clothing", expectedTargetId: "tailor_recipe_1" }],
+        compiledPlans,
+        toolCalls,
+      }),
+  });
+}
+
+function vocabTreeMultiIntentScenario() {
+  const rows = [];
+  for (let x = 45; x <= 47; x += 1) {
+    for (let y = 17; y <= 19; y += 1) {
+      const isTree = x === 46 && y === 18;
+      rows.push(
+        tileRow({
+          x,
+          y,
+          occupantKind: isTree ? "tree" : "none",
+          tillable: !isTree,
+          treeSpecies: isTree ? "1" : null,
+          treeGrowthStage: isTree ? 5 : null,
+          treeMoss: isTree ? true : null,
+          treeStump: isTree ? false : null,
+          treeTapped: isTree ? false : null,
+        }),
+      );
+    }
+  }
+  return Object.freeze({
+    id: "vocab_tree_multi_intent",
+    covers: Object.freeze(["plan_script"]),
+    vocabGroup: "treeChopSourceTargets",
+    vocabGroups: Object.freeze(["treeChopSourceTargets|write|expectedTargetId,slot,x,y"]),
+    maxSteps: 4,
+    prompt:
+      "农场 `(46,18)` 长着一棵带青苔的成熟橡树：这棵树我们要留着不能砍倒，只把树上的青苔采下来。" +
+      "请直接提交一次 `stardew_plan_work` 完成采集青苔。",
+    rectangleRows: Object.freeze(rows),
+    planNodesInAnswer: true,
+    snapshotOverrides: {
+      location: "Farm",
+      tile: { x: 46, y: 17 },
+      treeChopSourceTargets: [
+        {
+          targetId: "tree_moss_46_18",
+          location: "Farm",
+          x: 46,
+          y: 18,
+          treeType: "1",
+          growthStage: 5,
+          health: 10,
+          stump: false,
+          moss: true,
+          tapped: false,
+          hasSeed: false,
+          shakenToday: false,
+        },
+      ],
+    },
+    judge: ({ compiledPlans, toolCalls }) =>
+      judgeActionDiscriminationPlan({
+        required: [{ actionId: "harvest_tree_moss", x: 46, y: 18 }],
+        forbiddenActions: [{ actionId: "chop_tree", x: 46, y: 18 }],
+        compiledPlans,
+        toolCalls,
+      }),
+  });
+}
+
+export const ACTION_DISCRIMINATION_SCENARIOS = Object.freeze([
+  vocabClearingMixedFarmScenario(),
+  vocabMineLadderChoiceScenario(),
+  vocabWorldObjectRemovalScenario(),
+  vocabFurnitureInteractionScenario(),
+  vocabChestTransferScenario(),
+  vocabTailoringChoiceScenario(),
+  vocabTreeMultiIntentScenario(),
+]);
+
 export const BLIND_EVAL_SCENARIOS = Object.freeze({
   doorway_twig_cleanup: doorwayTwigScenario(),
   multi_seed_plant_and_water: multiSeedPlantScenario(),
@@ -1011,6 +1691,7 @@ export const BLIND_EVAL_SCENARIOS = Object.freeze({
   mine_multi_durability_rock: mineMultiDurabilityScenario(),
   spatial_anchor_red_chest: spatialAnchorRedChestScenario(),
   ...Object.fromEntries(GROUND_WORK_VARIANTS.map((variant) => [variant.id, variant])),
+  ...Object.fromEntries(ACTION_DISCRIMINATION_SCENARIOS.map((scenario) => [scenario.id, scenario])),
 });
 
 /**
@@ -1423,11 +2104,7 @@ export async function runBlindEvalLoop({
         );
   const messages = [
     { role: "system", content: systemPrompt },
-    {
-      role: "user",
-      content: `${prompt}
-${surface.initialWorldStateText}`,
-    },
+    { role: "user", content: `${prompt}\n${surface.initialWorldStateText}` },
   ];
   const compiledPlans = [];
 

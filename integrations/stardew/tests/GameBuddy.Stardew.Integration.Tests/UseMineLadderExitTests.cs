@@ -11,7 +11,7 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// `use_mine_ladder` is the way OUT of a mine level, and the pair of facts it rests on is that the two ladder
+/// `exit_mine` is the way OUT of a mine level, and the pair of facts it rests on is that the two ladder
 /// KINDS have one owner each:
 ///
 ///  - tile 115 is the exit ladder: <c>MineShaft.checkAction</c> opens the game's own <c>ExitMine</c> question
@@ -44,7 +44,7 @@ public sealed class UseMineLadderExitTests
     public void TheRegistrationNamesItsOwnKindAndItsOneOwner()
     {
         FarmhandActionRegistration registration = FarmhandActionCatalog.Registrations
-            .Single(candidate => candidate.ActionId == "use_mine_ladder");
+            .Single(candidate => candidate.ActionId == "exit_mine");
 
         registration.Kind.Should().Be(FarmhandOperationKind.Execution);
         registration.FamilyId.Should().Be("world_navigation");
@@ -74,12 +74,12 @@ public sealed class UseMineLadderExitTests
     public void TheWireShapeIsExactlyWhatTheCatalogDeclares()
     {
         FarmhandActionDescriptor descriptor = FarmhandActionCatalog.Registrations
-            .Single(candidate => candidate.ActionId == "use_mine_ladder").Descriptor!;
+            .Single(candidate => candidate.ActionId == "exit_mine").Descriptor!;
 
-        BridgeProtocol.ExecutionArgumentProperties("use_mine_ladder")
+        BridgeProtocol.ExecutionArgumentProperties("exit_mine")
             .Should().Equal(new[] { "x", "y", "expectedTargetId" });
         string declared = string.Join(",", descriptor.Arguments.Select((argument) => argument.Name).OrderBy((name) => name, StringComparer.Ordinal));
-        string onWire = string.Join(",", BridgeProtocol.ExecutionArgumentProperties("use_mine_ladder")!.OrderBy((name) => name, StringComparer.Ordinal));
+        string onWire = string.Join(",", BridgeProtocol.ExecutionArgumentProperties("exit_mine")!.OrderBy((name) => name, StringComparer.Ordinal));
         declared.Should().Be(onWire, "the parser and the acceptance layer must agree on the argument names");
     }
 
@@ -92,7 +92,7 @@ public sealed class UseMineLadderExitTests
     public void ALadderRequestMayOmitItsTargetIdentityButNotMisspellIt()
     {
         FarmhandActionDescriptor descriptor = FarmhandActionCatalog.Registrations
-            .Single(candidate => candidate.ActionId == "use_mine_ladder").Descriptor!;
+            .Single(candidate => candidate.ActionId == "exit_mine").Descriptor!;
 
         var exact = new BridgeExecutionArgs
         {
@@ -148,7 +148,7 @@ public sealed class UseMineLadderExitTests
     /// sometimes through the game's own Warped edge (the travel terminal), so naming the question on only one of them
     /// makes the same action auditable or not depending on a native timing detail. Measured 2026-11-04: the
     /// warp-completed terminal carried `expected=…;actual=…` alone and the live runner refused it with
-    /// `use_mine_ladder_question_missing`.
+    /// `exit_mine_question_missing`.
     /// </summary>
     [Fact]
     public void BothExitTerminalsNameTheDecisionInTheirEvidence()
@@ -157,7 +157,7 @@ public sealed class UseMineLadderExitTests
         immediate.Should().Contain("question={MineExitQuestionKey};response={MineExitResponseKey}");
 
         string travel = MethodBody(ReadRepositoryFile(MovementActionsFile), "public void CompleteTravelAfterWarp(");
-        travel.Should().Contain("string mineExitDecisionEvidence = specification.Action == \"use_mine_ladder\"");
+        travel.Should().Contain("string mineExitDecisionEvidence = specification.Action == \"exit_mine\"");
         travel.Should().Contain("question={MineExitQuestionKey};response={MineExitResponseKey}");
         travel.Should().Contain("expected={specification.TargetLocation}",
             "the aftermath fields stay; the decision is added beside them, not instead of them");
@@ -177,7 +177,7 @@ public sealed class UseMineLadderExitTests
         // loose substrings of the whole method: a substring pin passes while the pointer sits on the wrong branch, which
         // is the drift this action cannot survive (the caller would be sent to the action that just refused it).
         string exitRefusal = RefusalLine(resolve, "mine_ladder_is_exit");
-        exitRefusal.Should().Contain("use_action=use_mine_ladder");
+        exitRefusal.Should().Contain("use_action=exit_mine");
         string descendRefusal = RefusalLine(resolve, "mine_ladder_descends");
         descendRefusal.Should().Contain("use_action=enter_mine");
         // A tile that is neither ladder is its own code, and it names the index it wanted plus the other owner.
@@ -295,7 +295,7 @@ public sealed class UseMineLadderExitTests
 }
 
 /// <summary>
-/// The live gate `use_mine_ladder` still owes: a fixture that establishes its Given, and a runner that proves the
+/// The live gate `exit_mine` still owes: a fixture that establishes its Given, and a runner that proves the
 /// actor LEFT. Neither has been run - the runner needs a licensed game - and these pins are what stops the gate from
 /// being unreachable when someone finally runs it: five hand-written lists decide whether a scenario can even arm, and
 /// each omission fails silently at run time (<c>fixture_not_armed</c> at best).
@@ -311,7 +311,7 @@ public sealed class UseMineLadderGateRegistrationTests
     private const string Scenario = "native_mine_use_ladder_exit_v1";
     private const string FixtureMethod = "InstallNativeLocalUseMineLadderFixture";
     private const string FixtureFile = "integrations/stardew/ModEntry.Fixtures.UseMineLadder.cs";
-    private const string ContractFile = "contracts/smoke/use_mine_ladder.json";
+    private const string ContractFile = "contracts/smoke/exit_mine.json";
 
     [Fact]
     public void TheFixtureEstablishesOnlyTheDeclaredGiven()
@@ -325,10 +325,10 @@ public sealed class UseMineLadderGateRegistrationTests
         fixture.Should().Contain("Game1.enterMine(UseMineLadderFixtureLevel);");
         // The Given is "the way out and NOTHING else": a level that already carries the descent ladder would let a
         // run pass while proving nothing about the exit row.
-        fixture.Should().Contain("fixture_native_local_use_mine_ladder_descent_ladder_present");
+        fixture.Should().Contain("fixture_native_local_exit_mine_descent_ladder_present");
         fixture.Should().Contain("TryFindMineExitLadderTile(shaft, out int exitX, out int exitY)");
         // The arrival is read from the world after the entry rather than assumed.
-        fixture.Should().Contain("fixture_native_local_use_mine_ladder_arrival_out_of_range");
+        fixture.Should().Contain("fixture_native_local_exit_mine_arrival_out_of_range");
 
         // NEGATIVE, on code only (the header legitimately names the seams it does not call).
         string code = StripLineComments(fixture);
@@ -343,7 +343,7 @@ public sealed class UseMineLadderGateRegistrationTests
     {
         string contract = ReadRepositoryFile(ContractFile);
 
-        contract.Should().Contain("\"action\": \"use_mine_ladder\"");
+        contract.Should().Contain("\"action\": \"exit_mine\"");
         contract.Should().Contain("\"program\": true");
         contract.Should().Contain("\"bindRow\": \"mineEntranceTargets\"");
     }
@@ -363,16 +363,16 @@ public sealed class UseMineLadderGateRegistrationTests
         ReadRepositoryFile("integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/ModEntryFixtureBoundaryTests.cs")
             .Should().Contain($"\"{FixtureMethod}\"", "every fixture method must be whitelisted by the boundary gate");
         ReadRepositoryFile("packages/stardew-tooling/src/stardew-native-local-player-fixture.mjs")
-            .Should().Contain("if (action === \"use_mine_ladder\") return [\"move_to_tile\", \"use_mine_ladder\"];")
-            .And.Contain($"if (action === \"use_mine_ladder\") return \"{Scenario}\";",
+            .Should().Contain("if (action === \"exit_mine\") return [\"move_to_tile\", \"exit_mine\"];")
+            .And.Contain($"if (action === \"exit_mine\") return \"{Scenario}\";",
                 "the harness action must select this scenario, not the enter_mine one");
         // Promoted: it is a `gate(...)` row now, so the runner and the action id sit in one entry rather than a
-        // `use_mine_ladder: "…"` map pair. The assertion follows the shape promotion produced, and still fails if the
+        // `exit_mine: "…"` map pair. The assertion follows the shape promotion produced, and still fails if the
         // row loses either half.
         ReadRepositoryFile("tools/stardew-action-gate-descriptors.mjs")
             .Should()
             .MatchRegex(
-                @"""use_mine_ladder""[\s\S]{0,240}""contract""",
+                @"""exit_mine""[\s\S]{0,240}""contract""",
                 "the published gate row must route this action through its contract");
     }
 

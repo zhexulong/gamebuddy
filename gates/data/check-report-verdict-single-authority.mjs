@@ -1,4 +1,3 @@
-/**
 // red-proof: `--root` at the PRE-FIX runner bytes (`git show d5bfc5fb0:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`)
 //   -> exit 1 naming `hardcoded_outcome_field:passedOut` at lastNightHonestyInput - the fabricated night; and a report whose two
 //   halves are computed in two chains -> `verdict_fields_from_different_sources`. On this tree -> passed (examined 682 files).
@@ -16,7 +15,6 @@ export const gateDeclaration = {
 // source-expiry: when a run verdict is a typed object whose provenance the compiler can check (one type minted by one
 //   resolver), a compiler-expressible invariant replaces this scan and this gate retires.
 
- */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -69,7 +67,9 @@ export function verdictExpressions(source) {
 
 /** The identifier a value reads through: `verdict.state` and `verdict.reasonCode` share a root. */
 function rootOf(text) {
-  const cleaned = String(text).replace(/[;,]+$/u, "").trim();
+  const cleaned = String(text)
+    .replace(/[;,]+$/u, "")
+    .trim();
   const dotted = /^([A-Za-z0-9_$]+)\s*(?:\?\.|\.)/u.exec(cleaned);
   if (dotted !== null) return dotted[1];
   if (/^[A-Za-z0-9_$]+$/u.test(cleaned)) return cleaned;
@@ -145,7 +145,11 @@ export function checkVerdictSingleAuthority(root = ".") {
       const rawLineStart = raw.lastIndexOf("\n", at) + 1;
       const rawLineEnd = raw.indexOf("\n", at) === -1 ? raw.length : raw.indexOf("\n", at);
       const annotationWindow = raw.slice(rawLineStart, Math.min(raw.length, rawLineEnd + 200));
-      if (/\/\/\s*constant-outcome:/u.test(raw.slice(rawLineStart, rawLineEnd)) || /\/\/\s*constant-outcome:/u.test(annotationWindow)) continue;
+      if (
+        /\/\/\s*constant-outcome:/u.test(raw.slice(rawLineStart, rawLineEnd)) ||
+        /\/\/\s*constant-outcome:/u.test(annotationWindow)
+      )
+        continue;
       const owner = enclosingFunctionName(source, at);
       if (owner === null || !PROJECTION_NAME.test(owner)) continue;
       findings.push({

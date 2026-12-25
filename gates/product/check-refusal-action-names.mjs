@@ -16,7 +16,8 @@
  *      `dispatch_it`, `next_action`, `retry_action` (remedies), and `owning_action`, `owner_action` (ownership). A value
  *      that is CONCATENATED rather than literal (`"...;answer_it=" + catalog.DayCrossingActionId`) is reported as
  *      `unmeasured`, never as clean: this gate cannot read it, and a claim it cannot read is not a claim it checked.
- *      `unknown` is the one non-action value, because the Mod publishes it when an uninitialised slot is described.
+ *      `unknown` and `none_this_action_can_name` are the non-action values: the Mod publishes the first when an
+ *      uninitialised slot is described, and the second when a mounted modal has no owning action to name.
  *   2. OWNER POSITION - a code shaped `<prefix>_owned_by_<owner>` whose `<prefix>` is NOT `body`: the owner of a body or
  *      of a prompt is an execution of an action, so `<owner>` must be a catalog id.
  *   3. HOLD KIND POSITION - a code shaped `body_owned_by_<owner>`. That family names the KIND of hold the actor's body is
@@ -86,6 +87,9 @@ export const ACTION_POSITION_KEYS = Object.freeze([
 
 /** The one owner value that is not an action id: the Mod's own "an uninitialised slot is described" token. */
 export const UNKNOWN_OWNER = "unknown";
+
+/** The second non-action owner value: an explicit "no owning action" token rather than a fabricated action id. */
+export const NO_OWNER = "none_this_action_can_name";
 
 /** The finding id. `<code>` is the code or field that claimed the name, `<action>` the name it claimed. */
 export const FINDING = "refusal_names_an_action_the_catalog_lacks";
@@ -251,7 +255,7 @@ export function auditSource(source, fileName, { actionIds, holdKinds }) {
 
   const judgeAction = (code, action, where) => {
     // The Mod's own "an uninitialised slot is described" token names no execution, so it claims no action.
-    if (action === UNKNOWN_OWNER) return;
+    if (action === UNKNOWN_OWNER || action === NO_OWNER) return;
     examined.push({ fileName, line: where, code, action });
     if (actionIds.has(action)) return;
     findings.push(

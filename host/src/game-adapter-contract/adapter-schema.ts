@@ -363,3 +363,123 @@ export function validateAdapterCatalogPublish(value: unknown): readonly AdapterS
   validateLimits(value, issues);
   return Object.freeze(issues);
 }
+
+function validateDataObject(
+  schema: Record<string, unknown>,
+  value: Record<string, unknown>,
+  path: string,
+  issues: AdapterSchemaIssue[],
+): void {
+  const properties = isRecord(schema.properties) ? schema.properties : {};
+  if (Array.isArray(schema.required)) {
+    for (const name of schema.required) {
+      if (typeof name === "string" && !Object.hasOwn(value, name))
+        issues.push(issue(`${path}.${name}`, "adapter_data_required_missing"));
+    }
+  }
+  for (const [name, child] of Object.entries(value)) {
+    if (Object.hasOwn(properties, name)) validateAdapterData(properties[name], child, `${path}.${name}`, issues);
+    else if (schema.additionalProperties === false)
+      issues.push(issue(`${path}.${name}`, "adapter_data_additional_property"));
+  }
+}
+
+function validateDataArray(
+  schema: Record<string, unknown>,
+  value: readonly unknown[],
+  path: string,
+  issues: AdapterSchemaIssue[],
+): void {
+  if (typeof schema.minItems === "number" && value.length < schema.minItems)
+    issues.push(issue(path, "adapter_data_min_items"));
+  if (typeof schema.maxItems === "number" && value.length > schema.maxItems)
+    issues.push(issue(path, "adapter_data_max_items"));
+  if (schema.items !== undefined)
+    value.forEach((member, index) => validateAdapterData(schema.items, member, `${path}[${index}]`, issues));
+}
+
+function validateDataPrimitive(
+  schema: Record<string, unknown>,
+  value: unknown,
+  path: string,
+  issues: AdapterSchemaIssue[],
+): void {
+  const type = schema.type;
+  if (type === "string") {
+    if (typeof value !== "string") {
+      issues.push(issue(path, "adapter_data_type_mismatch"));
+      return;
+    }
+    if (typeof schema.minLength === "number" && value.length < schema.minLength)
+      issues.push(issue(path, "adapter_data_min_length"));
+    if (typeof schema.maxLength === "number" && value.length > schema.maxLength)
+      issues.push(issue(path, "adapter_data_max_length"));
+  } else if (type === "number" || type === "integer") {
+    if (typeof value !== "number" || !Number.isFinite(value) || (type === "integer" && !Number.isInteger(value))) {
+      issues.push(issue(path, "adapter_data_type_mismatch"));
+      return;
+    }
+    if (typeof schema.minimum === "number" && value < schema.minimum) issues.push(issue(path, "adapter_data_minimum"));
+    if (typeof schema.maximum === "number" && value > schema.maximum) issues.push(issue(path, "adapter_data_maximum"));
+  } else if (type === "boolean" && typeof value !== "boolean") {
+    issues.push(issue(path, "adapter_data_type_mismatch"));
+    return;
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.some((member) => Object.is(member, value)))
+    issues.push(issue(path, "adapter_data_enum_mismatch"));
+}
+
+/** Projects a declared action input schema into the model-facing execution input schema. */
+export function adapterActionInputSchema(schema: unknown): unknown {
+  if (!isRecord(schema)) return schema;
+  const properties = isRecord(schema.properties) ? schema.properties : undefined;
+  let next: Record<string, unknown> | undefined;
+  if (properties !== undefined) {
+    const relaxedProperties: Record<string, unknown> = {};
+    for (const [name, property] of Object.entries(properties))
+      relaxedProperties[name] = adapterActionInputSchema(property);
+    next = { ...schema, properties: relaxedProperties };
+    if (Array.isArray(schema.required)) {
+      next.required = schema.required.filter((name) => {
+        if (typeof name !== "string") return true;
+        const property = properties[name];
+        return !(isRecord(property) && property.resolvedAtExecution === true);
+      });
+    }
+  }
+  if (schema.type === "array" && schema.items !== undefined) {
+    next ??= { ...schema };
+    next.items = adapterActionInputSchema(schema.items);
+  }
+  return next ?? schema;
+}
+
+/** Validates action arguments, allowing required properties explicitly marked resolvedAtExecution to be omitted. */
+export function validateAdapterActionArguments(
+  schema: unknown,
+  value: unknown,
+  path = "$",
+  issues: AdapterSchemaIssue[] = [],
+): readonly AdapterSchemaIssue[] {
+  return validateAdapterData(adapterActionInputSchema(schema), value, path, issues);
+}
+
+/** Validates one runtime value against a declared Adapter JSON Schema subset; declaration validity is checked separately. */
+export function validateAdapterData(
+  schema: unknown,
+  value: unknown,
+  path = "$",
+  issues: AdapterSchemaIssue[] = [],
+): readonly AdapterSchemaIssue[] {
+  if (!isRecord(schema)) return Object.freeze([...issues, issue(path, "adapter_data_schema_invalid")]);
+  if (schema.type === "object") {
+    if (!isRecord(value)) issues.push(issue(path, "adapter_data_type_mismatch"));
+    else validateDataObject(schema, value, path, issues);
+  } else if (schema.type === "array") {
+    if (!Array.isArray(value)) issues.push(issue(path, "adapter_data_type_mismatch"));
+    else validateDataArray(schema, value, path, issues);
+  } else {
+    validateDataPrimitive(schema, value, path, issues);
+  }
+  return Object.freeze([...issues]);
+}

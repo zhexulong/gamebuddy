@@ -135,7 +135,7 @@ test("a family the per-turn text names answers its pairs, and their baseline ent
     "the planted edit must actually add a name the composer does not print",
   );
   const result = withSources({ perTurn: widened });
-  assert.equal(pairOf(result, "travel -> warps").classification, "world_state");
+  assert.equal(pairOf(result, "enter_exit -> warps").classification, "world_state");
   // `enter_exit -> warps` is answered by the Mod's Door affordance and is not a baseline entry at all - widening the
   // per-turn set can only make the pairs that were findings stop being findings.
   const stale = result.findings.filter((finding) => finding.code === "stale_baseline_entry").map((f) => f.pair);
@@ -148,7 +148,7 @@ test("a family the per-turn text names answers its pairs, and their baseline ent
       entries: [
         {
           kind: "no_channel",
-          id: "travel -> warps",
+          id: "enter_exit -> warps",
           reason: "planted: the baseline names a pair the widened per-turn set now answers, so the entry must go stale",
         },
       ],
@@ -156,7 +156,7 @@ test("a family the per-turn text names answers its pairs, and their baseline ent
   });
   assert.deepEqual(
     withEntry.findings.filter((f) => f.code === "stale_baseline_entry").map((f) => f.pair),
-    ["travel -> warps"],
+    ["enter_exit -> warps"],
   );
   assert.equal(withEntry.status, "failed");
   assert.deepEqual(stale, [], "nothing in the real baseline is stale while every pair has a channel");
@@ -200,7 +200,7 @@ test("a target-bearing action with no channel reds, naming the action, the famil
 // affordance are not findings, and a gate that reds them would be wrong about the product.
 test("world_state and scene answers are classified, not reddened", () => {
   const result = auditTree();
-  assert.equal(pairOf(result, "shop_purchase -> shopTargets").classification, "world_state");
+  assert.equal(pairOf(result, "shop_purchase -> shopTargets").classification, "queryable");
   assert.equal(pairOf(result, "enter_exit -> warps").classification, "scene");
   assert.equal(pairOf(result, "chest_store -> chests").classification, "queryable");
   // The felled-tree rows are printed every turn, so this pair is answered by the free channel now; filing it under
@@ -263,7 +263,7 @@ test("a baseline entry for a pair that now has a channel is stale, not satisfiab
   const stale = result.findings.find((finding) => finding.code === "stale_baseline_entry");
   assert.ok(stale, "an entry whose family gained a channel must be deleted");
   assert.equal(stale.pair, "shop_purchase -> shopTargets");
-  assert.match(stale.detail, /now world_state through world_state:shopTargets/u);
+  assert.match(stale.detail, /now queryable through look_up:shops/u);
 });
 
 test("a baseline entry for a pair the surface no longer declares is reported, not ignored", () => {

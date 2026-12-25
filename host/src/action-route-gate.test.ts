@@ -1,18 +1,31 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, realpath } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test, { before } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { EXPRESSION_ONLY_ACTION_IDS, visibleActionsFromModCatalog } from "./games/stardew/tools/action-registry.js";
-import { PLAN_ACTION_LIFECYCLES, planActionsFromRegistrations, STEP_UNDONE_ACTION_IDS } from "./games/stardew/tools/body-program-script.js";
+import {
+  PLAN_ACTION_LIFECYCLES,
+  planActionsFromRegistrations,
+  STEP_UNDONE_ACTION_IDS,
+} from "./games/stardew/tools/body-program-script.js";
 import type { GameConnection } from "./game-connection.js";
-import { createStardewActionTools, createStardewObservationTools, type MoveCapableIntegration } from "./games/stardew/tools/game-tools.js";
+import {
+  createStardewActionTools,
+  createStardewObservationTools,
+  type MoveCapableIntegration,
+} from "./games/stardew/tools/game-tools.js";
 import { createMaterializedGameCompanionRuntime } from "./game-runtime-fixed-tools.internal.js";
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
-import type { ActionRegistration, ActionRegistrationDescriptor, Scope, Snapshot } from "./games/stardew/bridge/protocol.js";
+import { canonicalTestRoot } from "./test-support/canonical-test-root.test-support.js";
+import type {
+  ActionRegistration,
+  ActionRegistrationDescriptor,
+  Scope,
+  Snapshot,
+} from "./games/stardew/bridge/protocol.js";
 import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-integration-adapter.js";
 import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
 
@@ -236,12 +249,6 @@ const SCOPE: Scope = Object.freeze({
   companionId: IDENTITY.companionId,
 });
 
-async function canonicalTemporaryRoot(): Promise<string> {
-  const root = process.platform === "win32" ? process.env.LOCALAPPDATA : tmpdir();
-  if (typeof root !== "string" || root.length === 0) throw new Error("test_local_app_data_unavailable");
-  return realpath(root);
-}
-
 /**
  * The tools a Game session is actually handed, for a composition that declares the plan action surface.
  *
@@ -268,7 +275,7 @@ async function assembledGameToolNames(integration: MoveCapableIntegration): Prom
         Object.freeze({ observation: observationTools, actions: perActionTools, knowledge: [] as const }),
     },
   } as unknown as GameConnection;
-  const root = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-action-route-gate-"));
+  const root = await canonicalTestRoot("gamebuddy-action-route-gate-");
   const runtime = await createMaterializedGameCompanionRuntime(
     IDENTITY,
     join(root, "plan"),
@@ -287,6 +294,7 @@ async function assembledGameToolNames(integration: MoveCapableIntegration): Prom
     return runtime.session.agent.state.tools.map((tool) => tool.name);
   } finally {
     runtime.session.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

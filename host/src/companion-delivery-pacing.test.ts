@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  CHAT_DELIVERY_PACING,
-  GAME_DELIVERY_PACING,
   budgetedSpeechPieces,
+  CHAT_DELIVERY_PACING,
   deliveryPacingFor,
+  GAME_DELIVERY_PACING,
   typingDurationMs,
 } from "./companion-delivery-pacing.js";
+import { MAX_COMPANION_PRESENTATION_TEXT_CHARS } from "./companion-presentation-transport.js";
 
 /**
  * The pacing rules exist so a short remark is not made to wait as long as a
- * paragraph, and so a sound before the reply can never read as a claim that work
- * was done. Every case below fails if one of those properties stops holding.
+ * paragraph. Every case below fails if one of those properties stops holding.
  */
 
 const GAME_TYPING = GAME_DELIVERY_PACING.typing!;
@@ -57,6 +57,15 @@ test("the game surface gives typing and lengthBudget values; the chat surface sw
   assert.notEqual(GAME_DELIVERY_PACING.lengthBudget, null);
   assert.equal(CHAT_DELIVERY_PACING.typing, null);
   assert.equal(CHAT_DELIVERY_PACING.lengthBudget, null);
+});
+
+test("the game budget is a branded transport budget, so a bare maxChars literal is a type error", () => {
+  const budget = GAME_DELIVERY_PACING.lengthBudget!;
+  assert.equal(budget.maxChars, MAX_COMPANION_PRESENTATION_TEXT_CHARS);
+  assert.ok(Object.isFrozen(budget), "the delivery budget stays frozen like the policy record that carries it");
+  // @ts-expect-error a hand-written { maxChars: 80 } is not a TransportCharBudget
+  const handPicked: Parameters<typeof budgetedSpeechPieces>[1] = { maxChars: 80 };
+  assert.equal(handPicked.maxChars, 80);
 });
 
 test("a piece never exceeds the budget unless a single sentence does", () => {

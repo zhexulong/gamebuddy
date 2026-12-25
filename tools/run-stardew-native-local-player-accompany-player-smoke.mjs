@@ -85,8 +85,10 @@ export async function runAccompanyPlayerSmoke(
     fail("terminal_is_beside_player", `${terminal.state}/${terminal.reasonCode}`);
 
   const evidence = parseEvidence(terminal.evidence);
-  if (evidence.beside_player_after !== "true") fail("evidence_beside_player_after", evidence.beside_player_after ?? "missing");
-  if (Number(evidence.distance_after) !== 1) fail("evidence_distance_after_is_one", evidence.distance_after ?? "missing");
+  if (evidence.beside_player_after !== "true")
+    fail("evidence_beside_player_after", evidence.beside_player_after ?? "missing");
+  if (Number(evidence.distance_after) !== 1)
+    fail("evidence_distance_after_is_one", evidence.distance_after ?? "missing");
 
   const after = await observeTopologySnapshot(client, topology, { actionable: true });
   const playerAfter = playerRowOf(after);

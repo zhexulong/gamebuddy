@@ -124,7 +124,7 @@ public sealed partial class ModEntry
                 return;
             case PlayerLaunchProbeState.SetupRequired:
                 this.ShowPlayerLaunchNotice(
-                    $"伙伴服务已连接，但还缺少设置：{string.Join(", ", result.Setup?.Missing ?? Array.Empty<string>())}。正在打开 GameBuddy 设置…");
+                    $"伙伴服务已连接，但还缺少设置：{string.Join(", ", result.Setup?.Missing ?? Array.Empty<string>())}。正在打开 GameBuddy 设置；完成后回到游戏按 {this.PlayerLaunchInviteButton} 邀请。");
                 this.TryOpenGameBuddySettings();
                 return;
             case PlayerLaunchProbeState.VersionMismatch:
@@ -191,11 +191,12 @@ public sealed partial class ModEntry
             if (result.Setup is { Ready: false })
             {
                 this.ShowPlayerLaunchNotice(
-                    $"伙伴服务尚未配置完成：{string.Join(", ", result.Setup.Missing)}。正在打开 GameBuddy 设置…");
+                    $"伙伴服务尚未配置完成：{string.Join(", ", result.Setup.Missing)}。正在打开 GameBuddy 设置；完成后回到游戏按 {this.PlayerLaunchInviteButton} 邀请。");
                 this.TryOpenGameBuddySettings();
                 return;
             }
-            this.ShowPlayerLaunchNotice($"无法取得伙伴会话：{DescribePlayerLaunchReason(result.ReasonCode)}");
+            this.ShowPlayerLaunchNotice(
+                $"无法取得伙伴会话：{DescribePlayerLaunchReason(result.ReasonCode)}。可按 {this.PlayerLaunchInviteButton} 重试。");
             return;
         }
         if (!Context.IsWorldReady || Game1.player is null)
@@ -217,7 +218,8 @@ public sealed partial class ModEntry
         if (!this.TryArmPlayerLaunchedHosting(material, out string reasonCode))
         {
             this.EndPlayerLaunchSessionInBackground(result.Material.SessionId, modVersion);
-            this.ShowPlayerLaunchNotice($"无法邀请伙伴：{DescribePlayerLaunchReason(reasonCode)}");
+            this.ShowPlayerLaunchNotice(
+                $"无法邀请伙伴：{DescribePlayerLaunchReason(reasonCode)}。可按 {this.PlayerLaunchInviteButton} 重试。");
             return;
         }
         this.playerLaunchActiveSessionId = result.Material.SessionId;
@@ -324,7 +326,7 @@ public sealed partial class ModEntry
         this.StopPlayerLaunchStatusWatch();
         if (!this.DisarmPlayerLaunchedHosting(out string reasonCode))
         {
-            this.ShowPlayerLaunchNotice($"无法结束伙伴会话：{DescribePlayerLaunchReason(reasonCode)}");
+            this.ShowPlayerLaunchNotice($"无法结束伙伴会话：{DescribePlayerLaunchReason(reasonCode)}。请稍后重试。");
             return;
         }
         if (sessionId is not null)

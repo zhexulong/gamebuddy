@@ -36,7 +36,7 @@ import { MODEL_FIELD_CEILINGS } from "./model-field-budget.js";
 function repositoryRoot(start: string): string {
   let directory = start;
   for (;;) {
-    if (existsSync(join(directory, "AGENTS.md"))) return directory;
+    if (existsSync(join(directory, "host", "src", "model-field-budget.published.json"))) return directory;
     const parent = dirname(directory);
     if (parent === directory) throw new Error(`repository root not found from ${start}`);
     directory = parent;

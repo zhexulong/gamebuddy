@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { rm } from "node:fs/promises";
-import test from "node:test";
+import test, { describe } from "node:test";
 import type { MountedChatRuntimeLease } from "../../continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.js";
 import type { HostDeploymentManifest } from "../../deployment-manifest.js";
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
@@ -206,8 +206,16 @@ async function mounted(body: string): Promise<Record<string, unknown>> {
   }
 }
 
-test("mounted management service lists durable metadata only and renames any Chat of the partition through the management CAS", async () => {
-  const results = await mounted(`
+const realWindowsMount = {
+  skip:
+    process.platform !== "win32"
+      ? "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs."
+      : false,
+};
+
+describe("concurrent cases", { concurrency: 3, ...realWindowsMount }, () => {
+  test("mounted management service lists durable metadata only and renames any Chat of the partition through the management CAS", async () => {
+    const results = await mounted(`
     const handle = lease.browserProjection.chatHandle;
     const secondHandle = lease.browserProjection.projectChatHandle("thread_02", "surface_02");
     const list = await service.listChats({ apiVersion: 1, state: "active" });
@@ -263,91 +271,91 @@ test("mounted management service lists durable metadata only and renames any Cha
     await lease.close();
     await shared.close();
   `);
-  const listValue = results.listValue as { chats: ReadonlyArray<Readonly<Record<string, unknown>>> };
-  assert.equal(listValue.chats.length, 1);
-  assert.equal(listValue.chats[0]?.isSelected, true);
-  assert.equal((results.two as { chats: unknown[] }).chats.length, 2);
-  const secondEntry = (results.two as { chats: ReadonlyArray<Readonly<Record<string, unknown>>> }).chats.find(
-    (chat) => chat.isSelected === false,
-  )!;
-  assert.equal(secondEntry.status, "active");
-  assert.equal(secondEntry.handle !== (listValue.chats[0] as Readonly<Record<string, unknown>>).handle, true);
-  // The row's two identity facts, read from the durable thread the projection just
-  // listed: the store's own `updated_at_ms`, and the last message as plain text.
-  assert.equal(secondEntry.updatedAtMs, results.durableSecondTime);
-  assert.equal((listValue.chats[0] as Readonly<Record<string, unknown>>).updatedAtMs, results.durableMountedTime);
-  assert.equal(results.secondMessageCount, 1);
-  assert.equal(secondEntry.preview, "The lantern is still lit., the parsnips took.");
-  assert.equal(
-    String(secondEntry.preview).includes("*") || String(secondEntry.preview).includes("{{"),
-    false,
-    "the row preview carried transcript markup",
-  );
-  assert.notEqual(
-    secondEntry.preview,
-    (listValue.chats[0] as Readonly<Record<string, unknown>>).preview,
-    "two Chats opened differently must not read as the same row",
-  );
-  const rename = results.rename as { title: string; managementRevision: number };
-  assert.equal(rename.title, "Renamed Farm Chat");
-  assert.equal(rename.managementRevision, 2);
-  assert.equal(results.readBackTitle, "Renamed Farm Chat");
-  assert.equal(results.readBackRevision, 2);
-  // The rename names any Chat of the partition by its own handle: a non-mounted target advances THAT
-  // Chat's revision and leaves the mounted Chat - title and revision - exactly as it was.
-  const nonMountedRename = results.nonMountedRename as { title: string; managementRevision: number };
-  assert.equal(nonMountedRename.title, "The other one");
-  assert.equal(nonMountedRename.managementRevision, 2);
-  assert.equal(results.secondTitle, "The other one");
-  assert.equal(results.secondRevision, 2);
-  assert.equal(results.mountedUnchangedAfterNonMounted, true, "renaming a non-mounted Chat moved the mounted one");
-  // The SAME request twice is the stale-revision conflict, not a second write, and a handle no Chat
-  // of the partition carries is a bounded not-found rather than a selection conflict.
-  assert.equal((results.twiceSame as { error: string }).error, "chat_management_revision_conflict");
-  assert.equal((results.unknownHandle as { error: string }).error, "chat_not_found");
-  assert.equal((results.staleRevision as { error: string }).error, "chat_management_revision_conflict");
-  assert.equal((results.unchanged as { error: string }).error, "chat_management_revision_conflict");
-  assert.equal((results.invalidTitle as { error: string }).error, "invalid_request");
-  const facadeState = results.facadeState as {
-    selection: { chatHandle: string; generation: number; stateRevision: string };
-    operations: ReadonlyArray<{ operationId: string; labelKey: string; availability: string; routeId: string }>;
-  };
-  assert.equal(facadeState.selection.chatHandle, (listValue.chats[0] as Readonly<Record<string, unknown>>).handle);
-  assert.deepEqual(facadeState.operations, [
-    {
-      operationId: "draft.save",
-      labelKey: "tavern.operation.draft.save",
-      availability: "available",
-      routeId: "draft.save",
-    },
-    {
-      operationId: "draft.discard",
-      labelKey: "tavern.operation.draft.discard",
-      availability: "available",
-      routeId: "draft.discard",
-    },
-    {
-      operationId: "chat.rename",
-      labelKey: "tavern.operation.rename",
-      availability: "available",
-      routeId: "chat.rename",
-    },
-  ]);
-  // Metadata-only projection: no raw durable identifier may appear in any
-  // serialized player DTO.
-  const serialized = JSON.stringify({
-    list: results.listValue,
-    two: results.two,
-    rename: results.rename,
-    facade: results.facadeState,
+    const listValue = results.listValue as { chats: ReadonlyArray<Readonly<Record<string, unknown>>> };
+    assert.equal(listValue.chats.length, 1);
+    assert.equal(listValue.chats[0]?.isSelected, true);
+    assert.equal((results.two as { chats: unknown[] }).chats.length, 2);
+    const secondEntry = (results.two as { chats: ReadonlyArray<Readonly<Record<string, unknown>>> }).chats.find(
+      (chat) => chat.isSelected === false,
+    )!;
+    assert.equal(secondEntry.status, "active");
+    assert.equal(secondEntry.handle !== (listValue.chats[0] as Readonly<Record<string, unknown>>).handle, true);
+    // The row's two identity facts, read from the durable thread the projection just
+    // listed: the store's own `updated_at_ms`, and the last message as plain text.
+    assert.equal(secondEntry.updatedAtMs, results.durableSecondTime);
+    assert.equal((listValue.chats[0] as Readonly<Record<string, unknown>>).updatedAtMs, results.durableMountedTime);
+    assert.equal(results.secondMessageCount, 1);
+    assert.equal(secondEntry.preview, "The lantern is still lit., the parsnips took.");
+    assert.equal(
+      String(secondEntry.preview).includes("*") || String(secondEntry.preview).includes("{{"),
+      false,
+      "the row preview carried transcript markup",
+    );
+    assert.notEqual(
+      secondEntry.preview,
+      (listValue.chats[0] as Readonly<Record<string, unknown>>).preview,
+      "two Chats opened differently must not read as the same row",
+    );
+    const rename = results.rename as { title: string; managementRevision: number };
+    assert.equal(rename.title, "Renamed Farm Chat");
+    assert.equal(rename.managementRevision, 2);
+    assert.equal(results.readBackTitle, "Renamed Farm Chat");
+    assert.equal(results.readBackRevision, 2);
+    // The rename names any Chat of the partition by its own handle: a non-mounted target advances THAT
+    // Chat's revision and leaves the mounted Chat - title and revision - exactly as it was.
+    const nonMountedRename = results.nonMountedRename as { title: string; managementRevision: number };
+    assert.equal(nonMountedRename.title, "The other one");
+    assert.equal(nonMountedRename.managementRevision, 2);
+    assert.equal(results.secondTitle, "The other one");
+    assert.equal(results.secondRevision, 2);
+    assert.equal(results.mountedUnchangedAfterNonMounted, true, "renaming a non-mounted Chat moved the mounted one");
+    // The SAME request twice is the stale-revision conflict, not a second write, and a handle no Chat
+    // of the partition carries is a bounded not-found rather than a selection conflict.
+    assert.equal((results.twiceSame as { error: string }).error, "chat_management_revision_conflict");
+    assert.equal((results.unknownHandle as { error: string }).error, "chat_not_found");
+    assert.equal((results.staleRevision as { error: string }).error, "chat_management_revision_conflict");
+    assert.equal((results.unchanged as { error: string }).error, "chat_management_revision_conflict");
+    assert.equal((results.invalidTitle as { error: string }).error, "invalid_request");
+    const facadeState = results.facadeState as {
+      selection: { chatHandle: string; generation: number; stateRevision: string };
+      operations: ReadonlyArray<{ operationId: string; labelKey: string; availability: string; routeId: string }>;
+    };
+    assert.equal(facadeState.selection.chatHandle, (listValue.chats[0] as Readonly<Record<string, unknown>>).handle);
+    assert.deepEqual(facadeState.operations, [
+      {
+        operationId: "draft.save",
+        labelKey: "tavern.operation.draft.save",
+        availability: "available",
+        routeId: "draft.save",
+      },
+      {
+        operationId: "draft.discard",
+        labelKey: "tavern.operation.draft.discard",
+        availability: "available",
+        routeId: "draft.discard",
+      },
+      {
+        operationId: "chat.rename",
+        labelKey: "tavern.operation.rename",
+        availability: "available",
+        routeId: "chat.rename",
+      },
+    ]);
+    // Metadata-only projection: no raw durable identifier may appear in any
+    // serialized player DTO.
+    const serialized = JSON.stringify({
+      list: results.listValue,
+      two: results.two,
+      rename: results.rename,
+      facade: results.facadeState,
+    });
+    for (const raw of results.rawIds as string[]) {
+      assert.equal(serialized.includes(raw), false, `raw durable identifier leaked: ${raw}`);
+    }
   });
-  for (const raw of results.rawIds as string[]) {
-    assert.equal(serialized.includes(raw), false, `raw durable identifier leaked: ${raw}`);
-  }
-});
 
-test("mounted management state projects world-info.bind as a strict browser operation when the profile declares it", async () => {
-  const results = await mounted(`
+  test("mounted management state projects world-info.bind as a strict browser operation when the profile declares it", async () => {
+    const results = await mounted(`
     const worldInfoProfile = composeTavernProfile({
       profileId: "gamebuddy.tavern-management.chat-list-title",
       releaseTier: "tavern_management",
@@ -377,27 +385,27 @@ test("mounted management state projects world-info.bind as a strict browser oper
     await lease.close();
     await shared.close();
   `);
-  const bindOperation = results.bindOperation as {
-    operationId: string;
-    labelKey: string;
-    availability: string;
-    routeId: string;
-  };
-  assert.deepEqual(bindOperation, {
-    operationId: "world-info.bind",
-    labelKey: "tavern.operation.world-info.bind",
-    availability: "available",
-    routeId: "world-info.bind",
+    const bindOperation = results.bindOperation as {
+      operationId: string;
+      labelKey: string;
+      availability: string;
+      routeId: string;
+    };
+    assert.deepEqual(bindOperation, {
+      operationId: "world-info.bind",
+      labelKey: "tavern.operation.world-info.bind",
+      availability: "available",
+      routeId: "world-info.bind",
+    });
+    assert.equal(results.strict, true);
+    // The exact safe World Info projection stays in the snapshot and the
+    // mounted Chat's existing operations remain intact.
+    assert.deepEqual(results.worldInfo, { state: "none", revision: "A".repeat(43), items: [] });
+    assert.deepEqual(results.operations, ["draft.save", "draft.discard", "chat.rename", "world-info.bind"]);
   });
-  assert.equal(results.strict, true);
-  // The exact safe World Info projection stays in the snapshot and the
-  // mounted Chat's existing operations remain intact.
-  assert.deepEqual(results.worldInfo, { state: "none", revision: "A".repeat(43), items: [] });
-  assert.deepEqual(results.operations, ["draft.save", "draft.discard", "chat.rename", "world-info.bind"]);
-});
 
-test("mounted management state facade rejects structural clones of a composed profile before durable I/O", async () => {
-  const results = await mounted(`
+  test("mounted management state facade rejects structural clones of a composed profile before durable I/O", async () => {
+    const results = await mounted(`
     const { isComposedTavernProfile } = await import(contractUrl);
     // Structural clone: identical own keys and frozen shapes, but never
     // branded by composeTavernProfile's WeakSet, so only the canonical
@@ -414,28 +422,28 @@ test("mounted management state facade rejects structural clones of a composed pr
     await lease.close();
     await shared.close();
   `);
-  // The frozen spread is a perfect structural copy but never the branded
-  // object, so the WeakSet brand guard and the shape guard disagree.
-  assert.equal(results.cloneIsBranded, false);
-  // The facade rejects the clone with the exact fail-closed error even
-  // though the mounted root was replaced by a nonexistent one, proving the
-  // rejection precedes the durable identity-profile reads.
-  assert.deepEqual(results.rejected, { ok: false, error: "tavern_management_state_unavailable" });
-  // Harness proof: a branded profile against the same missing root fails
-  // with a real I/O error, so the clone rejection above cannot come from
-  // durable I/O.
-  assert.equal((results.brandedLeaf as { ok: boolean }).ok, false);
-  assert.equal((results.brandedLeaf as { error: string }).error.includes("ENOENT"), true);
-});
+    // The frozen spread is a perfect structural copy but never the branded
+    // object, so the WeakSet brand guard and the shape guard disagree.
+    assert.equal(results.cloneIsBranded, false);
+    // The facade rejects the clone with the exact fail-closed error even
+    // though the mounted root was replaced by a nonexistent one, proving the
+    // rejection precedes the durable identity-profile reads.
+    assert.deepEqual(results.rejected, { ok: false, error: "tavern_management_state_unavailable" });
+    // Harness proof: a branded profile against the same missing root fails
+    // with a real I/O error, so the clone rejection above cannot come from
+    // durable I/O.
+    assert.equal((results.brandedLeaf as { ok: boolean }).ok, false);
+    assert.equal((results.brandedLeaf as { error: string }).error.includes("ENOENT"), true);
+  });
 
-/**
- * A player's Chat count is their own: the list read is the only way the surface
- * reaches a Chat (no paging, no query), so the 101st Chat must read back as a
- * 101st row. The row shape is still fixed - `status` is still `active` and
- * `preview` is still plain text - but the number of rows is the player's.
- */
-test("the mounted list read returns the player's 101st Chat instead of refusing the whole list", async () => {
-  const results = await mounted(`
+  /**
+   * A player's Chat count is their own: the list read is the only way the surface
+   * reaches a Chat (no paging, no query), so the 101st Chat must read back as a
+   * 101st row. The row shape is still fixed - `status` is still `active` and
+   * `preview` is still plain text - but the number of rows is the player's.
+   */
+  test("the mounted list read returns the player's 101st Chat instead of refusing the whole list", async () => {
+    const results = await mounted(`
     const creation = createProfileAwareChatThreadCreationCapability(store(), { async readExact() { return { profileId: "profile_01", revision: 1, canonicalHash: "a".repeat(64) }; } });
     for (let index = 2; index <= 101; index += 1) {
       const suffix = String(index).padStart(3, "0");
@@ -462,23 +470,23 @@ test("the mounted list read returns the player's 101st Chat instead of refusing 
     await lease.close();
     await shared.close();
   `);
-  assert.equal(results.durableThreadCount, 101);
-  assert.equal(results.count, 101, "the list read refused a Chat count the player reached");
-  const handles = results.handles as string[];
-  assert.equal(new Set(handles).size, 101, "two rows of the list read as the same Chat");
-  assert.equal(results.lastPreview, "Chat 101", "the 101st Chat is not in the list as its own row");
-});
+    assert.equal(results.durableThreadCount, 101);
+    assert.equal(results.count, 101, "the list read refused a Chat count the player reached");
+    const handles = results.handles as string[];
+    assert.equal(new Set(handles).size, 101, "two rows of the list read as the same Chat");
+    assert.equal(results.lastPreview, "Chat 101", "the 101st Chat is not in the list as its own row");
+  });
 
-/**
- * A SURVIVOR MUST EXIST - AND THE EMPTY LIST KEEPS ITS OWN NAME.
- *
- * The last live Chat is a different fact with a different sentence: nothing is left to open, so the
- * player creates one. It is judged inside the removal's own transaction
- * (`ChatThreadStore.transitionLifecycle`), so two removals issued in one tick cannot both pass it,
- * and it is the one removal this library still refuses.
- */
-test("archiving the last live Chat is the empty list's refusal, not the unmountable successor's", async () => {
-  const results = await mounted(`
+  /**
+   * A SURVIVOR MUST EXIST - AND THE EMPTY LIST KEEPS ITS OWN NAME.
+   *
+   * The last live Chat is a different fact with a different sentence: nothing is left to open, so the
+   * player creates one. It is judged inside the removal's own transaction
+   * (`ChatThreadStore.transitionLifecycle`), so two removals issued in one tick cannot both pass it,
+   * and it is the one removal this library still refuses.
+   */
+  test("archiving the last live Chat is the empty list's refusal, not the unmountable successor's", async () => {
+    const results = await mounted(`
     const removal = await code(() => service.transitionLifecycle({ apiVersion: 1, chatHandle: lease.browserProjection.chatHandle, expectedManagementRevision: 1, operation: "archive" }));
     const durable = (await store().resumeThread(lease.chatThreadId, lease.chatSurfaceSessionId)).thread;
     const active = (await service.listChats({ apiVersion: 1, state: "active" })).chats.length;
@@ -487,22 +495,22 @@ test("archiving the last live Chat is the empty list's refusal, not the unmounta
     await lease.close();
     await shared.close();
   `);
-  assert.deepEqual(results.removal, { ok: false, error: "chat_active_list_empty" });
-  assert.equal(results.lifecycle, "active", "the refused removal reached the durable row");
-  assert.equal(results.active, 1, "the refused removal left the active list changed");
-});
+    assert.deepEqual(results.removal, { ok: false, error: "chat_active_list_empty" });
+    assert.equal(results.lifecycle, "active", "the refused removal reached the durable row");
+    assert.equal(results.active, 1, "the refused removal left the active list changed");
+  });
 
-/**
- * (iv) A SURVIVOR NOTHING HAS VERIFIED IS SERVED, AND THE REMOVAL RECORDS ITS SETTLEMENT.
- *
- * A New Chat is durable from the moment `chat.create` writes it, but the semantic catalog learns it
- * only when the player opens it. Removing the served Chat while such a Chat is the only survivor used
- * to be refused; the refusal made the player open the other Chat first to reach the same end. The
- * removal now records exactly what that journey produced - a settlement expectation for the survivor -
- * and proceeds, so the next start registers, verifies and mounts it.
- */
-test("a survivor the semantic authority never verified is served, and the next start settles and mounts it", async () => {
-  const results = await mounted(`
+  /**
+   * (iv) A SURVIVOR NOTHING HAS VERIFIED IS SERVED, AND THE REMOVAL RECORDS ITS SETTLEMENT.
+   *
+   * A New Chat is durable from the moment `chat.create` writes it, but the semantic catalog learns it
+   * only when the player opens it. Removing the served Chat while such a Chat is the only survivor used
+   * to be refused; the refusal made the player open the other Chat first to reach the same end. The
+   * removal now records exactly what that journey produced - a settlement expectation for the survivor -
+   * and proceeds, so the next start registers, verifies and mounts it.
+   */
+  test("a survivor the semantic authority never verified is served, and the next start settles and mounts it", async () => {
+    const results = await mounted(`
     const servedHandle = lease.browserProjection.chatHandle;
     const survivor = { chatThreadId: "chat-" + "6".repeat(16), chatSurfaceSessionId: "surface-" + "6".repeat(16) };
     await createChat(survivor.chatThreadId, survivor.chatSurfaceSessionId);
@@ -529,43 +537,43 @@ test("a survivor the semantic authority never verified is served, and the next s
     await mounted.close();
     await reopened.close();
   `);
-  assert.equal(
-    (results.removal as { ok: boolean }).ok,
-    true,
-    "the removal was refused although its successor can be settled",
-  );
-  assert.equal(results.lifecycle, "archived", "the served removal did not reach the durable row");
-  assert.equal(
-    results.pendingThreadId,
-    results.survivorThreadId,
-    "the removal did not record a settlement expectation for the survivor it left behind",
-  );
-  assert.equal(
-    results.mountedThreadId,
-    results.survivorThreadId,
-    "the next start did not mount the survivor the removal promised",
-  );
-  assert.equal(results.survivorContentState, "verified", "the settlement did not verify the survivor's content");
-  assert.equal(results.expectedAfterSettlement, null, "the settlement left the expectation pending");
-});
+    assert.equal(
+      (results.removal as { ok: boolean }).ok,
+      true,
+      "the removal was refused although its successor can be settled",
+    );
+    assert.equal(results.lifecycle, "archived", "the served removal did not reach the durable row");
+    assert.equal(
+      results.pendingThreadId,
+      results.survivorThreadId,
+      "the removal did not record a settlement expectation for the survivor it left behind",
+    );
+    assert.equal(
+      results.mountedThreadId,
+      results.survivorThreadId,
+      "the next start did not mount the survivor the removal promised",
+    );
+    assert.equal(results.survivorContentState, "verified", "the settlement did not verify the survivor's content");
+    assert.equal(results.expectedAfterSettlement, null, "the settlement left the expectation pending");
+  });
 
-/**
- * (v) A RECORDED EXPECTATION FOR A SURVIVOR IS AN ADMISSION, NOT A BRICK.
- *
- * A player who selects a Chat only the pre-mount settlement can register leaves exactly two durable
- * facts: the recorded expectation, and the Chat's Tavern content. The next mount settles it -
- * register, verify, select, all before the runtime is prepared - so a removal that leaves that Chat
- * behind is served, not refused. This child writes the pair through the same store API the
- * settlement writes it through, because the state it describes is the one a crash between the
- * record and the release leaves, and the product has no other way to produce a pending expectation.
- */
-test("a survivor a recorded selection expectation will settle is mountable, so the removal is served and the next start mounts it", async () => {
-  const results = await mounted(`
+  /**
+   * (v) A RECORDED EXPECTATION FOR A SURVIVOR IS AN ADMISSION, NOT A BRICK.
+   *
+   * A player who selects a Chat only the pre-mount settlement can register leaves exactly two durable
+   * facts: the recorded expectation, and the Chat's Tavern content. The next mount settles it -
+   * register, verify, select, all before the runtime is prepared - so a removal that leaves that Chat
+   * behind is served, not refused. This child writes the pair through the same store API the
+   * settlement writes it through, because the state it describes is the one a crash between the
+   * record and the release leaves, and the product has no other way to produce a pending expectation.
+   */
+  test("a survivor a recorded selection expectation will settle is mountable, so the removal is served and the next start mounts it", async () => {
+    const results = await mounted(`
     const servedHandle = lease.browserProjection.chatHandle;
     const survivor = { chatThreadId: "chat-" + "6".repeat(16), chatSurfaceSessionId: "surface-" + "6".repeat(16) };
     await createChat(survivor.chatThreadId, survivor.chatSurfaceSessionId);
     const { openProductionContinuityStore } = await import(new URL("../continuity-semantic-store/continuity-semantic-production-store.js", storeUrl).href);
-    const { PRODUCTION_AUTHORITY_RECORD_NAMES, createCanonicalProductionAuthorityAdmission } = await import(new URL("../continuity-semantic-provisioning/continuity-semantic-provisioning.internal.js", storeUrl).href);
+    const { PRODUCTION_AUTHORITY_RECORD_NAMES, createCanonicalProductionAuthorityAdmission } = await import(new URL("../continuity-semantic-store/continuity-semantic-provisioning.internal.js", storeUrl).href);
     const control = openProductionContinuityStore({ runtimeRoot: root + "/" + PRODUCTION_AUTHORITY_RECORD_NAMES.authorityDirectory });
     try {
       const bootstrap = { principal, bootstrapOperationId: "bootstrap_01", authorityGeneration: 1, authorityRootIdentity: createCanonicalProductionAuthorityAdmission(root).authorityRootIdentity };
@@ -595,31 +603,31 @@ test("a survivor a recorded selection expectation will settle is mountable, so t
     await mounted.close();
     await reopened.close();
   `);
-  assert.equal(
-    (results.removal as { ok: boolean }).ok,
-    true,
-    "the removal was refused although the recorded expectation settles the survivor",
-  );
-  assert.equal(results.lifecycle, "archived", "the served removal did not reach the durable row");
-  assert.equal(
-    results.mountedThreadId,
-    results.survivorThreadId,
-    "the next start did not mount the survivor the expectation named, so the expectation never was an admission",
-  );
-  assert.equal(results.survivorContentState, "verified", "the settlement did not verify the survivor's content");
-  assert.equal(results.pendingSelection, null, "the settlement left the expectation pending");
-});
+    assert.equal(
+      (results.removal as { ok: boolean }).ok,
+      true,
+      "the removal was refused although the recorded expectation settles the survivor",
+    );
+    assert.equal(results.lifecycle, "archived", "the served removal did not reach the durable row");
+    assert.equal(
+      results.mountedThreadId,
+      results.survivorThreadId,
+      "the next start did not mount the survivor the expectation named, so the expectation never was an admission",
+    );
+    assert.equal(results.survivorContentState, "verified", "the settlement did not verify the survivor's content");
+    assert.equal(results.pendingSelection, null, "the settlement left the expectation pending");
+  });
 
-/**
- * Two removals issued in one tick are the shape the empty-list rule used to miss.
- *
- * The refusal was a read in front of the write: both requests listed the threads before either had
- * written, each saw the other's Chat still live, and both archived - emptying the list, which is the
- * state the next start cannot recover from. It is now the removal's own transaction that judges it,
- * so the loser reads the winner's committed rows.
- */
-test("two removals issued in one tick cannot leave the companion with no active Chat", async () => {
-  const results = await mounted(`
+  /**
+   * Two removals issued in one tick are the shape the empty-list rule used to miss.
+   *
+   * The refusal was a read in front of the write: both requests listed the threads before either had
+   * written, each saw the other's Chat still live, and both archived - emptying the list, which is the
+   * state the next start cannot recover from. It is now the removal's own transaction that judges it,
+   * so the loser reads the winner's committed rows.
+   */
+  test("two removals issued in one tick cannot leave the companion with no active Chat", async () => {
+    const results = await mounted(`
     const other = { chatThreadId: "chat-" + "7".repeat(16), chatSurfaceSessionId: "surface-" + "7".repeat(16) };
     await createChat(other.chatThreadId, other.chatSurfaceSessionId);
     // Both Chats are opened first, so the pair of removals is about the empty list alone and not
@@ -640,41 +648,41 @@ test("two removals issued in one tick cannot leave the companion with no active 
     await lease.close();
     await shared.close();
   `);
-  const outcomes = results.outcomes as readonly { ok: boolean; error?: string }[];
-  assert.equal(
-    outcomes.filter((outcome) => outcome.ok).length,
-    1,
-    "both removals committed, so the companion was left with no Chat the next start could mount",
-  );
-  assert.deepEqual(
-    outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.error),
-    ["chat_active_list_empty"],
-    "the losing removal was refused as something other than the empty list",
-  );
-  assert.equal(results.live, 1, "the active list did not end with exactly one Chat");
-});
+    const outcomes = results.outcomes as readonly { ok: boolean; error?: string }[];
+    assert.equal(
+      outcomes.filter((outcome) => outcome.ok).length,
+      1,
+      "both removals committed, so the companion was left with no Chat the next start could mount",
+    );
+    assert.deepEqual(
+      outcomes.filter((outcome) => !outcome.ok).map((outcome) => outcome.error),
+      ["chat_active_list_empty"],
+      "the losing removal was refused as something other than the empty list",
+    );
+    assert.equal(results.live, 1, "the active list did not end with exactly one Chat");
+  });
 
-/**
- * THE GATE: no removal the library offers can leave the companion with no live Chat.
- *
- * The population is DERIVED, not listed. Every operation the service itself exports is invoked with a
- * removal command and observed against the durable lifecycle row that command names; an operation that
- * moves that row is a removal path, whatever it is called, so one added tomorrow joins the population
- * without anyone remembering to add it here. Each discovered path is then crossed with the states a
- * removal can be issued from - the last live Chat, a live sibling, an archived sibling, a trashed
- * sibling, an illegal transition - and every case must either leave at least one live Chat or be
- * refused under a code the caller can act on. Two passes of the whole population are compared, because
- * a gate standing on an unrepeatable harness is a gate that will flake later.
- *
- * `mountableSurvivors` is the SEMANTIC authority's own answer for the Chats this removal left behind -
- * a row the catalog holds as verified, which is exactly what the next start's successor settlement
- * requires and the transcript authority alone cannot see. An accepted removal that leaves a
- * non-empty list with none of them mountable is the brick: the next start fails closed with
- * `semantic_chat_liveness_unrecoverable` before a browser exists, so this gate fails that reading
- * rather than printing it.
- */
-test("a_removal_leaves_the_companion_no_chat: every removal path leaves a live Chat or is refused by name", async (t) => {
-  const results = await mounted(`
+  /**
+   * THE GATE: no removal the library offers can leave the companion with no live Chat.
+   *
+   * The population is DERIVED, not listed. Every operation the service itself exports is invoked with a
+   * removal command and observed against the durable lifecycle row that command names; an operation that
+   * moves that row is a removal path, whatever it is called, so one added tomorrow joins the population
+   * without anyone remembering to add it here. Each discovered path is then crossed with the states a
+   * removal can be issued from - the last live Chat, a live sibling, an archived sibling, a trashed
+   * sibling, an illegal transition - and every case must either leave at least one live Chat or be
+   * refused under a code the caller can act on. Two passes of the whole population are compared, because
+   * a gate standing on an unrepeatable harness is a gate that will flake later.
+   *
+   * `mountableSurvivors` is the SEMANTIC authority's own answer for the Chats this removal left behind -
+   * a row the catalog holds as verified, which is exactly what the next start's successor settlement
+   * requires and the transcript authority alone cannot see. An accepted removal that leaves a
+   * non-empty list with none of them mountable is the brick: the next start fails closed with
+   * `semantic_chat_liveness_unrecoverable` before a browser exists, so this gate fails that reading
+   * rather than printing it.
+   */
+  test("a_removal_leaves_the_companion_no_chat: every removal path leaves a live Chat or is refused by name", async (t) => {
+    const results = await mounted(`
     const apiVersion = 1;
     const companionId = "companion_01";
     const continuityId = "continuity_01";
@@ -855,124 +863,124 @@ test("a_removal_leaves_the_companion_no_chat: every removal path leaves a live C
     await shared.close();
   `);
 
-  const operations = results.operations as string[];
-  const removalPaths = results.removalPaths as string[];
-  const readings = results.first as ReadonlyArray<{
-    path: string;
-    case: string;
-    outcome: "ok" | "refused";
-    code: string | null;
-    live: number;
-    survivors: readonly string[];
-    mountableSurvivors: number;
-    settledByExpectation: number;
-  }>;
-  const name = (reading: { path: string; case: string }): string => `${reading.path}:${reading.case}`;
+    const operations = results.operations as string[];
+    const removalPaths = results.removalPaths as string[];
+    const readings = results.first as ReadonlyArray<{
+      path: string;
+      case: string;
+      outcome: "ok" | "refused";
+      code: string | null;
+      live: number;
+      survivors: readonly string[];
+      mountableSurvivors: number;
+      settledByExpectation: number;
+    }>;
+    const name = (reading: { path: string; case: string }): string => `${reading.path}:${reading.case}`;
 
-  // A population that discovered nothing agrees with itself, so it is blocked rather than passed.
-  assert.ok(
-    operations.length > 0,
-    "a_removal_leaves_the_companion_no_chat: the service exported no operation to examine",
-  );
-  assert.ok(
-    removalPaths.length > 0,
-    `a_removal_leaves_the_companion_no_chat: no operation of ${operations.join(", ")} moved a Chat out of the active list`,
-  );
-  // A gate on an unrepeatable harness is a gate that flakes later, so the two passes are compared -
-  // after the substance, so that a red names the defect rather than this.
+    // A population that discovered nothing agrees with itself, so it is blocked rather than passed.
+    assert.ok(
+      operations.length > 0,
+      "a_removal_leaves_the_companion_no_chat: the service exported no operation to examine",
+    );
+    assert.ok(
+      removalPaths.length > 0,
+      `a_removal_leaves_the_companion_no_chat: no operation of ${operations.join(", ")} moved a Chat out of the active list`,
+    );
+    // A gate on an unrepeatable harness is a gate that flakes later, so the two passes are compared -
+    // after the substance, so that a red names the defect rather than this.
 
-  const offenders = readings.filter((reading) => reading.outcome === "ok" && reading.live === 0).map(name);
-  assert.deepEqual(
-    offenders,
-    [],
-    `a_removal_leaves_the_companion_no_chat: ${offenders.join(", ")} left the companion with no live Chat`,
-  );
-  const unnamed = readings
-    .filter(
-      (reading) =>
-        reading.outcome === "refused" &&
-        reading.code !== "chat_active_list_empty" &&
-        reading.code !== "chat_management_lifecycle_invalid",
-    )
-    .map((reading) => `${name(reading)}=${reading.code}`);
-  assert.deepEqual(
-    unnamed,
-    [],
-    `a_removal_leaves_the_companion_no_chat: ${unnamed.join(", ")} was refused as a service outage instead of by rule`,
-  );
-  // THE BRICK ITSELF: an accepted removal that leaves Chats behind with nothing the next start could
-  // mount and nothing it could settle. This is the reading the next start turns into
-  // `semantic_chat_liveness_unrecoverable` before a browser exists, so a route that allows it has bricked
-  // the root.
-  const bricked = readings
-    .filter(
+    const offenders = readings.filter((reading) => reading.outcome === "ok" && reading.live === 0).map(name);
+    assert.deepEqual(
+      offenders,
+      [],
+      `a_removal_leaves_the_companion_no_chat: ${offenders.join(", ")} left the companion with no live Chat`,
+    );
+    const unnamed = readings
+      .filter(
+        (reading) =>
+          reading.outcome === "refused" &&
+          reading.code !== "chat_active_list_empty" &&
+          reading.code !== "chat_management_lifecycle_invalid",
+      )
+      .map((reading) => `${name(reading)}=${reading.code}`);
+    assert.deepEqual(
+      unnamed,
+      [],
+      `a_removal_leaves_the_companion_no_chat: ${unnamed.join(", ")} was refused as a service outage instead of by rule`,
+    );
+    // THE BRICK ITSELF: an accepted removal that leaves Chats behind with nothing the next start could
+    // mount and nothing it could settle. This is the reading the next start turns into
+    // `semantic_chat_liveness_unrecoverable` before a browser exists, so a route that allows it has bricked
+    // the root.
+    const bricked = readings
+      .filter(
+        (reading) =>
+          reading.outcome === "ok" &&
+          reading.live > 0 &&
+          reading.mountableSurvivors === 0 &&
+          reading.settledByExpectation === 0,
+      )
+      .map(name);
+    assert.deepEqual(
+      bricked,
+      [],
+      `a_removal_leaves_the_companion_no_chat: ${bricked.join(", ")} left only Chats the next start could neither mount nor settle`,
+    );
+    // The rule must be witnessed, and it must refuse only the removal that would empty the list.
+    const refused = readings.filter((reading) => reading.code === "chat_active_list_empty").length;
+    assert.ok(refused > 0, "a_removal_leaves_the_companion_no_chat: the population never reached the empty-list rule");
+    // The removal that leaves a survivor nothing has verified records the settlement the next mount keeps,
+    // and the population must reach it: without this reading a route could stop recording and the gate would
+    // still be green on the empty-list rule alone.
+    const settlementRecorded = readings.filter(
       (reading) =>
         reading.outcome === "ok" &&
         reading.live > 0 &&
         reading.mountableSurvivors === 0 &&
-        reading.settledByExpectation === 0,
-    )
-    .map(name);
-  assert.deepEqual(
-    bricked,
-    [],
-    `a_removal_leaves_the_companion_no_chat: ${bricked.join(", ")} left only Chats the next start could neither mount nor settle`,
-  );
-  // The rule must be witnessed, and it must refuse only the removal that would empty the list.
-  const refused = readings.filter((reading) => reading.code === "chat_active_list_empty").length;
-  assert.ok(refused > 0, "a_removal_leaves_the_companion_no_chat: the population never reached the empty-list rule");
-  // The removal that leaves a survivor nothing has verified records the settlement the next mount keeps,
-  // and the population must reach it: without this reading a route could stop recording and the gate would
-  // still be green on the empty-list rule alone.
-  const settlementRecorded = readings.filter(
-    (reading) =>
-      reading.outcome === "ok" &&
-      reading.live > 0 &&
-      reading.mountableSurvivors === 0 &&
-      reading.settledByExpectation > 0,
-  ).length;
-  assert.ok(
-    settlementRecorded > 0,
-    "a_removal_leaves_the_companion_no_chat: the population never reached a removal that records its successor's settlement, so this gate does not hold that rule",
-  );
-  assert.ok(
-    readings.some((reading) => reading.outcome === "ok"),
-    "a_removal_leaves_the_companion_no_chat: every removal was refused, so the guard refuses the batch rather than the one removal",
-  );
-  assert.deepEqual(
-    results.second,
-    results.first,
-    "a_removal_leaves_the_companion_no_chat: the two population passes disagreed",
-  );
-  t.diagnostic(
-    `a_removal_leaves_the_companion_no_chat: removals examined ${readings.length} · refused by the empty list ${refused} · settlements recorded ${settlementRecorded} · leaves-none ${offenders.length} · leaves-nothing-to-mount ${bricked.length}`,
-  );
+        reading.settledByExpectation > 0,
+    ).length;
+    assert.ok(
+      settlementRecorded > 0,
+      "a_removal_leaves_the_companion_no_chat: the population never reached a removal that records its successor's settlement, so this gate does not hold that rule",
+    );
+    assert.ok(
+      readings.some((reading) => reading.outcome === "ok"),
+      "a_removal_leaves_the_companion_no_chat: every removal was refused, so the guard refuses the batch rather than the one removal",
+    );
+    assert.deepEqual(
+      results.second,
+      results.first,
+      "a_removal_leaves_the_companion_no_chat: the two population passes disagreed",
+    );
+    t.diagnostic(
+      `a_removal_leaves_the_companion_no_chat: removals examined ${readings.length} · refused by the empty list ${refused} · settlements recorded ${settlementRecorded} · leaves-none ${offenders.length} · leaves-nothing-to-mount ${bricked.length}`,
+    );
 
-  // The list read is the only way the surface reaches a Chat, so its ceiling is read from the contract
-  // that carries it and its truncation sites from the projection that builds it. "It holds by
-  // construction" stops being true the day someone adds a cap, and this is what would notice.
-  const listBound = (ChatListV1Schema.properties.chats as unknown as { readonly maxItems?: number }).maxItems ?? null;
-  const { shape: serviceSource } = readSourceShape(new URL("./chat-management-service.js", import.meta.url));
-  const listReadStart = serviceSource.indexOf("const listChats = async");
-  const listReadEnd = serviceSource.indexOf("const readDraft = async");
-  assert.ok(
-    listReadStart >= 0 && listReadEnd > listReadStart,
-    "a_removal_leaves_the_companion_no_chat: the list read is not where this gate reads it, so its truncation sites were not measured",
-  );
-  const truncationSites =
-    serviceSource.slice(listReadStart, listReadEnd).match(/\.(?:slice|splice|toSpliced)\s*\(/gu) ?? [];
-  t.diagnostic(
-    `a_removal_leaves_the_companion_no_chat: list bound: ${listBound === null ? "none" : String(listBound)} · truncation sites: ${truncationSites.length}`,
-  );
-  assert.deepEqual(
-    truncationSites,
-    [],
-    "a_removal_leaves_the_companion_no_chat: the list read truncates instead of refusing a list it cannot return whole",
-  );
-});
+    // The list read is the only way the surface reaches a Chat, so its ceiling is read from the contract
+    // that carries it and its truncation sites from the projection that builds it. "It holds by
+    // construction" stops being true the day someone adds a cap, and this is what would notice.
+    const listBound = (ChatListV1Schema.properties.chats as unknown as { readonly maxItems?: number }).maxItems ?? null;
+    const { shape: serviceSource } = readSourceShape(new URL("./chat-management-service.js", import.meta.url));
+    const listReadStart = serviceSource.indexOf("const listChats = async");
+    const listReadEnd = serviceSource.indexOf("const readDraft = async");
+    assert.ok(
+      listReadStart >= 0 && listReadEnd > listReadStart,
+      "a_removal_leaves_the_companion_no_chat: the list read is not where this gate reads it, so its truncation sites were not measured",
+    );
+    const truncationSites =
+      serviceSource.slice(listReadStart, listReadEnd).match(/\.(?:slice|splice|toSpliced)\s*\(/gu) ?? [];
+    t.diagnostic(
+      `a_removal_leaves_the_companion_no_chat: list bound: ${listBound === null ? "none" : String(listBound)} · truncation sites: ${truncationSites.length}`,
+    );
+    assert.deepEqual(
+      truncationSites,
+      [],
+      "a_removal_leaves_the_companion_no_chat: the list read truncates instead of refusing a list it cannot return whole",
+    );
+  });
 
-test("listChats filters archived and trashed rows and restore returns a thread to active", async () => {
-  const results = await mounted(`
+  test("listChats filters archived and trashed rows and restore returns a thread to active", async () => {
+    const results = await mounted(`
     const secondStore = store();
     const secondCreation = createProfileAwareChatThreadCreationCapability(secondStore, { async readExact() { return { profileId: "profile_01", revision: 1, canonicalHash: "a".repeat(64) }; } });
     await secondCreation.createExplicit({ chatThreadId: "thread_arch", companionId: "companion_01", continuityId: "continuity_01", chatSurfaceSessionId: "surface_arch", profileId: "profile_01", profileRevision: 1, profileCanonicalHash: "a".repeat(64), opening: "blank" });
@@ -992,23 +1000,24 @@ test("listChats filters archived and trashed rows and restore returns a thread t
     await lease.close();
     await shared.close();
   `);
-  const activeBefore = results.activeBefore as { chats: Array<{ status: string }> };
-  const archivedBefore = results.archivedBefore as { chats: Array<{ status: string; managementRevision: number }> };
-  const trashedBefore = results.trashedBefore as { chats: Array<{ status: string }> };
-  const trashedAfterTrash = results.trashedAfterTrash as { chats: Array<{ status: string }> };
-  const archivedAfterRestore = results.archivedAfterRestore as {
-    chats: Array<{ status: string; managementRevision: number }>;
-  };
-  const activeAfterRestore = results.activeAfterRestore as { chats: Array<{ status: string }> };
-  assert.equal(activeBefore.chats.length, 1);
-  assert.equal(archivedBefore.chats.length, 1);
-  assert.equal(archivedBefore.chats[0]?.status, "archived");
-  assert.equal(archivedBefore.chats[0]?.managementRevision, 2);
-  assert.equal(trashedBefore.chats.length, 0);
-  assert.equal(trashedAfterTrash.chats.length, 1);
-  assert.equal(trashedAfterTrash.chats[0]?.status, "trashed");
-  assert.equal(archivedAfterRestore.chats.length, 1);
-  assert.equal(archivedAfterRestore.chats[0]?.status, "archived");
-  assert.equal(archivedAfterRestore.chats[0]?.managementRevision, 4);
-  assert.equal(activeAfterRestore.chats.length, 2);
+    const activeBefore = results.activeBefore as { chats: Array<{ status: string }> };
+    const archivedBefore = results.archivedBefore as { chats: Array<{ status: string; managementRevision: number }> };
+    const trashedBefore = results.trashedBefore as { chats: Array<{ status: string }> };
+    const trashedAfterTrash = results.trashedAfterTrash as { chats: Array<{ status: string }> };
+    const archivedAfterRestore = results.archivedAfterRestore as {
+      chats: Array<{ status: string; managementRevision: number }>;
+    };
+    const activeAfterRestore = results.activeAfterRestore as { chats: Array<{ status: string }> };
+    assert.equal(activeBefore.chats.length, 1);
+    assert.equal(archivedBefore.chats.length, 1);
+    assert.equal(archivedBefore.chats[0]?.status, "archived");
+    assert.equal(archivedBefore.chats[0]?.managementRevision, 2);
+    assert.equal(trashedBefore.chats.length, 0);
+    assert.equal(trashedAfterTrash.chats.length, 1);
+    assert.equal(trashedAfterTrash.chats[0]?.status, "trashed");
+    assert.equal(archivedAfterRestore.chats.length, 1);
+    assert.equal(archivedAfterRestore.chats[0]?.status, "archived");
+    assert.equal(archivedAfterRestore.chats[0]?.managementRevision, 4);
+    assert.equal(activeAfterRestore.chats.length, 2);
+  });
 });

@@ -16,3 +16,28 @@
  * </p>
  */
 export const MAX_COMPANION_PRESENTATION_TEXT_CHARS = 4_000;
+
+declare const transportCharBudgetBrand: unique symbol;
+
+/**
+ * The most characters one delivered piece may carry.
+ *
+ * <p>
+ * Only `transportCharBudget` mints one: the Game surface's is the presentation transport's own ceiling, read from
+ * `MAX_COMPANION_PRESENTATION_TEXT_CHARS` rather than chosen at the delivery layer. A number invented there deletes
+ * speech the transport would have carried - 80 did, cutting 3,920 characters the chat line was built to keep - so a
+ * bare `{ maxChars: 80 }` is a type error at every budget consumer.
+ * </p>
+ */
+export type TransportCharBudget = Readonly<{ maxChars: number }> & {
+  readonly [transportCharBudgetBrand]: never;
+};
+
+/**
+ * The only factory for a `TransportCharBudget`: a caller may narrow the ceiling for a measured surface capacity, but
+ * the value never exceeds the transport's own bound.
+ */
+export function transportCharBudget(limit: number = MAX_COMPANION_PRESENTATION_TEXT_CHARS): TransportCharBudget {
+  const maxChars = Math.max(1, Math.min(limit, MAX_COMPANION_PRESENTATION_TEXT_CHARS));
+  return Object.freeze({ maxChars }) as TransportCharBudget;
+}

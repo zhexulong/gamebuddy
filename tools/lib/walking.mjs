@@ -169,6 +169,7 @@ const WORLD_CHANGING_SETTLEMENT =
 const POSITION_KEYS = Object.freeze(["tile", "reached", "actor", "actual", "target", "stand_at"]);
 
 /** The buckets every examined fact lands in exactly once, so `examined` and the buckets cannot disagree. */
+/** @public */
 export const PLACEMENT_BUCKETS = Object.freeze([
   Object.freeze({ id: "body position", says: "the fact stated where the body stood" }),
   Object.freeze({
@@ -217,9 +218,7 @@ function positionIn(fields) {
 
 /** A position written with the location it belongs to - a warp's `Farm:64,15`. Readable, and not a walk. */
 function boundPositionIn(fields) {
-  return [...fields.values()].some(
-    (value) => BOUND_COORDINATE.test(value) && !COORDINATE.test(value),
-  );
+  return [...fields.values()].some((value) => BOUND_COORDINATE.test(value) && !COORDINATE.test(value));
 }
 
 /**
@@ -365,9 +364,8 @@ export function readWalking(text, { source = "the log", method = DEFAULT_METHOD 
     perAction: actions.length === 0 ? null : walked / actions.length,
     sessionAccount: Object.freeze({
       lines: accountLines.length,
-      readings: WALKING_READINGS.filter((reading) =>
-        accountLines.some((line) => line.includes(`${reading.field} `)),
-      ).length,
+      readings: WALKING_READINGS.filter((reading) => accountLines.some((line) => line.includes(`${reading.field} `)))
+        .length,
     }),
     carriers: Object.freeze(Object.fromEntries([...carriers.entries()].sort())),
     placement,

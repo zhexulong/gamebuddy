@@ -9,11 +9,18 @@ import {
 import type { ExecutionWake, ExecutionWakeSource } from "./integration-launcher.js";
 import type { IntegrationDispatchAdmission } from "./game-integration-adapter.js";
 import type { GameConnection } from "./game-connection.js";
-import type { BodyNodeAdmissionChallenge, BodyNodeAdmissionGrant, ExecutionReceipt } from "./games/stardew/bridge/protocol.js";
+import type {
+  BodyNodeAdmissionChallenge,
+  BodyNodeAdmissionGrant,
+  ExecutionReceipt,
+} from "./games/stardew/bridge/protocol.js";
 import { ReceiptReplayLedger } from "./receipt-replay.js";
 import { AdmissionRecordConflict } from "./receipt-recovery/admission-record-conflict.js";
 import { RUN_SPAN_NAMES, type RunTrace, type RunTraceSpanHandle } from "./run-trace.js";
-import type { HostNodeAdmissionRecord, StardewLogicalActionRecoveryJournal } from "./games/stardew/stardew-logical-action-recovery-journal.js";
+import type {
+  HostNodeAdmissionRecord,
+  StardewLogicalActionRecoveryJournal,
+} from "./games/stardew/stardew-logical-action-recovery-journal.js";
 
 /**
  * Private, single-internal-owner action execution coordinator. It merges the

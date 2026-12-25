@@ -65,6 +65,7 @@ export const LIVE_RUN_PERSONA_DIR = path.resolve(
 );
 
 /** The card and its world book travel together; naming them here keeps every loop identical. */
+/** @public */
 export const LIVE_RUN_PERSONA_FILES = Object.freeze(["card.json", "worldbook.json"]);
 
 /**

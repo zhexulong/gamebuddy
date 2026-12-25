@@ -10,10 +10,19 @@
  * The suite keeps its place in `tools/migrations/` because that is where a migration's evidence lives. What changes here is that
  * nothing watches it: a red-first suite that nobody runs is a document, not a gate.
  *
- * red-proof: synthetic injection - appending one failing `node:test` case to the suite was measured red (see the conditional
+ * red-proof: inject  appending one failing `node:test` case to the suite was measured red (see the conditional
  * falsifier entry in `tools/lib/harness-conformance-declarations.mjs`); no pre-fix revision can leave this gate red because it
  * did not exist until all seven cases had closed.
  */
+// red-proof-debt: the injection appended a failing case to tools/migrations/stardew-decoupling-red.test.mjs by hand; no committed fixture makes that suite fail while this gate reports the tally
+// red-proof-expiry: when a committed case injects a failing decoupling case and asserts this gate names it
+export const gateDeclaration = {
+  id: "check-stardew-decoupling",
+  domain: "arch",
+  tier: "l2",
+  kind: "totality",
+};
+
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -45,7 +54,8 @@ const checks = [
     status: passed === null || failed === null ? "failed" : "passed",
     detail:
       passed === null || failed === null
-        ? "the suite printed no tally, so nothing here is evidence: " + output.split("\n").slice(-6).join(" / ").slice(0, 400)
+        ? "the suite printed no tally, so nothing here is evidence: " +
+          output.split("\n").slice(-6).join(" / ").slice(0, 400)
         : `${String(passed + failed)} case(s): ${String(passed)} passed, ${String(failed)} failed`,
   },
   {

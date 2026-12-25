@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +38,7 @@ test("source has no parent discovery, shell, producer, runtime, or bridge bounda
 });
 
 async function withReaderFixture(callback) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "stardew-action-surface-reader-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "stardew-action-surface-reader-"));
   try {
     await callback(root);
   } finally {

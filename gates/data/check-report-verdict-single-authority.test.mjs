@@ -1,4 +1,4 @@
-// red-proof: the split-chain and hardcoded-literal fixtures are the two shapes the pre-fix runner published; the tree-level red proof is d5bfc5fb0's runner under --root.
+// red-proof: history  the split-chain and hardcoded-literal fixtures are the two shapes the pre-fix runner published; the tree-level red proof is d5bfc5fb0's runner under --root.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

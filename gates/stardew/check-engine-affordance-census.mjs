@@ -142,11 +142,11 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import { Language, Parser } from "web-tree-sitter";
-import { fail } from "../../tools/lib/gate-preamble.mjs";
 import {
   assertStardewDecompileRoot,
   STARDEW_DECOMPILE_ROOT_RELATIVE_PATH,
 } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
+import { fail } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
@@ -575,9 +575,33 @@ export function readRegisterSeams(register) {
   return seams;
 }
 
+/** Remove balanced generic argument lists, including nested ones, from a signature. */
+function withoutGenericArguments(text) {
+  const source = String(text);
+  let result = "";
+  let genericStart = -1;
+  let depth = 0;
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (character === "<") {
+      if (depth === 0) genericStart = index;
+      depth += 1;
+      continue;
+    }
+    if (character === ">" && depth > 0) {
+      depth -= 1;
+      if (depth === 0) genericStart = -1;
+      continue;
+    }
+    if (depth === 0) result += character;
+  }
+  if (depth > 0 && genericStart >= 0) result += source.slice(genericStart);
+  return result;
+}
+
 /** The member name of a register signature. Two spellings occur in the register and both must parse. */
 function nativeMemberOf(signature) {
-  const withoutGenerics = signature.replace(/<[^<>]*>/g, "");
+  const withoutGenerics = withoutGenericArguments(signature);
   const withParens = [...withoutGenerics.matchAll(/([A-Za-z_]\w*)\s*\(/g)];
   if (withParens.length > 0) return withParens[withParens.length - 1][1];
   const tokens = withoutGenerics.trim().split(/\s+/);

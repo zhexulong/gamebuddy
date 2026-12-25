@@ -145,3 +145,15 @@ test("the gate does not scan its own machinery or test files", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a guard on a destructured parameter is not a finding", async () => {
+  const root = await tree({
+    "src/close.ts":
+      "export function closeRun({ dir = null } = {}) {\n  if (!dir) return;\n  process.stderr.write('closed');\n}\n",
+  });
+  try {
+    assert.deepEqual(findSilentFailures(root), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

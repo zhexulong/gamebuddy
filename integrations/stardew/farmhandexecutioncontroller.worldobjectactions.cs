@@ -181,6 +181,53 @@ namespace GameBuddy.Stardew;
 // owned by the parent.
 internal sealed partial class ExecutionManager
 {
+    private sealed class WorldObjectRefusalCodes
+    {
+        public string FurnitureIdentityAmbiguous = "";
+        public string FurnitureMoveUnsupported = "";
+        public string TargetNotFound = "";
+        public string TargetChanged = "";
+        public string TargetNotTwig = "";
+        public string TargetIsNaturalLitter = "";
+        public string TargetNotRemovable = "";
+        public string ToolCannotRemoveTarget = "";
+        public string OutOfRange = "";
+        public string NativeException = "";
+        public string PostconditionUnavailable = "";
+    }
+
+    private static WorldObjectRefusalCodes ResolveWorldObjectRefusalCodes(string actionId)
+    {
+        WorldObjectRefusalCodes codes = new()
+        {
+            FurnitureIdentityAmbiguous = "clear_twig_furniture_identity_ambiguous",
+            FurnitureMoveUnsupported = "clear_twig_furniture_move_unsupported",
+            TargetNotFound = "clear_twig_target_not_found",
+            TargetChanged = "clear_twig_target_changed",
+            TargetNotTwig = "clear_twig_target_not_twig",
+            TargetIsNaturalLitter = "clear_twig_target_is_natural_litter",
+            TargetNotRemovable = "clear_twig_target_not_removable",
+            ToolCannotRemoveTarget = "clear_twig_tool_cannot_remove_target",
+            OutOfRange = "clear_twig_out_of_range",
+            NativeException = "clear_twig_native_exception",
+            PostconditionUnavailable = "clear_twig_postcondition_unavailable",
+        };
+        if (actionId != "clear_twig")
+        {
+            codes.FurnitureIdentityAmbiguous = "remove_placed_item_furniture_identity_ambiguous";
+            codes.FurnitureMoveUnsupported = "remove_placed_item_furniture_move_unsupported";
+            codes.TargetNotFound = "remove_placed_item_target_not_found";
+            codes.TargetChanged = "remove_placed_item_target_changed";
+            codes.TargetIsNaturalLitter = "remove_placed_item_target_is_natural_litter";
+            codes.TargetNotRemovable = "remove_placed_item_target_not_removable";
+            codes.ToolCannotRemoveTarget = "remove_placed_item_tool_cannot_remove_target";
+            codes.OutOfRange = "remove_placed_item_out_of_range";
+            codes.NativeException = "remove_placed_item_native_exception";
+            codes.PostconditionUnavailable = "remove_placed_item_postcondition_unavailable";
+        }
+        return codes;
+    }
+
     /// <summary>
     /// Places one owned placeable object (any bigCraftable, including a tapper, or a
     /// piece of furniture) on a published world tile through the native
@@ -352,9 +399,8 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
-    /// Removes one object occupying a world tile with the named axe/pickaxe through the
+    /// Removes one player-placed object occupying a world tile with the named axe/pickaxe through the
     /// native DoFunction -> Object.performToolAction -> Object.performRemoveAction path.
-    /// See the file header for the seam and the failure modes.
     /// </summary>
     public LocalExecutionReceipt RequestLocalRemovePlacedItem(
         string requestId,
@@ -362,32 +408,46 @@ internal sealed partial class ExecutionManager
         int targetX,
         int targetY,
         string expectedTargetId,
-        long requestedDeadlineMs)
+        long requestedDeadlineMs,
+        string actionId = "remove_placed_item",
+        bool twigOnly = false)
     {
         if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
             return admissionRejection;
+        return this.ExecuteRemovePlacedItemRequest(requestId, executionId, slot, targetX, targetY, expectedTargetId, actionId, twigOnly, requestedDeadlineMs, nowMs);
+    }
+
+    private LocalExecutionReceipt ExecuteRemovePlacedItemRequest(
+        string requestId,
+        string executionId,
+        int slot,
+        int targetX,
+        int targetY,
+        string expectedTargetId,
+        string actionId,
+        bool twigOnly,
+        long requestedDeadlineMs,
+        long nowMs)
+    {
+        WorldObjectRefusalCodes codes = ResolveWorldObjectRefusalCodes(actionId);
 
         GameLocation location = Game1.player.currentLocation;
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? target) || target is null)
         {
-            // THE PIECE THE CALLER NAMED, not the first one on the tile. Two pieces can stand on one tile - a rug under a
-            // chair - and the published id is the only thing that says which of them the request was about; the lookup this
-            // branch used to do took whichever the room enumerated first and then printed ITS id as if it were the live
-            // answer to a request about a different piece.
             PlacedFurnitureLookup standing = FindPlacedFurniture(location, targetX, targetY, expectedTargetId);
             if (standing.Any)
                 return this.RememberTerminal(
                     requestId,
                     executionId,
                     ExecutionState.Rejected,
-                    standing.MatchingPieces > 1 ? "remove_placed_item_furniture_identity_ambiguous" : "remove_placed_item_furniture_move_unsupported",
+                    standing.MatchingPieces > 1 ? codes.FurnitureIdentityAmbiguous : codes.FurnitureMoveUnsupported,
                     $"target={targetX},{targetY};location={location.NameOrUniqueName};published={expectedTargetId};standing={standing.DescribeStanding()};matching_pieces={standing.MatchingPieces}");
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_target_not_found",
+                codes.TargetNotFound,
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};published={expectedTargetId};slot={slot}");
         }
         if (!string.IsNullOrWhiteSpace(expectedTargetId)
@@ -396,99 +456,138 @@ internal sealed partial class ExecutionManager
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_target_changed",
+                codes.TargetChanged,
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};published={expectedTargetId};live={BuildPlacedItemTargetId(location, targetX, targetY, target)};item={target.QualifiedItemId}");
-        // Removability is asked first and in the native predicate's own order
-        // (Object.cs:1346 fragility, :1350 Type == "Crafting", :1182 twig, :1192
-        // SupplyCrate, :1339 the unregistered bigCraftable). An object no axe or
-        // pickaxe removes is not this action's subject, whatever slot is named.
+        bool isTwig = NativeItemPredicates.IsTwigLitter(target);
+        if (twigOnly && !isTwig)
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                codes.TargetNotTwig,
+                $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};slot={slot}");
+        if (!twigOnly && isTwig)
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                codes.TargetIsNaturalLitter,
+                $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};slot={slot}");
         if (!IsRemovableByAnyLaneTool(target))
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_target_not_removable",
+                codes.TargetNotRemovable,
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};fragility={target.Fragility};big_craftable={target.bigCraftable.Value.ToString().ToLowerInvariant()};slot={slot}");
         if (string.IsNullOrWhiteSpace(expectedTargetId))
             expectedTargetId = BuildPlacedItemTargetId(location, targetX, targetY, target);
-        if (ResolveDeclaredTool(Game1.player.Items, "remove_placed_item").RefusalCode is { } toolRefusal)
+        if (ResolveDeclaredTool(Game1.player.Items, actionId).RefusalCode is { } toolRefusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, toolRefusal, $"slot={slot}");
         if (!IsTileWithinChebyshevRadius(Game1.player, targetX, targetY, 1))
         {
             return this.TryBeginToolApproach(
                 requestId,
                 executionId,
-                "remove_placed_item",
+                actionId,
                 location,
                 targetX,
                 targetY,
                 expectedTargetId,
-                (arrivalExecutionId, arrivalRequestId) => this.ExecuteRemovePlacedItem(arrivalExecutionId, arrivalRequestId, slot, targetX, targetY, expectedTargetId),
+                (arrivalExecutionId, arrivalRequestId) => this.ExecuteRemovePlacedItem(arrivalExecutionId, arrivalRequestId, slot, targetX, targetY, expectedTargetId, actionId, twigOnly),
                 nowMs,
                 requestedDeadlineMs);
         }
 
-        return this.ExecuteRemovePlacedItem(executionId, requestId, slot, targetX, targetY, expectedTargetId);
+        return this.ExecuteRemovePlacedItem(executionId, requestId, slot, targetX, targetY, expectedTargetId, actionId, twigOnly);
     }
 
-    private LocalExecutionReceipt ExecuteRemovePlacedItem(string executionId, string requestId, int slot, int targetX, int targetY, string expectedTargetId)
+    /// <summary>
+    /// Clears one wild twig-litter object with the axe claim through the same native tool swing path.
+    /// </summary>
+    public LocalExecutionReceipt RequestLocalClearTwig(
+        string requestId,
+        int targetX,
+        int targetY,
+        string expectedTargetId,
+        long requestedDeadlineMs)
+    {
+        if (this.AdmitLocalExecution(requestId, requestedDeadlineMs, AdmissionActionabilityProfile.Physical, out string executionId, out long nowMs) is LocalExecutionReceipt admissionRejection)
+            return admissionRejection;
+        return this.ExecuteRemovePlacedItemRequest(requestId, executionId, -1, targetX, targetY, expectedTargetId, "clear_twig", twigOnly: true, requestedDeadlineMs, nowMs);
+    }
+
+    private LocalExecutionReceipt ExecuteRemovePlacedItem(
+        string executionId,
+        string requestId,
+        int slot,
+        int targetX,
+        int targetY,
+        string expectedTargetId,
+        string actionId,
+        bool twigOnly)
     {
         GameLocation location = Game1.player.currentLocation;
+        WorldObjectRefusalCodes codes = ResolveWorldObjectRefusalCodes(actionId);
         Vector2 tile = new(targetX, targetY);
         if (!location.objects.TryGetValue(tile, out StardewValley.Object? target) || target is null)
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_target_not_found",
+                codes.TargetNotFound,
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};published={expectedTargetId};slot={slot}");
         if (!string.Equals(BuildPlacedItemTargetId(location, targetX, targetY, target), expectedTargetId, StringComparison.Ordinal))
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_target_changed",
+                codes.TargetChanged,
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};published={expectedTargetId};live={BuildPlacedItemTargetId(location, targetX, targetY, target)};item={target.QualifiedItemId}");
+        bool isTwig = NativeItemPredicates.IsTwigLitter(target);
+        if (twigOnly && !isTwig)
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                codes.TargetNotTwig,
+                $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};slot={slot}");
+        if (!twigOnly && isTwig)
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                codes.TargetIsNaturalLitter,
+                $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};slot={slot}");
         if (!IsRemovableByAnyLaneTool(target))
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_target_not_removable",
+                codes.TargetNotRemovable,
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};fragility={target.Fragility};big_craftable={target.bigCraftable.Value.ToString().ToLowerInvariant()};slot={slot}");
-        // The tool is not the caller's to name. The claim says "an Axe OR a Pickaxe"; which of the two THIS action needs is
-        // the object's own answer (`RemovesThisObject` mirrors Object.performToolAction's guards), so the narrowing is a
-        // fact about the target while the selection still runs through the one declared-tool path.
-        if (ResolveDeclaredTool(Game1.player.Items, "remove_placed_item").RefusalCode is { } ownedRefusal)
+        if (ResolveDeclaredTool(Game1.player.Items, actionId).RefusalCode is { } ownedRefusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, ownedRefusal, $"slot={slot}");
-        if (!TrySelectDeclaredTool(Game1.player, "remove_placed_item", candidate => RemovesThisObject(candidate, target), out DeclaredToolSelection selection, out string toolRefusalCode))
+        if (!TrySelectDeclaredTool(Game1.player, actionId, candidate => RemovesThisObject(candidate, target), out DeclaredToolSelection selection, out string toolRefusalCode))
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_tool_cannot_remove_target",
+                codes.ToolCannotRemoveTarget,
                 $"target={targetX},{targetY};location={location.NameOrUniqueName};item={target.QualifiedItemId};type={target.Type ?? "none"};fragility={target.Fragility};tool_refusal={toolRefusalCode};slot={slot}");
         if (!IsTileWithinChebyshevRadius(Game1.player, targetX, targetY, 1))
             return this.RememberTerminal(
                 requestId,
                 executionId,
                 ExecutionState.Rejected,
-                "remove_placed_item_out_of_range",
+                codes.OutOfRange,
                 $"target={targetX},{targetY};actor_tile={(int)Game1.player.Tile.X},{(int)Game1.player.Tile.Y}");
 
         string itemId = target.QualifiedItemId;
         int debrisBefore = ItemDropDebrisCount(location);
         float staminaBefore = Game1.player.Stamina;
         Tool tool = selection.Tool;
-        // One native swing settles an ordinary crafted object (Axe.cs:87-95 /
-        // Pickaxe.cs:236-244 run performRemoveAction and remove it in the same call), but
-        // a SupplyCrate carries its own hit budget (Object.cs:1192-1304). The loop is
-        // bounded and stops the moment the object is gone, so a request never leaves a
-        // half-removed object behind as a claimed success.
         const int maximumSwingCount = 12;
-        // One native swing removes an ordinary crafted object or twig; only a SupplyCrate needs its own hit budget
-        // (`Object.cs:1192-1304`). Pricing every target at twelve swings refused a 16-stamina twig while pretending the
-        // day's later swings would also fail.
         int worstCaseSwings = target.name is not null && target.name.Contains("SupplyCrate", StringComparison.Ordinal)
             ? maximumSwingCount
             : 1;
@@ -519,7 +618,7 @@ internal sealed partial class ExecutionManager
                 requestId,
                 executionId,
                 ExecutionState.Uncertain,
-                "remove_placed_item_native_exception",
+                codes.NativeException,
                 $"target={expectedTargetId};tile={targetX},{targetY};location={location.NameOrUniqueName};item={itemId};slot={selection.Slot};swings={swingCount};native_exception={nativeException.GetType().Name};native_call_ran_unknown=true");
         }
         finally
@@ -539,7 +638,7 @@ internal sealed partial class ExecutionManager
             + $"stamina_before={staminaBefore.ToString("0.####", CultureInfo.InvariantCulture)};stamina_after={staminaAfter.ToString("0.####", CultureInfo.InvariantCulture)}";
         return removed
             ? this.RememberTerminal(requestId, executionId, ExecutionState.Succeeded, "placed_item_removed", evidence)
-            : this.RememberTerminal(requestId, executionId, ExecutionState.Uncertain, "remove_placed_item_postcondition_unavailable", evidence);
+            : this.RememberTerminal(requestId, executionId, ExecutionState.Uncertain, codes.PostconditionUnavailable, evidence);
     }
 
     /// <summary>

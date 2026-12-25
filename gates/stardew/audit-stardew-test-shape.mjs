@@ -25,6 +25,162 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { stripComments } from "../../tools/lib/gate-preamble.mjs";
 export { stripComments };
+
+/** Test attributes this tree runs: xUnit facts/theories, the custom game-folder fact, and FsCheck properties. */
+const TEST_ATTRIBUTE = /\[(?:Fact|Theory|Property|GameFolderFact)\b[^\]]*\]/g;
+
+/**
+ * Blank C# comments and string, character and raw literals while preserving newlines, so an attribute or brace inside
+ * a literal is never read as code. A `[Fact]` inside a fixture string is not a test; a verbatim regex literal that
+ * happens to spell `"""` is not a raw string delimiter.
+ */
+function blankStructure(source) {
+  const BACKSLASH = String.fromCharCode(92);
+  const isNewline = (character) => character === String.fromCharCode(10) || character === String.fromCharCode(13);
+  const charEndAt = (start) => {
+    let cursor = start + 1;
+    while (cursor < source.length) {
+      if (source[cursor] === BACKSLASH) {
+        cursor += 2;
+        continue;
+      }
+      if (source[cursor] === "'") return cursor + 1;
+      cursor++;
+    }
+    return source.length;
+  };
+  function stringEndAt(start) {
+    const character = source[start];
+    let quote = -1;
+    let prefix = "";
+    if (character === '"') quote = start;
+    else if (character === "@" || character === "$") {
+      let cursor = start;
+      while (cursor < source.length && (source[cursor] === "@" || source[cursor] === "$")) cursor++;
+      if (source[cursor] === '"') {
+        quote = cursor;
+        prefix = source.slice(start, cursor);
+      }
+    }
+    if (quote === -1) return null;
+    const verbatim = prefix.includes("@");
+    const interpolated = prefix.includes("$");
+    let run = 0;
+    while (source[quote + run] === '"') run++;
+    if (!verbatim && run >= 3) {
+      let cursor = quote + run;
+      while (cursor < source.length) {
+        if (source[cursor] !== '"') {
+          cursor++;
+          continue;
+        }
+        let closingRun = 0;
+        while (source[cursor + closingRun] === '"') closingRun++;
+        if (closingRun >= run) return cursor + closingRun;
+        cursor += closingRun;
+      }
+      return source.length;
+    }
+    let cursor = quote + 1;
+    while (cursor < source.length) {
+      const current = source[cursor];
+      if (verbatim) {
+        if (current === '"' && source[cursor + 1] === '"') {
+          cursor += 2;
+          continue;
+        }
+        if (current === '"') return cursor + 1;
+        cursor++;
+        continue;
+      }
+      if (current === BACKSLASH) {
+        cursor += 2;
+        continue;
+      }
+      if (interpolated && current === "{") {
+        if (source[cursor + 1] === "{") {
+          cursor += 2;
+          continue;
+        }
+        cursor = codeEndAt(cursor + 1);
+        continue;
+      }
+      if (current === '"') return cursor + 1;
+      cursor++;
+    }
+    return source.length;
+  }
+  function codeEndAt(from) {
+    let depth = 1;
+    let cursor = from;
+    while (cursor < source.length) {
+      const current = source[cursor];
+      if (current === "/" && source[cursor + 1] === "/") {
+        while (cursor < source.length && !isNewline(source[cursor])) cursor++;
+        continue;
+      }
+      if (current === "/" && source[cursor + 1] === "*") {
+        const close = source.indexOf("*/", cursor + 2);
+        cursor = close === -1 ? source.length : close + 2;
+        continue;
+      }
+      if (current === "'") {
+        cursor = charEndAt(cursor);
+        continue;
+      }
+      const literalEnd = stringEndAt(cursor);
+      if (literalEnd !== null) {
+        cursor = literalEnd;
+        continue;
+      }
+      if (current === "{") depth++;
+      else if (current === "}") {
+        depth--;
+        if (depth === 0) return cursor + 1;
+      }
+      cursor++;
+    }
+    return source.length;
+  }
+  const characters = source.split("");
+  const blank = (from, to) => {
+    for (let cursor = from; cursor < to; cursor++) {
+      if (!isNewline(characters[cursor])) characters[cursor] = " ";
+    }
+  };
+  let index = 0;
+  while (index < source.length) {
+    const character = source[index];
+    if (character === "/" && source[index + 1] === "/") {
+      let end = index + 2;
+      while (end < source.length && !isNewline(source[end])) end++;
+      blank(index, end);
+      index = end;
+      continue;
+    }
+    if (character === "/" && source[index + 1] === "*") {
+      const close = source.indexOf("*/", index + 2);
+      const end = close === -1 ? source.length : close + 2;
+      blank(index, end);
+      index = end;
+      continue;
+    }
+    if (character === "'") {
+      const end = charEndAt(index);
+      blank(index, end);
+      index = end;
+      continue;
+    }
+    const end = stringEndAt(index);
+    if (end !== null) {
+      blank(index, end);
+      index = end;
+      continue;
+    }
+    index++;
+  }
+  return characters.join("");
+}
 import { fileURLToPath } from "node:url";
 
 export const TRAIT = '[Trait("kind", "source-shape")]';
@@ -86,12 +242,84 @@ const NOT_A_METHOD = new Set([
   "fixed",
 ]);
 
+/**
+ * Keywords that can precede an identifier and a `(` at a CALL site: `new Foo(`, `return Foo(`, `await Foo(`. They are
+ * never a return type, so an identifier after one is not a declaration.
+ */
+const CALL_CONTEXT_KEYWORDS = new Set([
+  "new",
+  "return",
+  "await",
+  "throw",
+  "yield",
+  "else",
+  "in",
+  "is",
+  "as",
+  "when",
+  "where",
+  "nameof",
+  "typeof",
+  "sizeof",
+  "default",
+  "case",
+  "do",
+  "using",
+  "lock",
+  "if",
+  "for",
+  "foreach",
+  "while",
+  "switch",
+  "catch",
+  "not",
+  "and",
+  "or",
+  "select",
+  "from",
+  "let",
+  "orderby",
+  "group",
+  "join",
+  "on",
+  "equals",
+  "into",
+  "stackalloc",
+]);
+
+/**
+ * Whether the identifier at `index` is a METHOD DECLARATION rather than a call site.
+ *
+ * The scanner used to take the first `name(` match in the file as the body, so a test that CALLED a helper declared
+ * below it registered the call site instead - and when that call sat in an argument list whose lambda contained `=>`,
+ * the lambda became the helper's body and the real declaration was never read. A declaration is preceded by its return
+ * type (a word, or a type closed by `>`, `]` or `?`); a call is preceded by `(`, `.`, `,`, `=`, an operator or a
+ * call-context keyword like `new` / `return` / `await`.
+ */
+function isMethodDeclaration(stripped, index) {
+  let before = index - 1;
+  while (before >= 0 && /\s/.test(stripped[before])) before--;
+  if (before < 0) return false;
+  const previous = stripped[before];
+  if (/[A-Za-z0-9_]/.test(previous)) {
+    let start = before;
+    while (start >= 0 && /[A-Za-z0-9_]/.test(stripped[start])) start--;
+    return !CALL_CONTEXT_KEYWORDS.has(stripped.slice(start + 1, before + 1));
+  }
+  if (previous === ">" || previous === "]" || previous === "?") {
+    // `List<string> Name(` / `string[] Name(` / `string? Name(`: the marker binds to the type, with no space before it.
+    return before > 0 && !/\s/.test(stripped[before - 1]);
+  }
+  return false;
+}
+
 /** `name -> body` for every method declared in one file. The first declaration of a name wins. */
 export function methodBodies(stripped) {
   const bodies = new Map();
   for (const match of stripped.matchAll(/([A-Za-z_]\w*)\s*(?:<[^;{}<>]*>)?\s*\(/g)) {
     const name = match[1];
     if (NOT_A_METHOD.has(name)) continue;
+    if (!isMethodDeclaration(stripped, match.index)) continue;
     let index = match.index + match[0].length - 1;
     let parens = 0;
     for (; index < stripped.length; index++) {
@@ -122,7 +350,7 @@ export function methodBodies(stripped) {
 
 /** Every `[Fact]`/`[Theory]` method in one file: its name and the body declared under that name. */
 export function testMethods(stripped, bodies) {
-  const starts = [...stripped.matchAll(/\[(?:Fact|Theory)\]/g)].map((match) => match.index);
+  const starts = [...stripped.matchAll(TEST_ATTRIBUTE)].map((match) => match.index);
   return starts.map((start, position) => {
     const slice = stripped.slice(start, starts[position + 1] ?? stripped.length);
     const signature = slice.match(
@@ -164,7 +392,7 @@ const calledNames = (text) => [...text.matchAll(/\b([A-Za-z_]\w*)\s*\(/g)].map((
  *   whether they are pins. The caller reports these and leaves the file alone.
  */
 export function classifySource(source, fileName) {
-  const stripped = stripComments(source);
+  const stripped = blankStructure(source);
   const bodies = methodBodies(stripped);
   const tests = testMethods(stripped, bodies);
   const reading = sourceReadingHelpers(bodies);

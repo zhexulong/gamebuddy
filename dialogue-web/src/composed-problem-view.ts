@@ -494,9 +494,8 @@ const companionAlreadyInPlay: ProblemSentence = (labels) =>
  */
 const companionSwitchBlockedBySession: ProblemSentence = (labels) =>
   sentence(labels.problemCompanionSwitchSessionTitle, labels.problemCompanionSwitchSessionDetail, {
-    kind: "control",
-    id: "game-stop",
-    elsewhere: { said_as: "Stop the game first" },
+    kind: "no_step",
+    because: "not_this_artifact",
   });
 
 // --- The opening a Chat started on --------------------------------------------------------------
@@ -713,18 +712,7 @@ type GameProblemView = Readonly<{
  * reached the catalogue through `labels[key]` read none of them - ten keys became "declared and no source reads it". The
  * MAPPING (which coordinator cause reads which clause) is the game's and lives in the package; the wording is here.
  */
-const STARDEW_CAUSE_SENTENCES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({
-  gameCauseContainedPlayerHostLaunchFailed: (labels) => labels.gameCauseContainedPlayerHostLaunchFailed,
-  gameCauseContainedAiClientLaunchFailed: (labels) => labels.gameCauseContainedAiClientLaunchFailed,
-  gameCausePlayerHostLaunchFailed: (labels) => labels.gameCausePlayerHostLaunchFailed,
-  gameCauseLaunchRuntimeUnavailable: (labels) => labels.gameCauseLaunchRuntimeUnavailable,
-  gameCauseLaunchExecutableInvalid: (labels) => labels.gameCauseLaunchExecutableInvalid,
-  gameCauseCabinHandoffUnavailable: (labels) => labels.gameCauseCabinHandoffUnavailable,
-  gameCauseCabinUnavailable: (labels) => labels.gameCauseCabinUnavailable,
-  gameCauseCabinPublicationUncertain: (labels) => labels.gameCauseCabinPublicationUncertain,
-  gameCauseWorldHeldByPlayer: (labels) => labels.gameCauseWorldHeldByPlayer,
-  gameCauseSlotHolderNotGone: (labels) => labels.gameCauseSlotHolderNotGone,
-});
+const STARDEW_CAUSE_SENTENCES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze({});
 
 export const GAME_CAUSE_CLAUSES: Readonly<Record<string, (labels: Messages) => string>> = Object.freeze(
   Object.fromEntries(
@@ -768,28 +756,8 @@ function unsettled(sentenceOf: ProblemSentence): GameProblemView {
 // fact and the next step are the same on both surfaces (a session that ended, something still
 // running); these name a game the chat page is not on, so \"Reload the chat\" would point the player
 // at the wrong page.
-const gamePrerequisitesMissing: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemPrerequisitesMissingTitle, labels.gameProblemPrerequisitesMissingDetail, {
-    kind: "control",
-    id: "companion-choose",
-    elsewhere: { said_as: "Enable companion play" },
-  });
-const gameInstanceGone: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemInstanceGoneTitle, labels.gameProblemInstanceGoneDetail, RETRY_READ);
-const gameAttachmentMoved: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemAttachmentMovedTitle, labels.gameProblemAttachmentMovedDetail, RETRY_READ);
 const gameNotRepeated: ProblemSentence = (labels) =>
   sentence(labels.gameProblemNotRepeatedTitle, labels.gameProblemNotRepeatedDetail, RETRY_READ);
-const gameCabinChoiceStale: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemCabinChoiceStaleTitle, labels.gameProblemCabinChoiceStaleDetail, {
-    kind: "control",
-    id: "cabin-choice-list",
-    elsewhere: { said_as: "Read the cabins again" },
-  });
-const gameHandoffUncertain: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemHandoffUncertainTitle, labels.gameProblemHandoffUncertainDetail, HOST_RETRIES);
-const gameRuntimeUnavailable: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemRuntimeUnavailableTitle, labels.gameProblemRuntimeUnavailableDetail, RETRY_READ);
 /**
  * The launch that never reached the game: the Host's own connection to the part that starts the
  * game's process was not there, or ended before the launch. Nothing was started, so this is the
@@ -797,22 +765,8 @@ const gameRuntimeUnavailable: ProblemSentence = (labels) =>
  * launch control itself, which is what a fresh attempt needs. A transport that keeps ending leads
  * to the last step, because the session that carries it lives inside this Host's own process.
  */
-const gameLaunchUnreachable: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemLaunchUnreachableTitle, labels.gameProblemLaunchUnreachableDetail, {
-    kind: "control",
-    id: "game-launch",
-    elsewhere: { said_as: "Start the game" },
-  });
-const gameStorageUnavailable: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemStorageUnavailableTitle, labels.gameProblemStorageUnavailableDetail, RETRY_READ);
-const gameEndgameSettlement: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemEndgameSettlementTitle, labels.gameProblemEndgameSettlementDetail, RETRY_READ);
 const gameClosed: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemClosedTitle, labels.gameProblemClosedDetail, {
-    kind: "control",
-    id: "game-activate",
-    elsewhere: { said_as: "Open the game again from GameBuddy" },
-  });
+  sentence(labels.gameProblemClosedTitle, labels.gameProblemClosedDetail, RESTART_GAMEBUDDY);
 const gameRequestRejected: ProblemSentence = (labels) =>
   sentence(labels.gameProblemRequestRejectedTitle, labels.gameProblemRequestRejectedDetail, RETRY_READ);
 const gameRouteUnavailable: ProblemSentence = (labels) =>
@@ -843,27 +797,17 @@ const gameUnavailable: GameProblemView = {
  * the ending and the step and nothing route-specific, and the step is a fresh GameBuddy: the record
  * that refuses both lives inside this Host's own process.
  */
-const gamePlayerHostExited: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemPlayerHostExitedTitle, labels.gameProblemPlayerHostExitedDetail, RESTART_GAMEBUDDY);
 /**
  * The cabin read's other named answer: the world is live and offers no cabin this companion may
  * use. Its cure is in the game (have Robin build one), and the read that finds it is the handoff's
  * own refresh - so the step names that control rather than asking for a retry of the whole page.
  */
-const gameCabinMissing: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemCabinMissingTitle, labels.gameProblemCabinMissingDetail, {
-    kind: "control",
-    id: "cabin-choice-list",
-    elsewhere: { said_as: "Read cabins again" },
-  });
 /**
  * An earlier attempt still holds the installation registration, so activation cannot stage a new
  * one. Nothing here was read: the Host named the condition, the installation is registered, and the
  * two facts that would free it are the game's process and this GameBuddy session - which is why the
  * sentence stays true whether or not the game is still running.
  */
-const gameRegistrationHeld: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemRegistrationHeldTitle, labels.gameProblemRegistrationHeldDetail, RESTART_GAMEBUDDY);
 /**
  * The create whose world is the player's own. The slot a new world would be registered on already
  * holds the world an earlier session created and the Host deliberately preserved, so this create
@@ -871,12 +815,6 @@ const gameRegistrationHeld: ProblemSentence = (labels) =>
  * what continues. Its step is the panel's resume control, named by the label that control carries,
  * because retrying the create on the same slot is the one thing that cannot work.
  */
-const gameCreateWorldHeldByPlayer: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemCreateWorldHeldTitle, labels.gameProblemCreateWorldHeldDetail, {
-    kind: "control",
-    id: "game-resume",
-    elsewhere: { said_as: "Resume game" },
-  });
 /**
  * The create whose slot an earlier attempt of this product still holds and could not prove gone.
  * Nothing was finalized and nothing released, so the leftover attempt is what has to end first -
@@ -884,9 +822,6 @@ const gameCreateWorldHeldByPlayer: ProblemSentence = (labels) =>
  * It is not the code above: there the world is the player's and is resumed, here a GameBuddy
  * attempt of the player's own is standing in the way of this one.
  */
-const gameCreateSlotHeldByEarlierAttempt: ProblemSentence = (labels) =>
-  sentence(labels.gameProblemCreateSlotHeldTitle, labels.gameProblemCreateSlotHeldDetail, RESTART_GAMEBUDDY);
-
 /**
  * Every member of the game contract's `GameProblemCode` union, and what the player reads for it.
  * The annotation is the exhaustiveness proof, exactly as it is above.
@@ -899,14 +834,7 @@ const gameCreateSlotHeldByEarlierAttempt: ProblemSentence = (labels) =>
  * package's own union, and the annotation on `GAME_PROBLEM_VIEWS` below still proves the merge is exhaustive.
  */
 const STARDEW_PROBLEM_SENTENCES: Readonly<Record<string, ProblemSentence>> = Object.freeze({
-  gameCabinChoiceStale,
-  gameHandoffUncertain,
   revisionConflict,
-  gamePlayerHostExited,
-  gameCabinMissing,
-  gameRegistrationHeld,
-  gameCreateWorldHeldByPlayer,
-  gameCreateSlotHeldByEarlierAttempt,
 });
 
 const stardewProblemViews = Object.fromEntries(
@@ -930,19 +858,11 @@ const GAME_PROBLEM_VIEWS: Readonly<Record<GameProblemCode, GameProblemView>> = {
   idempotency_in_progress: refused(stillRunning),
 
   game_unavailable: gameUnavailable,
-  game_prerequisites_missing: refused(gamePrerequisitesMissing),
-  game_instance_not_found: refused(gameInstanceGone),
-  game_attachment_conflict: refused(gameAttachmentMoved),
-  game_operation_in_progress: refused(stillRunning),
-  game_runtime_unavailable: unsettled(gameRuntimeUnavailable),
-  game_launch_unreachable: refused(gameLaunchUnreachable),
-  game_storage_unavailable: refused(gameStorageUnavailable),
 
   closed: refused(gameClosed),
   malformed_request: refused(gameRequestRejected),
   not_found: refused(gameRouteUnavailable),
   state_unavailable: unsettled(gameStateUnavailable),
-  game_endgame_settlement_unavailable: unsettled(gameEndgameSettlement),
   // THE STARDEW ROWS COME FROM THE GAME'S OWN TABLE. The sentences are this module's (they resolve the catalogue); which code
   // reads which sentence, and whether the code means "refused" or "unsettled", is the game's fact. A code the package adds is a
   // type error here until it has words, which is the exhaustiveness this table exists for.

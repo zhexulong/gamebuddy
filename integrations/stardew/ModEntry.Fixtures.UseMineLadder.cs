@@ -16,7 +16,7 @@ public sealed partial class ModEntry
     private const int UseMineLadderFixtureLevel = 1;
 
     /// <summary>
-    /// use_mine_ladder pre-attachment Given: the actor is inside a generated mine level, adjacent to the level's own
+    /// exit_mine pre-attachment Given: the actor is inside a generated mine level, adjacent to the level's own
     /// EXIT ladder, and the level carries no descent ladder at all.
     ///
     /// <para>
@@ -39,7 +39,7 @@ public sealed partial class ModEntry
     /// <c>xLocationAfterWarp</c> and <c>_isWarping</c> and fades to black), so the actor still reports the tile of the
     /// PREVIOUS location until the fade completes. Measured 2026-11-04: reading it synchronously compared a
     /// FarmHouse tile against the mine's ladder and refused a correct Given with
-    /// <c>fixture_native_local_use_mine_ladder_arrival_out_of_range:10,3:9,9</c>.
+    /// <c>fixture_native_local_exit_mine_arrival_out_of_range:10,3:9,9</c>.
     /// </para>
     /// </summary>
     private void InstallNativeLocalUseMineLadderFixture(Farmer player)
@@ -47,17 +47,17 @@ public sealed partial class ModEntry
         string levelName = MineShaft.GetLevelName(UseMineLadderFixtureLevel);
         MineShaft shaft = MineShaft.GetMine(levelName);
         if (!string.Equals(shaft.NameOrUniqueName, levelName, StringComparison.Ordinal))
-            throw new InvalidOperationException("fixture_native_local_use_mine_ladder_shaft_mismatch");
+            throw new InvalidOperationException("fixture_native_local_exit_mine_shaft_mismatch");
         if (shaft.map is null)
-            throw new InvalidOperationException("fixture_native_local_use_mine_ladder_map_missing");
+            throw new InvalidOperationException("fixture_native_local_exit_mine_map_missing");
 
         // The Given is "the way out and nothing else": a level that already carries the descent ladder would let the
         // run pass on a world where the published rows are not the ones this fixture asserts.
         if (ExecutionManager.TryFindMineLadderTile(shaft, out int descentX, out int descentY))
-            throw new InvalidOperationException($"fixture_native_local_use_mine_ladder_descent_ladder_present:{descentX},{descentY}");
+            throw new InvalidOperationException($"fixture_native_local_exit_mine_descent_ladder_present:{descentX},{descentY}");
 
         if (!ExecutionManager.TryFindMineExitLadderTile(shaft, out int exitX, out int exitY))
-            throw new InvalidOperationException("fixture_native_local_use_mine_ladder_exit_ladder_missing");
+            throw new InvalidOperationException("fixture_native_local_exit_mine_exit_ladder_missing");
 
         // The arrival is the level's own choice, so it is asked of the level rather than assumed, and it is asked
         // BEFORE the entry because the warp is queued. `resetLocalState` lands the actor on this exact tile, and
@@ -70,7 +70,7 @@ public sealed partial class ModEntry
         string exitSheet = shaft.getTileSheetIDAt(exitX, exitY, "Buildings");
         if (chebyshev > 1)
             throw new InvalidOperationException(
-                $"fixture_native_local_use_mine_ladder_arrival_out_of_range:{arrivalX},{arrivalY}:{exitX},{exitY}:{exitSheet}");
+                $"fixture_native_local_exit_mine_arrival_out_of_range:{arrivalX},{arrivalY}:{exitX},{exitY}:{exitSheet}");
 
         Game1.enterMine(UseMineLadderFixtureLevel);
 

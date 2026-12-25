@@ -122,7 +122,7 @@ public sealed class SeedSupplyAddressSourceShapeTests
     [Fact]
     public void TheChargedPriceIsTheEnginesStockPricePublishedVerbatim()
     {
-        string reader = MethodBody(StripLineComments(ReadSource(ShopActionsFile)), "private static void ReadShopStock(");
+        string reader = MethodBody(StripLineComments(ReadSource(ShopActionsFile)), "internal static bool ReadShopStock(");
 
         reader.Should().Contain(
             "priceByQualifiedItemId.TryAdd(qualifiedItemId, entry.Value.Price)",

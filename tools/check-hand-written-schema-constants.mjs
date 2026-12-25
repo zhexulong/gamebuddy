@@ -11,10 +11,9 @@
  *
  * THE FIX IS ONE DECLARATION PER DOMAIN, DERIVED FROM THE WIRE. `TILE_COORDINATE_SCHEMA`, `TOOL_SLOT_SCHEMA` and
  * `OPAQUE_ID_SCHEMA` are the exported bounds of `isTileCoordinate`/`isToolSlot`/`isOpaqueId` - the predicates
- * `tileRow`/`slotRow`/`targetRow` enforce; `WARP_SOURCE_COORDINATE_SCHEMA` is `isWarpSourceCoordinate`, the predicate
- * `warpSourceRow` enforces for the action whose x/y is a warp SOURCE and not a walk target; `CALLER_REQUEST_SCHEMA` is
- * the opaque-id domain wrapped in `Type.Optional`; `ITEM_ID_SCHEMA` is the 1..128 the wire's `boundedItemRow` rows
- * enforce, which exists only in their call sites. This gate protects the fix.
+ * `tileRow`/`slotRow`/`targetRow` enforce; `CALLER_REQUEST_SCHEMA` is the opaque-id domain wrapped in `Type.Optional`;
+ * `ITEM_ID_SCHEMA` is the 1..128 the wire's `boundedItemRow` rows enforce, which exists only in their call sites. This
+ * gate protects the fix.
  *
  * THE BOUNDS THE MOD DECLARES ARE NOT THIS GATE'S POPULATION. A descriptor-derived schema (`buildCandidateToolSchema`'s
  * fallback loop) reads the range the Mod publishes (`candidateArgumentSchema`), because there the number is the Mod's and
@@ -61,6 +60,13 @@
  *            The same test injects the constant's own expression under another member name, removes an action-local
  *            member so the exemption expires, and feeds a source with no schema so zero population blocks.
  */
+export const gateDeclaration = {
+  id: "check-hand-written-schema-constants",
+  domain: "product",
+  tier: "l0",
+  kind: "contract",
+};
+
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -91,17 +97,12 @@ const DOMAINS = Object.freeze(
 /**
  * The members whose shared constant is a NARROWER domain than their name's, keyed `<action>:<member>`.
  *
- * `travel` names a warp SOURCE tile, whose floor is -1 because an edge exit warps from one tile outside the map, while
- * every other `x`/`y` is a walk target on an ordinary map cell. One domain per member NAME would state the walk-target
- * floor for both and refuse the only tile an edge exit has - which is exactly what the probing version did, because the
- * probe could only read the family predicate.
+ * `travel` was the one entry (a warp SOURCE tile, whose floor is -1 for edge exits), and it retired into `enter_exit`,
+ * whose hand-written schema is derived from the Mod descriptor rather than written here. The map stays because an
+ * action whose hand-written member narrows a shared domain still has to declare it here and expires the moment its
+ * member stops being written.
  */
-const ACTION_DOMAIN = Object.freeze(
-  new Map([
-    ["travel:x", "WARP_SOURCE_COORDINATE_SCHEMA"],
-    ["travel:y", "WARP_SOURCE_COORDINATE_SCHEMA"],
-  ]),
-);
+const ACTION_DOMAIN = Object.freeze(new Map([]));
 
 /**
  * The members that are genuinely their own action's, keyed `<action>:<member>`. Every entry is a bound that belongs to

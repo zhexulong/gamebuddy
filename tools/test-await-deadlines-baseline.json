@@ -6,7 +6,6 @@
     "await_without_deadline": "a listener promise awaited with no deadline: the runner's own budget is then the only ceiling, and a hang reports nothing. Held for the file's owner to race against a timer; the row goes when it does"
   },
   "recorded": [
-    "await_without_deadline::dialogue-web/tests/composed-reference-game-browser-api.test.mjs::new Promise((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", () => resolve()); })",
     "await_without_deadline::dialogue-web/tests/reference-pipeline-composed-browser.test.mjs::new Promise((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", resolve); })",
     "await_without_deadline::host/scripts/build-windows-reparse-inspector.test.mjs::new Promise((resolveRun, rejectRun) => { const script = \"& { param($link, $target) New-Item -ItemType Junction -Path $link -Target $target -ErrorAction Stop | Out-Null }\"; const child = spawn(\"powersh",
     "await_without_deadline::host/scripts/build-windows-stale-lock-reclaimer.test.mjs::done",
@@ -26,10 +25,6 @@
     "await_without_deadline::host/src/composed-reference-game-browser.game-half.test.ts::new Promise<void>((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", () => resolve()); })",
     "await_without_deadline::host/src/composed-reference-game-browser.platform.test.ts::new Promise<void>((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", () => resolve()); })",
     "await_without_deadline::host/src/composed-reference-game-browser.test.ts::new Promise<void>((resolve, reject) => { server.once(\"error\", reject); server.listen(0, \"127.0.0.1\", () => resolve()); })",
-    "await_without_deadline::host/src/composition/stardew/stardew-guardian-launch-native-parity.test.ts::new Promise<boolean>((resolveConnect) => { socket.once(\"connect\", () => resolveConnect(true)); socket.once(\"error\", () => resolveConnect(false)); })",
-    "await_without_deadline::host/src/composition/stardew/stardew-guardian-launch-native-parity.test.ts::new Promise<void>((resolveKill) => { const child = spawn(\"taskkill\", [\"/f\", \"/im\", \"RoleRootFixture.exe\"], { windowsHide: true, shell: false, stdio: \"ignore\", }); child.once(\"exit\", () => resolveKill(",
-    "await_without_deadline::host/src/composition/stardew/stardew-guardian-object-presence.test.ts::exited",
-    "await_without_deadline::host/src/composition/stardew/stardew-guardian-recovery-native-parity.test.ts::new Promise<boolean>((resolveConnect) => { socket.once(\"connect\", () => resolveConnect(true)); socket.once(\"error\", () => resolveConnect(false)); })",
     "await_without_deadline::host/src/continuity-semantic-production-coordinator/continuity-semantic-chat-switch.test.ts::once(child, \"exit\")",
     "await_without_deadline::host/src/continuity-semantic-production-coordinator/continuity-semantic-connection-hot-reload.test.ts::once(child, \"exit\")",
     "await_without_deadline::host/src/continuity-semantic-production-coordinator/continuity-semantic-exit-drain.test.ts::once(child, \"exit\")",

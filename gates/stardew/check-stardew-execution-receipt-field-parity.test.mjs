@@ -65,6 +65,7 @@ const PROJECTION_FIELDS = [
   "requestId",
   "executionId",
   "actionId",
+  "origin",
   "state",
   "reasonCode",
   "revision",
@@ -91,10 +92,7 @@ test("parses the Mod ledger record LocalExecutionReceipt into the authority's fi
   const declared = DOCUMENTED_EXTRAS["BridgeProtocolModels.cs/LocalExecutionReceipt"];
   assert.deepEqual(
     sorted(ledger.wire),
-    sorted([
-      ...AUTHORITY_FIELDS.filter((field) => !(field in DOCUMENTED_LEDGER_OMISSIONS)),
-      ...declared,
-    ]),
+    sorted([...AUTHORITY_FIELDS.filter((field) => !(field in DOCUMENTED_LEDGER_OMISSIONS)), ...declared]),
   );
 });
 
@@ -125,7 +123,7 @@ test("parses the wire schema receipt definition with matching properties and req
 test("parses the Host adapter receipt type and both mapping functions", () => {
   const adapterType = extractTsTypeProperties(sourceOf(GAME_ADAPTER_PATH), "IntegrationExecutionReceipt");
   assert.deepEqual(sorted(adapterType.fields), sorted(PROJECTION_FIELDS));
-  assert.deepEqual(sorted(adapterType.optional), ["nativeNotices"]);
+  assert.deepEqual(sorted(adapterType.optional), ["nativeNotices", "origin"]);
 
   const toIntegration = extractMappingKeysAndReads(sourceOf(STARDEW_ADAPTER_PATH), "toIntegrationReceipt", "receipt");
   assert.deepEqual(sorted(toIntegration.written), sorted(PROJECTION_FIELDS));
@@ -138,19 +136,10 @@ test("parses the Host adapter receipt type and both mapping functions", () => {
 
 test("the current workspace sources satisfy the field-parity gate", () => {
   const report = checkStardewExecutionReceiptFieldParity();
-  // THE THREE VIOLATIONS THIS TREE REALLY HAS, recorded rather than exempted: `origin` is on the wire authority and in
-  // the Host's `ExecutionReceipt` type, and the Agent-facing projection never mentions it - so the field the event pump
-  // reads for trace provenance is dropped at the adapter boundary. That is a product defect one layer below this gate's
-  // own subject; it is recorded here so the day it is fixed this assertion reddens and the entry is removed.
-  const knownOriginDrop = [
-    "game-integration-adapter.ts/IntegrationExecutionReceipt:origin:missing",
-    "stardew-game-integration-adapter.ts/parseStardewReceipt:origin:missing",
-    "stardew-game-integration-adapter.ts/toIntegrationReceipt:origin:missing",
-  ];
   assert.deepEqual(
     report.violations.map((violation) => `${violation.layer}:${violation.field}:${violation.issue}`).sort(),
-    [...knownOriginDrop].sort(),
-    "no violation other than the recorded `origin` drop may exist",
+    [],
+    "every field layer agrees with the receipt authority",
   );
   assert.deepEqual(report.authority.wireFields, AUTHORITY_FIELDS);
 });
@@ -297,7 +286,11 @@ test("accounts every field the Mod writes into a receipt: written, exported, dec
 
   assert.ok(written.length > 0, "a population of zero would let this accounting agree with itself");
   assert.deepEqual(unaccounted, [], "every written field reaches the wire or is declared ignored");
-  assert.deepEqual(sorted(declaredIgnored), ["hint"], "the one field the wire deliberately does not carry");
+  assert.deepEqual(
+    sorted(declaredIgnored),
+    ["chore", "evicted", "hint"],
+    "the fields the wire deliberately does not carry",
+  );
   const wireFields = extractCSharpRecordFields(sourceOf(BRIDGE_MODELS_PATH), "BridgeReceipt").wire;
   assert.deepEqual(
     sorted(exported),
@@ -316,7 +309,7 @@ test("mutation (i): a receipt field the Mod writes and nothing exports is named,
   // Anchor on the ledger's own last member so the wire authority is untouched: this case must be about a producer field
   // no reader names, not about the authority gaining a member every layer would then be expected to carry.
   const mutated = original.replace(
-    /(\r?\n)(\s+string\? Hint = null)(\r?\n\);)/u,
+    /(\r?\n)(\s+IReadOnlyList<string>\? Evicted = null)(\r?\n\);)/u,
     `$1$2,$1    string? RedProofProbe = null$3`,
   );
   assert.notEqual(mutated, original, "the mutation must add a member to the ledger record");
@@ -335,7 +328,7 @@ test("mutation (i): a receipt field the Mod writes and nothing exports is named,
   assert.ok(violation, `expected the new field to be named, got ${JSON.stringify(report.violations)}`);
   assert.match(
     violation.detail,
-    /fields written 12 · exported 10 · declared-ignored 1/u,
+    /fields written 14 · exported 10 · declared-ignored 3/u,
     "the failure prints the counts, so the reader sees the gap and not only the name",
   );
   assert.deepEqual(report.fields.unaccounted, ["redProofProbe"]);

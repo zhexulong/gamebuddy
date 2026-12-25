@@ -208,7 +208,7 @@ public sealed class ActionExecutionCapabilityMatrixTests
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> NoApproachLegReasons = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        // The walk is the one the merged `pickup_item` already owns, through `RequestLocalForagePickup`; the magnet half
+        // The walk is the one the merged `pickup_item` already owns, through `ExecuteLocalForagePickup`; the magnet half
         // still drives `LocalMoveSpec` + `controller.TryStart(approach, ...)` for its own geometry, and the matrix now
         // names the tool-approach leg for the action as a whole, so the reason below expired with the merge.
     };

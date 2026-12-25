@@ -202,6 +202,76 @@ internal sealed class Second
   }
 });
 
+test("a qualified BCL call in a worker lambda does not seed a same-named Mod method", async () => {
+  const tree = fixture({
+    "PipeWorker.cs": `namespace GameBuddy.Stardew;
+
+internal sealed class PipeWorker
+{
+    private int counter;
+
+    internal PipeWorker()
+    {
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(10).ConfigureAwait(false);
+            int value = Volatile.Read(ref this.counter);
+        });
+    }
+
+    private void Read() { Game1.player.stamina = 0f; }
+
+    private void Guard() { _ = this.counter; }
+}
+`,
+  });
+  try {
+    const reading = await readAffinity({ root: tree.root, declarationsPath: tree.declarationsPath });
+    assert.deepEqual(codesOf(reading), []);
+    assert.equal(reading.touching, 1);
+    assert.equal(reading.onLoop, 1);
+  } finally {
+    tree.clean();
+  }
+});
+
+test("a qualified call to one Mod type is resolved to that type, not its same-named sibling", async () => {
+  const tree = fixture({
+    "PipeWorker.cs": `namespace GameBuddy.Stardew;
+
+internal sealed class PipeWorker
+{
+    internal PipeWorker()
+    {
+        _ = Task.Run(this.Handle);
+    }
+
+    private void Handle() { Helper.Twiddle(); }
+
+    private void Idle() { }
+}
+
+internal static class Helper
+{
+    internal static void Twiddle() { }
+}
+
+internal static class Other
+{
+    internal static void Twiddle() => Game1.player.stamina = 0f;
+}
+`,
+  });
+  try {
+    const reading = await readAffinity({ root: tree.root, declarationsPath: tree.declarationsPath });
+    assert.deepEqual(codesOf(reading), []);
+    assert.equal(reading.touching, 1);
+    assert.equal(reading.onLoop, 1);
+  } finally {
+    tree.clean();
+  }
+});
+
 test("a tree with no thread hop is a blocked reading, never a green one", () => {
   const tree = fixture({
     "GameLoopOnly.cs": `namespace GameBuddy.Stardew;
@@ -244,6 +314,35 @@ test("a tree with no C# file is a blocked reading", () => {
       assert.match(String(error.stderr), /stardew_game_thread_affinity_no_population/u);
       return true;
     });
+  } finally {
+    tree.clean();
+  }
+});
+
+test("a nested generic call still resolves to the Mod method it names", async () => {
+  const tree = fixture({
+    "PipeWorker.cs": `namespace GameBuddy.Stardew;
+
+internal sealed class PipeWorker
+{
+    internal PipeWorker()
+    {
+        this.worker = Task.Run(this.RunAsync);
+    }
+
+    private Task RunAsync() => this.Handle<Dictionary<string, List<int>>>();
+
+    private void Handle<T>()
+    {
+        object? player = Game1.player;
+    }
+}
+`,
+  });
+  try {
+    const reading = await readAffinity({ root: tree.root, declarationsPath: tree.declarationsPath });
+    assert.deepEqual(codesOf(reading), ["game_entity_touched_off_the_game_thread"]);
+    assert.match(detailsOf(reading, "game_entity_touched_off_the_game_thread")[0], /:Handle$/u);
   } finally {
     tree.clean();
   }

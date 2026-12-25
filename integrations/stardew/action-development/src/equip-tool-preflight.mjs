@@ -287,7 +287,7 @@ export async function preflightEquipTool({ invocation, dependencies }) {
     }
     const repositoryRoot = path.resolve(PACKAGE_ROOT, "../../..");
     const requiredLifecycleFiles = [
-      path.join(repositoryRoot, "tools", "run-stardew-native-local-player-move-fixture.ps1"),
+      path.join(repositoryRoot, "packages", "stardew-tooling", "scripts", "run-stardew-native-local-player-move-fixture.ps1"),
       path.join(repositoryRoot, "tools", "resolve-stardew-action-gate-runner.mjs"),
       path.join(PACKAGE_ROOT, "scenarios", "equip-tool-live-child.mjs"),
       path.join(PACKAGE_ROOT, "scenarios", "write-lifecycle-result.mjs"),

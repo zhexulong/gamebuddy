@@ -94,7 +94,7 @@ internal static class UpdateCheck
 
             return normalised;
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or GuardianLaunchUnavailableException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or HostLaunchUnavailableException)
         {
             return null;
         }

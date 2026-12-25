@@ -29,7 +29,7 @@ import {
   GameAdapterSchemas,
   GameAdapterValidators,
   validateGameAdapterMessage,
-} from "./protocol.js";
+} from "./contract.js";
 
 const GAME_SPECIFIC_TERMS = /stardew|farmhand|cabin|smapi|luanti|minetest/i;
 const KNOWN_HOST_REQUEST_TYPES = new Set([
@@ -155,6 +155,47 @@ test("handshake, exact session claim and catalog publication are closed and sche
     assert.equal(welcome.type, "welcome");
     assert.equal(claim.type, "session.claim");
     assert.equal(catalogMessage.type, "catalog.publish");
+  });
+});
+
+test("Adapter observation events push session-bound revisions without a Host request", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    const receipt = await host.executeAction({
+      actionId: PROBE_ACTION_IDS.emitObservation,
+      actionVersion: 1,
+      catalogRevision: catalog.catalogRevision,
+      arguments: {},
+      actionIdempotencyKey: "act_emit_observation_1",
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    assert.equal(receipt.payload.status, "succeeded");
+    const event = await host.nextEvent("observation");
+    assert.equal(event.sessionId, FAKE_ADAPTER_SESSION_ID);
+    assert.equal(event.seq, 1);
+    assert.equal(event.payload.kind, PROBE_OBSERVATION_KIND);
+    assert.equal(event.payload.worldRevision, 10);
+    assert.equal(event.payload.observedAt, "2026-12-20T00:00:00Z");
+    assert.deepEqual(event.payload.data, { cells: ["event-a"] });
+    assert.equal(event.payload.rendered, "world event: event-a");
+  });
+});
+
+test("Host refuses adapter observation data that violates the declared result schema", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    await assert.rejects(
+      () =>
+        host.executeAction({
+          actionId: PROBE_ACTION_IDS.emitInvalidObservation,
+          actionVersion: 1,
+          catalogRevision: catalog.catalogRevision,
+          arguments: {},
+          actionIdempotencyKey: "act_emit_invalid_observation_1",
+          deadlineMs: 2_000,
+          stopEpoch: 0,
+        }),
+      /adapter_frame_schema_invalid:\$\.payload\.data\.cells:adapter_data_type_mismatch/u,
+    );
   });
 });
 
@@ -295,11 +336,12 @@ test("uncertain is terminal, blocks its dependent and is never retried", async (
 });
 
 test("duplicate actionIdempotencyKey returns the original receipt without a second side effect", async () => {
-  await withBoundHost(async ({ host }) => {
+  await withBoundHost(async ({ host, catalog }) => {
     const sideEffectsBefore = await host.readSideEffects();
     const payload = {
       actionId: PROBE_ACTION_IDS.move,
       actionVersion: 1,
+      catalogRevision: catalog.catalogRevision,
       arguments: { to: "idempotent" },
       actionIdempotencyKey: "act_idempotent_same_key",
       programContext: { programId: "dag-idem", nodeId: "n1" },
@@ -502,6 +544,170 @@ test("session.stop cancels the in-flight node and pending nodes without scheduli
     );
     assert.ok(stopFrame);
     assert.deepEqual(stopFrame.payload, { stopEpoch: 7, reason: "probe_stop" });
+  });
+});
+
+test("action.execute carries the scheduled catalogRevision and receipts echo it", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    const result = await runHostProgram(host, catalog, "catalog-binding", [
+      {
+        nodeId: "n1",
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: { to: "catalog_bound" },
+        dependsOn: [],
+        orderedAfter: [],
+      },
+    ]);
+    const execute = host.sentFrames.find(
+      (frame): frame is GameAdapterWireMessageOf<"action.execute"> =>
+        frame.type === "action.execute" && frame.payload.programContext?.programId === "catalog-binding",
+    );
+    assert.ok(execute, "the scheduled node was sent as action.execute");
+    assert.equal(execute.payload.catalogRevision, catalog.catalogRevision);
+    assert.equal(result.nodes.n1?.receipt?.catalogRevision, catalog.catalogRevision);
+  });
+});
+
+test("action.execute with a non-current catalogRevision is refused before effect or cache mutation", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    const sideEffectsBefore = await host.readSideEffects();
+    const payload = {
+      actionId: PROBE_ACTION_IDS.move,
+      actionVersion: 1,
+      catalogRevision: catalog.catalogRevision + 1,
+      arguments: { to: "must_not_run" },
+      actionIdempotencyKey: "act_stale_catalog_revision",
+      programContext: { programId: "catalog-mismatch", nodeId: "n1" },
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    };
+    const rejected = await host.executeActionReply(payload);
+    assert.equal(rejected.type, "error");
+    if (rejected.type === "error") {
+      assert.equal(rejected.payload.code, "catalog_revision_mismatch");
+      assert.ok(rejected.payload.detail.length > 0);
+    }
+    assert.equal((await host.readSideEffects()).length, sideEffectsBefore.length);
+    const accepted = await host.executeAction({ ...payload, catalogRevision: catalog.catalogRevision });
+    assert.equal(accepted.payload.status, "succeeded");
+    assert.equal(accepted.payload.catalogRevision, catalog.catalogRevision);
+    assert.equal((await host.readSideEffects()).length, sideEffectsBefore.length + 1);
+  });
+});
+
+test("catalog revision change keeps in-flight receipts on their original revision and refuses stale nodes", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    const sideEffectsBefore = await host.readSideEffects();
+    const initialRevision = catalog.catalogRevision;
+    const stalled = host.executeAction({
+      actionId: PROBE_ACTION_IDS.stall,
+      actionVersion: 1,
+      catalogRevision: initialRevision,
+      arguments: {},
+      actionIdempotencyKey: "act_revision_in_flight",
+      programContext: { programId: "revision-race", nodeId: "in-flight" },
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    const republished = await host.executeAction({
+      actionId: PROBE_ACTION_IDS.republish,
+      actionVersion: 1,
+      catalogRevision: initialRevision,
+      arguments: {},
+      actionIdempotencyKey: "act_republish_catalog",
+      programContext: { programId: "revision-race", nodeId: "republish" },
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    assert.equal(republished.payload.catalogRevision, initialRevision);
+    const nextCatalog = await host.nextEvent("catalog.publish");
+    assert.equal(nextCatalog.payload.catalogRevision, initialRevision + 1);
+    const stopped = await host.stop({ stopEpoch: 4, reason: "revision_stop" });
+    assert.equal(stopped.payload.status, "cancelled");
+    const stalledReceipt = await stalled;
+    assert.equal(stalledReceipt.payload.status, "cancelled");
+    assert.equal(stalledReceipt.payload.catalogRevision, initialRevision);
+    assert.equal((await host.readSideEffects()).length, sideEffectsBefore.length);
+
+    const stale = await host.executeActionReply({
+      actionId: PROBE_ACTION_IDS.move,
+      actionVersion: 1,
+      catalogRevision: initialRevision,
+      arguments: { to: "stale_queue" },
+      actionIdempotencyKey: "act_revision_stale",
+      programContext: { programId: "revision-race", nodeId: "stale" },
+      deadlineMs: 2_000,
+      stopEpoch: 4,
+    });
+    assert.equal(stale.type, "error");
+    if (stale.type === "error") assert.equal(stale.payload.code, "catalog_revision_mismatch");
+    assert.equal((await host.readSideEffects()).length, sideEffectsBefore.length);
+
+    const fresh = await host.executeAction({
+      actionId: PROBE_ACTION_IDS.move,
+      actionVersion: 1,
+      catalogRevision: nextCatalog.payload.catalogRevision,
+      arguments: { to: "fresh_revision" },
+      actionIdempotencyKey: "act_revision_fresh",
+      programContext: { programId: "revision-race", nodeId: "fresh" },
+      deadlineMs: 2_000,
+      stopEpoch: 4,
+    });
+    assert.equal(fresh.payload.status, "succeeded");
+    assert.equal(fresh.payload.catalogRevision, nextCatalog.payload.catalogRevision);
+    assert.equal((await host.readSideEffects()).length, sideEffectsBefore.length + 1);
+  });
+});
+
+test("Host fails a stale scheduled program closed without retry and runs the fresh revision", async () => {
+  await withBoundHost(async ({ host, catalog }) => {
+    const initialRevision = catalog.catalogRevision;
+    await host.executeAction({
+      actionId: PROBE_ACTION_IDS.republish,
+      actionVersion: 1,
+      catalogRevision: initialRevision,
+      arguments: {},
+      actionIdempotencyKey: "act_bump_before_schedule",
+      programContext: { programId: "catalog-bump", nodeId: "bump" },
+      deadlineMs: 2_000,
+      stopEpoch: 0,
+    });
+    const nextCatalog = await host.nextEvent("catalog.publish");
+    const sideEffectsBefore = await host.readSideEffects();
+    await assert.rejects(
+      runHostProgram(host, catalog, "stale-scheduled", [
+        {
+          nodeId: "queued",
+          actionId: PROBE_ACTION_IDS.move,
+          actionVersion: 1,
+          arguments: { to: "must_not_run" },
+          dependsOn: [],
+          orderedAfter: [],
+        },
+      ]),
+      /expected_action_receipt:error/,
+    );
+    const staleExecutions = host.sentFrames.filter(
+      (frame): frame is GameAdapterWireMessageOf<"action.execute"> =>
+        frame.type === "action.execute" && frame.payload.programContext?.programId === "stale-scheduled",
+    );
+    assert.equal(staleExecutions.length, 1, "stale node is neither retried nor re-bound");
+    assert.equal(staleExecutions[0]?.payload.catalogRevision, initialRevision);
+    assert.equal((await host.readSideEffects()).length, sideEffectsBefore.length);
+    const freshResult = await runHostProgram(host, nextCatalog.payload, "fresh-scheduled", [
+      {
+        nodeId: "queued",
+        actionId: PROBE_ACTION_IDS.move,
+        actionVersion: 1,
+        arguments: { to: "fresh_run" },
+        dependsOn: [],
+        orderedAfter: [],
+      },
+    ]);
+    assert.equal(freshResult.programStatus, "succeeded");
+    assert.equal(freshResult.nodes.queued?.receipt?.catalogRevision, nextCatalog.payload.catalogRevision);
+    assert.equal((await host.readSideEffects()).length, sideEffectsBefore.length + 1);
   });
 });
 

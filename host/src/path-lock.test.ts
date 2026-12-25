@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import type { ChildProcess } from "node:child_process";
-import { EventEmitter } from "node:events";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { PassThrough } from "node:stream";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -21,8 +18,15 @@ import {
   verifySafePathBoundary,
   withPathLock,
 } from "./path-lock.js";
-import { createTestWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.test-support.js";
-import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-reclaimer/index.js";
+import { createInProcessWindowsStaleLockReclaimerForTest } from "./test-support/windows-lock-reclaimer.test-support.js";
+import {
+  createPersistentWindowsStaleLockHelperChild,
+  createTestWindowsStaleLockReclaimer,
+} from "./windows-stale-lock-reclaimer/index.test-support.js";
+import {
+  createBuildWindowsStaleLockReclaimer,
+  type WindowsStaleLockReclaimerRequest,
+} from "./windows-stale-lock-reclaimer/index.js";
 import type { WindowsStaleLockReclaimerCapability } from "./windows-stale-lock-reclaimer/internal.js";
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -55,206 +59,40 @@ function atomicWriterWithFilesystemFaults(
   });
 }
 
-type SimulatedReclaimerRequest = Readonly<{
-  schemaVersion: 1;
-  operation: "reclaim_stale_lock" | "release_owned_lock";
-  policy?: "stale_malformed" | "stale_valid_dead";
-  token?: string;
-  root: string;
-  segments: readonly string[];
-}>;
-type SimulatedOwner = Readonly<{ token: string; pid: number; createdAtMs: number }>;
-type SimulatedObservation = Readonly<{
-  dev: bigint;
-  ino: bigint;
-  size: bigint;
-  mtimeNs: bigint;
-  ctimeNs: bigint;
-  isRegularFile: boolean;
-}>;
-
 /**
- * Test-only simulated native reclaimer. It mirrors the frozen helper behavior
- * closely enough to exercise the Host lock policy end to end: open-time
- * classification through the current path bytes, a bounded retained-handle
- * observation window with a deterministic hook, a final identity re-check, and
- * a delete only when everything still proves the opened object. Real
- * handle-bound evidence comes exclusively from the emitted Windows live gate.
+ * Test-only simulated native reclaimer shared with the other suites that only need the lock
+ * contract. Its bounded observation window is exercised here so leaf replacement during the
+ * window is deterministic; the real handle-bound helper remains covered by the emitted-binary
+ * cases below and in windows-stale-lock-reclaimer/index.test.ts.
  */
 const SIMULATED_OBSERVATION_MS = 30;
-let simulatedBeforeRecheck: ((request: SimulatedReclaimerRequest) => Promise<void> | void) | undefined;
-
-async function simulateNativeReclaimer(request: SimulatedReclaimerRequest): Promise<string> {
-  // The frozen root/segments request carries no pathname; the simulated
-  // helper reconstructs the exact absolute fixture path from the tuple, the
-  // same way the native helper resolves it from its retained root HANDLE.
-  const absolute = resolve(request.root, ...request.segments);
-  if (request.operation === "release_owned_lock") {
-    const current = await readSimulatedOwner(absolute);
-    if (current === "missing") return "missing";
-    if (current !== null && current.token === request.token) {
-      await rm(absolute, { force: true });
-      return "released";
-    }
-    return "kept_token_mismatch";
-  }
-  let opened: SimulatedObservation;
-  try {
-    opened = await observeSimulated(absolute);
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") return "missing";
-    return "indeterminate";
-  }
-  if (!opened.isRegularFile) return "kept_not_regular";
-  const bytes = await readFile(absolute);
-  const classified = classifySimulatedOwner(bytes);
-  if (request.policy === "stale_malformed") {
-    if (classified.kind !== "malformed" && classified.kind !== "zero") return "kept_policy_mismatch";
-    if (Date.now() - Number(opened.mtimeNs / 1_000_000n) < STALE_LOCK_MS) return "kept_malformed_fresh";
-  } else {
-    // A valid record names its owner, so the policy was selected by that owner's liveness and what is left to prove is
-    // the object's own stability below - never the clock. Mirroring the exe exactly is the point: a fake that still
-    // required age would hide a restart that spends five minutes failing, and one that was looser than the binary would
-    // hide a refusal the real helper makes.
-    if (classified.kind !== "valid") return "kept_policy_mismatch";
-  }
-  await delay(SIMULATED_OBSERVATION_MS);
-  await simulatedBeforeRecheck?.(request);
-  let current: SimulatedObservation;
-  try {
-    current = await observeSimulated(absolute);
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") return "kept_path_replaced";
-    return "indeterminate";
-  }
-  if (!current.isRegularFile) return "kept_not_regular";
-  if (!sameSimulatedFacts(opened, current)) return "kept_identity_changed";
-  if (!(await readFile(absolute)).equals(bytes)) return "kept_identity_changed";
-  await rm(absolute, { force: true });
-  return "reclaimed";
-}
-
-async function observeSimulated(path: string): Promise<SimulatedObservation> {
-  const stat = await lstat(path, { bigint: true });
-  return Object.freeze({
-    dev: stat.dev,
-    ino: stat.ino,
-    size: stat.size,
-    mtimeNs: stat.mtimeNs,
-    ctimeNs: stat.ctimeNs,
-    isRegularFile: stat.isFile() && !stat.isSymbolicLink(),
-  });
-}
-
-function sameSimulatedFacts(left: SimulatedObservation, right: SimulatedObservation): boolean {
-  return (
-    left.dev === right.dev &&
-    left.ino === right.ino &&
-    left.size === right.size &&
-    left.mtimeNs === right.mtimeNs &&
-    left.ctimeNs === right.ctimeNs
-  );
-}
-
-async function readSimulatedOwner(path: string): Promise<SimulatedOwner | "missing" | null> {
-  try {
-    return classifySimulatedOwner(await readFile(path)).owner;
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") return "missing";
-    return null;
-  }
-}
-
-function classifySimulatedOwner(bytes: Buffer): { kind: "valid" | "malformed" | "zero"; owner: SimulatedOwner | null } {
-  if (bytes.length === 0) return { kind: "zero", owner: null };
-  let value: unknown;
-  try {
-    value = JSON.parse(bytes.toString("utf8"));
-  } catch {
-    return { kind: "malformed", owner: null };
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return { kind: "malformed", owner: null };
-  const record = value as Record<string, unknown>;
-  const valid =
-    typeof record.token === "string" &&
-    /^[0-9a-f-]{36}$/i.test(record.token) &&
-    typeof record.pid === "number" &&
-    Number.isSafeInteger(record.pid) &&
-    typeof record.createdAtMs === "number" &&
-    Number.isSafeInteger(record.createdAtMs);
-  return valid
-    ? {
-        kind: "valid",
-        owner: Object.freeze({
-          token: record.token as string,
-          pid: record.pid as number,
-          createdAtMs: record.createdAtMs as number,
-        }),
-      }
-    : { kind: "malformed", owner: null };
-}
-
-function simulatedReclaimerSpawn(): ChildProcess {
-  const child = Object.assign(new EventEmitter(), {
-    stdin: new PassThrough(),
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    kill: () => true,
-  });
-  child.stdin.on("data", (chunk: Buffer) => {
-    const request = JSON.parse(chunk.toString("utf8")) as SimulatedReclaimerRequest;
-    void (async () => {
-      let result: string;
-      try {
-        result = await simulateNativeReclaimer(request);
-      } catch {
-        result = "indeterminate";
-      }
-      child.stdout.end(`{"schemaVersion":1,"result":"${result}"}\n`);
-      child.stderr.end();
-      queueMicrotask(() => child.emit("close", 0, null));
-    })();
-  });
-  return child as unknown as ChildProcess;
-}
+let simulatedBeforeRecheck: ((request: WindowsStaleLockReclaimerRequest) => Promise<void> | void) | undefined;
 
 function bindSimulated(): void {
   simulatedBeforeRecheck = undefined;
-  bindWindowsStaleLockReclaimer(createTestWindowsStaleLockReclaimer(simulatedReclaimerSpawn));
+  bindWindowsStaleLockReclaimer(
+    createInProcessWindowsStaleLockReclaimerForTest({
+      observationMs: SIMULATED_OBSERVATION_MS,
+      beforeRecheck: async (request) => {
+        await simulatedBeforeRecheck?.(request);
+      },
+    }),
+  );
 }
 
 /** Scripted capability: every request answers with one fixed category and may
  * observe the exact request bytes (for release token and policy assertions). */
 function scriptedReclaimer(
   category: string,
-  onRequest?: (request: SimulatedReclaimerRequest) => Promise<void> | void,
+  onRequest?: (request: WindowsStaleLockReclaimerRequest) => Promise<void> | void,
 ): WindowsStaleLockReclaimerCapability {
-  return createTestWindowsStaleLockReclaimer(() => {
-    const child = Object.assign(new EventEmitter(), {
-      stdin: new PassThrough(),
-      stdout: new PassThrough(),
-      stderr: new PassThrough(),
-      kill: () => true,
-    });
-    child.stdin.on("data", (chunk: Buffer) => {
-      const request = JSON.parse(chunk.toString("utf8")) as SimulatedReclaimerRequest;
-      void (async () => {
-        try {
-          await onRequest?.(request);
-        } catch {
-          // A scripting error must fail closed, never synthesize a reclaim.
-          child.stdout.end('{"schemaVersion":1,"result":"indeterminate"}\n');
-          child.stderr.end();
-          queueMicrotask(() => child.emit("close", 0, null));
-          return;
-        }
-        child.stdout.end(`{"schemaVersion":1,"result":"${category}"}\n`);
-        child.stderr.end();
-        queueMicrotask(() => child.emit("close", 0, null));
-      })();
-    });
-    return child as unknown as ChildProcess;
-  });
+  return createTestWindowsStaleLockReclaimer(() =>
+    createPersistentWindowsStaleLockHelperChild(async (request) => {
+      // A scripting error must fail closed, never synthesize a reclaim.
+      await onRequest?.(request);
+      return category;
+    }),
+  );
 }
 
 test("atomic writer refuses a pre-existing temporary and leaves it owned by its creator", async () => {
@@ -946,7 +784,7 @@ test("release requires the exact owner token through the capability and fails cl
   try {
     // The capability observes the request token and the current bytes; only an
     // exact match may produce "released".
-    const seen: SimulatedReclaimerRequest[] = [];
+    const seen: WindowsStaleLockReclaimerRequest[] = [];
     bindWindowsStaleLockReclaimer(
       scriptedReclaimer("released", async (request) => {
         seen.push(request);
@@ -958,9 +796,11 @@ test("release requires the exact owner token through the capability and fails cl
       reason: "exact_token_released",
     });
     assert.equal(seen.length, 1);
-    assert.equal(seen[0]!.token, token);
-    assert.equal(resolve(seen[0]!.root, ...seen[0]!.segments), resolve(lockPath));
-    assert.equal(seen[0]!.root, process.platform === "win32" ? `${resolve(lockPath).slice(0, 2)}\\` : "/");
+    const request = seen[0]!;
+    if (request.operation !== "release_owned_lock") throw new Error("release request expected");
+    assert.equal(request.token, token);
+    assert.equal(resolve(request.root, ...request.segments), resolve(lockPath));
+    assert.equal(request.root, process.platform === "win32" ? `${resolve(lockPath).slice(0, 2)}\\` : "/");
 
     // A mismatched token keeps the lock and the caller fails closed.
     bindWindowsStaleLockReclaimer(scriptedReclaimer("kept_token_mismatch"));
@@ -977,6 +817,39 @@ test("release requires the exact owner token through the capability and fails cl
       reason: "lock_already_missing",
     });
     assert.equal(await readFile(lockPath, "utf8"), ownerRecord);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("the shared in-process reclaimer releases only the exact owner and keeps every other lock", async () => {
+  bindSimulated();
+  const directory = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-path-lock-in-process-release-"));
+  const path = join(directory, "artifact.json");
+  const lockPath = pathLockPath(path);
+  const token = "00000000-0000-4000-8000-000000000000";
+  const ownerRecord = JSON.stringify({ token, pid: 1234, createdAtMs: Date.now() });
+  try {
+    await writeFile(lockPath, ownerRecord, "utf8");
+    assert.deepEqual(await releaseOwnedPathLock(lockPath, "11111111-1111-4111-8111-111111111111"), {
+      outcome: "kept",
+      reason: "token_mismatch",
+    });
+    assert.equal(await readFile(lockPath, "utf8"), ownerRecord);
+    assert.deepEqual(await releaseOwnedPathLock(lockPath, token), {
+      outcome: "released",
+      reason: "exact_token_released",
+    });
+    await assert.rejects(lstat(lockPath), { code: "ENOENT" });
+
+    // A malformed record or a non-regular leaf is never deleted by a release.
+    await writeFile(lockPath, "partial write", "utf8");
+    assert.deepEqual(await releaseOwnedPathLock(lockPath, token), { outcome: "kept", reason: "token_mismatch" });
+    assert.equal(await readFile(lockPath, "utf8"), "partial write");
+
+    await rm(lockPath, { force: true });
+    await mkdir(lockPath);
+    assert.deepEqual(await releaseOwnedPathLock(lockPath, token), { outcome: "kept", reason: "not_regular" });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -1024,7 +897,3 @@ test("safe directory enumeration rejects linked entries before returning them", 
     await rm(outside, { recursive: true, force: true });
   }
 });
-
-function isNodeError(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && "code" in error && typeof error.code === "string";
-}

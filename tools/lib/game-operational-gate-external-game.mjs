@@ -16,7 +16,7 @@ import { lstat, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { LIVE_RUN_WINDOW_MODES } from "../live-run-window-modes.generated.mjs";
 
-export const EXTERNAL_GAME_DISCOVERY_TIMEOUT_MS = 30_000;
+export const EXTERNAL_GAME_DISCOVERY_TIMEOUT_MS = 120_000;
 export const EXTERNAL_GAME_DISCOVERY_POLL_INTERVAL_MS = 100;
 export const EXTERNAL_GAME_MODES = Object.freeze(["launch", "attach"]);
 export const EXTERNAL_GAME_DEFAULT_SERVICE_HOLD_MS = 300_000;
@@ -34,7 +34,7 @@ const LAUNCH_REQUIRED_KEYS = Object.freeze([
   "saveSlot",
   "evidencePath",
 ]);
-const LAUNCH_OPTIONAL_KEYS = Object.freeze(["probeDelayMs", "serviceHoldMs"]);
+const LAUNCH_OPTIONAL_KEYS = Object.freeze(["probeDelayMs", "serviceHoldMs", "stopAfterMs"]);
 const MAX_TIMING_MS = 3_600_000;
 
 function isPlainRecord(value) {
@@ -108,6 +108,8 @@ export function parseExternalGameConfig(value) {
     throw configError("external_game_timing_invalid");
   if (value.serviceHoldMs !== undefined && !validTiming(value.serviceHoldMs))
     throw configError("external_game_timing_invalid");
+  if (value.stopAfterMs !== undefined && !validTiming(value.stopAfterMs))
+    throw configError("external_game_timing_invalid");
   return Object.freeze({
     mode: "launch",
     discoveryPath: value.discoveryPath,
@@ -117,6 +119,7 @@ export function parseExternalGameConfig(value) {
     evidencePath: value.evidencePath,
     serviceHoldMs: value.serviceHoldMs ?? EXTERNAL_GAME_DEFAULT_SERVICE_HOLD_MS,
     ...(value.probeDelayMs === undefined ? {} : { probeDelayMs: value.probeDelayMs }),
+    ...(value.stopAfterMs === undefined ? {} : { stopAfterMs: value.stopAfterMs }),
   });
 }
 
@@ -139,6 +142,8 @@ export function buildExternalGameProbeEnvironment(config, { windowMode, baseEnvi
   environment[`${EXTERNAL_GAME_PROBE_ENV_PREFIX}_SERVICE_HOLD_MS`] = String(normalized.serviceHoldMs);
   if (normalized.probeDelayMs !== undefined)
     environment[`${EXTERNAL_GAME_PROBE_ENV_PREFIX}_DELAY_MS`] = String(normalized.probeDelayMs);
+  if (normalized.stopAfterMs !== undefined)
+    environment[`${EXTERNAL_GAME_PROBE_ENV_PREFIX}_STOP_AFTER_MS`] = String(normalized.stopAfterMs);
   environment.GAMEBUDDY_WINDOW_MODE = windowMode;
   return Object.freeze(environment);
 }
@@ -315,12 +320,14 @@ export async function launchExternalOperationalGame({
   const close = () => {
     if (closePromise !== undefined) return closePromise;
     closePromise = (async () => {
-      if (exited) return true;
+      const alreadyExited = () => exited || child.exitCode != null || child.signalCode != null;
+      if (alreadyExited()) return true;
       if (!Number.isSafeInteger(child.pid) || child.pid <= 0) return true;
       try {
-        return (await terminateProcessTree(child)) === true;
+        const terminated = await terminateProcessTree(child);
+        return terminated === true || alreadyExited();
       } catch {
-        return false;
+        return alreadyExited();
       }
     })();
     return closePromise;

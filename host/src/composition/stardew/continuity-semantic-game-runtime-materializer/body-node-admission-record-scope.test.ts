@@ -18,7 +18,12 @@ import {
   type GameIntegrationAdapter,
   type IntegrationStateView,
 } from "../../../game-integration-adapter.js";
-import type { ActionRegistration, BodyNodeAdmissionChallenge, FarmhandPolicyIdentity, Snapshot } from "../../../games/stardew/bridge/protocol.js";
+import type {
+  ActionRegistration,
+  BodyNodeAdmissionChallenge,
+  FarmhandPolicyIdentity,
+  Snapshot,
+} from "../../../games/stardew/bridge/protocol.js";
 import { StardewLogicalActionRecoveryJournal } from "../../../games/stardew/stardew-logical-action-recovery-journal.js";
 import { createStardewBodyNodeAdmissionValidator } from "./continuity-semantic-game-runtime-materializer.js";
 

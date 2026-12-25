@@ -90,7 +90,7 @@ export const TRANSIT_ACTIONS = Object.freeze([
   "travel",
   "navigate_to_destination",
   "enter_mine",
-  "use_mine_ladder",
+  "exit_mine",
   "select_mine_elevator_floor",
   "ride_minecart",
   "ride_bus",

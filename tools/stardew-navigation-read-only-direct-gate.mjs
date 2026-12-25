@@ -174,7 +174,6 @@ function validateFixtureConfig(config) {
   )
     throw new Error("navigation_read_only_fixture_config_invalid");
 }
-validateNativeLocalFixturePolicy(value, { requiredActions: ["inspect_world_map", "find_destination"] });
 
 function assertCapabilities(snapshot, expectedCapabilities) {
   const actual = [...(snapshot?.capabilities ?? [])].sort();
@@ -275,7 +274,7 @@ async function withdrawReadOnlyCapabilities(configPath) {
   } catch {
     throw new Error("navigation_read_only_fixture_config_invalid");
   }
-  validateNativeLocalFixturePolicy(value, { requiredActions: ["inspect_world_map", "find_destination"] });
+  validateNativeLocalFixturePolicy(config, { requiredActions: ["inspect_world_map", "find_destination"] });
   await writeFile(configPath, `${JSON.stringify({ ...config, EnabledActions: [] }, null, 2)}\n`);
 }
 

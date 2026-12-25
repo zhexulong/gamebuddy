@@ -38,11 +38,10 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { canonicalTestRoot, removeTestRoot } from "../../tools/lib/canonical-test-root.mjs";
 
 const STORE_MODULE = "../../host/dist-test/tavern/preset-store.js";
 const DOCUMENT_MODULE = "../../host/dist-test/tavern/preset-document.js";
@@ -282,8 +281,8 @@ async function loadArtifact({ mintReclaimer = (reclaimer) => reclaimer.createBui
   let reclaimer;
   try {
     [store, document, pathLock, reclaimer] = await Promise.all([
-      import(new URL(`../${STORE_MODULE}`, import.meta.url).href),
-      import(new URL(`../${DOCUMENT_MODULE}`, import.meta.url).href),
+      import(new URL(STORE_MODULE, import.meta.url).href),
+      import(new URL(DOCUMENT_MODULE, import.meta.url).href),
       import(new URL("../../host/dist-test/path-lock.js", import.meta.url).href),
       import(new URL("../../host/dist-test/windows-stale-lock-reclaimer/index.js", import.meta.url).href),
     ]);
@@ -315,7 +314,7 @@ async function loadArtifact({ mintReclaimer = (reclaimer) => reclaimer.createBui
 export async function roundTripPreset({ root, fixture = FIXTURE_PRESET, mintReclaimer } = {}) {
   const artifact = await loadArtifact({ mintReclaimer });
   if (artifact.store === undefined) return { measured: false, missing: artifact.missing, detail: artifact.detail };
-  const workspace = root ?? (await mkdtemp(join(tmpdir(), "gb-preset-round-trip-")));
+  const workspace = root ?? canonicalTestRoot("gb-preset-round-trip-");
   try {
     const store = artifact.store.createPresetStore({
       runtimeRoot: workspace,
@@ -339,7 +338,7 @@ export async function roundTripPreset({ root, fixture = FIXTURE_PRESET, mintRecl
       reimported: reimported.summary,
     };
   } finally {
-    if (root === undefined) await rm(workspace, { recursive: true, force: true });
+    if (root === undefined) removeTestRoot(workspace);
   }
 }
 

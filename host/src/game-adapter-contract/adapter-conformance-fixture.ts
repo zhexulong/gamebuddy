@@ -1,7 +1,7 @@
 import type { Static } from "typebox";
 
 import type { TerminalExecutionState } from "../terminal-execution-states.generated.js";
-import type { GameAdapterSchemas } from "./protocol.js";
+import type { GameAdapterSchemas } from "./contract.js";
 
 type SchemaMap = typeof GameAdapterSchemas;
 type SchemaStatic<K extends keyof SchemaMap> = Static<SchemaMap[K]>;
@@ -29,8 +29,13 @@ export type ActionExecutePayload = GameAdapterWireMessageOf<"action.execute">["p
 export type ActionReceiptPayload = GameAdapterWireMessageOf<"action.receipt">["payload"];
 export type CatalogPublishPayload = GameAdapterWireMessageOf<"catalog.publish">["payload"];
 export type ObservationQueryPayload = GameAdapterWireMessageOf<"observation.query">["payload"];
+/** @public */
+export type ObservationPayload = GameAdapterWireMessageOf<"observation">["payload"];
+/** @public */
+/** @public */
 export type ObservationResultPayload = GameAdapterWireMessageOf<"observation.result">["payload"];
 export type SpeechDeliverPayload = GameAdapterWireMessageOf<"speech.deliver">["payload"];
+/** @public */
 export type SpeechDeliveredPayload = GameAdapterWireMessageOf<"speech.delivered">["payload"];
 export type StopSettledPayload = GameAdapterWireMessageOf<"stop.settled">["payload"];
 export type HelloPayload = GameAdapterWireMessageOf<"hello">["payload"];
@@ -54,7 +59,7 @@ export const FAKE_ADAPTER_LIMITS: WelcomePayload["limits"] = Object.freeze({
   maxSpeechChars: 12,
 });
 export const FAKE_ADAPTER_CATALOG_LIMITS: CatalogPublishPayload["limits"] = Object.freeze({
-  maxConcurrentActions: 1,
+  maxConcurrentActions: 1, // policy-anchor: host/src/game-adapter-contract/contract.ts maxConcurrentActions
   maxInputBytes: 65_536,
 });
 
@@ -64,6 +69,11 @@ export const PROBE_ACTION_IDS = Object.freeze({
   fail: "probe_fail",
   stall: "probe_stall",
   uncertain: "probe_uncertain",
+  lateReceipt: "probe_late_receipt",
+  republish: "probe_republish_catalog",
+  emitObservation: "probe_emit_observation",
+  emitInvalidObservation: "probe_emit_invalid_observation",
+  crash: "probe_crash",
 } as const);
 
 export const PROBE_OBSERVATION_KIND = "probe_cells";
@@ -152,6 +162,55 @@ export const FAKE_ADAPTER_ACTIONS: readonly ActionDescriptorDeclaration[] = [
     version: 1,
     title: "Uncertain action",
     description: "Returns an uncertain terminal state that must never be retried automatically.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
+    policyTags: ["world_mutation"],
+  },
+  {
+    id: PROBE_ACTION_IDS.lateReceipt,
+    version: 1,
+    title: "Late receipt action",
+    description: "Keeps the action in flight until STOP settles, then reports its receipt after stop.settled.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
+    policyTags: ["world_mutation"],
+  },
+  {
+    id: PROBE_ACTION_IDS.republish,
+    version: 1,
+    title: "Republish catalog revision",
+    description: "Publishes the next catalog revision while keeping the scheduled revision on the action receipt.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: {
+      type: "object",
+      additionalProperties: false,
+      properties: { catalogRevision: { type: "integer", minimum: 1 } },
+    },
+    policyTags: [],
+  },
+  {
+    id: PROBE_ACTION_IDS.emitObservation,
+    version: 1,
+    title: "Emit an observation event",
+    description: "Pushes one session-bound observation event before returning its receipt.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
+    policyTags: [],
+  },
+  {
+    id: PROBE_ACTION_IDS.emitInvalidObservation,
+    version: 1,
+    title: "Emit invalid observation event",
+    description: "Pushes observation data that violates the declared result schema for Host refusal testing.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+    resultSchema: { type: "object", additionalProperties: false, properties: {} },
+    policyTags: [],
+  },
+  {
+    id: PROBE_ACTION_IDS.crash,
+    version: 1,
+    title: "Crash action",
+    description: "Records one side effect then terminates the adapter process before writing any receipt.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
     resultSchema: { type: "object", additionalProperties: false, properties: {} },
     policyTags: ["world_mutation"],

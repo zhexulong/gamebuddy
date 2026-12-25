@@ -28,6 +28,7 @@ namespace GameBuddy.Stardew.Integration.Tests;
 /// body reached both in range and on arrival, which re-reads the world because the walk takes ticks.
 /// </para>
 /// </summary>
+// MIXED SHAPE AND BEHAVIOUR: the file pins the transport approach wiring source while its behaviour tests drive real transport targets, keeping the wiring guard beside the behaviour it protects
 public sealed class TransportApproachWiringTests
 {
     private const string TransportFile = "integrations/stardew/farmhandexecutioncontroller.transportactions.cs";
@@ -37,7 +38,7 @@ public sealed class TransportApproachWiringTests
     [Theory]
     [InlineData("mount_transport", "RequestLocalMountTransport", "ExecuteMountTransport", "ResolveHorseTarget(location, expectedTargetId)", "\"horse_target_out_of_range\"", 1)]
     [InlineData("enter_mine", "RequestLocalEnterMine", "ExecuteEnterMineLadder", "ResolveMineLadderTarget(", "\"mine_ladder_out_of_range\"", 2)]
-    [InlineData("use_mine_ladder", "RequestLocalUseMineLadder", "ExecuteUseMineLadder", "ResolveMineLadderTarget(", "\"mine_exit_ladder_out_of_range\"", 1)]
+    [InlineData("exit_mine", "RequestLocalUseMineLadder", "ExecuteUseMineLadder", "ResolveMineLadderTarget(", "\"mine_exit_ladder_out_of_range\"", 1)]
     [InlineData("use_raft", "RequestLocalUseRaft", "ExecuteUseRaft", "\"raft_target_not_water\"", "\"raft_target_out_of_range\"", 1)]
     public void AnOutOfRangeTransportTarget_AdmitsAnApproach_InsteadOfRefusing(
         string actionId,
@@ -179,7 +180,7 @@ public sealed class TransportApproachWiringTests
     [Theory]
     [InlineData("mount_transport")]
     [InlineData("enter_mine")]
-    [InlineData("use_mine_ladder")]
+    [InlineData("exit_mine")]
     public void ASelfWalkingActionDeclaresSelfWalked(string actionId)
     {
         // `approachRequirement` is published through `plan_shape`. Once the action walks in itself, "you

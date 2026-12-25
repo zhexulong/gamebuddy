@@ -37,6 +37,7 @@ import {
   sanitizeTag,
 } from "./live-run/frontend/lib/config.mjs";
 
+/** @public */
 export const WALKER_ROOT = dirname(fileURLToPath(import.meta.url));
 
 /** The five widths every resize assertion runs at, in the order the owner named them. */

@@ -9,13 +9,17 @@ import {
 test("the derivation reports the same lanes Cancel() checks", () => {
   // Seven lanes, read from the Cancel() implementation itself.
   assert.deepEqual(CANCEL_LANES, [
-    "active",
-    "activeTravel",
-    "activePet",
-    "activeAnimalProduct",
-    "activeItemUse",
-    "activeItemPickup",
-    "activeNavigate",
+    "Active",
+    "Travel",
+    "Pet",
+    "AnimalProduct",
+    "ItemUse",
+    "ItemPickup",
+    "Navigate",
+    "ToolApproach",
+    "MountTransport",
+    "Fishing",
+    "ContainerLock",
   ]);
 });
 
@@ -29,11 +33,19 @@ test("every handler is classified and the cancellable set matches the wire lanes
   assert.deepEqual(cancellable.sort(), [
     "CollectAnimalProduct",
     "EnterExit",
+    "EnterMine",
+    "FishHere",
+    "HouseholdPet",
+    "MinecartRide",
+    "MountTransport",
     "Move",
     "PetAnimal",
     "PickupItem",
-    "Travel",
+    "SelectMineElevatorFloor",
     "UseItem",
+    "UseMineLadder",
+    "UseObelisk",
+    "UseWarpItem",
   ]);
 });
 
@@ -51,14 +63,13 @@ test("delegation is followed and inline slots are seen", () => {
   const rows = deriveCancellableHandlers();
   const byName = new Map(rows.map((r) => [r.handler, r]));
 
-  // Move registers its own active slot inline; Travel and EnterExit delegate
-  // to RequestLocalDoorTransition, whose body owns the slot. Without resolving
-  // the delegation they would all be misclassified as not cancellable.
+  // Move registers its own active slot inline; FishHere delegates to its
+  // execution helper whose body owns the slot. Without resolving delegation
+  // the helper-driven handlers would be misclassified as not cancellable.
   assert.equal(byName.get("RequestLocalMove").via, undefined);
   assert.equal(byName.get("RequestLocalMove").cancellable, true);
-  assert.equal(byName.get("RequestLocalTravel").via, "RequestLocalDoorTransition");
-  assert.equal(byName.get("RequestLocalTravel").cancellable, true);
-  assert.equal(byName.get("RequestLocalEnterExit").via, "RequestLocalDoorTransition");
+  assert.equal(byName.get("RequestLocalFishHere").via, "ExecuteFishHere");
+  assert.equal(byName.get("RequestLocalFishHere").cancellable, true);
   assert.equal(byName.get("RequestLocalEnterExit").cancellable, true);
 });
 
@@ -66,10 +77,17 @@ test("actionIds projection maps request handlers to registered action ids", () =
   assert.deepEqual(deriveCancellableActionIds(), [
     "collect_animal_product",
     "enter_exit",
+    "enter_mine",
+    "exit_mine",
+    "fish_here",
+    "mount_transport",
     "move_to_tile",
     "pet_animal",
     "pickup_item",
-    "travel",
+    "ride_minecart",
+    "select_mine_elevator_floor",
     "use_item",
+    "use_obelisk",
+    "use_warp_item",
   ]);
 });

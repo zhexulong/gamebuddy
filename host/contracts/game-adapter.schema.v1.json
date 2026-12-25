@@ -1,0 +1,1409 @@
+{
+  "schema": "gamebuddy.adapter.json-schema/v1",
+  "protocol": "gamebuddy.adapter/v1",
+  "protocolVersion": 1,
+  "maxFrameBytes": 131072,
+  "directions": {
+    "Hello": "adapter_to_host",
+    "Welcome": "host_to_adapter",
+    "SessionClaim": "adapter_to_host",
+    "SessionBind": "host_to_adapter",
+    "SessionReject": "host_to_adapter",
+    "CatalogPublish": "adapter_to_host",
+    "ActionExecute": "host_to_adapter",
+    "ActionReceipt": "adapter_to_host",
+    "SessionStop": "host_to_adapter",
+    "StopSettled": "adapter_to_host",
+    "ObservationQuery": "host_to_adapter",
+    "ObservationResult": "adapter_to_host",
+    "Observation": "adapter_to_host",
+    "SpeechDeliver": "host_to_adapter",
+    "SpeechDelivered": "adapter_to_host",
+    "Error": "both"
+  },
+  "messages": {
+    "Hello": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "hello"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "adapterId",
+            "adapterVersion",
+            "protocolVersion",
+            "capabilities",
+            "observationKinds"
+          ],
+          "properties": {
+            "adapterId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "adapterVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "protocolVersion": {
+              "type": "number",
+              "const": 1
+            },
+            "capabilities": {
+              "type": "object",
+              "properties": {
+                "install": {
+                  "type": "number",
+                  "const": 1
+                },
+                "session": {
+                  "type": "number",
+                  "const": 1
+                },
+                "action": {
+                  "type": "number",
+                  "const": 1
+                },
+                "observation": {
+                  "type": "number",
+                  "const": 1
+                },
+                "speech": {
+                  "type": "number",
+                  "const": 1
+                },
+                "settings": {
+                  "type": "number",
+                  "const": 1
+                },
+                "presentation": {
+                  "type": "number",
+                  "const": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "observationKinds": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "parameters",
+                  "result"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "parameters": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {}
+                    }
+                  },
+                  "result": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {}
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "maxItems": 64
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Welcome": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "welcome"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "adapterId",
+            "negotiatedCapabilities",
+            "limits"
+          ],
+          "properties": {
+            "adapterId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "negotiatedCapabilities": {
+              "type": "object",
+              "properties": {
+                "install": {
+                  "type": "number",
+                  "const": 1
+                },
+                "session": {
+                  "type": "number",
+                  "const": 1
+                },
+                "action": {
+                  "type": "number",
+                  "const": 1
+                },
+                "observation": {
+                  "type": "number",
+                  "const": 1
+                },
+                "speech": {
+                  "type": "number",
+                  "const": 1
+                },
+                "settings": {
+                  "type": "number",
+                  "const": 1
+                },
+                "presentation": {
+                  "type": "number",
+                  "const": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "limits": {
+              "type": "object",
+              "required": [
+                "maxActionArgsBytes",
+                "maxSpeechChars"
+              ],
+              "properties": {
+                "maxActionArgsBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                },
+                "maxSpeechChars": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SessionClaim": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.claim"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "integrationId",
+            "saveId",
+            "worldId",
+            "playerId",
+            "gameVersion",
+            "modVersion"
+          ],
+          "properties": {
+            "integrationId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "saveId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "worldId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "playerId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "gameVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "modVersion": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SessionBind": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.bind"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "sessionId"
+          ],
+          "properties": {
+            "sessionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SessionReject": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.reject"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "detail": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "CatalogPublish": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "sessionId",
+        "seq",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "catalog.publish"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "catalogRevision",
+            "actions",
+            "limits"
+          ],
+          "properties": {
+            "catalogRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "version",
+                  "title",
+                  "description",
+                  "inputSchema",
+                  "resultSchema",
+                  "policyTags"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[a-z][a-z0-9_.-]*$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "inputSchema": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {}
+                    }
+                  },
+                  "resultSchema": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {}
+                    }
+                  },
+                  "policyTags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[a-z][a-z0-9_]*$"
+                    },
+                    "maxItems": 16
+                  }
+                },
+                "additionalProperties": false
+              },
+              "maxItems": 256
+            },
+            "limits": {
+              "type": "object",
+              "required": [
+                "maxConcurrentActions",
+                "maxInputBytes"
+              ],
+              "properties": {
+                "maxConcurrentActions": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64
+                },
+                "maxInputBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1048576
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ActionExecute": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "sessionId",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "action.execute"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "actionId",
+            "actionVersion",
+            "catalogRevision",
+            "arguments",
+            "actionIdempotencyKey",
+            "deadlineMs",
+            "stopEpoch"
+          ],
+          "properties": {
+            "actionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_.-]*$"
+            },
+            "actionVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "catalogRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "arguments": {
+              "type": "object",
+              "patternProperties": {
+                "^.*$": {}
+              }
+            },
+            "actionIdempotencyKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "programContext": {
+              "type": "object",
+              "required": [
+                "programId",
+                "nodeId"
+              ],
+              "properties": {
+                "programId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_.:-]+$"
+                },
+                "nodeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_.:-]+$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "deadlineMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "stopEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ActionReceipt": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "action.receipt"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "actionId",
+            "actionVersion",
+            "catalogRevision",
+            "actionIdempotencyKey",
+            "status",
+            "worldRevision"
+          ],
+          "properties": {
+            "actionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_.-]*$"
+            },
+            "actionVersion": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "catalogRevision": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "actionIdempotencyKey": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "programContext": {
+              "type": "object",
+              "required": [
+                "programId",
+                "nodeId"
+              ],
+              "properties": {
+                "programId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_.:-]+$"
+                },
+                "nodeId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "pattern": "^[A-Za-z0-9_.:-]+$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "blocked"
+                },
+                {
+                  "type": "string",
+                  "const": "invalidated"
+                },
+                {
+                  "type": "string",
+                  "const": "succeeded"
+                },
+                {
+                  "type": "string",
+                  "const": "partially_succeeded"
+                },
+                {
+                  "type": "string",
+                  "const": "failed"
+                },
+                {
+                  "type": "string",
+                  "const": "cancelled"
+                },
+                {
+                  "type": "string",
+                  "const": "expired"
+                },
+                {
+                  "type": "string",
+                  "const": "rejected"
+                },
+                {
+                  "type": "string",
+                  "const": "uncertain"
+                }
+              ]
+            },
+            "result": {},
+            "resolvedArguments": {
+              "type": "object",
+              "patternProperties": {
+                "^.*$": {}
+              }
+            },
+            "evidence": {},
+            "postcondition": {
+              "type": "object",
+              "required": [
+                "satisfied"
+              ],
+              "properties": {
+                "satisfied": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "worldRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SessionStop": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "session.stop"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "stopEpoch",
+            "reason"
+          ],
+          "properties": {
+            "stopEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "StopSettled": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "stop.settled"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "stopEpoch",
+            "status"
+          ],
+          "properties": {
+            "stopEpoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "blocked"
+                },
+                {
+                  "type": "string",
+                  "const": "invalidated"
+                },
+                {
+                  "type": "string",
+                  "const": "succeeded"
+                },
+                {
+                  "type": "string",
+                  "const": "partially_succeeded"
+                },
+                {
+                  "type": "string",
+                  "const": "failed"
+                },
+                {
+                  "type": "string",
+                  "const": "cancelled"
+                },
+                {
+                  "type": "string",
+                  "const": "expired"
+                },
+                {
+                  "type": "string",
+                  "const": "rejected"
+                },
+                {
+                  "type": "string",
+                  "const": "uncertain"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ObservationQuery": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "sessionId",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "observation.query"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "queryId",
+            "kind",
+            "parameters"
+          ],
+          "properties": {
+            "queryId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "kind": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "parameters": {
+              "type": "object",
+              "patternProperties": {
+                "^.*$": {}
+              }
+            },
+            "cursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "deadlineMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "minWorldRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ObservationResult": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "observation.result"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "queryId",
+            "kind",
+            "worldRevision",
+            "observedAt",
+            "data"
+          ],
+          "properties": {
+            "queryId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "kind": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "worldRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "observedAt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$"
+            },
+            "data": {},
+            "rendered": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16384
+            },
+            "nextCursor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "hasMore": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Observation": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "sessionId",
+        "seq",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "observation"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "kind",
+            "worldRevision",
+            "observedAt",
+            "data"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "worldRevision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "observedAt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?Z$"
+            },
+            "data": {},
+            "rendered": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16384
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SpeechDeliver": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "sessionId",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "speech.deliver"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "deliveryId",
+            "text"
+          ],
+          "properties": {
+            "deliveryId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32768
+            },
+            "locale": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 32
+            },
+            "mode": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "SpeechDelivered": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "speech.delivered"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "deliveryId",
+            "status"
+          ],
+          "properties": {
+            "deliveryId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_.:-]+$"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "delivered"
+                },
+                {
+                  "type": "string",
+                  "const": "truncated"
+                },
+                {
+                  "type": "string",
+                  "const": "refused"
+                },
+                {
+                  "type": "string",
+                  "const": "failed"
+                }
+              ]
+            },
+            "deliveredChars": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "reasonCode": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "renderedAs": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "Error": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "type",
+        "requestId",
+        "replyTo",
+        "payload"
+      ],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "const": "gamebuddy.adapter/v1"
+        },
+        "type": {
+          "type": "string",
+          "const": "error"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "replyTo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "payload": {
+          "type": "object",
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "detail": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

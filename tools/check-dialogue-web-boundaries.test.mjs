@@ -39,7 +39,7 @@ const require = createRequire(import.meta.url);
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const configPath = join(repoRoot, ".dependency-cruiser.dialogue-web.cjs");
 const config = require(configPath);
-const { SRC, ZONES, assembler, contracts, sourceModules } = require(
+const { SRC, ZONES, OTHER_LAYERS, assembler, contracts, sourceModules } = require(
   join(repoRoot, ".dependency-cruiser.dialogue-web.zones.cjs"),
 );
 
@@ -147,7 +147,10 @@ test("the boundary rules are built from the tree's own zones, and every zone is 
     assert.ok(rule.to?.path ?? rule.to?.circular === true, `rule ${rule.name} has a missing to path`);
   }
   for (const alternative of referenced)
-    assert.ok(zoneStrings.includes(alternative), `rule references a zone the tree does not derive: ${alternative}`);
+    assert.ok(
+      zoneStrings.includes(alternative) || alternative === OTHER_LAYERS,
+      `rule references a zone the tree does not derive: ${alternative}`,
+    );
   for (const zone of zoneStrings) assert.ok(referenced.has(zone), `zone ${zone} is derived but guarded by no rule`);
   assert.equal(
     config.options.includeOnly,
@@ -234,9 +237,12 @@ test("every boundary rule fires on a fixture that violates it", () => {
     // a cycle between two ordinary modules
     write("src/cycle-one.ts", 'import "./cycle-two";\n');
     write("src/cycle-two.ts", 'import "./cycle-one";\n');
+    // a frontend module reaching into another product layer
+    write("host/probe.ts", "export const probe = 1;\n");
+    write("src/escape.ts", 'import "../host/probe";\n');
 
     const rebased = structuredClone(config);
-    rebased.options.includeOnly = "^src/";
+    rebased.options.includeOnly = "^(?:src|host)/";
     rebased.options.tsConfig = { fileName: join(fixture, "tsconfig.json") };
     for (const rule of rebased.forbidden) {
       for (const side of [rule.from, rule.to]) {

@@ -74,12 +74,18 @@
  * No game, no network, no model. It reads `package.json`, the workflow files, and the `package.json`
  * of each sub-package a workflow step names with `pnpm --dir`.
  */
+export const gateDeclaration = {
+  id: "check-local-ci-parity",
+  domain: "meta",
+  tier: "l1",
+  kind: "totality",
+};
+
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAsEntry } from "./lib/process-entry.mjs";
-
 import { deriveCiCoverage, stripYamlComments, workflowCoveredScripts } from "../gates/meta/check-ci-coverage.mjs";
+import { runAsEntry } from "./lib/process-entry.mjs";
 import { LADDER_RUNGS, PRELUDE_RUNGS } from "./prelive.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -127,6 +133,18 @@ export const EXEMPTIONS = Object.freeze([
     reason: "debt",
     detail:
       "measured red at HEAD on 2026-11-14: `every_match_reads_the_normalised_shape: failed (2 match(es) read the raw bytes)` over 136 matches and 543 reads · expires when it exits 0 and its `check:source-shape-readers` registration in tools/check-ci-coverage.mjs is deleted with it",
+  },
+  {
+    id: "gates/stardew/check-stardew-source-citations.mjs",
+    reason: "environment",
+    detail:
+      "reads ref/external/StardewValleyDecompiled to resolve engine citations; the tree is gitignored, so a hosted checkout exits 2 stardew_decompile_root_missing and a game-attached local lane is where its comparison runs · expires when a checkout step supplies the decompiled tree",
+  },
+  {
+    id: "gates/data/check-generated-artifact-reproducibility.mjs",
+    reason: "environment",
+    detail:
+      "native-multiplayer-sensitivity.v1.json needs the gitignored ref/external/StardewValleyDecompiled tree, and the three action exports need the built actiondevelopmentactionsurfaceexport assembly; with both inputs present the gate reproduces 64 artefacts with 0 mismatches, while a hosted checkout cannot supply either · expires when a checkout step supplies the tree and builds the export assembly before the gates job runs",
   },
   {
     id: "gates/stardew/check-stardew-actor-admissibility.mjs",

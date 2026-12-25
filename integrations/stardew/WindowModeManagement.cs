@@ -39,6 +39,7 @@ internal sealed class WindowModeController
     // Reported once, so a re-assertion is visible instead of silent: this is the fact that used to cost a whole
     // 300-second pipe timeout with no diagnostic.
     private bool windowOptionsReassertedLogged;
+    private bool engineOptionsReassertFailedLogged;
     // Same rule for the audio half: "applying hidden window mode (silent...)" was a claim the operator could
     // falsify by ear on 2026-10-16, because nothing reported whether the audible path was actually reached.
     private bool audioSilenceAppliedLogged;
@@ -566,8 +567,15 @@ internal sealed class WindowModeController
             // fields is still audible, so the engine objects are re-asserted on the same every-tick cadence.
             this.ApplySilenceToEngine();
         }
-        catch
+        catch (Exception ex)
         {
+            if (!this.engineOptionsReassertFailedLogged)
+            {
+                this.engineOptionsReassertFailedLogged = true;
+                this.monitor.Log(
+                    $"GameBuddy failed to re-assert engine options/mute: {ex.Message}",
+                    LogLevel.Warn);
+            }
         }
     }
 

@@ -181,10 +181,22 @@ test("an engine table nobody exposed and nobody explained is a finding, not a si
 });
 
 test("a reason whose table is gone is stale, so the exemption list cannot outlive what it excuses", () => {
-  const report = auditDiscoveryChannels({ modSources: [] });
+  const report = auditDiscoveryChannels({
+    modSources: [],
+    engine: "public static IDictionary<string, NewThingData> newThingData;",
+  });
   assert.ok(
     report.gaps.some((gap) => gap.gap === "stale_content_table_reason:Game1.weaponData"),
-    `every reason must expire: ${JSON.stringify(report.gaps.map((gap) => gap.gap))}`,
+    `every reason must expire once the engine population is measured: ${JSON.stringify(report.gaps.map((gap) => gap.gap))}`,
+  );
+});
+
+test("a reason is not stale while the engine population is unmeasured", () => {
+  const report = auditDiscoveryChannels({ modSources: [] });
+  assert.deepEqual(
+    report.gaps.filter((gap) => gap.gap.startsWith("stale_content_table_reason:")),
+    [],
+    "a checkout without ref/ cannot distinguish an engine-only table from one the game no longer declares",
   );
 });
 

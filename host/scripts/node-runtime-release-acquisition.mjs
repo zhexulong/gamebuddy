@@ -65,10 +65,11 @@ async function extract(bytes, descriptor, acquisitionRoot) {
  * GitHub environment protection and tag protection are repository-admin prerequisites. */
 export function assertProtectedWindowsReleaseCiEnvironment({ env = process.env, platform = process.platform } = {}) {
   const releaseRef = env.GAMEBUDDY_RELEASE_REF ?? env.GITHUB_REF;
+  const mainDispatch = env.GITHUB_EVENT_NAME === "workflow_dispatch" && releaseRef === "refs/heads/main";
   if (platform !== "win32" || env.GITHUB_ACTIONS !== "true" || env.RUNNER_OS !== "Windows" || env.RUNNER_ARCH !== "X64"
     || !/^(?:[1-9]\d*)$/.test(env.GITHUB_RUN_ID ?? "") || !/^(?:[1-9]\d*)$/.test(env.GITHUB_RUN_ATTEMPT ?? "")
     || env.GITHUB_WORKFLOW !== protectedReleaseWorkflow || env.GAMEBUDDY_RELEASE_ENVIRONMENT !== protectedReleaseEnvironment
-    || !["push", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) || !protectedTagRef.test(releaseRef ?? ""))
+    || !["push", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) || !(protectedTagRef.test(releaseRef ?? "") || mainDispatch))
     throw new Error("protected_windows_release_ci_required");
 }
 

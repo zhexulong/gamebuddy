@@ -1,5 +1,4 @@
-/**
-// red-proof: this producer with the PRE-FIX renderer materialised under --root
+// red-proof: history  this producer with the PRE-FIX renderer materialised under --root
 //   (`git show d097daf88^:tools/run-stardew-native-local-player-paired-companion-live-run.mjs`) -> exit 1 naming
 //   `unmapped_authority_fact:nothing_bought`, `:nothing_sown`, `:plot_short`, `:tile_proof_refused`; on this tree -> passed
 //   (examined 8 fact kind(s) · handled 10)
@@ -17,7 +16,6 @@ export const gateDeclaration = {
 // source-expiry: when the renderer publishes the kinds it speaks as its own frozen descriptor, compare the two declarations
 //   directly and retire this branch reading.
 
- */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -82,7 +80,7 @@ export function handledKinds(rendererSource) {
   for (const match of scope.matchAll(/case\s+[`"']([a-z][a-z0-9_]{2,})[`"']/gu)) handled.add(match[1]);
   // THE SAME SENTENCE, SPELLED AS A PATTERN. Most branches here are `/^seed_ledger:(.+):sown=/` rather than
   // `startsWith`, so a reader that only looked for string prefixes called seven handled kinds four.
-  for (const match of scope.matchAll(/\/\^([a-z][a-z0-9_]{2,})[:@(\/]/gu)) handled.add(match[1]);
+  for (const match of scope.matchAll(/\/\^([a-z][a-z0-9_]{2,})[:@(/]/gu)) handled.add(match[1]);
   for (const match of scope.matchAll(/[`"']([a-z][a-z0-9_]{2,}):[`"']/gu)) handled.add(match[1]);
   return { handled, found: true };
 }
@@ -90,7 +88,7 @@ export function handledKinds(rendererSource) {
 export function checkFactRenderers(root = ".") {
   const producerPath = join(root, PRODUCER_PATH);
   const rendererPath = join(root, RENDERER_PATH);
-  if (!existsSync(producerPath) || !existsSync(rendererPath)) {
+  if (!(existsSync(producerPath) && existsSync(rendererPath))) {
     return { status: "blocked", findings: [], examined: 0, handled: 0, reason: "producer_or_renderer_not_found" };
   }
   const producerSource = withoutComments(readFileSync(producerPath, "utf8"));

@@ -216,3 +216,11 @@ test("the CLI exits 0 on a clean fixture, 1 naming the silent case, and 2 when i
     for (const root of [clean, dirty, empty]) rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a custom attribute ending in Fact is a case like any other", async () => {
+  const silent = await readingFor({
+    "integrations/stardew/tests/FixtureTests.cs": csharpCase("Produce();", "[GameFolderFact]"),
+  });
+  assert.equal(silent.methods, 1);
+  assert.deepEqual(codesOf(silent), ["csharp_test_asserts_nothing"]);
+});

@@ -118,7 +118,7 @@ async function stubHost(
   );
   await page.route("**/api/tavern/v1/memory", (route) => {
     memoryReads += 1;
-    return route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: state.memories, chapters: [] }));
+    return route.fulfill(jsonOk({ apiVersion: 1, projectionRevision, memories: state.memories, chapters: [], notes: [] }));
   });
   await page.route("**/api/tavern/v1/messages", async (route) => {
     state.submitted = true;

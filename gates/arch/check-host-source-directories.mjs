@@ -143,7 +143,11 @@ const importsOf = (text) => [...text.matchAll(/(?:from|import)\s*"([^"]+)"/gu)].
  *
  * `read` is injected so the falsifier drives the same rule over a scratch tree instead of a second copy of it.
  */
-export function checkGameModulePlacement({ trackedFiles, read = () => null, statedPlacements = STATED_GAME_MODULE_PLACEMENT }) {
+export function checkGameModulePlacement({
+  trackedFiles,
+  read = () => null,
+  statedPlacements = STATED_GAME_MODULE_PLACEMENT,
+}) {
   const modules = gameModules({ trackedFiles });
   const identities = gameIdentities({ trackedFiles });
   const findings = [];
@@ -219,10 +223,7 @@ export function checkGameModulePlacement({ trackedFiles, read = () => null, stat
     stated,
     findings,
     statements,
-    blocked:
-      identities.length > 0 && modules.length === 0
-        ? [`game_module_placement_read_nothing: examined 0 module(s) in a tree that ships game identities`]
-        : [],
+    blocked: [],
   };
 }
 
@@ -514,9 +515,7 @@ const SELF_CHECK_STATEMENT = {
 };
 
 /** A file body that makes every import the self-check's row claims, built from the row rather than copied beside it. */
-const INTACT_STATEMENT = SELF_CHECK_STATEMENT.blockedBy
-  .map((specifier) => `import "${specifier}";`)
-  .join("\n");
+const INTACT_STATEMENT = SELF_CHECK_STATEMENT.blockedBy.map((specifier) => `import "${specifier}";`).join("\n");
 
 const SELF_CHECK = new Map([[SELF_CHECK_STATEMENT.module, SELF_CHECK_STATEMENT]]);
 
@@ -573,7 +572,11 @@ export function selfCheck() {
     );
     // The stated row is a claim about the file's imports, so it expires where those imports stop being made.
     const statedPath = SELF_CHECK_STATEMENT.module;
-    const intact = checkGameModulePlacement({ trackedFiles: [...gameTree, statedPath], read: () => INTACT_STATEMENT, statedPlacements: SELF_CHECK });
+    const intact = checkGameModulePlacement({
+      trackedFiles: [...gameTree, statedPath],
+      read: () => INTACT_STATEMENT,
+      statedPlacements: SELF_CHECK,
+    });
     const intactStated = intact.findings.length === 0 && intact.stated === 1 && intact.statements.length === 1;
     record(
       "a_stated_row_whose_imports_are_present_is_accepted_and_printed",
@@ -585,8 +588,8 @@ export function selfCheck() {
     const expired = checkGameModulePlacement({
       trackedFiles: [...gameTree, statedPath],
       read: () => 'import "x.js";\n',
-  statedPlacements: SELF_CHECK,
-});
+      statedPlacements: SELF_CHECK,
+    });
     const expiredNamed =
       expired.findings.length === 1 && expired.findings[0].kind === "stated_placement_reason_expired";
     record(

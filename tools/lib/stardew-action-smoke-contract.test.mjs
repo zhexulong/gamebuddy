@@ -23,11 +23,11 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 import { CONTRACT_ROUTE, resolveStardewActionGateRoute } from "./stardew-action-gate-route.mjs";
 import {
   assertContractCoverage,
@@ -57,7 +57,7 @@ const rows = [...surface.values()];
 
 const roots = [];
 function tempDirectory(prefix) {
-  const directory = mkdtempSync(join(tmpdir(), prefix));
+  const directory = canonicalTestRoot(prefix);
   roots.push(directory);
   return directory;
 }
@@ -68,9 +68,10 @@ function tempFile(name, contents) {
   writeFileSync(path, contents, "utf8");
   return path;
 }
-test.after(() => {
-  for (const root of roots) rmSync(root, { recursive: true, force: true });
-});
+const drainRoots = () => {
+  for (const root of roots.splice(0)) removeTestRoot(root);
+};
+test.afterEach(drainRoots);
 
 /** One row of the generated action surface, chosen by what it declares. */
 function rowWhere(predicate, description) {
@@ -162,11 +163,14 @@ function noneReason(actionId) {
 const CORPUS_FILES = readdirSync(CONTRACT_DIRECTORY)
   .filter((name) => name.endsWith(".json"))
   .sort();
+const readContract = (file) => JSON.parse(readFileSync(join(CONTRACT_DIRECTORY, file), "utf8"));
+const HOOKED_CONTRACT_FILES = CORPUS_FILES.filter((file) => readContract(file).assertion !== undefined);
+assert.ok(HOOKED_CONTRACT_FILES.length > 0, "the committed corpus declares no assertion hook");
 
-function corpusOf(transform, name = "corpus") {
+function corpusOf(transform, name = "corpus", files = CORPUS_FILES) {
   const directory = tempDirectory(`smoke-contract-${name}-`);
-  for (const file of CORPUS_FILES) {
-    const rewritten = transform(JSON.parse(readFileSync(join(CONTRACT_DIRECTORY, file), "utf8")), file);
+  for (const file of files) {
+    const rewritten = transform(readContract(file), file);
     if (rewritten !== null) writeFileSync(join(directory, file), JSON.stringify(rewritten), "utf8");
   }
   return directory;
@@ -181,10 +185,7 @@ function corpusOf(transform, name = "corpus") {
 function hookCorpus(files) {
   const assertionDirectory = tempDirectory("smoke-contract-hooks-");
   for (const [name, source] of Object.entries(files)) writeFileSync(join(assertionDirectory, name), source, "utf8");
-  const contractDirectory = corpusOf(
-    (raw) => (raw.assertion === undefined ? raw : { ...raw, assertion: "probe_hook" }),
-    "hooked",
-  );
+  const contractDirectory = corpusOf((raw) => ({ ...raw, assertion: "probe_hook" }), "hooked", HOOKED_CONTRACT_FILES);
   return { assertionDirectory, contractDirectory };
 }
 
@@ -629,7 +630,7 @@ const COVERAGE_PROBES = Object.freeze([
     code: "runner_missing",
     probe: () =>
       checkContractCoverage({
-        contractDirectory: corpusOf((raw) => raw, "no-runner"),
+        contractDirectory: corpusOf((raw) => raw, "no-runner", [CORPUS_FILES[0]]),
         runnerDirectory: tempDirectory("smoke-contract-norunner-"),
         routeFor: () => ({ route: null, gate: null, problem: { code: "stardew_action_gate_route_absent" } }),
       }),
@@ -1105,8 +1106,8 @@ const PROMOTED = () => ({ route: "contract", gate: "contracts/smoke/probe.json",
  * runners state exactly the clauses their contracts already cover: one evidence key compared to a literal, and one
  * observation family read after the dispatch.
  */
-const COMPARED_RUNNER_DIRECTORY = mkdtempSync(join(tmpdir(), "smoke-contract-compared-"));
-process.once("exit", () => rmSync(COMPARED_RUNNER_DIRECTORY, { recursive: true, force: true }));
+const COMPARED_RUNNER_DIRECTORY = canonicalTestRoot("smoke-contract-compared-");
+process.once("exit", () => removeTestRoot(COMPARED_RUNNER_DIRECTORY));
 writeFileSync(
   join(COMPARED_RUNNER_DIRECTORY, runnerFileName("mount_transport")),
   `export async function runMountTransportSmoke(client, receipts) {
@@ -1260,21 +1261,25 @@ test("a contract that drops an assertion its runner makes is refused, naming the
   const stripped = await checkContractCoverage({
     runnerDirectory: COMPARED_RUNNER_DIRECTORY,
     routeFor: PROMOTED,
-    contractDirectory: corpusOf((raw, file) => {
-      // The subject has to LOSE the clause when the declaration goes, so the declaration is the only thing standing
-      // between the runner's assertion and a drop: delete one evidence entry and declare that same entry.
-      const next = { ...raw };
-      if (file === subject) {
-        const { [evidenceSubject.key]: _dropped, ...rest } = raw.evidence;
-        next.evidence = rest;
-        next.unasserted = {
-          ...(raw.unasserted ?? {}),
-          [`evidence.${evidenceSubject.key}`]: `${evidenceSubject.key} is declared here so this falsifier has a clause to lose when declarations are stripped`,
-        };
-      }
-      delete next.unasserted;
-      return next;
-    }, "undeclared"),
+    contractDirectory: corpusOf(
+      (raw, file) => {
+        // The subject has to LOSE the clause when the declaration goes, so the declaration is the only thing standing
+        // between the runner's assertion and a drop: delete one evidence entry and declare that same entry.
+        const next = { ...raw };
+        if (file === subject) {
+          const { [evidenceSubject.key]: _dropped, ...rest } = raw.evidence;
+          next.evidence = rest;
+          next.unasserted = {
+            ...(raw.unasserted ?? {}),
+            [`evidence.${evidenceSubject.key}`]: `${evidenceSubject.key} is declared here so this falsifier has a clause to lose when declarations are stripped`,
+          };
+        }
+        delete next.unasserted;
+        return next;
+      },
+      "undeclared",
+      CORPUS_FILES,
+    ),
   });
   const error = expectRefusal(() => assertContractCoverage(stripped), "drops_a_runner_assertion");
   // The inverse: what the declarations excuse is exactly what the gate reports once they are gone. A declaration
@@ -1301,18 +1306,16 @@ test("a declaration that outlives its clause is refused, so an exemption expires
     runnerDirectory: COMPARED_RUNNER_DIRECTORY,
     routeFor: PROMOTED,
     contractDirectory: corpusOf(
-      (raw, file) =>
-        file === subject
-          ? {
-              ...raw,
-              unasserted: {
-                ...(raw.unasserted ?? {}),
-                "evidence.not_a_clause":
-                  "not_a_clause names no clause any runner asserts, so this exemption excuses nothing at all",
-              },
-            }
-          : raw,
+      (raw) => ({
+        ...raw,
+        unasserted: {
+          ...(raw.unasserted ?? {}),
+          "evidence.not_a_clause":
+            "not_a_clause names no clause any runner asserts, so this exemption excuses nothing at all",
+        },
+      }),
       "stale-declaration",
+      [subject],
     ),
   });
   const error = expectRefusal(() => assertContractCoverage(stale), "unasserted_clause_unknown");
@@ -1328,11 +1331,9 @@ test("a contract that states a covered clause wrongly is refused, so the compari
     runnerDirectory: COMPARED_RUNNER_DIRECTORY,
     routeFor: PROMOTED,
     contractDirectory: corpusOf(
-      (raw, file) =>
-        file === `${evidenceSubject.action}.json`
-          ? { ...raw, evidence: { ...raw.evidence, [evidenceSubject.key]: wrong } }
-          : raw,
+      (raw) => ({ ...raw, evidence: { ...raw.evidence, [evidenceSubject.key]: wrong } }),
       "wrong-value",
+      [`${evidenceSubject.action}.json`],
     ),
   });
   const valueError = expectRefusal(() => assertContractCoverage(wrongValue), "drops_a_runner_assertion");
@@ -1352,12 +1353,15 @@ test("a contract that states a covered clause wrongly is refused, so the compari
   const missingWorld = await checkContractCoverage({
     runnerDirectory: COMPARED_RUNNER_DIRECTORY,
     routeFor: PROMOTED,
-    contractDirectory: corpusOf((raw, file) => {
-      if (file !== `${worldClause.action}.json`) return raw;
-      const next = { ...raw };
-      delete next.worldAfter;
-      return next;
-    }, "missing-world"),
+    contractDirectory: corpusOf(
+      (raw) => {
+        const next = { ...raw };
+        delete next.worldAfter;
+        return next;
+      },
+      "missing-world",
+      [`${worldClause.action}.json`],
+    ),
   });
   const worldError = expectRefusal(() => assertContractCoverage(missingWorld), "drops_a_runner_assertion");
   assert.ok(
@@ -1404,11 +1408,7 @@ async function coverageWithRunner(source, contractDirectory = CONTRACT_DIRECTORY
   return checkContractCoverage({ contractDirectory, runnerDirectory, routeFor: PROMOTED });
 }
 
-const withoutAfterStale = (raw, file) => {
-  if (file !== "toggle_animal_door.json") return raw;
-  const { afterStale, ...rest } = raw;
-  return rest;
-};
+const withoutAfterStale = ({ afterStale, ...rest }) => rest;
 
 test("a runner that reads the world after its stale re-send is a clause, and the block is what covers it", async () => {
   const declared = await coverageWithRunner(RE_READING_RUNNER);
@@ -1432,7 +1432,8 @@ test("a runner that reads the world after its stale re-send is a clause, and the
 });
 
 test("a contract that drops the afterStale block its runner's re-read needs is refused by name", async () => {
-  const stripped = await coverageWithRunner(RE_READING_RUNNER, corpusOf(withoutAfterStale, "class-stripped"));
+  const classCorpus = corpusOf(withoutAfterStale, "class-stripped", ["toggle_animal_door.json"]);
+  const stripped = await coverageWithRunner(RE_READING_RUNNER, classCorpus);
   const error = expectRefusal(() => assertContractCoverage(stripped), "drops_a_runner_assertion");
   assert.ok(
     error.message.includes("toggle_animal_door:afterStale"),
@@ -1566,12 +1567,15 @@ test("a clause a hook declares is covered on its own key, and the same clause dr
 
   // The control: the same contract without its `assertion` key. The clause has nowhere to live, so it is a DROP -
   // which is what the ORIGINAL defect declared in words and left untested.
-  const unhooked = corpusOf((raw) => {
-    if (raw.assertion === undefined) return raw;
-    const next = { ...raw };
-    delete next.assertion;
-    return next;
-  }, "unhooked");
+  const unhooked = corpusOf(
+    (raw) => {
+      const next = { ...raw };
+      delete next.assertion;
+      return next;
+    },
+    "unhooked",
+    HOOKED_CONTRACT_FILES,
+  );
   const without = await checkContractCoverage({ contractDirectory: unhooked, runnerDirectory: runners, routeFor });
   const error = expectRefusal(() => assertContractCoverage(without), "drops_a_runner_assertion");
   assert.ok(

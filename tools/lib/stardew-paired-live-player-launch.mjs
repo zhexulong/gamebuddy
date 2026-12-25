@@ -55,6 +55,13 @@ const DEFAULT_DISCOVERY_POLL_INTERVAL_MS = 100;
 const DEFAULT_AI_POLL_INTERVAL_MS = 250;
 const MIN_SERVICE_HOLD_MS = 30_000;
 const MAX_SERVICE_HOLD_MS = 3_600_000;
+const WINDOWS_ENVIRONMENT_KEYS = new Map([
+  ["SYSTEMROOT", "SystemRoot"],
+  ["WINDIR", "WINDIR"],
+  ["TEMP", "TEMP"],
+  ["TMP", "TMP"],
+  ["USERPROFILE", "USERPROFILE"],
+]);
 
 export { buildExternalGameProbeEnvironment };
 
@@ -323,9 +330,10 @@ export function buildPairedLiveAiClientEnvironment({
     throw new Error("paired_live_launch_generation_invalid");
   if (!validWindowMode(windowMode)) throw new Error("paired_live_window_mode_invalid");
   const environment = {};
-  for (const name of ["SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE"]) {
-    const value = baseEnvironment?.[name];
-    if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[name] = value;
+  for (const [name, value] of Object.entries(baseEnvironment ?? {})) {
+    const canonical = WINDOWS_ENVIRONMENT_KEYS.get(name.toUpperCase());
+    if (canonical === undefined) continue;
+    if (typeof value === "string" && value.length > 0 && !value.includes("\0")) environment[canonical] = value;
   }
   if (environment.SystemRoot === undefined || environment.WINDIR === undefined)
     throw new Error("paired_live_ai_client_environment_unavailable");
@@ -477,7 +485,8 @@ export async function waitForPairedLiveAiClient({
   for (;;) {
     const recorded = failureReason();
     if (typeof recorded === "string" && recorded.length > 0) throw new Error(recorded);
-    const log = await readTextFile(aiLogPath);
+    const rawLog = await readTextFile(aiLogPath);
+    const log = rawLog.includes("\0") ? rawLog.replaceAll("\0", "") : rawLog;
     if (log.includes(marker)) return true;
     const failure = parsePairedLiveProbeFailure(await readTextFile(evidencePath));
     if (failure !== null)

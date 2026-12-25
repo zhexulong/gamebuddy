@@ -15,7 +15,7 @@ namespace GameBuddy.Desktop.Tests.Fixtures;
 /// </summary>
 internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
 {
-    private BootstrapHandshakeHarness(DisposableInstalledGuardianGeneration generation, CurrentUserRootLayout layout, InstalledGenerationSelection selection, AdmittedHostRuntime runtime, RuntimeSupervisor supervisor)
+    private BootstrapHandshakeHarness(DisposableInstalledGeneration generation, CurrentUserRootLayout layout, InstalledGenerationSelection selection, AdmittedHostRuntime runtime, RuntimeSupervisor supervisor)
     {
         Generation = generation;
         Layout = layout;
@@ -24,7 +24,7 @@ internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
         Supervisor = supervisor;
     }
 
-    internal DisposableInstalledGuardianGeneration Generation { get; }
+    internal DisposableInstalledGeneration Generation { get; }
     internal CurrentUserRootLayout Layout { get; }
     internal InstalledGenerationSelection Selection { get; }
     internal AdmittedHostRuntime Runtime { get; }
@@ -43,7 +43,7 @@ internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
     /// </summary>
     internal static async Task<BootstrapHandshakeHarness> CreateAsync(string? refusal = null, string? statusPlan = null, TimeSpan? silenceTimeout = null, string? acknowledgementPlan = null, string? reclamationPlan = null)
     {
-        var generation = await DisposableInstalledGuardianGeneration.BuildAsync();
+        var generation = await DisposableInstalledGeneration.BuildForHandshakeAsync();
         try
         {
             generation.ReplaceHostRuntimeWithFixture();
@@ -60,7 +60,11 @@ internal sealed class BootstrapHandshakeHarness : IAsyncDisposable
                 if (statusPlan is not null) File.WriteAllText(Path.Combine(layout.DataRoot, "desktop-host-runtime-fixture.status.json"), statusPlan, new UTF8Encoding(false));
                 if (acknowledgementPlan is not null) File.WriteAllText(Path.Combine(layout.DataRoot, "desktop-host-runtime-fixture.ack.json"), acknowledgementPlan, new UTF8Encoding(false));
                 if (reclamationPlan is not null) File.WriteAllText(Path.Combine(layout.DataRoot, "desktop-host-runtime-fixture.reclaim.json"), reclamationPlan, new UTF8Encoding(false));
-                var supervisor = new RuntimeSupervisor { BootstrapSilenceTimeoutForTesting = silenceTimeout };
+                var supervisor = new RuntimeSupervisor
+                {
+                    BootstrapSilenceTimeoutForTesting = silenceTimeout,
+                    PresentationHandoffWaitForTesting = TimeSpan.FromMilliseconds(100),
+                };
                 return new BootstrapHandshakeHarness(generation, layout, selection, runtime, supervisor);
             }
             catch

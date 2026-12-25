@@ -355,7 +355,7 @@ test("a day whose task IS farm work is judged against that farm work, with its o
     const { out } = breadth(options, ["--run", options.runDir, "--log-dir", options.logs]);
     assert.match(
       line(out, "action_breadth_day_family:"),
-      /day 1 · day_task=water_and_harvest day_family=yes · attempted 3 of 4 · succeeded 2 of 3 executions \(rejected 1\)/u,
+      /day 1 · day_task=water_and_harvest day_family=yes · attempted 3 of 3 · succeeded 2 of 3 executions \(rejected 1\)/u,
       "the same row judges a farm day against the farm actions that day named",
     );
     assert.match(line(out, "action_breadth_action: harvest_crop"), /day_task=water_and_harvest day_family=yes/u);
@@ -415,12 +415,12 @@ test("a bundle's own taskPurposes is the first authority for what each day asked
     const { out } = breadth(options, ["--run", options.runDir, "--log-dir", options.logs]);
     assert.match(
       line(out, "action_breadth_day:"),
-      /^action_breadth_day: day 1 · day_task=water_and_harvest · family \{harvest_crop,scythe_crop,plant_seed,water_crop\} · source result\.json - the bundle's own taskPurposes$/u,
+      /^action_breadth_day: day 1 · day_task=water_and_harvest · family \{harvest_crop,plant_seed,water_crop\} · source result\.json - the bundle's own taskPurposes$/u,
       "the run's own declaration answers before any session record, and a run that ended is not marked partial",
     );
     assert.match(
       line(out, "action_breadth_day_family:"),
-      /day 1 · day_task=water_and_harvest day_family=yes · attempted not_measured:no_per_action_execution_count of 4 · succeeded not_measured:no_per_execution_settlement_read/u,
+      /day 1 · day_task=water_and_harvest day_family=yes · attempted not_measured:no_per_action_execution_count of 3 · succeeded not_measured:no_per_execution_settlement_read/u,
       "a bundle publishes executions without a settlement per execution and without a per-action count, and the reading says which half is missing instead of printing `0 of 4`",
     );
   } finally {

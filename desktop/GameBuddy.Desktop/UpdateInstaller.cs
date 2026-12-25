@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace GameBuddy.Desktop;
 
@@ -41,7 +43,14 @@ internal static class UpdateInstaller
         string? Reason = null);
 
     private const string StagingDirectoryName = ".updates";
+    private const string ActiveMarkerFileName = ".update-active";
     private const string InstallerFileName = "GameBuddy.Setup.exe";
+
+    /// <summary>
+    /// The explicit updater-active marker published before the first network request and removed on every exit.
+    /// A temporary-data clear reads its presence as an update in flight even before `.updates` exists.
+    /// </summary>
+    internal static string ActiveMarkerPath(string programRoot) => Path.Combine(programRoot, ActiveMarkerFileName);
 
     /// <summary>Any redirect at all is a refusal: the pinned URL is the anchor, and a hop is where it stops holding.</summary>
     internal static bool IsRedirect(HttpStatusCode status) => (int)status is >= 300 and < 400;
@@ -85,53 +94,95 @@ internal static class UpdateInstaller
         Func<string, Task<byte[]?>>? download = null,
         Action<string>? handOff = null)
     {
-        var check = await UpdateCheck.CheckAsync(programRoot, source, cancellationToken).ConfigureAwait(false);
-        switch (check.Verdict)
+        var markerPath = ActiveMarkerPath(programRoot);
+        if (File.Exists(markerPath))
         {
-            case UpdateCheck.Verdict.Available:
-                break;
-            case UpdateCheck.Verdict.UpToDate:
-                // Pillar 4: nothing here installs a version that is not strictly newer.
-                return new Result(Outcome.NotNewer, Version: check.AvailableVersion, Reason: "not_newer");
-            default:
-                return new Result(Outcome.Unusable, Reason: check.Reason ?? check.Verdict.ToString());
+            return new Result(Outcome.StagingFailed, Reason: "update_already_active");
         }
 
-        if (!ReleaseManifest.TryParse(await ReadSourceAsync(source, cancellationToken).ConfigureAwait(false) ?? [], out var manifest, out var manifestReason))
-        {
-            return new Result(Outcome.Unusable, Reason: manifestReason);
-        }
-
-        byte[]? body;
+        var markerCreated = false;
         try
         {
-            body = await (download ?? (url => DownloadAsync(url, cancellationToken)))(manifest.DownloadUrl).ConfigureAwait(false);
+            try
+            {
+                await using var stream = new FileStream(markerPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                markerCreated = true;
+                var marker = new UTF8Encoding(false).GetBytes($"{{\"schema\":\"gamebuddy-update-active/v1\",\"pid\":{Environment.ProcessId}}}\n");
+                await stream.WriteAsync(marker, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return new Result(Outcome.StagingFailed, Reason: File.Exists(markerPath) ? "update_already_active" : "updater_marker_unwritable");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new Result(Outcome.StagingFailed, Reason: "updater_marker_unwritable");
+            }
+
+            var check = await UpdateCheck.CheckAsync(programRoot, source, cancellationToken).ConfigureAwait(false);
+            switch (check.Verdict)
+            {
+                case UpdateCheck.Verdict.Available:
+                    break;
+                case UpdateCheck.Verdict.UpToDate:
+                    // Pillar 4: nothing here installs a version that is not strictly newer.
+                    return new Result(Outcome.NotNewer, Version: check.AvailableVersion, Reason: "not_newer");
+                default:
+                    return new Result(Outcome.Unusable, Reason: check.Reason ?? check.Verdict.ToString());
+            }
+
+            if (!ReleaseManifest.TryParse(await ReadSourceAsync(source, cancellationToken).ConfigureAwait(false) ?? [], out var manifest, out var manifestReason))
+            {
+                return new Result(Outcome.Unusable, Reason: manifestReason);
+            }
+
+            byte[]? body;
+            try
+            {
+                body = await (download ?? (url => DownloadAsync(url, cancellationToken)))(manifest.DownloadUrl).ConfigureAwait(false);
+            }
+            catch (HttpRequestException exception)
+            {
+                return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: exception.Message);
+            }
+
+            if (body is null) return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: "unreachable");
+
+            if (!Matches(body, manifest.InstallerBytes, manifest.InstallerSha256, out var mismatch))
+            {
+                return new Result(Outcome.DigestMismatch, Version: manifest.Version, Reason: mismatch);
+            }
+
+            try
+            {
+                var staged = await StageAsync(programRoot, body, cancellationToken).ConfigureAwait(false);
+                handOff?.Invoke(staged);
+                return new Result(Outcome.Staged, staged, manifest.Version);
+            }
+            catch (IOException exception)
+            {
+                return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
+            }
         }
-        catch (HttpRequestException exception)
+        finally
         {
-            return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: exception.Message);
+            if (markerCreated) TryDeleteActiveMarker(markerPath);
         }
+    }
 
-        if (body is null) return new Result(Outcome.DownloadFailed, Version: manifest.Version, Reason: "unreachable");
-
-        if (!Matches(body, manifest.InstallerBytes, manifest.InstallerSha256, out var mismatch))
-        {
-            return new Result(Outcome.DigestMismatch, Version: manifest.Version, Reason: mismatch);
-        }
-
+    private static void TryDeleteActiveMarker(string markerPath)
+    {
         try
         {
-            var staged = await StageAsync(programRoot, body, cancellationToken).ConfigureAwait(false);
-            handOff?.Invoke(staged);
-            return new Result(Outcome.Staged, staged, manifest.Version);
+            File.Delete(markerPath);
         }
-        catch (IOException exception)
+        catch
         {
-            return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            return new Result(Outcome.StagingFailed, Version: manifest.Version, Reason: exception.Message);
+            // A marker that cannot be removed keeps the clear refused, which is the safe answer.
         }
     }
 
@@ -175,21 +226,59 @@ internal static class UpdateInstaller
         }
     }
 
+    /// <summary>The hosts a release asset may be served from: GitHub itself and its asset delivery.</summary>
+    private static readonly string[] AllowedDownloadHosts =
+    [
+        "github.com",
+        "release-assets.githubusercontent.com",
+    ];
+
+    private const int MaxDownloadRedirects = 3;
+
+    /// <summary>
+    /// Whether a hop stays inside GitHub's own asset delivery.
+    ///
+    /// Measured on the published release: `github.com/.../download/...` answers 302 to `release-assets.githubusercontent.com`.
+    /// Refusing every redirect made every real download fail, so a hop is accepted for those two hosts only - and never for
+    /// another host, which is what a redirect out of the pin would look like.
+    /// </summary>
+    internal static bool AllowedDownloadHost(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps &&
+        AllowedDownloadHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
+
     private static async Task<byte[]?> DownloadAsync(string url, CancellationToken cancellationToken)
     {
         using var handler = new HttpClientHandler
         {
-            // Pillar 1: no automatic hop. A 3xx is reported instead, because the pinned URL is the whole anchor.
+            // No automatic redirect: each hop is decided here, so a hop out of the pinned hosts is a refusal rather than
+            // something the HTTP stack does on the caller's behalf.
             AllowAutoRedirect = false,
         };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) };
-        using var response = await client.GetAsync(new Uri(url), CancellationToken.None).ConfigureAwait(false);
-        if (IsRedirect(response.StatusCode)) return null;
-        if (!response.IsSuccessStatusCode) return null;
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        return buffer.ToArray();
+        var current = new Uri(url);
+        for (var hop = 0; hop <= MaxDownloadRedirects; hop++)
+        {
+            if (!AllowedDownloadHost(current)) return null;
+            using var response = await client
+                .GetAsync(current, HttpCompletionOption.ResponseHeadersRead, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (IsRedirect(response.StatusCode))
+            {
+                var location = response.Headers.Location;
+                if (location is null) return null;
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+                continue;
+            }
+
+            if (!response.IsSuccessStatusCode) return null;
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+            return buffer.ToArray();
+        }
+
+        // More hops than GitHub's own delivery needs: refused rather than chased.
+        return null;
     }
 
     private static async Task<byte[]?> ReadSourceAsync(string source, CancellationToken cancellationToken)
@@ -210,20 +299,192 @@ internal static class UpdateInstaller
     /// <summary>
     /// Starts the staged installer after this process exits, and returns immediately.
     ///
-    /// The installer refuses to run while the product runs, and this process *is* the product, so the hand-off is a delayed
-    /// launch rather than a direct one. The delay is the smallest interval that reliably outlives this process; the installer's
-    /// own guard remains the authority if it does not.
+    /// The installer refuses to run while the product runs, and this process *is* the product, so the hand-off is a
+    /// detached helper rather than a direct launch. The helper waits for this process to exit, launches the staged
+    /// installer with `install`, retries a bounded number of times while the installer reports the product still
+    /// running, and records its outcome beside the staging directory. The script travels as an encoded command, so the
+    /// staged path is never reinterpreted by a command processor, and the helper runs through the shell so it outlives
+    /// this process.
     /// </summary>
     internal static void HandOff(string stagedPath)
     {
-        var command = $"/c ping -n 3 127.0.0.1 >nul & start \"\" \"{stagedPath}\" install";
-        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        var resultPath = HandOffResultPath(stagedPath);
+        TryWriteHandOffResult(resultPath, "pending");
+        var start = BuildHandOffStart(
+            stagedPath,
+            resultPath,
+            Environment.ProcessId,
+            waitForParentExitMs: 60_000,
+            installerWaitMs: 600_000);
+        try
         {
-            FileName = "cmd.exe",
-            Arguments = command,
+            using var process = Process.Start(start)
+                ?? throw new InvalidOperationException("the update hand-off helper did not start");
+        }
+        catch (Exception exception) when (
+            exception is InvalidOperationException
+                or System.ComponentModel.Win32Exception
+                or IOException
+                or UnauthorizedAccessException)
+        {
+            TryWriteHandOffResult(resultPath, "failed:helper_not_started");
+            throw;
+        }
+    }
+
+    internal static string HandOffResultPath(string stagedPath)
+    {
+        var attempt = Path.GetDirectoryName(Path.GetFullPath(stagedPath));
+        var staging = attempt is null ? null : Path.GetDirectoryName(attempt);
+        if (string.IsNullOrEmpty(staging) ||
+            !StringComparer.OrdinalIgnoreCase.Equals(Path.GetFileName(staging), StagingDirectoryName))
+        {
+            throw new ArgumentException("the staged installer is not inside the staging directory", nameof(stagedPath));
+        }
+
+        return Path.Combine(staging, "last-handoff.txt");
+    }
+
+    internal static ProcessStartInfo BuildHandOffStart(
+        string stagedPath,
+        string resultPath,
+        int waitForProcessId,
+        int waitForParentExitMs,
+        int installerWaitMs,
+        int attempts = 3,
+        int retryDelayMs = 2_000)
+    {
+        var script = BuildHandOffScript(
+            stagedPath,
+            resultPath,
+            waitForProcessId,
+            waitForParentExitMs,
+            installerWaitMs,
+            attempts,
+            retryDelayMs);
+        return BuildPowerShellStart(script);
+    }
+
+    internal static string BuildHandOffScript(
+        string stagedPath,
+        string resultPath,
+        int waitForProcessId,
+        int waitForParentExitMs,
+        int installerWaitMs,
+        int attempts,
+        int retryDelayMs)
+    {
+        var stagedLiteral = QuotePowerShellLiteral(stagedPath);
+        var resultLiteral = QuotePowerShellLiteral(resultPath);
+        var stderrLiteral = QuotePowerShellLiteral(resultPath + ".stderr");
+        return $$"""
+            $ErrorActionPreference = 'Stop'
+            $staged = {{stagedLiteral}}
+            $result = {{resultLiteral}}
+            $stderr = {{stderrLiteral}}
+            $parentId = {{waitForProcessId}}
+            $waitForParentMs = {{waitForParentExitMs}}
+            $installerWaitMs = {{installerWaitMs}}
+            $attempts = {{attempts}}
+            $retryDelayMs = {{retryDelayMs}}
+            function Write-Result([string]$text) {
+                try {
+                    $directory = [IO.Path]::GetDirectoryName($result)
+                    if ($directory -and -not [IO.Directory]::Exists($directory)) {
+                        [void][IO.Directory]::CreateDirectory($directory)
+                    }
+                    [IO.File]::WriteAllText($result, $text)
+                } catch { }
+            }
+            Write-Result 'pending'
+            if ($parentId -gt 0) {
+                $parent = $null
+                try { $parent = [Diagnostics.Process]::GetProcessById($parentId) } catch { }
+                if ($null -ne $parent) {
+                    try { [void]$parent.WaitForExit($waitForParentMs) } finally { $parent.Dispose() }
+                    Start-Sleep -Milliseconds 150
+                }
+            }
+            if (-not [IO.File]::Exists($staged)) {
+                Write-Result 'failed:missing_installer'
+                exit 1
+            }
+            for ($attempt = 1; $attempt -le $attempts; $attempt++) {
+                $process = $null
+                try {
+                    $process = Start-Process -FilePath $staged -ArgumentList 'install' -PassThru -WindowStyle Hidden -RedirectStandardError $stderr
+                    if ($null -ne $process) { try { $null = $process.Handle } catch { } }
+                } catch {
+                    $process = $null
+                }
+                if ($null -eq $process) {
+                    if ($attempt -lt $attempts) {
+                        Start-Sleep -Milliseconds $retryDelayMs
+                        continue
+                    }
+                    Write-Result ('failed:launch:' + $attempt)
+                    exit 1
+                }
+                $exited = $process.WaitForExit($installerWaitMs)
+                if (-not $exited) {
+                    try { $process.Dispose() } catch { }
+                    Write-Result 'failed:timeout'
+                    exit 1
+                }
+                $code = $null
+                try { $code = $process.ExitCode } catch { }
+                $process.Dispose()
+                if ($code -eq 0) {
+                    Write-Result 'installed'
+                    exit 0
+                }
+                $detail = ''
+                try {
+                    if ([IO.File]::Exists($stderr)) { $detail = ([IO.File]::ReadAllText($stderr)).Trim() }
+                } catch { }
+                if ($detail -like '*installer_product_running*') {
+                    if ($attempt -lt $attempts) {
+                        Start-Sleep -Milliseconds $retryDelayMs
+                        continue
+                    }
+                    Write-Result 'failed:product_running'
+                    exit 1
+                }
+                if ($null -eq $code) { $code = 'unknown' }
+                Write-Result ('failed:exit:' + $code)
+                exit 1
+            }
+            """;
+    }
+
+    internal static string QuotePowerShellLiteral(string value) => $"'{value.Replace("'", "''")}'";
+
+    internal static string PowerShellExecutablePath() =>
+        Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
+    private static ProcessStartInfo BuildPowerShellStart(string script)
+    {
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        return new ProcessStartInfo(
+            PowerShellExecutablePath(),
+            $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}")
+        {
             CreateNoWindow = true,
-            UseShellExecute = false,
-            WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-        });
+            UseShellExecute = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+        };
+    }
+
+    private static void TryWriteHandOffResult(string resultPath, string outcome)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(resultPath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            File.WriteAllText(resultPath, outcome);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 }

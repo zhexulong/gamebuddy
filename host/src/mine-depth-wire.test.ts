@@ -18,7 +18,9 @@ import { newEnvelope, validateBridgeMessage } from "./games/stardew/bridge/proto
  * THE FRAME IS THE GOLDEN REPLAY'S OWN, not a hand-written projection: a scope built here would be a second spelling of the
  * scope the wire actually carries, and the first version of this file failed on exactly that (`invalid_scope`).
  */
-const golden = JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "fixtures", "bridge-v1", "golden-sequence.json"), "utf8"));
+const golden = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "..", "fixtures", "bridge-v1", "golden-sequence.json"), "utf8"),
+);
 const scope = golden.scope;
 const nowMs = golden.nowMs;
 const goldenSnapshot = golden.messages.find((message: { type: string }) => message.type === "snapshot").payload;

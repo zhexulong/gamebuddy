@@ -116,30 +116,6 @@ export const OPEN = Object.freeze([
     why: "an empty composer withholds 'keep this draft'; self-evident, and still unstated",
   },
   {
-    file: "src/components/GameStatePanel.tsx",
-    predicate: "lifecycle.activation.active || session.controls.installationRequired",
-    expires: "2027-01-31",
-    why: "half in flight, half 'install the game first' - the second half says nothing",
-  },
-  {
-    file: "src/components/GameStatePanel.tsx",
-    predicate: "session.stop.active || session.stop.blocked",
-    expires: "2027-01-31",
-    why: "'blocked' names another running operation, and no sentence says which",
-  },
-  {
-    file: "src/components/GameStatePanel.tsx",
-    predicate: "session.disconnect.active || session.disconnect.blocked",
-    expires: "2027-01-31",
-    why: "same shape as Stop beside it",
-  },
-  {
-    file: "src/components/GameStatePanel.tsx",
-    predicate: 'state.kind === "confirming"',
-    expires: "2027-01-31",
-    why: "the control is withheld while its own confirmation is open",
-  },
-  {
     file: "src/components/MessageBubble.tsx",
     predicate: "busy || !canSave",
     expires: "2027-01-31",

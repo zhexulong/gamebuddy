@@ -18,15 +18,27 @@
  *                   fails on `decision` (`one_session_of_this_run` instead of `contested`), exit 1.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { createRequire } from "node:module";
 
 // The kit is CommonJS beside the drivers it shares; `require` from an ESM test file is how every
 // `capture/*.test.mjs` reaches its subject when the subject is a `.cjs` module.
 const require = createRequire(import.meta.url);
+
+const testRoots = [];
+after(() => {
+  for (const root of testRoots) rmSync(root, { recursive: true, force: true });
+});
+
+function scratchRoot(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  testRoots.push(root);
+  return root;
+}
+
 const {
   attributeSmapiLog,
   createSmapiLogReading,
@@ -42,7 +54,7 @@ const OWN_MODS = `${DATA_ROOT}\\stardew-private-bootstrap\\131eb164-0000\\player
 const OWN_WORLD = "GameBuddyFarm_455241764";
 
 /** Another lane's mods path, as that lane's `--mods-path` wrote it into the same file. */
-const OTHER_MODS = "E:\\projects\\ai-game-companion\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
+const OTHER_MODS = "E:\\gb-fixtures\\.tmp\\multiplayer-loop-0c58ace1\\probe\\host";
 const OTHER_WORLD = "GameBuddyFixturePaired_453048112";
 
 /** A file as `readLogFile` shapes it; the fs path is exercised separately below. */
@@ -191,7 +203,7 @@ test("an empty file and an absent log directory are different answers, and neith
 });
 
 test("the files are found by SMAPI's own naming, and a rotated crash log is not one of them", () => {
-  const logDir = mkdtempSync(join(tmpdir(), "gb-smapi-attribution-"));
+  const logDir = scratchRoot("gb-smapi-attribution-");
   writeFileSync(
     join(logDir, "SMAPI-latest.txt"),
     [...header(OWN_MODS), `[03:29:51 TRACE game] Context: loaded save '${OWN_WORLD}'`].join("\r\n"),
@@ -307,8 +319,8 @@ test("the same file, joined on the slot the save line carries, is one session of
 const OWN_SAVE_LINE = "[05:01:53 TRACE game] SaveGame.Save() completed without exceptions.";
 
 test("the reading keeps a copy of each state it read, and its drain names the tick that held the last save line", () => {
-  const logDir = mkdtempSync(join(tmpdir(), "gb-smapi-keep-"));
-  const stateDir = mkdtempSync(join(tmpdir(), "gb-smapi-keep-state-"));
+  const logDir = scratchRoot("gb-smapi-keep-");
+  const stateDir = scratchRoot("gb-smapi-keep-state-");
   const logPath = join(logDir, "SMAPI-latest.txt");
   writeFileSync(
     logPath,

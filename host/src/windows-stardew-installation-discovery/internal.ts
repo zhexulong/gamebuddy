@@ -94,6 +94,12 @@ export type DiscoveryDiagnostic =
    * made a healthy scan look broken.
    */
   | "library-without-game"
+  /**
+   * The mod-loader probe threw or could not look at the folder, so the loader state is unknown rather
+   * than confirmed missing. Named separately because reporting it as `missing` claims the product
+   * checked a folder it never read.
+   */
+  | "mod-loader-unreadable"
   | "no-candidates"
   | "source-unavailable"
   | "candidate-invalid"

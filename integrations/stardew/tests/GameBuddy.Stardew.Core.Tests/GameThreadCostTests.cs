@@ -133,6 +133,8 @@ public sealed class GameThreadCostTests
     public void TheLine_RendersMillisecondsInInvariantCulture()
     {
         var lines = new List<string>();
+        CultureInfo previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
         GameThreadCost.Report = lines.Add;
         try
         {
@@ -143,9 +145,12 @@ public sealed class GameThreadCostTests
         finally
         {
             GameThreadCost.Report = null;
+            CultureInfo.CurrentCulture = previousCulture;
         }
 
         string line = LinesFor(lines, "req_milliseconds").Should().ContainSingle().Subject;
+        string total = line.Split(';').Single(field => field.StartsWith("total_ms=", StringComparison.Ordinal));
+        total.Should().MatchRegex(@"^total_ms=[0-9]+[.][0-9]{2}$", "the log line is parsed by the operator and tools in invariant culture, so a comma-decimal locale must not change it");
         TotalMs(line).Should().BeGreaterThanOrEqualTo(8d, "the line only exists when the node crossed the threshold");
     }
 

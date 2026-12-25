@@ -1,6 +1,7 @@
 using GameBuddy.Desktop.Tests.Fixtures;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 
@@ -34,12 +35,13 @@ public sealed class PresentationShellTests
         using var workspace = new TestWorkspace();
         await using var handoff = DesktopPresentationHandoff.Create(BootstrapId);
         var framePath = workspace.WriteFrame($"{{\"schema\":\"{DesktopPresentationHandoff.FrameSchema}\",\"protocolVersion\":1,\"bootstrapId\":\"{BootstrapId}\",\"launchUrl\":\"{Entry}\"}}");
-        using var child = StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath);
+        using var child = new OwnedProcess(StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath));
+        using var childHandle = ChildHandle(child.Process);
 
-        var outcome = await handoff.ReadEntryAsync(ChildHandle(child), TimeSpan.FromSeconds(20), CancellationToken.None);
+        var outcome = await handoff.ReadEntryAsync(childHandle, TimeSpan.FromSeconds(20), CancellationToken.None);
 
         Assert.True(outcome.Category == DesktopPresentationHandoffOutcome.Accepted,
-            $"category={outcome.Category} child_stderr={ChildStderr(child)}");
+            $"category={outcome.Category} child_stderr={ChildStderr(child.Process)}");
         Assert.NotNull(outcome.LaunchUrl);
         Assert.Equal(Entry, outcome.LaunchUrl!.AbsoluteUri);
         // The category is what the launcher records and shows; it is a fixed token and can never
@@ -61,9 +63,10 @@ public sealed class PresentationShellTests
         var framePath = workspace.WriteFrame($"{{\"schema\":\"{DesktopPresentationHandoff.FrameSchema}\",\"protocolVersion\":1,\"bootstrapId\":\"{BootstrapId}\",\"launchUrl\":\"{Entry}\"}}");
         // The admitted child is this sleeping Node process. The frame below is written by the
         // test process, which is a client this launch never admitted.
-        using var child = StartNodeProcess(workspace.IdleScriptPath, []);
+        using var child = new OwnedProcess(StartNodeProcess(workspace.IdleScriptPath, []));
+        using var childHandle = ChildHandle(child.Process);
 
-        var read = handoff.ReadEntryAsync(ChildHandle(child), TimeSpan.FromSeconds(20), CancellationToken.None);
+        var read = handoff.ReadEntryAsync(childHandle, TimeSpan.FromSeconds(20), CancellationToken.None);
         await WriteRawFrameAsync(DesktopPresentationHandoff.PipeName(BootstrapId), File.ReadAllText(framePath) + "\n");
         var outcome = await read;
 
@@ -81,10 +84,11 @@ public sealed class PresentationShellTests
     {
         using var workspace = new TestWorkspace();
         await using var handoff = DesktopPresentationHandoff.Create(BootstrapId);
-        using var child = StartNodeProcess(workspace.IdleScriptPath, []);
+        using var child = new OwnedProcess(StartNodeProcess(workspace.IdleScriptPath, []));
+        using var childHandle = ChildHandle(child.Process);
         var started = Stopwatch.StartNew();
 
-        var outcome = await handoff.ReadEntryAsync(ChildHandle(child), TimeSpan.FromMilliseconds(400), CancellationToken.None);
+        var outcome = await handoff.ReadEntryAsync(childHandle, TimeSpan.FromMilliseconds(400), CancellationToken.None);
 
         Assert.Equal(DesktopPresentationHandoffOutcome.Absent, outcome.Category);
         Assert.Null(outcome.LaunchUrl);
@@ -521,6 +525,37 @@ public sealed class PresentationShellTests
     }
 
     /// <summary>
+    /// A frame that is not exactly the one closed shape is refused without dispatching, and
+    /// the channel keeps serving the valid frame after it. Nothing in the malformed frame can
+    /// smuggle an extra fact or leave the listener stuck on a broken connection.
+    /// </summary>
+    [Theory]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v0\",\"protocolVersion\":1,\"intent\":\"open\"}\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":2,\"intent\":\"open\"}\n")]
+    [InlineData("{\"protocolVersion\":1,\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"intent\":\"open\"}\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":1,\"intent\":\"quit\"}\n")]
+    [InlineData("[]\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":1,\"intent\":\"open\"}\r\n")]
+    [InlineData("{\"schema\":\"gamebuddy-desktop-primary-intent/v1\",\"protocolVersion\":1,\"intent\":\"open\"}")]
+    public async Task The_primary_intent_pipe_refuses_a_malformed_frame(string frame)
+    {
+        var delivered = new List<PrimaryIntent>();
+        using var stopping = new CancellationTokenSource();
+        await using var pipe = PrimaryIntentPipe.Start(intent =>
+        {
+            lock (delivered) delivered.Add(intent);
+        }, stopping.Token);
+
+        await WriteRawFrameAsync(PrimaryIntentPipe.PipeName, frame);
+        await WriteRawFrameAsync(PrimaryIntentPipe.PipeName,
+            $"{{\"schema\":\"{PrimaryIntentPipe.FrameSchema}\",\"protocolVersion\":1,\"intent\":\"focus\"}}\n");
+        await WaitFor(() => Count(delivered) == 1);
+
+        Assert.Equal(new[] { PrimaryIntent.Focus }, Snapshot(delivered));
+        stopping.Cancel();
+    }
+
+    /// <summary>
     /// The primary instance answers that channel for the whole life of the process.
     ///
     /// Catches the shipped defect this test was written for: nothing started the listener at all, so
@@ -660,7 +695,7 @@ public sealed class PresentationShellTests
         Assert.DoesNotContain("Presentation.Open()", source, StringComparison.Ordinal);
         Assert.Contains("DesktopBrowserPresenter Presentation { get; init; } = new();", source, StringComparison.Ordinal);
         Assert.Contains("if (presentation.LaunchUrl is not null)", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("throw new GuardianLaunchUnavailableException(presentation", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("throw new HostLaunchUnavailableException(presentation", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -685,12 +720,13 @@ public sealed class PresentationShellTests
         using var workspace = new TestWorkspace();
         await using var handoff = DesktopPresentationHandoff.Create(BootstrapId);
         var framePath = workspace.WriteFrame(frame);
-        using var child = StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath);
+        using var child = new OwnedProcess(StartNodeClient(workspace.ClientScriptPath, DesktopPresentationHandoff.PipePath(BootstrapId), framePath));
+        using var childHandle = ChildHandle(child.Process);
 
-        var outcome = await handoff.ReadEntryAsync(ChildHandle(child), TimeSpan.FromSeconds(20), CancellationToken.None);
+        var outcome = await handoff.ReadEntryAsync(childHandle, TimeSpan.FromSeconds(20), CancellationToken.None);
 
         Assert.True(outcome.Category == DesktopPresentationHandoffOutcome.FrameRefused,
-            $"category={outcome.Category} child_stderr={ChildStderr(child)}");
+            $"category={outcome.Category} child_stderr={ChildStderr(child.Process)}");
         Assert.Null(outcome.LaunchUrl);
     }
 
@@ -713,10 +749,15 @@ public sealed class PresentationShellTests
 
     private static WindowsNative.SafeProcessHandle ChildHandle(Process child)
     {
-        // The handle is deliberately not owned here: the Process object owns the real handle, and
-        // the launcher only reads the child's process id through it.
-        return new WindowsNative.SafeProcessHandle(child.Handle);
+        // A fresh query handle owned by the wrapper: wrapping Process.Handle in a second owning
+        // SafeProcessHandle would let the GC close the Process object's own handle underneath it.
+        var handle = OpenProcess(WindowsNative.ProcessQueryLimitedInformation, inheritHandle: false, child.Id);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1)) throw new InvalidOperationException("Could not open the fixture process for its handle.");
+        return new WindowsNative.SafeProcessHandle(handle);
     }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
 
     /// <summary>
     /// What the client fixture said about not connecting. It is included in a failure so a broken
@@ -738,6 +779,31 @@ public sealed class PresentationShellTests
 
     private static Process StartNodeClient(string scriptPath, string pipeName, string framePath) =>
         StartNodeProcess(scriptPath, [pipeName, framePath]);
+
+    /// <summary>Owns a fixture child for the lifetime of the case, killing it on exit so no test leaves a process behind.</summary>
+    private sealed class OwnedProcess(Process process) : IDisposable
+    {
+        internal Process Process => process;
+
+        public void Dispose()
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(5_000);
+                }
+            }
+            catch (InvalidOperationException)
+            {
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+    }
 
     private static Process StartNodeProcess(string scriptPath, string[] arguments)
     {

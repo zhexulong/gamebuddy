@@ -34,6 +34,13 @@
 //   those two files and names the slot it attributed to.
 // source-expiry: when the launcher writes the clients' locales into the run's own artifacts (one line per client),
 //   retire this reader and read that field.
+export const gateDeclaration = {
+  id: "check-paired-run-locale",
+  domain: "data",
+  tier: "l2",
+  kind: "contract",
+};
+
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 

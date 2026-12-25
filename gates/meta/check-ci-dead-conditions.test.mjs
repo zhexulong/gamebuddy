@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { auditDeadConditions } from "./check-ci-dead-conditions.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const GATE = join(REPOSITORY_ROOT, "tools", "gates", "meta", "check-ci-dead-conditions.mjs");
+const GATE = join(REPOSITORY_ROOT, "gates", "meta", "check-ci-dead-conditions.mjs");
 const WORKFLOW_FILE = /\.ya?ml$/u;
 const roots = [];
 

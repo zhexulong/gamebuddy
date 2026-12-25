@@ -13,7 +13,7 @@
  *   3. THE LITERAL HALF IS CHECKED TOO. Replacing the literal a const rests on with a live engine read makes the same
  *      code name that field, so a producer edit cannot silently leave a const unearned.
  *   4. A ROW THAT REDUCES AN OBJECT TO A CATEGORY IS NAMED, per class and per fact: deleting the five `tree*` fields
- *      from `$defs.tileAreaRow` is `observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:hasMoss` and its
+ *      from `$defs.tileAreaCell` is `observation_row_reduces_an_object_to_a_category:tileAreaCell:Tree:hasMoss` and its
  *      `stump`/`tapped` siblings - the shipped defect, replayed against the wire that had it.
  *   5. WHAT IT CANNOT CHECK IS REPORTED. A row type whose producer this gate cannot find is `not_measured:<reason>`, and
  *      a tree with no row type at all is blocked (exit 2) rather than green.
@@ -27,8 +27,8 @@
  *   naming `treeChopSourceTargets:health` (this suite)
  * red-proof: inject  `crabPot.bait.Value.Stack` where the bait RESULT producer passes the literal `1` ->
  *   `observation_fact_pinned_to_a_constant` naming `baitCrabPotResultTargets:baitStack` (this suite)
- * red-proof: inject  the five `tree*` fields deleted from `$defs.tileAreaRow` -> `observation_row_reduces_an_object_to_a_category`
- *   naming `tileAreaRow:Tree:hasMoss`, `:stump` and `:tapped` (this suite)
+ * red-proof: inject  the five `tree*` fields deleted from `$defs.tileAreaCell` -> `observation_row_reduces_an_object_to_a_category`
+ *   naming `tileAreaCell:Tree:hasMoss`, `:stump` and `:tapped` (this suite)
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -37,10 +37,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-
-import { auditObservationPinning } from "./check-observation-not-pinned.mjs";
-import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { splice } from "../../tools/lib/fixture-splice.mjs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { auditObservationPinning } from "./check-observation-not-pinned.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 const GATE = fileURLToPath(new URL("./check-observation-not-pinned.mjs", import.meta.url));
@@ -107,9 +106,9 @@ test("a const the producer does not enforce is named, whatever the family publis
     violations.map((violation) => violation.code),
     [
       "observation_fact_pinned_to_a_constant:treeChopSourceTargets:health",
-      // AND the row it pinned: with the five tree facts deleted, `tileAreaRow` answers for a tree carrying none of them,
+      // AND the row it pinned: with the five tree facts deleted, `tileAreaCell` answers for a tree carrying none of them,
       // which is the second half of the same defect.
-      "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:health",
+      "observation_row_reduces_an_object_to_a_category:tileAreaCell:Tree:health",
     ],
     `the shipped pin must be red on its own: ${JSON.stringify(violations)}`,
   );
@@ -135,12 +134,12 @@ test("the literal half is checked: a const whose literal became a live read is n
 
 test("the shipped wire is RED: a tree reduced to a category, and four pins its producer never enforced", (t) => {
   const root = fixtureTree(t);
-  // HEAD AS IT WAS (measured 2026-11-30), replayed field for field: `tileAreaRow` had no tree fact at all, and the two
+  // HEAD AS IT WAS (measured 2026-11-30), replayed field for field: `tileAreaCell` had no tree fact at all, and the two
   // tree families pinned `health`/`moss`/`tapped` to constants their producer does not enforce. A promise about one
   // particular tree was unanswerable by any channel, and both halves of that are this gate's business.
   const path = join(root, SCHEMA);
   const schema = JSON.parse(readFileSync(path, "utf8"));
-  const row = schema.$defs.tileAreaRow;
+  const row = schema.$defs.tileAreaCell;
   for (const field of ["treeSpecies", "treeGrowthStage", "treeMoss", "treeStump", "treeTapped"]) {
     assert.ok(field in row.properties, `the fixture's tile row no longer declares ${field}`);
     delete row.properties[field];
@@ -157,8 +156,8 @@ test("the shipped wire is RED: a tree reduced to a category, and four pins its p
     .filter((code) => code.startsWith("observation_row_"))
     .sort();
   assert.deepEqual(unanswerable, [
-    "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:hasMoss",
-    "observation_row_reduces_an_object_to_a_category:tileAreaRow:Tree:health",
+    "observation_row_reduces_an_object_to_a_category:tileAreaCell:Tree:hasMoss",
+    "observation_row_reduces_an_object_to_a_category:tileAreaCell:Tree:health",
   ]);
   const pinned = violations
     .map((violation) => violation.code)
@@ -180,7 +179,7 @@ test("what it cannot check is reported as not measured rather than passed", (t) 
   splice(root, "integrations/stardew/TileAreaQuery.cs", "return new BridgeTileAreaRow(", "return null!; /*");
   const { notMeasured } = auditObservationPinning({ root });
   assert.ok(
-    notMeasured.some((line) => line.startsWith("tileAreaRow:")),
+    notMeasured.some((line) => line.startsWith("tileAreaCell:")),
     `a row type whose producer this gate cannot read must be reported, not passed: ${notMeasured.join(" | ")}`,
   );
 });

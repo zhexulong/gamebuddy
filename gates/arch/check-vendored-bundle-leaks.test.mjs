@@ -29,6 +29,16 @@ test("a build-machine path written with doubled separators is blocking", () => {
   assert.match(result.blocking[0].value, /ai-game-companion/u);
 });
 
+test("a bundler path written with escaped forward slashes normalises to the same absolute path", () => {
+  const backslash = String.fromCharCode(92);
+  const slash = "/";
+  const escaped = `${backslash}${slash}home${backslash}${slash}runner${backslash}${slash}work`;
+  const result = inspect(`var __filename = "${escaped}";`);
+  assert.equal(result.blocking.length, 0, JSON.stringify(result));
+  assert.equal(result.reported.length, 1, JSON.stringify(result));
+  assert.match(result.reported[0].value, /^\/home\/runner\/work$/u);
+});
+
 test("a raw single-separator build-machine path is blocking too", () => {
   const result = inspect('var __dirname = "E:\\projects\\ai-game-companion\\vendor\\x";');
   assert.equal(result.blocking.length, 1, JSON.stringify(result));

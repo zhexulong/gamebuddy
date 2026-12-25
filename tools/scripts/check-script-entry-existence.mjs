@@ -103,7 +103,10 @@ function readPackageManifest(pkgRel, { fromIndex, fromGitHead }) {
 function resolveRef(tracked, ref, base) {
   const clean = ref.replace(/["'`]$/, "");
   if (/[*?[\]]/.test(clean)) return null;
-  return tracked.has(repoRelative(clean, base)) ? clean : null;
+  const relativeRef = repoRelative(clean, base);
+  if (tracked.has(relativeRef)) return clean;
+  const directoryPrefix = `${relativeRef}/`;
+  return [...tracked].some((path) => path.startsWith(directoryPrefix)) ? clean : null;
 }
 
 function scanPackageScripts(tracked, { fromIndex, fromGitHead }) {

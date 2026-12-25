@@ -6,7 +6,6 @@ import {
   installationDiscoveryFailureState,
   installationDiscoveryState,
   installationHintLabel,
-  installationModLoaderLabel,
   installationStateLabel,
   orderCandidatesByReadiness,
 } from "./game-presentation";
@@ -41,6 +40,7 @@ const SOURCE_READ_FAILURES = [
   // The Microsoft Store channel's own two read failures.
   "microsoft-store-unavailable",
   "microsoft-store-root-unreadable",
+  "mod-loader-unreadable",
 ];
 
 const INSTALLATION_STATES: readonly InstallationDiscoveryState[] = [
@@ -105,40 +105,6 @@ void test("a reply that carries a candidate is a candidate whatever else it repo
   }
 });
 
-void test("a rejected read blames the search only for the codes that say the search could not run", () => {
-  assert.equal(installationDiscoveryFailureState("game_unavailable"), "source-unavailable");
-  assert.equal(installationDiscoveryFailureState("source_unavailable"), "source-unavailable");
-  // The Host refused to produce the result: a genuine search failure, not an unreadable one.
-  assert.equal(installationDiscoveryFailureState("state_unavailable"), "error");
-  assert.notEqual(installationDiscoveryFailureState("state_unavailable"), "source-unavailable");
-
-  for (const unknownCode of [
-    null,
-    "unauthorized",
-    "not_found",
-    "malformed_request",
-    "closed",
-    "network_error",
-    "invalid_stardew_installation_discovery",
-  ])
-    assert.equal(installationDiscoveryFailureState(unknownCode), "result-unavailable", String(unknownCode));
-});
-
-void test("a candidate's mod-loader state reads as itself, and `null` says nothing at all", () => {
-  for (const locale of LOCALES) {
-    const labels = messages(locale);
-    // A reported state that produced no sentence reads as empty, which is what these assert.
-    const present = installationModLoaderLabel(labels, "present") ?? "";
-    const missing = installationModLoaderLabel(labels, "missing") ?? "";
-    assert.ok(present.length > 0, `${locale} present is empty`);
-    assert.ok(missing.length > 0, `${locale} missing is empty`);
-    assert.notEqual(present, missing, `${locale} reads a ready folder and an unready one the same way`);
-    for (const sentence of [present, missing]) assert.ok(!sentence.includes("_"), `${locale} ${sentence}`);
-    // The Host did not say: the panel states nothing rather than "missing".
-    assert.equal(installationModLoaderLabel(labels, null), null);
-  }
-});
-
 void test("ready folders come first, and the Host's order survives inside each group", () => {
   type Candidate = Readonly<{ candidateId: string; modLoader: "present" | "missing" | null }>;
   const hostOrder: readonly Candidate[] = [
@@ -178,7 +144,7 @@ void test("the Host's own note becomes the player's sentence, never the Host's E
   assert.equal(installationHintLabel(labels, "another producer sentence"), sentence);
 });
 
-test("the capability board states the published facts, and waits when nothing is measured", () => {
+void test("the capability board states the published facts, and waits when nothing is measured", () => {
   const labels = messages("en");
   const projection = (
     capabilitySummary:

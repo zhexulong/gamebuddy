@@ -33,11 +33,18 @@
 // source-expiry: when the Mod generates its dispatch from the catalog (or the catalog from the arms) so the compiler or
 //   the generator owns the pairing, retire this gate and read the generated table instead
 
-import { readFileSync, readdirSync } from "node:fs";
+export const gateDeclaration = {
+  id: "check-stardew-handler-arm-coverage",
+  domain: "stardew",
+  tier: "l1",
+  kind: "totality",
+};
+
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseModRegistrations, PROMOTION_PATHS } from "../../tools/promote-stardew-action.mjs";
-import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { PROMOTION_PATHS, parseModRegistrations } from "../../tools/promote-stardew-action.mjs";
 
 export const ROOT = repositoryRoot(import.meta.url);
 export const HANDLER_DIRECTORY = "integrations/stardew/Handlers";
@@ -77,7 +84,6 @@ export function checkHandlerArmCoverage({ catalogSource, handlerSources, readOnl
   for (const [actionId, owners] of arms) {
     if (registered.has(actionId)) continue;
     findings.push(`handler_arm_unregistered:${actionId}:${owners.join(",")}`);
-    continue;
   }
   // ONE ARM PER ACTION: two families answering the same id means the second is unreachable, because the family is chosen
   // by the registration's own handler group.
@@ -94,7 +100,9 @@ export function checkHandlerArmCoverage({ catalogSource, handlerSources, readOnl
 
 function readOnlyIdsFromArtifact(root) {
   const artifact = JSON.parse(readFileSync(join(root, SURFACE_ARTIFACT), "utf8"));
-  return new Set((artifact.actions ?? []).filter((action) => action.kind === "read_only").map((action) => action.actionId));
+  return new Set(
+    (artifact.actions ?? []).filter((action) => action.kind === "read_only").map((action) => action.actionId),
+  );
 }
 
 export function auditHandlerArmCoverage(root = ROOT) {

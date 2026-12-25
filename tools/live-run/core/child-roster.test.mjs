@@ -27,7 +27,9 @@ import {
 /** Spawn a real child, and hand back its pid plus the one promise that resolves when its own handle reports the exit. */
 function startChild({ source }) {
   const child = spawn(process.execPath, ["-e", source], { stdio: "ignore", windowsHide: true });
-  const closed = new Promise((resolve) => child.once("close", (code, signal) => resolve({ code, signal, atMs: Date.now() })));
+  const closed = new Promise((resolve) =>
+    child.once("close", (code, signal) => resolve({ code, signal, atMs: Date.now() })),
+  );
   return { child, closed };
 }
 
@@ -83,10 +85,20 @@ test("the ordering comes from the exit instants, not from the order the rows wer
   const rows = [
     { role: "game", pid: 3, startedAtMs: 0, exit: { code: 1, signal: null, atMs: 300 }, survivedTeardown: false },
     { role: "host", pid: 2, startedAtMs: 10, exit: { code: 7, signal: null, atMs: 200 }, survivedTeardown: false },
-    { role: "orchestrator", pid: 1, startedAtMs: 20, exit: { code: 0, signal: null, atMs: 400 }, survivedTeardown: false },
+    {
+      role: "orchestrator",
+      pid: 1,
+      startedAtMs: 20,
+      exit: { code: 0, signal: null, atMs: 400 },
+      survivedTeardown: false,
+    },
   ];
   assert.equal(firstToLeave(rows), "host:code=7");
-  assert.equal(firstToLeave([...rows].reverse()), "host:code=7", "a reader cannot reorder the run by reordering the rows");
+  assert.equal(
+    firstToLeave([...rows].reverse()),
+    "host:code=7",
+    "a reader cannot reorder the run by reordering the rows",
+  );
   // Two children leaving on the same instant: the one that STARTED first is the one that left first, whichever order
   // the rows are written in.
   const tie = [
@@ -138,8 +150,20 @@ test("the record on disk keeps every row a previous writer measured, and re-deri
       path,
       fields: { closeOutcome: "killed", windowMode: "hidden" },
       children: [
-        { role: "game", pid: 11, startedAtMs: 100, exit: { code: null, signal: null, atMs: null }, survivedTeardown: false },
-        { role: "host", pid: 12, startedAtMs: 110, exit: { code: 0, signal: null, atMs: 200 }, survivedTeardown: false },
+        {
+          role: "game",
+          pid: 11,
+          startedAtMs: 100,
+          exit: { code: null, signal: null, atMs: null },
+          survivedTeardown: false,
+        },
+        {
+          role: "host",
+          pid: 12,
+          startedAtMs: 110,
+          exit: { code: 0, signal: null, atMs: 200 },
+          survivedTeardown: false,
+        },
       ],
     });
     const prior = readChildRecord({ path });
@@ -147,7 +171,13 @@ test("the record on disk keeps every row a previous writer measured, and re-deri
 
     // The launcher: its own child, merged into what the orchestrator measured.
     const merged = mergeChildren(prior.children, [
-      { role: "orchestrator", pid: 13, startedAtMs: 90, exit: { code: 0, signal: null, atMs: 300 }, survivedTeardown: false },
+      {
+        role: "orchestrator",
+        pid: 13,
+        startedAtMs: 90,
+        exit: { code: 0, signal: null, atMs: 300 },
+        survivedTeardown: false,
+      },
     ]);
     const record = writeChildRecord({ path, children: merged, fields: { closeOutcome: prior.closeOutcome } });
 
@@ -167,7 +197,13 @@ test("the record on disk keeps every row a previous writer measured, and re-deri
 
 test("a second writer may fill in an exit the first never observed, and nothing else", () => {
   const existing = [
-    { role: "game", pid: 11, startedAtMs: 100, exit: { code: null, signal: null, atMs: null }, survivedTeardown: false },
+    {
+      role: "game",
+      pid: 11,
+      startedAtMs: 100,
+      exit: { code: null, signal: null, atMs: null },
+      survivedTeardown: false,
+    },
   ];
   const filled = mergeChildren(existing, [
     { role: "game", pid: 11, startedAtMs: 999, exit: { code: 3, signal: null, atMs: 400 }, survivedTeardown: true },

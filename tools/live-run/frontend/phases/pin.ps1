@@ -21,13 +21,13 @@
 #   - integrations/stardew/bin/Release/net6.0   built fresh in the build phase (never copied)
 #
 # Checked out IN the worktree, at the commits the pin records (never junctioned from a checkout):
-#   - vendor/{pi-koe,magic-context}      submodule gitlinks (§2), supplied by `git submodule update
+#   - vendor/{pi-koe,magic-context}      submodule gitlinks (section 2), supplied by `git submodule update
 #                                        --init` when the fresh worktree holds the empty stub
 #   - vendor/pi-koe/node_modules         junction from a checkout whose pi-koe is at the recorded
 #                                        commit; the tsc + esbuild install the compiles resolve from
-#   - vendor/pi-koe/dist, packages/voice-protocol/dist   compiled here from the pinned source (§2b)
+#   - vendor/pi-koe/dist, packages/voice-protocol/dist   compiled here from the pinned source (section 2b)
 #   - vendor/magic-context/packages/pi-plugin/dist       copied from a checkout at the recorded commit
-#                                        with a clean source tree, and the proof is printed (§2b)
+#                                        with a clean source tree, and the proof is printed (section 2b)
 param(
   [Parameter(Mandatory = $true)][string]$Repo,
   [Parameter(Mandatory = $true)][string]$Worktree,
@@ -37,7 +37,21 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 Remove-Item $Log -Force -ErrorAction SilentlyContinue
-function Log($t) { Write-Output $t; Add-Content -Path $Log -Value $t -Encoding utf8 }
+function Log($t) {
+  Write-Output $t
+  for ($attempt = 0; $attempt -lt 20; $attempt++) {
+    try {
+      Add-Content -Path $Log -Value $t -Encoding utf8 -ErrorAction Stop
+      return
+    } catch {
+      if ($attempt -eq 19) {
+        Write-Output ("pin_log_write_failed: " + $_.FullyQualifiedErrorId + " " + $_.Exception.Message)
+        return
+      }
+      Start-Sleep -Milliseconds 25
+    }
+  }
+}
 
 Log "=== PIN: detached worktree at $Commit (NO OVERLAY EVER) ==="
 $resolved = (git -C $Repo rev-parse --verify "$Commit^{commit}" 2>&1)
@@ -115,7 +129,7 @@ function SubmoduleHead($dir) {
   return "$($head[0])"
 }
 # ONE spelling for the invariant, at every population it is asked of (this worktree, and each checkout
-# whose dependency install or build output §2b is about to consume).
+# whose dependency install or build output section 2b is about to consume).
 function LogSubmoduleMismatch($where, $expected, $found) {
   $checkout = if ($found) { $found } else { "not-a-checkout" }
   Log ("  submodule_mismatch: " + $where + " pin=" + $expected + " checkout=" + $checkout)
@@ -125,11 +139,11 @@ Log "=== 2. submodules: the pin's gitlinks, supplied before anything junctions o
 # `git worktree add` does not populate git submodules: a fresh worktree holds an EMPTY `vendor/<name>`
 # directory. Until 2026-11-25 this step junctioned that empty directory from the materialization source,
 # which is empty whenever the kit is run FROM a bare worktree (the reusable recipe in
-# `.tmp/lane-round31.md` §5, which round32 followed). The first sign was then
+# `.tmp/lane-round31.md` section 5, which round32 followed). The first sign was then
 #   ERR_MODULE_NOT_FOUND .../vendor/pi-koe/scripts/build-release-artifact.mjs
 # at generation-build step 4 - four steps and ~200 s below the empty directory - and two live rounds
 # were spent on it. A pin step that cannot tell "empty checkout" from "broken module" costs a round,
-# so every gitlink in the pinned tree is asserted HERE, before §3 or §4 builds anything.
+# so every gitlink in the pinned tree is asserted HERE, before section 3 or section 4 builds anything.
 # A linked worktree keeps its own module clone (`git worktree list` + `git submodule status` in the
 # main checkout stay untouched), so the supply clones once per pin: measured 32 s for both submodules
 # from cold, at the recorded commits c212554f / d4bc32df.
@@ -344,7 +358,7 @@ robocopy $viteSource (Join-Path $dwNm "vite") /E /NFL /NDL /NJH /NJS /NP | Out-N
 $sw2.Stop()
 Log ("  vite copied in " + [int]$sw2.Elapsed.TotalSeconds + "s; vite.js present=" + (Test-Path (Join-Path $dwNm "vite\bin\vite.js")))
 
-Log "=== 4b. vite pnpm siblings ← main checkout node_modules/.pnpm/node_modules ==="
+Log "=== 4b. vite pnpm siblings <- main checkout node_modules/.pnpm/node_modules ==="
 foreach ($p in @("rolldown","postcss","esbuild","picomatch","tinyglobby","jiti","lightningcss","yaml")) {
   $source = Join-Path $Repo "node_modules\.pnpm\node_modules\$p"
   $target = Join-Path $dwNm $p
@@ -372,7 +386,7 @@ Log "=== 4c. native helper pairs copied from the main checkout ==="
 # never a per-helper decision - every copy below is handed to `probes/verified-helper-pair.mjs`, which asks
 # the builder that will CONSUME the pair, so the acceptance rule stays in one place. Measured 2026-11-22
 # (`D:\gb-lanes\deathproof-y`, commit 776f169f): the main checkout's reclaimer `.dist\win-x64` held a
-# manifest naming sha256 b10eddbf… beside an exe hashing 5d2cb694… (six files, two publishes into one shared
+# manifest naming sha256 b10eddbf... beside an exe hashing 5d2cb694... (six files, two publishes into one shared
 # root). `required = $false` skipped the check, build.ps1 step 3 saw an exe and skipped its rebuild, and the
 # generation builder refused the copy `windows_stale_lock_reclaimer_pair_invalid` 137 s into the build phase
 # - after the typecheck and the Mod build, with nothing naming the copy as the cause.
@@ -457,7 +471,7 @@ foreach ($p in @("rolldown","postcss","esbuild","picomatch","tinyglobby","jiti",
 Log ("  vite siblings present=" + $siblingCount + "/8")
 $dirty = (git -C $Worktree diff --name-only HEAD --ignore-submodules=all)
 Log ("  worktree diff vs HEAD = [" + ($dirty -join ',') + "]")
-if (@($dirty).Count -gt 0) { $ok = $false; Log "  WORKTREE DIRTY AFTER MATERIALIZATION (an overlay is present) — stopping" }
+if (@($dirty).Count -gt 0) { $ok = $false; Log "  WORKTREE DIRTY AFTER MATERIALIZATION (an overlay is present) - stopping" }
 Log ("  ok=" + $ok)
 if (-not $ok) { Log "DONE-PIN-FAIL"; exit 1 }
 Log "DONE-PIN"

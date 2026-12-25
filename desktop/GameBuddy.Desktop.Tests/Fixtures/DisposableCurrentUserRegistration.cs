@@ -6,12 +6,6 @@ namespace GameBuddy.Desktop.Tests.Fixtures;
 // version and the installed program root. The launcher only ever reads it.
 internal sealed class DisposableCurrentUserRegistration : ICurrentUserRegistrationStore
 {
-    internal static readonly string[] ExpectedValueNames =
-    [
-        "programRoot",
-        "schema",
-    ];
-
     private readonly Dictionary<string, CurrentUserRegistrationValue> values = new(StringComparer.Ordinal);
     private readonly bool exists;
 

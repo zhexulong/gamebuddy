@@ -532,8 +532,21 @@ const IGNORE_GLOB_SHAPE = /[[\]{}!]/u;
 /** `E:\...` / `\\?\E:\...` / `a\b.cs` -> `a/b.cs`, relative to the tree that was examined. */
 export function normaliseSitePath(name, root = REPO) {
   const absolute = name.replace(/^\\\\\?\\/u, "");
-  const relative = path.isAbsolute(absolute) ? path.relative(root, absolute) : absolute;
+  if (!path.isAbsolute(absolute)) return absolute.replaceAll("\\", "/");
+  const relative = path.relative(canonicalPath(path.resolve(root)), canonicalPath(absolute));
   return relative.replaceAll("\\", "/");
+}
+
+function canonicalPath(value) {
+  try {
+    return fs.realpathSync.native(value);
+  } catch {
+    try {
+      return path.join(fs.realpathSync.native(path.dirname(value)), path.basename(value));
+    } catch {
+      return value;
+    }
+  }
 }
 
 /**

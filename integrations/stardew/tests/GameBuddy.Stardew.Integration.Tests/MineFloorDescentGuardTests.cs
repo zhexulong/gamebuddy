@@ -10,7 +10,7 @@ using Xunit;
 namespace GameBuddy.Stardew.Integration.Tests;
 
 /// <summary>
-/// Mine descent must not be blocked when combat is unpublished, while leaving via `use_mine_ladder` remains unguarded
+/// Mine descent must not be blocked when combat is unpublished, while leaving via `exit_mine` remains unguarded
 /// across every mine level ("zero forward path" retreat invariant).
 /// </summary>
 // MIXED SHAPE AND BEHAVIOUR: the file pins verify the descent handlers do not call the old monster-floor blocker and
@@ -48,7 +48,7 @@ public sealed class MineFloorDescentGuardTests
 
     /// <summary>
     /// THE retreat proof. The exit ladder is the one way out of every mine level, so it must not be guarded: any
-    /// generated mine floor must still publish and allow `use_mine_ladder`.
+    /// generated mine floor must still publish and allow `exit_mine`.
     /// </summary>
     [Fact]
     public void LeavingIsNotGuarded_SoAMonsterFloorStillHasAWayOut()
@@ -61,7 +61,7 @@ public sealed class MineFloorDescentGuardTests
             .Should().NotContain("RefuseDescentIntoMonsters", "and the arrival path is the same exit");
 
         // Published, and still carrying the family that supplies its ladder rows: a floor offers the exit tile.
-        FarmhandActionRegistration exit = FarmhandActionCatalog.Registrations.Single(registration => registration.ActionId == "use_mine_ladder");
+        FarmhandActionRegistration exit = FarmhandActionCatalog.Registrations.Single(registration => registration.ActionId == "exit_mine");
         exit.Lifecycle.Should().Be(FarmhandActionLifecycle.LiveVerified);
         exit.Descriptor!.TargetFamily.Should().Be("mineEntranceTargets");
     }

@@ -57,7 +57,7 @@
     "use_raft",
     "mount_transport",
     "enter_mine",
-    "use_mine_ladder",
+    "exit_mine",
     "enter_exit",
     "till_soil",
     "pickup_item",
@@ -76,6 +76,7 @@
     "bait_crab_pot",
     "place_owned_object",
     "use_bomb",
+    "clear_twig",
     "remove_placed_item",
     "move_placed_furniture",
     "break_container",
@@ -298,7 +299,7 @@
       "requiredLiveTopology": "single_player_native_companion"
     },
     {
-      "actionId": "use_mine_ladder",
+      "actionId": "exit_mine",
       "lifecycle": "live_verified",
       "seams": [
         {
@@ -642,6 +643,23 @@
         "verdict": "admits_multiplayer"
       },
       "requiredLiveTopology": "shared_world_multiplayer"
+    },
+    {
+      "actionId": "clear_twig",
+      "lifecycle": "published",
+      "seams": [
+        {
+          "kind": "native",
+          "file": "StardewValley.Tools/Axe.cs",
+          "signature": "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
+          "sensitivity": "mp-insensitive",
+          "modeNeutralReason": "the axe swing removes only a wild twig through the native performToolAction/performRemoveAction branch; the body reads no multiplayer token, and the collateral broadcastSprites/createObjectDebris calls only mirror already-applied sprites or choose a debris origin"
+        }
+      ],
+      "admission": {
+        "verdict": "admits_multiplayer"
+      },
+      "requiredLiveTopology": "single_player_native_companion"
     },
     {
       "actionId": "remove_placed_item",

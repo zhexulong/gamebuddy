@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -542,33 +542,49 @@ function recordedSchedule(run) {
  * handed them. Read by the pillar rule, two of the three name the defect the criteria lane measured, and the third shows
  * the other half of the old list's shape - two `any` days - which the rule deliberately permits.
  */
-test("the_recorded_runs_that_measured_one_pillar_twice_are_named", (t) => {
-  const runs = [95, 96, 97].map((run) => ({
-    run,
-    scheduled: recordedSchedule(run),
-    ...readPillarWindows({ scheduled: recordedSchedule(run) }),
-  }));
-  assert.ok(
-    runs.every((entry) => entry.scheduled.length >= 2),
-    `every run examined has at least two days on record; got ${runs.map((entry) => `${String(entry.run)}:${String(entry.scheduled.length)}`).join(",")}`,
-  );
-  const findingsOf = (run) => runs.find((entry) => entry.run === run)?.findings ?? [];
-  assert.deepEqual(
-    findingsOf(96),
-    ["task_pillar_repeats_in_three_day_run:farm:day2=clear_and_plant_long_patch->day3=buy_seeds_and_expand_plot"],
-    "round96 is the run the criteria lane measured: two of its three days were the farm pillar",
-  );
-  assert.deepEqual(
-    findingsOf(97),
-    ["task_pillar_repeats_in_three_day_run:farm:day1=clear_and_plant_long_patch->day2=buy_seeds_and_expand_plot"],
-    "round97 opened on the same pair, on the two days it lived",
-  );
-  assert.deepEqual(findingsOf(95), [], "round95's two repeated days were the fallback group, not a pillar");
-  for (const entry of runs) t.diagnostic(`round${String(entry.run)} ${describeScheduledPillars(entry.scheduled)}`);
-  // THE CHANGE, SIDE BY SIDE: the same three-day run under the walk says which pillar each day drew.
-  const taskForDay = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact });
-  t.diagnostic(`pillar walk ${describeScheduledPillars([1, 2, 3].map((day) => ({ day, task: taskForDay(day) })))}`);
-});
+const recordedRunUrl = (run) => new URL(`../_multiday_routine-round${String(run)}.result.json`, import.meta.url);
+const missingRecordedRuns = [95, 96, 97].filter((run) => !existsSync(recordedRunUrl(run)));
+const RECORDED_CORPUS = new URL("../../.live-runs/game-ladder/", import.meta.url);
+const RECORDED_CORPUS_ABSENT = existsSync(fileURLToPath(RECORDED_CORPUS))
+  ? false
+  : "recorded live-run corpus absent: .live-runs/game-ladder is machine-local";
+
+test(
+  "the_recorded_runs_that_measured_one_pillar_twice_are_named",
+  {
+    skip:
+      missingRecordedRuns.length === 0
+        ? false
+        : `recorded live-run artifacts absent: ${missingRecordedRuns.map((run) => recordedRunUrl(run).pathname).join(", ")}`,
+  },
+  (t) => {
+    const runs = [95, 96, 97].map((run) => ({
+      run,
+      scheduled: recordedSchedule(run),
+      ...readPillarWindows({ scheduled: recordedSchedule(run) }),
+    }));
+    assert.ok(
+      runs.every((entry) => entry.scheduled.length >= 2),
+      `every run examined has at least two days on record; got ${runs.map((entry) => `${String(entry.run)}:${String(entry.scheduled.length)}`).join(",")}`,
+    );
+    const findingsOf = (run) => runs.find((entry) => entry.run === run)?.findings ?? [];
+    assert.deepEqual(
+      findingsOf(96),
+      ["task_pillar_repeats_in_three_day_run:farm:day2=clear_and_plant_long_patch->day3=buy_seeds_and_expand_plot"],
+      "round96 is the run the criteria lane measured: two of its three days were the farm pillar",
+    );
+    assert.deepEqual(
+      findingsOf(97),
+      ["task_pillar_repeats_in_three_day_run:farm:day1=clear_and_plant_long_patch->day2=buy_seeds_and_expand_plot"],
+      "round97 opened on the same pair, on the two days it lived",
+    );
+    assert.deepEqual(findingsOf(95), [], "round95's two repeated days were the fallback group, not a pillar");
+    for (const entry of runs) t.diagnostic(`round${String(entry.run)} ${describeScheduledPillars(entry.scheduled)}`);
+    // THE CHANGE, SIDE BY SIDE: the same three-day run under the walk says which pillar each day drew.
+    const taskForDay = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact });
+    t.diagnostic(`pillar walk ${describeScheduledPillars([1, 2, 3].map((day) => ({ day, task: taskForDay(day) })))}`);
+  },
+);
 
 test("the_schedule_prints_the_pillar_each_day_drew", () => {
   const taskForDay = dayTaskSchedule({ runOffset: 0, judgesAPublishedFact });
@@ -749,106 +765,110 @@ test("no task the pool can hand a later day requires the errand, and the ones th
  * `bridgeFacts` is not in the population at all and is counted as such.
  * </p>
  */
-test("the recorded corpus says how many later days a constraint like this one could be judged on", (t) => {
-  const root = new URL("../../.live-runs/game-ladder/", import.meta.url);
-  const bundles = [];
-  for (const entry of sortedDirents(fileURLToPath(root))) {
-    if (!entry.isDirectory() || !entry.name.includes("multiday_routine")) continue;
-    const file = new URL(`${entry.name}/result.json`, root);
-    try {
-      bundles.push(JSON.parse(readFileSync(file, "utf8")));
-    } catch {
-      // A run that never wrote a result bundle is not evidence about anything, and the count below is of the ones that
-      // did.
+test(
+  "the recorded corpus says how many later days a constraint like this one could be judged on",
+  { skip: RECORDED_CORPUS_ABSENT },
+  (t) => {
+    const root = RECORDED_CORPUS;
+    const bundles = [];
+    for (const entry of sortedDirents(fileURLToPath(root))) {
+      if (!entry.isDirectory() || !entry.name.includes("multiday_routine")) continue;
+      const file = new URL(`${entry.name}/result.json`, root);
+      try {
+        bundles.push(JSON.parse(readFileSync(file, "utf8")));
+      } catch {
+        // A run that never wrote a result bundle is not evidence about anything, and the count below is of the ones that
+        // did.
+      }
     }
-  }
-  const receiptOf = (fact) =>
-    fact?.type === "execution_receipt" && fact.worldFactPayload !== null && typeof fact.worldFactPayload === "object"
-      ? fact.worldFactPayload
-      : null;
-  let considered = 0;
-  let laterDays = 0;
-  let judgeable = 0;
-  let notMeasured = 0;
-  let theSmithy = 0;
-  const maps = new Map();
-  for (const result of bundles) {
-    const scheduled = result?.multiday?.tasks?.scheduled ?? null;
-    const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
-    if (scheduled === null || facts.length === 0) continue;
-    considered += 1;
-    const days = Object.entries(scheduled)
-      .map(([key, task]) => ({ day: Number(key.slice("day".length)), task }))
-      .filter((entry) => Number.isInteger(entry.day))
-      .sort((left, right) => left.day - right.day);
-    const boundaries = facts
-      .filter((fact) => {
+    const receiptOf = (fact) =>
+      fact?.type === "execution_receipt" && fact.worldFactPayload !== null && typeof fact.worldFactPayload === "object"
+        ? fact.worldFactPayload
+        : null;
+    let considered = 0;
+    let laterDays = 0;
+    let judgeable = 0;
+    let notMeasured = 0;
+    let theSmithy = 0;
+    const maps = new Map();
+    for (const result of bundles) {
+      const scheduled = result?.multiday?.tasks?.scheduled ?? null;
+      const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
+      if (scheduled === null || facts.length === 0) continue;
+      considered += 1;
+      const days = Object.entries(scheduled)
+        .map(([key, task]) => ({ day: Number(key.slice("day".length)), task }))
+        .filter((entry) => Number.isInteger(entry.day))
+        .sort((left, right) => left.day - right.day);
+      const boundaries = facts
+        .filter((fact) => {
+          const payload = receiptOf(fact);
+          if (payload !== null && payload.actionId === "sleep") return true;
+          const kind = fact?.worldFactPayload?.kind ?? fact?.kind;
+          return typeof kind === "string" && kind.startsWith("night_ended_");
+        })
+        .map((fact) => fact.atMs)
+        .filter((at) => Number.isFinite(at))
+        .sort((left, right) => left - right);
+      const receiptsByDay = new Map();
+      for (const fact of facts) {
         const payload = receiptOf(fact);
-        if (payload !== null && payload.actionId === "sleep") return true;
-        const kind = fact?.worldFactPayload?.kind ?? fact?.kind;
-        return typeof kind === "string" && kind.startsWith("night_ended_");
-      })
-      .map((fact) => fact.atMs)
-      .filter((at) => Number.isFinite(at))
-      .sort((left, right) => left - right);
-    const receiptsByDay = new Map();
-    for (const fact of facts) {
-      const payload = receiptOf(fact);
-      if (payload === null || !Number.isFinite(fact.atMs)) continue;
-      let day = 1;
-      for (const boundary of boundaries) if (fact.atMs >= boundary) day += 1;
-      if (!receiptsByDay.has(day)) receiptsByDay.set(day, []);
-      receiptsByDay.get(day).push(payload);
+        if (payload === null || !Number.isFinite(fact.atMs)) continue;
+        let day = 1;
+        for (const boundary of boundaries) if (fact.atMs >= boundary) day += 1;
+        if (!receiptsByDay.has(day)) receiptsByDay.set(day, []);
+        receiptsByDay.get(day).push(payload);
+      }
+      const turns = Array.isArray(result?.sessionTurns) ? result.sessionTurns : [];
+      const reading = judgeCrossDayContinuation({
+        observation: result?.multiday?.dayRecords?.[0]?.after ?? null,
+        days: days.map((entry) => ({
+          day: entry.day,
+          task: entry.task,
+          delivered: turns.some((turn) => turn.day === entry.day),
+          // The recorded bundles predate the constraint, so the words she was handed are the day's own goal. That is also
+          // why every one of them answers `spoken: false` below.
+          noteText: turns.find((turn) => turn.day === entry.day)?.goal ?? "",
+          receipts: receiptsByDay.get(entry.day) ?? [],
+          spokenLines: turns.filter((turn) => turn.day === entry.day).flatMap((turn) => turn.spokenLines ?? []),
+        })),
+      });
+      laterDays += reading.examined;
+      judgeable += reading.judgeable;
+      notMeasured += reading.notMeasured;
+      for (const day of reading.days) {
+        for (const map of day.mapsSeen) maps.set(map, (maps.get(map) ?? 0) + 1);
+        if (day.mapsSeen.some((map) => CROSS_DAY_CONSTRAINT.maps.includes(map))) theSmithy += 1;
+      }
     }
-    const turns = Array.isArray(result?.sessionTurns) ? result.sessionTurns : [];
-    const reading = judgeCrossDayContinuation({
-      observation: result?.multiday?.dayRecords?.[0]?.after ?? null,
-      days: days.map((entry) => ({
-        day: entry.day,
-        task: entry.task,
-        delivered: turns.some((turn) => turn.day === entry.day),
-        // The recorded bundles predate the constraint, so the words she was handed are the day's own goal. That is also
-        // why every one of them answers `spoken: false` below.
-        noteText: turns.find((turn) => turn.day === entry.day)?.goal ?? "",
-        receipts: receiptsByDay.get(entry.day) ?? [],
-        spokenLines: turns.filter((turn) => turn.day === entry.day).flatMap((turn) => turn.spokenLines ?? []),
-      })),
-    });
-    laterDays += reading.examined;
-    judgeable += reading.judgeable;
-    notMeasured += reading.notMeasured;
-    for (const day of reading.days) {
-      for (const map of day.mapsSeen) maps.set(map, (maps.get(map) ?? 0) + 1);
-      if (day.mapsSeen.some((map) => CROSS_DAY_CONSTRAINT.maps.includes(map))) theSmithy += 1;
+    const mapLine = [...maps.entries()]
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, 6)
+      .map(([map, count]) => `${map}:${String(count)}`)
+      .join(" ");
+    t.diagnostic(
+      `CROSS_DAY_CORPUS bundles ${String(bundles.length)} · readable ${String(considered)} · later days ${String(laterDays)} · ` +
+        `judgeable ${String(judgeable)} · not measured ${String(notMeasured)} · named the smithy ${String(theSmithy)} · maps ${mapLine || "(none)"}`,
+    );
+    // NOT MEASURED ON THIS MACHINE IS NOT A FAILURE, and it is not a pass either: a corpus that is not here says so.
+    if (considered === 0) {
+      t.skip("not_measured: no recorded multiday bundle carries `multiday.tasks.scheduled`");
+      return;
     }
-  }
-  const mapLine = [...maps.entries()]
-    .sort((left, right) => right[1] - left[1])
-    .slice(0, 6)
-    .map(([map, count]) => `${map}:${String(count)}`)
-    .join(" ");
-  t.diagnostic(
-    `CROSS_DAY_CORPUS bundles ${String(bundles.length)} · readable ${String(considered)} · later days ${String(laterDays)} · ` +
-      `judgeable ${String(judgeable)} · not measured ${String(notMeasured)} · named the smithy ${String(theSmithy)} · maps ${mapLine || "(none)"}`,
-  );
-  // NOT MEASURED ON THIS MACHINE IS NOT A FAILURE, and it is not a pass either: a corpus that is not here says so.
-  if (considered === 0) {
-    t.diagnostic("CROSS_DAY_CORPUS not_measured: no recorded multiday bundle carries `multiday.tasks.scheduled`");
-    return;
-  }
-  // THE PROPERTY THE COUNT PROTECTS: a later day's world is readable for the great majority of the corpus. A constraint
-  // whose world half nobody publishes would print `judgeable 0` here, which is the reading that says "do not ship this
-  // probe" rather than "the companions forgot".
-  assert.ok(
-    judgeable > 0,
-    `no later day of ${String(laterDays)} could be judged, so this constraint answers not_measured for ever: ${mapLine}`,
-  );
-  assert.ok(
-    judgeable * 2 >= laterDays,
-    `only ${String(judgeable)} of ${String(laterDays)} later days could be judged; a constraint the world mostly cannot ` +
-      `observe is a constraint that will always read not_measured (maps seen: ${mapLine || "none"})`,
-  );
-});
+    // THE PROPERTY THE COUNT PROTECTS: a later day's world is readable for the great majority of the corpus. A constraint
+    // whose world half nobody publishes would print `judgeable 0` here, which is the reading that says "do not ship this
+    // probe" rather than "the companions forgot".
+    assert.ok(
+      judgeable > 0,
+      `no later day of ${String(laterDays)} could be judged, so this constraint answers not_measured for ever: ${mapLine}`,
+    );
+    assert.ok(
+      judgeable * 2 >= laterDays,
+      `only ${String(judgeable)} of ${String(laterDays)} later days could be judged; a constraint the world mostly cannot ` +
+        `observe is a constraint that will always read not_measured (maps seen: ${mapLine || "none"})`,
+    );
+  },
+);
 
 test("no_sentence_names_a_direction_its_geometry_denies", async () => {
   // THE DEFECT THIS PINS: clear_and_plant_long_patch said 「门口横着开一条长地，3 格宽、20 格长」 - 横着 is wide-and-short while

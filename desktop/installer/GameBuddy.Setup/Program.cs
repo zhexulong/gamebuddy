@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Reflection;
+using System.Text;
 
 namespace GameBuddy.Setup;
 
@@ -71,9 +72,14 @@ internal static class Program
     {
         RefuseWhenProductRunning(layout);
 
-        // A completed removal left a marker outside the program root; it is stale the moment a new
-        // program root is laid down, and leaving it would make a later "did the removal finish?"
-        // check read this install's absence of a removal.
+        // A previous removal marker outside the program root is stale the moment a new program
+        // root is laid down; read it first so an interrupted removal is not mistaken for either a
+        // completed one or a removal that never ran.
+        if (ReadRemovalMarker(layout) != RemovalOutcome.None)
+        {
+            Console.WriteLine($"previous_removal:{(PreviousRemovalIncomplete(layout) ? "incomplete" : "complete")}");
+        }
+
         try
         {
             File.Delete(RemovalMarkerPath(layout));
@@ -130,6 +136,10 @@ internal static class Program
         // fixed layout is refused before anything is written.
         layout.EnsureOrdinaryAncestors(layout.ProgramRoot);
         Directory.CreateDirectory(layout.ProgramRoot);
+        if (!GameBuddy.Release.CurrentUserDirectoryOwnership.EnsureCurrentUserOwner(layout.ProgramRoot))
+        {
+            throw new SetupException(SetupFailure.ProgramRootUnavailable);
+        }
         ExtractPayload(payload, layout.ProgramRoot);
         VerifyInstalledProgramRoot(layout.ProgramRoot);
         // Last, and only after verification: the record names the release whose files are actually there, and an update
@@ -139,6 +149,7 @@ internal static class Program
 
     private static void Uninstall(SetupLayout layout, SetupRequest request)
     {
+        RefuseWhenProductRunning(layout);
         DesktopShortcut.Remove(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
         // Which branch is chosen decides whether the program root can be removed at all, and the
         // two branches used to be indistinguishable from outside: the scheduled one reported the
@@ -157,6 +168,7 @@ internal static class Program
         else
         {
             RemoveProgramRoot(layout, request);
+            ClearRemovalMarker(layout);
         }
 
         // Registration goes first in every case: a launcher that finds a program
@@ -191,39 +203,26 @@ internal static class Program
             return;
         }
 
-        // The removal is done by a detached command processor, because this process cannot
-        // delete the directory it is executing from. Two things have to be true for that to be
-        // an actual uninstall rather than a silent no-op, and the previous version had neither:
-        //
-        //  1. The child must outlive this process. With `UseShellExecute = false` the child
-        //     inherits this process's console/job, so it was torn down or lost its stdin when
-        //     Setup exited - measured: the uninstaller reported `installer_ok` in 0.23s and the
-        //     whole program root was still there 8 seconds later. `UseShellExecute = true`
-        //     launches through the shell, so the child is independent of the parent's lifetime.
-        //
-        //  2. Its outcome has to be observable. The script now writes a marker file next to the
-        //     registration after the removals, so "the directory is gone" stops being an
-        //     assumption: the next install (or `--uninstall` run) can tell a completed removal
-        //     from one that never ran.
-        var removals = string.Join(
-            " & ",
-            roots.Select(path => $"rmdir /s /q \"{path}\" > nul 2>&1").ToArray());
-        // `ping` is the portable stand-in for `timeout`, which needs an interactive console. The
-        // delay lets this process exit so the running image is no longer locked when its
-        // directory is removed.
-        var marker = $"\"{RemovalMarkerPath(layout)}\"";
-        var command =
-            $"/c ping -n 3 127.0.0.1 > nul 2>&1 & {removals} & " +
-            $"echo removed > {marker}";
-        var start = new System.Diagnostics.ProcessStartInfo("cmd.exe", command)
-        {
-            CreateNoWindow = true,
-            UseShellExecute = true,
-            WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
-        };
+        // The removal is done by a detached helper, because this process cannot delete the
+        // directory it is executing from. The helper outlives Setup, waits for this process to
+        // exit, removes each root with the same reparse-point guard as DeleteTreeIfPresent, and
+        // records `removed` only after verifying every root is gone. The marker is written as
+        // `pending` before the hand-off so a helper that never runs (or dies) is distinguishable
+        // from one that finished.
+        var marker = RemovalMarkerPath(layout);
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(RemovalMarkerPath(layout))!);
+            Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+            WriteRemovalMarker(marker, RemovalOutcome.Pending, roots);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new SetupException(SetupFailure.UninstallUnavailable);
+        }
+
+        var start = BuildScheduledRemovalStart(roots, marker, Environment.ProcessId);
+        try
+        {
             System.Diagnostics.Process.Start(start)?.Dispose();
         }
         catch (Exception exception) when (
@@ -232,16 +231,193 @@ internal static class Program
                 or IOException
                 or UnauthorizedAccessException)
         {
+            TryWriteRemovalMarker(marker, RemovalOutcome.Incomplete, roots);
             throw new SetupException(SetupFailure.UninstallUnavailable);
         }
     }
 
+    internal enum RemovalOutcome
+    {
+        None,
+        Pending,
+        Completed,
+        Incomplete,
+    }
+
+    internal static System.Diagnostics.ProcessStartInfo BuildScheduledRemovalStart(
+        IReadOnlyList<string> roots,
+        string markerPath,
+        int waitForProcessId)
+    {
+        var script = BuildScheduledRemovalScript(roots, markerPath, waitForProcessId);
+        return BuildPowerShellStart(script);
+    }
+
+    internal static string BuildScheduledRemovalScript(
+        IReadOnlyList<string> roots,
+        string markerPath,
+        int waitForProcessId)
+    {
+        var rootLiterals = string.Join(", ", roots.Select(QuotePowerShellLiteral));
+        var markerLiteral = QuotePowerShellLiteral(markerPath);
+        return $$"""
+            $ErrorActionPreference = 'Stop'
+            function Test-RootPresent([string]$path) {
+                try { return ($null -ne (Get-Item -LiteralPath $path -Force -ErrorAction Stop)) } catch { return $false }
+            }
+            function Remove-Root([string]$root) {
+                if (-not (Test-RootPresent $root)) { return $true }
+                for ($attempt = 0; $attempt -lt 5; $attempt++) {
+                    try {
+                        $item = Get-Item -LiteralPath $root -Force
+                        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                            [IO.Directory]::Delete($root, $false)
+                        } else {
+                            [IO.Directory]::Delete($root, $true)
+                        }
+                    } catch { }
+                    if (-not (Test-RootPresent $root)) {
+                        $parent = [IO.Path]::GetDirectoryName($root)
+                        while ($parent -and [IO.Directory]::Exists($parent)) {
+                            try {
+                                $entries = [IO.Directory]::EnumerateFileSystemEntries($parent).GetEnumerator()
+                                $hasEntries = $entries.MoveNext()
+                                $entries.Dispose()
+                                if ($hasEntries) { break }
+                                [IO.Directory]::Delete($parent, $false)
+                            } catch { break }
+                            $parent = [IO.Path]::GetDirectoryName($parent)
+                        }
+                        return $true
+                    }
+                    if ($attempt -lt 4) { Start-Sleep -Milliseconds (100 * (1 -shl $attempt)) }
+                }
+                return $false
+            }
+            $waitFor = {{waitForProcessId}}
+            if ($waitFor -gt 0) {
+                $waited = $null
+                try { $waited = [Diagnostics.Process]::GetProcessById($waitFor) } catch { }
+                if ($null -ne $waited) {
+                    try { [void]$waited.WaitForExit(30000) } finally { $waited.Dispose() }
+                    Start-Sleep -Milliseconds 150
+                }
+            }
+            $roots = @({{rootLiterals}})
+            $failed = @()
+            foreach ($root in $roots) {
+                if (-not (Remove-Root $root)) { $failed += $root }
+            }
+            $marker = {{markerLiteral}}
+            $markerDirectory = [IO.Path]::GetDirectoryName($marker)
+            if ($markerDirectory -and -not [IO.Directory]::Exists($markerDirectory)) {
+                [void][IO.Directory]::CreateDirectory($markerDirectory)
+            }
+            if ($failed.Count -eq 0) {
+                [IO.File]::WriteAllText($marker, "removed`n" + ($roots -join "`n"))
+            } else {
+                [IO.File]::WriteAllText($marker, "incomplete`n" + ($failed -join "`n"))
+            }
+            """;
+    }
+
+    internal static string QuotePowerShellLiteral(string value) => $"'{value.Replace("'", "''")}'";
+
+    private static System.Diagnostics.ProcessStartInfo BuildPowerShellStart(string script)
+    {
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        return new System.Diagnostics.ProcessStartInfo(
+            PowerShellExecutablePath(),
+            $"-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}")
+        {
+            CreateNoWindow = true,
+            UseShellExecute = true,
+            WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+        };
+    }
+
+    internal static string PowerShellExecutablePath() =>
+        Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
     /// <summary>
-    /// Where a scheduled removal records that it finished. It lives outside the program root,
-    /// because the program root is what the removal deletes.
+    /// Where a scheduled removal records its outcome. It lives outside the program root, because
+    /// the program root is what the removal deletes.
     /// </summary>
-    private static string RemovalMarkerPath(SetupLayout layout) =>
+    internal static string RemovalMarkerPath(SetupLayout layout) =>
         Path.Combine(layout.LocalApplicationData, "GameBuddy", "uninstall-removal-complete.txt");
+
+    internal static RemovalOutcome ReadRemovalMarker(SetupLayout layout)
+    {
+        try
+        {
+            var marker = RemovalMarkerPath(layout);
+            if (!File.Exists(marker))
+            {
+                return RemovalOutcome.None;
+            }
+
+            var first = File.ReadLines(marker).FirstOrDefault()?.Trim();
+            return first switch
+            {
+                "removed" => RemovalOutcome.Completed,
+                "pending" => RemovalOutcome.Pending,
+                "incomplete" => RemovalOutcome.Incomplete,
+                _ => RemovalOutcome.Incomplete,
+            };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return RemovalOutcome.Incomplete;
+        }
+    }
+
+    internal static bool PreviousRemovalIncomplete(SetupLayout layout)
+    {
+        var outcome = ReadRemovalMarker(layout);
+        if (outcome == RemovalOutcome.None)
+        {
+            return false;
+        }
+
+        return outcome != RemovalOutcome.Completed || Directory.Exists(layout.ProgramRoot);
+    }
+
+    private static void WriteRemovalMarker(string marker, RemovalOutcome outcome, IEnumerable<string> roots)
+    {
+        var lines = new List<string> { RemovalToken(outcome) };
+        lines.AddRange(roots);
+        File.WriteAllLines(marker, lines);
+    }
+
+    private static void TryWriteRemovalMarker(string marker, RemovalOutcome outcome, IEnumerable<string> roots)
+    {
+        try
+        {
+            WriteRemovalMarker(marker, outcome, roots);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static string RemovalToken(RemovalOutcome outcome) => outcome switch
+    {
+        RemovalOutcome.Pending => "pending",
+        RemovalOutcome.Completed => "removed",
+        RemovalOutcome.Incomplete => "incomplete",
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+    };
+
+    private static void ClearRemovalMarker(SetupLayout layout)
+    {
+        try
+        {
+            File.Delete(RemovalMarkerPath(layout));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
 
     private static void RemoveDisposableRoots(SetupLayout layout, SetupRequest request)
     {

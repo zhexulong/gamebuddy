@@ -1,9 +1,11 @@
 import {
   extractCanonicalEvidenceIds,
   SHARED_PREMISES_CATEGORY,
+  SHARED_PREMISES_MAX_CHARS,
   type SharedPremiseRow,
   validateSharedPremises,
 } from "./shared-premises.js";
+import { sanitizeMemoryProtocolText } from "./untrusted-prompt-content.js";
 
 export const SHARED_PREMISES_PROPOSAL_MIN_ROWS = 2;
 
@@ -49,7 +51,8 @@ export function proposeSharedPremisesUpdate(input: SharedPremisesProposalInput):
     return validRefs.length > 0;
   });
   const recent = eligibleRows
-    .map((row) => row.content.trim())
+    .map((row) => sanitizeMemoryProtocolText(row.content, SHARED_PREMISES_MAX_CHARS))
+    .filter((line) => line.length > 0)
     .slice(-SHARED_PREMISES_PROPOSAL_MIN_ROWS)
     .reverse();
   if (recent.length < SHARED_PREMISES_PROPOSAL_MIN_ROWS) return null;
@@ -64,5 +67,9 @@ export function proposeSharedPremisesUpdate(input: SharedPremisesProposalInput):
 }
 
 export function renderSharedPremisesProposalBlock(proposal: SharedPremisesProposal): string {
-  return ["<<<SHARED PREMISES EVIDENCE", proposal.prompt, "SHARED PREMISES EVIDENCE>>>"].join("\n");
+  return [
+    "<<<SHARED PREMISES EVIDENCE",
+    sanitizeMemoryProtocolText(proposal.prompt, SHARED_PREMISES_MAX_CHARS),
+    "SHARED PREMISES EVIDENCE>>>",
+  ].join("\n");
 }

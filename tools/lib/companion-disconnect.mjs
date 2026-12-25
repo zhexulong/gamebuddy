@@ -23,7 +23,8 @@ const PEER_DISCONNECTED = /\[companion-status\] peer_disconnected;player=(-?\d+)
 /** SMAPI writes these logs as UTF-16LE with a BOM; reading them as UTF-8 yields a NUL between every character. */
 function readMaybeUtf16(path) {
   const bytes = readFileSync(path);
-  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.toString("utf16le").replace(/\u0000/gu, "");
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe)
+    return bytes.toString("utf16le").replace(/\u0000/gu, "");
   return bytes.toString("utf8");
 }
 
@@ -44,7 +45,11 @@ export function readCompanionDisconnect(runRoot) {
   }
   const examined = Object.keys(read);
   if (examined.length === 0)
-    return Object.freeze({ verdict: "not_measured", detail: "no ai-client or host log under this run root", examined: 0 });
+    return Object.freeze({
+      verdict: "not_measured",
+      detail: "no ai-client or host log under this run root",
+      examined: 0,
+    });
 
   const pipe = CONTROL_PIPE_ENDED.exec(read.aiClient ?? "");
   const peer = PEER_DISCONNECTED.exec(read.hostLog ?? "") ?? PEER_DISCONNECTED.exec(read.aiClient ?? "");
@@ -53,7 +58,10 @@ export function readCompanionDisconnect(runRoot) {
   if (pipe !== null)
     return Object.freeze({
       verdict: `companion_control_pipe_ended:${pipe[1]}`,
-      detail: peer === null ? "the Host never reported the peer leaving" : `the Host then reported peer_disconnected:${peer[1]}`,
+      detail:
+        peer === null
+          ? "the Host never reported the peer leaving"
+          : `the Host then reported peer_disconnected:${peer[1]}`,
       examined: examined.length,
     });
   return Object.freeze({

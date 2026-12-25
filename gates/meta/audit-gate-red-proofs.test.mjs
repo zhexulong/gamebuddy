@@ -556,7 +556,7 @@ test("a script that delegates to a workspace package is read through that packag
     {
       "packages/program/package.json": JSON.stringify({
         name: "@gamebuddy/program",
-        scripts: { test: "node --test \"gates/*.test.mjs\"" },
+        scripts: { test: 'node --test "gates/*.test.mjs"' },
       }),
       [memberFile]: "export const probe = 0;\n",
       "packages/program/gates/one.mjs": "// a gate script, so the suite beside it is a gate falsifier\n",

@@ -101,7 +101,10 @@ test("the real tree: no description teaches a form or a vocabulary the compiler 
   const result = check();
   assert.deepEqual(codes(result), [], "no description names a refused word");
   assert.equal(result.status, "passed");
-  assert.ok(result.examined.descriptions > 100, `the population is ${String(result.examined.descriptions)} descriptions`);
+  assert.ok(
+    result.examined.descriptions > 100,
+    `the population is ${String(result.examined.descriptions)} descriptions`,
+  );
   assert.ok(
     result.examined.refusedVocabulary > 0,
     "the vocabulary is non-empty, so the pass is a reading rather than an empty set agreeing with itself",
@@ -112,7 +115,9 @@ test("the real tree: no description teaches a form or a vocabulary the compiler 
 test("the population covers the two sentences this gate was built for", () => {
   const result = check();
   const host = hostDescriptionPlaces(
-    ["host/src/games/stardew/tools/game-tools.ts", "host/src/games/stardew/tools/body-program-script.ts"].map((file) => [file, read(file)]),
+    ["host/src/games/stardew/tools/game-tools.ts", "host/src/games/stardew/tools/body-program-script.ts"].map(
+      (file) => [file, read(file)],
+    ),
   );
   assert.ok(
     host.places.some((place) => place.tool === "stardew_observe"),
@@ -127,22 +132,22 @@ test("the population covers the two sentences this gate was built for", () => {
 });
 
 test("the schema sentence that shipped is refused, by site and by word", () => {
-  const result = check({ [SCHEMA]: schemaWith("/$defs/tileAreaRow/properties/occupantKind", SHIPPED_OCCUPANT_KIND) });
+  const result = check({ [SCHEMA]: schemaWith("/$defs/tileAreaCell/properties/occupantKind", SHIPPED_OCCUPANT_KIND) });
   assert.equal(result.status, "failed");
-  assert.deepEqual(sites(result), [
-    `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaRow/properties/occupantKind/description:for_each`,
-    `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaRow/properties/occupantKind/description:where`,
-  ].sort());
+  assert.deepEqual(
+    sites(result),
+    [
+      `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaCell/properties/occupantKind/description:for_each`,
+      `a_description_teaches_a_form_the_compiler_does_not_accept:#/$defs/tileAreaCell/properties/occupantKind/description:where`,
+    ].sort(),
+  );
 });
 
 test("the observe clause that shipped is refused at the tool, not at the file", () => {
   const source = read(GAME_TOOLS);
-  const needle = "occupantKind (what stands there";
+  const needle = "`occupantKind`";
   assert.notEqual(source.indexOf(needle), -1, "the observation tool no longer describes occupantKind in this shape");
-  const injected = source.replace(
-    /occupantKind \(what stands there[^)]*\)/u,
-    `${SHIPPED_OBSERVE_CLAUSE}, so the word that names what removes a tile is the word the row carries)`,
-  );
+  const injected = source.replace(needle, `${SHIPPED_OBSERVE_CLAUSE}, \`occupantKind\``);
   const result = check({ [GAME_TOOLS]: injected });
   assert.deepEqual(sites(result), [
     "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:for_each",
@@ -154,7 +159,7 @@ test("the observe clause that shipped is refused at the tool, not at the file", 
 
 test("the planner's guidance is read through the call that builds it", () => {
   const source = read(COMPILER);
-  const needle = "Stop when builder.isFull() is true";
+  const needle = "Keep composing; end the turn only when you have nothing more to plan.";
   assert.notEqual(source.indexOf(needle), -1, "the planner's guidance no longer carries this sentence");
   const injected = source.replace(needle, "A batch is for_each({ source }) over a family. " + needle);
   const result = check({ [COMPILER]: injected });
@@ -162,7 +167,7 @@ test("the planner's guidance is read through the call that builds it", () => {
   assert.deepEqual(members, [
     "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts:<line>:for_each",
   ]);
-  assert.match(result.findings[0].detail, /`stardew_plan_work`'s description/u);
+  assert.match(result.findings[0].detail, /names `for_each`, which the compiler refuses/u);
   // The word appears in a COMMENT above the guidance too, and a comment is not a description.
   assert.equal(
     check({ [COMPILER]: source.replace("The words `source`, `where`, `row`", "Nothing to see here:") }).findings.length,
@@ -173,10 +178,9 @@ test("the planner's guidance is read through the call that builds it", () => {
 
 test("a document key alone is refused with no form id beside it", () => {
   const source = read(GAME_TOOLS);
-  const injected = source.replace(
-    "A rectangle has a SIZE limit",
-    "A condition looks like `where: [{ x: 3 }]`. A rectangle has a SIZE limit",
-  );
+  const anchor = "One `select` with `x` and `y` and no `kinds` reads";
+  assert.notEqual(source.indexOf(anchor), -1, "the observation tool description anchor is gone");
+  const injected = source.replace(anchor, `A condition looks like \`where: [{ x: 3 }]\`. ${anchor}`);
   const result = check({ [GAME_TOOLS]: injected });
   assert.deepEqual(sites(result), [
     "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:where",
@@ -185,20 +189,24 @@ test("a document key alone is refused with no form id beside it", () => {
 
 test("a word in prose is not a call: the position rule is what keeps English out", () => {
   const source = read(GAME_TOOLS);
-  const prose = source.replace(
-    "A rectangle has a SIZE limit",
-    "It takes NO arguments: nothing to choose and nothing to name. A rectangle has a SIZE limit",
+  const anchor = "One `select` with `x` and `y` and no `kinds` reads";
+  assert.notEqual(source.indexOf(anchor), -1, "the observation tool description anchor is gone");
+  const prose = source.replace(anchor, `It takes NO arguments: nothing to choose and nothing to name. ${anchor}`);
+  assert.deepEqual(
+    codes(check({ [GAME_TOOLS]: prose })),
+    [],
+    "`arguments:` in prose is not `` `arguments` `` in a call",
   );
-  assert.deepEqual(codes(check({ [GAME_TOOLS]: prose })), [], "`arguments:` in prose is not `` `arguments` `` in a call");
-  const call = source.replace(
-    "A rectangle has a SIZE limit",
-    "There is no `arguments` here. A rectangle has a SIZE limit",
-  );
+  const call = source.replace(anchor, `There is no \`arguments\` here. ${anchor}`);
   assert.deepEqual(sites(check({ [GAME_TOOLS]: call })), [
     "a_description_teaches_a_form_the_compiler_does_not_accept:host/src/games/stardew/tools/game-tools.ts:<line>:arguments",
   ]);
   assert.equal(wordPosition("for_each"), "anywhere", "a word no sentence spells is matched wherever it stands");
-  assert.equal(wordPosition("where"), "code", "an ordinary word is matched only where the description marks it as code");
+  assert.equal(
+    wordPosition("where"),
+    "code",
+    "an ordinary word is matched only where the description marks it as code",
+  );
   assert.ok(namesWord("a `for_each` filter", { word: "for_each", source: "plan_form_id" }));
   assert.ok(namesWord("`source.family`", { word: "for_each", source: "plan_form_id" }) === false);
 });
@@ -209,15 +217,13 @@ test("the vocabulary is derived from the refusals, and named with the code each 
     preflightSource: read(PREFLIGHT),
     formCatalogSource: read(FORM_CATALOG),
     formArgumentsSource: read(FORM_ARGUMENTS),
-    actionIds: new Set(
-      JSON.parse(read(ACTION_SURFACE)).actions.map((action) => action.actionId),
-    ),
+    actionIds: new Set(JSON.parse(read(ACTION_SURFACE)).actions.map((action) => action.actionId)),
   });
   const of = (word) => vocabulary.words.find((entry) => entry.word === word);
   assert.equal(of("for_each")?.code, "plan_script_unknown_action");
   assert.equal(of("where")?.code, "plan_form_not_declared");
   assert.equal(of("loop")?.code, "plan_form_not_declared");
-  assert.equal(of("Math.random")?.code, "plan_script_uses_forbidden");
+  assert.equal(of("fetch")?.code, "plan_script_uses_forbidden");
   assert.deepEqual(vocabulary.sources.declaredForms, [], "the compiler declares no plan form");
   assert.deepEqual(vocabulary.problems, []);
 });
@@ -285,7 +291,9 @@ test("the report enumerates every rule and carries the verdict the harness reads
     RULES.map((rule) => rule.id),
     "a passing rule is enumerated beside a failing one, so the report is the gate's capability",
   );
-  const failing = reportOf(check({ [SCHEMA]: schemaWith("/$defs/tileAreaRow/properties/occupantKind", SHIPPED_OCCUPANT_KIND) }));
+  const failing = reportOf(
+    check({ [SCHEMA]: schemaWith("/$defs/tileAreaCell/properties/occupantKind", SHIPPED_OCCUPANT_KIND) }),
+  );
   assert.equal(failing.status, "failed");
   assert.deepEqual(
     failing.checks.filter((entry) => entry.status !== "passed").map((entry) => entry.id),

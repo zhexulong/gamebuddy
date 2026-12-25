@@ -14,6 +14,22 @@ test("product control launch fails closed outside Windows and never defaults cre
   assert.throws(() => readProductControlLaunch({}), /windows_product_control_required|invalid_gamebuddy_control_pipe/);
 });
 
+test("refuses to start a control helper without an absolute Windows PowerShell executable", () => {
+  const target = {
+    acceptPlayerInput: async () => {},
+    stopAll: () => ({ admission: { accepted: true }, settled: Promise.resolve() }),
+  };
+  assert.throws(
+    () =>
+      startCompanionControlServer(launch, target, {
+        platform: "win32",
+        requestTimeoutMs: 50,
+        resolvePowerShell: () => undefined,
+      }),
+    /windows_powershell_unavailable/,
+  );
+});
+
 test("control-pipe helper bounds each frame and gives trickle bytes one monotonic deadline", () => {
   // Windows pipe integration is not available in this test process. Assert the
   // source-level transport invariants that prevent an unbounded ReadLineAsync

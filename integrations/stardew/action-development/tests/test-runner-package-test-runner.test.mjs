@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildPackageTestInvocation, MAX_TEST_MODULES } from "../src/test-runner/package-test-runner.mjs";
 
 async function withFixture(callback) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "stardew-action-test-runner-"));
+  const root = await mkdtemp(path.join(await realpath(os.tmpdir()), "stardew-action-test-runner-"));
   try {
     await callback(root);
   } finally {

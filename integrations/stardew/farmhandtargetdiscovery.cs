@@ -816,7 +816,7 @@ internal sealed partial class FarmhandTargetDiscovery
                     exclusions.Record("shopTargets", DiscoveryExclusionReasons.ShopClosedToday);
                 continue;
             }
-            targets.Add(ExecutionManager.PublishShopCounter(counter, location, player));
+            if (ExecutionManager.PublishShopCounter(counter, location, player) is BridgeShopTarget target) targets.Add(target);
         }
 
         return targets.Take(ExecutionManager.MaxShopTargets).ToArray();
@@ -962,9 +962,9 @@ internal sealed partial class FarmhandTargetDiscovery
         return keys;
     }
 
-    internal const int FertilizerRowBudget = TargetRowBudget.FamilyRowLimit; // policy-anchor: host/src/protocol.ts
+    internal const int FertilizerRowBudget = TargetRowBudget.FamilyRowLimit; // policy-anchor: host/src/games/stardew/bridge/protocol.ts
 
-    internal const int RadiusWindowRowBudget = 16; // policy-anchor: host/src/protocol.ts
+    internal const int RadiusWindowRowBudget = 16; // policy-anchor: host/src/games/stardew/bridge/protocol.ts
 
     internal static bool IsTargetTileAddressable(GameLocation? location, int x, int y)
     {
@@ -2255,7 +2255,7 @@ internal sealed partial class FarmhandTargetDiscovery
     /// How many rows the forage half of `itemTargets` may take, so one bounded family cannot be filled entirely by the
     /// object layer and leave the chunks this actor mined unpublishable.
     /// </summary>
-    private const int ForageRowBudget = 32; // policy-anchor: host/src/protocol.ts
+    private const int ForageRowBudget = 32; // policy-anchor: host/src/games/stardew/bridge/protocol.ts
 
     /// <summary>
     /// The <c>kind: forage</c> half of `itemTargets`: the forageable objects standing in <c>location.objects</c>, nearest
@@ -2418,8 +2418,8 @@ internal sealed partial class FarmhandTargetDiscovery
                 location.NameOrUniqueName,
                 (int)tile.X,
                 (int)tile.Y,
-                crabPot.QualifiedItemId,
-                ExecutionManager.RequireDisplayName(crabPot.QualifiedItemId),
+                "(O)710",
+                ExecutionManager.RequireDisplayName("(O)710"),
                 crabPot.owner.Value.ToString(CultureInfo.InvariantCulture),
                 readyToCollect,
                 output?.QualifiedItemId,

@@ -780,6 +780,12 @@ const TABLE = {
     "mp-observational",
     "owner.Value records the ACTING player's own id (who?.UniqueMultiplayerID ?? Game1.player.UniqueMultiplayerID), so it is the same value in both world modes; Game1.multiplayer.broadcastSprites mirrors an already-applied local sprite; the decisive writes are mode-independent (location.objects.Add for a bigCraftable, the tapper branch's tree.tapped.Value = true plus Tree.UpdateTapperProduct which touches only the container's own heldObject, and location.objects[vector] = obj4 for the replace case)",
   ],
+  clear_twig: [
+    "StardewValley.Tools/Axe.cs",
+    "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
+    "mp-insensitive",
+    "the axe swing removes only a wild twig through the native performToolAction/performRemoveAction branch; the body reads no multiplayer token, and the collateral broadcastSprites/createObjectDebris calls only mirror already-applied sprites or choose a debris origin",
+  ],
   remove_placed_item: [
     "StardewValley.Tools/Pickaxe.cs",
     "public override void DoFunction(GameLocation location, int x, int y, int power, Farmer who)",
@@ -941,7 +947,7 @@ const TABLE = {
   // The ladder is the mine's own exit check, not a second warp: the whole switch sits
   // inside `if (who.IsLocalPlayer)`, and the Mod's dispatch passes `Game1.player`, so the
   // guard is true on every dispatch - see the observedEffect.
-  use_mine_ladder: [
+  exit_mine: [
     [
       "StardewValley.Locations/MineShaft.cs",
       "public override bool checkAction(Location tileLocation, xTile.Dimensions.Rectangle viewport, Farmer who)",

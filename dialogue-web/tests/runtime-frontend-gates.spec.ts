@@ -221,7 +221,7 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
   await page.route(/\/api\/tavern\/v1\/chats(\?|$)/, delayed(slow.chats, { apiVersion: 1, chats: [] }));
   await page.route(
     "**/api/tavern/v1/memory",
-    delayed(slow.memory, { apiVersion: 1, projectionRevision, memories: [], chapters: [] }),
+    delayed(slow.memory, { apiVersion: 1, projectionRevision, memories: [], chapters: [], notes: [] }),
   );
   await page.route("**/api/tavern/v1/world-info", delayed(undefined, { state: "none", revision: worldBookRevision, items: [] }));
   await page.route(
@@ -1403,49 +1403,6 @@ test("game.2: with nothing published the board states what it waits for instead 
   const invented = text.match(/watering|harvest|backpack|weather|mine sound/gi) ?? [];
   record("game-2", `unpublished board="${(await board.innerText()).replace(/\s+/gu, " ").slice(0, 120)}"`);
   expect(invented, "the empty state invents no ability the game never published").toEqual([]);
-});
-
-test("game.3: while disconnected the start guide presents the existing controls in three steps", async ({ page }) => {
-  await mountShell(page, { root: composedRoot() });
-  await page.getByRole("button", { name: "Game", exact: true }).click();
-
-  const panel = page.getByTestId("game-state-panel");
-  const guide = panel.getByTestId("game-start-guide");
-  await expect(guide).toBeVisible();
-  await expect(guide.locator("[data-guide-step]")).toHaveCount(3);
-
-  // The pre-activation shape offers activation and setup, and the guide is
-  // where they live: exactly one of each in the whole panel, inside step 1.
-  await expect(guide.locator('[data-guide-step="1"]').getByTestId("game-activate")).toHaveCount(1);
-  await expect(guide.locator('[data-guide-step="1"]').getByTestId("game-setup")).toHaveCount(1);
-  await expect(panel.getByTestId("game-activate")).toHaveCount(1);
-  await expect(panel.getByTestId("game-setup")).toHaveCount(1);
-  // The cabin choice is step 3's affordance, and the frozen list anchor is the
-  // same block that was already there.
-  await expect(guide.locator('[data-guide-step="3"] .stardew-cabin-handoff')).toHaveCount(1);
-
-  // The activated-but-not-launched shape puts the launch affordance in step 2.
-  const staged = composedRoot();
-  await mountShell(page, {
-    root: {
-      ...staged,
-      game: {
-        ...staged.game,
-        game: {
-          ...staged.game.game,
-          prerequisites: { status: "met", detectedGame: "Stardew Valley" },
-          instance: { status: "none", gameTitle: "Stardew Valley", generation: 1 },
-        },
-      },
-    },
-  });
-  await page.goto(`/?staged=1#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Game", exact: true }).click();
-  const stagedPanel = page.getByTestId("game-state-panel");
-  await expect(stagedPanel.getByTestId("game-start-guide")).toBeVisible();
-  await expect(stagedPanel.locator('[data-guide-step="2"]').getByTestId("game-launch")).toHaveCount(1);
-  await expect(stagedPanel.getByTestId("game-launch")).toHaveCount(1);
-  record("game-3", "guide: 3 steps, activation/setup in step 1, launch in step 2, cabin handoff in step 3");
 });
 
 /**
