@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   closureCacheIdentity,
   readVerifiedClosureCache,
@@ -16,6 +16,69 @@ import {
 } from "./production-artifact-closure-staging.mjs";
 
 const TEST_ARTIFACT = /(?:^|\/)(?:[^/]*\.(?:test|test-support)(?:\.[^/]+)?|test-fixtures)(?:\/|$)/i;
+const ONNX_WIN32_X64_BINARIES = [
+  "onnxruntime-node/bin/napi-v6/win32/x64/DirectML.dll",
+  "onnxruntime-node/bin/napi-v6/win32/x64/dxcompiler.dll",
+  "onnxruntime-node/bin/napi-v6/win32/x64/dxil.dll",
+  "onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll",
+  "onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node",
+];
+const ONNX_PRUNED_BINARIES = [
+  "onnxruntime-node/bin/napi-v6/win32/arm64/DirectML.dll",
+  "onnxruntime-node/bin/napi-v6/win32/arm64/dxcompiler.dll",
+  "onnxruntime-node/bin/napi-v6/win32/arm64/dxil.dll",
+  "onnxruntime-node/bin/napi-v6/win32/arm64/onnxruntime.dll",
+  "onnxruntime-node/bin/napi-v6/win32/arm64/onnxruntime_binding.node",
+  "onnxruntime-node/bin/napi-v6/linux/x64/libonnxruntime.so.1",
+  "onnxruntime-node/bin/napi-v6/linux/x64/onnxruntime_binding.node",
+  "onnxruntime-node/bin/napi-v6/linux/arm64/libonnxruntime.so.1",
+  "onnxruntime-node/bin/napi-v6/linux/arm64/onnxruntime_binding.node",
+  "onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.1.30.0.dylib",
+  "onnxruntime-node/bin/napi-v6/darwin/arm64/libonnxruntime.1.dylib",
+  "onnxruntime-node/bin/napi-v6/darwin/arm64/onnxruntime_binding.node",
+];
+const ONNX_PRESERVED_GLUE = [
+  "onnxruntime-node/package.json",
+  "onnxruntime-node/README.md",
+  "onnxruntime-node/dist/index.js",
+  "onnxruntime-node/dist/index.js.map",
+  "onnxruntime-node/lib/index.ts",
+  "onnxruntime-node/script/install.js",
+  "onnxruntime-web/package.json",
+  "onnxruntime-web/dist/ort.min.mjs",
+  "onnxruntime-web/dist/ort.node.min.mjs",
+  "onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
+  "onnxruntime-web/lib/wasm/wasm-core-impl.ts",
+  "onnxruntime-common/package.json",
+  "onnxruntime-common/dist/index.js",
+  "other-package/package.json",
+  "other-package/bin/linux/x64/foreign.node",
+];
+const onnxFixtureBytes = (path) => Buffer.byteLength(`onnx-fixture:${path}\n`);
+
+async function onnxFixture() {
+  const tree = await fixture();
+  const all = [...ONNX_WIN32_X64_BINARIES, ...ONNX_PRUNED_BINARIES, ...ONNX_PRESERVED_GLUE];
+  for (const path of all) {
+    const destination = join(tree.deployedModules, ...path.split("/"));
+    await mkdir(dirname(destination), { recursive: true });
+    await writeFile(destination, `onnx-fixture:${path}\n`);
+  }
+  const cacheRoot = join(tree.root, "cache");
+  const identity = await closureCacheIdentity({ hostRoot: tree.hostRoot, cacheRoot });
+  await writeClosureCache({ cacheDir: identity.cacheDir, key: identity.key, deployedModules: tree.deployedModules });
+  return { ...tree, all, cacheRoot, ...identity };
+}
+
+async function regularFilesUnder(root, prefix = "") {
+  const result = [];
+  for (const entry of await readdir(resolve(root, prefix), { withFileTypes: true })) {
+    const item = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) result.push(...await regularFilesUnder(root, item));
+    else if (entry.isFile()) result.push(item);
+  }
+  return result.sort();
+}
 
 /** A Host root whose deploy inputs are small enough to hash, plus the tree a deploy would leave. */
 async function fixture() {
@@ -156,6 +219,79 @@ test("a cached tree that no longer carries a declared package is named as such",
       scratchRoot: join(tree.root, "scratch"), cacheRoot, testArtifact: TEST_ARTIFACT,
       externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox", "unused"] } }),
     /^Error: closure_staging_declared_package_missing:unused$/u);
+  } finally {
+    await tree.cleanup();
+  }
+});
+
+test("win32-x64 staging prunes every non-target onnxruntime-node binary and preserves x64 binaries and JS glue", async () => {
+  const tree = await onnxFixture();
+  try {
+    const stagingRoot = join(tree.root, "staging-win32-x64");
+    await mkdir(stagingRoot, { recursive: true });
+    const origins = await stageDeclaredRuntimeClosure({
+      hostRoot: tree.hostRoot,
+      stagingRoot,
+      scratchRoot: join(tree.root, "scratch"),
+      externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
+      testArtifact: TEST_ARTIFACT,
+      cacheRoot: tree.cacheRoot,
+      targetPlatform: "win32",
+      targetArch: "x64",
+    });
+    const keptOnnx = [...ONNX_WIN32_X64_BINARIES, ...ONNX_PRESERVED_GLUE];
+    const expectedOrigins = [
+      "package.json",
+      "node_modules/typebox/index.js",
+      "node_modules/typebox/package.json",
+      ...keptOnnx.map((path) => `node_modules/${path}`),
+    ].sort();
+    assert.deepEqual([...origins.keys()].sort(), expectedOrigins);
+    const stagedFiles = await regularFilesUnder(join(stagingRoot, "node_modules"));
+    assert.deepEqual(stagedFiles, ["typebox/index.js", "typebox/package.json", ...keptOnnx].sort());
+    for (const path of ONNX_PRUNED_BINARIES) {
+      assert.equal(existsSync(join(stagingRoot, "node_modules", ...path.split("/"))), false, path);
+    }
+    for (const path of keptOnnx) {
+      assert.equal(await readFile(join(stagingRoot, "node_modules", ...path.split("/")), "utf8"), `onnx-fixture:${path}\n`);
+    }
+    const cachedOnnx = (await regularFilesUnder(join(tree.cacheDir, "tree", "node_modules"))).filter((path) => path.startsWith("onnxruntime-"));
+    const stagedOnnx = stagedFiles.filter((path) => path.startsWith("onnxruntime-"));
+    assert.deepEqual(cachedOnnx, tree.all.filter((path) => path.startsWith("onnxruntime-")).sort());
+    assert.deepEqual(stagedOnnx, keptOnnx.filter((path) => path.startsWith("onnxruntime-")).sort());
+    const bytesOnDisk = async (root, paths) => (await Promise.all(paths.map(async (path) => (await readFile(join(root, ...path.split("/")))).length))).reduce((total, size) => total + size, 0);
+    const cachedOnnxBytes = await bytesOnDisk(join(tree.cacheDir, "tree", "node_modules"), cachedOnnx);
+    const stagedOnnxBytes = await bytesOnDisk(join(stagingRoot, "node_modules"), stagedOnnx);
+    const expectedPrunedBytes = ONNX_PRUNED_BINARIES.reduce((total, path) => total + onnxFixtureBytes(path), 0);
+    assert.equal(cachedOnnxBytes - stagedOnnxBytes, expectedPrunedBytes, "staging must remove exactly the non-win32-x64 binary bytes");
+    // The shared cache tree is a build input for every platform and is never mutated by pruning.
+    for (const path of ONNX_PRUNED_BINARIES) {
+      assert.equal(await readFile(join(tree.cacheDir, "tree", "node_modules", ...path.split("/")), "utf8"), `onnx-fixture:${path}\n`);
+    }
+  } finally {
+    await tree.cleanup();
+  }
+});
+
+test("staging without a win32-x64 target preserves every onnxruntime binary for non-Windows development", async () => {
+  const tree = await onnxFixture();
+  try {
+    const stagingRoot = join(tree.root, "staging-dev");
+    await mkdir(stagingRoot, { recursive: true });
+    await stageDeclaredRuntimeClosure({
+      hostRoot: tree.hostRoot,
+      stagingRoot,
+      scratchRoot: join(tree.root, "scratch"),
+      externalRuntimeClosure: { kind: "declared_external_runtime_closure", packages: ["typebox"] },
+      testArtifact: TEST_ARTIFACT,
+      cacheRoot: tree.cacheRoot,
+    });
+    const stagedFiles = await regularFilesUnder(join(stagingRoot, "node_modules"));
+    const expected = ["typebox/index.js", "typebox/package.json", ...tree.all].sort();
+    assert.deepEqual(stagedFiles, expected);
+    for (const path of [...ONNX_WIN32_X64_BINARIES, ...ONNX_PRUNED_BINARIES, ...ONNX_PRESERVED_GLUE]) {
+      assert.equal(await readFile(join(stagingRoot, "node_modules", ...path.split("/")), "utf8"), `onnx-fixture:${path}\n`);
+    }
   } finally {
     await tree.cleanup();
   }

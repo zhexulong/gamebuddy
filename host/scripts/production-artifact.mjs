@@ -1391,7 +1391,14 @@ async function publishProductionArtifactWithRuntimeCopier({ hostRoot, emittedRoo
     // Ruling 1: the published generation carries its declared external runtime
     // closure and resolves it from its own tree, so it starts outside the
     // repository with no repo/system-PATH fallback.
-    for (const [path, origin] of await stageRuntimeClosure({ hostRoot, stagingRoot, externalRuntimeClosure: config.externalRuntimeClosure, testArtifact: TEST_ARTIFACT })) origins.set(path, origin);
+    for (const [path, origin] of await stageRuntimeClosure({
+      hostRoot,
+      stagingRoot,
+      externalRuntimeClosure: config.externalRuntimeClosure,
+      testArtifact: TEST_ARTIFACT,
+      targetPlatform: runtimeDescriptor.runtimePlatform,
+      targetArch: runtimeDescriptor.runtimeArch,
+    })) origins.set(path, origin);
     if (process.platform === "win32" && config.windowsReparseInspector !== undefined) {
       for (const [path, origin] of await verifiedWindowsReparseInspectorOrigins({ stagingRoot, descriptor: config.windowsReparseInspector })) origins.set(path, origin);
     }

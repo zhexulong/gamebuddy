@@ -140,13 +140,21 @@ test("production-private runtime publisher emits canonical admission/current bin
       const outputRoot = join(root, "production-runtime-contract-dist");
       const copyRuntime = async (stagingRoot, runtimeDescriptor) =>
         copyVerifiedBundledRuntimeSource({ stagingRoot, descriptor: runtimeDescriptor, source: runtimeSource });
+      const stageCalls = [];
+      const captureStageRuntimeClosure = async (options) => {
+        stageCalls.push(options);
+        return stageFixtureRuntimeClosure(options);
+      };
       const published = await publishProductionArtifactWithRuntimeCopier(
         { hostRoot: root, emittedRoot: await emit(root, "production-private-first"), outputRoot, voiceDistRoot: join(root, "voice-gateway", ".dist") },
         copyRuntime,
         descriptor,
         undefined,
-        stageFixtureRuntimeClosure,
+        captureStageRuntimeClosure,
       );
+      assert.equal(stageCalls.length, 1);
+      assert.equal(stageCalls[0].targetPlatform, descriptor.runtimePlatform);
+      assert.equal(stageCalls[0].targetArch, descriptor.runtimeArch);
       const artifactRoot = join(outputRoot, "generations", published.generation);
       const sidecarPath = join(artifactRoot, "host-runtime-admission.json");
       const sidecarBytes = await readFile(sidecarPath);
