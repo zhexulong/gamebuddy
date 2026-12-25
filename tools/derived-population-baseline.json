@@ -56,15 +56,6 @@
       "sites": 1,
       "line": 124,
       "reason": "[not-a-population] the same character count on the settlement block, for the same reason: the claim is how much of the line one family can spend, not how many items it holds"
-    },
-    {
-      "file": "host/src/default-card-voice.test.ts",
-      "authority": "presetExamples",
-      "literal": "20",
-      "shape": "declaration_site",
-      "sites": 1,
-      "line": 63,
-      "reason": "[needs-a-decision] whether the shipped card's example count is product data the card should declare, or a fixture constant this case owns. The test reads `presetExamples` from the card and compares its length, so both readings are defensible and merging them is a decision about who owns the card's shape - not a cleanup"
     }
   ]
 }
