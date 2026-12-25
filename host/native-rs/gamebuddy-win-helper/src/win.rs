@@ -2,10 +2,15 @@ use std::ffi::c_void;
 
 pub type Handle = isize;
 pub type Bool = i32;
+pub type HResult = i32;
+pub type Psid = *mut c_void;
+pub type Pacl = *mut c_void;
+pub type Psd = *mut c_void;
 
 pub const INVALID_HANDLE_VALUE: Handle = -1;
 pub const INVALID_FILE_ATTRIBUTES: u32 = u32::MAX;
 
+pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 pub const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
@@ -30,11 +35,105 @@ pub const TOKEN_USER: u32 = 1;
 pub const AF_INET: u32 = 2;
 pub const TCP_TABLE_OWNER_PID_LISTENER: u32 = 3;
 
+pub const OWNER_SECURITY_INFORMATION: u32 = 0x0000_0001;
+pub const SE_FILE_OBJECT: i32 = 1;
+
+pub const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x0000_2000;
+pub const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION: u32 = 9;
+pub const CREATE_SUSPENDED: u32 = 0x0000_0004;
+pub const CREATE_UNICODE_ENVIRONMENT: u32 = 0x0000_0400;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const STARTF_USESTDHANDLES: u32 = 0x0000_0100;
+pub const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+pub const STD_INPUT_HANDLE: u32 = (-10i32) as u32;
+pub const STD_OUTPUT_HANDLE: u32 = (-11i32) as u32;
+pub const STD_ERROR_HANDLE: u32 = (-12i32) as u32;
+pub const INFINITE: u32 = 0xFFFF_FFFF;
+
+pub const COINIT_APARTMENTTHREADED: u32 = 0x2;
+pub const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
+pub const CLSCTX_INPROC_SERVER: u32 = 0x1;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct FileTime {
     pub low: u32,
     pub high: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Guid {
+    pub data1: u32,
+    pub data2: u16,
+    pub data3: u16,
+    pub data4: [u8; 8],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct JobObjectBasicLimitInformation {
+    pub per_process_user_time_limit: i64,
+    pub per_job_user_time_limit: i64,
+    pub limit_flags: u32,
+    pub minimum_working_set_size: usize,
+    pub maximum_working_set_size: usize,
+    pub active_process_limit: u32,
+    pub affinity: usize,
+    pub priority_class: u32,
+    pub scheduling_class: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct IoCounters {
+    pub read_operation_count: u64,
+    pub write_operation_count: u64,
+    pub other_operation_count: u64,
+    pub read_transfer_count: u64,
+    pub write_transfer_count: u64,
+    pub other_transfer_count: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct JobObjectExtendedLimitInformation {
+    pub basic_limit_information: JobObjectBasicLimitInformation,
+    pub io_info: IoCounters,
+    pub process_memory_limit: usize,
+    pub job_memory_limit: usize,
+    pub peak_process_memory_used: usize,
+    pub peak_job_memory_used: usize,
+}
+
+#[repr(C)]
+pub struct StartupInfoW {
+    pub cb: u32,
+    pub lp_reserved: *mut u16,
+    pub lp_desktop: *mut u16,
+    pub lp_title: *mut u16,
+    pub dw_x: u32,
+    pub dw_y: u32,
+    pub dw_x_size: u32,
+    pub dw_y_size: u32,
+    pub dw_x_count_chars: u32,
+    pub dw_y_count_chars: u32,
+    pub dw_fill_attribute: u32,
+    pub dw_flags: u32,
+    pub w_show_window: u16,
+    pub cb_reserved2: u16,
+    pub lp_reserved2: *mut u8,
+    pub h_std_input: Handle,
+    pub h_std_output: Handle,
+    pub h_std_error: Handle,
+}
+
+#[repr(C)]
+pub struct ProcessInformation {
+    pub process: Handle,
+    pub thread: Handle,
+    pub process_id: u32,
+    pub thread_id: u32,
 }
 
 #[link(name = "kernel32")]
@@ -95,6 +194,58 @@ extern "system" {
     pub fn get_current_process() -> Handle;
 }
 
+#[link(name = "kernel32")]
+extern "system" {
+    #[link_name = "LocalFree"]
+    pub fn local_free(memory: *mut c_void) -> *mut c_void;
+
+    #[link_name = "CreateJobObjectW"]
+    pub fn create_job_object_w(attributes: *const c_void, name: *const u16) -> Handle;
+
+    #[link_name = "SetInformationJobObject"]
+    pub fn set_information_job_object(
+        job: Handle,
+        info_class: u32,
+        info: *const c_void,
+        info_length: u32,
+    ) -> Bool;
+
+    #[link_name = "AssignProcessToJobObject"]
+    pub fn assign_process_to_job_object(job: Handle, process: Handle) -> Bool;
+
+    #[link_name = "CreateProcessW"]
+    pub fn create_process_w(
+        application_name: *const u16,
+        command_line: *mut u16,
+        process_attributes: *const c_void,
+        thread_attributes: *const c_void,
+        inherit_handles: Bool,
+        creation_flags: u32,
+        environment: *const c_void,
+        current_directory: *const u16,
+        startup_info: *mut StartupInfoW,
+        process_information: *mut ProcessInformation,
+    ) -> Bool;
+
+    #[link_name = "ResumeThread"]
+    pub fn resume_thread(thread: Handle) -> u32;
+
+    #[link_name = "TerminateProcess"]
+    pub fn terminate_process(process: Handle, exit_code: u32) -> Bool;
+
+    #[link_name = "WaitForSingleObject"]
+    pub fn wait_for_single_object(handle: Handle, milliseconds: u32) -> u32;
+
+    #[link_name = "GetExitCodeProcess"]
+    pub fn get_exit_code_process(process: Handle, exit_code: *mut u32) -> Bool;
+
+    #[link_name = "GetStdHandle"]
+    pub fn get_std_handle(std_handle: u32) -> Handle;
+
+    #[link_name = "SetHandleInformation"]
+    pub fn set_handle_information(handle: Handle, mask: u32, flags: u32) -> Bool;
+}
+
 #[link(name = "advapi32")]
 extern "system" {
     #[link_name = "OpenProcessToken"]
@@ -111,6 +262,67 @@ extern "system" {
 
     #[link_name = "EqualSid"]
     pub fn equal_sid(sid1: *mut c_void, sid2: *mut c_void) -> Bool;
+
+    #[link_name = "GetNamedSecurityInfoW"]
+    pub fn get_named_security_info_w(
+        object_name: *const u16,
+        object_type: i32,
+        security_info: u32,
+        owner: *mut Psid,
+        group: *mut Psid,
+        dacl: *mut Pacl,
+        sacl: *mut Pacl,
+        security_descriptor: *mut Psd,
+    ) -> u32;
+
+    #[link_name = "SetNamedSecurityInfoW"]
+    pub fn set_named_security_info_w(
+        object_name: *mut u16,
+        object_type: i32,
+        security_info: u32,
+        owner: Psid,
+        group: Psid,
+        dacl: Pacl,
+        sacl: Pacl,
+    ) -> u32;
+}
+
+#[link(name = "ole32")]
+extern "system" {
+    #[link_name = "CoInitializeEx"]
+    pub fn co_initialize_ex(reserved: *mut c_void, coinit: u32) -> HResult;
+
+    #[link_name = "CoUninitialize"]
+    pub fn co_uninitialize();
+
+    #[link_name = "CoCreateInstance"]
+    pub fn co_create_instance(
+        rclsid: *const Guid,
+        unk_outer: *mut c_void,
+        cls_context: u32,
+        riid: *const Guid,
+        ppv: *mut *mut c_void,
+    ) -> HResult;
+
+    #[link_name = "CoTaskMemFree"]
+    pub fn co_task_mem_free(memory: *mut c_void);
+}
+
+#[link(name = "shell32")]
+extern "system" {
+    #[link_name = "SHCreateItemFromParsingName"]
+    pub fn sh_create_item_from_parsing_name(
+        path: *const u16,
+        bind_ctx: *mut c_void,
+        riid: *const Guid,
+        ppv: *mut *mut c_void,
+    ) -> HResult;
+}
+
+#[link(name = "user32")]
+extern "system" {
+    #[link_name = "GetForegroundWindow"]
+    pub fn get_foreground_window() -> Handle;
 }
 
 #[link(name = "iphlpapi")]

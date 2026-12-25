@@ -7,6 +7,16 @@ use std::ptr;
 const SCHEMA: &str = "gamebuddy-win-helper/v1";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const TARGET: &str = "x86_64-pc-windows-msvc";
+const COMMANDS: &[&str] = &[
+    "version",
+    "inspect-reparse",
+    "verify-pid",
+    "find-port-owner",
+    "lock-probe",
+    "ensure-owner",
+    "run-in-job",
+    "pick-folder",
+];
 
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_FILE_NOT_FOUND: u32 = 2;
@@ -61,11 +71,21 @@ impl Drop for OwnedHandle {
 
 struct ParsedArgs {
     flags: Vec<(String, OsString)>,
+    bool_flags: Vec<String>,
 }
 
 impl ParsedArgs {
     fn parse(args: &[OsString], allowed: &[&str]) -> Result<Self, CliError> {
+        Self::parse_with_bool_flags(args, allowed, &[])
+    }
+
+    fn parse_with_bool_flags(
+        args: &[OsString],
+        allowed: &[&str],
+        bool_allowed: &[&str],
+    ) -> Result<Self, CliError> {
         let mut flags: Vec<(String, OsString)> = Vec::new();
+        let mut bool_flags: Vec<String> = Vec::new();
         let mut index = 0;
         while index < args.len() {
             let raw = args[index].to_string_lossy();
@@ -76,6 +96,17 @@ impl ParsedArgs {
                 ));
             }
             let name = raw[2..].to_string();
+            if bool_allowed.contains(&name.as_str()) {
+                if bool_flags.iter().any(|existing| existing == &name) {
+                    return Err(CliError::new(
+                        "invalid_arguments",
+                        format!("duplicate option: --{}", name),
+                    ));
+                }
+                bool_flags.push(name);
+                index += 1;
+                continue;
+            }
             if !allowed.contains(&name.as_str()) {
                 return Err(CliError::new(
                     "invalid_arguments",
@@ -97,7 +128,7 @@ impl ParsedArgs {
             flags.push((name, args[index + 1].clone()));
             index += 2;
         }
-        Ok(Self { flags })
+        Ok(Self { flags, bool_flags })
     }
 
     fn get(&self, name: &str) -> Option<&OsString> {
@@ -105,6 +136,10 @@ impl ParsedArgs {
             .iter()
             .find(|(key, _)| key == name)
             .map(|(_, value)| value)
+    }
+
+    fn has_flag(&self, name: &str) -> bool {
+        self.bool_flags.iter().any(|existing| existing == name)
     }
 
     fn require(&self, name: &str) -> Result<&OsStr, CliError> {
@@ -237,11 +272,17 @@ fn classify_reparse_tag(tag: u32) -> &'static str {
 
 fn cmd_version(args: &[OsString]) -> Result<String, CliError> {
     ParsedArgs::parse(args, &[])?;
+    let commands = COMMANDS
+        .iter()
+        .map(|command| json_string(command))
+        .collect::<Vec<_>>()
+        .join(", ");
     Ok(format!(
-        "{{ \"ok\": true, \"schema\": {}, \"version\": {}, \"target\": {}, \"crtStatic\": true }}",
+        "{{ \"ok\": true, \"schema\": {}, \"version\": {}, \"target\": {}, \"crtStatic\": true, \"commands\": [{}] }}",
         json_string(SCHEMA),
         json_string(VERSION),
-        json_string(TARGET)
+        json_string(TARGET),
+        commands
     ))
 }
 
@@ -627,6 +668,722 @@ fn cmd_lock_probe(args: &[OsString]) -> Result<String, CliError> {
     Ok(String::from("{ \"ok\": true, \"acquired\": true }"))
 }
 
+fn map_security_error(win32_error: u32, context: &str) -> CliError {
+    match win32_error {
+        ERROR_ACCESS_DENIED | 1314 => CliError::new(
+            "access_denied",
+            format!("{}: access denied (win32 error {})", context, win32_error),
+        ),
+        code => CliError::new(
+            "security_error",
+            format!("{}: win32 error {}", context, code),
+        ),
+    }
+}
+
+fn directory_owned_by_current_user(wide: &[u16], current_sid: win::Psid) -> Result<bool, CliError> {
+    let mut owner: win::Psid = ptr::null_mut();
+    let mut group: win::Psid = ptr::null_mut();
+    let mut dacl: win::Pacl = ptr::null_mut();
+    let mut sacl: win::Pacl = ptr::null_mut();
+    let mut descriptor: win::Psd = ptr::null_mut();
+    let result = unsafe {
+        win::get_named_security_info_w(
+            wide.as_ptr(),
+            win::SE_FILE_OBJECT,
+            win::OWNER_SECURITY_INFORMATION,
+            &mut owner,
+            &mut group,
+            &mut dacl,
+            &mut sacl,
+            &mut descriptor,
+        )
+    };
+    if result != 0 {
+        if !descriptor.is_null() {
+            unsafe {
+                win::local_free(descriptor);
+            }
+        }
+        return Err(map_security_error(result, "GetNamedSecurityInfoW"));
+    }
+    let matches = !owner.is_null() && unsafe { win::equal_sid(owner, current_sid) } != 0;
+    if !descriptor.is_null() {
+        unsafe {
+            win::local_free(descriptor);
+        }
+    }
+    Ok(matches)
+}
+
+fn cmd_ensure_owner(args: &[OsString]) -> Result<String, CliError> {
+    let parsed = ParsedArgs::parse_with_bool_flags(args, &["path"], &["repair"])?;
+    let path = parsed.require("path")?;
+    let path_text = path.to_string_lossy().into_owned();
+    let wide = to_wide(path);
+    let attributes = unsafe { win::get_file_attributes_w(wide.as_ptr()) };
+    if attributes == win::INVALID_FILE_ATTRIBUTES {
+        let error = unsafe { win::get_last_error() };
+        return Err(map_path_error(error, "GetFileAttributesW"));
+    }
+    if attributes & win::FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(CliError::new(
+            "reparse_point",
+            format!("path is a reparse point: {}", path_text),
+        ));
+    }
+    if attributes & win::FILE_ATTRIBUTE_DIRECTORY == 0 {
+        return Err(CliError::new(
+            "not_directory",
+            format!("path is not a directory: {}", path_text),
+        ));
+    }
+    let current_user = token_user_buffer(unsafe { win::get_current_process() })?;
+    let current_sid = current_user[0] as win::Psid;
+    if directory_owned_by_current_user(&wide, current_sid)? {
+        return Ok(format!(
+            "{{ \"ok\": true, \"path\": {}, \"status\": \"already_owned\" }}",
+            json_string(&path_text)
+        ));
+    }
+    if !parsed.has_flag("repair") {
+        return Err(CliError::new(
+            "owner_mismatch",
+            format!("directory {} is not owned by the current user", path_text),
+        ));
+    }
+    let mut mutable_wide = wide;
+    let set_result = unsafe {
+        win::set_named_security_info_w(
+            mutable_wide.as_mut_ptr(),
+            win::SE_FILE_OBJECT,
+            win::OWNER_SECURITY_INFORMATION,
+            current_sid,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        )
+    };
+    if set_result != 0 {
+        return Err(map_security_error(set_result, "SetNamedSecurityInfoW"));
+    }
+    if !directory_owned_by_current_user(&mutable_wide, current_sid)? {
+        return Err(CliError::new(
+            "owner_mismatch",
+            format!(
+                "directory {} owner was not updated to the current user",
+                path_text
+            ),
+        ));
+    }
+    Ok(format!(
+        "{{ \"ok\": true, \"path\": {}, \"status\": \"repaired\" }}",
+        json_string(&path_text)
+    ))
+}
+
+fn parse_run_in_job_args(args: &[OsString]) -> Result<(&OsStr, Vec<OsString>), CliError> {
+    let mut child: Option<&OsStr> = None;
+    let mut child_args: Vec<OsString> = Vec::new();
+    let mut index = 0;
+    while index < args.len() {
+        let raw = args[index].to_string_lossy();
+        if raw == "--" {
+            child_args.extend(args[index + 1..].iter().cloned());
+            break;
+        }
+        if raw == "--child" {
+            if child.is_some() {
+                return Err(CliError::new(
+                    "invalid_arguments",
+                    "duplicate option: --child",
+                ));
+            }
+            if index + 1 >= args.len() {
+                return Err(CliError::new(
+                    "invalid_arguments",
+                    "missing value for --child",
+                ));
+            }
+            child = Some(args[index + 1].as_os_str());
+            index += 2;
+            continue;
+        }
+        return Err(CliError::new(
+            "invalid_arguments",
+            format!("unexpected argument: {}", raw),
+        ));
+    }
+    let child = child
+        .ok_or_else(|| CliError::new("invalid_arguments", "missing required option: --child"))?;
+    Ok((child, child_args))
+}
+
+fn append_quoted_arg(output: &mut Vec<u16>, arg: &OsStr) {
+    let units: Vec<u16> = arg.encode_wide().collect();
+    let quote = u16::from(b'"');
+    let slash = u16::from(b'\\');
+    let requires_quotes = units.is_empty()
+        || units
+            .iter()
+            .any(|&unit| unit == u16::from(b' ') || unit == u16::from(b'\t') || unit == quote);
+    if !requires_quotes {
+        output.extend_from_slice(&units);
+        return;
+    }
+    output.push(quote);
+    let mut backslashes = 0usize;
+    for &unit in &units {
+        if unit == slash {
+            backslashes += 1;
+            continue;
+        }
+        if unit == quote {
+            for _ in 0..(backslashes * 2 + 1) {
+                output.push(slash);
+            }
+            output.push(quote);
+            backslashes = 0;
+            continue;
+        }
+        for _ in 0..backslashes {
+            output.push(slash);
+        }
+        backslashes = 0;
+        output.push(unit);
+    }
+    for _ in 0..(backslashes * 2) {
+        output.push(slash);
+    }
+    output.push(quote);
+}
+
+fn build_command_line(child: &OsStr, child_args: &[OsString]) -> Vec<u16> {
+    let mut line: Vec<u16> = Vec::new();
+    append_quoted_arg(&mut line, child);
+    for arg in child_args {
+        line.push(u16::from(b' '));
+        append_quoted_arg(&mut line, arg.as_os_str());
+    }
+    line.push(0);
+    line
+}
+
+fn inheritable_std_handle(std_id: u32, name: &str) -> Result<win::Handle, CliError> {
+    let handle = unsafe { win::get_std_handle(std_id) };
+    if handle == 0 || handle == win::INVALID_HANDLE_VALUE {
+        return Err(CliError::new(
+            "stdio_handle_missing",
+            format!("{} handle is unavailable", name),
+        ));
+    }
+    if unsafe {
+        win::set_handle_information(handle, win::HANDLE_FLAG_INHERIT, win::HANDLE_FLAG_INHERIT)
+    } == 0
+    {
+        let error = unsafe { win::get_last_error() };
+        return Err(CliError::new(
+            "stdio_inherit_failed",
+            format!(
+                "SetHandleInformation({}) failed with win32 error {}",
+                name, error
+            ),
+        ));
+    }
+    Ok(handle)
+}
+
+fn cmd_run_in_job(args: &[OsString]) -> Result<i32, CliError> {
+    let (child, child_args) = parse_run_in_job_args(args)?;
+    let job_raw = unsafe { win::create_job_object_w(ptr::null(), ptr::null()) };
+    if job_raw == 0 {
+        let error = unsafe { win::get_last_error() };
+        return Err(CliError::new(
+            "job_create_failed",
+            format!("CreateJobObjectW failed with win32 error {}", error),
+        ));
+    }
+    let job = OwnedHandle::from_raw(job_raw)
+        .ok_or_else(|| CliError::new("job_create_failed", "invalid job handle"))?;
+    let mut limits = win::JobObjectExtendedLimitInformation::default();
+    limits.basic_limit_information.limit_flags = win::JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if unsafe {
+        win::set_information_job_object(
+            job.raw(),
+            win::JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+            &limits as *const win::JobObjectExtendedLimitInformation as *const c_void,
+            std::mem::size_of::<win::JobObjectExtendedLimitInformation>() as u32,
+        )
+    } == 0
+    {
+        let error = unsafe { win::get_last_error() };
+        return Err(CliError::new(
+            "job_limit_failed",
+            format!("SetInformationJobObject failed with win32 error {}", error),
+        ));
+    }
+
+    let std_input = inheritable_std_handle(win::STD_INPUT_HANDLE, "stdin")?;
+    let std_output = inheritable_std_handle(win::STD_OUTPUT_HANDLE, "stdout")?;
+    let std_error = inheritable_std_handle(win::STD_ERROR_HANDLE, "stderr")?;
+
+    let application_wide = to_wide(child);
+    let mut command_line = build_command_line(child, &child_args);
+    let mut startup: win::StartupInfoW = unsafe { std::mem::zeroed() };
+    startup.cb = std::mem::size_of::<win::StartupInfoW>() as u32;
+    startup.dw_flags = win::STARTF_USESTDHANDLES;
+    startup.h_std_input = std_input;
+    startup.h_std_output = std_output;
+    startup.h_std_error = std_error;
+    let mut info: win::ProcessInformation = unsafe { std::mem::zeroed() };
+    let created = unsafe {
+        win::create_process_w(
+            application_wide.as_ptr(),
+            command_line.as_mut_ptr(),
+            ptr::null(),
+            ptr::null(),
+            1,
+            win::CREATE_SUSPENDED | win::CREATE_UNICODE_ENVIRONMENT | win::CREATE_NO_WINDOW,
+            ptr::null(),
+            ptr::null(),
+            &mut startup,
+            &mut info,
+        )
+    };
+    if created == 0 {
+        let error = unsafe { win::get_last_error() };
+        return Err(CliError::new(
+            "process_start_failed",
+            format!("CreateProcessW failed with win32 error {}", error),
+        ));
+    }
+    let process = OwnedHandle::from_raw(info.process)
+        .ok_or_else(|| CliError::new("process_start_failed", "invalid process handle"))?;
+    let thread = OwnedHandle::from_raw(info.thread)
+        .ok_or_else(|| CliError::new("process_start_failed", "invalid thread handle"))?;
+
+    if unsafe { win::assign_process_to_job_object(job.raw(), process.raw()) } == 0 {
+        let error = unsafe { win::get_last_error() };
+        unsafe {
+            win::terminate_process(process.raw(), 1);
+        }
+        return Err(CliError::new(
+            "job_assign_failed",
+            format!("AssignProcessToJobObject failed with win32 error {}", error),
+        ));
+    }
+    let resumed = unsafe { win::resume_thread(thread.raw()) };
+    if resumed == u32::MAX {
+        let error = unsafe { win::get_last_error() };
+        unsafe {
+            win::terminate_process(process.raw(), 1);
+        }
+        return Err(CliError::new(
+            "resume_failed",
+            format!("ResumeThread failed with win32 error {}", error),
+        ));
+    }
+    drop(thread);
+
+    let wait = unsafe { win::wait_for_single_object(process.raw(), win::INFINITE) };
+    if wait != 0 {
+        return Err(CliError::new(
+            "process_wait_failed",
+            format!("WaitForSingleObject returned {}", wait),
+        ));
+    }
+    let mut exit_code: u32 = 0;
+    if unsafe { win::get_exit_code_process(process.raw(), &mut exit_code) } == 0 {
+        let error = unsafe { win::get_last_error() };
+        return Err(CliError::new(
+            "process_exit_code_failed",
+            format!("GetExitCodeProcess failed with win32 error {}", error),
+        ));
+    }
+    Ok(exit_code as i32)
+}
+
+const CLSID_FILE_OPEN_DIALOG: win::Guid = win::Guid {
+    data1: 0xDC1C_5A9C,
+    data2: 0xE88A,
+    data3: 0x4DDE,
+    data4: [0xA5, 0xA1, 0x60, 0xF8, 0x2A, 0x20, 0xAE, 0xF7],
+};
+
+const IID_IFILE_OPEN_DIALOG: win::Guid = win::Guid {
+    data1: 0xD57C_7288,
+    data2: 0xD4AD,
+    data3: 0x4768,
+    data4: [0xBE, 0x02, 0x9D, 0x96, 0x95, 0x32, 0xD9, 0x60],
+};
+
+const IID_ISHELL_ITEM: win::Guid = win::Guid {
+    data1: 0x4382_6D1E,
+    data2: 0xE718,
+    data3: 0x42EE,
+    data4: [0xBC, 0x55, 0xA1, 0xE2, 0x61, 0xC3, 0x7B, 0xFE],
+};
+
+const FOS_PICKFOLDERS: u32 = 0x20;
+const FOS_FORCEFILESYSTEM: u32 = 0x40;
+const FOS_NOCHANGEDIR: u32 = 0x8;
+const FOS_PATHMUSTEXIST: u32 = 0x800;
+const FOS_NODEREFERENCELINKS: u32 = 0x100000;
+const SIGDN_FILESYSPATH: u32 = 0x8005_8000;
+const HRESULT_CANCELLED: win::HResult = 0x8007_04C7u32 as win::HResult;
+
+fn hresult_text(hr: win::HResult) -> String {
+    format!("0x{:08X}", hr as u32)
+}
+
+fn check_hresult(hr: win::HResult, code: &'static str, context: &str) -> Result<(), CliError> {
+    if hr < 0 {
+        Err(CliError::new(
+            code,
+            format!("{} failed with HRESULT {}", context, hresult_text(hr)),
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+struct ComInit;
+
+impl ComInit {
+    fn new() -> Result<Self, CliError> {
+        let hr = unsafe {
+            win::co_initialize_ex(
+                ptr::null_mut(),
+                win::COINIT_APARTMENTTHREADED | win::COINIT_DISABLE_OLE1DDE,
+            )
+        };
+        if hr < 0 {
+            return Err(CliError::new(
+                "com_init_failed",
+                format!("CoInitializeEx failed with HRESULT {}", hresult_text(hr)),
+            ));
+        }
+        Ok(Self)
+    }
+}
+
+impl Drop for ComInit {
+    fn drop(&mut self) {
+        unsafe {
+            win::co_uninitialize();
+        }
+    }
+}
+
+struct ComPtr {
+    raw: *mut c_void,
+}
+
+impl ComPtr {
+    fn new(raw: *mut c_void) -> Option<Self> {
+        if raw.is_null() {
+            None
+        } else {
+            Some(Self { raw })
+        }
+    }
+
+    fn raw(&self) -> *mut c_void {
+        self.raw
+    }
+}
+
+impl Drop for ComPtr {
+    fn drop(&mut self) {
+        if !self.raw.is_null() {
+            unsafe {
+                com_release(self.raw);
+            }
+        }
+    }
+}
+
+struct TaskMemGuard(*mut u16);
+
+impl Drop for TaskMemGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                win::co_task_mem_free(self.0 as *mut c_void);
+            }
+        }
+    }
+}
+
+unsafe fn vtable_entry(ptr: *mut c_void, index: usize) -> *const c_void {
+    let vtable = *(ptr as *const *const *const c_void);
+    *vtable.add(index)
+}
+
+unsafe fn com_release(ptr: *mut c_void) -> u32 {
+    let function: unsafe extern "system" fn(*mut c_void) -> u32 =
+        std::mem::transmute(vtable_entry(ptr, 2));
+    function(ptr)
+}
+
+unsafe fn ifile_dialog_show(dialog: *mut c_void, owner: win::Handle) -> win::HResult {
+    let function: unsafe extern "system" fn(*mut c_void, win::Handle) -> win::HResult =
+        std::mem::transmute(vtable_entry(dialog, 3));
+    function(dialog, owner)
+}
+
+unsafe fn ifile_dialog_set_options(dialog: *mut c_void, options: u32) -> win::HResult {
+    let function: unsafe extern "system" fn(*mut c_void, u32) -> win::HResult =
+        std::mem::transmute(vtable_entry(dialog, 9));
+    function(dialog, options)
+}
+
+unsafe fn ifile_dialog_get_options(dialog: *mut c_void, options: *mut u32) -> win::HResult {
+    let function: unsafe extern "system" fn(*mut c_void, *mut u32) -> win::HResult =
+        std::mem::transmute(vtable_entry(dialog, 10));
+    function(dialog, options)
+}
+
+unsafe fn ifile_dialog_set_folder(dialog: *mut c_void, item: *mut c_void) -> win::HResult {
+    let function: unsafe extern "system" fn(*mut c_void, *mut c_void) -> win::HResult =
+        std::mem::transmute(vtable_entry(dialog, 12));
+    function(dialog, item)
+}
+
+unsafe fn ifile_dialog_set_title(dialog: *mut c_void, title: *const u16) -> win::HResult {
+    let function: unsafe extern "system" fn(*mut c_void, *const u16) -> win::HResult =
+        std::mem::transmute(vtable_entry(dialog, 17));
+    function(dialog, title)
+}
+
+unsafe fn ifile_dialog_get_result(dialog: *mut c_void, item: *mut *mut c_void) -> win::HResult {
+    let function: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> win::HResult =
+        std::mem::transmute(vtable_entry(dialog, 20));
+    function(dialog, item)
+}
+
+unsafe fn ishell_item_get_display_name(
+    item: *mut c_void,
+    sigdn: u32,
+    name: *mut *mut u16,
+) -> win::HResult {
+    let function: unsafe extern "system" fn(*mut c_void, u32, *mut *mut u16) -> win::HResult =
+        std::mem::transmute(vtable_entry(item, 5));
+    function(item, sigdn, name)
+}
+
+fn create_file_open_dialog() -> Result<ComPtr, CliError> {
+    let mut raw: *mut c_void = ptr::null_mut();
+    let hr = unsafe {
+        win::co_create_instance(
+            &CLSID_FILE_OPEN_DIALOG,
+            ptr::null_mut(),
+            win::CLSCTX_INPROC_SERVER,
+            &IID_IFILE_OPEN_DIALOG,
+            &mut raw,
+        )
+    };
+    if hr < 0 {
+        if !raw.is_null() {
+            unsafe {
+                com_release(raw);
+            }
+        }
+        return Err(CliError::new(
+            "dialog_create_failed",
+            format!("CoCreateInstance failed with HRESULT {}", hresult_text(hr)),
+        ));
+    }
+    ComPtr::new(raw).ok_or_else(|| {
+        CliError::new(
+            "dialog_create_failed",
+            "CoCreateInstance returned a null interface",
+        )
+    })
+}
+
+fn folder_dialog_options(existing: u32) -> u32 {
+    existing
+        | FOS_PICKFOLDERS
+        | FOS_FORCEFILESYSTEM
+        | FOS_NOCHANGEDIR
+        | FOS_PATHMUSTEXIST
+        | FOS_NODEREFERENCELINKS
+}
+
+fn wide_ptr_to_string(pointer: *const u16) -> String {
+    let mut units: Vec<u16> = Vec::new();
+    let mut index = 0isize;
+    unsafe {
+        loop {
+            let unit = *pointer.offset(index);
+            if unit == 0 {
+                break;
+            }
+            units.push(unit);
+            index += 1;
+        }
+    }
+    String::from_utf16_lossy(&units)
+}
+
+fn is_drive_rooted(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && bytes[2] == b'\\'
+        && !path.contains('/')
+        && !path.contains('\0')
+}
+
+fn cmd_pick_folder(args: &[OsString]) -> Result<String, CliError> {
+    let parsed = ParsedArgs::parse_with_bool_flags(
+        args,
+        &["title", "initial", "owner-hwnd"],
+        &["dry-run-init"],
+    )?;
+    let dry_run = parsed.has_flag("dry-run-init");
+    let owner = match parsed.optional_u64("owner-hwnd")? {
+        Some(value) => {
+            if value == 0 || value > i64::MAX as u64 {
+                return Err(CliError::new(
+                    "invalid_arguments",
+                    "option --owner-hwnd requires a nonzero signed 64-bit window handle",
+                ));
+            }
+            value as win::Handle
+        }
+        None => {
+            if dry_run {
+                0
+            } else {
+                unsafe { win::get_foreground_window() }
+            }
+        }
+    };
+    let title = parsed.get("title").map(|value| to_wide(value));
+    let initial = parsed.get("initial").map(|value| to_wide(value));
+
+    let _com = ComInit::new()?;
+    let dialog = create_file_open_dialog()?;
+    if dry_run {
+        let mut options: u32 = 0;
+        let hr = unsafe { ifile_dialog_get_options(dialog.raw(), &mut options) };
+        check_hresult(hr, "dialog_options_failed", "IFileDialog::GetOptions")?;
+        let hr = unsafe { ifile_dialog_set_options(dialog.raw(), folder_dialog_options(options)) };
+        check_hresult(hr, "dialog_options_failed", "IFileDialog::SetOptions")?;
+        return Ok(String::from(
+            "{ \"ok\": true, \"dryRunInit\": true, \"comInitialized\": true, \"dialogCreated\": true, \"released\": true }",
+        ));
+    }
+
+    let mut options: u32 = 0;
+    let hr = unsafe { ifile_dialog_get_options(dialog.raw(), &mut options) };
+    check_hresult(hr, "dialog_options_failed", "IFileDialog::GetOptions")?;
+    let hr = unsafe { ifile_dialog_set_options(dialog.raw(), folder_dialog_options(options)) };
+    check_hresult(hr, "dialog_options_failed", "IFileDialog::SetOptions")?;
+    if let Some(title) = title.as_ref() {
+        let hr = unsafe { ifile_dialog_set_title(dialog.raw(), title.as_ptr()) };
+        check_hresult(hr, "dialog_title_failed", "IFileDialog::SetTitle")?;
+    }
+    if let Some(initial) = initial.as_ref() {
+        let mut item_raw: *mut c_void = ptr::null_mut();
+        let hr = unsafe {
+            win::sh_create_item_from_parsing_name(
+                initial.as_ptr(),
+                ptr::null_mut(),
+                &IID_ISHELL_ITEM,
+                &mut item_raw,
+            )
+        };
+        if hr < 0 {
+            if !item_raw.is_null() {
+                unsafe {
+                    com_release(item_raw);
+                }
+            }
+            return Err(CliError::new(
+                "dialog_initial_failed",
+                format!(
+                    "SHCreateItemFromParsingName failed with HRESULT {}",
+                    hresult_text(hr)
+                ),
+            ));
+        }
+        let item = ComPtr::new(item_raw).ok_or_else(|| {
+            CliError::new(
+                "dialog_initial_failed",
+                "SHCreateItemFromParsingName returned a null item",
+            )
+        })?;
+        let hr = unsafe { ifile_dialog_set_folder(dialog.raw(), item.raw()) };
+        check_hresult(hr, "dialog_initial_failed", "IFileDialog::SetFolder")?;
+    }
+
+    let hr = unsafe { ifile_dialog_show(dialog.raw(), owner) };
+    if hr == HRESULT_CANCELLED {
+        return Ok(String::from(
+            "{ \"ok\": true, \"selectedPath\": null, \"cancelled\": true }",
+        ));
+    }
+    check_hresult(hr, "dialog_failed", "IFileDialog::Show")?;
+
+    let mut result_raw: *mut c_void = ptr::null_mut();
+    let hr = unsafe { ifile_dialog_get_result(dialog.raw(), &mut result_raw) };
+    if hr < 0 {
+        if !result_raw.is_null() {
+            unsafe {
+                com_release(result_raw);
+            }
+        }
+        return Err(CliError::new(
+            "selection_failed",
+            format!(
+                "IFileDialog::GetResult failed with HRESULT {}",
+                hresult_text(hr)
+            ),
+        ));
+    }
+    let item = ComPtr::new(result_raw)
+        .ok_or_else(|| CliError::new("selection_failed", "IFileDialog::GetResult returned null"))?;
+    let mut display_name: *mut u16 = ptr::null_mut();
+    let hr =
+        unsafe { ishell_item_get_display_name(item.raw(), SIGDN_FILESYSPATH, &mut display_name) };
+    if hr < 0 {
+        if !display_name.is_null() {
+            unsafe {
+                win::co_task_mem_free(display_name as *mut c_void);
+            }
+        }
+        return Err(CliError::new(
+            "selection_failed",
+            format!(
+                "IShellItem::GetDisplayName failed with HRESULT {}",
+                hresult_text(hr)
+            ),
+        ));
+    }
+    if display_name.is_null() {
+        return Err(CliError::new(
+            "selection_failed",
+            "IShellItem::GetDisplayName returned a null path",
+        ));
+    }
+    let _display_guard = TaskMemGuard(display_name);
+    let selected_path = wide_ptr_to_string(display_name);
+    if !is_drive_rooted(&selected_path) {
+        return Err(CliError::new(
+            "invalid_selection",
+            "selected path is not a drive-rooted filesystem path",
+        ));
+    }
+    Ok(format!(
+        "{{ \"ok\": true, \"selectedPath\": {} }}",
+        json_string(&selected_path)
+    ))
+}
+
 fn run(args: &[OsString]) -> Result<String, CliError> {
     let Some(command) = args.first() else {
         return Err(CliError::new("invalid_arguments", "missing subcommand"));
@@ -639,6 +1396,8 @@ fn run(args: &[OsString]) -> Result<String, CliError> {
         "verify-pid" => cmd_verify_pid(rest),
         "find-port-owner" => cmd_find_port_owner(rest),
         "lock-probe" => cmd_lock_probe(rest),
+        "ensure-owner" => cmd_ensure_owner(rest),
+        "pick-folder" => cmd_pick_folder(rest),
         _ => Err(CliError::new(
             "unknown_command",
             format!("unknown subcommand: {}", command.to_string_lossy()),
@@ -648,6 +1407,19 @@ fn run(args: &[OsString]) -> Result<String, CliError> {
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    if args.first().and_then(|arg| arg.to_str()) == Some("run-in-job") {
+        match cmd_run_in_job(&args[1..]) {
+            Ok(exit_code) => std::process::exit(exit_code),
+            Err(error) => {
+                if error.code == "invalid_arguments" {
+                    println!("{}", error_json(&error));
+                } else {
+                    eprintln!("{}", error_json(&error));
+                }
+                std::process::exit(1);
+            }
+        }
+    }
     match run(&args) {
         Ok(output) => println!("{}", output),
         Err(error) => {
@@ -718,5 +1490,25 @@ mod tests {
         let bytes = port_raw.to_ne_bytes();
         let raw = read_dword(&bytes, 0);
         assert_eq!(u16::from_be((raw & 0xFFFF) as u16), 8080);
+    }
+
+    #[test]
+    fn quotes_child_command_line_without_shell() {
+        let line = build_command_line(
+            OsStr::new("C:\\Program Files\\child.exe"),
+            &[
+                OsString::from("plain"),
+                OsString::from("two words"),
+                OsString::from("a\"b"),
+                OsString::from("trail space\\"),
+                OsString::from(""),
+            ],
+        );
+        let text = String::from_utf16(&line[..line.len() - 1]).expect("utf16 command line");
+        assert_eq!(
+            text,
+            "\"C:\\Program Files\\child.exe\" plain \"two words\" \"a\\\"b\" \"trail space\\\\\" \"\""
+        );
+        assert_eq!(*line.last().unwrap(), 0);
     }
 }

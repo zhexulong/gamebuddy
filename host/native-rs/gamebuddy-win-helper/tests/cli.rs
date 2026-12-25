@@ -3,9 +3,11 @@ use std::fs;
 use std::net::TcpListener;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 const GENERIC_READ: u32 = 0x8000_0000;
 const GENERIC_WRITE: u32 = 0x4000_0000;
@@ -15,6 +17,8 @@ const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
 const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
 const INVALID_HANDLE_VALUE: isize = -1;
+const TH32CS_SNAPPROCESS: u32 = 0x2;
+const PROCESS_TERMINATE: u32 = 0x0001;
 
 #[link(name = "kernel32")]
 extern "system" {
@@ -42,6 +46,30 @@ extern "system" {
     fn CloseHandle(handle: isize) -> i32;
 
     fn GetLastError() -> u32;
+
+    fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> isize;
+
+    fn Process32FirstW(snapshot: isize, entry: *mut ProcessEntry32W) -> i32;
+
+    fn Process32NextW(snapshot: isize, entry: *mut ProcessEntry32W) -> i32;
+
+    fn OpenProcess(desired_access: u32, inherit_handle: i32, process_id: u32) -> isize;
+
+    fn TerminateProcess(process: isize, exit_code: u32) -> i32;
+}
+
+#[repr(C)]
+struct ProcessEntry32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
 }
 
 #[link(name = "ws2_32")]
@@ -60,6 +88,7 @@ enum Json {
     Bool(bool),
     Number(i64),
     String(String),
+    Array(Vec<Json>),
     Object(Vec<(String, Json)>),
 }
 
@@ -99,6 +128,13 @@ impl Json {
     fn is_null(&self) -> bool {
         matches!(self, Json::Null)
     }
+
+    fn as_array(&self) -> &[Json] {
+        match self {
+            Json::Array(values) => values,
+            other => panic!("expected array, got {:?}", other),
+        }
+    }
 }
 
 struct Parser<'a> {
@@ -134,6 +170,7 @@ impl<'a> Parser<'a> {
         self.skip_whitespace();
         match self.bytes.get(self.pos).copied() {
             Some(b'{') => self.parse_object(),
+            Some(b'[') => self.parse_array(),
             Some(b'"') => Json::String(self.parse_string()),
             Some(b't') => {
                 self.expect_literal("true");
@@ -192,6 +229,33 @@ impl<'a> Parser<'a> {
             }
         }
         Json::Object(entries)
+    }
+
+    fn parse_array(&mut self) -> Json {
+        assert_eq!(self.bytes[self.pos], b'[');
+        self.pos += 1;
+        self.skip_whitespace();
+        let mut values = Vec::new();
+        if self.bytes.get(self.pos) == Some(&b']') {
+            self.pos += 1;
+            return Json::Array(values);
+        }
+        loop {
+            let value = self.parse_value();
+            values.push(value);
+            self.skip_whitespace();
+            match self.bytes.get(self.pos) {
+                Some(b',') => {
+                    self.pos += 1;
+                }
+                Some(b']') => {
+                    self.pos += 1;
+                    break;
+                }
+                other => panic!("unexpected JSON array delimiter {:?}", other),
+            }
+        }
+        Json::Array(values)
     }
 
     fn parse_string(&mut self) -> String {
@@ -303,12 +367,16 @@ impl Drop for TempDir {
     }
 }
 
-fn invoke(args: &[OsString]) -> (bool, Json) {
+fn invoke_text(args: &[OsString]) -> Output {
     let program = env!("CARGO_BIN_EXE_gamebuddy-win-helper");
-    let output: Output = Command::new(program)
+    Command::new(program)
         .args(args)
         .output()
-        .expect("spawn helper binary");
+        .expect("spawn helper binary")
+}
+
+fn invoke(args: &[OsString]) -> (bool, Json) {
+    let output: Output = invoke_text(args);
     let stdout = String::from_utf8(output.stdout).expect("stdout must be UTF-8");
     let trimmed = stdout.trim_end_matches(['\r', '\n']);
     assert!(
@@ -331,6 +399,73 @@ fn args(values: &[&str]) -> Vec<OsString> {
 
 fn args_os(values: &[&OsStr]) -> Vec<OsString> {
     values.iter().map(|value| value.to_os_string()).collect()
+}
+
+fn system32_exe(name: &str) -> PathBuf {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| String::from("C:\\Windows"));
+    let path = PathBuf::from(root).join("System32").join(name);
+    assert!(
+        path.is_file(),
+        "required system executable missing: {}",
+        path.display()
+    );
+    path
+}
+
+fn write_cscript(temp: &TempDir, name: &str, output_line: &str, exit_code: u32) -> PathBuf {
+    let script = temp.path().join(name);
+    let content = format!(
+        "WScript.StdOut.WriteLine \"{}\"\r\nWScript.Quit {}\r\n",
+        output_line, exit_code
+    );
+    fs::write(&script, content).expect("write cscript fixture");
+    script
+}
+
+fn snapshot_processes() -> Vec<(u32, u32, String)> {
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Vec::new();
+    }
+    let mut entry: ProcessEntry32W = unsafe { std::mem::zeroed() };
+    entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
+    let mut rows = Vec::new();
+    let mut ok = unsafe { Process32FirstW(snapshot, &mut entry) };
+    while ok != 0 {
+        let end = entry
+            .sz_exe_file
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(entry.sz_exe_file.len());
+        let name = String::from_utf16_lossy(&entry.sz_exe_file[..end]);
+        rows.push((entry.th32_process_id, entry.th32_parent_process_id, name));
+        ok = unsafe { Process32NextW(snapshot, &mut entry) };
+    }
+    unsafe {
+        CloseHandle(snapshot);
+    }
+    rows
+}
+
+fn process_alive(pid: u32) -> bool {
+    snapshot_processes()
+        .iter()
+        .any(|(process_id, _, _)| *process_id == pid)
+}
+
+fn wait_for_ping_child(parent_pid: u32) -> Option<u32> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        for (process_id, parent, name) in snapshot_processes() {
+            if parent == parent_pid && name.eq_ignore_ascii_case("ping.exe") {
+                return Some(process_id);
+            }
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        sleep(Duration::from_millis(25));
+    }
 }
 
 fn create_junction(link: &Path, target: &Path) -> Result<(), String> {
@@ -505,9 +640,28 @@ fn version_contract() {
     assert!(success);
     assert!(json.field("ok").as_bool());
     assert_eq!(json.field("schema").as_str(), "gamebuddy-win-helper/v1");
-    assert_eq!(json.field("version").as_str(), "0.1.0");
+    assert_eq!(json.field("version").as_str(), "0.2.0");
     assert_eq!(json.field("target").as_str(), "x86_64-pc-windows-msvc");
     assert!(json.field("crtStatic").as_bool());
+    let commands: Vec<&str> = json
+        .field("commands")
+        .as_array()
+        .iter()
+        .map(|value| value.as_str())
+        .collect();
+    assert_eq!(
+        commands,
+        vec![
+            "version",
+            "inspect-reparse",
+            "verify-pid",
+            "find-port-owner",
+            "lock-probe",
+            "ensure-owner",
+            "run-in-job",
+            "pick-folder"
+        ]
+    );
 }
 
 #[test]
@@ -518,6 +672,10 @@ fn rejects_unknown_command_and_bad_arguments() {
     assert_eq!(json.field("error").as_str(), "unknown_command");
 
     let (success, json) = invoke(&args(&["inspect-reparse"]));
+    assert!(!success);
+    assert_eq!(json.field("error").as_str(), "invalid_arguments");
+
+    let (success, json) = invoke(&args(&["run-in-job"]));
     assert!(!success);
     assert_eq!(json.field("error").as_str(), "invalid_arguments");
 }
@@ -736,4 +894,209 @@ fn lock_probe_free_and_exclusively_held_file() {
     let (success, json) = invoke(&probe_args);
     assert!(success);
     assert!(json.field("acquired").as_bool());
+}
+
+#[test]
+fn ensure_owner_owned_directory() {
+    let temp = TempDir::new("owner-owned");
+    let path_arg = temp.path().as_os_str().to_os_string();
+    let (success, json) = invoke(&args_os(&[
+        OsStr::new("ensure-owner"),
+        OsStr::new("--path"),
+        &path_arg,
+    ]));
+    assert!(success, "ensure-owner failed: {:?}", json);
+    assert!(json.field("ok").as_bool());
+    assert_eq!(
+        json.field("path").as_str(),
+        temp.path().to_string_lossy().into_owned()
+    );
+    assert_eq!(json.field("status").as_str(), "already_owned");
+}
+
+#[test]
+fn ensure_owner_file_is_not_directory() {
+    let temp = TempDir::new("owner-file");
+    let file = temp.path().join("regular.txt");
+    fs::write(&file, "hello").expect("write file");
+    let file_arg = file.as_os_str().to_os_string();
+    let (success, json) = invoke(&args_os(&[
+        OsStr::new("ensure-owner"),
+        OsStr::new("--path"),
+        &file_arg,
+    ]));
+    assert!(!success);
+    assert!(!json.field("ok").as_bool());
+    assert_eq!(json.field("error").as_str(), "not_directory");
+}
+
+#[test]
+fn ensure_owner_missing_path() {
+    let temp = TempDir::new("owner-missing");
+    let missing = temp.path().join("does-not-exist");
+    let missing_arg = missing.as_os_str().to_os_string();
+    let (success, json) = invoke(&args_os(&[
+        OsStr::new("ensure-owner"),
+        OsStr::new("--path"),
+        &missing_arg,
+    ]));
+    assert!(!success);
+    assert!(!json.field("ok").as_bool());
+    assert_eq!(json.field("error").as_str(), "path_not_found");
+}
+
+#[test]
+fn ensure_owner_junction_is_reparse_point() {
+    let temp = TempDir::new("owner-junction");
+    let target = temp.path().join("target");
+    let link = temp.path().join("link");
+    fs::create_dir(&target).expect("create target");
+    fs::create_dir(&link).expect("create link dir");
+    create_junction(&link, &target).expect("create junction");
+    let link_arg = link.as_os_str().to_os_string();
+
+    let (success, json) = invoke(&args_os(&[
+        OsStr::new("ensure-owner"),
+        OsStr::new("--path"),
+        &link_arg,
+    ]));
+    assert!(!success);
+    assert!(!json.field("ok").as_bool());
+    assert_eq!(json.field("error").as_str(), "reparse_point");
+
+    let (success, json) = invoke(&args_os(&[
+        OsStr::new("ensure-owner"),
+        OsStr::new("--path"),
+        &link_arg,
+        OsStr::new("--repair"),
+    ]));
+    assert!(!success);
+    assert!(!json.field("ok").as_bool());
+    assert_eq!(json.field("error").as_str(), "reparse_point");
+
+    fs::remove_dir(&link).expect("remove junction");
+}
+
+#[test]
+fn run_in_job_exits_zero_and_relays_stdout() {
+    let temp = TempDir::new("job-zero");
+    let script = write_cscript(&temp, "zero.vbs", "job-stdout-relay", 0);
+    let cscript = system32_exe("cscript.exe");
+    let mut argv = args(&["run-in-job", "--child"]);
+    argv.push(cscript.as_os_str().to_os_string());
+    argv.push(OsString::from("--"));
+    argv.push(OsString::from("//nologo"));
+    argv.push(script.as_os_str().to_os_string());
+
+    let output = invoke_text(&argv);
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout.trim(), "job-stdout-relay");
+    assert!(!stdout.contains("\"ok\""));
+}
+
+#[test]
+fn run_in_job_returns_exact_exit_code_seven() {
+    let temp = TempDir::new("job-seven");
+    let script = write_cscript(&temp, "seven.vbs", "job-exit-seven", 7);
+    let cscript = system32_exe("cscript.exe");
+    let mut argv = args(&["run-in-job", "--child"]);
+    argv.push(cscript.as_os_str().to_os_string());
+    argv.push(OsString::from("--"));
+    argv.push(OsString::from("//nologo"));
+    argv.push(script.as_os_str().to_os_string());
+
+    let output = invoke_text(&argv);
+    assert_eq!(output.status.code(), Some(7));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        "job-exit-seven"
+    );
+}
+
+#[test]
+fn run_in_job_spawn_failure_reports_json_on_stderr_only() {
+    let temp = TempDir::new("job-missing");
+    let missing = temp.path().join("does-not-exist.exe");
+    let argv = args_os(&[
+        OsStr::new("run-in-job"),
+        OsStr::new("--child"),
+        missing.as_os_str(),
+    ]);
+    let output = invoke_text(&argv);
+    assert!(!output.status.success());
+    assert!(
+        output.stdout.is_empty(),
+        "stdout must stay clean on spawn failure: {:?}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let trimmed = stderr.trim_end_matches(['\r', '\n']);
+    assert!(
+        !trimmed.contains('\n') && !trimmed.contains('\r'),
+        "stderr must be a single line: {:?}",
+        stderr
+    );
+    let json = Parser::new(trimmed).parse();
+    assert!(!json.field("ok").as_bool());
+    assert_eq!(json.field("error").as_str(), "process_start_failed");
+}
+
+#[test]
+fn run_in_job_kills_child_when_helper_is_killed() {
+    let ping = system32_exe("ping.exe");
+    let mut argv = args(&["run-in-job", "--child"]);
+    argv.push(ping.as_os_str().to_os_string());
+    argv.push(OsString::from("--"));
+    argv.push(OsString::from("-n"));
+    argv.push(OsString::from("60"));
+    argv.push(OsString::from("127.0.0.1"));
+
+    let mut helper = Command::new(env!("CARGO_BIN_EXE_gamebuddy-win-helper"))
+        .args(&argv)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn run-in-job helper");
+    let helper_pid = helper.id();
+    let Some(child_pid) = wait_for_ping_child(helper_pid) else {
+        let _ = helper.kill();
+        let _ = helper.wait();
+        panic!("run-in-job helper did not spawn a ping child");
+    };
+    assert!(
+        process_alive(child_pid),
+        "child {} must be running before helper termination",
+        child_pid
+    );
+
+    helper.kill().expect("kill run-in-job helper");
+    let _ = helper.wait();
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while process_alive(child_pid) {
+        if Instant::now() >= deadline {
+            let handle = unsafe { OpenProcess(PROCESS_TERMINATE, 0, child_pid) };
+            if handle != 0 {
+                unsafe {
+                    TerminateProcess(handle, 1);
+                    CloseHandle(handle);
+                }
+            }
+            panic!("child {} survived run-in-job helper termination", child_pid);
+        }
+        sleep(Duration::from_millis(25));
+    }
+}
+
+#[test]
+fn pick_folder_dry_run_init_verifies_com_dialog_without_ui() {
+    let (success, json) = invoke(&args(&["pick-folder", "--dry-run-init"]));
+    assert!(success, "pick-folder dry run failed: {:?}", json);
+    assert!(json.field("ok").as_bool());
+    assert!(json.field("dryRunInit").as_bool());
+    assert!(json.field("comInitialized").as_bool());
+    assert!(json.field("dialogCreated").as_bool());
+    assert!(json.field("released").as_bool());
 }

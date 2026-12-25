@@ -14,7 +14,7 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 Release artifact: `target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe`
 
-- Exact size: **231,424 bytes** (226 KiB, **0.220703125 MiB**; `< 2 MiB`).
+- Exact size: **247,296 bytes** (241.5 KiB, **0.23583984375 MiB**; `< 500 KiB` and `< 2 MiB`).
 - License: `MIT OR Apache-2.0`.
 
 ## Dependencies
@@ -26,6 +26,9 @@ Image has the following dependencies:
 
   KERNEL32.dll
   ADVAPI32.dll
+  ole32.dll
+  SHELL32.dll
+  USER32.dll
   IPHLPAPI.DLL
   api-ms-win-core-synch-l1-2-0.dll
   ntdll.dll
@@ -36,19 +39,20 @@ No external VC++ runtime DLLs (`VCRUNTIME140.dll`, `MSVCP140.dll`, or
 
 ## CLI contract
 
-Every invocation writes exactly one JSON line to stdout. Success exits `0`.
-Failure exits nonzero and prints:
+Every invocation except `run-in-job` child relay writes exactly one JSON line to
+stdout. Success exits `0`. Failure exits nonzero and prints:
 
 ```json
 { "ok": false, "error": "<code>", "detail": "..." }
 ```
 
-No subcommand spawns PowerShell, cmd, or any child process.
+No subcommand uses a shell (`cmd.exe` or PowerShell). `run-in-job` spawns only the
+explicitly named child executable; the other subcommands spawn no child process.
 
 ### `version`
 
 ```json
-{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.1.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true }
+{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.2.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder"] }
 ```
 
 ### `inspect-reparse --path <path>`
@@ -109,15 +113,100 @@ Attempts exclusive `CreateFileW` (`GENERIC_READ | GENERIC_WRITE`, share mode
 `sharing_violation` covers Win32 `ERROR_SHARING_VIOLATION` (32) and
 `ERROR_LOCK_VIOLATION` (33).
 
+### `ensure-owner --path <dir> [--repair]`
+
+Checks that `<dir>` exists (`path_not_found`), is not a reparse point
+(`reparse_point`), and is a directory (`not_directory`). Reads the directory
+owner SID with `GetNamedSecurityInfoW(OWNER_SECURITY_INFORMATION)` and compares
+it to the current process token user SID with `EqualSid`.
+
+Success (owned by current user):
+
+```json
+{ "ok": true, "path": "<dir>", "status": "already_owned" }
+```
+
+Without `--repair`, a different owner fails closed:
+
+```json
+{ "ok": false, "error": "owner_mismatch", "detail": "..." }
+```
+
+With `--repair`, `SetNamedSecurityInfoW` is attempted once and the owner is
+re-read to confirm the update:
+
+```json
+{ "ok": true, "path": "<dir>", "status": "repaired" }
+```
+
+An unprivileged repair fails closed with `access_denied`
+(`ERROR_ACCESS_DENIED` or `ERROR_PRIVILEGE_NOT_HELD`). Reparse points are always
+rejected before any security API is called, so `--repair` never follows them.
+
+### `run-in-job --child <exe> [-- <args...>]`
+
+Creates a Win32 Job Object (`CreateJobObjectW`) with
+`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` through
+`SetInformationJobObject(JobObjectExtendedLimitInformation)`. Spawns `<exe>`
+with `CreateProcessW` and `CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT |
+CREATE_NO_WINDOW` using explicit Windows command-line quoting (no shell
+interpolation), assigns it to the Job (`AssignProcessToJobObject`), resumes it
+(`ResumeThread`), inherits stdin/stdout/stderr, waits for exit, and exits with
+the child's exact exit code. Closing the Job handle on drop terminates the child
+and its descendants when the helper exits or is killed.
+
+On child success or child failure, stdout/stderr are pure child relay and no
+JSON wrapper is emitted. Only spawn or job-setup failures write one JSON line to
+stderr and exit nonzero:
+
+```json
+{ "ok": false, "error": "process_start_failed", "detail": "..." }
+```
+
+Fail-closed codes include `job_create_failed`, `job_limit_failed`,
+`stdio_handle_missing`, `stdio_inherit_failed`, `process_start_failed`,
+`job_assign_failed`, `resume_failed`, `process_wait_failed`, and
+`process_exit_code_failed`.
+
+### `pick-folder [--title <text>] [--initial <dir>] [--owner-hwnd <u64>] [--dry-run-init]`
+
+Runs a pure Win32 COM STA (`CoInitializeEx` with
+`COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE`) `IFileOpenDialog` created
+with `CoCreateInstance`, sets `FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM |
+FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST | FOS_NODEREFERENCELINKS`, applies optional
+`SetTitle` and `SetFolder` (via `SHCreateItemFromParsingName`), and shows the
+dialog owned by `--owner-hwnd` (defaulting to `GetForegroundWindow`). All COM
+interfaces are released and `CoUninitialize` runs on every exit path.
+
+Selected:
+
+```json
+{ "ok": true, "selectedPath": "C:\\path\\to\\folder" }
+```
+
+Cancelled (`HRESULT_FROM_WIN32(ERROR_CANCELLED)` = `0x800704C7`):
+
+```json
+{ "ok": true, "selectedPath": null, "cancelled": true }
+```
+
+`--dry-run-init` verifies STA init/uninit plus `IFileOpenDialog` creation,
+`GetOptions`/`SetOptions`, and vtable release without opening a modal window:
+
+```json
+{ "ok": true, "dryRunInit": true, "comInitialized": true, "dialogCreated": true, "released": true }
+```
+
 ## Tests
 
-`cargo test` and `cargo test --target x86_64-pc-windows-msvc` pass:
-**12 passed; 0 failed; 0 ignored** across 2 binaries.
+`cargo test --target x86_64-pc-windows-msvc` passes:
+**22 passed; 0 failed; 0 ignored** across 2 binaries.
 
-- 4 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
-  network byte-order decoding.
-- 8 black-box CLI integration tests driving the compiled binary:
-  - `version` contract and invalid command/argument errors.
+- 5 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
+  network byte-order decoding, and Windows child command-line quoting.
+- 17 black-box CLI integration tests driving the compiled binary:
+  - `version` contract (schema, `0.2.0`, commands list) and invalid
+    command/argument errors.
   - `inspect-reparse` regular file, regular directory, missing path, real
     Windows directory junction created with `FSCTL_SET_REPARSE_POINT` (cleaned
     up), and a real `AF_UNIX` socket file (supported and passed on this host).
@@ -128,11 +217,21 @@ Attempts exclusive `CreateFileW` (`GENERIC_READ | GENERIC_WRITE`, share mode
     `pid: null`.
   - `lock-probe` free file `acquired: true`, exclusively held file
     `acquired: false` / `sharing_violation`, and release back to `acquired: true`.
+  - `ensure-owner` on an owned temp dir (`already_owned`), on a file
+    (`not_directory`), on a missing path (`path_not_found`), and on a real
+    directory junction (`reparse_point`, including with `--repair`).
+  - `run-in-job` real child returning exact exit code `0` with stdout relay,
+    exact exit code `7`, spawn failure reported as single-line JSON on stderr
+    only, and a long-lived child (`ping.exe`) observed dying when the
+    `run-in-job` helper process is killed.
+  - `pick-folder --dry-run-init` verifying COM STA + `IFileOpenDialog`
+    creation/vtable release without displaying UI.
 
 ## Latency benchmark
 
-N=30 invocations per subcommand after 2 warm-up runs; wall-clock includes
-process spawn; nearest-rank percentiles (ms):
+Recorded on the prior `0.1.0` binary; retained as a baseline. N=30 invocations
+per subcommand after 2 warm-up runs; wall-clock includes process spawn;
+nearest-rank percentiles (ms):
 
 | Subcommand | Inputs | p50 (ms) | p95 (ms) |
 | --- | --- | ---: | ---: |
