@@ -1,0 +1,193 @@
+/* ==========================================================================
+   Shell Status Notice (Wave 2a desktop shell diagnostic / recovery banner)
+
+   Standalone styles consuming only the design tokens declared in `style.css`.
+   All rules sit inside `theme.polish`, with no raw color literals and explicit
+   reduced-motion overrides for the restart progress pulse.
+   ========================================================================== */
+
+@layer theme.polish {
+  .ssn-card {
+    --ssn-tone: var(--border-strong);
+
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 100%;
+    max-width: var(--management-form-measure);
+    min-width: 0;
+    padding: var(--space-4);
+    background-color: color-mix(in srgb, var(--ssn-tone) var(--banner-wash), var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--ssn-tone) 34%, transparent);
+    border-inline-start: 3px solid var(--ssn-tone);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    color: var(--text-primary);
+  }
+
+  .ssn-card[data-tone="danger"] {
+    --ssn-tone: var(--danger);
+  }
+
+  .ssn-card[data-tone="warning"] {
+    --ssn-tone: var(--warning);
+  }
+
+  .ssn-card[data-tone="accent"] {
+    --ssn-tone: var(--accent);
+  }
+
+  .ssn-card[data-tone="neutral"] {
+    --ssn-tone: var(--border-strong);
+  }
+
+  .ssn-header {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .ssn-icon-plate {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in srgb, var(--ssn-tone) var(--banner-wash), var(--surface-panel));
+    border: 1px solid color-mix(in srgb, var(--ssn-tone) 30%, transparent);
+    color: var(--ssn-tone);
+  }
+
+  .ssn-header-copy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .ssn-eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--ssn-tone);
+  }
+
+  .ssn-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .ssn-message {
+    margin: 0;
+    font-size: 13px;
+    line-height: var(--leading-relaxed);
+    color: var(--text-secondary);
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+
+  /* Non-alarmist restart progress pulse */
+  .ssn-progress-track {
+    position: relative;
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--warning) 20%, transparent);
+    overflow: hidden;
+  }
+
+  .ssn-progress-bar {
+    width: 45%;
+    height: 100%;
+    border-radius: 999px;
+    background-color: var(--warning);
+    animation: ssn-pulse 1.6s var(--motion-ease-smooth) infinite;
+  }
+
+  /* Structured diagnostic metadata (cause / requestId) */
+  .ssn-diagnostics {
+    display: grid;
+    grid-template-columns: minmax(92px, max-content) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    background-color: var(--surface-panel);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    align-items: baseline;
+  }
+
+  .ssn-diagnostics dt {
+    color: var(--text-disabled);
+    font-weight: 600;
+  }
+
+  .ssn-diagnostics dd {
+    margin: 0;
+    min-width: 0;
+  }
+
+  .ssn-code-chip {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-subtle);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .ssn-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  @keyframes ssn-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.42;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ssn-progress-bar {
+      animation: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .ssn-card {
+      padding: var(--space-3);
+    }
+
+    .ssn-diagnostics {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-1);
+    }
+
+    .ssn-actions {
+      width: 100%;
+    }
+
+    .ssn-actions .gs-action {
+      flex: 1 1 auto;
+    }
+  }
+}
