@@ -372,7 +372,7 @@ const RECORDED: readonly Readonly<{
   blockedBy?: string;
 }>[] = Object.freeze([
   Object.freeze({
-    slug: "反全知与元语言边界-只说你自己的-user-的反应和选择都留给他自己",
+    slug: "只说你自己的-user-的反应和选择留给他自己",
     first: "assets/tavern/presets/amber-chat.json:prompts.content",
     second: "assets/tavern/presets/amber-game.json:prompts.content",
     kind: "distinct",
@@ -381,7 +381,7 @@ const RECORDED: readonly Readonly<{
       "preset's once and each document has to state it or a session on the other surface loses it.",
   }),
   Object.freeze({
-    slug: "你跟-user-双双辞掉大厂后在鹈鹕镇的老农场扎下来过日子-手头精打细算",
+    slug: "你和-user-都是辞掉城里工作-搬到鹈鹕镇老农场过日子的发小",
     first: "assets/tavern/presets/amber-chat.json:prompts.content",
     second: "assets/tavern/presets/amber-game.json:prompts.content",
     kind: "distinct",
@@ -390,7 +390,7 @@ const RECORDED: readonly Readonly<{
       "surfaces and a session binds exactly one, so the premise has to be in whichever document that session mounts.",
   }),
   Object.freeze({
-    slug: "你和发小-user-正同在-星露谷物语",
+    slug: "你和发小-user-同在-星露谷物语",
     first: "assets/tavern/presets/amber-game.json:prompts.content",
     second: "assets/tavern/presets/worldbook-chat.json:alwaysOnPremise",
     kind: "distinct",
@@ -400,7 +400,7 @@ const RECORDED: readonly Readonly<{
       "exist on each surface or that surface's session has no premise at all.",
   }),
   Object.freeze({
-    slug: "你跟-user-双双辞掉大厂后在鹈鹕镇的老农场扎下来过日子-手头精打细算",
+    slug: "你和-user-都是辞掉城里工作-搬到鹈鹕镇老农场过日子的发小",
     first: "assets/tavern/presets/amber-chat.json:prompts.content",
     second: "assets/tavern/presets/worldbook-chat.json:alwaysOnPremise",
     kind: "distinct",
