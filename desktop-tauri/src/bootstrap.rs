@@ -1,0 +1,1228 @@
+use std::fmt;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
+use std::time::Duration;
+
+pub const COMPOSED_PROFILE: &str = "composed-reference-game";
+pub const SESSION_COOKIE_NAME: &str = "gb_composed_reference_game_session";
+
+const BOOTSTRAP_PATH: &str = "/api/composed-reference-game/v1/bootstrap";
+const BOOTSTRAP_CAUSE_HEADER: &str = "x-gamebuddy-bootstrap-cause";
+const MAX_URL_BYTES: usize = 2048;
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_BODY_BYTES: usize = 256 * 1024;
+const MAX_DIAGNOSTIC_FIELD_BYTES: usize = 256;
+const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const DEFAULT_IO_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn is_bootstrap_token(value: &str) -> bool {
+    (22..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+fn is_safe_profile(value: &str) -> bool {
+    (1..=64).contains(&value.len())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchUrlError {
+    Malformed(&'static str),
+    SchemeNotHttp,
+    NonLoopbackHost,
+    UserInfoNotAllowed,
+    InvalidPort,
+    DefaultPortNotAllowed,
+    QueryNotAllowed,
+    PathNotAllowed,
+    MalformedFragment,
+    InvalidProfile,
+    InvalidBootToken,
+}
+
+impl fmt::Display for LaunchUrlError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Malformed(reason) => write!(formatter, "malformed launch URL: {reason}"),
+            Self::SchemeNotHttp => write!(formatter, "launch URL must use the http scheme"),
+            Self::NonLoopbackHost => {
+                write!(formatter, "launch URL host must be exactly 127.0.0.1")
+            }
+            Self::UserInfoNotAllowed => {
+                write!(formatter, "launch URL must not contain userinfo")
+            }
+            Self::InvalidPort => write!(formatter, "launch URL port must be an explicit u16"),
+            Self::DefaultPortNotAllowed => {
+                write!(formatter, "launch URL port must be a non-default port")
+            }
+            Self::QueryNotAllowed => write!(formatter, "launch URL must not contain a query"),
+            Self::PathNotAllowed => {
+                write!(formatter, "launch URL path must be empty or root")
+            }
+            Self::MalformedFragment => {
+                write!(
+                    formatter,
+                    "launch URL fragment must be profile=<id>&boot=<token>"
+                )
+            }
+            Self::InvalidProfile => write!(formatter, "launch URL profile is not whitelisted"),
+            Self::InvalidBootToken => write!(formatter, "launch URL boot token shape is invalid"),
+        }
+    }
+}
+
+impl std::error::Error for LaunchUrlError {}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct LaunchUrl {
+    port: u16,
+    profile: String,
+    bootstrap_token: String,
+    origin: String,
+    clean_url: String,
+}
+
+impl fmt::Debug for LaunchUrl {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("LaunchUrl")
+            .field("port", &self.port)
+            .field("profile", &self.profile)
+            .field("bootstrap_token", &"<redacted>")
+            .field("origin", &self.origin)
+            .field("clean_url", &self.clean_url)
+            .finish()
+    }
+}
+
+impl LaunchUrl {
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    pub fn profile(&self) -> &str {
+        &self.profile
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    pub fn clean_url(&self) -> &str {
+        &self.clean_url
+    }
+}
+
+pub fn parse_launch_url(input: &str) -> Result<LaunchUrl, LaunchUrlError> {
+    if input.is_empty() || input.len() > MAX_URL_BYTES {
+        return Err(LaunchUrlError::Malformed("invalid length"));
+    }
+    if input.bytes().any(|byte| byte <= 0x20 || byte == 0x7f) {
+        return Err(LaunchUrlError::Malformed(
+            "whitespace or control characters",
+        ));
+    }
+
+    let (base, fragment) = input
+        .split_once('#')
+        .ok_or(LaunchUrlError::MalformedFragment)?;
+    if fragment.contains('#') {
+        return Err(LaunchUrlError::MalformedFragment);
+    }
+    if base.contains('?') {
+        return Err(LaunchUrlError::QueryNotAllowed);
+    }
+    if base.contains('@') {
+        return Err(LaunchUrlError::UserInfoNotAllowed);
+    }
+
+    let rest = base
+        .strip_prefix("http://")
+        .ok_or(LaunchUrlError::SchemeNotHttp)?;
+    let (authority, path) = match rest.find('/') {
+        Some(index) => (&rest[..index], &rest[index..]),
+        None => (rest, "/"),
+    };
+    if path != "/" {
+        return Err(LaunchUrlError::PathNotAllowed);
+    }
+
+    let (host, port_text) = authority
+        .split_once(':')
+        .ok_or(LaunchUrlError::InvalidPort)?;
+    if host != "127.0.0.1" {
+        return Err(LaunchUrlError::NonLoopbackHost);
+    }
+    if port_text.is_empty() || !port_text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(LaunchUrlError::InvalidPort);
+    }
+    let port = port_text
+        .parse::<u16>()
+        .map_err(|_| LaunchUrlError::InvalidPort)?;
+    if port == 0 || port == 80 {
+        return Err(LaunchUrlError::DefaultPortNotAllowed);
+    }
+
+    let mut parts = fragment.split('&');
+    let profile_part = parts.next().ok_or(LaunchUrlError::MalformedFragment)?;
+    let boot_part = parts.next().ok_or(LaunchUrlError::MalformedFragment)?;
+    if parts.next().is_some() {
+        return Err(LaunchUrlError::MalformedFragment);
+    }
+    let profile = profile_part
+        .strip_prefix("profile=")
+        .ok_or(LaunchUrlError::MalformedFragment)?;
+    let bootstrap_token = boot_part
+        .strip_prefix("boot=")
+        .ok_or(LaunchUrlError::MalformedFragment)?;
+    if !is_safe_profile(profile) {
+        return Err(LaunchUrlError::InvalidProfile);
+    }
+    if !is_bootstrap_token(bootstrap_token) {
+        return Err(LaunchUrlError::InvalidBootToken);
+    }
+
+    let origin = format!("http://127.0.0.1:{port}");
+    let clean_url = format!("{origin}/#profile={profile}");
+    Ok(LaunchUrl {
+        port,
+        profile: profile.to_owned(),
+        bootstrap_token: bootstrap_token.to_owned(),
+        origin,
+        clean_url,
+    })
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SessionCookie {
+    name: String,
+    value: String,
+    secure: bool,
+}
+
+impl fmt::Debug for SessionCookie {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SessionCookie")
+            .field("name", &self.name)
+            .field("value", &"<redacted>")
+            .field("http_only", &true)
+            .field("same_site", &"Strict")
+            .field("path", &"/")
+            .field("secure", &self.secure)
+            .finish()
+    }
+}
+
+impl SessionCookie {
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn value_for_webview_injection(&self) -> &str {
+        &self.value
+    }
+
+    pub fn secure(&self) -> bool {
+        self.secure
+    }
+}
+
+fn is_cookie_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+        || matches!(
+            byte,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+fn parse_set_cookie(raw: &str) -> Result<SessionCookie, BootstrapError> {
+    if raw.len() > 4096 || raw.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
+        return Err(BootstrapError::CookiePolicy(
+            "Set-Cookie contains a control character or exceeds the length bound".to_owned(),
+        ));
+    }
+
+    let mut segments = raw.split(';');
+    let pair = segments
+        .next()
+        .ok_or_else(|| BootstrapError::CookiePolicy("Set-Cookie has no cookie-pair".to_owned()))?
+        .trim();
+    let (name, value) = pair.split_once('=').ok_or_else(|| {
+        BootstrapError::CookiePolicy("Set-Cookie cookie-pair has no separator".to_owned())
+    })?;
+    if name.is_empty() || !name.bytes().all(is_cookie_name_byte) {
+        return Err(BootstrapError::CookiePolicy(
+            "Set-Cookie name is not a valid token".to_owned(),
+        ));
+    }
+    if value.is_empty()
+        || value
+            .bytes()
+            .any(|byte| byte <= 0x20 || byte >= 0x7f || byte == b';' || byte == b',')
+    {
+        return Err(BootstrapError::CookiePolicy(
+            "Set-Cookie value shape is invalid".to_owned(),
+        ));
+    }
+
+    let mut http_only = false;
+    let mut same_site_strict = false;
+    let mut path_root = false;
+    let mut secure = false;
+
+    for segment in segments {
+        let attribute = segment.trim();
+        if attribute.is_empty() {
+            continue;
+        }
+        let (attribute_name, attribute_value) = match attribute.split_once('=') {
+            Some((name, value)) => (name.trim(), Some(value.trim())),
+            None => (attribute, None),
+        };
+        match attribute_name.to_ascii_lowercase().as_str() {
+            "httponly" if attribute_value.is_none() => {
+                if http_only {
+                    return Err(BootstrapError::CookiePolicy(
+                        "Set-Cookie repeats HttpOnly".to_owned(),
+                    ));
+                }
+                http_only = true;
+            }
+            "samesite" => {
+                let value = attribute_value.ok_or_else(|| {
+                    BootstrapError::CookiePolicy("Set-Cookie SameSite has no value".to_owned())
+                })?;
+                if same_site_strict {
+                    return Err(BootstrapError::CookiePolicy(
+                        "Set-Cookie repeats SameSite".to_owned(),
+                    ));
+                }
+                if !value.eq_ignore_ascii_case("strict") {
+                    return Err(BootstrapError::CookiePolicy(
+                        "Set-Cookie SameSite must be Strict".to_owned(),
+                    ));
+                }
+                same_site_strict = true;
+            }
+            "path" => {
+                let value = attribute_value.ok_or_else(|| {
+                    BootstrapError::CookiePolicy("Set-Cookie Path has no value".to_owned())
+                })?;
+                if path_root {
+                    return Err(BootstrapError::CookiePolicy(
+                        "Set-Cookie repeats Path".to_owned(),
+                    ));
+                }
+                if value != "/" {
+                    return Err(BootstrapError::CookiePolicy(
+                        "Set-Cookie Path must be /".to_owned(),
+                    ));
+                }
+                path_root = true;
+            }
+            "secure" if attribute_value.is_none() => {
+                if secure {
+                    return Err(BootstrapError::CookiePolicy(
+                        "Set-Cookie repeats Secure".to_owned(),
+                    ));
+                }
+                secure = true;
+            }
+            _ => {
+                return Err(BootstrapError::CookiePolicy(format!(
+                    "Set-Cookie attribute is not allowed: {}",
+                    attribute_name
+                        .chars()
+                        .take(32)
+                        .map(|character| if character.is_ascii_graphic() {
+                            character
+                        } else {
+                            '?'
+                        })
+                        .collect::<String>()
+                )));
+            }
+        }
+    }
+
+    if !http_only {
+        return Err(BootstrapError::CookiePolicy(
+            "Set-Cookie is missing HttpOnly".to_owned(),
+        ));
+    }
+    if !same_site_strict {
+        return Err(BootstrapError::CookiePolicy(
+            "Set-Cookie is missing SameSite=Strict".to_owned(),
+        ));
+    }
+    if !path_root {
+        return Err(BootstrapError::CookiePolicy(
+            "Set-Cookie is missing Path=/".to_owned(),
+        ));
+    }
+
+    Ok(SessionCookie {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        secure,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BootstrapRefusal {
+    pub status: u16,
+    pub code: Option<String>,
+    pub body_cause: Option<String>,
+    pub problem_cause: Option<String>,
+    pub header_cause: Option<String>,
+}
+
+impl BootstrapRefusal {
+    pub fn effective_cause(&self) -> Option<&str> {
+        self.header_cause
+            .as_deref()
+            .or(self.body_cause.as_deref())
+            .or(self.problem_cause.as_deref())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BootstrapError {
+    LaunchUrl(LaunchUrlError),
+    Transport(String),
+    Protocol(String),
+    Refused(BootstrapRefusal),
+    CookiePolicy(String),
+}
+
+impl fmt::Display for BootstrapError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LaunchUrl(error) => write!(formatter, "launch URL rejected: {error}"),
+            Self::Transport(reason) => write!(formatter, "bootstrap transport failed: {reason}"),
+            Self::Protocol(reason) => {
+                write!(formatter, "bootstrap response protocol error: {reason}")
+            }
+            Self::Refused(refusal) => write!(
+                formatter,
+                "bootstrap refused with HTTP {} (code={}, body_cause={}, problem_cause={}, header_cause={})",
+                refusal.status,
+                refusal.code.as_deref().unwrap_or("<absent>"),
+                refusal.body_cause.as_deref().unwrap_or("<absent>"),
+                refusal.problem_cause.as_deref().unwrap_or("<absent>"),
+                refusal.header_cause.as_deref().unwrap_or("<absent>")
+            ),
+            Self::CookiePolicy(reason) => {
+                write!(formatter, "bootstrap session cookie rejected: {reason}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for BootstrapError {}
+
+impl From<LaunchUrlError> for BootstrapError {
+    fn from(error: LaunchUrlError) -> Self {
+        Self::LaunchUrl(error)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BootstrapSession {
+    pub status: u16,
+    pub clean_url: String,
+    pub cookie: SessionCookie,
+}
+
+impl fmt::Debug for BootstrapSession {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("BootstrapSession")
+            .field("status", &self.status)
+            .field("clean_url", &self.clean_url)
+            .field("cookie", &self.cookie)
+            .finish()
+    }
+}
+
+#[derive(Clone)]
+pub struct BootstrapClient {
+    connect_timeout: Duration,
+    io_timeout: Duration,
+}
+
+impl fmt::Debug for BootstrapClient {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("BootstrapClient")
+            .field("connect_timeout", &self.connect_timeout)
+            .field("io_timeout", &self.io_timeout)
+            .field("proxy", &"disabled")
+            .finish()
+    }
+}
+
+impl BootstrapClient {
+    pub fn no_proxy() -> Self {
+        Self {
+            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            io_timeout: DEFAULT_IO_TIMEOUT,
+        }
+    }
+
+    pub fn with_timeouts(connect_timeout: Duration, io_timeout: Duration) -> Self {
+        Self {
+            connect_timeout,
+            io_timeout,
+        }
+    }
+
+    pub fn bootstrap(&self, launch: &LaunchUrl) -> Result<BootstrapSession, BootstrapError> {
+        let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), launch.port);
+        let mut stream =
+            TcpStream::connect_timeout(&address, self.connect_timeout).map_err(|error| {
+                BootstrapError::Transport(format!(
+                    "connect to loopback port {} failed ({})",
+                    launch.port,
+                    error.kind()
+                ))
+            })?;
+        let _ = stream.set_read_timeout(Some(self.io_timeout));
+        let _ = stream.set_write_timeout(Some(self.io_timeout));
+        let _ = stream.set_nodelay(true);
+
+        let host_header = format!("127.0.0.1:{}", launch.port);
+        let body = format!(
+            "{{\"apiVersion\":1,\"bootstrapToken\":\"{}\"}}",
+            launch.bootstrap_token
+        );
+        let request = format!(
+            "POST {BOOTSTRAP_PATH} HTTP/1.1\r\nHost: {host_header}\r\nOrigin: {origin}\r\nContent-Type: application/json\r\nAccept: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}",
+            origin = launch.origin,
+            length = body.len(),
+            body = body
+        );
+        stream.write_all(request.as_bytes()).map_err(|error| {
+            BootstrapError::Transport(format!("write request failed ({})", error.kind()))
+        })?;
+        stream.flush().map_err(|error| {
+            BootstrapError::Transport(format!("flush request failed ({})", error.kind()))
+        })?;
+
+        let response = read_http_response(stream)?;
+        if response.status != 200 {
+            let refusal = classify_refusal(&response);
+            return Err(BootstrapError::Refused(refusal));
+        }
+
+        let set_cookie_headers = response.headers_named("set-cookie");
+        if set_cookie_headers.len() != 1 {
+            return Err(BootstrapError::CookiePolicy(format!(
+                "expected exactly one Set-Cookie header, received {}",
+                set_cookie_headers.len()
+            )));
+        }
+        let cookie = parse_set_cookie(set_cookie_headers[0])?;
+
+        Ok(BootstrapSession {
+            status: response.status,
+            clean_url: launch.clean_url.clone(),
+            cookie,
+        })
+    }
+}
+
+struct HttpResponse {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+}
+
+impl HttpResponse {
+    fn headers_named(&self, name: &str) -> Vec<&str> {
+        self.headers
+            .iter()
+            .filter(|(header_name, _)| header_name == name)
+            .map(|(_, value)| value.as_str())
+            .collect()
+    }
+
+    fn header_first(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(header_name, _)| header_name == name)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+fn read_crlf_line<R: BufRead>(reader: &mut R) -> Result<String, BootstrapError> {
+    let mut line = Vec::new();
+    let read = reader.read_until(b'\n', &mut line).map_err(|error| {
+        BootstrapError::Transport(format!("read response failed ({})", error.kind()))
+    })?;
+    if read == 0 {
+        return Err(BootstrapError::Protocol(
+            "response ended before a complete line".to_owned(),
+        ));
+    }
+    if line.len() > MAX_HEADER_BYTES {
+        return Err(BootstrapError::Protocol(
+            "response line exceeds header bound".to_owned(),
+        ));
+    }
+    if line.last() == Some(&b'\n') {
+        line.pop();
+    }
+    if line.last() == Some(&b'\r') {
+        line.pop();
+    }
+    String::from_utf8(line)
+        .map_err(|_| BootstrapError::Protocol("response line is not UTF-8".to_owned()))
+}
+
+fn read_http_response(stream: TcpStream) -> Result<HttpResponse, BootstrapError> {
+    let mut reader = BufReader::new(stream);
+    let status_line = read_crlf_line(&mut reader)?;
+    let mut status_parts = status_line.split_whitespace();
+    let version = status_parts.next().unwrap_or("");
+    if version != "HTTP/1.1" && version != "HTTP/1.0" {
+        return Err(BootstrapError::Protocol(
+            "response status line has an unsupported version".to_owned(),
+        ));
+    }
+    let status = status_parts
+        .next()
+        .and_then(|value| value.parse::<u16>().ok())
+        .filter(|value| (100..=599).contains(value))
+        .ok_or_else(|| {
+            BootstrapError::Protocol("response status line has no valid status code".to_owned())
+        })?;
+
+    let mut headers = Vec::new();
+    let mut header_bytes = status_line.len();
+    loop {
+        let line = read_crlf_line(&mut reader)?;
+        if line.is_empty() {
+            break;
+        }
+        header_bytes += line.len() + 2;
+        if header_bytes > MAX_HEADER_BYTES {
+            return Err(BootstrapError::Protocol(
+                "response headers exceed the header bound".to_owned(),
+            ));
+        }
+        if line.starts_with(' ') || line.starts_with('\t') {
+            return Err(BootstrapError::Protocol(
+                "obsolete folded response header is not accepted".to_owned(),
+            ));
+        }
+        let (name, value) = line.split_once(':').ok_or_else(|| {
+            BootstrapError::Protocol("response header has no separator".to_owned())
+        })?;
+        if name.is_empty()
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            return Err(BootstrapError::Protocol(
+                "response header name is invalid".to_owned(),
+            ));
+        }
+        headers.push((name.to_ascii_lowercase(), value.trim().to_owned()));
+    }
+
+    let response_head = HttpResponse {
+        status,
+        headers,
+        body: Vec::new(),
+    };
+
+    let body = if (100..200).contains(&status) || status == 204 || status == 304 {
+        Vec::new()
+    } else if response_head
+        .header_first("transfer-encoding")
+        .map(|value| {
+            value
+                .split(',')
+                .any(|coding| coding.trim().eq_ignore_ascii_case("chunked"))
+        })
+        .unwrap_or(false)
+    {
+        read_chunked_body(&mut reader)?
+    } else if let Some(content_length) = response_head.header_first("content-length") {
+        let length = content_length.parse::<usize>().map_err(|_| {
+            BootstrapError::Protocol("response Content-Length is invalid".to_owned())
+        })?;
+        if length > MAX_BODY_BYTES {
+            return Err(BootstrapError::Protocol(
+                "response body exceeds the body bound".to_owned(),
+            ));
+        }
+        let mut body = vec![0_u8; length];
+        reader.read_exact(&mut body).map_err(|error| {
+            BootstrapError::Transport(format!("read response body failed ({})", error.kind()))
+        })?;
+        body
+    } else {
+        let mut body = Vec::new();
+        reader
+            .by_ref()
+            .take((MAX_BODY_BYTES + 1) as u64)
+            .read_to_end(&mut body)
+            .map_err(|error| {
+                BootstrapError::Transport(format!("read response body failed ({})", error.kind()))
+            })?;
+        if body.len() > MAX_BODY_BYTES {
+            return Err(BootstrapError::Protocol(
+                "response body exceeds the body bound".to_owned(),
+            ));
+        }
+        body
+    };
+
+    Ok(HttpResponse {
+        status: response_head.status,
+        headers: response_head.headers,
+        body,
+    })
+}
+
+fn read_chunked_body<R: BufRead>(reader: &mut R) -> Result<Vec<u8>, BootstrapError> {
+    let mut body = Vec::new();
+    loop {
+        let size_line = read_crlf_line(reader)?;
+        let size_text = size_line.split(';').next().unwrap_or("").trim();
+        let size = usize::from_str_radix(size_text, 16)
+            .map_err(|_| BootstrapError::Protocol("chunk size is invalid".to_owned()))?;
+        if size == 0 {
+            loop {
+                let trailer = read_crlf_line(reader)?;
+                if trailer.is_empty() {
+                    break;
+                }
+            }
+            break;
+        }
+        if body.len().saturating_add(size) > MAX_BODY_BYTES {
+            return Err(BootstrapError::Protocol(
+                "chunked response body exceeds the body bound".to_owned(),
+            ));
+        }
+        let start = body.len();
+        body.resize(start + size, 0);
+        reader.read_exact(&mut body[start..]).map_err(|error| {
+            BootstrapError::Transport(format!("read response chunk failed ({})", error.kind()))
+        })?;
+        let mut terminator = [0_u8; 2];
+        reader.read_exact(&mut terminator).map_err(|error| {
+            BootstrapError::Transport(format!("read chunk terminator failed ({})", error.kind()))
+        })?;
+        if &terminator != b"\r\n" {
+            return Err(BootstrapError::Protocol(
+                "chunk is not terminated by CRLF".to_owned(),
+            ));
+        }
+    }
+    Ok(body)
+}
+
+fn bounded_diagnostic(value: &str) -> Option<String> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.len() > MAX_DIAGNOSTIC_FIELD_BYTES
+        || value.chars().any(|character| !character.is_ascii_graphic())
+    {
+        return None;
+    }
+    Some(value.to_owned())
+}
+
+fn classify_refusal(response: &HttpResponse) -> BootstrapRefusal {
+    let mut code = None;
+    let mut body_cause = None;
+    let mut problem_cause = None;
+    if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&response.body) {
+        if let Some(object) = value.as_object() {
+            code = object
+                .get("code")
+                .and_then(|field| field.as_str())
+                .and_then(bounded_diagnostic);
+            body_cause = object
+                .get("cause")
+                .and_then(|field| field.as_str())
+                .and_then(bounded_diagnostic);
+            problem_cause = object
+                .get("problem")
+                .and_then(|field| field.as_object())
+                .and_then(|problem| problem.get("cause"))
+                .and_then(|field| field.as_str())
+                .and_then(bounded_diagnostic);
+        }
+    }
+    let header_cause = response
+        .header_first(BOOTSTRAP_CAUSE_HEADER)
+        .and_then(bounded_diagnostic);
+    BootstrapRefusal {
+        status: response.status,
+        code,
+        body_cause,
+        problem_cause,
+        header_cause,
+    }
+}
+
+fn html_escape(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            _ => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+pub fn render_native_error_html(error: &BootstrapError) -> String {
+    let mut rows = Vec::new();
+    match error {
+        BootstrapError::Refused(refusal) => {
+            rows.push(("HTTP status", refusal.status.to_string()));
+            if let Some(code) = &refusal.code {
+                rows.push(("code", code.clone()));
+            }
+            if let Some(cause) = &refusal.body_cause {
+                rows.push(("body cause", cause.clone()));
+            }
+            if let Some(cause) = &refusal.problem_cause {
+                rows.push(("problem.cause", cause.clone()));
+            }
+            if let Some(cause) = &refusal.header_cause {
+                rows.push(("x-gamebuddy-bootstrap-cause", cause.clone()));
+            }
+            if rows.len() == 1 {
+                rows.push(("cause", "unspecified".to_owned()));
+            }
+        }
+        BootstrapError::LaunchUrl(url_error) => {
+            rows.push(("launch URL", url_error.to_string()));
+        }
+        BootstrapError::Transport(reason) => {
+            rows.push(("transport", reason.clone()));
+        }
+        BootstrapError::Protocol(reason) => {
+            rows.push(("protocol", reason.clone()));
+        }
+        BootstrapError::CookiePolicy(reason) => {
+            rows.push(("cookie policy", reason.clone()));
+        }
+    }
+
+    let mut html = String::from(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\
+         <title>GameBuddy launch failed</title>\
+         <style>body{font-family:system-ui,sans-serif;background:#16181d;color:#e8eaed;padding:2rem;line-height:1.45}\
+         h1{font-size:1.25rem}dl{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1rem}\
+         dt{color:#9aa0a6}dd{margin:0;word-break:break-word}\
+         p{color:#9aa0a6}</style></head><body>\
+         <h1>GameBuddy could not start the session</h1>\
+         <p>No session cookie was installed and the WebView did not navigate to an empty-cookie page.</p><dl>",
+    );
+    for (label, value) in rows {
+        html.push_str("<dt>");
+        html.push_str(&html_escape(&label));
+        html.push_str("</dt><dd>");
+        html.push_str(&html_escape(&value));
+        html.push_str("</dd>");
+    }
+    html.push_str("</dl></body></html>");
+    html
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+    use std::thread;
+
+    const TEST_TOKEN: &str = "test-bootstrap-token-0123456789";
+
+    fn launch_url(port: u16) -> String {
+        format!("http://127.0.0.1:{port}/#profile=composed-reference-game&boot={TEST_TOKEN}")
+    }
+
+    fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        haystack
+            .windows(needle.len())
+            .position(|window| window == needle)
+    }
+
+    fn spawn_mock_server(
+        response: Vec<u8>,
+    ) -> (u16, mpsc::Receiver<Vec<u8>>, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind mock listener");
+        let port = listener.local_addr().expect("mock address").port();
+        let (sender, receiver) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept mock connection");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .expect("mock read timeout");
+            let mut buffer = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            let header_end = loop {
+                let read = stream.read(&mut chunk).expect("read request");
+                assert!(read > 0, "client closed before sending request headers");
+                buffer.extend_from_slice(&chunk[..read]);
+                if let Some(position) = find_subslice(&buffer, b"\r\n\r\n") {
+                    break position;
+                }
+            };
+            let header_text = String::from_utf8_lossy(&buffer[..header_end]).into_owned();
+            let content_length = header_text
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    if name.eq_ignore_ascii_case("content-length") {
+                        value.trim().parse::<usize>().ok()
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or(0);
+            while buffer.len() < header_end + 4 + content_length {
+                let read = stream.read(&mut chunk).expect("read request body");
+                if read == 0 {
+                    break;
+                }
+                buffer.extend_from_slice(&chunk[..read]);
+            }
+            sender.send(buffer).expect("send captured request");
+            stream.write_all(&response).expect("write mock response");
+            stream.flush().expect("flush mock response");
+        });
+        (port, receiver, handle)
+    }
+
+    fn http_response(status: u16, headers: &[(&str, &str)], body: &str) -> Vec<u8> {
+        let mut response = format!("HTTP/1.1 {status} Test\r\n");
+        for (name, value) in headers {
+            response.push_str(&format!("{name}: {value}\r\n"));
+        }
+        response.push_str(&format!(
+            "Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        ));
+        response.into_bytes()
+    }
+
+    fn chunked_http_response(status: u16, headers: &[(&str, &str)], body: &str) -> Vec<u8> {
+        let mut response = format!("HTTP/1.1 {status} Test\r\n").into_bytes();
+        for (name, value) in headers {
+            response.extend_from_slice(format!("{name}: {value}\r\n").as_bytes());
+        }
+        response.extend_from_slice(b"Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+        let body = body.as_bytes();
+        let split = body.len() / 2;
+        for part in [&body[..split], &body[split..]] {
+            response.extend_from_slice(format!("{:x}\r\n", part.len()).as_bytes());
+            response.extend_from_slice(part);
+            response.extend_from_slice(b"\r\n");
+        }
+        response.extend_from_slice(b"0\r\n\r\n");
+        response
+    }
+
+    struct EnvGuard {
+        saved: Vec<(String, Option<String>)>,
+    }
+
+    impl EnvGuard {
+        fn set_proxy_variables() -> Self {
+            let names = [
+                "HTTP_PROXY",
+                "HTTPS_PROXY",
+                "ALL_PROXY",
+                "http_proxy",
+                "https_proxy",
+            ];
+            let mut saved = Vec::new();
+            for name in names {
+                saved.push((name.to_owned(), std::env::var(name).ok()));
+                std::env::set_var(name, "http://127.0.0.1:9");
+            }
+            Self { saved }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            for (name, value) in &self.saved {
+                match value {
+                    Some(value) => std::env::set_var(name, value),
+                    None => std::env::remove_var(name),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn parse_launch_url_extracts_and_strips_boot_token() {
+        let parsed = parse_launch_url(&launch_url(49152)).expect("valid launch URL");
+        assert_eq!(parsed.port(), 49152);
+        assert_eq!(parsed.profile(), "composed-reference-game");
+        assert_eq!(parsed.origin(), "http://127.0.0.1:49152");
+        assert_eq!(
+            parsed.clean_url(),
+            "http://127.0.0.1:49152/#profile=composed-reference-game"
+        );
+        let debug = format!("{parsed:?}");
+        assert!(
+            !debug.contains(TEST_TOKEN),
+            "token must be redacted in Debug"
+        );
+    }
+
+    #[test]
+    fn parse_launch_url_rejects_non_whitelisted_shapes() {
+        let rejected = [
+            format!("https://127.0.0.1:49152/#profile=composed-reference-game&boot={TEST_TOKEN}"),
+            format!("http://localhost:49152/#profile=composed-reference-game&boot={TEST_TOKEN}"),
+            format!("http://127.0.0.2:49152/#profile=composed-reference-game&boot={TEST_TOKEN}"),
+            format!(
+                "http://user@127.0.0.1:49152/#profile=composed-reference-game&boot={TEST_TOKEN}"
+            ),
+            format!("http://127.0.0.1:80/#profile=composed-reference-game&boot={TEST_TOKEN}"),
+            format!("http://127.0.0.1/#profile=composed-reference-game&boot={TEST_TOKEN}"),
+            format!("http://127.0.0.1:0/#profile=composed-reference-game&boot={TEST_TOKEN}"),
+            format!(
+                "http://127.0.0.1:49152/path#profile=composed-reference-game&boot={TEST_TOKEN}"
+            ),
+            format!(
+                "http://127.0.0.1:49152/?q=1#profile=composed-reference-game&boot={TEST_TOKEN}"
+            ),
+            format!("http://[::1]:49152/#profile=composed-reference-game&boot={TEST_TOKEN}"),
+            format!("http://127.0.0.1:49152/#profile=composed-reference-game&boot=short"),
+            format!("http://127.0.0.1:49152/#profile=composed-reference-game"),
+            format!("http://127.0.0.1:49152/#profile=bad/profile&boot={TEST_TOKEN}"),
+            format!(
+                "http://127.0.0.1:49152/#profile=composed-reference-game&boot={TEST_TOKEN}&extra=1"
+            ),
+        ];
+        for url in rejected {
+            assert!(parse_launch_url(&url).is_err(), "must reject {url}");
+        }
+    }
+
+    #[test]
+    fn no_proxy_bootstrap_succeeds_with_proxy_environment_set() {
+        let _env = EnvGuard::set_proxy_variables();
+        let response = http_response(
+            200,
+            &[
+                ("Content-Type", "application/json"),
+                (
+                    "Set-Cookie",
+                    "gb_composed_reference_game_session=bearer-value-123; HttpOnly; SameSite=Strict; Path=/",
+                ),
+            ],
+            "{\"ok\":true}",
+        );
+        let (port, receiver, handle) = spawn_mock_server(response);
+        let parsed = parse_launch_url(&launch_url(port)).expect("valid URL");
+        let session = BootstrapClient::no_proxy()
+            .bootstrap(&parsed)
+            .expect("bootstrap succeeds without proxy");
+        let captured = String::from_utf8(receiver.recv().expect("captured request")).unwrap();
+        handle.join().expect("mock server join");
+
+        assert_eq!(session.status, 200);
+        assert_eq!(
+            session.clean_url,
+            format!("http://127.0.0.1:{port}/#profile=composed-reference-game")
+        );
+        assert_eq!(session.cookie.name(), SESSION_COOKIE_NAME);
+        assert_eq!(
+            session.cookie.value_for_webview_injection(),
+            "bearer-value-123"
+        );
+        assert!(!session.cookie.secure());
+        assert!(captured.starts_with("POST /api/composed-reference-game/v1/bootstrap HTTP/1.1\r\n"));
+        assert!(captured.contains(&format!("\r\nHost: 127.0.0.1:{port}\r\n")));
+        assert!(captured.contains(&format!("\r\nOrigin: http://127.0.0.1:{port}\r\n")));
+        assert!(captured.contains("\r\nContent-Type: application/json\r\n"));
+        assert!(captured.contains(&format!("\"bootstrapToken\":\"{TEST_TOKEN}\"")));
+        assert!(!captured.to_ascii_lowercase().contains("\r\ncookie:"));
+        assert!(!captured.to_ascii_lowercase().contains("csrf"));
+        let debug = format!("{session:?}");
+        assert!(
+            !debug.contains("bearer-value-123"),
+            "cookie value must be redacted"
+        );
+        assert!(!debug.contains(TEST_TOKEN), "token must be redacted");
+    }
+
+    #[test]
+    fn bootstrap_parses_409_and_header_diagnostic() {
+        let response = http_response(
+            409,
+            &[
+                ("Content-Type", "application/json"),
+                (
+                    "x-gamebuddy-bootstrap-cause",
+                    "composed_root_projection_failed",
+                ),
+            ],
+            "{\"code\":\"state_unavailable\",\"cause\":\"composed_root_projection_failed\"}",
+        );
+        let (port, _receiver, handle) = spawn_mock_server(response);
+        let parsed = parse_launch_url(&launch_url(port)).expect("valid URL");
+        let error = BootstrapClient::no_proxy()
+            .bootstrap(&parsed)
+            .expect_err("409 must be a refusal");
+        handle.join().expect("mock server join");
+
+        match &error {
+            BootstrapError::Refused(refusal) => {
+                assert_eq!(refusal.status, 409);
+                assert_eq!(refusal.code.as_deref(), Some("state_unavailable"));
+                assert_eq!(
+                    refusal.body_cause.as_deref(),
+                    Some("composed_root_projection_failed")
+                );
+                assert_eq!(
+                    refusal.header_cause.as_deref(),
+                    Some("composed_root_projection_failed")
+                );
+            }
+            other => panic!("expected refusal, got {other:?}"),
+        }
+        let rendered = render_native_error_html(&error);
+        assert!(rendered.contains("409"));
+        assert!(rendered.contains("state_unavailable"));
+        assert!(rendered.contains("composed_root_projection_failed"));
+    }
+
+    #[test]
+    fn bootstrap_parses_nested_problem_cause_and_escapes_error_html() {
+        let response = http_response(
+            409,
+            &[("Content-Type", "application/json")],
+            "{\"code\":\"state_unavailable\",\"problem\":{\"cause\":\"nested_<cause>\"}}",
+        );
+        let (port, _receiver, handle) = spawn_mock_server(response);
+        let parsed = parse_launch_url(&launch_url(port)).expect("valid URL");
+        let error = BootstrapClient::no_proxy()
+            .bootstrap(&parsed)
+            .expect_err("409 must be a refusal");
+        handle.join().expect("mock server join");
+
+        match &error {
+            BootstrapError::Refused(refusal) => {
+                assert_eq!(refusal.status, 409);
+                assert_eq!(refusal.problem_cause.as_deref(), Some("nested_<cause>"));
+                assert_eq!(refusal.header_cause, None);
+            }
+            other => panic!("expected refusal, got {other:?}"),
+        }
+        let rendered = render_native_error_html(&error);
+        assert!(rendered.contains("nested_&lt;cause&gt;"));
+        assert!(!rendered.contains("nested_<cause>"));
+    }
+
+    #[test]
+    fn set_cookie_parser_enforces_strict_in_memory_policy() {
+        let cookie = parse_set_cookie(
+            "gb_composed_reference_game_session=bearer-value-123; HttpOnly; SameSite=Strict; Path=/",
+        )
+        .expect("valid cookie");
+        assert_eq!(cookie.name(), SESSION_COOKIE_NAME);
+        assert_eq!(cookie.value_for_webview_injection(), "bearer-value-123");
+        assert!(!format!("{cookie:?}").contains("bearer-value-123"));
+
+        let rejected = [
+            "gb_composed_reference_game_session=bearer; SameSite=Strict; Path=/",
+            "gb_composed_reference_game_session=bearer; HttpOnly; SameSite=Lax; Path=/",
+            "gb_composed_reference_game_session=bearer; HttpOnly; SameSite=Strict; Path=/admin",
+            "gb_composed_reference_game_session=bearer; HttpOnly; SameSite=Strict; Path=/; Domain=127.0.0.1",
+            "gb_composed_reference_game_session=; HttpOnly; SameSite=Strict; Path=/",
+            "not-a-pair; HttpOnly; SameSite=Strict; Path=/",
+            "gb_composed_reference_game_session=bearer\r\nInjected: 1; HttpOnly; SameSite=Strict; Path=/",
+        ];
+        for raw in rejected {
+            assert!(parse_set_cookie(raw).is_err(), "must reject {raw:?}");
+        }
+    }
+
+    #[test]
+    fn bootstrap_never_returns_success_without_cookie() {
+        let response = http_response(200, &[("Content-Type", "application/json")], "{}");
+        let (port, _receiver, handle) = spawn_mock_server(response);
+        let parsed = parse_launch_url(&launch_url(port)).expect("valid URL");
+        let error = BootstrapClient::no_proxy()
+            .bootstrap(&parsed)
+            .expect_err("200 without Set-Cookie must not succeed");
+        handle.join().expect("mock server join");
+        assert!(matches!(error, BootstrapError::CookiePolicy(_)));
+    }
+
+    #[test]
+    fn bootstrap_decodes_chunked_refusal_response() {
+        let response = chunked_http_response(
+            409,
+            &[
+                ("Content-Type", "application/json; charset=utf-8"),
+                (
+                    "x-gamebuddy-bootstrap-cause",
+                    "composed_root_projection_failed",
+                ),
+            ],
+            "{\"code\":\"state_unavailable\",\"cause\":\"composed_root_projection_failed\"}",
+        );
+        let (port, _receiver, handle) = spawn_mock_server(response);
+        let parsed = parse_launch_url(&launch_url(port)).expect("valid URL");
+        let error = BootstrapClient::no_proxy()
+            .bootstrap(&parsed)
+            .expect_err("chunked 409 must be a refusal");
+        handle.join().expect("mock server join");
+
+        match &error {
+            BootstrapError::Refused(refusal) => {
+                assert_eq!(refusal.status, 409);
+                assert_eq!(refusal.code.as_deref(), Some("state_unavailable"));
+                assert_eq!(
+                    refusal.body_cause.as_deref(),
+                    Some("composed_root_projection_failed")
+                );
+                assert_eq!(
+                    refusal.header_cause.as_deref(),
+                    Some("composed_root_projection_failed")
+                );
+            }
+            other => panic!("expected refusal, got {other:?}"),
+        }
+    }
+}

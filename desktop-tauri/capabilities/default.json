@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Local-only, zero-IPC capability. No remote.urls are declared, so loopback Host pages receive zero Tauri IPC.",
+  "windows": ["main"],
+  "permissions": []
+}

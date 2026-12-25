@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "GameBuddy Tauri Spike",
+  "version": "0.1.0",
+  "identifier": "com.gamebuddy.tauri-spike",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "GameBuddy Wave 2a Tauri Spike",
+        "width": 960,
+        "height": 640,
+        "resizable": true,
+        "url": "index.html"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/32x32.png", "icons/icon.ico"]
+  }
+}
