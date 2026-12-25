@@ -196,6 +196,10 @@ test("Host bootstrap reaches private composition construction for a valid root a
       resolve(sourceDirectory, "..", "..", "profile-backup", "profile-backup-limits.js"),
       join(generationRoot, "profile-backup", "profile-backup-limits.js"),
     );
+    await writeFile(
+      join(generationRoot, "shared-premises-store.js"),
+      'export const SHARED_PREMISES_STORE_FILE = "shared-premises-by-save.json";\n',
+    );
     await cp(
       resolve(sourceDirectory, "..", "..", "desktop-presentation-handoff.internal.js"),
       join(generationRoot, "desktop-presentation-handoff.internal.js"),

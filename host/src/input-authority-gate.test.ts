@@ -87,6 +87,10 @@ const HOST_WRITER_OWNERS: Readonly<Record<string, AuthorityLayer>> = Object.free
   "host/src/shared-premises-source.ts": 7,
   "host/src/composition/stardew/stardew-experience-summary.ts": 7,
   "host/src/composition/stardew/stardew-integration-launcher-body-program.internal.ts": 7,
+  "host/src/game-adapter-host/adapter-action-tools.ts": 4,
+  "host/src/game-adapter-host/adapter-integration.ts": 4,
+  "host/src/game-adapter-host/observation-admission.ts": 7,
+  "host/src/untrusted-prompt-content.ts": 5,
 });
 
 function walkFiles(dir: string, predicate: (rel: string) => boolean): string[] {

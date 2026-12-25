@@ -176,6 +176,10 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       compiledArtifact("profile-backup", "profile-backup-limits.js"),
       join(moduleDirectory, "profile-backup", "profile-backup-limits.js"),
     );
+    await writeFile(
+      join(moduleDirectory, "shared-premises-store.js"),
+      'export const SHARED_PREMISES_STORE_FILE = "shared-premises-by-save.json";\n',
+    );
     await cp(
       compiledArtifact("desktop-presentation-handoff.internal.js"),
       join(moduleDirectory, "desktop-presentation-handoff.internal.js"),
