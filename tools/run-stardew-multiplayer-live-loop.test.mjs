@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+
+import { digestDirectory, saveCheckpoint, sha256File } from "./lib/live-checkpoint.mjs";
 
 import {
   captureModLog,
@@ -856,5 +859,346 @@ test("a completed loop report carries harvested friction from its timeline and s
   } finally {
     rmSync(runRoot, { recursive: true, force: true });
     rmSync(emptyRunRoot, { recursive: true, force: true });
+  }
+});
+
+function createForkCheckpointFixture(
+  root,
+  {
+    name = "day1-end",
+    saveName = "GameBuddyFixtureOldSlot_1001",
+    expectedFarmhandId = "123456789012",
+    withSave = true,
+  } = {},
+) {
+  const store = join(root, "checkpoint-store");
+  const runDir = join(root, "source-run");
+  const runtimeRoot = join(runDir, "runtime-root");
+  const contextDir = join(runtimeRoot, "contexts", "continuity_fork_case");
+  const dbPath = join(contextDir, "data", "cortexkit", "magic-context", "context.db");
+  mkdirSync(dirname(dbPath), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec("CREATE TABLE memories (id INTEGER PRIMARY KEY, content TEXT)");
+    db.prepare("INSERT INTO memories(content) VALUES (?)").run("fork memory one");
+    db.prepare("INSERT INTO memories(content) VALUES (?)").run("fork memory two");
+  } finally {
+    db.close();
+  }
+  writeFileSync(join(contextDir, "shared-premises-by-save.json"), '{"schema":1,"premises":["porch"]}\n', "utf8");
+  mkdirSync(join(runtimeRoot, "settings"), { recursive: true });
+  writeFileSync(join(runtimeRoot, "settings", "player-preference.json"), '{"schema":1,"locale":"zh-CN"}\n', "utf8");
+  const principal = Object.freeze({
+    continuityId: "paired-run-fork-1",
+    companionId: "gamebuddy-farmhand",
+    playerId: expectedFarmhandId,
+  });
+  writeFileSync(
+    join(runtimeRoot, "manifest.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 2,
+        topology: "independent_chat_and_game_surfaces",
+        runtimeRoot,
+        principal,
+        bootstrapOperationId: "multiplayer-loop-fork-1",
+        authorityGeneration: 1,
+      },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
+  const sourceSaveDir = join(root, "source-save");
+  if (withSave) {
+    mkdirSync(sourceSaveDir, { recursive: true });
+    writeFileSync(join(sourceSaveDir, saveName), `<SaveGame>${saveName}</SaveGame>`, "utf8");
+    writeFileSync(join(sourceSaveDir, "SaveGameInfo"), `<Farmer>${saveName}</Farmer>`, "utf8");
+  }
+  const saved = saveCheckpoint({
+    name,
+    fromRun: runDir,
+    saveDir: withSave ? sourceSaveDir : null,
+    store,
+    saveName,
+    expectedFarmhandId,
+    totalDays: 2,
+  });
+  return { store, runDir, runtimeRoot, saved, dbPath, sourceSaveDir, saveName, expectedFarmhandId, principal };
+}
+
+test("parseLoopArgs accepts --from-checkpoint and --checkpoint-store and rejects invalid checkpoint names", () => {
+  const parsed = parseLoopArgs([
+    ...BASE,
+    "--from-checkpoint",
+    "day1-end_2",
+    "--checkpoint-store",
+    "C:\\Users\\operator\\checkpoints",
+  ]);
+  assert.equal(parsed.fromCheckpoint, "day1-end_2");
+  assert.equal(parsed.checkpointStore, "C:\\Users\\operator\\checkpoints");
+  assert.equal(parseLoopArgs(BASE).fromCheckpoint, null);
+  assert.equal(parseLoopArgs(BASE).checkpointStore, null);
+  for (const invalid of ["Uppercase", "has space", "../escape", "a/b", "-leading", "x".repeat(65)]) {
+    assert.throws(
+      () => parseLoopArgs([...BASE, "--from-checkpoint", invalid]),
+      /invalid_multiplayer_loop_checkpoint_name/u,
+      `expected refusal for ${JSON.stringify(invalid)}`,
+    );
+  }
+});
+
+test("a checkpoint fork keeps --days and --start-day as an inclusive day-number range", () => {
+  const oneDay = parseLoopArgs([...BASE, "--from-checkpoint", "day1-end", "--start-day", "2", "--days", "2"]);
+  assert.equal(oneDay.startDay, 2);
+  assert.equal(oneDay.days, 2);
+  assert.equal(oneDay.fromCheckpoint, "day1-end");
+  assert.equal(oneDay.days - oneDay.startDay + 1, 1, "--days is the inclusive final day number, not a count");
+  const twoDays = parseLoopArgs([...BASE, "--from-checkpoint", "day1-end", "--start-day", "2", "--days", "3"]);
+  assert.equal(twoDays.days - twoDays.startDay + 1, 2);
+  assert.throws(
+    () => parseLoopArgs([...BASE, "--from-checkpoint", "day1-end", "--start-day", "3", "--days", "2"]),
+    /invalid_multiplayer_loop_start_day:3/u,
+  );
+});
+
+test("prepareCheckpointFork restores a checkpoint, preserves identity, forks the save, and never mutates the store", async () => {
+  const { prepareCheckpointFork } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  assert.equal(typeof prepareCheckpointFork, "function", "prepareCheckpointFork must be exported");
+  const root = mkdtempSync(join(tmpdir(), "gb-loop-fork-"));
+  try {
+    const fixture = createForkCheckpointFixture(root);
+    const forkRunRoot = join(root, "fork-run");
+    const savesRoot = join(root, "Saves");
+    const checkpointDir = join(fixture.store, "day1-end");
+    const storeBefore = digestDirectory(fixture.store);
+    const sourceRunBefore = digestDirectory(fixture.runDir);
+    const saveName = "GameBuddyFixtureForkedSlot_2002";
+
+    const fork = prepareCheckpointFork({
+      checkpointName: "day1-end",
+      checkpointStore: fixture.store,
+      runRoot: forkRunRoot,
+      saveName,
+      savesRoot,
+    });
+
+    assert.equal(join(fork.toDir), resolve(forkRunRoot));
+    assert.equal(fork.expectedFarmhandId, fixture.expectedFarmhandId);
+    assert.equal(fork.metadata.checkpointName, "day1-end");
+    assert.equal(fork.metadata.sourceRunDir, resolve(fixture.runDir));
+    assert.equal(fork.metadata.sourceSaveName, fixture.saveName);
+    assert.equal(fork.metadata.continuityId, fixture.principal.continuityId);
+    assert.equal(fork.metadata.totalDays, 2);
+    assert.equal(fork.metadata.expectedFarmhandId, fixture.expectedFarmhandId);
+    assert.equal(fork.metadata.dbSha256, fixture.saved.manifest.db.sha256);
+    assert.equal(fork.metadata.saveDigestSha256, fixture.saved.manifest.saveDir.digestSha256);
+    assert.ok(Array.isArray(fork.metadata.warnings) && fork.metadata.warnings.length >= 1);
+
+    const restoredDbPath = join(fork.toDir, ...fixture.saved.manifest.db.relPath.split("/"));
+    assert.equal(sha256File(restoredDbPath), fixture.saved.manifest.db.sha256, "DB hash survives restore");
+
+    const manifestPath = join(fork.runtimeRoot, "manifest.json");
+    assert.equal(existsSync(manifestPath), true, "restored runtime root carries a deployment manifest");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    assert.deepEqual(Object.keys(manifest).sort(), [
+      "authorityGeneration",
+      "bootstrapOperationId",
+      "principal",
+      "runtimeRoot",
+      "schemaVersion",
+      "topology",
+    ]);
+    assert.equal(manifest.schemaVersion, 2);
+    assert.equal(manifest.topology, "independent_chat_and_game_surfaces");
+    assert.equal(resolve(manifest.runtimeRoot), resolve(join(forkRunRoot, "runtime-root")));
+    assert.deepEqual(manifest.principal, fixture.principal);
+    assert.equal(manifest.bootstrapOperationId, "multiplayer-loop-fork-1");
+    assert.equal(manifest.authorityGeneration, 1);
+
+    const forkedSaveDir = join(savesRoot, saveName);
+    assert.equal(fork.forkedSaveDir, forkedSaveDir);
+    assert.equal(readFileSync(join(forkedSaveDir, saveName), "utf8"), `<SaveGame>${fixture.saveName}</SaveGame>`);
+    assert.equal(readFileSync(join(forkedSaveDir, "SaveGameInfo"), "utf8"), `<Farmer>${fixture.saveName}</Farmer>`);
+    assert.equal(existsSync(join(forkedSaveDir, fixture.saveName)), false, "old save file name is renamed");
+    assert.equal(
+      readFileSync(join(forkRunRoot, "save", fixture.saveName), "utf8"),
+      `<SaveGame>${fixture.saveName}</SaveGame>`,
+    );
+    assert.equal(
+      readFileSync(join(checkpointDir, "save", fixture.saveName), "utf8"),
+      `<SaveGame>${fixture.saveName}</SaveGame>`,
+      "checkpoint store save is untouched",
+    );
+
+    assert.deepEqual(digestDirectory(fixture.store), storeBefore, "checkpoint store is never mutated");
+    assert.deepEqual(digestDirectory(fixture.runDir), sourceRunBefore, "source run dir is never mutated");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareCheckpointFork synthesizes a valid runtime manifest from checkpoint identity when no source manifest remains", async () => {
+  const { prepareCheckpointFork } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  assert.equal(typeof prepareCheckpointFork, "function");
+  const root = mkdtempSync(join(tmpdir(), "gb-loop-fork-synth-"));
+  try {
+    const fixture = createForkCheckpointFixture(root);
+    rmSync(fixture.runDir, { recursive: true, force: true });
+    const fork = prepareCheckpointFork({
+      checkpointName: "day1-end",
+      checkpointStore: fixture.store,
+      runRoot: join(root, "synth-run"),
+      saveName: "GameBuddyFixtureSynthSlot_6006",
+      savesRoot: join(root, "Saves"),
+    });
+    const manifest = JSON.parse(readFileSync(join(fork.runtimeRoot, "manifest.json"), "utf8"));
+    assert.deepEqual(Object.keys(manifest).sort(), [
+      "authorityGeneration",
+      "bootstrapOperationId",
+      "principal",
+      "runtimeRoot",
+      "schemaVersion",
+      "topology",
+    ]);
+    assert.equal(manifest.principal.continuityId, fixture.principal.continuityId);
+    assert.equal(manifest.principal.playerId, fixture.expectedFarmhandId);
+    assert.equal(manifest.principal.companionId, "gamebuddy-farmhand");
+    assert.equal(resolve(manifest.runtimeRoot), resolve(join(root, "synth-run", "runtime-root")));
+    assert.ok(fork.warnings.some((warning) => warning.includes("runtime_manifest_synthesized_from_checkpoint")));
+    assert.equal(fork.metadata.continuityId, fixture.principal.continuityId);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareCheckpointFork lets an explicit expectedFarmhandId override the checkpoint value", async () => {
+  const { prepareCheckpointFork } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  assert.equal(typeof prepareCheckpointFork, "function");
+  const root = mkdtempSync(join(tmpdir(), "gb-loop-fork-override-"));
+  try {
+    const fixture = createForkCheckpointFixture(root);
+    const fork = prepareCheckpointFork({
+      checkpointName: "day1-end",
+      checkpointStore: fixture.store,
+      runRoot: join(root, "fork-run"),
+      saveName: "GameBuddyFixtureOverrideSlot_3003",
+      expectedFarmhandId: "987654321012",
+      savesRoot: join(root, "Saves"),
+    });
+    assert.equal(fork.expectedFarmhandId, "987654321012");
+    assert.equal(fork.metadata.expectedFarmhandId, "987654321012");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareCheckpointFork refuses a missing checkpoint, missing save dir, and invalid names", async () => {
+  const { prepareCheckpointFork } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  assert.equal(typeof prepareCheckpointFork, "function");
+  const root = mkdtempSync(join(tmpdir(), "gb-loop-fork-refusal-"));
+  try {
+    assert.throws(
+      () =>
+        prepareCheckpointFork({
+          checkpointName: "Bad Name",
+          checkpointStore: join(root, "store"),
+          runRoot: join(root, "bad-name-run"),
+          saveName: "GameBuddyFixtureBadName_1",
+          savesRoot: join(root, "Saves"),
+        }),
+      /invalid_multiplayer_loop_checkpoint_name/u,
+    );
+    const fixture = createForkCheckpointFixture(root);
+    assert.throws(
+      () =>
+        prepareCheckpointFork({
+          checkpointName: "missing-checkpoint",
+          checkpointStore: fixture.store,
+          runRoot: join(root, "missing-run"),
+          saveName: "GameBuddyFixtureMissing_1",
+          savesRoot: join(root, "Saves"),
+        }),
+      (error) => error?.code === "checkpoint_not_found",
+    );
+
+    const noSaveRoot = join(root, "no-save-fixture");
+    mkdirSync(noSaveRoot, { recursive: true });
+    const noSave = createForkCheckpointFixture(noSaveRoot, { name: "no-save", withSave: false });
+    assert.equal(noSave.saved.manifest.saveDir, null);
+    assert.throws(
+      () =>
+        prepareCheckpointFork({
+          checkpointName: "no-save",
+          checkpointStore: noSave.store,
+          runRoot: join(root, "no-save-run"),
+          saveName: "GameBuddyFixtureNoSave_1",
+          savesRoot: join(root, "Saves"),
+        }),
+      (error) =>
+        error?.code === "multiplayer_loop_checkpoint_save_missing" &&
+        /multiplayer_loop_checkpoint_save_missing/u.test(String(error.message)),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareCheckpointFork refuses a checkpoint/runtime continuity mismatch and preserves an existing restored manifest", async () => {
+  const { prepareCheckpointFork } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  assert.equal(typeof prepareCheckpointFork, "function");
+  const root = mkdtempSync(join(tmpdir(), "gb-loop-fork-manifest-"));
+  try {
+    const fixture = createForkCheckpointFixture(root);
+    const checkpointDir = join(fixture.store, "day1-end");
+    const restoredManifestDir = join(checkpointDir, "runtime-root");
+    const storedManifest = {
+      schemaVersion: 2,
+      topology: "independent_chat_and_game_surfaces",
+      runtimeRoot: fixture.runtimeRoot,
+      principal: fixture.principal,
+      bootstrapOperationId: "multiplayer-loop-fork-1",
+      authorityGeneration: 1,
+    };
+    writeFileSync(join(restoredManifestDir, "manifest.json"), `${JSON.stringify(storedManifest, null, 2)}\n`, "utf8");
+    const checkpointManifestBefore = readFileSync(join(restoredManifestDir, "manifest.json"), "utf8");
+    const forkRunRoot = join(root, "fork-run");
+    const fork = prepareCheckpointFork({
+      checkpointName: "day1-end",
+      checkpointStore: fixture.store,
+      runRoot: forkRunRoot,
+      saveName: "GameBuddyFixtureManifestSlot_4004",
+      savesRoot: join(root, "Saves"),
+    });
+    const restored = JSON.parse(readFileSync(join(fork.runtimeRoot, "manifest.json"), "utf8"));
+    assert.equal(resolve(restored.runtimeRoot), resolve(join(forkRunRoot, "runtime-root")));
+    assert.deepEqual(restored.principal, fixture.principal);
+    assert.equal(
+      readFileSync(join(restoredManifestDir, "manifest.json"), "utf8"),
+      checkpointManifestBefore,
+      "the checkpoint copy of manifest.json is not rewritten",
+    );
+
+    const mismatchDir = join(root, "mismatch-store");
+    const mismatchFixture = createForkCheckpointFixture(mismatchDir, { name: "mismatch" });
+    const mismatchCheckpointDir = join(mismatchFixture.store, "mismatch");
+    writeFileSync(
+      join(mismatchCheckpointDir, "runtime-root", "manifest.json"),
+      `${JSON.stringify({ ...storedManifest, principal: { ...storedManifest.principal, continuityId: "other-continuity" } }, null, 2)}\n`,
+      "utf8",
+    );
+    assert.throws(
+      () =>
+        prepareCheckpointFork({
+          checkpointName: "mismatch",
+          checkpointStore: mismatchFixture.store,
+          runRoot: join(root, "mismatch-run"),
+          saveName: "GameBuddyFixtureMismatch_5",
+          savesRoot: join(root, "Saves"),
+        }),
+      (error) => error?.code === "multiplayer_loop_checkpoint_continuity_mismatch",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });

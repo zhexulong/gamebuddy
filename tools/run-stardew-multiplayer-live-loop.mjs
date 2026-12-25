@@ -22,7 +22,17 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +42,7 @@ import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/star
 import { harvestFrictionFromRun } from "./harvest-stardew-friction.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
+import { CHECKPOINT_NAME_PATTERN, restoreCheckpoint } from "./lib/live-checkpoint.mjs";
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
 import { commitVerdictFrom, MIN_FREE_COMMIT_BYTES, readCommitCharge } from "./lib/memory-headroom.mjs";
 import { collectModTraces } from "./lib/mod-trace-collection.mjs";
@@ -120,6 +131,8 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   // just been asked to produce (measured 2026-11-27).
   "--expected-farmhand-id",
   "--skip-native-save-after-binding",
+  "--from-checkpoint",
+  "--checkpoint-store",
 ]);
 
 /** Parse the CLI into the exact request shape; every refusal is a stable code. */
@@ -149,6 +162,10 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
 
   const plan = values.get("--plan") ?? null;
   if (plan !== null && !existsSync(plan)) throw new Error("multiplayer_loop_plan_missing");
+  const fromCheckpoint = values.get("--from-checkpoint") ?? null;
+  if (fromCheckpoint !== null && !CHECKPOINT_NAME_PATTERN.test(fromCheckpoint))
+    throw checkpointRefusal("invalid_multiplayer_loop_checkpoint_name", { name: fromCheckpoint });
+  const checkpointStore = values.get("--checkpoint-store") ?? null;
   const durationSeconds = Number(values.get("--duration-seconds") ?? 0);
   if (!Number.isSafeInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 7_200)
     throw new Error("invalid_multiplayer_loop_duration_seconds");
@@ -205,6 +222,8 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     slices: values.get("--slices") ?? null,
     days,
     startDay,
+    fromCheckpoint,
+    checkpointStore,
     skipNativeSaveAfterBinding: values.get("--skip-native-save-after-binding") === "true",
   });
 }
@@ -215,6 +234,311 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
  */
 export function isPairedRunner(runner) {
   return typeof runner === "string" && PAIRED_RUNNERS.includes(runner.split(/[\\/]/u).pop());
+}
+
+const DEPLOYMENT_MANIFEST_KEYS = Object.freeze([
+  "schemaVersion",
+  "topology",
+  "runtimeRoot",
+  "principal",
+  "bootstrapOperationId",
+  "authorityGeneration",
+]);
+const DEPLOYMENT_PRINCIPAL_KEYS = Object.freeze(["continuityId", "companionId", "playerId"]);
+const DEPLOYMENT_MANIFEST_TOPOLOGY = "independent_chat_and_game_surfaces";
+const OPAQUE_ID = /^[A-Za-z0-9_-]{1,128}$/u;
+const FARMHAND_ID = /^-?[0-9]{6,20}$/u;
+const GAME_SAVE_NAME = /^GameBuddyFixture[A-Za-z0-9_-]{1,96}$/u;
+
+function checkpointRefusal(code, detail) {
+  const error = new Error(detail === undefined ? code : `${code}: ${JSON.stringify(detail)}`);
+  error.code = code;
+  if (detail !== undefined) error.detail = detail;
+  return error;
+}
+
+function validateRuntimeManifest(value, path) {
+  const invalid = (reason) =>
+    checkpointRefusal("multiplayer_loop_checkpoint_runtime_manifest_invalid", { path, reason });
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalid("not_an_object");
+  if (
+    Object.keys(value).length !== DEPLOYMENT_MANIFEST_KEYS.length ||
+    !DEPLOYMENT_MANIFEST_KEYS.every((key) => Object.hasOwn(value, key))
+  )
+    throw invalid("top_level_keys");
+  if (value.schemaVersion !== 2) throw invalid("schema_version");
+  if (value.topology !== DEPLOYMENT_MANIFEST_TOPOLOGY) throw invalid("topology");
+  if (typeof value.runtimeRoot !== "string" || !isAbsolute(value.runtimeRoot)) throw invalid("runtime_root");
+  const principal = value.principal;
+  if (
+    principal === null ||
+    typeof principal !== "object" ||
+    Array.isArray(principal) ||
+    Object.keys(principal).length !== DEPLOYMENT_PRINCIPAL_KEYS.length ||
+    !DEPLOYMENT_PRINCIPAL_KEYS.every((key) => Object.hasOwn(principal, key))
+  )
+    throw invalid("principal_keys");
+  if (!DEPLOYMENT_PRINCIPAL_KEYS.every((key) => typeof principal[key] === "string" && OPAQUE_ID.test(principal[key])))
+    throw invalid("principal_identifiers");
+  if (typeof value.bootstrapOperationId !== "string" || !OPAQUE_ID.test(value.bootstrapOperationId))
+    throw invalid("bootstrap_operation_id");
+  if (!Number.isSafeInteger(value.authorityGeneration) || value.authorityGeneration <= 0)
+    throw invalid("authority_generation");
+  return value;
+}
+
+function readJsonObject(path) {
+  if (typeof path !== "string" || !existsSync(path)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/u, ""));
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    throw checkpointRefusal("multiplayer_loop_checkpoint_runtime_manifest_invalid", {
+      path,
+      reason: "unreadable_json",
+    });
+  }
+}
+
+function readCompanionIdFromSourceRun(sourceRunDir) {
+  if (typeof sourceRunDir !== "string" || sourceRunDir.length === 0) return null;
+  for (const relativePath of [
+    ["input", "host", "GameBuddy", "config.json"],
+    ["input", "host", "Mods", "GameBuddy", "config.json"],
+  ]) {
+    const path = join(resolve(sourceRunDir), ...relativePath);
+    if (!existsSync(path)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/u, ""));
+      const companionId = parsed?.CompanionId;
+      if (typeof companionId === "string" && OPAQUE_ID.test(companionId)) return companionId;
+    } catch {
+      // An unreadable optional profile config yields no companion id guess.
+    }
+  }
+  return null;
+}
+
+function checkpointContinuityIdOf(manifest) {
+  return typeof manifest.continuityId === "string" && manifest.continuityId.trim().length > 0
+    ? manifest.continuityId.trim()
+    : null;
+}
+
+function normalizeCheckpointFarmhandId(manifest) {
+  const raw = manifest.expectedFarmhandId;
+  if (typeof raw === "string" && raw.trim().length > 0) return raw.trim();
+  if (typeof raw === "number" && Number.isSafeInteger(raw)) return String(raw);
+  return null;
+}
+
+function restoreRuntimeManifest({ manifest, runRoot, warnings }) {
+  const restoredRuntimeRoot = resolve(join(runRoot, "runtime-root"));
+  const restoredManifestPath = join(restoredRuntimeRoot, "manifest.json");
+  const candidates = [
+    restoredManifestPath,
+    ...(typeof manifest.sourceRuntimeRoot === "string" && manifest.sourceRuntimeRoot.length > 0
+      ? [join(resolve(manifest.sourceRuntimeRoot), "manifest.json")]
+      : []),
+    ...(typeof manifest.sourceRunDir === "string" && manifest.sourceRunDir.length > 0
+      ? [join(resolve(manifest.sourceRunDir), "runtime-root", "manifest.json")]
+      : []),
+  ];
+  let sourcePath = null;
+  let raw = null;
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue;
+    const parsed = readJsonObject(candidate);
+    if (parsed === null)
+      throw checkpointRefusal("multiplayer_loop_checkpoint_runtime_manifest_invalid", {
+        path: candidate,
+        reason: "not_an_object",
+      });
+    validateRuntimeManifest(parsed, candidate);
+    sourcePath = candidate;
+    raw = parsed;
+    break;
+  }
+  let synthesized = false;
+  if (raw === null) {
+    const checkpointContinuityId = checkpointContinuityIdOf(manifest);
+    const expectedFarmhandId = normalizeCheckpointFarmhandId(manifest);
+    if (checkpointContinuityId === null || expectedFarmhandId === null || !OPAQUE_ID.test(expectedFarmhandId))
+      throw checkpointRefusal("multiplayer_loop_checkpoint_runtime_manifest_missing", {
+        checkpointName: manifest.name,
+        runRoot,
+      });
+    raw = validateRuntimeManifest(
+      {
+        schemaVersion: 2,
+        topology: DEPLOYMENT_MANIFEST_TOPOLOGY,
+        runtimeRoot: restoredRuntimeRoot,
+        principal: {
+          continuityId: checkpointContinuityId,
+          companionId: readCompanionIdFromSourceRun(manifest.sourceRunDir) ?? "gamebuddy-farmhand",
+          playerId: expectedFarmhandId,
+        },
+        bootstrapOperationId: `multiplayer-loop-${Date.now()}`,
+        authorityGeneration: 1,
+      },
+      restoredManifestPath,
+    );
+    synthesized = true;
+    warnings.push(
+      `runtime_manifest_synthesized_from_checkpoint: restored checkpoint carried no runtime-root/manifest.json and no source manifest was readable; rebuilt a v2 manifest from checkpoint continuity ${checkpointContinuityId}`,
+    );
+  }
+  const checkpointContinuityId = checkpointContinuityIdOf(manifest);
+  const runtimeContinuityId = raw.principal.continuityId;
+  if (checkpointContinuityId !== null && checkpointContinuityId !== runtimeContinuityId)
+    throw checkpointRefusal("multiplayer_loop_checkpoint_continuity_mismatch", {
+      checkpointContinuityId,
+      runtimeContinuityId,
+      path: sourcePath,
+    });
+  if (!synthesized && sourcePath !== restoredManifestPath) {
+    warnings.push(
+      `runtime_manifest_recovered_from_source: restored checkpoint did not carry runtime-root/manifest.json; principal recovered from ${sourcePath}`,
+    );
+  }
+  const updated = Object.freeze({
+    schemaVersion: raw.schemaVersion,
+    topology: raw.topology,
+    runtimeRoot: restoredRuntimeRoot,
+    principal: Object.freeze({ ...raw.principal }),
+    bootstrapOperationId: raw.bootstrapOperationId,
+    authorityGeneration: raw.authorityGeneration,
+  });
+  if (synthesized || sourcePath !== restoredManifestPath || resolve(raw.runtimeRoot) !== restoredRuntimeRoot) {
+    mkdirSync(restoredRuntimeRoot, { recursive: true });
+    writeFileSync(restoredManifestPath, `${JSON.stringify(updated, null, 2)}\n`, "utf8");
+    if (resolve(raw.runtimeRoot) !== restoredRuntimeRoot) {
+      warnings.push(`runtime_manifest_runtime_root_updated: ${raw.runtimeRoot} -> ${restoredRuntimeRoot}`);
+    }
+  }
+  return Object.freeze({ continuityId: runtimeContinuityId, runtimeRoot: restoredRuntimeRoot });
+}
+
+function copyCheckpointSaveIntoMachineRoot({ sourceSaveDir, sourceSaveName, saveName, savesRoot }) {
+  if (typeof savesRoot !== "string" || savesRoot.trim().length === 0)
+    throw checkpointRefusal("multiplayer_loop_checkpoint_saves_root_missing");
+  if (typeof saveName !== "string" || !GAME_SAVE_NAME.test(saveName))
+    throw checkpointRefusal("invalid_multiplayer_loop_save_name", { saveName });
+  if (typeof sourceSaveDir !== "string" || !existsSync(sourceSaveDir) || !statSync(sourceSaveDir).isDirectory())
+    throw checkpointRefusal("multiplayer_loop_checkpoint_save_missing", { saveDir: sourceSaveDir ?? null });
+  let contentSource = sourceSaveDir;
+  if (
+    !existsSync(join(sourceSaveDir, "SaveGameInfo")) &&
+    typeof sourceSaveName === "string" &&
+    sourceSaveName.length > 0 &&
+    existsSync(join(sourceSaveDir, sourceSaveName, "SaveGameInfo"))
+  ) {
+    contentSource = join(sourceSaveDir, sourceSaveName);
+  }
+  mkdirSync(savesRoot, { recursive: true });
+  const destination = join(savesRoot, saveName);
+  rmSync(destination, { recursive: true, force: true });
+  cpSync(contentSource, destination, { recursive: true });
+  const expectedMain = join(destination, saveName);
+  const oldMain =
+    typeof sourceSaveName === "string" && sourceSaveName.length > 0 ? join(destination, sourceSaveName) : null;
+  if (saveName !== sourceSaveName && oldMain !== null && existsSync(oldMain)) {
+    if (existsSync(expectedMain)) rmSync(expectedMain, { force: true });
+    renameSync(oldMain, expectedMain);
+  }
+  if (
+    !existsSync(expectedMain) ||
+    !statSync(expectedMain).isFile() ||
+    !existsSync(join(destination, "SaveGameInfo")) ||
+    !statSync(join(destination, "SaveGameInfo")).isFile()
+  ) {
+    throw checkpointRefusal("multiplayer_loop_checkpoint_save_incomplete", {
+      destination,
+      expectedMain,
+      saveGameInfo: join(destination, "SaveGameInfo"),
+    });
+  }
+  return destination;
+}
+
+/**
+ * Fork a stored live checkpoint into a fresh run root and machine save slot without mutating the checkpoint store.
+ *
+ * <p>
+ * Restore is delegated to `restoreCheckpoint`, then the restored runtime manifest is preserved and rebound to the fork
+ * path so the game runtime reads/writes its own restored runtime root instead of `manifest.runtimeRoot` from the source
+ * run. The checkpoint's save is copied to the machine save root and its main save file is renamed to the fork slot.
+ * </p>
+ */
+export function prepareCheckpointFork({
+  checkpointName,
+  checkpointStore = null,
+  runRoot,
+  saveName,
+  expectedFarmhandId = undefined,
+  savesRoot = join(process.env.APPDATA ?? "", "StardewValley", "Saves"),
+  overwrite = false,
+  env = process.env,
+}) {
+  if (typeof checkpointName !== "string" || !CHECKPOINT_NAME_PATTERN.test(checkpointName))
+    throw checkpointRefusal("invalid_multiplayer_loop_checkpoint_name", { name: String(checkpointName) });
+  if (typeof runRoot !== "string" || runRoot.trim().length === 0)
+    throw checkpointRefusal("multiplayer_loop_checkpoint_run_root_missing");
+  if (typeof saveName !== "string" || !GAME_SAVE_NAME.test(saveName))
+    throw checkpointRefusal("invalid_multiplayer_loop_save_name", { saveName });
+
+  const restored = restoreCheckpoint({
+    name: checkpointName,
+    toDir: runRoot,
+    store: checkpointStore ?? undefined,
+    overwrite,
+    env,
+  });
+  if (restored.manifest.saveDir === null || restored.manifest.saveDir === undefined)
+    throw checkpointRefusal("multiplayer_loop_checkpoint_save_missing", {
+      checkpointName,
+      reason: "checkpoint_manifest_has_no_save_dir",
+    });
+
+  const warnings = [...restored.warnings];
+  const runtime = restoreRuntimeManifest({ manifest: restored.manifest, runRoot, warnings });
+
+  const cliOverride =
+    typeof expectedFarmhandId === "string" && expectedFarmhandId.trim().length > 0 ? expectedFarmhandId.trim() : null;
+  const manifestExpected = normalizeCheckpointFarmhandId(restored.manifest);
+  const resolvedExpectedFarmhandId = cliOverride ?? manifestExpected;
+  if (resolvedExpectedFarmhandId !== null && !FARMHAND_ID.test(resolvedExpectedFarmhandId))
+    throw checkpointRefusal("invalid_multiplayer_loop_expected_farmhand_id", {
+      expectedFarmhandId: resolvedExpectedFarmhandId,
+    });
+
+  const forkedSaveDir = copyCheckpointSaveIntoMachineRoot({
+    sourceSaveDir: restored.saveDir,
+    sourceSaveName: restored.manifest.saveName ?? null,
+    saveName,
+    savesRoot,
+  });
+
+  const metadata = Object.freeze({
+    checkpointName: restored.manifest.name,
+    sourceRunDir: restored.manifest.sourceRunDir ?? null,
+    sourceSaveName: restored.manifest.saveName ?? null,
+    continuityId: runtime.continuityId,
+    totalDays: Number.isSafeInteger(restored.manifest.totalDays) ? restored.manifest.totalDays : null,
+    expectedFarmhandId: resolvedExpectedFarmhandId ?? null,
+    dbSha256: restored.verified.dbSha256 ?? null,
+    saveDigestSha256: restored.verified.saveDigestSha256 ?? null,
+    warnings: Object.freeze([...warnings]),
+  });
+  return Object.freeze({
+    ...restored,
+    warnings: Object.freeze([...warnings]),
+    expectedFarmhandId: resolvedExpectedFarmhandId ?? undefined,
+    continuityId: runtime.continuityId,
+    forkedSaveDir,
+    metadata,
+    checkpointFork: metadata,
+  });
 }
 
 function runRootStartedAtMs(runRoot) {
@@ -636,6 +960,31 @@ export async function main(argv) {
   // timeline; this refuses the arrangement that makes that collision likely in the first place.
   if (!resolve(traceRoot).startsWith(resolve(runRoot) + sep))
     throw new Error(`multiplayer_trace_root_outside_the_run:${traceRoot}:run=${runRoot}`);
+  let expectedFarmhandId = request.expectedFarmhandId;
+  let checkpointFork = null;
+  if (request.fromCheckpoint !== null) {
+    const fork = prepareCheckpointFork({
+      checkpointName: request.fromCheckpoint,
+      checkpointStore: request.checkpointStore,
+      runRoot,
+      saveName: request.saveName,
+      expectedFarmhandId: request.expectedFarmhandId,
+      overwrite: false,
+    });
+    expectedFarmhandId = fork.expectedFarmhandId;
+    checkpointFork = fork.metadata;
+    for (const warning of fork.warnings) console.error(`CHECKPOINT_FORK_WARN ${warning}`);
+    const requestedDays = request.days === null ? null : request.days - request.startDay + 1;
+    console.log(
+      `CHECKPOINT_FORK ${JSON.stringify({
+        checkpointName: request.fromCheckpoint,
+        startDay: request.startDay,
+        days: request.days,
+        requestedDays,
+        expectedFarmhandId: expectedFarmhandId ?? null,
+      })}`,
+    );
+  }
   const sessionDirectory = join(runRoot, "session");
   const probeRoot = join(runRoot, "probe");
   const resultFile = join(runRoot, "driver-result.json");
@@ -650,7 +999,8 @@ export async function main(argv) {
   // only after her client is up) deleted exactly that record and left S1 waiting for a publication it had already made.
   if (paired) {
     preparePairedHostPlayerChannel({ hostPlayerScript, hostPlayerScriptRecords });
-    if (request.expectedFarmhandId === undefined) restoreCleanPairedFixtureSave({ saveName: request.saveName });
+    if (checkpointFork === null && expectedFarmhandId === undefined)
+      restoreCleanPairedFixtureSave({ saveName: request.saveName });
   }
   // The Mod reads only these two variables; the game instances are started by the
   // driver, so the loop runner gets its plan and trace directory by environment.
@@ -669,7 +1019,7 @@ export async function main(argv) {
     experimental: LOOP_ACTION_IS_EXPERIMENTAL,
     runner: request.runner,
   };
-  const armed = await armGateProfiles({ fixtureRoots, runRoot, plan, expectedFarmhandId: request.expectedFarmhandId });
+  const armed = await armGateProfiles({ fixtureRoots, runRoot, plan, expectedFarmhandId });
   armAttachmentSavePersistence(armed.hostRoot);
 
   const childEnv = {
@@ -693,8 +1043,14 @@ export async function main(argv) {
   // ONE RUNTIME ROOT PER RUN, because the runtime pins the identity it was provisioned for and refuses to be reused for another
   // (`runtime_root_principal_mismatch`, measured 2026-11-27: a run with a freshly minted farmhand id died in 28 s inside a root that
   // still remembered the previous save). A caller that names one still wins; otherwise this run owns a root under its own run root.
-  childEnv.GAMEBUDDY_LOOP_RUNTIME_ROOT ??= join(runRoot, "runtime-root");
-  childEnv.GAMEBUDDY_RUNTIME_ROOT ??= childEnv.GAMEBUDDY_LOOP_RUNTIME_ROOT;
+  if (checkpointFork !== null) {
+    const restoredRuntimeRoot = join(runRoot, "runtime-root");
+    childEnv.GAMEBUDDY_LOOP_RUNTIME_ROOT = restoredRuntimeRoot;
+    childEnv.GAMEBUDDY_RUNTIME_ROOT = restoredRuntimeRoot;
+  } else {
+    childEnv.GAMEBUDDY_LOOP_RUNTIME_ROOT ??= join(runRoot, "runtime-root");
+    childEnv.GAMEBUDDY_RUNTIME_ROOT ??= childEnv.GAMEBUDDY_LOOP_RUNTIME_ROOT;
+  }
 
   const driverArgs = [
     "-GamePath",
@@ -711,9 +1067,7 @@ export async function main(argv) {
     sessionDirectory,
     "-SaveName",
     request.saveName,
-    ...(request.expectedFarmhandId === undefined
-      ? ["-ProvisionNewBinding"]
-      : ["-ExpectedFarmhandId", request.expectedFarmhandId]),
+    ...(expectedFarmhandId === undefined ? ["-ProvisionNewBinding"] : ["-ExpectedFarmhandId", expectedFarmhandId]),
     // CONTROL FOR THE HOST'S OWN SAVE: the process that arms the host player's script stops raising game-loop events about 96 ticks
     // in, and the last thing it logs is that save completing. This switch lets a run ask the host NOT to save, which is the only way
     // to tell the save from its surroundings without guessing.
@@ -801,6 +1155,7 @@ export async function main(argv) {
     runner: request.runner,
     saveName: request.saveName,
     durationSeconds: request.durationSeconds,
+    ...(checkpointFork === null ? {} : { checkpointFork }),
     runRoot,
     traceRoot,
     // The files that EXIST, not a fixed wish-list: an audit found this naming six while four (positions.jsonl,
