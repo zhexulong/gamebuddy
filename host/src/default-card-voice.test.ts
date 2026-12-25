@@ -60,6 +60,7 @@ test("the card that renders is the shipped preset, and it carries dialogue examp
   // register, which is what produced the 23-character work log. The shipped card
   // may carry more examples than the fallback, but not fewer: a quiet slide below
   // the fallback's floor is a regression.
+  assert.notEqual(presetExamples.length, 0, "the shipped preset card must carry dialogue examples");
   assert.ok(
     presetExamples.length >= fallbackExamples.length,
     `expected the shipped preset to carry at least the fallback's ${fallbackExamples.length} examples, found ${presetExamples.length}`,
