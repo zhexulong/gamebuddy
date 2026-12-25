@@ -54,6 +54,7 @@
         "tools/score-stardew-companion-live-scenarios.mjs", // tools/stardew-companion-live-scorer.test.mjs:134
 
         // Spawned by a PowerShell entry point, which knip cannot read at all.
+        "tools/sandbox/ui-loop/driver.mjs", // tools/sandbox/ui-loop/ui-loop.ps1 invokes it through the guest's portable node.exe
         "tools/apply-stardew-fixture-bridge-override.mjs", // tools/start-farmhand-launcher.ps1:478
         "tools/await-stardew-fixture-readiness.mjs", // tools/run-stardew-attachment-regression.ps1:161
         "tools/bootstrap-stardew-native-local-player-fixture.mjs", // packages/stardew-tooling/scripts/run-stardew-native-local-player-move-fixture.ps1:422
@@ -135,6 +136,9 @@
         "tools/**/*.mjs"
       ],
       "ignoreDependencies": [
+        // The sandbox UI driver runs inside the clean guest, where playwright-core is staged from
+        // dialogue-web/node_modules rather than installed at the repository root.
+        "playwright-core",
         // vendor/magic-context is excluded from the pnpm workspace and built with Bun;
         // its extension sources import these host packages through the vendor resolver.
         "@earendil-works/pi-coding-agent",
