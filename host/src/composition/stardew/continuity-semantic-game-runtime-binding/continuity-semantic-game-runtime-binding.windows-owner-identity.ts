@@ -18,6 +18,9 @@ const execFileAsync = promisify(execFile);
 const QUERY_TIMEOUT_MS = 5_000;
 const MAX_QUERY_OUTPUT_BYTES = 256;
 const OWNER_PROOF_LINE = /^([1-9][0-9]{0,9})\|([1-9][0-9]{0,19})\r?\n$/;
+const OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS = 150;
+
+export type WindowsOwnerIdentityQueryRun = () => Promise<Readonly<{ stdout: string; stderr: string }>>;
 
 /**
  * Creates the production Host-TCB owner-proof port. The proof comes from the
@@ -38,9 +41,7 @@ export function createWindowsRuntimeOwnerIdentityPort(): WindowsRuntimeOwnerIden
   });
 }
 
-async function queryCurrentProcessCreationIdentity(
-  expectedProcessId: number,
-): Promise<Readonly<{ processId: number; creationTime100ns: string }>> {
+function runCurrentProcessIdentityQuery(expectedProcessId: number): WindowsOwnerIdentityQueryRun {
   // `expectedProcessId` is an already validated safe integer, so it is the
   // only interpolation in this otherwise fixed PowerShell program.
   const script = [
@@ -51,8 +52,8 @@ async function queryCurrentProcessCreationIdentity(
     "$creationTicks = ([datetime]$processRecord.CreationDate).ToUniversalTime().Ticks",
     "[Console]::Out.WriteLine(([string]$processRecord.ProcessId + '|' + [string]$creationTicks))",
   ].join("; ");
-  try {
-    const result = await execFileAsync(
+  return () =>
+    execFileAsync(
       // Absolute path: a reduced or over-long PATH must not read as a failed
       // owner-identity query.
       resolveWindowsPowerShell() ?? "powershell.exe",
@@ -64,13 +65,32 @@ async function queryCurrentProcessCreationIdentity(
         encoding: "utf8",
       },
     );
-    if (result.stderr.length !== 0) throw new Error("unexpected_windows_owner_identity_stderr");
-    const match = OWNER_PROOF_LINE.exec(result.stdout);
-    if (!match) throw new Error("invalid_windows_owner_identity_output");
-    const processId = Number(match[1]);
-    if (!Number.isSafeInteger(processId) || processId <= 0 || match[2] === undefined)
-      throw new Error("invalid_windows_owner_identity_output");
-    return Object.freeze({ processId, creationTime100ns: match[2] });
+}
+
+async function readCurrentProcessCreationIdentity(
+  run: WindowsOwnerIdentityQueryRun,
+): Promise<Readonly<{ processId: number; creationTime100ns: string }>> {
+  const result = await run();
+  if (result.stderr.length !== 0) throw new Error("unexpected_windows_owner_identity_stderr");
+  const match = OWNER_PROOF_LINE.exec(result.stdout);
+  if (!match) throw new Error("invalid_windows_owner_identity_output");
+  const processId = Number(match[1]);
+  if (!Number.isSafeInteger(processId) || processId <= 0 || match[2] === undefined)
+    throw new Error("invalid_windows_owner_identity_output");
+  return Object.freeze({ processId, creationTime100ns: match[2] });
+}
+
+export async function queryCurrentProcessCreationIdentity(
+  expectedProcessId: number,
+  run: WindowsOwnerIdentityQueryRun = runCurrentProcessIdentityQuery(expectedProcessId),
+): Promise<Readonly<{ processId: number; creationTime100ns: string }>> {
+  try {
+    return await readCurrentProcessCreationIdentity(run);
+  } catch {
+    await new Promise<void>((resolve) => setTimeout(resolve, OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS));
+  }
+  try {
+    return await readCurrentProcessCreationIdentity(run);
   } catch (error) {
     // Name the cause. This used to be a blind catch, so a failed live run reported only that the query failed --
     // not whether PowerShell timed out, was missing, or wrote to stderr.

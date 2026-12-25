@@ -32,6 +32,7 @@ export {
   resolveRuntimePaths,
   DEFAULT_COMPANION_MODEL_CONFIG,
   resolveMagicContextExtensionEntry,
+  resolveHostMagicContextEmbeddingConfig,
 } from "./runtime-core.internal.js";
 export type {
   CompanionIdentity,

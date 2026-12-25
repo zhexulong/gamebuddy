@@ -276,15 +276,10 @@ test("the effective table drops the switched-off rules, and reports an id that n
   assert.equal(effectiveBehaviourHooks(hooks, []).hooks.length, 2);
 });
 
-test("shipped preset behaviour hooks are non-empty, cancel-safe, and include low-threshold habits", () => {
+test("shipped preset ships no passive behaviour hooks, while declared hook tables still validate", () => {
   const rawHooks = DEFAULT_COMPANION_PRESET.profile.behaviourHooks;
-  assert.ok(Array.isArray(rawHooks) && rawHooks.length >= 5);
+  assert.deepEqual(rawHooks ?? [], []);
   const verdict = validateBehaviourHooks(rawHooks, { cancelSafeActionIds: CANCEL_SAFE });
   assert.equal(verdict.ok, true);
-  if (verdict.ok) {
-    const ids = new Set(verdict.hooks.map((hook) => behaviourHookId(hook)));
-    assert.ok(ids.has("on_player_nearby:express_emote:enter"));
-    assert.ok(ids.has("on_near_facility:hold_up_item:enter"));
-    assert.ok(ids.has("on_idle_tick:sit_seat:enter"));
-  }
+  if (verdict.ok) assert.equal(verdict.hooks.length, 0);
 });

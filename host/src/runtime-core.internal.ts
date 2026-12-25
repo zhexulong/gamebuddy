@@ -49,6 +49,10 @@ import {
   writeIdentityProfile,
   writeIdentityProfileBinding,
 } from "./identity-profile.js";
+import {
+  resolveHostMagicContextEmbeddingConfig,
+  scheduleHostLocalEmbeddingPrewarm,
+} from "./magic-context-embedding-config.js";
 import { magicContextContentLanguage } from "./magic-context-content-language.js";
 import { projectHistorianModel } from "./magic-context-historian-projection.internal.js";
 import { protectedToolsForRun } from "./magic-context-protected-tools.js";
@@ -109,6 +113,11 @@ import { resolveTavernPaths } from "./tavern/tavern-paths.js";
 import { assertToolSurface, type DeclaredToolGroup, planToolSurface, type ToolSurfacePlan } from "./tool-surface.js";
 import { createWorldBookTools, type WorldBookBinding } from "./worldbook.js";
 export { identityKey, resolveRuntimePaths };
+export { resolveHostMagicContextEmbeddingConfig };
+export type {
+  HostMagicContextEmbeddingConfig,
+  HostMagicContextLocalEmbeddingModel,
+} from "./magic-context-embedding-config.js";
 export type { CompanionModelConfig, CompanionThinkingLevel, RuntimePaths };
 
 export const RUNTIME_PACKAGE_VERSIONS = Object.freeze({
@@ -456,6 +465,8 @@ type MagicContextFeatureTestOverride = Readonly<{
    * protection. CI's fold fixture needs both, and neither knob has an operator or browser surface.
    */
   historianProtectedTokens?: number;
+  /** Explicit embedding opt-in/override for a fixture; undefined reads the Host environment. */
+  localEmbedding?: string | null;
 }>;
 
 /** Private composition constant; Preview JSON and every external Host protocol are unable to select it. */
@@ -1143,6 +1154,48 @@ function assembleSurfaceCompanionSystemPrompt(
   );
 }
 
+function installOptInLocalEmbeddingPrewarm(
+  session: { dispose: () => void },
+  loadMagicContextExtension: boolean,
+  magicContextEmbedding: ReturnType<typeof resolveHostMagicContextEmbeddingConfig>,
+  runtimeCwd: string,
+): void {
+  if (!loadMagicContextExtension || magicContextEmbedding.provider !== "local") return;
+  const sessionPrompt = (session as { prompt?: (text: string) => Promise<void> }).prompt;
+  if (typeof sessionPrompt !== "function") return;
+  const controller = new AbortController();
+  const prewarm = scheduleHostLocalEmbeddingPrewarm({
+    embeddingConfig: magicContextEmbedding,
+    runtimeCwd,
+    controller,
+    run: async (signal) => {
+      if (signal.aborted) return;
+      await withRuntimeMagicContextRoot(
+        runtimeCwd,
+        async () => {
+          if (signal.aborted) return;
+          await sessionPrompt.call(session, "/ctx-embed start");
+        },
+        {
+          preempt: () => {
+            controller.abort();
+            void sessionPrompt.call(session, "/ctx-embed pause").catch(() => {});
+          },
+        },
+      );
+    },
+    observe: (observation) => {
+      process.stderr.write(`[local-embedding] prewarm ${JSON.stringify(observation)}\n`);
+    },
+  });
+  if (prewarm === null) return;
+  const originalDispose = session.dispose.bind(session);
+  (session as { dispose: () => void }).dispose = () => {
+    prewarm.cancel();
+    originalDispose();
+  };
+}
+
 /**
  * Create a Pi SDK session without coding-agent discovery. Only the installed,
  * pinned Magic Context extension can load; built-ins, project/user extensions,
@@ -1257,6 +1310,9 @@ export async function createRuntimeWithFixedToolsCore(
     internalMagicContextFeatureTestOverride?.memoryEnabled ?? MAGIC_CONTEXT_MEMORY_ENABLED;
   const magicContextHistorianEnabled =
     internalMagicContextFeatureTestOverride?.historianEnabled ?? MAGIC_CONTEXT_HISTORIAN_ENABLED;
+  const magicContextEmbedding = resolveHostMagicContextEmbeddingConfig(
+    internalMagicContextFeatureTestOverride?.localEmbedding,
+  );
   // Read once: the channel writes a diagnostic line when it is used, so calling it per key would repeat it.
   const protectedToolsChannel = readInternalHistorianTestChannel();
   if (loadMagicContextExtension)
@@ -1265,7 +1321,7 @@ export async function createRuntimeWithFixedToolsCore(
       JSON.stringify(
         {
           enabled: true,
-          embedding: { provider: "off" },
+          embedding: magicContextEmbedding,
           // Production selects the embedded-SDK, no-tool Historian. The internal
           // override can still disable it for A/B fixtures without changing any
           // Memory authority or exposing an authoring API. No `disallowed_tools` here: a historian runs with
@@ -1425,7 +1481,7 @@ export async function createRuntimeWithFixedToolsCore(
       join(magicContextUserConfigDir, "cortexkit", "magic-context.jsonc"),
       JSON.stringify(
         {
-          embedding: { provider: "off" },
+          embedding: magicContextEmbedding,
           // `smart_notes.enabled` is user-scope only (project-security ignores it at project tier);
           // `evaluate-smart-notes` schedule is off, so switch `smart_notes.enabled` off here so
           // `ctx_note` drops `surface_condition` and repo-checker copy natively.
@@ -1897,6 +1953,7 @@ export async function createRuntimeWithFixedToolsCore(
   // After session construction, and only for a runtime that mounted Magic Context: the embedded
   // historian spawns per trigger with this registry, and without it every attempt fails closed.
   if (loadMagicContextExtension) await bindEmbeddedHistorianModelRegistry(modelRuntime);
+  installOptInLocalEmbeddingPrewarm(session, loadMagicContextExtension, magicContextEmbedding, paths.runtimeCwd);
 
   // Once Pi has returned a session, every subsequent initialization step owns
   // one deterministic reverse path. In particular, publication is cleared

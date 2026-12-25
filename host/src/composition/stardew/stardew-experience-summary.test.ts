@@ -14,8 +14,10 @@ import { SharedPremisesStore, sharedPremisesStorePath } from "../../shared-premi
 import { canonicalTestRoot } from "../../test-support/canonical-test-root.test-support.js";
 import { createBuildWindowsStaleLockReclaimer } from "../../windows-stale-lock-reclaimer/index.js";
 import {
+  buildMorningValleyDigest,
   createMaterializerExperienceBridge,
   createStardewExperienceSummaryTracker,
+  summarizeRecentRhythm,
 } from "./stardew-experience-summary.js";
 
 function sampleSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
@@ -542,4 +544,160 @@ test("experience episodes keep localized live location names in concrete place n
   const content = written[0]?.content ?? "";
   assert.match(content, /去过地点：鹈鹕镇/u);
   assert.match(content, /具体见闻：防风草种子/u);
+});
+test("summarizeRecentRhythm reports measured visited vs unvisited places and marks missing history honestly", () => {
+  const days = [
+    { year: 1, seasonIndex: 0, dayOfMonth: 3, visitedLocations: ["Town", "Beach"] },
+    { year: 1, seasonIndex: 0, dayOfMonth: 4, visitedLocations: ["鹈鹕镇"] },
+    { year: 1, seasonIndex: 0, dayOfMonth: 5, visitedLocations: [] },
+  ];
+  const measured = summarizeRecentRhythm({ days, knownLocations: ["Town", "Beach", "Mine"], locale: "zh-CN" });
+  assert.match(measured, /最近3天地点/u);
+  assert.match(measured, /鹈鹕镇|Town/u);
+  assert.match(measured, /未到访.*Mine/u);
+  assert.doesNotMatch(measured, /应该|建议|必须|可以/u, "rhythm summary must stay purely factual");
+
+  const missingDay = summarizeRecentRhythm({
+    days: [{ year: 1, seasonIndex: 0, dayOfMonth: 5, visitedLocations: null }],
+    knownLocations: ["Town", "Mine"],
+    locale: "zh-CN",
+  });
+  assert.match(missingDay, /未测量/u);
+  assert.doesNotMatch(missingDay, /未到访\s*Mine/u, "must not claim unvisited when the day was not measured");
+
+  const partial = summarizeRecentRhythm({
+    days: [
+      { year: 1, seasonIndex: 0, dayOfMonth: 4, visitedLocations: ["Town"] },
+      { year: 1, seasonIndex: 0, dayOfMonth: 5, visitedLocations: null },
+    ],
+    knownLocations: ["Town", "Mine"],
+  });
+  assert.match(partial, /未测量/u);
+  assert.match(partial, /未到访：未测量/u);
+
+  const none = summarizeRecentRhythm({ days: [], locale: "en-US" });
+  assert.match(none, /not measured/u);
+});
+
+test("buildMorningValleyDigest renders only present Snapshot facts and zero coaching or imperatives", () => {
+  const full = sampleSnapshot({
+    dayOfMonth: 5,
+    seasonIndex: 0,
+    year: 1,
+    weather: "sunny",
+    money: 350,
+    stamina: 240,
+    deepestMineLevel: 12,
+    mailboxTargets: [
+      { targetId: "mailbox_1", location: "Farm", x: 1, y: 1, pendingCount: 2 },
+      { targetId: "mailbox_2", location: "Farm", x: 2, y: 1, pendingCount: 1 },
+    ] as unknown as NonNullable<Snapshot["mailboxTargets"]>,
+    shopTargets: [
+      {
+        targetId: "shop_1",
+        shopId: "SeedShop",
+        ownerName: "Pierre",
+        location: "Town",
+        ownerTileX: 1,
+        ownerTileY: 1,
+        ownerInReach: true,
+        stockCount: 2,
+        stockItemIds: [],
+      },
+    ] as unknown as NonNullable<Snapshot["shopTargets"]>,
+  });
+  const rhythm = summarizeRecentRhythm({
+    days: [
+      { year: 1, seasonIndex: 0, dayOfMonth: 4, visitedLocations: ["Town"] },
+      { year: 1, seasonIndex: 0, dayOfMonth: 5, visitedLocations: [] },
+    ],
+    knownLocations: ["Town", "Mine"],
+  });
+  const digest = buildMorningValleyDigest(full, rhythm);
+  assert.ok(digest);
+  assert.match(digest, /第1年春第5天/u);
+  assert.match(digest, /晴/u);
+  assert.match(digest, /邮箱待取邮件：3 封/u);
+  assert.match(digest, /可见商店：1 家（Pierre）/u);
+  assert.match(digest, /金币 350/u);
+  assert.match(digest, /体力 240/u);
+  assert.match(digest, /矿洞最深第 12 层/u);
+  assert.match(digest, /最近2天地点/u);
+  assert.doesNotMatch(digest, /应该|建议|必须|记得|别忘|可以|去/u, "morning digest must stay purely factual");
+
+  const sparse = sampleSnapshot({ dayOfMonth: 6, seasonIndex: 0, year: 1, weather: "rain" });
+  const sparseDigest = buildMorningValleyDigest(sparse);
+  assert.ok(sparseDigest);
+  assert.match(sparseDigest, /第1年春第6天/u);
+  assert.doesNotMatch(
+    sparseDigest,
+    /邮箱|商店|金币|矿洞|最近2天/u,
+    "missing Snapshot fields must be omitted, not invented",
+  );
+  assert.equal(buildMorningValleyDigest(null), null);
+});
+
+test("formatLivedExperienceForReflection returns null when empty and summarizes receipts, places, off-farm activity, and obstacles", async () => {
+  const tracker = createStardewExperienceSummaryTracker({
+    continuityId: "cont_lived",
+    runtimeCwd: "C:/tmp/runtime-lived",
+    sourceSessionId: "game-lived",
+    locale: "zh-CN",
+    recorder: async () => ({ recorded: true, stateToken: "tok_lived", archivedCount: 0 }),
+  });
+  assert.equal(tracker.formatLivedExperienceForReflection(), null);
+
+  const town = sampleSnapshot({
+    dayOfMonth: 5,
+    location: "Town",
+    locationDisplayName: "鹈鹕镇",
+    deepestMineLevel: 8,
+    mailboxTargets: [
+      { targetId: "mailbox_1", location: "Farm", x: 1, y: 1, pendingCount: 2 },
+    ] as unknown as NonNullable<Snapshot["mailboxTargets"]>,
+    shopTargets: [
+      {
+        targetId: "shop_1",
+        shopId: "SeedShop",
+        ownerName: "Pierre",
+        location: "Town",
+        ownerTileX: 1,
+        ownerTileY: 1,
+        ownerInReach: true,
+        stockCount: 2,
+        stockItemIds: [],
+      },
+    ] as unknown as NonNullable<Snapshot["shopTargets"]>,
+  });
+  tracker.observeActionOutcome("talk_to_npc", "succeeded", undefined, town, "exec_npc", {
+    detail: "location=Town;npc=Pierre;tile=12,20",
+  });
+  tracker.observeActionOutcome("shop_purchase", "succeeded", undefined, town, "exec_shop", {
+    detail: "location=Town;item=(O)472;display_name=防风草种子;gained=1",
+  });
+  tracker.observeActionOutcome("claim_mail_attachment", "succeeded", undefined, town, "exec_mail", {
+    detail: "location=Farm;mail_id=spring_2;pending_before=1;pending_after=0",
+  });
+  tracker.observeActionOutcome("enter_mine", "succeeded", undefined, town, "exec_mine");
+  tracker.observeActionOutcome("break_rock", "refused", "stone_requires_upgrade", town, "exec_refused");
+  tracker.observeActionOutcome("cut_weeds", "failed", "clear_step_blocked", town, "exec_blocked");
+
+  // A successful day flush must not erase the lived-experience ledger.
+  tracker.observeProgramNodes([{ actionId: "harvest_crop", state: "succeeded" }], town);
+  assert.equal(await tracker.flush(), true);
+
+  const summary = tracker.formatLivedExperienceForReflection();
+  assert.ok(summary);
+  assert.match(summary, /实况回执：成功 \d+ 次，受阻 \d+ 次/u);
+  assert.match(summary, /去过地点：鹈鹕镇/u);
+  assert.match(summary, /非农场活动：/u);
+  assert.match(summary, /与村民打交道/u);
+  assert.match(summary, /接触的村民：Pierre/u);
+  assert.match(summary, /邮件：/u);
+  assert.match(summary, /商店：/u);
+  assert.match(summary, /矿洞：最深到达第 8 层/u);
+  assert.match(summary, /受阻记录：/u);
+  assert.match(summary, /stone_requires_upgrade/u);
+  assert.match(summary, /最近1天地点/u);
+  assert.doesNotMatch(summary, /应该|建议|必须|记得|别忘|可以/u, "lived experience summary must stay purely factual");
 });

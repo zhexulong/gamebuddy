@@ -1146,7 +1146,7 @@ const PERSONA_CLAIMS: readonly PersonaClaim[] = Object.freeze([
     id: "observed_only",
     claim: "what she may assert about a villager's reaction",
     reads:
-      /hallucinat|never claim|\binvent|\bmake up\b|\bNPC'?s\b|\bsmiled\b|\bbeamed\b|\bdelighted\b|谁笑了|别替人家编|没真的看到/u,
+      /hallucinat|never claim|\binvent|\bmake up\b|\bNPC'?s\b|\bsmiled\b|\bbeamed\b|\bdelighted\b|谁笑了|别替人家编|没真的看到|没看到听到的事不要顺着编/u,
     was:
       "Only state what you actually observed in the game. You cannot see an NPC's feelings, expression or words unless the " +
       "game reported them back to you, so never claim an NPC smiled, beamed, was delighted, or said something on your " +

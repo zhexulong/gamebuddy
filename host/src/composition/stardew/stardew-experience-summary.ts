@@ -40,6 +40,7 @@ export type StardewExperienceSummaryTracker = Readonly<{
   syncSharedPremisesForDayBoundary: (
     input: Readonly<{ saveId: string; totalDays: number | null; store?: SharedPremisesStore }>,
   ) => Promise<boolean>;
+  formatLivedExperienceForReflection: () => string | null;
 }>;
 
 const SEASON_LABELS_ZH = ["春", "夏", "秋", "冬"] as const;
@@ -146,18 +147,47 @@ const LOCATION_LABELS_ZH: Readonly<Record<string, string>> = Object.freeze({
   SandyHouse: "绿洲",
 });
 
-function boundedConcreteName(value: unknown): string | null {
+function relaxedConcreteName(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.replace(/\s+/gu, " ").trim();
   if (trimmed.length === 0 || trimmed.length > 32) return null;
   if (/[()={};|,\n\r\t]/u.test(trimmed)) return null;
-  if (/^[A-Za-z0-9_]+$/u.test(trimmed)) return null;
   return trimmed;
+}
+
+function boundedConcreteName(value: unknown): string | null {
+  const name = relaxedConcreteName(value);
+  if (name === null || /^[A-Za-z0-9_]+$/u.test(name)) return null;
+  return name;
 }
 
 function concretePlaceName(value: unknown): string | null {
   const name = boundedConcreteName(value);
   return name !== null && !/[A-Za-z]/u.test(name) ? name : null;
+}
+
+function observedConcreteName(value: unknown): string | null {
+  const name = relaxedConcreteName(value);
+  if (name === null) return null;
+  if (/^[a-z][a-z0-9_]*$/u.test(name)) return null;
+  if (/^[A-Za-z0-9_-]+$/u.test(name) && /\d|_/u.test(name)) return null;
+  return name;
+}
+
+function observedPlaceName(value: unknown): string | null {
+  return observedConcreteName(value);
+}
+
+function observedPersonName(value: unknown): string | null {
+  const name = observedConcreteName(value);
+  if (name === null) return null;
+  if (/\p{Script=Han}/u.test(name)) return name;
+  if (/^[A-Z][A-Za-z'.-]*(?:\s+[A-Z][A-Za-z'.-]*)*$/u.test(name)) return name;
+  return /^[A-Za-z][A-Za-z' .-]{1,31}$/u.test(name) ? name : null;
+}
+
+function prefersChineseLocale(locale: string | undefined): boolean {
+  return typeof locale === "string" ? locale.toLowerCase().startsWith("zh") : true;
 }
 
 function receiptEvidenceFields(evidence: unknown): Readonly<Record<string, string>> {
@@ -192,6 +222,234 @@ function displayNameByQualifiedId(snapshot: Snapshot | null | undefined, id: str
     }
   }
   return null;
+}
+
+export type RecentRhythmDay = Readonly<{
+  year: number;
+  seasonIndex: number;
+  dayOfMonth: number;
+  /** Observed real place names for the day; null/undefined means the day's location history was NOT measured. */
+  visitedLocations?: readonly string[] | null;
+}>;
+
+export type RecentRhythmInput = Readonly<{
+  days?: readonly RecentRhythmDay[] | null;
+  /** A measured population of real place names to compare against; omit when no such population was measured. */
+  knownLocations?: readonly string[] | null;
+  /** Explicit false when the caller knows location history collection did not run. */
+  historyMeasured?: boolean;
+  locale?: string;
+}>;
+
+function compareRhythmDays(left: RecentRhythmDay, right: RecentRhythmDay): number {
+  return left.year - right.year || left.seasonIndex - right.seasonIndex || left.dayOfMonth - right.dayOfMonth;
+}
+
+function validRhythmDay(value: unknown): value is RecentRhythmDay {
+  if (!value || typeof value !== "object") return false;
+  const day = value as { year?: unknown; seasonIndex?: unknown; dayOfMonth?: unknown };
+  return (
+    typeof day.year === "number" &&
+    Number.isFinite(day.year) &&
+    typeof day.seasonIndex === "number" &&
+    Number.isFinite(day.seasonIndex) &&
+    typeof day.dayOfMonth === "number" &&
+    Number.isFinite(day.dayOfMonth)
+  );
+}
+
+/**
+ * Pure factual one-line rhythm summary over the last 2-3 observed game days.
+ * Never claims a place was unvisited unless the day history and the candidate place population were both measured.
+ */
+export function summarizeRecentRhythm(input?: RecentRhythmInput | null): string {
+  const zh = prefersChineseLocale(input?.locale);
+  if (input?.historyMeasured === false) {
+    return zh ? "最近地点记录：未测量（not_measured）" : "Recent place history: not measured (not_measured)";
+  }
+  const rawDays = Array.isArray(input?.days) ? input.days : [];
+  const days = rawDays.filter(validRhythmDay).slice().sort(compareRhythmDays).slice(-3);
+  if (days.length === 0) {
+    return zh ? "最近地点记录：未测量（not_measured）" : "Recent place history: not measured (not_measured)";
+  }
+  const measuredDays = days.filter((day) => Array.isArray(day.visitedLocations));
+  const unmeasuredCount = days.length - measuredDays.length;
+  if (measuredDays.length === 0) {
+    return zh
+      ? `最近${String(days.length)}天地点记录：未测量（not_measured）`
+      : `Recent ${String(days.length)}-day place history: not measured (not_measured)`;
+  }
+  const visited: string[] = [];
+  for (const day of measuredDays) {
+    for (const raw of day.visitedLocations ?? []) {
+      const name = observedPlaceName(raw);
+      if (name !== null && !visited.includes(name) && visited.length < 8) visited.push(name);
+    }
+  }
+  const span = days.length;
+  const visitedText = visited.length > 0 ? visited.join(zh ? "、" : ", ") : zh ? "无记录" : "none recorded";
+  if (unmeasuredCount > 0) {
+    return zh
+      ? `最近${String(span)}天地点（${String(unmeasuredCount)}天未测量）：观测到到访 ${visitedText}；未到访：未测量`
+      : `Recent ${String(span)} days of places (${String(unmeasuredCount)} unmeasured day(s)): observed visits ${visitedText}; unvisited: not measured`;
+  }
+  const rawKnown = Array.isArray(input?.knownLocations) ? input?.knownLocations : null;
+  if (rawKnown === null || rawKnown.length === 0) {
+    return zh
+      ? `最近${String(span)}天地点：到访 ${visitedText}；未到访范围未测量`
+      : `Recent ${String(span)} days of places: visited ${visitedText}; unvisited range not measured`;
+  }
+  const known: string[] = [];
+  for (const raw of rawKnown) {
+    const name = observedPlaceName(raw);
+    if (name !== null && !known.includes(name) && known.length < 12) known.push(name);
+  }
+  const unvisited = known.filter((name) => !visited.includes(name));
+  return zh
+    ? `最近${String(span)}天地点：到访 ${visitedText}；未到访 ${unvisited.length > 0 ? unvisited.join("、") : "无"}`
+    : `Recent ${String(span)} days of places: visited ${visitedText}; unvisited ${unvisited.length > 0 ? unvisited.join(", ") : "none"}`;
+}
+
+/**
+ * Pure factual morning digest composed ONLY from real existing Snapshot fields; missing fields are omitted.
+ * Zero coaching, zero imperatives.
+ */
+export function buildMorningValleyDigest(
+  snapshot: Snapshot | null | undefined,
+  recentRhythm?: string | null,
+): string | null {
+  if (!snapshot) return null;
+  const zh = prefersChineseLocale(snapshot.presentationLocale);
+  const lines: string[] = [];
+  const year = typeof snapshot.year === "number" && Number.isFinite(snapshot.year) ? snapshot.year : 1;
+  const seasonIndex =
+    typeof snapshot.seasonIndex === "number" && Number.isFinite(snapshot.seasonIndex) ? snapshot.seasonIndex : 0;
+  const dayOfMonth =
+    typeof snapshot.dayOfMonth === "number" && Number.isFinite(snapshot.dayOfMonth) ? snapshot.dayOfMonth : 1;
+  const season = zh ? (SEASON_LABELS_ZH[seasonIndex] ?? "春") : (SEASON_NAMES_EN[seasonIndex] ?? "Spring");
+  const rawWeather = typeof snapshot.weather === "string" ? snapshot.weather.trim() : "";
+  const weather =
+    rawWeather.length === 0 || rawWeather === "unknown"
+      ? zh
+        ? "天气未知"
+        : "weather unknown"
+      : zh
+        ? (WEATHER_LABELS_ZH[rawWeather] ?? rawWeather)
+        : rawWeather;
+  lines.push(
+    zh
+      ? `第${String(year)}年${season}第${String(dayOfMonth)}天 · ${weather}`
+      : `Year ${String(year)} ${season} Day ${String(dayOfMonth)} · ${weather}`,
+  );
+  if (Array.isArray(snapshot.mailboxTargets)) {
+    let pending = 0;
+    for (const row of snapshot.mailboxTargets) {
+      const count = (row as { pendingCount?: unknown }).pendingCount;
+      if (typeof count === "number" && Number.isFinite(count) && count > 0) pending += Math.trunc(count);
+    }
+    lines.push(zh ? `邮箱待取邮件：${String(pending)} 封` : `Mailbox waiting: ${String(pending)} letter(s)`);
+  }
+  if (Array.isArray(snapshot.shopTargets)) {
+    const names: string[] = [];
+    for (const row of snapshot.shopTargets) {
+      const candidate =
+        observedPersonName((row as { ownerName?: unknown }).ownerName) ??
+        observedPersonName((row as { shopId?: unknown }).shopId);
+      if (candidate !== null && !names.includes(candidate) && names.length < 4) names.push(candidate);
+    }
+    const count = snapshot.shopTargets.length;
+    if (zh) {
+      lines.push(
+        names.length > 0 ? `可见商店：${String(count)} 家（${names.join("、")}）` : `可见商店：${String(count)} 家`,
+      );
+    } else {
+      lines.push(
+        names.length > 0 ? `Visible shops: ${String(count)} (${names.join(", ")})` : `Visible shops: ${String(count)}`,
+      );
+    }
+  }
+  const playerBits: string[] = [];
+  if (typeof snapshot.money === "number" && Number.isFinite(snapshot.money)) {
+    playerBits.push(zh ? `金币 ${String(snapshot.money)}` : `gold ${String(snapshot.money)}`);
+  }
+  if (typeof snapshot.stamina === "number" && Number.isFinite(snapshot.stamina)) {
+    playerBits.push(zh ? `体力 ${String(snapshot.stamina)}` : `stamina ${String(snapshot.stamina)}`);
+  }
+  const deepestMineLevel = (snapshot as { deepestMineLevel?: unknown }).deepestMineLevel;
+  if (typeof deepestMineLevel === "number" && Number.isFinite(deepestMineLevel)) {
+    playerBits.push(
+      zh ? `矿洞最深第 ${String(deepestMineLevel)} 层` : `deepest mine floor ${String(deepestMineLevel)}`,
+    );
+  } else if (deepestMineLevel === null) {
+    playerBits.push(zh ? "矿洞：尚未下到矿层（地表）" : "mine: not entered yet (surface)");
+  }
+  if (playerBits.length > 0) lines.push(playerBits.join(zh ? " · " : " · "));
+  const rhythm = typeof recentRhythm === "string" ? recentRhythm.trim() : "";
+  if (rhythm.length > 0) lines.push(rhythm);
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
+function locationNameFromToken(raw: unknown, zh: boolean): string | null {
+  if (typeof raw !== "string") return null;
+  const token = raw.trim();
+  if (token.length === 0 || token === "Farm" || token === "FarmHouse") return null;
+  if (zh) return LOCATION_LABELS_ZH[token] ?? concretePlaceName(token);
+  return observedPlaceName(token);
+}
+
+const NON_FARM_ACTIVITY_BUCKETS: readonly Readonly<{
+  actions: readonly string[];
+  zh: string;
+  en: string;
+}>[] = Object.freeze([
+  {
+    actions: ["talk_to_npc", "interact_npc_with_item", "offer_gift_to_player", "npc_relationship", "answer_dialogue"],
+    zh: "与村民打交道",
+    en: "interacted with villagers",
+  },
+  {
+    actions: ["shop_purchase", "redeem_prize_ticket", "tailor_clothing"],
+    zh: "在商店购物",
+    en: "shopped at a store",
+  },
+  { actions: ["claim_mail_attachment"], zh: "收取邮件", en: "collected mail" },
+  {
+    actions: ["enter_mine", "use_mine_ladder", "select_mine_elevator_floor"],
+    zh: "下矿探索",
+    en: "explored the mines",
+  },
+  { actions: ["fish_here"], zh: "在岸边钓鱼", en: "fished by the water" },
+  { actions: ["ride_minecart", "ride_bus"], zh: "乘车出行", en: "rode transport" },
+  {
+    actions: ["accept_daily_quest", "accept_special_order", "claim_museum_reward"],
+    zh: "处理委托与奖励",
+    en: "handled quests and rewards",
+  },
+  {
+    actions: ["pickup_item", "pan_ore", "dig_artifact_spot", "shake_tree", "harvest_tree_moss"],
+    zh: "在户外采集拾取",
+    en: "gathered outdoors",
+  },
+]);
+
+const NON_FARM_ACTIVITY_BY_ID: Readonly<Record<string, Readonly<{ zh: string; en: string }>>> = Object.freeze(
+  Object.fromEntries(
+    NON_FARM_ACTIVITY_BUCKETS.flatMap((bucket) =>
+      bucket.actions.map((action) => [action, Object.freeze({ zh: bucket.zh, en: bucket.en })] as const),
+    ),
+  ),
+);
+
+const NPC_ACTION_IDS = new Set(["talk_to_npc", "interact_npc_with_item", "offer_gift_to_player", "npc_relationship"]);
+const SHOP_ACTION_IDS = new Set(["shop_purchase"]);
+const MINE_ACTION_IDS = new Set(["enter_mine", "use_mine_ladder", "select_mine_elevator_floor"]);
+
+function safeReasonToken(value: unknown): string {
+  return typeof value === "string" && /^[a-z][a-z0-9_]{0,47}$/u.test(value) ? value : "";
+}
+
+function safeActionToken(value: string): string | null {
+  return /^[a-z][a-z0-9_]{0,39}$/u.test(value) ? value : null;
 }
 
 const PREMISE_PHRASE_BY_ACTIVITY_ZH: Readonly<Record<string, string>> = Object.freeze({
@@ -300,6 +558,117 @@ export function createStardewExperienceSummaryTracker(
     latestEvidenceAtMs: number;
   }> | null = null;
   const flushedSignatures = new Set<string>();
+  let livedSucceededReceipts = 0;
+  let livedObstacleReceipts = 0;
+  const livedVisitedPlaces = new Set<string>();
+  const livedNonFarmLabels = new Set<string>();
+  const livedNpcNames = new Set<string>();
+  const livedNoticings = new Set<string>();
+  const livedObstacles = new Set<string>();
+  const livedOpenShopNames = new Set<string>();
+  const recentDayRecords: Array<{
+    year: number;
+    seasonIndex: number;
+    dayOfMonth: number;
+    visitedLocations: Set<string>;
+  }> = [];
+  let livedMailClaimed = 0;
+  let livedMailboxPendingMax = 0;
+  let livedShopPurchases = 0;
+  let livedMineVisits = 0;
+  let livedDeepestMineLevel: number | null = null;
+
+  const addLived = (bucket: Set<string>, value: string | null | undefined, cap: number): void => {
+    if (typeof value !== "string" || value.trim().length === 0) return;
+    if (bucket.has(value)) return;
+    if (bucket.size < cap) bucket.add(value);
+  };
+
+  const snapshotLocationName = (snapshot: Snapshot | null | undefined): string | null => {
+    if (!snapshot) return null;
+    const rawLocation = typeof snapshot.location === "string" ? snapshot.location : "";
+    if (rawLocation.length === 0 || rawLocation === "Farm" || rawLocation === "FarmHouse") return null;
+    if (zh) {
+      return (
+        LOCATION_LABELS_ZH[rawLocation] ??
+        concretePlaceName(snapshot.locationDisplayName) ??
+        concretePlaceName(rawLocation) ??
+        null
+      );
+    }
+    return (
+      boundedConcreteName(snapshot.locationDisplayName) ??
+      (rawLocation.length <= 32 && !/^[A-Za-z_]+$/u.test(rawLocation) ? rawLocation : null)
+    );
+  };
+
+  const mergeRecentDayRecord = (header: DayHeader | null, snapshot: Snapshot | null | undefined): void => {
+    if (!snapshot || header === null) return;
+    const hasRealDay =
+      typeof snapshot.year === "number" &&
+      Number.isFinite(snapshot.year) &&
+      typeof snapshot.seasonIndex === "number" &&
+      Number.isFinite(snapshot.seasonIndex) &&
+      typeof snapshot.dayOfMonth === "number" &&
+      Number.isFinite(snapshot.dayOfMonth);
+    if (!hasRealDay) return;
+    const key = `${String(header.year)}-${String(header.seasonIndex)}-${String(header.dayOfMonth)}`;
+    let record = recentDayRecords.find(
+      (row) => `${String(row.year)}-${String(row.seasonIndex)}-${String(row.dayOfMonth)}` === key,
+    );
+    if (record === undefined) {
+      record = {
+        year: header.year,
+        seasonIndex: header.seasonIndex,
+        dayOfMonth: header.dayOfMonth,
+        visitedLocations: new Set<string>(),
+      };
+      recentDayRecords.push(record);
+      recentDayRecords.sort(
+        (left, right) =>
+          left.year - right.year || left.seasonIndex - right.seasonIndex || left.dayOfMonth - right.dayOfMonth,
+      );
+      if (recentDayRecords.length > 3) recentDayRecords.splice(0, recentDayRecords.length - 3);
+    }
+    const place = snapshotLocationName(snapshot);
+    if (place !== null) record.visitedLocations.add(place);
+  };
+
+  const recordSnapshotLivedFacts = (snapshot: Snapshot | null | undefined): void => {
+    if (!snapshot) return;
+    if (Array.isArray(snapshot.mailboxTargets)) {
+      let pending = 0;
+      for (const row of snapshot.mailboxTargets) {
+        const count = (row as { pendingCount?: unknown }).pendingCount;
+        if (typeof count === "number" && Number.isFinite(count) && count > 0) pending += Math.trunc(count);
+      }
+      if (pending > livedMailboxPendingMax) livedMailboxPendingMax = pending;
+    }
+    if (Array.isArray(snapshot.shopTargets)) {
+      for (const row of snapshot.shopTargets) {
+        const name =
+          observedPersonName((row as { ownerName?: unknown }).ownerName) ??
+          observedPersonName((row as { shopId?: unknown }).shopId);
+        addLived(livedOpenShopNames, name, 4);
+      }
+    }
+    const deepest = (snapshot as { deepestMineLevel?: unknown }).deepestMineLevel;
+    if (typeof deepest === "number" && Number.isFinite(deepest) && deepest > 0) {
+      livedDeepestMineLevel = Math.max(livedDeepestMineLevel ?? 0, Math.trunc(deepest));
+    }
+    if (Array.isArray(snapshot.npcRelationshipTargets)) {
+      for (const row of snapshot.npcRelationshipTargets) {
+        const talked = (row as { talkedToToday?: unknown }).talkedToToday === true;
+        const gifts = (row as { giftsToday?: unknown }).giftsToday;
+        if (!talked && !(typeof gifts === "number" && gifts > 0)) continue;
+        const name =
+          observedPersonName((row as { npcName?: unknown }).npcName) ??
+          observedPersonName((row as { displayName?: unknown }).displayName);
+        addLived(livedNpcNames, name, 6);
+        addLived(livedNonFarmLabels, zh ? "与村民打交道" : "interacted with villagers", 6);
+      }
+    }
+  };
 
   const recordEvidence = (id: string, atMs = Date.now()): void => {
     const trimmed = id.trim();
@@ -314,17 +683,16 @@ export function createStardewExperienceSummaryTracker(
   };
 
   const recordSnapshotNouns = (snapshot: Snapshot | null | undefined): void => {
-    if (!snapshot) return;
-    const rawLocation = typeof snapshot.location === "string" ? snapshot.location : "";
-    if (rawLocation.length > 0 && rawLocation !== "Farm" && rawLocation !== "FarmHouse") {
-      const display = zh
-        ? (LOCATION_LABELS_ZH[rawLocation] ??
-          concretePlaceName(snapshot.locationDisplayName) ??
-          concretePlaceName(rawLocation))
-        : (boundedConcreteName(snapshot.locationDisplayName) ??
-          (rawLocation.length <= 32 && !/^[A-Za-z_]+$/u.test(rawLocation) ? rawLocation : null));
-      if (display !== null && display !== undefined) addBounded(visitedPlaces, display);
+    const display = snapshotLocationName(snapshot);
+    if (display !== null) {
+      addBounded(visitedPlaces, display);
+      addLived(livedVisitedPlaces, display, 8);
     }
+  };
+
+  const afterNoticing = (): void => {
+    for (const label of caughtFish) addLived(livedNoticings, label, 8);
+    for (const label of handledItems) addLived(livedNoticings, label, 8);
   };
 
   const recordReceiptNouns = (actionId: string, evidence: unknown, snapshot: Snapshot | null | undefined): void => {
@@ -372,13 +740,60 @@ export function createStardewExperienceSummaryTracker(
   ): void => {
     activeDay = readDayHeader(snapshot, activeDay);
     recordSnapshotNouns(snapshot);
+    recordSnapshotLivedFacts(snapshot);
+    mergeRecentDayRecord(activeDay, snapshot);
+    const fields = receiptEvidenceFields(evidence);
+    const evidencePlace = locationNameFromToken(fields.location, zh);
+    if (evidencePlace !== null) {
+      addLived(livedVisitedPlaces, evidencePlace, 8);
+      const header = activeDay;
+      if (header !== null && snapshot) {
+        const record = recentDayRecords.find(
+          (row) =>
+            `${String(row.year)}-${String(row.seasonIndex)}-${String(row.dayOfMonth)}` ===
+            `${String(header.year)}-${String(header.seasonIndex)}-${String(header.dayOfMonth)}`,
+        );
+        if (record !== undefined) record.visitedLocations.add(evidencePlace);
+      }
+    }
     if (reasonCode === "clear_step_blocked") {
       notableEvents.add(zh ? "途中被杂草路障挡过路" : "ran into a path blocker");
+      addLived(livedObstacles, zh ? "途中被杂草路障挡过路" : "ran into a path blocker", 6);
       recordEvidence(executionId ? `receipt:${executionId}` : `action:${actionId}`);
     }
-    if (!SUCCEEDED_STATES.has(state)) return;
+    if (!SUCCEEDED_STATES.has(state)) {
+      if (state !== "cancelled") {
+        livedObstacleReceipts += 1;
+        const nonFarm = NON_FARM_ACTIVITY_BY_ID[actionId];
+        const farmPhrase = ACTION_PHRASE_BY_ID[actionId];
+        const actionLabel = zh
+          ? (nonFarm?.zh ?? farmPhrase?.zh ?? safeActionToken(actionId) ?? "其它动作")
+          : (nonFarm?.en ?? farmPhrase?.en ?? safeActionToken(actionId) ?? "another action");
+        const reason = safeReasonToken(reasonCode);
+        const label = zh
+          ? `动作未完成：${actionLabel}${reason ? `（${reason}）` : ""}`
+          : `action incomplete: ${actionLabel}${reason ? ` (${reason})` : ""}`;
+        addLived(livedObstacles, label, 6);
+      }
+      return;
+    }
     recordEvidence(executionId ? `receipt:${executionId}` : `action:${actionId}`);
+    livedSucceededReceipts += 1;
     recordReceiptNouns(actionId, evidence, snapshot);
+    afterNoticing();
+    const nonFarmLabel = zh ? NON_FARM_ACTIVITY_BY_ID[actionId]?.zh : NON_FARM_ACTIVITY_BY_ID[actionId]?.en;
+    if (nonFarmLabel !== undefined) addLived(livedNonFarmLabels, nonFarmLabel, 6);
+    if (NPC_ACTION_IDS.has(actionId)) {
+      const npc =
+        observedPersonName(fields.npc) ??
+        observedPersonName(fields.npc_name) ??
+        observedPersonName(fields.display_name) ??
+        observedPersonName(fields.name);
+      addLived(livedNpcNames, npc, 6);
+    }
+    if (actionId === "claim_mail_attachment") livedMailClaimed += 1;
+    if (SHOP_ACTION_IDS.has(actionId)) livedShopPurchases += 1;
+    if (MINE_ACTION_IDS.has(actionId)) livedMineVisits += 1;
     const phrase = ACTION_PHRASE_BY_ID[actionId];
     if (phrase !== undefined) {
       const label = zh ? phrase.zh : phrase.en;
@@ -471,9 +886,15 @@ export function createStardewExperienceSummaryTracker(
       capturePendingSharedPremisesContext();
       await flush();
       activeDay = nextDay;
+      recordSnapshotNouns(snapshot);
+      recordSnapshotLivedFacts(snapshot);
+      mergeRecentDayRecord(activeDay, snapshot);
       return;
     }
     activeDay = nextDay;
+    recordSnapshotNouns(snapshot);
+    recordSnapshotLivedFacts(snapshot);
+    mergeRecentDayRecord(activeDay, snapshot);
     if (typeof fact?.eventId === "string" && fact.eventId.trim().length > 0) {
       recordEvidence(
         `world_fact:${fact.eventId.trim()}`,
@@ -482,7 +903,121 @@ export function createStardewExperienceSummaryTracker(
     }
     if (kind === "night_ended_pass_out") {
       notableEvents.add(zh ? "熬太晚在野外晕倒" : "passed out late outdoors");
+      addLived(livedObstacles, zh ? "熬太晚在野外晕倒" : "passed out late outdoors", 6);
     }
+    if (kind === "npc_dialogue_presented") {
+      const payload = fact?.payload && typeof fact.payload === "object" ? fact.payload : {};
+      const speaker = observedPersonName((payload as { speaker?: unknown }).speaker);
+      addLived(livedNpcNames, speaker, 6);
+      addLived(livedNonFarmLabels, zh ? "与村民打交道" : "interacted with villagers", 6);
+    }
+    if (kind === "execution_stalled") {
+      const payload = fact?.payload && typeof fact.payload === "object" ? fact.payload : {};
+      const actionId = safeActionToken(String((payload as { actionId?: unknown }).actionId ?? ""));
+      const nonFarm = actionId === null ? undefined : NON_FARM_ACTIVITY_BY_ID[actionId];
+      const farmPhrase = actionId === null ? undefined : ACTION_PHRASE_BY_ID[actionId];
+      const actionLabel = zh
+        ? (nonFarm?.zh ?? farmPhrase?.zh ?? actionId ?? "其它动作")
+        : (nonFarm?.en ?? farmPhrase?.en ?? actionId ?? "another action");
+      const reason = safeReasonToken((payload as { reason?: unknown }).reason);
+      addLived(
+        livedObstacles,
+        zh
+          ? `动作卡住：${actionLabel}${reason ? `（${reason}）` : ""}`
+          : `action stalled: ${actionLabel}${reason ? ` (${reason})` : ""}`,
+        6,
+      );
+    }
+  };
+
+  const formatLivedExperienceForReflection = (): string | null => {
+    const parts: string[] = [];
+    if (livedSucceededReceipts > 0 || livedObstacleReceipts > 0) {
+      parts.push(
+        zh
+          ? `实况回执：成功 ${String(livedSucceededReceipts)} 次，受阻 ${String(livedObstacleReceipts)} 次`
+          : `Lived receipts: ${String(livedSucceededReceipts)} succeeded, ${String(livedObstacleReceipts)} blocked`,
+      );
+    }
+    if (livedVisitedPlaces.size > 0) {
+      parts.push(
+        zh
+          ? `去过地点：${[...livedVisitedPlaces].join("、")}`
+          : `Visited places: ${[...livedVisitedPlaces].join(", ")}`,
+      );
+    }
+    if (livedNoticings.size > 0) {
+      parts.push(zh ? `具体见闻：${[...livedNoticings].join("、")}` : `Noticed: ${[...livedNoticings].join(", ")}`);
+    }
+    if (livedNonFarmLabels.size > 0 || livedNpcNames.size > 0) {
+      const bits = [...livedNonFarmLabels];
+      if (livedNpcNames.size > 0) {
+        bits.push(
+          zh ? `接触的村民：${[...livedNpcNames].join("、")}` : `villagers met: ${[...livedNpcNames].join(", ")}`,
+        );
+      }
+      parts.push(zh ? `非农场活动：${bits.join("、")}` : `Off-farm activity: ${bits.join(", ")}`);
+    }
+    const placeFacts: string[] = [];
+    if (livedMailClaimed > 0 || livedMailboxPendingMax > 0) {
+      const bits: string[] = [];
+      if (livedMailboxPendingMax > 0) {
+        bits.push(
+          zh
+            ? `邮箱待取邮件 ${String(livedMailboxPendingMax)} 封`
+            : `${String(livedMailboxPendingMax)} letters waiting in the mailbox`,
+        );
+      }
+      if (livedMailClaimed > 0) {
+        bits.push(zh ? `已收取邮件 ${String(livedMailClaimed)} 封` : `${String(livedMailClaimed)} mail collected`);
+      }
+      placeFacts.push(`${zh ? "邮件：" : "Mail: "}${bits.join(zh ? "，" : ", ")}`);
+    }
+    if (livedOpenShopNames.size > 0 || livedShopPurchases > 0) {
+      const bits: string[] = [];
+      if (livedOpenShopNames.size > 0) {
+        bits.push(
+          zh ? `可见商店 ${[...livedOpenShopNames].join("、")}` : `visible shops ${[...livedOpenShopNames].join(", ")}`,
+        );
+      }
+      if (livedShopPurchases > 0) {
+        bits.push(zh ? `购物 ${String(livedShopPurchases)} 次` : `${String(livedShopPurchases)} purchases`);
+      }
+      placeFacts.push(`${zh ? "商店：" : "Shops: "}${bits.join(zh ? "，" : ", ")}`);
+    }
+    if (livedDeepestMineLevel !== null || livedMineVisits > 0) {
+      const bits: string[] = [];
+      if (livedDeepestMineLevel !== null) {
+        bits.push(
+          zh
+            ? `最深到达第 ${String(livedDeepestMineLevel)} 层`
+            : `deepest floor reached ${String(livedDeepestMineLevel)}`,
+        );
+      }
+      if (livedMineVisits > 0) {
+        bits.push(zh ? `下矿 ${String(livedMineVisits)} 次` : `${String(livedMineVisits)} mine visits`);
+      }
+      placeFacts.push(`${zh ? "矿洞：" : "Mine: "}${bits.join(zh ? "，" : ", ")}`);
+    }
+    if (placeFacts.length > 0) parts.push(placeFacts.join(zh ? "；" : "; "));
+    if (livedObstacles.size > 0) {
+      parts.push(zh ? `受阻记录：${[...livedObstacles].join("、")}` : `Obstacles: ${[...livedObstacles].join(", ")}`);
+    }
+    if (recentDayRecords.length > 0) {
+      parts.push(
+        summarizeRecentRhythm({
+          days: recentDayRecords.map((row) => ({
+            year: row.year,
+            seasonIndex: row.seasonIndex,
+            dayOfMonth: row.dayOfMonth,
+            visitedLocations: [...row.visitedLocations],
+          })),
+          historyMeasured: true,
+          ...(options.locale === undefined ? {} : { locale: options.locale }),
+        }),
+      );
+    }
+    return parts.length > 0 ? parts.join(zh ? "；" : "; ") : null;
   };
 
   const syncSharedPremisesForDayBoundary = async (
@@ -512,6 +1047,7 @@ export function createStardewExperienceSummaryTracker(
     observeWorldFact,
     flush,
     syncSharedPremisesForDayBoundary,
+    formatLivedExperienceForReflection,
   });
 }
 
@@ -535,6 +1071,7 @@ export interface MaterializerExperienceBridge {
     inner: (fact: WorldFact, producedBy: P) => void,
   ) => (fact: WorldFact, producedBy: P) => void;
   syncSharedPremisesForDayBoundary: (totalDays: number | null) => Promise<void>;
+  formatLivedExperienceForReflection: () => string | null;
   flushAndDispose: () => Promise<void>;
 }
 
@@ -599,6 +1136,7 @@ export function createMaterializerExperienceBridge(
       if (typeof args.saveId !== "string" || args.saveId.trim().length === 0) return;
       await tracker.syncSharedPremisesForDayBoundary({ saveId: args.saveId, totalDays }).catch(() => false);
     },
+    formatLivedExperienceForReflection: () => tracker.formatLivedExperienceForReflection(),
     flushAndDispose: async () => {
       unsubscribe?.();
       unsubscribe = undefined;

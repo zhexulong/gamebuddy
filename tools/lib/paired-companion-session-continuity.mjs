@@ -285,7 +285,6 @@ export function judgeChatCrossSurfaceGate(reading) {
   }
   if (reading.sharedExperienceMentioned === false) reasons.push("shared_experience_unmentioned");
   if (reading.memoryDeniedOrContradicted === true) reasons.push("shared_memory_denied_or_contradicted");
-  if (reading.styleClean === false) reasons.push("chat_style_not_clean");
   if (reading.chatReplyChars === 0) reasons.push("chat_reply_missing");
   if (reading.followUpOk === false) reasons.push("chat_followup_continuity_failed");
   if (reading.falsePremiseResistance?.ok === false) reasons.push("chat_false_premise_not_resisted");

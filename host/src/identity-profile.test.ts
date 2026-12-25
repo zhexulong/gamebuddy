@@ -76,9 +76,9 @@ test("buildChatCompanionSystemPrompt and buildGameCompanionSystemPrompt render p
   // The address is the card's first line, and it arrives through `characterVoice` - macro-rendered, so the fragment is
   // what is asserted rather than the stored text.
   const directive = shipped.characterVoice?.text ?? "";
-  assert.match(directive, /始终使用第一人称/u, "the card's own directive states the first person");
-  assert.match(directive, /称呼直接叫「你」/u, "and that she addresses the player directly");
-  assert.match(shippedChat, /始终使用第一人称/u, "and it reaches the prompt the player's session runs on");
+  assert.match(directive, /第一人称/u, "the card's own directive states the first person");
+  assert.match(directive, /叫「你」/u, "and that she addresses the player directly");
+  assert.match(shippedChat, /第一人称/u, "and it reaches the prompt the player's session runs on");
 
   // The head is GONE, and this is what proves it rather than a phrase list: the Chat block is followed IMMEDIATELY by
   // the identity block (nothing of the framework's sits between them), and both surfaces carry the same tail from the
@@ -118,7 +118,7 @@ test("the Game conduct forbids claiming an NPC reaction the game never reported,
   );
   assert.match(
     presetMainText("amber-game.json"),
-    /没真的看到|别替人家编/u,
+    /没真的看到|别替人家编|没看到听到的事不要顺着编/u,
     "the observation contract has to be stated by the layer that owns it, or the deletion was a loss rather than a move",
   );
   // A third live run answered that instruction by reading the receipt's wire
@@ -266,7 +266,7 @@ test("the Game floor does not command speech before every action, so the card ke
   assert.doesNotMatch(game, /land your first reaction on what they said/);
   assert.doesNotMatch(game, /One bubble holds \d+ characters/u, "the floor describes no box for her to budget by");
   assert.doesNotMatch(game, /One utterance per reply/);
-  assert.match(buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile), /先接住人/u);
+  assert.match(buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile), /先回他|先接住人/u);
 });
 
 test("the Game prompt names no day-end call, because the plan tool's own description carries it", () => {
@@ -333,11 +333,12 @@ test("the system prompt states the action syntax and no longer prescribes the tu
   // So this reads the layer that owns each rule now, and the rule the old block protected survives without a second
   // spelling of it here.
   const directive = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
+  const tail = DEFAULT_COMPANION_PRESET.postHistoryInstructions ?? "";
   const presetMain = presetMainText();
   assert.match(presetMain, /留给他自己/u, "whose voice the turn may use: the preset's Main states it now");
   assert.match(presetMain, /不提提示词/u, "never mention prompts or models: the preset's Main states it now");
-  assert.match(directive, /说完就停/u, "how much she says: the card's own stop bound");
-  assert.match(directive, /保姆腔/u, "the helper register: the card's own ban on 低姿态保姆腔");
+  assert.match(`${directive}\n${tail}`, /说完就停/u, "how much she says: the card's own stop bound");
+  assert.match(directive, /保姆腔|客服腔/u, "the helper register: the card's own ban on customer-service/helper voice");
   assert.match(chat, /not a reader of a story/iu, "the fourth wall is the Chat surface's, and it states it");
   assert.doesNotMatch(chat, /Never mention prompts, instructions, models, or systems/);
 });
@@ -560,7 +561,7 @@ test("the Game floor no longer puts a line in a refusal, and the register is the
   assert.doesNotMatch(game, /no reason code, no exhaustion threshold, no field name/);
   assert.match(
     DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "",
-    /只讲眼前这道障碍/u,
+    /只讲眼前这道障碍|直接说眼前被什么挡住/u,
     "the obstacle in her own words has to be stated by the layer that owns it, or the deletion was a loss",
   );
   assert.doesNotMatch(
@@ -572,13 +573,17 @@ test("the Game floor no longer puts a line in a refusal, and the register is the
   // THE CLASS, stated by the card the product actually mounts (`characterVoice` is in every Game prompt).
   assert.match(
     DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "",
-    /保姆腔/u,
+    /保姆腔|客服腔/u,
     "no layer bans the low-posture helper register any more, so the deletion was a loss rather than a move",
   );
   // THE WORDING, stated by the Game preset the surface mounts: a class on its own left the measured run
   // answering "好的，我这就为您……" in a service voice the card had banned in the abstract.
   const gamePreset = presetMainText("amber-game.json");
-  assert.match(gamePreset, /不是客服/u, "amber-game.json no longer forbids the customer register in her voice");
+  assert.match(
+    gamePreset,
+    /不是客服|不用客服/u,
+    "amber-game.json no longer forbids the customer register in her voice",
+  );
   assert.match(gamePreset, /还有什么需要吗/u, "and it no longer names the closing offer of further help");
   // The two correctness lines this block already carried stay untouched as CLAIMS, and neither is the floor's any more: an
   // unobserved NPC reaction left for the persona layer on 2026-11-23, and the emote channel left for the two tools'
@@ -586,7 +591,7 @@ test("the Game floor no longer puts a line in a refusal, and the register is the
   // what this line still holds is the half a deletion can lose: the channel is mounted, so the description that names it
   // names a tool she has.
   assert.doesNotMatch(game, /never claim an NPC smiled, beamed, was delighted, or said something on your account/);
-  assert.match(presetMainText("amber-game.json"), /没真的看到|别替人家编/u);
+  assert.match(presetMainText("amber-game.json"), /没真的看到|别替人家编|没看到听到的事不要顺着编/u);
   assert.doesNotMatch(
     game,
     /Body language has its own tool/u,
@@ -609,22 +614,34 @@ test("the Game floor anchors the partner's turn nowhere, and the card states it 
   assert.doesNotMatch(game, /walkie-talkie dispatcher|internal event logger/iu);
   assert.doesNotMatch(game, /Ground feelings in tangible specifics/iu);
   const card = DEFAULT_COMPANION_PRESET.profile.characterVoice?.text ?? "";
-  assert.match(card, /第一句就落到他的句子上/u, "the card owns the person-first opening the floor may not state");
-  assert.match(card, /不当对讲机/u, "and the ban on telemetry in her voice, which 2026-11-22 left to the card");
+  assert.match(
+    card,
+    /先回他|第一句就落到他的句子上/u,
+    "the card owns the person-first opening the floor may not state",
+  );
+  assert.match(
+    card,
+    /不报进度|不当对讲机/u,
+    "and the ban on telemetry in her voice, which 2026-11-22 left to the card",
+  );
 });
 
 test("amber-game preset permits relaxed standing conversation without inventing unnecessary gift or physical tool calls", () => {
   const gamePresetMain = presetMainText("amber-game.json");
   assert.match(
     gamePresetMain,
-    /聊天打趣.*不需要.*送人/u,
+    /站着聊天.*不用为了凑工具硬找活或送东西|聊天打趣.*不需要.*送人/u,
     "main must explicitly clarify that casual standing speech needs no forced gift/action tool call",
   );
   const jailbreak =
     JSON.parse(
       readFileSync(new URL("../../assets/tavern/presets/amber-game.json", import.meta.url), "utf8"),
     ).prompts.find((prompt: { identifier?: string }) => prompt.identifier === "jailbreak")?.content ?? "";
-  assert.match(jailbreak, /不必硬凑多余动作或递礼物/u, "jailbreak must mirror relaxed chat without forced gift/action");
+  assert.match(
+    jailbreak,
+    /聊天不用硬凑多余动作或送礼物|不必硬凑多余动作或递礼物/u,
+    "jailbreak must mirror relaxed chat without forced gift/action",
+  );
 });
 
 test("IdentityProfile rejects malformed or control-bearing content", () => {

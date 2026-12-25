@@ -349,7 +349,8 @@ export class PlayerLaunchedCompanionSessionService {
     if (!IDENTIFIER.test(setup.companion.id) || setup.companion.integrationVersion.length === 0)
       return Object.freeze({ ok: false, code: "companion_invalid" });
     const tupleKey = JSON.stringify(["stardew", message.saveId, message.worldId, message.playerId]);
-    for (const active of [...this.#activeBySessionId.values()]) await this.#stopAndRemove(active, "replaced");
+    const active = this.#activeByTuple.get(tupleKey);
+    if (active !== undefined) await this.#stopAndRemove(active, "replaced");
 
     const sessionId = this.#sessionIdFactory();
     if (!IDENTIFIER.test(sessionId)) return Object.freeze({ ok: false, code: "session_id_unavailable" });

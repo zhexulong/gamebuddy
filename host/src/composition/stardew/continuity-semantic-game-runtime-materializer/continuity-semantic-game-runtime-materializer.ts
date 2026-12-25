@@ -1,7 +1,11 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pruneGameBuddyOngoingNotes } from "@cortexkit/pi-magic-context/memory";
-import { publishGameBuddyAuthoredStableCatalog, setTurnRecallContext } from "@cortexkit/pi-magic-context/tavern";
+import {
+  publishGameBuddyAuthoredStableCatalog,
+  setTurnRecallContext,
+  type TurnRecallContext,
+} from "@cortexkit/pi-magic-context/tavern";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { COMPANION_REFLECTION_PENDING_FILE, reflectCompanionSessionOnce } from "../../companion-session-reflection.js";
 import { appendPhysicalFrictionObservations } from "../physical-friction-ledger.js";
@@ -109,6 +113,11 @@ import {
   joinPlanHints,
 } from "../../../games/stardew/tools/body-program-script-reads.js";
 import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
+import {
+  createGuardedPolicyChoreReader,
+  evaluateGuardedPlanPolicy,
+  type RelationalStance,
+} from "../../../games/stardew/tools/body-program-guarded-policy.js";
 import {
   CompanionHostService,
   createGamePresentationAdmissionProvider,
@@ -345,6 +354,8 @@ function createBodyProgramTools(
    * the snapshot, because `snapshotRevision` restarts at 0 in every session. See `planProgramId`.
    */
   sessionToken: string,
+  continuityId: string,
+  readRecentPlayerText: () => string,
   waitControl: Readonly<{
     activePlanWaitDetachers: Set<() => void>;
     isPlayerInterruptionTurn: () => boolean;
@@ -581,15 +592,19 @@ function createBodyProgramTools(
           const nodes = compiled.program.nodes;
           const programId = planProgramId(sessionToken, compiled.snapshotRevision, nodes);
           const intent = readPlanIntent(params);
-          // ONE ACTIVE PLAN AT A TIME. A submission that would run BESIDE a programme the body is still executing is refused
-          // by NAME here, before the port is asked: the Mod would otherwise hold two programmes against each other and
-          // both rows would talk over each other in `<world-facts>` (measured `cadc09cb`). `stopActive: true` is the
-          // caller's "replace it", and the branch below then stops the running plan first.
-          const inFlight = activePlanInFlightRefusal(params, programId, nodes);
-          if (inFlight !== null) {
-            span.end({ reasonCode: "active_plan_in_flight" });
-            return activePlanInFlightResponse(inFlight, programId, compiled.snapshotRevision, nodes.length);
-          }
+          const preSubmitRefusal = checkPreSubmitPlanGates({
+            params,
+            continuityId,
+            intent,
+            recentPlayerText: readRecentPlayerText(),
+            nodes,
+            readActionChore: createGuardedPolicyChoreReader(readCatalogRegistrations(connection)),
+            runTrace,
+            parentSpan: span,
+            programId,
+            snapshotRevision: compiled.snapshotRevision,
+          });
+          if (preSubmitRefusal !== null) return preSubmitRefusal;
           const effectivePriority = resolveSubmittedPriority(params, waitControl, programId, nodes.length);
           try {
             if (shouldStopActivePlan(params, programId, nodes))
@@ -1051,8 +1066,32 @@ function createBodyProgramTools(
  * surface. There is no hand-written per-action recipe here.
  */
 function readPlanActions(connection: GameConnection): readonly PublishedPlanAction[] {
+  return planActionsFromRegistrations(readCatalogRegistrations(connection));
+}
+
+function readCatalogRegistrations(connection: GameConnection): readonly ActionRegistration[] {
   const state = (connection as { state?: { catalogRegistrations?: readonly ActionRegistration[] } }).state;
-  return planActionsFromRegistrations(state?.catalogRegistrations ?? []);
+  return state?.catalogRegistrations ?? [];
+}
+
+const RELATIONAL_STANCE_SLOT = Symbol.for("magic-context.pi.relational-stance");
+
+function readRelationalStance(continuityId: string): RelationalStance {
+  const map = (globalThis as unknown as Record<symbol, unknown>)[RELATIONAL_STANCE_SLOT];
+  if (!(map instanceof Map)) return "none";
+  const entries = map as Map<unknown, unknown>;
+  let raw = entries.get(continuityId);
+  if (raw === undefined) {
+    const suffix = `:continuity:${continuityId}`;
+    for (const [key, value] of entries.entries()) {
+      if (typeof key === "string" && key.endsWith(suffix)) {
+        raw = value;
+        break;
+      }
+    }
+  }
+  const normalized = typeof raw === "string" ? raw.trim().toLowerCase() : raw;
+  return normalized === "unresolved" || normalized === "softened" ? normalized : "none";
 }
 
 /** The current Mod snapshot: a plan script reads the world as the Mod last published it. */
@@ -2296,6 +2335,94 @@ export function activePlanInFlightResponse(
   });
 }
 
+function checkPreSubmitPlanGates(input: {
+  params: unknown;
+  continuityId: string;
+  intent: string | undefined;
+  recentPlayerText: string | undefined;
+  nodes: readonly Readonly<{ actionId?: string; nodeId?: string }>[];
+  readActionChore: Parameters<typeof evaluateGuardedPlanPolicy>[0]["readActionChore"];
+  runTrace: RunTrace;
+  parentSpan: ReturnType<RunTrace["begin"]>;
+  programId: string;
+  snapshotRevision: number;
+}) {
+  // ONE ACTIVE PLAN AT A TIME. A submission that would run BESIDE a programme the body is still executing is refused
+  // by NAME here, before the port is asked: the Mod would otherwise hold two programmes against each other and
+  // both rows would talk over each other in `<world-facts>` (measured `cadc09cb`). `stopActive: true` is the
+  // caller's "replace it", and the branch below then stops the running plan first.
+  const inFlight = activePlanInFlightRefusal(input.params, input.programId, input.nodes);
+  if (inFlight !== null) {
+    input.parentSpan.end({ reasonCode: "active_plan_in_flight" });
+    return activePlanInFlightResponse(inFlight, input.programId, input.snapshotRevision, input.nodes.length);
+  }
+  const stance = readRelationalStance(input.continuityId);
+  const guarded = evaluateGuardedPlanPolicy({
+    stance,
+    intent: input.intent,
+    recentPlayerText: input.recentPlayerText,
+    nodes: input.nodes,
+    readActionChore: input.readActionChore,
+  });
+  if (guarded.allowed) return null;
+  const choreList = guarded.choreActions.join(",");
+  const guardSpan = input.runTrace.begin("plan.guard", {
+    stance,
+    intent: input.intent ?? "",
+    reasonCode: guarded.reasonCode,
+    suppressedChoreCount: guarded.suppressedChoreCount,
+    choreActions: choreList,
+  });
+  guardSpan.end({
+    guarded: true,
+    reasonCode: guarded.reasonCode,
+    suppressedChoreCount: guarded.suppressedChoreCount,
+  });
+  input.parentSpan.end({
+    reasonCode: guarded.reasonCode,
+    suppressedChoreCount: guarded.suppressedChoreCount,
+    choreActions: choreList,
+  });
+  return guardedPlanRefusalResponse(
+    guarded.reasonCode,
+    guarded.suppressedChoreCount,
+    guarded.choreActions,
+    input.programId,
+    input.snapshotRevision,
+    input.nodes.length,
+  );
+}
+
+function guardedPlanRefusalResponse(
+  reasonCode: string,
+  suppressedChoreCount: number,
+  choreActions: readonly string[],
+  programId: string,
+  snapshotRevision: number,
+  nodeCount: number,
+) {
+  return planDetails({
+    planStatus: "refused",
+    accepted: false,
+    reasonCode,
+    programId,
+    snapshotRevision,
+    suppressedChoreCount,
+    choreActions,
+    nodeCount,
+    guarded: true,
+    acceptedSteps: [],
+    acceptedStepsCount: 0,
+    acceptedStepsOmitted: 0,
+    dropped: [],
+    droppedCount: 0,
+    droppedOmitted: 0,
+    rejected: [],
+    rejectedCount: 0,
+    rejectedOmitted: 0,
+  });
+}
+
 function activePlanProgramCount(excludingProgramId: string): number {
   const activeIds = new Set<string>();
   for (const id of activeSubmittedProgramIds) if (id !== excludingProgramId) activeIds.add(id);
@@ -3404,6 +3531,7 @@ export type GameCompanionLoopInput = Readonly<{
   expressionTurnGate?: ExpressionTurnGate;
   onBatchDeliveredFacts?: (facts: readonly WorldFact[]) => void;
   onDayStartedBeforeTurn?: (args: Readonly<{ totalDays: number | null }>) => Promise<void>;
+  onTurnRecallContext?: (context: TurnRecallContext) => void;
 }>;
 
 /**
@@ -3442,8 +3570,14 @@ export function createGameCompanionLoop(input: GameCompanionLoopInput): Companio
   const sessionId = (
     input.session as { sessionManager?: { getSessionId?: () => string } }
   ).sessionManager?.getSessionId?.();
+  const onTurnRecallContext = input.onTurnRecallContext;
   if (typeof sessionId === "string" && sessionId.length > 0) {
-    loop.attachTurnRecallContextSink((context) => setTurnRecallContext(sessionId, context));
+    loop.attachTurnRecallContextSink((context) => {
+      setTurnRecallContext(sessionId, context);
+      onTurnRecallContext?.(context);
+    });
+  } else if (onTurnRecallContext !== undefined) {
+    loop.attachTurnRecallContextSink(onTurnRecallContext);
   }
   loop.pump.attachEnvironmentFactsRecord(input.environmentFactsRecord);
   // THE ONE REFUSAL VOCABULARY every delivery's prose is composed with. The pump renders a refusal's sentence but does
@@ -3525,6 +3659,7 @@ export function createGameDayStartedHandler(
       context?: Readonly<{ saveId: string; totalDays: number | null }>,
     ) => Promise<unknown>;
     syncSharedPremisesForDayBoundary?: (totalDays: number | null) => Promise<void>;
+    readWorldExperienceSummary?: () => string | null;
     settleReflectBeforeTurnMs?: number;
   }> = {},
 ): (args: Readonly<{ totalDays: number | null }>) => Promise<void> {
@@ -3536,6 +3671,7 @@ export function createGameDayStartedHandler(
         runtimeCwd,
         saveId: context?.saveId ?? saveId,
         totalDays: context?.totalDays ?? null,
+        worldExperienceSummary: deps.readWorldExperienceSummary?.() ?? null,
       }));
   const settleReflectBeforeTurnMs = Math.max(0, deps.settleReflectBeforeTurnMs ?? 0);
   let reflectionInFlight = false;
@@ -3689,6 +3825,8 @@ export function createHostGameRuntimeMaterializer(
         let observeSettledProgramNodes: (
           nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
         ) => void = () => {};
+        let latestTurnPlayerText = "";
+        const readRecentPlayerText = (): string => latestTurnPlayerText;
         const planWaitController = createPlanWaitController(new Set());
         const speechBridge = createCompanionTurnSpeechBridge();
         const stardewSayTool = createStardewSayTool(speechBridge.speak);
@@ -3702,6 +3840,8 @@ export function createHostGameRuntimeMaterializer(
               runTrace,
               (fact) => announceHostFact(fact, FACT_PRODUCER.programSettlement),
               permit.gameSessionId,
+              execution.principal.continuityId,
+              readRecentPlayerText,
               planWaitController.waitControl,
               (settledNodes) => observeSettledProgramNodes(settledNodes),
             )
@@ -3799,12 +3939,16 @@ export function createHostGameRuntimeMaterializer(
             {
               syncSharedPremisesForDayBoundary: (totalDays) =>
                 experienceBridge.syncSharedPremisesForDayBoundary(totalDays),
+              readWorldExperienceSummary: () => experienceBridge.formatLivedExperienceForReflection(),
               settleReflectBeforeTurnMs: 25_000,
             },
           ),
           // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with
           // the session it describes and no product path reads it.
           environmentFactsRecord: createEnvironmentFactsRecord(environmentFactsRecordPath(runtime.paths)),
+          onTurnRecallContext: (context) => {
+            latestTurnPlayerText = context.playerText;
+          },
           // The Host's Host-minted-fact route, which is the same one the settled digest rides: assigned the moment the
           // service exists, and unreachable before then because the Host is what drives a stale reading's measurement.
           publish: (fact) => announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),

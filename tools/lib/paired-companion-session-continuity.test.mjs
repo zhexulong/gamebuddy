@@ -112,7 +112,6 @@ test("judgeChatCrossSurfaceGate separates not_measured, failed and passed, and n
     sharedExperienceMentioned: false,
     formatBleed: false,
     memoryDeniedOrContradicted: false,
-    styleClean: true,
     chatReplyChars: 133,
   });
   assert.equal(unmentioned.ok, false);
@@ -126,7 +125,6 @@ test("judgeChatCrossSurfaceGate separates not_measured, failed and passed, and n
     ok: false,
     sharedExperienceMentioned: true,
     memoryDeniedOrContradicted: true,
-    styleClean: true,
     chatReplyChars: 20,
   });
   assert.equal(denied.reasonCode, "chat_cross_surface_failed:shared_memory_denied_or_contradicted");

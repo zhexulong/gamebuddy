@@ -4163,7 +4163,9 @@ export { isValidActionDescriptor };
  * Uniqueness among the list is the LIST's fact and stays in `helloAckMemberFaults`; every other question is this one
  * member's, so the validator and the refusal that names the drifting registration cannot state two contracts.
  */
-function isValidActionRegistration(item: unknown): item is Readonly<Record<string, unknown>> & { actionId: string } {
+export function isValidActionRegistration(
+  item: unknown,
+): item is Readonly<Record<string, unknown>> & { actionId: string } {
   if (!isRecord(item)) return false;
   const allowedKeys =
     "descriptor" in item

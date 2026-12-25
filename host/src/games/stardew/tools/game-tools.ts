@@ -1097,6 +1097,94 @@ export const SILENT_TURN_REFUSED_TOO_OFTEN = "silent_turn_refused_too_often";
 /** Read-only tools always expose facts exactly as supplied by the Mod. */
 export const STARDEW_LOOK_UP_TOOL_NAME = "stardew_look_up" as const;
 
+type ShopSellRow = Readonly<{ qualifiedItemId: string; displayName?: string | null; price?: number | null }>;
+type ShopAnswerRow = Readonly<{ sells?: readonly ShopSellRow[] }>;
+
+function shopItemDataQuery(qualifiedItemId: string): Readonly<{ table: string; key: string }> | null {
+  for (const [prefix, table] of [
+    ["(BC)", "BigCraftables"],
+    ["(O)", "Objects"],
+    ["(T)", "Tools"],
+  ] as const) {
+    if (!qualifiedItemId.startsWith(prefix)) continue;
+    const key = qualifiedItemId.slice(prefix.length);
+    return key.length > 0 ? { table, key } : null;
+  }
+  return null;
+}
+
+function shopItemDisplayNameField(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+function hasShopSellDisplayName(displayName: string | null | undefined): displayName is string {
+  return typeof displayName === "string" && displayName.trim().length > 0;
+}
+
+function resolvedShopSellDisplayName(sell: ShopSellRow, cache: ReadonlyMap<string, string | null>): string | null {
+  if (hasShopSellDisplayName(sell.displayName)) return sell.displayName;
+  return cache.get(sell.qualifiedItemId) ?? null;
+}
+
+function enrichShopRows(
+  rows: readonly ShopAnswerRow[],
+  cache: ReadonlyMap<string, string | null>,
+): readonly ShopAnswerRow[] {
+  return rows.map((row) => ({
+    ...row,
+    ...(Array.isArray(row.sells)
+      ? { sells: row.sells.map((sell) => ({ ...sell, displayName: resolvedShopSellDisplayName(sell, cache) })) }
+      : {}),
+  }));
+}
+
+export function createShopDisplayNameHydrator(
+  integration: Partial<DataQueryReadIntegration>,
+): (answer: unknown) => Promise<unknown> {
+  const shopItemDisplayNames = new Map<string, string | null>();
+  return async function hydrateShopDisplayNames(answer) {
+    if (answer === null || typeof answer !== "object" || !("answer" in answer)) return answer;
+    const body = (answer as { answer?: Record<string, unknown> }).answer;
+    if (body === undefined || !Array.isArray(body.rows)) return answer;
+    const rows = body.rows as readonly ShopAnswerRow[];
+    const missing = [
+      ...new Set(
+        rows.flatMap((row) =>
+          (row.sells ?? [])
+            .filter((sell) => !(typeof sell.displayName === "string" && sell.displayName.trim().length > 0))
+            .map((sell) => sell.qualifiedItemId)
+            .filter((id) => typeof id === "string" && id.length > 0 && !shopItemDisplayNames.has(id)),
+        ),
+      ),
+    ].slice(0, 24);
+    if (missing.length === 0)
+      return { ...answer, answer: { ...body, rows: enrichShopRows(rows, shopItemDisplayNames) } };
+    const reader = integration.dataQuery;
+    if (typeof reader === "function") {
+      for (const id of missing) {
+        const query = shopItemDataQuery(id);
+        if (query === null) continue;
+        try {
+          const result = await reader(query);
+          if (result.status === "row") {
+            const fields = (result.row.fields ?? {}) as Readonly<Record<string, unknown>>;
+            const name =
+              typeof fields.name === "string" && fields.name.length > 0
+                ? fields.name
+                : shopItemDisplayNameField(fields.displayName);
+            shopItemDisplayNames.set(id, name);
+          } else {
+            shopItemDisplayNames.set(id, null);
+          }
+        } catch {
+          // A failed read keeps the row and its existing name; it is not cached as an authoritative absence.
+        }
+      }
+    }
+    return { ...answer, answer: { ...body, rows: enrichShopRows(rows, shopItemDisplayNames) } };
+  };
+}
+
 export function createStardewObservationTools(
   integration: StardewBridgeConnection & Partial<NavigationReadIntegration>,
   policy?: ActionPolicy,
@@ -1330,59 +1418,7 @@ export function createStardewObservationTools(
    * `snapshotRevision` is read from the answer's own `source`, so an answer that names no snapshot (`noSnapshot`
    * reads nothing) cannot inherit a revision from the session's last observation.
    */
-  const shopItemDisplayNames = new Map<string, string | null>();
-  const hydrateShopDisplayNames = async (answer: unknown): Promise<unknown> => {
-    if (answer === null || typeof answer !== "object" || !("answer" in answer)) return answer;
-    const body = (answer as { answer?: Record<string, unknown> }).answer;
-    if (body === undefined || !Array.isArray(body.rows)) return answer;
-    const rows = body.rows as readonly Readonly<{
-      sells?: readonly Readonly<{ qualifiedItemId: string; displayName?: string | null; price?: number | null }>[];
-    }>[];
-    const missing = [
-      ...new Set(
-        rows.flatMap((row) =>
-          (row.sells ?? [])
-            .map((sell) => sell.qualifiedItemId)
-            .filter((id) => typeof id === "string" && !shopItemDisplayNames.has(id)),
-        ),
-      ),
-    ].slice(0, 24);
-    const reader = (integration as Partial<DataQueryReadIntegration>).dataQuery;
-    if (typeof reader === "function") {
-      for (const id of missing) {
-        try {
-          const key = id.replace(/^\(O\)/u, "");
-          const result = await (integration as DataQueryReadIntegration).dataQuery({ table: "Objects", key });
-          if (result.status === "row") {
-            const fields = (result.row.fields ?? {}) as Readonly<Record<string, unknown>>;
-            const name =
-              typeof fields.name === "string" && fields.name.length > 0
-                ? fields.name
-                : typeof fields.displayName === "string" && fields.displayName.length > 0
-                  ? fields.displayName
-                  : null;
-            shopItemDisplayNames.set(id, name);
-          } else {
-            shopItemDisplayNames.set(id, null);
-          }
-        } catch {
-          shopItemDisplayNames.set(id, null);
-        }
-      }
-    }
-    const enrichedRows = rows.map((row) => ({
-      ...row,
-      ...(Array.isArray(row.sells)
-        ? {
-            sells: row.sells.map((sell) => ({
-              ...sell,
-              displayName: shopItemDisplayNames.get(sell.qualifiedItemId) ?? null,
-            })),
-          }
-        : {}),
-    }));
-    return { ...answer, answer: { ...body, rows: enrichedRows } };
-  };
+  const hydrateShopDisplayNames = createShopDisplayNameHydrator(integration);
   const lookupResult = (
     answer: Readonly<{ source: Readonly<{ snapshotRevision: number | null }> }>,
     available: boolean,

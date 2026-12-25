@@ -20,6 +20,10 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { HostDeploymentManifest } from "../deployment-manifest.js";
+import {
+  type HostMagicContextEmbeddingConfig,
+  resolveHostMagicContextEmbeddingConfig,
+} from "../magic-context-embedding-config.js";
 import { type RuntimeMagicContextRoot, withRuntimeMagicContextRoot } from "../runtime-core.internal.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { SAVE_VISITS_FILE } from "../save-visit-store.js";
@@ -76,7 +80,10 @@ export type CompanionReflectionPlan =
  * because a live reflection is a model call, and it carries no store, root or model capability of its own.
  */
 export type CompanionSessionReflectionDeps = Readonly<{
-  plan?: (root: RuntimeMagicContextRoot) => Promise<CompanionReflectionPlan>;
+  plan?: (
+    root: RuntimeMagicContextRoot,
+    context?: Readonly<{ worldExperienceSummary: string | null }>,
+  ) => Promise<CompanionReflectionPlan>;
 }>;
 
 export type ReflectionSaveScope = Readonly<{ saveId: string | null; totalDays: number | null }>;
@@ -149,9 +156,22 @@ export type CompanionSessionReflectionInput = Readonly<{
   /** Optional save scope and in-game day counter so session-end notes obey save isolation and game-day TTL. */
   saveId?: string | null;
   totalDays?: number | null;
+  /** Optional explicit embedding selection/override; omitted reads the Host environment opt-in. */
+  localEmbedding?: string | null;
+  /** Optional read-only factual summary of observed lived game experience for the reflect prompt. */
+  worldExperienceSummary?: string | null;
   /** How long the whole attempt may take. The reclamation gives it its own step budget too. */
   timeoutMs?: number;
 }>;
+
+const MAX_WORLD_EXPERIENCE_SUMMARY_CHARS = 2_000;
+
+function normalizeWorldExperienceSummary(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.replace(/\r\n?/gu, "\n").trim();
+  if (trimmed.length === 0) return null;
+  return trimmed.slice(0, MAX_WORLD_EXPERIENCE_SUMMARY_CHARS);
+}
 
 /**
  * How long one reflection attempt may take when a launch runs a deferred one.
@@ -187,6 +207,8 @@ export async function reflectCompanionSessionOnce(
 ): Promise<CompanionSessionReflectionOutcome> {
   const timeoutMs = input.timeoutMs ?? DEFAULT_REFLECTION_TIMEOUT_MS;
   const plan = deps.plan;
+  const embeddingConfig = resolveHostMagicContextEmbeddingConfig(input.localEmbedding);
+  const worldExperienceSummary = normalizeWorldExperienceSummary(input.worldExperienceSummary);
   const saveScope = await resolveReflectionSaveScope(input.runtimeCwd, input.saveId, input.totalDays);
   let attempt: CompanionReflectionRun | undefined;
   let preempted = false;
@@ -195,7 +217,9 @@ export async function reflectCompanionSessionOnce(
       withRuntimeMagicContextRoot(
         input.runtimeCwd,
         async (root) => {
-          const planned = plan ? await plan(root) : await planAgainstRuntimeStore(root, saveScope);
+          const planned = plan
+            ? await plan(root, { worldExperienceSummary })
+            : await planAgainstRuntimeStore(root, saveScope, embeddingConfig, worldExperienceSummary);
           if (planned.kind === "terminal") return planned.outcome;
           attempt = planned.attempt;
           // A mount that arrived while the store was being resolved already asked this attempt to yield, and the
@@ -250,7 +274,7 @@ interface ReflectionReadableDb {
 }
 
 const MECHANICAL_DIALOGUE_BLOCKS =
-  /<(world-state|world-facts|execution-result|memory-recall|ctx-search-hint|system-reminder)>[\s\S]*?<\/\1>/gi;
+  /<(world-state|world-facts|execution-result|memory-recall|ctx-search-hint|system-reminder|lived-game-experience)>[\s\S]*?<\/\1>/gi;
 
 function isMeaningfulUserTurn(content: unknown): boolean {
   if (typeof content !== "string") return false;
@@ -312,6 +336,8 @@ function lastReflectRunAt(db: ReflectionReadableDb, projectIdentity: string): nu
 async function planAgainstRuntimeStore(
   root: RuntimeMagicContextRoot,
   saveScope: ReflectionSaveScope,
+  embeddingConfig: HostMagicContextEmbeddingConfig,
+  worldExperienceSummary: string | null,
 ): Promise<CompanionReflectionPlan> {
   // The specifier is spelled here, as a literal, because the production artifact's external-closure gate declares a
   // dynamic import by its emitted argument text and accepts only a canonical JSON string literal or the frozen
@@ -335,7 +361,8 @@ async function planAgainstRuntimeStore(
   const compartments = db.prepare("SELECT COUNT(*) AS n FROM compartments").get() as { n?: number } | undefined;
   const since = lastReflectRunAt(db, projectIdentity);
   const hasFriction = readPhysicalFrictionSummary(root.runtimeCwd, since).length > 0;
-  if ((compartments?.n ?? 0) === 0 && !hasReflectableShortSessionDialogue(db) && !hasFriction) {
+  const hasWorldExperience = worldExperienceSummary !== null;
+  if ((compartments?.n ?? 0) === 0 && !hasReflectableShortSessionDialogue(db) && !hasFriction && !hasWorldExperience) {
     return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
   }
 
@@ -347,7 +374,7 @@ async function planAgainstRuntimeStore(
     projectIdentity,
     registrationOwner,
     harness: "pi",
-    embeddingConfig: { provider: "off" },
+    embeddingConfig,
     memoryEnabled: true,
     // The domain decides the category menu and which categories are accepted; without it the taxonomy falls back
     // to the coding one and a reflection on a companion's history is rejected or misfiled.
@@ -356,6 +383,7 @@ async function planAgainstRuntimeStore(
     readReflectFrictionSummary: ({ since: runSince }: { since: number }) =>
       readPhysicalFrictionSummary(root.runtimeCwd, runSince),
     resolveReflectNoteContext: () => saveScope,
+    ...(worldExperienceSummary === null ? {} : { resolveReflectWorldExperienceSummary: () => worldExperienceSummary }),
     config: dreamer.dreamerRunConfig(loaded.config, loaded.config),
   });
   return Object.freeze({
@@ -430,6 +458,7 @@ type PendingCompanionReflection = Readonly<{
   attempts: number;
   saveId?: string | null;
   totalDays?: number | null;
+  worldExperienceSummary?: string;
 }>;
 
 /** Where one runtime root keeps the reflection it still owes. */
@@ -446,16 +475,18 @@ export function companionReflectionPendingPath(runtimeCwd: string): string {
  */
 export async function recordPendingCompanionReflection(
   runtimeCwd: string,
-  context?: Readonly<{ saveId?: string | null; totalDays?: number | null }>,
+  context?: Readonly<{ saveId?: string | null; totalDays?: number | null; worldExperienceSummary?: string | null }>,
 ): Promise<void> {
   const path = companionReflectionPendingPath(runtimeCwd);
   const resolvedScope = await resolveReflectionSaveScope(runtimeCwd, context?.saveId, context?.totalDays);
+  const worldExperienceSummary = normalizeWorldExperienceSummary(context?.worldExperienceSummary);
   const marker: PendingCompanionReflection = Object.freeze({
     schema: COMPANION_REFLECTION_PENDING_SCHEMA,
     recordedAtMs: Date.now(),
     attempts: 0,
     ...(resolvedScope.saveId !== null ? { saveId: resolvedScope.saveId } : {}),
     ...(resolvedScope.totalDays !== null ? { totalDays: resolvedScope.totalDays } : {}),
+    ...(worldExperienceSummary === null ? {} : { worldExperienceSummary }),
   });
   try {
     await mkdir(dirname(path), { recursive: true });
@@ -485,6 +516,7 @@ export async function runPendingCompanionReflection(
       ...input,
       saveId: input.saveId ?? pending.saveId ?? null,
       totalDays: input.totalDays ?? pending.totalDays ?? null,
+      worldExperienceSummary: input.worldExperienceSummary ?? pending.worldExperienceSummary ?? null,
     },
     deps,
   );
@@ -539,6 +571,9 @@ async function readPendingCompanionReflection(path: string): Promise<PendingComp
       ...(typeof parsed.totalDays === "number" && Number.isSafeInteger(parsed.totalDays) && parsed.totalDays > 0
         ? { totalDays: parsed.totalDays }
         : {}),
+      ...(normalizeWorldExperienceSummary(parsed.worldExperienceSummary) === null
+        ? {}
+        : { worldExperienceSummary: normalizeWorldExperienceSummary(parsed.worldExperienceSummary) as string }),
     });
   } catch {
     await removePendingCompanionReflection(path);

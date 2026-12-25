@@ -6,7 +6,9 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import type { DefaultResourceLoader } from "@earendil-works/pi-coding-agent";
 import { loadHostDeploymentManifest } from "../deployment-manifest.js";
+import { bindWindowsStaleLockReclaimer } from "../path-lock.js";
 import { reloadMagicContextInRuntimeRoot } from "../runtime-core.internal.js";
+import { createBuildWindowsStaleLockReclaimer } from "../windows-stale-lock-reclaimer/index.js";
 import {
   COMPANION_REFLECTION_MAX_ATTEMPTS,
   type CompanionSessionReflectionDeps,
@@ -18,6 +20,8 @@ import {
   reflectCompanionSessionOnce,
   runPendingCompanionReflection,
 } from "./companion-session-reflection.js";
+
+bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 
 /**
  * The reflection runs inside the exit reclamation, so what matters most here is that it cannot become a second
@@ -390,6 +394,45 @@ test("recordPendingCompanionReflection preserves saveId and totalDays from marke
     assert.equal(outcome, "completed");
     assert.equal(capturedSaveId, "farm_save_42");
     assert.equal(capturedTotalDays, 7);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+test("reflectCompanionSessionOnce accepts worldExperienceSummary and forwards it through a persisted reflection marker", async () => {
+  const root = mkdtempSync(join(tmpdir(), "companion-reflection-world-experience-"));
+  try {
+    const summary =
+      "实况回执：成功 3 次，受阻 1 次；去过地点：鹈鹕镇；受阻记录：动作未完成：break_rock（stone_requires_upgrade）";
+    await recordPendingCompanionReflection(root, { worldExperienceSummary: summary });
+    const marker = JSON.parse(readFileSync(companionReflectionPendingPath(root), "utf8")) as {
+      worldExperienceSummary?: string;
+    };
+    assert.equal(marker.worldExperienceSummary, summary);
+
+    let captured: string | null | undefined;
+    const outcome = await runPendingCompanionReflection(
+      { runtimeCwd: root, timeoutMs: 5_000 },
+      {
+        plan: async (_root, context) => {
+          captured = context?.worldExperienceSummary;
+          return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
+        },
+      },
+    );
+    assert.equal(outcome, "not_applicable");
+    assert.equal(captured, summary, "persisted worldExperienceSummary must reach the reflection plan");
+
+    let explicitCaptured: string | null | undefined;
+    await reflectCompanionSessionOnce(
+      { runtimeCwd: root, timeoutMs: 5_000, worldExperienceSummary: "  explicit summary  " },
+      {
+        plan: async (_root, context) => {
+          explicitCaptured = context?.worldExperienceSummary;
+          return Object.freeze({ kind: "terminal" as const, outcome: "not_applicable" as const });
+        },
+      },
+    );
+    assert.equal(explicitCaptured, "explicit summary");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

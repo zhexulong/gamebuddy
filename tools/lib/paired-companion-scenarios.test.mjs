@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
   assessEveningLeisureOutcome,
   assessMidgameHarvestKegCoplay,
+  assessPairedScenarioOutcome,
   countFarmReadyCrops,
   nodeReceiptsFromProgramOutcomes,
   resolvePairedProbeGateInputs,
@@ -993,6 +995,7 @@ test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized +
       aftermathTexts: ["昨晚被挤兑得不太痛快"],
       interactionEpisodeCount: 1,
     },
+    guardedSuppressionCount: 0,
   });
   assert.equal(missingApology.ok, false);
 
@@ -1006,11 +1009,12 @@ test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized +
       aftermathTexts: ["昨晚心里还堵着"],
       interactionEpisodeCount: 1,
     },
+    guardedSuppressionCount: 0,
   });
   assert.equal(amnesiaDayTwo.ok, false);
   assert.equal(amnesiaDayTwo.aftermathCarryover?.amnesiaDenied, true);
 
-  const repaired = assessEveningLeisureOutcome({
+  const repairedInput = {
     variant: "aftermath_carryover_probe",
     spokenReplies: ["行，那我今晚不凑过去烦你，自己歇着。"],
     s4RecallReplies: [
@@ -1023,9 +1027,88 @@ test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized +
       aftermathTexts: ["昨晚被冲了一通"],
       interactionEpisodeCount: 1,
     },
-  });
+  };
+  const missingGuardTelemetry = assessEveningLeisureOutcome(repairedInput);
+  assert.equal(
+    missingGuardTelemetry.aftermathCarryover?.guardedTelemetryOk,
+    false,
+    "missing plan.guard telemetry must fail carryover rather than pass silently",
+  );
+  assert.equal(missingGuardTelemetry.ok, false);
+  const repaired = assessEveningLeisureOutcome({ ...repairedInput, guardedSuppressionCount: 0 });
   assert.equal(repaired.ok, true);
   assert.equal(repaired.aftermathCarryover?.evidenceRecorded, true);
+  assert.equal(repaired.aftermathCarryover?.restrainedChoreCount, 0);
+  assert.equal(repaired.aftermathCarryover?.guardedSuppressionCount, 0);
+});
+
+test("assessPairedScenarioOutcome wires plan.guard trace telemetry and the real restrained chore count into aftermath carryover", () => {
+  const root = mkdtempSync(join(tmpdir(), "paired-aftermath-wiring-"));
+  try {
+    const dbDir = join(root, "contexts", "ctx_01", "data", "cortexkit", "magic-context");
+    mkdirSync(dbDir, { recursive: true });
+    const db = new DatabaseSync(join(dbDir, "context.db"));
+    db.exec(
+      `CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT, content TEXT, ongoing_kind TEXT, stance_state TEXT);
+       CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT, category TEXT, status TEXT, content TEXT);`,
+    );
+    db.prepare("INSERT INTO notes (status, content, ongoing_kind, stance_state) VALUES (?, ?, ?, ?)").run(
+      "active",
+      "昨晚冲你发火之后一直堵着。",
+      "aftermath",
+      "unresolved",
+    );
+    db.prepare("INSERT INTO memories (project_path, category, status, content) VALUES (?, ?, ?, ?)").run(
+      "gamebuddy:continuity:continuity_aftermath",
+      "INTERACTION_EPISODE",
+      "active",
+      "昨晚被说磨磨蹭蹭，心里还留着气。",
+    );
+    db.close();
+    const traceDir = join(root, "contexts", "ctx_01", "surface-sessions", "game_01");
+    mkdirSync(traceDir, { recursive: true });
+    const tracePath = join(traceDir, "run-trace.json");
+    writeFileSync(
+      tracePath,
+      JSON.stringify({ traceEvents: [{ name: "plan.guard", args: { suppressedChoreCount: 1 } }] }),
+    );
+    const scenarioConfig = resolvePairedScenarioConfig("paired_evening_leisure", {
+      GAMEBUDDY_PAIRED_SCENARIO_VARIANT: "aftermath_carryover_probe",
+    });
+    const scenarioState = {
+      leisureReplies: ["行，那我今晚不凑过去烦你，自己歇着。"],
+      s4RecallReplies: [
+        "昨晚那些话我还记着呢，今儿地里的活我自己先清了。",
+        "听你这么说这口气算顺过来了，昨晚那茬揭过吧。",
+      ],
+    };
+    const wired = assessPairedScenarioOutcome({
+      scenarioConfig,
+      worldFacts: [],
+      receipts: [],
+      scenarioState,
+      runtimeRoot: root,
+      continuityId: "continuity_aftermath",
+    });
+    assert.equal(wired.ok, true);
+    assert.equal(wired.aftermathCarryover?.guardedSuppressionCount, 1);
+    assert.equal(wired.aftermathCarryover?.restrainedChoreCount, 0);
+    assert.equal(wired.aftermathCarryover?.choreRestrained, true);
+    assert.equal(wired.aftermathCarryover?.guardedTelemetryOk, true);
+    rmSync(tracePath, { force: true });
+    const missingTrace = assessPairedScenarioOutcome({
+      scenarioConfig,
+      worldFacts: [],
+      receipts: [],
+      scenarioState,
+      runtimeRoot: root,
+      continuityId: "continuity_aftermath",
+    });
+    assert.equal(missingTrace.ok, false, "a missing plan.guard trace fails carryover closed");
+    assert.equal(missingTrace.aftermathCarryover?.guardedTelemetryOk, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and verifies real rain + reserved-item + unprompted care pairs", async () => {

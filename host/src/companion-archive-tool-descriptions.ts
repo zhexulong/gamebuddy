@@ -46,7 +46,7 @@ export const COMPANION_ARCHIVE_TOOL_DESCRIPTIONS: Readonly<
   ctx_note: Object.freeze({
     why: "the session and project scratchpad schema for unfinished multi-turn and deferred entries",
     description:
-      'Cross-turn scratchpad for unfinished multi-turn threads, deferred items, and open reminders until resolved or dismissed.\n\nFirst line is the short title (under 80 chars), followed by detail. Operations:\n- write: save a new note (content required)\n- read: one row per note — `#id · age · title` — pass note_ids to read full bodies; limit/offset page; filter selects other statuses.\n- update: rewrite a note (note_ids=[N]) to revise or replace outdated text.\n- dismiss: retire 1-50 notes (note_ids) (`To dismiss a stale note: ctx_note(action="dismiss", note_ids=[N])`).',
+      'Cross-turn scratchpad for unfinished multi-turn threads, deferred items, and open reminders until resolved or dismissed.\n\nFirst line is the short title (under 80 chars), followed by detail. Operations:\n- write: save a new note (content required)\n- read: one row per note — `#id · age · title` — pass note_ids to read full bodies; limit/offset page; filter selects other statuses.\n- update: rewrite a note (note_ids=[N]) to revise or replace outdated text.\n- dismiss: retire 1-50 notes (note_ids) (`To dismiss a stale note: ctx_note(action="dismiss", note_ids=[N])`).\n\nAn `EMOTIONAL_AFTERMATH` note records a relational stance from <emotional-aftermath>, not a command or a script: reconcile or soften it through what is actually said and done, and do not dismiss it as resolved while the rift is still live.',
   }),
   ctx_reduce: Object.freeze({
     why: "the desk-clearing tool adapted so companion turns clear old tool results without coding examples",

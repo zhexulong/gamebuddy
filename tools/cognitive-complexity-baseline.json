@@ -1,6 +1,6 @@
 {
-  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 87 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4656, largest ExecutionManager at 29604 lines / 982 members across 65 partial(s).",
-  "revision": "c5d864f94",
+  "note": "Cognitive complexity and class size recorded from the commit named in `revision`: per member, per class and per type size. Members are keyed by qualified signature (not file:line, so moving a method between the partials of its class is not a new offender, and a lambda by its nearest named owner plus its ordinal, so inserting lines above it is not one either); `file` and `line` are recorded for the reader. A ts member that reads at Biome's ceiling carries `saturated: true`, because 255 is that producer's floor and not a count - it cannot be grown past and it cannot be verified to have held still. An entry may carry a `reason` naming the commit that bought its growth, and `--update` keeps it. Re-record with `node tools/check-cognitive-complexity.mjs --update` in its own commit. The ts numbers come from Biome's complexity/noExcessiveCognitiveComplexity and the cs numbers from this gate's own S3776 implementation over tree-sitter-c-sharp; the two are never compared or summed, so each carries its own `producer`. Every entry here is debt measured on the tree at `revision`, not an accepted value: a recorded value may only shrink, a member that falls to its bound leaves this file, and a class whose structure moved is stale rather than grown. Recorded: 93 ts member(s) over 30 (2 at Biome's ceiling), 61 cs member(s) over 30, 11 class(es) over 200, 28 type(s) over 1000 lines / 40 members. Worst: ts host/src/reference-pipeline-dialogue-web.delegated.ts#dispatch = >=255 (biome saturates at 255), cs ExecutionManager.CreateBridgeSnapshot(BridgeSnapshot?) = 192, class ExecutionManager = 4656, largest ExecutionManager at 29604 lines / 982 members across 65 partial(s).",
+  "revision": "add548b54",
   "producers": {
     "ts": "biome 2.2.4 complexity/noExcessiveCognitiveComplexity (maxAllowedComplexity 30 from biome.json)",
     "cs": "SonarSource S3776 over @vscode/tree-sitter-wasm 0.3.1 tree-sitter-c-sharp.wasm, implemented by tools/check-cognitive-complexity.mjs"
@@ -549,7 +549,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#execute",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 549,
+      "line": 560,
       "value": 35,
       "reason": "Pre-existing complexity 34 in game tool execution wrapper recorded when updating the target family allow-list in this file."
     },
@@ -558,7 +558,7 @@
       "language": "ts",
       "name": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts#materializeEnter#lambda14",
       "file": "host/src/composition/stardew/continuity-semantic-game-runtime-materializer/continuity-semantic-game-runtime-materializer.ts",
-      "line": 3618,
+      "line": 3754,
       "value": 48
     },
     {
@@ -570,12 +570,60 @@
       "value": 31
     },
     {
+      "id": "ts:host/src/composition/stardew/stardew-experience-summary.ts#buildMorningValleyDigest",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-experience-summary.ts#buildMorningValleyDigest",
+      "file": "host/src/composition/stardew/stardew-experience-summary.ts",
+      "line": 317,
+      "value": 66
+    },
+    {
       "id": "ts:host/src/composition/stardew/stardew-experience-summary.ts#buildNeutralSummary",
       "language": "ts",
       "name": "host/src/composition/stardew/stardew-experience-summary.ts#buildNeutralSummary",
       "file": "host/src/composition/stardew/stardew-experience-summary.ts",
-      "line": 403,
+      "line": 818,
       "value": 35
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-experience-summary.ts#formatLivedExperienceForReflection",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-experience-summary.ts#formatLivedExperienceForReflection",
+      "file": "host/src/composition/stardew/stardew-experience-summary.ts",
+      "line": 933,
+      "value": 118
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-experience-summary.ts#observeActionOutcome",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-experience-summary.ts#observeActionOutcome",
+      "file": "host/src/composition/stardew/stardew-experience-summary.ts",
+      "line": 740,
+      "value": 73
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-experience-summary.ts#observeWorldFact",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-experience-summary.ts#observeWorldFact",
+      "file": "host/src/composition/stardew/stardew-experience-summary.ts",
+      "line": 882,
+      "value": 56
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-experience-summary.ts#recordSnapshotLivedFacts",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-experience-summary.ts#recordSnapshotLivedFacts",
+      "file": "host/src/composition/stardew/stardew-experience-summary.ts",
+      "line": 637,
+      "value": 41
+    },
+    {
+      "id": "ts:host/src/composition/stardew/stardew-experience-summary.ts#summarizeRecentRhythm",
+      "language": "ts",
+      "name": "host/src/composition/stardew/stardew-experience-summary.ts#summarizeRecentRhythm",
+      "file": "host/src/composition/stardew/stardew-experience-summary.ts",
+      "line": 265,
+      "value": 40
     },
     {
       "id": "ts:host/src/continuity-semantic-chat-runtime-construction/continuity-semantic-chat-runtime-construction.internal.ts#materializeContextForPiSession",
@@ -719,7 +767,7 @@
       "language": "ts",
       "name": "host/src/fact-brief.ts#worldFactLine",
       "file": "host/src/fact-brief.ts",
-      "line": 2024,
+      "line": 2027,
       "value": 62,
       "reason": "recorded at 11e7cc9b: 36 -> 40. `90b1cabf` added the four points first, `9adf97b5`'s merge resolved this file to the side without them (36 again at `9adf97b5` and at `a958bcc3`), and `9801e3f4` (a stalled execution is the Mod's verdict) put them back - so the reading that stands today is that commit's."
     },
@@ -844,8 +892,8 @@
       "language": "ts",
       "name": "host/src/games/stardew/tools/game-tools.ts#hydrateShopDisplayNames",
       "file": "host/src/games/stardew/tools/game-tools.ts",
-      "line": 1334,
-      "value": 33
+      "line": 1145,
+      "value": 32
     },
     {
       "id": "ts:host/src/host-service.ts#CompanionHostService.flushSoon",
@@ -909,7 +957,7 @@
       "language": "ts",
       "name": "host/src/runtime-core.internal.ts#createRuntimeWithFixedToolsCore",
       "file": "host/src/runtime-core.internal.ts",
-      "line": 1151,
+      "line": 1204,
       "value": 168
     },
     {

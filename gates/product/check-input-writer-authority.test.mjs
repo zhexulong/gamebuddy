@@ -170,3 +170,59 @@ test("catches English Layer 4 list formatting and line-phrase bans placed in Hos
     },
   );
 });
+
+test("catches subtractive style-police cliché blacklists in tools/lib gates", () => {
+  withSyntheticWriters(
+    {
+      "tools/lib/fake-style-gate.mjs": `
+        export const ANTI_AI_SLOP_RULES = Object.freeze([]);
+        export function assessAirpStyleCleanliness(text) { return { ok: true, text }; }
+      `,
+    },
+    (root) => {
+      const report = evaluateInputWriterAuthority({ root });
+      assert.equal(report.blocked, null);
+      assert.equal(report.findings.filter((f) => f.kind === "subtractive_style_police").length >= 2, true);
+    },
+  );
+});
+
+test("catches cross-layer prose coaching inside vendor magic-context injection blocks and passes factual schema", () => {
+  withSyntheticWriters(
+    {
+      "host/src/companion-loop.ts": `export const OK = "ok";`,
+      "vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts": `
+        const REUNION_RECALL_DIRECTION = "趁见面顺口提一句，别像背档案一样。";
+        function buildEmotionalAftermathBlock(note: { id: number; content: string }, stance: string) {
+          return \`<emotional-aftermath>\\nstance: \${stance}\\n- #\${note.id} (EMOTIONAL_AFTERMATH): \${note.content}\\n别急着笑脸迎人。\\n</emotional-aftermath>\`;
+        }
+      `,
+    },
+    (root) => {
+      const report = evaluateInputWriterAuthority({ root });
+      assert.equal(report.vendorBlocksExamined, 2);
+      const prose = report.findings.filter((f) => f.kind === "vendor_injection_prose");
+      assert.ok(prose.some((f) => f.match.includes("REUNION_RECALL_DIRECTION")));
+      assert.ok(prose.some((f) => f.match.includes("别急着笑脸迎人")));
+    },
+  );
+
+  withSyntheticWriters(
+    {
+      "host/src/companion-loop.ts": `export const OK = "ok";`,
+      "vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts": `
+        const REUNION_RECALL_DIRECTION = "";
+        const SCENE_CUE_BEHAVIOUR_DIRECTION = "";
+        const WORLD_DRIVE_RECALL_DIRECTION = "";
+        function buildEmotionalAftermathBlock(note: { id: number; content: string }, stance: string) {
+          return \`\${OPEN}\\nstance: \${stance}\\n- #\${String(note.id)} (EMOTIONAL_AFTERMATH): \${note.content}\\n\${CLOSE}\`;
+        }
+      `,
+    },
+    (root) => {
+      const report = evaluateInputWriterAuthority({ root });
+      assert.equal(report.vendorBlocksExamined, 4);
+      assert.deepEqual(report.findings, []);
+    },
+  );
+});

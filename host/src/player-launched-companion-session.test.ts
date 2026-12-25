@@ -172,6 +172,72 @@ test("a confirmed request issues one-time session material and a new tuple reque
   }
 });
 
+test("a new session request for one tuple leaves unrelated save/world/player sessions running", async () => {
+  const root = await mkdtemp(join(tmpdir(), "gamebuddy-player-launched-"));
+  try {
+    const fake = fakeTarget();
+    let sequence = 0;
+    const service = new PlayerLaunchedCompanionSessionService({
+      sessionRoot: root,
+      target: fake.target,
+      sessionIdFactory: () => `session-${++sequence}`,
+      tokenFactory: () => `token-${String(sequence).padStart(20, "0")}`,
+      launchGenerationFactory: () => `generation-${sequence}`,
+    });
+    const first = await hello(service, "connection-a");
+    const firstIssued = await service.handleLine(
+      "connection-a",
+      requestLine(first.challenge, { saveId: "save-1", worldId: "world-1", playerId: "player-1" }),
+    );
+    assert.equal(firstIssued.ok, true);
+    const second = await hello(service, "connection-b");
+    const secondIssued = await service.handleLine(
+      "connection-b",
+      requestLine(second.challenge, {
+        requestId: "request-2",
+        saveId: "save-2",
+        worldId: "world-2",
+        playerId: "player-2",
+      }),
+    );
+    assert.equal(secondIssued.ok, true);
+    assert.equal(secondIssued.type, "session");
+    if (!firstIssued.ok || firstIssued.type !== "session") throw new Error("session_missing");
+    if (!secondIssued.ok || secondIssued.type !== "session") throw new Error("session_missing");
+    assert.notEqual(firstIssued.sessionId, secondIssued.sessionId);
+    assert.deepEqual(fake.stopped, [], "an unrelated tuple must not stop the first session");
+
+    const third = await hello(service, "connection-c");
+    const thirdIssued = await service.handleLine(
+      "connection-c",
+      requestLine(third.challenge, {
+        requestId: "request-3",
+        saveId: "save-1",
+        worldId: "world-1",
+        playerId: "player-1",
+      }),
+    );
+    assert.equal(thirdIssued.ok, true);
+    assert.deepEqual(fake.stopped, [{ sessionId: firstIssued.sessionId, reason: "replaced" }]);
+
+    const endSecond = await hello(service, "connection-d");
+    const ended = await service.handleLine(
+      "connection-d",
+      JSON.stringify({
+        type: "end_session",
+        challenge: endSecond.challenge,
+        requestId: "end-2",
+        sessionId: secondIssued.sessionId,
+        reasonCode: "player_disarmed",
+      }),
+    );
+    assert.deepEqual(ended, { ok: true, type: "ended", requestId: "end-2", sessionId: secondIssued.sessionId });
+    await service.close();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("challenge reuse, failed launch and close fail closed without leaking active material", async () => {
   const root = await mkdtemp(join(tmpdir(), "gamebuddy-player-launched-"));
   try {

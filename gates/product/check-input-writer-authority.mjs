@@ -94,6 +94,34 @@ const FORBIDDEN_WRAPPER_IDENTIFIERS = new Set([
   "cadenceMultiplier",
 ]);
 
+const SUBTRACTIVE_STYLE_POLICE_IDENTIFIERS = new Set([
+  "ANTI_AI_SLOP_RULES",
+  "assessAirpStyleCleanliness",
+  "SLOP_BLACKLIST",
+  "CLICHE_BLACKLIST",
+]);
+
+const VENDOR_DIRECTION_CONSTANTS = new Set([
+  "SCENE_CUE_BEHAVIOUR_DIRECTION",
+  "REUNION_RECALL_DIRECTION",
+  "WORLD_DRIVE_RECALL_DIRECTION",
+]);
+
+const VENDOR_AUTO_SEARCH_REL = "vendor/magic-context/packages/pi-plugin/src/auto-search-pi.ts";
+
+/** Derive tools/lib/*.mjs modules (excluding tests) to catch subtractive style-police gates. */
+export function collectToolsLibFiles(root = REPO_ROOT) {
+  const dir = join(root, "tools", "lib");
+  if (!existsSync(dir)) return [];
+  const files = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith(".mjs") && !entry.name.endsWith(".test.mjs")) {
+      files.push(`tools/lib/${entry.name}`);
+    }
+  }
+  return files.sort();
+}
+
 function isRegexOrPropertyKey(node) {
   const parent = node.parent;
   if (!parent) return false;
@@ -142,6 +170,15 @@ function scanWriterFile(root, relPath, findings) {
         match: node.text,
       });
     }
+    if (ts.isIdentifier(node) && SUBTRACTIVE_STYLE_POLICE_IDENTIFIERS.has(node.text)) {
+      findings.push({
+        code: "input_writer_declares_an_owner",
+        file: relPath,
+        line: lineNumber(sourceFile, node),
+        kind: "subtractive_style_police",
+        match: node.text,
+      });
+    }
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       checkText(node, node.text);
     } else if (ts.isTemplateExpression(node)) {
@@ -154,6 +191,113 @@ function scanWriterFile(root, relPath, findings) {
   }
   visit(sourceFile);
   return literalsExamined;
+}
+
+function scanToolsSubtractiveFile(root, relPath, findings) {
+  const fullPath = join(root, relPath);
+  if (!existsSync(fullPath)) return null;
+  const text = readFileSync(fullPath, "utf8");
+  const sourceFile = ts.createSourceFile(fullPath, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  let identifiersExamined = 0;
+
+  function visit(node) {
+    if (ts.isIdentifier(node)) {
+      identifiersExamined += 1;
+      if (SUBTRACTIVE_STYLE_POLICE_IDENTIFIERS.has(node.text)) {
+        findings.push({
+          code: "input_writer_declares_an_owner",
+          file: relPath,
+          line: lineNumber(sourceFile, node),
+          kind: "subtractive_style_police",
+          match: node.text,
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sourceFile);
+  return identifiersExamined;
+}
+
+/** Verify vendor magic-context recall injection blocks emit only factual schema, zero prose coaching. */
+function scanVendorInjectionBlocks(root, findings) {
+  const fullPath = join(root, VENDOR_AUTO_SEARCH_REL);
+  if (!existsSync(fullPath)) return 0;
+  const text = readFileSync(fullPath, "utf8");
+  const sourceFile = ts.createSourceFile(fullPath, text, ts.ScriptTarget.Latest, true);
+  let blocksExamined = 0;
+
+  function checkAftermathTemplateText(node, raw) {
+    const cleaned = raw.trim();
+    if (!cleaned) return;
+    const lines = cleaned
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      if (
+        line === "stance:" ||
+        line === "-" ||
+        line === "#" ||
+        line === "(EMOTIONAL_AFTERMATH):" ||
+        line === ") (EMOTIONAL_AFTERMATH):" ||
+        /^-[ \t]+#$/u.test(line)
+      ) {
+        continue;
+      }
+      if (/[\u4e00-\u9fa5A-Za-z]{4,}/u.test(line) && !/^(?:stance|EMOTIONAL_AFTERMATH)$/u.test(line)) {
+        findings.push({
+          code: "input_writer_declares_an_owner",
+          file: VENDOR_AUTO_SEARCH_REL,
+          line: lineNumber(sourceFile, node),
+          kind: "vendor_injection_prose",
+          match: line.slice(0, 60),
+        });
+      }
+    }
+  }
+
+  function visit(node) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      VENDOR_DIRECTION_CONSTANTS.has(node.name.text)
+    ) {
+      blocksExamined += 1;
+      const init = node.initializer;
+      if (init && (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init))) {
+        if (init.text.trim().length > 0) {
+          findings.push({
+            code: "input_writer_declares_an_owner",
+            file: VENDOR_AUTO_SEARCH_REL,
+            line: lineNumber(sourceFile, init),
+            kind: "vendor_injection_prose",
+            match: `${node.name.text}=${init.text.trim().slice(0, 48)}`,
+          });
+        }
+      }
+    }
+    if (ts.isFunctionDeclaration(node) && node.name?.text === "buildEmotionalAftermathBlock" && node.body) {
+      blocksExamined += 1;
+      const visitFn = (inner) => {
+        if (ts.isTemplateExpression(inner)) {
+          checkAftermathTemplateText(inner.head, inner.head.text);
+          for (const span of inner.templateSpans) {
+            checkAftermathTemplateText(span.literal, span.literal.text);
+          }
+        } else if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) {
+          if (inner.text.trim().length > 0 && !/^(?:game|chat|\s+|\\s\+)$/u.test(inner.text)) {
+            checkAftermathTemplateText(inner, inner.text);
+          }
+        }
+        ts.forEachChild(inner, visitFn);
+      };
+      visitFn(node.body);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sourceFile);
+  return blocksExamined;
 }
 
 /** Check runtime writer modules under `<root>` for behavioral commands prohibited by `design/input-authority.md`. */
@@ -169,11 +313,21 @@ export function evaluateInputWriterAuthority({ root = REPO_ROOT } = {}) {
     literalsExamined += count;
   }
 
-  if (filesExamined === 0 || literalsExamined === 0) {
+  for (const relPath of collectToolsLibFiles(root)) {
+    const count = scanToolsSubtractiveFile(root, relPath, findings);
+    if (count === null) continue;
+    filesExamined += 1;
+    literalsExamined += count;
+  }
+
+  const vendorBlocksExamined = scanVendorInjectionBlocks(root, findings);
+
+  if (filesExamined === 0 || (literalsExamined === 0 && vendorBlocksExamined === 0)) {
     return {
-      blocked: `empty_population:files=${filesExamined},literals=${literalsExamined}`,
+      blocked: `empty_population:files=${filesExamined},literals=${literalsExamined},vendor_blocks=${vendorBlocksExamined}`,
       filesExamined,
       literalsExamined,
+      vendorBlocksExamined,
       findings: [],
     };
   }
@@ -182,6 +336,7 @@ export function evaluateInputWriterAuthority({ root = REPO_ROOT } = {}) {
     blocked: null,
     filesExamined,
     literalsExamined,
+    vendorBlocksExamined,
     findings,
   };
 }
@@ -192,6 +347,6 @@ runStructuredGateCli({
   evaluate: evaluateInputWriterAuthority,
   blockedText: (report) => `input_writer_authority_blocked: ${report.blocked}`,
   summaryText: (report) =>
-    `input_writer_authority examined_files=${report.filesExamined} literals=${report.literalsExamined} findings=${report.findings.length}`,
+    `input_writer_authority examined_files=${report.filesExamined} literals=${report.literalsExamined} vendor_blocks=${report.vendorBlocksExamined} findings=${report.findings.length}`,
   formatFinding: (f) => `${f.code}:${f.file}:${f.line}:${f.kind}:${f.match}`,
 });

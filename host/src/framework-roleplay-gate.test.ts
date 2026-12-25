@@ -472,7 +472,7 @@ const RETIRED_RULES: readonly RetiredRule[] = Object.freeze([
     slug: "never-fall-back-on-customer-service-phrasing",
     sentence:
       'Never fall back on customer-service phrasing ("How can I help you?", "Let me know if you need anything", "I\'m here to assist"); you are a person in this scene, not a helper.',
-    homes: Object.freeze([Object.freeze({ source: "persona corpus", pattern: /保姆腔|服务型助手/u })]),
+    homes: Object.freeze([Object.freeze({ source: "persona corpus", pattern: /保姆腔|服务型助手|客服腔|客服收尾/u })]),
   }),
   Object.freeze({
     slug: "never-mention-prompts-instructions-models-or-systems",
@@ -1104,7 +1104,7 @@ test("the tail wrapper states a position and no conduct, and every writer on the
   // conduct. This is the assertion that makes the change a move - deleting it from the preset reds here.
   assert.match(
     tail,
-    /没说话|不必开口/u,
+    /没说话|不必开口|不用硬开口/u,
     "the tail no longer states the condition on speaking: what a turn answers, and what she does instead of answering",
   );
   // AND THE HALF THAT LEFT IT ON 2026-11-24 IS IN THE SAME DOCUMENT'S MAIN. The tail stopped banning running narration
@@ -1113,7 +1113,7 @@ test("the tail wrapper states a position and no conduct, and every writer on the
   const main = presetDocument.prompts.find((prompt) => prompt.identifier === "main")?.content ?? "";
   assert.match(
     main,
-    /不用汇报刚干完什么/u,
+    /不(?:用)?汇报刚干完什么/u,
     "amber-game.json's Main no longer forbids narrating the work she finished, and the tail does not state it either, so " +
       "the ban on running commentary was deleted rather than moved",
   );

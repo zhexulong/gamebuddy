@@ -17,6 +17,7 @@ import { Type } from "typebox";
 import { composeFactBrief } from "./fact-brief.js";
 import type { GameConnection, StardewBridgeConnection } from "./game-connection.js";
 import { createIntegrationActionCatalog, type GameIntegrationAdapter } from "./game-integration-adapter.js";
+import { installStardewActionPolicyCatalogueForTest } from "./action-policy/action-policy.test-support.js";
 import { createMaterializedGameCompanionRuntime } from "./game-runtime-fixed-tools.internal.js";
 import { formatGameEnvironmentFacts } from "./game-world-vocabulary.js";
 import { GAMEPLAY_SUBAGENT_MODEL_CONFIG } from "./gameplay-task-subagent.js";
@@ -41,6 +42,7 @@ import {
   MAGIC_CONTEXT_MEMORY_ENABLED,
   MAGIC_CONTEXT_RECALL_ENABLED,
   RUNTIME_PACKAGE_VERSIONS,
+  resolveHostMagicContextEmbeddingConfig,
   resolveMagicContextExtensionEntry,
   resolveRuntimePaths,
 } from "./runtime.js";
@@ -57,6 +59,8 @@ import { createBuildWindowsStaleLockReclaimer } from "./windows-stale-lock-recla
 // path-lock's default resolver rejects repository helpers. Every runtime
 // bootstrap writes an identity profile through the durable path lock, so mint
 // the build-only reclaimer capability once before any test runs.
+installStardewActionPolicyCatalogueForTest();
+
 before(async () => {
   bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
 });
@@ -1787,7 +1791,12 @@ test("runtime loads only Magic Context and preserves a session partition", async
     const config = JSON.parse(
       await readFile(join(runtime.paths.runtimeCwd, ".cortexkit", "magic-context.jsonc"), "utf8"),
     );
+    const userConfig = JSON.parse(
+      await readFile(join(runtime.paths.runtimeCwd, "config", "cortexkit", "magic-context.jsonc"), "utf8"),
+    );
     assert.equal(config.embedding.provider, "off");
+    assert.equal(userConfig.embedding.provider, "off");
+    assert.equal(userConfig.smart_notes.enabled, false);
     assert.equal(MAGIC_CONTEXT_HISTORIAN_ENABLED, true);
     assert.equal(config.historian.disable, undefined);
     assert.equal(
@@ -1963,6 +1972,52 @@ test("internal Historian fixture override can disable automatic authoring withou
     assert.equal(config.memory.enabled, MAGIC_CONTEXT_MEMORY_ENABLED);
     assert.equal(config.memory.auto_promote, MAGIC_CONTEXT_AUTO_PROMOTE_ENABLED);
     assert.equal(config.memory.auto_search.enabled, MAGIC_CONTEXT_RECALL_ENABLED);
+  } finally {
+    runtime.session.dispose();
+  }
+});
+
+test("explicit local embedding opt-in writes local q8 model wiring without changing smart_notes", async () => {
+  const root = await mkdtemp(join(await canonicalTemporaryRoot(), "gamebuddy-local-embedding-opt-in-"));
+  const runtime = await createCompanionRuntime(
+    { ...identity, continuityId: "continuity_local_embedding_01" },
+    root,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    "local_embedding_opt_in",
+    undefined,
+    "game",
+    { localEmbedding: "local" },
+  );
+  try {
+    const expected = {
+      provider: "local",
+      model: "Xenova/bge-small-zh-v1.5",
+      local_dtype: "q8",
+    };
+    const projectConfig = JSON.parse(
+      await readFile(join(runtime.paths.runtimeCwd, ".cortexkit", "magic-context.jsonc"), "utf8"),
+    );
+    const userConfig = JSON.parse(
+      await readFile(join(runtime.paths.runtimeCwd, "config", "cortexkit", "magic-context.jsonc"), "utf8"),
+    );
+    assert.deepEqual(projectConfig.embedding, expected);
+    assert.deepEqual(userConfig.embedding, expected);
+    assert.equal(userConfig.smart_notes.enabled, false);
+    assert.deepEqual(
+      resolveHostMagicContextEmbeddingConfig(undefined, { GAMEBUDDY_LOCAL_EMBEDDING: "local" }),
+      expected,
+    );
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig("para-minilm"), {
+      provider: "local",
+      model: "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+      local_dtype: "q8",
+    });
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), { provider: "off" });
   } finally {
     runtime.session.dispose();
   }

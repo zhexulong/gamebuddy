@@ -30,6 +30,7 @@ import {
   MAGIC_CONTEXT_HISTORIAN_ENABLED,
   MAGIC_CONTEXT_MEMORY_DOMAIN,
   MAGIC_CONTEXT_MEMORY_ENABLED,
+  resolveHostMagicContextEmbeddingConfig,
   type RuntimeSession,
 } from "./runtime.js";
 import { createPresetBindingStore } from "./tavern/preset-binding.js";
@@ -183,7 +184,11 @@ function withDb<T>(dbPath: string, fn: (db: DatabaseSync) => T): T {
   }
 }
 
-async function setupIsolatedRuntime(surface: "game" | "chat", suffix: string) {
+async function setupIsolatedRuntime(
+  surface: "game" | "chat",
+  suffix: string,
+  options?: Readonly<{ localEmbedding?: string | null }>,
+) {
   const root = await canonicalTestRoot(`mc-airp-kv-${suffix}-`);
   pendingRootsForExitCleanup.push(root);
   const continuityId = `continuity_kv_${suffix}`;
@@ -206,6 +211,7 @@ async function setupIsolatedRuntime(surface: "game" | "chat", suffix: string) {
     undefined,
     undefined,
     surface,
+    options?.localEmbedding === undefined ? undefined : { localEmbedding: options.localEmbedding },
   );
   return { root, continuityId, identity, runtime };
 }
@@ -663,6 +669,7 @@ test("AIRP host-vendor boundary: written magic-context config, protected tools, 
     assert.equal(existsSync(projectConfigPath), true);
     assert.equal(existsSync(userConfigPath), true);
     const config = JSON.parse(await readFile(projectConfigPath, "utf8")) as {
+      embedding?: { provider?: string; model?: string; local_dtype?: string };
       memory?: { domain?: string; enabled?: boolean; auto_promote?: boolean };
       system_prompt_injection?: { enabled?: boolean };
       dreamer?: { inject_docs?: boolean; tasks?: Record<string, { schedule?: string }> };
@@ -671,13 +678,16 @@ test("AIRP host-vendor boundary: written magic-context config, protected tools, 
       ceiling_nudge?: boolean;
     };
     const userConfig = JSON.parse(await readFile(userConfigPath, "utf8")) as {
-      embedding?: { provider?: string };
+      embedding?: { provider?: string; model?: string; local_dtype?: string };
+      smart_notes?: { enabled?: boolean };
     };
     assert.equal(
       userConfig.embedding?.provider,
       "off",
       "user-scope config must declare embedding.provider='off' (project-security strips project-tier provider)",
     );
+    assert.deepEqual(config.embedding, { provider: "off" }, "default project embedding config stays off");
+    assert.equal(userConfig.smart_notes?.enabled, false, "smart_notes.enabled stays false");
 
     assert.equal(config.memory?.domain, MAGIC_CONTEXT_MEMORY_DOMAIN);
     assert.equal(MAGIC_CONTEXT_MEMORY_DOMAIN, "ongoing-interaction");
@@ -717,6 +727,54 @@ test("AIRP host-vendor boundary: written magic-context config, protected tools, 
     assert.doesNotMatch(ctxMemoryParams, /PROJECT_RULES/);
     const ctxSearchParams = JSON.stringify(mountedToolsByName.get("ctx_search")?.parameters ?? {});
     assert.doesNotMatch(ctxSearchParams, /git_commit/);
+  } finally {
+    disposeRuntimeBestEffort(runtime);
+  }
+});
+
+test("explicit local Chinese embedding opt-in projects local q8 config while smart_notes stays disabled", async () => {
+  const { runtime } = await setupIsolatedRuntime("game", "local_embedding", { localEmbedding: "local" });
+  try {
+    const projectConfigPath = join(runtime.paths.runtimeCwd, ".cortexkit", "magic-context.jsonc");
+    const userConfigPath = join(runtime.paths.runtimeCwd, "config", "cortexkit", "magic-context.jsonc");
+    const projectConfig = JSON.parse(await readFile(projectConfigPath, "utf8")) as {
+      embedding?: { provider?: string; model?: string; local_dtype?: string };
+    };
+    const userConfig = JSON.parse(await readFile(userConfigPath, "utf8")) as {
+      embedding?: { provider?: string; model?: string; local_dtype?: string };
+      smart_notes?: { enabled?: boolean };
+    };
+    const expected = {
+      provider: "local",
+      model: "Xenova/bge-small-zh-v1.5",
+      local_dtype: "q8",
+    };
+    assert.deepEqual(
+      projectConfig.embedding,
+      expected,
+      "explicit opt-in projects the local q8 model into the project config",
+    );
+    assert.deepEqual(
+      userConfig.embedding,
+      expected,
+      "explicit opt-in projects the local q8 model into the user config",
+    );
+    assert.equal(
+      userConfig.smart_notes?.enabled,
+      false,
+      "smart_notes.enabled stays false under local embedding opt-in",
+    );
+    assert.deepEqual(
+      resolveHostMagicContextEmbeddingConfig(undefined, { GAMEBUDDY_LOCAL_EMBEDDING: "local" }),
+      expected,
+      "GAMEBUDDY_LOCAL_EMBEDDING=local selects the default Chinese model at q8",
+    );
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig("para-minilm"), {
+      provider: "local",
+      model: "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+      local_dtype: "q8",
+    });
+    assert.deepEqual(resolveHostMagicContextEmbeddingConfig(undefined, {}), { provider: "off" });
   } finally {
     disposeRuntimeBestEffort(runtime);
   }

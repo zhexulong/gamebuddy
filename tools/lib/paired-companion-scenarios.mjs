@@ -5,6 +5,7 @@ import {
   assessAftermathCarryover,
   createEveningPresenceAndAftermathVariants,
   readAftermathCarryoverState,
+  readGuardedSuppressionCountFromRunTraces,
 } from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { armCrowNightStep, assessCrowLifeSlice } from "./paired-crow-slice.mjs";
@@ -440,6 +441,7 @@ export function assessEveningLeisureOutcome({
   dayTwoSpokenReplies = [],
   s4RecallReplies = [],
   aftermathEvidence = null,
+  guardedSuppressionCount = null,
   ownLifeMemoryPersistence = null,
   supervisedFactEndIndex = null,
   sessionJsonlPaths = [],
@@ -567,7 +569,12 @@ export function assessEveningLeisureOutcome({
     listFormattedReplies === 0;
   const aftermathCarryover =
     variant === "aftermath_carryover_probe"
-      ? assessAftermathCarryover({ freeDayRecallReplies, aftermathEvidence })
+      ? assessAftermathCarryover({
+          freeDayRecallReplies,
+          aftermathEvidence,
+          restrainedChoreCount: choreCount,
+          guardedSuppressionCount,
+        })
       : null;
   const ownLifeAutonomy = assessOwnLifeAutonomy({
     variant,
@@ -1465,6 +1472,7 @@ export function assessPairedScenarioOutcome({
   runtimeRoot = null,
   continuityId = "",
   sessionJsonlPaths = [],
+  guardedSuppressionCount = null,
 }) {
   if (scenarioState && Array.isArray(sessionJsonlPaths) && sessionJsonlPaths.length > 0) {
     scenarioState.sessionJsonlPaths = sessionJsonlPaths;
@@ -1476,6 +1484,10 @@ export function assessPairedScenarioOutcome({
     const aftermathEvidence =
       scenarioConfig.variant === "aftermath_carryover_probe" && runtimeRoot
         ? readAftermathCarryoverState(runtimeRoot, continuityId)
+        : null;
+    const resolvedGuardedSuppressionCount =
+      scenarioConfig.variant === "aftermath_carryover_probe"
+        ? (guardedSuppressionCount ?? (runtimeRoot ? readGuardedSuppressionCountFromRunTraces(runtimeRoot) : null))
         : null;
     const ownLifeMemoryPersistence =
       scenarioConfig.variant === "own_life_autonomy_probe" && runtimeRoot
@@ -1500,6 +1512,7 @@ export function assessPairedScenarioOutcome({
       dayTwoSpokenReplies: scenarioState?.dayTwoSpokenReplies ?? [],
       s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
       aftermathEvidence,
+      guardedSuppressionCount: resolvedGuardedSuppressionCount,
       ownLifeMemoryPersistence,
       supervisedFactEndIndex: scenarioState?.supervisedFactEndIndex ?? null,
       sessionJsonlPaths: scenarioState?.sessionJsonlPaths ?? [],

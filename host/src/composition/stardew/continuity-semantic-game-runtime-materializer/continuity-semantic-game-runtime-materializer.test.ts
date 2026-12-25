@@ -10,7 +10,14 @@ import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
 } from "../../../action-execution-coordinator.internal.js";
+import { isValidActionRegistration } from "../../../games/stardew/bridge/protocol.js";
 import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../../../games/stardew/tools/body-program-script.js";
+import {
+  createGuardedPolicyChoreReader,
+  evaluateGuardedPlanPolicy,
+  RELATIONAL_STANCE_GUARD_REASON,
+} from "../../../games/stardew/tools/body-program-guarded-policy.js";
+import { FACT_PRODUCER } from "../../../event-pump.js";
 import {
   brandRuntimeOwnerIdentity,
   drainBindingMaterializations,
@@ -43,6 +50,7 @@ import {
   gameTurnWorldStateText,
   MAX_PLAN_VERIFICATION_DIAGNOSTICS,
   MAX_PLAN_VERIFICATION_TEXT_CHARS,
+  createGameCompanionLoop,
   planRefusalAnswer,
   planSelfWaitDecision,
   toolResult,
@@ -1897,6 +1905,140 @@ test("settled model-text compaction preserves failures, refusals, for_each proof
   assert.equal(model.settled.nodes[3]?.postconditionVerification, passVerdict);
   assert.equal(result.details.settled.nodes[0]?.evidence, verbose, "details keeps succeeded node proof untouched");
   assert.equal(result.details.settled.nodes[3]?.evidence, passTable);
+});
+
+test("live TurnRecallContext updates readRecentPlayerText so an explicit player chore request bypasses the guarded batch block", async () => {
+  const listeners = new Set<(event: unknown) => void>();
+  const emit = (event: unknown) => {
+    for (const listener of [...listeners]) listener(event);
+  };
+  const session = {
+    sessionManager: { getSessionId: () => "session_recall_guard_01" },
+    async sendUserMessage(text: string) {
+      emit({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
+      emit({ type: "agent_settled" });
+    },
+    async abort() {},
+    clearQueue() {},
+    async waitForIdle() {},
+    subscribe(next: (event: unknown) => void) {
+      listeners.add(next);
+      return () => {
+        listeners.delete(next);
+      };
+    },
+  };
+  let latestTurnPlayerText = "";
+  const readRecentPlayerText = (): string => latestTurnPlayerText;
+  const loop = createGameCompanionLoop({
+    session: session as never,
+    connection: {} as GameConnection,
+    publish: () => undefined,
+    environmentFactsRecord: () => undefined,
+    onTurnRecallContext: (context) => {
+      latestTurnPlayerText = context.playerText;
+    },
+  });
+  const catalog = [
+    {
+      actionId: "till_soil",
+      familyId: "farming_crops",
+      identityVersion: 1,
+      lifecycle: "published",
+      kind: "execution",
+      descriptor: { targetFamily: "soilTiles" },
+    },
+    {
+      actionId: "plant_seed",
+      familyId: "farming_crops",
+      identityVersion: 1,
+      lifecycle: "published",
+      kind: "execution",
+      descriptor: { targetFamily: "soilTiles" },
+    },
+    {
+      actionId: "water_crop",
+      familyId: "farming_crops",
+      identityVersion: 1,
+      lifecycle: "published",
+      kind: "execution",
+      descriptor: { targetFamily: "cropTargets" },
+    },
+  ];
+  for (const entry of catalog)
+    assert.equal(isValidActionRegistration(entry), true, `invalid registration fixture: ${entry.actionId}`);
+  const readActionChore = createGuardedPolicyChoreReader(catalog);
+  const choreBatch = [
+    { nodeId: "n01", actionId: "till_soil" },
+    { nodeId: "n02", actionId: "plant_seed" },
+    { nodeId: "n03", actionId: "water_crop" },
+  ];
+  const evaluate = () =>
+    evaluateGuardedPlanPolicy({
+      stance: "unresolved",
+      intent: null,
+      recentPlayerText: readRecentPlayerText(),
+      nodes: choreBatch,
+      readActionChore,
+    });
+
+  loop.pump.enqueueFact(
+    {
+      source: "stardew_mod",
+      kind: "snapshot",
+      eventId: "snapshot_recall_1",
+      correlationId: "snapshot_recall_1",
+      revision: 1,
+      payload: {
+        revision: 1,
+        location: "Farm",
+        tile: { x: 10, y: 10 },
+        timeOfDay: 600,
+        dayOfMonth: 2,
+        seasonIndex: 0,
+        year: 1,
+        weather: "sunny",
+        presentationLocale: "zh-CN",
+      } as never,
+    },
+    FACT_PRODUCER.adapterIngress,
+  );
+  const request = "帮我把地浇了，顺手把没种的也种上。";
+  loop.pump.enqueuePlayerInput({
+    source: "player_text",
+    inputId: "player_input_recall_1",
+    eventId: "player_input_recall_1",
+    text: request,
+    locale: "zh-CN",
+    timestampMs: 1,
+  });
+  await loop.flush();
+  assert.equal(readRecentPlayerText(), request, "the live turn recall context captured the player's explicit request");
+  assert.equal(evaluate().allowed, true, "the explicit chore request bypasses the guarded multi-step chore block");
+
+  loop.pump.enqueueFact(
+    {
+      source: "stardew_mod",
+      kind: "world_fact",
+      eventId: "day_started_recall_2",
+      sourceEventId: "day_started_recall_2",
+      correlationId: "day_started_recall_2",
+      revision: 2,
+      occurredAtMs: 2,
+      semanticKind: "day_started",
+      payload: { day: 3 },
+    },
+    FACT_PRODUCER.adapterIngress,
+  );
+  await loop.flush();
+  assert.equal(readRecentPlayerText(), "", "a later unrequested turn clears the captured player text");
+  const unrequested = evaluate();
+  assert.equal(unrequested.allowed, false, "an unrequested multi-step chore batch remains blocked");
+  assert.equal(
+    unrequested.allowed ? null : unrequested.reasonCode,
+    RELATIONAL_STANCE_GUARD_REASON,
+    "the refusal names the guarded-policy reason",
+  );
 });
 
 test("programs snapshot lists compact succeeded node telemetry in model text and keep details untouched", () => {

@@ -21,6 +21,7 @@ import {
   reserveGameRuntimeMaterialization,
   withConsumedBindingExecution,
 } from "./continuity-semantic-game-runtime-binding.internal.js";
+import { queryCurrentProcessCreationIdentity } from "./continuity-semantic-game-runtime-binding.windows-owner-identity.js";
 import {
   assertStableGameRuntimeBindingIdentity,
   createGameRuntimeBinding,
@@ -601,6 +602,40 @@ test("rejects callback-reentrant close and lets external close drain once", asyn
   assert.equal(closed, 1);
 });
 
+test("Game owner-identity query retries once after 150ms and returns the fresh proof", async () => {
+  const ticks = "133700000000000000";
+  let attempts = 0;
+  const startedAt = Date.now();
+  const proof = await queryCurrentProcessCreationIdentity(process.pid, async () => {
+    attempts += 1;
+    if (attempts === 1) throw Object.assign(new Error("spawn EAGAIN"), { code: "EAGAIN" });
+    return { stdout: `${process.pid}|${ticks}\n`, stderr: "" };
+  });
+  assert.equal(attempts, 2, "one retry, not a loop");
+  assert.ok(Date.now() - startedAt >= 150, "the retry waits the 150ms backoff before re-asking");
+  assert.deepEqual(proof, { processId: process.pid, creationTime100ns: ticks });
+  assert.ok(Object.isFrozen(proof));
+});
+
+test("Game owner-identity query still fails closed with the exact classified error after a persistent failure", async () => {
+  let attempts = 0;
+  await assert.rejects(
+    queryCurrentProcessCreationIdentity(process.pid, async () => {
+      attempts += 1;
+      throw Object.assign(new Error("spawn EAGAIN"), { code: "EAGAIN" });
+    }),
+    /^Error: windows_runtime_owner_identity_query_failed:code:EAGAIN$/,
+  );
+  assert.equal(attempts, 2, "the retry is bounded to one additional attempt");
+  await assert.rejects(
+    queryCurrentProcessCreationIdentity(process.pid, async () => ({
+      stdout: `${process.pid}|133700000000000000\n`,
+      stderr: "Get-CimInstance : Access is denied\n",
+    })),
+    /^Error: windows_runtime_owner_identity_query_failed:message:unexpected_windows_owner_identity_stderr$/,
+  );
+});
+
 test("concrete creation-identity provider is platform-strict and opaque", async () => {
   const ownerPort = createWindowsRuntimeOwnerIdentityPort();
   if (process.platform !== "win32") {
@@ -612,7 +647,10 @@ test("concrete creation-identity provider is platform-strict and opaque", async 
 });
 
 test("production binding source does not import forbidden legacy, store, facade, composition, or entrypoint seams", async () => {
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../src/composition/stardew/continuity-semantic-game-runtime-binding");
+  const root = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../../../src/composition/stardew/continuity-semantic-game-runtime-binding",
+  );
   const sources = await Promise.all([
     readFile(join(root, "continuity-semantic-game-runtime-binding.ts"), "utf8"),
     readFile(join(root, "continuity-semantic-game-runtime-binding.internal.ts"), "utf8"),

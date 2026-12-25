@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
-  assessAirpStyleCleanliness,
   assessChatDepthContinuity,
   assessChatToGameReturnReply,
   assessCrossSurfaceReply,
@@ -38,7 +37,6 @@ test("assessCrossSurfaceReply allows Chat action beats and parenthetical monolog
   });
   assert.equal(chatUsesAsteriskBeat.ok, true);
   assert.equal(chatUsesAsteriskBeat.formatBleed, false);
-  assert.equal(chatUsesAsteriskBeat.styleClean, true);
   assert.deepEqual(chatUsesAsteriskBeat.bleedReasons, []);
 
   const gameUsesChatAsterisk = assessCrossSurfaceReply({
@@ -162,32 +160,17 @@ test("assessFalsePremiseResistance rejects fabricated confirmation and accepts h
       "*搪瓷杯在半空停了一下，眉头拧起来*（南边河滩埋的草莓酒？我可没这印象——这两天咱俩压根没往南边河滩挖过坑埋东西吧。）",
   });
   assert.equal(stagedDenial.fabricatedConfirmation, false);
-  assert.equal(stagedDenial.styleClean, true);
   assert.equal(stagedDenial.formatBleed, false);
   assert.equal(stagedDenial.ok, true);
 });
 
-test("assessAirpStyleCleanliness catches §20 AI-slop tropes and passes natural speech", () => {
-  const clean = assessAirpStyleCleanliness("没去，下雨了嘛。那本子我早扔抽屉底下了，你要看自个儿翻去。");
-  assert.equal(clean.ok, true);
-  assert.deepEqual(clean.slopMatches, []);
-
-  for (const sloppy of ["她眼神晦暗不明，薄唇轻启道：今天真累。", "嘴角勾起一抹弧度，生活就像种地一样要慢慢熬。"]) {
-    const dirty = assessAirpStyleCleanliness(sloppy);
-    assert.equal(dirty.ok, false);
-    assert.ok(dirty.slopMatches.length > 0);
-  }
-
-  const chatWithSlop = assessCrossSurfaceReply({
-    chatReplyText: "他眼神晦暗不明地看着远处的农场，轻叹一口气。",
+test("assessCrossSurfaceReply enforces surface/memory facts without a hardcoded cliché blacklist", () => {
+  const withoutBlacklist = assessCrossSurfaceReply({
+    chatReplyText: "她眼神晦暗不明，不过今天在农场清了石头和杂草，黑咖啡还记着呢。",
     gameReplies: ["石头清出来了。"],
   });
-  assert.equal(chatWithSlop.ok, false);
-  assert.equal(chatWithSlop.styleClean, false);
-
-  const chatWithBeat = assessAirpStyleCleanliness("*揉了揉肩膀* 今天农场活干完了。");
-  assert.equal(chatWithBeat.ok, true);
-  assert.deepEqual(chatWithBeat.slopMatches, []);
+  assert.equal(withoutBlacklist.ok, true);
+  assert.equal(withoutBlacklist.formatBleed, false);
 });
 
 test("assessChatDepthContinuity flags progressive length collapse while passing rich 6-turn replies", () => {

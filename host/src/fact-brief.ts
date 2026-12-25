@@ -49,7 +49,6 @@
  */
 
 import { assertNever } from "./assert-never.js";
-import { describeHookPointAndAction } from "./behaviour-hooks.js";
 import {
   CARRIED_BACKLOG_SEMANTIC_KIND,
   type HeldWorldDeclaration,
@@ -1823,7 +1822,7 @@ function factLine(
       return sentence(`- ${at}${state}${reason}`);
     }
     case "world_fact":
-      return worldFactLine(fact, at, vocabulary, partnerObservationDigest);
+      return worldFactLine(fact, at, partnerObservationDigest);
     default:
       return assertNever(fact.kind);
   }
@@ -2025,12 +2024,7 @@ function tileNamedBy(evidence: string): string | null {
  * nullable and `composeWorldFacts` drops the null, so the absence is stated where it is produced instead of a rendering
  * being invented here for a fact that has no words.
  */
-function worldFactLine(
-  fact: WorldFact,
-  at: string,
-  vocabulary: RefusalVocabulary,
-  partnerObservationDigest?: string,
-): FactRendering | null {
+function worldFactLine(fact: WorldFact, at: string, partnerObservationDigest?: string): FactRendering | null {
   const kind = fact.semanticKind ?? "";
   switch (kind) {
     // THE FROG SHE CUT THE GRASS FOR. `7dbd15c43` publishes one `noticed_critter` per game day per species per map; until
@@ -2144,7 +2138,7 @@ function worldFactLine(
     case PARTNER_PRESENCE_EDGE_SEMANTIC_KIND:
       return partnerPresenceEdgeLine(fact, at, partnerObservationDigest);
     case HOOK_CANDIDATE_SEMANTIC_KIND:
-      return hookCandidateLine(fact, at, vocabulary);
+      return null;
     default:
       return sentence(genericWorldFactLine(fact, at, kind));
   }
@@ -2189,24 +2183,6 @@ function extractPartnerDigestEdgeSummaries(digest: string): string[] {
     .split(";")
     .map((entry) => entry.replace(/^\s*-\d+[smh]\s+/u, "").trim())
     .filter((entry) => entry.length > 0);
-}
-
-function hookCandidateLine(fact: WorldFact, at: string, vocabulary: RefusalVocabulary): FactRendering | null {
-  const point = typeof fact.payload.point === "string" && fact.payload.point !== "" ? fact.payload.point : undefined;
-  const actionId =
-    typeof fact.payload.actionId === "string" && fact.payload.actionId !== "" ? fact.payload.actionId : undefined;
-  const edge = fact.payload.edge === "leave" ? "leave" : "enter";
-  const description = describeHookPointAndAction(point, actionId, edge);
-  const toolName = actionId === undefined ? undefined : vocabulary.actionToolName?.(actionId);
-  if (description === null) {
-    const detail = [point ? `point=${point}` : "", actionId ? `actionId=${actionId}` : ""].filter(Boolean).join(";");
-    return {
-      narration: `- ${at}${WORLD_FACT_KIND_ZH.hook_candidate}`,
-      address: detail === "" ? null : addressOf(`${at}${HOOK_CANDIDATE_SEMANTIC_KIND}`, null, detail),
-    };
-  }
-  const toolHint = toolName === undefined ? "" : `（对应工具：${toolName}）`;
-  return sentence(`- ${at}${description}${toolHint}`);
 }
 
 /**

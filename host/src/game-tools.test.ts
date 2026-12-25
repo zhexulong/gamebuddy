@@ -5,6 +5,8 @@ import type { StardewBridgeConnection } from "./game-connection.js";
 import { OBSERVATION_SELECTION_ROWS_LIMIT_MAX, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
 import {
   type ActionRegistration,
+  type DataQueryRequest,
+  type DataQueryResult,
   newEnvelope,
   OBSERVATION_LOOK,
   type Scope,
@@ -18,6 +20,7 @@ import { STARDEW_GAME_INTEGRATION_ADAPTER } from "./games/stardew/stardew-game-i
 import { OCCUPANT_CLEARING_ACTIONS } from "./games/stardew/stardew-occupant-clearing.js";
 import { TEST_MOD_REGISTRATIONS } from "./games/stardew/stardew-test-fixtures.js";
 import {
+  createShopDisplayNameHydrator,
   createStardewActionTools,
   createStardewObservationTools,
   DECLARED_ACTION_TOOL_DESCRIPTIONS,
@@ -3103,4 +3106,96 @@ test("offer_gift_to_player states its blocking 60s confirmation dialog cost so i
   assert.match(description, /60\s*s/iu);
   assert.match(description, /blocking/iu);
   assert.match(description, /PendingProposalDialog/u);
+});
+
+test("shop display-name hydration keeps existing names, routes only valid tables, and never caches a failed read", async () => {
+  const requests: DataQueryRequest[] = [];
+  let failBigCraftable13 = true;
+  const hydration = createShopDisplayNameHydrator({
+    dataQuery: async (request): Promise<DataQueryResult> => {
+      requests.push(request);
+      if (failBigCraftable13 && request.table === "BigCraftables" && request.key === "13")
+        throw new Error("transient_reader_failure");
+      const names = new Map([
+        ["BigCraftables:13", "Furnace"],
+        ["Objects:24", "Parsnip"],
+        ["Tools:Hoe", "Hoe"],
+      ]);
+      const name = names.get(`${request.table}:${request.key}`);
+      if (name === undefined) {
+        return {
+          status: "absent_row",
+          table: request.table,
+          population: 1,
+          ids: null,
+          row: null,
+          detail: "absent",
+        };
+      }
+      return {
+        status: "row",
+        table: request.table,
+        population: 1,
+        ids: null,
+        row: { id: request.key ?? "", fields: { name } },
+        detail: null,
+      };
+    },
+  });
+  const input = {
+    answer: {
+      rows: [
+        {
+          targetId: "shop_1",
+          sells: [
+            { qualifiedItemId: "(O)24", displayName: "Existing Parsnip", price: 20 },
+            { qualifiedItemId: "(BC)13", price: 50 },
+            { qualifiedItemId: "(T)Hoe", price: 0 },
+            { qualifiedItemId: "(W)123", price: 0 },
+          ],
+        },
+      ],
+    },
+  };
+  type Hydrated = {
+    answer: {
+      rows: {
+        sells: { qualifiedItemId: string; displayName?: string | null; price?: number | null }[];
+      }[];
+    };
+  };
+  const first = (await hydration(input)) as Hydrated;
+  const firstSells = first.answer.rows[0]!.sells;
+  assert.equal(firstSells.length, 4);
+  assert.equal(
+    firstSells[0]?.displayName,
+    "Existing Parsnip",
+    "an existing non-empty displayName is never overwritten",
+  );
+  assert.equal(firstSells[1]?.displayName, null, "a reader error leaves the row without a name");
+  assert.equal(firstSells[2]?.displayName, "Hoe");
+  assert.equal(firstSells[3]?.displayName, null, "an unknown item prefix never queries a content table");
+  assert.deepEqual(requests, [
+    { table: "BigCraftables", key: "13" },
+    { table: "Tools", key: "Hoe" },
+  ]);
+  assert.equal(
+    requests.some((request) => request.table !== "BigCraftables" && request.table !== "Tools"),
+    false,
+    "only valid content tables are queried",
+  );
+
+  failBigCraftable13 = false;
+  const second = (await hydration(input)) as Hydrated;
+  const secondSells = second.answer.rows[0]!.sells;
+  assert.equal(secondSells[0]?.displayName, "Existing Parsnip");
+  assert.equal(secondSells[1]?.displayName, "Furnace", "the failed read was not cached as null and retried");
+  assert.equal(secondSells[2]?.displayName, "Hoe", "a resolved name is reused without re-querying");
+  assert.deepEqual(requests.slice(2), [{ table: "BigCraftables", key: "13" }]);
+
+  const withoutReader = createShopDisplayNameHydrator({});
+  const third = (await withoutReader(input)) as Hydrated;
+  assert.equal(third.answer.rows[0]?.sells[0]?.displayName, "Existing Parsnip");
+  assert.equal(third.answer.rows[0]?.sells[1]?.displayName, null);
+  assert.equal(third.answer.rows[0]?.sells.length, 4, "a missing reader never drops or clobbers rows");
 });
