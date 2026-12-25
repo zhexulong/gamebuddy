@@ -110,7 +110,7 @@ test("a mine ladder refusal reads mineEntranceTargets.kind when fixedInteraction
 });
 
 test("a mine ladder refusal names the owning action as its remedy", () => {
-  const down = compile("builder.use_mine_ladder({ x: 8, y: 9 });");
+  const down = compile("builder.exit_mine({ x: 8, y: 9 });");
   assert.equal(down.status, "refused");
   assert.deepEqual(down.status === "refused" ? down.refusal.remedy : null, {
     token: "use_a_different_action",
@@ -120,6 +120,6 @@ test("a mine ladder refusal names the owning action as its remedy", () => {
   assert.equal(up.status, "refused");
   assert.deepEqual(up.status === "refused" ? up.refusal.remedy : null, {
     token: "use_a_different_action",
-    data: "use_mine_ladder",
+    data: "exit_mine",
   });
 });

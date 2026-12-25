@@ -134,7 +134,7 @@ test("Game mount reads pinned relationship tone and unpinned proposal from conti
   );
   try {
     const proposalPrompt = proposalMount.session.systemPrompt;
-    assert.match(proposalPrompt, /<<<SHARED PREMISES - SOMETHING TO NOTICE/u);
+    assert.match(proposalPrompt, /<<<SHARED PREMISES EVIDENCE/u);
     assert.equal(proposalPrompt.includes("记忆面板"), false);
   } finally {
     proposalMount.session.dispose();
@@ -182,7 +182,7 @@ test("Game mount reads pinned relationship tone and unpinned proposal from conti
   try {
     const tonePrompt = toneMount.session.systemPrompt;
     assert.match(tonePrompt, /<<<SHARED PREMISES\n跟他说话不用再客套，忙完各自歇脚时多聊几句\nSHARED PREMISES>>>/u);
-    assert.equal(tonePrompt.includes("<<<SHARED PREMISES - SOMETHING TO NOTICE"), false);
+    assert.equal(tonePrompt.includes("<<<SHARED PREMISES EVIDENCE"), false);
   } finally {
     toneMount.session.dispose();
   }

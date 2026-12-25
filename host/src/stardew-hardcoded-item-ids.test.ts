@@ -297,6 +297,11 @@ const EXEMPTIONS: readonly Exemption[] = Object.freeze([
     reason: "declarative scenario fixture kit provisioning; anchored by PairedCompanionFixtureRegistrationTests",
   }),
   Object.freeze({
+    file: "integrations/stardew/PairedCompanionWorkshopSetup.cs",
+    literal: "(O)771",
+    reason: "declarative scenario fixture kit provisioning; anchored by PairedCompanionFixtureRegistrationTests",
+  }),
+  Object.freeze({
     file: "integrations/stardew/farmhandexecutioncontroller.buildfarmbuildingactions.cs",
     literal: "(O)590",
     reason: "engine-special item or single Mod handler switch; anchored by its own handler tests",
