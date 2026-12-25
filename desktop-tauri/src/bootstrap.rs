@@ -1,3 +1,5 @@
+#![cfg_attr(not(test), allow(dead_code))]
+
 use std::fmt;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
@@ -1224,5 +1226,20 @@ mod tests {
             }
             other => panic!("expected refusal, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn reserved_bootstrap_helpers_remain_addressable() {
+        assert_eq!(COMPOSED_PROFILE, "composed-reference-game");
+        let refusal = BootstrapRefusal {
+            status: 409,
+            code: Some("code".to_owned()),
+            body_cause: Some("body_cause".to_owned()),
+            problem_cause: None,
+            header_cause: Some("header_cause".to_owned()),
+        };
+        assert_eq!(refusal.effective_cause(), Some("header_cause"));
+        let client = BootstrapClient::with_timeouts(Duration::from_secs(1), Duration::from_secs(1));
+        assert!(format!("{client:?}").contains("disabled"));
     }
 }

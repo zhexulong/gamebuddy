@@ -1,16 +1,28 @@
+#![cfg_attr(not(test), allow(dead_code))]
+
 #[cfg(windows)]
 mod windows_job {
-    use std::ffi::c_void;
+    use std::ffi::{c_void, OsStr};
     use std::io;
-    use std::mem::size_of;
+    use std::mem::{size_of, zeroed};
+    use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::AsRawHandle;
+    use std::path::Path;
     use std::process::Child;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
         SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        CreateProcessW, GetExitCodeProcess, ResumeThread, TerminateProcess, WaitForSingleObject,
+        CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, INFINITE,
+        PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW,
     };
 
     pub struct JobObject {
@@ -21,6 +33,60 @@ mod windows_job {
     unsafe impl Send for JobObject {}
     unsafe impl Sync for JobObject {}
 
+    pub struct JobChild {
+        process: HANDLE,
+        pid: u32,
+    }
+
+    // The wrapper exclusively owns one process handle returned by CreateProcessW.
+    unsafe impl Send for JobChild {}
+
+    impl JobChild {
+        pub fn id(&self) -> u32 {
+            self.pid
+        }
+
+        pub fn wait(&self, timeout_ms: u32) -> io::Result<Option<u32>> {
+            let waited = unsafe { WaitForSingleObject(self.process, timeout_ms) };
+            match waited {
+                WAIT_OBJECT_0 => {
+                    let mut code = 0_u32;
+                    if unsafe { GetExitCodeProcess(self.process, &mut code) } == 0 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    Ok(Some(code))
+                }
+                WAIT_TIMEOUT => Ok(None),
+                _ => Err(io::Error::last_os_error()),
+            }
+        }
+
+        pub fn wait_exit(&self) -> io::Result<u32> {
+            self.wait(INFINITE)?.ok_or_else(|| {
+                io::Error::other("WaitForSingleObject returned WAIT_TIMEOUT for INFINITE")
+            })
+        }
+
+        pub fn terminate(&self) -> io::Result<()> {
+            if unsafe { TerminateProcess(self.process, 1) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        }
+    }
+
+    impl Drop for JobChild {
+        fn drop(&mut self) {
+            unsafe {
+                if self.wait(0).map(|exited| exited.is_none()).unwrap_or(true) {
+                    let _ = TerminateProcess(self.process, 1);
+                }
+                let _ = WaitForSingleObject(self.process, 5_000);
+                let _ = CloseHandle(self.process);
+            }
+        }
+    }
+
     impl JobObject {
         pub fn new_kill_on_close() -> io::Result<Self> {
             let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
@@ -28,7 +94,7 @@ mod windows_job {
                 return Err(io::Error::last_os_error());
             }
             let job = Self { handle };
-            let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+            let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
             limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             let configured = unsafe {
                 SetInformationJobObject(
@@ -44,6 +110,13 @@ mod windows_job {
             Ok(job)
         }
 
+        #[cfg(test)]
+        pub fn invalid_handle_for_test() -> Self {
+            Self {
+                handle: std::ptr::null_mut(),
+            }
+        }
+
         pub fn assign_child(&self, child: &Child) -> io::Result<()> {
             let process = child.as_raw_handle() as HANDLE;
             let assigned = unsafe { AssignProcessToJobObject(self.handle, process) };
@@ -51,6 +124,93 @@ mod windows_job {
                 return Err(io::Error::last_os_error());
             }
             Ok(())
+        }
+
+        pub fn spawn_in_job_suspended(
+            &self,
+            exe: &Path,
+            args: &[String],
+            env: &[(String, String)],
+            inherit_stdio: bool,
+        ) -> io::Result<JobChild> {
+            let application_name = wide_null(exe.as_os_str());
+            let mut command_line = Vec::<u16>::new();
+            append_quoted_argument(&mut command_line, exe.as_os_str());
+            for argument in args {
+                command_line.push(b' ' as u16);
+                append_quoted_argument(&mut command_line, OsStr::new(argument));
+            }
+            command_line.push(0);
+
+            let environment = if env.is_empty() {
+                None
+            } else {
+                Some(build_environment_block(env)?)
+            };
+
+            let mut startup: STARTUPINFOW = unsafe { zeroed() };
+            startup.cb = size_of::<STARTUPINFOW>() as u32;
+            let mut creation_flags = CREATE_SUSPENDED;
+            let inherit_handles = if inherit_stdio {
+                startup.dwFlags = STARTF_USESTDHANDLES;
+                startup.hStdInput = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+                startup.hStdOutput = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+                startup.hStdError = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
+                1
+            } else {
+                creation_flags |= CREATE_NO_WINDOW;
+                0
+            };
+
+            let environment_pointer = match &environment {
+                Some(block) => {
+                    creation_flags |= CREATE_UNICODE_ENVIRONMENT;
+                    block.as_ptr() as *const c_void
+                }
+                None => std::ptr::null(),
+            };
+
+            let mut process_information: PROCESS_INFORMATION = unsafe { zeroed() };
+            let created = unsafe {
+                CreateProcessW(
+                    application_name.as_ptr(),
+                    command_line.as_mut_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    inherit_handles,
+                    creation_flags,
+                    environment_pointer,
+                    std::ptr::null(),
+                    &startup,
+                    &mut process_information,
+                )
+            };
+            if created == 0 {
+                return Err(io::Error::last_os_error());
+            }
+
+            let assigned =
+                unsafe { AssignProcessToJobObject(self.handle, process_information.hProcess) };
+            if assigned == 0 {
+                let error = io::Error::last_os_error();
+                terminate_and_close(process_information);
+                return Err(error);
+            }
+
+            let resumed = unsafe { ResumeThread(process_information.hThread) };
+            unsafe {
+                let _ = CloseHandle(process_information.hThread);
+            }
+            if resumed == u32::MAX {
+                let error = io::Error::last_os_error();
+                terminate_and_close(process_information);
+                return Err(error);
+            }
+
+            Ok(JobChild {
+                process: process_information.hProcess,
+                pid: process_information.dwProcessId,
+            })
         }
     }
 
@@ -61,13 +221,109 @@ mod windows_job {
             }
         }
     }
+
+    fn terminate_and_close(process_information: PROCESS_INFORMATION) {
+        unsafe {
+            let _ = TerminateProcess(process_information.hProcess, 1);
+            let _ = WaitForSingleObject(process_information.hProcess, 5_000);
+            if !process_information.hThread.is_null() {
+                let _ = CloseHandle(process_information.hThread);
+            }
+            let _ = CloseHandle(process_information.hProcess);
+        }
+    }
+
+    fn wide_null(value: &OsStr) -> Vec<u16> {
+        value.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    fn append_quoted_argument(buffer: &mut Vec<u16>, argument: &OsStr) {
+        let units: Vec<u16> = argument.encode_wide().collect();
+        let needs_quotes =
+            units.is_empty() || units.iter().any(|unit| matches!(*unit, 0x20 | 0x09 | 0x22));
+        if !needs_quotes {
+            buffer.extend(units);
+            return;
+        }
+        buffer.push(b'"' as u16);
+        let mut backslashes = 0_usize;
+        for unit in units {
+            if unit == b'\\' as u16 {
+                backslashes += 1;
+                continue;
+            }
+            if unit == b'"' as u16 {
+                for _ in 0..(backslashes * 2 + 1) {
+                    buffer.push(b'\\' as u16);
+                }
+                buffer.push(b'"' as u16);
+                backslashes = 0;
+                continue;
+            }
+            for _ in 0..backslashes {
+                buffer.push(b'\\' as u16);
+            }
+            backslashes = 0;
+            buffer.push(unit);
+        }
+        for _ in 0..(backslashes * 2) {
+            buffer.push(b'\\' as u16);
+        }
+        buffer.push(b'"' as u16);
+    }
+
+    fn uppercase_unit(unit: &u16) -> u16 {
+        if (b'a' as u16..=b'z' as u16).contains(unit) {
+            *unit - (b'a' - b'A') as u16
+        } else {
+            *unit
+        }
+    }
+
+    fn build_environment_block(env: &[(String, String)]) -> io::Result<Vec<u16>> {
+        let mut entries = Vec::with_capacity(env.len());
+        for (key, value) in env {
+            if key.is_empty() || key.contains('=') || key.contains('\0') || value.contains('\0') {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "environment entry is invalid",
+                ));
+            }
+            entries.push((
+                key.encode_utf16().collect::<Vec<_>>(),
+                value.encode_utf16().collect::<Vec<_>>(),
+            ));
+        }
+        entries.sort_by(|left, right| {
+            left.0
+                .iter()
+                .map(uppercase_unit)
+                .cmp(right.0.iter().map(uppercase_unit))
+        });
+        let mut block = Vec::new();
+        for (key, value) in entries {
+            block.extend(key);
+            block.push(b'=' as u16);
+            block.extend(value);
+            block.push(0);
+        }
+        block.push(0);
+        Ok(block)
+    }
 }
 
 #[cfg(windows)]
 pub use windows_job::JobObject;
 
+#[cfg(windows)]
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use windows_job::JobChild;
+
 #[cfg(not(windows))]
 pub struct JobObject;
+
+#[cfg(not(windows))]
+pub struct JobChild;
 
 #[cfg(not(windows))]
 impl JobObject {
@@ -81,10 +337,32 @@ impl JobObject {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::JobObject;
+    use super::{JobChild, JobObject};
+    use std::path::PathBuf;
     use std::process::{Command, Stdio};
     use std::thread;
     use std::time::{Duration, Instant};
+
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
+    use windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE;
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
+
+    fn system32_exe(name: &str) -> PathBuf {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        PathBuf::from(root).join("System32").join(name)
+    }
+
+    fn process_is_gone(pid: u32, timeout_ms: u32) -> bool {
+        let handle = unsafe { OpenProcess(SYNCHRONIZE, 0, pid) };
+        if handle.is_null() {
+            return true;
+        }
+        let waited = unsafe { WaitForSingleObject(handle, timeout_ms) };
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        waited == WAIT_OBJECT_0
+    }
 
     #[test]
     fn spawned_child_dies_when_job_handle_closes() {
@@ -119,5 +397,110 @@ mod tests {
             status.is_some(),
             "child survived after the kill-on-close Job handle was closed"
         );
+    }
+
+    #[test]
+    fn spawn_in_job_suspended_reports_the_exact_child_exit_code() {
+        let job = JobObject::new_kill_on_close().expect("create kill-on-close job");
+        let child = job
+            .spawn_in_job_suspended(
+                &system32_exe("cmd.exe"),
+                &["/D".to_owned(), "/C".to_owned(), "exit 37".to_owned()],
+                &[],
+                false,
+            )
+            .expect("spawn suspended child in job");
+        assert_eq!(child.wait_exit().expect("wait for child exit"), 37);
+    }
+
+    #[test]
+    fn spawn_in_job_suspended_applies_the_declared_environment() {
+        let job = JobObject::new_kill_on_close().expect("create kill-on-close job");
+        let child: JobChild = job
+            .spawn_in_job_suspended(
+                &system32_exe("cmd.exe"),
+                &[
+                    "/D".to_owned(),
+                    "/C".to_owned(),
+                    "exit %GB_TEST_EXIT_CODE%".to_owned(),
+                ],
+                &[("GB_TEST_EXIT_CODE".to_owned(), "11".to_owned())],
+                false,
+            )
+            .expect("spawn suspended child in job with declared environment");
+        let status = child
+            .wait(10_000)
+            .expect("wait child")
+            .expect("child must exit before the timeout");
+        assert_eq!(status, 11);
+    }
+
+    #[test]
+    fn dropping_the_job_child_terminates_the_process() {
+        let job = JobObject::new_kill_on_close().expect("create kill-on-close job");
+        let child = job
+            .spawn_in_job_suspended(
+                &system32_exe("ping.exe"),
+                &["-n".to_owned(), "60".to_owned(), "127.0.0.1".to_owned()],
+                &[],
+                false,
+            )
+            .expect("spawn suspended long-running child");
+        let pid = child.id();
+        assert!(child.wait(0).expect("probe child").is_none());
+        drop(child);
+        assert!(
+            process_is_gone(pid, 5_000),
+            "child process {pid} survived after the job child was dropped"
+        );
+    }
+
+    #[test]
+    fn job_child_can_be_terminated_explicitly() {
+        let job = JobObject::new_kill_on_close().expect("create kill-on-close job");
+        let child = job
+            .spawn_in_job_suspended(
+                &system32_exe("ping.exe"),
+                &["-n".to_owned(), "60".to_owned(), "127.0.0.1".to_owned()],
+                &[],
+                false,
+            )
+            .expect("spawn suspended long-running child");
+        child.terminate().expect("terminate child");
+        let status = child
+            .wait(5_000)
+            .expect("wait terminated child")
+            .expect("terminated child must exit");
+        assert_eq!(status, 1);
+    }
+
+    #[test]
+    fn assignment_failure_terminates_the_suspended_child_before_returning() {
+        let bogus = JobObject::invalid_handle_for_test();
+        let error = bogus
+            .spawn_in_job_suspended(
+                &system32_exe("cmd.exe"),
+                &["/D".to_owned(), "/C".to_owned(), "exit 0".to_owned()],
+                &[],
+                false,
+            )
+            .err()
+            .expect("assignment to an invalid job handle must fail");
+        assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn invalid_environment_entries_are_rejected_before_spawn() {
+        let job = JobObject::new_kill_on_close().expect("create kill-on-close job");
+        let error = job
+            .spawn_in_job_suspended(
+                &system32_exe("cmd.exe"),
+                &["/D".to_owned(), "/C".to_owned(), "exit 0".to_owned()],
+                &[("BAD=KEY".to_owned(), "1".to_owned())],
+                false,
+            )
+            .err()
+            .expect("invalid environment key must be rejected");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     }
 }
