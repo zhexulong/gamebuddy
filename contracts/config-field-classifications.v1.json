@@ -246,6 +246,12 @@
       "name": "samplingTemperature",
       "class": "player_setting",
       "domain": "chat"
+    },
+    {
+      "source": "playerPreference",
+      "name": "localEmbeddingEnabled",
+      "class": "player_setting",
+      "domain": "memory"
     }
   ]
 }

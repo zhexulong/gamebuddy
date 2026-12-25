@@ -3,6 +3,7 @@ import {
   type PlayerPreferenceConsentState,
 } from "../player-preference-consent-states.generated.js";
 import { APPEARANCE_CHOICES, type AppearanceChoice } from "../tavern-appearance-choices.generated.js";
+import { assertNever } from "../assert-never.js";
 import { atomicWriteFile, withPathLock } from "../path-lock.js";
 import { readStrictJsonFile } from "../strict-json-reader.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
@@ -407,6 +408,8 @@ function applyPreferenceUpdate(
       return Object.freeze({ ...current, revision, localEmbeddingEnabled: update.enabled });
     case "setSamplingTemperature":
       return Object.freeze({ ...current, revision, samplingTemperature: update.temperature });
+    default:
+      return assertNever(update);
   }
 }
 
