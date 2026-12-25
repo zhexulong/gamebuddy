@@ -539,6 +539,26 @@ export function loadCheckpointManifest(store, name) {
   return Object.freeze({ storeRoot, checkpointDir, manifest: parsed });
 }
 
+function sleepSyncMs(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function renameDirectoryWithRetry(from, to) {
+  const delays = [50, 100, 200, 400, 800];
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error) {
+      const code = error && typeof error === "object" ? error.code : undefined;
+      if (attempt >= delays.length || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")) {
+        throw error;
+      }
+      sleepSyncMs(delays[attempt]);
+    }
+  }
+}
+
 export function saveCheckpoint({
   name,
   fromRun,
@@ -672,7 +692,7 @@ export function saveCheckpoint({
       if (!overwrite) throw refusal("checkpoint_exists", { name, path: checkpointDir });
       rmSync(checkpointDir, { recursive: true, force: true });
     }
-    renameSync(stagingDir, checkpointDir);
+    renameDirectoryWithRetry(stagingDir, checkpointDir);
     return Object.freeze({ checkpointDir, manifest });
   } catch (error) {
     rmSync(stagingDir, { recursive: true, force: true });
