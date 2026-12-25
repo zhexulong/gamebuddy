@@ -14,7 +14,7 @@ namespace GameBuddy.Stardew;
 /// </summary>
 internal static class HostCrowNightFixture
 {
-    private const int MaxAddCrowsRetries = 32;
+    private const int MaxAddCrowsRetries = 32; // policy-anchor: contracts/policy-bounds.v1.json
     private static int armedTargetDay;
     private static bool inRetry;
     private static int installed;

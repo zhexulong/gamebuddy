@@ -18,7 +18,7 @@ const execFileAsync = promisify(execFile);
 const QUERY_TIMEOUT_MS = 5_000;
 const MAX_QUERY_OUTPUT_BYTES = 256;
 const OWNER_PROOF_LINE = /^([1-9][0-9]{0,9})\|([1-9][0-9]{0,19})\r?\n$/;
-const OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS = 150;
+const OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS = 150; // policy-anchor: host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.private.test.ts
 
 export type WindowsOwnerIdentityQueryRun = () => Promise<Readonly<{ stdout: string; stderr: string }>>;
 

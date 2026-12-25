@@ -50,6 +50,16 @@
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
     },
     {
+      "key": "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=150",
+      "bucket": "heuristic_retry",
+      "evidence": "bounded pause before the single owner-identity re-query; continuity-semantic-game-runtime-binding.private.test.ts asserts the 150ms pause and fresh-proof retry"
+    },
+    {
+      "key": "integrations/stardew/HostCrowNightFixture.cs::MaxAddCrowsRetries=32",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded fixture retry ceiling for the Harmony addCrows crow-loss hook; prevents an unbounded patch retry loop"
+    },
+    {
       "key": "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
       "bucket": "heuristic_retry",
       "evidence": "not yet traced to a consumer; a row leaves this bucket when its authority is named"
@@ -381,6 +391,7 @@
       "host/src/composition/companion-session-reflection.ts::DEFAULT_REFLECTION_TIMEOUT_MS=60000",
       "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=250",
       "host/src/continuity-semantic-chat-runtime/continuity-semantic-chat-runtime-binding.internal.ts::OWNER_IDENTITY_QUERY_TIMEOUT_MS=15000",
+      "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::OWNER_IDENTITY_QUERY_RETRY_BACKOFF_MS=150",
       "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-death.ts::QUERY_TIMEOUT_MS=5000",
       "host/src/composition/stardew/continuity-semantic-game-runtime-binding/continuity-semantic-game-runtime-binding.windows-owner-identity.ts::QUERY_TIMEOUT_MS=5000",
       "host/src/continuity-semantic-production-coordinator/continuity-semantic-production-coordinator.internal.ts::CHAT_RUNTIME_BOOTSTRAP_MATERIALIZATION_DEADLINE_MS=120000",
