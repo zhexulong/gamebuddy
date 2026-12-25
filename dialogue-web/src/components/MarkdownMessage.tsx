@@ -165,15 +165,13 @@ markdown.use({
 /**
  * The sources an image in a reply may be painted from, and the whole policy.
  *
- * `https:` and an inlined raster `data:` URL, and nothing else. `http:` is mixed content on the
- * product's origin plus a request to a third party the player never chose; a relative URL
- * resolves against the shell and would let a reply address the product's own routes; and
- * `data:image/svg+xml` is a document that can carry script, so an SVG is not a raster here.
- * The regexp is the single spelling of the policy: it decides the `src` DOMPurify keeps, and a
- * refused source leaves the `<img>` with its `alt` text and no picture.
+ * Owner ruling (Option B, 2026-12-26): aligned with `SECURITY_HEADERS` `img-src 'self' data:` —
+ * bounded inlined raster `data:` URLs only (`png`/`jpeg`/`gif`/`webp`). Direct `https:` URLs
+ * are refused to prevent third-party tracking pixels; `http:` is mixed content; relative URLs
+ * could address the product's own routes; and `data:image/svg+xml` can carry script.
  */
-const SAFE_IMAGE_SOURCE =
-  /^(?:https:\/\/[\w\-._~:/?#\[\]@!$&'()*+,;=%]+|data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2})$/u;
+const MAX_INLINE_RASTER_DATA_URL_LENGTH = 2_000_000;
+const SAFE_IMAGE_SOURCE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/u;
 
 /**
  * The sanitizer's options, exported so the gate can hold the allowlist against the
@@ -195,7 +193,13 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, attribute) => {
   if (attribute.attrName !== "src") return;
   // `src` is an image's source and nothing else, and it must be one the policy names: the
   // allowlist admits the attribute, this decides which values may hold it.
-  if (node.nodeName !== "IMG" || !SAFE_IMAGE_SOURCE.test(attribute.attrValue)) attribute.keepAttr = false;
+  if (
+    node.nodeName !== "IMG" ||
+    attribute.attrValue.length > MAX_INLINE_RASTER_DATA_URL_LENGTH ||
+    !SAFE_IMAGE_SOURCE.test(attribute.attrValue)
+  ) {
+    attribute.keepAttr = false;
+  }
 });
 
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
