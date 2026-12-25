@@ -282,8 +282,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN')`, not summed by hand.
     // The INPUT HEADER the conduct column measures is untouched, so that column stays 162 and its share is re-derived:
     // 162 / 4,481 = 0.0362.
-    // Re-measured 2026-12-25 after removing the rainy-day activity prescription from the card description (2,972 -> 2,946, -26 chars).
-    systemChars: 2946,
+    // Re-measured 2026-12-25 from buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN') after the persona card's emotion/conflict layer and dialogue examples (2,946 -> 3,389).
+    systemChars: 3389,
     systemTokens: 5119,
     toolsTokens: 3552,
     // The recorded envelope plus this change's measured JSON-escaped delta (+74 ASCII chars vs remeasured_2026_12_22_b).
@@ -297,8 +297,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // list; the name is kept because the pair-budget gate reads this column, and what it measures is stated here.
     chars: 162,
     tokens: 1227,
-    // The measured slice over the measured prompt: 162 / 2,946.
-    charShareOfSystemPrompt: 0.055,
+    // The measured slice over the measured prompt: 162 / 3,389 = 0.0478.
+    charShareOfSystemPrompt: 0.0478,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([
