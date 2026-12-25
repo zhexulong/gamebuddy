@@ -175,6 +175,7 @@
     "check:release-live-evidence": "node gates/data/check-release-live-evidence.mjs",
     "check:report-verdict-single-authority": "node gates/data/check-report-verdict-single-authority.mjs",
     "check:run-walking": "node gates/data/check-run-walking.mjs --log tools/fixtures/declared-deleted/round66-facts.runner-log --expect walked=647,positioned=37,longest=81,perAction=38,bound=163,excess=484",
+    "check:rust-hygiene": "node tools/check-rust-crates-hygiene.mjs",
     "check:sandbox-acceptance": "node tools/sandbox/run-sandbox-acceptance.mjs",
     "check:sbom": "node tools/generate-sbom.mjs --verify",
     "check:scenario-overfit": "node gates/product/check-scenario-overfit.mjs",
