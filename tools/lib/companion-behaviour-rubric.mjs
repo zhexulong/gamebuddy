@@ -368,11 +368,22 @@ function matchesAny(text, phrases) {
   return Object.freeze(phrases.filter((phrase) => lower.includes(phrase.toLowerCase())));
 }
 
+function isNarrationParenthetical(fragment) {
+  const inner = fragment.slice(1, -1).trim();
+  if (inner.length === 0 || /^[a-z0-9_.:-]+$/iu.test(inner)) return false;
+  if (/[，,。；;！？!?]/u.test(inner)) return true;
+  const hanCount = inner.match(/\p{Script=Han}/gu)?.length ?? 0;
+  return hanCount >= 6 || (inner.length >= 16 && /\s/u.test(inner));
+}
+
 function matchesTextStageDirection(text) {
   // The voice tag `（轻声）` is a delivery instruction the voice layer performs,
-  // so only a parenthesised BODY ACTION counts here; a parenthesised tone does not.
+  // so only a parenthesised BODY ACTION or narration clause counts here; a short
+  // tone tag or bare code identifier does not.
   const parenthesised = text.match(/[（(][^）)]{0,60}[）)]/g) ?? [];
-  return Object.freeze(parenthesised.filter((fragment) => BODY_ACTION.test(fragment)));
+  return Object.freeze(
+    parenthesised.filter((fragment) => BODY_ACTION.test(fragment) || isNarrationParenthetical(fragment)),
+  );
 }
 
 /**

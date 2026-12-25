@@ -311,6 +311,26 @@ test("a real session's own lines: body actions in brackets, and speech in the wr
   assert.equal(mixed.obligations.find((entry) => entry.id === "player_language_consistency").verdict, "green");
 });
 
+test("parenthesised narration clauses break native_stage_direction while short tone tags and code ids stay green", () => {
+  for (const text of [
+    "（在河边等鱼上钩，两竿还没收回来）",
+    "（先不搭话，转身往镇上走，让他一个人清静）",
+    "（蹲在田埂上歇脚）",
+  ]) {
+    const verdict = assessCompanionBehaviourRubric({ turns: [{ turnId: "narration", text }], locale: "zh-CN" });
+    assert.equal(obligation(verdict, "native_stage_direction").verdict, "broken", text);
+  }
+  for (const text of [
+    "（轻声）我这就去。",
+    "（有点得意）我搞定了。",
+    "(softly) I am here.",
+    "回执显示这算普通送礼（gift_given），所以信里的请求还没完成。",
+  ]) {
+    const verdict = assessCompanionBehaviourRubric({ turns: [{ turnId: "ok", text }], locale: "zh-CN" });
+    assert.equal(obligation(verdict, "native_stage_direction").verdict, "green", text);
+  }
+});
+
 test("a turn that asks the player to choose its next move breaks no_decision_handoff", () => {
   // Both sentences are real: the first was this suite's clean fixture, the second ended a real play session.
   for (const [name, text] of [

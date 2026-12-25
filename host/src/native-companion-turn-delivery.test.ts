@@ -954,12 +954,16 @@ test("a bubble is a thing said: a turn of dots delivers nothing and says why, an
   ]);
 });
 
-test("deliverTurn passes bracket-only text through untouched so bubble projection collapses it to empty", async () => {
+test("deliverTurn withholds bracket-only text with empty_after_projection so narration never leaks to presentation", async () => {
   const { stripInlineAudioTags } = await import("./companion-speech-dehydration.js");
-  for (const paren of ["（蹲在地头等锄头过完这一截，没吭声）", "（水壶灌满了，一垄一垄往下浇）"]) {
+  for (const paren of [
+    "（蹲在地头等锄头过完这一截，没吭声）",
+    "（水壶灌满了，一垄一垄往下浇）",
+    "（在河边等鱼上钩，两竿还没收回来）",
+  ]) {
     const turn = await driveTurn({ site: `paren:${paren}`, said: [paren] });
-    assert.deepEqual(turn.bubbles, [paren], `${turn.site}: must not prepend a reaction sound to bracket-only text`);
-    assert.equal(stripInlineAudioTags(turn.bubbles[0]!), "", `${turn.site}: bubble projection must collapse to empty`);
+    assert.deepEqual(turn.bubbles, [], `${turn.site}: bracket-only text must not reach presentation or TTS`);
+    assert.deepEqual(turn.names, ["empty_after_projection", "nothing_to_say"]);
   }
   const mixed = await driveTurn({ site: "mixed_tag", said: ["（轻声）种子我已经帮你种好啦。"] });
   assert.deepEqual(mixed.bubbles, ["（轻声）种子我已经帮你种好啦。"]);

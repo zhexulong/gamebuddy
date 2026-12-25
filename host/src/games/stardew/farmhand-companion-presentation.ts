@@ -45,6 +45,19 @@ export function createFarmhandPresentationEpochAdmission(
 
 /** One Magic Context `§N§` self-tag, with the space the model put after it. */
 const MAGIC_CONTEXT_SELF_TAG = /§\d+§\s*/g;
+const PARENTHETICAL_RE = /[（(]([^）)]*)[）)]/gu;
+
+function isNarrationParenthetical(text: string): boolean {
+  const matches = [...text.matchAll(PARENTHETICAL_RE)];
+  if (matches.length === 0) return false;
+  return matches.some((match) => {
+    const inner = (match[1] ?? "").trim();
+    if (inner.length === 0 || /^[a-z0-9_.:-]+$/iu.test(inner)) return false;
+    if (/[，,。；;！？!?]/u.test(inner)) return true;
+    const hanCount = inner.match(/\p{Script=Han}/gu)?.length ?? 0;
+    return hanCount >= 6 || (inner.length >= 16 && /\s/u.test(inner));
+  });
+}
 
 /**
  * Strip Magic Context's `§N§` self-tag from companion text before the player sees it.
@@ -190,7 +203,9 @@ export function createFarmhandCompanionPresentationPort(
         }
         // Fire-and-forget companion-language hook (e.g. streaming TTS). A
         // throwing listener must never fail a presentation that already landed.
-        if (onTextPresented !== undefined) {
+        // Short tone tags (`（轻声）`) still pass when the bubble collapses to empty;
+        // narration clauses (`（在河边等鱼上钩，两竿还没收回来）`) are never spoken aloud.
+        if (onTextPresented !== undefined && (bubbleText.length > 0 || !isNarrationParenthetical(text))) {
           try {
             onTextPresented(text, expression.locale);
           } catch {

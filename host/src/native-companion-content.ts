@@ -783,6 +783,10 @@ export function attachNativeCompanionContent(
       reportMessageText(finalMessage, bubbleSuppressionFor(finalMessage));
       return;
     }
+    if (stripStageDirection && presentIsEmpty(paragraph)) {
+      reportMessageText(finalMessage, "empty_after_projection");
+      return;
+    }
     if (isSilenceOnly(paragraph)) {
       reportMessageText(finalMessage, punctuationOnlyReason(paragraph.length));
       return;

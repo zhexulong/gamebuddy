@@ -264,6 +264,37 @@ test("a piece that is nothing but a direction is not written to the bubble, and 
   assert.deepEqual(voiced, ["（轻声）"]);
 });
 
+test("a narration-only parenthetical is withheld from both the bubble and onTextPresented", async () => {
+  const interruption = createCompanionInterruption();
+  const epoch = createFarmhandPresentationEpochAdmission(interruption);
+  const writes: Record<string, unknown>[] = [];
+  const voiced: string[] = [];
+  const bridge = {
+    state: { snapshot: { revision: 7 } },
+    async presentCompanionText(request: Record<string, unknown>) {
+      writes.push(request);
+    },
+  };
+  const port = createFarmhandCompanionPresentationPort(bridge as never, epoch, (text) => {
+    voiced.push(text);
+  });
+  for (const [index, text] of ["（在河边等鱼上钩，两竿还没收回来）", "（蹲在田埂上歇脚）"].entries()) {
+    await port.present(
+      {
+        surface: "game",
+        expressionId: `expression_narration_only_${index}`,
+        sessionId: "session_narration_only",
+        sourceEventId: `source_narration_only_${index}`,
+        text,
+        locale: "zh-CN",
+      },
+      hostAdmission(),
+    );
+  }
+  assert.deepEqual(writes, []);
+  assert.deepEqual(voiced, []);
+});
+
 test("stripMagicContextSelfTag removes every §N§ marker and leaves clean text untouched", () => {
   // A leading tag the model mimicked (the real form), a tag mid-text where the
   // delta lane joined two pieces, and several markers in one piece.
