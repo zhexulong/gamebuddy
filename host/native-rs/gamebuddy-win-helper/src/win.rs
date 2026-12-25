@@ -54,6 +54,25 @@ pub const COINIT_APARTMENTTHREADED: u32 = 0x2;
 pub const COINIT_DISABLE_OLE1DDE: u32 = 0x4;
 pub const CLSCTX_INPROC_SERVER: u32 = 0x1;
 
+pub const WAIT_OBJECT_0: u32 = 0x0000_0000;
+pub const WAIT_ABANDONED: u32 = 0x0000_0080;
+pub const WAIT_TIMEOUT: u32 = 0x0000_0102;
+pub const ERROR_IO_PENDING: u32 = 997;
+pub const ERROR_OPERATION_ABORTED: u32 = 995;
+pub const ERROR_BROKEN_PIPE: u32 = 109;
+pub const ERROR_PIPE_NOT_CONNECTED: u32 = 233;
+pub const ERROR_PIPE_CONNECTED: u32 = 535;
+pub const ERROR_NO_DATA: u32 = 232;
+pub const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
+
+pub const PIPE_ACCESS_DUPLEX: u32 = 0x0000_0003;
+pub const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
+pub const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x0000_0008;
+pub const PIPE_TYPE_BYTE: u32 = 0x0000_0000;
+pub const PIPE_READMODE_BYTE: u32 = 0x0000_0000;
+pub const PIPE_WAIT: u32 = 0x0000_0000;
+pub const SDDL_REVISION_1: u32 = 1;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct FileTime {
@@ -134,6 +153,34 @@ pub struct ProcessInformation {
     pub thread: Handle,
     pub process_id: u32,
     pub thread_id: u32,
+}
+
+#[repr(C)]
+pub struct SecurityAttributes {
+    pub length: u32,
+    pub security_descriptor: *mut c_void,
+    pub inherit_handle: Bool,
+}
+
+#[repr(C)]
+pub struct Overlapped {
+    pub internal: usize,
+    pub internal_high: usize,
+    pub offset: u32,
+    pub offset_high: u32,
+    pub h_event: Handle,
+}
+
+impl Default for Overlapped {
+    fn default() -> Self {
+        Self {
+            internal: 0,
+            internal_high: 0,
+            offset: 0,
+            offset_high: 0,
+            h_event: 0,
+        }
+    }
 }
 
 #[link(name = "kernel32")]
@@ -244,6 +291,85 @@ extern "system" {
 
     #[link_name = "SetHandleInformation"]
     pub fn set_handle_information(handle: Handle, mask: u32, flags: u32) -> Bool;
+
+    #[link_name = "CreateMutexW"]
+    pub fn create_mutex_w(
+        mutex_attributes: *const c_void,
+        initial_owner: Bool,
+        name: *const u16,
+    ) -> Handle;
+
+    #[link_name = "ReleaseMutex"]
+    pub fn release_mutex(mutex: Handle) -> Bool;
+
+    #[link_name = "CreateNamedPipeW"]
+    pub fn create_named_pipe_w(
+        pipe_name: *const u16,
+        open_mode: u32,
+        pipe_mode: u32,
+        max_instances: u32,
+        out_buffer_size: u32,
+        in_buffer_size: u32,
+        default_time_out: u32,
+        security_attributes: *const SecurityAttributes,
+    ) -> Handle;
+
+    #[link_name = "ConnectNamedPipe"]
+    pub fn connect_named_pipe(pipe: Handle, overlapped: *mut Overlapped) -> Bool;
+
+    #[link_name = "ReadFile"]
+    pub fn read_file(
+        file: Handle,
+        buffer: *mut c_void,
+        bytes_to_read: u32,
+        bytes_read: *mut u32,
+        overlapped: *mut Overlapped,
+    ) -> Bool;
+
+    #[link_name = "WriteFile"]
+    pub fn write_file(
+        file: Handle,
+        buffer: *const c_void,
+        bytes_to_write: u32,
+        bytes_written: *mut u32,
+        overlapped: *mut Overlapped,
+    ) -> Bool;
+
+    #[link_name = "CreateEventW"]
+    pub fn create_event_w(
+        event_attributes: *const c_void,
+        manual_reset: Bool,
+        initial_state: Bool,
+        name: *const u16,
+    ) -> Handle;
+
+    #[link_name = "SetEvent"]
+    pub fn set_event(event: Handle) -> Bool;
+
+    #[link_name = "ResetEvent"]
+    pub fn reset_event(event: Handle) -> Bool;
+
+    #[link_name = "WaitForMultipleObjects"]
+    pub fn wait_for_multiple_objects(
+        count: u32,
+        handles: *const Handle,
+        wait_all: Bool,
+        milliseconds: u32,
+    ) -> u32;
+
+    #[link_name = "CancelIoEx"]
+    pub fn cancel_io_ex(file: Handle, overlapped: *mut Overlapped) -> Bool;
+
+    #[link_name = "GetOverlappedResult"]
+    pub fn get_overlapped_result(
+        file: Handle,
+        overlapped: *mut Overlapped,
+        bytes_transferred: *mut u32,
+        wait: Bool,
+    ) -> Bool;
+
+    #[link_name = "GetCurrentThread"]
+    pub fn get_current_thread() -> Handle;
 }
 
 #[link(name = "advapi32")]
@@ -285,6 +411,31 @@ extern "system" {
         dacl: Pacl,
         sacl: Pacl,
     ) -> u32;
+
+    #[link_name = "ConvertSidToStringSidW"]
+    pub fn convert_sid_to_string_sid_w(sid: Psid, string_sid: *mut *mut u16) -> Bool;
+
+    #[link_name = "ConvertStringSecurityDescriptorToSecurityDescriptorW"]
+    pub fn convert_string_security_descriptor_to_security_descriptor_w(
+        string_sd: *const u16,
+        revision: u32,
+        security_descriptor: *mut Psd,
+        security_descriptor_size: *mut u32,
+    ) -> Bool;
+
+    #[link_name = "ImpersonateNamedPipeClient"]
+    pub fn impersonate_named_pipe_client(pipe: Handle) -> Bool;
+
+    #[link_name = "RevertToSelf"]
+    pub fn revert_to_self() -> Bool;
+
+    #[link_name = "OpenThreadToken"]
+    pub fn open_thread_token(
+        thread: Handle,
+        desired_access: u32,
+        open_as_self: Bool,
+        token: *mut Handle,
+    ) -> Bool;
 }
 
 #[link(name = "ole32")]
@@ -306,6 +457,9 @@ extern "system" {
 
     #[link_name = "CoTaskMemFree"]
     pub fn co_task_mem_free(memory: *mut c_void);
+
+    #[link_name = "CoCreateGuid"]
+    pub fn co_create_guid(guid: *mut Guid) -> HResult;
 }
 
 #[link(name = "shell32")]

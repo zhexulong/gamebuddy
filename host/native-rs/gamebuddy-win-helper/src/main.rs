@@ -1,3 +1,6 @@
+mod broker;
+mod control_pipe;
+mod json;
 mod win;
 
 use std::ffi::{c_void, OsStr, OsString};
@@ -16,6 +19,8 @@ const COMMANDS: &[&str] = &[
     "ensure-owner",
     "run-in-job",
     "pick-folder",
+    "mutex-broker",
+    "control-pipe",
 ];
 
 const ERROR_ACCESS_DENIED: u32 = 5;
@@ -1407,8 +1412,8 @@ fn run(args: &[OsString]) -> Result<String, CliError> {
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    if args.first().and_then(|arg| arg.to_str()) == Some("run-in-job") {
-        match cmd_run_in_job(&args[1..]) {
+    match args.first().and_then(|arg| arg.to_str()) {
+        Some("run-in-job") => match cmd_run_in_job(&args[1..]) {
             Ok(exit_code) => std::process::exit(exit_code),
             Err(error) => {
                 if error.code == "invalid_arguments" {
@@ -1418,7 +1423,22 @@ fn main() {
                 }
                 std::process::exit(1);
             }
-        }
+        },
+        Some("mutex-broker") => match broker::run(&args[1..]) {
+            Ok(()) => std::process::exit(0),
+            Err(error) => {
+                println!("{}", error_json(&error));
+                std::process::exit(1);
+            }
+        },
+        Some("control-pipe") => match control_pipe::run(&args[1..]) {
+            Ok(exit_code) => std::process::exit(exit_code),
+            Err(error) => {
+                println!("{}", error_json(&error));
+                std::process::exit(1);
+            }
+        },
+        _ => {}
     }
     match run(&args) {
         Ok(output) => println!("{}", output),

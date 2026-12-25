@@ -1,12 +1,14 @@
 use std::ffi::{c_void, OsStr, OsString};
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::thread::sleep;
+use std::sync::mpsc::{self, Receiver};
+use std::thread::{self, sleep, JoinHandle};
 use std::time::{Duration, Instant};
 
 const GENERIC_READ: u32 = 0x8000_0000;
@@ -56,6 +58,25 @@ extern "system" {
     fn OpenProcess(desired_access: u32, inherit_handle: i32, process_id: u32) -> isize;
 
     fn TerminateProcess(process: isize, exit_code: u32) -> i32;
+
+    fn WriteFile(
+        file: isize,
+        buffer: *const c_void,
+        bytes_to_write: u32,
+        bytes_written: *mut u32,
+        overlapped: *mut c_void,
+    ) -> i32;
+
+    fn ReadFile(
+        file: isize,
+        buffer: *mut c_void,
+        bytes_to_read: u32,
+        bytes_read: *mut u32,
+        overlapped: *mut c_void,
+    ) -> i32;
+
+    fn CreateMutexW(mutex_attributes: *const c_void, initial_owner: i32, name: *const u16)
+        -> isize;
 }
 
 #[repr(C)]
@@ -422,6 +443,251 @@ fn write_cscript(temp: &TempDir, name: &str, output_line: &str, exit_code: u32) 
     script
 }
 
+fn wide_str(text: &str) -> Vec<u16> {
+    let mut units: Vec<u16> = text.encode_utf16().collect();
+    units.push(0);
+    units
+}
+
+fn wire_json_string(value: &str) -> String {
+    let mut output = String::from("\"");
+    for ch in value.chars() {
+        match ch {
+            '"' => output.push_str("\\\""),
+            '\\' => output.push_str("\\\\"),
+            '\n' => output.push_str("\\n"),
+            '\r' => output.push_str("\\r"),
+            '\t' => output.push_str("\\t"),
+            other => output.push(other),
+        }
+    }
+    output.push('"');
+    output
+}
+
+fn request_id(seed: u64) -> String {
+    format!("00000000-0000-0000-0000-{:012x}", seed)
+}
+
+fn unique_mutex_name(tag: &str) -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!(
+        r"Local\GameBuddy.Host.gbtest-{}-{}-{}",
+        std::process::id(),
+        tag,
+        unique
+    )
+}
+
+fn unique_pipe_name(tag: &str) -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!("gbwh-{}-{}-{}", std::process::id(), tag, unique)
+}
+
+fn broker_command(
+    id: &str,
+    op: &str,
+    name: &str,
+    timeout_ms: u32,
+    target_id: Option<&str>,
+) -> String {
+    let mut line = format!(
+        "{{\"id\":{},\"op\":{},\"name\":{},\"timeoutMs\":{}",
+        wire_json_string(id),
+        wire_json_string(op),
+        wire_json_string(name),
+        timeout_ms
+    );
+    if let Some(target_id) = target_id {
+        line.push_str(&format!(",\"targetId\":{}", wire_json_string(target_id)));
+    }
+    line.push('}');
+    line
+}
+
+struct ChildLines {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    lines: Receiver<String>,
+    reader: Option<JoinHandle<()>>,
+}
+
+impl ChildLines {
+    fn spawn(args: &[&str]) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_gamebuddy-win-helper"))
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn helper");
+        let stdin = child.stdin.take().expect("helper stdin");
+        let stdout = child.stdout.take().expect("helper stdout");
+        let (sender, receiver) = mpsc::channel();
+        let reader = thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        let trimmed = line.trim_end_matches(['\r', '\n']).to_string();
+                        if sender.send(trimmed).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        Self {
+            child,
+            stdin: Some(stdin),
+            lines: receiver,
+            reader: Some(reader),
+        }
+    }
+
+    fn send_line(&mut self, line: &str) {
+        let stdin = self.stdin.as_mut().expect("helper stdin open");
+        stdin
+            .write_all(line.as_bytes())
+            .expect("write helper stdin");
+        stdin.write_all(b"\n").expect("write helper newline");
+        stdin.flush().expect("flush helper stdin");
+    }
+
+    fn read_line(&self) -> String {
+        self.lines
+            .recv_timeout(Duration::from_secs(10))
+            .expect("timed out waiting for helper stdout line")
+    }
+
+    fn read_json(&self) -> Json {
+        let line = self.read_line();
+        Parser::new(&line).parse()
+    }
+
+    fn close_stdin(&mut self) {
+        self.stdin.take();
+    }
+
+    fn wait_exit(&mut self, timeout: Duration) -> std::process::ExitStatus {
+        let deadline = Instant::now() + timeout;
+        loop {
+            match self.child.try_wait().expect("try_wait helper") {
+                Some(status) => return status,
+                None => {
+                    if Instant::now() >= deadline {
+                        let _ = self.child.kill();
+                        let _ = self.child.wait();
+                        panic!("helper did not exit within {:?}", timeout);
+                    }
+                    sleep(Duration::from_millis(20));
+                }
+            }
+        }
+    }
+}
+
+impl Drop for ChildLines {
+    fn drop(&mut self) {
+        self.stdin.take();
+        if let Ok(None) = self.child.try_wait() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+    }
+}
+
+fn create_pipe_client(pipe_name: &str) -> isize {
+    let path = format!(r"\\.\pipe\{}", pipe_name);
+    let path_wide = wide_str(&path);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let handle = unsafe {
+            CreateFileW(
+                path_wide.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                ptr::null(),
+                OPEN_EXISTING,
+                0,
+                0,
+            )
+        };
+        if handle != INVALID_HANDLE_VALUE {
+            return handle;
+        }
+        let error = unsafe { GetLastError() };
+        if Instant::now() >= deadline {
+            panic!(
+                "CreateFileW named pipe client failed with win32 error {}",
+                error
+            );
+        }
+        sleep(Duration::from_millis(20));
+    }
+}
+
+fn pipe_write_all(handle: isize, bytes: &[u8]) {
+    let mut offset = 0usize;
+    while offset < bytes.len() {
+        let mut written = 0u32;
+        let ok = unsafe {
+            WriteFile(
+                handle,
+                bytes[offset..].as_ptr() as *const c_void,
+                (bytes.len() - offset) as u32,
+                &mut written,
+                ptr::null_mut(),
+            )
+        };
+        assert!(
+            ok != 0 && written > 0,
+            "WriteFile to control pipe failed with win32 error {}",
+            unsafe { GetLastError() }
+        );
+        offset += written as usize;
+    }
+}
+
+fn pipe_read_line(handle: isize) -> String {
+    let mut bytes = Vec::new();
+    loop {
+        let mut chunk = [0u8; 256];
+        let mut read = 0u32;
+        let ok = unsafe {
+            ReadFile(
+                handle,
+                chunk.as_mut_ptr() as *mut c_void,
+                chunk.len() as u32,
+                &mut read,
+                ptr::null_mut(),
+            )
+        };
+        assert!(
+            ok != 0,
+            "ReadFile from control pipe failed with win32 error {}",
+            unsafe { GetLastError() }
+        );
+        if read == 0 {
+            break;
+        }
+        bytes.extend_from_slice(&chunk[..read as usize]);
+        if bytes.contains(&b'\n') {
+            break;
+        }
+    }
+    String::from_utf8(bytes).expect("control pipe reply must be UTF-8")
+}
+
 fn snapshot_processes() -> Vec<(u32, u32, String)> {
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
@@ -640,7 +906,7 @@ fn version_contract() {
     assert!(success);
     assert!(json.field("ok").as_bool());
     assert_eq!(json.field("schema").as_str(), "gamebuddy-win-helper/v1");
-    assert_eq!(json.field("version").as_str(), "0.2.0");
+    assert_eq!(json.field("version").as_str(), "0.3.0");
     assert_eq!(json.field("target").as_str(), "x86_64-pc-windows-msvc");
     assert!(json.field("crtStatic").as_bool());
     let commands: Vec<&str> = json
@@ -659,7 +925,9 @@ fn version_contract() {
             "lock-probe",
             "ensure-owner",
             "run-in-job",
-            "pick-folder"
+            "pick-folder",
+            "mutex-broker",
+            "control-pipe"
         ]
     );
 }
@@ -1099,4 +1367,277 @@ fn pick_folder_dry_run_init_verifies_com_dialog_without_ui() {
     assert!(json.field("comInitialized").as_bool());
     assert!(json.field("dialogCreated").as_bool());
     assert!(json.field("released").as_bool());
+}
+
+#[test]
+fn mutex_broker_acquire_duplicate_timeout_release_reacquire_and_eof() {
+    let name = unique_mutex_name("cycle");
+    let mut helper = ChildLines::spawn(&["mutex-broker"]);
+
+    let id1 = request_id(1);
+    helper.send_line(&broker_command(&id1, "acquire", &name, 5000, None));
+    let reply = helper.read_json();
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("id").as_str(), id1);
+    assert_eq!(reply.field("code").as_str(), "acquired");
+
+    let id2 = request_id(2);
+    let started = Instant::now();
+    helper.send_line(&broker_command(&id2, "acquire", &name, 150, None));
+    let reply = helper.read_json();
+    assert!(
+        started.elapsed() >= Duration::from_millis(100),
+        "duplicate acquire must wait for its timeout instead of failing immediately"
+    );
+    assert_eq!(reply.field("id").as_str(), id2);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "timeout");
+
+    let id3 = request_id(3);
+    helper.send_line(&broker_command(&id3, "release", &name, 0, None));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), id3);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "released");
+
+    let id4 = request_id(4);
+    helper.send_line(&broker_command(&id4, "acquire", &name, 5000, None));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), id4);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "acquired");
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "mutex-broker must exit 0 on stdin EOF, got {:?}",
+        status
+    );
+
+    let mut verifier = ChildLines::spawn(&["mutex-broker"]);
+    let id5 = request_id(5);
+    verifier.send_line(&broker_command(&id5, "acquire", &name, 500, None));
+    let reply = verifier.read_json();
+    assert_eq!(reply.field("id").as_str(), id5);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(
+        reply.field("code").as_str(),
+        "acquired",
+        "held mutex must be released on stdin EOF"
+    );
+    let id6 = request_id(6);
+    verifier.send_line(&broker_command(&id6, "release", &name, 0, None));
+    let reply = verifier.read_json();
+    assert_eq!(reply.field("code").as_str(), "released");
+    verifier.close_stdin();
+    let status = verifier.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "verifier helper must exit cleanly, got {:?}",
+        status
+    );
+}
+
+#[test]
+fn mutex_broker_cancels_waiting_acquire_and_reports_held_terminal() {
+    let name = unique_mutex_name("cancel");
+    let mut helper = ChildLines::spawn(&["mutex-broker"]);
+
+    let holder = request_id(11);
+    helper.send_line(&broker_command(&holder, "acquire", &name, 5000, None));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), holder);
+    assert_eq!(reply.field("code").as_str(), "acquired");
+
+    let waiter = request_id(12);
+    helper.send_line(&broker_command(&waiter, "acquire", &name, 30000, None));
+    let cancel = request_id(13);
+    helper.send_line(&broker_command(&cancel, "cancel", &name, 0, Some(&waiter)));
+
+    let replies = [helper.read_json(), helper.read_json()];
+    let waiter_reply = replies
+        .iter()
+        .find(|reply| reply.field("id").as_str() == waiter.as_str())
+        .expect("waiting acquire reply");
+    assert!(!waiter_reply.field("ok").as_bool());
+    assert_eq!(waiter_reply.field("code").as_str(), "cancelled");
+    let cancel_reply = replies
+        .iter()
+        .find(|reply| reply.field("id").as_str() == cancel.as_str())
+        .expect("cancel reply");
+    assert!(cancel_reply.field("ok").as_bool());
+    assert_eq!(cancel_reply.field("code").as_str(), "cancelled");
+    assert_eq!(cancel_reply.field("targetId").as_str(), waiter.as_str());
+    assert_eq!(cancel_reply.field("name").as_str(), name.as_str());
+    assert_eq!(cancel_reply.field("terminal").as_str(), "cancelled");
+
+    let cancel_held = request_id(14);
+    helper.send_line(&broker_command(
+        &cancel_held,
+        "cancel",
+        &name,
+        0,
+        Some(&holder),
+    ));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), cancel_held);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "cancelled");
+    assert_eq!(reply.field("targetId").as_str(), holder.as_str());
+    assert_eq!(reply.field("terminal").as_str(), "held");
+
+    let release = request_id(15);
+    helper.send_line(&broker_command(&release, "release", &name, 0, None));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), release);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "released");
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "mutex-broker must exit 0 on stdin EOF, got {:?}",
+        status
+    );
+}
+
+#[test]
+fn mutex_broker_abandoned_disposition_and_safety_seal() {
+    let name = unique_mutex_name("abandoned");
+    let name_wide = wide_str(&name);
+    let (sender, receiver) = mpsc::channel::<isize>();
+    let owner_thread = thread::spawn(move || {
+        let handle = unsafe { CreateMutexW(ptr::null(), 1, name_wide.as_ptr()) };
+        assert!(
+            handle != 0 && handle != INVALID_HANDLE_VALUE,
+            "CreateMutexW failed with win32 error {}",
+            unsafe { GetLastError() }
+        );
+        sender.send(handle).expect("send abandoned mutex handle");
+    });
+    let original = receiver
+        .recv_timeout(Duration::from_secs(5))
+        .expect("receive mutex handle from owner thread");
+    owner_thread
+        .join()
+        .expect("owner thread exits while owning");
+
+    let mut helper = ChildLines::spawn(&["mutex-broker"]);
+    let id1 = request_id(21);
+    helper.send_line(&broker_command(&id1, "acquire", &name, 5000, None));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), id1);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "abandoned");
+
+    let id2 = request_id(22);
+    helper.send_line(&broker_command(&id2, "safety_seal", &name, 0, Some(&id1)));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), id2);
+    assert!(reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "safety_sealed");
+    assert_eq!(reply.field("targetId").as_str(), id1);
+    assert_eq!(reply.field("name").as_str(), name.as_str());
+    assert_eq!(reply.field("terminal").as_str(), "sealed");
+
+    let id3 = request_id(23);
+    helper.send_line(&broker_command(&id3, "acquire", &name, 100, None));
+    let reply = helper.read_json();
+    assert_eq!(reply.field("id").as_str(), id3);
+    assert!(!reply.field("ok").as_bool());
+    assert_eq!(reply.field("code").as_str(), "acquire_failed");
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "sealed mutex-broker must exit 0 on stdin EOF, got {:?}",
+        status
+    );
+    unsafe {
+        CloseHandle(original);
+    }
+}
+
+#[test]
+fn control_pipe_relays_line_and_reply_then_exits_on_stdin_eof() {
+    let pipe_name = unique_pipe_name("relay");
+    let mut helper = ChildLines::spawn(&["control-pipe", "--pipe-name", &pipe_name]);
+    let client = create_pipe_client(&pipe_name);
+    pipe_write_all(client, b"hello-control-line\n");
+
+    let frame_line = helper.read_line();
+    let frame = Parser::new(&frame_line).parse();
+    let connection_id = frame.field("connectionId").as_str().to_string();
+    assert_eq!(connection_id.len(), 32);
+    assert!(connection_id
+        .bytes()
+        .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+    assert_eq!(frame.field("line").as_str(), "hello-control-line");
+
+    let reply_expected =
+        "{\"ok\":true,\"accepted\":\"player_input\",\"turnOutcome\":\"unobserved\"}";
+    let envelope = format!(
+        "{{\"connectionId\":\"{}\",\"reply\":{}}}",
+        connection_id, reply_expected
+    );
+    helper.send_line(&envelope);
+    let received = pipe_read_line(client);
+    assert_eq!(received.trim_end_matches(['\r', '\n']), reply_expected);
+
+    pipe_write_all(client, b"second-line\n");
+    let second_frame = Parser::new(&helper.read_line()).parse();
+    assert_eq!(second_frame.field("connectionId").as_str(), connection_id);
+    assert_eq!(second_frame.field("line").as_str(), "second-line");
+    let second_reply = "{\"ok\":true}";
+    helper.send_line(&format!(
+        "{{\"connectionId\":\"{}\",\"reply\":{}}}",
+        connection_id, second_reply
+    ));
+    let received = pipe_read_line(client);
+    assert_eq!(received.trim_end_matches(['\r', '\n']), second_reply);
+    unsafe {
+        CloseHandle(client);
+    }
+
+    let second_client = create_pipe_client(&pipe_name);
+    pipe_write_all(second_client, b"reconnect-line\n");
+    let reconnect_frame = Parser::new(&helper.read_line()).parse();
+    let second_connection_id = reconnect_frame.field("connectionId").as_str().to_string();
+    assert_eq!(second_connection_id.len(), 32);
+    assert_ne!(second_connection_id, connection_id);
+    assert_eq!(reconnect_frame.field("line").as_str(), "reconnect-line");
+    let reconnect_reply = "{\"ok\":true,\"accepted\":\"stop_all\"}";
+    helper.send_line(&format!(
+        "{{\"connectionId\":\"{}\",\"reply\":{}}}",
+        second_connection_id, reconnect_reply
+    ));
+    let received = pipe_read_line(second_client);
+    assert_eq!(received.trim_end_matches(['\r', '\n']), reconnect_reply);
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "control-pipe must exit 0 on stdin EOF, got {:?}",
+        status
+    );
+    unsafe {
+        CloseHandle(second_client);
+    }
+}
+
+#[test]
+fn control_pipe_exits_cleanly_on_stdin_eof_without_client() {
+    let pipe_name = unique_pipe_name("idle");
+    let mut helper = ChildLines::spawn(&["control-pipe", "--pipe-name", &pipe_name]);
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "idle control-pipe must exit 0 on stdin EOF, got {:?}",
+        status
+    );
 }

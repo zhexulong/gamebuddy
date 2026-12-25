@@ -14,7 +14,7 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 Release artifact: `target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe`
 
-- Exact size: **247,296 bytes** (241.5 KiB, **0.23583984375 MiB**; `< 500 KiB` and `< 2 MiB`).
+- Exact size: **354,304 bytes** (346.0 KiB, **0.337890625 MiB**; `< 500 KiB` and `< 2 MiB`).
 - License: `MIT OR Apache-2.0`.
 
 ## Dependencies
@@ -31,6 +31,7 @@ Image has the following dependencies:
   USER32.dll
   IPHLPAPI.DLL
   api-ms-win-core-synch-l1-2-0.dll
+  bcryptprimitives.dll
   ntdll.dll
 ```
 
@@ -39,8 +40,9 @@ No external VC++ runtime DLLs (`VCRUNTIME140.dll`, `MSVCP140.dll`, or
 
 ## CLI contract
 
-Every invocation except `run-in-job` child relay writes exactly one JSON line to
-stdout. Success exits `0`. Failure exits nonzero and prints:
+Every invocation except `run-in-job` child relay and the streaming
+`mutex-broker` / `control-pipe` protocols writes exactly one JSON line to stdout.
+Success exits `0`. Failure exits nonzero and prints:
 
 ```json
 { "ok": false, "error": "<code>", "detail": "..." }
@@ -52,7 +54,7 @@ explicitly named child executable; the other subcommands spawn no child process.
 ### `version`
 
 ```json
-{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.2.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder"] }
+{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.3.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe"] }
 ```
 
 ### `inspect-reparse --path <path>`
@@ -197,15 +199,106 @@ Cancelled (`HRESULT_FROM_WIN32(ERROR_CANCELLED)` = `0x800704C7`):
 { "ok": true, "dryRunInit": true, "comInitialized": true, "dialogCreated": true, "released": true }
 ```
 
+### `mutex-broker`
+
+Speaks the exact NDJSON protocol of `windows-named-mutex-broker.ps1` on stdin/stdout.
+Each input line is one JSON object with `id` (36-character lowercase hex/hyphen
+id), `op`, `name` (`Local\GameBuddy.Host.<suffix>`), and `timeoutMs`; `cancel`
+and `safety_seal` add `targetId`. Line length is bounded at 4096 UTF-16 code units.
+Errors use the sidecar codes verbatim: `protocol_line_too_long`,
+`invalid_protocol_json`, `invalid_protocol_shape`, `invalid_protocol_id`,
+`invalid_mutex_name`, `invalid_timeout`, `invalid_cancel_request`,
+`invalid_release_request`, `invalid_safety_seal_request`, and
+`invalid_protocol_operation`.
+
+Commands:
+
+- `acquire` (`timeoutMs` 0..30000): creates/opens the real Win32 named mutex with
+  `CreateMutexW`, waits on a dedicated `GameBuddyNamedMutexOwner` thread using
+  `WaitForSingleObject(50ms)` polling until acquired, timeout, or cancelled, and
+  replies `acquired` (or `abandoned` on `WAIT_ABANDONED`, or `timeout` with
+  `ok: true`). The owning thread holds the handle until `release` or `safety_seal`.
+- `release` (`timeoutMs: 0`): signals the owning thread, releases via
+  `ReleaseMutex`, closes the handle, and replies `released` or `not_held`.
+- `cancel` (`timeoutMs: 0`, `targetId`): cancels a waiting acquire or reports the
+  terminal state (`held`, `cancelled`, `timeout`, `failed`), replying
+  `{"id","ok":true,"code":"cancelled","targetId","name","terminal"}`.
+- `safety_seal` (`timeoutMs: 0`, `targetId`): only when no requests are pending and
+  exactly one abandoned lease is held; moves it to the retained sealed map,
+  lets the owner thread exit, and replies `safety_sealed`/`failed` with
+  `terminal: "sealed"`. Sealed native handles are deliberately retained until
+  process exit, matching the PowerShell sidecar.
+- On stdin EOF all remaining `held` mutex handles are released and closed, then
+  the process exits `0`; terminal records are capped at 128 entries.
+
+Streaming output uses CRLF line endings and PowerShell-compatible JSON string
+escaping so lines are byte-compatible with `Console.Out.WriteLine` aside from
+raw encoding (this helper is UTF-8).
+
+### `control-pipe --pipe-name <name> [--frame-timeout-ms <ms>]`
+
+Creates `\\.\pipe\<name>` (default frame timeout 10000ms, valid range
+100..60000ms) with `PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED |
+FILE_FLAG_FIRST_PIPE_INSTANCE`, max one instance, 16384-byte buffers,
+`PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS`,
+and a protected current-user-only DACL built through
+`ConvertSidToStringSidW` + `ConvertStringSecurityDescriptorToSecurityDescriptorW`
+using the exact `PipeSecurity` SDDL rights mask (`D:P(A;;0x1f019f;;;<SID>)`).
+
+For each accepted connection it generates a 32-character lowercase hex
+`connectionId` via `CoCreateGuid`, reads bounded UTF-8 LF/CRLF frames byte by
+byte with one monotonic per-frame deadline (16384-byte payload limit, CR must
+be followed by LF, empty line forwarded, partial frame/UTF-8 invalid
+fail-closed), and before forwarding the first frame revalidates the client SID
+via `ImpersonateNamedPipeClient` + `OpenThreadToken` + `EqualSid` + `RevertToSelf`.
+
+Emits to stdout:
+
+```json
+{"connectionId":"<id>","line":"<client frame>"}
+```
+
+and reads one reply envelope line from stdin:
+
+```json
+{"connectionId":"<id>","reply":{...}}
+```
+
+validating the matching `connectionId` and non-null `reply`, then writes the
+compact reply JSON back to the client with CRLF termination. Client disconnect
+returns to the single-instance accept loop with a fresh connection id. On stdin
+EOF the active pipe is closed and the process exits `0` cleanly (including while
+idle, waiting for connection, waiting for a frame, or waiting for a reply).
+Runtime frame/SID/envelope failures fail closed with a JSON error line on stderr
+and exit `1` using the sidecar codes: `control_client_frame_timeout`,
+`control_client_frame_invalid`, `client_sid_revalidation_failed`,
+`control_broker_frame_invalid`.
+
+Protocol notes for the TypeScript switch-over:
+
+- On stdin EOF `control-pipe` exits `0` without a reply-line panic; the PowerShell
+  script throws `control_broker_exit` and exits nonzero. Both close the active
+  pipe handle.
+- Startup/argument failures use the helper's single-line JSON error contract on
+  stdout (`invalid_arguments` / `invalid_current_user_control_pipe`); PowerShell
+  throws error records to stderr. Runtime fail-closed failures are JSON on stderr.
+- The helper speaks UTF-8 on stdin/stdout/pipe frames regardless of console code
+  page; PowerShell 5.1 uses its console encoding for redirected stdio. Payload
+  semantics are unchanged for UTF-8 clients.
+- Replies from stdin are reparsed and compact-reserialized preserving property
+  order and raw number spelling, with PowerShell-compatible escaping of
+  `<`, `>`, `&`, and `'`; PowerShell `ConvertFrom-Json | ConvertTo-Json` would
+  additionally normalize some number/array shapes.
+
 ## Tests
 
 `cargo test --target x86_64-pc-windows-msvc` passes:
-**22 passed; 0 failed; 0 ignored** across 2 binaries.
+**27 passed; 0 failed; 0 ignored** across 2 binaries.
 
 - 5 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
   network byte-order decoding, and Windows child command-line quoting.
-- 17 black-box CLI integration tests driving the compiled binary:
-  - `version` contract (schema, `0.2.0`, commands list) and invalid
+- 22 black-box CLI integration tests driving the compiled binary:
+  - `version` contract (schema, `0.3.0`, commands list) and invalid
     command/argument errors.
   - `inspect-reparse` regular file, regular directory, missing path, real
     Windows directory junction created with `FSCTL_SET_REPARSE_POINT` (cleaned
@@ -226,6 +319,12 @@ Cancelled (`HRESULT_FROM_WIN32(ERROR_CANCELLED)` = `0x800704C7`):
     `run-in-job` helper process is killed.
   - `pick-folder --dry-run-init` verifying COM STA + `IFileOpenDialog`
     creation/vtable release without displaying UI.
+  - `mutex-broker` acquire -> duplicate acquire timeout -> release -> reacquire,
+    stdin EOF release verification, cancel waiting acquire + `held` terminal,
+    and real `WAIT_ABANDONED` (`abandoned`) + `safety_seal` behavior.
+  - `control-pipe` real named-pipe client connect, frame relay, exact reply
+    delivery, same-connection repeat, reconnect with fresh connection id, and
+    clean stdin-EOF exit both with an active client and while idle.
 
 ## Latency benchmark
 
