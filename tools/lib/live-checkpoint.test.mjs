@@ -1,21 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 import {
   buildLoopLaunchCommand,
   CHECKPOINT_SCHEMA,
@@ -37,8 +29,8 @@ const CLI_PATH = join(REPO_ROOT, "tools", "live-checkpoint.mjs");
 const LOOP_PATH = join(REPO_ROOT, "tools", "run-stardew-multiplayer-live-loop.mjs");
 
 function makeTempDir(t, prefix) {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const dir = canonicalTestRoot(prefix);
+  t.after(() => removeTestRoot(dir));
   return dir;
 }
 

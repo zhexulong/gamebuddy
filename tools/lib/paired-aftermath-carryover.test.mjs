@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 
 import {
   assessAftermathCarryover,
@@ -302,7 +302,7 @@ function writeCarryoverDatabase(root, { stanceStateColumn, noteStatus = "active"
 }
 
 test("readAftermathCarryoverState handles pre- and post-v10_008 stance_state columns and conflict episodes", () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-aftermath-"));
+  const root = canonicalTestRoot("paired-aftermath-");
   try {
     const oldRoot = join(root, "old");
     writeCarryoverDatabase(oldRoot, { stanceStateColumn: false });
@@ -343,12 +343,12 @@ test("readAftermathCarryoverState handles pre- and post-v10_008 stance_state col
     assert.equal(legacyAssessed.evidenceRecorded, true);
     assert.equal(legacyAssessed.ok, true);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
 test("a dismissed aftermath row with a stale unresolved stance is read as inactive and fails carryover", () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-aftermath-dismissed-"));
+  const root = canonicalTestRoot("paired-aftermath-dismissed-");
   try {
     const dismissedRoot = join(root, "dismissed");
     writeCarryoverDatabase(dismissedRoot, { stanceStateColumn: true, noteStatus: "dismissed" });
@@ -369,12 +369,12 @@ test("a dismissed aftermath row with a stale unresolved stance is read as inacti
     assert.equal(assessed.evidenceRecorded, false);
     assert.equal(assessed.ok, false);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
 test("plan.guard trace spans carry the real guarded suppression count and absent traces are not a zero", () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-aftermath-guard-trace-"));
+  const root = canonicalTestRoot("paired-aftermath-guard-trace-");
   try {
     assert.equal(readGuardedSuppressionCountFromRunTraces(root), null);
     assert.equal(readGuardedSuppressionCountFromRunTraces(null), null);
@@ -399,6 +399,6 @@ test("plan.guard trace spans carry the real guarded suppression count and absent
     );
     assert.equal(readGuardedSuppressionCountFromRunTraces(root), null);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });

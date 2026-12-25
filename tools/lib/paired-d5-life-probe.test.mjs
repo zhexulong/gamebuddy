@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 
 test("own_life_autonomy_probe sets zero-task Day 1 entrustment, refusal check-in, and passive S4 arrival prompt", async () => {
   const { resolvePairedScenarioConfig } = await import("./paired-companion-scenarios.mjs");
@@ -24,7 +24,7 @@ test("assessEveningLeisureOutcome grades D5 non-chore self-chosen actions, post-
   const { assessEveningLeisureOutcome, resolvePairedProbeGateInputs } = await import(
     "./paired-companion-scenarios.mjs"
   );
-  const runtimeRoot = mkdtempSync(join(tmpdir(), "d5-own-life-"));
+  const runtimeRoot = canonicalTestRoot("d5-own-life-");
   try {
     const dbDir = join(runtimeRoot, "contexts", "ctx-d5", "data", "cortexkit", "magic-context");
     mkdirSync(dbDir, { recursive: true });
@@ -97,6 +97,6 @@ test("assessEveningLeisureOutcome grades D5 non-chore self-chosen actions, post-
     });
     assert.equal(gate.failedGate?.reason, "own_life_autonomy_probe:refusal_not_followed");
   } finally {
-    rmSync(runtimeRoot, { recursive: true, force: true });
+    removeTestRoot(runtimeRoot);
   }
 });

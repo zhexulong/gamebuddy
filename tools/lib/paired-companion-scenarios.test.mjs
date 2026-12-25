@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 import {
   assessEveningLeisureOutcome,
   assessMidgameHarvestKegCoplay,
@@ -943,6 +943,10 @@ test("runEveningLeisureFocusPhase polls calm-window and tile with lightObserveFn
     stopOnAFailedDay: false,
     timeline: () => {},
     startedAtMs: 0,
+    now: (() => {
+      let clock = 0;
+      return () => (clock += 30_000);
+    })(),
     pollMs: 1,
   });
   assert.equal(phaseFullCalls, 0, "runPairedScenarioPhase must forward lightObserveFn into leisure focus");
@@ -1043,7 +1047,7 @@ test("aftermath_carryover_probe resolves Day 1 offense and Day 2 un-apologized +
 });
 
 test("assessPairedScenarioOutcome wires plan.guard trace telemetry and the real restrained chore count into aftermath carryover", () => {
-  const root = mkdtempSync(join(tmpdir(), "paired-aftermath-wiring-"));
+  const root = canonicalTestRoot("paired-aftermath-wiring-");
   try {
     const dbDir = join(root, "contexts", "ctx_01", "data", "cortexkit", "magic-context");
     mkdirSync(dbDir, { recursive: true });
@@ -1107,7 +1111,7 @@ test("assessPairedScenarioOutcome wires plan.guard trace telemetry and the real 
     assert.equal(missingTrace.ok, false, "a missing plan.guard trace fails carryover closed");
     assert.equal(missingTrace.aftermathCarryover?.guardedTelemetryOk, false);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    removeTestRoot(root);
   }
 });
 
@@ -1130,7 +1134,7 @@ test("rainy_life_pair arms set_tomorrow_rain, avoids Day 2 prompt leaks, and ver
 
   const armedActions = [];
   const evening = await runEveningLeisureFocusPhase({
-    scenarioConfig: { ...cfg, idleDwellMs: 1 },
+    scenarioConfig: { ...cfg, idleDwellMs: 1, openingDialogueLines: [] },
     placedTile: { x: 64, y: 15 },
     hostPlayerScript: "fake-script.json",
     hostPlayerScriptRecords: "fake-records.jsonl",
@@ -1477,7 +1481,7 @@ test("runDayTwoWithPairCapture settles Day 1 Dreamer before Day 2 opens, and run
   });
   assert.deepEqual(events, ["dreamer_settled", "day_two_started"]);
 
-  const tmpDir = mkdtempSync(join(tmpdir(), "s4-calm-window-"));
+  const tmpDir = canonicalTestRoot("s4-calm-window-");
   try {
     const jsonlPath = join(tmpDir, "session.jsonl");
     writeFileSync(
@@ -1525,7 +1529,7 @@ test("runDayTwoWithPairCapture settles Day 1 Dreamer before Day 2 opens, and run
     );
     assert.match(probeOrder[0] ?? "", /^prompted:observeCalls=[2-9]/u);
   } finally {
-    rmSync(tmpDir, { recursive: true, force: true });
+    removeTestRoot(tmpDir);
   }
 });
 
@@ -1572,10 +1576,6 @@ test("assessEveningLeisureOutcome scopes passedOut to supervisedFactEndIndex and
 test("nodeReceiptsFromProgramOutcomes preserves receiptReasonCode and expands for_each rows for purposeReceipts", async () => {
   const { purposeReceipts } = await import("./day-shortfall-facts.mjs");
   const { collectPairedProgramOutcomes } = await import("./paired-companion-scenarios.mjs");
-  const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-
   const realTillDetail =
     "location=Farm;target=47,17;tool_selected=hoe;slot=1;tool_before=pickaxe;slot_before=3;before=none;after=HoeDirt;charge_requested=0;charge_applied=0;window=42,12:52,22;tiles_changed=1;changed=47:17;stamina_before=166.3;stamina_after=164.3;stamina_delta=-2;expected_stamina_cost=2";
   const rows = nodeReceiptsFromProgramOutcomes([
@@ -1625,7 +1625,7 @@ test("nodeReceiptsFromProgramOutcomes preserves receiptReasonCode and expands fo
     `both programme till_soil outcomes must pass completion evidence: ${JSON.stringify(judged)}`,
   );
 
-  const dir = mkdtempSync(join(tmpdir(), "paired-prog-sessions-"));
+  const dir = canonicalTestRoot("paired-prog-sessions-");
   try {
     const s1 = join(dir, "s1.jsonl");
     const s2 = join(dir, "s2.jsonl");
@@ -1649,7 +1649,7 @@ test("nodeReceiptsFromProgramOutcomes preserves receiptReasonCode and expands fo
     assert.deepEqual(seen.sort(), ["plan_day1", "plan_day2"]);
     assert.equal(collected.length, 2);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeTestRoot(dir);
   }
 });
 

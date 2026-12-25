@@ -560,8 +560,8 @@ function shutdownBuildServers() {
  *
  * @param path A path on the volume the run writes (the repository root, where the log and the staging tree go).
  */
-export function freeSpaceVerdict(path, minimumBytes = LOOP_MIN_FREE_BYTES) {
-  const reading = diskSpace(path, minimumBytes);
+export function freeSpaceVerdict(path, minimumBytes = LOOP_MIN_FREE_BYTES, measure = diskSpace) {
+  const reading = measure(path, minimumBytes);
   if (reading.state === "ok") return null;
   if (reading.state === "unmeasured") return "multiplayer_loop_disk_unmeasured";
   return `multiplayer_loop_disk_below_threshold:${((reading.freeBytes ?? 0) / 1024 ** 3).toFixed(1)}`;

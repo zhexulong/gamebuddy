@@ -20,12 +20,14 @@ const spyOnTurns = async (pollMs) => {
     used.immediate += 1;
     return originalImmediate(callback, ...rest);
   };
+  let pending;
   try {
-    await pollTurn(pollMs);
+    pending = pollTurn(pollMs);
   } finally {
     globalThis.setTimeout = originalTimeout;
     globalThis.setImmediate = originalImmediate;
   }
+  await pending;
   return used;
 };
 

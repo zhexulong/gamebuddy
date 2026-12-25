@@ -160,6 +160,20 @@ function copyTreeContents(sourceDir, targetDir, options = {}) {
   }
 }
 
+function removeDirectoryWithRetry(dir) {
+  for (let attempt = 0; attempt < 25; attempt += 1) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = error && typeof error === "object" ? error.code : undefined;
+      if (code !== "EBUSY" && code !== "EPERM" && code !== "ENOTEMPTY" && code !== "EACCES") throw error;
+      if (typeof globalThis.Bun?.gc === "function") globalThis.Bun.gc(true);
+      sleepSyncMs(100);
+    }
+  }
+}
+
 function withDatabaseCopy(dbPath, callback) {
   if (!existsSync(dbPath)) throw refusal("checkpoint_db_missing", { path: dbPath });
   const tempDir = mkdtempSync(join(tmpdir(), "gamebuddy-live-checkpoint-db-"));
@@ -176,7 +190,7 @@ function withDatabaseCopy(dbPath, callback) {
       db.close();
     }
   } finally {
-    rmSync(tempDir, { recursive: true, force: true });
+    removeDirectoryWithRetry(tempDir);
   }
 }
 
