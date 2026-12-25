@@ -1,6 +1,7 @@
 import { type ReactElement, useState } from "react";
 import type { Locale } from "../i18n";
 import type { MemorySharedPremiseV1 } from "../management-pipeline-api";
+import { fieldError } from "./field-error";
 import { useDraftOverAuthority } from "./surface-drafts";
 
 export type MemoryMutationOutcome = Readonly<{ kind: "saved" }> | Readonly<{ kind: "refused"; text: string }>;
@@ -71,6 +72,7 @@ function SharedPremisesRow({
 }>): ReactElement {
   const draft = useDraftOverAuthority(`memory.shared-premises.${entry.saveId}`, entry.premisesText ?? "");
   const [refusal, setRefusal] = useState<string | null>(null);
+  const field = fieldError(refusal, `memory-shared-premise-refusal-${entry.saveId}`);
   const run = async (input: SharedPremisesMutation) => {
     const outcome = await onMutate(input);
     setRefusal(outcome.kind === "saved" ? null : (outcome.text ?? (zh ? "保存失败" : "Save failed")));
@@ -101,15 +103,17 @@ function SharedPremisesRow({
       <label className="field-label">
         {zh ? "共同约定正文" : "Shared promise text"}
         <textarea
-          className="field-input"
+          className="form-textarea"
           value={draft.value}
           disabled={!mutationAvailable}
           aria-label={zh ? `共同约定：${entry.saveId}` : `Shared promise: ${entry.saveId}`}
+          aria-invalid={field.invalid}
+          aria-describedby={field.describedBy}
           onChange={(event) => draft.type(event.target.value)}
         />
       </label>
       {refusal !== null && (
-        <p className="field-error" role="alert">
+        <p id={field.id} className="field-error" role="alert">
           {refusal}
         </p>
       )}
@@ -118,6 +122,8 @@ function SharedPremisesRow({
           type="button"
           className="small-button"
           disabled={!mutationAvailable || draft.value.trim().length === 0}
+          aria-invalid={field.invalid}
+          aria-describedby={field.describedBy}
           onClick={() => void run({ operation: "shared_premises_edit", saveId: entry.saveId, content: draft.value })}
         >
           {zh ? "保存约定并锁定" : "Save promise & lock"}
@@ -126,6 +132,8 @@ function SharedPremisesRow({
           type="button"
           className="small-button"
           disabled={!mutationAvailable}
+          aria-invalid={field.invalid}
+          aria-describedby={field.describedBy}
           onClick={() =>
             void run({ operation: "shared_premises_lock", saveId: entry.saveId, locked: !entry.playerLocked })
           }
@@ -136,6 +144,8 @@ function SharedPremisesRow({
           type="button"
           className="small-button"
           disabled={!mutationAvailable}
+          aria-invalid={field.invalid}
+          aria-describedby={field.describedBy}
           onClick={() =>
             void run({ operation: "shared_premises_pause", saveId: entry.saveId, paused: !entry.autoUpdatePaused })
           }

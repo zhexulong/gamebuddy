@@ -228,13 +228,42 @@ export function literalEntries(file, propertyName) {
  * assumed either way. A `STARDEW_ACTION_TOOL_NAMES.*` projection resolves through the registry, which
  * is how every flat per-action tool declares itself.
  */
-function declaredToolName(objectLiteral, sourceFile, nameOfId) {
+function literalStringOf(node, constants) {
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+  if (ts.isIdentifier(node)) return constants.get(node.text) ?? null;
+  if (
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isParenthesizedExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isNonNullExpression(node)
+  )
+    return literalStringOf(node.expression, constants);
+  return null;
+}
+
+function stringConstantsOf(sourceFile) {
+  const constants = new Map();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.initializer === undefined) continue;
+      const value = literalStringOf(declaration.initializer, constants);
+      if (value !== null) constants.set(declaration.name.text, value);
+    }
+  }
+  return constants;
+}
+
+function declaredToolName(objectLiteral, sourceFile, nameOfId, constants = stringConstantsOf(sourceFile)) {
   for (const property of objectLiteral.properties) {
     if (!ts.isPropertyAssignment(property) || !ts.isIdentifier(property.name) || property.name.text !== "name") continue;
     const value = property.initializer;
     if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) return { name: value.text };
     if (ts.isPropertyAccessExpression(value) && value.expression.getText(sourceFile) === "STARDEW_ACTION_TOOL_NAMES")
       return { name: nameOfId.get(value.name.text) ?? null };
+    const resolved = ts.isIdentifier(value) ? constants.get(value.text) : undefined;
+    if (resolved !== undefined) return { name: resolved };
     return { unresolved: value.getText(sourceFile) };
   }
   return null;
@@ -254,12 +283,13 @@ export function mountedToolTexts(file, mounted = mountedGameToolNames()) {
   const sourceFile = sourceOf(file);
   const projection = registryProjection();
   const nameOfId = new Map(projection.ids.map((id, index) => [id, projection.names[index]]));
+  const constants = stringConstantsOf(sourceFile);
   const entries = [];
   const dropped = [];
   const unresolved = [];
   walk(sourceFile, (node) => {
     if (!ts.isObjectLiteralExpression(node)) return;
-    const declaration = declaredToolName(node, sourceFile, nameOfId);
+    const declaration = declaredToolName(node, sourceFile, nameOfId, constants);
     if (declaration === null) return;
     const texts = [];
     for (const property of node.properties) {
