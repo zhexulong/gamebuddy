@@ -807,6 +807,7 @@ jobs:
         with:
           workspaces: |
             host/native-rs/gamebuddy-win-helper -> target
+            desktop/setup-rs -> target
             desktop-tauri -> target
       - run: node tools/check-rust-crates-hygiene.mjs
       - name: Test gamebuddy-win-helper
@@ -815,6 +816,12 @@ jobs:
       - name: Build gamebuddy-win-helper (release)
         run: cargo build --release --target x86_64-pc-windows-msvc
         working-directory: host/native-rs/gamebuddy-win-helper
+      - name: Test desktop/setup-rs
+        run: cargo test --target x86_64-pc-windows-msvc
+        working-directory: desktop/setup-rs
+      - name: Build desktop/setup-rs (release)
+        run: cargo build --release --target x86_64-pc-windows-msvc
+        working-directory: desktop/setup-rs
       - name: Test desktop-tauri
         run: cargo test --target x86_64-pc-windows-msvc
         working-directory: desktop-tauri
@@ -840,6 +847,7 @@ jobs:
           if ($null -eq $dumpbinPath) { throw 'dumpbin_not_found' }
           $exes = @(
             'host/native-rs/gamebuddy-win-helper/target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe',
+            'desktop/setup-rs/target/x86_64-pc-windows-msvc/release/gamebuddy-setup.exe',
             'desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-tauri-spike.exe'
           )
           $forbidden = '(VCRUNTIME140[^\.\s]*|MSVCP140[^\.\s]*)\.dll'
