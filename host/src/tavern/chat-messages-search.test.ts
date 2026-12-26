@@ -295,3 +295,25 @@ test("delegated handler serves GET /api/tavern/v1/chats/:chatHandle/messages/sea
     await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
   }
 });
+
+test("searchBrowserMessages maps length-changing Unicode case folding back to original UTF-16 offsets", () => {
+  const transcript = [makeMessage(0, "İstanbul"), makeMessage(1, "Meet in İstanbul tomorrow")];
+  const tailHit = searchBrowserMessages(CHAT_HANDLE, transcript, { q: "l", limit: 10 });
+  assert.equal(isValidChatMessagesSearchV1(tailHit), true);
+  assert.equal(tailHit.totalMatches, 2);
+  const first = tailHit.hits[0]!;
+  assert.equal(first.snippet.slice(first.matchStart, first.matchStart + first.matchLength), "l");
+  const second = tailHit.hits[1]!;
+  assert.equal(second.snippet.slice(second.matchStart, second.matchStart + second.matchLength), "l");
+
+  const dottedI = searchBrowserMessages(CHAT_HANDLE, transcript, { q: "İ", limit: 10 });
+  assert.equal(isValidChatMessagesSearchV1(dottedI), true);
+  assert.equal(dottedI.totalMatches, 2);
+  assert.equal(
+    dottedI.hits[0]!.snippet.slice(
+      dottedI.hits[0]!.matchStart,
+      dottedI.hits[0]!.matchStart + dottedI.hits[0]!.matchLength,
+    ),
+    "İ",
+  );
+});

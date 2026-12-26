@@ -89,6 +89,24 @@ function buildHit(message: BrowserMessageV1, index: number, matchLength: number)
   });
 }
 
+function foldWithOriginalOffsets(text: string): Readonly<{ folded: string; starts: number[]; ends: number[] }> {
+  let folded = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (let i = 0; i < text.length; ) {
+    const codePoint = text.codePointAt(i)!;
+    const width = codePoint > 0xffff ? 2 : 1;
+    const lowered = text.slice(i, i + width).toLowerCase();
+    for (let j = 0; j < lowered.length; j += 1) {
+      starts.push(i);
+      ends.push(i + width);
+    }
+    folded += lowered;
+    i += width;
+  }
+  return { folded, starts, ends };
+}
+
 export function searchBrowserMessages(
   chatHandle: string,
   transcript: readonly BrowserMessageV1[],
@@ -110,14 +128,16 @@ export function searchBrowserMessages(
   const hits: ChatMessagesSearchHitV1[] = [];
   let totalMatches = 0;
   for (const message of ordered) {
-    const haystack = message.text.toLowerCase();
+    const { folded, starts, ends } = foldWithOriginalOffsets(message.text);
     let from = 0;
-    while (from <= haystack.length - needle.length) {
-      const index = haystack.indexOf(needle, from);
+    while (from <= folded.length - needle.length) {
+      const index = folded.indexOf(needle, from);
       if (index < 0) break;
       totalMatches += 1;
       if (hits.length < query.limit) {
-        hits.push(buildHit(message, index, normalizedQuery.length));
+        const originalStart = starts[index]!;
+        const originalEnd = ends[index + needle.length - 1]!;
+        hits.push(buildHit(message, originalStart, Math.max(1, originalEnd - originalStart)));
       }
       from = index + Math.max(1, needle.length);
     }

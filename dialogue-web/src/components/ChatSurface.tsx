@@ -173,6 +173,7 @@ export function ChatSurface({
         <ChatSearchBar key={chatHandle} chatHandle={chatHandle} labels={labels} onSelectHit={handleSelectHit} />
       )}
       <Timeline
+        key={chatHandle ?? "no-chat"}
         transcript={olderHistory.visibleTranscript}
         jumpTarget={jumpTarget}
         totalMessageCount={olderHistory.totalCount}

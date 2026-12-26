@@ -199,8 +199,11 @@ export async function startComposedReferenceGameStaticShellComposition(
   const servesManagementRoute = (method: string | undefined, pathname: string): boolean =>
     managementHandler !== undefined &&
     managementProfile !== undefined &&
-    declaresRoute(managementProfile, method, pathname) &&
-    !declaresRoute(options.profile.tavernProfile, method, pathname);
+    ((method === "POST" &&
+      pathname === "/api/tavern/v1/chat/import" &&
+      managementProfile.routeIds.includes("chat.export")) ||
+      (declaresRoute(managementProfile, method, pathname) &&
+        !declaresRoute(options.profile.tavernProfile, method, pathname)));
   try {
     options.lifecycleActivationBindingSink?.bindBrowserAdmissionIssuer(composedHandler.lifecycleActivationIssuer);
   } catch (bindError) {

@@ -722,6 +722,7 @@ export function ConnectionSettingsPanel({
                 value={providerId.value}
                 onChange={(event) => {
                   const nextProviderId = event.target.value;
+                  if (nextProviderId !== providerId.value) setApiKey("");
                   providerId.type(nextProviderId);
                   apiKeyRequired.type(true);
                   // The only default worth pre-filling is one the endpoint itself served. Our curated
@@ -777,6 +778,7 @@ export function ConnectionSettingsPanel({
                       data-connection-local-preset="custom"
                       disabled={connectionView.pending}
                       onClick={() => {
+                        if (providerId.value !== escapeHatch.providerId) setApiKey("");
                         providerId.type(escapeHatch.providerId);
                         apiShape.type("openai-completions");
                         apiKeyRequired.type(true);

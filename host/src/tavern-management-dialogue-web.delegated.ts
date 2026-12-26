@@ -47,6 +47,8 @@ export type TavernManagementDelegatedOptions = Readonly<
     | "newCompanionProvisioner"
     | "newChatProvisioner"
     | "chatSelectProvisioner"
+    | "chatForkService"
+    | "chatImportService"
     | "personaService"
     | "scenarioService"
     | "greetingService"

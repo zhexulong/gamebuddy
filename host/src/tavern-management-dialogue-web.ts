@@ -2249,7 +2249,7 @@ export function createTavernManagementDialogueWebRequestHandler(
           return sendProblem(response, 404, "profile_operation_unavailable");
         const idempotencyKey = singleHeader(request.headers["idempotency-key"]);
         if (idempotencyKey === null || idempotencyKey === "") return sendProblem(response, 400, "invalid_request");
-        const body = await readJsonBody(request, CHAT_EXPORT_JSONL_MAX_LENGTH + 4096);
+        const body = await readJsonBody(request, CHAT_EXPORT_JSONL_MAX_LENGTH * 3 + 65536);
         if (!isChatImportRequestV1(body)) return sendProblem(response, 400, "invalid_request");
         const result = await chatImportService.importChat(body, idempotencyKey);
         if (!isChatImportResultV1(result)) throw new Error("chat_import_service_unavailable");

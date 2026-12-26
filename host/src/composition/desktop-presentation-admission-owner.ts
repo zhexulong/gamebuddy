@@ -256,9 +256,9 @@ type TavernManagementDomains = Readonly<
     modelProfileStore: ModelProfileStore;
     playerPreferenceStore: PlayerPreferenceStore;
     /** Present only when the mounted profile advertises `chat.fork`. */
-    chatForkService?: TavernManagementDialogueWebOptions["chatForkService"];
+    chatForkService?: NonNullable<TavernManagementDialogueWebOptions["chatForkService"]>;
     /** Present only when the mounted profile advertises `chat.export`. */
-    chatImportService?: TavernManagementDialogueWebOptions["chatImportService"];
+    chatImportService?: NonNullable<TavernManagementDialogueWebOptions["chatImportService"]>;
     /** Present only when the shared semantic authority supplied the ADR 0009 selection capability. */
     chatSelectProvisioner?: TavernManagementDialogueWebOptions["chatSelectProvisioner"];
   }
