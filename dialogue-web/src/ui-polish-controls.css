@@ -84,11 +84,19 @@
      15. Chats filter bar: underline tabs matching Settings, plus gentle
          desktop hover-reveal on row action icons.
      ------------------------------------------------------------------------ */
+  .chats-toolbar {
+    align-items: stretch;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .chats-toolbar > .button-group {
+    align-self: center;
+  }
+
   .chats-filter-bar {
     display: flex;
     align-items: stretch;
     gap: var(--space-4);
-    border-bottom: 1px solid var(--border-subtle);
     flex-wrap: nowrap;
   }
 

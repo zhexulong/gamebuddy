@@ -39,6 +39,7 @@
      8. Soft burgundy focus glow (transparent outline kept for forced-colors).
      ------------------------------------------------------------------------ */
   :focus-visible,
+  [data-companion-entry] > .companion-entry-open:focus-visible,
   .settings-tab:focus-visible,
   details.management-settings-section > summary:focus-visible,
   .companion-habit-switch:focus-visible,
@@ -46,6 +47,10 @@
     outline: 2px solid transparent;
     outline-offset: 2px;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  [data-companion-entry] > .companion-entry-open {
+    border-radius: var(--radius-sm);
   }
 
   .nav-button.active:focus-visible {
@@ -184,11 +189,6 @@
   }
 
   textarea {
-    resize: vertical;
-  }
-
-  .composer-textarea,
-  .message-edit-field {
     resize: none;
   }
 

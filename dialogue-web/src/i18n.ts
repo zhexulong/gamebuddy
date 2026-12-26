@@ -1544,7 +1544,7 @@ const zh: Messages = {
   // Chat Actions
   newChat: "新建会话",
   openingPickerTitle: "选择开场白",
-  openingPickerHint: "会话将以您选择的开场白开始。",
+  openingPickerHint: "会话将从你选的开场白开始。",
   openingExpand: "展开全文",
   openingUse: "用这个开场",
   openingCollapse: "收起",
@@ -1646,7 +1646,7 @@ const zh: Messages = {
   memoryArchiveConfirmNo: "取消",
 
   // Composer
-  typeMessagePlaceholder: "给伙伴发送消息… (Enter 发送, Shift+Enter 换行)",
+  typeMessagePlaceholder: "给伙伴发消息…",
   // 紧凑布局的提示：见英文目录同名字段的说明。
   typeMessagePlaceholderCompact: "给伙伴发送消息…",
   send: "发送",
@@ -1705,7 +1705,7 @@ const zh: Messages = {
   theme: "主题",
   close: "关闭",
   back: "返回",
-  success: "保存成功。",
+  success: "保存成功",
   failure: "操作失败。",
   voiceSettings: "语音设置",
   voiceDisclosure: "助手文本可能会发送到 Xiaomi MiMo 云端 TTS。",
@@ -2159,7 +2159,7 @@ const zh: Messages = {
   greetingVariantText: "变体文本",
   greetingAddVariant: "添加变体",
   authoredContentSaving: "保存中…",
-  authoredContentSaved: "已保存。",
+  authoredContentSaved: "已保存",
   authoredContentError: "无法保存。内容已在其他位置更改；请重新加载后再试。",
   chatRetentionArchive: "归档",
   chatRetentionTrash: "删除",
@@ -2479,7 +2479,7 @@ const zh: Messages = {
   gameSettingsWindowModeBackground: "后台（隐藏、静音且不渲染）",
   gameSettingsWorldNameNote: "农场的名字在创建世界时确定，之后无法更改。",
   gameSettingsSave: "保存设置",
-  gameSettingsSaved: "已保存。",
+  gameSettingsSaved: "已保存",
   gameSettingsConflict: "这些设置已被别人先行修改，你的更改没有保存。下方列表已刷新，请确认后重试。",
   gameSettingsUnavailable: "暂时无法读取这些设置。",
   gameSettingsSaveFailed: "无法保存这些设置。",
