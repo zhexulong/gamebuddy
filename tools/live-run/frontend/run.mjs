@@ -60,6 +60,7 @@ import {
   writeProcessLedger,
 } from "./lib/process-ledger.mjs";
 import { describeGameCleanup, recordedGameProcesses, recordRunGame, survivingGameIdentities } from "./lib/run-game.mjs";
+import { prunePassedStage } from "./lib/prune-stage.mjs";
 import {
   describeLeftovers,
   describeTeardown,
@@ -98,6 +99,7 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--check") values.check = true;
     else if (arg === "--force") values.force = true;
+    else if (arg === "--keep-stage") values.keepStage = true;
     else if (arg === "--allow-unquiet-machine") values.allowUnquietMachine = true;
     else if (arg.startsWith("--driver=")) {
       values.drivers = (values.drivers ?? []).concat(
@@ -664,13 +666,24 @@ async function main() {
       const round = await runRound({ schedule, runPhase: roundPhase, log: (line) => console.log(line) });
       for (const line of describeRound(round)) console.log(line);
       console.log(describeCompletion(round));
-      process.exit(
-        close({
-          code: round.code,
-          reason: round.code === 0 ? "run_complete" : "round_red",
-          teardown: "kill",
-        }),
-      );
+      const closeCode = close({
+        code: round.code,
+        reason: round.code === 0 ? "run_complete" : "round_red",
+        teardown: "kill",
+      });
+      if (closeCode === 0) {
+        const pruned = prunePassedStage({
+          repoRoot: REPO_ROOT,
+          outRoot: run.outRoot,
+          stageRoot: run.stageRoot,
+          expectedCommit: run.commit,
+          keepStage: values.keepStage === true,
+        });
+        console.log(
+          `STAGE-PRUNE: status=${pruned.status} reason=${pruned.reason} removed=[${pruned.removed.join(",")}] kept=[${pruned.kept.join(",")}]`,
+        );
+      }
+      process.exit(closeCode);
     }
     switch (phase) {
       case "check":
