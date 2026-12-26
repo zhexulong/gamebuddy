@@ -937,7 +937,8 @@ fn version_contract() {
             "mutex-broker",
             "control-pipe",
             "reclaim-stale-lock",
-            "af-unix-fixture"
+            "af-unix-fixture",
+            "job-runner"
         ]
     );
 }

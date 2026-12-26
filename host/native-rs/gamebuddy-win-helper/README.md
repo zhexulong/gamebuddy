@@ -41,21 +41,23 @@ No external VC++ runtime DLLs (`VCRUNTIME140.dll`, `MSVCP140.dll`, or
 
 ## CLI contract
 
-Every invocation except `run-in-job` child relay and the streaming
-`mutex-broker` / `control-pipe` protocols writes exactly one JSON line to stdout.
+Every invocation except `run-in-job` child relay, `job-runner` protocol modes,
+and the streaming `mutex-broker` / `control-pipe` protocols writes exactly one
+JSON line to stdout.
 Success exits `0`. Failure exits nonzero and prints:
 
 ```json
 { "ok": false, "error": "<code>", "detail": "..." }
 ```
 
-No subcommand uses a shell (`cmd.exe` or PowerShell). `run-in-job` spawns only the
-explicitly named child executable; the other subcommands spawn no child process.
+No subcommand uses a shell (`cmd.exe` or PowerShell). `run-in-job` and
+`job-runner` spawn only the explicitly named child executable; the other
+subcommands spawn no child process.
 
 ### `version`
 
 ```json
-{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.4.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe", "reclaim-stale-lock", "af-unix-fixture"] }
+{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.4.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe", "reclaim-stale-lock", "af-unix-fixture", "job-runner"] }
 ```
 
 ### `inspect-reparse --path <path>`
@@ -170,6 +172,18 @@ Fail-closed codes include `job_create_failed`, `job_limit_failed`,
 `stdio_handle_missing`, `stdio_inherit_failed`, `process_start_failed`,
 `job_assign_failed`, `resume_failed`, `process_wait_failed`, and
 `process_exit_code_failed`.
+
+### `job-runner`
+
+Reads one JSON launch spec line from stdin (max 16 KiB), validates
+`executable`, `args`, `cwd`, `environment`, and optional `stdio`, builds an
+explicit Unicode environment block, quotes the command line with Windows CRT
+rules, and creates a `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` Job Object. With
+`stdio: true` the child inherits stdin/stdout/stderr, the helper waits for exit
+and exits with the child's exact exit code (failures write
+`stdio_helper_failed:<code>` to stderr and exit 1). Otherwise the child starts
+suspended with `CREATE_NO_WINDOW`, the helper prints
+`{"ok":true,"pid":<pid>,"creationDate":"<YYYY-MM-DDTHH:MM:SS.fffffffZ>"}` to stdout, blocks until stdin newline or EOF, then closes the Job handle and exits 0.
 
 ### `pick-folder [--title <text>] [--initial <dir>] [--owner-hwnd <u64>] [--dry-run-init]`
 
@@ -318,11 +332,14 @@ bind failure exit `2` with no output.
 ## Tests
 
 `cargo test --target x86_64-pc-windows-msvc` passes:
-**41 passed; 0 failed; 0 ignored** across 2 binaries.
+**50 passed; 0 failed; 0 ignored** across 2 binaries.
 
-- 10 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
-  network byte-order decoding, Windows child command-line quoting, and the
-  reclaim request/segment/token/owner grammar plus stale-interval/depth bounds.
+- 19 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
+  network byte-order decoding, Windows child command-line quoting, the
+  reclaim request/segment/token/owner grammar plus stale-interval/depth bounds,
+  and `job-runner` launch spec validation, environment rejection, FILETIME UTC
+  formatting, background child kill-on-stdin-close, stdio exit-code relay,
+  failure reporting, and version command listing.
 - 31 black-box CLI integration tests driving the compiled binary:
   - `version` contract (schema, `0.3.0`, commands list) and invalid
     command/argument errors.

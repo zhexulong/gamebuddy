@@ -1,6 +1,7 @@
 mod af_unix_fixture;
 mod broker;
 mod control_pipe;
+mod job_runner;
 mod json;
 mod reclaimer;
 mod win;
@@ -25,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "control-pipe",
     "reclaim-stale-lock",
     "af-unix-fixture",
+    "job-runner",
 ];
 
 const ERROR_ACCESS_DENIED: u32 = 5;
@@ -1428,6 +1430,7 @@ fn main() {
                 std::process::exit(1);
             }
         },
+        Some("job-runner") => std::process::exit(job_runner::run(&args[1..])),
         Some("mutex-broker") => match broker::run(&args[1..]) {
             Ok(()) => std::process::exit(0),
             Err(error) => {
