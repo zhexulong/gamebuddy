@@ -25,6 +25,28 @@
     color: var(--warning);
   }
 
+  .installation-candidate,
+  .game-player-settings-policy {
+    background-color: var(--surface-elevated);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .installation-source {
+    background-color: var(--surface-panel);
+    border-color: transparent;
+  }
+
+  .game-player-settings-family:hover {
+    background-color: var(--surface-card);
+  }
+
+  .game-player-settings-family:has(> .surface-delivery-pacing-input:checked) > .game-player-settings-tick {
+    background-color: var(--accent-solid);
+    border-color: var(--accent-solid);
+    color: var(--on-accent);
+  }
+
   .surface-game > .surface-content {
     padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
   }
@@ -41,20 +63,17 @@
       grid-template-rows: auto;
     }
 
-    .surface-game.game-installation-unregistered.game-connection-none > .surface-content > .game-installation-panel {
+    .surface-game.game-installation-unregistered.game-connection-none > .surface-content > * {
       grid-column: 1 / -1;
       width: 100%;
-      max-width: 720px;
+      max-width: 960px;
       margin-inline: auto;
     }
 
-    .surface-game.game-installation-unregistered.game-connection-none
-      > .surface-content
-      > .game-installation-panel
-      + .composed-game-drawer {
+    .surface-game.game-installation-unregistered > .surface-content > .game-installation-panel {
       grid-column: 1 / -1;
       width: 100%;
-      max-width: 720px;
+      max-width: 960px;
       margin-inline: auto;
     }
 

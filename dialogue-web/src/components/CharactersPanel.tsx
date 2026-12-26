@@ -1,4 +1,4 @@
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Locale, type Messages, messages } from "../i18n";
 import type {
   CompanionActivationV1,
@@ -189,6 +189,7 @@ export function CharactersPanel({
   onAvatarUpdated,
   inspected,
   onInspect,
+  extraSections,
 }: {
   api: ManagementPipelineApi;
   csrfToken: string;
@@ -211,6 +212,7 @@ export function CharactersPanel({
   inspected: InspectedCompanion | null;
   /** Her row was pressed: this companion is what the player is looking at now. */
   onInspect: (companion: InspectedCompanion) => void;
+  extraSections?: ReactNode;
 }): ReactElement {
   const labels = characterLabels(locale);
   // The sentence for a refusal comes from the product catalogue the Chat view words refusals
@@ -763,8 +765,36 @@ export function CharactersPanel({
       ? ""
       : (companionList.companions.find((entry) => entry.handle === chosenHandle)?.name ?? "");
 
+  const navItems = [
+    {
+      id: "characters-section-persona",
+      selector: "[data-persona-editor], [data-character-voice]",
+      label: labels.personaTitle,
+    },
+    { id: "characters-section-opening", selector: "[data-opening-editor]", label: labels.openingTitle },
+    { id: "characters-section-import", selector: "[data-card-import]", label: labels.importTitle },
+    {
+      id: "characters-section-worldbook",
+      selector: "[data-companion-world-book], [data-world-book]",
+      label: labels.companionInspectorWorldBookTitle,
+    },
+  ] as const;
+  const [activeNav, setActiveNav] = useState<string>(navItems[0].id);
+
+  const jumpToSection = (id: string, selector: string): void => {
+    setActiveNav(id);
+    const target = document.getElementById(id) ?? document.querySelector<HTMLElement>(selector);
+    if (target === null) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    target.scrollIntoView({ behavior: reduced ? "instant" : "smooth", block: "start" });
+  };
+
   return (
-    <section className="management-settings-section" aria-label={labels.personaTitle} data-characters-panel>
+    <section
+      className="management-settings-section characters-workbench"
+      aria-label={labels.personaTitle}
+      data-characters-panel
+    >
       {companionList === "unavailable" ? (
         <div data-companion-list-unavailable>
           <p>{labels.companionsUnreadable}</p>
@@ -935,32 +965,24 @@ export function CharactersPanel({
               </p>
             )}
           </section>
-          {/* Importing a card ADDS to the library above; it is not what this surface is about,
-              so it follows the roster rather than pushing it down the page. */}
-          <CharacterCardImport
-            api={api}
-            csrfToken={csrfToken}
-            locale={locale}
-            onCreated={() => {
-              void (async () => {
-                try {
-                  const list = await api.listCompanions();
-                  if (activeRef.current) setCompanionList(list);
-                } catch {
-                  // The card is imported and this read is one revision behind it, so without a sentence the
-                  // player watches their new companion fail to appear in the list they just added it to.
-                  if (activeRef.current) setCreateNotice({ failure: labels.companionsRefreshFailed });
-                }
-              })();
-            }}
-          />
-          {/* A cleared (or never-authored) directive reads as ABSENT. The section
-              stays mounted so the player still has an entry point for one, but it
-              never leaves an empty editor behind: absent renders an explicit add
-              control, and the provenance line appears only when a directive is
-              really there. */}
+          <div className="characters-workbench-nav" data-characters-nav>
+            {navItems.map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className="characters-workbench-tab"
+                aria-current={activeNav === item.id ? "location" : undefined}
+                onClick={(event) => {
+                  event.preventDefault();
+                  jumpToSection(item.id, item.selector);
+                }}
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
           {voice.kind === "ready" && (
-            <section aria-label={labels.voiceTitle} data-character-voice>
+            <section id="characters-section-voice" aria-label={labels.voiceTitle} data-character-voice>
               <h3>{labels.voiceTitle}</h3>
               <p className="management-settings-hint">
                 {voice.value.characterVoice === null ? labels.voiceEmptyHint : labels.voiceHint}
@@ -1133,7 +1155,7 @@ export function CharactersPanel({
           <CompanionExamplesSection api={api} csrfToken={csrfToken} handle={mountedHandle} locale={locale} />
 
           {persona !== "unavailable" && (
-            <section aria-label={labels.personaTitle} data-persona-editor>
+            <section id="characters-section-persona" aria-label={labels.personaTitle} data-persona-editor>
               <h3>{labels.personaTitle}</h3>
               <p className="management-settings-hint">{labels.personaHint}</p>
               {persona === "loading" ? (
@@ -1275,7 +1297,7 @@ export function CharactersPanel({
           )}
 
           {opening !== "unavailable" && (
-            <section aria-label={labels.openingTitle} data-opening-editor>
+            <section id="characters-section-opening" aria-label={labels.openingTitle} data-opening-editor>
               {" "}
               <h3>{labels.openingTitle}</h3>
               <p className="management-settings-hint">{labels.openingHint}</p>
@@ -1366,9 +1388,22 @@ export function CharactersPanel({
             </section>
           )}
 
-          {/* The inspector is the drawer's own read of the clicked companion; it
-              edits nothing, and it is the only place an archived companion's
-              authored facts can be read at all. */}
+          <CharacterCardImport
+            api={api}
+            csrfToken={csrfToken}
+            locale={locale}
+            onCreated={() => {
+              void (async () => {
+                try {
+                  const list = await api.listCompanions();
+                  if (activeRef.current) setCompanionList(list);
+                } catch {
+                  if (activeRef.current) setCreateNotice({ failure: labels.companionsRefreshFailed });
+                }
+              })();
+            }}
+          />
+          {extraSections}
           <CompanionInspectorDrawer
             api={api}
             csrfToken={csrfToken}

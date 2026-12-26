@@ -606,7 +606,12 @@ export function CharacterWorldBookPanel({
   const items = view.worldInfo.items;
   const draft = itemDraft.value;
   return (
-    <section className="management-settings-section" aria-label={labels.worldBookTitle} data-world-book>
+    <section
+      id="characters-section-worldbook"
+      className="management-settings-section"
+      aria-label={labels.worldBookTitle}
+      data-world-book
+    >
       <h3>{labels.worldBookTitle}</h3>
       <p className="management-settings-hint">{labels.worldBookHint}</p>
       {/* Empty is where every fresh product starts: the repository seeds no

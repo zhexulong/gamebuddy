@@ -188,7 +188,7 @@ export function GameSurface({
       className={gameSurfaceClassName}
       restoreFocusTo={restoreFocusTo}
     >
-      {gameSituation !== null && (
+      {gameSituation !== null && installationRegistered && (
         <GameSituationCard
           situation={gameSituation}
           labels={labels}

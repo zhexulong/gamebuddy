@@ -51,7 +51,7 @@
          hover/active states. Disabled controls explicitly keep the quiet plate.
      ------------------------------------------------------------------------ */
   :is(.primary-button, .small-button.primary, .game-action.primary):not(:disabled),
-  :is(.connection-form, .model-profile-editor) button[type="submit"].small-button:not(:disabled) {
+  .connection-form button[type="submit"].small-button:not(:disabled) {
     background-color: var(--accent-solid);
     border-color: var(--accent-solid);
     color: var(--on-accent);
@@ -73,7 +73,7 @@
     border-color: transparent;
   }
 
-  :is(.small-button.danger, .game-action.danger):not(:disabled) {
+  :is(.small-button.danger, .game-action.danger, [data-connection-remove-arm]):not(:disabled) {
     background-color: color-mix(in srgb, var(--danger) 6%, transparent);
     border-color: color-mix(in srgb, var(--danger) 38%, transparent);
     color: var(--danger);
@@ -107,12 +107,12 @@
     }
 
     :is(.primary-button, .small-button.primary, .game-action.primary):hover:not(:disabled),
-    :is(.connection-form, .model-profile-editor) button[type="submit"].small-button:hover:not(:disabled) {
+    .connection-form button[type="submit"].small-button:hover:not(:disabled) {
       background-color: var(--accent-solid-hover);
       border-color: var(--accent-solid-hover);
     }
 
-    :is(.small-button.danger, .game-action.danger):hover:not(:disabled) {
+    :is(.small-button.danger, .game-action.danger, [data-connection-remove-arm]):hover:not(:disabled) {
       background-color: color-mix(in srgb, var(--danger) 14%, transparent);
       border-color: color-mix(in srgb, var(--danger) 55%, transparent);
     }
@@ -154,8 +154,8 @@
     flex-wrap: nowrap;
   }
 
-  .chats-filter-bar > .small-button,
-  .chats-filter-bar > .small-button.primary {
+  .chats-toolbar > .chats-filter-bar > button.small-button:not(:disabled),
+  .chats-toolbar > .chats-filter-bar > button.small-button.primary:not(:disabled) {
     flex: 0 0 auto;
     min-width: var(--touch-target-min);
     padding: 0 var(--space-2);
@@ -173,17 +173,13 @@
       background-color var(--motion-duration-fast) var(--motion-ease-out);
   }
 
-  .chats-filter-bar > .small-button[aria-pressed="true"],
-  .chats-filter-bar > .small-button.primary[aria-pressed="true"] {
-    background-color: transparent;
-    border: none;
+  .chats-toolbar > .chats-filter-bar > button.small-button[aria-pressed="true"]:not(:disabled) {
     box-shadow: inset 0 -2px 0 var(--accent-solid);
     color: var(--text-primary);
     font-weight: 600;
   }
 
-  .chats-filter-bar > .small-button[aria-pressed="true"]:focus-visible,
-  .chats-filter-bar > .small-button.primary[aria-pressed="true"]:focus-visible {
+  .chats-toolbar > .chats-filter-bar > button.small-button[aria-pressed="true"]:focus-visible {
     outline: 2px solid transparent;
     outline-offset: 2px;
     box-shadow:
@@ -192,20 +188,20 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .chats-filter-bar > .small-button:hover:not(:disabled):not([aria-pressed="true"]) {
+    .chats-toolbar > .chats-filter-bar > button.small-button:hover:not(:disabled):not([aria-pressed="true"]) {
       color: var(--text-primary);
       background-color: var(--surface-elevated);
       border-color: transparent;
     }
 
-    .chats-filter-bar > .small-button[aria-pressed="true"]:hover:not(:disabled) {
+    .chats-toolbar > .chats-filter-bar > button.small-button[aria-pressed="true"]:hover:not(:disabled) {
       color: var(--text-primary);
       background-color: transparent;
       border-color: transparent;
     }
 
     .chat-item-card .chat-item-actions .icon-button-small {
-      opacity: 0.35;
+      opacity: 0.68;
       transition:
         opacity var(--motion-duration-fast) var(--motion-ease-out),
         background-color var(--motion-duration-fast) var(--motion-ease-out),

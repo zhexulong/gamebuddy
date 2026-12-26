@@ -90,7 +90,6 @@ export type CharacterLabels = Readonly<{
   fieldSeparator: string;
   historyTitle: string;
   historyHint: string;
-  historyEmpty: string;
   historyFailed: string;
 
   companionsTitle: string;
@@ -596,7 +595,6 @@ const en: CharacterLabels = Object.freeze({
   fieldSeparator: ", ",
   historyTitle: "Imported cards",
   historyHint: "Every imported card and what it kept or dropped.",
-  historyEmpty: "No cards imported yet.",
   historyFailed: "The import history could not be read.",
 
   companionsTitle: "Companions",
@@ -951,7 +949,6 @@ const zh: CharacterLabels = Object.freeze({
   fieldSeparator: "、",
   historyTitle: "已导入的角色卡",
   historyHint: "每次导入的角色卡，以及保留或丢弃的内容。",
-  historyEmpty: "暂无已导入的角色卡。",
   historyFailed: "无法读取导入历史。",
 
   companionsTitle: "伙伴",

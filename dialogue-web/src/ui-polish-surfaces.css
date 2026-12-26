@@ -39,7 +39,6 @@
      8. Soft burgundy focus glow (transparent outline kept for forced-colors).
      ------------------------------------------------------------------------ */
   :focus-visible,
-  [data-companion-entry] > .companion-entry-open:focus-visible,
   .settings-tab:focus-visible,
   details.management-settings-section > summary:focus-visible,
   .companion-habit-switch:focus-visible,
@@ -47,6 +46,19 @@
     outline: 2px solid transparent;
     outline-offset: 2px;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  [data-companion-entry] > .companion-entry-open:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  [data-companion-entry]:has(> .companion-entry-open:focus-visible) {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
   }
 
   [data-companion-entry] > .companion-entry-open {
@@ -206,10 +218,15 @@
   }
 
   .message-confirm {
-    padding: 8px 12px;
-    border-radius: 10px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
     background-color: color-mix(in srgb, var(--danger) var(--banner-wash), transparent);
-    border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent);
+    border: 1px solid color-mix(in srgb, var(--danger) 18%, transparent);
   }
 
   /* ------------------------------------------------------------------------

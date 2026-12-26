@@ -174,4 +174,62 @@
     margin-inline-start: auto;
     text-align: right;
   }
+
+  /* ------------------------------------------------------------------------
+     22. Memory surface calm-up: drop orphan horizontal rules around shared
+         premises/authoring and quiet down secondary header/toggle chrome.
+     ------------------------------------------------------------------------ */
+  .tavern-memory-section :is(.memory-shared-premises, .memory-chapters, .memory-authoring) {
+    border-top: none;
+    border-bottom: none;
+  }
+
+  .tavern-memory-header > button.small-button:not(.primary):not(:disabled),
+  .memory-authoring > button.small-button.memory-authoring-toggle:not(.primary):not(:disabled) {
+    background-color: transparent;
+    border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, transparent);
+    color: var(--text-secondary);
+    box-shadow: none;
+    font-weight: 500;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .tavern-memory-header > button.small-button:not(.primary):hover:not(:disabled),
+    .memory-authoring > button.small-button.memory-authoring-toggle:not(.primary):hover:not(:disabled) {
+      background-color: var(--surface-elevated);
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     23. Compact inline message confirmation bar and action buttons.
+     ------------------------------------------------------------------------ */
+  .message-confirm-prompt {
+    flex: 1 1 auto;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .message-confirm-actions {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .message-confirm-actions
+    > :is(
+      .rewind-confirm-yes,
+      .rewind-confirm-no,
+      .delete-confirm-yes,
+      .delete-confirm-no,
+      .fork-confirm-yes,
+      .act-confirm-no,
+      .swipe-remove-confirm-yes,
+      .swipe-remove-confirm-no
+    ) {
+    min-height: 32px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
 } /* end @layer theme.polish */

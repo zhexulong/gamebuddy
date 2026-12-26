@@ -66,19 +66,21 @@ export function CharactersSurfacePanel({
   // what the player was looking at, and the card export follows it.
   const [inspected, setInspected] = useState<InspectedCompanion | null>(null);
   return (
-    <>
-      <CharactersPanel
-        api={api}
-        csrfToken={csrfToken}
-        locale={locale}
-        avatarDigests={avatarDigests}
-        onAvatarUpdated={onAvatarUpdated}
-        inspected={inspected}
-        onInspect={setInspected}
-      />
-      <CompanionCardExportSection api={api} locale={locale} inspected={inspected} />
-      <CompanionWorldBookSection api={api} csrfToken={csrfToken} locale={locale} />
-      <CharacterWorldBookPanel api={api} csrfToken={csrfToken} locale={locale} read={read} />
-    </>
+    <CharactersPanel
+      api={api}
+      csrfToken={csrfToken}
+      locale={locale}
+      avatarDigests={avatarDigests}
+      onAvatarUpdated={onAvatarUpdated}
+      inspected={inspected}
+      onInspect={setInspected}
+      extraSections={
+        <>
+          <CompanionCardExportSection api={api} locale={locale} inspected={inspected} />
+          <CompanionWorldBookSection api={api} csrfToken={csrfToken} locale={locale} />
+          <CharacterWorldBookPanel api={api} csrfToken={csrfToken} locale={locale} read={read} />
+        </>
+      }
+    />
   );
 }

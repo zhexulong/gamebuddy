@@ -44,6 +44,7 @@ export function CharactersSurface({
     <SurfaceView
       title={labels.charactersPanel}
       testId="characters-surface"
+      className="surface-characters"
       icon={Users}
       restoreFocusTo={restoreFocusTo}
     >

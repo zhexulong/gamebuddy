@@ -49,8 +49,8 @@ const SURFACE_ENTRIES = [
   { id: GAME_PANEL, label: "gamePanel", icon: Gamepad2, management: false },
   { id: CHATS_PANEL, label: "chatsPanel", icon: MessagesSquare, management: true },
   { id: CHARACTERS_PANEL, label: "charactersPanel", icon: Users, management: true },
-  { id: SETTINGS_PANEL, label: "settingsPanel", icon: Settings, management: true },
   { id: MEMORY_PANEL, label: "memoryPanel", icon: Brain, management: true },
+  { id: SETTINGS_PANEL, label: "settingsPanel", icon: Settings, management: true },
 ] as const satisfies readonly Readonly<{
   id: string;
   label: keyof Messages;
