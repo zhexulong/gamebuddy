@@ -219,6 +219,21 @@ function scanToolsSubtractiveFile(root, relPath, findings) {
   return identifiersExamined;
 }
 
+const VENDOR_INJECTION_FN_RE = /^(?:build.*(?:Recall|Aftermath|Ongoing|SceneCue|Reunion).*Block|ongoing.*Hits)$/u;
+const VENDOR_ALLOWED_SCHEMA_TOKENS = new Set([
+  "stance",
+  "stance:",
+  "EMOTIONAL_AFTERMATH",
+  "ONGOING_NOTE",
+  "memory-recall",
+  "<memory-recall>",
+  "</memory-recall>",
+  "<emotional-aftermath>",
+  "</emotional-aftermath>",
+  "game",
+  "chat",
+]);
+
 /** Verify vendor magic-context recall injection blocks emit only factual schema, zero prose coaching. */
 function scanVendorInjectionBlocks(root, findings) {
   const fullPath = join(root, VENDOR_AUTO_SEARCH_REL);
@@ -227,7 +242,7 @@ function scanVendorInjectionBlocks(root, findings) {
   const sourceFile = ts.createSourceFile(fullPath, text, ts.ScriptTarget.Latest, true);
   let blocksExamined = 0;
 
-  function checkAftermathTemplateText(node, raw) {
+  function checkInjectionTemplateText(node, raw) {
     const cleaned = raw.trim();
     if (!cleaned) return;
     const lines = cleaned
@@ -236,7 +251,7 @@ function scanVendorInjectionBlocks(root, findings) {
       .filter(Boolean);
     for (const line of lines) {
       if (
-        line === "stance:" ||
+        VENDOR_ALLOWED_SCHEMA_TOKENS.has(line) ||
         line === "-" ||
         line === "#" ||
         line === "(EMOTIONAL_AFTERMATH):" ||
@@ -245,7 +260,7 @@ function scanVendorInjectionBlocks(root, findings) {
       ) {
         continue;
       }
-      if (/[\u4e00-\u9fa5A-Za-z]{4,}/u.test(line) && !/^(?:stance|EMOTIONAL_AFTERMATH)$/u.test(line)) {
+      if (/[\u4e00-\u9fa5A-Za-z]{4,}/u.test(line)) {
         findings.push({
           code: "input_writer_declares_an_owner",
           file: VENDOR_AUTO_SEARCH_REL,
@@ -277,17 +292,18 @@ function scanVendorInjectionBlocks(root, findings) {
         }
       }
     }
-    if (ts.isFunctionDeclaration(node) && node.name?.text === "buildEmotionalAftermathBlock" && node.body) {
+    if (ts.isFunctionDeclaration(node) && node.name && VENDOR_INJECTION_FN_RE.test(node.name.text) && node.body) {
       blocksExamined += 1;
       const visitFn = (inner) => {
+        if (isRegexOrPropertyKey(inner)) return;
         if (ts.isTemplateExpression(inner)) {
-          checkAftermathTemplateText(inner.head, inner.head.text);
+          checkInjectionTemplateText(inner.head, inner.head.text);
           for (const span of inner.templateSpans) {
-            checkAftermathTemplateText(span.literal, span.literal.text);
+            checkInjectionTemplateText(span.literal, span.literal.text);
           }
         } else if (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) {
           if (inner.text.trim().length > 0 && !/^(?:game|chat|\s+|\\s\+)$/u.test(inner.text)) {
-            checkAftermathTemplateText(inner, inner.text);
+            checkInjectionTemplateText(inner, inner.text);
           }
         }
         ts.forEachChild(inner, visitFn);
