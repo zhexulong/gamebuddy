@@ -1,0 +1,158 @@
+/* ==========================================================================
+   UI Polish Motion (Restrained damped micro-motion, zero bounce/overshoot)
+
+   Lives in its own under-300-line file inside `theme.polish` so `style.css`
+   stays untouched. Reuses the existing `--motion-*` tokens declared in
+   `style.css` (single authority), avoids `!important`, and collapses every
+   animation and moving transition under `prefers-reduced-motion: reduce`.
+   ========================================================================== */
+
+@layer theme.polish {
+  /* ------------------------------------------------------------------------
+     21. Claude-inspired replying indicator: one warm, calm breathing dot
+         beside muted status text. No bouncy dots, no spinning ring.
+     ------------------------------------------------------------------------ */
+  .message[data-waiting="true"] .message-waiting {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    text-align: left;
+    animation: companion-wait-text 2.2s ease-in-out infinite;
+  }
+
+  .message[data-waiting="true"] .message-waiting::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--accent);
+    flex-shrink: 0;
+    animation: companion-wait-dot 1.8s ease-in-out infinite;
+  }
+
+  @keyframes companion-wait-dot {
+    0%,
+    100% {
+      opacity: 0.4;
+      transform: scale(0.86);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  @keyframes companion-wait-text {
+    0%,
+    100% {
+      opacity: 0.68;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     22. Jump to bottom pill: soft fade + 6 px lift, keeping horizontal center.
+     ------------------------------------------------------------------------ */
+  @keyframes timeline-pill-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, 6px);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  }
+
+  .timeline-jump-bottom {
+    animation: timeline-pill-in var(--motion-duration-normal) var(--motion-ease-smooth);
+    transition:
+      background-color var(--motion-duration-fast) var(--motion-ease-out),
+      border-color var(--motion-duration-fast) var(--motion-ease-out),
+      box-shadow var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  .timeline-jump-bottom:active {
+    transform: translate(-50%, var(--press-shift));
+  }
+
+  /* ------------------------------------------------------------------------
+     23. Newly-mounted pending row & overflow menu: quiet damped settle.
+         We intentionally do NOT animate settled `li.message` rows so fast
+         scrolling with `content-visibility: auto` never flickers.
+     ------------------------------------------------------------------------ */
+  @keyframes pending-row-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .message-pending[data-pending] {
+    animation: pending-row-in var(--motion-duration-normal) var(--motion-ease-smooth);
+  }
+
+  @keyframes menu-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .message-more-menu {
+    transform-origin: top right;
+    animation: menu-pop-in var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  /* ------------------------------------------------------------------------
+     24. Tabs, small buttons, and action strips: smooth paint/opacity glide.
+     ------------------------------------------------------------------------ */
+  .settings-tab,
+  .chats-filter-bar > .small-button,
+  .timeline-history-retry,
+  .nav-button {
+    transition:
+      color var(--motion-duration-fast) var(--motion-ease-out),
+      background-color var(--motion-duration-fast) var(--motion-ease-out),
+      border-color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  .message .message-actions {
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  /* ------------------------------------------------------------------------
+     25. Reduced-motion escape: collapse every animation and moving transition
+         introduced above to instant paint changes.
+     ------------------------------------------------------------------------ */
+  @media (prefers-reduced-motion: reduce) {
+    .message[data-waiting="true"] .message-waiting,
+    .message[data-waiting="true"] .message-waiting::before,
+    .timeline-jump-bottom,
+    .message-pending[data-pending],
+    .message-more-menu {
+      animation: none;
+    }
+
+    .timeline-jump-bottom,
+    .message .message-actions {
+      transition: none;
+    }
+
+    .timeline-jump-bottom:active {
+      transform: translate(-50%, 0);
+    }
+  }
+} /* end @layer theme.polish */

@@ -9,6 +9,7 @@ import "./ui-modernization.css";
 import "./ui-polish-surfaces.css";
 import "./ui-polish-controls.css";
 import "./ui-polish-layout.css";
+import "./ui-polish-motion.css";
 
 /**
  * The one browser entry point.
