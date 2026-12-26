@@ -57,7 +57,18 @@ export async function runAccompanyPlayerSmoke(
   validateNativeLocalFixturePolicy(config, { requiredActions: [] });
 
   const trace = [];
-  const opening = await observeTopologySnapshot(client, topology, { actionable: true });
+  let opening = null;
+  const openingDeadline = Date.now() + 30_000;
+  while (Date.now() < openingDeadline) {
+    try {
+      opening = await observeTopologySnapshot(client, topology, { actionable: true });
+      break;
+    } catch (error) {
+      if (error?.code !== "native_snapshot_not_actionable") throw error;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 500));
+    }
+  }
+  if (opening === null) opening = await observeTopologySnapshot(client, topology, { actionable: true });
   assertRequiredCapabilities(opening, REQUIRED_CAPABILITIES);
   trace.push({ step: "capability", topology, action: ACTION });
 
@@ -98,6 +109,68 @@ export async function runAccompanyPlayerSmoke(
     fail("snapshot_adjacency", `body=${bodyX},${bodyY};player=${playerAfter.x},${playerAfter.y}`);
 
   trace.push({ step: "after", body: { x: bodyX, y: bodyY }, player: { x: playerAfter.x, y: playerAfter.y } });
+
+  // Dynamic runtime target resolution proof (commit 897a3b084): move Host 3 tiles away and send the OLD tile + live expectedPlayerId.
+  const scriptPath = argument("--host-player-script");
+  const recordsPath = argument("--host-player-script-records");
+  if (
+    typeof scriptPath === "string" &&
+    typeof recordsPath === "string" &&
+    typeof playerAfter.playerId === "string" &&
+    playerAfter.playerId.length > 0
+  ) {
+    const staleTile = { x: playerAfter.x, y: playerAfter.y };
+    const moveAway = appendHostPlayerScript(scriptPath, [
+      {
+        stepId: "accompany_dynamic_move_away",
+        action: "walk_to_tile",
+        location: playerAfter.location,
+        x: staleTile.x + 3,
+        y: staleTile.y,
+        nearby: true,
+      },
+    ]);
+    if (moveAway.ok === true) {
+      await awaitHostPlayerRecords({ path: recordsPath, seqs: moveAway.seqs, timeoutMs: placementTimeoutMs });
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 2_500));
+    }
+    const movedSnap = await observeTopologySnapshot(client, topology, { actionable: true });
+    const movedPlayer = playerRowOf(movedSnap);
+    const dynamicRequestId = `native_local_accompany_player_dyn_${Date.now()}`;
+    const dynamicReceipt = await executeFresh(client, {
+      requestId: dynamicRequestId,
+      idempotencyKey: `${dynamicRequestId}_idem`,
+      action: ACTION,
+      args: { x: staleTile.x, y: staleTile.y, expectedPlayerId: movedPlayer.playerId },
+      snapshot: movedSnap,
+      timeoutMs: 60_000,
+    });
+    const dynamicTerminal = await waitForTerminal(receipts, dynamicReceipt, terminalTimeoutMs);
+    const dynamicEvidence = parseEvidence(dynamicTerminal.evidence);
+    const afterDynamic = await observeTopologySnapshot(client, topology, { actionable: true });
+    const playerAfterDynamic = playerRowOf(afterDynamic);
+    const dynBodyX = Number(afterDynamic.tile?.x ?? afterDynamic.player?.x);
+    const dynBodyY = Number(afterDynamic.tile?.y ?? afterDynamic.player?.y);
+    trace.push({
+      step: "dynamic_expected_player_id",
+      staleTile,
+      movedTo: { x: movedPlayer.x, y: movedPlayer.y },
+      state: dynamicTerminal.state,
+      reasonCode: dynamicTerminal.reasonCode,
+      evidence: dynamicTerminal.evidence,
+      bodyAfter: { x: dynBodyX, y: dynBodyY },
+      playerAfter: { x: playerAfterDynamic.x, y: playerAfterDynamic.y },
+    });
+    if (dynamicTerminal.state !== "succeeded" || dynamicTerminal.reasonCode !== "beside_player")
+      fail("dynamic_terminal_is_beside_player", `${dynamicTerminal.state}/${dynamicTerminal.reasonCode}`);
+    if (dynamicEvidence.beside_player_after !== "true" || Number(dynamicEvidence.distance_after) !== 1)
+      fail("dynamic_evidence_adjacency", dynamicTerminal.evidence?.detail ?? "missing");
+    if (Math.abs(dynBodyX - playerAfterDynamic.x) + Math.abs(dynBodyY - playerAfterDynamic.y) !== 1)
+      fail(
+        "dynamic_snapshot_adjacency",
+        `body=${dynBodyX},${dynBodyY};player=${playerAfterDynamic.x},${playerAfterDynamic.y}`,
+      );
+  }
 
   if (checks.length > 0) return { state: "failed", reasonCode: checks[0].check, trace, checks };
   return { state: "passed", reasonCode: "beside_player", trace, checks };
@@ -160,15 +233,17 @@ async function awaitVisiblePlayer(client, topology, trace, timeoutMs) {
   // The walk record says the step is finished; the body finishes moving a frame or two later. A dispatch that names a
   // tile the player is still stepping off is a measurement of the player's walk, not of hers.
   await new Promise((resolveDelay) => setTimeout(resolveDelay, 2_500));
-  const deadline = Date.now() + timeoutMs;
+  let lastSeen = null;
+  const deadline = Date.now() + Math.min(timeoutMs, 30_000);
   while (Date.now() < deadline) {
     const snapshot = await observeTopologySnapshot(client, topology, { actionable: true });
-    if (otherFarmersOf(snapshot).length > 0 && snapshot.location === placement.anchors.location)
-      return playerRowOf(snapshot);
+    const farmers = otherFarmersOf(snapshot);
+    lastSeen = { location: snapshot?.location ?? null, tile: snapshot?.tile ?? null, otherFarmers: farmers };
+    if (farmers.some((row) => row.location === placement.anchors.location)) return playerRowOf(snapshot);
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 500));
   }
 
-  throw new Error("accompany_player_smoke_player_never_visible");
+  throw new Error(`accompany_player_smoke_player_never_visible:${JSON.stringify(lastSeen)}`);
 }
 
 function otherFarmersOf(snapshot) {
@@ -183,7 +258,13 @@ function playerRowOf(snapshot) {
   const x = Number(row.x);
   const y = Number(row.y);
   if (!Number.isInteger(x) || !Number.isInteger(y)) throw new Error("accompany_player_smoke_player_tile_not_measured");
-  return { x, y, location: row.location, name: row.name };
+  return {
+    x,
+    y,
+    location: row.location,
+    name: row.name,
+    playerId: typeof row.playerId === "string" && row.playerId.length > 0 ? row.playerId : null,
+  };
 }
 
 /** `key=value;key=value` - the Mod's evidence shape (`{"detail": "..."}` on the wire). */
@@ -206,7 +287,18 @@ function argument(flag) {
 
 if (import.meta.main) {
   const config = await readNativeClientConfig();
-  const session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
+  let session = null;
+  const connectDeadline = Date.now() + 60_000;
+  while (Date.now() < connectDeadline) {
+    try {
+      session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
+      break;
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 500));
+    }
+  }
+  if (session === null) session = await connectNativeLocalClient(config, { loadModule: loadHostTestModule });
   try {
     const result = await runAccompanyPlayerSmoke(session.client, session.receipts, config);
     console.log(JSON.stringify(result));
