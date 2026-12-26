@@ -772,11 +772,11 @@ export function CharactersPanel({
       label: labels.personaTitle,
     },
     { id: "characters-section-opening", selector: "[data-opening-editor]", label: labels.openingTitle },
-    { id: "characters-section-import", selector: "[data-card-import]", label: labels.importTitle },
+    { id: "characters-section-import", selector: "[data-card-import]", label: labels.charactersNavCard },
     {
       id: "characters-section-worldbook",
       selector: "[data-companion-world-book], [data-world-book]",
-      label: labels.companionInspectorWorldBookTitle,
+      label: labels.charactersNavWorldBook,
     },
   ] as const;
   const [activeNav, setActiveNav] = useState<string>(navItems[0].id);

@@ -180,6 +180,8 @@ export type CharacterLabels = Readonly<{
   companionInspectorScenarioAbsent: string;
   companionInspectorOpeningsTitle: string;
   companionInspectorGreetingsAbsent: string;
+  charactersNavCard: string;
+  charactersNavWorldBook: string;
   companionInspectorWorldBookTitle: string;
   companionInspectorWorldBookAbsent: string;
   companionInspectorHabitsTitle: string;
@@ -636,6 +638,8 @@ const en: CharacterLabels = Object.freeze({
   companionInspectorScenarioAbsent: "She was made without a scenario.",
   companionInspectorOpeningsTitle: "Openings",
   companionInspectorGreetingsAbsent: "She was made without an opening; a chat with her starts empty.",
+  charactersNavCard: "Character card",
+  charactersNavWorldBook: "World book",
   companionInspectorWorldBookTitle: "Her own world book",
   companionInspectorWorldBookAbsent: "She was made without a world book.",
   companionInspectorHabitsTitle: "Her own habits",
@@ -986,6 +990,8 @@ const zh: CharacterLabels = Object.freeze({
   companionInspectorScenarioAbsent: "创建她时没有场景。",
   companionInspectorOpeningsTitle: "开场白",
   companionInspectorGreetingsAbsent: "创建她时没有开场白；与她的对话会以空白开始。",
+  charactersNavCard: "角色卡",
+  charactersNavWorldBook: "世界书",
   companionInspectorWorldBookTitle: "她自己的世界书",
   companionInspectorWorldBookAbsent: "创建她时没有世界书。",
   companionInspectorHabitsTitle: "她自己的习性",
