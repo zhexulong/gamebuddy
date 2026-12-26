@@ -1213,7 +1213,7 @@ async function measureGameSectionHeadings(page: Page) {
       ...surface.querySelectorAll<HTMLElement>(
         ".game-capability-board, .game-installation-panel, .game-group",
       ),
-    ];
+    ].filter((section) => section.getClientRects().length > 0);
     return sections.flatMap((section) => {
       const heading = section.querySelector<HTMLElement>(
         ":scope > .game-group-title, :scope > .section-subtitle",
@@ -1277,15 +1277,15 @@ test("defect 8: a Game section heading outranks the body it introduces, at 1440 
     { width: 400, height: 800, label: "400x800" },
   ] as const) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
-    await expect(page.locator(".game-group-title").first()).toBeVisible();
+    await expect(page.locator(".game-capability-board .game-group-title")).toBeVisible();
     const sections = await measureGameSectionHeadings(page);
     console.log(`[defect-8 sections @${viewport.label}] ${JSON.stringify(sections)}`);
     measured[viewport.label] = sections;
     expect(sections, `the Game surface renders its sections at ${viewport.label}`).not.toBeNull();
     expect(
       sections!.length,
-      `every section heading on the surface is measured at ${viewport.label}`,
-    ).toBeGreaterThanOrEqual(4);
+      `every visible section heading on the surface is measured at ${viewport.label}`,
+    ).toBeGreaterThanOrEqual(2);
 
     // One treatment: every section heading on the surface is the same size, the
     // same weight and the same tone - a surface does not have two kinds of section.

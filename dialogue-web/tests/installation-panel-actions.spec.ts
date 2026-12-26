@@ -471,12 +471,21 @@ async function measurePanel(page: Page) {
  * Written as a multiset rather than a count so a control that disappears and one
  * that appears both fail, and the message names which.
  */
-function expectedControlNames(reading: { rows: number; hasGuidance: boolean; hasInstallCard: boolean }): string[] {
+function expectedPanelActionNames(state: string | null): string[] {
+  const actions = [labels.gameInstallationChooseFolder, labels.gameInstallationFindAgain];
+  if (state !== "cancelled") actions.push(labels.gameResumeCancel);
+  return actions.sort();
+}
+
+function expectedControlNames(reading: {
+  state: string | null;
+  rows: number;
+  hasGuidance: boolean;
+  hasInstallCard: boolean;
+}): string[] {
   return [
     ...Array.from({ length: reading.rows }, () => labels.gameInstallationConfirm),
-    labels.gameInstallationChooseFolder,
-    labels.gameInstallationFindAgain,
-    labels.gameResumeCancel,
+    ...expectedPanelActionNames(reading.state),
   ].sort();
 }
 
@@ -530,11 +539,7 @@ function judgeReading(
   // both the panel's box and the window, and must not be behind any scroll at all.
   const panelActions = reading.controls.filter((control) => !control.row);
   const namedPanelActions = panelActions.map((control) => control.name).sort();
-  const expectedPanelActions = [
-    labels.gameInstallationChooseFolder,
-    labels.gameInstallationFindAgain,
-    labels.gameResumeCancel,
-  ].sort();
+  const expectedPanelActions = expectedPanelActionNames(reading.state);
   if (JSON.stringify(namedPanelActions) !== JSON.stringify(expectedPanelActions))
     failures.push(
       `${where}: the panel's own actions are ${JSON.stringify(namedPanelActions)}, and its DOM implies ${JSON.stringify(expectedPanelActions)}`,

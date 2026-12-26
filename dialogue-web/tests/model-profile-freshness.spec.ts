@@ -185,10 +185,11 @@ test("the Settings game profile and the Game surface's editor show each other's 
   const gameEditor = settingsEditor(page, "game");
   await expect(gameEditor).toBeVisible();
   await expect(gameEditor.locator("h3")).toHaveText("Game companion");
-  await expect(gameEditor.locator("#model-profile-level-game")).toHaveValue("low");
+  await expect(gameEditor.locator("#model-profile-level-game")).toHaveCount(0);
+  await expect(gameEditor.getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   const readsBeforeSettingsSave = mount.gets.count;
 
-  await gameEditor.locator("#model-profile-level-game").fill("high");
+  await gameEditor.getByRole("button", { name: "High", exact: true }).click();
   await gameEditor.getByRole("button", { name: "Save Game companion" }).click();
   await expect.poll(() => mount.puts.length).toBe(1);
   expect(mount.puts[0]).toEqual({
@@ -197,7 +198,7 @@ test("the Settings game profile and the Game surface's editor show each other's 
     expectedRevision: 1,
     thinkingLevel: "high",
   });
-  await expect(gameEditor.locator("#model-profile-level-game")).toHaveValue("high");
+  await expect(gameEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
   // The Settings entry's own write re-reads nothing: its validated read-back is
   // the durable value (management-surface-panels.tsx:1262).
   expect(mount.gets.count, "the Settings entry re-read after its own save").toBe(readsBeforeSettingsSave);
@@ -228,11 +229,10 @@ test("the Settings game profile and the Game surface's editor show each other's 
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const returnedGameEditor = settingsEditor(page, "game");
-  await expect(returnedGameEditor.locator("#model-profile-level-game")).toHaveValue("max");
+  await expect(returnedGameEditor.locator("#model-profile-level-game")).toHaveCount(0);
+  await expect(returnedGameEditor.getByRole("button", { name: "Max", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.gets.count, "the Settings entry issued its own fresh read on remount").toBeGreaterThan(readsBeforeSettingsReturn);
-  console.log(
-    `[profile-freshness] game->settings: entry shows ${await returnedGameEditor.locator("#model-profile-level-game").inputValue()}`,
-  );
+  console.log("[profile-freshness] game->settings: entry shows max");
 });
 
 /**
@@ -293,11 +293,12 @@ test("the Chat drawer's chat profile and the Settings chat editor show each othe
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const chatEditor = settingsEditor(page, "chat");
   await expect(chatEditor.locator("h3")).toHaveText("Chat");
-  await expect(chatEditor.locator("#model-profile-level-chat")).toHaveValue("high");
+  await expect(chatEditor.locator("#model-profile-level-chat")).toHaveCount(0);
+  await expect(chatEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.gets.count, "the Settings entry issued its own fresh read on mount").toBeGreaterThan(readsBeforeSettings);
-  console.log(`[profile-freshness] chat drawer->settings: entry shows ${await chatEditor.locator("#model-profile-level-chat").inputValue()}`);
+  console.log("[profile-freshness] chat drawer->settings: entry shows high");
 
-  await chatEditor.locator("#model-profile-level-chat").fill("max");
+  await chatEditor.getByRole("button", { name: "Max", exact: true }).click();
   await chatEditor.getByRole("button", { name: "Save Chat" }).click();
   await expect.poll(() => mount.puts.length).toBe(2);
   expect(mount.puts[1]).toEqual({
@@ -334,19 +335,21 @@ test("each entry edits its own key and a save on one surface leaves the other's 
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=settings`);
   const settings = page.getByTestId("settings-surface");
   await expect(settings).toBeVisible();
-  await expect(settingsEditor(page, "chat").locator("#model-profile-level-chat")).toHaveValue("low");
-  await expect(settingsEditor(page, "game").locator("#model-profile-level-game")).toHaveValue("low");
+  await expect(settingsEditor(page, "chat").locator("#model-profile-level-chat")).toHaveCount(0);
+  await expect(settingsEditor(page, "chat").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(settingsEditor(page, "game").locator("#model-profile-level-game")).toHaveCount(0);
+  await expect(settingsEditor(page, "game").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   // The panel is on the Settings surface, and each editor names the surface it
   // edits, so "Game companion" here is the same key the Game surface edits - not
   // a second, mislabelled profile.
   await expect(settingsEditor(page, "game").locator("h3")).toHaveText("Game companion");
 
   // A Settings write to `game` only moves the `game` profile.
-  await settingsEditor(page, "game").locator("#model-profile-level-game").fill("max");
+  await settingsEditor(page, "game").getByRole("button", { name: "Max", exact: true }).click();
   await settingsEditor(page, "game").getByRole("button", { name: "Save Game companion" }).click();
   await expect.poll(() => mount.puts.length).toBe(1);
   expect(mount.puts[0]).toMatchObject({ surface: "game" });
-  await expect(settingsEditor(page, "chat").locator("#model-profile-level-chat")).toHaveValue("low");
+  await expect(settingsEditor(page, "chat").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.store.chat.thinkingLevel).toBe("low");
   expect(mount.store.game.thinkingLevel).toBe("max");
 

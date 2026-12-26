@@ -150,4 +150,28 @@
   .timeline-jump-bottom:hover {
     background: var(--surface-hover);
   }
+
+  /* ------------------------------------------------------------------------
+     21. World Book collapsed rows: keep entry title readable instead of
+         letting long trigger-word summaries crush it while space sits empty.
+     ------------------------------------------------------------------------ */
+  [data-companion-world-book-entry-draft] > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    padding-inline: var(--space-1);
+  }
+
+  .companion-world-book-entry-summary-title {
+    flex: 1 1 50%;
+    min-width: 8ch;
+  }
+
+  .companion-world-book-entry-summary-keys {
+    flex: 0 1 45%;
+    min-width: 0;
+    margin-inline-start: auto;
+    text-align: right;
+  }
 } /* end @layer theme.polish */

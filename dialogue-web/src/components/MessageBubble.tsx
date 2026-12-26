@@ -493,7 +493,6 @@ export const MessageBubble = memo(function MessageBubble({
       openingVariantDefault: string;
       openingVariantAlternate: string;
       /** The sentence the opening row carries once the Host has sealed the choice. */
-      openingSealed: string;
       rewindHere: string;
       rewindHereName: string;
       rewindConfirmPrompt: string;
@@ -568,21 +567,6 @@ export const MessageBubble = memo(function MessageBubble({
     !isPlayer && openingVariant !== undefined && !openingVariant.locked && openingVariant.count > 1
       ? openingVariant
       : undefined;
-  /**
-   * The other half of that fact: the Host sealed the choice, so the pager above is gone - and the row
-   * it disappeared from says so instead of going quiet.
-   *
-   * A card ships several openings, and choosing one happens while a Chat is being created (the picker)
-   * or while it is still nothing but its opening (this pager). After the first message the Host refuses
-   * the choice by name (`chat_opening_locked`, `commitGreetingOpeningVariant`), because swapping the row
-   * the whole exchange was written on would rewrite the record rather than the conversation. That is a
-   * deliberate line, not a defect - and the player who wants a different opening is owed the one place
-   * it still exists: a NEW Chat, which is a second conversation and leaves this one as it is.
-   */
-  const openingSealedNote =
-    !isPlayer && openingVariant !== undefined && openingVariant.locked && openingVariant.count > 1
-      ? labels.openingSealed
-      : null;
   /**
    * The line a row carries when it was written against a version of the conversation that no longer
    * exists: a message ABOVE it was rewritten in place afterwards, so the words it answers are gone.
@@ -1511,17 +1495,8 @@ export const MessageBubble = memo(function MessageBubble({
             {truncatedNote}
           </p>
         )}
-        {/* The sealed opening's line, on the row whose switcher the seal took and in the same place
-            and shape as the length-ceiling note: information under the strip, with no control of its
-            own - the alternative it names is a New Chat, which is another conversation rather than a
-            press on this row. */}
-        {openingSealedNote !== null && (
-          <p className="message-opening-sealed" data-testid="message-opening-sealed">
-            {openingSealedNote}
-          </p>
-        )}
         {/* The row that answered a wording the chat no longer shows, in the same place and shape as the
-            two notes above it and for the same reason: it is information about the words being read,
+            note above it and for the same reason: it is information about the words being read,
             not a fault and not a control. Saving an edit rewrites one row and leaves the rows under it
             exactly where they are, so this is the row saying which side of that line it is on. */}
         {answeredEarlierWordingNote !== null && (

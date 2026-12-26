@@ -51,9 +51,10 @@ export function CompanionAvatar({
   const key = handle === null ? null : `${handle}\u0000${digest ?? ""}`;
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const initial = (Array.from(name)[0] ?? "").toUpperCase();
+  const isFallback = key === null || failedKey === key;
   return (
-    <div className={`avatar ${className}`} aria-hidden="true">
-      {key === null || failedKey === key ? (
+    <div className={`avatar ${className}${isFallback ? " avatar-monogram" : ""}`} aria-hidden="true">
+      {isFallback ? (
         initial
       ) : (
         <img

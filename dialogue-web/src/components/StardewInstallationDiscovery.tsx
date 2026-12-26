@@ -424,9 +424,11 @@ export function StardewInstallationDiscovery({ api, labels, onAdmitted, onUnconf
         <button type="button" className="game-action" disabled={scannerDisabled} onClick={() => void action("retry")}>
           {labels.gameInstallationFindAgain}
         </button>
-        <button type="button" className="game-action" disabled={cancelDisabled} onClick={() => void action("cancel")}>
-          {labels.gameResumeCancel}
-        </button>
+        {state !== "cancelled" && (
+          <button type="button" className="game-action" disabled={cancelDisabled} onClick={() => void action("cancel")}>
+            {labels.gameResumeCancel}
+          </button>
+        )}
       </div>
     </section>
   );

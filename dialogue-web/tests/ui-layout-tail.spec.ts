@@ -624,9 +624,9 @@ test("item 2: every settings field quotes the one form measure, wide and narrow"
   // Every group under test is up: the connection form, the three selectors and
   // both model editors.
   await expect(surface.locator("#connection-provider")).toBeVisible();
-  // The model editors kept a control after the model-id field went away: the level input is
-  // what the one-form-measure assertion still measures.
-  await expect(surface.locator("#model-profile-level-chat")).toBeVisible();
+  // The model editors render a segmented control when a preset level is active (no duplicate text input).
+  await expect(surface.locator("#model-profile-level-chat")).toHaveCount(0);
+  await expect(surface.locator('[data-model-profile-surface="chat"] .model-profile-presets')).toBeVisible();
 
   const wide = await measureSettingsFields(page);
   console.log(`[item-2 settings @1440] ${JSON.stringify(wide)}`);

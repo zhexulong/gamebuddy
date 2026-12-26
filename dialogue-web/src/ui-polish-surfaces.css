@@ -70,8 +70,8 @@
   }
 
   .composer-container:focus-within {
-    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
     outline: 2px solid transparent;
     outline-offset: 2px;
   }
@@ -112,11 +112,38 @@
   }
 
   @container (max-width: 860px) {
+    .app-bar-more-menu[data-open] {
+      top: calc(100% + var(--space-2));
+      min-width: 184px;
+      padding: 6px;
+      background-color: var(--surface-card);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow:
+        0 12px 32px rgba(0, 0, 0, 0.2),
+        0 2px 6px rgba(0, 0, 0, 0.08);
+    }
+
+    .app-bar-more-menu .nav-button {
+      border-radius: var(--radius-sm);
+    }
+
     .app-bar-more-menu .nav-button.active {
       border-color: transparent;
       box-shadow: none;
       background-color: color-mix(in srgb, var(--accent) 9%, transparent);
     }
+  }
+
+  .app-bar-status[data-status-tone="idle"] {
+    opacity: 0.62;
+    font-size: 11px;
+    font-weight: 400;
+  }
+
+  .app-bar-status[data-status-tone="idle"] .status-dot {
+    width: 6px;
+    height: 6px;
   }
 
   @container (max-width: 720px) {
@@ -133,6 +160,17 @@
   .message-actions {
     gap: var(--space-1);
     align-items: center;
+  }
+
+  @container (max-width: 430px) {
+    .message-actions {
+      row-gap: var(--space-2);
+    }
+
+    .message-actions > .swipe-controls {
+      block-size: 46px;
+      min-block-size: 46px;
+    }
   }
 
   .message-actions .swipe-controls {
@@ -188,8 +226,22 @@
     box-shadow: none;
   }
 
-  textarea {
+  textarea,
+  [data-profile="management"] .reference-draft-section textarea {
     resize: none;
+  }
+
+  .avatar.avatar-monogram {
+    background: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--surface-accent) 92%, var(--surface-card)),
+      color-mix(in srgb, var(--accent) 18%, var(--surface-accent))
+    );
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+    color: var(--accent);
+    font-family: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+    font-weight: 600;
+    letter-spacing: 0.02em;
   }
 
   .success-banner,

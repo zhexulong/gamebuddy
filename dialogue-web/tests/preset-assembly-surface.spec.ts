@@ -30,6 +30,7 @@ import { validatePresetAssemblyRead } from "../src/preset-assembly-surface";
 import { type Page, expect, test } from "./frontend-coverage";
 import { composedRootFixture, platform } from "./composed-reference-game-fixtures";
 
+const catalogue = messages("en");
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
 const chatHandle = `${"B".repeat(42)}A`;
@@ -465,6 +466,9 @@ async function expectPresetReadout(
   expect(overridden, `the fixture really writes ${levelRow.key}`).not.toBeUndefined();
   expect(levelRow.value, `the fixture really changes ${levelRow.key} at this level`).not.toBe(overridden);
 
+  const diagnostics = page.locator("[data-preset-diagnostics-disclosure]");
+  await expect(diagnostics, "developer diagnostics and sampling keys start collapsed").not.toHaveAttribute("open", "");
+  await diagnostics.locator("summary").click();
   const samplingList = page.locator("[data-preset-sampling]");
   await samplingList.scrollIntoViewIfNeeded();
   const renderedKeys = await samplingList
@@ -598,6 +602,9 @@ test("a preset with nothing to report says so on all four counts", async ({ page
   await stubPresetSurface(page, [clean]);
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   const surface = page.getByTestId("presets-surface");
+  const diagnostics = surface.locator("[data-preset-diagnostics-disclosure]");
+  await expect(diagnostics, "empty reassurance rows start collapsed").not.toHaveAttribute("open", "");
+  await diagnostics.locator("summary").click();
   await expect(surface.locator("[data-preset-disabled-none]")).toHaveText(catalogue.presetDisabledNone);
   await expect(surface.locator("[data-preset-unfilled-none]")).toHaveText(catalogue.presetUnfilledNone);
   await expect(surface.locator("[data-preset-macros-none]")).toHaveText(catalogue.presetMacrosNone);
@@ -945,6 +952,9 @@ test("a preset with no composed model says the sampling was not measured", async
   await stubPresetSurface(page, [unmeasured]);
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   const surface = page.getByTestId("presets-surface");
+  const diagnostics = surface.locator("[data-preset-diagnostics-disclosure]");
+  await expect(diagnostics).not.toHaveAttribute("open", "");
+  await diagnostics.locator("summary").click();
   const line = surface.locator("[data-preset-sampling-unavailable]");
   await line.scrollIntoViewIfNeeded();
   await expect(line, "the absence is stated in words rather than rendered as an empty section").toHaveText(
@@ -1081,6 +1091,8 @@ test("preset surface supports importing, binding, re-enabling disabled entries, 
 
   const firstDisabled = SURFACE.disabledEntries[0]!;
   await surface.locator(`[data-preset-entry-enable="${firstDisabled}"]`).click();
+  await expect(surface.locator("[data-preset-disabled]")).toHaveCount(0);
+  await surface.locator("[data-preset-diagnostics-disclosure] > summary").click();
   await expect(surface.locator("[data-preset-disabled-none]")).toBeVisible();
 
   const downloadPromise = page.waitForEvent("download");

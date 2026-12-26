@@ -11,11 +11,12 @@
      ------------------------------------------------------------------------ */
   .composer-container {
     padding: 6px 8px 6px 14px;
+    border-color: var(--border-subtle);
   }
 
   .composer-container:focus-within {
-    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
     outline: 2px solid transparent;
     outline-offset: 2px;
   }
@@ -46,25 +47,78 @@
   }
 
   /* ------------------------------------------------------------------------
-     13. Alive hover/active states for clickable `.small-button` & icon rows
-         (replaces light-mode `--palette-gray-700` dead-grey fill).
+     13. 4-tier button hierarchy (Primary, Secondary, Ghost, Danger) & alive
+         hover/active states. Disabled controls explicitly keep the quiet plate.
      ------------------------------------------------------------------------ */
+  :is(.primary-button, .small-button.primary, .game-action.primary):not(:disabled),
+  :is(.connection-form, .model-profile-editor) button[type="submit"].small-button:not(:disabled) {
+    background-color: var(--accent-solid);
+    border-color: var(--accent-solid);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .small-button:not(.primary):not(.danger):not(:disabled),
+  .game-action:not(.primary):not(.danger):not(:disabled),
+  .game-secondary-action:not(:disabled) {
+    background-color: var(--surface-card);
+    border-color: color-mix(in srgb, var(--border-control) 65%, transparent);
+    color: var(--text-primary);
+    box-shadow: var(--shadow-card);
+  }
+
+  .icon-button-small:not(:disabled),
+  .nav-button:not(.active):not(:disabled) {
+    background-color: transparent;
+    border-color: transparent;
+  }
+
+  :is(.small-button.danger, .game-action.danger):not(:disabled) {
+    background-color: color-mix(in srgb, var(--danger) 6%, transparent);
+    border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+    color: var(--danger);
+  }
+
+  :is(
+      .small-button,
+      .small-button.primary,
+      .small-button.danger,
+      .game-action,
+      .game-action.primary,
+      .game-action.danger
+    ):disabled {
+    background-color: var(--surface-raised);
+    border-color: var(--border-subtle);
+    color: var(--text-disabled);
+    box-shadow: none;
+  }
+
   @media (hover: hover) and (pointer: fine) {
-    .small-button:not(.primary):not(.danger):hover:not(:disabled) {
+    .small-button:not(.primary):not(.danger):hover:not(:disabled),
+    .game-action:not(.primary):not(.danger):hover:not(:disabled),
+    .game-secondary-action:hover:not(:disabled) {
       background-color: color-mix(in srgb, var(--accent) 7%, var(--surface-card));
       border-color: color-mix(in srgb, var(--accent) 32%, var(--border-control));
     }
 
-    .small-button:not(.primary):not(.danger):active:not(:disabled) {
+    .small-button:not(.primary):not(.danger):active:not(:disabled),
+    .game-action:not(.primary):not(.danger):active:not(:disabled) {
       background-color: color-mix(in srgb, var(--accent) 12%, var(--surface-card));
     }
 
-    .small-button.primary:hover:not(:disabled) {
+    :is(.primary-button, .small-button.primary, .game-action.primary):hover:not(:disabled),
+    :is(.connection-form, .model-profile-editor) button[type="submit"].small-button:hover:not(:disabled) {
       background-color: var(--accent-solid-hover);
       border-color: var(--accent-solid-hover);
     }
 
-    .icon-button-small:hover:not(:disabled) {
+    :is(.small-button.danger, .game-action.danger):hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--danger) 14%, transparent);
+      border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+    }
+
+    .icon-button-small:hover:not(:disabled),
+    .nav-button:not(.active):hover:not(:disabled) {
       background-color: var(--surface-elevated);
       color: var(--text-primary);
     }
@@ -175,7 +229,12 @@
      16. Thin scrollbars for WebView2 / narrow 400x800 cards, balanced hint
          wrapping, and icon-text spacing on armed confirmation buttons.
      ------------------------------------------------------------------------ */
-  * {
+  *,
+  .surface-content,
+  .context-panel,
+  .drawer-body,
+  .timeline,
+  textarea {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--border-control) 45%, transparent) transparent;
   }
@@ -183,6 +242,12 @@
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
   }
 
   ::-webkit-scrollbar-track {

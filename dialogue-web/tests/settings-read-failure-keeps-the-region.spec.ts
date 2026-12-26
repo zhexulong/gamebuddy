@@ -135,7 +135,10 @@ test("a failed settings read keeps its region, and the retry is the read taken a
   // where the sentence was, on the same page.
   await surface.locator('[data-settings-read-retry="model-profiles"]').click();
   await expect(surface.locator("[data-model-profiles]")).toBeVisible();
-  await expect(surface.locator("[data-model-profiles] #model-profile-level-chat")).toHaveValue("low");
+  await expect(surface.locator("[data-model-profiles] #model-profile-level-chat")).toHaveCount(0);
+  await expect(
+    surface.locator('[data-model-profile-surface="chat"]').getByRole("button", { name: "Low", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(profiles).toHaveCount(0);
   // The connection route did not answer, so its group is still the unread one - one group's retry does
   // not paper over another's failure.

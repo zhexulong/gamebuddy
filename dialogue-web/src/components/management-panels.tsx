@@ -412,6 +412,8 @@ export function ModelProfileEditor({
    */
   const press = useRequiredField();
   const levelFieldId = `model-profile-level-${surface}`;
+  const isPresetLevel = (MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS as readonly string[]).includes(thinkingLevel.trim());
+  const levelLabel = recordLabel(labels.thinkingLevelOf, surfaceLabel);
   const problem = press.marked(thinkingLevel.trim().length === 0 ? labels.modelProfilesLevelRequired : null);
   const field = fieldError(problem, `model-profile-level-refusal-${surface}`);
   return (
@@ -430,29 +432,23 @@ export function ModelProfileEditor({
       }}
     >
       <h3>{surfaceLabel}</h3>
-      {/* The field's label names the record it writes. `surfaceLabel` is already the card's own
-          heading, so the label and the heading that scopes it cannot disagree. */}
-      <label htmlFor={levelFieldId}>{recordLabel(labels.thinkingLevelOf, surfaceLabel)}</label>
-      <input
-        id={levelFieldId}
-        className="form-input"
-        list={`model-profile-thinking-levels-${surface}`}
-        aria-invalid={field.invalid}
-        aria-describedby={field.describedBy}
-        value={thinkingLevel}
-        disabled={busy}
-        onChange={(event) => setThinkingLevel(event.target.value)}
-      />
-      <datalist id={`model-profile-thinking-levels-${surface}`}>
-        {MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS.map((level) => (
-          <option key={level} value={level} label={thinkingLevelDisplayLabel(labels, level)} />
-        ))}
-      </datalist>
-      <div
-        className="model-profile-presets"
-        role="group"
-        aria-label={recordLabel(labels.thinkingLevelOf, surfaceLabel)}
-      >
+      {isPresetLevel ? (
+        <span className="field-hint">{levelLabel}</span>
+      ) : (
+        <>
+          <label htmlFor={levelFieldId}>{levelLabel}</label>
+          <input
+            id={levelFieldId}
+            className="form-input"
+            aria-invalid={field.invalid}
+            aria-describedby={field.describedBy}
+            value={thinkingLevel}
+            disabled={busy}
+            onChange={(event) => setThinkingLevel(event.target.value)}
+          />
+        </>
+      )}
+      <div className="model-profile-presets" role="group" aria-label={levelLabel}>
         {MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS.map((level) => (
           <button
             key={level}
@@ -503,9 +499,6 @@ export function ModelProfilesPanel({
   return (
     <section className="management-settings-section" aria-label={labels.modelProfilesTitle} data-model-profiles>
       <h2>{labels.modelProfilesTitle}</h2>
-      <p className="management-settings-hint" data-model-profiles-hint>
-        {labels.modelProfilesHint}
-      </p>
       {view.notice === "conflict" && (
         <p className="warning-banner" data-model-profiles-conflict>
           {labels.modelProfilesRevisionConflict}
@@ -1126,15 +1119,11 @@ export function ConnectionRow({
          * among them - read from the listing itself, not from the readiness flag, so it stays true
          * on the `not_found` this fact is most useful for.
          */}
-        {connection.modelIds !== null && (
+        {connection.modelIds !== null && !connection.modelIds.includes(connection.modelId) && (
           <div>
             <dt>{labels.connectionModelOffered}</dt>
             <dd data-connection-model-count>
-              {`${connection.modelIds.length} ${
-                connection.modelIds.includes(connection.modelId)
-                  ? labels.connectionModelsOfferedAmong
-                  : labels.connectionModelsOfferedNotAmong
-              }`}
+              {`${connection.modelIds.length} ${labels.connectionModelsOfferedNotAmong}`}
             </dd>
           </div>
         )}

@@ -284,6 +284,7 @@ export function AppBar({
           role="status"
           aria-label={statusLabel}
           title={statusLabel}
+          data-status-tone={statusTone}
           data-testid="app-bar-model-status"
         >
           {statusTone !== "unknown" && <span className="status-dot" data-tone={statusDotTone} aria-hidden="true" />}

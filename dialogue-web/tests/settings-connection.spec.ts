@@ -217,11 +217,8 @@ test("the product Settings surface creates, tests and activates a connection who
     csrf: csrfToken,
   });
   await expect(panel.locator("[data-connection-row]")).toContainText("Ready");
-  // The test result is legible where the endpoint and model fields are, and it says how many
-  // models the endpoint offered and whether the one this record names is among them.
-  await expect(panel.locator("[data-connection-row] [data-connection-model-count]")).toHaveText(
-    "3 models offered; the one you picked is among them.",
-  );
+  // When the picked model IS offered by the endpoint, the noisy model-count line is suppressed.
+  await expect(panel.locator("[data-connection-row] [data-connection-model-count]")).toHaveCount(0);
   // The row now offers the endpoint's own listing, so the player can pick one of those instead.
   const rowModel = panel.locator(`#connection-model-${connectionId}`);
   await expect(rowModel).toBeVisible();
@@ -608,9 +605,7 @@ test("the endpoint's own listing is what the form offers, and a typed id it does
     body: { apiVersion: 1, expectedRevision: 1 },
   });
   await expect(panel.locator("[data-connection-failure]")).toHaveCount(0);
-  await expect(panel.locator("[data-connection-model-count]")).toHaveText(
-    `${listed.length} models offered; the one you picked is among them.`,
-  );
+  await expect(panel.locator("[data-connection-model-count]")).toHaveCount(0);
   await expect(panel.locator("[data-connection-active-value]")).toContainText("OpenAI");
 
   /** The two boxes the owner asked to be measured, plus both overflow checks. */
@@ -649,12 +644,8 @@ test("the endpoint's own listing is what the form offers, and a typed id it does
 
   for (const measured of [atWide, atNarrow]) {
     expect(measured.select, `the listing select is rendered at ${measured.viewport}`).not.toBeNull();
-    expect(measured.note, `the test-result note is rendered at ${measured.viewport}`).not.toBeNull();
+    expect(measured.note, `the missing-model note is hidden once the picked model is offered at ${measured.viewport}`).toBeNull();
     expect(measured.select!.width, `the listing select keeps a usable width at ${measured.viewport}`).toBeGreaterThan(80);
-    expect(measured.note!.width, `the note has a width at ${measured.viewport}`).toBeGreaterThan(0);
-    expect(measured.note!.right, `the note stays inside the surface at ${measured.viewport}`).toBeLessThanOrEqual(
-      measured.surface!.right + 1,
-    );
     expect(measured.documentOverflows, `the document does not overflow at ${measured.viewport}`).toBe(false);
     expect(measured.surfaceOverflows, `the settings surface does not overflow at ${measured.viewport}`).toBe(false);
   }

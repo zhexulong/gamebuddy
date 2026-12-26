@@ -141,6 +141,12 @@ export function GameSurface({
   const sessionControls = deriveGameSessionControls({ ready, game });
   const gameSyncing = ready && game !== null && game.game.connectionStatus === "syncing";
   const installationRegistered = game !== null && game.game.prerequisites.status === "met";
+  const connectionNone = game !== null && game.game.connectionStatus === "none";
+  const gameSurfaceClassName = [
+    "surface-game",
+    installationRegistered ? "game-installation-registered" : "game-installation-unregistered",
+    connectionNone ? "game-connection-none" : "game-connection-active",
+  ].join(" ");
   const gameStatePanel = (
     <GameStatePanel
       key="game-state-panel"
@@ -179,7 +185,7 @@ export function GameSurface({
       testId="game-surface"
       icon={Gamepad2}
       selected={selected}
-      className="surface-game"
+      className={gameSurfaceClassName}
       restoreFocusTo={restoreFocusTo}
     >
       {gameSituation !== null && (

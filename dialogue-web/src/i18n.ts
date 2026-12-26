@@ -495,7 +495,6 @@ const en = {
   connectionModelCatalog: "suggested by GameBuddy; the endpoint decides",
   connectionModelsCatalog: "suggestions from GameBuddy's catalog",
   connectionModelOffered: "Models offered",
-  connectionModelsOfferedAmong: "models offered; the one you picked is among them.",
   connectionModelsOfferedNotAmong: "models offered, but not the one you picked.",
   connectionTestResult: "Test result",
   connectionReadiness: "Readiness",
@@ -715,8 +714,6 @@ const en = {
   // disappears. The row it disappears from is where the player looks, so the sentence stands there
   // and names the one place another opening is still available - a NEW Chat, which is a second
   // conversation rather than a rewrite of this one.
-  openingSealed: "Locked after your first message. Start a new chat to pick another.",
-
   problemBootstrapUnavailableTitle: "Unable to open chat",
   problemBootstrapUnavailableDetail: "The bootstrap handoff is unavailable.",
   // Three faults a player meets while a chat cannot be read, and three headings: the card's `<h1>` is
@@ -1814,7 +1811,6 @@ const zh: Messages = {
   connectionModelCatalog: "GameBuddy 的建议，最终以端点为准",
   connectionModelsCatalog: "GameBuddy 目录里的建议",
   connectionModelOffered: "可用模型",
-  connectionModelsOfferedAmong: "个模型可选，你选的模型在其中。",
   connectionModelsOfferedNotAmong: "个模型可选，但没有你选的那个。",
   connectionTestResult: "测试结果",
   connectionReadiness: "状态",
@@ -1975,8 +1971,6 @@ const zh: Messages = {
   // 同一个事实的另一半，落在选择已经没有了的时刻：第一条不属于开场白的消息就把它封住了
   // （`openingLockedAtEventIdOf`），所以上面那个翻页器直接消失。消失的位置就是玩家会去看的位置，
   // 所以这句话落在那里，并点名另一个开场白唯一还在的地方——新建会话，那是另一场对话，而不是改写这一场。
-  openingSealed: "发出首条消息后开场白即锁定；新建会话可选择其他开场白。",
-
   problemBootstrapUnavailableTitle: "无法打开聊天",
   problemBootstrapUnavailableDetail: "Bootstrap 令牌不可用。",
   problemTemporarilyUnavailableTitle: "聊天还没准备好",
