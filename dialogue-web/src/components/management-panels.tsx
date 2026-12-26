@@ -440,7 +440,7 @@ export function ModelProfileEditor({
           />
         </>
       ) : (
-        <span className="field-hint">{levelLabel}</span>
+        <span className="field-hint">{labels.modelProfilesThinkingLevel}</span>
       )}
       <div className="model-profile-presets" role="group" aria-label={levelLabel}>
         {MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS.map((level) => (
@@ -652,7 +652,7 @@ export function ConnectionSettingsPanel({
 
   return (
     <section className="management-settings-section" aria-label={labels.connectionSettings} data-connection-settings>
-      <h2>{labels.connectionSettings}</h2>
+      <h2 className="visually-hidden">{labels.connectionSettings}</h2>
       <>
         {/*
          * Only a connection there IS is read back here. With none, this row said
@@ -1025,7 +1025,7 @@ export function ConnectionSettingsPanel({
               <details className="custom-disclosure connection-create-disclosure">
                 <summary>
                   <ChevronRight size={14} className="game-diagnostics-chevron" aria-hidden="true" />
-                  <span>{labels.connectionSettings}</span>
+                  <span>{labels.connectionAdd}</span>
                 </summary>
                 {createForm}
               </details>

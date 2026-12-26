@@ -401,6 +401,7 @@ const en = {
   voiceSettingsUnavailable: "Voice settings are unavailable.",
 
   connectionSettings: "Connection and model",
+  connectionAdd: "Add connection",
   connectionActiveLabel: "Active connection",
   // What this section configures, and where the rest of the work happens. It deliberately says
   // nothing about whether a reply can reach a model: that answer is derived in `chat-model-route.ts`
@@ -1751,6 +1752,7 @@ const zh: Messages = {
   voiceSettingsUnavailable: "语音设置不可用。",
 
   connectionSettings: "连接与模型",
+  connectionAdd: "添加连接",
   connectionActiveLabel: "当前连接",
   connectionSetupNotice:
     "一条保存的连接由渠道、它提供的模型和该渠道的凭据组成。选择渠道和它提供的模型，然后在这里保存连接。保存后的记录会出现在下方：在那里测试，测试通过即可启用。",

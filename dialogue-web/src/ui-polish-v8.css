@@ -47,6 +47,9 @@
   }
 
   .reference-turn-notice {
+    width: calc(100% - 32px);
+    max-width: calc(var(--timeline-reading-measure) - 32px);
+    margin-inline: auto;
     border: 1px solid color-mix(in srgb, var(--warning) 32%, var(--border-subtle));
     border-left-width: 1px;
     border-radius: var(--radius-sm);
@@ -114,6 +117,39 @@
     margin-top: var(--space-3);
   }
 
+  .surface-view:not(.surface-conversation) > .surface-content,
+  .tavern-memory-section {
+    padding-top: var(--space-5);
+  }
+
+  [data-companion-world-book-entry]:has(> details[open]) > .companion-world-book-entry-summary {
+    display: none;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chat-item-card {
+      position: relative;
+    }
+
+    .chat-item-card .chat-item-actions {
+      position: absolute;
+      inset-inline-end: var(--space-3);
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+
+    .chat-item-card:hover .chat-item-actions,
+    .chat-item-card:focus-within .chat-item-actions {
+      pointer-events: auto;
+    }
+
+    .chat-item-card:hover .chat-item-when,
+    .chat-item-card:focus-within .chat-item-when {
+      opacity: 0;
+    }
+  }
+
   .characters-workbench [data-persona-editor] textarea.form-textarea {
     min-height: 168px;
   }
@@ -174,6 +210,10 @@
   }
 
   @media (max-width: 480px) {
+    .connection-controls-row {
+      grid-template-columns: 1fr;
+    }
+
     .model-profile-presets {
       display: flex;
       width: 100%;

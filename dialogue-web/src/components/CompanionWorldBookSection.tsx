@@ -553,14 +553,14 @@ export function CompanionWorldBookSection({
                         {labels.companionWorldBookEntryText}
                       </summary>
                       <p className="companion-world-book-body">{entry.content}</p>
-                      <p className="management-settings-hint">
-                        {entry.constant
-                          ? labels.companionWorldBookAlwaysOn
-                          : labels.companionWorldBookTriggerWords.replace(
-                              "{{keys}}",
-                              entry.keys.join(labels.companionWorldBookKeySeparator),
-                            )}
-                      </p>
+                      {!entry.constant && (
+                        <p className="management-settings-hint">
+                          {labels.companionWorldBookTriggerWords.replace(
+                            "{{keys}}",
+                            entry.keys.join(labels.companionWorldBookKeySeparator),
+                          )}
+                        </p>
+                      )}
                       {entry.secondaryKeys === undefined || entry.secondaryKeys.length === 0 ? null : (
                         <p className="management-settings-hint" data-companion-world-book-entry-second-condition>
                           {labels.companionWorldBookSecondCondition

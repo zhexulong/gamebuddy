@@ -1454,7 +1454,7 @@ export function CharactersPanel({
                       </button>
                     </div>
                     {openingNotice !== null && (
-                      <p role="status" className={openingNotice === "saved" ? "success-banner" : "error-banner"}>
+                      <p role="status" className={openingNotice === "saved" ? "field-hint" : "error-banner"}>
                         {openingNotice === "saved" ? labels.saved : openingNotice.failure}
                       </p>
                     )}
