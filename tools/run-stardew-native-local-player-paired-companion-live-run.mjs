@@ -3915,7 +3915,8 @@ export async function runPairedLiveRun({
       bedtimeWaitMs: S3_BEDTIME_WAIT_MS,
       minSleepReceiptIndex,
       minFactIndex,
-      readProgramSleepReceipts: () => readPairedProgramSleepReceipts(session?.client),
+      readProgramSleepReceipts: () =>
+        readPairedProgramSleepReceipts(session?.client, { observedAtMs: now() - startedAtMs }),
       onBedtime:
         nightDayOf === 1
           ? (herBedtime) => {

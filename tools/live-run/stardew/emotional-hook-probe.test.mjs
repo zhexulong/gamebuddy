@@ -148,3 +148,27 @@ test("no host player script is a fixture gap, before anything is said", async ()
   assert.equal(result.reasonCode, "host_player_stub_absent");
   assert.equal(spoken.length, 0);
 });
+
+test("uses dated sleepReceipts returned by runNightCrossing when BridgeSession suppresses execution_receipt (ccce4152)", async () => {
+  const { base } = seams({
+    runNightCrossing: async () => ({
+      outcome: "crossed",
+      reasonCode: null,
+      sleepReceipts: [{ actionId: "sleep", state: "succeeded", reasonCode: "day_advanced", atMs: 0 }],
+    }),
+    worldDay: () => 6,
+  });
+  // `base.receipts` deliberately carries NO sleep receipt — matching ccce4152.
+  const result = await runEmotionalHookProbe({
+    ...base,
+    worldDay: (() => {
+      let calls = 0;
+      return () => {
+        calls += 1;
+        return calls <= 2 ? 5 : 6;
+      };
+    })(),
+  });
+  assert.notEqual(result.reasonCode, "world_day_did_not_advance");
+  assert.ok(Array.isArray(result.reads.gates), "probe should cross the night and evaluate its gates");
+});

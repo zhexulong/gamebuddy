@@ -266,7 +266,10 @@ export async function runEmotionalHookProbe(seams) {
     return unavailable(`night_not_crossed:${String(nightOutcome?.reasonCode ?? "unknown")}`);
   const dayTwoSentStart = sentLines.length;
   const sleepSettlement = tacitSleepSettlementReading({
-    receipts: receipts.slice(nightReceiptMark),
+    receipts: [
+      ...receipts.slice(nightReceiptMark),
+      ...(Array.isArray(nightOutcome?.sleepReceipts) ? nightOutcome.sleepReceipts : []),
+    ],
     crossedAtMs: now() - startedAtMs,
   });
   if (!sleepSettlement.settled) return unavailable(sleepSettlement.reasonCode, { dayBoundary: sleepSettlement.reads });

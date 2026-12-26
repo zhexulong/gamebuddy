@@ -402,9 +402,11 @@ export async function crossCoopNight({
     while (now() < nightDeadline) {
       const merged = await mergedSleepReceipts();
       if (readCompanionNightRecord({ worldFacts: newFacts(), receipts: merged, hostDayHint }) !== null) {
-        const hasSettledReceipt = newSleepReceipts().some(
+        const hasSettledReceipt = merged.some(
           (receipt) =>
-            (receipt?.state === "succeeded" || receipt?.state === "settled") && Number.isFinite(receipt?.atMs),
+            String(receipt?.actionId ?? receipt?.action ?? receipt?.stepId ?? "").includes("sleep") &&
+            (receipt?.state === "succeeded" || receipt?.state === "settled") &&
+            Number.isFinite(receipt?.atMs),
         );
         if (hasSettledReceipt) break;
         // `day_started` can land ~0.5s before the companion's dated `sleep` receipt (measured 304886e4).

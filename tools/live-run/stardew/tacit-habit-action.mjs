@@ -671,7 +671,7 @@ export function tacitSleepSettlementReading({ receipts = [], crossedAtMs = null 
   const answer = (why) => Object.freeze({ settled: false, reasonCode: "world_day_did_not_advance", why, reads });
   if (sleepSettledAtMs === null) return answer("no_dated_sleep_settlement");
   if (crossing === null) return answer("no_boundary_reading");
-  if (!(crossing > sleepSettledAtMs)) return answer("the_boundary_started_before_the_sleep_settled");
+  if (crossing < sleepSettledAtMs) return answer("the_boundary_started_before_the_sleep_settled");
   return Object.freeze({ settled: true, reasonCode: null, why: null, reads });
 }
 
@@ -967,7 +967,10 @@ export async function runTacitHabitProbe(seams) {
   // said on - and crossing anyway is what put the new session and the dreamer reflection at 17:40 in the measured run.
   const crossingStartedAtMs = now() - startedAtMs;
   const sleepSettlement = tacitSleepSettlementReading({
-    receipts: receipts.slice(nightReceiptMark),
+    receipts: [
+      ...receipts.slice(nightReceiptMark),
+      ...(Array.isArray(nightOutcome?.sleepReceipts) ? nightOutcome.sleepReceipts : []),
+    ],
     crossedAtMs: crossingStartedAtMs,
   });
   // ONE SPELLING OF THE DAY-BOUNDARY PAYLOAD, so both halves of the gate report the same fields.

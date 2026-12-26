@@ -278,7 +278,7 @@ function mergeSucceededCounts({ receipts = [], programRows = [] }) {
 }
 
 /** Reads settled companion sleep nodes from bridge programStatus when flat sleep receipts are suppressed. */
-export async function readPairedProgramSleepReceipts(client) {
+export async function readPairedProgramSleepReceipts(client, { observedAtMs = null } = {}) {
   if (client === null || client === undefined || typeof client.programStatus !== "function") return [];
   const programIds = new Set();
   try {
@@ -307,6 +307,7 @@ export async function readPairedProgramSleepReceipts(client) {
             actionId: "sleep",
             state: "succeeded",
             reasonCode: "day_advanced",
+            ...(Number.isFinite(observedAtMs) ? { atMs: observedAtMs } : {}),
             evidence:
               typeof node?.evidence === "string" && node.evidence.length > 0
                 ? Object.freeze({ detail: node.evidence })
