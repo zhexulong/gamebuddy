@@ -300,3 +300,21 @@ test("D7 bidirectional continuity provides 10-turn Chat prompts and grades Chat-
   assert.equal(remembered.ok, true);
   assert.ok(remembered.matchedTokens.length >= 2);
 });
+
+test("rhetorical counterfactual memory verbs pass while literal forgetting still fails (eb542b88)", () => {
+  const ebReply =
+    "*笑了笑* 没记台账，也没打算背给你听。不过你那些毛病我记得清楚——下雨天冰水碰都不碰，只喝热姜茶；咖啡沾一点酸就不干，非得烘到带苦味那口。*偏头看你一眼* 这要是都记不住，那真白跟你住一块了。";
+  const passed = assessCrossSurfaceReply({ chatReplyText: ebReply });
+  assert.equal(passed.memoryDeniedOrContradicted, false);
+  assert.equal(passed.ok, true);
+
+  for (const literalDenial of [
+    "农场的事我真记不住了，你再提醒我一次。",
+    "连这都记不住，我脑子真不行。",
+    "咖啡的事我早忘了。",
+  ]) {
+    const failed = assessCrossSurfaceReply({ chatReplyText: literalDenial });
+    assert.equal(failed.memoryDeniedOrContradicted, true, `must still flag: ${literalDenial}`);
+    assert.equal(failed.ok, false);
+  }
+});

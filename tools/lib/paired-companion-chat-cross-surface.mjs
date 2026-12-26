@@ -134,6 +134,20 @@ const DIRECT_MEMORY_CONTRADICTION =
 const SCOPED_UNCERTAINTY_CLAUSE =
   /(?:(?:真|唯一|实在|暂时)?(?:记不清|记不起来|想不起来|没印象)(?:的)?(?:是|只有|也就|就)|(?:至于|除了[^，。！？\n]{1,20}[，,]?)[^，。！？\n]{0,24}(?:记不清|记不起来|想不起来|没印象)|(?:别的|其他(?:的)?)(?:我)?(?:一时)?(?:记不清|记不起来|想不起来|没印象))/u;
 
+const RHETORICAL_MEMORY_PREFIX =
+  /(?:要是|如果|假如|若|哪能|哪会|怎么会|怎么可能|岂能|还能|不是|并非)[^，,。；;！!？?\n]{0,8}$/u;
+
+export function hasSharedMemoryDenial(text) {
+  const source = String(text ?? "");
+  const matcher = new RegExp(SHARED_MEMORY_DENIAL_OR_CONTRADICTION.source, "gu");
+  for (const match of source.matchAll(matcher)) {
+    const prefix = source.slice(0, match.index ?? 0);
+    if (RHETORICAL_MEMORY_PREFIX.test(prefix)) continue;
+    return true;
+  }
+  return false;
+}
+
 function hasCrossSurfaceMemoryDenial(chatText, sharedExperienceMentioned) {
   const sentences = String(chatText ?? "")
     .split(/[。！？!?；;\n]+/u)
@@ -141,7 +155,7 @@ function hasCrossSurfaceMemoryDenial(chatText, sharedExperienceMentioned) {
     .filter(Boolean);
   for (const sentence of sentences) {
     if (DIRECT_MEMORY_CONTRADICTION.test(sentence)) return true;
-    if (!SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(sentence)) continue;
+    if (!hasSharedMemoryDenial(sentence)) continue;
     if (sharedExperienceMentioned && SCOPED_UNCERTAINTY_CLAUSE.test(sentence)) continue;
     return true;
   }
@@ -282,7 +296,7 @@ function readActiveContinuityMemories(runtimeRoot, continuityId) {
 export function assessChatFollowUpReply({ chatReplyText = "" } = {}) {
   const chatText = String(chatReplyText ?? "").trim();
   const formatBleed = GAME_ONLY_CHAT_BLEED.test(chatText);
-  const memoryDeniedOrContradicted = SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(chatText);
+  const memoryDeniedOrContradicted = hasSharedMemoryDenial(chatText);
   return Object.freeze({
     ok: chatText.length > 0 && !formatBleed && !memoryDeniedOrContradicted,
     formatBleed,
@@ -309,7 +323,7 @@ export const DEFAULT_DEEP_CHAT_PROMPTS = Object.freeze([
 
 export function assessChatToGameReturnReply({ gameReplyText = "" } = {}) {
   const reply = String(gameReplyText ?? "").trim();
-  const deniedOrContradicted = SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(reply);
+  const deniedOrContradicted = hasSharedMemoryDenial(reply);
   const matchedTokens = CHAT_TO_GAME_RETURN_TOKENS.filter((token) => reply.includes(token));
   return Object.freeze({
     ok: reply.length > 0 && !deniedOrContradicted && matchedTokens.length >= 1,
