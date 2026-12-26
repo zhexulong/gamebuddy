@@ -1,15 +1,16 @@
 import { assertNever } from "../assert-never.js";
 import {
-  GAME_BROWSER_API_V1,
   type ComposedGameProfile,
+  GAME_BROWSER_API_V1,
   type GameBrowserStateV1,
   type GameFactPatchV1,
   isComposedGameProfile,
 } from "../game-browser-contract/index.js";
 import type { GameEventStream } from "./game-event-stream.js";
-// source-expiry: wave3-game-browser-readers
-import type { StardewCompatibilityStatus } from "../games/stardew/stardew-compatibility.js";
 import type {
+  GameSurfaceCompatibilityStatus,
+  GameSurfaceRoleLifecycleReader,
+  GameSurfaceRoleLifecycleView,
   StardewGameSurfaceActionAuthorityReader,
   StardewGameSurfaceActionAuthorityView,
   StardewGameSurfaceAttachmentCabinView,
@@ -23,11 +24,6 @@ import type {
   StardewGameSurfaceWorldBindingReader,
   StardewGameSurfaceWorldBindingView,
 } from "./game-surface-reader-types.js";
-// source-expiry: wave3-game-browser-readers
-import type {
-  StardewRoleLifecycleReader,
-  StardewRoleLifecycleView,
-} from "../games/stardew/stardew-role-lifecycle-view.js";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
@@ -67,7 +63,7 @@ export type GameBrowserStateProvider = Readonly<{
 
 export function createGameBrowserStateProvider(
   profile: ComposedGameProfile,
-  lifecycle: StardewRoleLifecycleReader,
+  lifecycle: GameSurfaceRoleLifecycleReader,
   attachment: StardewGameSurfaceAttachmentReader,
   launchReadiness: StardewGameSurfaceLaunchReadinessReader,
   actionAuthority?: StardewGameSurfaceActionAuthorityReader,
@@ -135,7 +131,7 @@ export function createGameBrowserStateProvider(
 }
 
 type GameBrowserViews = Readonly<{
-  lifecycleView: StardewRoleLifecycleView;
+  lifecycleView: GameSurfaceRoleLifecycleView;
   attachmentView: StardewGameSurfaceAttachmentView;
   /**
    * The cabin the live attachment bound, or null. It is read through the attachment reader because it is a fact of
@@ -300,7 +296,7 @@ function projectCapabilitySummary(
  * has not established.
  */
 function projectInstanceStatus(
-  playerHost: StardewRoleLifecycleView["playerHost"],
+  playerHost: GameSurfaceRoleLifecycleView["playerHost"],
 ): GameBrowserStateV1["game"]["instance"]["status"] {
   switch (playerHost.state) {
     case "pending":
@@ -324,7 +320,7 @@ function projectInstanceStatus(
   }
 }
 
-function projectCompatibility(lifecycle: StardewRoleLifecycleView): Readonly<{
+function projectCompatibility(lifecycle: GameSurfaceRoleLifecycleView): Readonly<{
   status: "unchecked" | "compatible" | "incompatible" | "warning";
   message: string | null;
 }> {
@@ -334,7 +330,7 @@ function projectCompatibility(lifecycle: StardewRoleLifecycleView): Readonly<{
 }
 
 function compatibilityProjection(
-  status: StardewCompatibilityStatus,
+  status: GameSurfaceCompatibilityStatus,
   attachmentAllowed: boolean,
 ): Readonly<{
   status: "unchecked" | "compatible" | "incompatible" | "warning";

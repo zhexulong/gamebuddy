@@ -1,0 +1,242 @@
+import { lstat, readdir } from "node:fs/promises";
+import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+
+import { readStrictJsonFile } from "../strict-json-reader.js";
+import {
+  deriveExtensionPermissionSummary,
+  EXTENSION_MANIFEST_MAX_BYTES,
+  type ExtensionManifest,
+  type ExtensionManifestErrorCode,
+  type ExtensionPermissionSummary,
+  validateExtensionManifestShape,
+} from "./extension-manifest.js";
+
+export type ExtensionRejectionCode =
+  | ExtensionManifestErrorCode
+  | "extension_id_conflict"
+  | "extension_manifest_missing"
+  | "extension_entrypoint_missing"
+  | "extension_entrypoint_not_regular_file"
+  | "extension_read_failed";
+
+export type DiscoveredExtension = ExtensionManifest &
+  Readonly<{
+    permissionSummary: ExtensionPermissionSummary;
+    enabled: false;
+  }>;
+
+export type RejectedExtension = Readonly<{
+  directoryName: string;
+  code: ExtensionRejectionCode;
+}>;
+
+export type ExtensionDiscoveryResult = Readonly<{
+  discovered: readonly DiscoveredExtension[];
+  rejected: readonly RejectedExtension[];
+}>;
+
+type ManifestCandidate = Readonly<{
+  directoryName: string;
+  extensionDir: string;
+  manifest: ExtensionManifest;
+}>;
+
+type CandidateOutcome =
+  | Readonly<{ kind: "candidate"; candidate: ManifestCandidate }>
+  | Readonly<{ kind: "rejected"; rejected: RejectedExtension }>
+  | Readonly<{ kind: "ignored" }>;
+
+type RootOutcome =
+  | Readonly<{ kind: "missing" }>
+  | Readonly<{ kind: "entries"; names: readonly string[] }>
+  | Readonly<{ kind: "rejected"; rejected: RejectedExtension }>;
+
+export async function discoverInstalledExtensions(extensionsRoot: string): Promise<ExtensionDiscoveryResult> {
+  if (typeof extensionsRoot !== "string" || extensionsRoot.length === 0 || extensionsRoot.includes("\0"))
+    throw new TypeError("extension_root_invalid");
+  const root = resolve(extensionsRoot);
+  const rootOutcome = await readExtensionRoot(root);
+  if (rootOutcome.kind === "missing") return resultOf([], []);
+  if (rootOutcome.kind === "rejected") return resultOf([], [rootOutcome.rejected]);
+
+  const candidates: ManifestCandidate[] = [];
+  const rejected: RejectedExtension[] = [];
+  const directories = [...rootOutcome.names].sort();
+  for (const directoryName of directories) {
+    let outcome: CandidateOutcome;
+    try {
+      outcome = await readCandidate(root, directoryName);
+    } catch {
+      outcome = rejectedOutcome(directoryName, "extension_read_failed");
+    }
+    if (outcome.kind === "candidate") candidates.push(outcome.candidate);
+    else if (outcome.kind === "rejected") rejected.push(outcome.rejected);
+  }
+  if (candidates.length === 0) return resultOf([], rejected);
+
+  const discovered = await resolveCandidates(candidates, rejected);
+  return resultOf(discovered, rejected);
+}
+
+async function resolveCandidates(
+  candidates: readonly ManifestCandidate[],
+  rejected: RejectedExtension[],
+): Promise<DiscoveredExtension[]> {
+  const claimed = new Map<string, string>();
+  const owners: ManifestCandidate[] = [];
+  const mismatched: ManifestCandidate[] = [];
+  for (const candidate of candidates) {
+    const key = normalizedId(candidate.manifest.adapterId);
+    if (candidate.manifest.adapterId === candidate.directoryName) {
+      if (claimed.has(key)) rejected.push({ directoryName: candidate.directoryName, code: "extension_id_conflict" });
+      else {
+        claimed.set(key, candidate.directoryName);
+        owners.push(candidate);
+      }
+    } else {
+      mismatched.push(candidate);
+    }
+  }
+  for (const candidate of mismatched) {
+    const key = normalizedId(candidate.manifest.adapterId);
+    const code: ExtensionRejectionCode = claimed.has(key) ? "extension_id_conflict" : "extension_id_mismatch";
+    if (!claimed.has(key)) claimed.set(key, candidate.directoryName);
+    rejected.push({ directoryName: candidate.directoryName, code });
+  }
+
+  const discovered: DiscoveredExtension[] = [];
+  for (const candidate of owners) {
+    const rejection = await verifyEntrypoint(candidate.extensionDir, candidate.manifest.entrypoint);
+    if (rejection === null) discovered.push(discoveredExtension(candidate.manifest));
+    else rejected.push({ directoryName: candidate.directoryName, code: rejection });
+  }
+  return discovered.sort((left, right) => compareText(left.adapterId, right.adapterId));
+}
+
+function discoveredExtension(manifest: ExtensionManifest): DiscoveredExtension {
+  const permissionSummary = deriveExtensionPermissionSummary(manifest.capabilities);
+  return Object.freeze({ ...manifest, permissionSummary, enabled: false as const });
+}
+
+async function readExtensionRoot(root: string): Promise<RootOutcome> {
+  let rootStat;
+  try {
+    rootStat = await lstat(root);
+  } catch (error) {
+    if (isMissing(error)) return { kind: "missing" };
+    return { kind: "rejected", rejected: rootRejection(root, "extension_read_failed") };
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory())
+    return { kind: "rejected", rejected: rootRejection(root, "extension_path_unsafe") };
+  try {
+    return { kind: "entries", names: await readdir(root) };
+  } catch (error) {
+    if (isMissing(error)) return { kind: "missing" };
+    return { kind: "rejected", rejected: rootRejection(root, "extension_read_failed") };
+  }
+}
+
+async function readCandidate(root: string, directoryName: string): Promise<CandidateOutcome> {
+  const extensionDir = resolve(root, directoryName);
+  if (!isContained(root, extensionDir) || directoryName.includes("/") || directoryName.includes("\\"))
+    return rejectedOutcome(directoryName, "extension_path_unsafe");
+  let directoryStat;
+  try {
+    directoryStat = await lstat(extensionDir);
+  } catch {
+    return rejectedOutcome(directoryName, "extension_read_failed");
+  }
+  if (directoryStat.isSymbolicLink()) return rejectedOutcome(directoryName, "extension_path_unsafe");
+  if (!directoryStat.isDirectory()) return { kind: "ignored" };
+  return readCandidateManifest(extensionDir, directoryName);
+}
+
+async function readCandidateManifest(extensionDir: string, directoryName: string): Promise<CandidateOutcome> {
+  const manifestPath = resolve(extensionDir, "manifest.json");
+  if (!isContained(extensionDir, manifestPath)) return rejectedOutcome(directoryName, "extension_path_unsafe");
+  let manifestStat;
+  try {
+    manifestStat = await lstat(manifestPath);
+  } catch (error) {
+    return rejectedOutcome(directoryName, isMissing(error) ? "extension_manifest_missing" : "extension_read_failed");
+  }
+  if (manifestStat.isSymbolicLink()) return rejectedOutcome(directoryName, "extension_path_unsafe");
+  if (!manifestStat.isFile()) return rejectedOutcome(directoryName, "extension_manifest_invalid");
+  if (manifestStat.size > EXTENSION_MANIFEST_MAX_BYTES)
+    return rejectedOutcome(directoryName, "extension_manifest_too_large");
+
+  let parsed: unknown;
+  try {
+    parsed = await readStrictJsonFile(manifestPath, EXTENSION_MANIFEST_MAX_BYTES);
+  } catch (error) {
+    return rejectedOutcome(
+      directoryName,
+      isMissing(error) ? "extension_manifest_missing" : "extension_manifest_invalid",
+    );
+  }
+  const validated = validateExtensionManifestShape(parsed);
+  if (!validated.ok) return rejectedOutcome(directoryName, validated.code);
+  return { kind: "candidate", candidate: { directoryName, extensionDir, manifest: validated.manifest } };
+}
+
+async function verifyEntrypoint(extensionDir: string, entrypoint: string): Promise<ExtensionRejectionCode | null> {
+  const segments = entrypoint.split("/");
+  let current = extensionDir;
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (segment === undefined) return "extension_path_unsafe";
+    current = resolve(current, segment);
+    if (!isContained(extensionDir, current)) return "extension_path_unsafe";
+    let stat;
+    try {
+      stat = await lstat(current);
+    } catch (error) {
+      return isMissing(error) ? "extension_entrypoint_missing" : "extension_read_failed";
+    }
+    if (stat.isSymbolicLink()) return "extension_path_unsafe";
+    if (index === segments.length - 1) return stat.isFile() ? null : "extension_entrypoint_not_regular_file";
+    if (!stat.isDirectory()) return "extension_entrypoint_missing";
+  }
+  return "extension_entrypoint_missing";
+}
+
+function resultOf(
+  discovered: readonly DiscoveredExtension[],
+  rejected: readonly RejectedExtension[],
+): ExtensionDiscoveryResult {
+  const sortedRejected = [...rejected].sort(
+    (left, right) => compareText(left.directoryName, right.directoryName) || compareText(left.code, right.code),
+  );
+  return Object.freeze({
+    discovered: Object.freeze([...discovered]),
+    rejected: Object.freeze(sortedRejected.map((entry) => Object.freeze(entry))),
+  });
+}
+
+function rejectedOutcome(directoryName: string, code: ExtensionRejectionCode): CandidateOutcome {
+  return Object.freeze({ kind: "rejected" as const, rejected: Object.freeze({ directoryName, code }) });
+}
+
+function rootRejection(root: string, code: ExtensionRejectionCode): RejectedExtension {
+  const name = basename(root);
+  return Object.freeze({ directoryName: (name.length === 0 ? "." : name).slice(0, 255), code });
+}
+
+function normalizedId(adapterId: string): string {
+  return adapterId.toLowerCase();
+}
+
+function compareText(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function isContained(root: string, path: string): boolean {
+  const relation = relative(root, path);
+  return relation !== "" && relation !== ".." && !relation.startsWith(`..${sep}`) && !isAbsolute(relation);
+}
+
+function isMissing(error: unknown): boolean {
+  return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
+}
