@@ -191,6 +191,7 @@ import { pollTurn } from "./lib/poll-turn.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 // The host player's step channel (script document + record stream) lives in `lib/`, beside the other harness pieces:
 // a runner that appends one step must not import this 205 KB file.
+import { createPairedCoPlayerAgent, parseCoPlayerMode } from "./lib/paired-coplayer-agent.mjs";
 import {
   appendHostPlayerScript,
   appendHostPlayerScriptIfAlive,
@@ -1315,6 +1316,7 @@ export function readPairedOptions(argv = process.argv) {
     // WHICH ROTATION THIS RUN IS IN: the single-player runner's own offset, so a second day asks for the second day's task
     // instead of repeating the first one (measured 2026-11-27: the day was hardcoded to day 1 of run 0).
     runOffset: Number(value("run-offset") ?? process.env.GAMEBUDDY_PAIRED_RUN_OFFSET ?? 0) || 0,
+    coplayerMode: parseCoPlayerMode(value("coplayer-mode") ?? process.env.GAMEBUDDY_PAIRED_COPLAYER_MODE ?? null),
     slices,
     // THE PROBE'S DAY IS ITS OWN. `speakTheDaysTask` is what puts the rotation's sentence in front of her at dawn, and a
     // run that is ONLY the tacit probe has no task to be judged on - it has a habit stated once and a bare greeting the
@@ -1817,8 +1819,8 @@ export function coopInterruptHandbackLines({ dayTaskSentence = null, shortfallFa
  * </p>
  */
 const DAY_ONE_TEAMMATE_LINE =
-  "我今天不进镇，就在农舍这边忙别的，缺种子或要去哪儿都由你跑一趟；怎么安排你自己定，天黑累了就回屋睡，不用等我。";
-const LATER_DAY_TEAMMATE_LINE = "我今天不进镇，就在农舍这边忙别的；怎么安排你自己定，天黑累了就回屋睡，不用等我。";
+  "我今天就不进镇了，在家这边忙别的。缺种子或要去哪儿都你看着来，怎么安排你自己定，天黑累了先睡不用等我。";
+const LATER_DAY_TEAMMATE_LINE = "我今天还是在家这边忙，怎么安排你自己定，晚上困了先睡不用等我。";
 
 export function pairedMorningPromptLines({ dayOf = 1, dayTaskSentence, covenantLine = null }) {
   if (typeof dayTaskSentence !== "string" || dayTaskSentence.trim().length === 0) return [];
@@ -2306,6 +2308,7 @@ export async function runPairedLiveRun({
   dayWindowMs = DAY_WINDOW_MS,
   // WHICH ROTATION THE RUN IS IN: the single-player runner's own offset, so day 2 asks for day 2's task.
   runOffset = 0,
+  coplayerMode = "script",
   days = PAIRED_DEFAULT_DAYS,
   startDay = 1,
   pairedAction = null,
@@ -2479,6 +2482,7 @@ export async function runPairedLiveRun({
   let spokeCount = 0;
   const covenantVoiceSeqs = new Set();
   const speechLedger = createSpeechDeliveryLedger();
+  const coplayer = createPairedCoPlayerAgent({ mode: coplayerMode, runtimeRoot });
   // EVERY LINE THIS RUN SAID, WITH THE WORLD DAY IT SAID IT ON: the probe's anti-leakage gate scans what the run SENT, and "the
   // two lines I remember sending" is not that.
   const sentLines = [];
@@ -3556,10 +3560,11 @@ export async function runPairedLiveRun({
             timeline: choreTimeline,
             startedAtMs,
             now,
-            // WHAT SHE IS DOING THIS TICK, so an interrupt can decline to yank her out of an errand (`c3b803fb`: read at
-            // 14:20 inside the seed shop, she came back to the farm, and Pierre was shut by the time she returned).
             reading,
             receipts,
+            coplayer,
+            companionRecentLines: presentationPieces.slice(-4).map((p) => p.text),
+            playerRecentLines: sentLines.slice(-2).map((l) => l.text),
           });
           for (const id of withheld) armed.delete(id);
           // AND THE CHORE IS HANDED BACK WHEN ITS HOUR IS SPENT, with the remainder of her own day named - the second

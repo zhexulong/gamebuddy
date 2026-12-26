@@ -2298,18 +2298,7 @@ test("pairedMorningPromptLines matches single-player day scope on Day 1 and Day 
   );
 });
 
-/**
- * NO DAY HANDS OVER THE FARM'S UPKEEP BESIDE ITS TASK, day one included.
- *
- * <p>
- * MEASURED `a5a59ddf` day 2 (`a_fish_from_the_water`): 159 `water_crop` receipts over a single crop and no fishing at all,
- * with 「这一天剩下的工夫，屋里和院子里该收拾的也归你照看」 in the same breath as the task - and `2a46f72da` deleted that
- * sentence from the later days' brief for it. Day one kept it, because its task is ON the farm and upkeep looked like one
- * thing; `multiplayer-loop-c0483a92` day 1 shows it is not: she read the last six tiles as a physical ceiling and spent
- * the evening watering, picking and clearing with six seeds in her bag. This is the pin on the sentence's absence - the
- * words, not the line - so a future brief that hands over a second job by rephrasing still reads the same failure.
- * </p>
- */
+/** Pins that day one hands over no upkeep beside its task (measured `a5a59ddf`, `c0483a92`). */
 test("the day-one brief hands over no upkeep beside the day's task", async () => {
   const { pairedMorningPromptLines } = await import("./run-stardew-native-local-player-paired-companion-live-run.mjs");
   const day1 = pairedMorningPromptLines({
@@ -2328,7 +2317,7 @@ test("the day-one brief hands over no upkeep beside the day's task", async () =>
   );
   // AND THE ONE THING DAY ONE ADDS IS STILL ITS OWN: the first day's seed run and town trip.
   assert.ok(
-    day1.some((line) => line.includes("缺种子或要去哪儿都由你跑一趟")),
+    day1.some((line) => line.includes("缺种子或要去哪儿")),
     "the first day's errand arrangement is its own and stays",
   );
   // THE COVENANT IS NOT PART OF THIS DELETION: it is the thing that tests whether she over-generalises a promise.
@@ -3124,7 +3113,9 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
     "./run-stardew-native-local-player-paired-companion-live-run.mjs"
   );
 
-  const keys = ["SLICES", "DAYS", "START_DAY", "ACTION", "CONTINUE_PAST_DAY_FAIL"].map((s) => `GAMEBUDDY_PAIRED_${s}`);
+  const keys = ["SLICES", "DAYS", "START_DAY", "ACTION", "CONTINUE_PAST_DAY_FAIL", "COPLAYER_MODE"].map(
+    (s) => `GAMEBUDDY_PAIRED_${s}`,
+  );
   const prev = keys.map((k) => [k, process.env[k]]);
   try {
     keys.forEach((k) => delete process.env[k]);
@@ -3134,6 +3125,7 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       hostPlayerScriptRecords: null,
       sliceSeconds: null,
       runOffset: 0,
+      coplayerMode: "script",
       slices: DAILY_PAIRED_SLICES,
       speakTheDaysTask: true,
       days: 4,
@@ -3143,6 +3135,7 @@ test("readPairedOptions parses --slices and GAMEBUDDY_PAIRED_SLICES cleanly and 
       continuePastDayFailure: false,
     });
     assert.equal(readPairedOptions(["node", "runner.mjs", "--stop-on-day-fail"]).stopOnDayFail, true);
+    assert.equal(readPairedOptions(["node", "runner.mjs", "--coplayer-mode", "agent"]).coplayerMode, "agent");
     assert.equal(readPairedOptions(["node", "runner.mjs", "--continue-past-day-failure"]).continuePastDayFailure, true);
     assert.deepEqual(
       readPairedOptions(["node", "runner.mjs", "--slices", "s1_attention,s2_claim,s3_night,s4_memory"]).slices,

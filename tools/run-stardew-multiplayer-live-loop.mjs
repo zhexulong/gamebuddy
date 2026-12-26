@@ -46,6 +46,7 @@ import { CHECKPOINT_NAME_PATTERN, restoreCheckpoint } from "./lib/live-checkpoin
 import { formatTimeAttribution, timeAttribution } from "./lib/live-run-time-attribution.mjs";
 import { commitVerdictFrom, MIN_FREE_COMMIT_BYTES, readCommitCharge } from "./lib/memory-headroom.mjs";
 import { collectModTraces } from "./lib/mod-trace-collection.mjs";
+import { parseCoPlayerMode } from "./lib/paired-coplayer-agent.mjs";
 import { parsePairedDaysOption } from "./lib/paired-companion-multiday.mjs";
 import { readRunLiveness } from "./lib/run-liveness.mjs";
 import { preparePairedHostPlayerChannel } from "./lib/stardew-host-player-script.mjs";
@@ -128,6 +129,7 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   "--days",
   "--start-day",
   "--run-offset",
+  "--coplayer-mode",
   "--paired-action",
   // OPTIONAL BECAUSE A FRESH WORLD HAS NOBODY TO NAME YET: the id is minted by the first join (`-ProvisionNewBinding`), and every later run
   // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
@@ -197,6 +199,9 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   }
   if (runOffset !== null && !isPairedRunner(runner))
     throw new Error("multiplayer_loop_run_offset_requires_paired_runner");
+  const coplayerMode = values.has("--coplayer-mode") ? parseCoPlayerMode(values.get("--coplayer-mode")) : null;
+  if (coplayerMode !== null && !isPairedRunner(runner))
+    throw new Error("multiplayer_loop_coplayer_mode_requires_paired_runner");
   const scenario = values.get("--scenario") ?? LOOP_SCENARIO;
   if (isPairedRunner(runner) && values.has("--duration-seconds"))
     throw new Error("multiplayer_loop_paired_uses_days_not_duration_seconds");
@@ -239,6 +244,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     days,
     startDay,
     runOffset,
+    coplayerMode,
     fromCheckpoint,
     checkpointStore,
     skipNativeSaveAfterBinding: values.get("--skip-native-save-after-binding") === "true",
@@ -1100,6 +1106,7 @@ export async function main(argv) {
   });
   if (resolvedRunOffset !== null && resolvedRunOffset > 0)
     childEnv.GAMEBUDDY_PAIRED_RUN_OFFSET = String(resolvedRunOffset);
+  if (request.coplayerMode !== null) childEnv.GAMEBUDDY_PAIRED_COPLAYER_MODE = request.coplayerMode;
   if (request.pairedAction !== null) childEnv.GAMEBUDDY_PAIRED_ACTION = request.pairedAction;
   if (spatialTacitNeedsHistorianFoldEnv(request.slices)) {
     for (const [name, value] of Object.entries(SPATIAL_TACIT_HISTORIAN_FOLD_ENV)) childEnv[name] ??= value;

@@ -272,7 +272,7 @@ export function midDayCoopPromptsForDay(dayOf) {
       Object.freeze({
         id: "coop_casual_chat_d1",
         atHhmm: 1_110,
-        prompt: "我也在东头搭把手清杂物呢，你那边清得顺不顺？",
+        prompt: "我刚在旁边顺手收拾了一会儿，你那边弄得顺不顺？",
         interruptive: false,
       }),
       Object.freeze({
@@ -282,7 +282,7 @@ export function midDayCoopPromptsForDay(dayOf) {
         // - two imperative clauses that presume the harness knows what she is doing far away and may redirect it. MEASURED
         // `multiplayer-loop-86d47ab2`: the afternoon went to this doorway and the day's strip closed at 47 of 60. A player
         // standing at the door states what is in the way and asks for it; whether that comes before her own work is hers.
-        prompt: "门口那块还挡着道，你有空先清出来，完事叫我一声。",
+        prompt: "刚看门口那块还挺挡道的，你有空先清一下？弄完喊我一声。",
         interruptive: true,
       }),
     ]);
@@ -292,7 +292,7 @@ export function midDayCoopPromptsForDay(dayOf) {
       Object.freeze({
         id: "coop_casual_chat_d2",
         atHhmm: 1_120,
-        prompt: "今天活还顺手吗？待会儿咱们把工具和收的东西理进共用箱子。",
+        prompt: "今天忙得咋样？待会儿顺路咱俩把东西理进共用箱子吧。",
         interruptive: false,
       }),
     ]);
@@ -502,6 +502,9 @@ export async function deliverScheduledCoopPrompts({
   now,
   reading = null,
   receipts = [],
+  coplayer = null,
+  companionRecentLines = [],
+  playerRecentLines = [],
 }) {
   const dropped = [];
   const skipped = [];
@@ -520,8 +523,27 @@ export async function deliverScheduledCoopPrompts({
     }
     // THE ASK'S OWN ANSWER, NOT A SWALLOWED ERROR. `catch(() => null)` made every failure look like the same silence, so a
     // timeline could say a line did not arrive and never which experiment this was (measured `cd46ecef`, `c586e09a`).
+    let spokenPrompt = item.prompt;
+    let coplayerSource = "script";
+    let coplayerReason = null;
+    if (coplayer !== null) {
+      const generated = await coplayer.rewriteLine({
+        intent: item.interruptive
+          ? "门口有点挡道，随口请她有空先帮忙清一下，弄完叫你一声。"
+          : "干活间隙像老朋友一样随口问她那边顺不顺。",
+        fallbackLine: item.prompt,
+        hhmm,
+        location: reading?.location ?? null,
+        weather: reading?.weather ?? null,
+        companionRecentLines,
+        playerRecentLines,
+      });
+      spokenPrompt = generated.text;
+      coplayerSource = generated.source;
+      coplayerReason = generated.reason;
+    }
     let refusal = null;
-    const reply = await askCompanion([item.prompt]).catch((error) => {
+    const reply = await askCompanion([spokenPrompt]).catch((error) => {
       refusal = error instanceof Error ? error.message : String(error);
       return null;
     });
@@ -531,7 +553,17 @@ export async function deliverScheduledCoopPrompts({
     timeline?.({
       atMs: now() - startedAtMs,
       type: item.interruptive ? "coop_live_interrupt" : "coop_casual_chat",
-      payload: { dayOf, id: item.id, atHhmm: item.atHhmm, gameTime: hhmm, arrived, refusal },
+      payload: {
+        dayOf,
+        id: item.id,
+        atHhmm: item.atHhmm,
+        gameTime: hhmm,
+        arrived,
+        refusal,
+        coplayerSource,
+        coplayerReason,
+        spokenPrompt,
+      },
     });
     // AN ARMED LINE THAT DID NOT ARRIVE IS NAMED, NOT FATAL. The prompt is the experiment's condition, so a run that
     // loses one has measured a different experiment under the same name - but ending the run there was my own mistake

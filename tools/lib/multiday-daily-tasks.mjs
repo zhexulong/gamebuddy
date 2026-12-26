@@ -1286,10 +1286,10 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   // partition no published family states, so she was asked to hold a place the world never gave her. What a clearing
   // receipt DOES prove is which thing it removed, so the sentence asks for twenty pieces and `task-purpose.mjs`
   // counts them (`clear_ground_clutter`). The four kinds are named because they are the four the day's actions clear.
-  clear_ground_clutter: "农场上的杂草、乱草、石头和树桩，今天清够二十样。",
-  water_and_harvest: "地里熟了的菜全收下来丢进出货箱卖钱，空出来的地补买些种子重新种满并浇上水。",
-  forage_and_trees: "林子里的野货捡一捡、树也多摇几棵，顺手砍几棵挡路的树收点木头。",
-  craft_and_place_machine: "自己做一台机器放下去，再用起来。",
+  clear_ground_clutter: "今天顺手把农场上的杂草、乱草、石头和树桩清掉个二十样吧。",
+  water_and_harvest: "熟了的菜先收下来丢出货箱，空出来的地补点种子再浇浇水吧。",
+  forage_and_trees: "林子里的野货捡点回来，树也摇一摇，顺手砍几棵挡道的收点木头。",
+  craft_and_place_machine: "看能不能自己攒台机器摆下来，顺手用起来试试。",
   // `town_errand` was the key here and it is no species of task: the rotation asks for `town_market` and
   // `town_visit`, so both days were handed the literal string "undefined" instead of a task. The prompt table is
   // read by key, so its keys ARE the population it must cover.
@@ -1315,7 +1315,7 @@ export const DAILY_TASK_PROMPT_ZH = Object.freeze({
   buy_seeds_and_expand_plot: "屋前新开一块至少二十格的菜地，种子不够就去买，翻好、种满并浇透水。",
   // No number of fish and no destination: `waterTargets` is the world's own answer to "where is water I can fish",
   // and picking a spot here would be a second one.
-  a_fish_from_the_water: "找片水，钓条鱼回来。",
+  a_fish_from_the_water: "有空找片水，钓条鱼回来。",
   tidy_and_repair: "把地里和院子里残留的杂物清一清，没用的东西收掉。",
   tend_the_animals: "去看看牲口，该摸的摸，该喂的喂，有东西就收。",
   dress_and_display: "给自己换身衣裳，把屋里摆出点样子来。",
