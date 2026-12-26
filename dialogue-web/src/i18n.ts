@@ -610,6 +610,10 @@ const en = {
   // reply landed. The moment it STARTS is the app bar's own `role="status"` ("Thinking…", from
   // `appBarStatus`), which speaks on admission and holds until the turn is terminal.
   chatReplyReady: "Her reply is ready.",
+  jumpToBottom: "Jump to bottom",
+  loadingOlderMessages: "Loading earlier messages…",
+  loadOlderMessagesFailed: "Could not load earlier messages",
+  loadOlderMessagesRetry: "Retry",
   // The rewind control: a message's own strip, one button, and what pressing it will remove. A
   // rewind is destructive and has no undo, so the arm states the consequence and only the confirm
   // sends it - the same shape the Chats row's archive/trash uses. The owner's later ruling
@@ -1898,6 +1902,10 @@ const zh: Messages = {
   // 它**开始**的那一刻由顶栏自己的 `role="status"`（「思考中…」，来自 `appBarStatus`）说出，从受理一直
   // 持续到这一轮终态。
   chatReplyReady: "她的回复已经写好了。",
+  jumpToBottom: "回到底部",
+  loadingOlderMessages: "正在加载更早消息…",
+  loadOlderMessagesFailed: "更早消息加载失败",
+  loadOlderMessagesRetry: "重试",
   // 回退控件：消息自己的操作条上一个按钮，并说清按下去会删掉什么。回退不可撤销，所以先确认再发送，与
   // 会话行上的归档/删除同一形状。主人后来的裁定（2026-10-20）就是这里的措辞：回退**保留**它点名的那条
   // 消息、只删掉其后的内容（与 Pi、SillyTavern 一致），所以数目是这条之后的条数，玩家自己那一行也是合法

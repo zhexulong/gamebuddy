@@ -10,9 +10,15 @@ import type { ChatMutationKind } from "./message-mutation";
  * has deliberately scrolled back and owns the viewport.
  */
 const TAIL_FOLLOW_THRESHOLD_PX = 24;
+const LOAD_OLDER_THRESHOLD_PX = 120;
+const JUMP_TO_BOTTOM_THRESHOLD_PX = 200;
 
 function isAtBottom(element: HTMLElement): boolean {
   return element.scrollHeight - element.scrollTop - element.clientHeight <= TAIL_FOLLOW_THRESHOLD_PX;
+}
+
+function distanceFromBottom(element: HTMLElement): number {
+  return element.scrollHeight - element.scrollTop - element.clientHeight;
 }
 
 /**
@@ -84,8 +90,21 @@ export function Timeline({
   replyTruncated = false,
   turnInFlight = false,
   awaitingReply = false,
+  totalMessageCount,
+  olderHistory,
 }: {
   transcript: readonly BrowserMessageV1[];
+  totalMessageCount?: number;
+  olderHistory?: Readonly<{
+    hasMore: boolean;
+    loading: boolean;
+    error: boolean;
+    onLoadOlder: () => void;
+    jumpToBottomLabel: string;
+    loadingLabel: string;
+    errorLabel: string;
+    retryLabel: string;
+  }>;
   preview?: Readonly<{ turnHandle: string; text: string }> | null;
   companionName: string;
   /** The mounted companion's own roster handle: how her picture is addressed. */
@@ -328,6 +347,16 @@ export function Timeline({
    * already-populated transcript still begins scrolled to the end on mount.
    */
   const atBottomRef = useRef(true);
+  const [showJumpToBottom, setShowJumpToBottom] = useState(false);
+  const olderAnchorRef = useRef<{ scrollHeight: number; scrollTop: number; firstHandle: string | null } | null>(null);
+  const olderHistoryRef = useRef(olderHistory);
+  const firstHandle = transcript[0]?.handle ?? null;
+  const firstHandleRef = useRef(firstHandle);
+  const effectiveTotalCount = totalMessageCount ?? transcript.length;
+  useLayoutEffect(() => {
+    olderHistoryRef.current = olderHistory;
+    firstHandleRef.current = firstHandle;
+  });
   const onSwipeRef = useRef(onSwipe);
   const onSwipeRemoveRef = useRef(onSwipeRemove);
   const onSwipeRemoveConfirmRef = useRef(onSwipeRemoveConfirm);
@@ -504,24 +533,54 @@ export function Timeline({
     if (section === null) return;
     const onScroll = (): void => {
       atBottomRef.current = isAtBottom(section);
+      setShowJumpToBottom(distanceFromBottom(section) > JUMP_TO_BOTTOM_THRESHOLD_PX);
+      const history = olderHistoryRef.current;
+      if (
+        history !== undefined &&
+        history.hasMore &&
+        !history.loading &&
+        !history.error &&
+        section.scrollTop <= LOAD_OLDER_THRESHOLD_PX &&
+        section.scrollHeight > section.clientHeight
+      ) {
+        olderAnchorRef.current = {
+          scrollHeight: section.scrollHeight,
+          scrollTop: section.scrollTop,
+          firstHandle: firstHandleRef.current,
+        };
+        history.onLoadOlder();
+      }
     };
     section.addEventListener("scroll", onScroll, { passive: true });
     return () => section.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Keep the newest content in view, but only while the reader is already
-  // following it. A layout effect runs synchronously after the DOM mutation and
-  // before paint, so the decision uses the reader's last real scroll and cannot
-  // race an asynchronous scroll event triggered by the content change itself.
-  // The effect re-runs when the visible content changes (message count, the
-  // streaming preview text, or the optimistic player message appearing or
-  // clearing) and on mount; a reader who scrolled up keeps their position,
-  // because `atBottomRef` is then false.
+  // Preserve reading position when earlier messages are prepended above the
+  // current first row; otherwise follow the tail only while parked at bottom.
   useLayoutEffect(() => {
     const section = sectionRef.current;
-    if (section === null || !atBottomRef.current) return;
+    if (section === null) return;
+    const anchor = olderAnchorRef.current;
+    if (anchor !== null && firstHandle !== null && firstHandle !== anchor.firstHandle) {
+      olderAnchorRef.current = null;
+      const heightDelta = section.scrollHeight - anchor.scrollHeight;
+      if (heightDelta > 0) {
+        section.scrollTop = anchor.scrollTop + heightDelta;
+        return;
+      }
+    }
+    if (!atBottomRef.current) return;
     section.scrollTop = section.scrollHeight;
-  }, [transcript.length, preview?.text, pendingPlayerMessage?.text]);
+    setShowJumpToBottom(false);
+  }, [firstHandle, transcript.length, preview?.text, pendingPlayerMessage?.text]);
+
+  const handleJumpToBottom = useCallback(() => {
+    const section = sectionRef.current;
+    if (section === null) return;
+    atBottomRef.current = true;
+    section.scrollTop = section.scrollHeight;
+    setShowJumpToBottom(false);
+  }, []);
 
   return (
     // The transcript scrolls, and a scrollable region that cannot take focus is
@@ -543,6 +602,34 @@ export function Timeline({
       {conversationName !== null && (
         <div className="timeline-heading">
           <h1>{conversationName}</h1>
+        </div>
+      )}
+      {olderHistory !== undefined && (olderHistory.loading || olderHistory.error) && (
+        <div className="timeline-history-status" role="status" data-testid="timeline-history-status">
+          {olderHistory.loading ? (
+            <span>{olderHistory.loadingLabel}</span>
+          ) : (
+            <>
+              <span>{olderHistory.errorLabel}</span>
+              <button
+                type="button"
+                className="small-button timeline-history-retry"
+                onClick={() => {
+                  const section = sectionRef.current;
+                  if (section !== null) {
+                    olderAnchorRef.current = {
+                      scrollHeight: section.scrollHeight,
+                      scrollTop: section.scrollTop,
+                      firstHandle,
+                    };
+                  }
+                  olderHistory.onLoadOlder();
+                }}
+              >
+                {olderHistory.retryLabel}
+              </button>
+            </>
+          )}
         </div>
       )}
       {transcript.length === 0 && preview === null && pendingPlayerMessage === null ? (
@@ -592,7 +679,7 @@ export function Timeline({
               onDeleteCancel={onDeleteCancel === undefined ? undefined : handleDeleteCancel}
               deleteArmed={deleteArmedHandle === message.handle}
               truncatedNote={message.handle === truncatedHandle ? labels.chatReplyCutOff : null}
-              removedCount={transcript.length - message.order}
+              removedCount={effectiveTotalCount - message.order}
             />
           ))}
           {preview !== null && (
@@ -670,6 +757,16 @@ export function Timeline({
             </div>
           </div>
         </div>
+      )}
+      {showJumpToBottom && olderHistory !== undefined && (
+        <button
+          type="button"
+          className="small-button timeline-jump-bottom"
+          data-testid="timeline-jump-bottom"
+          onClick={handleJumpToBottom}
+        >
+          {olderHistory.jumpToBottomLabel} ↓
+        </button>
       )}
     </section>
   );

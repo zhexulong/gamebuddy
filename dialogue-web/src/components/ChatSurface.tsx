@@ -7,6 +7,7 @@ import { Composer, type ComposerDraftActions, type ComposerSettingsAction, type 
 import { SurfaceView } from "./SurfaceView";
 import { Timeline } from "./Timeline";
 import type { ChatMutationKind } from "./message-mutation";
+import { useOlderMessages } from "./use-older-messages";
 
 /**
  * The conversation peer surface: the transcript, the composer band, and the one
@@ -20,6 +21,7 @@ import type { ChatMutationKind } from "./message-mutation";
  * this module names only what the region shows and what it calls to change it.
  */
 export function ChatSurface({
+  chatHandle = null,
   transcript,
   preview,
   companionName,
@@ -57,6 +59,7 @@ export function ChatSurface({
   composerFieldRef,
   restoreFocusTo,
 }: {
+  chatHandle?: string | null;
   transcript: readonly BrowserMessageV1[];
   preview: Readonly<{ turnHandle: string; text: string }> | null;
   companionName: string;
@@ -142,6 +145,7 @@ export function ChatSurface({
    * draws that window as a row of its own, so "she is working on it" and "it is broken" stop looking the same.
    */
   const awaitingReply = awaitingFirstWord(uiState, preview !== null);
+  const olderHistory = useOlderMessages(chatHandle, transcript);
   return (
     <SurfaceView
       title={labels.chatPanel}
@@ -151,7 +155,18 @@ export function ChatSurface({
       restoreFocusTo={restoreFocusTo}
     >
       <Timeline
-        transcript={transcript}
+        transcript={olderHistory.visibleTranscript}
+        totalMessageCount={olderHistory.totalCount}
+        olderHistory={Object.freeze({
+          hasMore: olderHistory.hasMore,
+          loading: olderHistory.loading,
+          error: olderHistory.error,
+          onLoadOlder: olderHistory.loadOlder,
+          jumpToBottomLabel: labels.jumpToBottom,
+          loadingLabel: labels.loadingOlderMessages,
+          errorLabel: labels.loadOlderMessagesFailed,
+          retryLabel: labels.loadOlderMessagesRetry,
+        })}
         preview={preview}
         companionName={companionName}
         companionHandle={companionHandle}

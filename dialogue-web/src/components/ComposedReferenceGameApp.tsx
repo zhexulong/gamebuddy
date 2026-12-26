@@ -1427,6 +1427,7 @@ export function ComposedReferenceGameApp() {
               {chatProblem === null && chatSession !== null && mountedChat !== null && (
                 <div className={shownSurface === CHAT_PANEL ? "surface-slot" : "surface-slot surface-slot-parked"}>
                   <ChatSurface
+                    chatHandle={chatSession.snapshot.selection?.chatHandle ?? null}
                     transcript={mountedChat.transcript}
                     preview={preview}
                     companionName={mountedChat.companion.name}
