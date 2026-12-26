@@ -1,14 +1,152 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GameBuddy Wave 2a Tauri Spike</title>
+    <title>GameBuddy</title>
+    <style>
+      :root {
+        --bg: #131518;
+        --fg: #f1f2f5;
+        --muted: #969aa0;
+        --track: rgba(220, 174, 100, 0.16);
+        --bar: #dcae64;
+        --ring: rgba(214, 224, 240, 0.1);
+        color-scheme: dark light;
+      }
+
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f6f4f0;
+          --fg: #1c1e22;
+          --muted: #5f636a;
+          --track: rgba(111, 77, 16, 0.14);
+          --bar: #8c6218;
+          --ring: rgba(18, 21, 27, 0.08);
+        }
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background-color: var(--bg);
+        color: var(--fg);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 32px;
+        text-align: center;
+      }
+
+      .mark {
+        width: 44px;
+        height: 44px;
+        display: block;
+      }
+
+      .copy {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-width: 360px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 1.3;
+      }
+
+      p {
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+
+      .progress-track {
+        width: 148px;
+        height: 3px;
+        border-radius: 999px;
+        background-color: var(--track);
+        overflow: hidden;
+        margin-top: 4px;
+      }
+
+      .progress-bar {
+        width: 44%;
+        height: 100%;
+        border-radius: 999px;
+        background-color: var(--bar);
+        transform: translateX(-100%);
+        animation: gb-sweep 1.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+
+      @keyframes gb-sweep {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(240%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .progress-bar {
+          width: 100%;
+          transform: translateX(0);
+          opacity: 0.65;
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <main>
-      <h1>GameBuddy Tauri 2 spike shell</h1>
-      <p>This local placeholder is only the fallback view. The real UI is served by the loopback Host.</p>
+    <main role="status" aria-live="polite">
+      <svg class="mark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="gb-bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#3a1f24" />
+            <stop offset="48%" stop-color="#22191b" />
+            <stop offset="100%" stop-color="#191718" />
+          </linearGradient>
+          <linearGradient id="gb-spark" x1="42" y1="26" x2="86" y2="102" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#f2d294" />
+            <stop offset="50%" stop-color="#e5bc73" />
+            <stop offset="100%" stop-color="#c99645" />
+          </linearGradient>
+        </defs>
+        <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#gb-bg)" />
+        <rect x="5.5" y="5.5" width="117" height="117" rx="26.5" stroke="#dcae64" stroke-opacity="0.4" stroke-width="2.5" />
+        <path d="M64 22 C67.5 44.5 83.5 60.5 106 64 C83.5 67.5 67.5 83.5 64 106 C60.5 83.5 44.5 67.5 22 64 C44.5 60.5 60.5 44.5 64 22 Z" fill="url(#gb-spark)" />
+        <path d="M64 43 C65.8 54.2 73.8 62.2 85 64 C73.8 65.8 65.8 73.8 64 85 C62.2 73.8 54.2 65.8 43 64 C54.2 62.2 62.2 54.2 64 43 Z" fill="#f6efe4" />
+      </svg>
+      <div class="copy">
+        <h1>GameBuddy</h1>
+        <p>正在准备本地会话环境…</p>
+      </div>
+      <div class="progress-track" aria-hidden="true">
+        <div class="progress-bar"></div>
+      </div>
     </main>
   </body>
 </html>

@@ -3,9 +3,7 @@
 
    Standalone, game-agnostic companion UI styles consuming only the design
    tokens declared in `style.css` (`:root` / `:root[data-theme="light"]`).
-   All rules sit inside `theme.polish` so cascade order matches the rest of
-   the product, and no color literal is introduced outside `color-mix()`
-   derivations of existing semantic tokens.
+   All rules sit inside `theme.polish`, with no raw color literals.
    ========================================================================== */
 
 @layer theme.polish {
@@ -21,8 +19,7 @@
     min-width: 0;
     padding: var(--space-4);
     background-color: var(--surface-card);
-    border: 1px solid var(--border-glass);
-    border-inline-start: 3px solid var(--gs-tone);
+    border: 1px solid color-mix(in srgb, var(--gs-tone) 20%, var(--border-subtle));
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-card);
     color: var(--text-primary);
@@ -55,7 +52,7 @@
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
-    gap: var(--space-3);
+    gap: var(--space-2) var(--space-3);
     min-width: 0;
   }
 
@@ -75,9 +72,9 @@
     width: 36px;
     height: 36px;
     border-radius: var(--radius-sm);
-    background-color: color-mix(in srgb, var(--gs-tone) var(--banner-wash), var(--surface-elevated));
-    border: 1px solid color-mix(in srgb, var(--gs-tone) 28%, transparent);
-    color: var(--gs-tone);
+    background-color: color-mix(in srgb, var(--gs-tone) 9%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--gs-tone) 22%, transparent);
+    color: color-mix(in srgb, var(--gs-tone) 78%, var(--text-primary));
   }
 
   .gs-title-group {
@@ -89,7 +86,7 @@
 
   .gs-title {
     margin: 0;
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 600;
     line-height: 1.35;
     color: var(--text-primary);
@@ -98,8 +95,8 @@
 
   .gs-integration-id {
     font-family: var(--font-mono);
-    font-size: 12px;
-    line-height: 1.4;
+    font-size: 11px;
+    line-height: 1.35;
     color: var(--text-disabled);
     overflow-wrap: anywhere;
   }
@@ -108,7 +105,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: 6px;
     max-width: 100%;
   }
 
@@ -116,10 +113,10 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: var(--space-1) var(--space-2);
+    padding: 3px var(--space-2);
     border-radius: 999px;
-    background-color: color-mix(in srgb, var(--gs-tone) var(--banner-wash), var(--surface-elevated));
-    border: 1px solid color-mix(in srgb, var(--gs-tone) 32%, transparent);
+    background-color: color-mix(in srgb, var(--gs-tone) 8%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--gs-tone) 24%, transparent);
     font-size: 12px;
     font-weight: 600;
     line-height: 1.3;
@@ -129,8 +126,8 @@
 
   .gs-status-dot {
     flex: 0 0 auto;
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background-color: var(--gs-tone);
   }
@@ -143,28 +140,26 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    padding: var(--space-1) var(--space-2);
-    border-radius: var(--radius-xs);
-    background-color: color-mix(in srgb, var(--warning) var(--banner-wash), var(--surface-elevated));
-    border: 1px solid color-mix(in srgb, var(--warning) 32%, transparent);
+    padding: 3px var(--space-2);
+    border-radius: 999px;
+    background-color: color-mix(in srgb, var(--warning) 8%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--warning) 24%, transparent);
     font-size: 12px;
     font-weight: 600;
     line-height: 1.3;
-    color: var(--warning);
+    color: color-mix(in srgb, var(--warning) 72%, var(--text-primary));
+    white-space: nowrap;
     max-width: 100%;
-    overflow-wrap: anywhere;
   }
 
-  /* Key facts grid */
+  /* Airy hairline-divided key facts (no nested box slab) */
   .gs-facts {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
+    gap: var(--space-2) var(--space-4);
     margin: 0;
-    padding: var(--space-3);
-    background-color: var(--surface-panel);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
+    padding: var(--space-3) 0 0;
+    border-top: 1px solid var(--border-subtle);
   }
 
   .gs-fact {
@@ -184,7 +179,7 @@
   .gs-fact dd {
     margin: 0;
     font-size: 13px;
-    line-height: 1.5;
+    line-height: 1.45;
     color: var(--text-primary);
     overflow-wrap: anywhere;
   }
@@ -193,19 +188,19 @@
     color: var(--text-disabled);
   }
 
-  /* Contextual inline callout notes */
+  /* Calm lightweight inline callout notes */
   .gs-callout {
-    --gs-callout-tone: var(--border-strong);
+    --gs-callout-tone: var(--text-disabled);
 
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-3);
-    background-color: color-mix(in srgb, var(--gs-callout-tone) var(--banner-wash), var(--surface-elevated));
-    border: 1px solid color-mix(in srgb, var(--gs-callout-tone) 32%, transparent);
+    padding: 7px 10px;
+    background-color: color-mix(in srgb, var(--gs-callout-tone) 6%, var(--surface-card));
+    border: 1px solid color-mix(in srgb, var(--gs-callout-tone) 16%, transparent);
     border-radius: var(--radius-sm);
-    font-size: 13px;
-    line-height: var(--leading-relaxed);
+    font-size: 12.5px;
+    line-height: 1.5;
     color: var(--text-secondary);
     min-width: 0;
   }
@@ -224,8 +219,8 @@
 
   .gs-callout-icon {
     flex: 0 0 auto;
-    margin-top: 3px;
-    color: var(--gs-callout-tone);
+    margin-top: 2px;
+    color: color-mix(in srgb, var(--gs-callout-tone) 76%, var(--text-primary));
   }
 
   .gs-callout-text {
@@ -253,11 +248,51 @@
 
   @media (max-width: 480px) {
     .gs-card {
+      gap: var(--space-2);
       padding: var(--space-3);
     }
 
+    .gs-card-header {
+      gap: 6px;
+    }
+
+    .gs-card-identity {
+      gap: var(--space-2);
+      flex: 1 1 100%;
+    }
+
+    .gs-icon-plate {
+      width: 32px;
+      height: 32px;
+    }
+
+    .gs-badges {
+      padding-inline-start: calc(32px + var(--space-2));
+    }
+
     .gs-facts {
-      grid-template-columns: minmax(0, 1fr);
+      gap: 6px var(--space-3);
+      padding-top: var(--space-2);
+    }
+
+    .gs-fact dt {
+      font-size: 11px;
+    }
+
+    .gs-fact dd {
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+
+    .gs-callout {
+      padding: 6px 8px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .gs-callout-icon {
+      width: 14px;
+      height: 14px;
     }
   }
 }

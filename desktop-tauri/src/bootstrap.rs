@@ -808,11 +808,16 @@ fn html_escape(value: &str) -> String {
 
 pub fn render_native_error_html(error: &BootstrapError) -> String {
     let mut rows = Vec::new();
+    let error_code: String;
     match error {
         BootstrapError::Refused(refusal) => {
-            rows.push(("HTTP status", refusal.status.to_string()));
+            error_code = match &refusal.code {
+                Some(code) => format!("HTTP {} · {}", refusal.status, code),
+                None => format!("HTTP {}", refusal.status),
+            };
+            rows.push(("HTTP 状态", refusal.status.to_string()));
             if let Some(code) = &refusal.code {
-                rows.push(("code", code.clone()));
+                rows.push(("错误代码", code.clone()));
             }
             if let Some(cause) = &refusal.body_cause {
                 rows.push(("body cause", cause.clone()));
@@ -828,38 +833,115 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             }
         }
         BootstrapError::LaunchUrl(url_error) => {
+            error_code = "launch_url_invalid".to_owned();
             rows.push(("launch URL", url_error.to_string()));
         }
         BootstrapError::Transport(reason) => {
+            error_code = "transport_failed".to_owned();
             rows.push(("transport", reason.clone()));
         }
         BootstrapError::Protocol(reason) => {
+            error_code = "protocol_error".to_owned();
             rows.push(("protocol", reason.clone()));
         }
         BootstrapError::CookiePolicy(reason) => {
+            error_code = "cookie_policy_rejected".to_owned();
             rows.push(("cookie policy", reason.clone()));
         }
     }
 
     let mut html = String::from(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+        "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
          <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\
-         <title>GameBuddy launch failed</title>\
-         <style>body{font-family:system-ui,sans-serif;background:#16181d;color:#e8eaed;padding:2rem;line-height:1.45}\
-         h1{font-size:1.25rem}dl{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1rem}\
-         dt{color:#9aa0a6}dd{margin:0;word-break:break-word}\
-         p{color:#9aa0a6}</style></head><body>\
-         <h1>GameBuddy could not start the session</h1>\
-         <p>No session cookie was installed and the WebView did not navigate to an empty-cookie page.</p><dl>",
+         <title>GameBuddy · 无法启动会话</title>\
+         <style>\
+         :root{--bg:#131518;--card:#1c1e22;--fg:#f1f2f5;--sec:#c4c7cd;--muted:#969aa0;\
+         --border:rgba(214,224,240,.11);--chip-bg:#14161a;--chip-border:rgba(214,224,240,.12);\
+         --tone:#e38383;--tone-ink:#eab0b0;--tone-bg:rgba(227,131,131,.10);--tone-border:rgba(227,131,131,.26);\
+         --shadow:0 12px 32px rgba(0,0,0,.38);color-scheme:dark light}\
+         @media(prefers-color-scheme:light){:root{--bg:#f6f4f0;--card:#ffffff;--fg:#1c1e22;--sec:#474a51;\
+         --muted:#5f636a;--border:rgba(18,21,27,.10);--chip-bg:#f4f3f0;--chip-border:rgba(18,21,27,.10);\
+         --tone:#a32424;--tone-ink:#7f1d1d;--tone-bg:rgba(163,36,36,.07);--tone-border:rgba(163,36,36,.20);\
+         --shadow:0 1px 3px rgba(0,0,0,.05),0 12px 28px -8px rgba(0,0,0,.08)}}\
+         *,*::before,*::after{box-sizing:border-box}\
+         html,body{margin:0;padding:0;min-height:100%;background:var(--bg);color:var(--fg);\
+         font-family:ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;\
+         line-height:1.55;-webkit-font-smoothing:antialiased}\
+         body{display:flex;align-items:center;justify-content:center;padding:24px}\
+         .card{width:100%;max-width:520px;background:var(--card);border:1px solid var(--border);\
+         border-radius:14px;box-shadow:var(--shadow);padding:28px}\
+         .top{display:flex;align-items:center;gap:12px;margin-bottom:20px}\
+         .mark{width:36px;height:36px;flex:0 0 auto;display:block}\
+         .brand{font-size:14px;font-weight:600;color:var(--fg);line-height:1.2}\
+         .pill{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;\
+         border-radius:999px;font-size:12px;font-weight:600;color:var(--tone-ink);\
+         background:var(--tone-bg);border:1px solid var(--tone-border);white-space:nowrap}\
+         .dot{width:6px;height:6px;border-radius:50%;background:var(--tone)}\
+         h1{margin:0 0 8px;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.01em}\
+         .lead{margin:0 0 18px;font-size:13.5px;color:var(--sec);line-height:1.65}\
+         .code-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:18px}\
+         .code-label{font-size:12px;font-weight:600;color:var(--muted)}\
+         .code-chip{display:inline-block;padding:3px 8px;border-radius:5px;background:var(--chip-bg);\
+         border:1px solid var(--chip-border);color:var(--fg);font-size:12px;line-height:1.4;\
+         font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
+         .steps{margin:0 0 20px;padding:14px 16px;border-top:1px solid var(--border);\
+         border-bottom:1px solid var(--border);list-style:none;display:flex;flex-direction:column;gap:8px;\
+         font-size:13px;color:var(--sec)}\
+         .steps li{display:flex;gap:8px;align-items:flex-start}\
+         .num{flex:0 0 auto;width:18px;height:18px;margin-top:2px;border-radius:50%;\
+         display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;\
+         background:var(--chip-bg);border:1px solid var(--chip-border);color:var(--muted)}\
+         details{margin-top:4px}\
+         summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted);padding:6px 0;\
+         list-style:none;display:flex;align-items:center;gap:6px;user-select:none}\
+         summary::-webkit-details-marker{display:none}\
+         summary::before{content:\"\";width:6px;height:6px;border-right:1.5px solid currentColor;\
+         border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s ease}\
+         details[open]>summary::before{transform:rotate(45deg)}\
+         summary:focus-visible{outline:2px solid #dcae64;outline-offset:3px;border-radius:4px}\
+         dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;\
+         margin:10px 0 0;padding:12px 14px;border-radius:8px;background:var(--chip-bg);\
+         border:1px solid var(--chip-border);font-size:12px}\
+         dt{color:var(--muted);font-weight:600}\
+         dd{margin:0;color:var(--sec);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;\
+         overflow-wrap:anywhere}\
+         @media(max-width:480px){body{padding:16px}.card{padding:20px}\
+         dl{grid-template-columns:minmax(0,1fr);gap:2px 0}dd{margin-bottom:8px}}\
+         @media(prefers-reduced-motion:reduce){summary::before{transition:none}}\
+         </style></head><body><main class=\"card\" role=\"alert\">\
+         <div class=\"top\">\
+         <svg class=\"mark\" viewBox=\"0 0 128 128\" fill=\"none\" aria-hidden=\"true\">\
+         <rect x=\"4\" y=\"4\" width=\"120\" height=\"120\" rx=\"28\" fill=\"#2a191c\"/>\
+         <rect x=\"5.5\" y=\"5.5\" width=\"117\" height=\"117\" rx=\"26.5\" stroke=\"#dcae64\" stroke-opacity=\".42\" stroke-width=\"2.5\"/>\
+         <path d=\"M64 22 C67.5 44.5 83.5 60.5 106 64 C83.5 67.5 67.5 83.5 64 106 C60.5 83.5 44.5 67.5 22 64 C44.5 60.5 60.5 44.5 64 22 Z\" fill=\"#e5bc73\"/>\
+         <path d=\"M64 43 C65.8 54.2 73.8 62.2 85 64 C73.8 65.8 65.8 73.8 64 85 C62.2 73.8 54.2 65.8 43 64 C54.2 62.2 62.2 54.2 64 43 Z\" fill=\"#f6efe4\"/>\
+         </svg>\
+         <span class=\"brand\">GameBuddy</span>\
+         <span class=\"pill\"><span class=\"dot\" aria-hidden=\"true\"></span>启动中断</span>\
+         </div>\
+         <h1>无法启动当前会话</h1>\
+         <p class=\"lead\">为确保安全，应用未写入无效会话凭证，也未跳转至空白页面。</p>\
+         <div class=\"code-row\"><span class=\"code-label\">错误代码</span><code class=\"code-chip\">",
+    );
+    html.push_str(&html_escape(&error_code));
+    html.push_str(
+        "</code></div>\
+         <ul class=\"steps\">\
+         <li><span class=\"num\">1</span><span>关闭此窗口并确认没有残留的 GameBuddy 后台进程。</span></li>\
+         <li><span class=\"num\">2</span><span>重新启动 GameBuddy 以建立新的安全会话。</span></li>\
+         <li><span class=\"num\">3</span><span>若问题持续出现，请展开下方诊断详情并反馈错误代码。</span></li>\
+         </ul>\
+         <details><summary>诊断详情</summary><dl>",
     );
     for (label, value) in rows {
         html.push_str("<dt>");
-        html.push_str(&html_escape(&label));
+        html.push_str(&html_escape(label));
         html.push_str("</dt><dd>");
         html.push_str(&html_escape(&value));
         html.push_str("</dd>");
     }
-    html.push_str("</dl></body></html>");
+    html.push_str("</dl></details></main></body></html>");
     html
 }
 

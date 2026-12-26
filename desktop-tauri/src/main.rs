@@ -102,23 +102,7 @@ fn navigate_to_html(window: &WebviewWindow, html: &str) {
 }
 
 fn tray_icon_image() -> Image<'static> {
-    const SIZE: u32 = 32;
-    let mut rgba = Vec::with_capacity((SIZE * SIZE * 4) as usize);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let edge = x == 0 || y == 0 || x == SIZE - 1 || y == SIZE - 1;
-            let core = (10..22).contains(&x) && (10..22).contains(&y);
-            let pixel = if edge {
-                [0x10, 0x2a, 0x43, 0xff]
-            } else if core {
-                [0x3b, 0xa8, 0xff, 0xff]
-            } else {
-                [0x1b, 0x4f, 0x7a, 0xff]
-            };
-            rgba.extend_from_slice(&pixel);
-        }
-    }
-    Image::new_owned(rgba, SIZE, SIZE)
+    Image::new_owned(include_bytes!("../icons/tray-32x32.rgba").to_vec(), 32, 32)
 }
 
 struct ShellTrayActions {

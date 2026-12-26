@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="gb-badge-bg" x1="16" y1="8" x2="112" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a1f24" />
+      <stop offset="48%" stop-color="#22191b" />
+      <stop offset="100%" stop-color="#191718" />
+    </linearGradient>
+    <radialGradient id="gb-hearth-glow" cx="64" cy="60" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e5bc73" stop-opacity="0.28" />
+      <stop offset="55%" stop-color="#dcae64" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#191718" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="gb-spark-gold" x1="42" y1="26" x2="86" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f2d294" />
+      <stop offset="50%" stop-color="#e5bc73" />
+      <stop offset="100%" stop-color="#c99645" />
+    </linearGradient>
+    <linearGradient id="gb-rim-gold" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e5bc73" stop-opacity="0.58" />
+      <stop offset="50%" stop-color="#dcae64" stop-opacity="0.34" />
+      <stop offset="100%" stop-color="#dcae64" stop-opacity="0.22" />
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#gb-badge-bg)" />
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#gb-hearth-glow)" />
+  <rect x="5.5" y="5.5" width="117" height="117" rx="26.5" stroke="url(#gb-rim-gold)" stroke-width="2.5" />
+
+  <path
+    d="M64 22 C67.5 44.5 83.5 60.5 106 64 C83.5 67.5 67.5 83.5 64 106 C60.5 83.5 44.5 67.5 22 64 C44.5 60.5 60.5 44.5 64 22 Z"
+    fill="url(#gb-spark-gold)"
+  />
+  <path
+    d="M64 43 C65.8 54.2 73.8 62.2 85 64 C73.8 65.8 65.8 73.8 64 85 C62.2 73.8 54.2 65.8 43 64 C54.2 62.2 62.2 54.2 64 43 Z"
+    fill="#f6efe4"
+  />
+</svg>
