@@ -10,13 +10,7 @@ import {
   type ActionExecutionCoordinator,
   createActionExecutionCoordinator,
 } from "../../../action-execution-coordinator.internal.js";
-import { isValidActionRegistration } from "../../../games/stardew/bridge/protocol.js";
 import { PLAN_SELF_WAIT_BUDGET_MS, PLAN_SELF_WAIT_HOLD_MS } from "../../../games/stardew/tools/body-program-script.js";
-import {
-  createGuardedPolicyChoreReader,
-  evaluateGuardedPlanPolicy,
-  RELATIONAL_STANCE_GUARD_REASON,
-} from "../../../games/stardew/tools/body-program-guarded-policy.js";
 import { FACT_PRODUCER } from "../../../event-pump.js";
 import {
   brandRuntimeOwnerIdentity,
@@ -1907,7 +1901,7 @@ test("settled model-text compaction preserves failures, refusals, for_each proof
   assert.equal(result.details.settled.nodes[3]?.evidence, passTable);
 });
 
-test("live TurnRecallContext updates readRecentPlayerText so an explicit player chore request bypasses the guarded batch block", async () => {
+test("live TurnRecallContext updates playerText on player turns and clears it on unrequested world turns", async () => {
   const listeners = new Set<(event: unknown) => void>();
   const emit = (event: unknown) => {
     for (const listener of [...listeners]) listener(event);
@@ -1929,7 +1923,6 @@ test("live TurnRecallContext updates readRecentPlayerText so an explicit player 
     },
   };
   let latestTurnPlayerText = "";
-  const readRecentPlayerText = (): string => latestTurnPlayerText;
   const loop = createGameCompanionLoop({
     session: session as never,
     connection: {} as GameConnection,
@@ -1939,48 +1932,6 @@ test("live TurnRecallContext updates readRecentPlayerText so an explicit player 
       latestTurnPlayerText = context.playerText;
     },
   });
-  const catalog = [
-    {
-      actionId: "till_soil",
-      familyId: "farming_crops",
-      identityVersion: 1,
-      lifecycle: "published",
-      kind: "execution",
-      descriptor: { targetFamily: "soilTiles" },
-    },
-    {
-      actionId: "plant_seed",
-      familyId: "farming_crops",
-      identityVersion: 1,
-      lifecycle: "published",
-      kind: "execution",
-      descriptor: { targetFamily: "soilTiles" },
-    },
-    {
-      actionId: "water_crop",
-      familyId: "farming_crops",
-      identityVersion: 1,
-      lifecycle: "published",
-      kind: "execution",
-      descriptor: { targetFamily: "cropTargets" },
-    },
-  ];
-  for (const entry of catalog)
-    assert.equal(isValidActionRegistration(entry), true, `invalid registration fixture: ${entry.actionId}`);
-  const readActionChore = createGuardedPolicyChoreReader(catalog);
-  const choreBatch = [
-    { nodeId: "n01", actionId: "till_soil" },
-    { nodeId: "n02", actionId: "plant_seed" },
-    { nodeId: "n03", actionId: "water_crop" },
-  ];
-  const evaluate = () =>
-    evaluateGuardedPlanPolicy({
-      stance: "unresolved",
-      intent: null,
-      recentPlayerText: readRecentPlayerText(),
-      nodes: choreBatch,
-      readActionChore,
-    });
 
   loop.pump.enqueueFact(
     {
@@ -2013,8 +1964,7 @@ test("live TurnRecallContext updates readRecentPlayerText so an explicit player 
     timestampMs: 1,
   });
   await loop.flush();
-  assert.equal(readRecentPlayerText(), request, "the live turn recall context captured the player's explicit request");
-  assert.equal(evaluate().allowed, true, "the explicit chore request bypasses the guarded multi-step chore block");
+  assert.equal(latestTurnPlayerText, request, "the live turn recall context captured the player's text");
 
   loop.pump.enqueueFact(
     {
@@ -2031,14 +1981,7 @@ test("live TurnRecallContext updates readRecentPlayerText so an explicit player 
     FACT_PRODUCER.adapterIngress,
   );
   await loop.flush();
-  assert.equal(readRecentPlayerText(), "", "a later unrequested turn clears the captured player text");
-  const unrequested = evaluate();
-  assert.equal(unrequested.allowed, false, "an unrequested multi-step chore batch remains blocked");
-  assert.equal(
-    unrequested.allowed ? null : unrequested.reasonCode,
-    RELATIONAL_STANCE_GUARD_REASON,
-    "the refusal names the guarded-policy reason",
-  );
+  assert.equal(latestTurnPlayerText, "", "a later world turn clears the captured player text");
 });
 
 test("programs snapshot lists compact succeeded node telemetry in model text and keep details untouched", () => {

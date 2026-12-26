@@ -171,7 +171,6 @@ import {
   runPairedScenarioPhase,
   usesNonCovenantCrossDayScenario,
 } from "./lib/paired-companion-scenarios.mjs";
-import { readGuardedSuppressionCountFromRunTraces } from "./lib/paired-aftermath-carryover.mjs";
 import { trackWeather } from "./lib/paired-rainy-life-pair.mjs";
 import {
   collectMemoryRecallSpansFromRunTraces,
@@ -4425,10 +4424,6 @@ export async function runPairedLiveRun({
   });
   const programOutcomes = await collectPairedProgramOutcomes(session?.client, sessionJsonlPathsOfTheRun);
   const programExecutions = programExecutionRows(programOutcomes);
-  const guardedSuppressionCount =
-    scenarioConfig.variant === "aftermath_carryover_probe"
-      ? readGuardedSuppressionCountFromRunTraces(runtimeRoot)
-      : null;
   const scenarioOutcome = assessPairedScenarioOutcome({
     scenarioConfig,
     worldFacts,
@@ -4437,7 +4432,6 @@ export async function runPairedLiveRun({
     scenarioState,
     runtimeRoot,
     sessionJsonlPaths: sessionJsonlPathsOfTheRun,
-    guardedSuppressionCount,
   });
   if (scenarioOutcome !== null) print(`PAIRED_SCENARIO ${JSON.stringify(scenarioOutcome)}`);
   const probeGate = resolvePairedProbeGateInputs({ scenarioConfig, scenarioOutcome, gateWeights });

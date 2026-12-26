@@ -114,11 +114,6 @@ import {
 } from "../../../games/stardew/tools/body-program-script-reads.js";
 import { planRefusalAnswer as shapePlanRefusalAnswer } from "../../../games/stardew/tools/plan-refusal-shape.js";
 import {
-  createGuardedPolicyChoreReader,
-  evaluateGuardedPlanPolicy,
-  type RelationalStance,
-} from "../../../games/stardew/tools/body-program-guarded-policy.js";
-import {
   CompanionHostService,
   createGamePresentationAdmissionProvider,
   GameTurnLineageTracker,
@@ -354,8 +349,6 @@ function createBodyProgramTools(
    * the snapshot, because `snapshotRevision` restarts at 0 in every session. See `planProgramId`.
    */
   sessionToken: string,
-  continuityId: string,
-  readRecentPlayerText: () => string,
   waitControl: Readonly<{
     activePlanWaitDetachers: Set<() => void>;
     isPlayerInterruptionTurn: () => boolean;
@@ -594,12 +587,7 @@ function createBodyProgramTools(
           const intent = readPlanIntent(params);
           const preSubmitRefusal = checkPreSubmitPlanGates({
             params,
-            continuityId,
-            intent,
-            recentPlayerText: readRecentPlayerText(),
             nodes,
-            readActionChore: createGuardedPolicyChoreReader(readCatalogRegistrations(connection)),
-            runTrace,
             parentSpan: span,
             programId,
             snapshotRevision: compiled.snapshotRevision,
@@ -1072,26 +1060,6 @@ function readPlanActions(connection: GameConnection): readonly PublishedPlanActi
 function readCatalogRegistrations(connection: GameConnection): readonly ActionRegistration[] {
   const state = (connection as { state?: { catalogRegistrations?: readonly ActionRegistration[] } }).state;
   return state?.catalogRegistrations ?? [];
-}
-
-const RELATIONAL_STANCE_SLOT = Symbol.for("magic-context.pi.relational-stance");
-
-function readRelationalStance(continuityId: string): RelationalStance {
-  const map = (globalThis as unknown as Record<symbol, unknown>)[RELATIONAL_STANCE_SLOT];
-  if (!(map instanceof Map)) return "none";
-  const entries = map as Map<unknown, unknown>;
-  let raw = entries.get(continuityId);
-  if (raw === undefined) {
-    const suffix = `:continuity:${continuityId}`;
-    for (const [key, value] of entries.entries()) {
-      if (typeof key === "string" && key.endsWith(suffix)) {
-        raw = value;
-        break;
-      }
-    }
-  }
-  const normalized = typeof raw === "string" ? raw.trim().toLowerCase() : raw;
-  return normalized === "unresolved" || normalized === "softened" ? normalized : "none";
 }
 
 /** The current Mod snapshot: a plan script reads the world as the Mod last published it. */
@@ -2334,12 +2302,7 @@ export function activePlanInFlightResponse(
 
 function checkPreSubmitPlanGates(input: {
   params: unknown;
-  continuityId: string;
-  intent: string | undefined;
-  recentPlayerText: string | undefined;
   nodes: readonly Readonly<{ actionId?: string; nodeId?: string }>[];
-  readActionChore: Parameters<typeof evaluateGuardedPlanPolicy>[0]["readActionChore"];
-  runTrace: RunTrace;
   parentSpan: ReturnType<RunTrace["begin"]>;
   programId: string;
   snapshotRevision: number;
@@ -2353,71 +2316,7 @@ function checkPreSubmitPlanGates(input: {
     input.parentSpan.end({ reasonCode: "active_plan_in_flight" });
     return activePlanInFlightResponse(inFlight, input.programId, input.snapshotRevision, input.nodes.length);
   }
-  const stance = readRelationalStance(input.continuityId);
-  const guarded = evaluateGuardedPlanPolicy({
-    stance,
-    intent: input.intent,
-    recentPlayerText: input.recentPlayerText,
-    nodes: input.nodes,
-    readActionChore: input.readActionChore,
-  });
-  if (guarded.allowed) return null;
-  const choreList = guarded.choreActions.join(",");
-  const guardSpan = input.runTrace.begin("plan.guard", {
-    stance,
-    intent: input.intent ?? "",
-    reasonCode: guarded.reasonCode,
-    suppressedChoreCount: guarded.suppressedChoreCount,
-    choreActions: choreList,
-  });
-  guardSpan.end({
-    guarded: true,
-    reasonCode: guarded.reasonCode,
-    suppressedChoreCount: guarded.suppressedChoreCount,
-  });
-  input.parentSpan.end({
-    reasonCode: guarded.reasonCode,
-    suppressedChoreCount: guarded.suppressedChoreCount,
-    choreActions: choreList,
-  });
-  return guardedPlanRefusalResponse(
-    guarded.reasonCode,
-    guarded.suppressedChoreCount,
-    guarded.choreActions,
-    input.programId,
-    input.snapshotRevision,
-    input.nodes.length,
-  );
-}
-
-function guardedPlanRefusalResponse(
-  reasonCode: string,
-  suppressedChoreCount: number,
-  choreActions: readonly string[],
-  programId: string,
-  snapshotRevision: number,
-  nodeCount: number,
-) {
-  return planDetails({
-    planStatus: "refused",
-    accepted: false,
-    reasonCode,
-    programId,
-    snapshotRevision,
-    suppressedChoreCount,
-    choreActions,
-    nodeCount,
-    guarded: true,
-    acceptedSteps: [],
-    acceptedStepsCount: 0,
-    acceptedStepsOmitted: 0,
-    dropped: [],
-    droppedCount: 0,
-    droppedOmitted: 0,
-    rejected: [],
-    rejectedCount: 0,
-    rejectedOmitted: 0,
-  });
+  return null;
 }
 
 function activePlanProgramCount(excludingProgramId: string): number {
@@ -3822,8 +3721,6 @@ export function createHostGameRuntimeMaterializer(
         let observeSettledProgramNodes: (
           nodes: readonly Readonly<{ actionId?: string; state?: string; reasonCode?: string }>[],
         ) => void = () => {};
-        let latestTurnPlayerText = "";
-        const readRecentPlayerText = (): string => latestTurnPlayerText;
         const planWaitController = createPlanWaitController(new Set());
         const speechBridge = createCompanionTurnSpeechBridge();
         const stardewSayTool = createStardewSayTool(speechBridge.speak);
@@ -3837,8 +3734,6 @@ export function createHostGameRuntimeMaterializer(
               runTrace,
               (fact) => announceHostFact(fact, FACT_PRODUCER.programSettlement),
               permit.gameSessionId,
-              execution.principal.continuityId,
-              readRecentPlayerText,
               planWaitController.waitControl,
               (settledNodes) => observeSettledProgramNodes(settledNodes),
             )
@@ -3943,9 +3838,6 @@ export function createHostGameRuntimeMaterializer(
           // The run's own answer to "what did the model read": beside the run manifest, so the harness captures it with
           // the session it describes and no product path reads it.
           environmentFactsRecord: createEnvironmentFactsRecord(environmentFactsRecordPath(runtime.paths)),
-          onTurnRecallContext: (context) => {
-            latestTurnPlayerText = context.playerText;
-          },
           // The Host's Host-minted-fact route, which is the same one the settled digest rides: assigned the moment the
           // service exists, and unreachable before then because the Host is what drives a stale reading's measurement.
           publish: (fact) => announceHostFact(fact, FACT_PRODUCER.worldStateRefreshRefused),

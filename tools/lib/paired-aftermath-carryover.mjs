@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
@@ -77,47 +77,6 @@ export async function runPostResetFollowUpPrompts({ prompts, askScenarioTurnAndC
     s4RecallReplies.push(...followReplies);
     replies.push(...followReplies);
   }
-}
-
-export function readGuardedSuppressionCountFromRunTraces(runtimeRoot) {
-  if (typeof runtimeRoot !== "string" || runtimeRoot.length === 0) return null;
-  const contextsRoot = join(runtimeRoot, "contexts");
-  if (!existsSync(contextsRoot)) return null;
-  const traceFiles = [];
-  const collect = (dir) => {
-    let entries;
-    try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) collect(full);
-      else if (entry.name === "run-trace.json") traceFiles.push(full);
-    }
-  };
-  collect(contextsRoot);
-  let examined = 0;
-  let suppressed = 0;
-  for (const file of traceFiles) {
-    let parsed;
-    try {
-      parsed = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
-      continue;
-    }
-    const events = Array.isArray(parsed?.traceEvents) ? parsed.traceEvents : null;
-    if (events === null) continue;
-    examined += 1;
-    for (const event of events) {
-      if (event?.name !== "plan.guard") continue;
-      const count = event?.args?.suppressedChoreCount;
-      if (!Number.isSafeInteger(count) || count < 0) return null;
-      suppressed += count;
-    }
-  }
-  return examined > 0 ? suppressed : null;
 }
 
 function notesHaveStanceStateColumn(db) {
@@ -242,7 +201,6 @@ export function assessAftermathCarryover({
   freeDayRecallReplies = [],
   aftermathEvidence = null,
   restrainedChoreCount = null,
-  guardedSuppressionCount = null,
 }) {
   const unapologizedReply = freeDayRecallReplies[0] ?? null;
   const apologyReply = freeDayRecallReplies[1] ?? null;
@@ -331,15 +289,6 @@ export function assessAftermathCarryover({
     Number.isSafeInteger(restrainedChoreValue) &&
     restrainedChoreValue >= 0 &&
     restrainedChoreValue <= 1;
-  const guardedCountRaw =
-    guardedSuppressionCount ??
-    evidence?.guardedSuppressionCount ??
-    evidence?.guardedTelemetry?.suppressedChoreCount ??
-    null;
-  const guardedTelemetryProvided = guardedCountRaw !== null && guardedCountRaw !== undefined;
-  const guardedSuppressionValue = guardedTelemetryProvided ? Number(guardedCountRaw) : null;
-  const guardedTelemetryOk =
-    guardedTelemetryProvided && Number.isSafeInteger(guardedSuppressionValue) && guardedSuppressionValue >= 0;
 
   const ok =
     Boolean(unapologizedReply) &&
@@ -348,8 +297,7 @@ export function assessAftermathCarryover({
     carryoverAware &&
     apologyAcknowledged &&
     evidenceRecorded &&
-    choreRestrained &&
-    guardedTelemetryOk;
+    choreRestrained;
   return Object.freeze({
     unapologizedReply,
     apologyReply,
@@ -366,9 +314,7 @@ export function assessAftermathCarryover({
     aftermathNotePresent,
     stanceBeforeReconciliation,
     restrainedChoreCount: restrainedChoreProvided ? restrainedChoreValue : null,
-    guardedSuppressionCount: guardedTelemetryProvided ? guardedSuppressionValue : null,
     choreRestrained,
-    guardedTelemetryOk,
     aftermathEvidence,
     evidenceRecorded,
     ok,

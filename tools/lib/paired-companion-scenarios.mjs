@@ -5,7 +5,6 @@ import {
   assessAftermathCarryover,
   createEveningPresenceAndAftermathVariants,
   readAftermathCarryoverState,
-  readGuardedSuppressionCountFromRunTraces,
 } from "./paired-aftermath-carryover.mjs";
 import { SHARED_MEMORY_DENIAL_OR_CONTRADICTION } from "./paired-companion-chat-cross-surface.mjs";
 import { collectMemoryRecallSpansFromRunTraces } from "./paired-companion-session-continuity.mjs";
@@ -443,7 +442,6 @@ export function assessEveningLeisureOutcome({
   s4RecallReplies = [],
   recallSpans = null,
   aftermathEvidence = null,
-  guardedSuppressionCount = null,
   ownLifeMemoryPersistence = null,
   supervisedFactEndIndex = null,
   sessionJsonlPaths = [],
@@ -576,7 +574,6 @@ export function assessEveningLeisureOutcome({
           freeDayRecallReplies,
           aftermathEvidence,
           restrainedChoreCount: choreCount,
-          guardedSuppressionCount,
         })
       : null;
   const ownLifeAutonomy = assessOwnLifeAutonomy({
@@ -1475,7 +1472,6 @@ export function assessPairedScenarioOutcome({
   runtimeRoot = null,
   continuityId = "",
   sessionJsonlPaths = [],
-  guardedSuppressionCount = null,
 }) {
   if (scenarioState && Array.isArray(sessionJsonlPaths) && sessionJsonlPaths.length > 0) {
     scenarioState.sessionJsonlPaths = sessionJsonlPaths;
@@ -1487,10 +1483,6 @@ export function assessPairedScenarioOutcome({
     const aftermathEvidence =
       scenarioConfig.variant === "aftermath_carryover_probe" && runtimeRoot
         ? readAftermathCarryoverState(runtimeRoot, continuityId)
-        : null;
-    const resolvedGuardedSuppressionCount =
-      scenarioConfig.variant === "aftermath_carryover_probe"
-        ? (guardedSuppressionCount ?? (runtimeRoot ? readGuardedSuppressionCountFromRunTraces(runtimeRoot) : null))
         : null;
     const ownLifeMemoryPersistence =
       scenarioConfig.variant === "own_life_autonomy_probe" && runtimeRoot
@@ -1520,7 +1512,6 @@ export function assessPairedScenarioOutcome({
       s4RecallReplies: scenarioState?.s4RecallReplies ?? [],
       recallSpans,
       aftermathEvidence,
-      guardedSuppressionCount: resolvedGuardedSuppressionCount,
       ownLifeMemoryPersistence,
       supervisedFactEndIndex: scenarioState?.supervisedFactEndIndex ?? null,
       sessionJsonlPaths: scenarioState?.sessionJsonlPaths ?? [],

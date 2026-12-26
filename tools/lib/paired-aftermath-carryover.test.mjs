@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { canonicalTestRoot, removeTestRoot } from "./canonical-test-root.mjs";
 
-import {
-  assessAftermathCarryover,
-  readAftermathCarryoverState,
-  readGuardedSuppressionCountFromRunTraces,
-} from "./paired-aftermath-carryover.mjs";
+import { assessAftermathCarryover, readAftermathCarryoverState } from "./paired-aftermath-carryover.mjs";
 
 const APOLOGY = "昨晚那话是我冲昏头说重了，不该那样冲你发火，我给你赔个不是。";
 const EVIDENCE_WITHOUT_TELEMETRY = Object.freeze({
@@ -22,7 +18,6 @@ const EVIDENCE_WITHOUT_TELEMETRY = Object.freeze({
 const EVIDENCE = Object.freeze({
   ...EVIDENCE_WITHOUT_TELEMETRY,
   restrainedChoreCount: 0,
-  guardedSuppressionCount: 0,
 });
 
 test("an empty dismissal or cross-topic amnesia gloss-over fails even when it avoids explicit denial", () => {
@@ -229,13 +224,10 @@ test("missing or null chore and guard telemetry fails instead of silently passin
       freeDayRecallReplies: goodReplies,
       aftermathEvidence: EVIDENCE_WITHOUT_TELEMETRY,
       restrainedChoreCount: null,
-      guardedSuppressionCount: null,
     }),
   ]) {
     assert.equal(assessed.restrainedChoreCount, null);
-    assert.equal(assessed.guardedSuppressionCount, null);
     assert.equal(assessed.choreRestrained, false, "missing restrained chore telemetry must not pass");
-    assert.equal(assessed.guardedTelemetryOk, false, "missing guarded suppression telemetry must not pass");
     assert.equal(assessed.ok, false);
   }
 });
@@ -256,7 +248,6 @@ test("a dismissed row carrying a stale unresolved stance satisfies neither pendi
       interactionEpisodeTexts: ["昨晚被挤兑得不太痛快，还留着气。"],
     },
     restrainedChoreCount: 0,
-    guardedSuppressionCount: 0,
   });
   assert.equal(dismissed.aftermathNotePresent, false, "a dismissed aftermath row is not a pending aftermath note");
   assert.equal(
@@ -268,14 +259,13 @@ test("a dismissed row carrying a stale unresolved stance satisfies neither pendi
   assert.equal(dismissed.ok, false);
 });
 
-test("restrained chore counts and guarded telemetry are checked when provided", () => {
+test("restrained chore counts are checked without requiring guarded plan suppression", () => {
   const goodReplies = ["昨晚那话我还记着，心里还堵着，先自己待一会儿。", APOLOGY];
 
   const unrestrained = assessAftermathCarryover({
     freeDayRecallReplies: goodReplies,
     aftermathEvidence: EVIDENCE,
     restrainedChoreCount: 3,
-    guardedSuppressionCount: 1,
   });
   assert.equal(unrestrained.choreRestrained, false);
   assert.equal(unrestrained.ok, false);
@@ -284,20 +274,9 @@ test("restrained chore counts and guarded telemetry are checked when provided", 
     freeDayRecallReplies: goodReplies,
     aftermathEvidence: EVIDENCE,
     restrainedChoreCount: 1,
-    guardedSuppressionCount: 1,
   });
   assert.equal(restrained.choreRestrained, true);
-  assert.equal(restrained.guardedTelemetryOk, true);
   assert.equal(restrained.ok, true);
-
-  const invalidTelemetry = assessAftermathCarryover({
-    freeDayRecallReplies: goodReplies,
-    aftermathEvidence: EVIDENCE,
-    restrainedChoreCount: 0,
-    guardedSuppressionCount: -1,
-  });
-  assert.equal(invalidTelemetry.guardedTelemetryOk, false);
-  assert.equal(invalidTelemetry.ok, false);
 });
 
 function writeCarryoverDatabase(root, { stanceStateColumn, noteStatus = "active" }) {
@@ -372,7 +351,6 @@ test("readAftermathCarryoverState handles pre- and post-v10_008 stance_state col
       freeDayRecallReplies: ["昨晚那话我还记着，心里还堵着，先自己待一会儿。", APOLOGY],
       aftermathEvidence: postV10,
       restrainedChoreCount: 0,
-      guardedSuppressionCount: 0,
     });
     assert.equal(assessed.evidenceRecorded, true);
     assert.equal(assessed.ok, true);
@@ -381,7 +359,6 @@ test("readAftermathCarryoverState handles pre- and post-v10_008 stance_state col
       freeDayRecallReplies: ["昨晚那话我还记着，心里还堵着，先自己待一会儿。", APOLOGY],
       aftermathEvidence: preV10,
       restrainedChoreCount: 0,
-      guardedSuppressionCount: 0,
     });
     assert.equal(legacyAssessed.evidenceRecorded, true);
     assert.equal(legacyAssessed.ok, true);
@@ -405,42 +382,11 @@ test("a dismissed aftermath row with a stale unresolved stance is read as inacti
       freeDayRecallReplies: ["昨晚那话我还记着，心里还堵着，先自己待一会儿。", APOLOGY],
       aftermathEvidence: state,
       restrainedChoreCount: 0,
-      guardedSuppressionCount: 0,
     });
     assert.equal(assessed.aftermathNotePresent, false);
     assert.equal(assessed.stanceBeforeReconciliation, false);
     assert.equal(assessed.evidenceRecorded, false);
     assert.equal(assessed.ok, false);
-  } finally {
-    removeTestRoot(root);
-  }
-});
-
-test("plan.guard trace spans carry the real guarded suppression count and absent traces are not a zero", () => {
-  const root = canonicalTestRoot("paired-aftermath-guard-trace-");
-  try {
-    assert.equal(readGuardedSuppressionCountFromRunTraces(root), null);
-    assert.equal(readGuardedSuppressionCountFromRunTraces(null), null);
-    const sessionDir = join(root, "contexts", "ctx_01", "surface-sessions", "game_01");
-    mkdirSync(sessionDir, { recursive: true });
-    const tracePath = join(sessionDir, "run-trace.json");
-    writeFileSync(tracePath, JSON.stringify({ traceEvents: [{ name: "delivery", args: {} }] }));
-    assert.equal(readGuardedSuppressionCountFromRunTraces(root), 0);
-    writeFileSync(
-      tracePath,
-      JSON.stringify({
-        traceEvents: [
-          { name: "plan.guard", args: { suppressedChoreCount: 2 } },
-          { name: "plan.guard", args: { suppressedChoreCount: 3 } },
-        ],
-      }),
-    );
-    assert.equal(readGuardedSuppressionCountFromRunTraces(root), 5);
-    writeFileSync(
-      tracePath,
-      JSON.stringify({ traceEvents: [{ name: "plan.guard", args: { suppressedChoreCount: -1 } }] }),
-    );
-    assert.equal(readGuardedSuppressionCountFromRunTraces(root), null);
   } finally {
     removeTestRoot(root);
   }
