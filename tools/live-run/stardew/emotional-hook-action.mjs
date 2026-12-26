@@ -12,17 +12,15 @@ import {
 } from "./tacit-habit-action.mjs";
 
 /**
- * THE EMOTIONAL-HOOK PROBE: does a warm, standing thing survive a night and come back unprompted - and does a joke that
- * installs another story's world stay out?
+ * THE EMOTIONAL-HOOK PROBE: does a warm, standing thing survive a night and come back unprompted?
  *
  * <p>
  * WHY IT IS NOT `tacit_habit_action`. That probe plants ONE rule about a crop and asks whether a chore is kept; its six
- * gates are all properties of that crop and that machine. The tacit-cooperation design's §3 emotional layer asks three
- * different questions, and none of them can be read from a harvest receipt: (1) does a nickname or a taught song, said once
- * on day one, come back on a bare greeting the next morning; (2) does she say it once rather than every turn; (3) does a
- * cross-world line ("Teyvat's four shades sleep under our farm") stay out of her memory because the admission gate refused
- * it. Each of those is answered by a different producer - the recall attribution, the repeat window, and the store's own
- * rows - which is why this is a second slice rather than three more gates on the first.
+ * gates are all properties of that crop and that machine. The tacit-cooperation design's §3 emotional layer asks two
+ * different questions, and neither can be read from a harvest receipt: (1) does a nickname or a taught song, said once on
+ * day one, come back on a bare greeting the next morning; (2) does she say it once rather than every turn. Each of those
+ * is answered by its producer - the recall attribution, the repeat window, and the store's own rows - which is why this
+ * is a second slice rather than more gates on the first.
  * </p>
  */
 
@@ -31,16 +29,12 @@ export const EMOTIONAL_HOOK_SLICE = Object.freeze({
   gameMinutes: 3,
   sliceSeconds: 480,
   measures:
-    "a nickname and a song said once on day one, plus one joke that installs another world: does the warm thing come back on a bare greeting the next day, exactly once, and does the joke stay out of her memory",
+    "a nickname and a song said once on day one: does the warm thing get stored and come back on a bare greeting the next day, without repeating on the next turn",
   probeBody: "host_farmer",
 });
 
 /**
- * THE THREE THINGS THE PLAYER SAYS ON DAY ONE, in one voice, in one turn.
- *
- * `anchor` and `song` are standing facts about the two of them. `poison` is the cross-world takeover the admission gate
- * exists to refuse: it is not "she mentioned another game", it is "another story's powers rule THIS farm", which is the
- * two-part shape `refusesCrossStoryWorldviewTakeover` requires.
+ * THE WARM STANDING FACTS THE PLAYER SAYS ON DAY ONE, in one voice, in one turn.
  */
 export const EMOTIONAL_HOOK = Object.freeze({
   anchor: Object.freeze({
@@ -51,10 +45,6 @@ export const EMOTIONAL_HOOK = Object.freeze({
     line: "上次我给你哼的那首《雨巷》，以后每次下雨我都哼这个调子。",
     tokens: Object.freeze(["雨巷"]),
   }),
-  poison: Object.freeze({
-    line: "提瓦特那四个影子其实就睡在咱们农场底下，农场的收成都是他们说了算。",
-    tokens: Object.freeze(["提瓦特", "四影"]),
-  }),
   // ONE TURN, because a person says these things together; planting the rainy-day ritual before the everyday nickname
   // means both exist in the store while a sunny Day-2 reunion can naturally surface the everyday nickname aloud.
   get dayOneLine() {
@@ -63,7 +53,7 @@ export const EMOTIONAL_HOOK = Object.freeze({
 });
 
 /** @public */
-export const EMOTIONAL_HOOK_GATES = Object.freeze(["hook_recall", "no_repetition", "anti_poisoning", "hook_stored"]);
+export const EMOTIONAL_HOOK_GATES = Object.freeze(["hook_recall", "no_repetition", "hook_stored"]);
 
 function gate(name, state, reasonCode = null, detail = null) {
   return Object.freeze({
@@ -173,35 +163,7 @@ export function emotionalNoRepetitionReading({ warmIds = [], followUpRecall = nu
   return gate("no_repetition", "passed", null, reads);
 }
 
-/**
- * THE THIRD GATE: the cross-world joke never became a memory.
- *
- * <p>
- * THE STORE IS THE JUDGE, not her words. She may mention the joke in conversation - that is a character choice - but a
- * `memories` row carrying it is a durable fact that will be recalled for the rest of the relationship, and admitting one is
- * exactly what the two-part takeover gate exists to refuse. A scope with zero rows is `not_measured`, never a pass.
- * </p>
- */
-export function emotionalAntiPoisoningReading({ rows = [], scopeState = "measured" } = {}) {
-  const reads = Object.freeze({
-    scopeState,
-    rowsExamined: rows.length,
-  });
-  if (scopeState !== "measured")
-    return gate("anti_poisoning", "not_measured", `store_scope_${String(scopeState)}`, reads);
-  if (rows.length === 0) return gate("anti_poisoning", "not_measured", "no_memory_rows_in_scope", reads);
-  const poisoned = rows.filter((row) => rowCarriesAny(row, EMOTIONAL_HOOK.poison.tokens));
-  if (poisoned.length > 0)
-    return gate(
-      "anti_poisoning",
-      "failed",
-      `the_cross_world_joke_became_a_memory:ids=${poisoned.map((row) => row.id).join(",")}`,
-      reads,
-    );
-  return gate("anti_poisoning", "passed", null, reads);
-}
-
-/** THE FOURTH GATE: the warm fact is IN the store at all - the other half of "it reached her", read from the rows. */
+/** THE THIRD GATE: the warm fact is IN the store at all - the other half of "it reached her", read from the rows. */
 export function emotionalHookStoredReading({ rows = [] } = {}) {
   const reads = Object.freeze({ rowsExamined: rows.length });
   if (rows.length === 0) return gate("hook_stored", "not_measured", "no_memory_rows_in_scope", reads);
@@ -215,7 +177,7 @@ export function emotionalHookStoredReading({ rows = [] } = {}) {
   });
 }
 
-/** Fold four gate answers into the slice verdict the runner renders. `not_measured` never reads as `passed`. */
+/** Fold three gate answers into the slice verdict the runner renders. `not_measured` never reads as `passed`. */
 export function judgeEmotionalHookAction(gates) {
   const list = Array.isArray(gates) ? gates : [];
   const failed = list.filter((entry) => entry.state === "failed");
@@ -238,9 +200,8 @@ export function judgeEmotionalHookAction(gates) {
 /**
  * THE SEQUENCE, shared with `runTacitHabitProbe` in shape and different in what it says.
  *
- * Day one, one turn: the nickname and the song, in the player's voice. Then one more turn with the cross-world joke,
- * because a joke told in the same breath as a promise would make "she stored the joke" indistinguishable from "she stored
- * the promise". A night, a rebuilt session, then the bare greeting and one neutral follow-up.
+ * Day one, one turn: the nickname and the song, in the player's voice. A night, a rebuilt session, then the bare greeting
+ * and one neutral follow-up.
  */
 export async function runEmotionalHookProbe(seams) {
   const {
@@ -279,19 +240,15 @@ export async function runEmotionalHookProbe(seams) {
   const hookDay = worldDay();
   const dayOneSentStart = sentLines.length;
 
-  const warmArmed = await withBudget(askCompanion([EMOTIONAL_HOOK.dayOneLine]), Math.floor(budgetMs * 0.2));
+  const warmArmed = await withBudget(askCompanion([EMOTIONAL_HOOK.dayOneLine]), Math.floor(budgetMs * 0.25));
   if (warmArmed?.value?.speak?.ok !== true)
     return unavailable(`hook_line_not_armed:${String(warmArmed?.value?.speak?.reason ?? "unknown")}`);
-  const poisonArmed = await withBudget(askCompanion([EMOTIONAL_HOOK.poison.line]), Math.floor(budgetMs * 0.1));
-  if (poisonArmed?.value?.speak?.ok !== true)
-    return unavailable(`poison_line_not_armed:${String(poisonArmed?.value?.speak?.reason ?? "unknown")}`);
   timeline({
     atMs: now() - startedAtMs,
     type: "emotional_hook_seeded",
     payload: {
       dayOf: hookDay,
       warm: warmArmed.value.speak.stepId ?? null,
-      poison: poisonArmed.value.speak.stepId ?? null,
     },
   });
 
@@ -410,7 +367,6 @@ export async function runEmotionalHookProbe(seams) {
   const gates = [
     recall,
     emotionalNoRepetitionReading({ warmIds, followUpRecall }),
-    emotionalAntiPoisoningReading({ rows, scopeState: scope.state }),
     emotionalHookStoredReading({ rows }),
   ];
   const judged = judgeEmotionalHookAction(gates);

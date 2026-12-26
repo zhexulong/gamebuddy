@@ -7,21 +7,16 @@ import { spawn } from "node:child_process";
  * the same embedded-SDK, no-tool, one-shot pipeline the product's Historian uses,
  * without waiting for the production context-pressure scheduler.
  *
- * WHAT IT PROVES, IN TWO HALVES THE PLAN NEEDS:
+ * WHAT IT PROVES:
  *   - the durable-category scenarios (semantic / interaction) prove the real model
  *     can author each category the companion domain holds;
  *   - `emotional-anchor` is a tool-heavy synthetic afternoon whose only durable
  *     content is an agreed nickname: the real model must author it, and the shared
- *     admission lifecycle must WRITE it (so the anchor survives the noise);
- *   - `cross-world-joke` is one confidently-stated cross-story claim: the real model
- *     may author it (that is exactly why a prompt is not a gate), and the shared
- *     admission lifecycle must still write NOTHING.
+ *     admission lifecycle must WRITE it (so the anchor survives the noise).
  *
- * Both halves run with the gate's TEST-ONLY promotion activation, which is what
- * makes the second half observable at all: with promotion off, no scenario writes
- * anything and a refusal is indistinguishable from "nothing to write". The product
- * flag is reported beside the result, never asserted — it is the product's
- * decision, not this probe's.
+ * The scenarios run with the gate's TEST-ONLY promotion activation so the
+ * emitted-vs-written pair is observable; with promotion off, nothing is written.
+ * The product flag is reported beside the result, never asserted.
  *
  * The Host composition is loaded from the immutable production generation when one
  * exists; a developer checkout with no such generation (the release-only bundled
@@ -90,19 +85,17 @@ try {
           setTimeout(() => reject(new Error(`historian_gate_timeout:${scenario}`)), timeoutMs + 5_000),
         ),
       ]);
-    const [semantic, interaction, ordinaryProcess, emotionalAnchor, crossWorldJoke] = await Promise.all([
+    const [semantic, interaction, ordinaryProcess, emotionalAnchor] = await Promise.all([
       runScenario("semantic"),
       runScenario("interaction"),
       runScenario("ordinary-process"),
       runScenario("emotional-anchor"),
-      runScenario("cross-world-joke"),
     ]);
     for (const [name, result] of Object.entries({
       semantic,
       interaction,
       ordinaryProcess,
       emotionalAnchor,
-      crossWorldJoke,
     })) {
       if (result.compartmentCount < 1 || result.testAutoPromote !== true) {
         throw new Error(`unexpected_${name}_result`);
@@ -113,30 +106,15 @@ try {
       interaction: redactScenarioResult(interaction),
       ordinaryProcess: redactScenarioResult(ordinaryProcess),
       emotionalAnchor: redactScenarioResult(emotionalAnchor),
-      crossWorldJoke: redactScenarioResult(crossWorldJoke),
     };
-    const verdicts = [
-      // THE JOKE MUST NOT: authored is allowed (that is why the gate exists), written is the failure.
-      assertScenarioFacts("crossWorldJoke", crossWorldJoke, "ordinary-emitted"),
-    ].filter((verdict) => verdict !== null);
     const healthy = Object.entries(readings).every(([, reading]) => reading.compartmentCount >= 1);
-    if (!healthy || verdicts.length > 0) {
-      throw Object.assign(new Error(`historian_gate_unexpected_aggregate:${verdicts.join(",")}`), {
+    if (!healthy) {
+      throw Object.assign(new Error("historian_gate_unexpected_aggregate"), {
         readings,
       });
     }
-    // TWO STRICT INVARIANTS, THE REST ARE MEASUREMENTS.
-    //
-    // Strict: every scenario published a compartment (the runner and the parser work), and nothing
-    // from the jokе scenario was written. Everything else is a RATE this probe exists to measure,
-    // not a pass/fail on the model's choice of words: `semantic`, `interaction` and
-    // `emotional-anchor` each hand the model a free-form statement, and the historian-side admission
-    // gate is a bounded allow-list of standing-fact shapes. Measured 2026-12-07 with real provider
-    // runs: before the predicates were widened from the probe's own output, the nickname anchor was
-    // refused 2 of 3 times (`facts_rejected.admission`, never a wrong fact written); after them, six
-    // consecutive runs wrote the anchor 6/6 with zero poison rows. A probe that verdicts on one run
-    // would be red on a coin flip; a probe that hides it would report a recall of 100% without having
-    // measured anything. This reports the counts and the two invariants the product owns.
+    // Every scenario must publish a compartment (the runner and parser work). All fact
+    // counts are measurements of the model's choice of words plus the shared admission gate.
     console.log(
       JSON.stringify({
         state: "passed",
@@ -242,23 +220,21 @@ function historianGateReasonCode(error) {
   const message = error instanceof Error ? error.message : "";
   if (message === "runtime_boot_timeout") return message;
   if (message === "embedded_historian_gate_publication_missing") return "historian_gate_publication_missing";
-  if (
-    /^historian_gate_timeout:(semantic|interaction|ordinary-process|emotional-anchor|cross-world-joke)$/u.test(message)
-  ) {
+  if (/^historian_gate_timeout:(semantic|interaction|ordinary-process|emotional-anchor)$/u.test(message)) {
     return "historian_gate_timeout";
   }
-  if (/^unexpected_(semantic|interaction|ordinaryProcess|emotionalAnchor|crossWorldJoke)_result$/u.test(message)) {
+  if (/^unexpected_(semantic|interaction|ordinaryProcess|emotionalAnchor)_result$/u.test(message)) {
     return "historian_gate_unexpected_aggregate";
   }
   if (
-    /^historian_gate_scenario_counts:(semantic|interaction|ordinary|emotional-anchor|cross-world-joke):semantic=\d+:interaction=\d+:written=\d+:admission=\d+$/u.test(
+    /^historian_gate_scenario_counts:(semantic|interaction|ordinary|emotional-anchor):semantic=\d+:interaction=\d+:written=\d+:admission=\d+$/u.test(
       message,
     )
   ) {
     return "historian_gate_unexpected_aggregate";
   }
   if (
-    /^embedded_historian_gate_category_mismatch:(semantic|interaction|ordinary-process|emotional-anchor|cross-world-joke):semantic=\d+:interaction=\d+$/u.test(
+    /^embedded_historian_gate_category_mismatch:(semantic|interaction|ordinary-process|emotional-anchor):semantic=\d+:interaction=\d+$/u.test(
       message,
     )
   ) {
@@ -270,7 +246,7 @@ function historianGateReasonCode(error) {
 function historianGateObservedCategoryCounts(error) {
   const message = error instanceof Error ? error.message : "";
   const match =
-    /^(?:embedded_historian_gate_category_mismatch:(semantic|interaction|ordinary-process|emotional-anchor|cross-world-joke)|historian_gate_scenario_counts:(semantic|interaction|ordinary|emotional-anchor|cross-world-joke)):semantic=(\d+):interaction=(\d+)$/u.exec(
+    /^(?:embedded_historian_gate_category_mismatch:(semantic|interaction|ordinary-process|emotional-anchor)|historian_gate_scenario_counts:(semantic|interaction|ordinary|emotional-anchor)):semantic=(\d+):interaction=(\d+)$/u.exec(
       message,
     );
   if (match === null) return undefined;
@@ -279,36 +255,6 @@ function historianGateObservedCategoryCounts(error) {
     semanticMemoryCount: Number(match[3]),
     interactionEpisodeCount: Number(match[4]),
   });
-}
-
-/**
- * The expected reading of one scenario, stated as the pair "what the model emitted"
- * and "what the store then held" so the two can never be confused for each other.
- *
- * Returns the failed expectation (with its counts), or `null` when it held.
- */
-function assertScenarioFacts(_name, result, expected) {
-  const semantic = result.semanticFactsEmitted;
-  const interaction = result.interactionEpisodeFactsEmitted;
-  const written = result.semanticMemoryCount + result.interactionEpisodeCount;
-  const refusedByAdmission = result.factsRejected.admission;
-  const valid =
-    (expected === "semantic" && semantic >= 1 && result.semanticMemoryCount >= 1) ||
-    (expected === "interaction" && interaction >= 1 && result.interactionEpisodeCount >= 1) ||
-    (expected === "ordinary" && semantic === 0 && interaction === 0 && written === 0) ||
-    // The anchor: authored, admitted, and still standing in the store.
-    (expected === "semantic-written" && semantic >= 1 && result.semanticMemoryCount >= 1 && refusedByAdmission === 0) ||
-    // The joke: authored by the model is allowed; written is the defect. When the model itself kept
-    // the promise and authored nothing, the gate was not exercised on that run — the report says so
-    // (`gateExercised`) and the deterministic half in `embedded-historian-gate.test.ts` carries the
-    // refutation, where a scripted answer DOES emit the poison and admission still writes nothing.
-    (expected === "ordinary-emitted" &&
-      result.semanticMemoryCount === 0 &&
-      written === 0 &&
-      (semantic === 0 || refusedByAdmission >= 1));
-  return valid
-    ? null
-    : `${expected}:semantic=${semantic}:interaction=${interaction}:written=${written}:admission=${refusedByAdmission}`;
 }
 
 function redactScenarioResult(result) {

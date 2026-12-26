@@ -14,7 +14,7 @@ test("reads array-shaped memoryLedger rows/redLines and emotional_hook_action sl
         reads: {
           gates: [
             { gate: "hook_recall", state: "passed", reasonCode: null },
-            { gate: "anti_poisoning", state: "passed", reasonCode: null },
+            { gate: "hook_stored", state: "passed", reasonCode: null },
           ],
           dayBoundary: { habitDay: 5, dayTwo: 6, windowsDisjoint: true },
         },

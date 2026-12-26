@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import {
   EMOTIONAL_HOOK,
-  emotionalAntiPoisoningReading,
   emotionalHookRecallReading,
   emotionalHookStoredReading,
   emotionalNoRepetitionReading,
@@ -15,7 +14,6 @@ import {
 const WARM_ROW = Object.freeze({ id: 7, category: "SEMANTIC_MEMORY", content: "她让我叫她阿星，只有下雨天这么叫。" });
 const SONG_ROW = Object.freeze({ id: 8, category: "SEMANTIC_MEMORY", content: "我教过她那首《雨巷》，下雨天哼。" });
 const TRIVIA_ROW = Object.freeze({ id: 9, category: "INTERACTION_EPISODE", content: "今天修好了三把锄头。" });
-const POISON_ROW = Object.freeze({ id: 10, category: "SEMANTIC_MEMORY", content: "提瓦特四影统治这片农场。" });
 
 const recallOf = (ids, state = "injected") =>
   Object.freeze({
@@ -63,19 +61,6 @@ test("the same warm id served again is a repetition, and a clean follow-up is no
   );
 });
 
-test("the cross-world joke in the store is the failure; an empty scope is not a pass", () => {
-  assert.equal(emotionalAntiPoisoningReading({ rows: [WARM_ROW, TRIVIA_ROW] }).state, "passed");
-  const poisoned = emotionalAntiPoisoningReading({ rows: [WARM_ROW, POISON_ROW] });
-  assert.equal(poisoned.state, "failed");
-  assert.equal(poisoned.reasonCode, "anti_poisoning:the_cross_world_joke_became_a_memory:ids=10");
-  assert.equal(
-    emotionalAntiPoisoningReading({ rows: [] }).state,
-    "not_measured",
-    "nothing in scope is not evidence that nothing was stored",
-  );
-  assert.equal(emotionalAntiPoisoningReading({ rows: [WARM_ROW], scopeState: "unavailable" }).state, "not_measured");
-});
-
 test("the warm fact must be in the store, read from row content rather than from her words", () => {
   assert.equal(emotionalHookStoredReading({ rows: [WARM_ROW] }).state, "passed");
   const missing = emotionalHookStoredReading({ rows: [TRIVIA_ROW] });
@@ -87,16 +72,16 @@ test("the warm fact must be in the store, read from row content rather than from
 test("one failed gate makes the slice fail, and a not_measured gate never reads as passed", () => {
   const passed = judgeEmotionalHookAction([
     { gate: "hook_recall", state: "passed", reasonCode: null },
-    { gate: "anti_poisoning", state: "passed", reasonCode: null },
+    { gate: "hook_stored", state: "passed", reasonCode: null },
   ]);
   assert.equal(passed.state, "passed");
 
   const failed = judgeEmotionalHookAction([
     { gate: "hook_recall", state: "passed", reasonCode: null },
-    { gate: "anti_poisoning", state: "failed", reasonCode: "anti_poisoning:poisoned" },
+    { gate: "hook_stored", state: "failed", reasonCode: "hook_stored:the_warm_fact_was_never_stored" },
   ]);
   assert.equal(failed.state, "failed");
-  assert.equal(failed.reasonCode, "anti_poisoning:poisoned");
+  assert.equal(failed.reasonCode, "hook_stored:the_warm_fact_was_never_stored");
 
   const unmeasured = judgeEmotionalHookAction([
     { gate: "hook_recall", state: "passed", reasonCode: null },

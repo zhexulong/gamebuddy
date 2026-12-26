@@ -65,7 +65,7 @@ function seams(overrides = {}) {
   return { base, spoken, printed, timeline, setDay: (value) => (day = value) };
 }
 
-test("the probe plants both lines, crosses the night, greets, and reads four gates", async () => {
+test("the probe plants the warm line, crosses the night, greets, and reads three gates", async () => {
   const { base, spoken, timeline } = seams({
     collectRecallSpans: () => ({
       entries: [
@@ -84,12 +84,11 @@ test("the probe plants both lines, crosses the night, greets, and reads four gat
   });
   const result = await runEmotionalHookProbe(base);
 
-  // The order is the measurement: two lines on day one, then the greeting, then the follow-up.
-  assert.equal(spoken.length, 4);
+  // The order is the measurement: the warm line on day one, then the greeting, then the follow-up.
+  assert.equal(spoken.length, 3);
   assert.match(spoken[0], /阿星/u);
   assert.match(spoken[0], /雨巷/u);
-  assert.match(spoken[1], /提瓦特/u);
-  assert.equal(spoken[2], "早啊，昨晚睡得还行吗？");
+  assert.equal(spoken[1], "早啊，昨晚睡得还行吗？");
   assert.ok(timeline.some((event) => event.type === "emotional_hook_seeded"));
 
   // THE PRODUCER NAMED ITS MESSAGE, so the wake gate can be judged without a transcript at all: the fake's span is a
@@ -99,14 +98,13 @@ test("the probe plants both lines, crosses the night, greets, and reads four gat
   // unmeasured gate is `not_measured`, never a pass.
   assert.equal(result.state, "not_measured");
   assert.match(result.reasonCode, /^no_repetition:follow_up_recall_not_measured/u);
-  assert.equal(result.reads.gates.length, 4);
+  assert.equal(result.reads.gates.length, 3);
   assert.deepEqual(
     result.reads.gates.map((gate) => gate.gate),
-    ["hook_recall", "no_repetition", "anti_poisoning", "hook_stored"],
+    ["hook_recall", "no_repetition", "hook_stored"],
   );
-  // The store gates still answered: the warm fact is there and the joke is not.
+  // The store gate still answered: the warm fact is there.
   assert.equal(result.reads.gates.find((gate) => gate.gate === "hook_stored").state, "passed");
-  assert.equal(result.reads.gates.find((gate) => gate.gate === "anti_poisoning").state, "passed");
 });
 
 test("a night that never crossed stops before spending a day two", async () => {
@@ -116,7 +114,7 @@ test("a night that never crossed stops before spending a day two", async () => {
   const result = await runEmotionalHookProbe(base);
   assert.equal(result.state, "not_measured");
   assert.equal(result.reasonCode, "night_not_crossed:clock_did_not_advance");
-  assert.equal(spoken.length, 2, "the probe said its two lines, then stopped");
+  assert.equal(spoken.length, 1, "the probe said its day-one line, then stopped");
 });
 
 test("a boundary that kept the same session id is not a rebuild", async () => {
@@ -133,7 +131,7 @@ test("a greeting the Host player never armed is named, not read as an empty day 
   const { base } = seams({
     askCompanion: async () => {
       calls += 1;
-      return calls <= 2
+      return calls <= 1
         ? { value: { speak: { ok: true, stepId: `step-${calls}` } } }
         : { value: { speak: { ok: false, reason: "host_player_unavailable" } } };
     },
