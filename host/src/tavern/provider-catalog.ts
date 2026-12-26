@@ -135,13 +135,6 @@ export function resolveOperatorGatewayBaseUrl(environment: Readonly<Record<strin
  * the fail-closed read every other module uses instead of spelling it again.
  */
 const OPERATOR_GATEWAY_BASE_URL = resolveOperatorGatewayBaseUrl(process.env);
-const OPERATOR_GATEWAY_HOST = (() => {
-  try {
-    return new URL(OPERATOR_GATEWAY_BASE_URL).host || OPERATOR_GATEWAY_BASE_URL;
-  } catch {
-    return OPERATOR_GATEWAY_BASE_URL;
-  }
-})();
 
 /**
  * The complete set of player-fillable setup fields. It is a closed allowlist:
@@ -294,7 +287,7 @@ export const TAVERN_PROVIDER_CATALOG: readonly TavernCatalogProvider[] = Object.
     // reachability, and the switch - not a caveat on the player's screen - is where it is stated. What
     // the player needs to know about the entry itself (that this machine provides the endpoint and the
     // key, so there is nothing to type) is said in its own sentence beside the picker.
-    label: `Local gateway (${OPERATOR_GATEWAY_HOST})`,
+    label: OPERATOR_GATEWAY_BASE_URL,
     piProviderId: TAVERN_ENVIRONMENT_PROVIDER_ID,
     piApi: "openai-completions",
     baseUrl: OPERATOR_GATEWAY_BASE_URL,
