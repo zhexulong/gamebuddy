@@ -282,7 +282,7 @@ const GAME_SITUATION_WHERE_MESSAGE: Readonly<Record<GameSituationWhere, keyof Me
   in_farm: "gameSituationFarm",
   not_in_farm: "gameSituationNotInFarm",
   not_read: "gameSituationNotRead",
-  candidate: "gameInstallationCandidates",
+  candidate: "gameSituationCandidate",
 });
 
 const GAME_SITUATION_CONDITION_MESSAGE: Readonly<Record<GameSituationCondition, keyof Messages>> = Object.freeze({

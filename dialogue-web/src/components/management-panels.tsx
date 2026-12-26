@@ -4,7 +4,7 @@ import { type AppearanceChoice, isAppearanceChoice } from "../appearance";
 import { assertNever } from "../assert-never";
 import type { ChatModelRoute } from "../chat-model-route";
 import { problemTextWithCode } from "../composed-problem-view";
-import { type Locale, type messages, recordLabel, thinkingLevelDisplayLabel } from "../i18n";
+import { type Locale, type messages, recordLabel, thinkingLevelDisplayLabel, thinkingLevelShortLabel } from "../i18n";
 import {
   CONNECTION_API_SHAPES,
   type MemoryChapterV1,
@@ -451,7 +451,7 @@ export function ModelProfileEditor({
       <div
         className="model-profile-presets"
         role="group"
-        aria-label={`${recordLabel(labels.thinkingLevelOf, surfaceLabel)}`}
+        aria-label={recordLabel(labels.thinkingLevelOf, surfaceLabel)}
       >
         {MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS.map((level) => (
           <button
@@ -459,13 +459,14 @@ export function ModelProfileEditor({
             type="button"
             className="small-button model-profile-preset-btn"
             aria-pressed={thinkingLevel.trim() === level}
+            title={thinkingLevelDisplayLabel(labels, level)}
             disabled={busy}
             onClick={() => {
               press.reset();
               setThinkingLevel(level);
             }}
           >
-            {thinkingLevelDisplayLabel(labels, level)}
+            {thinkingLevelShortLabel(labels, level)}
           </button>
         ))}
       </div>
@@ -474,11 +475,7 @@ export function ModelProfileEditor({
           {problem}
         </p>
       )}
-      {/*
-       * Named after its surface. A bare "Save" here would collide with every other
-       * save on the management surface, which is ambiguous for a screen reader and
-       * for anything that addresses the control by name.
-       */}
+      {/* Named after its surface so screen readers and tests distinguish each save. */}
       <button
         type="submit"
         className="small-button"

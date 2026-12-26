@@ -1,0 +1,218 @@
+/* ==========================================================================
+   UI Modernization Polish (Wave 2a visual defects)
+
+   Scoped rules kept out of `style.css` to respect the file-complexity ratchet.
+   All rules sit inside `theme.polish` and consume only declared design tokens.
+   ========================================================================== */
+
+@layer theme.polish {
+  /* ------------------------------------------------------------------------
+     1. Game surface: balance 1440x900 layout when installation is unconfigured
+        and keep the SMAPI status chip compact on narrow viewports.
+     ------------------------------------------------------------------------ */
+  .installation-mod-loader {
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  @container (min-width: 1140px) {
+    .surface-game > .surface-content > .game-installation-panel + .composed-game-drawer {
+      grid-column: 2;
+      grid-template-columns: 1fr;
+      grid-template-rows: auto;
+    }
+
+    .surface-game
+      > .surface-content
+      > .game-installation-panel
+      + .composed-game-drawer:has(> [data-capability-state="unpublished"]) {
+      grid-template-rows: auto;
+    }
+
+    .surface-game
+      > .surface-content
+      > .game-installation-panel
+      + .composed-game-drawer:has(> [data-capability-state="unpublished"])
+      > :is(#game-group-next-step, .game-capability-board, #game-group-session, #game-group-connection) {
+      grid-column: 1;
+      grid-row: auto;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     2. Settings surface: crisp underline tabs and compact segmented thinking
+        level selector (replaces clunky bordered button walls).
+     ------------------------------------------------------------------------ */
+  .settings-tablist {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-5);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .settings-tab {
+    flex: 0 0 auto;
+    padding: 0 var(--space-2);
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: inset 0 -2px 0 transparent;
+    transition:
+      color var(--motion-duration-fast) var(--motion-ease-out),
+      box-shadow var(--motion-duration-fast) var(--motion-ease-out),
+      background-color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  .settings-tab[aria-selected="true"] {
+    background-color: transparent;
+    border: none;
+    box-shadow: inset 0 -2px 0 var(--accent-solid);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .settings-tab:hover:not([aria-selected="true"]) {
+      color: var(--text-primary);
+      background-color: var(--surface-elevated);
+    }
+  }
+
+  @media (max-width: 520px) {
+    .settings-tablist {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+
+    .settings-tab {
+      padding: 4px 6px;
+      font-size: 12px;
+    }
+  }
+
+  .model-profile-editor .model-profile-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 3px;
+    margin-top: var(--space-1);
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    align-self: flex-start;
+  }
+
+  .model-profile-editor .model-profile-preset-btn {
+    flex: 1 0 auto;
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-xs);
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: none;
+  }
+
+  .model-profile-editor .model-profile-preset-btn[aria-pressed="true"] {
+    background-color: var(--surface-card);
+    border-color: var(--palette-burgundy-border);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: var(--shadow-card);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .model-profile-editor .model-profile-preset-btn:hover:not(:disabled):not([aria-pressed="true"]) {
+      background-color: var(--surface-panel);
+      color: var(--text-primary);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     3. Chat surface: hover/focus reveal for per-message actions on desktop
+        (always visible on touch & keyboard focus) and softer player monogram.
+     ------------------------------------------------------------------------ */
+  .message.player .avatar-small {
+    background-color: var(--surface-elevated);
+    border-color: transparent;
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .message .message-actions {
+      opacity: 0;
+      transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+    }
+
+    .message:hover .message-actions,
+    .message:focus-within .message-actions,
+    .message:is([data-pending], [data-streaming], [data-waiting]) .message-actions,
+    .message .message-actions-editing,
+    .message .message-actions:has(.message-confirm, .message-more-menu, .message-copy-notice) {
+      opacity: 1;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     4. Chats surface: keep "新建会话" clearly active at all widths & on hover
+        instead of turning flat heavy grey in light mode.
+     ------------------------------------------------------------------------ */
+  .chats-toolbar [data-testid="new-chat"] {
+    background-color: var(--surface-panel);
+    border-color: var(--palette-burgundy-border);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .chats-toolbar [data-testid="new-chat"]:disabled {
+    background-color: var(--surface-raised);
+    border-color: var(--border-subtle);
+    color: var(--text-disabled);
+    font-weight: 500;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chats-toolbar [data-testid="new-chat"]:hover:not(:disabled) {
+      background-color: var(--selection);
+      border-color: var(--accent-solid);
+      color: var(--accent);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     5. Companion inspector: clean layout for retryable unavailable state.
+     ------------------------------------------------------------------------ */
+  .companion-inspector-unavailable {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+
+  .companion-inspector-unavailable > p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-tab,
+    .message .message-actions {
+      transition: none;
+    }
+  }
+} /* end @layer theme.polish */

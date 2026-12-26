@@ -254,6 +254,7 @@ export type CharacterLabels = Readonly<{
   scenarioSave: string;
   scenarioNameRequired: string;
   scenarioDescriptionRequired: string;
+  defaultScenarioName: string;
 
   openingTitle: string;
   openingHint: string;
@@ -263,6 +264,7 @@ export type CharacterLabels = Readonly<{
   openingAdd: string;
   openingAbsent: string;
   openingSave: string;
+  defaultOpeningLabel: string;
 
   worldBookTitle: string;
   worldBookHint: string;
@@ -632,7 +634,7 @@ const en: CharacterLabels = Object.freeze({
     "{{name}} is saved in your companion library. She is not the companion in play — this installation started with someone else. Close this and choose her in the roster if you want her to play from the next start.",
   companionInspectorReadOnly:
     "The description, scenario, openings, examples and speaking style shown here are edited for the companion in play — so her records can only be changed once she is the one playing.",
-  companionInspectorUnavailable: "Her character could not be read.",
+  companionInspectorUnavailable: "Her character details couldn't be loaded. Try again or reload the page.",
   companionInspectorPersonaTitle: "Description and personality",
   companionInspectorPersonaCore: "Who she is",
   companionInspectorScenarioAbsent: "She was made without a scenario.",
@@ -702,6 +704,7 @@ const en: CharacterLabels = Object.freeze({
   scenarioSave: "Save scenario",
   scenarioNameRequired: "This scenario needs a name before it can be kept.",
   scenarioDescriptionRequired: "This scenario needs its setting before it can be kept.",
+  defaultScenarioName: "Default Scenario",
 
   openingTitle: "Opening",
   openingHint: "The first message this character can open a chat with. You choose one when a chat starts.",
@@ -711,6 +714,7 @@ const en: CharacterLabels = Object.freeze({
   openingAdd: "Add opening",
   openingAbsent: "No opening saved yet.",
   openingSave: "Save opening",
+  defaultOpeningLabel: "Initial Greeting",
 
   worldBookTitle: "World books you can attach",
   worldBookHint:
@@ -983,7 +987,7 @@ const zh: CharacterLabels = Object.freeze({
     "{{name}} 已保存在你的伙伴库中。她不是在玩的伙伴——这次启动的是另一位。关掉这里，到伙伴列表里选她，她就会从下次启动开始陪你。",
   companionInspectorReadOnly:
     "这里显示的描述、场景、开场白、对话示例和说话方式，都是为「正在上场的同伴」编辑的——所以她的这些记录，要等她真正上场之后才能改。",
-  companionInspectorUnavailable: "无法读取她的角色资料。",
+  companionInspectorUnavailable: "暂时无法读取她的角色资料，请稍后重试或重新加载页面。",
   companionInspectorPersonaTitle: "描述与性格",
   companionInspectorPersonaCore: "她是谁",
   companionInspectorScenarioAbsent: "创建她时没有场景。",
@@ -1051,6 +1055,7 @@ const zh: CharacterLabels = Object.freeze({
   scenarioSave: "保存场景",
   scenarioNameRequired: "这个场景还没有名称，存不下来。",
   scenarioDescriptionRequired: "这个场景还没有情境内容，存不下来。",
+  defaultScenarioName: "默认场景",
 
   openingTitle: "开场白",
   openingHint: "该角色用于开始对话的第一句话；开始新对话时你可以选择其中一个。",
@@ -1060,6 +1065,7 @@ const zh: CharacterLabels = Object.freeze({
   openingAdd: "添加开场白",
   openingAbsent: "还没有保存开场白。",
   openingSave: "保存开场白",
+  defaultOpeningLabel: "默认开场白",
 
   worldBookTitle: "可关联的世界书",
   worldBookHint: "可以从库里关联到这次对话的世界书。伙伴自己的世界书是另一份清单，始终跟她在一起。",
@@ -1287,4 +1293,30 @@ function humanizeFieldKey(field: string): string {
   const [first, ...rest] = words;
   if (first === undefined) return field;
   return [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(" ");
+}
+
+const DEFAULT_STORED_LABELS = {
+  scenario: "Default Scenario",
+  opening: "Initial Greeting",
+} as const;
+
+export function localizeDefaultLabel(
+  value: string,
+  kind: keyof typeof DEFAULT_STORED_LABELS,
+  labels: CharacterLabels,
+): string {
+  if (value !== DEFAULT_STORED_LABELS[kind]) return value;
+  return kind === "scenario" ? labels.defaultScenarioName : labels.defaultOpeningLabel;
+}
+
+export function restoreDefaultLabel(
+  displayValue: string,
+  rawStoredValue: string | null | undefined,
+  kind: keyof typeof DEFAULT_STORED_LABELS,
+  labels: CharacterLabels,
+): string {
+  const canonical = DEFAULT_STORED_LABELS[kind];
+  const localized = kind === "scenario" ? labels.defaultScenarioName : labels.defaultOpeningLabel;
+  if (rawStoredValue === canonical && displayValue === localized) return canonical;
+  return displayValue;
 }

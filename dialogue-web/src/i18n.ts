@@ -98,6 +98,8 @@ const en = {
   gameSituationFarm: "I'm on your farm.",
   gameSituationNotInFarm: "I'm not on your farm yet.",
   gameSituationNotRead: "I haven't seen your game yet.",
+  gameSituationCandidate: "Found your Stardew Valley folder — pick one below to connect.",
+  gameCandidateDetectedShort: "Select a detected installation above to continue.",
   gameSituationPaused: "My hands are still - say the word and I'll carry on.",
   gameSituationConnecting: "I'm getting back in step with the game.",
   gameSituationNextAction: "Next: {{action}}",
@@ -1196,7 +1198,7 @@ const en = {
   // cannot be carried out in that folder.
   gameInstallationCannotLoadMods:
     "We found Stardew Valley, but it is the Microsoft Store / PC Game Pass copy, and that folder cannot load mods. To play with the companion, use a copy you can install SMAPI into — the Steam or GOG version, or a folder you choose yourself — or play Stardew Valley without it.",
-  gameInstallationModLoaderPresent: "SMAPI is already installed here, so this folder can run the companion.",
+  gameInstallationModLoaderPresent: "SMAPI ready",
   // The chip above says the loader is missing; this is the player's way to it. It names the loader and the
   // site it opens rather than saying "click here", because the sentence is the only thing that tells a
   // player what a link in a row of chips will do.
@@ -1522,6 +1524,8 @@ const zh: Messages = {
   gameSituationFarm: "我在你的农场上。",
   gameSituationNotInFarm: "我还没进到你的农场。",
   gameSituationNotRead: "我还没看到你的游戏。",
+  gameSituationCandidate: "已发现《星露谷物语》目录，请在下方确认连接。",
+  gameCandidateDetectedShort: "请在上方选定安装目录后继续。",
   gameSituationPaused: "行动先停着，等你说一声继续。",
   gameSituationConnecting: "正在和游戏对一遍现在的样子。",
   gameSituationNextAction: "下一步：{{action}}",
@@ -2332,7 +2336,7 @@ const zh: Messages = {
     "已找到《星露谷物语》，但它是 Microsoft Store / PC Game Pass 版本，那种目录无法加载模组。想和伙伴一起玩，请使用可以安装游戏模组加载器（SMAPI）的版本（Steam 或 GOG 版本，或者你自行选择的一个文件夹）；也可以不使用伙伴，直接玩《星露谷物语》。",
   gameInstallationModLoaderMissing:
     "已找到《星露谷物语》，但这个目录里没有游戏模组加载器（SMAPI）。请先安装 SMAPI，再重新查找；也可以选择已经装有 SMAPI 的游戏文件夹。",
-  gameInstallationModLoaderPresent: "这里已经装好了游戏模组加载器（SMAPI），这个文件夹可以直接加载伙伴。",
+  gameInstallationModLoaderPresent: "SMAPI 已就绪",
   gameInstallationModLoaderAcquire: "安装 SMAPI（打开 smapi.io）",
   gameCompanionModReady: "伙伴 Mod 已在游戏目录中，星露谷现在可以加载它了。",
   gameCompanionModNotReported:
@@ -2542,6 +2546,27 @@ export function recordLabel(template: string, record: string): string {
 
 export function messages(locale: Locale): Messages {
   return locale === "zh-CN" ? zh : en;
+}
+
+export function thinkingLevelShortLabel(labels: Messages, level: TavernConnectionThinkingLevelV1): string {
+  switch (level) {
+    case "off":
+      return labels.connectionLevelOff;
+    case "minimal":
+      return labels.connectionLevelMinimal;
+    case "low":
+      return labels.connectionLevelLow;
+    case "medium":
+      return labels.connectionLevelMedium;
+    case "high":
+      return labels.connectionLevelHigh;
+    case "xhigh":
+      return labels.connectionLevelXHigh;
+    case "max":
+      return labels.connectionLevelMax;
+    default:
+      return assertNever(level);
+  }
 }
 
 export function thinkingLevelDisplayLabel(labels: Messages, level: TavernConnectionThinkingLevelV1): string {

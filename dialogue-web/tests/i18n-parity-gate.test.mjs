@@ -392,6 +392,7 @@ const UNREAD_INDIRECT_READS = [
       "`labels[...]` read, so the sentences here are the closed list those three declarations name - and a clause " +
       "that has no fact is not declared at all",
     keys: [
+      "gameSituationCandidate",
       "gameSituationConnecting",
       "gameSituationFarm",
       "gameSituationNextReturnToGame",

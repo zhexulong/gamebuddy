@@ -5,6 +5,7 @@ import "./memory-shared-premises.css";
 import "./shell-status-notice.css";
 import "./generic-game-surface.css";
 import "./generic-game-surface-details.css";
+import "./ui-modernization.css";
 
 /**
  * The one browser entry point.

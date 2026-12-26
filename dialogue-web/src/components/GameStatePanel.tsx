@@ -98,7 +98,7 @@ export function GameStatePanel({
             )}
             {candidateDetected && (
               <p className="game-status" data-tone="info" role="status" data-testid="game-candidate-detected">
-                {labels.gameInstallationCandidates}
+                {labels.gameCandidateDetectedShort}
               </p>
             )}
             {controls.rereadAvailable && !candidateDetected && (

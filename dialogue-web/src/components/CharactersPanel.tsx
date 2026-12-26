@@ -17,7 +17,12 @@ import { useArmedConfirmation } from "./armed-confirmation";
 import { CompanionAvatar } from "./CompanionAvatar";
 import { CompanionExamplesSection } from "./CompanionExamplesSection";
 import { CompanionInspectorDrawer, type InspectedCompanion } from "./CompanionInspectorDrawer";
-import { characterLabels, type CharacterLabels } from "./character-domain-labels";
+import {
+  characterLabels,
+  type CharacterLabels,
+  localizeDefaultLabel,
+  restoreDefaultLabel,
+} from "./character-domain-labels";
 import { fieldError, firstFieldAtFault } from "./field-error";
 import { isImeProcessingKey } from "./ime-composition";
 import { useChoiceDraft, useDraft, useOpenDraft, useRowsDraft } from "./surface-drafts";
@@ -303,9 +308,12 @@ export function CharactersPanel({
   // The fact that they asked belongs with the text it is for - a form that reopened collapsed put
   // the words out of reach, which costs them the same work as losing them.
   const voiceAdding = useOpenDraft("characters.voice-editor-open", false);
-  const scenarioName = useDraft("characters.scenario-name", scenarioText.name);
+  const scenarioName = useDraft(
+    "characters.scenario-name",
+    localizeDefaultLabel(scenarioText.name, "scenario", labels),
+  );
   const scenarioDescription = useDraft("characters.scenario-description", scenarioText.description);
-  const openingLabel = useDraft("characters.opening-label", openingText.label);
+  const openingLabel = useDraft("characters.opening-label", localizeDefaultLabel(openingText.label, "opening", labels));
   // The variants are a LIST the player adds to and removes from, so they are held whole: a row's
   // text keyed by its position lands on a different row once the list is reordered or shortened.
   const openingVariants = useRowsDraft<{ label: string; text: string }>(
@@ -649,7 +657,12 @@ export function CharactersPanel({
       const saved = await api.updateScenario(
         {
           expectedRevision: current ?? 0,
-          name: scenarioName.value.trim(),
+          name: restoreDefaultLabel(
+            scenarioName.value.trim(),
+            scenario.present ? scenario.name : null,
+            "scenario",
+            labels,
+          ),
           description: scenarioDescription.value.trim(),
         },
         csrfToken,
@@ -694,7 +707,16 @@ export function CharactersPanel({
       const saved = await api.updateGreeting(
         {
           expectedRevision: (opening.present ? opening.revision : 0) ?? 0,
-          ...(openingLabel.value.trim().length === 0 ? {} : { label: openingLabel.value.trim() }),
+          ...(openingLabel.value.trim().length === 0
+            ? {}
+            : {
+                label: restoreDefaultLabel(
+                  openingLabel.value.trim(),
+                  opening.present ? opening.label : null,
+                  "opening",
+                  labels,
+                ),
+              }),
           variants: allowedVariants.map((variant) => ({
             ...(variant.label.length === 0 ? {} : { label: variant.label }),
             text: variant.text,
