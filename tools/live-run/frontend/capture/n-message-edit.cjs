@@ -334,7 +334,7 @@ const surfaceSentence = () => (document.querySelector(".reference-turn-notice")?
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(1000);
 
-  const edited = `${original}（改过）`;
+  const edited = original === "在吗？" ? "在吗？刚忙完。" : `${original} 刚忙完。`;
   await page.locator('[data-testid="message-edit-field"]').fill(edited);
   await page.waitForTimeout(500);
   const editorFilled = await page.evaluate(editorFacts);

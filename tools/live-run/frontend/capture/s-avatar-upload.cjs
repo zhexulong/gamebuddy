@@ -15,8 +15,9 @@ const { createHash } = require("node:crypto");
 const zlib = require("node:zlib");
 const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart } = require("./common.cjs");
 
-// A minimal, structurally complete PNG (signature + IHDR + IDAT + IEND, CRCs correct) whose single
-// pixel carries a colour the caller picks - so two uploads are two different files with two digests.
+// A valid, self-contained 64x64 RGBA PNG (signature + IHDR + IDAT + IEND, CRCs correct) painted on
+// a warm-paper palette with a soft geometric medallion. Distinct palettes and inner motifs produce
+// different byte lengths and SHA-256 digests so every ETag/cache/revalidation assertion stays strict.
 function crc32(bytes) {
   let crc = 0xffffffff;
   for (const byte of bytes) {
@@ -35,21 +36,60 @@ function chunk(type, data) {
   return Buffer.concat([length, body, crc]);
 }
 
-function pngOf(color) {
+function lerpChannel(a, b, t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  return Math.round(a + (b - a) * clamped);
+}
+
+function pngOf(primary, accent = [176, 138, 108], motif = "ring") {
+  const size = 64;
+  const paper = [243, 236, 225];
+  const center = (size - 1) / 2;
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(8, 0);
-  ihdr.writeUInt32BE(8, 4);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
   ihdr[8] = 8;
   ihdr[9] = 6;
-  const raw = Buffer.alloc(8 * (1 + 8 * 4));
-  for (let row = 0; row < 8; row += 1) {
-    const base = row * (1 + 8 * 4);
+  const raw = Buffer.alloc(size * (1 + size * 4));
+  for (let row = 0; row < size; row += 1) {
+    const base = row * (1 + size * 4);
     raw[base] = 0;
-    for (let column = 0; column < 8; column += 1) {
+    const dy = (row - center) / center;
+    for (let column = 0; column < size; column += 1) {
+      const dx = (column - center) / center;
+      const dist = Math.hypot(dx, dy);
+      const vignette = Math.min(1, dist * 0.45);
+      let r = lerpChannel(paper[0], 226, vignette);
+      let g = lerpChannel(paper[1], 215, vignette);
+      let b = lerpChannel(paper[2], 198, vignette);
+      // Soft circular medallion with subtle upper-left lighting.
+      const discAlpha = Math.max(0, Math.min(1, (0.68 - dist) * 20));
+      if (discAlpha > 0) {
+        const shade = Math.max(0, Math.min(1, 0.5 + (dx * 0.35 + dy * 0.45) * 0.7));
+        const mr = lerpChannel(accent[0], primary[0], shade);
+        const mg = lerpChannel(accent[1], primary[1], shade);
+        const mb = lerpChannel(accent[2], primary[2], shade);
+        r = lerpChannel(r, mr, discAlpha);
+        g = lerpChannel(g, mg, discAlpha);
+        b = lerpChannel(b, mb, discAlpha);
+      }
+      // Subtle geometric emblem inside the medallion so the two uploads are visually distinct.
+      if (motif === "ring") {
+        const ringAlpha = Math.max(0, Math.min(1, 1 - Math.abs(dist - 0.38) * 18));
+        r = lerpChannel(r, paper[0], ringAlpha * 0.75);
+        g = lerpChannel(g, paper[1], ringAlpha * 0.75);
+        b = lerpChannel(b, paper[2], ringAlpha * 0.75);
+      } else {
+        const manhattan = Math.abs(dx) + Math.abs(dy);
+        const diamondAlpha = Math.max(0, Math.min(1, 1 - Math.abs(manhattan - 0.44) * 16));
+        r = lerpChannel(r, paper[0], diamondAlpha * 0.75);
+        g = lerpChannel(g, paper[1], diamondAlpha * 0.75);
+        b = lerpChannel(b, paper[2], diamondAlpha * 0.75);
+      }
       const pixel = base + 1 + column * 4;
-      raw[pixel] = color[0];
-      raw[pixel + 1] = color[1];
-      raw[pixel + 2] = color[2];
+      raw[pixel] = r;
+      raw[pixel + 1] = g;
+      raw[pixel + 2] = b;
       raw[pixel + 3] = 255;
     }
   }
@@ -207,7 +247,7 @@ const faceOf = async (url) => {
   }
 
   say("=== ITEM: a real PNG goes in ===");
-  const firstPng = pngOf([200, 90, 120]);
+  const firstPng = pngOf([123, 63, 68], [176, 138, 108], "ring");
   const firstDigest = digestOf(firstPng);
   say(`the file handed to the picker: bytes=${firstPng.length} sha256=${shortDigest(firstDigest)}`);
   await picker.setInputFiles({ name: "chosen-picture.png", mimeType: "image/png", buffer: firstPng });
@@ -234,7 +274,7 @@ const faceOf = async (url) => {
   }
 
   say("=== ITEM: a second, different picture replaces it (the revalidation claim) ===");
-  const secondPng = pngOf([40, 160, 90]);
+  const secondPng = pngOf([110, 127, 115], [176, 138, 108], "diamond");
   const secondDigest = digestOf(secondPng);
   say(`the second file: bytes=${secondPng.length} sha256=${shortDigest(secondDigest)}`);
   await picker.setInputFiles({ name: "another-picture.png", mimeType: "image/png", buffer: secondPng });

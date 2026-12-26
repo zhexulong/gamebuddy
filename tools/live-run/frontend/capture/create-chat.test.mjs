@@ -39,7 +39,7 @@ import { createChat, REPO_ROOT } from "./common.cjs";
  * which is how this premise read stopped finding the panel it guards.
  */
 const PANEL = readFileSync(
-  join(REPO_ROOT, "dialogue-web", "src", "components", "management-surface-panels.tsx"),
+  join(REPO_ROOT, "dialogue-web", "src", "components", "OpeningOptionCard.tsx"),
   "utf8",
 );
 const SHELL = readFileSync(
@@ -58,7 +58,7 @@ test("the opening picker publishes the control this kit presses", () => {
 test("the opening card's prose is inert text, not the commit control", () => {
   // Clicking the prose committed the opening until `c55ea777`. The card is a `<div>` now. If it becomes
   // a control again, that is a product decision - and this reading is what says the kit may rely on it.
-  assert.match(PANEL, /<div className="opening-option" data-testid="opening-option">/u);
+  assert.match(PANEL, /<div className="opening-option" data-testid="opening-option"(?:\s+ref=\{[^}]+\})?>/u);
 });
 
 test("the shell parks the conversation instead of removing it, so its presence is not a surface", () => {
