@@ -3096,7 +3096,8 @@ test("stardew_observe and stardew_look_up descriptions route map-wide questions 
   assert.match(lookupDescription, /description/u);
   assert.match(lookupDescription, /displayName/u);
   assert.match(lookupDescription, /map-wide|entire current map/u);
-  assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.accompany_player, /LIVE `x` and `y`/u);
+  assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.accompany_player, /expectedPlayerId/u);
+  assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.accompany_player, /LIVE tile/u);
   assert.match(DECLARED_ACTION_TOOL_DESCRIPTIONS.accompany_player, /accompany_player_no_farmer_at_tile/u);
 });
 

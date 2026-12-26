@@ -1367,7 +1367,7 @@ export const MOD_DESCRIPTOR_REQUIREMENTS = Object.freeze({
   sit_seat: [TILE_AND_TARGET, WRITES_EFFECT, mintsPostcondition("seated"), PUBLISHES_NATIVE_BINDING],
   stand_up: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("stood_up"), PUBLISHES_NATIVE_BINDING],
   hold_up_item: [NO_ARGUMENTS, WRITES_EFFECT, mintsPostcondition("item_held_up"), PUBLISHES_NATIVE_BINDING],
-  // The player is not a world object the discovery publishes, so the argument pair is the tile and nothing else.
+  // Optional `expectedPlayerId` (`otherFarmers[].playerId`) lets the body resolve the player's live tile at execution time.
   accompany_player: [
     publishesArguments("x", "y"),
     WRITES_EFFECT,
