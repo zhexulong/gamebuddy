@@ -76,6 +76,60 @@ public sealed class BridgeReceiptProjectionTests
     }
 
     [Fact]
+    public void InvalidatedProgrammeReceiptIsNotAnsweredByProgrammeStatus()
+    {
+        // The Host's `alreadyAnsweredReceipt` returns false for `invalidated` so the interruption wake/freeze path fires.
+        // A programme node's invalidated receipt therefore must not be suppressed at the producer either.
+        BridgeSession
+            .ReceiptIsAnsweredByProgrammeStatus(Receipt() with { State = ExecutionState.Invalidated }, Programme())
+            .Should()
+            .BeFalse("an invalidated programme receipt is the interruption news the Host must receive");
+    }
+
+    /// <summary>
+    /// FULL `ExecutionState` PARITY WITH THE HOST'S `alreadyAnsweredReceipt`.
+    ///
+    /// <para>
+    /// The Mod suppresses a programme node's receipt only when the Host's `alreadyAnsweredReceipt` would drop it as
+    /// already answered by `program_status` / `program_settled`: every terminal state except `invalidated` (which the Host
+    /// deliberately lets through so the interruption wake and materialization freeze fire). Progress states are not
+    /// terminal, so they keep travelling; a standalone execution's receipt always travels because nothing else states it.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ReceiptSuppressionMatchesAlreadyAnsweredReceiptForEveryExecutionState()
+    {
+        HashSet<ExecutionState> hostSuppresses = new()
+        {
+            ExecutionState.Blocked,
+            ExecutionState.Succeeded,
+            ExecutionState.PartiallySucceeded,
+            ExecutionState.Failed,
+            ExecutionState.Cancelled,
+            ExecutionState.Rejected,
+            ExecutionState.Expired,
+            ExecutionState.Uncertain,
+        };
+        ExecutionState[] allStates = Enum.GetValues<ExecutionState>();
+        allStates.Should().Contain(hostSuppresses);
+        allStates.Should().Contain(ExecutionState.Invalidated);
+        foreach (ExecutionState state in allStates)
+        {
+            LocalExecutionReceipt receipt = Receipt() with { State = state };
+            BridgeSession
+                .ReceiptIsAnsweredByProgrammeStatus(receipt, Programme())
+                .Should()
+                .Be(
+                    hostSuppresses.Contains(state),
+                    $"programme suppression for {state} must match Host alreadyAnsweredReceipt");
+            BridgeSession
+                .ReceiptIsAnsweredByProgrammeStatus(receipt, new BridgeExecutionOrigin("standalone"))
+                .Should()
+                .BeFalse($"standalone {state} has no programme status channel");
+        }
+    }
+
+    [Fact]
     public void TryProjectReceipt_RefusesAReceiptWithNoProvenanceAtAll()
     {
         // A null is not "no programme": `standalone` is. Refusing it here is what keeps the wire's union total, so a

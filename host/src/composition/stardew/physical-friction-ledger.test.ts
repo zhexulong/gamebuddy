@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import type { WorldFact } from "../../event-pump-contracts.js";
+import { provedGoneTargets, provedPackCounts } from "../../fact-brief.js";
+import { settledProgramFact } from "../../program-settlement-digest.js";
+import type { PlanAnswerNode } from "../../program-status-wait.js";
 import {
   PHYSICAL_FRICTION_FILENAME,
   appendPhysicalFrictionObservations,
@@ -38,6 +41,104 @@ function receiptFact(payload: Record<string, unknown>, atMs = 1_000): WorldFact 
     payload,
   });
 }
+
+function planNode(nodeId: string, actionId: string): PlanAnswerNode {
+  return { nodeId, actionId, arguments: {} };
+}
+
+function settledFactWithOutcomes(
+  outcomes: readonly Readonly<{
+    actionId: string;
+    state: string;
+    reasonCode?: string;
+    evidence?: string;
+    evicted?: readonly string[];
+  }>[],
+  atMs: number,
+): WorldFact {
+  const compiled = outcomes.map((outcome, index) => planNode(`n${String(index + 1)}`, outcome.actionId));
+  const rows = outcomes.map((outcome, index) => ({
+    nodeId: `n${String(index + 1)}`,
+    state: outcome.state,
+    ...(outcome.reasonCode === undefined ? {} : { failureCode: outcome.reasonCode }),
+    ...(outcome.evidence === undefined ? {} : { evidence: outcome.evidence }),
+    ...(outcome.evicted === undefined ? {} : { evicted: outcome.evicted }),
+  }));
+  const settled = settledProgramFact({
+    programId: "plan_friction_parity",
+    settledAtMs: atMs,
+    nowMs: atMs,
+    compiled,
+    status: {
+      code: "found",
+      snapshot: {
+        programId: "plan_friction_parity",
+        state: "failed",
+        catalogRevision: 3,
+        stopEpoch: 0,
+        eventHighWater: 90,
+        nodes: rows,
+      },
+    },
+  });
+  assert.ok(settled !== undefined, "the real settlement producer must mint the fact");
+  return settled.fact;
+}
+
+test("Gate A channel equivalence: failed and refused outcomes agree across execution_receipt and program_settled", () => {
+  const atMs = 2_000;
+  const settlement = settledFactWithOutcomes(
+    [
+      { actionId: "water_crop", state: "failed", reasonCode: "missing_ingredients" },
+      { actionId: "break_rock", state: "refused", reasonCode: "target_requires_higher_tool_tier" },
+      {
+        actionId: "harvest_crop",
+        state: "succeeded",
+        reasonCode: "crop_harvested",
+        evidence: "item=(O)472;inventory_after=0",
+        evicted: ["crop_source_d94198ebf7480082"],
+      },
+    ],
+    atMs,
+  );
+  const receipts: WorldFact[] = [
+    receiptFact({ actionId: "water_crop", state: "failed", reasonCode: "missing_ingredients" }, atMs),
+    receiptFact({ actionId: "break_rock", state: "refused", reasonCode: "target_requires_higher_tool_tier" }, atMs),
+    receiptFact(
+      {
+        actionId: "harvest_crop",
+        state: "succeeded",
+        reasonCode: "crop_harvested",
+        evidence: { detail: "item=(O)472;inventory_after=0", evicted: ["crop_source_d94198ebf7480082"] },
+      },
+      atMs,
+    ),
+  ];
+
+  const viaReceipts = extractPhysicalFrictionEntries(receipts, 9_999);
+  const viaSettlement = extractPhysicalFrictionEntries([settlement], 9_999);
+  assert.deepEqual(
+    viaSettlement,
+    viaReceipts,
+    "the program_settled channel must name the same friction as the standalone execution_receipt channel",
+  );
+  assert.deepEqual(
+    extractPhysicalFrictionEntries([...receipts, settlement], 9_999),
+    viaReceipts,
+    "one outcome stated on both channels is one entry, not two spellings",
+  );
+
+  assert.deepEqual(
+    [...provedPackCounts([settlement])],
+    [...provedPackCounts(receipts)],
+    "proved pack counts agree across both producer channels",
+  );
+  assert.deepEqual(
+    [...provedGoneTargets([settlement])],
+    [...provedGoneTargets(receipts)],
+    "proved gone targets agree across both producer channels",
+  );
+});
 
 test("extractPhysicalFrictionEntries captures crop loss, unmeasured ledger, stalls, and refused receipts without noise or crow assumptions", () => {
   const facts: WorldFact[] = [

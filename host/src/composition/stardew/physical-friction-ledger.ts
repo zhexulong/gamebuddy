@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WorldFact } from "../../event-pump-contracts.js";
+import { PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND, type SettledDigestNode } from "../../program-settlement-digest.js";
 
 export const PHYSICAL_FRICTION_FILENAME = "physical-friction.jsonl";
 export const MAX_PHYSICAL_FRICTION_ENTRIES = 100;
@@ -46,6 +47,24 @@ function cropFieldLedgerFrictionEntry(fact: WorldFact, atMs: number): PhysicalFr
   });
 }
 
+function receiptFrictionEntry(
+  atMs: number,
+  stateValue: unknown,
+  actionIdValue: unknown,
+  reasonCodeValue: unknown,
+): PhysicalFrictionEntry | undefined {
+  const state = nonEmptyString(stateValue);
+  const actionId = nonEmptyString(actionIdValue);
+  const reasonCode = nonEmptyString(reasonCodeValue);
+  if ((state !== "refused" && state !== "failed") || actionId === "" || reasonCode === "" || reasonCode === "cancelled")
+    return undefined;
+  return Object.freeze({
+    atMs,
+    key: `receipt:${actionId}:${reasonCode}`,
+    line: `[执行受阻] ${actionId} 未完成（${reasonCode}）`,
+  });
+}
+
 /**
  * Extracts strictly objective physical-friction summaries from delivered host facts.
  * Never invents causes, strategies, recipes, or placements.
@@ -65,26 +84,16 @@ export function extractPhysicalFrictionEntries(
   for (const fact of facts) {
     const atMs = asFiniteNumber(fact.occurredAtMs) ?? nowMs;
     if (fact.kind === "execution_receipt") {
-      const state = nonEmptyString(fact.payload.state);
-      const actionId = nonEmptyString(fact.payload.actionId);
-      const reasonCode = nonEmptyString(fact.payload.reasonCode);
-      if (
-        (state === "refused" || state === "failed") &&
-        actionId !== "" &&
-        reasonCode !== "" &&
-        reasonCode !== "cancelled"
-      ) {
-        push(
-          Object.freeze({
-            atMs,
-            key: `receipt:${actionId}:${reasonCode}`,
-            line: `[执行受阻] ${actionId} 未完成（${reasonCode}）`,
-          }),
-        );
-      }
+      push(receiptFrictionEntry(atMs, fact.payload.state, fact.payload.actionId, fact.payload.reasonCode));
       continue;
     }
     if (fact.kind !== "world_fact") continue;
+    if (fact.semanticKind === PROGRAM_SETTLED_DIGEST_SEMANTIC_KIND) {
+      if (!Array.isArray(fact.payload.nodes)) continue;
+      for (const node of fact.payload.nodes as readonly SettledDigestNode[])
+        push(receiptFrictionEntry(atMs, node.state, node.actionId, node.reasonCode));
+      continue;
+    }
     if (fact.semanticKind === "crop_field_ledger") {
       push(cropFieldLedgerFrictionEntry(fact, atMs));
       continue;

@@ -1805,16 +1805,11 @@ private void RememberCancelIdentity(string requestId, CancelIdentityRecord recor
     internal bool IsProgrammeExecution(string? executionId) => this.OriginOf(executionId).Kind == "programme";
 
     /// <summary>
-    /// Whether this receipt's outcome is ALREADY on the wire through its own programme's status event.
+    /// Whether this receipt's outcome is already carried by its programme's status event (`invalidated` is not suppressed
+    /// so the Host's interruption wake and materialization freeze still fire; progress states still travel).
     /// </summary>
-    /// <remarks>
-    /// The decision, separated from the publisher so it can be pinned without a live pipe: a PROGRAMME node's terminal is
-    /// reported by `program_status` / `program_settled`, so broadcasting the receipt as well states one fact twice - which
-    /// is why the Host grew `alreadyAnsweredReceipt`. A progress state (`accepted`, `running`) is not a terminal and is
-    /// still published, because the programme's status has not settled yet at that moment.
-    /// </remarks>
     internal static bool ReceiptIsAnsweredByProgrammeStatus(LocalExecutionReceipt receipt, BridgeExecutionOrigin origin) =>
-        ModEntry.IsUnconfirmedTerminal(receipt.State) && origin.Kind == "programme";
+        receipt.State != ExecutionState.Invalidated && ModEntry.IsUnconfirmedTerminal(receipt.State) && origin.Kind == "programme";
 
     /// <summary>
     /// One-to-one projection of a stored receipt onto its wire form.
