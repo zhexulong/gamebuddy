@@ -20,6 +20,7 @@ function minimalDotnetEnvironment(repositoryRoot, temporaryDirectoryName) {
     APPDATA: resolve(temporaryRoot, "appdata"),
     LOCALAPPDATA: resolve(temporaryRoot, "localappdata"),
     DOTNET_CLI_HOME: resolve(temporaryRoot, "dotnet-home"),
+    DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: "0",
     NUGET_PACKAGES: process.env.NUGET_PACKAGES ?? resolve(process.env.USERPROFILE ?? repositoryRoot, ".nuget", "packages"),
     DOTNET_CLI_TELEMETRY_OPTOUT: "1",
     DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",

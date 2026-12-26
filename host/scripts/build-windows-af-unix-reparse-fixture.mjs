@@ -74,6 +74,7 @@ function buildEnvironment() {
     OS: "Windows_NT", PROCESSOR_ARCHITECTURE: "AMD64", ProgramFiles: "C:\\Program Files", ProgramW6432: "C:\\Program Files",
     PROGRAMDATA: "C:\\ProgramData", TEMP: temp, TMP: temp, USERPROFILE: resolve(temp, "user-profile"),
     APPDATA: resolve(temp, "appdata"), LOCALAPPDATA: resolve(temp, "localappdata"), DOTNET_CLI_HOME: resolve(temp, "dotnet-home"),
+    DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: "0",
     NUGET_PACKAGES: resolve(temp, "nuget-packages"), DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1", DOTNET_NOLOGO: "1",
   };
 }
