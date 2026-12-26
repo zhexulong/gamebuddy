@@ -191,7 +191,10 @@ function groundCensus(snapshot: Snapshot): Readonly<Record<string, unknown>> {
   };
 }
 
-/** Chests: which ones hold an item matching `query`, and the container summary beside them. */
+const MAX_CHEST_PREVIEW_ITEMS = 3;
+const MAX_CHEST_MATCHED_ITEMS = 8;
+
+/** Chests: compact summaries when browsing (no query), or bounded item hits when searching by `query`. */
 function chests(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown {
   const rows = snapshot.chests;
   const summary = snapshot.chestsSummary;
@@ -202,22 +205,42 @@ function chests(snapshot: Snapshot, query: string): LookupAnswer | LookupUnknown
       missingField: "chests",
     };
   const all = rows ?? [];
-  const hits = all
-    .map((chest) => ({
-      chestId: chest.chestId,
-      at: { x: chest.x, y: chest.y },
-      displayName: chest.displayName,
-      isFridge: chest.isFridge,
-      items: chest.items.filter((item) => matches(query, item.displayName, item.qualifiedItemId)),
-    }))
-    .filter((chest) => chest.items.length > 0);
-  const bounded = bound(hits);
+  const trimmed = query.trim();
+  const bounded: { rows: readonly Record<string, unknown>[]; omitted: number } =
+    trimmed.length === 0
+      ? bound(
+          all.map((chest) => ({
+            chestId: chest.chestId,
+            at: { x: chest.x, y: chest.y },
+            displayName: chest.displayName,
+            isFridge: chest.isFridge,
+            itemCount: chest.items.length,
+            preview: chest.items.slice(0, MAX_CHEST_PREVIEW_ITEMS).map((item) => item.displayName),
+            itemsOmitted: Math.max(0, chest.items.length - MAX_CHEST_PREVIEW_ITEMS),
+          })),
+        )
+      : bound(
+          all
+            .map((chest) => {
+              const matched = chest.items.filter((item) => matches(trimmed, item.displayName, item.qualifiedItemId));
+              return {
+                chestId: chest.chestId,
+                at: { x: chest.x, y: chest.y },
+                displayName: chest.displayName,
+                isFridge: chest.isFridge,
+                items: matched.slice(0, MAX_CHEST_MATCHED_ITEMS),
+                itemsOmitted: Math.max(0, matched.length - MAX_CHEST_MATCHED_ITEMS),
+              };
+            })
+            .filter((chest) => chest.items.length > 0),
+        );
   return {
     subject: "chests",
     source: sourceOf(snapshot, "chests"),
     answer: {
       searched: all.length,
       ...(all.length === 0 ? { note: "no chest is in reach; a chest across the farm is not in this family" } : {}),
+      ...(trimmed.length === 0 && all.length > 0 ? { note: "pass query to search full contents inside chests" } : {}),
       matches: bounded.rows,
       omitted: bounded.omitted,
       summary: summary ?? null,

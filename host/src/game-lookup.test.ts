@@ -166,6 +166,36 @@ test("a chest lookup that finds nothing still says how many were searched", () =
   assert.equal(body.searched, 2);
 });
 
+test("browsing chests without a query returns compact summaries and bounds broad item matches", () => {
+  const fullChest = {
+    chestId: "chest_full",
+    x: 8,
+    y: 9,
+    displayName: "Chest",
+    isFridge: false,
+    items: Array.from({ length: 12 }, (_, i) => ({
+      slot: i,
+      qualifiedItemId: `(O)${String(300 + i)}`,
+      displayName: `Ore ${String(i)}`,
+      stack: 1,
+    })),
+  };
+  const browsed = lookUp({ ...base, chests: [fullChest] }, "chests");
+  assert.ok("answer" in browsed);
+  const browsedMatches = (browsed.answer as Record<string, unknown>).matches as readonly Record<string, unknown>[];
+  assert.equal(browsedMatches.length, 1);
+  assert.equal(browsedMatches[0]?.itemCount, 12);
+  assert.equal(browsedMatches[0]?.itemsOmitted, 9);
+  assert.deepEqual(browsedMatches[0]?.preview, ["Ore 0", "Ore 1", "Ore 2"]);
+  assert.equal("items" in (browsedMatches[0] ?? {}), false);
+
+  const broad = lookUp({ ...base, chests: [fullChest] }, "chests", "Ore");
+  assert.ok("answer" in broad);
+  const broadMatches = (broad.answer as Record<string, unknown>).matches as readonly Record<string, unknown>[];
+  assert.equal((broadMatches[0]?.items as readonly unknown[]).length, 8);
+  assert.equal(broadMatches[0]?.itemsOmitted, 4);
+});
+
 test("an inventory lookup answers from the published family and names the family it read", () => {
   const answer = lookUp(base, "inventory", "iron");
   assert.ok("answer" in answer);
