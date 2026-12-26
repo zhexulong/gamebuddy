@@ -72,6 +72,7 @@ import { useArmedConfirmation } from "./armed-confirmation";
 import { ContextDrawer } from "./ContextDrawer";
 import { isImeProcessingKey } from "./ime-composition";
 import { MarkdownMessage } from "./MarkdownMessage";
+import { ChatImportButton } from "./ChatImportButton";
 import {
   AppearanceSettingsPanel,
   type AppearanceView,
@@ -917,10 +918,10 @@ export function ChatsSurfacePanel({
       <SurfaceNotice notice={inline} />
       <div className="chats-toolbar">
         {filterBar}
-        {createAvailable !== false && (
-          <div className="button-group">
-            {/* One control, two jobs, decided by the catalogue: a companion with openings to choose
-                from gets the picker, and one without gets the same immediate New Chat as before. */}
+        <div className="button-group">
+          {/* One control, two jobs, decided by the catalogue: a companion with openings to choose
+              from gets the picker, and one without gets the same immediate New Chat as before. */}
+          {createAvailable !== false && (
             <button
               ref={newChatRef}
               type="button"
@@ -931,8 +932,16 @@ export function ChatsSurfacePanel({
             >
               {labels.newChat}
             </button>
-          </div>
-        )}
+          )}
+          <ChatImportButton
+            csrfToken={csrfToken}
+            labels={labels}
+            onImported={() => {
+              void reread();
+            }}
+            onNotice={report}
+          />
+        </div>
       </div>
       <div className="chats-search-row">
         <input

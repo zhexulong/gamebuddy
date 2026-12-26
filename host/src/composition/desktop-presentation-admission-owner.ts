@@ -68,6 +68,7 @@ import {
   createChatManagementService,
 } from "../tavern/chat-management/chat-management-service.js";
 import { createChatForkService } from "../tavern/chat-fork-service.js";
+import { createChatImportService } from "../tavern/chat-import.js";
 import type { ChatManagementService } from "../tavern/chat-management/chat-management-service.js";
 import { createChatThreadStore } from "../tavern/chat-thread-store.js";
 import {
@@ -256,6 +257,8 @@ type TavernManagementDomains = Readonly<
     playerPreferenceStore: PlayerPreferenceStore;
     /** Present only when the mounted profile advertises `chat.fork`. */
     chatForkService?: TavernManagementDialogueWebOptions["chatForkService"];
+    /** Present only when the mounted profile advertises `chat.export`. */
+    chatImportService?: TavernManagementDialogueWebOptions["chatImportService"];
     /** Present only when the shared semantic authority supplied the ADR 0009 selection capability. */
     chatSelectProvisioner?: TavernManagementDialogueWebOptions["chatSelectProvisioner"];
   }
@@ -368,6 +371,18 @@ function createTavernManagementDomains(
    */
   const chatForkService = profile.routeIds.includes("chat.fork")
     ? createChatForkService({ threads: libraryThreads, lease, profile })
+    : undefined;
+  const chatImportService = profile.routeIds.includes("chat.export")
+    ? createChatImportService({
+        store: libraryThreads,
+        profileReader: {
+          readExact: async () => identityProfileMetadata(await readIdentityProfile(runtimePaths.identityProfilePath)),
+        },
+        companionId: manifest.principal.companionId,
+        continuityId: manifest.principal.continuityId,
+        projectChatHandle: (chatThreadId, chatSurfaceSessionId) =>
+          lease.browserProjection.projectChatHandle(chatThreadId, chatSurfaceSessionId),
+      })
     : undefined;
   owned.push({
     close: async () => {
@@ -907,6 +922,7 @@ function createTavernManagementDomains(
       playerPreferenceStore,
       libraryService,
       ...(chatForkService === undefined ? {} : { chatForkService }),
+      ...(chatImportService === undefined ? {} : { chatImportService }),
       companionVoiceService,
       companionExamplesService,
       companionHabitsService,
@@ -1324,6 +1340,7 @@ const LANE_SERVICE_METHODS: Readonly<Record<string, readonly string[]>> = Object
   // Lane-bound like the services above: a turn-level Chat switch replaces the mounted lease, and with it
   // the handle projection every branch is cut through.
   chatForkService: ["fork"],
+  chatImportService: ["importChat"],
   personaService: ["read", "update"],
   scenarioService: ["read", "update"],
   greetingService: ["read", "update"],

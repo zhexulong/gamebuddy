@@ -39,6 +39,23 @@
     margin-block: var(--space-2);
   }
 
+  .chats-toolbar .button-group {
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .chat-import-control {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .chat-import-notice {
+    margin: 0;
+    font-size: 12px;
+  }
+
   .chats-search-input {
     width: 100%;
     min-height: 36px;

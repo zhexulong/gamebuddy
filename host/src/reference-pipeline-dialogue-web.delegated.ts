@@ -13,6 +13,7 @@ import {
 } from "./tavern/browser-contract/index.js";
 import type { ChatEventStream } from "./tavern/chat-event-stream.js";
 import { isValidChatMessagesPageV1, parseChatMessagesPageQuery } from "./tavern/chat-messages-page.js";
+import { isValidChatMessagesSearchV1, parseChatMessagesSearchQuery } from "./tavern/chat-messages-search.js";
 import type { ChatPipelineService } from "./tavern/chat-pipeline-service.js";
 import type { ReferencePipelineStateFacade } from "./tavern/reference-pipeline-state.js";
 import {
@@ -373,6 +374,26 @@ export function createReferencePipelineDialogueWebDelegatedHandler(
         if (page === null) return sendProblem(response, 404, "chat_not_found");
         if (!isValidChatMessagesPageV1(page)) return sendProblem(response, 409, "state_reconciliation_required");
         return sendJson(response, 200, page);
+      }
+      const messagesSearchMatch =
+        request.method === "GET"
+          ? /^\/api\/tavern\/v1\/chats\/([A-Za-z0-9_-]{22,128})\/messages\/search$/u.exec(url.pathname)
+          : null;
+      if (messagesSearchMatch !== null) {
+        if (await hasRequestBody(request)) return sendProblem(response, 400, "invalid_request");
+        if (
+          !isBrowserSameOriginRead(request, origin) ||
+          verifyComposedReferenceGameBrowserAuth(capability, request, origin) === null
+        )
+          return sendProblem(response, 401, "unauthorized");
+        const query = parseChatMessagesSearchQuery(url.searchParams);
+        if (query === null) return sendProblem(response, 400, "invalid_request");
+        if (referenceStateFacade.searchMessages === undefined)
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const result = await referenceStateFacade.searchMessages(messagesSearchMatch[1]!, query);
+        if (result === null) return sendProblem(response, 404, "chat_not_found");
+        if (!isValidChatMessagesSearchV1(result)) return sendProblem(response, 409, "state_reconciliation_required");
+        return sendJson(response, 200, result);
       }
       return sendProblem(response, 404, "profile_operation_unavailable");
     } catch (error) {

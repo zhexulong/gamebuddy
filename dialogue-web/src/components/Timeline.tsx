@@ -12,6 +12,7 @@ import type { ChatMutationKind } from "./message-mutation";
 const TAIL_FOLLOW_THRESHOLD_PX = 24;
 const LOAD_OLDER_THRESHOLD_PX = 120;
 const JUMP_TO_BOTTOM_THRESHOLD_PX = 200;
+const SEARCH_HIT_HIGHLIGHT_MS = 1600;
 
 function distanceFromBottom(element: HTMLElement): number {
   return element.scrollHeight - element.scrollTop - element.clientHeight;
@@ -88,9 +89,11 @@ export function Timeline({
   awaitingReply = false,
   totalMessageCount,
   olderHistory,
+  jumpTarget = null,
 }: {
   transcript: readonly BrowserMessageV1[];
   totalMessageCount?: number;
+  jumpTarget?: { handle: string; order: number; nonce: number } | null;
   olderHistory?: Readonly<{
     hasMore: boolean;
     loading: boolean;
@@ -591,6 +594,33 @@ export function Timeline({
     lastScrollTopRef.current = section.scrollTop;
     setShowJumpToBottom(false);
   }, []);
+
+  useEffect(() => {
+    if (jumpTarget === null || jumpTarget === undefined) return;
+    atBottomRef.current = false;
+    const section = sectionRef.current;
+    if (section === null) return;
+    let target: HTMLElement | null = null;
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+      const selector = `[data-message-handle="${CSS.escape(jumpTarget.handle)}"]`;
+      const element = section.querySelector(selector);
+      target = element instanceof HTMLElement ? element : null;
+    } else {
+      const element = Array.from(section.querySelectorAll("[data-message-handle]")).find(
+        (candidate) => candidate.getAttribute("data-message-handle") === jumpTarget.handle,
+      );
+      target = element instanceof HTMLElement ? element : null;
+    }
+    if (target === null) return;
+    const hit = target;
+    hit.scrollIntoView({ block: "center" });
+    hit.classList.add("is-search-hit");
+    const timer = setTimeout(() => hit.classList.remove("is-search-hit"), SEARCH_HIT_HIGHLIGHT_MS);
+    return () => {
+      clearTimeout(timer);
+      hit.classList.remove("is-search-hit");
+    };
+  }, [jumpTarget]);
 
   return (
     <div className="timeline-frame">

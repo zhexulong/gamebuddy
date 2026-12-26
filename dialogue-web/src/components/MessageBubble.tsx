@@ -1204,6 +1204,8 @@ export const MessageBubble = memo(function MessageBubble({
     <Row
       className={`message ${isPlayer ? "player" : "companion"}${!isPlayer && !showAuthor ? " message-continued" : ""}${waitingNote === null ? "" : " message-waiting-row"}`}
       data-handle={message.handle}
+      data-message-handle={message.handle}
+      data-message-order={message.order}
       {...(busy ? { "aria-busy": "true" as const, "data-pending": pending } : {})}
       {...(waitingNote === null ? {} : { "aria-busy": "true" as const, "data-waiting": "true" as const })}
       {...(streaming ? { "aria-busy": "true" as const, "data-streaming": "true" as const } : {})}

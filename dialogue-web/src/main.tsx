@@ -14,6 +14,7 @@ import "./ui-characters-workbench.css";
 import "./ui-polish-v8.css";
 import "./ui-sessions-drawer.css";
 import "./ui-connection-presets.css";
+import "./ui-chat-search.css";
 
 /**
  * The one browser entry point.

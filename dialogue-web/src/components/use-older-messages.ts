@@ -4,6 +4,7 @@ import type { BrowserMessageV1 } from "../reference-pipeline-api";
 
 export const INITIAL_VISIBLE_MESSAGES = CHAT_MESSAGES_PAGE_LIMIT;
 export const OLDER_MESSAGES_STEP = CHAT_MESSAGES_PAGE_LIMIT;
+export const MAX_ENSURE_ORDER_LOADED_PAGES = 20;
 
 /**
  * Merges an older fetched page with the currently known transcript, deduplicating
@@ -35,6 +36,7 @@ export type OlderMessagesController = Readonly<{
   loading: boolean;
   error: boolean;
   loadOlder: () => void;
+  ensureOrderLoaded: (targetOrder: number) => Promise<void>;
 }>;
 
 /**
@@ -71,6 +73,12 @@ export function useOlderMessages(
 
   const abortRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
+  const stateRef = useRef(state);
+  const transcriptRef = useRef(authoritativeTranscript);
+  const chatHandleRef = useRef(chatHandle);
+  stateRef.current = state;
+  transcriptRef.current = authoritativeTranscript;
+  chatHandleRef.current = chatHandle;
 
   // Reset pagination state whenever the active conversation changes.
   useEffect(() => {
@@ -115,6 +123,89 @@ export function useOlderMessages(
   const canFetchRemote = chatHandle !== null && !remoteExhausted && oldestOrder > 0;
   const hasMore = hasHiddenLocal || canFetchRemote;
   const totalCount = Math.max(active?.remoteTotalCount ?? 0, combinedTranscript.length);
+
+  const ensureOrderLoaded = useCallback((targetOrder: number): Promise<void> => {
+    const targetChatHandle = chatHandleRef.current;
+    if (targetChatHandle === null || !Number.isSafeInteger(targetOrder) || targetOrder < 0) return Promise.resolve();
+    const latest = stateRef.current;
+    const base =
+      latest.chatHandle === targetChatHandle
+        ? latest
+        : {
+            chatHandle: targetChatHandle,
+            visibleLimit: INITIAL_VISIBLE_MESSAGES,
+            fetchedOlder: [] as readonly BrowserMessageV1[],
+            remoteExhausted: false,
+            remoteTotalCount: null,
+            loading: false,
+            error: false,
+          };
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    inFlightRef.current = true;
+    let fetchedOlder: readonly BrowserMessageV1[] = base.fetchedOlder;
+    let remoteExhausted = base.remoteExhausted;
+    let remoteTotalCount: number | null = base.remoteTotalCount;
+    const visibleLimit = base.visibleLimit;
+    let pages = 0;
+    setState((prev) => (prev.chatHandle !== targetChatHandle ? prev : { ...prev, loading: true, error: false }));
+    const combinedFor = () => mergeOlderMessages(fetchedOlder, transcriptRef.current);
+    const finish = (error: boolean): void => {
+      if (controller.signal.aborted || chatHandleRef.current !== targetChatHandle) return;
+      inFlightRef.current = false;
+      if (abortRef.current === controller) abortRef.current = null;
+      const combined = combinedFor();
+      const firstAtOrAfter = combined.findIndex((message) => message.order >= targetOrder);
+      const neededTail = firstAtOrAfter >= 0 ? combined.length - firstAtOrAfter : combined.length;
+      const nextVisibleLimit = Math.max(visibleLimit, neededTail);
+      setState((prev) => {
+        if (prev.chatHandle !== targetChatHandle) return prev;
+        return {
+          ...prev,
+          fetchedOlder: mergeOlderMessages(prev.fetchedOlder, fetchedOlder),
+          visibleLimit: Math.max(prev.visibleLimit, nextVisibleLimit),
+          remoteExhausted: prev.remoteExhausted || remoteExhausted,
+          remoteTotalCount: remoteTotalCount ?? prev.remoteTotalCount,
+          loading: false,
+          error,
+        };
+      });
+    };
+    return (async () => {
+      try {
+        let oldestOrder = combinedFor()[0]?.order ?? 0;
+        while (
+          oldestOrder > targetOrder &&
+          !remoteExhausted &&
+          oldestOrder > 0 &&
+          pages < MAX_ENSURE_ORDER_LOADED_PAGES
+        ) {
+          const page = await fetchOlderMessagesPage(
+            targetChatHandle,
+            oldestOrder,
+            OLDER_MESSAGES_STEP,
+            controller.signal,
+          );
+          if (controller.signal.aborted || chatHandleRef.current !== targetChatHandle) return;
+          pages += 1;
+          fetchedOlder = mergeOlderMessages(page.messages, fetchedOlder);
+          remoteExhausted = !page.hasMore || page.messages.length === 0;
+          remoteTotalCount = page.totalCount;
+          const nextOldestOrder = combinedFor()[0]?.order ?? 0;
+          if (nextOldestOrder >= oldestOrder) {
+            oldestOrder = nextOldestOrder;
+            break;
+          }
+          oldestOrder = nextOldestOrder;
+        }
+        finish(false);
+      } catch {
+        if (controller.signal.aborted || chatHandleRef.current !== targetChatHandle) return;
+        finish(true);
+      }
+    })();
+  }, []);
 
   const loadOlder = useCallback(() => {
     if (loading || inFlightRef.current) return;
@@ -165,5 +256,6 @@ export function useOlderMessages(
     loading,
     error,
     loadOlder,
+    ensureOrderLoaded,
   });
 }

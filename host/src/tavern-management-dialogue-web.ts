@@ -12,6 +12,7 @@ import {
   type PlayerPreferenceUpdate,
 } from "./settings/player-preference-store.js";
 import {
+  CHAT_EXPORT_JSONL_MAX_LENGTH,
   type ChatListQueryV1,
   type ChatOpeningCommandV1,
   type ChatCreateResultV1,
@@ -114,6 +115,7 @@ import type { CompanionCardExportResult } from "./tavern/companion-card-export-s
 import type { CompanionAvatarService } from "./tavern/companion-avatar/index.js";
 import type { CompanionDeletionService } from "./tavern/companion-deletion-service.js";
 import type { ChatForkService } from "./tavern/chat-fork-service.js";
+import { type ChatImportService, isChatImportRequestV1, isChatImportResultV1 } from "./tavern/chat-import.js";
 import type { CompanionActivationService } from "./tavern/companion-activation-service.js";
 import type { ProfileBackupExport } from "./profile-backup/profile-backup-export.js";
 import type { ProfileBackupRestoreResult } from "./profile-backup/profile-backup-restore.js";
@@ -629,6 +631,11 @@ export type TavernManagementDialogueWebOptions = Readonly<{
    */
   chatForkService?: ChatForkService;
   /**
+   * The Chat-import seam: persists one SillyTavern JSONL file as a new Chat under the
+   * paired `chat.export` route capability. Absent leaves the import route unavailable.
+   */
+  chatImportService?: ChatImportService;
+  /**
    * The mounted companion's own performance directive (the reviewed card's
    * `system_prompt`). `read` projects the durable identity profile; `update`
    * re-authors the text as the player's or clears it, CASed on the exact profile
@@ -1076,6 +1083,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const companionExamplesService = options.companionExamplesService;
   const companionHabitsService = options.companionHabitsService;
   const chatForkService = options.chatForkService;
+  const chatImportService = options.chatImportService;
   const companionWorldBookService = options.companionWorldBookService;
   const companionProfileService = options.companionProfileService;
   const companionCardExportService = options.companionCardExportService;
@@ -2234,6 +2242,18 @@ export function createTavernManagementDialogueWebRequestHandler(
         if (!TavernBrowserValidatorsV1.ChatExportV1Schema.Check(exported))
           throw new Error("chat_management_service_unavailable");
         return sendJson(response, 200, exported);
+      }
+      if (request.method === "POST" && url.pathname === "/api/tavern/v1/chat/import") {
+        if (!admitWrite(request, url, response, origin)) return;
+        if (!profile.routeIds.includes("chat.export") || chatImportService === undefined)
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const idempotencyKey = singleHeader(request.headers["idempotency-key"]);
+        if (idempotencyKey === null || idempotencyKey === "") return sendProblem(response, 400, "invalid_request");
+        const body = await readJsonBody(request, CHAT_EXPORT_JSONL_MAX_LENGTH + 4096);
+        if (!isChatImportRequestV1(body)) return sendProblem(response, 400, "invalid_request");
+        const result = await chatImportService.importChat(body, idempotencyKey);
+        if (!isChatImportResultV1(result)) throw new Error("chat_import_service_unavailable");
+        return sendJson(response, 201, result);
       }
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/profile/backup/export") {
         if (await hasRequestBody(request)) return sendProblem(response, 400, "invalid_request");
@@ -3733,6 +3753,11 @@ async function servePresetExportRoute(
 const EXACT_PROBLEM_MAP: ReadonlyMap<string, Readonly<{ status: number; code: ProblemCode }>> = new Map([
   ["payload_too_large", { status: 413, code: "payload_too_large" }],
   ["invalid_request", { status: 400, code: "invalid_request" }],
+  ["invalid_interchange_jsonl", { status: 400, code: "invalid_request" }],
+  ["chat_import_empty", { status: 400, code: "invalid_request" }],
+  ["chat_import_too_large", { status: 413, code: "payload_too_large" }],
+  ["chat_import_unavailable", { status: 503, code: "runtime_unavailable" }],
+  ["chat_import_service_unavailable", { status: 503, code: "runtime_unavailable" }],
   ["invalid_preset_id", { status: 400, code: "invalid_request" }],
   ["invalid_preset_request", { status: 400, code: "invalid_request" }],
   ["invalid_preset_binding", { status: 400, code: "invalid_request" }],

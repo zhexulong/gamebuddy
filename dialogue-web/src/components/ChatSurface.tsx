@@ -1,10 +1,12 @@
 import { MessageSquare } from "lucide-react";
-import type { RefObject } from "react";
+import { useCallback, useEffect, useState, type RefObject } from "react";
+import type { ChatMessagesSearchHitV1 } from "../chat-messages-search-api";
 import type { Messages } from "../i18n";
 import type { BrowserMessageV1 } from "../reference-pipeline-api";
 import { armedRows, awaitingFirstWord, replyHasNoModel, isTurnInFlight, type ChatUIState } from "./chat-ui-state";
 import { Composer, type ComposerDraftActions, type ComposerSettingsAction, type VoiceSurfaceStateV1 } from "./Composer";
 import { SurfaceView } from "./SurfaceView";
+import { ChatSearchBar } from "./ChatSearchBar";
 import { Timeline } from "./Timeline";
 import type { ChatMutationKind } from "./message-mutation";
 import { useOlderMessages } from "./use-older-messages";
@@ -146,6 +148,19 @@ export function ChatSurface({
    */
   const awaitingReply = awaitingFirstWord(uiState, preview !== null);
   const olderHistory = useOlderMessages(chatHandle, transcript);
+  const [jumpTarget, setJumpTarget] = useState<{ handle: string; order: number; nonce: number } | null>(null);
+  useEffect(() => {
+    setJumpTarget(null);
+  }, [chatHandle]);
+  const ensureOrderLoaded = olderHistory.ensureOrderLoaded;
+  const handleSelectHit = useCallback(
+    (hit: ChatMessagesSearchHitV1) => {
+      void ensureOrderLoaded(hit.order).then(() => {
+        setJumpTarget((prev) => ({ handle: hit.handle, order: hit.order, nonce: (prev?.nonce ?? 0) + 1 }));
+      });
+    },
+    [ensureOrderLoaded],
+  );
   return (
     <SurfaceView
       title={labels.chatPanel}
@@ -154,8 +169,12 @@ export function ChatSurface({
       className="surface-conversation"
       restoreFocusTo={restoreFocusTo}
     >
+      {chatHandle !== null && (
+        <ChatSearchBar key={chatHandle} chatHandle={chatHandle} labels={labels} onSelectHit={handleSelectHit} />
+      )}
       <Timeline
         transcript={olderHistory.visibleTranscript}
+        jumpTarget={jumpTarget}
         totalMessageCount={olderHistory.totalCount}
         olderHistory={Object.freeze({
           hasMore: olderHistory.hasMore,
