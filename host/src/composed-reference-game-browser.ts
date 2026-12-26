@@ -141,6 +141,7 @@ type LifecycleActivationFacts = Readonly<{
 type JsonObject = Record<string, unknown>;
 
 const BOOTSTRAP_PATH = "/api/composed-reference-game/v1/bootstrap";
+const SESSION_RENEW_PATH = "/api/composed-reference-game/v1/session/renew";
 const STATE_PATH = "/api/composed-reference-game/v1/state";
 const GAME_PATH = "/api/composed-reference-game/v1/game";
 const GAME_EVENTS_PATH = "/api/composed-reference-game/v1/events";
@@ -733,7 +734,7 @@ type ComposedBrowserRoute = Readonly<{
 }>;
 
 /** The inbound kinds that carry no lifecycle admission. */
-type SessionRouteKind = "bootstrap" | "state_read" | "game_read" | "game_events";
+type SessionRouteKind = "bootstrap" | "session_renew" | "state_read" | "game_read" | "game_events";
 
 /** What a route requires of the request body before its seam runs. */
 type RouteBody =
@@ -1684,9 +1685,60 @@ export function createComposedReferenceGameBrowserRequestHandler(
     }),
   } satisfies Record<LifecycleAdmissionOperation, ComposedBrowserRoute>;
 
-  /** The three kinds that carry no lifecycle admission, held to their own union the same way. */
+  const handleSessionRenew = async (context: RouteRequest): Promise<void> => {
+    if (!(await openPlatformWrite(context))) {
+      return;
+    }
+    try {
+      const body = await readBody(context.request, MAX_BOOTSTRAP_BODY_BYTES);
+      const parsed: unknown = body.length === 0 ? { apiVersion: 1 } : JSON.parse(body.toString("utf8"));
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        Array.isArray(parsed) ||
+        Object.keys(parsed).length !== 1 ||
+        (parsed as Record<string, unknown>).apiVersion !== 1
+      ) {
+        sendProblem(context.response, 409, "malformed_request");
+        return;
+      }
+    } catch {
+      sendProblem(context.response, 409, "malformed_request");
+      return;
+    }
+    const rotatedOut = currentSession();
+    if (rotatedOut === undefined) {
+      sendProblem(context.response, 401, "unauthorized");
+      return;
+    }
+    const commitNowMs = readNow();
+    const candidateSession: BrowserSession = {
+      bearerToken: randomBytes(32).toString("base64url"),
+      csrfToken: randomBytes(32).toString("base64url"),
+      lifecycleSessionId: randomBytes(32).toString("base64url"),
+      expiresAtMs: commitNowMs + SESSION_DURATION_MS,
+    };
+    session = candidateSession;
+    previousSession = rotatedOut;
+    previousSessionGraceExpiresAtMs = commitNowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+    sendJson(
+      context.response,
+      200,
+      {
+        apiVersion: 1,
+        csrfToken: candidateSession.csrfToken,
+        browserSession: { expiresAtMs: candidateSession.expiresAtMs },
+      },
+      {
+        "set-cookie": `${SESSION_COOKIE_NAME}=${candidateSession.bearerToken}; HttpOnly; SameSite=Strict; Path=/`,
+      },
+    );
+  };
+
+  /** The kinds that carry no lifecycle admission, held to their own union the same way. */
   const sessionRoutes = {
     bootstrap: { method: "POST", path: BOOTSTRAP_PATH, handle: handleBootstrap },
+    session_renew: { method: "POST", path: SESSION_RENEW_PATH, handle: handleSessionRenew },
     state_read: { method: "GET", path: STATE_PATH, handle: readStateRoute },
     game_read: { method: "GET", path: GAME_PATH, handle: readGameRoute },
     game_events: { method: "GET", path: GAME_EVENTS_PATH, handle: readGameEventsRoute },

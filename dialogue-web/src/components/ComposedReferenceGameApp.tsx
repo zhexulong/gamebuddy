@@ -49,6 +49,7 @@ import { createManagementPipelineApi } from "./management-surface-panels";
 import { type ChatMutationKind, createMessageMutation, type MessageMutationOutcome } from "./message-mutation";
 import { PresetAssemblySurface } from "./PresetAssemblySurface";
 import { ProblemView } from "./ProblemView";
+import { SessionRenewalBanner } from "./SessionRenewalBanner";
 import { SettingsSurface } from "./SettingsSurface";
 import { SkipLink } from "./SkipLink";
 import { SurfaceModelSettings } from "./SurfaceModelSettings";
@@ -238,6 +239,8 @@ export function ComposedReferenceGameApp() {
     pollFailure,
     setPollFailure,
     startPolling,
+    sessionRenewalFailure,
+    retrySessionRenewal,
   } = bootstrap;
 
   /**
@@ -1371,6 +1374,13 @@ export function ComposedReferenceGameApp() {
               fold={{ from: LEADING_SURFACE_COUNT, label: labels().appBarMore }}
             />
             <main id="main-content" className="app-main-content" tabIndex={-1}>
+              {sessionRenewalFailure !== null && (
+                <SessionRenewalBanner
+                  failure={sessionRenewalFailure}
+                  locale={view.locale}
+                  onRetry={retrySessionRenewal}
+                />
+              )}
               {/* Every surface is a peer: it takes this region in full, none of them
                 covers another, and the conversation is simply the default one
                 (design/104 §2). The URL names the selected surface, so Back

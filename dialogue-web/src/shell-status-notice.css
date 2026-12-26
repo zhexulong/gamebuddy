@@ -150,6 +150,10 @@
   }
 
   /* Action layout only — button visuals match shared `.gs-action`/`.small-button` */
+  .ssn-card .ssn-details[open] > summary > svg {
+    transform: none;
+  }
+
   .ssn-actions {
     display: flex;
     flex-wrap: wrap;

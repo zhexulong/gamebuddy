@@ -153,7 +153,8 @@ function isAbortError(error: unknown): boolean {
 }
 
 function isNetworkError(error: unknown): boolean {
-  return error instanceof TypeError;
+  if (!(error instanceof TypeError)) return false;
+  return /failed to fetch|network\s*error|load failed|fetch failed|network request failed/iu.test(error.message);
 }
 
 function abortReasonOf(signal: AbortSignal): unknown {

@@ -6568,6 +6568,10 @@
       border-left: 0;
       gap: 0;
     }
+
+    :is(.app-bar-status, .app-bar-game-status) .status-dot {
+      box-shadow: 0 0 0 2px var(--surface-panel);
+    }
   }
 
   /* ==========================================================================

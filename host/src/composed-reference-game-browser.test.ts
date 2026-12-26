@@ -1875,3 +1875,92 @@ test("composed broker keeps 409 and the bootstrap cause on a renewal root failur
     await server.close();
   }
 });
+
+test("POST /session/renew slides active session expiry past 2h and preserves 30s read-only grace", async () => {
+  let nowMs = Date.UTC(2026, 11, 26, 10, 0, 0);
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const oldCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const initialBody = (await initial.json()) as {
+      chat: { csrfToken: string; browserSession: { expiresAtMs: number } };
+    };
+    const oldCsrf = initialBody.chat.csrfToken;
+
+    // 1h55m into play: session is still live and renews cleanly for another full 2h.
+    nowMs += 115 * 60 * 1_000;
+    const wrongCsrf = await fetch(`${server.origin}/api/composed-reference-game/v1/session/renew`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie: oldCookie,
+        "content-type": "application/json",
+        "x-csrf-token": "wrong-csrf-token",
+      },
+      body: JSON.stringify({ apiVersion: 1 }),
+    });
+    assert.equal(wrongCsrf.status, 401);
+
+    const renewed = await fetch(`${server.origin}/api/composed-reference-game/v1/session/renew`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie: oldCookie,
+        "content-type": "application/json",
+        "x-csrf-token": oldCsrf,
+      },
+      body: JSON.stringify({ apiVersion: 1 }),
+    });
+    assert.equal(renewed.status, 200);
+    const newCookie = renewed.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.notEqual(newCookie, oldCookie);
+    const renewedBody = (await renewed.json()) as {
+      apiVersion: number;
+      csrfToken: string;
+      browserSession: { expiresAtMs: number };
+    };
+    assert.equal(renewedBody.apiVersion, 1);
+    assert.notEqual(renewedBody.csrfToken, oldCsrf);
+    assert.equal(renewedBody.browserSession.expiresAtMs, nowMs + 7_200_000);
+
+    // Rotated-out cookie keeps read grace for 30s, but cannot mutate.
+    const oldRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldRead.status, 200);
+    const oldMutate = await fetch(`${server.origin}/api/composed-reference-game/v1/session/renew`, {
+      method: "POST",
+      headers: {
+        origin: server.origin,
+        cookie: oldCookie,
+        "content-type": "application/json",
+        "x-csrf-token": oldCsrf,
+      },
+      body: JSON.stringify({ apiVersion: 1 }),
+    });
+    assert.equal(oldMutate.status, 401);
+
+    // Past the 30s grace window, old cookie is rejected; new cookie survives past original 2h mark.
+    nowMs += 31_000;
+    const oldExpiredRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: oldCookie },
+    });
+    assert.equal(oldExpiredRead.status, 401);
+
+    nowMs += 10 * 60 * 1_000;
+    const newAliveRead = await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie: newCookie },
+    });
+    assert.equal(newAliveRead.status, 200);
+  } finally {
+    await server.close();
+  }
+});

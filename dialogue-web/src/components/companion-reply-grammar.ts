@@ -192,8 +192,9 @@ export const COMPANION_REPLY_GRAMMAR: readonly ReplyConstruct[] = Object.freeze(
   }),
   Object.freeze({
     id: "image",
-    syntax: "![art](…) — https: or an inlined raster data: URL",
-    sample: "![the far field](https://example.com/field.png)",
+    syntax: "![art](…) — inlined raster data: URL only (external URLs render a privacy placeholder)",
+    sample:
+      "![the far field](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==)",
     tags: Object.freeze(["img"]),
     attrs: Object.freeze(["src", "alt"]),
     paint: "shape",

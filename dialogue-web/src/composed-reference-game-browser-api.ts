@@ -525,9 +525,15 @@ export type StardewInstallationMutationV1 = Readonly<{
   companionMod?: (typeof COMPANION_MOD_OUTCOMES)[number];
 }>;
 
+export type ComposedSessionRenewalV1 = Readonly<{
+  csrfToken: string;
+  expiresAtMs: number;
+}>;
+
 export type ComposedReferenceGameBrowserApi = Readonly<{
   bootstrap(bootstrapToken: string): Promise<ComposedReferenceGameBrowserRootV1>;
   readState(): Promise<ComposedReferenceGameBrowserRootV1>;
+  renewSession(): Promise<ComposedSessionRenewalV1>;
   /**
    * The Game slice alone, from the game's own route.
    *
@@ -1207,6 +1213,37 @@ export function createComposedReferenceGameBrowserApi(
       );
       csrfToken = root.chat?.csrfToken ?? root.game?.csrfToken;
       return root;
+    },
+    async renewSession(): Promise<ComposedSessionRenewalV1> {
+      if (csrfToken === undefined) throw new ComposedReferenceGameProtocolError("missing_composed_session");
+      const renewed = await exchange(
+        fetchLike,
+        "/api/composed-reference-game/v1/session/renew",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({ apiVersion: COMPOSED_REFERENCE_GAME_BROWSER_API_VERSION }),
+        },
+        (value) => {
+          if (
+            !isRecord(value) ||
+            !hasExactKeys(value, ["apiVersion", "csrfToken", "browserSession"]) ||
+            value.apiVersion !== COMPOSED_REFERENCE_GAME_BROWSER_API_VERSION ||
+            !isOpaqueHandle(value.csrfToken) ||
+            !isRecord(value.browserSession) ||
+            !hasExactKeys(value.browserSession, ["expiresAtMs"]) ||
+            !isSafeInteger(value.browserSession.expiresAtMs, 1)
+          ) {
+            throw new ComposedReferenceGameProtocolError("invalid_session_renewal");
+          }
+          return Object.freeze({
+            csrfToken: value.csrfToken,
+            expiresAtMs: value.browserSession.expiresAtMs,
+          });
+        },
+      );
+      csrfToken = renewed.csrfToken;
+      return renewed;
     },
     async readGameState(): Promise<GameBrowserStateV1> {
       return exchange(fetchLike, "/api/composed-reference-game/v1/game", { method: "GET" }, (value) =>

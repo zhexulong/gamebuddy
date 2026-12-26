@@ -33,6 +33,11 @@ import {
   type PendingSubmission,
   ReferencePipelineSessionError,
 } from "../reference-pipeline-session";
+import {
+  createSessionRotationCoordinator,
+  type SessionRenewalFailedError,
+  type SessionRotationCoordinator,
+} from "./session-rotation-coordinator";
 import type { ViewState } from "./composed-reference-game-view";
 
 /**
@@ -84,6 +89,38 @@ export function terminalTurn(turn: BrowserTurnV1 | null): boolean {
  * writes (`streamLiveRef`/`streamFailedRef`) are created here beside the poll
  * that reads them and handed out, rather than the other way round.
  */
+const SESSION_RENEW_LEAD_MS = 5 * 60 * 1_000;
+const SESSION_RENEW_MIN_DELAY_MS = 1_000;
+
+function rootWithRenewedSession(
+  root: ComposedReferenceGameBrowserRootV1,
+  csrfToken: string,
+  expiresAtMs: number,
+): ComposedReferenceGameBrowserRootV1 {
+  const browserSession = Object.freeze({ expiresAtMs });
+  return Object.freeze({
+    ...root,
+    ...(root.platform === undefined
+      ? {}
+      : { platform: Object.freeze({ ...root.platform, csrfToken, browserSession }) }),
+    ...(root.chat === undefined || root.chat === null
+      ? {}
+      : { chat: Object.freeze({ ...root.chat, csrfToken, browserSession }) }),
+    ...(root.game === undefined || root.game === null
+      ? {}
+      : { game: Object.freeze({ ...root.game, csrfToken, browserSession }) }),
+  });
+}
+
+function sessionExpiryOf(root: ComposedReferenceGameBrowserRootV1): number | null {
+  return (
+    root.platform?.browserSession.expiresAtMs ??
+    root.chat?.browserSession.expiresAtMs ??
+    root.game?.browserSession.expiresAtMs ??
+    null
+  );
+}
+
 export type ComposedBootstrap = Readonly<{
   view: ViewState;
   viewRef: RefObject<ViewState>;
@@ -97,6 +134,8 @@ export type ComposedBootstrap = Readonly<{
   pollFailure: PendingSubmission | null;
   setPollFailure: Dispatch<SetStateAction<PendingSubmission | null>>;
   startPolling: () => void;
+  sessionRenewalFailure: SessionRenewalFailedError | null;
+  retrySessionRenewal: () => Promise<void>;
 }>;
 
 /**
@@ -139,11 +178,65 @@ export function useComposedBootstrap(
   // poll publishes WHICH submission went unanswered, not that something did: the shell hands that
   // press's paragraph back to the field, and a flag could not tell it which words those were.
   const [pollFailure, setPollFailure] = useState<PendingSubmission | null>(null);
+  const [sessionRenewalFailure, setSessionRenewalFailure] = useState<SessionRenewalFailedError | null>(null);
+  const sessionCoordinatorRef = useRef<SessionRotationCoordinator | null>(null);
+  const renewedExpiryRef = useRef<number | null>(null);
 
   const commit = useCallback((next: ViewState): void => {
     viewRef.current = next;
     setView(next);
   }, []);
+
+  const renewOnce = useCallback(async (): Promise<void> => {
+    const coordinator = sessionCoordinatorRef.current;
+    if (coordinator === null || cancelledRef.current) return;
+    try {
+      const tokens = await coordinator.refreshSession();
+      if (cancelledRef.current) return;
+      const current = viewRef.current;
+      const expiresAtMs = renewedExpiryRef.current;
+      if (current.kind === "ready" && expiresAtMs !== null) {
+        const nextRoot = rootWithRenewedSession(current.root, tokens.platformCsrfToken, expiresAtMs);
+        commit({
+          ...current,
+          root: nextRoot,
+          session:
+            current.session === null || nextRoot.chat == null
+              ? current.session
+              : createReferencePipelineSession(nextRoot.chat),
+        });
+      }
+      setSessionRenewalFailure(null);
+    } catch (error) {
+      if (cancelledRef.current) return;
+      setSessionRenewalFailure(error as SessionRenewalFailedError);
+    }
+  }, [commit]);
+
+  useEffect(() => {
+    if (sessionCoordinatorRef.current === null) {
+      sessionCoordinatorRef.current = createSessionRotationCoordinator({
+        refreshRoot: async () => {
+          const renewed = await composedApiRef.current.renewSession();
+          renewedExpiryRef.current = renewed.expiresAtMs;
+          return {
+            platformCsrfToken: renewed.csrfToken,
+            chatCsrfToken: renewed.csrfToken,
+          };
+        },
+      });
+    }
+  }, []);
+
+  const activeSessionExpiry = view.kind === "ready" ? sessionExpiryOf(view.root) : null;
+  useEffect(() => {
+    if (activeSessionExpiry === null) return;
+    const delayMs = Math.max(SESSION_RENEW_MIN_DELAY_MS, activeSessionExpiry - Date.now() - SESSION_RENEW_LEAD_MS);
+    const timer = window.setTimeout(() => {
+      void renewOnce();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [activeSessionExpiry, renewOnce]);
 
   const labels = () => messages(view.kind === "ready" ? view.locale : localeRef.current);
 
@@ -378,5 +471,7 @@ export function useComposedBootstrap(
     pollFailure,
     setPollFailure,
     startPolling,
+    sessionRenewalFailure,
+    retrySessionRenewal: renewOnce,
   };
 }

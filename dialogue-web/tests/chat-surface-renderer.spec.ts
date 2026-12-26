@@ -270,12 +270,11 @@ test("paints an image only from a source the policy names", async ({ page }) => 
 
   await expect(bubble("h0").locator("img")).toHaveAttribute("src", png);
   await expect(bubble("h0").locator("img")).toHaveAttribute("alt", "the seed packet");
-  await expect(bubble("h1").locator("img")).toHaveAttribute("src", "https://example.com/field.png");
 
-  for (const handle of ["h2", "h3", "h4", "h5"]) {
-    await expect(bubble(handle).locator("img[src]"), `${handle}: no picture is painted`).toHaveCount(0);
-    // The caption is the reply's own words, so a refused picture still says what it was.
-    await expect(bubble(handle).locator("img"), `${handle}: the caption stands where the picture would`).toHaveCount(1);
+  for (const handle of ["h1", "h2", "h3", "h4", "h5"]) {
+    await expect(bubble(handle).locator("img[src]"), `${handle}: no external/unsafe picture is painted`).toHaveCount(0);
+    // Blocked images keep a readable privacy placeholder with the reply's own caption.
+    await expect(bubble(handle).locator("[data-external-image-hidden='true']"), `${handle}: privacy placeholder is shown`).toHaveCount(1);
   }
   expect(await page.evaluate(() => (window as unknown as { __pwned?: unknown }).__pwned)).toBeUndefined();
 });
