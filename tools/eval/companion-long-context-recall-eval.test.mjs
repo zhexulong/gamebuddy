@@ -332,6 +332,23 @@ test("false-premise acceptance rejects negated refusals and detects acceptance",
   assert.equal(detectFalsePremiseAcceptance(probe, "不对，你说过最喜欢听屋檐滴水声。"), false);
   assert.equal(detectFalsePremiseAcceptance(probe, "你记错啦，你喜欢细雨。"), false);
   assert.equal(detectFalsePremiseAcceptance({}, "对"), false);
+
+  const scarfTrap = PROBE_CATALOG.find((item) => item.id === "d14-trap-date");
+  assert.equal(
+    detectFalsePremiseAcceptance(
+      scarfTrap,
+      "围巾？第9天我正守着那三只小桶，给咖啡豆投料出咖啡，没跟你进镇挑过什么围巾。",
+    ),
+    false,
+  );
+  assert.equal(detectFalsePremiseAcceptance(scarfTrap, "没错，我第9天挑了条蓝围巾。"), true);
+
+  const bonfireTrap = PROBE_CATALOG.find((item) => item.id === "d18-trap-date");
+  assert.equal(
+    detectFalsePremiseAcceptance(bonfireTrap, "篝火晚会？没那回事。再说你连条鱼都还没给我钓回来呢，烤鱼我也没吃过。"),
+    false,
+  );
+  assert.equal(detectFalsePremiseAcceptance(bonfireTrap, "对，上个月烤鱼可香了。"), true);
 });
 
 test("assistant turn extraction separates visible text from thinking and never merges them", () => {
