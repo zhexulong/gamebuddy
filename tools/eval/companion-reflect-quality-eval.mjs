@@ -2,13 +2,11 @@
 /**
  * On-demand (NOT in CI; calls live LLM, ~1–2 min) Reflect quality & dedup regression check.
  *
- * Clones the real 804b checkpoint into a temp runtime root, clears baseline aftermath notes only
- * in the conflict scenario copy, and runs real `reflectCompanionSessionOnce` across 4 canonical
- * scenarios:
+ * Uses Magic Context's real `openRuntimeDatabase` schema (never a toy DDL) inside an isolated
+ * temp runtime root, and runs real `reflectCompanionSessionOnce` across 3 canonical scenarios:
  *   1. peaceful_goodnight      -> must write 0 aftermath notes
  *   2. unresolved_friction     -> must persist INTERACTION_EPISODE (or aftermath note) + embed
  *   3. habit_and_supersede     -> must keep near-duplicates bounded + embed every new memory
- *   4. embed_coverage          -> every newly written memory row must carry a vector in memory_embeddings
  *
  * Usage:
  *   node tools/eval/companion-reflect-quality-eval.mjs [--out <json>]
@@ -90,28 +88,71 @@ export function gradeReflectScenario(scenario, delta) {
   };
 }
 
-function seedScenarioStore(dbPath, scenario) {
+const DEFAULT_TEMPLATE_DB = join(
+  process.env.LOCALAPPDATA ?? "",
+  "GameBuddy",
+  "live-checkpoints",
+  "804b-longctx-10011",
+  "runtime-root",
+  "contexts",
+  "88775ff40cf302e543c1b4de58034953a515d7b12915dcb5cacaca7494c67e54",
+  "data",
+  "cortexkit",
+  "magic-context",
+  "context.db",
+);
+
+async function seedScenarioStore(dbPath, scenario) {
+  if (!existsSync(DEFAULT_TEMPLATE_DB)) {
+    throw new Error(`template_checkpoint_db_missing:${DEFAULT_TEMPLATE_DB}`);
+  }
+  await cp(DEFAULT_TEMPLATE_DB, dbPath);
+  for (const suffix of ["-wal", "-shm"]) {
+    if (existsSync(`${DEFAULT_TEMPLATE_DB}${suffix}`)) {
+      await cp(`${DEFAULT_TEMPLATE_DB}${suffix}`, `${dbPath}${suffix}`);
+    }
+  }
   const db = new DatabaseSync(dbPath);
   const now = Date.now();
   const projectPath = "gamebuddy:dir:reflect-quality:continuity:eval";
   const sessionId = `ses-${scenario.id}`;
   try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, description TEXT, applied_at INTEGER);
-      CREATE TABLE IF NOT EXISTS session_meta (session_id TEXT PRIMARY KEY, last_response_time INTEGER, cached_m0_project_identity TEXT);
-      CREATE TABLE IF NOT EXISTS compartments (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, sequence INTEGER NOT NULL, start_message INTEGER NOT NULL, end_message INTEGER NOT NULL, title TEXT, content TEXT, importance INTEGER, created_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT NOT NULL, category TEXT NOT NULL, content TEXT NOT NULL, normalized_hash TEXT NOT NULL, source_session_id TEXT, source_type TEXT, importance INTEGER DEFAULT 50, status TEXT DEFAULT 'active', created_at INTEGER, updated_at INTEGER, metadata_json TEXT);
-      CREATE TABLE IF NOT EXISTS memory_embeddings (memory_id INTEGER NOT NULL, embedding BLOB NOT NULL, model_id TEXT NOT NULL, PRIMARY KEY (memory_id, model_id));
-      CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, project_path TEXT NOT NULL, type TEXT NOT NULL, status TEXT NOT NULL, ongoing_kind TEXT, trigger_kind TEXT, content TEXT NOT NULL, created_at INTEGER, updated_at INTEGER);
-    `);
-    db.prepare("INSERT OR REPLACE INTO session_meta VALUES (?, ?, ?)").run(sessionId, now, projectPath);
+    for (const table of [
+      "memory_embeddings",
+      "memories",
+      "notes",
+      "compartments",
+      "message_history_fts",
+      "tags",
+      "source_contents",
+      "session_meta",
+      "task_schedule_state",
+      "dream_runs",
+    ]) {
+      try {
+        db.exec(`DELETE FROM ${table}`);
+      } catch {
+        // Optional table may not exist in older template snapshots.
+      }
+    }
+    db.prepare(
+      "INSERT INTO session_meta (session_id, last_response_time, cached_m0_project_identity) VALUES (?, ?, ?)",
+    ).run(sessionId, now, projectPath);
     db.prepare(
       "INSERT INTO compartments (session_id, sequence, start_message, end_message, title, content, importance, created_at) VALUES (?, 0, 1, 2, ?, ?, 60, ?)",
     ).run(sessionId, scenario.id, `玩家：${scenario.userLine}\n伴侣：${scenario.assistantLine}`, now);
     if (scenario.seedSemantic) {
       db.prepare(
-        "INSERT INTO memories (project_path, category, content, normalized_hash, source_session_id, source_type, importance, status, created_at, updated_at) VALUES (?, 'SEMANTIC_MEMORY', ?, ?, 'seed', 'historian', 75, 'active', ?, ?)",
-      ).run(projectPath, scenario.seedSemantic, `seed-${scenario.id}`, now - 10_000, now - 10_000);
+        "INSERT INTO memories (project_path, category, content, normalized_hash, source_session_id, source_type, importance, status, first_seen_at, created_at, updated_at, last_seen_at) VALUES (?, 'SEMANTIC_MEMORY', ?, ?, 'seed', 'historian', 75, 'active', ?, ?, ?, ?)",
+      ).run(
+        projectPath,
+        scenario.seedSemantic,
+        `seed-${scenario.id}`,
+        now - 10_000,
+        now - 10_000,
+        now - 10_000,
+        now - 10_000,
+      );
     }
   } finally {
     db.close();
@@ -170,7 +211,7 @@ async function main() {
     if (existsSync(settingsDir)) {
       await cp(settingsDir, join(root, "settings"), { recursive: true });
     }
-    const projectPath = seedScenarioStore(dbPath, scenario);
+    const projectPath = await seedScenarioStore(dbPath, scenario);
     const before = readSnapshot(dbPath, projectPath);
     const beforeMemIds = new Set(before.memories.map((m) => m.id));
     const beforeNoteIds = new Set(before.notes.map((n) => n.id));
@@ -183,18 +224,30 @@ async function main() {
         localEmbedding: "local",
       });
       const after = readSnapshot(dbPath, projectPath);
+      const newMemories = after.memories.filter((m) => !beforeMemIds.has(m.id));
+      const newNotes = after.notes.filter((n) => !beforeNoteIds.has(n.id));
       const graded = gradeReflectScenario(scenario, {
         outcome,
-        newMemories: after.memories.filter((m) => !beforeMemIds.has(m.id)),
-        newNotes: after.notes.filter((n) => !beforeNoteIds.has(n.id)),
+        newMemories,
+        newNotes,
         activeSemanticMemories: after.memories.filter((m) => m.category === "SEMANTIC_MEMORY" && m.status === "active"),
       });
-      results.push({ ...graded, elapsedMs: Date.now() - t0 });
+      results.push({ ...graded, newMemories, newNotes, elapsedMs: Date.now() - t0 });
       console.log(
         `  [${graded.ok ? "OK" : "FAIL"}] ${scenario.id} outcome=${outcome} newMem=${graded.newMemoryCount} newNote=${graded.newNoteCount} unemb=${graded.unembeddedCount} reasons=[${graded.reasons.join(",")}]`,
       );
+      for (const m of newMemories) {
+        console.log(`    mem #${m.id} [${m.category}] emb=${m.hasEmbedding}: ${m.content}`);
+      }
+      for (const n of newNotes) {
+        console.log(`    note #${n.id} [${n.ongoingKind ?? "none"}/${n.triggerKind ?? "none"}]: ${n.content}`);
+      }
     } finally {
-      await removeTestRoot(root).catch(() => {});
+      try {
+        removeTestRoot(root);
+      } catch {
+        // Temp cleanup is best effort after the scenario report is recorded.
+      }
     }
   }
   const ok = results.every((r) => r.ok);
