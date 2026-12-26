@@ -352,7 +352,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "accompany_player",
     "Walk over to them once",
-    "Walk to a standable tile beside ANOTHER PLAYER and stand there once. This is NOT a follower: it does not keep tracking them, and calling it again is what following means. x and y must be copied from that player's tile in <world-state> or a recent observe result's `otherFarmers` rows - the Mod resolves which farmer is standing on the tile you named, remembers them by identity and re-reads them after the walk, picks the nearest standable neighbour itself through the engine's own placement predicate, and walks you there in one step. A tile no other player stands on refuses `accompany_player_no_farmer_at_tile`, and arrival is judged against the player's LIVE tile.",
+    "Walk to a standable tile beside ANOTHER PLAYER and stand there once. This is NOT a follower: it does not keep tracking them, and calling it again is what following means. Copy x and y from `otherFarmers` rows, and optionally pass `expectedPlayerId` (`otherFarmers[].playerId`) so an ActionProgram resolves that player's LIVE tile at execution time instead of failing when they step off the snapshot tile.",
     ["character_posture"],
   ),
   actionAdapter(

@@ -61,4 +61,19 @@ public class AccompanyTargetSelectionTests
         Assert.NotNull(resolved);
         Assert.NotEqual(Body.Id, resolved);
     }
+
+    [Fact]
+    public void ById_resolves_a_moved_player_and_refuses_self_or_missing_or_malformed()
+    {
+        AccompanyCandidate movedPlayer = new(4242L, 99, 88);
+        Assert.Equal(4242L, AccompanyTargetSelection.ById(new[] { Body, movedPlayer }, Body.Id, 4242L));
+        Assert.Null(AccompanyTargetSelection.ById(new[] { Body, movedPlayer }, Body.Id, Body.Id));
+        Assert.Null(AccompanyTargetSelection.ById(new[] { Body, movedPlayer }, Body.Id, 7777L));
+        Assert.Equal(4242L, AccompanyTargetSelection.ParsePlayerId(" 4242 "));
+        Assert.Null(AccompanyTargetSelection.ParsePlayerId("not-an-id"));
+        Assert.Equal((4242L, (string?)null, true), AccompanyTargetSelection.Resolve(new[] { Body, movedPlayer }, Body.Id, "4242", 1, 1));
+        Assert.Equal(((long?)null, "accompany_player_target_left", true), AccompanyTargetSelection.Resolve(new[] { Body }, Body.Id, "4242", 1, 1));
+        Assert.Equal(((long?)null, "invalid_args", true), AccompanyTargetSelection.Resolve(new[] { Body }, Body.Id, "bad", 1, 1));
+        Assert.Equal(((long?)null, "accompany_player_no_farmer_at_tile", false), AccompanyTargetSelection.Resolve(new[] { Body, movedPlayer }, Body.Id, null, 1, 1));
+    }
 }

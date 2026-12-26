@@ -70,6 +70,21 @@ public sealed class AccompanyPlayerGateTests
             "a body that is not in this location cannot be followed from any tile, which the caller must not read as a walk it can retry");
     }
 
+    [Fact]
+    public void ThePresenceGateAcceptsAMovedPlayerOnTheSameMapAndRefusesOnlyWhenTheyLeft()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        world.PlaceOtherFarmer("Mika", x: 18, y: 24, id: OtherFarmerId);
+
+        MethodInfo method = typeof(AccompanyPlayerResolution)
+            .GetMethod("IsPresent", BindingFlags.NonPublic | BindingFlags.Static)!;
+        ((bool)method.Invoke(null, new object[] { world.Farm, OtherFarmerId.ToString(System.Globalization.CultureInfo.InvariantCulture) })!)
+            .Should().BeTrue("dynamic target resolution tracks the player by id within the map");
+        ((bool)method.Invoke(null, new object[] { world.Farm, (OtherFarmerId + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) })!)
+            .Should().BeFalse("a player who left the map is no longer present");
+    }
+
     /// <summary>One gate answer, as the receipt would publish it.</summary>
     private readonly record struct Refusal(string ReasonCode, string? Evidence);
 

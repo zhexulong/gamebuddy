@@ -47,4 +47,43 @@ public static class AccompanyTargetSelection
 
         return null;
     }
+
+    /// <summary>Parse a decimal multiplayer player id from <c>expectedPlayerId</c>, or <c>null</c> when malformed.</summary>
+    public static long? ParsePlayerId(string? raw) =>
+        long.TryParse(
+            raw?.Trim(),
+            System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out long parsed)
+            ? parsed
+            : null;
+
+    /// <summary>Resolve a target farmer directly by live multiplayer id (ignoring stale snapshot tiles), excluding the body itself.</summary>
+    public static long? ById(IReadOnlyList<AccompanyCandidate> candidates, long bodyId, long targetId)
+    {
+        if (targetId == bodyId) return null;
+        for (int index = 0; index < candidates.Count; index++)
+            if (candidates[index].Id == targetId) return targetId;
+        return null;
+    }
+
+    /// <summary>Single resolution seam for `accompany_player`: prefers `expectedPlayerId` (live id) over `(x, y)` (snapshot tile).</summary>
+    public static (long? PlayerId, string? RefusalCode, bool IsDynamic) Resolve(
+        IReadOnlyList<AccompanyCandidate> candidates,
+        long bodyId,
+        string? expectedPlayerId,
+        int x,
+        int y)
+    {
+        string? trimmed = string.IsNullOrWhiteSpace(expectedPlayerId) ? null : expectedPlayerId.Trim();
+        if (trimmed is null)
+        {
+            long? byTile = At(candidates, bodyId, x, y);
+            return byTile is null ? (null, "accompany_player_no_farmer_at_tile", false) : (byTile, null, false);
+        }
+        long? parsed = ParsePlayerId(trimmed);
+        if (parsed is null) return (null, "invalid_args", true);
+        long? byId = ById(candidates, bodyId, parsed.Value);
+        return byId is null ? (null, "accompany_player_target_left", true) : (byId, null, true);
+    }
 }

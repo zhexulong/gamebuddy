@@ -2230,6 +2230,7 @@ const REMOVES_PLACED_OBJECT: readonly ExecutionRequestRequirement[] = Object.fre
  * `protocol-catalog-agreement.test.ts` holds it to the catalogue's `resolvedAtExecution` flags in both directions.
  */
 const ExecutorResolvesTargetIdentity: readonly string[] = Object.freeze(["expectedTargetId"]);
+const ExecutorResolvesPlayerIdentity: readonly string[] = Object.freeze(["expectedPlayerId"]);
 
 /**
  * THE TWO `expected*` ARGUMENTS ONE ACTION ANSWERS FOR ITSELF, spelled once.
@@ -2713,9 +2714,17 @@ export const EXECUTION_REQUEST_ARGUMENT_RULES = Object.freeze({
   ],
   stand_up: [exactArgs([], "invalid_args")],
   hold_up_item: [exactArgs([], "invalid_args")],
-  // THE PLAYER'S TILE, not a target id: the player is not a world object the discovery publishes, and an id here would let
-  // a stale one claim the right person.
-  accompany_player: [exactArgs(["x", "y"], "invalid_args")],
+  // Optional `expectedPlayerId` (`otherFarmers[].playerId`) lets an ActionProgram node resolve the teammate's live tile at dispatch time.
+  accompany_player: [
+    exactArgsExceptResolved(["x", "y", "expectedPlayerId"], ExecutorResolvesPlayerIdentity, "invalid_args"),
+    requirement(
+      "args.expectedPlayerId",
+      "an opaque player id from otherFarmers[].playerId, or none",
+      "invalid_args",
+      (reading) => !("expectedPlayerId" in reading.args) || isOpaqueId(reading.args.expectedPlayerId),
+      withArg("expectedPlayerId", ""),
+    ),
+  ],
   // THE CONTAINER IS THE TARGET, so these take a container id and an item id - not a slot, a tile and a target id.
   //
   // This row once read the pre-`chests` shape (`slot`, `x`, `y`, `expectedTargetId`). Both the Mod's descriptors

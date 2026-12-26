@@ -1865,22 +1865,12 @@ E("accompany_player", "expression", FarmhandActionHandlerGroup.Expression, SelfW
     private static FarmhandActionDescriptor PostureA(string postcondition, string nativeBinding) =>
         new(Array.Empty<FarmhandActionArgument>(), new Dictionary<string, string>(), EmbodiedActorResource, "write", postcondition, nativeBinding);
 
-    /// <summary>
-    /// The accompaniment's argument set: the PLAYER's tile as it was observed. There is no target id, because the player is not
-    /// a world object the discovery publishes - and naming one would let a stale id claim the right person.
-    /// </summary>
+    /// <summary>Walk beside a player; optional `expectedPlayerId` resolves their live tile at execution time.</summary>
+    private const string AccompanyExpectedPlayerIdMeaning = "Optional multiplayer player id copied from `otherFarmers[].playerId`. When supplied, the body resolves that player's LIVE tile at execution time instead of failing on a stale snapshot tile.";
     private static FarmhandActionDescriptor BesidePlayerA() =>
         new(
-            new[]
-            {
-                new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
-                new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap),
-            },
-            new Dictionary<string, string>(),
-            EmbodiedActorResource,
-            "write",
-            "beside_player",
-            "StardewBodyController");
+            new[] { new FarmhandActionArgument("x", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("y", "integer", TileSpace: FarmhandTileSpace.CurrentMap), new FarmhandActionArgument("expectedPlayerId", "string", null, AccompanyExpectedPlayerIdMeaning, ResolvedAtExecution: true) },
+            new Dictionary<string, string>(), EmbodiedActorResource, "write", "beside_player", "StardewBodyController");
 
     private static FarmhandActionDescriptor SeatA() =>
         new(

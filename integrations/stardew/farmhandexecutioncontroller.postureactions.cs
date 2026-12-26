@@ -395,58 +395,31 @@ internal sealed partial class ExecutionManager
         foreach (Farmer farmer in body.currentLocation.farmers)
             if (farmer is not null)
                 candidates.Add(new AccompanyCandidate(farmer.UniqueMultiplayerID, (int)farmer.Tile.X, (int)farmer.Tile.Y));
-        long? resolved = AccompanyTargetSelection.At(candidates, body.UniqueMultiplayerID, playerX, playerY);
+        (long? resolved, string? refusalCode, bool dynamicTargetRef) = AccompanyTargetSelection.Resolve(
+            candidates, body.UniqueMultiplayerID, request.Args.ExpectedPlayerId, playerX, playerY);
         if (resolved is null)
             return this.RememberTerminal(
-                request.RequestId,
-                dispatchExecutionId,
-                ExecutionState.Rejected,
-                "accompany_player_no_farmer_at_tile",
-                $"player_tile={playerX},{playerY};location={body.currentLocation.NameOrUniqueName};"
-                + $"farmers_here={body.currentLocation.farmers.Count}" + staleReading);
+                request.RequestId, dispatchExecutionId, ExecutionState.Rejected, refusalCode!,
+                $"player_tile={playerX},{playerY};player_id={request.Args.ExpectedPlayerId};location={body.currentLocation.NameOrUniqueName};farmers_here={body.currentLocation.farmers.Count}" + staleReading);
 
         long playerId = resolved.Value;
         Farmer player = FindFarmerById(body.currentLocation.farmers, playerId)!;
-        // THE ID IS WHAT THE WALK IS ABOUT, so it is also what the gate and the receipt name: a tile stops naming this
-        // person the moment they step off it, and every tile-addressed seam in the tree is given the address it acts on.
-    string expectedTargetId = AccompanyPlayerTargetId(player);
+        string expectedTargetId = AccompanyPlayerTargetId(player);
+        int liveX = (int)player.Tile.X;
+        int liveY = (int)player.Tile.Y;
 
         if (IsBeside(body, player))
             return this.RememberTerminal(
-                request.RequestId,
-                dispatchExecutionId,
-                ExecutionState.Succeeded,
-                "beside_player",
-                $"player_tile={playerX},{playerY};actor_tile={(int)body.Tile.X},{(int)body.Tile.Y};"
-                + $"distance_now={Vector2.Distance(body.Tile, player.Tile):0.00};already_beside=true"
-                + staleReading,
+                request.RequestId, dispatchExecutionId, ExecutionState.Succeeded, "beside_player",
+                $"player_tile={liveX},{liveY};actor_tile={(int)body.Tile.X},{(int)body.Tile.Y};distance_now={Vector2.Distance(body.Tile, player.Tile):0.00};already_beside=true" + staleReading,
                 this.TryCreateLocalObservation(body));
 
-        // THE PLAYER'S OWN TILE IS THE DESTINATION, and the stand tile is the approach leg's business. Asking for the player's
-        // tile (rather than picking a neighbour here) is what makes the action's declared CARDINAL stance do the work: the leg
-        // offers only the four orthogonal neighbours of the target, refuses a diagonal arrival by stance, and the postcondition
-        // below then measures `IsBeside` on the live pair. Picking the neighbour in this handler was a second spelling of the
-        // same geometry - and it chose diagonals, because `isTilePlaceable` has no ring.
-        (int targetX, int targetY) = (playerX, playerY);
-        // READ BEFORE THE WALK, and carried into the completion: `beside_player_before`/`beside_player_after` are the
-        // postcondition's delta, and a pair measured twice at the end would print `true/true` for a walk that started
-        // three tiles away - the `postcondition_delta_not_measured` shape. It is false by construction here (the
-        // already-beside fast path returned above), but read it rather than assert it.
+        (int targetX, int targetY) = AccompanyPlayerResolution.TargetTile(dynamicTargetRef, liveX, liveY, playerX, playerY);
         bool besideBefore = IsBeside(body, player);
         return this.RequestLocalTileTarget(
-            "accompany_player",
-            request.RequestId,
-            targetX,
-            targetY,
-            expectedTargetId,
-            request.DeadlineMs,
-            AdmissionActionabilityProfile.General,
-            authorize: this.AuthorizeActorOnReadyWorld,
-            // THE GATE ASKS THE TWO FACTS THE WALK DEPENDS ON, about the tile it is sent to: the person the caller named
-            // is still in this location, and still standing there. Asking only the first walked the body to a tile the
-            // player had already stepped off, and the postcondition then reported that as a failed walk
-            // (`accompany_player_not_adjacent`) rather than as a reading that had moved.
-            gate: location => DescribeAccompanyPlayerRefusal(location, targetX, targetY, expectedTargetId),
+            "accompany_player", request.RequestId, targetX, targetY, expectedTargetId, request.DeadlineMs,
+            AdmissionActionabilityProfile.General, authorize: this.AuthorizeActorOnReadyWorld,
+            gate: location => AccompanyPlayerResolution.CheckGate(location, dynamicTargetRef, targetX, targetY, expectedTargetId, static (c, d) => new TileTargetRefusal(c, d)),
             inReach: (candidate, _, _) => IsBeside(candidate, player),
             execute: (executionId, admittedRequestId) =>
                 this.ExecuteAccompanyPlayer(executionId, admittedRequestId, playerX, playerY, playerId, besideBefore, staleReading, targetX, targetY));
@@ -605,6 +578,33 @@ internal sealed partial class ExecutionManager
                 "accompany_player_not_adjacent",
                 evidence + $";distance_after={Vector2.Distance(actor.Tile, player.Tile):0.00}",
                 this.TryCreateLocalObservation(actor));
+    }
+}
+
+internal static class AccompanyPlayerResolution
+{
+    internal static (int X, int Y) TargetTile(bool dynamicTargetRef, int liveX, int liveY, int observedX, int observedY) =>
+        dynamicTargetRef ? (liveX, liveY) : (observedX, observedY);
+
+    internal static bool IsPresent(GameLocation location, string expectedTargetId)
+    {
+        foreach (Farmer farmer in location.farmers)
+            if (farmer is not null && string.Equals(farmer.UniqueMultiplayerID.ToString(System.Globalization.CultureInfo.InvariantCulture), expectedTargetId, StringComparison.Ordinal))
+                return true;
+        return false;
+    }
+
+    internal static T? CheckGate<T>(GameLocation location, bool dynamicTargetRef, int targetX, int targetY, string expectedTargetId, Func<string, string, T> refusal) where T : struct
+    {
+        foreach (Farmer farmer in location.farmers)
+        {
+            if (farmer is null || !string.Equals(farmer.UniqueMultiplayerID.ToString(System.Globalization.CultureInfo.InvariantCulture), expectedTargetId, StringComparison.Ordinal))
+                continue;
+            if (!dynamicTargetRef && ((int)farmer.Tile.X != targetX || (int)farmer.Tile.Y != targetY))
+                return refusal("accompany_player_target_moved", $"player_id={expectedTargetId};observed_tile={targetX},{targetY};live_tile={(int)farmer.Tile.X},{(int)farmer.Tile.Y}");
+            return null;
+        }
+        return refusal("accompany_player_target_left", $"player_id={expectedTargetId};farmers_here={location.farmers.Count}");
     }
 }
 
