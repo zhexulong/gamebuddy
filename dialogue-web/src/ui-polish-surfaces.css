@@ -1,0 +1,222 @@
+/* ==========================================================================
+   UI Polish Surfaces (Wave 2a aesthetic benchmark quick wins)
+
+   Split from `ui-modernization.css` to respect the 300-line CSS file ceiling.
+   All rules sit inside `theme.polish` and consume only declared design tokens.
+   ========================================================================== */
+
+@layer theme.polish {
+  /* ------------------------------------------------------------------------
+     7. Unboxed companion chat & quiet player tint.
+     ------------------------------------------------------------------------ */
+  .timeline-heading {
+    border-bottom: none;
+    padding-bottom: 4px;
+  }
+
+  .message.companion .message-bubble {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    padding: 10px 2px 6px;
+    line-height: 1.65;
+    color: var(--text-primary);
+  }
+
+  .message.player .message-bubble {
+    background-color: color-mix(in srgb, var(--surface-accent) 72%, var(--surface-card));
+    border-color: color-mix(in srgb, var(--palette-burgundy-border) 55%, transparent);
+    box-shadow: none;
+    line-height: 1.6;
+  }
+
+  /* ------------------------------------------------------------------------
+     8. Soft burgundy focus glow (transparent outline kept for forced-colors).
+     ------------------------------------------------------------------------ */
+  :focus-visible,
+  .settings-tab:focus-visible,
+  details.management-settings-section > summary:focus-visible,
+  .companion-habit-switch:focus-visible,
+  .embedding-switch:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .nav-button.active:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow:
+      inset 0 -2px 0 0 currentColor,
+      0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .settings-tab[aria-selected="true"]:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow:
+      inset 0 -2px 0 var(--accent-solid),
+      0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .composer-container:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+
+  .form-input:focus,
+  .form-textarea:focus,
+  .form-select:focus,
+  .surface-model-field input:focus,
+  .surface-model-field select:focus,
+  .game-create-form input:focus,
+  .surface-advanced-editor:focus,
+  .message-edit-field:focus {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+
+  .surface-header h2:focus,
+  .surface-header h2:focus-visible {
+    box-shadow: none;
+  }
+
+  /* ------------------------------------------------------------------------
+     9. Borderless active nav & compact narrow avatar status dot.
+     ------------------------------------------------------------------------ */
+  .nav-button.active {
+    background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+    border-color: transparent;
+    color: var(--accent);
+    box-shadow: inset 0 -2px 0 0 currentColor;
+  }
+
+  .tab-button.active {
+    background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  @container (max-width: 860px) {
+    .app-bar-more-menu .nav-button.active {
+      border-color: transparent;
+      box-shadow: none;
+      background-color: color-mix(in srgb, var(--accent) 9%, transparent);
+    }
+  }
+
+  @container (max-width: 720px) {
+    :is(.app-bar-status, .app-bar-game-status) .status-dot {
+      width: 8px;
+      height: 8px;
+      box-shadow: 0 0 0 1.5px var(--surface-panel);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     10. Unified quiet message control strip & calm inline delete confirmation.
+     ------------------------------------------------------------------------ */
+  .message-actions {
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .message-actions .swipe-controls {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 2px;
+    background-color: transparent;
+    border-color: transparent;
+    border-radius: var(--radius-sm);
+  }
+
+  .message-actions .swipe-btn {
+    border-radius: var(--radius-sm);
+  }
+
+  .message-actions :is(.copy-btn, .regenerate-btn, .more-btn, .swipe-remove-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background-color: transparent;
+    border-color: transparent;
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    transition:
+      color var(--motion-duration-fast) var(--motion-ease-out),
+      background-color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .message-actions :is(.copy-btn, .regenerate-btn, .more-btn, .swipe-btn, .swipe-remove-btn):hover:not(:disabled),
+    .message-actions .more-btn[aria-expanded="true"] {
+      background-color: var(--surface-elevated);
+      border-color: transparent;
+      color: var(--text-primary);
+    }
+  }
+
+  .message-confirm {
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: color-mix(in srgb, var(--danger) var(--banner-wash), transparent);
+    border: 1px solid color-mix(in srgb, var(--danger) 20%, transparent);
+  }
+
+  /* ------------------------------------------------------------------------
+     11. Reduce nested box borders across cards, banners, and authoring rows.
+     ------------------------------------------------------------------------ */
+  .opening-variant-row,
+  [data-character-example-row],
+  [data-world-book-entry],
+  [data-companion-world-book-entry],
+  [data-companion-world-book-entry-draft],
+  [data-world-book-draft] > [data-world-book-entry-draft] {
+    background-color: var(--surface-elevated);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  .success-banner,
+  .surface-content > .success-banner {
+    width: fit-content;
+    max-width: min(100%, var(--management-form-measure));
+    border-radius: var(--radius-sm);
+    border-color: color-mix(in srgb, var(--success) 20%, transparent);
+    background-color: color-mix(in srgb, var(--success) var(--banner-wash), transparent);
+    color: var(--success);
+  }
+
+  .connection-row[data-readiness="ready"] {
+    border-color: var(--border-subtle);
+    box-shadow: var(--shadow-card);
+  }
+
+  .memory-notebook {
+    border: 1px solid var(--border-subtle);
+    border-top-color: var(--border-glass);
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--surface-accent) 18%, var(--surface-card));
+    box-shadow: var(--shadow-card);
+  }
+
+  .chat-item-card.selected {
+    background-color: color-mix(in srgb, var(--accent) 9%, var(--surface-card));
+    border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: var(--shadow-card);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .message-actions :is(.copy-btn, .regenerate-btn, .more-btn, .swipe-remove-btn) {
+      transition: none;
+    }
+  }
+} /* end @layer theme.polish */

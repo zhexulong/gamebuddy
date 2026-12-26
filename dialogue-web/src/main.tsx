@@ -6,6 +6,7 @@ import "./shell-status-notice.css";
 import "./generic-game-surface.css";
 import "./generic-game-surface-details.css";
 import "./ui-modernization.css";
+import "./ui-polish-surfaces.css";
 
 /**
  * The one browser entry point.

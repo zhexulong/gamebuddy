@@ -13,6 +13,16 @@
   .installation-mod-loader {
     white-space: nowrap;
     font-weight: 500;
+    padding: 1px 6px;
+    background-color: transparent;
+    border: none;
+    border-radius: var(--radius-xs);
+    color: var(--text-secondary);
+  }
+
+  .installation-mod-loader[data-mod-loader="missing"] {
+    background-color: color-mix(in srgb, var(--warning) 10%, transparent);
+    color: var(--warning);
   }
 
   @container (min-width: 1140px) {
