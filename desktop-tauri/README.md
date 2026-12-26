@@ -1,29 +1,75 @@
-# Wave 2a Tauri 2 Minimal Desktop Shell Spike
+# GameBuddy Tauri 2 Desktop Shell (`desktop-tauri/`)
 
-Route A **Zero-IPC** proof for the Wave 2a Tauri 2 shell (`platform-lightweighting-and-tauri-plan.md` §3.1 / §3.2). This is a minimal, honest spike under `desktop-tauri/`; it is not wired to the production Node Host handshake or packaging pipeline yet.
+Route A **Zero-IPC** Tauri 2 shell for Wave 2a (`platform-lightweighting-and-tauri-plan.md` §3.1 / §3.2). The crate name is still `gamebuddy-tauri-spike`, but `main.rs` now runs a real tray icon, WebView2 navigation/new-window/download guards, the native loopback bootstrap, and the Windows installed-Host sidecar launch with a kill-on-close Job Object. Several modules are implemented and unit-tested but not yet wired into the production `main.rs` path; the **Module wiring status** table below is the authoritative inventory of that cutover state.
 
 ## Files
 
-- `Cargo.toml`, `Cargo.lock` — `gamebuddy-tauri-spike` crate, `MIT OR Apache-2.0`, `tauri = { version = "2", default-features = false, features = ["wry"] }`
+- `Cargo.toml`, `Cargo.lock` — `gamebuddy-tauri-spike` crate, `MIT OR Apache-2.0`, `tauri = { version = "2", default-features = false, features = ["wry", "tray-icon"] }`, plus `serde`, `serde_json` and Windows-target `webview2-com` / `windows-core` / `windows-sys`
 - `rust-toolchain.toml` — pinned `channel = "1.99.0"`, target `x86_64-pc-windows-msvc`
-- `tauri.conf.json` — single `main` window, local placeholder `frontendDist: ui`, no Tauri-side CSP duplication
+- `tauri.conf.json` — single `main` window (`GameBuddy`, 960×640, min 720×520), local `frontendDist: ui`, `bundle.active: false`, window icons `icons/32x32.png`, `icons/128x128.png`, `icons/icon.ico`
 - `capabilities/default.json` — local-only capability for window `main`, `permissions: []`, **no `remote` object / no `remote.urls`** (Tauri 2 removed v1 `dangerousRemoteDomainIpcAccess`; omitting `remote.urls` is the Tauri 2 equivalent of disabling remote IPC, so loopback Host pages receive zero Tauri IPC)
 - `build.rs` — `tauri_build::build()`
-- `src/main.rs` — minimal Tauri app: parses optional `--launch-url`, runs the native loopback bootstrap before window setup, injects the session cookie via WebView2 `CookieManager` and navigates to the sanitized URL; on any bootstrap/injection failure it shows the native error HTML view instead of navigating empty-cookie
-- `src/bootstrap.rs` — Route A primitives and unit tests
-- `src/job.rs` — Win32 kill-on-close Job Object wrapper for the spawned Sidecar and unit test
-- `icons/icon.ico`, `icons/32x32.png` — minimal valid generated icons required by `tauri-build`
-- `ui/index.html` — local placeholder page
+- `src/main.rs` — Tauri app entry: creates the kill-on-close Job Object, parses `--launch-url`, otherwise runs `sidecar_launch::plan_no_arg_startup`; builds the tray icon and menu; installs WebView2 `NavigationStarting` / `NewWindowRequested` / `DownloadStarting` guards; injects the session cookie via WebView2 `CookieManager` and navigates to the sanitized URL, or shows the native error HTML view; intercepts window close into hide-to-tray with a one-time balloon
+- `src/bootstrap.rs` — Route A launch URL parser, loopback HTTP bootstrap client, strict in-memory `Set-Cookie` handling, diagnostic preservation, native error HTML rendering, and unit tests
+- `src/sidecar_launch.rs` — installed Host startup: root registration → mutable root provisioning/layout derivation → generation pointer and runtime admission/closure validation → embedded `runtime/node.exe` spawn in the Job Object with a bounded environment → bootstrap frame handshake over the named pipe → presentation handoff frame validation; unit tests drive a mock Node runtime and mock Host
+- `src/job.rs` — Win32 kill-on-close Job Object, suspended process creation with explicit environment/stdio, and unit tests
+- `src/sha256.rs` — SHA-256 / hex helper used by generation/manifest digest checks (FIPS 180-4 vector test)
+- `src/webview_policy.rs` — navigation/new-window/download decisions and loopback-origin extraction used by the WebView2 guards
+- `src/tray_policy.rs` — tray intent/state policy, tooltip truncation, registered Steam launch-URI whitelist
+- `src/handoff.rs` — presentation handoff named-pipe frame contract, validation and pipe-client ownership checks
+- `src/instance.rs` — host discovery record schema/validation and live-host duplicate detection; primary-instance lease/intent contracts
+- `src/layout.rs` — Windows root registration schema and mutable root layout (`data` / `operational` / `presentation`), provisioning/derivation and reparse-boundary validation
+- `src/rollback.rs` — host generation pointer selection and crash-safe pointer swap/restore with swap journal
+- `src/runtime_supervisor.rs` — bootstrap/status wire frame validation, frame classification, child stderr excerpt formatting, shutdown budget
+- `src/update.rs` — release-record/installer update check, download/stage/signature/apply flow, plus filesystem/reparse/digest helpers re-exported from `release_manifest.rs`
+- `src/release_manifest.rs` — release manifest schema, version parsing/comparison, HTTPS download URL validation, and JSON/digest helpers
+- `src/companion_switch.rs` — companion switch request/parked-directory reconciliation and verdict records
+- `src/voice_supervisor.rs` — voice preference projection, gateway launch plan/environment allowlist, and voice launch verdict records
+- `icons/icon.ico`, `icons/32x32.png`, `icons/128x128.png` — window/app icons required by `tauri-build`; `icons/tray-32x32.rgba` — raw RGBA tray icon embedded by `main.rs`; `icons/gamebuddy-mark.svg` — source mark asset
+- `ui/index.html` — local placeholder page (shortcut/tray guidance) shown before the Host navigates the window
 - `.gitignore` — ignores `/target` and build-generated `/gen/schemas`
 - `gen/schemas/*.json` — generated by `tauri-build` during compilation (ignored)
 
-## Route A primitives implemented
+## Current production architecture (wired through `main.rs`)
+
+1. **Startup planning** — `build_startup_plan` in `main.rs` parses optional `--launch-url`. With `--launch-url` it validates the strict loopback launch URL and calls `BootstrapClient::no_proxy().bootstrap()` directly. Without `--launch-url` (Windows) it calls `sidecar_launch::plan_no_arg_startup`, which reads the current-user root registration, provisions/derives the `LocalAppData\GameBuddy\{data,operational,presentation}` layout, validates `current.json` (`gamebuddy-host-production-current/v2`) plus `host-runtime-admission.json` and the bundled runtime closure, refuses a duplicate live Host with tray guidance, spawns the embedded `runtime/node.exe` with `bootstrap/entry/desktop-host-entry.internal.js` in the kill-on-close Job Object (created suspended, assigned, then resumed), and exchanges the bootstrap frame on the named pipe under a deadline. Either path produces `StartupPlan::BootstrapReady { clean_url, cookie }` or `StartupPlan::ErrorHtml`.
+2. **WebView2 guards** — before navigation, `main.rs` attaches `NavigationStarting`, `NewWindowRequested` and `DownloadStarting` handlers backed by `webview_policy`: only the active loopback origin (plus `about:blank` and the exact stored error data URL) may navigate, new windows are always denied, and downloads are limited to bounded local data-export media types from the active origin or blocked. `render_native_error_html` output is a CSP-locked, HTML-escaped data URL; the exact URL is stored only for that one error view.
+3. **Cookie injection and navigation** — `main.rs` injects the parsed session cookie into WebView2 through `ICoreWebView2_13` → `ICoreWebView2Profile5::CookieManager()` → `CreateCookie` (`domain = "127.0.0.1"`, `path = "/"`) → `SetIsHttpOnly(true)` → `SetSameSite(Strict)` → `SetIsSecure(...)` → `AddOrUpdateCookie`. On any bootstrap or injection failure the window navigates to the error HTML instead of an empty-cookie page.
+4. **Tray shell** — `main.rs` builds the `gamebuddy-tray` tray icon and Chinese menu (打开主界面 / 启动星露谷物语 / 隐藏到托盘 / 退出) on top of `tray_policy::TrayPolicy`. Left-click/double-click opens the window, the window `X` button is intercepted into hide-to-tray (with a one-time balloon) rather than quitting, `启动星露谷物语` goes through the registered `steam://rungameid/<digits>` whitelist and `ShellExecuteW`, and `退出` stops the sidecar epoch and exits the app.
+
+### Route A primitives
 
 - **Strict loopback launch URL parser**: only `http://127.0.0.1:<non-default-port>` (port 1–65535 except 0 and 80), no userinfo, no query, path empty or `/`, no IPv6/localhost/other hosts. Parses `#profile=<safe-id>&boot=<token>`, validates the token against the Host shape `/^[A-Za-z0-9_-]{22,128}$/`, and strips `&boot=` so `http://127.0.0.1:<port>/#profile=composed-reference-game&boot=<token>` becomes `http://127.0.0.1:<port>/#profile=composed-reference-game`. Tokens are redacted from `Debug`.
-- **Native loopback HTTP bootstrap client**: uses a direct `std::net::TcpStream` to `127.0.0.1:<port>` with a `BootstrapClient::no_proxy()` constructor and **never consults `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / PAC**. Sends `POST /api/composed-reference-game/v1/bootstrap` with exact `Host: 127.0.0.1:<port>`, exact `Origin: http://127.0.0.1:<port>`, exact `Content-Type: application/json`, `Connection: close`, and body `{"apiVersion":1,"bootstrapToken":"<token>"}`. Reads `Content-Length`, chunked, or EOF-delimited responses with bounded headers/body and rejects folded headers. Matches the current Host `handleBootstrap` contract (`host/src/composed-reference-game-browser.ts`).
+- **Native loopback HTTP bootstrap client**: uses a direct `std::net::TcpStream` to `127.0.0.1:<port>` with a `BootstrapClient::no_proxy()` constructor and **never consults `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` / PAC**. Sends `POST /api/composed-reference-game/v1/bootstrap` with exact `Host: 127.0.0.1:<port>`, exact `Origin: http://127.0.0.1:<port>`, exact `Content-Type: application/json`, `Connection: close`, and body `{"apiVersion":1,"bootstrapToken":"<token>"}`. Reads `Content-Length`, chunked, or EOF-delimited responses with bounded headers/body and rejects folded headers. Matches the Host `handleBootstrap` contract (`host/src/composed-reference-game-browser.ts`).
 - **Diagnostic preservation**: non-200 statuses are never treated as success and never fall through to an empty-cookie navigation. `BootstrapRefusal` preserves HTTP status, `code`, top-level `cause`, nested `problem.cause`, and the `x-gamebuddy-bootstrap-cause` response header; `render_native_error_html` renders a CSP-locked, HTML-escaped native error page. A `200` without exactly one valid `Set-Cookie` is an error (`BootstrapError::CookiePolicy`), not a session.
-- **In-memory strict `Set-Cookie` handling**: parses one cookie-pair plus attributes in memory only; requires `HttpOnly`, `SameSite=Strict`, `Path=/`; rejects `Domain`, unknown attributes, duplicates, control characters, and bad value shapes. Cookie values are redacted from `Debug`, never logged, never persisted, never serialized into JS/initialization scripts, and there is **zero `csrfToken` handling** in Rust. On Windows the parsed cookie is injected into WebView2 through `ICoreWebView2_13` → `ICoreWebView2Profile5::CookieManager()` → `CreateCookie` (`domain = "127.0.0.1"`, `path = "/"`) → `SetIsHttpOnly(true)` → `SetSameSite(Strict)` → `SetIsSecure(false)` → `AddOrUpdateCookie`.
-- **Win32 kill-on-close Job Object**: `CreateJobObjectW` + `SetInformationJobObject(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)` + `AssignProcessToJobObject`, with `CloseHandle` on drop. Intended only for the Tauri-spawned Sidecar; external game/Steam Adapter processes are never placed in this Job. Unit test spawns a long-running child, assigns it, drops the Job handle, and proves the child terminates.
+- **In-memory strict `Set-Cookie` handling**: parses one cookie-pair plus attributes in memory only; requires `HttpOnly`, `SameSite=Strict`, `Path=/`; rejects `Domain`, unknown attributes, duplicates, control characters, and bad value shapes. Cookie values are redacted from `Debug`, never logged, never persisted, never serialized into JS/initialization scripts, and there is **zero `csrfToken` handling** in Rust.
+- **Installed Host sidecar launch**: validates the generation pointer, runtime admission document, runtime closure file set/digests and embedded `runtime/node.exe` identity before spawning; uses the fixed required/optional environment allowlist; captures bounded stderr for the error page; exchanges the bootstrap frame and validates the presentation handoff frame before returning the loopback session.
+- **Win32 kill-on-close Job Object**: `CreateJobObjectW` + `SetInformationJobObject(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)` + `AssignProcessToJobObject`, with `CloseHandle` on drop. `spawn_in_job_with_stdio` creates the child suspended, assigns it to the Job, then resumes it, so no grandchild escapes before assignment. Intended only for the Tauri-spawned Sidecar; external game/Steam Adapter processes are never placed in this Job. Unit tests prove a spawned child dies when the Job handle closes and that suspended spawn applies the declared environment and returns the exact exit code.
+
+## Module wiring status
+
+Audit performed by temporarily stripping the module-level `#![cfg_attr(not(test), allow(dead_code))]` attribute from every `src/*.rs` file and running `cargo build --release --target x86_64-pc-windows-msvc`. The table lists the resulting release dead-code warnings per module and the production reachability from `main.rs` (including transitive calls through wired modules).
+
+| Module | Production wiring from `main.rs` | Dead-code warnings if attr stripped | `#![cfg_attr(not(test), allow(dead_code))]` |
+| :--- | :--- | ---: | :--- |
+| `main.rs` | Root entry point: `--launch-url` fast path + `sidecar_launch::plan_no_arg_startup`, tray, WebView2 guards/cookie injection, close-to-tray | 0 | not present (only `windows_subsystem`) |
+| `sidecar_launch.rs` | **Wired directly** via `plan_no_arg_startup` / `SidecarProcess`: installed Host discovery, generation/runtime admission validation, suspended Job spawn, bootstrap handshake, presentation handoff | 0 | not present |
+| `bootstrap.rs` | **Wired directly**: launch URL parse, no-proxy loopback bootstrap, strict `Set-Cookie`, error HTML | 5 | **retained** (test/helper-only API: `COMPOSED_PROFILE`, `SESSION_COOKIE_NAME`, `LaunchUrl::{port,profile,origin,clean_url}`, `BootstrapRefusal::effective_cause`, `BootstrapClient::with_timeouts`) |
+| `webview_policy.rs` | **Wired directly**: navigation/new-window/download decisions, loopback-origin extraction | 0 | **removed** (no dead code) |
+| `sha256.rs` | **Wired transitively** via `sidecar_launch`/`update` digest validation | 0 | **removed** (no dead code) |
+| `job.rs` | **Wired** via `JobObject::new_kill_on_close` (`main.rs`) and `spawn_in_job_with_stdio` (`sidecar_launch.rs`) | 2 | **retained** (3 methods not called in production: `assign_child`, `spawn_in_job_suspended`, `wait_exit`) |
+| `tray_policy.rs` | **Wired directly**: tray intents/policy, tooltip truncation, registered game-launch URI whitelist | 3 | **retained** (`STARDEW_VALLEY_STEAM_APP_ID`, `GameLaunchUri::parse_registered`, `TrayPolicy::quit_requested`) |
+| `handoff.rs` | **Partially wired** via `sidecar_launch`: pipe path, frame validation, pipe-client child ownership check | 5 | **retained** (outcome constants, `HandoffOutcome`, `evaluate_frame`; handoff result recording not wired) |
+| `instance.rs` | **Partially wired** via `sidecar_launch`: discovery record parse/validate, live-host duplicate detection | 16 | **retained** (primary-intent frame/pipe contracts, primary-instance lease, `INSTALLED_PARTITION`, `InstanceError`, etc.) |
+| `layout.rs` | **Partially wired** via `sidecar_launch`: registration parsing, mutable-root provisioning, layout derivation, path canonicalization/comparison | 4 | **retained** (`ROOT_LAYOUT_SCHEMA`, `RegistryValueKind::{expand_string,other}`, `schema()`, `validate_on_disk`) |
+| `rollback.rs` | **Partially wired** via `sidecar_launch`: only `CURRENT_POINTER_FILE_NAME` + `HOST_POINTER_SCHEMA` pointer schema constants | 22 | **retained** (rollback pointer parsing/selection, swap journal, `restore`/`restore_with_fault`/`swap_pointers`, hex helpers) |
+| `runtime_supervisor.rs` | **Partially wired** via `sidecar_launch`: bootstrap frame classification/validation, wire document validation, child stderr excerpt formatting | 2 | **retained** (`ShutdownBudget` + associated shutdown-budget items) |
+| `update.rs` | **Partially wired** via `sidecar_launch`: filesystem/reparse predicates, digest/generation validation, `top_level_entries`; full update check/stage/signature/apply flow not wired | 33 | **retained** (32 dead-code warnings + 1 unused import `RELEASE_MANIFEST_SCHEMA`: release record, update check/apply, redirects, installer signature, active marker, handoff result) |
+| `release_manifest.rs` | **Partially wired** via `update.rs` re-exports used by `sidecar_launch`: `top_level_entries`, `valid_digest`, `valid_generation`, `JsonRootError`; manifest parsing/version comparison not wired | 16 | **retained** (manifest schema/keys, version parse/compare, HTTPS URL validation, `ReleaseManifest`, `parse_release_manifest`) |
+| `companion_switch.rs` | **Not wired to `main.rs`** (only referenced by unwired `voice_supervisor.rs`); unit-tested only | 55 | **retained** (whole module not in production path) |
+| `voice_supervisor.rs` | **Not wired to `main.rs`**; unit-tested only | 37 | **retained** (whole module not in production path) |
+
+Total: **200 dead-code/unused warnings** across 12 modules when all module-level attributes are removed; only `sha256.rs` and `webview_policy.rs` have zero dead code in the production path and had the attribute removed. `sidecar_launch.rs` and `main.rs` never declared the attribute. The remaining `allow(dead_code)` attributes stay until those modules are actually wired; do **not** blindly wire un-sandboxed `update.rs` / `voice_supervisor.rs` flows in this pass.
 
 ## Measured environment
 
@@ -35,8 +81,7 @@ Route A **Zero-IPC** proof for the Wave 2a Tauri 2 shell (`platform-lightweighti
 | Windows SDK | `10.0.26100.0` |
 | WebView2 Runtime (observed installed) | `159.0.4402.78` |
 | Target | `x86_64-pc-windows-msvc` |
-| Date of measurements | 2026-12-25 UTC |
-| Network | crates.io reachable through this machine's proxy (`HTTP_PROXY`/`HTTPS_PROXY`); `cargo fetch` succeeded |
+| Date of measurements | 2026-12-26 UTC |
 
 ## Resolved dependency versions (`Cargo.lock`)
 
@@ -46,19 +91,22 @@ Route A **Zero-IPC** proof for the Wave 2a Tauri 2 shell (`platform-lightweighti
 | `tauri-build` | `2.8.1` |
 | `tauri-macros` | `2.8.1` |
 | `tauri-runtime-wry` | `2.14.0` |
+| `tauri-utils` | `2.11.1` |
 | `wry` | `0.58.2` |
 | `webview2-com` | `0.39.1` |
 | `webview2-com-sys` | `0.39.1` |
-| `tauri-utils` | `2.11.1` |
 | `windows` | `0.62.2` |
 | `windows-core` | `0.62.2` |
 | `windows-sys` (direct) | `0.61.2` |
 | `windows-sys` (transitive) | `0.45.0`, `0.101.0` |
+| `serde` | `1.0.230` |
 | `serde_json` | `1.0.157` |
 | `cookie` (transitive) | `0.18.4` |
 | `static_vcruntime` (build helper) | `3.0.0` |
+| `tray-icon` (enabled by Tauri feature `tray-icon`) | `0.27.0` |
+| `muda` / `tao` (tray/window transitives) | `0.22.3` / `0.38.0` |
 
-`tray-icon` is not present in the dependency tree; the spike uses minimal `tauri` features (`wry` only).
+`Cargo.lock` resolves 368 packages. `tray-icon` **is** in the dependency tree: `Cargo.toml` enables `tauri` features `["wry", "tray-icon"]` and `main.rs` builds `TrayIconBuilder` with the embedded `icons/tray-32x32.rgba` icon and Chinese menu. Earlier revisions of this README claimed `tray-icon` was absent; that claim was stale.
 
 ## Build and test measurements
 
@@ -70,23 +118,22 @@ Command after `cargo clean`:
 cargo build --release --target x86_64-pc-windows-msvc
 ```
 
-Result: **exit 0**, cargo reported `Finished release profile [optimized] target(s) in 1m 15s`; wall-clock measured **75.61 s** (`75,612 ms`). Six non-fatal `dead_code` warnings were emitted for helper/test-only API items (`COMPOSED_PROFILE`, `SESSION_COOKIE_NAME`, `LaunchUrl` accessors, `effective_cause`, `with_timeouts`, `assign_child`); no errors.
+Result: **exit 0**, cargo reported `Finished release profile [optimized] target(s) in 59.43s`; wall-clock measured **59.57 s** (`59,566 ms`). **0 warnings**, 0 errors.
 
 ### Release executable
 
 - Path: `desktop-tauri/target/x86_64-pc-windows-msvc/release/gamebuddy-tauri-spike.exe`
-- Size: **7,546,368 bytes** = **7.197 MiB** (7,369.5 KiB)
-- Final artifact SHA-256: `caa9f5378083fffcd7b5a8ecc4b01cb1ea48fd1cc7dd96c165483e65ddf69b83`
-- The release output directory contains only `gamebuddy-tauri-spike.exe` and `gamebuddy_tauri_spike.pdb` (no `WebView2Loader.dll` copy is emitted).
-
-SHA-256 differed between clean builds of identical size (`1c84b631428fe8deab9ea65c386af5b44060c599424de0f69ccc9ede0f538cd8` on the first clean build vs `caa9f537...` on the final rebuild), so binary hashes are not yet deterministic across builds; see residual risks.
+- Size: **8,196,608 bytes** = **7.817 MiB** (8,004.5 KiB)
+- SHA-256 (this clean build): `190bdd818fae260bd2b6fdc519863184a825f6bc683d5168768d7ff67a4774ff`
+- The release output directory contains only `gamebuddy-tauri-spike.exe`, `gamebuddy-tauri-spike.d` and `gamebuddy_tauri_spike.pdb` (no `WebView2Loader.dll` copy is emitted).
+- Binary SHA-256 is not identical across builds of identical source (`8e5dcd90...` was observed for an incremental build of the same source versus `190bdd81...` for the clean build), so binary hashes are not deterministic across builds; record the hash per build if a release manifest needs it.
 
 ### `dumpbin /dependents`
 
 Command:
 
 ```text
-dumpbin.exe -dependents desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe
+dumpbin.exe -dependents E:\gb-lanes\platform-wave2a-auth\desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe
 ```
 
 Exact output:
@@ -96,7 +143,7 @@ Microsoft (R) COFF/PE Dumper Version 14.44.35230.0
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
 
-Dump of file E:\gb-lanes\platform-wave2a-tauri-spike\desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe
+Dump of file E:\gb-lanes\platform-wave2a-auth\desktop-tauri\target\x86_64-pc-windows-msvc\release\gamebuddy-tauri-spike.exe
 
 File Type: EXECUTABLE IMAGE
 
@@ -111,14 +158,15 @@ File Type: EXECUTABLE IMAGE
     bcryptprimitives.dll
     advapi32.dll
     ntdll.dll
+    api-ms-win-core-synch-l1-2-0.dll
     user32.dll
     gdi32.dll
     dwmapi.dll
-    api-ms-win-core-synch-l1-2-0.dll
     imm32.dll
     msimg32.dll
     oleaut32.dll
     api-ms-win-core-winrt-error-l1-1-0.dll
+    bcrypt.dll
     ADVAPI32.dll
     KERNEL32.dll
     WS2_32.dll
@@ -133,11 +181,11 @@ File Type: EXECUTABLE IMAGE
   Summary
 
         4000 .data
-       50000 .pdata
-      1C2000 .rdata
-        4000 .reloc
-        2000 .rsrc
-      51C000 .text
+       55000 .pdata
+      1E1000 .rdata
+        5000 .reloc
+        E000 .rsrc
+      58B000 .text
 ```
 
 **CRT dependency result:** **`VCRUNTIME140.dll` is NOT present** and `msvcp140*.dll` is not present. Only Windows OS Universal CRT forwarders (`api-ms-win-crt-*.dll`) remain, alongside Windows system DLLs.
@@ -146,45 +194,39 @@ Empirical CRT notes:
 
 - A baseline release `rustc` hello-world binary built with the same toolchain depends on `VCRUNTIME140.dll` + `api-ms-win-crt-*.dll`.
 - Tauri 2's `tauri-build` defaults `build.windows.staticVCRuntime` to true and calls `static_vcruntime::metabuild()` (v3.0.0), which links the C startup files and VC runtime statically (`libcmt.lib`, `libvcruntime.lib`) while leaving the UCRT dynamically linked to the OS (`ucrt.lib`). That removes the external `VCRUNTIME140.dll` requirement without needing `+crt-static`.
-- An explicit `RUSTFLAGS="-C target-feature=+crt-static"` release build in a separate `CARGO_TARGET_DIR` also succeeded (exit 0, 75.28 s, 7,546,368 bytes, same dependent DLL list — no `VCRUNTIME140.dll`, still OS UCRT forwarders, no WebView2 static-CRT link conflict). The UCRT remains OS-provided on Windows 10/11 either way.
+- The UCRT remains OS-provided and is present on supported Windows 10/11; clean-machine validation in a VM with no VC++ Redistributable is still required before signing off the zero-VC++-runtime gate.
 
 ### `cargo test`
 
-Command: `cargo test` (inside `desktop-tauri/`, target `x86_64-pc-windows-msvc`).
+Command: `cargo test --target x86_64-pc-windows-msvc` (inside `desktop-tauri/`).
 
-Exact summary and test names (final run):
+Result (final run): **exit 0**, **0 warnings**, `test result: ok. 142 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.89s`.
 
-```text
-running 9 tests
-test bootstrap::tests::parse_launch_url_extracts_and_strips_boot_token ... ok
-test bootstrap::tests::parse_launch_url_rejects_non_whitelisted_shapes ... ok
-test bootstrap::tests::set_cookie_parser_enforces_strict_in_memory_policy ... ok
-test bootstrap::tests::bootstrap_never_returns_success_without_cookie ... ok
-test bootstrap::tests::no_proxy_bootstrap_succeeds_with_proxy_environment_set ... ok
-test bootstrap::tests::bootstrap_decodes_chunked_refusal_response ... ok
-test bootstrap::tests::bootstrap_parses_409_and_header_diagnostic ... ok
-test bootstrap::tests::bootstrap_parses_nested_problem_cause_and_escapes_error_html ... ok
-test job::tests::spawned_child_dies_when_job_handle_closes ... ok
+Test counts by module (16 modules, 142 tests):
 
-test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
-```
+| Module | Tests | Module | Tests |
+| :--- | ---: | :--- | ---: |
+| `bootstrap.rs` | 16 | `release_manifest.rs` | 3 |
+| `companion_switch.rs` | 12 | `rollback.rs` | 8 |
+| `handoff.rs` | 9 | `runtime_supervisor.rs` | 10 |
+| `instance.rs` | 9 | `sha256.rs` | 1 |
+| `job.rs` | 7 | `sidecar_launch.rs` | 11 |
+| `layout.rs` | 12 | `tray_policy.rs` | 11 |
+| `main.rs` | 2 | `update.rs` | 13 |
+| `voice_supervisor.rs` | 11 | `webview_policy.rs` | 7 |
 
-The 9 tests are local black-box probes with a real loopback TCP mock server and a real spawned child process:
+The tests are local black-box probes where possible rather than mocks of the unit under test:
 
-- `no_proxy_bootstrap_succeeds_with_proxy_environment_set` sets `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `http_proxy`, `https_proxy` to `http://127.0.0.1:9` while the mock `127.0.0.1:<port>` server answers `200`; the request still reaches the mock with exact `Host`, `Origin`, and `Content-Type: application/json` headers, proving the proxy environment is ignored. It also asserts no `Cookie:` header and no `csrf` in the request.
-- `bootstrap_parses_409_and_header_diagnostic` proves `409` + `x-gamebuddy-bootstrap-cause` + body `{"code":"state_unavailable","cause":"..."}` is preserved as a structured refusal and rendered in the error HTML.
-- `bootstrap_parses_nested_problem_cause_and_escapes_error_html` proves nested `problem.cause` is parsed and HTML is escaped (`<script>`-style characters cannot execute).
-- `bootstrap_decodes_chunked_refusal_response` proves Node-style chunked responses (the Host's `writeHead` + `end` shape without Content-Length) parse correctly.
-- `set_cookie_parser_enforces_strict_in_memory_policy` proves `HttpOnly; SameSite=Strict; Path=/` is accepted, missing/weakened attributes, `Domain`, and CRLF injection are rejected, and values are redacted from `Debug`.
-- `bootstrap_never_returns_success_without_cookie` proves `200` without `Set-Cookie` fails closed rather than navigating.
-- `parse_launch_url_*` proves the loopback whitelist and token stripping/redaction.
-- `spawned_child_dies_when_job_handle_closes` spawns `ping.exe -n 30 127.0.0.1`, assigns it to a kill-on-close Job, drops the Job handle, and proves the process terminates.
+- **Bootstrap (`bootstrap.rs`)**: real loopback TCP mock server and real spawned children. `no_proxy_bootstrap_succeeds_with_proxy_environment_set` sets `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `http_proxy`, `https_proxy` to `http://127.0.0.1:9` while the mock `127.0.0.1:<port>` server answers `200`; proves the request still reaches the mock with exact `Host`, `Origin`, `Content-Type: application/json`, no `Cookie:`, no `csrf`, and no proxy consultation. Other tests cover 409 + `x-gamebuddy-bootstrap-cause` diagnostics, nested `problem.cause` with HTML escaping, chunked refusal responses, strict cookie attributes/CRLF rejection/redaction, and fail-closed missing cookie.
+- **Sidecar launch (`sidecar_launch.rs`, `job.rs`)**: mock embedded Node runtime + mock Host over real pipes and a real kill-on-close Job Object; proves successful bootstrap handshake, duplicate-live-host refusal with tray guidance, timeout/invalid-frame/child-exit failures returning error HTML with redacted stderr, delivery of the declared environment allowlist, and child tree cleanup on Job drop.
+- **Policy and layout (`webview_policy.rs`, `tray_policy.rs`, `layout.rs`, `rollback.rs`, `update.rs`, `release_manifest.rs`, `runtime_supervisor.rs`, `instance.rs`, `handoff.rs`, `sha256.rs`)**: pure policy/contract tests plus filesystem fixtures under temp roots (including reparse-boundary and crash-journal recovery cases) and FIPS SHA-256 vectors.
+- **Unwired flows (`companion_switch.rs`, `voice_supervisor.rs`)**: schema/verdict/reconciliation tests and retained-file pruning tests, all local with synthetic temp roots and credentials-free fixtures.
 
 ## P0 findings and residual risks for the Day 1–5 Decision Memo
 
-1. **Tauri 2 release build is unblocked on this machine and produces a small shell.** Full GUI release `.exe` compiled in 75.6 s clean and is 7.197 MiB. No Tauri / WebView2 SDK / license / network block was encountered. Initial `cargo fetch` requires crates.io (or a vendored cache); the build itself did not require WebView2 SDK installation (`webview2-com-sys 0.39.1` supplied the loader; the `.exe` has no `WebView2Loader.dll` dependency and the release dir emits no loader copy).
-2. **CRT strategy defaults cleanly:** Tauri's static-VCRuntime path removes `VCRUNTIME140.dll`; `api-ms-win-crt-*.dll` forwarders remain and depend on the OS UCRT (present on supported Windows 10/11). Clean-machine validation in a VM with no VC++ Redistributable is still required before signing off the zero-VC++-runtime gate; this spike only proves the PE dependency table.
-3. **Real GUI/WebView2 path is compiled but not live-smoke-tested against the Node Host.** Unit tests exercise the loopback HTTP mock, URL parser, cookie parser, and Job Object. The WebView2 `CookieManager` injection and data-URL error view compile and match the Tauri 2 API, but a real window launch with the production Host handshake / cookie injection and an actual 409 error view remains Day 2 P0 verification. In particular, confirm WebView2 accepts the `data:text/html;charset=utf-8,...` error page; fallback is a local bundled error route if needed.
-4. **Job Object assignment race:** `JobObject::assign_child` assigns an already-spawned `std::process::Child`. For production Sidecar spawn, create the process suspended (`CREATE_SUSPENDED`), assign it to the Job, then resume its main thread so no grandchild can escape before assignment. Steam Job coexistence (Day 4 P0) and 0-mis-kill external Adapter EOF handling are not yet measured.
-5. **Navigation/download policy not yet wired:** this spike proves zero remote IPC capability configuration and sanitized bootstrap URL, but the production `on_navigation`/download/non-loopback interception, CSP inheritance checks, and `owner=attached` handoff validation from §3.1/§3.2 are still open Day 2/3 work.
-6. **Build hygiene:** release builds emit 6 non-fatal `dead_code` warnings (3 in test profile) because unit-tested helper APIs are not all consumed by the minimal `main.rs`. Binary SHA-256 was not identical across clean builds of the same source size; if release manifests require reproducible hashes, add deterministic linker flags (`/Brepro`) or record the hash per build.
+1. **Tauri 2 release build is unblocked on this machine and produces a small shell.** Full GUI release `.exe` compiled clean in 59.6 s and is 7.817 MiB. No Tauri / WebView2 SDK / license / network block. Initial `cargo fetch` requires crates.io (or a vendored cache); the build itself does not require WebView2 SDK installation (`webview2-com-sys 0.39.1` supplied the loader; the `.exe` has no `WebView2Loader.dll` dependency and the release dir emits no loader copy).
+2. **CRT strategy defaults cleanly:** Tauri's static-VCRuntime path removes `VCRUNTIME140.dll`; `api-ms-win-crt-*.dll` forwarders remain and depend on the OS UCRT (present on supported Windows 10/11). Clean-machine validation in a VM with no VC++ Redistributable is still required before signing off the zero-VC++-runtime gate; this repo only proves the PE dependency table.
+3. **Real GUI/WebView2 path is compiled but not live-smoke-tested against a real installed Host here.** Unit tests exercise the loopback HTTP mock, URL parser, cookie parser, WebView2 policy predicates, Job Object and the installed-Host spawn/handshake via a mock Node runtime and mock Host over real pipes. The WebView2 `CookieManager` injection and data-URL error view compile and match the Tauri 2 API, but a real window launch with the production Host handshake / cookie injection / navigation guards / 409 error view remains live verification work. In particular, confirm WebView2 accepts the `data:text/html;charset=utf-8,...` error page; fallback is a local bundled error route if needed.
+4. **Wave 2a cutover is incomplete and the wiring table above is the remaining work.** Modules still not wired to the production `main.rs` path include `companion_switch.rs`, `voice_supervisor.rs`, the update check/stage/signature/apply flow in `update.rs`/`release_manifest.rs`, rollback restore/swap in `rollback.rs`, primary-instance lease/intent in `instance.rs`, handoff result recording in `handoff.rs`, `layout::validate_on_disk`, `runtime_supervisor` shutdown budget, and several test/helper-only APIs. They remain behind `#![cfg_attr(not(test), allow(dead_code))]` until their owning startup/cutover paths exist. Do not wire un-sandboxed `update.rs` or `voice_supervisor.rs` flows blindly; each needs its cutover design and live gate.
+5. **Build hygiene:** release builds now emit **0 warnings** (verified after removing the stale `allow(dead_code)` from `sha256.rs` and `webview_policy.rs`); the remaining module-level `allow(dead_code)` attributes are intentional debt tied to the unwired modules in the table. Binary SHA-256 is not deterministic across builds; if release manifests require reproducible hashes, add deterministic linker flags (`/Brepro`) or record the hash per build.
+6. **Job Object / external process boundary:** production sidecar spawn uses suspended creation → Job assignment → resume, but Steam Job coexistence (Day 4 P0) and 0-mis-kill external Adapter EOF handling are still not measured. Only the Tauri-spawned Sidecar is placed in the Job.

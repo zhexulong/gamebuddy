@@ -1,5 +1,3 @@
-#![cfg_attr(not(test), allow(dead_code))]
-
 const LOOPBACK_HOST: &str = "127.0.0.1";
 const ERROR_DATA_URL_PREFIX: &str = "data:text/html;charset=utf-8,";
 const ALLOWED_DATA_EXPORT_MEDIA_TYPES: [&str; 8] = [
