@@ -600,6 +600,17 @@ export function CharacterWorldBookPanel({
         <h3>{labels.worldBookTitle}</h3>
         <p className="management-settings-hint">{labels.worldBookHint}</p>
         <p>{labels.worldBookUnavailable}</p>
+        <button
+          type="button"
+          className="small-button"
+          data-world-book-retry
+          onClick={() => {
+            setView({ kind: "loading" });
+            void (async () => setView(await readOnce()))();
+          }}
+        >
+          {problemLabels.problemRetryRead}
+        </button>
       </section>
     );
   }

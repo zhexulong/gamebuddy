@@ -1402,20 +1402,23 @@ export function CharactersPanel({
                         <div key={`${variant.label}\u0000${index}`} className="opening-variant-row">
                           <div className="opening-variant-header">
                             <label className="management-settings-label" htmlFor={`opening-variant-${index}-text`}>
-                              {labels.openingVariantText} #{index + 1}
+                              {openingVariants.value.length > 1
+                                ? `${labels.openingVariantText} #${index + 1}`
+                                : labels.openingVariantText}
                             </label>
-                            <button
-                              type="button"
-                              className="small-button"
-                              disabled={openingVariants.value.length <= 1}
-                              onClick={() =>
-                                openingVariants.type(
-                                  openingVariants.value.filter((_, itemIndex) => itemIndex !== index),
-                                )
-                              }
-                            >
-                              {labels.discard}
-                            </button>
+                            {openingVariants.value.length > 1 && (
+                              <button
+                                type="button"
+                                className="small-button"
+                                onClick={() =>
+                                  openingVariants.type(
+                                    openingVariants.value.filter((_, itemIndex) => itemIndex !== index),
+                                  )
+                                }
+                              >
+                                {labels.discard}
+                              </button>
+                            )}
                           </div>
                           <textarea
                             id={`opening-variant-${index}-text`}

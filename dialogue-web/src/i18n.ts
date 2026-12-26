@@ -556,6 +556,7 @@ const en = {
   modelProfilesChat: "Chat",
   modelProfilesGame: "Game companion",
   modelProfilesThinkingLevel: "Thinking level",
+  connectionDefaultThinkingLevel: "Default thinking",
   // One phrasing for the thinking-level field of every record that has one, so the three
   // controls on Settings cannot read as three indistinguishable fields: the record's own name
   // goes into the sentence. A surface editor passes its heading (`modelProfilesChat` /
@@ -1056,7 +1057,7 @@ const en = {
   presetImportInvalid: "That file is not a valid preset JSON.",
   presetImportDuplicate: "A preset with that name is already imported.",
   presetActionFailed: "The preset could not be updated.",
-  presetEntriesLine: "Entries: {{total}} · {{enabled}} enabled · {{disabled}} disabled",
+  presetEntriesLine: "{{enabled}} / {{total}} enabled",
   presetDisabledTitle: "Disabled entries",
   presetDisabledNone: "No entry is switched off.",
   presetUnfilledTitle: "Empty markers",
@@ -1429,7 +1430,6 @@ const en = {
   // co-op night floor is read once, at embodiment initialisation, so it waits for the
   // next world load. A field that cannot be changed at all is not offered.
   gameSettingsTitle: "Companion settings",
-  gameSettingsIntro: "What the companion may do on your farm.",
   gameSettingsActionPolicyTitle: "What the companion may do",
   gameSettingsActionPolicyHint:
     "Switch off anything you would rather she never touched. A change takes effect within a few seconds, even while the game is running.",
@@ -1875,6 +1875,7 @@ const zh: Messages = {
   modelProfilesChat: "聊天",
   modelProfilesGame: "游戏陪玩",
   modelProfilesThinkingLevel: "思考强度",
+  connectionDefaultThinkingLevel: "默认思考强度",
   thinkingLevelOf: "{{record}}思考强度",
   modelProfilesRecommended: "建议模型",
   modelProfilesApply: "保存",
@@ -2234,7 +2235,7 @@ const zh: Messages = {
   presetImportInvalid: "该文件不是有效的预设 JSON。",
   presetImportDuplicate: "已导入过同名预设。",
   presetActionFailed: "无法更新预设。",
-  presetEntriesLine: "条目：{{total}} · {{enabled}} 启用 · {{disabled}} 关闭",
+  presetEntriesLine: "{{enabled}} / {{total}} 条已启用",
   presetDisabledTitle: "已关闭条目",
   presetDisabledNone: "没有已关闭的条目。",
   presetUnfilledTitle: "空内容标记",
@@ -2503,7 +2504,6 @@ const zh: Messages = {
   // 重新读取，所以对运行中的游戏生效；联机夜晚人数只在角色初始化时读取一次，因此要等下
   // 一次世界载入。根本改不了的字段不提供。
   gameSettingsTitle: "伙伴设置",
-  gameSettingsIntro: "伙伴在你的农场上能做什么。",
   gameSettingsActionPolicyTitle: "伙伴可以做什么",
   gameSettingsActionPolicyHint: "关掉你不希望她碰的事情。游戏运行中保存后，几秒内就会生效。",
   // 这一行是整块区域的摘要：不管名单是什么样子它都成立，所以不用读完（或滚完）二十一行，就能知道这份设置还剩下多少。

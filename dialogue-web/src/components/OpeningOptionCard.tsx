@@ -87,7 +87,7 @@ export function OpeningOptionCard({
         <div className="opening-option-footer">
           <button
             type="button"
-            className="opening-option-commit small-button primary"
+            className="opening-option-commit small-button"
             data-testid="opening-option-commit"
             onClick={onUse}
           >

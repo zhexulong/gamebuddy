@@ -146,28 +146,30 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
           <span className="chat-search-counter" role="status" data-testid="chat-search-counter">
             {counter}
           </span>
-          <button
-            type="button"
-            className="icon-button-small chat-search-action"
-            aria-label={labels.chatSearchPrev}
-            title={labels.chatSearchPrev}
-            data-testid="chat-search-prev"
-            disabled={!hasHits}
-            onClick={() => selectHitAt(selectedIndex - 1)}
-          >
-            <ChevronUp size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="icon-button-small chat-search-action"
-            aria-label={labels.chatSearchNext}
-            title={labels.chatSearchNext}
-            data-testid="chat-search-next"
-            disabled={!hasHits}
-            onClick={() => selectHitAt(selectedIndex + 1)}
-          >
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
+          {hasHits && (
+            <>
+              <button
+                type="button"
+                className="icon-button-small chat-search-action"
+                aria-label={labels.chatSearchPrev}
+                title={labels.chatSearchPrev}
+                data-testid="chat-search-prev"
+                onClick={() => selectHitAt(selectedIndex - 1)}
+              >
+                <ChevronUp size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="icon-button-small chat-search-action"
+                aria-label={labels.chatSearchNext}
+                title={labels.chatSearchNext}
+                data-testid="chat-search-next"
+                onClick={() => selectHitAt(selectedIndex + 1)}
+              >
+                <ChevronDown size={16} aria-hidden="true" />
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="icon-button-small chat-search-action"

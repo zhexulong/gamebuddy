@@ -1,0 +1,151 @@
+/* Visual polish round 10: verified Benchmarker v10 fixes.
+   All rules sit inside `theme.polish` and consume only declared design tokens. */
+
+@layer theme.polish {
+  /* Thin translucent scrollbars across WebView2 scrollable surfaces. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-disabled) 38%, transparent) transparent;
+  }
+
+  /* Single soft focus ring on floating composer + breathing room on narrow viewports. */
+  .composer-container {
+    padding: 6px 8px 6px 12px;
+  }
+
+  .composer-container:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border-subtle));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+
+  .composer-textarea {
+    padding: 6px 0 6px 6px;
+  }
+
+  @media (max-width: 640px) {
+    .composer-section {
+      padding-inline: var(--space-3);
+    }
+  }
+
+  /* Overflow action menu opens downward so it never covers the message body above. */
+  .message-more-menu {
+    inset-block-start: calc(100% + var(--space-1));
+    inset-block-end: auto;
+    inset-inline-end: 0;
+    inset-inline-start: auto;
+    z-index: 20;
+    border-color: var(--border-subtle);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Continued companion rows have no author header: keep edit pencil quiet until hover/focus. */
+  .message.message-continued > .message-body > .message-header {
+    min-height: 0;
+    margin-bottom: 0;
+    justify-content: flex-end;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .message.message-continued > .message-body > .message-header .message-edit-hint {
+      opacity: 0;
+      transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
+    }
+
+    .message.message-continued:hover > .message-body > .message-header .message-edit-hint,
+    .message.message-continued:focus-within > .message-body > .message-header .message-edit-hint {
+      opacity: 1;
+    }
+  }
+
+  /* Quiet metadata caption instead of disabled-button-like bordered pill. */
+  .message-body > .message-answered-earlier {
+    padding: 0;
+    border: none;
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+
+  /* Quiet borderless inline feedback for drawer save/avatar status notices. */
+  .context-panel .success-banner,
+  [data-companion-avatar-notice].success-banner {
+    padding: var(--space-1) 0;
+    border: none;
+    background-color: transparent;
+    color: var(--success);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: none;
+  }
+
+  /* Separate Chats tabs from New/Import actions so 400px drawers never crowd one row. */
+  .chats-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  .chats-toolbar .chats-filter-bar {
+    width: 100%;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .chats-toolbar .button-group {
+    justify-content: flex-start;
+  }
+
+  /* Clearer active row accent in Sessions drawer. */
+  .chat-item-card[aria-current="true"],
+  .chat-item-card[data-selected="true"] {
+    background-color: var(--surface-accent);
+    box-shadow: inset 3px 0 0 0 var(--accent-solid);
+  }
+
+  /* Opening picker options use quiet secondary buttons with gentle hover accent. */
+  .opening-option-commit.small-button:hover:not(:disabled) {
+    background-color: var(--surface-accent);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+    color: var(--text-primary);
+  }
+
+  /* Full-width underline on top-level sub-navigation tabs. */
+  .characters-workbench-tabs,
+  .settings-tabs {
+    width: 100%;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  /* Avoid double scrollbar inside Characters voice directive textarea. */
+  .characters-workbench textarea[id*="voice"] {
+    field-sizing: content;
+    min-height: 112px;
+    max-height: 280px;
+  }
+
+  /* Companion world book: clamp closed previews and avoid repeating body text when expanded. */
+  [data-companion-world-book-entry] .companion-world-book-entry-summary {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  [data-companion-world-book-entry]:has([data-companion-world-book-entry-text][open])
+    .companion-world-book-entry-summary {
+    display: none;
+  }
+
+  /* Warmer centered reading rhythm for Memory notebook empty & populated states. */
+  .tavern-memory-section {
+    max-width: 720px;
+    margin-inline: auto;
+  }
+
+  .memory-notebook {
+    padding: var(--space-5);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--surface-accent) 26%, var(--surface-card));
+  }
+}

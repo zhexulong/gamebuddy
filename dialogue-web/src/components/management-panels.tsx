@@ -1209,7 +1209,7 @@ export function ConnectionRow({
             )}
             <div className="connection-control-field">
               <span className="connection-control-label" aria-hidden="true">
-                {labels.modelProfilesThinkingLevel}
+                {labels.connectionDefaultThinkingLevel}
               </span>
               <label className="visually-hidden" htmlFor={`connection-level-${connection.connectionId}`}>
                 {recordLabel(labels.thinkingLevelOf, connection.label)}

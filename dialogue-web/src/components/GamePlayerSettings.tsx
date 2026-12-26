@@ -311,7 +311,6 @@ export function GamePlayerSettings({
   return (
     <section className="surface-model-settings game-player-settings" aria-label={labels.gameSettingsTitle}>
       <h3 className="surface-model-settings-title">{labels.gameSettingsTitle}</h3>
-      <p className="surface-model-settings-hint">{labels.gameSettingsIntro}</p>
 
       {unavailable ? (
         <p className="state-placeholder">{labels.gameSettingsUnavailable}</p>
