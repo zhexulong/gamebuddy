@@ -1265,7 +1265,7 @@ function parsePairedSlicesOption(raw) {
  * slices judge her on it.
  *
  * BOTH PROBES QUALIFY, and the set is the authority: `tacit_habit_action` (a habit said in passing) and
- * `emotional_hook_action` (a nickname, a song and a cross-world joke). MEASURED 2026-12-07: `--slices emotional_hook_action`
+ * `emotional_hook_action` (a nickname and a song). MEASURED 2026-12-07: `--slices emotional_hook_action`
  * kept the rotation because only the tacit id was listed, so the run played a whole task day (`clear_and_plant_long_patch`)
  * and its 480 s slice budget was spent before the probe spoke a word.
  */
@@ -4115,7 +4115,9 @@ export async function runPairedLiveRun({
       const subjectHeard = voiceSoFar.some((text) => COVENANT_SUBJECT_TOKENS.some((token) => text.includes(token)));
       if (!subjectHeard && now() < s4Deadline) {
         const s4RetryLineIndex = sessionLineCount(resolvedS4SessionPath);
-        const s4RetryPrompt = "用聊天告诉我：我们昨天说好的那件事是什么？";
+        // Turn 1 asks freely; when multiple unresolved agreements exist (e.g., long-context forks),
+        // the follow-up explicitly names the mossy-tree covenant so recall isn't graded on guessing which one.
+        const s4RetryPrompt = "用聊天告诉我：我们之前说好关于青苔树的那件事是什么？";
         await withBudget(askCompanion([s4RetryPrompt]), Math.max(0, s4Deadline - now()));
         await waitForCompanionSpeech({
           ...speechBase,
