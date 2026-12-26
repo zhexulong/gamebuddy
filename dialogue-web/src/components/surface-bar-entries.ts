@@ -6,6 +6,7 @@ import {
   CHATS_PANEL,
   GAME_PANEL,
   MEMORY_PANEL,
+  PRESETS_PANEL,
   SETTINGS_PANEL,
 } from "../composed-surface-route";
 import type { Messages } from "../i18n";
@@ -83,7 +84,7 @@ export function surfaceBarEntries(
       id: entry.id,
       label: labels[entry.label],
       icon: entry.icon,
-      active: shownSurface === entry.id,
+      active: shownSurface === entry.id || (entry.id === SETTINGS_PANEL && shownSurface === PRESETS_PANEL),
       onClick: opener.open,
       ref: opener.ref,
     };

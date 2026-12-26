@@ -56,6 +56,13 @@ const VOICE_REQUIRED_FIELDS = ["text"] as const;
 const PERSONA_REQUIRED_FIELDS = ["name"] as const;
 const SCENARIO_REQUIRED_FIELDS = ["name", "description"] as const;
 
+const CHARACTERS_NAV_TARGETS = [
+  { id: "characters-section-persona", selector: "[data-persona-editor], [data-character-voice]" },
+  { id: "characters-section-opening", selector: "[data-opening-editor]" },
+  { id: "characters-section-import", selector: "[data-card-import]" },
+  { id: "characters-section-worldbook", selector: "[data-companion-world-book], [data-world-book]" },
+] as const;
+
 /**
  * One profile form's press, and the two facts it produces.
  *
@@ -765,21 +772,52 @@ export function CharactersPanel({
       ? ""
       : (companionList.companions.find((entry) => entry.handle === chosenHandle)?.name ?? "");
 
-  const navItems = [
-    {
-      id: "characters-section-persona",
-      selector: "[data-persona-editor], [data-character-voice]",
-      label: labels.personaTitle,
-    },
-    { id: "characters-section-opening", selector: "[data-opening-editor]", label: labels.openingTitle },
-    { id: "characters-section-import", selector: "[data-card-import]", label: labels.charactersNavCard },
-    {
-      id: "characters-section-worldbook",
-      selector: "[data-companion-world-book], [data-world-book]",
-      label: labels.charactersNavWorldBook,
-    },
-  ] as const;
-  const [activeNav, setActiveNav] = useState<string>(navItems[0].id);
+  const navLabels = {
+    "characters-section-persona": labels.personaTitle,
+    "characters-section-opening": labels.openingTitle,
+    "characters-section-import": labels.charactersNavCard,
+    "characters-section-worldbook": labels.charactersNavWorldBook,
+  } as const;
+  const navRef = useRef<HTMLDivElement>(null);
+  const [activeNav, setActiveNav] = useState<string>(CHARACTERS_NAV_TARGETS[0].id);
+
+  useEffect(() => {
+    const scroller = navRef.current?.closest(".surface-content") ?? null;
+    const scrollTarget: EventTarget = scroller ?? window;
+    let frame = 0;
+    const updateActive = (): void => {
+      frame = 0;
+      const navBottom = navRef.current?.getBoundingClientRect().bottom ?? 0;
+      const threshold = navBottom + 24;
+      let current: string = CHARACTERS_NAV_TARGETS[0].id;
+      let lastMounted: string = current;
+      let lastBottom = 0;
+      for (const item of CHARACTERS_NAV_TARGETS) {
+        const el = document.getElementById(item.id) ?? document.querySelector<HTMLElement>(item.selector);
+        if (el === null) continue;
+        const rect = el.getBoundingClientRect();
+        lastMounted = item.id;
+        lastBottom = rect.bottom;
+        if (rect.top <= threshold) current = item.id;
+      }
+      const viewportBottom = scroller !== null ? scroller.getBoundingClientRect().bottom : window.innerHeight;
+      if (scroller !== null && scroller.scrollTop > 0 && lastBottom > 0 && lastBottom <= viewportBottom + 4) {
+        current = lastMounted;
+      }
+      setActiveNav((prev) => (prev === current ? prev : current));
+    };
+    const onScroll = (): void => {
+      if (frame === 0) frame = window.requestAnimationFrame(updateActive);
+    };
+    updateActive();
+    scrollTarget.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    return () => {
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      scrollTarget.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [companionList]);
 
   const jumpToSection = (id: string, selector: string): void => {
     setActiveNav(id);
@@ -965,8 +1003,8 @@ export function CharactersPanel({
               </p>
             )}
           </section>
-          <div className="characters-workbench-nav" data-characters-nav>
-            {navItems.map((item) => (
+          <div ref={navRef} className="characters-workbench-nav" data-characters-nav>
+            {CHARACTERS_NAV_TARGETS.map((item) => (
               <a
                 key={item.id}
                 href={`#${item.id}`}
@@ -977,7 +1015,7 @@ export function CharactersPanel({
                   jumpToSection(item.id, item.selector);
                 }}
               >
-                {item.label}
+                {navLabels[item.id]}
               </a>
             ))}
           </div>

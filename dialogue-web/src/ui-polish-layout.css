@@ -232,4 +232,62 @@
     padding: 0 10px;
     font-size: 12px;
   }
+
+  /* 24. Segmented thinking-level selector (light & dark distinct active pill). */
+  .model-profile-editor .model-profile-presets {
+    background-color: var(--surface-elevated);
+    padding: 3px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    gap: 2px;
+  }
+
+  .model-profile-editor .model-profile-preset-btn {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--text-secondary);
+  }
+
+  .model-profile-editor .model-profile-preset-btn[aria-pressed="true"] {
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font-weight: 600;
+    border-color: color-mix(in srgb, var(--border-strong) 70%, transparent);
+    box-shadow: var(--shadow-card);
+  }
+
+  :root[data-theme="dark"] .model-profile-editor .model-profile-presets {
+    background-color: var(--surface-canvas);
+  }
+
+  :root[data-theme="dark"] .model-profile-editor .model-profile-preset-btn[aria-pressed="true"] {
+    background-color: var(--surface-elevated);
+    border-color: var(--border-strong);
+  }
+
+  /* 25. Keep Settings active-connection read-back aligned inside its track. */
+  .management-settings-details,
+  .management-settings-details > div,
+  .management-settings-details dd {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .management-settings-details {
+    box-sizing: border-box;
+    width: 100%;
+  }
+
+  [data-connection-active] {
+    padding-inline: var(--space-3);
+  }
+
+  .management-settings-details dt {
+    flex: 0 0 auto;
+  }
+
+  .management-settings-details dd {
+    overflow-wrap: anywhere;
+  }
 } /* end @layer theme.polish */

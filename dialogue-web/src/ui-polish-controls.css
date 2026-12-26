@@ -58,7 +58,7 @@
     font-weight: 600;
   }
 
-  .small-button:not(.primary):not(.danger):not(:disabled),
+  .small-button:not(.primary):not(.danger):not(.model-profile-preset-btn):not(:disabled),
   .game-action:not(.primary):not(.danger):not(:disabled),
   .game-secondary-action:not(:disabled) {
     background-color: var(--surface-card);
@@ -94,14 +94,14 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .small-button:not(.primary):not(.danger):hover:not(:disabled),
+    .small-button:not(.primary):not(.danger):not(.model-profile-preset-btn):hover:not(:disabled),
     .game-action:not(.primary):not(.danger):hover:not(:disabled),
     .game-secondary-action:hover:not(:disabled) {
       background-color: color-mix(in srgb, var(--accent) 7%, var(--surface-card));
       border-color: color-mix(in srgb, var(--accent) 32%, var(--border-control));
     }
 
-    .small-button:not(.primary):not(.danger):active:not(:disabled),
+    .small-button:not(.primary):not(.danger):not(.model-profile-preset-btn):active:not(:disabled),
     .game-action:not(.primary):not(.danger):active:not(:disabled) {
       background-color: color-mix(in srgb, var(--accent) 12%, var(--surface-card));
     }
@@ -145,6 +145,7 @@
 
   .chats-toolbar > .button-group {
     align-self: center;
+    padding-block: var(--space-1);
   }
 
   .chats-filter-bar {
