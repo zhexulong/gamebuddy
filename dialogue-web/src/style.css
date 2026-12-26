@@ -520,26 +520,6 @@
     z-index: 10;
   }
 
-  .app-bar-brand {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: 0 0 auto;
-    min-width: 0;
-    font-weight: 600;
-    font-size: 15px;
-    color: var(--text-primary);
-  }
-
-  /* The wordmark is the first thing to go when the bar gets narrow; the brand
-   mark and the companion stay (design/26 §7.1, 375 px compact app bar). */
-  .app-bar-brand-name {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-primary);
-    white-space: nowrap;
-  }
-
   /* The app-bar title is the one element every shell shares; it takes the
    remaining width and ellipsises, so a long companion or chat name never
    pushes the app-bar actions out of the viewport. */
@@ -549,20 +529,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .app-bar-brand-mark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: var(--radius-xs);
-    background-color: var(--accent-solid);
-    color: var(--on-accent);
-    font-size: 12px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
   }
 
   .app-bar-companion {
@@ -3592,15 +3558,6 @@
     }
     to {
       transform: translateX(0);
-    }
-  }
-
-  /* The wordmark is the bar's own, so it retires on the bar's width (the shell is the container,
-   above). The three rules beside it in the 640 block below are the window's: the drawer takes
-   the whole window, and the transcript's measure is a fraction of the surface's. */
-  @container (max-width: 660px) {
-    .app-bar-brand-name {
-      display: none;
     }
   }
 

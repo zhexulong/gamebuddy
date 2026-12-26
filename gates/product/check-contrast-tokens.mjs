@@ -191,7 +191,7 @@ export const CONTRAST_PAIRS = [
     fg: "text-primary",
     bg: "surface-panel",
     min: BODY_TEXT,
-    why: "the app bar paints `--surface-panel` and `.app-bar-brand-name` sets `--text-primary` inside it",
+    why: "the app bar paints `--surface-panel` and `.app-bar-title` sets `--text-primary` inside it",
   },
   {
     fg: "text-primary",
@@ -311,7 +311,7 @@ export const CONTRAST_PAIRS = [
     fg: "on-accent",
     bg: "accent-solid",
     min: BODY_TEXT,
-    why: "`.send-button`, `.app-bar-brand-mark`, `.game-action.primary`: ink on a filled accent control",
+    why: "`.send-button`, `.game-action.primary`: ink on a filled accent control",
   },
   {
     fg: "on-accent",

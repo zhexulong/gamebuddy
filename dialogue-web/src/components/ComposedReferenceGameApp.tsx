@@ -1359,8 +1359,6 @@ export function ComposedReferenceGameApp() {
         {view.kind === "ready" && shellCsrfToken !== null && (
           <>
             <AppBar
-              brandMark={labels().appMark}
-              brandLabel={labels().appName}
               companionName={mountedChat?.companion.name ?? ""}
               surfaceName={shownSurfaceName}
               companionHandle={mountedChat?.companion.handle ?? null}

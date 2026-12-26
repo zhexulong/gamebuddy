@@ -21,10 +21,6 @@ import type { TavernConnectionThinkingLevelV1 } from "./model-thinking-levels.ge
 const STORAGE_KEY = "gamebuddy.tavern.ui-locale";
 
 const en = {
-  // The product's own name, and nothing more: the architecture noun behind it is
-  // internal vocabulary a player never needs, and printing it beside the brand
-  // made the app bar read as two products.
-  appName: "GameBuddy",
   skipToChat: "Skip to chat",
   readOnlyChat: "Read-only chat",
   online: "Online",
@@ -1077,8 +1073,7 @@ const en = {
   samplingTemperatureUnavailable:
     "This version of GameBuddy does not offer the sampler setting, so it cannot show or change it.",
 
-  // Shell (design/104 §2): brand mark, single contextual drawer, panel groups.
-  appMark: "GB",
+  // Shell (design/104 §2): single contextual drawer, panel groups.
   chatPanel: "Chat",
   gamePanel: "Game",
   chatsPanel: "Chats",
@@ -1466,7 +1461,6 @@ type MessageKey = keyof typeof en;
 export type Messages = Readonly<Record<MessageKey, string>>;
 
 const zh: Messages = {
-  appName: "GameBuddy",
   skipToChat: "跳至聊天内容",
   readOnlyChat: "只读会话",
   online: "在线",
@@ -2207,8 +2201,7 @@ const zh: Messages = {
   samplingTemperatureSave: "保存温度",
   samplingTemperatureUnavailable: "这个版本的 GameBuddy 没有提供采样设置，因此这里无法显示或修改。",
 
-  // 外壳（design/104 §2）：品牌标记、唯一上下文抽屉、面板分组。
-  appMark: "GB",
+  // 外壳（design/104 §2）：唯一上下文抽屉、面板分组。
   chatPanel: "聊天",
   gamePanel: "游戏",
   chatsPanel: "会话",

@@ -292,7 +292,6 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
     peers: number;
     fold: boolean;
     statusWord: string;
-    wordmark: string;
   }[] = [];
 
   for (const width of SWEPT_WIDTHS) {
@@ -300,9 +299,8 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
     const reading = await page.evaluate(() => {
       const title = document.querySelector<HTMLElement>(".app-bar-title");
       const label = document.querySelector<HTMLElement>(".app-bar-status-label");
-      const wordmark = document.querySelector<HTMLElement>(".app-bar-brand-name");
       const trigger = document.querySelector<HTMLElement>(".app-bar-more-trigger");
-      if (title === null || label === null || wordmark === null) throw new Error("the app bar is not mounted");
+      if (title === null || label === null) throw new Error("the app bar is not mounted");
       const laidOut = (element: HTMLElement): boolean => getComputedStyle(element).display !== "none";
       return {
         title: Math.round(title.getBoundingClientRect().width),
@@ -318,7 +316,6 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
         ).length,
         fold: trigger !== null && laidOut(trigger),
         statusWord: getComputedStyle(label).display,
-        wordmark: getComputedStyle(wordmark).display,
       };
     });
     readings.push({ width, ...reading });
@@ -330,7 +327,7 @@ test("the app bar never truncates the companion's name, nor widens the page, at 
     expect(
       reading.overBy,
       `at ${width}px the companion's name is ${reading.overBy}px wider than the ${reading.clientWidth}px the bar gave it ` +
-        `(peers ${reading.peers}, fold ${reading.fold}, status word ${reading.statusWord}, wordmark ${reading.wordmark})`,
+        `(peers ${reading.peers}, fold ${reading.fold}, status word ${reading.statusWord})`,
     ).toBeLessThanOrEqual(1);
     expect(reading.title, `at ${width}px the companion's name is not rendered at all`).toBeGreaterThan(0);
     expect(

@@ -5,10 +5,11 @@ import { CompanionAvatar } from "./CompanionAvatar";
 /**
  * The shared application bar (design/26 §4.1, design/104 §2).
  *
- * Reading order is the documented one and is the same in every shell:
- * brand mark, active companion with its monogram, the connection/turn status,
- * then the affordances for the contextual panels. It is a single 56 px row
- * (`--appbar-height`) so the conversation below keeps its height.
+ * Reading order starts directly with the active companion (avatar + name,
+ * preceded by the surface name while the bar is narrow), then the
+ * connection/turn status, and finally the affordances for the contextual
+ * panels. It is a single 56 px row (`--appbar-height`) so the conversation
+ * below keeps its height.
  *
  * - `surfaceName` is the surface occupying the main region, drawn in the
  *   companion block only while the bar is too narrow to name a surface with its
@@ -24,8 +25,8 @@ import { CompanionAvatar } from "./CompanionAvatar";
  *   control to be *absent* rather than presented as a disabled Tavern
  *   lookalike, so a profile that mounts no Chats/Characters/World Info/Settings
  *   panel passes no entry for them instead of a greyed-out button.
- * - The mark and the status text are catalog values, never literals: the entry
- *   is visible at every locale (design/26 §5.1).
+ * - The status text is a catalog value, never a literal: the entry is visible
+ *   at every locale (design/26 §5.1).
  * - `fold` moves the bar's trailing entries into one disclosure on a narrow
  *   bar instead of shrinking them. The owner's 400 px strip carries six peers,
  *   which is more control than bar: at that width the rail squeezed the
@@ -53,9 +54,6 @@ export type AppBarEntry = Readonly<{
 }>;
 
 export type AppBarProps = Readonly<{
-  /** The brand monogram, e.g. `GB`. */
-  brandMark: string;
-  brandLabel: string;
   companionName: string;
   /**
    * The surface occupying the main region, by its catalogue word (`labels().chatPanel`).
@@ -128,8 +126,6 @@ export type AppBarProps = Readonly<{
 }>;
 
 export function AppBar({
-  brandMark,
-  brandLabel,
   companionName,
   surfaceName,
   companionHandle,
@@ -145,7 +141,7 @@ export function AppBar({
   // or an extension-area character is never half a surrogate pair - and an unnamed
   // companion falls back to the brand mark, which is a name this bar already has.
   // `CompanionAvatar` owns the picture-or-monogram choice itself.
-  const avatarName = companionName.trim().length === 0 ? brandMark : companionName.trim();
+  const avatarName = companionName.trim().length === 0 ? surfaceName.trim() : companionName.trim();
 
   // The shared dot's paint for this bar's claim (style.css). `undefined` leaves the base
   // `.status-dot` rule - which is `--success` - and is right in exactly one case, `idle`.
@@ -253,13 +249,6 @@ export function AppBar({
 
   return (
     <header className="app-bar">
-      <div className="app-bar-brand">
-        <span className="app-bar-brand-mark" aria-hidden="true">
-          {brandMark}
-        </span>
-        <span className="app-bar-brand-name">{brandLabel}</span>
-      </div>
-
       <div className="app-bar-companion">
         <CompanionAvatar handle={companionHandle} name={avatarName} className="avatar-small" digest={companionDigest} />
         {/* The surface's own word, in the row rather than in a band of its own (style.css draws it

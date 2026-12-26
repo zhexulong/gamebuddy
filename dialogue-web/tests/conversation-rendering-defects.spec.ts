@@ -408,9 +408,10 @@ test("defect 4: the first screen's title stack is collapsed and the void is guid
     };
     const timeline = document.querySelector<HTMLElement>(".timeline");
     const anchor = document.querySelector<HTMLElement>("[data-empty-anchor]");
+    const appBar = document.querySelector<HTMLElement>(".app-bar");
     return {
       stack: {
-        appBarBrand: read(".app-bar-brand-name"),
+        appBarText: (appBar?.textContent ?? "").trim(),
         appBarCompanion: read(".app-bar-title"),
         surfaceHeading: read(".surface-header h2"),
         titleBand: read(".timeline-heading"),
@@ -433,9 +434,8 @@ test("defect 4: the first screen's title stack is collapsed and the void is guid
   // a third time on a plate of its own.
   expect(measured.stack.titleBand, "an untitled conversation prints no title band").toBeNull();
   expect(measured.anchorNames, "the companion's name is printed once in the zero state").toBe(1);
-  // The levels that survive: the app bar's brand + companion, the surface
-  // heading, and the zero state's invitation (which names the companion).
-  expect(measured.stack.appBarBrand?.text, "the app bar keeps the product mark").toBe("GameBuddy");
+  // Inside the app bar the companion identity replaces the redundant product brand mark/wordmark.
+  expect(measured.stack.appBarText, "the app bar omits the product wordmark inside the shell").not.toContain("GameBuddy");
   expect(measured.stack.appBarCompanion?.text, "the app bar keeps the companion identity").toBe("Mira");
   expect(measured.stack.surfaceHeading?.text, "the surface keeps its own heading").toBe("聊天");
   expect(measured.stack.openingLine?.text, "the invitation names the companion").toContain("Mira");

@@ -81,11 +81,6 @@ async function barFacts(page) {
       return r.width > 0 && r.height > 0;
     });
     return {
-      brandName: document.querySelector(".app-bar-brand-name")?.textContent ?? null,
-      brandNameDisplay: document.querySelector(".app-bar-brand-name") === null
-        ? null
-        : getComputedStyle(document.querySelector(".app-bar-brand-name")).display,
-      brandMark: document.querySelector(".app-bar-brand-mark")?.textContent ?? null,
       title: document.querySelector(".app-bar-title")?.textContent ?? null,
       status: document.querySelector(".app-bar-status-label")?.textContent ?? null,
       documentTitle: document.title,

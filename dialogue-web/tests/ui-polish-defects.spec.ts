@@ -594,12 +594,12 @@ test("defect 4 (refuted): the first screen names the surface and the conversatio
       rendered: node.getClientRects().length > 0,
       height: Math.round(node.getBoundingClientRect().height),
     }));
-    const brandName = document.querySelector<HTMLElement>(".app-bar-brand-name");
+    const appBar = document.querySelector<HTMLElement>(".app-bar");
     const composer = document.querySelector<HTMLElement>(".composer-section")!;
     const timeline = document.querySelector<HTMLElement>(".timeline")!;
     return {
       headings,
-      brandWord: brandName === null ? null : { text: (brandName.textContent ?? "").trim(), height: brandName.offsetHeight },
+      appBarText: (appBar?.textContent ?? "").trim(),
       placeholderBand: document.querySelector(".timeline-heading") !== null,
       chromeHeight: Math.round(timeline.getBoundingClientRect().top),
       firstScreenContent: Math.round(composer.getBoundingClientRect().top - timeline.getBoundingClientRect().top),
@@ -618,9 +618,9 @@ test("defect 4 (refuted): the first screen names the surface and the conversatio
   expect(new Set(texts).size, "no two headings print the same word").toBe(texts.length);
   expect(measured.placeholderBand, "the conversation's name is a real band, not suppressed").toBe(true);
   expect(
-    measured.brandWord!.height,
-    "the app bar's brand *word* is retired at the compact width, so it is not a stacked title",
-  ).toBe(0);
+    measured.appBarText,
+    "the app bar omits the product wordmark inside the shell",
+  ).not.toContain("GameBuddy");
   // The two bands that do stay are one owner each - the product's app bar and the
   // surface's header - and they are bounded: 119px of 800 measured here, which is
   // the number the review's ">13%" names.
