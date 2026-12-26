@@ -397,12 +397,20 @@ export async function crossCoopNight({
   const hostDayHint = Number.isInteger(hostNight?.day) ? hostNight.day : null;
   if (hostSlept) {
     const nightDeadline = now() + budgetMs;
+    const sleepReceiptGraceMs = 10_000;
+    let firstDayRolloverSeenAtMs = null;
     while (now() < nightDeadline) {
-      if (
-        readCompanionNightRecord({ worldFacts: newFacts(), receipts: await mergedSleepReceipts(), hostDayHint }) !==
-        null
-      )
-        break;
+      const merged = await mergedSleepReceipts();
+      if (readCompanionNightRecord({ worldFacts: newFacts(), receipts: merged, hostDayHint }) !== null) {
+        const hasSettledReceipt = newSleepReceipts().some(
+          (receipt) =>
+            (receipt?.state === "succeeded" || receipt?.state === "settled") && Number.isFinite(receipt?.atMs),
+        );
+        if (hasSettledReceipt) break;
+        // `day_started` can land ~0.5s before the companion's dated `sleep` receipt (measured 304886e4).
+        if (firstDayRolloverSeenAtMs === null) firstDayRolloverSeenAtMs = now();
+        if (now() >= firstDayRolloverSeenAtMs + sleepReceiptGraceMs) break;
+      }
       await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
     }
   }

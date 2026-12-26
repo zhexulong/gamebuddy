@@ -500,3 +500,72 @@ test("crossCoopNight wakes immediately out of silenceWaitMs when ReadyCheckDialo
   assert.equal(night.outcome, "crossed");
   assert.ok(hostArmedAtMs !== null && hostArmedAtMs < 1_000, `expected Host armed promptly, got ${hostArmedAtMs}ms`);
 });
+
+test("crossCoopNight waits briefly for the dated sleep receipt when day_started arrives first (304886e4 race)", async () => {
+  const receipts = [];
+  const worldFacts = [];
+  let nowMs = 130_000;
+  let polls = 0;
+
+  const night = await crossCoopNight({
+    budgetMs: 20_000,
+    askCompanion: async () => {
+      worldFacts.push({
+        kind: "world_fact",
+        semanticKind: "modal_presented",
+        payloadJson: JSON.stringify({ modalType: "ReadyCheckDialog" }),
+        atMs: nowMs,
+      });
+      return { timedOut: false };
+    },
+    sleepPromptLines: ["去睡吧"],
+    hostPlayerScript: "script.json",
+    hostPlayerScriptRecords: "records.jsonl",
+    appendHostPlayerScript: () => ({ ok: true, seqs: [301] }),
+    planHostNightScript: () => [{ stepId: "sleep", action: "sleep" }],
+    awaitHostPlayerRecords: async () => {
+      // Exact 304886e4 ordering: day_started arrives before the dated sleep receipt.
+      worldFacts.push({ kind: "day_started", day: 5, atMs: 130_787 });
+      return {
+        records: [{ seq: 301, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 5, timeOfDay: 910 }],
+        timedOut: false,
+      };
+    },
+    readHostPlayerRecords: () => [
+      { seq: 301, stepId: "sleep", action: "sleep", state: "succeeded", dayOfMonth: 5, timeOfDay: 910 },
+    ],
+    readHostNightFromSleepRecord: (rec) => ({ day: rec.dayOfMonth, bedTime: rec.timeOfDay }),
+    waitForCompanionBedtime: async () => ({ ready: true, seenBy: "world_fact", semanticKind: "modal_presented" }),
+    shouldArmHostNightAfterBedtime: () => true,
+    readCompanionNightRecord: ({ worldFacts: facts, receipts: recs }) => {
+      polls += 1;
+      if (polls === 3) {
+        receipts.push({
+          actionId: "sleep",
+          state: "succeeded",
+          reasonCode: "day_advanced",
+          atMs: 131_817,
+        });
+      }
+      return facts.some((f) => f.kind === "day_started") || recs.some((r) => r.actionId === "sleep")
+        ? { day: 5, bedTime: 910 }
+        : null;
+    },
+    sleepSettlementReceipts: () => receipts.filter((r) => r.actionId === "sleep"),
+    receipts,
+    worldFacts,
+    observeFn: async () => ({ dayOfMonth: 5, timeOfDay: 600 }),
+    clockOf: (s) => ({ dayOfMonth: s.dayOfMonth, tGameMs: s.timeOfDay }),
+    withBudget: (p) => p,
+    now: () => (nowMs += 200),
+    pollMs: 10,
+    silenceWaitMs: 5_000,
+    bedtimeWaitMs: 500,
+  });
+
+  assert.equal(night.outcome, "crossed");
+  assert.ok(
+    receipts.some((r) => r.actionId === "sleep" && r.state === "succeeded" && Number.isFinite(r.atMs)),
+    "crossCoopNight returned before the dated sleep receipt arrived",
+  );
+});
