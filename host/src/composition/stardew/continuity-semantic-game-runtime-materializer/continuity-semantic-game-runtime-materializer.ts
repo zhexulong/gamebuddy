@@ -19,6 +19,7 @@ import { assertNever } from "../../../assert-never.js";
 import type { CompanionInterruption } from "../../../companion-interruption.js";
 import type { LiveSourceAttester } from "../../../companion-live-source-attestation.js";
 import { CompanionLoop, type CompanionTurnVolatileContext } from "../../../companion-loop.js";
+import type { ProviderEventObserver } from "../../../provider-event-relay.js";
 import { createCompanionTurnSpeechBridge, createStardewSayTool } from "../../../companion-speech-tool.js";
 import { SaveVisitStore, saveVisitStorePath } from "../../../save-visit-store.js";
 import {
@@ -3370,6 +3371,7 @@ export type HostGameRuntimeMaterializerOptions = Readonly<{
    * same line to TTS). A throwing listener never fails the presentation.
    */
   onCompanionTextPresented?: (text: string, locale: string) => void;
+  onProviderEvent?: ProviderEventObserver;
   /**
    * Optional fire-and-forget observer for Host-minted world facts
    * (`companion_arrival`, `partner_presence_edge`, etc.). Never alters control flow.
@@ -3925,6 +3927,7 @@ export function createHostGameRuntimeMaterializer(
         // Pass an explicit narrow observer adapter. Do not rely on the Host
         // service object being structurally compatible across mixed emitted
         // generations; this is the exact Pi turn lifecycle surface.
+        loop.attachProviderObserver(options.onProviderEvent);
         loop.attachTurnObserver(
           Object.freeze({
             beginPlayerBatch: (batchId: string) => host.beginPlayerBatch(batchId),

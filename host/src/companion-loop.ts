@@ -1,3 +1,4 @@
+import { createProviderEventRelay, type ProviderEventObserver } from "./provider-event-relay.js";
 import type { AgentSession, AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { assertNever } from "./assert-never.js";
 import { createCompanionActivityIndicator } from "./companion-activity.js";
@@ -334,6 +335,8 @@ export class CompanionLoop {
    */
   readonly #activity = createCompanionActivityIndicator();
   #turnObserver: CompanionTurnObserver | undefined;
+  #providerObserver: ProviderEventObserver | undefined;
+  readonly #relayProviderEvent = createProviderEventRelay(() => this.#providerObserver);
   /**
    * The gate the mounted expression tools read, bound for exactly one turn at a time.
    *
@@ -398,6 +401,12 @@ export class CompanionLoop {
   public attachTurnObserver(turnObserver: CompanionTurnObserver): void {
     if (this.#turnObserver !== undefined) throw new Error("companion_turn_observer_already_attached");
     this.#turnObserver = turnObserver;
+  }
+
+  public attachProviderObserver(observer: ProviderEventObserver | undefined): void {
+    if (observer === undefined) return;
+    if (this.#providerObserver !== undefined) throw new Error("companion_provider_observer_already_attached");
+    this.#providerObserver = observer;
   }
 
   public attachTurnRecallContextSink(sink: (context: TurnRecallContext) => void): void {
@@ -1150,6 +1159,7 @@ export class CompanionLoop {
         },
       );
       unsubscribe = this.session.subscribe((event: AgentSessionEvent) => {
+        this.#relayProviderEvent(event);
         if (accepted && !settled) watchdog?.noteSessionEvent(event.type);
         // Any tool execution in this batch is work: the model chose an action rather than only speaking. Read from the raw
         // event stream because this is the only layer that sees it - the pump sees batches, and `turnOutcome` collapses

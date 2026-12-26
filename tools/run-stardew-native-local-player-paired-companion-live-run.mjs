@@ -191,6 +191,7 @@ import { pollTurn } from "./lib/poll-turn.mjs";
 import { summarizeRunCost } from "./lib/run-cost-account.mjs";
 // The host player's step channel (script document + record stream) lives in `lib/`, beside the other harness pieces:
 // a runner that appends one step must not import this 205 KB file.
+import { summarizeProviderWaitEvents } from "./live-run/stardew/run-ledger.mjs";
 import { createPairedCoPlayerAgent, parseCoPlayerMode } from "./lib/paired-coplayer-agent.mjs";
 import {
   appendHostPlayerScript,
@@ -2481,6 +2482,11 @@ export async function runPairedLiveRun({
   };
   let spokeCount = 0;
   const covenantVoiceSeqs = new Set();
+  const providerEvents = [];
+  const onProviderEvent = (event) => {
+    providerEvents.push(event);
+    timeline({ atMs: now() - startedAtMs, type: event.type, payload: event });
+  };
   const speechLedger = createSpeechDeliveryLedger();
   const coplayer = createPairedCoPlayerAgent({ mode: coplayerMode, runtimeRoot });
   // EVERY LINE THIS RUN SAID, WITH THE WORLD DAY IT SAID IT ON: the probe's anti-leakage gate scans what the run SENT, and "the
@@ -2616,6 +2622,7 @@ export async function runPairedLiveRun({
       traceDir,
       onFact,
       onCompanionTextPresented,
+      onProviderEvent,
       onLaunchCreated,
       runtimeRoot,
       continuityId: identity,
@@ -4071,6 +4078,7 @@ export async function runPairedLiveRun({
       traceDir,
       onFact,
       onCompanionTextPresented,
+      onProviderEvent,
       onLaunchCreated,
       runtimeRoot,
       continuityId: identity,
@@ -4252,6 +4260,7 @@ export async function runPairedLiveRun({
       traceDir,
       onFact,
       onCompanionTextPresented,
+      onProviderEvent,
       onLaunchCreated,
       runtimeRoot,
       continuityId: identity,
@@ -4602,24 +4611,15 @@ export async function runPairedLiveRun({
     }),
     reclamation: reclamationRecord({}),
     providerPreflight: providerPreflightReading,
-    // THE FINISHED REPORT PUBLISHES IT TOO. It was wired into the checkpoint only, so a run that EXITED lost the reading it had
-    // been writing every minute - the same record-not-published defect this lane has now closed six times (`hostMemory`,
-    // `reclamation`, `dayWallClockMs`, the patch facts, `armed`/`spoken`, and this one). Measured on the run that started
-    // before the fix: the checkpoint carried `interactionValue` and `readings` did not.
     interactionValue: interactionValueReading(presentationPieces, observedEvents),
     snapshotCensus: summarizeSnapshotCensus(snapshotSamples),
-    // DID THE NIGHT CROSS, from her own sleep dispatches: the witness is the pair's receipts, not a script's watch
-    // (`design/operations/paired-live-instrumentation.md`). No sleep dispatch is a named answer, not a missing reading.
     nightVerdict: judgeUncrossedNight({ witnesses: sleepWitnessesFromReceipts(receipts) }),
-    // ONE ENTRY PER PLAYER LINE: the window it opened and the answer that closed it, from `dialogueResults` rather than
-    // recomputed, so the report cannot disagree with the gate it judged.
     turnSettled: Object.freeze(dialogueResults.map((entry) => entry.turn).filter((turn) => turn !== undefined)),
-    // THE WAITS, in the shape the single-player lane publishes: the provider's three boundaries are recorded as
-    // unavailable rather than as zero (this runner has no provider callback either), and the world wait is the
-    // dispatch-to-settle time the cadence account already measures - one derivation, published where a reader
-    // comparing the two lanes expects it.
     waits: Object.freeze({
-      unavailable: Object.freeze(["provider.request", "provider.first_token", "provider.done"]),
+      unavailable: Object.freeze(
+        providerEvents.length === 0 ? ["provider.request", "provider.first_token", "provider.done"] : [],
+      ),
+      provider: summarizeProviderWaitEvents(providerEvents),
       world: sharedReadings.actionCadence?.execMs ?? null,
       tool: null,
     }),

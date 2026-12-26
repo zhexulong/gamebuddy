@@ -282,6 +282,7 @@ export async function openAgentDrivenSession({
   traceDir,
   onFact,
   onCompanionTextPresented = undefined,
+  onProviderEvent = undefined,
   onLaunchCreated = undefined,
   runtimeRoot: configuredRuntimeRoot = process.env.GAMEBUDDY_LOOP_RUNTIME_ROOT ?? undefined,
   companionLocale = "zh-CN",
@@ -374,6 +375,7 @@ export async function openAgentDrivenSession({
       manifestPath,
       companionLocale,
       onCompanionTextPresented,
+      onProviderEvent,
       onHostMintedFact:
         typeof onFact === "function"
           ? (fact) => {
@@ -489,6 +491,7 @@ export async function materializeGameRuntime({
   manifestPath,
   companionLocale,
   onCompanionTextPresented,
+  onProviderEvent = undefined,
   onHostMintedFact = undefined,
   onLaunchCreated = undefined,
   // THE SUBAGENT IS THE CALLER'S DECISION, threaded through to the options below.
@@ -546,6 +549,7 @@ export async function materializeGameRuntime({
           gameOperationalGateNonceSha256: "a".repeat(64),
           companionLocale,
           onCompanionTextPresented,
+          onProviderEvent,
           onHostMintedFact,
           // THE SUBAGENT IS THE CALLER'S DECISION: it is the path that turns her intent into bridge execution, and a
           // caller that drives `client.execute` itself (the channel smoke) must not mount it - it refuses to construct

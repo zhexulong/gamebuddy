@@ -117,3 +117,28 @@ export function ledgerSummary(spans) {
     sumMs: sorted.reduce((total, value) => total + value, 0),
   });
 }
+
+/** Summarize raw `provider.*` trace events into ttft/total/retry stats for `paired-report.json`. */
+export function summarizeProviderWaitEvents(events) {
+  const list = Array.isArray(events) ? events : [];
+  const requests = list.filter((e) => e?.type === "provider.request").length;
+  const firstTokens = list.filter((e) => e?.type === "provider.first_token");
+  const dones = list.filter((e) => e?.type === "provider.done");
+  const retries = list.filter((e) => e?.type === "provider.retry");
+  const stats = (values) => {
+    const nums = values.filter((v) => typeof v === "number" && Number.isFinite(v)).sort((a, b) => a - b);
+    if (nums.length === 0) return Object.freeze({ count: 0, medianMs: null, maxMs: null });
+    const mid = Math.floor(nums.length / 2);
+    const medianMs = nums.length % 2 === 0 ? Math.round((nums[mid - 1] + nums[mid]) / 2) : nums[mid];
+    return Object.freeze({ count: nums.length, medianMs, maxMs: nums[nums.length - 1] });
+  };
+  return Object.freeze({
+    requests,
+    firstToken: stats(firstTokens.map((e) => e.ttftMs)),
+    total: stats(dones.map((e) => e.totalMs)),
+    retries: retries.length,
+    errors: dones.filter(
+      (e) => e.stopReason === "error" || (typeof e.errorMessage === "string" && e.errorMessage.length > 0),
+    ).length,
+  });
+}
