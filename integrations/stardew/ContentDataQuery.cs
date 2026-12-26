@@ -1,6 +1,7 @@
 using System.Globalization;
 using GameBuddy.Stardew.Core;
 using GameBuddy.Stardew.Core.Models;
+using Microsoft.Xna.Framework;
 using StardewValley;
 using StardewValley.GameData.BigCraftables;
 using StardewValley.GameData.Buildings;
@@ -210,7 +211,7 @@ internal static class ContentDataQuery
     /// empty string printed beside `displayName` would be a field the answer claims to have measured.
     /// </para>
     /// </summary>
-    private static IReadOnlyDictionary<string, object?> FieldsWithDescription(
+    private static Dictionary<string, object?> FieldsWithDescription(
         string? description,
         params (string Name, object? Value)[] fields)
     {
@@ -351,35 +352,39 @@ internal static class ContentDataQuery
     ///
     /// Dropped: texture, sprite index, buffs, geode and artifact-spot tables, context tags, gift/trash flags.
     /// </summary>
-    internal static BridgeDataQueryRow ObjectRow(string id, ObjectData data) =>
-        new(
-            id,
-            FieldsWithDescription(
-                PublishedDescription(data.Description),
-                ("name", data.Name),
-                ("displayName", data.DisplayName),
-                ("type", data.Type),
-                ("category", data.Category),
-                ("price", data.Price),
-                ("edibility", data.Edibility),
-                ("isDrink", data.IsDrink),
-                ("canBeGivenAsGift", data.CanBeGivenAsGift)));
+    internal static BridgeDataQueryRow ObjectRow(string id, ObjectData data)
+    {
+        Dictionary<string, object?> fields = FieldsWithDescription(
+            PublishedDescription(data.Description),
+            ("name", data.Name),
+            ("displayName", data.DisplayName),
+            ("type", data.Type),
+            ("category", data.Category),
+            ("price", data.Price),
+            ("edibility", data.Edibility),
+            ("isDrink", data.IsDrink),
+            ("canBeGivenAsGift", data.CanBeGivenAsGift));
+        AddObjectGeometryFields(fields, ItemRegistry.ManuallyQualifyItemId(id, "(O)"));
+        return new BridgeDataQueryRow(id, fields);
+    }
 
     /// <summary>
     /// One big craftable: its price, where it may be placed, whether it is a lamp, and what its own text says it does.
     /// </summary>
-    internal static BridgeDataQueryRow BigCraftableRow(string id, BigCraftableData data) =>
-        new(
-            id,
-            FieldsWithDescription(
-                PublishedDescription(data.Description),
-                ("name", data.Name),
-                ("displayName", data.DisplayName),
-                ("price", data.Price),
-                ("fragility", data.Fragility),
-                ("canBePlacedOutdoors", data.CanBePlacedOutdoors),
-                ("canBePlacedIndoors", data.CanBePlacedIndoors),
-                ("isLamp", data.IsLamp)));
+    internal static BridgeDataQueryRow BigCraftableRow(string id, BigCraftableData data)
+    {
+        Dictionary<string, object?> fields = FieldsWithDescription(
+            PublishedDescription(data.Description),
+            ("name", data.Name),
+            ("displayName", data.DisplayName),
+            ("price", data.Price),
+            ("fragility", data.Fragility),
+            ("canBePlacedOutdoors", data.CanBePlacedOutdoors),
+            ("canBePlacedIndoors", data.CanBePlacedIndoors),
+            ("isLamp", data.IsLamp));
+        AddObjectGeometryFields(fields, ItemRegistry.ManuallyQualifyItemId(id, "(BC)"));
+        return new BridgeDataQueryRow(id, fields);
+    }
 
     /// <summary>
     /// One tool: what class it is, its upgrade level, what it upgrades from, its sale price, and what its own text says
@@ -556,16 +561,81 @@ internal static class ContentDataQuery
         IEnumerable<string> ingredients,
         IEnumerable<string> produces,
         int producedPerCraft,
-        bool bigCraftable) =>
-        new(
-            key,
-            FieldsWithDescription(
-                PublishedDescription(description),
-                ("displayName", displayName),
-                ("ingredients", Bounded(ingredients, MaximumRecipeIngredients)),
-                ("produces", Bounded(produces, MaximumRecipeOutputs)),
-                ("producedPerCraft", producedPerCraft),
-                ("bigCraftable", bigCraftable)));
+        bool bigCraftable)
+    {
+        List<string> produced = produces.ToList();
+        Dictionary<string, object?> fields = FieldsWithDescription(
+            PublishedDescription(description),
+            ("displayName", displayName),
+            ("ingredients", Bounded(ingredients, MaximumRecipeIngredients)),
+            ("produces", Bounded(produced, MaximumRecipeOutputs)),
+            ("producedPerCraft", producedPerCraft),
+            ("bigCraftable", bigCraftable));
+        foreach (string line in produced)
+        {
+            string token = line.Split(' ')[0];
+            if (!ItemRegistry.IsQualifiedItemId(token)) continue;
+            Dictionary<string, object?> geometry = new(StringComparer.Ordinal);
+            AddObjectGeometryFields(geometry, token);
+            if (geometry.Count == 0) continue;
+            foreach ((string field, object? value) in geometry) fields[field] = value;
+            break;
+        }
+        return new BridgeDataQueryRow(key, fields);
+    }
+
+    /// <summary>
+    /// Sprinkler coverage and scarecrow protection geometry, read from the engine's own object methods and attached
+    /// only when the object is one of those two; every other item carries no geometry fields at all.
+    /// </summary>
+    internal static void AddObjectGeometryFields(Dictionary<string, object?> fields, StardewValley.Object obj)
+    {
+        if (obj.IsSprinkler())
+        {
+            fields["sprinklerBaseRadius"] = obj.GetBaseRadiusForSprinkler();
+            fields["sprinklerModifiedRadius"] = obj.GetModifiedRadiusForSprinkler();
+            List<Vector2> tiles = obj.GetSprinklerTiles();
+            fields["sprinklerTileCount"] = tiles.Count;
+            fields["sprinklerTiles"] = DescribeSprinklerOffsets(tiles, obj.TileLocation);
+        }
+        if (obj.IsScarecrow())
+        {
+            fields["scarecrowRadius"] = obj.GetRadiusForScarecrow();
+        }
+    }
+
+    /// <summary>
+    /// Resolves the item through the engine's factory before reading geometry. Headless processes have no loaded item
+    /// registry and content; there the row is published without geometry instead of failing the whole answer.
+    /// </summary>
+    internal static void AddObjectGeometryFields(Dictionary<string, object?> fields, string qualifiedItemId)
+    {
+        StardewValley.Object? obj;
+        try
+        {
+            obj = ItemRegistry.Create(qualifiedItemId, 1, 0, allowNull: true) as StardewValley.Object;
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (obj is null) return;
+        AddObjectGeometryFields(fields, obj);
+    }
+
+    /// <summary>
+    /// The sprinkler's covered tiles as tile offsets from the object's own tile, sorted row-major and packed into one
+    /// compact wire-bounded string (`dx,dy;...`).
+    /// </summary>
+    internal static string DescribeSprinklerOffsets(IEnumerable<Vector2> tiles, Vector2 origin)
+    {
+        List<(int X, int Y)> offsets = tiles
+            .Select(tile => (X: (int)(tile.X - origin.X), Y: (int)(tile.Y - origin.Y)))
+            .OrderBy(static offset => offset.Y)
+            .ThenBy(static offset => offset.X)
+            .ToList();
+        return string.Join(";", offsets.Select(static offset => string.Create(CultureInfo.InvariantCulture, $"{offset.X},{offset.Y}")));
+    }
 
     /// <summary>One ingredient as `<qualifiedItemId> <displayName> x<amount>`, the shape the building materials use.</summary>
     private static string DescribeRecipeCost(string ingredientKey, int amount)
