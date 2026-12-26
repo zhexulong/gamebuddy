@@ -68,7 +68,7 @@
     scrollbar-gutter: stable;
   }
 
-  .timeline > :is(.timeline-heading, .message-list, .empty-state) {
+  .timeline > :is(.timeline-heading, .message-list, .message-pending, .empty-state, .timeline-history-status) {
     width: 100%;
     max-width: var(--timeline-reading-measure);
     margin-inline: auto;

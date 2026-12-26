@@ -9,48 +9,64 @@
 
 @layer theme.polish {
   /* ------------------------------------------------------------------------
-     21. Claude-inspired replying indicator: one warm, calm breathing dot
-         beside muted status text. No bouncy dots, no spinning ring.
+     21. Claude-inspired replying indicator: avatar stays completely steady;
+         only the muted status text receives one calm, slow light sweep.
+         Replaces the legacy whole-row `message-optimistic-breathe` fade.
      ------------------------------------------------------------------------ */
+  .message-pending[data-pending] {
+    animation: pending-row-in var(--motion-duration-normal) var(--motion-ease-smooth);
+  }
+
+  .message[data-waiting="true"] .message-body {
+    justify-content: center;
+    min-height: 28px;
+  }
+
   .message[data-waiting="true"] .message-waiting {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
+    display: inline-block;
+    width: fit-content;
     font-size: 13px;
-    color: var(--text-secondary);
+    font-weight: 500;
+    line-height: 1.4;
     text-align: left;
-    animation: companion-wait-text 2.2s ease-in-out infinite;
+    color: var(--text-secondary);
+    background-image: linear-gradient(
+      100deg,
+      var(--text-secondary) 20%,
+      var(--text-primary) 43%,
+      var(--accent) 50%,
+      var(--text-primary) 57%,
+      var(--text-secondary) 80%
+    );
+    background-size: 240% 100%;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: companion-wait-shimmer 2.4s linear infinite;
   }
 
-  .message[data-waiting="true"] .message-waiting::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
-    background: var(--accent);
-    flex-shrink: 0;
-    animation: companion-wait-dot 1.8s ease-in-out infinite;
-  }
-
-  @keyframes companion-wait-dot {
-    0%,
-    100% {
-      opacity: 0.4;
-      transform: scale(0.86);
-    }
-    50% {
-      opacity: 1;
-      transform: scale(1);
+  @supports not (-webkit-text-fill-color: transparent) {
+    .message[data-waiting="true"] .message-waiting {
+      background-image: none;
+      color: var(--text-secondary);
+      animation: none;
     }
   }
 
-  @keyframes companion-wait-text {
-    0%,
-    100% {
-      opacity: 0.68;
+  @media (forced-colors: active) {
+    .message[data-waiting="true"] .message-waiting {
+      background-image: none;
+      color: CanvasText;
+      -webkit-text-fill-color: CanvasText;
+      animation: none;
     }
-    50% {
-      opacity: 1;
+  }
+
+  @keyframes companion-wait-shimmer {
+    from {
+      background-position: 140% 0;
+    }
+    to {
+      background-position: -80% 0;
     }
   }
 
@@ -96,10 +112,6 @@
     }
   }
 
-  .message-pending[data-pending] {
-    animation: pending-row-in var(--motion-duration-normal) var(--motion-ease-smooth);
-  }
-
   @keyframes menu-pop-in {
     from {
       opacity: 0;
@@ -139,11 +151,16 @@
      ------------------------------------------------------------------------ */
   @media (prefers-reduced-motion: reduce) {
     .message[data-waiting="true"] .message-waiting,
-    .message[data-waiting="true"] .message-waiting::before,
     .timeline-jump-bottom,
     .message-pending[data-pending],
     .message-more-menu {
       animation: none;
+    }
+
+    .message[data-waiting="true"] .message-waiting {
+      background-image: none;
+      color: var(--text-secondary);
+      -webkit-text-fill-color: currentColor;
     }
 
     .timeline-jump-bottom,
