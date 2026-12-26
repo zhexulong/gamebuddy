@@ -222,9 +222,12 @@ function buildReadme({ paths, run, launch, rootLayout, pinLog, buildLog, cleanup
     L.push(`  page                   ${launch.launchUrlRedacted ?? "?"}`);
     L.push(`  ENTRY STDERR BYTES     ${launch.stderrBytes}   (0 required; 0 required again after mount)`);
     L.push(`  page mounted           ${launch.mounted}, document.title = "${launch.title}"`);
-    L.push(`  browser                ${run.edgeExe}`);
+    const useTauri = typeof run.tauriExe === "string" && run.tauriExe.length > 0;
+    L.push(`  browser                ${useTauri ? run.tauriExe : run.edgeExe}`);
     L.push(
-      `                           --remote-debugging-port=${launch.cdpPort} --user-data-dir=${paths.browserProfile}`,
+      useTauri
+        ? `                           shell=tauri --launch-url <redacted> WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=${launch.cdpPort} WEBVIEW2_USER_DATA_FOLDER=${paths.browserProfile}`
+        : `                           --remote-debugging-port=${launch.cdpPort} --user-data-dir=${paths.browserProfile}`,
     );
   } else {
     L.push(`  launch state: ${JSON.stringify(launch ?? null)} — the run did not reach a mounted entry`);

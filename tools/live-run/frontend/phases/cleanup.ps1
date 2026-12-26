@@ -1,4 +1,4 @@
-# Phase cleanup: ask the launch driver to tear down, sweep for this run's own leftover stage processes, kill only
+﻿# Phase cleanup: ask the launch driver to tear down, sweep for this run's own leftover stage processes, kill only
 # this lane's own browser/driver processes, verify the ports are closed, verify NO tracked file in the main
 # checkout changed, and report the KEPT run root. Nothing here touches the main checkout's files.
 param(
@@ -155,8 +155,8 @@ Log ("  stage-root processes remaining: " + @($guardians).Count)
 
 Log "=== 4. this lane's own browser (only its own user-data-dir) and stage processes ==="
 $profile = Join-Path $StageRoot "browser-profile"
-foreach ($p in ($all | Where-Object { $_.Name -eq 'msedge.exe' -and $_.CommandLine -like "*$profile*" })) {
-  Log ("  killing lane Edge pid=" + $p.ProcessId); Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+foreach ($p in ($all | Where-Object { ($_.Name -eq 'msedge.exe' -or $_.Name -eq 'msedgewebview2.exe') -and $_.CommandLine -like "*$profile*" })) {
+  Log ("  killing lane browser pid=" + $p.ProcessId + " name=" + $p.Name); Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
 }
 Start-Sleep -Seconds 3
 
