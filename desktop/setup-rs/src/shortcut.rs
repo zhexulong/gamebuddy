@@ -8,6 +8,8 @@ use std::ptr;
 pub const SHORTCUT_FILE_NAME: &str = "GameBuddy.lnk";
 pub const SHORTCUT_DESCRIPTION: &str = PRODUCT_DISPLAY_NAME;
 pub const SHORTCUT_CREATION_FAILED_DIAGNOSTIC: &str = "shortcut:create_failed";
+pub const START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC: &str =
+    "shortcut:start_menu_create_failed";
 
 const CLSID_SHELL_LINK: win::Guid = win::Guid {
     data1: 0x0002_1401,
@@ -329,8 +331,37 @@ mod tests {
     }
 
     #[test]
+    fn creates_and_removes_start_menu_shortcut_under_sandboxed_app_data() {
+        use super::{read_target_for_testing, remove, try_create};
+        use crate::layout::{start_menu_programs_directory, start_menu_shortcut_path};
+        let temp = TempDir::new("start-menu-shortcut");
+        let roaming = temp.path().join("Roaming");
+        let programs = start_menu_programs_directory(&roaming);
+        let program_root = temp.path().join("Programs").join("GameBuddy");
+        fs::create_dir_all(&programs).expect("start menu programs");
+        fs::create_dir_all(&program_root).expect("program root");
+        let target = program_root.join("GameBuddy.Desktop.exe");
+        fs::write(&target, b"launcher").expect("target");
+
+        assert!(try_create(&programs, &target, &program_root));
+        let shortcut = start_menu_shortcut_path(&roaming);
+        assert!(shortcut.is_file());
+        assert_eq!(
+            read_target_for_testing(&shortcut).as_deref(),
+            Some(target.to_string_lossy().as_ref())
+        );
+
+        remove(&programs);
+        assert!(!shortcut.exists());
+        assert!(roaming.is_dir());
+    }
+
+    #[test]
     fn shortcut_display_name_unifies_with_interactive_product_dialogs() {
-        use super::{SHORTCUT_CREATION_FAILED_DIAGNOSTIC, SHORTCUT_DESCRIPTION};
+        use super::{
+            SHORTCUT_CREATION_FAILED_DIAGNOSTIC, SHORTCUT_DESCRIPTION,
+            START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
+        };
         use crate::failure::SetupFailure;
         use crate::layout::PRODUCT_DISPLAY_NAME;
         assert_eq!(PRODUCT_DISPLAY_NAME, "GameBuddy");
@@ -339,6 +370,14 @@ mod tests {
         assert_eq!(
             SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
             "shortcut:create_failed"
+        );
+        assert_eq!(
+            START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
+            "shortcut:start_menu_create_failed"
+        );
+        assert_ne!(
+            SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
+            START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC
         );
         assert!(SetupFailure::None
             .dialog_title()

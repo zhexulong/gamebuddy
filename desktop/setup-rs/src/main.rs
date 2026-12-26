@@ -1,17 +1,33 @@
-use gamebuddy_setup::failure::{SetupError, SetupFailure, SetupResult};
+use gamebuddy_setup::failure::{
+    success_dialog_text, SetupError, SetupFailure, SetupResult, PRODUCT_RUNNING_RETRY_MESSAGE,
+    SUCCESS_DIALOG_TITLE,
+};
 use gamebuddy_setup::flow;
-use gamebuddy_setup::layout::{current_user_desktop_directory, SetupLayout};
+use gamebuddy_setup::layout::{
+    current_user_desktop_directory, current_user_start_menu_programs_directory, SetupLayout,
+    LAUNCHER_ENTRY_RELATIVE_PATH,
+};
 use gamebuddy_setup::payload;
 use gamebuddy_setup::registry::HkcuRegistrationStore;
 use gamebuddy_setup::request::{SetupOperation, SetupRequest};
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const MB_ICONERROR: u32 = 0x0000_0010;
 const MB_ICONWARNING: u32 = 0x0000_0030;
 const MB_ICONINFORMATION: u32 = 0x0000_0040;
+const MB_YESNO: u32 = 0x0000_0004;
+const MB_RETRYCANCEL: u32 = 0x0000_0005;
+const IDYES: i32 = 6;
+const IDRETRY: i32 = 4;
+const PRODUCT_RUNNING_RETRY_LIMIT: u32 = 5;
 const PROGRESS_WINDOW_TITLE: &str = "GameBuddy 安装";
 const PROGRESS_STATUS_TEXT: &str = "正在安装 GameBuddy…";
+
+struct InteractiveSuccess {
+    launcher: PathBuf,
+    diagnostics: Vec<String>,
+}
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -27,10 +43,10 @@ fn run_cli(args: Vec<OsString>) -> i32 {
     let outcome = if let Some(plan_path) = std::env::var_os(flow::CLEANUP_PLAN_ENV) {
         flow::run_cleanup_helper(Path::new(&plan_path))
     } else {
-        execute(args)
+        execute(args).map(|_| ())
     };
     match outcome {
-        Ok(()) => {
+        Ok(_) => {
             println!("installer_ok");
             0
         }
@@ -48,51 +64,96 @@ fn run_interactive() -> i32 {
     if std::env::var_os(flow::CLEANUP_PLAN_ENV).is_some() {
         return run_cli(Vec::new());
     }
-    match run_interactive_install() {
-        Ok(()) => {
-            show_dialog(SetupFailure::None);
-            0
-        }
-        Err(error) => {
-            show_dialog(error.failure());
-            1
+    let mut retries_remaining = PRODUCT_RUNNING_RETRY_LIMIT;
+    loop {
+        match run_interactive_install() {
+            Ok(success) => {
+                let response = message_box(
+                    SUCCESS_DIALOG_TITLE,
+                    &success_dialog_text(&success.diagnostics),
+                    MB_ICONINFORMATION | MB_YESNO,
+                );
+                if response == IDYES && !launch_installed(&success.launcher) {
+                    let _ = message_box(
+                        SUCCESS_DIALOG_TITLE,
+                        "GameBuddy 已安装完成，但未能自动启动，请手动打开 GameBuddy。",
+                        MB_ICONWARNING,
+                    );
+                }
+                return 0;
+            }
+            Err(error) => {
+                let failure = error.failure();
+                if failure == SetupFailure::ProductRunning && retries_remaining > 0 {
+                    retries_remaining -= 1;
+                    let response = message_box(
+                        failure.dialog_title(),
+                        &format!(
+                            "{}\n\n支持代码：{}",
+                            PRODUCT_RUNNING_RETRY_MESSAGE,
+                            failure.support_code()
+                        ),
+                        MB_ICONWARNING | MB_RETRYCANCEL,
+                    );
+                    if response == IDRETRY {
+                        continue;
+                    }
+                    return 1;
+                }
+                show_dialog(failure);
+                return 1;
+            }
         }
     }
 }
 
 #[cfg(windows)]
-fn run_interactive_install() -> SetupResult<()> {
+fn run_interactive_install() -> SetupResult<InteractiveSuccess> {
+    let (sender, receiver) = std::sync::mpsc::channel::<String>();
     let mut progress = ProgressWindow::show(PROGRESS_WINDOW_TITLE, PROGRESS_STATUS_TEXT);
-    let worker = std::thread::spawn(|| {
-        let mut silent = |_line: &str| {};
-        execute_with_emit(Vec::new(), &mut silent)
+    let worker = std::thread::spawn(move || {
+        let mut emit = |line: &str| {
+            let _ = sender.send(line.to_owned());
+        };
+        execute_with_emit(Vec::new(), &mut emit)
     });
     while !worker.is_finished() {
         progress.pump();
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     progress.close();
-    worker
+    let layout = worker
         .join()
-        .unwrap_or_else(|_| Err(SetupError::new(SetupFailure::Unhandled)))
+        .unwrap_or_else(|_| Err(SetupError::new(SetupFailure::Unhandled)))?;
+    let diagnostics: Vec<String> = receiver.try_iter().collect();
+    Ok(InteractiveSuccess {
+        launcher: layout.program_root.join(LAUNCHER_ENTRY_RELATIVE_PATH),
+        diagnostics,
+    })
 }
 
 #[cfg(not(windows))]
-fn run_interactive_install() -> SetupResult<()> {
-    let mut silent = |_line: &str| {};
-    execute_with_emit(Vec::new(), &mut silent)
+fn run_interactive_install() -> SetupResult<InteractiveSuccess> {
+    let mut diagnostics = Vec::new();
+    let mut emit = |line: &str| diagnostics.push(line.to_owned());
+    let layout = execute_with_emit(Vec::new(), &mut emit)?;
+    Ok(InteractiveSuccess {
+        launcher: layout.program_root.join(LAUNCHER_ENTRY_RELATIVE_PATH),
+        diagnostics,
+    })
 }
 
-fn execute(args: Vec<OsString>) -> SetupResult<()> {
+fn execute(args: Vec<OsString>) -> SetupResult<SetupLayout> {
     let mut emit = |line: &str| println!("{}", line);
     execute_with_emit(args, &mut emit)
 }
 
-fn execute_with_emit(args: Vec<OsString>, emit: &mut dyn FnMut(&str)) -> SetupResult<()> {
+fn execute_with_emit(args: Vec<OsString>, emit: &mut dyn FnMut(&str)) -> SetupResult<SetupLayout> {
     let request = SetupRequest::parse(args)?;
     let layout = SetupLayout::resolve(request.local_application_data.as_deref())?;
     let store = HkcuRegistrationStore::new();
     let desktop_directory = current_user_desktop_directory();
+    let start_menu_directory = current_user_start_menu_programs_directory();
     let current_exe =
         std::env::current_exe().map_err(|_| SetupError::new(SetupFailure::Unhandled))?;
     match request.operation {
@@ -101,19 +162,38 @@ fn execute_with_emit(args: Vec<OsString>, emit: &mut dyn FnMut(&str)) -> SetupRe
             &request,
             &store,
             desktop_directory.as_deref(),
+            start_menu_directory.as_deref(),
             &current_exe,
             || payload::load_payload(request.payload.as_deref(), &current_exe),
             emit,
-        ),
+        )?,
         SetupOperation::Uninstall => flow::uninstall(
             &layout,
             &request,
             &store,
             desktop_directory.as_deref(),
+            start_menu_directory.as_deref(),
             &current_exe,
             emit,
-        ),
+        )?,
     }
+    Ok(layout)
+}
+
+fn launch_installed(launcher: &Path) -> bool {
+    if !launcher.is_file() {
+        return false;
+    }
+    let Some(directory) = launcher.parent() else {
+        return false;
+    };
+    std::process::Command::new(launcher)
+        .current_dir(directory)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
 }
 
 fn dialog_icon(failure: SetupFailure) -> u32 {
@@ -125,7 +205,7 @@ fn dialog_icon(failure: SetupFailure) -> u32 {
 }
 
 fn show_dialog(failure: SetupFailure) {
-    message_box(
+    let _ = message_box(
         failure.dialog_title(),
         &failure.dialog_message_with_support_code(),
         dialog_icon(failure),
@@ -346,7 +426,7 @@ extern "system" {
 }
 
 #[cfg(windows)]
-fn message_box(title: &str, message: &str, icon: u32) {
+fn message_box(title: &str, message: &str, box_type: u32) -> i32 {
     #[link(name = "user32")]
     extern "system" {
         fn MessageBoxW(
@@ -359,20 +439,34 @@ fn message_box(title: &str, message: &str, icon: u32) {
     let title: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
     let message: Vec<u16> = message.encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
-        MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), icon);
+        MessageBoxW(
+            std::ptr::null_mut(),
+            message.as_ptr(),
+            title.as_ptr(),
+            box_type,
+        )
     }
 }
 
 #[cfg(not(windows))]
-fn message_box(_title: &str, _message: &str, _icon: u32) {}
+fn message_box(_title: &str, _message: &str, _box_type: u32) -> i32 {
+    0
+}
 
 #[cfg(test)]
 mod tests {
     use super::{
-        dialog_icon, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, PROGRESS_STATUS_TEXT,
-        PROGRESS_WINDOW_TITLE,
+        dialog_icon, launch_installed, success_dialog_text, IDRETRY, IDYES, MB_ICONERROR,
+        MB_ICONINFORMATION, MB_ICONWARNING, MB_RETRYCANCEL, MB_YESNO, PRODUCT_RUNNING_RETRY_LIMIT,
+        PROGRESS_STATUS_TEXT, PROGRESS_WINDOW_TITLE,
     };
-    use gamebuddy_setup::failure::SetupFailure;
+    use gamebuddy_setup::failure::{
+        SetupFailure, LAUNCH_AFTER_INSTALL_QUESTION, PRODUCT_RUNNING_RETRY_MESSAGE,
+    };
+    use gamebuddy_setup::shortcut::{
+        SHORTCUT_CREATION_FAILED_DIAGNOSTIC, START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
+    };
+    use std::path::Path;
 
     #[test]
     fn interactive_progress_copy_is_visible_and_chinese() {
@@ -390,5 +484,56 @@ mod tests {
         assert_eq!(dialog_icon(SetupFailure::None), MB_ICONINFORMATION);
         assert_eq!(dialog_icon(SetupFailure::ProductRunning), MB_ICONWARNING);
         assert_eq!(dialog_icon(SetupFailure::PayloadUnavailable), MB_ICONERROR);
+    }
+
+    #[test]
+    fn interactive_success_asks_to_launch_and_includes_shortcut_warnings() {
+        let clean = success_dialog_text(&[]);
+        assert!(clean.contains("GameBuddy 已安装完成"));
+        assert!(clean.contains(LAUNCH_AFTER_INSTALL_QUESTION));
+        assert!(clean.contains("桌面"));
+        assert!(clean.contains("开始菜单"));
+        assert!(!clean.contains("注意："));
+        assert!(!clean.contains("可以从桌面快捷方式启动"));
+
+        let desktop_failed =
+            success_dialog_text(&[String::from(SHORTCUT_CREATION_FAILED_DIAGNOSTIC)]);
+        assert!(desktop_failed.contains("注意：桌面快捷方式未能创建"));
+        assert!(desktop_failed.contains("开始菜单中的 GameBuddy 快捷方式"));
+        assert!(!desktop_failed.contains("可以从桌面快捷方式启动"));
+        assert!(desktop_failed.contains(LAUNCH_AFTER_INSTALL_QUESTION));
+
+        let start_menu_failed =
+            success_dialog_text(&[String::from(START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC)]);
+        assert!(start_menu_failed.contains("注意：开始菜单快捷方式未能创建"));
+        assert!(!start_menu_failed.contains("可以从桌面快捷方式启动"));
+
+        let both = success_dialog_text(&[
+            String::from(SHORTCUT_CREATION_FAILED_DIAGNOSTIC),
+            String::from(START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC),
+        ]);
+        assert!(both.contains("桌面快捷方式和开始菜单快捷方式均未能创建"));
+        assert!(both.contains("GameBuddy.Desktop.exe"));
+        assert!(!both.contains("可以从桌面快捷方式启动"));
+    }
+
+    #[test]
+    fn interactive_retry_prompt_uses_retry_cancel_with_bounded_guard() {
+        assert_eq!(MB_YESNO, 0x4);
+        assert_eq!(MB_RETRYCANCEL, 0x5);
+        assert_eq!(IDYES, 6);
+        assert_eq!(IDRETRY, 4);
+        assert!((1..=10).contains(&PRODUCT_RUNNING_RETRY_LIMIT));
+        assert!(PRODUCT_RUNNING_RETRY_MESSAGE.contains("右键点击右下角托盘图标"));
+        assert!(PRODUCT_RUNNING_RETRY_MESSAGE.contains("退出"));
+        assert!(PRODUCT_RUNNING_RETRY_MESSAGE.contains("重试"));
+    }
+
+    #[test]
+    fn launch_installed_refuses_missing_launcher() {
+        assert!(!launch_installed(Path::new("")));
+        assert!(!launch_installed(Path::new(
+            r"C:\definitely-missing\GameBuddy.Desktop.exe"
+        )));
     }
 }

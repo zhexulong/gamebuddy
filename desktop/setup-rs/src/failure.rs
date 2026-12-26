@@ -13,7 +13,47 @@ pub enum SetupFailure {
 }
 
 pub const SUCCESS_DIALOG_TITLE: &str = "GameBuddy 安装完成";
-pub const SUCCESS_DIALOG_MESSAGE: &str = "GameBuddy 已安装完成，可以从桌面快捷方式启动。\n\n普通卸载默认会保留你的聊天和记忆数据。\n如需退出正在运行的 GameBuddy，请右键点击右下角托盘图标并选择“退出”。";
+pub const SUCCESS_DIALOG_MESSAGE: &str = "GameBuddy 已安装完成，桌面和开始菜单中都创建了快捷方式。\n\n普通卸载默认会保留你的聊天和记忆数据。\n如需退出正在运行的 GameBuddy，请右键点击右下角托盘图标并选择“退出”。";
+pub const PRODUCT_RUNNING_RETRY_MESSAGE: &str = "GameBuddy 正在运行，安装已暂停且未更改任何数据。\n\n请右键点击右下角托盘图标并选择“退出”，然后点击“重试”继续安装；如果暂时不方便退出，可以点击“取消”。";
+pub const LAUNCH_AFTER_INSTALL_QUESTION: &str = "是否立即启动 GameBuddy？";
+
+pub fn shortcut_warning_lines(diagnostics: &[String]) -> Vec<&'static str> {
+    let desktop_failed = diagnostics
+        .iter()
+        .any(|line| line == crate::shortcut::SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
+    let start_menu_failed = diagnostics
+        .iter()
+        .any(|line| line == crate::shortcut::START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
+    let mut warnings = Vec::new();
+    if desktop_failed && start_menu_failed {
+        warnings.push(
+            "注意：桌面快捷方式和开始菜单快捷方式均未能创建，请打开 GameBuddy 安装目录并直接运行 GameBuddy.Desktop.exe。",
+        );
+    } else if desktop_failed {
+        warnings.push("注意：桌面快捷方式未能创建，请从开始菜单中的 GameBuddy 快捷方式启动。");
+    } else if start_menu_failed {
+        warnings.push("注意：开始菜单快捷方式未能创建，请从桌面上的 GameBuddy 快捷方式启动。");
+    }
+    warnings
+}
+
+pub fn success_dialog_text(diagnostics: &[String]) -> String {
+    let warnings = shortcut_warning_lines(diagnostics);
+    let mut message = String::new();
+    if warnings.is_empty() {
+        message.push_str(SUCCESS_DIALOG_MESSAGE);
+    } else {
+        message.push_str("GameBuddy 已安装完成。\n\n");
+        for warning in warnings {
+            message.push_str(warning);
+            message.push('\n');
+        }
+        message.push_str("普通卸载默认会保留你的聊天和记忆数据。\n如需退出正在运行的 GameBuddy，请右键点击右下角托盘图标并选择“退出”。");
+    }
+    message.push_str("\n\n");
+    message.push_str(LAUNCH_AFTER_INSTALL_QUESTION);
+    message
+}
 
 impl SetupFailure {
     pub fn code(self) -> &'static str {
@@ -229,6 +269,36 @@ mod tests {
         assert!(running_message.contains("右键"));
         assert!(running_message.contains("托盘"));
         assert!(running_message.contains("退出"));
+    }
+
+    #[test]
+    fn success_dialog_collects_shortcut_failure_warnings_without_false_claim() {
+        let clean = super::success_dialog_text(&[]);
+        assert!(clean.contains("GameBuddy 已安装完成"));
+        assert!(clean.contains("是否立即启动 GameBuddy？"));
+        assert!(!clean.contains("可以从桌面快捷方式启动"));
+
+        let desktop_failed = super::success_dialog_text(&[String::from("shortcut:create_failed")]);
+        assert!(desktop_failed.contains("注意：桌面快捷方式未能创建"));
+        assert!(desktop_failed.contains("开始菜单中的 GameBuddy 快捷方式"));
+        assert!(!desktop_failed.contains("可以从桌面快捷方式启动"));
+        assert!(desktop_failed.contains("是否立即启动 GameBuddy？"));
+
+        let start_menu_failed =
+            super::success_dialog_text(&[String::from("shortcut:start_menu_create_failed")]);
+        assert!(start_menu_failed.contains("注意：开始菜单快捷方式未能创建"));
+        assert!(!start_menu_failed.contains("可以从桌面快捷方式启动"));
+
+        let both = super::success_dialog_text(&[
+            String::from("shortcut:create_failed"),
+            String::from("shortcut:start_menu_create_failed"),
+        ]);
+        assert!(both.contains("桌面快捷方式和开始菜单快捷方式均未能创建"));
+        assert!(both.contains("GameBuddy.Desktop.exe"));
+        assert!(!both.contains("可以从桌面快捷方式启动"));
+
+        let unrelated = super::success_dialog_text(&[String::from("previous_removal:incomplete")]);
+        assert!(!unrelated.contains("注意："));
     }
 
     #[test]

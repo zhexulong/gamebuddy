@@ -820,19 +820,19 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
                 rows.push(("响应代码", code.clone()));
             }
             if let Some(cause) = &refusal.body_cause {
-                rows.push(("body cause", cause.clone()));
+                rows.push(("服务返回原因（body cause）", cause.clone()));
             }
             if let Some(cause) = &refusal.problem_cause {
-                rows.push(("problem.cause", cause.clone()));
+                rows.push(("错误细分（problem.cause）", cause.clone()));
             }
             if let Some(cause) = &refusal.header_cause {
-                rows.push(("x-gamebuddy-bootstrap-cause", cause.clone()));
+                rows.push(("响应头原因（x-gamebuddy-bootstrap-cause）", cause.clone()));
             }
             if refusal.body_cause.is_none()
                 && refusal.problem_cause.is_none()
                 && refusal.header_cause.is_none()
             {
-                rows.push(("cause", "unspecified".to_owned()));
+                rows.push(("原因（cause）", "未指定（unspecified）".to_owned()));
             }
             (
                 "本地会话启动被拒绝",
@@ -906,7 +906,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
          .actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 18px}\
          .copy-button{cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:var(--fg);\
          background:var(--chip-bg);border:1px solid var(--chip-border);border-radius:8px;padding:8px 12px;\
-         min-height:36px}\
+         min-height:44px}\
          .copy-button:hover{border-color:var(--tone-border)}\
          .copy-button:focus-visible{outline:2px solid #dcae64;outline-offset:3px}\
          @media(prefers-color-scheme:light){.copy-button:focus-visible{outline-color:#6f4d10}}\
@@ -986,7 +986,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
     }
     html.push_str(
         "</dl></details><textarea id=\"gb-diagnostic-text\" class=\"diag-source\" readonly tabindex=\"-1\" aria-hidden=\"true\"></textarea></main>\
-         <script>(function(){var button=document.getElementById('gb-copy-button');var status=document.getElementById('gb-copy-status');var source=document.getElementById('gb-diagnostic-text');var details=document.querySelector('details');if(!button||!status||!source||!details){return;}function diagnosticText(){var lines=['GameBuddy 启动诊断'];var title=document.querySelector('h1');if(title&&title.textContent){lines.push(title.textContent.trim());}var terms=details.querySelectorAll('dt');for(var index=0;index<terms.length;index+=1){var term=terms[index];var value=term.nextElementSibling;lines.push(term.textContent.trim()+': '+(value?value.textContent.trim():''));}return lines.join('\\n');}function fallbackCopy(text){source.value=text;source.focus();source.select();var copied=false;try{copied=document.execCommand('copy');}catch(error){copied=false;}source.blur();return copied;}function markResult(copied){var label=copied?'已复制':'复制失败';button.textContent=label;status.textContent=label;}button.addEventListener('click',function(){var text=diagnosticText();if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){navigator.clipboard.writeText(text).then(function(){markResult(true);},function(){markResult(fallbackCopy(text));});}else{markResult(fallbackCopy(text));}});})();</script></body></html>",
+         <script>(function(){var button=document.getElementById('gb-copy-button');var status=document.getElementById('gb-copy-status');var source=document.getElementById('gb-diagnostic-text');var details=document.querySelector('details');if(!button||!status||!source||!details){return;}function diagnosticText(){var lines=['GameBuddy 启动诊断'];var title=document.querySelector('h1');if(title&&title.textContent){lines.push(title.textContent.trim());}var terms=details.querySelectorAll('dt');for(var index=0;index<terms.length;index+=1){var term=terms[index];var value=term.nextElementSibling;lines.push(term.textContent.trim()+': '+(value?value.textContent.trim():''));}return lines.join('\\n');}function fallbackCopy(text){source.value=text;source.focus();source.select();var copied=false;try{copied=document.execCommand('copy');}catch(error){copied=false;}source.blur();button.focus();return copied;}function markResult(copied){var label=copied?'已复制':'复制失败';button.textContent=label;status.textContent=label;}button.addEventListener('click',function(){var text=diagnosticText();if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){navigator.clipboard.writeText(text).then(function(){markResult(true);},function(){markResult(fallbackCopy(text));});}else{markResult(fallbackCopy(text));}});})();</script></body></html>",
     );
     html
 }
@@ -1383,6 +1383,8 @@ mod tests {
             "@media(prefers-color-scheme:light){summary:focus-visible{outline-color:#6f4d10}}"
         ));
         assert!(rendered.contains("min-height:44px"));
+        assert!(!rendered.contains("min-height:36px"));
+        assert!(rendered.contains("border-radius:8px;padding:8px 12px;min-height:44px}"));
         assert!(rendered.contains("margin-inline-start:auto"));
         assert!(rendered.contains("<ol class=\"steps\">"));
         assert!(rendered.contains("</ol>"));
@@ -1529,9 +1531,39 @@ mod tests {
         assert!(rendered.contains("<textarea"));
         assert!(rendered.contains("navigator.clipboard.writeText"));
         assert!(rendered.contains("document.execCommand('copy')"));
+        assert!(rendered.contains("source.blur();button.focus();return copied;"));
         assert!(rendered.contains("script-src 'unsafe-inline'"));
         assert!(!rendered.contains("__TAURI__"));
         assert!(!rendered.contains("invoke("));
+    }
+
+    #[test]
+    fn native_error_html_technical_details_label_chinese_fields() {
+        let refused = render_native_error_html(&BootstrapError::Refused(BootstrapRefusal {
+            status: 409,
+            code: Some("state_unavailable".to_owned()),
+            body_cause: Some("composed_root_projection_failed".to_owned()),
+            problem_cause: Some("nested_cause".to_owned()),
+            header_cause: Some("header_cause".to_owned()),
+        }));
+        let (primary, technical) = refused.split_once("<details>").expect("technical details");
+        for label in [
+            "服务返回原因（body cause）",
+            "错误细分（problem.cause）",
+            "响应头原因（x-gamebuddy-bootstrap-cause）",
+        ] {
+            assert!(technical.contains(label), "missing Chinese label {label}");
+            assert!(!primary.contains(label), "label leaked into primary card");
+        }
+        let unspecified = render_native_error_html(&BootstrapError::Refused(BootstrapRefusal {
+            status: 409,
+            code: Some("state_unavailable".to_owned()),
+            body_cause: None,
+            problem_cause: None,
+            header_cause: None,
+        }));
+        assert!(unspecified.contains("未指定"));
+        assert!(unspecified.contains("unspecified"));
     }
 
     #[test]
@@ -1555,12 +1587,14 @@ mod tests {
         assert!(shell.contains("min-height: 100%;"));
         assert!(shell.contains("justify-content: center;"));
         assert!(shell.contains("--bg: #131518;"));
-        assert!(shell.contains("--card: #202226;"));
+        assert!(!shell.contains("--card"));
         assert!(shell.contains("--bg: #f8f9fa;"));
-        assert!(shell.contains("--card: #ffffff;"));
         assert!(shell.contains("--fg: #1c1e22;"));
         assert!(shell.contains("正在叫醒你的伙伴…"));
+        assert!(shell.contains("animation: gb-hint-in 0.6s ease 10s forwards;"));
         assert!(shell.contains("托盘"));
         assert!(shell.contains("桌面快捷方式"));
+        assert!(shell.contains("开始菜单"));
+        assert!(shell.contains("“退出”"));
     }
 }

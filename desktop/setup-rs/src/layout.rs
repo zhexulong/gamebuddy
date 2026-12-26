@@ -25,6 +25,7 @@ pub const RELEASE_RECORD_SCHEMA: &str = "gamebuddy-release-record/v1";
 pub const UPDATE_ACTIVE_MARKER_FILE_NAME: &str = ".update-active";
 pub const REMOVAL_MARKER_RELATIVE_PATH: &str = r"GameBuddy\uninstall-removal-complete.txt";
 pub const BRANCH_DIAGNOSTICS_RELATIVE_PATH: &str = r"GameBuddy\uninstall-branch.txt";
+pub const START_MENU_PROGRAMS_RELATIVE_PATH: &str = r"Microsoft\Windows\Start Menu\Programs";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupLayout {
@@ -251,6 +252,20 @@ pub fn current_user_desktop_directory() -> Option<PathBuf> {
     known_folder_path(&win::FOLDERID_DESKTOP)
 }
 
+pub fn start_menu_programs_directory(roaming_application_data: &Path) -> PathBuf {
+    roaming_application_data.join(START_MENU_PROGRAMS_RELATIVE_PATH)
+}
+
+pub fn start_menu_shortcut_path(roaming_application_data: &Path) -> PathBuf {
+    start_menu_programs_directory(roaming_application_data)
+        .join(crate::shortcut::SHORTCUT_FILE_NAME)
+}
+
+pub fn current_user_start_menu_programs_directory() -> Option<PathBuf> {
+    known_folder_path(&win::FOLDERID_ROAMING_APP_DATA)
+        .map(|roaming| start_menu_programs_directory(&roaming))
+}
+
 struct TokenHandle(win::Handle);
 
 impl Drop for TokenHandle {
@@ -328,13 +343,13 @@ pub fn ensure_current_user_owner(directory: &Path) -> bool {
 mod tests {
     use super::{
         current_user_desktop_directory, current_user_local_application_data,
-        ensure_current_user_owner, is_path_inside, is_reparse_path, is_running_from,
-        is_running_from_image, normalize_absolute, SetupLayout, BRANCH_DIAGNOSTICS_RELATIVE_PATH,
-        GENERATIONS_DIRECTORY_NAME, LAUNCHER_ENTRY_RELATIVE_PATH, MARKER_PROGRAM_ROOT_VALUE_NAME,
-        MARKER_SCHEMA_VALUE_NAME, MARKER_SUB_KEY, POINTER_FILE_NAME, POINTER_SCHEMA,
-        PRODUCT_DISPLAY_NAME, PRODUCT_PUBLISHER, REGISTRATION_SCHEMA_VERSION,
-        REMOVAL_MARKER_RELATIVE_PATH, ROLLBACK_POINTER_FILE_NAME, UNINSTALLER_RELATIVE_PATH,
-        UNINSTALL_SUB_KEY,
+        current_user_start_menu_programs_directory, ensure_current_user_owner, is_path_inside,
+        is_reparse_path, is_running_from, is_running_from_image, normalize_absolute, SetupLayout,
+        BRANCH_DIAGNOSTICS_RELATIVE_PATH, GENERATIONS_DIRECTORY_NAME, LAUNCHER_ENTRY_RELATIVE_PATH,
+        MARKER_PROGRAM_ROOT_VALUE_NAME, MARKER_SCHEMA_VALUE_NAME, MARKER_SUB_KEY,
+        POINTER_FILE_NAME, POINTER_SCHEMA, PRODUCT_DISPLAY_NAME, PRODUCT_PUBLISHER,
+        REGISTRATION_SCHEMA_VERSION, REMOVAL_MARKER_RELATIVE_PATH, ROLLBACK_POINTER_FILE_NAME,
+        UNINSTALLER_RELATIVE_PATH, UNINSTALL_SUB_KEY,
     };
     use crate::failure::{SetupError, SetupFailure};
     use crate::win::test_support::{create_junction, TempDir};
@@ -442,6 +457,33 @@ mod tests {
         let layout = SetupLayout::resolve(None).expect("default layout");
         assert!(layout.program_root.ends_with(r"Programs\GameBuddy"));
         let _desktop = current_user_desktop_directory().expect("Desktop known folder");
+        let start_menu =
+            current_user_start_menu_programs_directory().expect("Start Menu Programs known folder");
+        assert!(start_menu.ends_with(r"Microsoft\Windows\Start Menu\Programs"));
+    }
+
+    #[test]
+    fn start_menu_shortcut_path_stays_under_roaming_app_data_programs() {
+        use super::{start_menu_programs_directory, start_menu_shortcut_path};
+        let temp = TempDir::new("layout-start-menu");
+        let roaming = temp.path().join("Roaming");
+        let programs = start_menu_programs_directory(&roaming);
+        assert_eq!(
+            programs,
+            roaming
+                .join("Microsoft")
+                .join("Windows")
+                .join("Start Menu")
+                .join("Programs")
+        );
+        assert_eq!(
+            start_menu_shortcut_path(&roaming),
+            programs.join("GameBuddy.lnk")
+        );
+        assert_eq!(
+            super::START_MENU_PROGRAMS_RELATIVE_PATH,
+            r"Microsoft\Windows\Start Menu\Programs"
+        );
     }
 
     #[test]

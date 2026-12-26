@@ -116,6 +116,7 @@ pub fn install<R, F>(
     request: &SetupRequest,
     store: &R,
     desktop_directory: Option<&Path>,
+    start_menu_directory: Option<&Path>,
     current_exe: &Path,
     load_payload: F,
     emit: &mut dyn FnMut(&str),
@@ -147,10 +148,15 @@ where
     store
         .write(layout, &display_version)
         .map_err(|_| SetupError::new(SetupFailure::RegistrationUnavailable))?;
+    let launcher = layout.program_root.join(LAUNCHER_ENTRY_RELATIVE_PATH);
     if let Some(desktop) = desktop_directory {
-        let launcher = layout.program_root.join(LAUNCHER_ENTRY_RELATIVE_PATH);
         if !shortcut::try_create(desktop, &launcher, &layout.program_root) {
             emit(shortcut::SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
+        }
+    }
+    if let Some(start_menu) = start_menu_directory {
+        if !shortcut::try_create(start_menu, &launcher, &layout.program_root) {
+            emit(shortcut::START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
         }
     }
     Ok(())
@@ -189,6 +195,7 @@ pub fn uninstall<R: RegistrationStore>(
     request: &SetupRequest,
     store: &R,
     desktop_directory: Option<&Path>,
+    start_menu_directory: Option<&Path>,
     current_exe: &Path,
     emit: &mut dyn FnMut(&str),
 ) -> SetupResult<()> {
@@ -197,6 +204,7 @@ pub fn uninstall<R: RegistrationStore>(
         request,
         store,
         desktop_directory,
+        start_menu_directory,
         current_exe,
         emit,
         spawn_scheduled_removal,
@@ -208,6 +216,7 @@ fn uninstall_with<R, S>(
     request: &SetupRequest,
     store: &R,
     desktop_directory: Option<&Path>,
+    start_menu_directory: Option<&Path>,
     current_exe: &Path,
     emit: &mut dyn FnMut(&str),
     schedule: S,
@@ -219,6 +228,9 @@ where
     refuse_when_product_running(layout)?;
     if let Some(desktop) = desktop_directory {
         shortcut::remove(desktop);
+    }
+    if let Some(start_menu) = start_menu_directory {
+        shortcut::remove(start_menu);
     }
     let running_from_program_root =
         crate::layout::is_running_from_image(&layout.program_root, current_exe);
@@ -520,7 +532,10 @@ mod tests {
     use crate::registry::{InMemoryRegistrationStore, RegistrationError, RegistrationStore};
     use crate::request::{SetupOperation, SetupRequest};
     use crate::retention::InstalledReleaseRecord;
-    use crate::shortcut::SHORTCUT_FILE_NAME;
+    use crate::shortcut::{
+        SHORTCUT_CREATION_FAILED_DIAGNOSTIC, SHORTCUT_FILE_NAME,
+        START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
+    };
     use crate::win::test_support::{create_junction, TempDir};
     use std::cell::Cell;
     use std::fs;
@@ -563,7 +578,9 @@ mod tests {
         let layout = layout_for(&temp);
         let store = InMemoryRegistrationStore::new();
         let desktop = temp.path().join("Desktop");
+        let start_menu = temp.path().join("StartMenuPrograms");
         fs::create_dir_all(&desktop).expect("desktop");
+        fs::create_dir_all(&start_menu).expect("start menu");
         let fake_exe = temp.path().join("gamebuddy-setup.exe");
         fs::write(&fake_exe, b"setup-image").expect("fake exe");
         let payload = payload_for_flow("g1", b"payload-content");
@@ -575,6 +592,7 @@ mod tests {
             &request(SetupOperation::Install, false),
             &store,
             Some(&desktop),
+            Some(&start_menu),
             &fake_exe,
             || Ok(payload),
             &mut emit,
@@ -622,6 +640,38 @@ mod tests {
             Some(layout.program_root.to_string_lossy().as_ref())
         );
         assert!(desktop.join(SHORTCUT_FILE_NAME).is_file());
+        assert!(start_menu.join(SHORTCUT_FILE_NAME).is_file());
+    }
+
+    #[test]
+    fn install_collects_shortcut_failure_diagnostics_for_desktop_and_start_menu() {
+        let temp = TempDir::new("flow-install-shortcuts-missing");
+        let layout = layout_for(&temp);
+        let store = InMemoryRegistrationStore::new();
+        let fake_exe = temp.path().join("setup.exe");
+        fs::write(&fake_exe, b"setup").expect("fake exe");
+        let mut lines = Vec::new();
+        let mut emit = |line: &str| lines.push(line.to_owned());
+        install(
+            &layout,
+            &request(SetupOperation::Install, false),
+            &store,
+            Some(&temp.path().join("MissingDesktop")),
+            Some(&temp.path().join("MissingStartMenu")),
+            &fake_exe,
+            || Ok(payload_for_flow("g1", b"data")),
+            &mut emit,
+        )
+        .expect("install succeeds with shortcut warnings");
+        assert_eq!(
+            lines,
+            vec![
+                String::from(SHORTCUT_CREATION_FAILED_DIAGNOSTIC),
+                String::from(START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC),
+            ]
+        );
+        assert!(!temp.path().join("MissingDesktop").exists());
+        assert!(!temp.path().join("MissingStartMenu").exists());
     }
 
     #[test]
@@ -640,12 +690,16 @@ mod tests {
             &req,
             &store,
             Some(&temp.path().join("MissingDesktop")),
+            None,
             &fake_exe,
             || Ok(payload_for_flow("g1", b"data")),
             &mut emit,
         )
         .expect("install without desktop");
-        assert_eq!(lines, vec![String::from("shortcut:create_failed")]);
+        assert_eq!(
+            lines,
+            vec![String::from(SHORTCUT_CREATION_FAILED_DIAGNOSTIC)]
+        );
         assert_eq!(
             store
                 .value(crate::layout::UNINSTALL_SUB_KEY, "DisplayVersion")
@@ -672,6 +726,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &store,
+            None,
             None,
             &fake_exe,
             || {
@@ -713,6 +768,7 @@ mod tests {
             &request(SetupOperation::Install, false),
             &store,
             None,
+            None,
             &fake_exe,
             || Ok(payload_for_flow("g1", b"data")),
             &mut emit,
@@ -735,6 +791,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Install, false),
             &store,
+            None,
             None,
             &fake_exe,
             || {
@@ -777,6 +834,7 @@ mod tests {
             &request(SetupOperation::Install, false),
             &FailingStore,
             None,
+            None,
             &fake_exe,
             || Ok(payload_for_flow("g1", b"data")),
             &mut emit,
@@ -813,8 +871,11 @@ mod tests {
         let store = InMemoryRegistrationStore::new();
         store.write(&layout, "1.0.0").expect("registration");
         let desktop = temp.path().join("Desktop");
+        let start_menu = temp.path().join("StartMenuPrograms");
         fs::create_dir_all(&desktop).expect("desktop");
+        fs::create_dir_all(&start_menu).expect("start menu");
         fs::write(desktop.join(SHORTCUT_FILE_NAME), b"link").expect("shortcut");
+        fs::write(start_menu.join(SHORTCUT_FILE_NAME), b"link").expect("start menu shortcut");
         let fake_exe = temp.path().join("setup.exe");
         fs::write(&fake_exe, b"setup").expect("fake exe");
         let mut lines = Vec::new();
@@ -824,6 +885,7 @@ mod tests {
             &request(SetupOperation::Uninstall, false),
             &store,
             Some(&desktop),
+            Some(&start_menu),
             &fake_exe,
             &mut emit,
         )
@@ -838,6 +900,7 @@ mod tests {
             .join("durable.txt")
             .is_file());
         assert!(!desktop.join(SHORTCUT_FILE_NAME).exists());
+        assert!(!start_menu.join(SHORTCUT_FILE_NAME).exists());
         assert!(!store.has_key(crate::layout::MARKER_SUB_KEY));
         assert!(!store.has_key(crate::layout::UNINSTALL_SUB_KEY));
         assert!(layout.branch_diagnostics_path().is_file());
@@ -864,6 +927,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, true),
             &store,
+            None,
             None,
             &fake_exe,
             &mut emit,
@@ -897,6 +961,7 @@ mod tests {
             &request(SetupOperation::Uninstall, false),
             &store,
             None,
+            None,
             &fake_exe,
             &mut emit,
         )
@@ -918,6 +983,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, true),
             &store,
+            None,
             None,
             &fake_exe,
             &mut emit,
@@ -943,6 +1009,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, true),
             &store,
+            None,
             None,
             &fake_exe,
             &mut emit,
@@ -975,6 +1042,7 @@ mod tests {
             &layout,
             &request(SetupOperation::Uninstall, false),
             &store,
+            None,
             None,
             &running_exe,
             &mut emit,

@@ -604,3 +604,24 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("GameBuddy Tauri spike shell failed to run");
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{build_startup_plan, StartupPlan};
+
+    #[test]
+    fn local_placeholder_shell_guides_shortcut_launch_and_tray_quit() {
+        assert!(matches!(
+            build_startup_plan(std::iter::empty::<String>()),
+            StartupPlan::LocalPlaceholder
+        ));
+        let shell = include_str!("../ui/index.html");
+        assert!(shell.contains("正在叫醒你的伙伴…"));
+        assert!(shell.contains("animation: gb-hint-in 0.6s ease 10s forwards;"));
+        assert!(shell.contains("桌面快捷方式"));
+        assert!(shell.contains("开始菜单快捷方式"));
+        assert!(shell.contains("右下角托盘图标"));
+        assert!(shell.contains("右键点击右下角托盘里的 GameBuddy 图标并选择“退出”"));
+        assert!(!shell.contains("--card"));
+    }
+}

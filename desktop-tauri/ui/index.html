@@ -7,7 +7,6 @@
     <style>
       :root {
         --bg: #131518;
-        --card: #202226;
         --fg: #f1f2f5;
         --muted: #969aa0;
         --track: rgba(220, 174, 100, 0.16);
@@ -18,7 +17,6 @@
       @media (prefers-color-scheme: light) {
         :root {
           --bg: #f8f9fa;
-          --card: #ffffff;
           --fg: #1c1e22;
           --muted: #5f636a;
           --track: rgba(111, 77, 16, 0.14);
@@ -109,7 +107,7 @@
         line-height: 1.55;
         color: var(--muted);
         opacity: 0;
-        animation: gb-hint-in 0.6s ease 12s forwards;
+        animation: gb-hint-in 0.6s ease 10s forwards;
       }
 
       @keyframes gb-sweep {
@@ -171,7 +169,7 @@
       <div class="progress-track" aria-hidden="true">
         <div class="progress-bar"></div>
       </div>
-      <p class="stalled-hint">如果等待时间有点久：右键点击右下角托盘里的 GameBuddy 图标并选择“退出”，然后从桌面快捷方式重新打开一次。</p>
+      <p class="stalled-hint">如果等待时间有点久：请确认 GameBuddy 是从桌面快捷方式、开始菜单快捷方式或右下角托盘图标启动的。要退出 GameBuddy，请右键点击右下角托盘里的 GameBuddy 图标并选择“退出”。</p>
     </main>
   </body>
 </html>
