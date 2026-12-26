@@ -785,6 +785,128 @@ namespace GameBuddy.Stardew.Integration.Tests;
                 "a hand-back that does not say what is still held leaves the next run to discover it");
     }
 
+    [Fact]
+    public void AJunkPullSettlesWithoutWaitingForTheCatchWindowDeadline()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.PutToolInPackSlot(0, typeof(FishingRod), "(T)FishingRod", upgradeLevel: 0);
+        world.PutToolInPackSlot(3, typeof(Axe), "(T)Axe", upgradeLevel: 0);
+        world.Actor.CurrentToolIndex = 0;
+        var rod = (FishingRod)world.Actor.Items[0]!;
+        SeedRodPutAwayEvent(rod);
+        ExecutionManager executions = world.NewExecutionManager("fish_here");
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var spec = new LocalFishingCastSpec(
+            "exec_junk_caught",
+            "req_junk_caught",
+            world.Farm.NameOrUniqueName,
+            2,
+            3,
+            ExecutionManager.BuildWaterTargetId(world.Farm, 2, 3),
+            RodSlot: 0,
+            PreviousSlot: 3,
+            StaminaBefore: world.Actor.Stamina,
+            BaitBefore: 0,
+            StartedAtMs: now - 1_000,
+            DeadlineMs: now + 30_000,
+            LocalFishingPhase.AwaitingCatchWindow);
+        BodySlotSeeding.Seed(executions, "activeFishing", spec);
+
+        // Engine junk branch (FishingRod.cs:642, :1086-1100): no BobberBar opens,
+        // lastCatchWasJunk=true and playerCaughtFishEndFunction sets fishCaught=true.
+        rod.lastCatchWasJunk = true;
+        rod.fishCaught = true;
+        rod.isFishing = false;
+        rod.isReeling = false;
+        rod.pullingOutOfWater = false;
+        world.Actor.UsingTool = true;
+        world.Actor.CanMove = false;
+
+        FishingTick(executions);
+
+        executions.TryGetReceipt("req_junk_caught", out LocalExecutionReceipt receipt).Should().BeTrue(
+            "a junk pull that already ended must settle immediately instead of burning the 60 s catch-window deadline");
+        receipt!.State.Should().Be(ExecutionState.Failed);
+        receipt.ReasonCode.Should().Be("fish_here_caught_junk");
+        world.Actor.CanMove.Should().BeTrue();
+        world.Actor.UsingTool.Should().BeFalse();
+        world.Actor.CurrentToolIndex.Should().Be(3);
+    }
+
+    [Fact]
+    public void AnEmptyPullSettlesWithoutWaitingForTheCatchWindowDeadline()
+    {
+        using TargetFamilyWorld world = TargetFamilyWorld.Create();
+        world.PutToolInPackSlot(0, typeof(FishingRod), "(T)FishingRod", upgradeLevel: 0);
+        world.PutToolInPackSlot(3, typeof(Axe), "(T)Axe", upgradeLevel: 0);
+        world.Actor.CurrentToolIndex = 0;
+        var rod = (FishingRod)world.Actor.Items[0]!;
+        SeedRodPutAwayEvent(rod);
+        ExecutionManager executions = world.NewExecutionManager("fish_here");
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var spec = new LocalFishingCastSpec(
+            "exec_empty_pull",
+            "req_empty_pull",
+            world.Farm.NameOrUniqueName,
+            2,
+            3,
+            ExecutionManager.BuildWaterTargetId(world.Farm, 2, 3),
+            RodSlot: 0,
+            PreviousSlot: 3,
+            StaminaBefore: world.Actor.Stamina,
+            BaitBefore: 0,
+            StartedAtMs: now - 1_000,
+            DeadlineMs: now + 30_000,
+            LocalFishingPhase.AwaitingCatchWindow);
+        BodySlotSeeding.Seed(executions, "activeFishing", spec);
+
+        // Engine empty-pull branch (FishingRod.cs:1000-1010): donefishingEndFunction clears every active flag.
+        rod.hit = false;
+        rod.lastCatchWasJunk = false;
+        rod.fishCaught = false;
+        rod.isFishing = false;
+        rod.isReeling = false;
+        rod.pullingOutOfWater = false;
+        world.Actor.UsingTool = false;
+        world.Actor.CanMove = true;
+
+        FishingTick(executions);
+
+        executions.TryGetReceipt("req_empty_pull", out LocalExecutionReceipt receipt).Should().BeTrue(
+            "an empty pull that already finished must settle immediately instead of burning the 60 s catch-window deadline");
+        receipt!.State.Should().Be(ExecutionState.Expired);
+        receipt.ReasonCode.Should().Be("fish_here_nothing_hooked");
+        world.Actor.CurrentToolIndex.Should().Be(3);
+    }
+
+    [Fact]
+    public void AwaitingCatchWindowHandlesNonBobberBarOutcomes()
+    {
+        string source = FishingSource();
+        NonBobberBarOutcomeViolations(source).Should().BeEmpty(
+            "FishingRod.DoFunction's nibble path can exit through junk or empty-pull branches without opening a BobberBar");
+
+        NonBobberBarOutcomeViolations(source.Replace("rod.lastCatchWasJunk && rod.fishCaught", "false", StringComparison.Ordinal))
+            .Should().Contain("missing_junk_pull_branch");
+        NonBobberBarOutcomeViolations(source.Replace("fish_here_nothing_hooked", "removed", StringComparison.Ordinal))
+            .Should().Contain("missing_empty_pull_reason");
+    }
+
+    private static IReadOnlyList<string> NonBobberBarOutcomeViolations(string source)
+    {
+        var violations = new List<string>();
+        void Require(string text, string violation)
+        {
+            if (!source.Contains(text, StringComparison.Ordinal)) violations.Add(violation);
+        }
+
+        Require("rod.lastCatchWasJunk && rod.fishCaught", "missing_junk_pull_branch");
+        Require("fish_here_caught_junk", "missing_junk_pull_reason");
+        Require("!rod.hit && !rod.isFishing && !rod.pullingOutOfWater && !rod.fishCaught && !rod.isReeling", "missing_empty_pull_branch");
+        Require("fish_here_nothing_hooked", "missing_empty_pull_reason");
+        return violations;
+    }
+
     /// <summary>What the settle's hand-back must be, as a pure predicate so a mutated copy can be judged too.</summary>
     private static IReadOnlyList<string> BodyHandBackViolations(string source)
     {
