@@ -140,28 +140,6 @@
     gap: var(--space-2);
   }
 
-  .connection-create-disclosure {
-    margin-top: var(--space-2);
-    border-top: 1px solid var(--border-subtle);
-  }
-  .connection-controls-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    align-items: flex-end;
-  }
-  .connection-control-field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 1 1 140px;
-    min-width: 0;
-  }
-  .connection-control-label {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--text-secondary);
-  }
   .settings-tabpanel {
     --exceeds-form-measure: "Settings tabpanel hosts the 720px centered reading column";
   }

@@ -402,6 +402,8 @@ const en = {
 
   connectionSettings: "Connection and model",
   connectionAdd: "Add connection",
+  connectionLocalPresetsLabel: "Local OpenAI-compatible presets",
+  connectionLocalPresetCustom: "Custom endpoint",
   connectionActiveLabel: "Active connection",
   // What this section configures, and where the rest of the work happens. It deliberately says
   // nothing about whether a reply can reach a model: that answer is derived in `chat-model-route.ts`
@@ -575,6 +577,13 @@ const en = {
   chatContextWorldBooks: "World books",
   chatContextWorldBooksAttached: "{{count}} attached",
   chatContextWorldBooksNone: "None attached",
+  chatContextPersona: "Persona",
+  chatContextMemory: "Memory",
+  chatContextMemoryCount: "{{count}} notes",
+  chatContextMemoryEmpty: "No notes yet",
+  chatContextLastTurnLatency: "Last turn",
+  chatContextLatencyValue: "{{total}}s",
+  chatContextLatencyWithTtft: "TTFT {{ttft}}s · {{total}}s",
   // The companion's message affordances (design/26 §6.3: one declared icon family,
   // never an emoji standing in for a structural control).
   swipeNavigation: "Message variants",
@@ -1753,6 +1762,8 @@ const zh: Messages = {
 
   connectionSettings: "连接与模型",
   connectionAdd: "添加连接",
+  connectionLocalPresetsLabel: "本地 OpenAI 兼容端点",
+  connectionLocalPresetCustom: "自定义端点",
   connectionActiveLabel: "当前连接",
   connectionSetupNotice:
     "一条保存的连接由渠道、它提供的模型和该渠道的凭据组成。选择渠道和它提供的模型，然后在这里保存连接。保存后的记录会出现在下方：在那里测试，测试通过即可启用。",
@@ -1864,6 +1875,13 @@ const zh: Messages = {
   chatContextWorldBooks: "世界书",
   chatContextWorldBooksAttached: "已关联 {{count}} 本",
   chatContextWorldBooksNone: "未关联",
+  chatContextPersona: "角色摘要",
+  chatContextMemory: "记忆手札",
+  chatContextMemoryCount: "已记 {{count}} 条",
+  chatContextMemoryEmpty: "暂无记忆",
+  chatContextLastTurnLatency: "最近回复",
+  chatContextLatencyValue: "{{total}}s",
+  chatContextLatencyWithTtft: "首字 {{ttft}}s · 总计 {{total}}s",
   // 伙伴消息上的控件(design/26 §6.3:只用一套已声明的图标族,不用 emoji 冒充结构控件)。
   swipeNavigation: "消息变体",
   swipePrevious: "上一个变体",

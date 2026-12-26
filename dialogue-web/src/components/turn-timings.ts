@@ -139,3 +139,49 @@ export function turnDurations(
   }
   return Object.freeze(durations);
 }
+
+/**
+ * The latest settled turn's real elapsed timings, computed from the browser marks emitted by
+ * `markTurn`. Returns `null` when the Performance API is unavailable or no turn with both a
+ * `submit` and a `settled` mark exists yet.
+ */
+export function readLastTurnTiming(): { ttftMs: number | null; totalMs: number | null } | null {
+  if (!supported() || typeof performance.getEntriesByType !== "function") return null;
+  const marks = performance
+    .getEntriesByType("mark")
+    .filter((entry) => entry.name.startsWith(TURN_MARK_PREFIX))
+    .sort((left, right) => left.startTime - right.startTime);
+  let settledIndex = -1;
+  for (let index = marks.length - 1; index >= 0; index -= 1) {
+    if (marks[index]?.name === TURN_MARK.settled) {
+      settledIndex = index;
+      break;
+    }
+  }
+  if (settledIndex < 0) return null;
+  const settled = marks[settledIndex] as PerformanceMark;
+  const turnKey =
+    typeof settled.detail?.turnKey === "string" && settled.detail.turnKey.length > 0
+      ? settled.detail.turnKey
+      : undefined;
+  let submitIndex = -1;
+  for (let index = settledIndex - 1; index >= 0; index -= 1) {
+    const entry = marks[index] as PerformanceMark;
+    if (entry.name !== TURN_MARK.submit) continue;
+    if (turnKey !== undefined && entry.detail?.turnKey !== turnKey) continue;
+    submitIndex = index;
+    break;
+  }
+  if (submitIndex < 0) return null;
+  const submit = marks[submitIndex] as PerformanceMark;
+  const totalMs = Math.max(0, Math.round((settled.startTime - submit.startTime) * 100) / 100);
+  let ttftMs: number | null = null;
+  for (let index = submitIndex + 1; index < settledIndex; index += 1) {
+    const entry = marks[index] as PerformanceMark;
+    if (entry.name !== TURN_MARK.firstToken) continue;
+    if (turnKey !== undefined && entry.detail?.turnKey !== turnKey) continue;
+    ttftMs = Math.max(0, Math.round((entry.startTime - submit.startTime) * 100) / 100);
+    break;
+  }
+  return { ttftMs, totalMs };
+}

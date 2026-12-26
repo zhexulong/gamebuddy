@@ -1613,6 +1613,7 @@ export function ComposedReferenceGameApp() {
                 {mountedChat !== null && (
                   <ChatDrawerContext
                     companionName={mountedChat.companion.name}
+                    companionHandle={mountedChat.companion.handle}
                     worldInfo={mountedChat.worldInfo}
                     api={managementPipelineApiRef.current}
                     labels={labels()}
@@ -1628,6 +1629,10 @@ export function ComposedReferenceGameApp() {
                     onOpenCharacters={() => {
                       setModelPopoutOpen(false);
                       openCharacters();
+                    }}
+                    onOpenMemory={() => {
+                      setModelPopoutOpen(false);
+                      openMemory();
                     }}
                   />
                 )}

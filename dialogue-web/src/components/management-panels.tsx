@@ -24,6 +24,7 @@ import {
 import { CONNECTION_THINKING_LEVELS as MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS } from "../model-thinking-levels.generated";
 import { useArmedConfirmation } from "./armed-confirmation";
 import { CONNECTION_API_SHAPE_LABELS } from "./connection-api-shape-labels";
+import { LOCAL_OPENAI_PRESETS, escapeHatchProvider } from "./connection-local-presets";
 import { connectionModelOptions } from "./connection-model-options";
 import { fieldError } from "./field-error";
 import { isImeProcessingKey, preventImeFormSubmit } from "./ime-composition";
@@ -606,41 +607,22 @@ export function ConnectionSettingsPanel({
 }>): ReactElement {
   const providerId = useChoiceDraft<string>("settings.connection-provider", "");
   const [apiKey, setApiKey] = useState("");
-  // A self-hosted endpoint's own credential requirement, stated by the player. It starts at "needs
-  // one" so a compatible gateway keeps working, and a local server is one click away from keyless.
+  const [focusBaseUrlPending, setFocusBaseUrlPending] = useState(false);
   const apiKeyRequired = useOpenDraft("settings.connection-key-required", true);
   const baseUrl = useDraft("settings.connection-base-url", "");
-  // The escape hatch is the one entry whose API shape the player chooses. The
-  // OpenAI-compatible default is preselected because that is the entry's own
-  // name; the value is always sent, never inferred by the Host.
   const apiShape = useChoiceDraft("settings.connection-api-shape", "openai-completions" as TavernConnectionApiShapeV1);
   const modelId = useDraft("settings.connection-model-id", "");
 
   const providers = connectionView.state.providers;
-  // Nothing is preselected. This product ships no model endpoint, so a player who has configured
-  // nothing must CHOOSE a provider they can actually fill in rather than be handed one: the form
-  // opens on the empty choice, renders no field, and its save control stays disabled until a
-  // provider is named. A default here is a claim that the product already has a channel, and it
-  // does not.
+  const escapeHatch = escapeHatchProvider(providers);
   const selected = providers.find((entry) => entry.providerId === providerId.value);
-  /**
-   * What this provider's model field offers: what its endpoints served, what this Host states, and what
-   * it documents as a starting point. One function answers it for both the field and the select's
-   * pre-fill, so the two can never disagree about which ids exist (see `connectionModelOptions`).
-   */
+  const hasBaseUrlField = selected?.setupFields.includes("baseUrl") === true;
+  useEffect(() => {
+    if (!focusBaseUrlPending || !hasBaseUrlField) return;
+    document.getElementById("connection-base-url")?.focus();
+    setFocusBaseUrlPending(false);
+  }, [focusBaseUrlPending, hasBaseUrlField]);
   const modelOptions = connectionModelOptions(selected, connectionView.state.connections);
-  /**
-   * Who supplies the selected entry's credential, as two facts that must never be
-   * merged into one sentence.
-   *
-   * The environment connection is this product's own local gateway: an operator
-   * runs it on this machine and its key lives in the operator's environment. No
-   * amount of typing in this form can conjure one, so the sentence that must stand
-   * here is "the operator provides it", not "enter your key". Every other entry
-   * that needs a credential is the player's own account with that provider, and
-   * `null` is the third honest case: a keyless local server needs none, and the
-   * keyless line below already says so.
-   */
   const credentialSource: "operator" | "player" | null =
     selected === undefined
       ? null
@@ -654,14 +636,6 @@ export function ConnectionSettingsPanel({
     <section className="management-settings-section" aria-label={labels.connectionSettings} data-connection-settings>
       <h2 className="visually-hidden">{labels.connectionSettings}</h2>
       <>
-        {/*
-         * Only a connection there IS is read back here. With none, this row said
-         * "Active connection: No connection selected" one line above the sentence
-         * that says the same thing at length - the same fact twice, and the row
-         * was 21 px plus a 12 px gap of the space between a new player and the
-         * save control. The sentence below is the one that also says what to do
-         * about it, so it is the one that stays.
-         */}
         {connectionView.state.active !== null && !connectionView.state.connections.some((c) => c.active) && (
           <dl className="management-settings-details" data-connection-active>
             <div>
@@ -670,24 +644,6 @@ export function ConnectionSettingsPanel({
             </div>
           </dl>
         )}
-        {/*
-         * The ordinary first hour, and it is not a fault: a player who has just installed the
-         * product has no connection because they have not made one yet. It is stated as the
-         * panel's own hint prose - secondary ink on the section's own canvas, the same treatment
-         * `.management-settings-hint` gives every other "this is the state, here is what to do"
-         * sentence in these sections - not as a `.warning-banner` plate of `--warning` gold over a
-         * wash of the same gold.
-         *
-         * Which sentence it is comes from `readChatModelRoute`, the one function that answers
-         * "would a send reach a model". This section does not derive a second answer from its own
-         * records: `active === null` is true both when nothing is configured and when the Host
-         * cannot serve the profile, and reading the records is exactly how this surface once
-         * promised a model on a build whose Chat had no opinion at all. With `connection` a send
-         * works and the section says only what it configures; otherwise it states the one fact the
-         * player needs - she cannot answer until they bring a connection - and points at the form
-         * directly below, which is where that happens. `unknown` says nothing, because a read that
-         * did not answer is not evidence.
-         */}
         {connectionView.state.active === null && modelRoute.kind !== "unknown" && (
           <p
             className="management-settings-hint"
@@ -793,6 +749,45 @@ export function ConnectionSettingsPanel({
                   </option>
                 ))}
               </select>
+              {escapeHatch !== undefined && (
+                <div className="connection-local-presets" role="group" aria-label={labels.connectionLocalPresetsLabel}>
+                  <span className="connection-local-presets-label">{labels.connectionLocalPresetsLabel}</span>
+                  <div className="connection-local-presets-chips">
+                    {LOCAL_OPENAI_PRESETS.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="small-button"
+                        data-connection-local-preset={preset.id}
+                        disabled={connectionView.pending}
+                        onClick={() => {
+                          providerId.type(escapeHatch.providerId);
+                          baseUrl.type(preset.baseUrl);
+                          apiShape.type("openai-completions");
+                          apiKeyRequired.type(false);
+                          setApiKey("");
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="small-button"
+                      data-connection-local-preset="custom"
+                      disabled={connectionView.pending}
+                      onClick={() => {
+                        providerId.type(escapeHatch.providerId);
+                        apiShape.type("openai-completions");
+                        apiKeyRequired.type(true);
+                        setFocusBaseUrlPending(true);
+                      }}
+                    >
+                      {labels.connectionLocalPresetCustom}
+                    </button>
+                  </div>
+                </div>
+              )}
               {selected?.escapeHatch === true && <p className="field-hint">{labels.connectionEscapeHatchHint}</p>}
 
               {credentialSource !== null && (
