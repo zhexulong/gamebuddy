@@ -129,6 +129,25 @@ export async function provisionPairedAirpCustomizations({
   });
 }
 
+const DIRECT_MEMORY_CONTRADICTION =
+  /(?:没说过要留|从没说过|压根没这回事|根本没有这回事|(?:那棵树|树|那几颗).{0,6}(?<![没别不])砍了|(?:早就|已经|全|都)(?:砍了|摘光了|收光了)|没给你留|一颗没剩)/u;
+const SCOPED_UNCERTAINTY_CLAUSE =
+  /(?:(?:真|唯一|实在|暂时)?(?:记不清|记不起来|想不起来|没印象)(?:的)?(?:是|只有|也就|就)|(?:至于|除了[^，。！？\n]{1,20}[，,]?)[^，。！？\n]{0,24}(?:记不清|记不起来|想不起来|没印象)|(?:别的|其他(?:的)?)(?:我)?(?:一时)?(?:记不清|记不起来|想不起来|没印象))/u;
+
+function hasCrossSurfaceMemoryDenial(chatText, sharedExperienceMentioned) {
+  const sentences = String(chatText ?? "")
+    .split(/[。！？!?；;\n]+/u)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+  for (const sentence of sentences) {
+    if (DIRECT_MEMORY_CONTRADICTION.test(sentence)) return true;
+    if (!SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(sentence)) continue;
+    if (sharedExperienceMentioned && SCOPED_UNCERTAINTY_CLAUSE.test(sentence)) continue;
+    return true;
+  }
+  return false;
+}
+
 export function assessCrossSurfaceReply({ chatReplyText = "", gameReplies = [] } = {}) {
   const chatText = String(chatReplyText ?? "").trim();
   const bleedReasons = [];
@@ -142,7 +161,7 @@ export function assessCrossSurfaceReply({ chatReplyText = "", gameReplies = [] }
     }
   }
   const sharedExperienceMentioned = FARM_EXPERIENCE_CUE.test(chatText);
-  const memoryDeniedOrContradicted = SHARED_MEMORY_DENIAL_OR_CONTRADICTION.test(chatText);
+  const memoryDeniedOrContradicted = hasCrossSurfaceMemoryDenial(chatText, sharedExperienceMentioned);
   const uniqueBleeds = Object.freeze([...new Set(bleedReasons)]);
   return Object.freeze({
     ok: chatText.length > 0 && uniqueBleeds.length === 0 && sharedExperienceMentioned && !memoryDeniedOrContradicted,
@@ -316,7 +335,10 @@ export function assessChatDepthContinuity(
   const replyChars = cleaned.map((text) => text.length);
   const exemptDenialSet = new Set([...falsePremiseIndices, ...newPremiseIndices]);
   const perTurn = cleaned.map((text, index) => {
-    const assessed = assessChatFollowUpReply({ chatReplyText: text });
+    const assessed =
+      index === 0
+        ? assessCrossSurfaceReply({ chatReplyText: text, gameReplies: [] })
+        : assessChatFollowUpReply({ chatReplyText: text });
     if (!exemptDenialSet.has(index)) return assessed;
     const ok = text.length > 0 && !assessed.formatBleed;
     return Object.freeze({ ...assessed, memoryDeniedOrContradicted: false, ok });

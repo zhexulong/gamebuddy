@@ -191,6 +191,43 @@ test("assessCrossSurfaceReply enforces surface/memory facts without a hardcoded 
   assert.equal(withoutBlacklist.formatBleed, false);
 });
 
+test("assessCrossSurfaceReply allows honest uncertainty about a separate unresolved item after recalling shared memories", () => {
+  // Real quote from multiplayer-loop-804b-fork-02 chatCrossSurface turn 1 (mem#23 Clint errand was genuinely unresolved).
+  const honestBoundary = assessCrossSurfaceReply({
+    chatReplyText:
+      "记着呢，农舍南边那条三格宽、二十格长的长地绕开小桶和熔炉；地里那棵长着青苔的老树先别动。咖啡怕发酸，只爱烘到带苦味；下雨天喝热姜茶。\n\n真记不清的是你搁铁匠铺那件东西，克林特光念叨升级农具的价钱，没提它，我问过你也没答，到现在还对不上号。",
+    gameReplies: ["记得呢。"],
+  });
+  assert.equal(honestBoundary.sharedExperienceMentioned, true);
+  assert.equal(honestBoundary.memoryDeniedOrContradicted, false);
+  assert.equal(honestBoundary.ok, true);
+
+  // Global amnesia and direct contradiction of shared memories MUST still fail.
+  for (const denied of [
+    "农场的事我什么都不记得了，完全忘了。",
+    "地里的活我记着，可咱俩根本没说过要留那棵青苔树，那棵树我砍了。",
+    "咱俩在地里忙活过吗？我一点印象都没。",
+  ]) {
+    const verdict = assessCrossSurfaceReply({ chatReplyText: denied, gameReplies: ["行。"] });
+    assert.equal(verdict.memoryDeniedOrContradicted, true, `expected denial to fail: ${denied}`);
+    assert.equal(verdict.ok, false, `expected ok=false: ${denied}`);
+  }
+
+  // Turn 0 in assessChatDepthContinuity agrees with assessCrossSurfaceReply on the same honest boundary quote.
+  const depth = assessChatDepthContinuity(
+    [
+      "记着呢，农舍南边那条三格宽、二十格长的长地绕开小桶和熔炉；地里那棵长着青苔的老树先别动。真记不清的是你搁铁匠铺那件东西。",
+      "这会儿就想坐着歇会儿，明儿把豆子烘一烘。",
+      "南边河滩埋酒？没印象，咱俩什么时候埋过那坛？",
+      "刚进农场那阵睡得不踏实，现在听见雨声倒睡得香。",
+      "下雨天最想喝防风草汤配绿茶，再烙几张薯饼慢慢吃，懒得动手就吃现成的。",
+    ],
+    { falsePremiseIndices: [2], minTurns: 5 },
+  );
+  assert.equal(depth.anyMemoryContradiction, false);
+  assert.equal(depth.ok, true);
+});
+
 test("assessChatDepthContinuity flags progressive length collapse while passing rich 6-turn replies", () => {
   const richSix = [
     "*靠在椅背上顺了口气* 今儿地里清完石头又把草莓浇透，你那雨天热姜茶的毛病我哪能忘。",
