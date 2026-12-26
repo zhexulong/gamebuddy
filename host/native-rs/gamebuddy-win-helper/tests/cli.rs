@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Output, Stdio};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::{self, sleep, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const GENERIC_READ: u32 = 0x8000_0000;
 const GENERIC_WRITE: u32 = 0x4000_0000;
@@ -560,6 +560,14 @@ impl ChildLines {
         stdin.flush().expect("flush helper stdin");
     }
 
+    fn expect_no_more_output(&self) {
+        match self.lines.recv_timeout(Duration::from_secs(2)) {
+            Err(RecvTimeoutError::Disconnected) => {}
+            Err(RecvTimeoutError::Timeout) => panic!("helper stdout reader did not finish"),
+            Ok(line) => panic!("unexpected extra helper stdout line: {:?}", line),
+        }
+    }
+
     fn read_line(&self) -> String {
         self.lines
             .recv_timeout(Duration::from_secs(10))
@@ -906,7 +914,7 @@ fn version_contract() {
     assert!(success);
     assert!(json.field("ok").as_bool());
     assert_eq!(json.field("schema").as_str(), "gamebuddy-win-helper/v1");
-    assert_eq!(json.field("version").as_str(), "0.3.0");
+    assert_eq!(json.field("version").as_str(), "0.4.0");
     assert_eq!(json.field("target").as_str(), "x86_64-pc-windows-msvc");
     assert!(json.field("crtStatic").as_bool());
     let commands: Vec<&str> = json
@@ -927,7 +935,9 @@ fn version_contract() {
             "run-in-job",
             "pick-folder",
             "mutex-broker",
-            "control-pipe"
+            "control-pipe",
+            "reclaim-stale-lock",
+            "af-unix-fixture"
         ]
     );
 }
@@ -1640,4 +1650,614 @@ fn control_pipe_exits_cleanly_on_stdin_eof_without_client() {
         "idle control-pipe must exit 0 on stdin EOF, got {:?}",
         status
     );
+}
+
+fn root_and_segments(path: &Path) -> (String, Vec<String>) {
+    let text = path.to_str().expect("temp path must be UTF-8");
+    let bytes = text.as_bytes();
+    assert!(
+        bytes.len() > 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\',
+        "unexpected absolute temp path: {}",
+        text
+    );
+    let root = format!("{}:\\", (bytes[0] as char).to_ascii_uppercase());
+    let segments = text[3..]
+        .split('\\')
+        .filter(|segment| !segment.is_empty())
+        .map(str::to_string)
+        .collect::<Vec<_>>();
+    (root, segments)
+}
+
+fn segments_json(segments: &[String]) -> String {
+    segments
+        .iter()
+        .map(|segment| wire_json_string(segment))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn reclaim_request(policy: &str, root: &str, segments: &[String]) -> String {
+    format!(
+        "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":{},\"root\":{},\"segments\":[{}]}}",
+        wire_json_string(policy),
+        wire_json_string(root),
+        segments_json(segments)
+    )
+}
+
+fn release_request(token: &str, root: &str, segments: &[String]) -> String {
+    format!(
+        "{{\"schemaVersion\":1,\"operation\":\"release_owned_lock\",\"token\":{},\"root\":{},\"segments\":[{}]}}",
+        wire_json_string(token),
+        wire_json_string(root),
+        segments_json(segments)
+    )
+}
+
+fn valid_owner_json(token: &str, pid: u32) -> String {
+    format!(
+        "{{\"token\":{},\"pid\":{},\"createdAtMs\":1700000000000}}",
+        wire_json_string(token),
+        pid
+    )
+}
+
+fn write_valid_owner(file: &Path, token: &str, pid: u32) {
+    fs::write(file, valid_owner_json(token, pid)).expect("write owner record");
+}
+
+fn expect_reclaim_result(json: &Json, expected: &str) {
+    assert_eq!(json.field("schemaVersion").as_u64(), 1);
+    assert_eq!(
+        json.field("result").as_str(),
+        expected,
+        "unexpected reclaim response: {:?}",
+        json
+    );
+}
+
+fn exited_process_pid() -> u32 {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_gamebuddy-win-helper"))
+        .arg("version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn short-lived helper");
+    let pid = child.id();
+    let status = child.wait().expect("wait short-lived helper");
+    assert!(status.success(), "short-lived helper failed: {:?}", status);
+    pid
+}
+
+fn invoke_reclaimer_raw(input: &[u8]) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_gamebuddy-win-helper"))
+        .arg("reclaim-stale-lock")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn reclaim-stale-lock helper");
+    {
+        let mut stdin = child.stdin.take().expect("reclaimer stdin");
+        let _ = stdin.write_all(input);
+    }
+    child
+        .wait_with_output()
+        .expect("wait reclaim-stale-lock helper")
+}
+
+fn parse_single_response(output: &Output) -> Json {
+    let stdout = String::from_utf8(output.stdout.clone()).expect("stdout must be UTF-8");
+    let trimmed = stdout.trim_end_matches(['\r', '\n']);
+    assert!(
+        !trimmed.contains('\n') && !trimmed.contains('\r'),
+        "stdout must be one line, got: {:?}",
+        stdout
+    );
+    assert!(
+        !trimmed.is_empty(),
+        "stdout must contain response; stderr={:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Parser::new(trimmed).parse()
+}
+
+#[test]
+fn af_unix_fixture_binds_socket_prints_ready_and_exits_on_stdin_eof() {
+    let temp = TempDir::new("afi");
+    let socket_path = temp.path().join("s.sock");
+    let socket_text = socket_path.to_str().expect("socket path UTF-8").to_string();
+
+    let mut helper = ChildLines::spawn(&["af-unix-fixture", &socket_text]);
+    let ready = helper.read_line();
+    assert_eq!(ready, "ready");
+
+    let (success, json) = invoke(&args_os(&[
+        OsStr::new("inspect-reparse"),
+        OsStr::new("--path"),
+        socket_path.as_os_str(),
+    ]));
+    assert!(success, "inspect-reparse failed: {:?}", json);
+    assert!(json.field("ok").as_bool());
+    assert_eq!(json.field("classification").as_str(), "af_unix");
+    assert_eq!(json.field("reparseTag").as_str(), "0x80000023");
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "af-unix-fixture must exit 0 on stdin EOF, got {:?}",
+        status
+    );
+    helper.expect_no_more_output();
+    let _ = fs::remove_file(&socket_path);
+}
+
+#[test]
+fn af_unix_fixture_rejects_invalid_arguments_and_bind_error_with_exit_two() {
+    let no_arg = invoke_text(&args(&["af-unix-fixture"]));
+    assert_eq!(no_arg.status.code(), Some(2));
+    assert!(no_arg.stdout.is_empty());
+
+    let relative = invoke_text(&args(&["af-unix-fixture", "relative.sock"]));
+    assert_eq!(relative.status.code(), Some(2));
+    assert!(relative.stdout.is_empty());
+
+    let extra = invoke_text(&args(&["af-unix-fixture", "C:\\x.sock", "extra"]));
+    assert_eq!(extra.status.code(), Some(2));
+    assert!(extra.stdout.is_empty());
+
+    let temp = TempDir::new("afi-missing");
+    let missing = temp.path().join("missing-dir").join("s.sock");
+    let missing_text = missing.to_str().expect("missing path UTF-8").to_string();
+    let bind_error = invoke_text(&args(&["af-unix-fixture", &missing_text]));
+    assert_eq!(bind_error.status.code(), Some(2));
+    assert!(bind_error.stdout.is_empty());
+}
+
+#[test]
+fn reclaim_release_owned_lock_matches_uuid_and_keeps_on_mismatch() {
+    let temp = TempDir::new("release");
+    let file = temp.path().join("owned.lock");
+    let token = request_id(0xabc);
+    let other = request_id(0xdef);
+    write_valid_owner(&file, &token, std::process::id());
+    let (root, segments) = root_and_segments(&file);
+
+    let mut helper = ChildLines::spawn(&["reclaim-stale-lock"]);
+
+    helper.send_line(&release_request(&other, &root, &segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_token_mismatch");
+    assert!(file.is_file(), "mismatched token must keep lock");
+
+    helper.send_line(&release_request(&token.to_uppercase(), &root, &segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_token_mismatch");
+    assert!(
+        file.is_file(),
+        "token comparison must be ordinal case-sensitive"
+    );
+
+    helper.send_line(&release_request(&token, &root, &segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "released");
+    assert!(!file.exists(), "matching token must delete lock");
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "reclaimer must exit 0 on EOF: {:?}",
+        status
+    );
+}
+
+#[test]
+fn reclaim_stale_valid_dead_keeps_live_pid_and_reclaims_dead_pid() {
+    let temp = TempDir::new("valid-dead");
+    let live = temp.path().join("live.lock");
+    let dead = temp.path().join("dead.lock");
+    let ambiguous = temp.path().join("ambiguous.lock");
+    let malformed = temp.path().join("malformed.lock");
+    write_valid_owner(&live, &request_id(41), std::process::id());
+    write_valid_owner(&dead, &request_id(42), exited_process_pid());
+    write_valid_owner(&ambiguous, &request_id(43), 0);
+    fs::write(&malformed, b"not-a-valid-owner").expect("write malformed owner");
+    let (root, live_segments) = root_and_segments(&live);
+    let (_, dead_segments) = root_and_segments(&dead);
+    let (_, ambiguous_segments) = root_and_segments(&ambiguous);
+    let (_, malformed_segments) = root_and_segments(&malformed);
+
+    let mut helper = ChildLines::spawn(&["reclaim-stale-lock"]);
+
+    helper.send_line(&reclaim_request("stale_valid_dead", &root, &live_segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_policy_mismatch");
+    assert!(live.is_file(), "live PID lock must be kept");
+
+    helper.send_line(&reclaim_request(
+        "stale_valid_dead",
+        &root,
+        &ambiguous_segments,
+    ));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_policy_mismatch");
+    assert!(
+        ambiguous.is_file(),
+        "non-positive PID must conservatively keep lock"
+    );
+
+    helper.send_line(&reclaim_request(
+        "stale_valid_dead",
+        &root,
+        &malformed_segments,
+    ));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_policy_mismatch");
+    assert!(
+        malformed.is_file(),
+        "malformed owner cannot satisfy valid-dead policy"
+    );
+
+    let started = Instant::now();
+    helper.send_line(&reclaim_request("stale_valid_dead", &root, &dead_segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "reclaimed");
+    assert!(
+        started.elapsed() >= Duration::from_millis(90),
+        "stale_valid_dead must retain the 100ms observation window"
+    );
+    assert!(!dead.exists(), "dead PID lock must be reclaimed");
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "reclaimer must exit 0 on EOF: {:?}",
+        status
+    );
+}
+
+#[test]
+fn reclaim_stale_malformed_keeps_fresh_residue_and_reclaims_aged_residue() {
+    let temp = TempDir::new("malformed");
+    let fresh = temp.path().join("fresh.lock");
+    let aged = temp.path().join("aged.lock");
+    let zero_fresh = temp.path().join("zero-fresh.lock");
+    let zero_aged = temp.path().join("zero-aged.lock");
+    let large = temp.path().join("large.lock");
+    let valid = temp.path().join("valid.lock");
+    fs::write(&fresh, b"not-json-residue").expect("write fresh residue");
+    fs::write(&aged, b"not-json-residue").expect("write aged residue");
+    fs::write(&zero_fresh, b"").expect("write fresh zero-byte residue");
+    fs::write(&zero_aged, b"").expect("write aged zero-byte residue");
+    fs::write(&large, vec![b'x'; 70_000]).expect("write oversized owner");
+    write_valid_owner(&valid, &request_id(51), std::process::id());
+
+    let old_time = SystemTime::now() - Duration::from_secs(600);
+    for path in [&aged, &zero_aged] {
+        let handle = fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .expect("open aged residue");
+        handle.set_modified(old_time).expect("set aged mtime");
+    }
+
+    let (root, fresh_segments) = root_and_segments(&fresh);
+    let (_, aged_segments) = root_and_segments(&aged);
+    let (_, zero_fresh_segments) = root_and_segments(&zero_fresh);
+    let (_, zero_aged_segments) = root_and_segments(&zero_aged);
+    let (_, large_segments) = root_and_segments(&large);
+    let (_, valid_segments) = root_and_segments(&valid);
+
+    let mut helper = ChildLines::spawn(&["reclaim-stale-lock"]);
+
+    helper.send_line(&reclaim_request("stale_malformed", &root, &fresh_segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_malformed_fresh");
+    assert!(fresh.is_file(), "fresh malformed residue must be kept");
+
+    helper.send_line(&reclaim_request(
+        "stale_malformed",
+        &root,
+        &zero_fresh_segments,
+    ));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_malformed_fresh");
+    assert!(zero_fresh.is_file(), "fresh zero-byte residue must be kept");
+
+    helper.send_line(&reclaim_request("stale_malformed", &root, &large_segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_malformed_fresh");
+    assert!(
+        large.is_file(),
+        "oversized owner is malformed but still age-gated"
+    );
+
+    helper.send_line(&reclaim_request("stale_malformed", &root, &valid_segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "kept_policy_mismatch");
+    assert!(
+        valid.is_file(),
+        "valid owner must not match stale_malformed policy"
+    );
+
+    let started = Instant::now();
+    helper.send_line(&reclaim_request("stale_malformed", &root, &aged_segments));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "reclaimed");
+    assert!(
+        started.elapsed() >= Duration::from_millis(90),
+        "stale_malformed must retain the 100ms observation window"
+    );
+    assert!(!aged.exists(), "aged malformed residue must be reclaimed");
+
+    helper.send_line(&reclaim_request(
+        "stale_malformed",
+        &root,
+        &zero_aged_segments,
+    ));
+    let json = helper.read_json();
+    expect_reclaim_result(&json, "reclaimed");
+    assert!(
+        !zero_aged.exists(),
+        "aged zero-byte residue must be reclaimed"
+    );
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "reclaimer must exit 0 on EOF: {:?}",
+        status
+    );
+}
+
+#[test]
+fn reclaim_rejects_bad_request_grammar_and_stops_after_indeterminate() {
+    let temp = TempDir::new("grammar");
+    let file = temp.path().join("safe.lock");
+    let token = request_id(0x123);
+    write_valid_owner(&file, &token, std::process::id());
+    let (root, segments) = root_and_segments(&file);
+
+    let mut traversal = segments.clone();
+    traversal.insert(traversal.len() - 1, String::from(".."));
+    let mut non_lock = segments.clone();
+    non_lock.pop();
+    non_lock.push(String::from("safe.txt"));
+    let mut reserved = segments.clone();
+    reserved.pop();
+    reserved.push(String::from("CON.lock"));
+    let mut reserved_ext = segments.clone();
+    reserved_ext.pop();
+    reserved_ext.push(String::from("aux.txt.lock"));
+    let mut double_dot_reserved = segments.clone();
+    double_dot_reserved.pop();
+    double_dot_reserved.push(String::from("NUL.lock"));
+    let valid_segments = segments_json(&segments);
+    let escaped_root = wire_json_string(&root);
+
+    let bad_frames = vec![
+        reclaim_request("stale_malformed", &root, &traversal),
+        reclaim_request("stale_malformed", &root, &non_lock),
+        reclaim_request("stale_malformed", &root, &reserved),
+        reclaim_request("stale_malformed", &root, &reserved_ext),
+        reclaim_request("stale_malformed", &root, &double_dot_reserved),
+        String::from("{\"schemaVersion\":1"),
+        String::from("not json at all"),
+        String::from("[]"),
+        format!(
+            "{{\"schemaVersion\":1,\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[{}]}}",
+            escaped_root, valid_segments
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[{}],\"extra\":true}}",
+            escaped_root, valid_segments
+        ),
+        format!(
+            "{{\"schemaVersion\":2,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[{}]}}",
+            escaped_root, valid_segments
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"other\",\"root\":{},\"segments\":[{}]}}",
+            escaped_root, valid_segments
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"release_owned_lock\",\"token\":\"too-short\",\"root\":{},\"segments\":[{}]}}",
+            escaped_root, valid_segments
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"release_owned_lock\",\"token\":{},\"root\":{},\"segments\":[{}],\"policy\":\"stale_malformed\"}}",
+            wire_json_string(&token),
+            escaped_root,
+            valid_segments
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"release_owned_lock\",\"token\":{},\"root\":\"C:relative\\\\\",\"segments\":[{}]}}",
+            wire_json_string(&token),
+            valid_segments
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[\".\",\"bad.lock\"]}}",
+            escaped_root
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[\"trailing.lock \"]}}",
+            escaped_root
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[\"nested\\\\evil.lock\"]}}",
+            escaped_root
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[\"colon:name.lock\"]}}",
+            escaped_root
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[\"bad*wild.lock\"]}}",
+            escaped_root
+        ),
+        format!(
+            "{{\"schemaVersion\":1,\"operation\":\"reclaim_stale_lock\",\"policy\":\"stale_malformed\",\"root\":{},\"segments\":[]}}",
+            escaped_root
+        ),
+    ];
+
+    for bad in bad_frames {
+        let later_valid = release_request(&token, &root, &segments);
+        let input = format!("{}\n{}\n", bad, later_valid);
+        let output = invoke_reclaimer_raw(input.as_bytes());
+        let json = parse_single_response(&output);
+        expect_reclaim_result(&json, "indeterminate");
+        assert!(
+            output.status.success(),
+            "malformed frame must still exit 0: {:?}",
+            output.status
+        );
+        assert!(
+            file.is_file(),
+            "malformed frame must never touch lock: {}",
+            bad
+        );
+    }
+}
+
+#[test]
+fn reclaim_raw_protocol_bounds_and_eof_terminated_frame() {
+    let empty = invoke_reclaimer_raw(b"");
+    expect_reclaim_result(&parse_single_response(&empty), "indeterminate");
+    assert!(empty.status.success());
+
+    let blank_line = invoke_reclaimer_raw(b"\n");
+    expect_reclaim_result(&parse_single_response(&blank_line), "indeterminate");
+    assert!(blank_line.status.success());
+
+    let invalid_utf8 = invoke_reclaimer_raw(&[0xff, 0xfe, b'\n']);
+    expect_reclaim_result(&parse_single_response(&invalid_utf8), "indeterminate");
+    assert!(invalid_utf8.status.success());
+
+    let mut bom_frame = vec![0xef, 0xbb, 0xbf];
+    bom_frame.extend_from_slice(b"{\"schemaVersion\":1}\n");
+    let bom = invoke_reclaimer_raw(&bom_frame);
+    expect_reclaim_result(&parse_single_response(&bom), "indeterminate");
+    assert!(bom.status.success());
+
+    let mut oversized = vec![b'a'; 65_537];
+    oversized.push(b'\n');
+    let over = invoke_reclaimer_raw(&oversized);
+    expect_reclaim_result(&parse_single_response(&over), "indeterminate");
+    assert!(over.status.success());
+
+    let temp = TempDir::new("protocol");
+    let file = temp.path().join("eof.lock");
+    let token = request_id(0x55);
+    write_valid_owner(&file, &token, std::process::id());
+    let (root, segments) = root_and_segments(&file);
+
+    let crlf = format!("{}\r\n", release_request(&token, &root, &segments));
+    let crlf_output = invoke_reclaimer_raw(crlf.as_bytes());
+    expect_reclaim_result(&parse_single_response(&crlf_output), "indeterminate");
+    assert!(file.is_file(), "CR in frame must fail closed");
+
+    let unterminated = release_request(&token, &root, &segments);
+    let eof_output = invoke_reclaimer_raw(unterminated.as_bytes());
+    expect_reclaim_result(&parse_single_response(&eof_output), "released");
+    assert!(eof_output.status.success());
+    assert!(
+        !file.exists(),
+        "final frame without trailing newline must complete at EOF"
+    );
+}
+
+#[test]
+fn reclaim_reports_missing_and_non_regular_leaves_without_mutation() {
+    let temp = TempDir::new("paths");
+    let missing = temp.path().join("missing.lock");
+    let missing_parent = temp.path().join("absent-dir").join("nested.lock");
+    let directory_leaf = temp.path().join("directory.lock");
+    let malformed = temp.path().join("malformed.lock");
+    fs::create_dir(&directory_leaf).expect("create directory leaf");
+    fs::write(&malformed, b"garbage").expect("write malformed owner");
+    let (root, missing_segments) = root_and_segments(&missing);
+    let (_, missing_parent_segments) = root_and_segments(&missing_parent);
+    let (_, directory_segments) = root_and_segments(&directory_leaf);
+    let (_, malformed_segments) = root_and_segments(&malformed);
+
+    let mut helper = ChildLines::spawn(&["reclaim-stale-lock"]);
+
+    helper.send_line(&reclaim_request(
+        "stale_malformed",
+        &root,
+        &missing_segments,
+    ));
+    expect_reclaim_result(&helper.read_json(), "missing");
+
+    helper.send_line(&reclaim_request(
+        "stale_malformed",
+        &root,
+        &missing_parent_segments,
+    ));
+    expect_reclaim_result(&helper.read_json(), "missing");
+
+    helper.send_line(&reclaim_request(
+        "stale_malformed",
+        &root,
+        &directory_segments,
+    ));
+    expect_reclaim_result(&helper.read_json(), "kept_not_regular");
+    assert!(directory_leaf.is_dir());
+
+    helper.send_line(&release_request(
+        &request_id(0x77),
+        &root,
+        &malformed_segments,
+    ));
+    expect_reclaim_result(&helper.read_json(), "kept_token_mismatch");
+    assert!(malformed.is_file());
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "reclaimer must exit 0 on EOF: {:?}",
+        status
+    );
+}
+
+#[test]
+fn reclaim_rejects_reparse_junction_ancestor() {
+    let temp = TempDir::new("reclaim-junction");
+    let target = temp.path().join("target");
+    let link = temp.path().join("link");
+    fs::create_dir(&target).expect("create target");
+    fs::create_dir(&link).expect("create link dir");
+    create_junction(&link, &target).expect("create junction");
+    let file = target.join("held.lock");
+    let token = request_id(0x88);
+    write_valid_owner(&file, &token, std::process::id());
+
+    let (root, mut segments) = root_and_segments(&link);
+    segments.push(String::from("held.lock"));
+    let mut helper = ChildLines::spawn(&["reclaim-stale-lock"]);
+
+    helper.send_line(&reclaim_request("stale_malformed", &root, &segments));
+    expect_reclaim_result(&helper.read_json(), "kept_not_regular");
+    assert!(file.is_file(), "junction ancestor must never be traversed");
+
+    helper.send_line(&release_request(&token, &root, &segments));
+    expect_reclaim_result(&helper.read_json(), "kept_not_regular");
+    assert!(file.is_file(), "release through junction must fail closed");
+
+    helper.close_stdin();
+    let status = helper.wait_exit(Duration::from_secs(5));
+    assert!(
+        status.success(),
+        "reclaimer must exit 0 on EOF: {:?}",
+        status
+    );
+    fs::remove_dir(&link).expect("remove junction");
 }

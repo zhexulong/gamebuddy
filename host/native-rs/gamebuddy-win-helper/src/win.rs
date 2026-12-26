@@ -34,6 +34,31 @@ pub const TOKEN_USER: u32 = 1;
 
 pub const AF_INET: u32 = 2;
 pub const TCP_TABLE_OWNER_PID_LISTENER: u32 = 3;
+pub const AF_UNIX: i32 = 1;
+pub const SOCK_STREAM: i32 = 1;
+
+pub const FILE_LIST_DIRECTORY: u32 = 0x0000_0001;
+pub const FILE_READ_DATA: u32 = 0x0000_0001;
+pub const FILE_READ_ATTRIBUTES: u32 = 0x0000_0080;
+pub const DELETE_ACCESS: u32 = 0x0001_0000;
+pub const SYNCHRONIZE_ACCESS: u32 = 0x0010_0000;
+pub const FILE_FLAG_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
+pub const FILE_OPEN_DISPOSITION: u32 = 0x0000_0001;
+pub const FILE_DIRECTORY_FILE: u32 = 0x0000_0001;
+pub const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
+pub const FILE_OPEN_FOR_BACKUP_INTENT: u32 = 0x0000_4000;
+pub const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
+pub const FILE_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+pub const OBJECT_CASE_INSENSITIVE: u32 = 0x0000_0040;
+pub const FILE_CLASS_BASIC: i32 = 0;
+pub const FILE_CLASS_STANDARD: i32 = 1;
+pub const FILE_CLASS_DISPOSITION: i32 = 4;
+pub const FILE_CLASS_ID: i32 = 18;
+pub const STATUS_OBJECT_NAME_NOT_FOUND: u32 = 0xC000_0034;
+pub const STATUS_OBJECT_PATH_NOT_FOUND: u32 = 0xC000_003A;
+pub const STATUS_NOT_A_DIRECTORY: u32 = 0xC000_0103;
+pub const STATUS_FILE_IS_A_DIRECTORY: u32 = 0xC000_00BA;
+pub const STATUS_FAILURE_PLACEHOLDER: u32 = 0xC000_0001;
 
 pub const OWNER_SECURITY_INFORMATION: u32 = 0x0000_0001;
 pub const SE_FILE_OBJECT: i32 = 1;
@@ -72,6 +97,56 @@ pub const PIPE_TYPE_BYTE: u32 = 0x0000_0000;
 pub const PIPE_READMODE_BYTE: u32 = 0x0000_0000;
 pub const PIPE_WAIT: u32 = 0x0000_0000;
 pub const SDDL_REVISION_1: u32 = 1;
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct FileBasicInfo {
+    pub creation_time: i64,
+    pub last_access_time: i64,
+    pub last_write_time: i64,
+    pub change_time: i64,
+    pub file_attributes: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct FileStandardInfo {
+    pub allocation_size: i64,
+    pub end_of_file: i64,
+    pub number_of_links: u32,
+    pub delete_pending: u8,
+    pub directory: u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct FileIdInfo {
+    pub volume_serial_number: u64,
+    pub file_id: [u8; 16],
+}
+
+#[repr(C)]
+pub struct UnicodeString {
+    pub length: u16,
+    pub maximum_length: u16,
+    pub buffer: *const u16,
+}
+
+#[repr(C)]
+pub struct ObjectAttributes {
+    pub length: u32,
+    pub root_directory: Handle,
+    pub object_name: *const UnicodeString,
+    pub attributes: u32,
+    pub security_descriptor: *mut c_void,
+    pub security_quality_of_service: *mut c_void,
+}
+
+#[repr(C)]
+pub struct IoStatusBlock {
+    pub status: isize,
+    pub information: isize,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -243,6 +318,30 @@ extern "system" {
 
 #[link(name = "kernel32")]
 extern "system" {
+    #[link_name = "SetFilePointerEx"]
+    pub fn set_file_pointer_ex(
+        file: Handle,
+        distance: i64,
+        new_pointer: *mut i64,
+        method: u32,
+    ) -> Bool;
+
+    #[link_name = "GetFileInformationByHandleEx"]
+    pub fn get_file_information_by_handle_ex(
+        file: Handle,
+        info_class: i32,
+        info: *mut c_void,
+        size: u32,
+    ) -> Bool;
+
+    #[link_name = "SetFileInformationByHandle"]
+    pub fn set_file_information_by_handle(
+        file: Handle,
+        info_class: i32,
+        info: *const c_void,
+        size: u32,
+    ) -> Bool;
+
     #[link_name = "LocalFree"]
     pub fn local_free(memory: *mut c_void) -> *mut c_void;
 
@@ -490,4 +589,43 @@ extern "system" {
         table_class: u32,
         reserved: u32,
     ) -> u32;
+}
+
+#[link(name = "ntdll")]
+extern "system" {
+    #[link_name = "NtCreateFile"]
+    pub fn nt_create_file(
+        file_handle: *mut Handle,
+        desired_access: u32,
+        object_attributes: *mut ObjectAttributes,
+        io_status_block: *mut IoStatusBlock,
+        allocation_size: *mut i64,
+        file_attributes: u32,
+        share_access: u32,
+        create_disposition: u32,
+        create_options: u32,
+        ea_buffer: *mut c_void,
+        ea_length: u32,
+    ) -> i32;
+}
+
+#[link(name = "ws2_32")]
+extern "system" {
+    #[link_name = "WSAStartup"]
+    pub fn wsa_startup(version_requested: u16, data: *mut c_void) -> i32;
+
+    #[link_name = "WSACleanup"]
+    pub fn wsa_cleanup() -> i32;
+
+    #[link_name = "socket"]
+    pub fn socket(address_family: i32, socket_type: i32, protocol: i32) -> usize;
+
+    #[link_name = "bind"]
+    pub fn bind(socket_handle: usize, name: *const c_void, name_length: i32) -> i32;
+
+    #[link_name = "closesocket"]
+    pub fn closesocket(socket_handle: usize) -> i32;
+
+    #[link_name = "WSAGetLastError"]
+    pub fn wsa_get_last_error() -> i32;
 }

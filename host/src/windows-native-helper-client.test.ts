@@ -79,11 +79,11 @@ async function expectHelperError(operation: () => Promise<unknown>, code: string
   return caught;
 }
 
-test("version reports v1 schema, 0.3.0, static CRT and all 10 commands", async () => {
+test("version reports v1 schema, 0.4.0, static CRT and all 12 commands", async () => {
   const version = await client.version();
   assert.equal(version.ok, true);
   assert.equal(version.schema, "gamebuddy-win-helper/v1");
-  assert.equal(version.version, "0.3.0");
+  assert.equal(version.version, "0.4.0");
   assert.equal(version.target, "x86_64-pc-windows-msvc");
   assert.equal(version.crtStatic, true);
   assert.deepEqual(version.commands, [
@@ -97,6 +97,8 @@ test("version reports v1 schema, 0.3.0, static CRT and all 10 commands", async (
     "pick-folder",
     "mutex-broker",
     "control-pipe",
+    "reclaim-stale-lock",
+    "af-unix-fixture",
   ]);
 });
 

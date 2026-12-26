@@ -14,7 +14,7 @@ cargo build --release --target x86_64-pc-windows-msvc
 
 Release artifact: `target/x86_64-pc-windows-msvc/release/gamebuddy-win-helper.exe`
 
-- Exact size: **354,304 bytes** (346.0 KiB, **0.337890625 MiB**; `< 500 KiB` and `< 2 MiB`).
+- Exact size: **371,200 bytes** (362.5 KiB, **0.35400390625 MiB**; `< 1 MiB`).
 - License: `MIT OR Apache-2.0`.
 
 ## Dependencies
@@ -30,9 +30,10 @@ Image has the following dependencies:
   SHELL32.dll
   USER32.dll
   IPHLPAPI.DLL
+  ntdll.dll
+  WS2_32.dll
   api-ms-win-core-synch-l1-2-0.dll
   bcryptprimitives.dll
-  ntdll.dll
 ```
 
 No external VC++ runtime DLLs (`VCRUNTIME140.dll`, `MSVCP140.dll`, or
@@ -54,7 +55,7 @@ explicitly named child executable; the other subcommands spawn no child process.
 ### `version`
 
 ```json
-{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.3.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe"] }
+{ "ok": true, "schema": "gamebuddy-win-helper/v1", "version": "0.4.0", "target": "x86_64-pc-windows-msvc", "crtStatic": true, "commands": ["version", "inspect-reparse", "verify-pid", "find-port-owner", "lock-probe", "ensure-owner", "run-in-job", "pick-folder", "mutex-broker", "control-pipe", "reclaim-stale-lock", "af-unix-fixture"] }
 ```
 
 ### `inspect-reparse --path <path>`
@@ -290,14 +291,39 @@ Protocol notes for the TypeScript switch-over:
   `<`, `>`, `&`, and `'`; PowerShell `ConvertFrom-Json | ConvertTo-Json` would
   additionally normalize some number/array shapes.
 
+### `reclaim-stale-lock`
+
+Speaks the exact NDJSON protocol of `GameBuddy.WindowsStaleLockReclaimer.exe` on
+stdin/stdout. One invocation serves newline-delimited requests (64 KiB frame cap,
+strict UTF-8, JSON depth 32, 64 KiB owner cap) until EOF; a final unterminated
+line is completed by EOF, and any malformed frame emits
+`{"schemaVersion":1,"result":"indeterminate"}` and exits without serving
+later frames. Operations are `reclaim_stale_lock` (`stale_malformed` or
+`stale_valid_dead` policy) and `release_owned_lock` (exact owning UUID token).
+The drive root and every ancestor are opened once relative to the retained
+parent handle with `NtCreateFile` no-follow/reparse-safe semantics and no delete
+sharing, and the leaf handle is retained for classification, the 100 ms
+observation window, byte re-reads, native PID liveness rechecks, and deletion.
+Frozen result categories are `indeterminate`, `missing`, `kept_not_regular`,
+`kept_policy_mismatch`, `kept_malformed_fresh`, `kept_identity_changed`,
+`reclaimed`, `kept_token_mismatch`, and `released`.
+
+### `af-unix-fixture <absolute-socket-path>`
+
+Initializes Winsock, creates an `AF_UNIX` `SOCK_STREAM` socket and binds it to
+the fully qualified UTF-8 path, writes `ready\n` and flushes stdout, waits for
+stdin EOF, then closes the socket cleanly and exits `0`. Invalid arguments or a
+bind failure exit `2` with no output.
+
 ## Tests
 
 `cargo test --target x86_64-pc-windows-msvc` passes:
-**27 passed; 0 failed; 0 ignored** across 2 binaries.
+**41 passed; 0 failed; 0 ignored** across 2 binaries.
 
-- 5 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
-  network byte-order decoding, and Windows child command-line quoting.
-- 22 black-box CLI integration tests driving the compiled binary:
+- 10 unit tests: reparse tag classification, JSON escaping, strict flag parsing,
+  network byte-order decoding, Windows child command-line quoting, and the
+  reclaim request/segment/token/owner grammar plus stale-interval/depth bounds.
+- 31 black-box CLI integration tests driving the compiled binary:
   - `version` contract (schema, `0.3.0`, commands list) and invalid
     command/argument errors.
   - `inspect-reparse` regular file, regular directory, missing path, real
@@ -325,6 +351,15 @@ Protocol notes for the TypeScript switch-over:
   - `control-pipe` real named-pipe client connect, frame relay, exact reply
     delivery, same-connection repeat, reconnect with fresh connection id, and
     clean stdin-EOF exit both with an active client and while idle.
+  - `af-unix-fixture` binds a real Windows `AF_UNIX` socket path, prints
+    `ready\n`, is classified by `inspect-reparse` as `af_unix` (`0x80000023`),
+    and exits `0` on stdin EOF; invalid arguments/bind failure exit `2`.
+  - `reclaim-stale-lock` release token match/mismatch/case sensitivity,
+    `stale_valid_dead` live-PID keep vs dead-PID reclaim with the 100 ms window,
+    `stale_malformed` fresh keep vs aged malformed/zero-byte reclaim, grammar
+    rejection of traversal/non-`.lock`/reserved names/malformed frames stopping
+    after `indeterminate`, raw protocol bounds/EOF completion, missing and
+    non-regular leaves, and real junction ancestors failing closed.
 
 ## Latency benchmark
 

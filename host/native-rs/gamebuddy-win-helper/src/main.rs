@@ -1,6 +1,8 @@
+mod af_unix_fixture;
 mod broker;
 mod control_pipe;
 mod json;
+mod reclaimer;
 mod win;
 
 use std::ffi::{c_void, OsStr, OsString};
@@ -21,6 +23,8 @@ const COMMANDS: &[&str] = &[
     "pick-folder",
     "mutex-broker",
     "control-pipe",
+    "reclaim-stale-lock",
+    "af-unix-fixture",
 ];
 
 const ERROR_ACCESS_DENIED: u32 = 5;
@@ -1438,6 +1442,14 @@ fn main() {
                 std::process::exit(1);
             }
         },
+        Some("reclaim-stale-lock") => match reclaimer::run(&args[1..]) {
+            Ok(exit_code) => std::process::exit(exit_code),
+            Err(error) => {
+                println!("{}", error_json(&error));
+                std::process::exit(1);
+            }
+        },
+        Some("af-unix-fixture") => std::process::exit(af_unix_fixture::run(&args[1..])),
         _ => {}
     }
     match run(&args) {
