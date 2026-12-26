@@ -35,28 +35,50 @@ import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 
 export const MAX_OBSERVATION_SPANS = 5;
 export const MAX_OBSERVATION_EDGES = 6;
-export const MAX_SQUISH_WAYPOINTS = 4;
+export const MAX_SQUISH_WAYPOINTS = 8;
+export const MAX_CROSS_MAP_WAYPOINTS = 4;
+export const MAX_SELF_WAYPOINTS = 3;
+export const MAX_SEGMENTS_PER_ACTOR = 3;
 export const DEADBAND_MANHATTAN_TILES = 2;
 export const EDGE_TTL_MS = 180_000;
-export const MAX_OBSERVATION_DIGEST_BYTES = 450;
+export const TRACE_WINDOW_MS = 120_000;
+export const TRACE_GAP_MS = 30_000;
+export const RECENCY_HALF_LIFE_MS = 30_000;
+export const MAX_OBSERVATION_DIGEST_BYTES = 1000;
 
 export type Waypoint = Readonly<{ x: number; y: number; atMs: number }>;
 
-type MutableSpan = {
+type TraceMode = "relative" | "cross_map" | "location_only";
+
+type MutableSegment = {
   actor: string;
-  key: string;
+  mode: TraceMode;
   location: string;
-  doing: string;
-  emote: string;
   startMs: number;
   endMs: number;
   samples: number;
+  closed: boolean;
+  selfMovedTiles: number;
+  lastSelfX: number | undefined;
+  lastSelfY: number | undefined;
   anchorX: number;
   anchorY: number;
-  lastX: number;
-  lastY: number;
   waypoints: Waypoint[];
+  selfWaypoints: Waypoint[];
 };
+
+type TraceFormatConfig = Readonly<{
+  maxWaypoints: number;
+  crossMapMaxWaypoints: number;
+  recencyHalfLifeMs: number;
+}>;
+
+type TraceRenderProfile = Readonly<{
+  activeWaypointCap: number;
+  activeSelfCap: number;
+  closedWaypointCap: number;
+  closedSelfCap: number;
+}>;
 
 /**
  * The five edges the row's own precondition fields produce, unchanged from the first version of this module.
@@ -227,19 +249,32 @@ function synchronizedEuclideanDistance(prev: Waypoint, point: Waypoint, next: Wa
 
 /**
  * Online SQUISH simplification (fixed capacity `maxPoints`): keeps start/end anchors and evicts
- * interior waypoints with minimum Synchronized Euclidean Distance interpolation error.
+ * interior waypoints with minimum Synchronized Euclidean Distance error. When `recencyHalfLifeMs`
+ * is provided, older points are discounted so recent motion retains higher waypoint density.
  */
-export function simplifyWaypointsSquish(points: readonly Waypoint[], maxPoints = MAX_SQUISH_WAYPOINTS): Waypoint[] {
-  const cap = Math.max(2, maxPoints);
+export function simplifyWaypointsSquish(
+  points: readonly Waypoint[],
+  maxPoints = MAX_SQUISH_WAYPOINTS,
+  recencyHalfLifeMs?: number,
+): Waypoint[] {
+  const cap = Math.max(1, maxPoints);
   if (points.length <= cap) return [...points];
+  if (cap === 1) return [points[points.length - 1]!];
   const buffer = [...points];
+  const refMs = buffer[buffer.length - 1]!.atMs;
   while (buffer.length > cap) {
     let minError = Number.POSITIVE_INFINITY;
     let evictIndex = 1;
     for (let index = 1; index < buffer.length - 1; index += 1) {
-      const error = synchronizedEuclideanDistance(buffer[index - 1]!, buffer[index]!, buffer[index + 1]!);
-      if (error < minError) {
-        minError = error;
+      const point = buffer[index]!;
+      const rawError = synchronizedEuclideanDistance(buffer[index - 1]!, point, buffer[index + 1]!);
+      const weight =
+        recencyHalfLifeMs !== undefined && recencyHalfLifeMs > 0
+          ? 1 / (1 + Math.max(0, refMs - point.atMs) / recencyHalfLifeMs)
+          : 1;
+      const weightedError = rawError * weight;
+      if (weightedError < minError) {
+        minError = weightedError;
         evictIndex = index;
       }
     }
@@ -273,8 +308,49 @@ function boundUtf8(text: string, maxBytes: number): string {
   return acc.trimEnd() + suffix;
 }
 
-function actorKey(row: Readonly<{ location: string; doing: string; emote?: string }>): string {
-  return `${row.location}|${row.doing}|${row.emote ?? "none"}`;
+function formatSigned(value: number): string {
+  return value >= 0 ? `+${String(value)}` : String(value);
+}
+
+function hasSelfMovement(segment: MutableSegment): boolean {
+  if (segment.selfMovedTiles <= 0 || segment.selfWaypoints.length === 0) return false;
+  const first = segment.selfWaypoints[0]!;
+  return segment.selfWaypoints.some((point) => point.x !== first.x || point.y !== first.y);
+}
+
+function formatTrace(segment: MutableSegment, waypointCap: number, selfCap: number, config: TraceFormatConfig): string {
+  const modeCap = segment.mode === "cross_map" ? config.crossMapMaxWaypoints : config.maxWaypoints;
+  const effectiveCap = Math.max(1, Math.min(waypointCap, modeCap));
+  const dur = formatAgeShort(segment.endMs - segment.startMs);
+  const frameTag = `共${String(segment.samples)}帧`;
+  if (segment.mode === "location_only" || segment.waypoints.length === 0) {
+    return `${segment.actor}@${segment.location} ${dur} · ${frameTag}`;
+  }
+  const pts = simplifyWaypointsSquish(segment.waypoints, effectiveCap, config.recencyHalfLifeMs);
+  const formatPoint = (pt: Waypoint): string =>
+    segment.mode === "relative" ? `(${formatSigned(pt.x)},${formatSigned(pt.y)})` : `(${String(pt.x)},${String(pt.y)})`;
+  let path: string;
+  if (pts.length === 1) {
+    path = `${formatPoint(pts[0]!)} ${dur}`;
+  } else if (segment.mode === "relative") {
+    const originMs = segment.startMs;
+    path = pts.map((pt) => `${formatPoint(pt)}@${formatAgeShort(pt.atMs - originMs)}`).join("→");
+  } else {
+    path = `${pts.map((pt) => formatPoint(pt)).join("→")} ${dur}`;
+  }
+  const prefix = segment.mode === "relative" ? "相对" : "";
+  let selfTag = "";
+  if (segment.mode === "relative" && selfCap > 0 && hasSelfMovement(segment)) {
+    const selfPts = simplifyWaypointsSquish(
+      segment.selfWaypoints,
+      Math.max(1, Math.min(selfCap, MAX_SELF_WAYPOINTS)),
+      config.recencyHalfLifeMs,
+    );
+    if (selfPts.length >= 2) {
+      selfTag = ` · 你${selfPts.map((pt) => `(${String(pt.x)},${String(pt.y)})`).join("→")}`;
+    }
+  }
+  return `${segment.actor}@${segment.location} ${prefix}${path}${selfTag} · ${frameTag}`;
 }
 
 /** The wire's word for "the engine answered, and the answer is that there is nothing there". */
@@ -330,6 +406,114 @@ function otherFarmersSignature(rows: readonly OtherFarmerRow[]): string {
     .join(";");
 }
 
+function readCompanionTile(snapshot: Snapshot): Readonly<{ x: number; y: number }> | undefined {
+  return snapshot.tile !== null &&
+    typeof snapshot.tile === "object" &&
+    typeof snapshot.tile.x === "number" &&
+    typeof snapshot.tile.y === "number"
+    ? { x: snapshot.tile.x, y: snapshot.tile.y }
+    : undefined;
+}
+
+function resolveTraceInput(
+  row: OtherFarmerRow,
+  companionLocation: string | undefined,
+  companionTile: Readonly<{ x: number; y: number }> | undefined,
+): Readonly<{
+  mode: TraceMode;
+  coordX: number;
+  coordY: number;
+  selfTile: Readonly<{ x: number; y: number }> | undefined;
+}> {
+  const hasCoords = Number.isFinite(row.x) && Number.isFinite(row.y);
+  if (!hasCoords) return { mode: "location_only", coordX: 0, coordY: 0, selfTile: undefined };
+  if (companionLocation !== undefined && row.location === companionLocation && companionTile !== undefined) {
+    return {
+      mode: "relative",
+      coordX: row.x - companionTile.x,
+      coordY: row.y - companionTile.y,
+      selfTile: companionTile,
+    };
+  }
+  return { mode: "cross_map", coordX: row.x, coordY: row.y, selfTile: undefined };
+}
+
+function uniqueDescendingCaps(values: readonly number[], max: number, min: number): number[] {
+  const out: number[] = [];
+  for (const cap of values) {
+    const bounded = Math.max(min, Math.min(cap, max));
+    if (!out.includes(bounded)) out.push(bounded);
+  }
+  return out;
+}
+
+function fitDigestWithinBudget(
+  edgeLine: string,
+  liveSegments: readonly MutableSegment[],
+  maxWaypoints: number,
+  maxSelfWaypoints: number,
+  maxDigestBytes: number,
+  traceFormatConfig: TraceFormatConfig,
+): string {
+  const composeWith = (segmentList: readonly MutableSegment[], profile: TraceRenderProfile): string => {
+    const parts: string[] = [];
+    if (edgeLine.length > 0) parts.push(edgeLine);
+    if (segmentList.length > 0) {
+      parts.push(
+        `spans: ${segmentList
+          .map((segment) =>
+            formatTrace(
+              segment,
+              segment.closed ? profile.closedWaypointCap : profile.activeWaypointCap,
+              segment.closed ? profile.closedSelfCap : profile.activeSelfCap,
+              traceFormatConfig,
+            ),
+          )
+          .join(" | ")}`,
+      );
+    }
+    return parts.join("; ");
+  };
+  const fits = (text: string): boolean => Buffer.byteLength(text, "utf8") <= maxDigestBytes;
+  const profiles: TraceRenderProfile[] = [
+    {
+      activeWaypointCap: maxWaypoints,
+      activeSelfCap: maxSelfWaypoints,
+      closedWaypointCap: maxWaypoints,
+      closedSelfCap: maxSelfWaypoints,
+    },
+    ...[4, 2, 1].map((closedWaypointCap) => ({
+      activeWaypointCap: maxWaypoints,
+      activeSelfCap: maxSelfWaypoints,
+      closedWaypointCap,
+      closedSelfCap: 0,
+    })),
+  ];
+  for (const activeWaypointCap of uniqueDescendingCaps([maxWaypoints, 6, 4, 2, 1], maxWaypoints, 1)) {
+    for (const activeSelfCap of uniqueDescendingCaps([maxSelfWaypoints, 2, 0], maxSelfWaypoints, 0)) {
+      profiles.push({ activeWaypointCap, activeSelfCap, closedWaypointCap: 1, closedSelfCap: 0 });
+    }
+  }
+  for (const profile of profiles) {
+    const candidate = composeWith(liveSegments, profile);
+    if (fits(candidate)) return candidate;
+  }
+  const minimalProfile: TraceRenderProfile = {
+    activeWaypointCap: 1,
+    activeSelfCap: 0,
+    closedWaypointCap: 1,
+    closedSelfCap: 0,
+  };
+  let remaining = [...liveSegments];
+  while (remaining.some((segment) => segment.closed)) {
+    const oldestClosedIndex = remaining.findIndex((segment) => segment.closed);
+    remaining = [...remaining.slice(0, oldestClosedIndex), ...remaining.slice(oldestClosedIndex + 1)];
+    const candidate = composeWith(remaining, minimalProfile);
+    if (fits(candidate)) return candidate;
+  }
+  return boundUtf8(composeWith(remaining, minimalProfile), maxDigestBytes);
+}
+
 export function createObservationCompressor(
   options: Readonly<{
     maxSpans?: number;
@@ -337,6 +521,12 @@ export function createObservationCompressor(
     edgeTtlMs?: number;
     deadbandTiles?: number;
     maxWaypoints?: number;
+    crossMapMaxWaypoints?: number;
+    maxSelfWaypoints?: number;
+    maxSegmentsPerActor?: number;
+    traceWindowMs?: number;
+    traceGapMs?: number;
+    recencyHalfLifeMs?: number;
     maxDigestBytes?: number;
   }> = {},
 ): ObservationCompressor {
@@ -345,10 +535,17 @@ export function createObservationCompressor(
   const edgeTtlMs = options.edgeTtlMs ?? EDGE_TTL_MS;
   const deadbandTiles = options.deadbandTiles ?? DEADBAND_MANHATTAN_TILES;
   const maxWaypoints = options.maxWaypoints ?? MAX_SQUISH_WAYPOINTS;
+  const crossMapMaxWaypoints = options.crossMapMaxWaypoints ?? MAX_CROSS_MAP_WAYPOINTS;
+  const maxSelfWaypoints = options.maxSelfWaypoints ?? MAX_SELF_WAYPOINTS;
+  const maxSegmentsPerActor = options.maxSegmentsPerActor ?? MAX_SEGMENTS_PER_ACTOR;
+  const traceWindowMs = options.traceWindowMs ?? TRACE_WINDOW_MS;
+  const traceGapMs = options.traceGapMs ?? TRACE_GAP_MS;
+  const recencyHalfLifeMs = options.recencyHalfLifeMs ?? RECENCY_HALF_LIFE_MS;
   const maxDigestBytes = options.maxDigestBytes ?? MAX_OBSERVATION_DIGEST_BYTES;
+  const traceFormatConfig: TraceFormatConfig = { maxWaypoints, crossMapMaxWaypoints, recencyHalfLifeMs };
 
-  const spans: MutableSpan[] = [];
-  const activeSpanByActor = new Map<string, MutableSpan>();
+  const segments: MutableSegment[] = [];
+  const activeSegmentByActor = new Map<string, MutableSegment>();
   const lastByActor = new Map<string, ActorSnapshotState>();
   const pendingEdges: ObservationEdge[] = [];
   let lastRevision = -1;
@@ -366,9 +563,82 @@ export function createObservationCompressor(
     while (pendingEdges.length > maxEdges) pendingEdges.shift();
   };
 
-  const pushSpan = (span: MutableSpan): void => {
-    spans.push(span);
-    while (spans.length > maxSpans) spans.shift();
+  const pruneExpiredSegments = (nowMs: number): void => {
+    for (let index = segments.length - 1; index >= 0; index -= 1) {
+      const segment = segments[index]!;
+      if (nowMs - segment.endMs <= traceWindowMs) continue;
+      segments.splice(index, 1);
+      if (activeSegmentByActor.get(segment.actor) === segment) activeSegmentByActor.delete(segment.actor);
+    }
+  };
+
+  const removeSegment = (segment: MutableSegment): void => {
+    const index = segments.indexOf(segment);
+    if (index < 0) return;
+    segments.splice(index, 1);
+    if (activeSegmentByActor.get(segment.actor) === segment) activeSegmentByActor.delete(segment.actor);
+  };
+
+  const evictOldestClosedSegment = (actor?: string): boolean => {
+    const index = segments.findIndex((segment) => segment.closed && (actor === undefined || segment.actor === actor));
+    if (index < 0) return false;
+    const removed = segments[index]!;
+    segments.splice(index, 1);
+    if (activeSegmentByActor.get(removed.actor) === removed) activeSegmentByActor.delete(removed.actor);
+    return true;
+  };
+
+  const enforceSegmentBounds = (actor: string): void => {
+    const countActorSegments = (): number =>
+      segments.reduce((count, segment) => count + (segment.actor === actor ? 1 : 0), 0);
+    while (countActorSegments() > maxSegmentsPerActor) {
+      if (evictOldestClosedSegment(actor)) continue;
+      const oldestActorSegment = segments.find((segment) => segment.actor === actor);
+      if (oldestActorSegment === undefined) break;
+      removeSegment(oldestActorSegment);
+    }
+    while (segments.length > maxSpans) {
+      if (evictOldestClosedSegment()) continue;
+      const oldestSegment = segments[0];
+      if (oldestSegment === undefined) break;
+      removeSegment(oldestSegment);
+    }
+  };
+
+  const updateSelfTrack = (
+    segment: MutableSegment,
+    selfTile: Readonly<{ x: number; y: number }>,
+    nowMs: number,
+  ): void => {
+    if (segment.lastSelfX !== undefined && segment.lastSelfY !== undefined) {
+      segment.selfMovedTiles += manhattan(selfTile.x, selfTile.y, segment.lastSelfX, segment.lastSelfY);
+    }
+    segment.lastSelfX = selfTile.x;
+    segment.lastSelfY = selfTile.y;
+    if (segment.mode !== "relative") return;
+    const cutoff = nowMs - traceWindowMs;
+    const pruned = segment.selfWaypoints.filter((point) => point.atMs >= cutoff);
+    const existing = pruned.length > 0 ? pruned : segment.selfWaypoints.slice(-1);
+    const last = existing[existing.length - 1];
+    if (last === undefined) {
+      segment.selfWaypoints = [{ x: selfTile.x, y: selfTile.y, atMs: nowMs }];
+      return;
+    }
+    if (last.x === selfTile.x && last.y === selfTile.y) {
+      if (existing.length > 1) existing[existing.length - 1] = { x: last.x, y: last.y, atMs: nowMs };
+      segment.selfWaypoints = existing;
+      return;
+    }
+    if (existing.length <= 1 || manhattan(selfTile.x, selfTile.y, last.x, last.y) > deadbandTiles) {
+      segment.selfWaypoints = simplifyWaypointsSquish(
+        [...existing, { x: selfTile.x, y: selfTile.y, atMs: nowMs }],
+        maxSelfWaypoints,
+        recencyHalfLifeMs,
+      );
+      return;
+    }
+    existing[existing.length - 1] = { x: selfTile.x, y: selfTile.y, atMs: nowMs };
+    segment.selfWaypoints = existing;
   };
 
   const stateOf = (row: OtherFarmerRow, nowMs: number): ActorSnapshotState => {
@@ -486,57 +756,104 @@ export function createObservationCompressor(
     }
   };
 
-  const advanceActorSpan = (name: string, row: OtherFarmerRow, emote: string, key: string, nowMs: number): void => {
-    const currentSpan = activeSpanByActor.get(name);
-    if (currentSpan === undefined || currentSpan.key !== key) {
-      const fresh: MutableSpan = {
+  const advanceActorSegment = (
+    name: string,
+    row: OtherFarmerRow,
+    mode: TraceMode,
+    coordX: number,
+    coordY: number,
+    selfTile: Readonly<{ x: number; y: number }> | undefined,
+    nowMs: number,
+  ): void => {
+    const currentSegment = activeSegmentByActor.get(name);
+    const gapExceeded = currentSegment !== undefined && nowMs - currentSegment.endMs > traceGapMs;
+    const contextChanged =
+      currentSegment === undefined ||
+      currentSegment.location !== row.location ||
+      currentSegment.mode !== mode ||
+      gapExceeded;
+    if (contextChanged) {
+      if (currentSegment !== undefined) currentSegment.closed = true;
+      const fresh: MutableSegment = {
         actor: name,
-        key,
+        mode,
         location: row.location,
-        doing: row.doing,
-        emote,
         startMs: nowMs,
         endMs: nowMs,
         samples: 1,
-        anchorX: row.x,
-        anchorY: row.y,
-        lastX: row.x,
-        lastY: row.y,
-        waypoints: [{ x: row.x, y: row.y, atMs: nowMs }],
+        closed: false,
+        selfMovedTiles: 0,
+        lastSelfX: selfTile?.x,
+        lastSelfY: selfTile?.y,
+        anchorX: coordX,
+        anchorY: coordY,
+        waypoints: mode === "location_only" ? [] : [{ x: coordX, y: coordY, atMs: nowMs }],
+        selfWaypoints:
+          mode === "relative" && selfTile !== undefined ? [{ x: selfTile.x, y: selfTile.y, atMs: nowMs }] : [],
       };
-      activeSpanByActor.set(name, fresh);
-      pushSpan(fresh);
+      activeSegmentByActor.set(name, fresh);
+      segments.push(fresh);
+      enforceSegmentBounds(name);
       return;
     }
-    currentSpan.endMs = nowMs;
-    currentSpan.samples += 1;
-    currentSpan.lastX = row.x;
-    currentSpan.lastY = row.y;
-    if (manhattan(row.x, row.y, currentSpan.anchorX, currentSpan.anchorY) > deadbandTiles) {
-      currentSpan.anchorX = row.x;
-      currentSpan.anchorY = row.y;
-      currentSpan.waypoints = simplifyWaypointsSquish(
-        [...currentSpan.waypoints, { x: row.x, y: row.y, atMs: nowMs }],
-        maxWaypoints,
+    currentSegment.endMs = nowMs;
+    currentSegment.samples += 1;
+    if (mode === "relative" && selfTile !== undefined) updateSelfTrack(currentSegment, selfTile, nowMs);
+    if (mode === "location_only") return;
+
+    const cutoff = nowMs - traceWindowMs;
+    const previousWaypointCount = currentSegment.waypoints.length;
+    const filtered = currentSegment.waypoints.filter((pt) => pt.atMs >= cutoff);
+    const modeCap = mode === "cross_map" ? crossMapMaxWaypoints : maxWaypoints;
+    if (filtered.length === 0) {
+      currentSegment.anchorX = coordX;
+      currentSegment.anchorY = coordY;
+      currentSegment.startMs = nowMs;
+      currentSegment.waypoints = [{ x: coordX, y: coordY, atMs: nowMs }];
+      return;
+    }
+    currentSegment.waypoints = filtered;
+    if (filtered.length < previousWaypointCount && filtered[0]!.atMs > currentSegment.startMs) {
+      currentSegment.startMs = filtered[0]!.atMs;
+    }
+    if (manhattan(coordX, coordY, currentSegment.anchorX, currentSegment.anchorY) > deadbandTiles) {
+      currentSegment.anchorX = coordX;
+      currentSegment.anchorY = coordY;
+      currentSegment.waypoints = simplifyWaypointsSquish(
+        [...currentSegment.waypoints, { x: coordX, y: coordY, atMs: nowMs }],
+        modeCap,
+        recencyHalfLifeMs,
       );
       return;
     }
-    const lastIdx = currentSpan.waypoints.length - 1;
-    if (lastIdx >= 0) {
-      const anchor = currentSpan.waypoints[lastIdx]!;
-      currentSpan.waypoints[lastIdx] = { x: anchor.x, y: anchor.y, atMs: nowMs };
+    const lastIdx = currentSegment.waypoints.length - 1;
+    const anchor = currentSegment.waypoints[lastIdx]!;
+    if (lastIdx === 0) return;
+    currentSegment.waypoints[lastIdx] = { x: anchor.x, y: anchor.y, atMs: nowMs };
+  };
+
+  const pruneDepartedActors = (seenNow: ReadonlySet<string>, nowMs: number): void => {
+    for (const [name, prev] of [...lastByActor.entries()]) {
+      if (seenNow.has(name)) continue;
+      pushEdge({ atMs: nowMs, actor: name, kind: "departed", detail: `left ${prev.location}` }, nowMs);
+      lastByActor.delete(name);
+      activeSegmentByActor.delete(name);
+      for (let index = segments.length - 1; index >= 0; index -= 1) {
+        if (segments[index]!.actor === name) segments.splice(index, 1);
+      }
     }
   };
 
   return {
     get spanCount(): number {
-      return spans.length;
+      return segments.length;
     },
     get pendingEdgeCount(): number {
       return pendingEdges.length;
     },
     observeSnapshot(snapshot: Snapshot, nowMs: number = Date.now()): void {
       if (snapshot === null || typeof snapshot !== "object") return;
+      pruneExpiredSegments(nowMs);
       const revision = typeof snapshot.revision === "number" ? snapshot.revision : undefined;
       if (revision !== undefined && revision < lastRevision) return;
       const rows = snapshot.otherFarmers;
@@ -548,33 +865,20 @@ export function createObservationCompressor(
       observationSamples += 1;
 
       const companionLocation = typeof snapshot.location === "string" ? snapshot.location : undefined;
-      const companionTile =
-        snapshot.tile !== null &&
-        typeof snapshot.tile === "object" &&
-        typeof snapshot.tile.x === "number" &&
-        typeof snapshot.tile.y === "number"
-          ? { x: snapshot.tile.x, y: snapshot.tile.y }
-          : undefined;
+      const companionTile = readCompanionTile(snapshot);
       const seenNow = new Set<string>();
       for (const row of rows) {
         const name = row.name.trim() || "Partner";
         seenNow.add(name);
-        const emote = row.emote ?? "none";
-        const key = actorKey({ location: row.location, doing: row.doing, emote });
         const prev = lastByActor.get(name);
         const next = stateOf(row, nowMs);
-        emitActorEdgeTransitions(name, row, emote, prev, nowMs, companionLocation, companionTile);
+        emitActorEdgeTransitions(name, row, row.emote ?? "none", prev, nowMs, companionLocation, companionTile);
         emitFieldGroupEdges(name, next, prev, nowMs);
         lastByActor.set(name, next);
-        advanceActorSpan(name, row, emote, key, nowMs);
+        const trace = resolveTraceInput(row, companionLocation, companionTile);
+        advanceActorSegment(name, row, trace.mode, trace.coordX, trace.coordY, trace.selfTile, nowMs);
       }
-
-      for (const [name, prev] of [...lastByActor.entries()]) {
-        if (seenNow.has(name)) continue;
-        pushEdge({ atMs: nowMs, actor: name, kind: "departed", detail: `left ${prev.location}` }, nowMs);
-        lastByActor.delete(name);
-        activeSpanByActor.delete(name);
-      }
+      pruneDepartedActors(seenNow, nowMs);
     },
 
     markTurnDelivered(nowMs: number = Date.now(), options?: Readonly<{ preserveKinds?: ReadonlySet<EdgeKind> }>): void {
@@ -603,40 +907,31 @@ export function createObservationCompressor(
     formatDigest(nowMs: number = Date.now(), options?: Readonly<{ excludeEdgeKinds?: ReadonlySet<EdgeKind> }>): string {
       const cutoff = nowMs - edgeTtlMs;
       while (pendingEdges.length > 0 && pendingEdges[0]!.atMs < cutoff) pendingEdges.shift();
+      pruneExpiredSegments(nowMs);
       const excludeKinds = options?.excludeEdgeKinds;
       const visibleEdges =
         excludeKinds === undefined || excludeKinds.size === 0
           ? pendingEdges
           : pendingEdges.filter((edge) => !excludeKinds.has(edge.kind));
 
+      const liveSegments = [...segments];
       const hasMultiFrameHistory =
-        visibleEdges.length > 0 || spans.length > 1 || spans.some((span) => span.samples > 1);
+        visibleEdges.length > 0 || liveSegments.length > 1 || liveSegments.some((segment) => segment.samples > 1);
       if (!hasMultiFrameHistory) return "";
 
-      const lines: string[] = [];
-      if (visibleEdges.length > 0) {
-        const edgeText = visibleEdges
-          .map((edge) => `-${formatAgeShort(nowMs - edge.atMs)} ${edge.actor} ${edge.detail}`)
-          .join("; ");
-        lines.push(`edges: ${edgeText}`);
-      }
-      if (spans.length > 0) {
-        const spanText = spans
-          .map((span) => {
-            const path =
-              span.waypoints.length <= 1
-                ? `(${span.waypoints[0]!.x},${span.waypoints[0]!.y})`
-                : span.waypoints.map((pt) => `(${pt.x},${pt.y})`).join("->");
-            const action =
-              span.emote !== MEASURED_ABSENCE && span.emote !== NOT_MEASURED ? `emote:${span.emote}` : span.doing;
-            const dur = formatAgeShort(span.endMs - span.startMs);
-            return `${span.actor}@${span.location}${path} ${action} ${dur}`;
-          })
-          .join(" | ");
-        lines.push(`spans: ${spanText}`);
-      }
-      if (lines.length === 0) return "";
-      return boundUtf8(lines.join("; "), maxDigestBytes);
+      const edgeLine =
+        visibleEdges.length > 0
+          ? `edges: ${visibleEdges.map((edge) => `-${formatAgeShort(nowMs - edge.atMs)} ${edge.actor} ${edge.detail}`).join("; ")}`
+          : "";
+      if (edgeLine.length === 0 && liveSegments.length === 0) return "";
+      return fitDigestWithinBudget(
+        edgeLine,
+        liveSegments,
+        maxWaypoints,
+        maxSelfWaypoints,
+        maxDigestBytes,
+        traceFormatConfig,
+      );
     },
   };
 }

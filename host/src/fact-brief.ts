@@ -784,8 +784,10 @@ export function composeWorldState(
   const lines: string[] = [worldStateHeader(reading)];
   const paragraph = parts.join("；");
   if (paragraph !== "") lines.push(paragraph);
-  if (typeof partnerObservationDigest === "string" && partnerObservationDigest.length > 0)
-    lines.push(`同伴动态: ${partnerObservationDigest}`);
+  if (typeof partnerObservationDigest === "string" && partnerObservationDigest.length > 0) {
+    const label = partnerObservationDigest.includes("相对(") ? "同伴动态(相对坐标 dx=对方x-你x,+x东,+y南)" : "同伴动态";
+    lines.push(`${label}: ${partnerObservationDigest}`);
+  }
   const cropAnomaly = retainedCropLoss === undefined ? null : cropFieldLedgerSummary(retainedCropLoss);
   if (cropAnomaly !== null) lines.push(`地里异常(未查): ${cropAnomaly}`);
   const scene = sceneContentLine(world, sceneWordsPublished);

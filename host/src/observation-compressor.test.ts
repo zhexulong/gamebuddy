@@ -2,12 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CompanionEventPump, FACT_PRODUCER, type PendingBatch, type WorldFact } from "./event-pump.js";
+import { composeFactBrief } from "./fact-brief.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import {
   createObservationCompressor,
+  MAX_CROSS_MAP_WAYPOINTS,
   MAX_OBSERVATION_DIGEST_BYTES,
   MAX_OBSERVATION_SPANS,
+  MAX_SEGMENTS_PER_ACTOR,
+  MAX_SELF_WAYPOINTS,
+  MAX_SQUISH_WAYPOINTS,
+  RECENCY_HALF_LIFE_MS,
   simplifyWaypointsSquish,
+  TRACE_GAP_MS,
+  TRACE_WINDOW_MS,
 } from "./observation-compressor.js";
 import { readInFlightProgrammes } from "./program-status-wait.js";
 
@@ -83,11 +91,10 @@ test("single static snapshot emits empty observation digest (no bloat on one-fra
   assert.equal(compressor.formatDigest(10_000), "");
 });
 
-test("State-Key RLE collapses 500 frames over 2 hours of unchanged farming into 1 bounded span", () => {
+test("State-Key RLE collapses frames within 2-minute window into 1 relative trace per actor without splitting on walking/idle", () => {
   const compressor = createObservationCompressor();
   const baseMs = 1_000_000;
-  for (let i = 0; i < 500; i += 1) {
-    // Minor 1-tile oscillation inside deadband (R=2) while continuously using hoe
+  for (let i = 0; i < 12; i += 1) {
     const dx = i % 2;
     compressor.observeSnapshot(
       farmerSnapshot(
@@ -95,21 +102,50 @@ test("State-Key RLE collapses 500 frames over 2 hours of unchanged farming into 
         [
           farmerRow({
             x: 52 + dx,
-            facing: "down",
-            heldQualifiedItemId: "(T)Hoe",
-            heldDisplayName: "Hoe",
-            doing: "using_tool",
+            y: 12,
+            facing: i % 2 === 0 ? "left" : "right",
+            doing: i % 2 === 0 ? "walking" : "idle",
           }),
         ],
-        900 + Math.floor(i / 250) * 100,
+        900,
       ),
-      baseMs + i * 14_400, // ~2 hours across 500 frames
+      baseMs + i * 5_000,
     );
   }
   assert.equal(compressor.spanCount, 1);
-  const digest = compressor.formatDigest(baseMs + 499 * 14_400);
-  assert.ok(digest.includes("HostPlayer@Farm(52,12) using_tool 2h"), `unexpected digest: ${digest}`);
+  const digest = compressor.formatDigest(baseMs + 11 * 5_000);
+  assert.ok(digest.includes("HostPlayer@Farm 相对(+12,+0) 55s · 共12帧"), `unexpected digest: ${digest}`);
+  assert.equal(digest.includes("你移"), false, "stationary self must omit self displacement tag");
+  assert.equal(digest.includes("你("), false, "stationary self must omit self trajectory");
+  assert.equal(digest.includes("观测"), false, "frame count uses 共N帧 phrasing");
+  assert.equal(digest.includes("left"), false, "facing must not enter relative trace");
+  assert.equal(digest.includes("right"), false, "facing must not enter relative trace");
+  assert.equal(digest.includes("同行"), false);
+  assert.equal(digest.includes("跟随"), false);
   assert.ok(Buffer.byteLength(digest, "utf8") <= MAX_OBSERVATION_DIGEST_BYTES);
+});
+
+test("recency-weighted SQUISH keeps recent waypoints denser than older ones over a 2-minute window", () => {
+  const points = [
+    { x: 0, y: 0, atMs: 0 },
+    { x: 4, y: 3, atMs: 15_000 }, // old detour
+    { x: 8, y: 0, atMs: 30_000 },
+    { x: 12, y: 3, atMs: 45_000 }, // old detour
+    { x: 16, y: 0, atMs: 60_000 },
+    { x: 20, y: 2, atMs: 80_000 }, // recent detour
+    { x: 24, y: 0, atMs: 95_000 },
+    { x: 28, y: 2, atMs: 108_000 }, // most recent detour
+    { x: 32, y: 0, atMs: 120_000 },
+  ];
+  const simplified = simplifyWaypointsSquish(points, 5, RECENCY_HALF_LIFE_MS);
+  assert.equal(simplified.length, 5);
+  assert.deepEqual(simplified[0], points[0]);
+  assert.deepEqual(simplified[simplified.length - 1], points[points.length - 1]);
+  const recentKept = simplified.filter((p) => p.atMs >= 80_000 && p.atMs < 120_000).length;
+  const oldKept = simplified.filter((p) => p.atMs > 0 && p.atMs < 60_000).length;
+  assert.ok(recentKept > oldKept, `expected recent points (${recentKept}) > old points (${oldKept})`);
+  const unweighted = simplifyWaypointsSquish(points, 5);
+  assert.notDeepEqual(simplified, unweighted, "recency weighting must change which waypoints survive");
 });
 
 test("SQUISH keeps corner turning waypoints within capacity β and preserves path geometry", () => {
@@ -186,7 +222,8 @@ test("transient 2s emote during multi-frame movement survives Turn-Carry Edge Qu
   const firstBatch = delivered[0];
   assert.ok(firstBatch !== undefined);
   assert.ok(
-    firstBatch.text.includes("同伴动态:") && firstBatch.text.includes("emote:heart@(52,12)"),
+    firstBatch.text.includes("同伴动态(相对坐标 dx=对方x-你x,+x东,+y南):") &&
+      firstBatch.text.includes("emote:heart@(52,12)"),
     `turn should carry transient heart emote edge even after it ended: ${firstBatch.text}`,
   );
 
@@ -215,24 +252,280 @@ test("transient 2s emote during multi-frame movement survives Turn-Carry Edge Qu
   assert.ok(secondBatch.text.includes("spans:"), `span history remains present: ${secondBatch.text}`);
 });
 
-test("span ring buffer obeys MAX_OBSERVATION_SPANS even across rapid state churn", () => {
+test("different-map to same-map retains both segments inside 2-minute window without cross-map subtraction", () => {
   const compressor = createObservationCompressor();
-  let nowMs = 1_000;
-  for (let i = 0; i < MAX_OBSERVATION_SPANS + 10; i += 1) {
-    nowMs += 5_000;
+  const baseMs = 10_000;
+  for (let i = 0; i < 6; i += 1) {
     compressor.observeSnapshot(
-      farmerSnapshot(i + 1, [
-        farmerRow({
-          location: i % 2 === 0 ? "Farm" : "SeedShop",
-          x: 10 + i,
-          facing: "down",
-        }),
-      ]),
-      nowMs,
+      farmerSnapshot(i + 1, [farmerRow({ name: "葡萄", location: "Town", x: 10 + i * 4, y: 20 })]),
+      baseMs + i * 5_000,
     );
   }
-  assert.equal(compressor.spanCount, MAX_OBSERVATION_SPANS);
-  assert.ok(Buffer.byteLength(compressor.formatDigest(nowMs), "utf8") <= MAX_OBSERVATION_DIGEST_BYTES);
+  const crossDigest = compressor.formatDigest(baseMs + 25_000);
+  assert.equal(crossDigest.includes("相对("), false, `cross-map must not emit relative coords: ${crossDigest}`);
+  assert.equal(crossDigest.includes("观测"), false, `frame phrasing must be 共N帧: ${crossDigest}`);
+  assert.ok(crossDigest.includes("共6帧"), `cross-map segment states its total frame count: ${crossDigest}`);
+  const arrowCount = (crossDigest.match(/→/g) ?? []).length;
+  assert.ok(
+    arrowCount <= MAX_CROSS_MAP_WAYPOINTS - 1,
+    `cross-map capped at ${MAX_CROSS_MAP_WAYPOINTS} pts: ${crossDigest}`,
+  );
+
+  compressor.observeSnapshot(
+    farmerSnapshot(7, [farmerRow({ name: "葡萄", location: "Farm", x: 38, y: 13 })]),
+    baseMs + 30_000,
+  );
+  const snap2 = {
+    ...farmerSnapshot(8, [farmerRow({ name: "葡萄", location: "Farm", x: 43, y: 15 })]),
+    tile: { x: 45, y: 14 },
+  } as unknown as Snapshot;
+  compressor.observeSnapshot(snap2, baseMs + 35_000);
+  const snap3 = {
+    ...farmerSnapshot(9, [farmerRow({ name: "葡萄", location: "Farm", x: 47, y: 16 })]),
+    tile: { x: 45, y: 14 },
+  } as unknown as Snapshot;
+  compressor.observeSnapshot(snap3, baseMs + 40_000);
+  const sameDigest = compressor.formatDigest(baseMs + 40_000);
+  assert.ok(sameDigest.includes("->Farm(38,13)"), `location edge preserved: ${sameDigest}`);
+  const segments = sameDigest.slice(sameDigest.indexOf("spans: ") + "spans: ".length).split(" | ");
+  assert.equal(segments.length, 2, `both Town and Farm segments retained: ${sameDigest}`);
+  assert.ok(segments[0]!.startsWith("葡萄@Town ("), `Town segment first (oldest): ${sameDigest}`);
+  assert.equal(segments[0]!.includes("相对("), false, `no cross-map subtraction: ${sameDigest}`);
+  assert.ok(segments[0]!.includes("25s · 共6帧"), `Town segment duration/frames intact: ${sameDigest}`);
+  assert.equal(
+    segments[1],
+    "葡萄@Farm 相对(-2,+1)@0s→(+2,+2)@10s · 你(40,12)→(45,14) · 共3帧",
+    `moving self relative segment: ${sameDigest}`,
+  );
+  assert.equal(sameDigest.includes("观测"), false, `frame phrasing must be 共N帧: ${sameDigest}`);
+});
+
+test("moving self emits compact 你(x,y)→... trajectory bounded to MAX_SELF_WAYPOINTS on detours", () => {
+  const compressor = createObservationCompressor();
+  const baseMs = 1_500_000;
+  const tiles = [
+    { x: 40, y: 12 },
+    { x: 45, y: 12 },
+    { x: 45, y: 17 },
+    { x: 45, y: 22 },
+  ];
+  tiles.forEach((tile, index) => {
+    compressor.observeSnapshot(
+      {
+        ...farmerSnapshot(index + 1, [farmerRow({ name: "葡萄", location: "Farm", x: tile.x + 2, y: tile.y + 1 })]),
+        tile,
+      } as unknown as Snapshot,
+      baseMs + index * 5_000,
+    );
+  });
+  const digest = compressor.formatDigest(baseMs + 15_000);
+  assert.ok(
+    digest.includes("葡萄@Farm 相对(+2,+1) 15s · 你(40,12)→(45,12)→(45,22) · 共4帧"),
+    `unexpected detour digest: ${digest}`,
+  );
+  const selfPoints = digest.match(/\(\d+,\d+\)(?:→\(\d+,\d+\))*/g) ?? [];
+  assert.ok(
+    selfPoints.some((points) => (points.match(/\(/g) ?? []).length <= MAX_SELF_WAYPOINTS),
+    digest,
+  );
+  assert.equal(digest.includes("你移"), false, `self displacement must be coordinate path: ${digest}`);
+  assert.equal(digest.includes("观测"), false, `frame phrasing must be 共N帧: ${digest}`);
+  assert.equal(digest.includes("同行"), false);
+  assert.equal(digest.includes("跟随"), false);
+});
+
+test("rapid map flipping respects MAX_SEGMENTS_PER_ACTOR while retaining oldest-to-newest order", () => {
+  const compressor = createObservationCompressor();
+  const baseMs = 2_000_000;
+  for (let i = 0; i < 8; i += 1) {
+    compressor.observeSnapshot(
+      farmerSnapshot(i + 1, [
+        farmerRow({ name: "葡萄", location: i % 2 === 0 ? "Town" : "Farm", x: 10 + i * 4, y: 20 }),
+      ]),
+      baseMs + i * 5_000,
+    );
+  }
+  const digest = compressor.formatDigest(baseMs + 7 * 5_000);
+  assert.equal(compressor.spanCount, MAX_SEGMENTS_PER_ACTOR, `per-actor segment cap: ${String(compressor.spanCount)}`);
+  assert.ok(compressor.spanCount <= MAX_OBSERVATION_SPANS, "global span cap still holds");
+  const segments = digest.slice(digest.indexOf("spans: ") + "spans: ".length).split(" | ");
+  assert.equal(segments.length, MAX_SEGMENTS_PER_ACTOR, `all retained segments rendered: ${digest}`);
+  assert.ok(segments[0]!.startsWith("葡萄@Farm 相对("), `oldest retained segment first: ${digest}`);
+  assert.ok(segments[1]!.startsWith("葡萄@Town ("), `middle retained segment absolute: ${digest}`);
+  assert.ok(segments[2]!.startsWith("葡萄@Farm 相对("), `newest active segment last: ${digest}`);
+  for (const segment of segments) assert.ok(segment.includes("共1帧"), `each segment has one frame: ${digest}`);
+  assert.equal(digest.includes("观测"), false, `frame phrasing must be 共N帧: ${digest}`);
+});
+
+test("observation gap past TRACE_GAP_MS closes old segment and starts a fresh one while retaining the closed segment", () => {
+  const compressor = createObservationCompressor();
+  const baseMs = 1_000_000;
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ name: "葡萄", x: 42, y: 12 })]), baseMs);
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ name: "葡萄", x: 42, y: 12 })]), baseMs + 5_000);
+  assert.ok(compressor.formatDigest(baseMs + 5_000).includes("共2帧"));
+
+  compressor.observeSnapshot(
+    farmerSnapshot(3, [farmerRow({ name: "葡萄", x: 45, y: 12 })]),
+    baseMs + 5_000 + TRACE_GAP_MS + 10_000,
+  );
+  compressor.observeSnapshot(
+    farmerSnapshot(4, [farmerRow({ name: "葡萄", x: 45, y: 12 })]),
+    baseMs + 10_000 + TRACE_GAP_MS + 10_000,
+  );
+  const afterGap = compressor.formatDigest(baseMs + 10_000 + TRACE_GAP_MS + 10_000);
+  const segments = afterGap.slice(afterGap.indexOf("spans: ") + "spans: ".length).split(" | ");
+  assert.equal(segments.length, 2, `gap retains closed + fresh segments: ${afterGap}`);
+  assert.equal(
+    segments[0],
+    "葡萄@Farm 相对(+2,+0) 5s · 共2帧",
+    `closed segment duration/frames preserved: ${afterGap}`,
+  );
+  assert.equal(segments[1], "葡萄@Farm 相对(+5,+0) 5s · 共2帧", `fresh segment restarts duration/frames: ${afterGap}`);
+  assert.equal(afterGap.includes("观测"), false, `frame phrasing must be 共N帧: ${afterGap}`);
+});
+
+test("observation gap equal to TRACE_GAP_MS does not close the current segment", () => {
+  const compressor = createObservationCompressor();
+  const baseMs = 2_000_000;
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ name: "葡萄", x: 42, y: 12 })]), baseMs);
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ name: "葡萄", x: 42, y: 12 })]), baseMs + TRACE_GAP_MS);
+  assert.equal(compressor.spanCount, 1);
+  assert.ok(compressor.formatDigest(baseMs + TRACE_GAP_MS).includes("共2帧"));
+});
+
+test("tight digest budget progressively shrinks closed segments, then active segments, then drops oldest closed segments without ellipsis", () => {
+  const observeScenario = (maxDigestBytes: number): string => {
+    const compressor = createObservationCompressor({ maxDigestBytes });
+    const baseMs = 3_000_000;
+    const phaseA = [
+      { companion: { x: 40, y: 12 }, offset: { x: 2, y: 1 } },
+      { companion: { x: 43, y: 15 }, offset: { x: 6, y: 5 } },
+      { companion: { x: 46, y: 18 }, offset: { x: 10, y: 9 } },
+      { companion: { x: 49, y: 21 }, offset: { x: 14, y: 13 } },
+      { companion: { x: 52, y: 24 }, offset: { x: 18, y: 17 } },
+    ];
+    phaseA.forEach((step, index) => {
+      compressor.observeSnapshot(
+        {
+          ...farmerSnapshot(index + 1, [
+            farmerRow({
+              name: "葡萄",
+              location: "Farm",
+              x: step.companion.x + step.offset.x,
+              y: step.companion.y + step.offset.y,
+            }),
+          ]),
+          tile: step.companion,
+        } as unknown as Snapshot,
+        baseMs + index * 5_000,
+      );
+    });
+    for (let index = 0; index < 5; index += 1) {
+      compressor.observeSnapshot(
+        {
+          ...farmerSnapshot(10 + index, [
+            farmerRow({ name: "葡萄", location: "Town", x: 10 + index * 5, y: 20 + index * 3 }),
+          ]),
+          tile: { x: 52, y: 24 },
+        } as unknown as Snapshot,
+        baseMs + 25_000 + index * 5_000,
+      );
+    }
+    const phaseC = [
+      { companion: { x: 60, y: 20 }, offset: { x: 2, y: 1 } },
+      { companion: { x: 64, y: 23 }, offset: { x: 6, y: 3 } },
+      { companion: { x: 68, y: 26 }, offset: { x: 10, y: 5 } },
+      { companion: { x: 72, y: 29 }, offset: { x: 14, y: 7 } },
+      { companion: { x: 76, y: 32 }, offset: { x: 18, y: 9 } },
+    ];
+    phaseC.forEach((step, index) => {
+      compressor.observeSnapshot(
+        {
+          ...farmerSnapshot(20 + index, [
+            farmerRow({
+              name: "葡萄",
+              location: "Farm",
+              x: step.companion.x + step.offset.x,
+              y: step.companion.y + step.offset.y,
+            }),
+          ]),
+          tile: step.companion,
+        } as unknown as Snapshot,
+        baseMs + 50_000 + index * 5_000,
+      );
+    });
+    return compressor.formatDigest(baseMs + 70_000);
+  };
+  const baseDigest = observeScenario(100_000);
+  const baseSegments = baseDigest.slice(baseDigest.indexOf("spans: ") + "spans: ".length).split(" | ");
+  assert.equal(baseSegments.length, 3, `base digest has two closed + active segments: ${baseDigest}`);
+  const baseEdges = baseDigest.slice(0, baseDigest.indexOf("; spans: "));
+  assert.ok(baseEdges.startsWith("edges: "), `scenario carries edges: ${baseDigest}`);
+  assert.ok(baseSegments[2]!.includes("共5帧"), `active frame count present: ${baseDigest}`);
+  assert.ok(baseSegments[2]!.includes("你("), `active self path present: ${baseDigest}`);
+  assert.ok(baseSegments[0]!.includes("你("), `closed A self path present in base: ${baseDigest}`);
+  const baseActive = baseSegments[2]!;
+  const baseBytes = Buffer.byteLength(baseDigest, "utf8");
+  let sawClosedOnly = false;
+  let sawActiveShrunk = false;
+  let sawDroppedClosed = false;
+  let lastClosedCount = baseSegments.slice(0, -1).length;
+  let lastSegmentCount = baseSegments.length;
+  for (let budget = baseBytes - 1; budget >= 80; budget -= 1) {
+    const digest = observeScenario(budget);
+    if (digest.includes("…")) continue;
+    assert.ok(Buffer.byteLength(digest, "utf8") <= budget, `digest exceeds budget ${String(budget)}: ${digest}`);
+    const edgePart = digest.includes("; spans: ") ? digest.slice(0, digest.indexOf("; spans: ")) : digest;
+    assert.equal(edgePart, baseEdges, `edges unchanged at budget ${String(budget)}: ${digest}`);
+    const segments = digest.slice(digest.indexOf("spans: ") + "spans: ".length).split(" | ");
+    assert.ok(segments.length <= lastSegmentCount, `segment count monotonic: ${digest}`);
+    lastSegmentCount = segments.length;
+    const active = segments[segments.length - 1]!;
+    assert.ok(active.includes("共5帧"), `active frame count intact at budget ${String(budget)}: ${digest}`);
+    assert.ok(active.startsWith("葡萄@Farm 相对("), `active segment intact at budget ${String(budget)}: ${digest}`);
+    const closedCount = segments.filter((segment) => segment !== active).length;
+    assert.ok(closedCount <= lastClosedCount, `closed count monotonic: ${digest}`);
+    lastClosedCount = closedCount;
+    if (segments.length === 3 && active === baseActive && segments[0]!.includes("你(") === false) sawClosedOnly = true;
+    if (segments.length === 3 && active !== baseActive && closedCount === 2) sawActiveShrunk = true;
+    if (segments.length < 3 && active === segments[segments.length - 1]) {
+      if (segments.length === 2) {
+        assert.ok(segments[0]!.startsWith("葡萄@Town ("), `oldest closed A dropped first: ${digest}`);
+      }
+      assert.ok(active.includes("共5帧"), `active survives closed drops: ${digest}`);
+      sawDroppedClosed = true;
+    }
+  }
+  assert.ok(sawClosedOnly, "expected a budget where only closed segments shrink while active stays intact");
+  assert.ok(sawActiveShrunk, "expected a budget where active segment shrinks while closed remain");
+  assert.ok(sawDroppedClosed, "expected a budget where oldest closed segments are dropped while active remains");
+});
+
+test("tight digest budget drops oldest closed segments while keeping edges and active 共N帧 intact without ellipsis", () => {
+  const compressor = createObservationCompressor({ maxDigestBytes: 150 });
+  const baseMs = 1_000;
+  for (let i = 0; i < MAX_SQUISH_WAYPOINTS + 6; i += 1) {
+    compressor.observeSnapshot(
+      farmerSnapshot(i + 1, [farmerRow({ name: "葡萄", x: 40 + i * 3, y: 12 + (i % 2) * 3 })]),
+      baseMs + i * 5_000,
+    );
+  }
+  const digest = compressor.formatDigest(baseMs + (MAX_SQUISH_WAYPOINTS + 5) * 5_000);
+  assert.ok(Buffer.byteLength(digest, "utf8") <= 150, `digest exceeded cap: ${digest}`);
+  assert.ok(digest.includes("共"), `must preserve active frame count: ${digest}`);
+  assert.equal(digest.includes("观测"), false, `must not regress to 观测N帧: ${digest}`);
+  assert.equal(digest.includes("…"), false, `should down-sample waypoints instead of tail ellipsis: ${digest}`);
+});
+
+test("trace expires cleanly after TRACE_WINDOW_MS without new snapshots", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ name: "葡萄", x: 42, y: 12 })]), 1_000);
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ name: "葡萄", x: 45, y: 12 })]), 6_000);
+  const beforeExpiry = compressor.formatDigest(6_000);
+  assert.notEqual(beforeExpiry, "");
+  assert.ok(beforeExpiry.includes("共2帧"), `live segment states its frames: ${beforeExpiry}`);
+  assert.equal(compressor.formatDigest(6_000 + TRACE_WINDOW_MS + 5_000), "");
+  assert.equal(compressor.spanCount, 0, "segment past window is evicted");
 });
 
 test("switching held item while stationary idle does not fragment State-Key RLE span", () => {
@@ -251,12 +544,13 @@ test("switching held item while stationary idle does not fragment State-Key RLE 
           heldDisplayName: heldItems[i]!,
         }),
       ]),
-      baseMs + i * 30_000,
+      baseMs + i * 10_000,
     );
   }
   assert.equal(compressor.spanCount, 1);
-  const digest = compressor.formatDigest(baseMs + 90_000);
-  assert.ok(digest.includes("MockPlayer@Farm(53,13) idle 2m"), `unexpected digest: ${digest}`);
+  const digest = compressor.formatDigest(baseMs + 30_000);
+  assert.ok(digest.includes("MockPlayer@Farm 相对(+13,+1) 30s · 共4帧"), `unexpected digest: ${digest}`);
+  assert.equal(digest.includes("观测"), false, `frame phrasing must be 共N帧: ${digest}`);
 });
 
 test("re-reading the same snapshot revision does not extend the span's measured duration", () => {
@@ -279,10 +573,11 @@ test("re-reading the same snapshot revision does not extend the span's measured 
   // Nothing in the world changed between those three reads, so there is no multi-frame history to describe - and, the
   // point of the fix, no "1m" duration claim manufactured out of the poll rate.
   assert.equal(compressor.formatDigest(baseMs + 60_000), "", "three reads of one revision must not become a duration");
-  // A new revision IS a new observation, and the span grows by exactly that gap (90 s -> "2m" at this rounding).
+  // A new revision IS a new observation; past TRACE_GAP_MS it restarts cleanly as 1 frame rather than manufacturing 2m.
   compressor.observeSnapshot(farmerSnapshot(8, [row], 900), baseMs + 90_000);
   const grew = compressor.formatDigest(baseMs + 90_000);
-  assert.ok(grew.includes("using_tool 2m"), `a new revision must extend the span: ${grew}`);
+  assert.ok(grew.includes("共1帧"), `a new revision past gap must restart frame count cleanly: ${grew}`);
+  assert.equal(grew.includes("观测"), false, `frame phrasing must be 共N帧: ${grew}`);
 });
 
 /**
@@ -377,4 +672,38 @@ test("otherFarmers outfit/presence changes are observed even when action revisio
   compressor.observeSnapshot(farmerSnapshot(15, [farmerRow({ hatDisplayName: "草帽" })]), 3_000);
   assert.equal(compressor.pendingEdgeCount, 1, "partner outfit change at same action revision must not be dropped");
   assert.ok(compressor.formatDigest(3_000).includes("帽子 未戴->草帽"), compressor.formatDigest(3_000));
+});
+
+test("fact brief axis convention appears only when the digest carries relative coordinates", () => {
+  const reading = {
+    snapshot: farmerSnapshot(1, []),
+    revision: 1,
+    ageTurns: 0,
+    ageMs: 0,
+    contentAgeMs: 0,
+  };
+  const withRelative = composeFactBrief({
+    inputs: [],
+    snapshot: reading,
+    events: [],
+    locale: "zh-CN",
+    partnerObservationDigest: "spans: 葡萄@Farm 相对(-2,+1) 40s · 共12帧",
+  });
+  assert.ok(
+    withRelative.includes("同伴动态(相对坐标 dx=对方x-你x,+x东,+y南): spans: 葡萄@Farm 相对(-2,+1) 40s · 共12帧"),
+    `relative digest carries axis convention: ${withRelative}`,
+  );
+  const withoutRelative = composeFactBrief({
+    inputs: [],
+    snapshot: reading,
+    events: [],
+    locale: "zh-CN",
+    partnerObservationDigest: "spans: 葡萄@Town (10,20) 40s · 共6帧",
+  });
+  assert.ok(withoutRelative.includes("同伴动态: spans: 葡萄@Town (10,20) 40s · 共6帧"), withoutRelative);
+  assert.equal(
+    withoutRelative.includes("相对坐标"),
+    false,
+    `axis convention omitted without 相对(: ${withoutRelative}`,
+  );
 });
