@@ -21,7 +21,8 @@ const SESSION_COOKIE = "gb_shell_session";
 const SESSION_TOKEN = "shell-session-token";
 const CSRF_TOKEN = "shell-csrf-token";
 const SESSION: TestSession = Object.freeze({ csrf: CSRF_TOKEN });
-const ATTACHED_MESSAGE = "后台服务当前由另一个启动窗口运行。请先关闭那个窗口，再尝试退出或更新。";
+const ATTACHED_MESSAGE =
+  "后台服务当前由另一个 GameBuddy 实例运行。请先从托盘图标右键退出该实例（或关闭对应启动窗口），再尝试退出或更新。";
 
 function hasSessionCookie(cookieHeader: string | undefined): boolean {
   if (cookieHeader === undefined) return false;
