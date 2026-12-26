@@ -110,4 +110,17 @@ test("createPairedCoPlayerAgent keeps script mode deterministic and enforces coo
   assert.equal(guarded.source, "fallback");
   assert.match(guarded.reason, /^guard_rejected:/u);
   assert.equal(guarded.text, "刚看门口有点挡道，方便顺手清下？");
+
+  const truncatedAgent = createPairedCoPlayerAgent({
+    mode: "agent",
+    env: { GAMEBUDDY_OPERATOR_GATEWAY_BASE_URL: "https://example.invalid/v1", CPA_OAI_API_KEY: "test-key" },
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({ choices: [{ finish_reason: "length", message: { content: "今天在家忙得还顺不" } }] }),
+    }),
+  });
+  const truncated = await truncatedAgent.rewriteLine({ fallbackLine: "今天忙得咋样？" });
+  assert.equal(truncated.source, "fallback");
+  assert.equal(truncated.reason, "truncated_length");
+  assert.equal(truncated.text, "今天忙得咋样？");
 });

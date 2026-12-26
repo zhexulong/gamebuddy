@@ -182,7 +182,7 @@ export function createPairedCoPlayerAgent({
           body: JSON.stringify({
             model,
             temperature: 0.7,
-            max_tokens: 96,
+            max_tokens: 512,
             messages: [
               { role: "system", content: COPLAYER_SYSTEM_PROMPT },
               {
@@ -205,7 +205,9 @@ export function createPairedCoPlayerAgent({
           return fallback(fallbackLine, `http_${response?.status ?? "unknown"}`);
         }
         const payload = await response.json();
-        const candidate = payload?.choices?.[0]?.message?.content;
+        const choice = payload?.choices?.[0];
+        if (choice?.finish_reason === "length") return fallback(fallbackLine, "truncated_length");
+        const candidate = choice?.message?.content;
         const checked = sanitizeCoPlayerLine(candidate, { maxChars });
         if (!checked.ok) return fallback(fallbackLine, `guard_rejected:${checked.reason}`);
         return Object.freeze({ text: checked.text, source: "agent", reason: null, model });
