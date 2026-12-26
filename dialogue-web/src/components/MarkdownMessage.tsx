@@ -50,6 +50,13 @@ import { REPLY_ALLOWED_ATTR, REPLY_ALLOWED_TAGS, replyConstruct, type ReplySpeak
 /** The class a `*beat*` (any `<em>`) gets so narration can read as narration. */
 export const ACTION_BEAT_CLASS = "message-action";
 
+const EXTERNAL_IMAGE_BLOCKED_CLASS = "message-external-image-blocked";
+
+const EXTERNAL_IMAGE_HIDDEN_LABEL = Object.freeze({
+  en: "External image hidden for privacy",
+  zh: "已为隐私隐藏外部图片",
+});
+
 /**
  * The class a leading prosody tag's badge wears.
  *
@@ -189,6 +196,31 @@ export const COMPANION_MARKDOWN_SANITIZE_CONFIG = {
   ALLOW_ARIA_ATTR: false,
 };
 
+const blockedExternalImages = new WeakSet<Node>();
+
+function resolveExternalImageHiddenLabel(lang: string | undefined): string {
+  const effectiveLang = lang ?? (typeof document !== "undefined" ? document.documentElement.lang : "");
+  return effectiveLang.toLowerCase().startsWith("zh") ? EXTERNAL_IMAGE_HIDDEN_LABEL.zh : EXTERNAL_IMAGE_HIDDEN_LABEL.en;
+}
+
+function withExternalImagePlaceholders(html: string, lang: string | undefined): string {
+  if (!html.includes(EXTERNAL_IMAGE_BLOCKED_CLASS) || typeof document === "undefined") return html;
+  const host = document.createElement("div");
+  host.innerHTML = html;
+  const blocked = host.querySelectorAll(`img.${EXTERNAL_IMAGE_BLOCKED_CLASS}`);
+  if (blocked.length === 0) return html;
+  const notice = resolveExternalImageHiddenLabel(lang);
+  for (const img of blocked) {
+    const alt = img.getAttribute("alt")?.trim() ?? "";
+    const placeholder = document.createElement("span");
+    placeholder.className = MOOD_TAG_CLASS;
+    placeholder.setAttribute("data-external-image-hidden", "true");
+    placeholder.textContent = alt.length > 0 ? `${alt} (${notice})` : notice;
+    img.replaceWith(placeholder);
+  }
+  return host.innerHTML;
+}
+
 DOMPurify.addHook("uponSanitizeAttribute", (node, attribute) => {
   if (attribute.attrName !== "src") return;
   // `src` is an image's source and nothing else, and it must be one the policy names: the
@@ -198,12 +230,22 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, attribute) => {
     attribute.attrValue.length > MAX_INLINE_RASTER_DATA_URL_LENGTH ||
     !SAFE_IMAGE_SOURCE.test(attribute.attrValue)
   ) {
+    if (node.nodeName === "IMG" && /^https:\/\//iu.test(attribute.attrValue.trim())) {
+      blockedExternalImages.add(node);
+    }
     attribute.keepAttr = false;
   }
 });
 
 DOMPurify.addHook("afterSanitizeAttributes", (node) => {
-  if (node.nodeName === "EM") node.setAttribute("class", ACTION_BEAT_CLASS);
+  if (node.nodeName === "EM") {
+    node.setAttribute("class", ACTION_BEAT_CLASS);
+    return;
+  }
+  if (node.nodeName === "IMG" && blockedExternalImages.has(node)) {
+    blockedExternalImages.delete(node);
+    node.setAttribute("class", EXTERNAL_IMAGE_BLOCKED_CLASS);
+  }
 });
 
 /**
@@ -308,7 +350,10 @@ export function MarkdownMessage({
     const { tags, speech } = carriesProsodyTag(speaker)
       ? splitLeadingMoodTags(text)
       : { tags: [] as readonly string[], speech: text };
-    return withMoodTags(withTrailingHtml(renderCompanionMarkdown(speech), trailingHtml), tags);
-  }, [text, trailingHtml, speaker]);
+    return withMoodTags(
+      withTrailingHtml(withExternalImagePlaceholders(renderCompanionMarkdown(speech), lang), trailingHtml),
+      tags,
+    );
+  }, [text, trailingHtml, speaker, lang]);
   return <div className={className} data-testid={testId} lang={lang} dangerouslySetInnerHTML={{ __html: html }} />;
 }

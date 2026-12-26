@@ -4,7 +4,7 @@ import type {
   GenericGameSurfaceStateV1,
   GenericGameSurfaceStatus,
   ShellOwnership,
-} from "./components/GenericGameSurfaceCard";
+} from "./game-surface-types.js";
 import type { SessionRotationCoordinator } from "./components/session-rotation-coordinator";
 
 export const DEFAULT_GENERIC_GAME_SURFACE_PATH = "/api/composed-reference-game/v1/game";
@@ -31,18 +31,25 @@ export class GameSurfaceApiError extends Error {
   readonly status: number;
   readonly requestId: string | null;
   readonly causeCode: string | null;
+  readonly contentType: string | null;
 
   constructor(
     code: string,
     status: number,
-    options: Readonly<{ requestId?: string | null; causeCode?: string | null }> = {},
+    options: Readonly<{
+      requestId?: string | null;
+      causeCode?: string | null;
+      contentType?: string | null;
+      message?: string;
+    }> = {},
   ) {
-    super(`game surface request failed (${code}, HTTP ${status})`);
+    super(options.message ?? `game surface request failed (${code}, HTTP ${status})`);
     this.name = "GameSurfaceApiError";
     this.code = code;
     this.status = status;
     this.requestId = options.requestId ?? null;
     this.causeCode = options.causeCode ?? null;
+    this.contentType = options.contentType ?? null;
   }
 }
 
@@ -50,6 +57,7 @@ export type GameSurfaceRequestOptions = Readonly<{
   coordinator: SessionRotationCoordinator;
   fetchLike?: typeof fetch;
   idempotencyKey?: string;
+  signal?: AbortSignal;
 }>;
 
 export type ReadGenericGameSurfaceOptions = GameSurfaceRequestOptions &
@@ -97,15 +105,36 @@ function hasKey<K extends string>(map: Readonly<Record<K, true>>, value: unknown
 
 function readOptionalString(record: Record<string, unknown>, key: string): string | null {
   const value = record[key];
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
-async function readJsonSafely(response: Response): Promise<unknown> {
+function readTrimmedHeader(response: Response, name: string): string | null {
+  const value = response.headers.get(name);
+  if (value === null) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+type ParsedJsonBody = Readonly<{ ok: true; value: unknown }> | Readonly<{ ok: false; contentType: string | null }>;
+
+async function readJsonBody(response: Response): Promise<ParsedJsonBody> {
+  const contentType = readTrimmedHeader(response, "content-type");
   try {
-    return await response.json();
+    return { ok: true, value: await response.json() };
   } catch {
-    return null;
+    return { ok: false, contentType };
   }
+}
+
+function invalidJsonError(response: Response, contentType: string | null): GameSurfaceApiError {
+  const label = contentType ?? "unknown";
+  return new GameSurfaceApiError("invalid_json_response", response.status, {
+    requestId: readTrimmedHeader(response, "x-request-id"),
+    contentType,
+    message: `game surface request returned non-JSON response (HTTP ${response.status}, content-type: ${label})`,
+  });
 }
 
 function validateGenericGameSurfaceState(value: unknown): GenericGameSurfaceStateV1 {
@@ -139,7 +168,7 @@ function validateGenericGameSurfaceState(value: unknown): GenericGameSurfaceStat
     displayName: value.displayName,
     status: value.status,
     actionAuthority: value.actionAuthority,
-    capabilities: Object.freeze([...value.capabilities]),
+    capabilities: Object.freeze([...new Set(value.capabilities)]),
     latestOutcome: value.latestOutcome,
     ...(value.hasSettings !== undefined ? { hasSettings: value.hasSettings } : {}),
     ...(value.shellOwnership !== undefined ? { shellOwnership: value.shellOwnership } : {}),
@@ -151,8 +180,12 @@ function toProblemError(response: Response, body: unknown): GameSurfaceApiError 
   const record = isRecord(body) ? body : {};
   const code = readOptionalString(record, "code") ?? `http_${response.status}`;
   const causeCode = readOptionalString(record, "cause") ?? readOptionalString(record, "causeCode");
-  const requestId = readOptionalString(record, "requestId") ?? response.headers.get("x-request-id");
-  return new GameSurfaceApiError(code, response.status, { requestId, causeCode });
+  const requestId = readOptionalString(record, "requestId") ?? readTrimmedHeader(response, "x-request-id");
+  return new GameSurfaceApiError(code, response.status, {
+    requestId,
+    causeCode,
+    contentType: readTrimmedHeader(response, "content-type"),
+  });
 }
 
 function buildAttachedExternalHostResult(action: ShellAction, body: unknown, response: Response): ShellActionResultV1 {
@@ -162,7 +195,7 @@ function buildAttachedExternalHostResult(action: ShellAction, body: unknown, res
     outcome: "attached_external_host_active",
     externalHostRunning: true,
     code: "attached_external_host_active",
-    requestId: readOptionalString(record, "requestId") ?? response.headers.get("x-request-id"),
+    requestId: readOptionalString(record, "requestId") ?? readTrimmedHeader(response, "x-request-id"),
   });
 }
 
@@ -177,18 +210,24 @@ export async function readGenericGameSurface(
       : basePath;
   return options.coordinator.execute(
     async () => {
-      const response = await transport(url, { method: "GET", credentials: "same-origin" });
-      const body = await readJsonSafely(response);
-      if (!response.ok) throw toProblemError(response, body);
-      return validateGenericGameSurfaceState(body);
+      const response = await transport(url, {
+        method: "GET",
+        credentials: "same-origin",
+        signal: options.signal,
+      });
+      const parsed = await readJsonBody(response);
+      if (!response.ok) throw toProblemError(response, parsed.ok ? parsed.value : null);
+      if (!parsed.ok) throw invalidJsonError(response, parsed.contentType);
+      return validateGenericGameSurfaceState(parsed.value);
     },
-    { csrfScope: "platform" },
+    { csrfScope: "platform", safeToRetry: true, signal: options.signal },
   );
 }
 
 /**
  * Invokes a parameterless shell lifecycle action (`POST /api/shell/v1/{action}`)
- * using the platform CSRF token and preserving any caller `idempotencyKey`.
+ * using the platform CSRF token and a stable `idempotencyKey` generated once per
+ * call when the caller does not supply one.
  *
  * When the Host reports `attached_external_host_active` (either as a status
  * payload or a refusal), returns an honest discriminated outcome with
@@ -200,20 +239,26 @@ export async function performShellAction(
 ): Promise<ShellActionResultV1> {
   const transport = options.fetchLike ?? fetch;
   const path = `/api/shell/v1/${action}`;
+  const idempotencyKey = options.idempotencyKey ?? crypto.randomUUID();
   return options.coordinator.execute(
     async (ctx) => {
       const response = await transport(path, {
         method: "POST",
         credentials: "same-origin",
         headers: ctx.headers,
+        signal: options.signal,
       });
-      const body = await readJsonSafely(response);
+      const parsed = await readJsonBody(response);
+      const body = parsed.ok ? parsed.value : null;
       const record = isRecord(body) ? body : {};
-      const statusOrCode = readOptionalString(record, "code") ?? readOptionalString(record, "status");
-      if (statusOrCode === "attached_external_host_active") {
+      if (
+        readOptionalString(record, "status") === "attached_external_host_active" ||
+        readOptionalString(record, "code") === "attached_external_host_active"
+      ) {
         return buildAttachedExternalHostResult(action, body, response);
       }
       if (!response.ok) throw toProblemError(response, body);
+      if (response.status !== 204 && !parsed.ok) throw invalidJsonError(response, parsed.contentType);
       const status = readOptionalString(record, "status") ?? (response.status === 202 ? "accepted" : "completed");
       const message = readOptionalString(record, "message");
       return Object.freeze({
@@ -225,7 +270,8 @@ export async function performShellAction(
     },
     {
       csrfScope: "platform",
-      idempotencyKey: options.idempotencyKey,
+      idempotencyKey,
+      signal: options.signal,
     },
   );
 }

@@ -10,6 +10,7 @@
   .ssn-card {
     --ssn-tone: var(--border-strong);
 
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -125,7 +126,7 @@
   }
 
   .ssn-diagnostics dt {
-    color: var(--text-disabled);
+    color: var(--text-secondary);
     font-weight: 600;
     white-space: nowrap;
   }
@@ -148,69 +149,12 @@
     overflow-wrap: anywhere;
   }
 
-  /* Self-contained action buttons when mounted without surface details CSS */
+  /* Action layout only — button visuals come from shared `.gs-action` */
   .ssn-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
-  }
-
-  .ssn-actions .gs-action {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    min-height: var(--touch-target-min);
-    min-width: var(--touch-target-min);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    background-color: var(--surface-raised);
-    border: 1px solid var(--border-control);
-    color: var(--text-primary);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-      background-color var(--motion-duration-fast) var(--motion-ease-out),
-      border-color var(--motion-duration-fast) var(--motion-ease-out),
-      color var(--motion-duration-fast) var(--motion-ease-out),
-      transform var(--motion-duration-fast) var(--motion-ease-out);
-  }
-
-  .ssn-actions .gs-action:active:not(:disabled) {
-    transform: scale(0.98);
-  }
-
-  .ssn-actions .gs-action:focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 2px;
-  }
-
-  .ssn-actions .gs-action.primary {
-    background-color: var(--accent-solid);
-    border-color: var(--accent-solid);
-    color: var(--on-accent);
-  }
-
-  .ssn-actions .gs-action:disabled {
-    background-color: var(--surface-raised);
-    border-color: var(--border-subtle);
-    color: var(--text-disabled);
-    cursor: not-allowed;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .ssn-actions .gs-action:hover:not(:disabled) {
-      background-color: var(--surface-hover);
-      border-color: var(--border-strong);
-    }
-
-    .ssn-actions .gs-action.primary:hover:not(:disabled) {
-      background-color: var(--accent-solid-hover);
-      border-color: var(--accent-solid-hover);
-    }
   }
 
   @keyframes ssn-sweep {
@@ -229,20 +173,9 @@
       opacity: 0.7;
       animation: none;
     }
-
-    .ssn-actions .gs-action {
-      transition:
-        background-color var(--motion-duration-fast) var(--motion-ease-out),
-        border-color var(--motion-duration-fast) var(--motion-ease-out),
-        color var(--motion-duration-fast) var(--motion-ease-out);
-    }
-
-    .ssn-actions .gs-action:active:not(:disabled) {
-      transform: none;
-    }
   }
 
-  @media (max-width: 480px) {
+  @container (max-width: 460px) {
     .ssn-card {
       gap: var(--space-2);
       padding: var(--space-3);
@@ -270,12 +203,6 @@
     .ssn-actions {
       width: 100%;
       gap: 6px;
-    }
-
-    .ssn-actions .gs-action {
-      flex: 1 1 auto;
-      padding: 0 10px;
-      font-size: 12.5px;
     }
   }
 }

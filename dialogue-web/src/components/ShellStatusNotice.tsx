@@ -1,4 +1,6 @@
 import { AlertTriangle, Check, Copy, FileText, Link2, RefreshCw, Settings, ShieldAlert, X } from "lucide-react";
+import { useId } from "react";
+import { assertNever } from "../assert-never.js";
 
 export type ShellStatusNoticeKind =
   | "bootstrap_failed_409"
@@ -32,6 +34,8 @@ export interface ShellStatusNoticeProps {
   readonly cause?: string | null;
   readonly requestId?: string | null;
   readonly copied?: boolean;
+  readonly pendingAction?: string | null;
+  readonly headingLevel?: "h2" | "h3" | "h4";
   readonly onRetry?: () => void;
   readonly onCopyDiagnostic?: () => void;
   readonly onOpenLogs?: () => void;
@@ -48,10 +52,6 @@ const NOTICE_TONE: Readonly<Record<ShellStatusNoticeKind, NoticeTone>> = Object.
   attached_external_host: "warning",
   setup_required: "accent",
 });
-
-function assertNever(value: never): never {
-  throw new Error(`unexpected_notice_kind:${String(value)}`);
-}
 
 function NoticeIcon({ kind }: { readonly kind: ShellStatusNoticeKind }) {
   switch (kind) {
@@ -76,12 +76,16 @@ export function ShellStatusNotice({
   cause,
   requestId,
   copied = false,
+  pendingAction = null,
+  headingLevel = "h3",
   onRetry,
   onCopyDiagnostic,
   onOpenLogs,
   onOpenSettings,
   onCloseView,
 }: ShellStatusNoticeProps) {
+  const titleId = useId();
+  const HeadingTag = headingLevel;
   const tone = NOTICE_TONE[kind];
   const notice = copy.notices[kind];
   const isAlert = kind === "bootstrap_failed_409" || kind === "session_renewal_failed";
@@ -95,6 +99,7 @@ export function ShellStatusNotice({
   const showCloseView = kind === "attached_external_host" && onCloseView !== undefined;
   const showLogs = onOpenLogs !== undefined;
   const hasActions = showRetry || showCopy || showSettings || showCloseView || showLogs;
+  const isBusy = pendingAction !== null;
 
   return (
     <section
@@ -102,16 +107,17 @@ export function ShellStatusNotice({
       data-testid="shell-status-notice"
       data-notice-kind={kind}
       data-tone={tone}
-      role={isAlert ? "alert" : "status"}
-      aria-live={isAlert ? "assertive" : "polite"}
+      aria-labelledby={titleId}
     >
       <header className="ssn-header">
         <span className="ssn-icon-plate" aria-hidden="true">
           <NoticeIcon kind={kind} />
         </span>
-        <div className="ssn-header-copy">
+        <div className="ssn-header-copy" role={isAlert ? "alert" : "status"}>
           <span className="ssn-eyebrow">{notice.eyebrow}</span>
-          <h3 className="ssn-title">{notice.title}</h3>
+          <HeadingTag id={titleId} className="ssn-title">
+            {notice.title}
+          </HeadingTag>
           <p className="ssn-message">{notice.message}</p>
         </div>
       </header>
@@ -153,12 +159,14 @@ export function ShellStatusNotice({
       )}
 
       {hasActions && (
-        <div className="ssn-actions">
+        <div className="ssn-actions" aria-busy={isBusy || undefined}>
           {showSettings && (
             <button
               type="button"
-              className="small-button primary gs-action primary"
+              className="small-button gs-action primary"
               data-testid="shell-status-notice-settings"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "settings" || undefined}
               onClick={onOpenSettings}
             >
               <Settings size={16} aria-hidden="true" />
@@ -168,8 +176,10 @@ export function ShellStatusNotice({
           {showRetry && (
             <button
               type="button"
-              className="small-button primary gs-action primary"
+              className="small-button gs-action primary"
               data-testid="shell-status-notice-retry"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "retry" || undefined}
               onClick={onRetry}
             >
               <RefreshCw size={16} aria-hidden="true" />
@@ -181,6 +191,8 @@ export function ShellStatusNotice({
               type="button"
               className="small-button gs-action"
               data-testid="shell-status-notice-copy"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "copy" || undefined}
               onClick={onCopyDiagnostic}
             >
               {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
@@ -192,6 +204,8 @@ export function ShellStatusNotice({
               type="button"
               className="small-button gs-action"
               data-testid="shell-status-notice-logs"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "logs" || undefined}
               onClick={onOpenLogs}
             >
               <FileText size={16} aria-hidden="true" />
@@ -203,6 +217,8 @@ export function ShellStatusNotice({
               type="button"
               className="small-button gs-action"
               data-testid="shell-status-notice-close-view"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "close-view" || undefined}
               onClick={onCloseView}
             >
               <X size={16} aria-hidden="true" />
@@ -210,6 +226,12 @@ export function ShellStatusNotice({
             </button>
           )}
         </div>
+      )}
+
+      {showCopy && (
+        <span className="visually-hidden" role="status" data-testid="shell-status-notice-copy-status">
+          {copied ? copy.diagnosticCopied : ""}
+        </span>
       )}
     </section>
   );

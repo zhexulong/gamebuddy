@@ -131,6 +131,8 @@ void test("GenericGameSurfaceCard renders every status variant with localized la
     assert.ok(html.includes("Cap:observe"));
     assert.ok(html.includes("Cap:suggest"));
     assert.match(html, /<details class="custom-disclosure gs-details"/u);
+    assert.ok(!html.includes('class="gs-integration-id"'), "raw integrationId belongs inside technical details");
+    assert.ok(html.includes('<code class="gs-code">demo-sim</code>'));
     assert.doesNotMatch(html, FORBIDDEN_GAME_TERMS);
   }
 });
@@ -189,7 +191,37 @@ void test("GenericGameSurfaceCard renders settings action only when hasSettings 
     />,
   );
   assert.ok(visible.includes('data-testid="generic-game-open-settings"'));
-  assert.ok(visible.includes("primary"));
+  assert.ok(visible.includes('class="small-button gs-action primary"'));
+  assert.ok(!visible.includes("primary gs-action primary"));
+});
+
+void test("GenericGameSurfaceCard deduplicates capabilities, supports headingLevel/pendingAction/detailsDefaultOpen, and consolidates status callouts", () => {
+  const html = renderToStaticMarkup(
+    <GenericGameSurfaceCard
+      integrationId="demo-sim"
+      displayName="Demo Sandbox"
+      status="setup_required"
+      actionAuthority="external_host"
+      shellOwnership="attached"
+      embeddingStatus="degraded"
+      capabilities={["observe", "suggest", "observe"]}
+      latestOutcome={null}
+      hasSettings={true}
+      headingLevel="h2"
+      pendingAction="settings"
+      detailsDefaultOpen={true}
+      onOpenSettings={noop}
+      onCloseView={noop}
+      copy={SURFACE_LABELS}
+    />,
+  );
+  assert.match(html, /<h2 class="gs-title">Demo Sandbox<\/h2>/u);
+  assert.equal((html.match(/role="status"/gu) ?? []).length, 1);
+  assert.equal((html.match(/class="gs-capability-chip"/gu) ?? []).length, 2);
+  assert.match(html, /<dd>2<\/dd>/u);
+  assert.match(html, /<details class="custom-disclosure gs-details"[^>]*open=""/u);
+  assert.match(html, /data-testid="generic-game-open-settings"[^>]*disabled=""[^>]*aria-busy="true"/u);
+  assert.match(html, /data-testid="generic-game-close-view"[^>]*disabled=""/u);
 });
 
 void test("GenericGameSurfaceCard reflects degraded and disabled embedding status distinctly", () => {
@@ -260,13 +292,24 @@ void test("ShellStatusNotice renders all five Wave 2a states with proper ARIA ro
     );
     assert.match(html, new RegExp(`data-notice-kind="${kind}"`, "u"));
     assert.ok(html.includes(NOTICE_LABELS.notices[kind].title));
+    assert.ok(html.includes('aria-labelledby="'), "notice section must reference title via aria-labelledby");
+    assert.ok(!html.includes('aria-live="assertive"'), "role=alert must not duplicate aria-live=assertive");
     if (kind === "bootstrap_failed_409" || kind === "session_renewal_failed") {
-      assert.ok(html.includes('role="alert"'));
+      assert.match(html, /<div class="ssn-header-copy" role="alert">/u);
+      assert.ok(
+        !html.includes(
+          '<section class="ssn-card" data-testid="shell-status-notice" data-notice-kind="' +
+            kind +
+            '" data-tone="danger" role="alert"',
+        ),
+      );
       assert.ok(html.includes('data-testid="shell-status-notice-retry"'));
       assert.ok(html.includes('data-testid="shell-status-notice-copy"'));
+      assert.ok(html.includes('data-testid="shell-status-notice-copy-status"'));
     } else {
-      assert.ok(html.includes('role="status"'));
+      assert.match(html, /<div class="ssn-header-copy" role="status">/u);
     }
+    assert.ok(!html.includes("primary gs-action primary"));
     if (kind === "bootstrap_failed_409") {
       assert.ok(html.includes("conflict_existing_lock"));
       assert.ok(html.includes("req-409-abc"));
@@ -297,6 +340,7 @@ void test("ShellStatusNotice toggles copy button label when copied is true", () 
     />,
   );
   assert.ok(html.includes(NOTICE_LABELS.diagnosticCopied));
+  assert.match(html, /data-testid="shell-status-notice-copy-status"[^>]*>Copied<\/span>/u);
 });
 
 void test("new component and CSS sources contain zero game-specific leakage, bare details, or raw color literals", () => {
@@ -319,5 +363,7 @@ void test("new component and CSS sources contain zero game-specific leakage, bar
     assert.doesNotMatch(cssSource, /#[0-9a-fA-F]{3,8}\b/u, `hex color literal forbidden in ${cssFile}`);
     assert.doesNotMatch(cssSource, /\brgba?\(/u, `rgb/rgba color literal forbidden in ${cssFile}`);
     assert.match(cssSource, /@media\s*\(prefers-reduced-motion:\s*reduce\)/u, `${cssFile} must guard motion`);
+    assert.doesNotMatch(cssSource, /@media\s*\(max-width:\s*480px\)/u, `${cssFile} should use container queries`);
+    assert.match(cssSource, /@container\s*\(max-width:\s*460px\)/u, `${cssFile} must use 460px container query`);
   }
 });

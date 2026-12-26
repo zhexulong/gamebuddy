@@ -4,9 +4,11 @@ import {
   ComposedReferenceGameProblemError,
   ComposedReferenceGameProtocolError,
 } from "../composed-reference-game-browser-api";
+import { GameSurfaceApiError, performShellAction, readGenericGameSurface } from "../game-surface-api.js";
 import {
   SessionRenewalFailedError,
   createSessionRotationCoordinator,
+  isDefaultSessionRotationError,
   rewriteCsrfHeader,
   type SessionTokens,
 } from "./session-rotation-coordinator";
@@ -66,16 +68,22 @@ test("late concurrent failure from stale epoch reuses rotated tokens without a s
     refreshRoot: async () => ((refreshes += 1), TOKENS_V2),
   });
 
-  const first = coordinator.execute(async (ctx) => {
-    firstStarted.resolve();
-    if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
-    return ctx.tokens.chatCsrfToken;
-  });
-  const late = coordinator.execute(async (ctx) => {
-    await releaseLate.promise;
-    if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("csrf_failed", 403);
-    return ctx.tokens.chatCsrfToken;
-  });
+  const first = coordinator.execute(
+    async (ctx) => {
+      firstStarted.resolve();
+      if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
+      return ctx.tokens.chatCsrfToken;
+    },
+    { safeToRetry: true },
+  );
+  const late = coordinator.execute(
+    async (ctx) => {
+      await releaseLate.promise;
+      if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("csrf_failed", 403);
+      return ctx.tokens.chatCsrfToken;
+    },
+    { safeToRetry: true },
+  );
 
   await firstStarted.promise;
   assert.equal(await first, TOKENS_V2.chatCsrfToken);
@@ -91,10 +99,13 @@ test("mismatched_composed_session recovers; other protocol errors pass through",
     refreshRoot: async () => ((refreshes += 1), TOKENS_V2),
   });
 
-  const recovered = await coordinator.execute(async (ctx) => {
-    if (ctx.attempt === 0) throw new ComposedReferenceGameProtocolError("mismatched_composed_session");
-    return ctx.tokens;
-  });
+  const recovered = await coordinator.execute(
+    async (ctx) => {
+      if (ctx.attempt === 0) throw new ComposedReferenceGameProtocolError("mismatched_composed_session");
+      return ctx.tokens;
+    },
+    { safeToRetry: true },
+  );
   assert.equal(refreshes, 1);
   assert.deepEqual(recovered, TOKENS_V2);
 
@@ -169,7 +180,7 @@ test("csrfScope platform populates x-csrf-token with platformCsrfToken", async (
       headers.push(ctx.headers["x-csrf-token"]);
       if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
     },
-    { csrfScope: "platform" },
+    { csrfScope: "platform", safeToRetry: true },
   );
   assert.deepEqual(headers, [TOKENS_V1.platformCsrfToken, TOKENS_V2.platformCsrfToken]);
 });
@@ -183,10 +194,13 @@ test("second consecutive auth failure after refresh throws SessionRenewalFailedE
   });
 
   await assert.rejects(
-    coordinator.execute(async () => {
-      attempts += 1;
-      throw new ComposedReferenceGameProblemError("csrf_failed", 403, "req-final", "session_expired");
-    }),
+    coordinator.execute(
+      async () => {
+        attempts += 1;
+        throw new ComposedReferenceGameProblemError("csrf_failed", 403, "req-final", "session_expired");
+      },
+      { safeToRetry: true },
+    ),
     (err: unknown) => {
       assert.ok(err instanceof SessionRenewalFailedError);
       assert.equal(err.kind, "session_renewal_failed");
@@ -250,14 +264,20 @@ test("subsequent failure after a clean rotation starts a fresh rotation cycle", 
     refreshRoot: async () => issued[refreshes++]!,
   });
 
-  const first = await coordinator.execute(async (ctx) => {
-    if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
-    return ctx.tokens.chatCsrfToken;
-  });
-  const second = await coordinator.execute(async (ctx) => {
-    if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
-    return ctx.tokens.chatCsrfToken;
-  });
+  const first = await coordinator.execute(
+    async (ctx) => {
+      if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
+      return ctx.tokens.chatCsrfToken;
+    },
+    { safeToRetry: true },
+  );
+  const second = await coordinator.execute(
+    async (ctx) => {
+      if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
+      return ctx.tokens.chatCsrfToken;
+    },
+    { safeToRetry: true },
+  );
   assert.equal(first, TOKENS_V2.chatCsrfToken);
   assert.equal(second, TOKENS_V3.chatCsrfToken);
   assert.equal(refreshes, 2);
@@ -281,11 +301,230 @@ test("non-auth errors (400, 404, 500) pass through and retry 500 is not masked a
   assert.equal(refreshes, 0);
 
   await assert.rejects(
-    coordinator.execute(async (ctx) => {
-      if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
-      throw new ComposedReferenceGameProblemError("state_unavailable", 500, "req-500-retry");
-    }),
+    coordinator.execute(
+      async (ctx) => {
+        if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
+        throw new ComposedReferenceGameProblemError("state_unavailable", 500, "req-500-retry");
+      },
+      { safeToRetry: true },
+    ),
     (err: unknown) => err instanceof ComposedReferenceGameProblemError && err.status === 500,
   );
   assert.equal(refreshes, 1);
+});
+
+test("business 403 refusals do not trigger renewal while 403 csrf_failed and mismatched_composed_session do", async () => {
+  assert.equal(isDefaultSessionRotationError({ status: 403, code: "forbidden" }), false);
+  assert.equal(isDefaultSessionRotationError({ status: 403, code: "permission_denied" }), false);
+  assert.equal(isDefaultSessionRotationError({ status: 403 }), false);
+  assert.equal(isDefaultSessionRotationError({ status: 403, code: "csrf_failed" }), true);
+  assert.equal(isDefaultSessionRotationError({ status: 401 }), true);
+  assert.equal(isDefaultSessionRotationError({ code: "unauthorized" }), true);
+  assert.equal(isDefaultSessionRotationError({ code: "csrf_failed" }), true);
+  assert.equal(isDefaultSessionRotationError({ code: "mismatched_composed_session" }), true);
+
+  let refreshes = 0;
+  const coordinator = createSessionRotationCoordinator({
+    initialTokens: TOKENS_V1,
+    refreshRoot: async () => ((refreshes += 1), TOKENS_V2),
+  });
+  await assert.rejects(
+    coordinator.execute(async () => {
+      throw new ComposedReferenceGameProblemError("forbidden", 403, "req-biz-403");
+    }),
+    (err: unknown) => err instanceof ComposedReferenceGameProblemError && err.code === "forbidden",
+  );
+  assert.equal(refreshes, 0);
+});
+
+test("AbortSignal skips refresh and retry without cancelling concurrent waiters", async () => {
+  const preAborted = new AbortController();
+  preAborted.abort(new DOMException("cancelled early", "AbortError"));
+  let refreshes = 0;
+  const gate = deferred<SessionTokens>();
+  const coordinator = createSessionRotationCoordinator({
+    initialTokens: TOKENS_V1,
+    refreshRoot: () => ((refreshes += 1), gate.promise),
+  });
+
+  let called = false;
+  await assert.rejects(
+    coordinator.execute(
+      async () => {
+        called = true;
+      },
+      { signal: preAborted.signal, safeToRetry: true },
+    ),
+    (err: unknown) => err instanceof DOMException && err.name === "AbortError",
+  );
+  assert.equal(called, false);
+  assert.equal(refreshes, 0);
+
+  const opAbort = new AbortController();
+  await assert.rejects(
+    coordinator.execute(
+      async () => {
+        opAbort.abort(new DOMException("aborted in op", "AbortError"));
+        throw new ComposedReferenceGameProblemError("unauthorized", 401);
+      },
+      { signal: opAbort.signal, safeToRetry: true },
+    ),
+    (err: unknown) => err instanceof DOMException && err.name === "AbortError",
+  );
+  assert.equal(refreshes, 0);
+
+  const waitAbort = new AbortController();
+  const abortedDuringRefresh = coordinator.execute(
+    async () => {
+      throw new ComposedReferenceGameProblemError("unauthorized", 401);
+    },
+    { signal: waitAbort.signal, safeToRetry: true },
+  );
+  const survivor = coordinator.execute(
+    async (ctx) => {
+      if (ctx.attempt === 0) throw new ComposedReferenceGameProblemError("unauthorized", 401);
+      return ctx.tokens.chatCsrfToken;
+    },
+    { safeToRetry: true },
+  );
+  await Promise.resolve();
+  waitAbort.abort(new DOMException("aborted while refreshing", "AbortError"));
+  await assert.rejects(
+    abortedDuringRefresh,
+    (err: unknown) => err instanceof DOMException && err.name === "AbortError",
+  );
+  gate.resolve(TOKENS_V2);
+  assert.equal(await survivor, TOKENS_V2.chatCsrfToken);
+  assert.equal(refreshes, 1);
+});
+
+test("missing idempotencyKey and safeToRetry refreshes tokens but refuses replay", async () => {
+  let refreshes = 0;
+  let attempts = 0;
+  const coordinator = createSessionRotationCoordinator({
+    initialTokens: TOKENS_V1,
+    refreshRoot: async () => ((refreshes += 1), TOKENS_V2),
+  });
+
+  await assert.rejects(
+    coordinator.execute(async () => {
+      attempts += 1;
+      throw new ComposedReferenceGameProblemError("csrf_failed", 403, "req-no-replay");
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof SessionRenewalFailedError);
+      assert.equal(err.reason, "unsafe_to_retry");
+      assert.equal(err.requestId, "req-no-replay");
+      assert.match(err.message, /not replayed/iu);
+      return true;
+    },
+  );
+  assert.equal(refreshes, 1);
+  assert.equal(attempts, 1);
+  assert.deepEqual(coordinator.getTokens(), TOKENS_V2);
+});
+
+test("network TypeError during refresh or operation is distinguished cleanly", async () => {
+  const coordinator = createSessionRotationCoordinator({
+    initialTokens: TOKENS_V1,
+    refreshRoot: async () => {
+      throw new TypeError("Failed to fetch");
+    },
+  });
+
+  await assert.rejects(
+    coordinator.execute(async () => {
+      throw new TypeError("NetworkError when attempting to fetch resource.");
+    }),
+    (err: unknown) => err instanceof TypeError,
+  );
+
+  await assert.rejects(
+    coordinator.execute(
+      async () => {
+        throw new ComposedReferenceGameProblemError("unauthorized", 401);
+      },
+      { safeToRetry: true },
+    ),
+    (err: unknown) => {
+      assert.ok(err instanceof SessionRenewalFailedError);
+      assert.equal(err.reason, "network_error");
+      assert.equal(err.causeCode, "network_error");
+      return true;
+    },
+  );
+});
+
+test("game-surface-api hardens retries, attached status precedence, headers, HTML fallback, and dedupe", async () => {
+  const seenKeys: string[] = [];
+  const seenSignals: Array<AbortSignal | null | undefined> = [];
+  const controller = new AbortController();
+  const coordinator = createSessionRotationCoordinator({
+    initialTokens: TOKENS_V1,
+    refreshRoot: async () => TOKENS_V2,
+  });
+
+  const actionResult = await performShellAction("quit", {
+    coordinator,
+    signal: controller.signal,
+    fetchLike: async (_url, init) => {
+      seenSignals.push(init?.signal);
+      const headers = init?.headers as Record<string, string> | undefined;
+      seenKeys.push(headers?.["idempotency-key"] ?? "");
+      if (seenKeys.length === 1) {
+        return new Response(JSON.stringify({ code: "csrf_failed" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ status: "attached_external_host_active", code: "conflict" }), {
+        status: 409,
+        headers: { "content-type": "application/json", "x-request-id": "   " },
+      });
+    },
+  });
+  assert.equal(seenKeys.length, 2);
+  assert.ok(seenKeys[0].length > 0);
+  assert.equal(seenKeys[0], seenKeys[1]);
+  assert.equal(seenSignals[0], controller.signal);
+  assert.equal(actionResult.outcome, "attached_external_host_active");
+  if (actionResult.outcome === "attached_external_host_active") {
+    assert.equal(actionResult.requestId, null);
+  }
+
+  await assert.rejects(
+    readGenericGameSurface({
+      coordinator,
+      fetchLike: async () =>
+        new Response("<!doctype html><html>fallback</html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8", "x-request-id": "  req-html  " },
+        }),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof GameSurfaceApiError);
+      assert.equal(err.code, "invalid_json_response");
+      assert.equal(err.status, 200);
+      assert.equal(err.contentType, "text/html; charset=utf-8");
+      assert.equal(err.requestId, "req-html");
+      return true;
+    },
+  );
+
+  const state = await readGenericGameSurface({
+    coordinator,
+    fetchLike: async () =>
+      new Response(
+        JSON.stringify({
+          integrationId: "demo-sim",
+          displayName: "Demo",
+          status: "connected",
+          actionAuthority: "available",
+          capabilities: ["observe", "suggest", "observe"],
+          latestOutcome: null,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  });
+  assert.deepEqual(state.capabilities, ["observe", "suggest"]);
 });

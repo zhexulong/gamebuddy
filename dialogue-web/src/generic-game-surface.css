@@ -10,6 +10,7 @@
   .gs-card {
     --gs-tone: var(--text-disabled);
 
+    container-type: inline-size;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -93,14 +94,6 @@
     overflow-wrap: anywhere;
   }
 
-  .gs-integration-id {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    line-height: 1.35;
-    color: var(--text-disabled);
-    overflow-wrap: anywhere;
-  }
-
   .gs-badges {
     display: flex;
     flex-wrap: wrap;
@@ -173,7 +166,7 @@
     font-size: 12px;
     font-weight: 600;
     line-height: 1.35;
-    color: var(--text-disabled);
+    color: var(--text-secondary);
   }
 
   .gs-fact dd {
@@ -185,7 +178,14 @@
   }
 
   .gs-fact dd.gs-fact-muted {
-    color: var(--text-disabled);
+    color: var(--text-secondary);
+  }
+
+  .gs-callouts {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
   }
 
   /* Calm lightweight inline callout notes */
@@ -246,7 +246,7 @@
     }
   }
 
-  @media (max-width: 480px) {
+  @container (max-width: 460px) {
     .gs-card {
       gap: var(--space-2);
       padding: var(--space-3);

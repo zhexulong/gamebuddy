@@ -1,31 +1,20 @@
 import { AlertTriangle, ChevronRight, Gamepad2, Info, Link2, Settings, X } from "lucide-react";
+import { useState } from "react";
+import type {
+  EmbeddingStatus,
+  GenericActionAuthority,
+  GenericGameSurfaceStateV1,
+  GenericGameSurfaceStatus,
+  ShellOwnership,
+} from "../game-surface-types.js";
 
-export type GenericGameSurfaceStatus =
-  | "connected"
-  | "idle"
-  | "active"
-  | "stopping"
-  | "disconnected"
-  | "setup_required"
-  | "attached_external_host_active";
-
-export type GenericActionAuthority = "available" | "paused" | "read_only" | "unavailable" | "external_host";
-
-export type ShellOwnership = "spawned" | "attached";
-
-export type EmbeddingStatus = "ready" | "degraded" | "disabled";
-
-export interface GenericGameSurfaceStateV1 {
-  readonly integrationId: string;
-  readonly displayName: string;
-  readonly status: GenericGameSurfaceStatus;
-  readonly actionAuthority: GenericActionAuthority;
-  readonly capabilities: readonly string[];
-  readonly latestOutcome: string | null;
-  readonly hasSettings?: boolean;
-  readonly shellOwnership?: ShellOwnership;
-  readonly embeddingStatus?: EmbeddingStatus;
-}
+export type {
+  EmbeddingStatus,
+  GenericActionAuthority,
+  GenericGameSurfaceStateV1,
+  GenericGameSurfaceStatus,
+  ShellOwnership,
+} from "../game-surface-types.js";
 
 export interface GenericGameSurfaceLabels {
   readonly regionAria: string;
@@ -59,6 +48,8 @@ export interface GenericGameSurfaceCardProps extends GenericGameSurfaceStateV1 {
   readonly onOpenSettings?: () => void;
   readonly onCloseView?: () => void;
   readonly detailsDefaultOpen?: boolean;
+  readonly pendingAction?: string | null;
+  readonly headingLevel?: "h2" | "h3" | "h4";
 }
 
 type SurfaceTone = "active" | "connected" | "idle" | "warning" | "danger" | "accent" | "neutral";
@@ -87,12 +78,22 @@ export function GenericGameSurfaceCard({
   onOpenSettings,
   onCloseView,
   detailsDefaultOpen = false,
+  pendingAction = null,
+  headingLevel = "h3",
 }: GenericGameSurfaceCardProps) {
+  const [detailsOpen, setDetailsOpen] = useState(() => Boolean(detailsDefaultOpen));
   const tone = STATUS_TONE[status];
+  const HeadingTag = headingLevel;
   const isAttached = status === "attached_external_host_active" || shellOwnership === "attached";
+  const showSetupCallout = status === "setup_required";
+  const showEmbeddingDegraded = embeddingStatus === "degraded";
+  const showEmbeddingDisabled = embeddingStatus === "disabled";
+  const hasCallouts = isAttached || showSetupCallout || showEmbeddingDegraded || showEmbeddingDisabled;
+  const uniqueCapabilities = [...new Set(capabilities)];
   const showSettingsAction = hasSettings && onOpenSettings !== undefined;
   const showCloseViewAction = isAttached && onCloseView !== undefined;
   const hasActions = showSettingsAction || showCloseViewAction;
+  const isBusy = pendingAction !== null;
   const outcomeText = latestOutcome !== null && latestOutcome.trim().length > 0 ? latestOutcome : copy.noOutcome;
   const outcomeMuted = latestOutcome === null || latestOutcome.trim().length === 0;
 
@@ -113,8 +114,7 @@ export function GenericGameSurfaceCard({
             <Gamepad2 size={18} />
           </span>
           <div className="gs-title-group">
-            <h3 className="gs-title">{displayName}</h3>
-            <span className="gs-integration-id">{integrationId}</span>
+            <HeadingTag className="gs-title">{displayName}</HeadingTag>
           </div>
         </div>
         <div className="gs-badges">
@@ -144,43 +144,47 @@ export function GenericGameSurfaceCard({
         </div>
       </dl>
 
-      {isAttached && (
-        <div className="gs-callout" data-tone="warning" role="status" data-testid="generic-game-attached-notice">
-          <Link2 className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{copy.attachedHostNote}</p>
-        </div>
-      )}
+      {hasCallouts && (
+        <div className="gs-callouts" role="status" aria-live="polite">
+          {isAttached && (
+            <div className="gs-callout" data-tone="warning" data-testid="generic-game-attached-notice">
+              <Link2 className="gs-callout-icon" size={16} aria-hidden="true" />
+              <p className="gs-callout-text">{copy.attachedHostNote}</p>
+            </div>
+          )}
 
-      {status === "setup_required" && (
-        <div className="gs-callout" data-tone="accent" role="status" data-testid="generic-game-setup-notice">
-          <Settings className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{copy.setupRequiredNote}</p>
-        </div>
-      )}
+          {showSetupCallout && (
+            <div className="gs-callout" data-tone="accent" data-testid="generic-game-setup-notice">
+              <Settings className="gs-callout-icon" size={16} aria-hidden="true" />
+              <p className="gs-callout-text">{copy.setupRequiredNote}</p>
+            </div>
+          )}
 
-      {embeddingStatus === "degraded" && (
-        <div className="gs-callout" data-tone="warning" role="status" data-testid="generic-game-embedding-notice">
-          <AlertTriangle className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{copy.embeddingDegradedNote}</p>
-        </div>
-      )}
+          {showEmbeddingDegraded && (
+            <div className="gs-callout" data-tone="warning" data-testid="generic-game-embedding-notice">
+              <AlertTriangle className="gs-callout-icon" size={16} aria-hidden="true" />
+              <p className="gs-callout-text">{copy.embeddingDegradedNote}</p>
+            </div>
+          )}
 
-      {embeddingStatus === "disabled" && (
-        <div className="gs-callout" data-tone="neutral" role="status" data-testid="generic-game-embedding-notice">
-          <Info className="gs-callout-icon" size={16} aria-hidden="true" />
-          <p className="gs-callout-text">{copy.embeddingDisabledNote}</p>
+          {showEmbeddingDisabled && (
+            <div className="gs-callout" data-tone="neutral" data-testid="generic-game-embedding-notice">
+              <Info className="gs-callout-icon" size={16} aria-hidden="true" />
+              <p className="gs-callout-text">{copy.embeddingDisabledNote}</p>
+            </div>
+          )}
         </div>
       )}
 
       <div className="gs-capabilities-section">
         <p className="gs-section-label">{copy.capabilitiesLabel}</p>
-        {capabilities.length === 0 ? (
+        {uniqueCapabilities.length === 0 ? (
           <p className="gs-capabilities-empty" data-testid="generic-game-capabilities-empty">
             {copy.noCapabilities}
           </p>
         ) : (
           <ul className="gs-capabilities" data-testid="generic-game-capabilities">
-            {capabilities.map((capability) => (
+            {uniqueCapabilities.map((capability) => (
               <li className="gs-capability-chip" key={capability}>
                 {copy.formatCapability ? copy.formatCapability(capability) : capability}
               </li>
@@ -190,14 +194,14 @@ export function GenericGameSurfaceCard({
       </div>
 
       {hasActions && (
-        <div className="gs-actions">
+        <div className="gs-actions" aria-busy={isBusy || undefined}>
           {showSettingsAction && (
             <button
               type="button"
-              className={
-                status === "setup_required" ? "small-button primary gs-action primary" : "small-button gs-action"
-              }
+              className={status === "setup_required" ? "small-button gs-action primary" : "small-button gs-action"}
               data-testid="generic-game-open-settings"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "settings" || undefined}
               onClick={onOpenSettings}
             >
               <Settings size={16} aria-hidden="true" />
@@ -209,6 +213,8 @@ export function GenericGameSurfaceCard({
               type="button"
               className="small-button gs-action"
               data-testid="generic-game-close-view"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "close-view" || undefined}
               onClick={onCloseView}
             >
               <X size={16} aria-hidden="true" />
@@ -221,7 +227,8 @@ export function GenericGameSurfaceCard({
       <details
         className="custom-disclosure gs-details"
         data-testid="generic-game-details"
-        open={detailsDefaultOpen ? true : undefined}
+        open={detailsOpen}
+        onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
       >
         <summary className="gs-details-summary">
           <ChevronRight className="gs-details-chevron" size={16} aria-hidden="true" />
@@ -249,7 +256,7 @@ export function GenericGameSurfaceCard({
             </>
           )}
           <dt>{copy.capabilityCountLabel}</dt>
-          <dd>{capabilities.length}</dd>
+          <dd>{uniqueCapabilities.length}</dd>
         </dl>
       </details>
     </section>

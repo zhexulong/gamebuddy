@@ -40,12 +40,26 @@
  * reset cannot be relied on and this file's own reasoning above says why.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const STYLESHEET = join(dirname(fileURLToPath(import.meta.url)), "..", "src", "style.css");
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+const STYLESHEET = join(SRC, "style.css");
+
+function cssFiles(directory = SRC) {
+  const out = [];
+  for (const name of readdirSync(directory).sort()) {
+    const path = join(directory, name);
+    if (statSync(path).isDirectory()) {
+      out.push(...cssFiles(path));
+      continue;
+    }
+    if (name.endsWith(".css")) out.push(path);
+  }
+  return out;
+}
 
 /** Transition properties that are paint only: no movement and no fade. */
 const SAFE_TRANSITION_PROPERTIES = new Set([
@@ -354,14 +368,23 @@ export function unmutedMotion(css) {
   return failures;
 }
 
-test("motion.1: every animation and moving transition has a reduced-motion escape that wins", (t) => {
-  const css = readFileSync(STYLESHEET, "utf8");
-  const sites = motionSites(css);
-  const failures = unmutedMotion(css).map(
-    (failure) =>
-      `src/style.css:${failure.line} ${failure.kind} "${failure.properties.join(", ")}" on ${failure.selector} survives prefers-reduced-motion`,
-  );
-  t.diagnostic(`motion.1: ${sites.length} motion site(s), ${failures.length} without a winning escape`);
+test("motion.1: every animation and moving transition across src/**/*.css has a reduced-motion escape that wins", (t) => {
+  const files = cssFiles();
+  assert.ok(files.length > 0, "examined 0 stylesheet(s) under src");
+  let totalSites = 0;
+  const failures = [];
+  for (const file of files) {
+    const rel = relative(join(SRC, ".."), file).replace(/\\/gu, "/");
+    const css = readFileSync(file, "utf8");
+    const sites = motionSites(css);
+    totalSites += sites.length;
+    for (const failure of unmutedMotion(css)) {
+      failures.push(
+        `${rel}:${failure.line} ${failure.kind} "${failure.properties.join(", ")}" on ${failure.selector} survives prefers-reduced-motion`,
+      );
+    }
+  }
+  t.diagnostic(`motion.1: ${files.length} stylesheet(s), ${totalSites} motion site(s), ${failures.length} without a winning escape`);
   assert.deepEqual(failures, [], "motion that ignores prefers-reduced-motion is an accessibility defect");
 });
 

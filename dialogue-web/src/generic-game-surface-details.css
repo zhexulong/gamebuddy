@@ -21,7 +21,7 @@
     font-size: 12px;
     font-weight: 600;
     line-height: 1.3;
-    color: var(--text-disabled);
+    color: var(--text-secondary);
   }
 
   .gs-capabilities {
@@ -51,7 +51,7 @@
     margin: 0;
     font-size: 12.5px;
     line-height: 1.45;
-    color: var(--text-disabled);
+    color: var(--text-secondary);
   }
 
   /* Actions row — guarantees >= 44px touch target & keyboard visibility */
@@ -158,7 +158,7 @@
 
   .gs-details-chevron {
     flex: 0 0 auto;
-    color: var(--text-disabled);
+    color: var(--text-secondary);
     transition: transform var(--motion-duration-fast) var(--motion-ease-out);
   }
 
@@ -177,7 +177,7 @@
   }
 
   .gs-detail-list dt {
-    color: var(--text-disabled);
+    color: var(--text-secondary);
     font-weight: 600;
   }
 
@@ -196,10 +196,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .gs-action {
-      transition:
-        background-color var(--motion-duration-fast) var(--motion-ease-out),
-        border-color var(--motion-duration-fast) var(--motion-ease-out),
-        color var(--motion-duration-fast) var(--motion-ease-out);
+      transition: none;
     }
 
     .gs-action:active:not(:disabled) {
@@ -211,7 +208,7 @@
     }
   }
 
-  @media (max-width: 480px) {
+  @container (max-width: 460px) {
     .gs-section-label {
       font-size: 11px;
     }

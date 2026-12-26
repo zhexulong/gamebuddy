@@ -7,7 +7,12 @@ export type SessionTokens = Readonly<{
 
 export type SessionCsrfScope = "chat" | "platform";
 
-export type SessionRenewalFailureReason = "refresh_failed" | "retry_failed" | "missing_tokens";
+export type SessionRenewalFailureReason =
+  | "refresh_failed"
+  | "retry_failed"
+  | "missing_tokens"
+  | "unsafe_to_retry"
+  | "network_error";
 
 export class SessionRenewalFailedError extends Error {
   readonly kind = "session_renewal_failed" as const;
@@ -36,6 +41,8 @@ export type SessionRotationRequestOptions = Readonly<{
   csrfScope?: SessionCsrfScope;
   csrfToken?: string;
   idempotencyKey?: string;
+  safeToRetry?: boolean;
+  signal?: AbortSignal;
   headers?: Readonly<Record<string, string>>;
 }>;
 
@@ -138,19 +145,66 @@ export function rewriteCsrfHeader(
   return Object.freeze(next);
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    (typeof DOMException !== "undefined" && error instanceof DOMException && error.name === "AbortError") ||
+    (error instanceof Error && error.name === "AbortError")
+  );
+}
+
+function isNetworkError(error: unknown): boolean {
+  return error instanceof TypeError;
+}
+
+function abortReasonOf(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw abortReasonOf(signal);
+  }
+}
+
+function awaitWithAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return promise;
+  if (signal.aborted) {
+    void promise.catch(() => undefined);
+    return Promise.reject(abortReasonOf(signal));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortReasonOf(signal));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /**
- * Default predicate matching HTTP 401/403 auth/CSRF failures and local
- * `ComposedReferenceGameProtocolError("mismatched_composed_session")`.
+ * Default predicate matching HTTP 401 auth failures, HTTP 403 specifically
+ * with `code: "csrf_failed"`, explicit auth/CSRF/session-mismatch error codes,
+ * and local `ComposedReferenceGameProtocolError("mismatched_composed_session")`.
+ * Arbitrary business HTTP 403 refusals never trigger session renewal.
  */
 export function isDefaultSessionRotationError(error: unknown): boolean {
   if (error instanceof ComposedReferenceGameProtocolError && error.reason === "mismatched_composed_session") {
     return true;
   }
   if (!isRecord(error)) return false;
-  if (typeof error.status === "number" && (error.status === 401 || error.status === 403)) {
-    return true;
+  const code = readStringField(error, "code");
+  if (typeof error.status === "number") {
+    if (error.status === 401) return true;
+    if (error.status === 403 && code === "csrf_failed") return true;
   }
-  return error.code === "unauthorized" || error.code === "csrf_failed";
+  return code === "unauthorized" || code === "csrf_failed" || code === "mismatched_composed_session";
 }
 
 /**
@@ -188,6 +242,13 @@ export function createSessionRotationCoordinator(
         return validated;
       } catch (error) {
         if (error instanceof SessionRenewalFailedError) throw error;
+        if (isNetworkError(error)) {
+          throw new SessionRenewalFailedError("network_error", {
+            message: "network request failed while refreshing session; check connectivity",
+            causeCode: "network_error",
+            cause: error,
+          });
+        }
         const diagnostics = extractDiagnostics(error);
         throw new SessionRenewalFailedError("refresh_failed", {
           causeCode: diagnostics.causeCode,
@@ -238,18 +299,38 @@ export function createSessionRotationCoordinator(
       operation: (context: SessionRotationAttemptContext) => Promise<T>,
       requestOptions: SessionRotationRequestOptions = {},
     ): Promise<T> {
-      const initialTokens = currentTokens ?? (await runSingleFlightRefresh(rotationEpoch));
+      const { signal } = requestOptions;
+      throwIfAborted(signal);
+      const initialTokens = currentTokens ?? (await awaitWithAbort(runSingleFlightRefresh(rotationEpoch), signal));
+      throwIfAborted(signal);
       const startEpoch = rotationEpoch;
       const firstContext = buildContext(0, initialTokens, requestOptions);
       try {
         return await operation(firstContext);
       } catch (firstError) {
+        if (signal?.aborted) throw abortReasonOf(signal);
+        if (isAbortError(firstError)) throw firstError;
         if (!isRotationError(firstError)) throw firstError;
-        const refreshedTokens = await runSingleFlightRefresh(startEpoch);
+        const refreshedTokens = await awaitWithAbort(runSingleFlightRefresh(startEpoch), signal);
+        throwIfAborted(signal);
         const retryContext = buildContext(1, refreshedTokens, requestOptions);
+        const hasIdempotencyKey =
+          retryContext.idempotencyKey !== undefined && retryContext.idempotencyKey.trim().length > 0;
+        if (!hasIdempotencyKey && requestOptions.safeToRetry !== true) {
+          const diagnostics = extractDiagnostics(firstError);
+          throw new SessionRenewalFailedError("unsafe_to_retry", {
+            message:
+              "session refreshed, but the request was not replayed because it lacks an idempotencyKey or safeToRetry: true",
+            causeCode: diagnostics.causeCode,
+            requestId: diagnostics.requestId,
+            cause: firstError,
+          });
+        }
         try {
           return await operation(retryContext);
         } catch (retryError) {
+          if (signal?.aborted) throw abortReasonOf(signal);
+          if (isAbortError(retryError)) throw retryError;
           if (!isRotationError(retryError)) throw retryError;
           const diagnostics = extractDiagnostics(retryError);
           throw new SessionRenewalFailedError("retry_failed", {
