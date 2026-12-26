@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { resolveWindowsNativeHelperExecutable } from "./windows-native-helper-client.js";
 import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
 import { prepareWindowsPlayerLaunchedAiClientJobAssembly } from "./windows-player-launched-ai-client-job-assembly.js";
 
@@ -34,23 +35,29 @@ export async function startContainedPlayerLaunchedAiClient(spec: LaunchSpec): Pr
     Object.keys(spec.environment).some((key) => key.length === 0 || key.includes("\0"))
   )
     throw new Error("invalid_ai_client_launch_spec");
-  const helperAsset = fileURLToPath(new URL("./windows-player-launched-ai-client-job.ps1", import.meta.url));
-  const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helperAsset);
-  const child: ChildProcessWithoutNullStreams = spawn(
-    requireWindowsPowerShell(),
-    [
-      "-NoLogo",
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      helperAsset,
-      "-JobAssemblyPath",
-      jobAssembly,
-    ],
-    { stdio: "pipe", windowsHide: true },
-  );
+  const nativeHelperPath = resolveWindowsNativeHelperExecutable(process.env);
+  let child: ChildProcessWithoutNullStreams;
+  if (nativeHelperPath !== undefined) {
+    child = spawn(nativeHelperPath, ["job-runner"], { stdio: "pipe", windowsHide: true });
+  } else {
+    const helperAsset = fileURLToPath(new URL("./windows-player-launched-ai-client-job.ps1", import.meta.url));
+    const jobAssembly = prepareWindowsPlayerLaunchedAiClientJobAssembly(helperAsset);
+    child = spawn(
+      requireWindowsPowerShell(),
+      [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        helperAsset,
+        "-JobAssemblyPath",
+        jobAssembly,
+      ],
+      { stdio: "pipe", windowsHide: true },
+    );
+  }
   const launchLine = JSON.stringify(spec);
   if (launchLine.length > 16 * 1024) {
     child.kill();
