@@ -158,10 +158,12 @@ import {
   assessPairedScenarioOutcome,
   chatTextOfReceipt,
   collectPairedProgramOutcomes,
+  combineExecutionRows,
   declaredPairedStop as declaredStop,
   deliverPairedDayTimeline,
   isScenarioEveningClose,
   judgeCustomScenarioCrossDayMemory,
+  nodeReceiptsFromProgramOutcomes,
   readPairedProgramSleepReceipts,
   resolvePairedProbeGateInputs,
   resolvePairedScenarioConfig,
@@ -964,8 +966,20 @@ const WORLD_OWNED_GIFT_REFUSALS = new Set([
   "recipient_out_of_reach",
 ]);
 
-export function judgeGiftOffer({ receipts = [], fromIndex = 0, hostAnswered = false, granted = null } = {}) {
-  const after = arrayOf(receipts).slice(fromIndex);
+export function judgeGiftOffer({
+  receipts = [],
+  fromIndex = 0,
+  hostAnswered = false,
+  granted = null,
+  programRows = null,
+  programOutcomes = null,
+} = {}) {
+  const extraRows = Array.isArray(programRows)
+    ? programRows
+    : Array.isArray(programOutcomes)
+      ? nodeReceiptsFromProgramOutcomes(programOutcomes)
+      : [];
+  const after = combineExecutionRows({ receipts: arrayOf(receipts).slice(fromIndex), programRows: extraRows });
   const offers = after.filter((receipt) => receipt?.actionId === "offer_gift_to_player");
   const reads = {
     hostAnswered,
@@ -1406,10 +1420,15 @@ export async function waitForCompanionBedtime({
   timeoutMs,
   now,
   pollMs,
+  programSleepReceipts = [],
+  readProgramSleepReceipts = null,
 }) {
   const deadline = now() + timeoutMs;
   while (now() < deadline) {
-    const slept = receipts.slice(fromIndex).find((receipt) => receipt.actionId === "sleep");
+    const extraSleep =
+      typeof readProgramSleepReceipts === "function" ? await readProgramSleepReceipts().catch(() => []) : [];
+    const candidates = [...receipts.slice(fromIndex), ...arrayOf(programSleepReceipts), ...arrayOf(extraSleep)];
+    const slept = candidates.find((receipt) => receipt?.actionId === "sleep");
     if (slept !== undefined) return Object.freeze({ ready: true, seenBy: "sleep_receipt", atMs: slept.atMs ?? null });
     const readiness = arrayOf(worldFacts)
       .slice(fromFactIndex)

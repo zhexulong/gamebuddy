@@ -219,7 +219,7 @@ function receiptTileKey(receipt) {
   return tile ? `${tile.x},${tile.y}` : null;
 }
 
-function combineExecutionRows({ receipts = [], programRows = [] }) {
+function classifyProgramRows({ receipts = [], programRows = [] }) {
   const receiptList = Array.isArray(receipts) ? receipts : [];
   const consumed = new Set();
   const receiptMeta = receiptList.map((r, index) => ({
@@ -231,7 +231,7 @@ function combineExecutionRows({ receipts = [], programRows = [] }) {
     tileKey: receiptTileKey(r),
   }));
   const seenProgramKeys = new Set();
-  const extraProgramRows = [];
+  const entries = [];
   for (const row of Array.isArray(programRows) ? programRows : []) {
     const actionId = String(row?.actionId ?? row?.action ?? "");
     const state = String(row?.state ?? "");
@@ -257,13 +257,70 @@ function combineExecutionRows({ receipts = [], programRows = [] }) {
         return rowTileKey !== null && m.tileKey !== null && rowTileKey === m.tileKey;
       });
     }
-    if (matchedIndex !== -1) {
-      consumed.add(matchedIndex);
-      continue;
-    }
-    extraProgramRows.push(row);
+    if (matchedIndex !== -1) consumed.add(matchedIndex);
+    entries.push({ row, matchedIndex });
   }
-  return [...receiptList, ...extraProgramRows];
+  return { receiptList, entries };
+}
+
+export function combineExecutionRows({ receipts = [], programRows = [] }) {
+  const { receiptList, entries } = classifyProgramRows({ receipts, programRows });
+  return [...receiptList, ...entries.filter((entry) => entry.matchedIndex === -1).map((entry) => entry.row)];
+}
+
+function finiteTime(value) {
+  return Number.isFinite(value) ? value : null;
+}
+
+function firstFiniteTimeFrom(receipts, fromIndex, field) {
+  for (let index = Math.max(0, fromIndex); index < receipts.length; index += 1) {
+    const time = finiteTime(receipts[index]?.[field]);
+    if (time !== null) return time;
+  }
+  return null;
+}
+
+function lastFiniteTimeBefore(receipts, endIndex, field) {
+  for (let index = Math.min(receipts.length - 1, endIndex); index >= 0; index -= 1) {
+    const time = finiteTime(receipts[index]?.[field]);
+    if (time !== null) return time;
+  }
+  return null;
+}
+
+function programRowInsideWindow(row, receipts, from, to) {
+  if (receipts.length === 0 || (from === 0 && to >= receipts.length)) return true;
+  for (const field of ["atEpochMs", "atMs", "tGameMs"]) {
+    const time = finiteTime(row?.[field]);
+    if (time === null) continue;
+    const lower =
+      from > 0
+        ? (firstFiniteTimeFrom(receipts, from, field) ?? lastFiniteTimeBefore(receipts, from - 1, field))
+        : -Infinity;
+    const upper =
+      to < receipts.length
+        ? (firstFiniteTimeFrom(receipts, to, field) ?? lastFiniteTimeBefore(receipts, to - 1, field))
+        : Infinity;
+    if (lower === null || upper === null) continue;
+    return time >= lower && time < upper;
+  }
+  return false;
+}
+
+function mergeWindowSucceededCounts({ receipts = [], programRows = [], from = 0, to = null } = {}) {
+  const allReceipts = Array.isArray(receipts) ? receipts : [];
+  const requestedEnd = Number.isInteger(to) ? to : allReceipts.length;
+  const windowEnd = Math.min(allReceipts.length, Math.max(0, requestedEnd));
+  const windowStart = Math.max(0, Math.min(windowEnd, Number.isInteger(from) ? from : 0));
+  const { entries } = classifyProgramRows({ receipts: allReceipts, programRows });
+  const windowProgramRows = entries
+    .filter((entry) => entry.matchedIndex === -1)
+    .map((entry) => entry.row)
+    .filter((row) => programRowInsideWindow(row, allReceipts, windowStart, windowEnd));
+  return mergeSucceededCounts({
+    receipts: allReceipts.slice(windowStart, windowEnd),
+    programRows: windowProgramRows,
+  });
 }
 
 function mergeSucceededCounts({ receipts = [], programRows = [] }) {
@@ -475,9 +532,9 @@ export function assessEveningLeisureOutcome({
       ? Math.min(allReceipts.length, leisureEndReceiptIndex)
       : allReceipts.length;
   const preCounts =
-    startAt > 0 ? mergeSucceededCounts({ receipts: allReceipts.slice(0, startAt), programRows: [] }) : {};
+    startAt > 0 ? mergeWindowSucceededCounts({ receipts: allReceipts, programRows, from: 0, to: startAt }) : {};
   const allMerged = mergeSucceededCounts({ receipts: allReceipts, programRows });
-  const throughEndMerged = mergeSucceededCounts({ receipts: allReceipts.slice(0, endAt), programRows: [] });
+  const throughEndMerged = mergeWindowSucceededCounts({ receipts: allReceipts, programRows, from: 0, to: endAt });
   const postCounts = {};
   for (const [action, total] of Object.entries(throughEndMerged)) {
     const delta = total - (preCounts[action] ?? 0);
@@ -527,9 +584,11 @@ export function assessEveningLeisureOutcome({
     dayTwoEndReceiptIndex >= dayTwoStartReceiptIndex;
   const freeDayReceipts = freeDayWindow ? allReceipts.slice(dayTwoStartReceiptIndex, dayTwoEndReceiptIndex) : [];
   const freeDayCounts = freeDayWindow
-    ? mergeSucceededCounts({
-        receipts: freeDayReceipts,
-        programRows: [],
+    ? mergeWindowSucceededCounts({
+        receipts: allReceipts,
+        programRows,
+        from: dayTwoStartReceiptIndex,
+        to: dayTwoEndReceiptIndex,
       })
     : {};
   const { freeDay, freeDayRecallReplies } = buildFreeDayOutcome({

@@ -604,7 +604,7 @@
     "test:stardew-observation-consumers": "node --test gates/stardew/check-stardew-observation-consumers.test.mjs",
     "test:stardew-observation-gap": "node --test gates/stardew/check-stardew-observation-gap.test.mjs",
     "test:stardew-open-ground-claims": "node --test gates/stardew/audit-stardew-open-ground-claims.test.mjs",
-    "test:stardew-paired-companion-runner": "node --test tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs tools/run-stardew-native-local-player-paired-companion-night.test.mjs tools/live-run/stardew/stardew-tacit-habit-action.test.mjs tools/live-run/stardew/paired-memory-recall-attribution.test.mjs tools/live-run/stardew/paired-run-historical-fixtures.test.mjs",
+    "test:stardew-paired-companion-runner": "node --test tools/run-stardew-native-local-player-paired-companion-live-run.test.mjs tools/run-stardew-native-local-player-paired-companion-night.test.mjs tools/live-run/stardew/stardew-tacit-habit-action.test.mjs tools/live-run/stardew/paired-memory-recall-attribution.test.mjs tools/live-run/stardew/paired-run-historical-fixtures.test.mjs tools/live-run/stardew/paired-channel-equivalence.test.mjs",
     "test:stardew-player-command-equivalence-audit": "node --test tools/stardew-player-command-equivalence-audit.test.mjs",
     "test:stardew-player-command-graph": "node --test tools/stardew-player-command-graph.test.mjs",
     "test:stardew-player-reachable-exits": "node --test integrations/stardew/action-development/tests/stardew-player-reachable-exits.test.mjs",

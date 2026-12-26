@@ -93,6 +93,8 @@ async function resolveCompanionBedtime({
   worldFacts,
   receiptScope,
   sleepSettlementReceipts,
+  mergedSleepReceipts,
+  readProgramSleepReceipts,
   askCompanion,
   sleepPromptLines,
   silenceWaitMs,
@@ -120,21 +122,21 @@ async function resolveCompanionBedtime({
     onBedtime?.(herBedtime);
     return { turnPromise: null, herBedtime, earlyFailure: null };
   }
+  const hasAnySleepActivity = async () => {
+    if (receipts.length > mark) return true;
+    if (hasOpenReadyCheckDialog(factScope(worldFacts)) || hasNightTerminationFact(factScope(worldFacts))) return true;
+    if (typeof readProgramSleepReceipts === "function") {
+      const extra = await readProgramSleepReceipts().catch(() => []);
+      if (Array.isArray(extra) && extra.length > 0) return true;
+    }
+    return false;
+  };
   const turnPromise = askCompanion(sleepPromptLines);
   const silenceDeadline = now() + silenceWaitMs;
-  while (
-    now() < silenceDeadline &&
-    receipts.length <= mark &&
-    !hasOpenReadyCheckDialog(factScope(worldFacts)) &&
-    !hasNightTerminationFact(factScope(worldFacts))
-  ) {
+  while (now() < silenceDeadline && !(await hasAnySleepActivity())) {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, pollMs));
   }
-  if (
-    receipts.length <= mark &&
-    !hasOpenReadyCheckDialog(factScope(worldFacts)) &&
-    !hasNightTerminationFact(factScope(worldFacts))
-  ) {
+  if (!(await hasAnySleepActivity())) {
     await withBudget(turnPromise, budgetMs).catch(() => null);
     return {
       turnPromise,
@@ -151,7 +153,7 @@ async function resolveCompanionBedtime({
         receiptsDelta: receipts.length - mark,
         observesDelta: worldFacts.slice(factMark).filter((f) => String(f?.semanticKind ?? "") === "navigation_observe")
           .length,
-        sleepReceipts: receiptScope(sleepSettlementReceipts()),
+        sleepReceipts: await mergedSleepReceipts(),
         factMark,
       }),
     };
@@ -164,6 +166,7 @@ async function resolveCompanionBedtime({
     timeoutMs: Math.min(budgetMs, bedtimeWaitMs),
     now,
     pollMs,
+    ...(typeof readProgramSleepReceipts === "function" ? { readProgramSleepReceipts } : {}),
   });
   onBedtime?.(herBedtime);
   if (!shouldArmHostNightAfterBedtime(herBedtime)) {
@@ -182,7 +185,7 @@ async function resolveCompanionBedtime({
         preCrossingClock,
         receiptsDelta: receipts.length - mark,
         observesDelta: 0,
-        sleepReceipts: receiptScope(sleepSettlementReceipts()),
+        sleepReceipts: await mergedSleepReceipts(),
         factMark,
       }),
     };
@@ -242,7 +245,7 @@ async function awaitHostRejectionFallback({
   companionNight,
   readCompanionNightRecord,
   newFacts,
-  newSleepReceipts,
+  mergedSleepReceipts,
   preCrossingClock,
   hostDayHint,
   observeFn,
@@ -260,7 +263,7 @@ async function awaitHostRejectionFallback({
   while (now() < fallbackDeadline) {
     settledNight = readCompanionNightRecord({
       worldFacts: newFacts(),
-      receipts: newSleepReceipts(),
+      receipts: await mergedSleepReceipts(),
       preCrossingClock,
       hostDayHint,
     });
@@ -313,12 +316,21 @@ export async function crossCoopNight({
   const factMark = worldFacts.length;
   const receiptScope = (all) => all.slice(minSleepReceiptIndex);
   const factScope = (all) => all.slice(minFactIndex);
+  const newSleepReceipts = () => receiptScope(sleepSettlementReceipts());
+  const mergedSleepReceipts = async () => {
+    const base = newSleepReceipts();
+    if (typeof readProgramSleepReceipts !== "function") return base;
+    const extra = await readProgramSleepReceipts().catch(() => []);
+    return Array.isArray(extra) && extra.length > 0 ? [...base, ...extra] : base;
+  };
   const { turnPromise, herBedtime, earlyFailure } = await resolveCompanionBedtime({
     before,
     factScope,
     worldFacts,
     receiptScope,
     sleepSettlementReceipts,
+    mergedSleepReceipts,
+    readProgramSleepReceipts,
     askCompanion,
     sleepPromptLines,
     silenceWaitMs,
@@ -357,13 +369,6 @@ export async function crossCoopNight({
     });
   }
   const allHostRecords = () => readHostPlayerRecords(hostPlayerScriptRecords);
-  const newSleepReceipts = () => receiptScope(sleepSettlementReceipts());
-  const mergedSleepReceipts = async () => {
-    const base = newSleepReceipts();
-    if (typeof readProgramSleepReceipts !== "function") return base;
-    const extra = await readProgramSleepReceipts().catch(() => []);
-    return Array.isArray(extra) && extra.length > 0 ? [...base, ...extra] : base;
-  };
   const newFacts = () => factScope(worldFacts);
   const step = await raceHostSleepWithRollover({
     armed,
@@ -428,7 +433,7 @@ export async function crossCoopNight({
     companionNight: initialCompanionNight,
     readCompanionNightRecord,
     newFacts,
-    newSleepReceipts,
+    mergedSleepReceipts,
     preCrossingClock,
     hostDayHint,
     observeFn,
@@ -439,7 +444,8 @@ export async function crossCoopNight({
     pollMs,
   });
   if (dayDidNotAdvance) {
-    const stall = barrierStallOfNight(newSleepReceipts());
+    const mergedForFailure = await mergedSleepReceipts();
+    const stall = barrierStallOfNight(mergedForFailure);
     if (stall !== null) {
       return Object.freeze({
         outcome: "failed",
@@ -459,7 +465,7 @@ export async function crossCoopNight({
         preCrossingClock,
         receiptsDelta: receipts.length - mark,
         observesDelta: 0,
-        sleepReceipts: newSleepReceipts(),
+        sleepReceipts: mergedForFailure,
         factMark,
       });
     }
