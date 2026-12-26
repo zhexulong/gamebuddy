@@ -14,6 +14,7 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ChatMessagesSearchResponseV1 | null>(null);
+  const [searchError, setSearchError] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -27,6 +28,7 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
   useEffect(() => {
     if (!open) {
       setResults(null);
+      setSearchError(false);
       return;
     }
     inputRef.current?.focus();
@@ -35,30 +37,25 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
   useEffect(() => {
     if (!open || trimmedQuery.length === 0 || trimmedQuery.length > CHAT_MESSAGES_SEARCH_MAX_QUERY_LENGTH) {
       setResults(null);
+      setSearchError(false);
       setSelectedIndex(0);
       return;
     }
     const controller = new AbortController();
+    setSearchError(false);
     void searchChatMessages(chatHandle, trimmedQuery, { signal: controller.signal })
       .then((validated) => {
         if (controller.signal.aborted) return;
         setResults(validated);
+        setSearchError(false);
         setSelectedIndex(0);
         const first = validated.hits[0];
         if (first !== undefined) onSelectHitRef.current(first);
       })
       .catch(() => {
         if (controller.signal.aborted) return;
-        setResults(
-          Object.freeze({
-            apiVersion: 1 as const,
-            chatHandle,
-            query: trimmedQuery,
-            totalMatches: 0,
-            truncated: false,
-            hits: Object.freeze([]),
-          }),
-        );
+        setResults(null);
+        setSearchError(true);
         setSelectedIndex(0);
       });
     return () => controller.abort();
@@ -68,6 +65,7 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
     setOpen(false);
     setQuery("");
     setResults(null);
+    setSearchError(false);
     setSelectedIndex(0);
     toggleRef.current?.focus();
   }, []);
@@ -95,8 +93,9 @@ export function ChatSearchBar({ chatHandle, labels, onSelectHit }: ChatSearchBar
     [activeResults],
   );
 
-  const counter =
-    activeResults === null
+  const counter = searchError
+    ? labels.failure
+    : activeResults === null
       ? ""
       : activeResults.hits.length === 0
         ? labels.chatSearchNoResults

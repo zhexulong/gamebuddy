@@ -1179,9 +1179,18 @@ export async function startDesktopPresentationAdmission(
   // reference dispatcher once, so it is handed stable members that resolve to
   // whichever lane is current when a request runs. A lane swap is therefore
   // invisible to the shell and no route can observe a half-switched lane.
-  const stableReferenceStateFacade: ReferencePipelineStateFacade = Object.freeze({
+  // Every optional member a route can reach MUST be forwarded here, and the type says so (same rule as
+  // `stablePipelineService` below): omitting `readMessagesPage` or `searchMessages` makes `/messages` and
+  // `/messages/search` fail closed with 404 `profile_operation_unavailable` in the composed shell.
+  type ForwardedReferenceStateMember = "readMessagesPage" | "searchMessages";
+  const stableReferenceStateFacade: ReferencePipelineStateFacade &
+    Required<Pick<ReferencePipelineStateFacade, ForwardedReferenceStateMember>> = Object.freeze({
     read: () => withCurrentLane("state.read", (lane) => lane.referenceStateFacade.read()),
     readDraft: () => withCurrentLane("draft.read", (lane) => lane.referenceStateFacade.readDraft()),
+    readMessagesPage: (chatHandle, query) =>
+      withCurrentLane("messages.page", (lane) => lane.referenceStateFacade.readMessagesPage!(chatHandle, query)),
+    searchMessages: (chatHandle, query) =>
+      withCurrentLane("messages.search", (lane) => lane.referenceStateFacade.searchMessages!(chatHandle, query)),
     // The admission owns every lane's lifetime; the shell closes only its own
     // dispatchers, never a lane another owner built.
     close: async () => undefined,
