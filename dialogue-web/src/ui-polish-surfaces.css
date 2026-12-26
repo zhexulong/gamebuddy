@@ -187,6 +187,11 @@
     resize: vertical;
   }
 
+  .composer-textarea,
+  .message-edit-field {
+    resize: none;
+  }
+
   .success-banner,
   .surface-content > .success-banner {
     width: fit-content;
