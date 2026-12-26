@@ -7,6 +7,10 @@
 // red-proof: inject  `tsPreCompilationDeps: true` written into .dependency-cruiser.host-production.cjs ->
 //   `✖ the module graph declares the type-only edges it cannot see` names the option and the
 //   circular violations turning it on costs (gates/product/check-host-game-physical-seam.test.mjs)
+// red-proof: inject  an `import type` from `../games/stardew/...` into a temp host/src/game-browser source ->
+//   `game_browser_imports_game` naming the exact importer and target (gates/product/check-host-game-physical-seam.test.mjs)
+// red-proof: inject  a host/src/game-browser tree missing an exempted StardewGameSurface* reader name ->
+//   `game_browser_debt_exemption_stale` naming the stale entry (gates/product/check-host-game-physical-seam.test.mjs)
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -44,6 +48,10 @@ test("passes the relocated production graph with no game-to-generic exemption", 
   const report = checkHostGamePhysicalSeam();
   assert.equal(report.verdict, "passed");
   assert.equal(report.violations.length, 0);
+  assert.ok(report.gameBrowser.examined > 0, `examined ${report.gameBrowser.examined} game-browser source(s)`);
+  assert.equal(report.gameBrowser.gameImports, 0);
+  assert.equal(report.gameBrowser.exemptions.stale, 0);
+  assert.equal(report.gameBrowser.exemptions.matched, report.gameBrowser.exemptions.total);
 });
 
 test("a host/src holding no production module is blocked, never passed over zero files", async () => {
@@ -772,6 +780,151 @@ test("allows a wire that publishes a preparation the composition root named", as
       assert.deepEqual(report.violations, []);
       assert.equal(report.verdict, "passed");
       assert.equal(report.wire.callSites > 0, true);
+    },
+  );
+});
+
+const GAME_BROWSER_DEBT_GAME_TARGET = "host/src/games/stardew/value.ts";
+
+test("blocks a new import type from game-browser into a game module naming importer and target", async () => {
+  await withFixture(
+    {
+      [GAME_BROWSER_DEBT_GAME_TARGET]: "export type ReaderValue = string;\n",
+      "host/src/game-browser/probe.ts":
+        "import type { ReaderValue } from '../games/stardew/value.js';\nexport type Probe = ReaderValue;\n",
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "blocked");
+      assert.equal(report.gameBrowser.gameImports, 1);
+      const gameImport = report.violations.find(
+        ({ kind, importer, target, specifier, line }) =>
+          kind === "game_browser_imports_game" &&
+          importer === "host/src/game-browser/probe.ts" &&
+          target === GAME_BROWSER_DEBT_GAME_TARGET &&
+          specifier === "../games/stardew/value.js" &&
+          line === 1,
+      );
+      assert.ok(gameImport, `expected the exact importer and target, got ${JSON.stringify(report.violations)}`);
+    },
+  );
+});
+
+test("blocks an inline import() type reference from game-browser into a game module", async () => {
+  await withFixture(
+    {
+      [GAME_BROWSER_DEBT_GAME_TARGET]: "export type ReaderValue = string;\n",
+      "host/src/game-browser/inline.ts":
+        "export type Probe = import('../games/stardew/value.js').ReaderValue;\n",
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "blocked");
+      const gameImport = report.violations.find(
+        ({ kind, importer, target, line }) =>
+          kind === "game_browser_imports_game" &&
+          importer === "host/src/game-browser/inline.ts" &&
+          target === GAME_BROWSER_DEBT_GAME_TARGET &&
+          line === 1,
+      );
+      assert.ok(gameImport, `expected the inline import() target, got ${JSON.stringify(report.violations)}`);
+    },
+  );
+});
+
+test("blocks a new derived game identity identifier in game-browser", async () => {
+  await withFixture(
+    {
+      [GAME_BROWSER_DEBT_GAME_TARGET]: "export const value = 1;\n",
+      "host/src/game-browser/new-reader.ts": "export type StardewReader = string;\n",
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "blocked");
+      assert.deepEqual(
+        report.violations
+          .filter(({ kind }) => kind === "game_browser_names_game_identity")
+          .map(({ importer, line, identifier, token }) => ({ importer, line, identifier, token })),
+        [
+          {
+            importer: "host/src/game-browser/new-reader.ts",
+            line: 1,
+            identifier: "StardewReader",
+            token: "stardew",
+          },
+        ],
+      );
+    },
+  );
+});
+
+test("blocks a stale game-browser debt exemption naming the stale entry", async () => {
+  await withFixture(
+    {
+      [GAME_BROWSER_DEBT_GAME_TARGET]: "export const value = 1;\n",
+      "host/src/game-browser/neutral.ts": "export const value = 1;\n",
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "blocked");
+      assert.ok(report.gameBrowser.exemptions.stale > 0, JSON.stringify(report.gameBrowser));
+      const stale = report.violations.find(
+        ({ kind, importer, identifier, expiry, detail }) =>
+          kind === "game_browser_debt_exemption_stale" &&
+          importer === "host/src/game-browser/game-surface-reader-types.ts" &&
+          identifier === "StardewGameSurfaceAttachmentView" &&
+          expiry === "wave3-game-browser-readers" &&
+          detail.includes("StardewGameSurfaceAttachmentView") &&
+          detail.includes("wave3-game-browser-readers"),
+      );
+      assert.ok(stale, `expected the stale entry to be named, got ${JSON.stringify(report.violations)}`);
+    },
+  );
+});
+
+test("a host/src/game-browser holding no production source is blocked, never passed over zero files", async () => {
+  await withFixture(
+    {
+      [GAME_BROWSER_DEBT_GAME_TARGET]: "export const value = 1;\n",
+      "host/src/game-browser/ignored.test.ts": "export const value = 1;\n",
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "blocked");
+      assert.equal(report.gameBrowser.examined, 0);
+      assert.ok(
+        report.blocked.some((entry) =>
+          /game_browser_seam_read_nothing: examined 0 production source\(s\) under host\/src\/game-browser/u.test(entry),
+        ),
+        JSON.stringify(report.blocked),
+      );
+    },
+  );
+});
+
+test("the expiring Stardew reader exemption does not excuse a game-browser import of a game module", async () => {
+  await withFixture(
+    {
+      [GAME_BROWSER_DEBT_GAME_TARGET]: "export type StardewGameSurfaceAttachmentView = unknown;\n",
+      "host/src/game-browser/game-browser-state-provider.ts":
+        "import type { StardewGameSurfaceAttachmentView } from '../games/stardew/value.js';\nexport type Probe = StardewGameSurfaceAttachmentView;\n",
+    },
+    (root) => {
+      const report = checkHostGamePhysicalSeam({ root });
+      assert.equal(report.verdict, "blocked");
+      assert.equal(
+        report.violations.filter(({ kind }) => kind === "game_browser_names_game_identity").length,
+        0,
+      );
+      assert.ok(
+        report.violations.some(
+          ({ kind, importer, target }) =>
+            kind === "game_browser_imports_game" &&
+            importer === "host/src/game-browser/game-browser-state-provider.ts" &&
+            target === GAME_BROWSER_DEBT_GAME_TARGET,
+        ),
+        JSON.stringify(report.violations),
+      );
     },
   );
 });

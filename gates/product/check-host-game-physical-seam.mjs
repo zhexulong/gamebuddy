@@ -6,6 +6,10 @@
  *   `bootstrap_names_game_symbol` naming `host/src/bootstrap/wire/desktop-runtime-bootstrap.internal.ts` line 14,
  *   identifier `deployCompanionGameMod`, token `game`, plus `bootstrap_calls_game_typed_value` on its call site at
  *   line 172, verdict `blocked` (re-run of the checker over `git archive HEAD host/src`)
+ * red-proof: inject  an `import type` from `../games/stardew/...` into host/src/game-browser ->
+ *   `game_browser_imports_game` naming the importer and target, verdict `blocked`, exit 1
+ * red-proof: inject  a host/src/game-browser tree without an exempted StardewGameSurface* reader name ->
+ *   `game_browser_debt_exemption_stale` naming that entry, verdict `blocked`, exit 1
  */
 
 export const gateDeclaration = {
@@ -98,6 +102,52 @@ const GAME_PROPER_NOUNS = Object.freeze(["cabin", "farmhand", "junimo", "pelican
 // game-facing contract is `game-runtime.ts`) and its own identifier rule above already covers it.
 const WIRE_LAYER = "bootstrap";
 const WIRE_FORBIDDEN_NOUNS = Object.freeze(["game", "mod"]);
+const GAME_BROWSER_LAYER = "game-browser";
+const GAME_BROWSER_DEBT_EXPIRY = "wave3-game-browser-readers";
+const STARDEW_GAME_SURFACE_READER_TYPES = Object.freeze([
+  "StardewGameSurfaceActionAuthorityReader",
+  "StardewGameSurfaceActionAuthorityView",
+  "StardewGameSurfaceAttachmentCabinView",
+  "StardewGameSurfaceAttachmentReader",
+  "StardewGameSurfaceAttachmentView",
+  "StardewGameSurfaceCapabilityReader",
+  "StardewGameSurfaceCapabilityView",
+  "StardewGameSurfaceInstallationReader",
+  "StardewGameSurfaceLaunchReadinessReader",
+  "StardewGameSurfaceLaunchReadinessView",
+  "StardewGameSurfaceWorldBindingReader",
+  "StardewGameSurfaceWorldBindingView",
+]);
+const GAME_BROWSER_DEBT = Object.freeze([
+  Object.freeze({
+    file: "host/src/game-browser/game-surface-reader-types.ts",
+    identifiers: STARDEW_GAME_SURFACE_READER_TYPES,
+    expiry: GAME_BROWSER_DEBT_EXPIRY,
+    mustRemove: "the StardewGameSurface* reader type declarations, replaced by game-neutral reader types",
+  }),
+  Object.freeze({
+    file: "host/src/game-browser/game-browser-state-provider.ts",
+    identifiers: STARDEW_GAME_SURFACE_READER_TYPES,
+    expiry: GAME_BROWSER_DEBT_EXPIRY,
+    mustRemove:
+      "the type-only import and uses of the StardewGameSurface* reader types, read through game-neutral types",
+  }),
+]);
+const GAME_BROWSER_DEBT_ENTRIES = Object.freeze(
+  GAME_BROWSER_DEBT.flatMap((entry) =>
+    entry.identifiers.map((identifier) =>
+      Object.freeze({
+        file: entry.file,
+        identifier,
+        expiry: entry.expiry,
+        mustRemove: entry.mustRemove,
+      }),
+    ),
+  ),
+);
+const GAME_BROWSER_DEBT_BY_LOCATION = new Map(
+  GAME_BROWSER_DEBT_ENTRIES.map((entry) => [`${entry.file}#${entry.identifier}`, entry]),
+);
 function shown(path, root = repositoryRoot) {
   return relative(root, path).replaceAll("\\", "/");
 }
@@ -236,6 +286,22 @@ function namedGameVocabulary(file, forbidden) {
   file.forEachChild(function visit(node) {
     if (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
       const token = vocabularyTokens(node.text).find((candidate) => forbidden.has(candidate));
+      if (token !== undefined)
+        found.push({
+          identifier: node.text,
+          token,
+          line: file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1,
+        });
+    }
+    ts.forEachChild(node, visit);
+  });
+  return found;
+}
+function namedGameIdentifiers(file, gameIdentityTokens) {
+  const found = [];
+  file.forEachChild(function visit(node) {
+    if (ts.isIdentifier(node)) {
+      const token = vocabularyTokens(node.text).find((candidate) => gameIdentityTokens.has(candidate));
       if (token !== undefined)
         found.push({
           identifier: node.text,
@@ -404,6 +470,17 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
     blocked.push(
       `generic_runtime_vocabulary_read_nothing: examined 0 production source(s) under host/src/${GENERIC_RUNTIME_PREFIX}`,
     );
+  const gameBrowserFiles = productionFiles.filter((path) => layer(path, root) === GAME_BROWSER_LAYER);
+  const gameBrowserRoot = join(actualSourceRoot, GAME_BROWSER_LAYER);
+  const gameBrowserPresent = existsSync(gameBrowserRoot);
+  if (gameBrowserPresent && gameBrowserFiles.length === 0)
+    blocked.push(
+      `game_browser_seam_read_nothing: examined 0 production source(s) under ${shown(gameBrowserRoot, root)}`,
+    );
+  const gameIdentityTokens = new Set(identities);
+  const matchedDebtLocations = new Set();
+  const gameBrowserNamedIdentifiers = new Set();
+  let gameBrowserGameImports = 0;
   const forbiddenVocabulary = new Set([...identities, ...GAME_PROPER_NOUNS]);
   for (const path of genericRuntimeFiles) {
     const file = ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true, scriptKind(path));
@@ -425,6 +502,30 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
   for (const importer of productionFiles) {
     const source = readFileSync(importer, "utf8");
     const file = ts.createSourceFile(importer, source, ts.ScriptTarget.Latest, true, scriptKind(importer));
+    const gameBrowserImporter = layer(importer, root) === GAME_BROWSER_LAYER;
+    if (gameBrowserImporter) {
+      for (const hit of namedGameIdentifiers(file, gameIdentityTokens)) {
+        gameBrowserNamedIdentifiers.add(hit.identifier);
+        const location = `${shown(importer, root)}#${hit.identifier}`;
+        if (GAME_BROWSER_DEBT_BY_LOCATION.has(location)) {
+          matchedDebtLocations.add(location);
+          continue;
+        }
+        violations.push({
+          ...violation(
+            "game_browser_names_game_identity",
+            importer,
+            null,
+            null,
+            hit.line,
+            `game_browser_must_not_name_game_identity_${hit.token}`,
+            root,
+          ),
+          identifier: hit.identifier,
+          token: hit.token,
+        });
+      }
+    }
     const references = [];
     file.forEachChild(function visit(node) {
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
@@ -531,7 +632,20 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
               root,
             ),
           );
-        else if (resolution.kind === "missing" && importerIsGame && rawTarget(lexicalTarget, root))
+        else if (resolution.kind === "missing" && gameBrowserImporter && gamePath(lexicalTarget, root)) {
+          gameBrowserGameImports += 1;
+          violations.push(
+            violation(
+              "game_browser_imports_game",
+              importer,
+              reference.specifier,
+              lexicalTarget,
+              reference.line,
+              "game_browser_must_not_import_games",
+              root,
+            ),
+          );
+        } else if (resolution.kind === "missing" && importerIsGame && rawTarget(lexicalTarget, root))
           violations.push(
             violation(
               "game_imports_desktop_raw_module",
@@ -605,7 +719,20 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
             root,
           ),
         );
-      else if (importerIsGame && rawTarget(target, root))
+      else if (gameBrowserImporter && targetIsGame) {
+        gameBrowserGameImports += 1;
+        violations.push(
+          violation(
+            "game_browser_imports_game",
+            importer,
+            reference.specifier,
+            target,
+            reference.line,
+            "game_browser_must_not_import_games",
+            root,
+          ),
+        );
+      } else if (importerIsGame && rawTarget(target, root))
         violations.push(
           violation(
             "game_imports_desktop_raw_module",
@@ -695,6 +822,26 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
       });
     }
   }
+  const staleDebtEntries = [];
+  if (gameBrowserPresent) {
+    for (const entry of GAME_BROWSER_DEBT_ENTRIES) {
+      if (matchedDebtLocations.has(`${entry.file}#${entry.identifier}`)) continue;
+      staleDebtEntries.push(entry);
+      violations.push({
+        ...violation(
+          "game_browser_debt_exemption_stale",
+          resolve(root, entry.file),
+          null,
+          null,
+          0,
+          `game_browser_debt_exemption_stale:${entry.file}#${entry.identifier} (expiry ${entry.expiry}) no longer matches game-browser source; remove: ${entry.mustRemove}`,
+          root,
+        ),
+        identifier: entry.identifier,
+        expiry: entry.expiry,
+      });
+    }
+  }
   violations.sort(
     (a, b) =>
       (a.target === null && a.kind === "game_imports_desktop_raw_module" ? -1 : 0) -
@@ -710,6 +857,16 @@ export function checkHostGamePhysicalSeam({ root = repositoryRoot } = {}) {
     blocked,
     vocabulary: { examined: genericRuntimeFiles.length, gameIdentities: identities },
     wire: { files: wireFiles.length, callSites: wireCallSites },
+    gameBrowser: {
+      examined: gameBrowserFiles.length,
+      gameImports: gameBrowserGameImports,
+      namedIdentifiers: [...gameBrowserNamedIdentifiers].sort(),
+      exemptions: {
+        total: GAME_BROWSER_DEBT_ENTRIES.length,
+        matched: matchedDebtLocations.size,
+        stale: staleDebtEntries.length,
+      },
+    },
   };
 }
 
@@ -718,7 +875,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   if (report.verdict !== "passed") console.error(JSON.stringify(report, null, 2));
   else
     console.log(
-      `host game physical seam: passed (${report.inspectedFiles.length} production files; generic runtime vocabulary read ${report.vocabulary.examined} source(s) against ${report.vocabulary.gameIdentities.length} game identit${report.vocabulary.gameIdentities.length === 1 ? "y" : "ies"} plus ${GAME_PROPER_NOUNS.length} game noun(s); wire read ${report.wire.files} file(s) and ${report.wire.callSites} imported call site(s))`,
+      `host game physical seam: passed (${report.inspectedFiles.length} production files; generic runtime vocabulary read ${report.vocabulary.examined} source(s) against ${report.vocabulary.gameIdentities.length} game identit${report.vocabulary.gameIdentities.length === 1 ? "y" : "ies"} plus ${GAME_PROPER_NOUNS.length} game noun(s); wire read ${report.wire.files} file(s) and ${report.wire.callSites} imported call site(s); gameBrowser examined ${report.gameBrowser.examined} source(s), ${report.gameBrowser.gameImports} game import(s), ${report.gameBrowser.exemptions.matched}/${report.gameBrowser.exemptions.total} ${GAME_BROWSER_DEBT_EXPIRY} exemption(s) matched)`,
     );
   process.exitCode = report.verdict === "passed" ? 0 : (report.blocked?.length ?? 0) > 0 ? 2 : 1;
 }
