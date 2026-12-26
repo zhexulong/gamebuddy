@@ -14,6 +14,7 @@ import {
   COMPANION_REFLECTION_PENDING_SCHEMA,
   type CompanionReflectionMarkerFs,
   type CompanionSessionReflectionDeps,
+  assertDreamerReflectSucceeded,
   companionReflectionPendingPath,
   companionReflectionRuntimeCwd,
   createCompanionSessionReflectionChild,
@@ -618,4 +619,21 @@ test("reflectCompanionSessionOnce skips planning and writing when memoryCollecti
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("assertDreamerReflectSucceeded throws when dreamer reports failed tasks instead of claiming completed", () => {
+  assert.doesNotThrow(() => assertDreamerReflectSucceeded(undefined));
+  assert.doesNotThrow(() => assertDreamerReflectSucceeded({ failed: [] }));
+  assert.throws(
+    () =>
+      assertDreamerReflectSucceeded({
+        failed: ["reflect"],
+        failureDetails: ["reflect: 'node' not recognized"],
+      }),
+    /companion_reflection_task_failed:reflect: 'node' not recognized/,
+  );
+  assert.throws(
+    () => assertDreamerReflectSucceeded({ failed: ["reflect"] }),
+    /companion_reflection_task_failed:reflect/,
+  );
 });

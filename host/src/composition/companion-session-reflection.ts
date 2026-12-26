@@ -364,6 +364,15 @@ function lastReflectRunAt(db: ReflectionReadableDb, projectIdentity: string): nu
   }
 }
 
+export function assertDreamerReflectSucceeded(
+  result: { failed?: readonly string[]; failureDetails?: readonly string[] } | null | undefined,
+): void {
+  if (Array.isArray(result?.failed) && result.failed.length > 0) {
+    const detail = Array.isArray(result.failureDetails) ? result.failureDetails.join("; ") : result.failed.join(",");
+    throw new Error(`companion_reflection_task_failed:${detail}`);
+  }
+}
+
 async function planAgainstRuntimeStore(
   root: RuntimeMagicContextRoot,
   saveScope: ReflectionSaveScope,
@@ -421,7 +430,11 @@ async function planAgainstRuntimeStore(
     kind: "run" as const,
     attempt: Object.freeze({
       run: async (): Promise<void> => {
-        await dreamer.runPiDreamForProject(projectIdentity, "reflect", registrationOwner);
+        const result = (await dreamer.runPiDreamForProject(projectIdentity, "reflect", registrationOwner)) as
+          | { failed?: readonly string[]; failureDetails?: readonly string[] }
+          | null
+          | undefined;
+        assertDreamerReflectSucceeded(result);
       },
       // The dreamer's own abort for this registration: it stops the spawned `pi` child through that run's signal.
       abort: (): void => {
