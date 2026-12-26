@@ -130,7 +130,6 @@ export function createReferencePipelineDialogueWebRequestHandler(
   let browser: BrowserSession | undefined;
   let previousBrowser: BrowserSession | undefined;
   let previousBrowserGraceExpiresAtMs = 0;
-  let hardWallExpiresAtMs: number | undefined;
   let bootstrapUsed = false;
   let renewalBootstrapToken: RenewalBootstrapToken | undefined;
   let consumedRenewalBootstrapToken: string | undefined;
@@ -226,11 +225,10 @@ export function createReferencePipelineDialogueWebRequestHandler(
         const session = Object.freeze({
           bearer: randomToken(),
           csrf: randomToken(),
-          expiresAtMs: hardWallExpiresAtMs ?? nowMs + BROWSER_TTL_MS,
+          expiresAtMs: nowMs + BROWSER_TTL_MS,
         });
         const rotatedOut = browser;
         browser = session;
-        hardWallExpiresAtMs = session.expiresAtMs;
         if (rotatedOut !== undefined && rotatedOut.expiresAtMs > nowMs) {
           previousBrowser = rotatedOut;
           previousBrowserGraceExpiresAtMs = nowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
@@ -413,7 +411,6 @@ export function createReferencePipelineDialogueWebRequestHandler(
       browser = undefined;
       previousBrowser = undefined;
       previousBrowserGraceExpiresAtMs = 0;
-      hardWallExpiresAtMs = undefined;
       renewalBootstrapToken = undefined;
       for (const close of [...activeStreams]) close();
       // Closing sockets interrupts transport but cannot prove an already

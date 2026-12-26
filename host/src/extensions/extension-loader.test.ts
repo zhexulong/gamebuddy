@@ -122,7 +122,9 @@ test("rejects adapterId mismatch without crashing sibling discovery", async () =
       result.discovered.map((extension) => extension.adapterId),
       ["sibling"],
     );
-    assert.deepEqual(result.rejected, [{ directoryName: "wrong-directory", code: "extension_id_mismatch" }]);
+    assert.deepEqual(result.rejected, [
+      { directoryName: "wrong-directory", code: "extension_id_mismatch", field: "adapterId" },
+    ]);
   });
 });
 
@@ -143,6 +145,7 @@ test("rejects unsafe entrypoint paths without crashing sibling discovery", async
     assert.equal(result.rejected.length, unsafe.length);
     for (const rejected of result.rejected) {
       assert.equal(rejected.code, "extension_path_unsafe", rejected.directoryName);
+      assert.equal(rejected.field, "entrypoint", rejected.directoryName);
     }
   });
 });
@@ -212,7 +215,7 @@ test("rejects unknown extra keys, duplicate JSON keys, and unsafe value types", 
     assert.deepEqual(result.rejected, [
       { directoryName: "duplicate-key", code: "extension_manifest_invalid" },
       { directoryName: "extra-key", code: "extension_manifest_invalid" },
-      { directoryName: "unsafe-type", code: "extension_manifest_invalid" },
+      { directoryName: "unsafe-type", code: "extension_manifest_invalid", field: "displayName" },
     ]);
   });
 });
@@ -230,8 +233,8 @@ test("rejects non-HTTPS homepages while accepting an HTTPS sibling", async () =>
     );
     assert.equal(result.discovered[0]?.homepage, "https://example.com/extension");
     assert.deepEqual(result.rejected, [
-      { directoryName: "insecure-home", code: "extension_manifest_invalid" },
-      { directoryName: "invalid-home", code: "extension_manifest_invalid" },
+      { directoryName: "insecure-home", code: "extension_manifest_invalid", field: "homepage" },
+      { directoryName: "invalid-home", code: "extension_manifest_invalid", field: "homepage" },
     ]);
   });
 });
@@ -249,8 +252,8 @@ test("rejects missing and non-regular entrypoints while discovering a sibling", 
       ["sibling"],
     );
     assert.deepEqual(result.rejected, [
-      { directoryName: "directory-entry", code: "extension_entrypoint_not_regular_file" },
-      { directoryName: "missing-entry", code: "extension_entrypoint_missing" },
+      { directoryName: "directory-entry", code: "extension_entrypoint_not_regular_file", field: "entrypoint" },
+      { directoryName: "missing-entry", code: "extension_entrypoint_missing", field: "entrypoint" },
     ]);
   });
 });
@@ -284,7 +287,7 @@ test("rejects duplicate adapterId conflicts while discovering remaining siblings
       result.discovered.map((extension) => extension.adapterId),
       ["alpha", "gamma"],
     );
-    assert.deepEqual(result.rejected, [{ directoryName: "beta", code: "extension_id_conflict" }]);
+    assert.deepEqual(result.rejected, [{ directoryName: "beta", code: "extension_id_conflict", field: "adapterId" }]);
   });
 });
 
@@ -305,9 +308,9 @@ test("rejects unknown, duplicated, and empty capability sets", async () => {
       ["sibling"],
     );
     assert.deepEqual(result.rejected, [
-      { directoryName: "duplicate-capability", code: "extension_manifest_invalid" },
-      { directoryName: "empty-capabilities", code: "extension_manifest_invalid" },
-      { directoryName: "unknown-capability", code: "extension_capability_unknown" },
+      { directoryName: "duplicate-capability", code: "extension_manifest_invalid", field: "capabilities" },
+      { directoryName: "empty-capabilities", code: "extension_manifest_invalid", field: "capabilities" },
+      { directoryName: "unknown-capability", code: "extension_capability_unknown", field: "capabilities" },
     ]);
   });
 });
@@ -323,7 +326,84 @@ test("rejects an unsupported adapter protocol version", async () => {
       ["sibling"],
     );
     assert.deepEqual(result.rejected, [
-      { directoryName: "future-protocol", code: "extension_protocol_version_unsupported" },
+      {
+        directoryName: "future-protocol",
+        code: "extension_protocol_version_unsupported",
+        field: "adapterProtocolVersion",
+      },
+    ]);
+  });
+});
+
+test("accepts harmless optional author, license, and safe relative icon metadata", async () => {
+  await withTempRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(
+      root,
+      "metadata-rich",
+      manifest("metadata-rich", {
+        author: "Ada Lovelace",
+        license: "MIT",
+        icon: "assets/icon.png",
+      }),
+      { "index.js": "export const loaded = false;\n", "assets/icon.png": "icon" },
+    );
+    const result = await discoverInstalledExtensions(root);
+    assert.equal(result.rejected.length, 0);
+    assert.equal(result.discovered.length, 1);
+    const [extension] = result.discovered;
+    assert.ok(extension);
+    assert.equal(extension.author, "Ada Lovelace");
+    assert.equal(extension.license, "MIT");
+    assert.equal(extension.icon, "assets/icon.png");
+  });
+});
+
+test("rejects unsafe icon traversal with the icon field and never leaks the raw path", async () => {
+  await withTempRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(root, "sibling", manifest("sibling"));
+    const unsafeIcons = ["../icon.png", "..\\icon.png", "/absolute/icon.png", "nested/../../icon.png"];
+    for (const [index, icon] of unsafeIcons.entries()) {
+      const directoryName = `unsafe-icon-${index}`;
+      writeExtension(root, directoryName, manifest(directoryName, { icon }));
+    }
+    const result = await discoverInstalledExtensions(root);
+    assert.deepEqual(
+      result.discovered.map((extension) => extension.adapterId),
+      ["sibling"],
+    );
+    assert.equal(result.rejected.length, unsafeIcons.length);
+    for (const rejected of result.rejected) {
+      assert.equal(rejected.code, "extension_path_unsafe", rejected.directoryName);
+      assert.equal(rejected.field, "icon", rejected.directoryName);
+      assert.ok(!Object.hasOwn(rejected, "value"), "rejection must not carry the raw payload");
+    }
+    const serialized = JSON.stringify(result.rejected);
+    for (const icon of unsafeIcons) {
+      assert.ok(!serialized.includes(icon), `rejection leaked raw icon path ${icon}`);
+    }
+  });
+});
+
+test("rejects invalid optional author and license metadata with bounded field names", async () => {
+  await withTempRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(root, "sibling", manifest("sibling"));
+    writeExtension(root, "empty-author", manifest("empty-author", { author: "" }));
+    writeExtension(root, "invalid-license-type", manifest("invalid-license-type", { license: 42 }));
+    writeExtension(root, "overlong-author", manifest("overlong-author", { author: "a".repeat(129) }));
+    writeExtension(root, "overlong-license", manifest("overlong-license", { license: "l".repeat(65) }));
+    const result = await discoverInstalledExtensions(root);
+    assert.deepEqual(
+      result.discovered.map((extension) => extension.adapterId),
+      ["sibling"],
+    );
+    assert.deepEqual(result.rejected, [
+      { directoryName: "empty-author", code: "extension_manifest_invalid", field: "author" },
+      { directoryName: "invalid-license-type", code: "extension_manifest_invalid", field: "license" },
+      { directoryName: "overlong-author", code: "extension_manifest_invalid", field: "author" },
+      { directoryName: "overlong-license", code: "extension_manifest_invalid", field: "license" },
     ]);
   });
 });

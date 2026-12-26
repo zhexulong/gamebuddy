@@ -21,7 +21,7 @@ const SESSION_COOKIE = "gb_shell_session";
 const SESSION_TOKEN = "shell-session-token";
 const CSRF_TOKEN = "shell-csrf-token";
 const SESSION: TestSession = Object.freeze({ csrf: CSRF_TOKEN });
-const ATTACHED_MESSAGE = "External Host is running; close or update it from the terminal that started it.";
+const ATTACHED_MESSAGE = "后台服务当前由另一个启动窗口运行。请先关闭那个窗口，再尝试退出或更新。";
 
 function hasSessionCookie(cookieHeader: string | undefined): boolean {
   if (cookieHeader === undefined) return false;

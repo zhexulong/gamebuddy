@@ -1315,7 +1315,6 @@ export function createTavernManagementDialogueWebRequestHandler(
   let browser: BrowserSession | undefined;
   let previousBrowser: BrowserSession | undefined;
   let previousBrowserGraceExpiresAtMs = 0;
-  let hardWallExpiresAtMs: number | undefined;
   let bootstrapUsed = false;
   let renewalBootstrapToken: RenewalBootstrapToken | undefined;
   let consumedRenewalBootstrapToken: string | undefined;
@@ -1940,11 +1939,10 @@ export function createTavernManagementDialogueWebRequestHandler(
         const session = Object.freeze({
           bearer: randomToken(),
           csrf: randomToken(),
-          expiresAtMs: hardWallExpiresAtMs ?? nowMs + BROWSER_TTL_MS,
+          expiresAtMs: nowMs + BROWSER_TTL_MS,
         });
         const rotatedOut = browser;
         browser = session;
-        hardWallExpiresAtMs = session.expiresAtMs;
         if (rotatedOut !== undefined && rotatedOut.expiresAtMs > nowMs) {
           previousBrowser = rotatedOut;
           previousBrowserGraceExpiresAtMs = nowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
@@ -3165,7 +3163,6 @@ export function createTavernManagementDialogueWebRequestHandler(
         browser = undefined;
         previousBrowser = undefined;
         previousBrowserGraceExpiresAtMs = 0;
-        hardWallExpiresAtMs = undefined;
         renewalBootstrapToken = undefined;
         await Promise.allSettled([...activeDispatches]);
         // The standalone mount is the owner of these services, so it drains

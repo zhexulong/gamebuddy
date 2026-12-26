@@ -985,7 +985,7 @@ export type ComposedReferenceGameBrowserRequestHandler = Readonly<{
   /**
    * Mints a short-TTL, single-use renewal bootstrap token for the internal Host control seam.
    * It is never published over HTTP; the launcher redeems it through the ordinary bootstrap route
-   * to rotate bearer/cookie/CSRF without restarting this Host or extending the two-hour hard wall.
+   * to rotate bearer/cookie/CSRF and slide the new session's two-hour expiry forward from renewal time.
    */
   issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string;
   close(): Promise<void>;
@@ -1053,7 +1053,6 @@ export function createComposedReferenceGameBrowserRequestHandler(
   let session: BrowserSession | undefined;
   let previousSession: BrowserSession | undefined;
   let previousSessionGraceExpiresAtMs = 0;
-  let hardWallExpiresAtMs: number | undefined;
   let renewalBootstrapToken: RenewalBootstrapToken | undefined;
   let consumedRenewalBootstrapToken: string | undefined;
   const readNow = (): number => (options.now === undefined ? Date.now() : options.now());
@@ -1358,8 +1357,8 @@ export function createComposedReferenceGameBrowserRequestHandler(
       bearerToken: randomBytes(32).toString("base64url"),
       csrfToken: randomBytes(32).toString("base64url"),
       lifecycleSessionId: randomBytes(32).toString("base64url"),
-      // Rotation does not restart the two-hour hard wall: every successor inherits the same absolute expiry.
-      expiresAtMs: hardWallExpiresAtMs ?? nowMs + SESSION_DURATION_MS,
+      // Each session carries its own two-hour TTL; active renewal slides the expiry forward from now.
+      expiresAtMs: nowMs + SESSION_DURATION_MS,
     };
 
     try {
@@ -1367,7 +1366,6 @@ export function createComposedReferenceGameBrowserRequestHandler(
       const rotatedOut = currentSession();
       const commitNowMs = readNow();
       session = candidateSession;
-      hardWallExpiresAtMs = candidateSession.expiresAtMs;
       if (rotatedOut !== undefined) {
         previousSession = rotatedOut;
         previousSessionGraceExpiresAtMs = commitNowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
@@ -1842,7 +1840,6 @@ export function createComposedReferenceGameBrowserRequestHandler(
       session = undefined;
       previousSession = undefined;
       previousSessionGraceExpiresAtMs = 0;
-      hardWallExpiresAtMs = undefined;
       renewalBootstrapToken = undefined;
       // The push connections hold no session themselves, so they end here rather than when the socket dies: a
       // closed handler stops answering on every stream it opened.

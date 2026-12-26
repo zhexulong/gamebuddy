@@ -3329,7 +3329,7 @@ test("a stale persona, scenario or greeting save names the record that moved, no
   }
 });
 
-test("management broker rotates with a bounded single-use renewal token, keeps the hard wall, and grants only GET grace to the previous session", async () => {
+test("management broker rotates with a bounded single-use renewal token, slides active renewal, and grants only GET grace to the previous session", async () => {
   let nowMs = 1_000_000;
   const recorder = { lists: 0, renames: 0, draftReads: 0, draftSaves: 0, draftDiscards: 0, closes: 0 };
   const handler = createTavernManagementDialogueWebRequestHandler({
@@ -3376,7 +3376,8 @@ test("management broker rotates with a bounded single-use renewal token, keeps t
     const newCookie = rotated.headers.get("Set-Cookie")!.split(";", 1)[0]!;
     assert.notEqual(newCookie, oldCookie);
     assert.notEqual(rotatedRoot.csrfToken, initialRoot.csrfToken);
-    assert.equal(rotatedRoot.browserSession.expiresAtMs, initialRoot.browserSession.expiresAtMs);
+    assert.equal(rotatedRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(rotatedRoot.browserSession.expiresAtMs > initialRoot.browserSession.expiresAtMs);
 
     const replayRenewal = await bootstrapWith(renewal);
     assert.equal(replayRenewal.status, 401);
@@ -3450,6 +3451,83 @@ test("management broker rotates with a bounded single-use renewal token, keeps t
 
     const crossPortBootstrap = await bootstrapWith(token, { "sec-fetch-site": "same-site" });
     assert.equal(crossPortBootstrap.status, 401);
+  } finally {
+    await handler.close();
+  }
+});
+
+test("management broker slides active renewal at 1h55m and 3h50m past hour 4 and rejects expired sessions", async () => {
+  let nowMs = 1_000_000;
+  const recorder = { lists: 0, renames: 0, draftReads: 0, draftSaves: 0, draftDiscards: 0, closes: 0 };
+  const handler = createTavernManagementDialogueWebRequestHandler({
+    managementStateFacade: facade,
+    managementService: service(recorder),
+    worldInfoService: worldInfoService(),
+    profile,
+    playerPreferenceStore: voicePreferenceStore,
+    bootstrapToken: token,
+    now: () => nowMs,
+  });
+  const bootstrapWith = async (submitted: string) => {
+    const output = new ControlledResponse("finish");
+    await dispatch(
+      handler,
+      request(
+        "POST",
+        "/api/tavern/v1/bootstrap",
+        { origin: "http://127.0.0.1:7331" },
+        { apiVersion: 1, bootstrapToken: submitted },
+      ),
+      output,
+    );
+    return output;
+  };
+  const readState = async (cookie: string) => {
+    const output = new ControlledResponse("finish");
+    await dispatch(
+      handler,
+      request("GET", "/api/tavern/v1/state", { cookie, "sec-fetch-site": "same-origin" }),
+      output,
+    );
+    return output;
+  };
+  try {
+    const startMs = nowMs;
+    const initial = await bootstrapWith(token);
+    assert.equal(initial.status, 200);
+    const initialRoot = JSON.parse(initial.body) as { browserSession: { expiresAtMs: number } };
+    assert.equal(initialRoot.browserSession.expiresAtMs, startMs + 7_200_000);
+    const initialCookie = initial.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+
+    nowMs = startMs + 6_900_000;
+    const firstRotated = await bootstrapWith(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(firstRotated.status, 200);
+    const firstRoot = JSON.parse(firstRotated.body) as { browserSession: { expiresAtMs: number } };
+    assert.equal(firstRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(firstRoot.browserSession.expiresAtMs > startMs + 7_200_000);
+    const firstCookie = firstRotated.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(firstCookie)).status, 200);
+    assert.equal((await readState(initialCookie)).status, 200);
+
+    nowMs += 30_001;
+    assert.equal((await readState(initialCookie)).status, 401);
+    assert.equal((await readState(firstCookie)).status, 200);
+
+    nowMs = startMs + 13_800_000;
+    const secondRotated = await bootstrapWith(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(secondRotated.status, 200);
+    const secondRoot = JSON.parse(secondRotated.body) as { browserSession: { expiresAtMs: number } };
+    assert.equal(secondRoot.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(secondRoot.browserSession.expiresAtMs > startMs + 14_400_000);
+    const secondCookie = secondRotated.headers.get("Set-Cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(secondCookie)).status, 200);
+
+    nowMs = startMs + 14_400_000;
+    assert.equal((await readState(secondCookie)).status, 200);
+    assert.equal((await readState(firstCookie)).status, 401);
+
+    nowMs = secondRoot.browserSession.expiresAtMs;
+    assert.equal((await readState(secondCookie)).status, 401);
   } finally {
     await handler.close();
   }

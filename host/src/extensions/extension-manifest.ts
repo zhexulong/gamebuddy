@@ -19,6 +19,9 @@ const EXTENSION_MANIFEST_KEYS = Object.freeze([
   "minHostVersion",
   "description",
   "homepage",
+  "author",
+  "license",
+  "icon",
 ] as const);
 const EXTENSION_MANIFEST_REQUIRED_KEYS = Object.freeze([
   "schema",
@@ -52,13 +55,16 @@ export type ExtensionManifest = Readonly<{
   minHostVersion: string;
   description?: string;
   homepage?: string;
+  author?: string;
+  license?: string;
+  icon?: string;
 }>;
 
 export type ExtensionPermissionSummary = Readonly<Record<GameAdapterCapability, boolean>>;
 
 export type ExtensionManifestValidationResult =
   | Readonly<{ ok: true; manifest: ExtensionManifest }>
-  | Readonly<{ ok: false; code: ExtensionManifestErrorCode }>;
+  | Readonly<{ ok: false; code: ExtensionManifestErrorCode; field?: string }>;
 
 export function deriveExtensionPermissionSummary(
   capabilities: readonly GameAdapterCapability[],
@@ -71,33 +77,42 @@ export function deriveExtensionPermissionSummary(
 export function validateExtensionManifestShape(value: unknown): ExtensionManifestValidationResult {
   if (!isPlainRecord(value)) return invalid();
   if (!hasExactAllowedKeys(value)) return invalid();
-  if (value.schema !== EXTENSION_MANIFEST_SCHEMA) return invalid();
+  if (value.schema !== EXTENSION_MANIFEST_SCHEMA) return invalid("schema");
 
   const adapterId = value.adapterId;
-  if (typeof adapterId !== "string" || !EXTENSION_ADAPTER_ID_PATTERN.test(adapterId)) return invalid();
+  if (typeof adapterId !== "string" || !EXTENSION_ADAPTER_ID_PATTERN.test(adapterId)) return invalid("adapterId");
 
   const displayName = boundedString(value.displayName, 200);
+  if (displayName === null) return invalid("displayName");
   const version = boundedString(value.version, 128);
+  if (version === null) return invalid("version");
   const minHostVersion = boundedString(value.minHostVersion, 128);
-  if (displayName === null || version === null || minHostVersion === null) return invalid();
+  if (minHostVersion === null) return invalid("minHostVersion");
 
   if (value.adapterProtocolVersion !== GAME_ADAPTER_PROTOCOL_VERSION) {
     return typeof value.adapterProtocolVersion === "number"
-      ? rejected("extension_protocol_version_unsupported")
-      : invalid();
+      ? rejected("extension_protocol_version_unsupported", "adapterProtocolVersion")
+      : invalid("adapterProtocolVersion");
   }
 
-  const entrypoint = safeEntrypoint(value.entrypoint);
-  if (entrypoint === null) return rejected("extension_path_unsafe");
+  const entrypoint = safeRelativePath(value.entrypoint);
+  if (entrypoint === null) return rejected("extension_path_unsafe", "entrypoint");
 
   const capabilities = validatedCapabilities(value.capabilities);
   if (!capabilities.ok) return capabilities;
 
   const description = optionalBoundedString(value, "description", 2000);
-  if (description === null) return invalid();
+  if (description === null) return invalid("description");
 
   const homepage = validatedHomepage(value);
-  if (homepage === null) return invalid();
+  if (homepage === null) return invalid("homepage");
+
+  const author = optionalBoundedString(value, "author", 128);
+  if (author === null) return invalid("author");
+  const license = optionalBoundedString(value, "license", 64);
+  if (license === null) return invalid("license");
+  const icon = optionalSafePath(value, "icon");
+  if (icon === null) return rejected("extension_path_unsafe", "icon");
 
   const manifest: ExtensionManifest = Object.freeze({
     schema: EXTENSION_MANIFEST_SCHEMA,
@@ -110,6 +125,9 @@ export function validateExtensionManifestShape(value: unknown): ExtensionManifes
     minHostVersion,
     ...(description === undefined ? {} : { description }),
     ...(homepage === undefined ? {} : { homepage }),
+    ...(author === undefined ? {} : { author }),
+    ...(license === undefined ? {} : { license }),
+    ...(icon === undefined ? {} : { icon }),
   });
   return Object.freeze({ ok: true as const, manifest });
 }
@@ -117,7 +135,7 @@ export function validateExtensionManifestShape(value: unknown): ExtensionManifes
 export function validateExtensionManifest(value: unknown, directoryName: string): ExtensionManifestValidationResult {
   const shape = validateExtensionManifestShape(value);
   if (!shape.ok) return shape;
-  if (shape.manifest.adapterId !== directoryName) return rejected("extension_id_mismatch");
+  if (shape.manifest.adapterId !== directoryName) return rejected("extension_id_mismatch", "adapterId");
   return shape;
 }
 
@@ -126,17 +144,18 @@ type ValidatedCapabilities =
   | Readonly<{
       ok: false;
       code: ExtensionManifestErrorCode;
+      field?: string;
     }>;
 
 function validatedCapabilities(value: unknown): ValidatedCapabilities {
   if (!Array.isArray(value) || value.length === 0 || value.length > GAME_ADAPTER_CAPABILITIES.length)
-    return rejected("extension_manifest_invalid");
+    return rejected("extension_manifest_invalid", "capabilities");
   const seen = new Set<string>();
   const capabilities: GameAdapterCapability[] = [];
   for (const candidate of value) {
-    if (typeof candidate !== "string") return rejected("extension_manifest_invalid");
-    if (!EXTENSION_CAPABILITY_SET.has(candidate)) return rejected("extension_capability_unknown");
-    if (seen.has(candidate)) return rejected("extension_manifest_invalid");
+    if (typeof candidate !== "string") return rejected("extension_manifest_invalid", "capabilities");
+    if (!EXTENSION_CAPABILITY_SET.has(candidate)) return rejected("extension_capability_unknown", "capabilities");
+    if (seen.has(candidate)) return rejected("extension_manifest_invalid", "capabilities");
     seen.add(candidate);
     capabilities.push(candidate as GameAdapterCapability);
   }
@@ -156,7 +175,12 @@ function validatedHomepage(value: Record<string, unknown>): string | null | unde
   return homepage;
 }
 
-function safeEntrypoint(value: unknown): string | null {
+function optionalSafePath(value: Record<string, unknown>, key: string): string | null | undefined {
+  if (!Object.hasOwn(value, key)) return undefined;
+  return safeRelativePath(value[key]);
+}
+
+function safeRelativePath(value: unknown): string | null {
   if (typeof value !== "string" || value.length === 0 || value.length > 512 || /[\u0000-\u001f\u007f]/u.test(value))
     return null;
   const normalized = value.replaceAll("\\", "/");
@@ -203,10 +227,13 @@ function optionalBoundedString(
   return boundedString(value[key], maximumLength);
 }
 
-function rejected(code: ExtensionManifestErrorCode): Readonly<{ ok: false; code: ExtensionManifestErrorCode }> {
-  return Object.freeze({ ok: false as const, code });
+function rejected(
+  code: ExtensionManifestErrorCode,
+  field?: string,
+): Readonly<{ ok: false; code: ExtensionManifestErrorCode; field?: string }> {
+  return Object.freeze(field === undefined ? { ok: false as const, code } : { ok: false as const, code, field });
 }
 
-function invalid(): Readonly<{ ok: false; code: ExtensionManifestErrorCode }> {
-  return rejected("extension_manifest_invalid");
+function invalid(field?: string): Readonly<{ ok: false; code: ExtensionManifestErrorCode; field?: string }> {
+  return rejected("extension_manifest_invalid", field);
 }

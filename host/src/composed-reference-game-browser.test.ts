@@ -1511,7 +1511,7 @@ test("the settings capability owns its route path, operation ids and refusal map
   }
 });
 
-test("composed broker rotates with a short-lived single-use renewal token, keeps the two-hour hard wall, and bounds the previous-session grace window", async () => {
+test("composed broker rotates with a short-lived single-use renewal token, slides active renewal, and bounds the previous-session grace window", async () => {
   let nowMs = 1_000_000;
   const handler = createComposedReferenceGameBrowserRequestHandler({
     profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithDiscovery }),
@@ -1554,7 +1554,8 @@ test("composed broker rotates with a short-lived single-use renewal token, keeps
     const newCookie = rotated.headers.get("set-cookie")!.split(";", 1)[0]!;
     assert.notEqual(newCookie, oldCookie);
     assert.notEqual(rotatedRoot.chat.csrfToken, initialRoot.chat.csrfToken);
-    assert.equal(rotatedRoot.chat.browserSession.expiresAtMs, initialRoot.chat.browserSession.expiresAtMs);
+    assert.equal(rotatedRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(rotatedRoot.chat.browserSession.expiresAtMs > initialRoot.chat.browserSession.expiresAtMs);
 
     // Single-use renewal replay and initial-token replay both answer the consumed branch.
     const replayRenewal = await rawPost(
@@ -1639,6 +1640,81 @@ test("composed broker rotates with a short-lived single-use renewal token, keeps
     );
     assert.equal(expiredClamped.status, 401);
     assert.equal(expiredClamped.cause, "bootstrap_token_expired");
+  } finally {
+    await server.close();
+  }
+});
+
+test("composed broker slides active renewal at 1h55m and 3h50m past hour 4 and rejects expired sessions", async () => {
+  let nowMs = 1_000_000;
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile: gameProfileWithDiscovery }),
+    bootstrapToken,
+    now: () => nowMs,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+    gameDiscovery: {
+      read: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      confirm: async () => ({ apiVersion: 1, status: "registered" }),
+      retry: async () => ({ apiVersion: 1, candidates: [], diagnostics: [] }),
+      cancel: async () => ({ apiVersion: 1, status: "cancelled" }),
+      manualPicker: async () => ({ apiVersion: 1, status: "accepted" }),
+    },
+  });
+  const server = await start(handler);
+  const renewalBootstrap = async (updatedToken: string) =>
+    await fetch(`${server.origin}/api/composed-reference-game/v1/bootstrap`, {
+      method: "POST",
+      headers: { origin: server.origin, "content-type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: updatedToken }),
+    });
+  const readState = async (cookie: string) =>
+    await fetch(`${server.origin}/api/composed-reference-game/v1/state`, {
+      headers: { origin: server.origin, cookie },
+    });
+  try {
+    const startMs = nowMs;
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const initialRoot = (await initial.json()) as {
+      chat: { browserSession: { expiresAtMs: number } };
+    };
+    assert.equal(initialRoot.chat.browserSession.expiresAtMs, startMs + 7_200_000);
+    const initialCookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+
+    nowMs = startMs + 6_900_000;
+    const firstRotated = await renewalBootstrap(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(firstRotated.status, 200);
+    const firstRoot = (await firstRotated.json()) as {
+      chat: { browserSession: { expiresAtMs: number } };
+    };
+    assert.equal(firstRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(firstRoot.chat.browserSession.expiresAtMs > startMs + 7_200_000);
+    const firstCookie = firstRotated.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(firstCookie)).status, 200);
+    assert.equal((await readState(initialCookie)).status, 200);
+
+    nowMs += 30_001;
+    assert.equal((await readState(initialCookie)).status, 401);
+    assert.equal((await readState(firstCookie)).status, 200);
+
+    nowMs = startMs + 13_800_000;
+    const secondRotated = await renewalBootstrap(handler.issueRenewalBootstrapToken({ ttlMs: 2_000 }));
+    assert.equal(secondRotated.status, 200);
+    const secondRoot = (await secondRotated.json()) as {
+      chat: { browserSession: { expiresAtMs: number } };
+    };
+    assert.equal(secondRoot.chat.browserSession.expiresAtMs, nowMs + 7_200_000);
+    assert.ok(secondRoot.chat.browserSession.expiresAtMs > startMs + 14_400_000);
+    const secondCookie = secondRotated.headers.get("set-cookie")!.split(";", 1)[0]!;
+    assert.equal((await readState(secondCookie)).status, 200);
+
+    nowMs = startMs + 14_400_000;
+    assert.equal((await readState(secondCookie)).status, 200);
+    assert.equal((await readState(firstCookie)).status, 401);
+
+    nowMs = secondRoot.chat.browserSession.expiresAtMs;
+    assert.equal((await readState(secondCookie)).status, 401);
   } finally {
     await server.close();
   }

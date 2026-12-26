@@ -6,8 +6,7 @@ export type ShellAction = (typeof SHELL_ACTIONS)[number];
 
 export const SHELL_CONTROL_ROUTE_PREFIX = "/api/shell/v1/";
 const MAX_SHELL_CONTROL_BODY_BYTES = 512;
-const ATTACHED_EXTERNAL_HOST_MESSAGE =
-  "External Host is running; close or update it from the terminal that started it.";
+const ATTACHED_EXTERNAL_HOST_MESSAGE = "后台服务当前由另一个启动窗口运行。请先关闭那个窗口，再尝试退出或更新。";
 
 export interface ShellControlPort {
   readonly owner: "spawned" | "attached";

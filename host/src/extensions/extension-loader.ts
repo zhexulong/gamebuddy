@@ -28,6 +28,7 @@ export type DiscoveredExtension = ExtensionManifest &
 export type RejectedExtension = Readonly<{
   directoryName: string;
   code: ExtensionRejectionCode;
+  field?: string;
 }>;
 
 export type ExtensionDiscoveryResult = Readonly<{
@@ -88,7 +89,8 @@ async function resolveCandidates(
   for (const candidate of candidates) {
     const key = normalizedId(candidate.manifest.adapterId);
     if (candidate.manifest.adapterId === candidate.directoryName) {
-      if (claimed.has(key)) rejected.push({ directoryName: candidate.directoryName, code: "extension_id_conflict" });
+      if (claimed.has(key))
+        rejected.push({ directoryName: candidate.directoryName, code: "extension_id_conflict", field: "adapterId" });
       else {
         claimed.set(key, candidate.directoryName);
         owners.push(candidate);
@@ -101,14 +103,14 @@ async function resolveCandidates(
     const key = normalizedId(candidate.manifest.adapterId);
     const code: ExtensionRejectionCode = claimed.has(key) ? "extension_id_conflict" : "extension_id_mismatch";
     if (!claimed.has(key)) claimed.set(key, candidate.directoryName);
-    rejected.push({ directoryName: candidate.directoryName, code });
+    rejected.push({ directoryName: candidate.directoryName, code, field: "adapterId" });
   }
 
   const discovered: DiscoveredExtension[] = [];
   for (const candidate of owners) {
     const rejection = await verifyEntrypoint(candidate.extensionDir, candidate.manifest.entrypoint);
     if (rejection === null) discovered.push(discoveredExtension(candidate.manifest));
-    else rejected.push({ directoryName: candidate.directoryName, code: rejection });
+    else rejected.push({ directoryName: candidate.directoryName, code: rejection, field: "entrypoint" });
   }
   return discovered.sort((left, right) => compareText(left.adapterId, right.adapterId));
 }
@@ -175,7 +177,7 @@ async function readCandidateManifest(extensionDir: string, directoryName: string
     );
   }
   const validated = validateExtensionManifestShape(parsed);
-  if (!validated.ok) return rejectedOutcome(directoryName, validated.code);
+  if (!validated.ok) return rejectedOutcome(directoryName, validated.code, validated.field);
   return { kind: "candidate", candidate: { directoryName, extensionDir, manifest: validated.manifest } };
 }
 
@@ -213,8 +215,11 @@ function resultOf(
   });
 }
 
-function rejectedOutcome(directoryName: string, code: ExtensionRejectionCode): CandidateOutcome {
-  return Object.freeze({ kind: "rejected" as const, rejected: Object.freeze({ directoryName, code }) });
+function rejectedOutcome(directoryName: string, code: ExtensionRejectionCode, field?: string): CandidateOutcome {
+  const rejected: RejectedExtension = Object.freeze(
+    field === undefined ? { directoryName, code } : { directoryName, code, field },
+  );
+  return Object.freeze({ kind: "rejected" as const, rejected });
 }
 
 function rootRejection(root: string, code: ExtensionRejectionCode): RejectedExtension {
