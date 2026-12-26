@@ -181,6 +181,10 @@ function prepareRun(paths, values) {
     gameDir: values["game-dir"] ?? process.env.GB_SHOTS_GAME_DIR ?? "D:\\Steam\\steamapps\\common\\Stardew Valley",
     edgeExe:
       values.edge ?? process.env.GB_SHOTS_EDGE ?? "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    tauriExe:
+      typeof values.tauri === "string" && values.tauri.length > 0
+        ? values.tauri
+        : (process.env.GB_SHOTS_TAURI_EXE ?? null),
     cdpPort: Number(values["cdp-port"] ?? process.env.GB_SHOTS_CDP_PORT ?? prior?.cdpPort ?? 9341),
     // 0 is the default: a held port is refused by name at once. A caller that knows a sibling run is
     // finishing may ask to wait, and the wait prints the holder and the whole budget.
