@@ -274,6 +274,10 @@ async function activateSurface(page, label) {
     if ((await openDrawer.count()) > 0) {
       const openTestId = await openDrawer.first().getAttribute("data-testid").catch(() => null);
       if (openTestId === "chats-surface") return "sessions-drawer";
+      if ((await page.locator('[data-testid="opening-picker"]').count()) > 0) {
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(150);
+      }
       await page.keyboard.press("Escape");
       const closed = await openDrawer
         .first()
@@ -289,6 +293,10 @@ async function activateSurface(page, label) {
     return "sessions-drawer";
   }
   if ((await openDrawer.count()) > 0) {
+    if ((await page.locator('[data-testid="opening-picker"]').count()) > 0) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(150);
+    }
     await page.keyboard.press("Escape");
     const closed = await openDrawer
       .first()
@@ -465,6 +473,7 @@ async function waitForPanelSettled(page, { name, panel, settledStates, timeoutMs
  */
 const conversationShown = () => {
   if (document.querySelector('[data-testid="chat-surface"]') === null) return false;
+  if (document.querySelector('dialog.context-panel[open]') !== null) return false;
   const panel = new URLSearchParams(window.location.hash.slice(1)).get("panel");
   return panel === null || panel === "chat";
 };

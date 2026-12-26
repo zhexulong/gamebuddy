@@ -7,7 +7,6 @@ const { connect, reporter, SHOTS, PAGE_HELPERS, shot, observe, observationStart 
 const SURFACES = [
   { key: "chat", label: "聊天", testid: "chat-surface" },
   { key: "game", label: "游戏", testid: "game-surface" },
-  { key: "chats", label: "会话", testid: "chats-surface" },
   { key: "characters", label: "角色", testid: "characters-surface" },
   { key: "settings", label: "设置", testid: "settings-surface" },
   { key: "memory", label: "记忆", testid: "memory-surface" },

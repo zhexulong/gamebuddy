@@ -7,14 +7,14 @@ const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observ
 const SURFACES = [
   { key: "chat", label: "聊天", testid: "chat-surface" },
   { key: "game", label: "游戏", testid: "game-surface" },
-  { key: "chats", label: "会话", testid: "chats-surface" },
   { key: "characters", label: "角色", testid: "characters-surface" },
   { key: "settings", label: "设置", testid: "settings-surface" },
   { key: "memory", label: "记忆", testid: "memory-surface" },
 ];
 
 const sweep = (testid) => {
-  const surface = document.querySelector(`section[data-testid="${testid}"]`);
+  const surface = document.querySelector(`[data-testid="${testid}"]`);
+  if (surface === null) return { testid, present: false };
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     const style = getComputedStyle(el);
