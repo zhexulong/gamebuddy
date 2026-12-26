@@ -1234,6 +1234,7 @@ export async function startDesktopPresentationAdmission(
       inspector,
       // The immutable browser artifact destination of one Host generation.
       artifactRoot: resolve(input.hostArtifactRoot, "browser", "tavern", "v1"),
+      extensionsRoot: join(input.manifest.runtimeRoot, "extensions"),
       // The management domains' services: the composed shell serves the Chats,
       // drafts, Memory, World Info, Settings, Characters, Persona/Scenario/
       // Greeting and card-import routes under /api/tavern/v1/ from them.

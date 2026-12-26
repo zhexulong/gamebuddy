@@ -86,6 +86,8 @@ export type ComposedReferenceGameStaticShellCompositionOptions = Readonly<{
   lifecycleActivationBindingSink?: ComposedReferenceGameBrowserLifecycleActivationBindingSink;
   /** The game-specific settings capability injected into the composed Game broker. */
   gameSettings?: GameSettingsCapabilityV1;
+  /** The runtime root's extension directory, forwarded to the composed Game broker's discovery route. */
+  extensionsRoot?: string;
 }>;
 
 export type ComposedReferenceGameStaticShellComposition = Readonly<{
@@ -151,6 +153,7 @@ export async function startComposedReferenceGameStaticShellComposition(
           }),
         }),
     ...(options.gameSettings === undefined ? {} : { gameSettings: options.gameSettings }),
+    ...(options.extensionsRoot === undefined ? {} : { extensionsRoot: options.extensionsRoot }),
   });
   const referenceHandler = createReferencePipelineDialogueWebDelegatedHandler({
     profile: options.profile.tavernProfile,

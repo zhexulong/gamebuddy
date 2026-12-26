@@ -29,6 +29,7 @@ const COMPOSED_REFERENCE_GAME_PROFILE_ID = "gamebuddy.composed.reference-game" a
 const COMPOSED_REFERENCE_GAME_TAVERN_PROFILE_ID = "gamebuddy.chat-core.reference-pipeline" as const;
 const COMPOSED_REFERENCE_GAME_PROFILE_ID_GAME = "gamebuddy.game.preview" as const;
 const GAME_EVENTS_PATH = "/api/composed-reference-game/v1/events";
+const EXTENSIONS_PATH = "/api/composed-reference-game/v1/extensions";
 
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const OPAQUE_HANDLE_PATTERN = /^[A-Za-z0-9_-]{22,128}$/;
@@ -59,6 +60,44 @@ const CONNECTION_STATUSES = [
 ] as const;
 const OUTCOMES = ["none", "succeeded", "failed", "cancelled"] as const;
 const ACTION_AUTHORITY_STATUSES = ["unavailable", "active", "paused"] as const;
+const EXTENSION_CAPABILITIES = [
+  "install",
+  "session",
+  "action",
+  "observation",
+  "speech",
+  "settings",
+  "presentation",
+] as const;
+export type ComposedExtensionCapabilityV1 = (typeof EXTENSION_CAPABILITIES)[number];
+export type ComposedExtensionPermissionSummaryV1 = Readonly<Record<ComposedExtensionCapabilityV1, boolean>>;
+const EXTENSION_REJECTION_CODES = [
+  "extension_manifest_invalid",
+  "extension_manifest_too_large",
+  "extension_id_mismatch",
+  "extension_path_unsafe",
+  "extension_capability_unknown",
+  "extension_protocol_version_unsupported",
+  "extension_id_conflict",
+  "extension_manifest_missing",
+  "extension_entrypoint_missing",
+  "extension_entrypoint_not_regular_file",
+  "extension_read_failed",
+] as const;
+export type ComposedExtensionRejectionCodeV1 = (typeof EXTENSION_REJECTION_CODES)[number];
+const EXTENSIONS_DISCOVERY_KEYS = ["apiVersion", "configured", "extensions", "rejected"] as const;
+const INSTALLED_EXTENSION_KEYS = [
+  "adapterId",
+  "displayName",
+  "version",
+  "capabilities",
+  "permissionSummary",
+  "enabled",
+] as const;
+const REJECTED_EXTENSION_ALLOWED_KEYS: ReadonlySet<string> = new Set(["directoryName", "code", "field"]);
+const EXTENSION_ADAPTER_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/u;
+const EXTENSION_FIELD_PATTERN = /^[A-Za-z][A-Za-z0-9]*$/u;
+const EXTENSION_CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f]/u;
 const INSTALLATION_DISCOVERY_KEYS = ["apiVersion", "candidates", "diagnostics"] as const;
 /**
  * A candidate's required members, and the members the contract declares `Type.Optional`.
@@ -207,6 +246,91 @@ const GAME_CAPABILITY_NOT_MEASURED_KEYS = ["status", "reason"] as const;
  * reason and no count at all: a count beside an unmeasured reading is the panel stating a number nobody produced, which
  * is what `{available: false, count: 0}` did on every reply.
  */
+function isControlFreeBoundedString(value: unknown, minimum: number, maximum: number): value is string {
+  return isBoundedString(value, minimum, maximum) && !EXTENSION_CONTROL_CHARACTER_PATTERN.test(value);
+}
+
+function validateInstalledExtension(value: unknown): ComposedInstalledExtensionV1 {
+  const invalid = () => new ComposedReferenceGameProtocolError("invalid_extensions_discovery");
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, INSTALLED_EXTENSION_KEYS) ||
+    value.enabled !== false ||
+    typeof value.adapterId !== "string" ||
+    !EXTENSION_ADAPTER_ID_PATTERN.test(value.adapterId) ||
+    !isControlFreeBoundedString(value.displayName, 1, 200) ||
+    !isControlFreeBoundedString(value.version, 1, 128) ||
+    !Array.isArray(value.capabilities) ||
+    value.capabilities.length === 0 ||
+    value.capabilities.length > EXTENSION_CAPABILITIES.length ||
+    !isRecord(value.permissionSummary) ||
+    !hasExactKeys(value.permissionSummary, EXTENSION_CAPABILITIES)
+  )
+    throw invalid();
+  const capabilities: ComposedExtensionCapabilityV1[] = [];
+  const declared = new Set<ComposedExtensionCapabilityV1>();
+  for (const capability of value.capabilities) {
+    if (!isOneOf(capability, EXTENSION_CAPABILITIES)) throw invalid();
+    if (declared.has(capability)) throw invalid();
+    declared.add(capability);
+    capabilities.push(capability);
+  }
+  const permissionSummary = {} as Record<ComposedExtensionCapabilityV1, boolean>;
+  for (const capability of EXTENSION_CAPABILITIES) {
+    const permitted = value.permissionSummary[capability];
+    if (typeof permitted !== "boolean" || permitted !== declared.has(capability)) throw invalid();
+    permissionSummary[capability] = permitted;
+  }
+  return Object.freeze({
+    adapterId: value.adapterId,
+    displayName: value.displayName,
+    version: value.version,
+    capabilities: Object.freeze(capabilities),
+    permissionSummary: Object.freeze(permissionSummary),
+    enabled: false,
+  });
+}
+
+function validateRejectedExtension(value: unknown): ComposedRejectedExtensionV1 {
+  const invalid = () => new ComposedReferenceGameProtocolError("invalid_extensions_discovery");
+  if (
+    !isRecord(value) ||
+    !Object.keys(value).every((key) => REJECTED_EXTENSION_ALLOWED_KEYS.has(key)) ||
+    !isControlFreeBoundedString(value.directoryName, 1, 255) ||
+    !isOneOf(value.code, EXTENSION_REJECTION_CODES) ||
+    (value.field !== undefined &&
+      !(isControlFreeBoundedString(value.field, 1, 64) && EXTENSION_FIELD_PATTERN.test(value.field)))
+  )
+    throw invalid();
+  return Object.freeze(
+    value.field === undefined
+      ? { directoryName: value.directoryName, code: value.code }
+      : { directoryName: value.directoryName, code: value.code, field: value.field },
+  );
+}
+
+function validateExtensionsDiscovery(value: unknown): ComposedExtensionsDiscoveryV1 {
+  const invalid = () => new ComposedReferenceGameProtocolError("invalid_extensions_discovery");
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, EXTENSIONS_DISCOVERY_KEYS) ||
+    value.apiVersion !== 1 ||
+    typeof value.configured !== "boolean" ||
+    !Array.isArray(value.extensions) ||
+    !Array.isArray(value.rejected)
+  )
+    throw invalid();
+  const extensions = value.extensions.map(validateInstalledExtension);
+  const rejected = value.rejected.map(validateRejectedExtension);
+  if (!value.configured && (extensions.length > 0 || rejected.length > 0)) throw invalid();
+  return Object.freeze({
+    apiVersion: 1,
+    configured: value.configured,
+    extensions: Object.freeze(extensions),
+    rejected: Object.freeze(rejected),
+  });
+}
+
 function isCapabilitySummary(value: Record<string, unknown>): boolean {
   if (value.status === "published")
     return hasExactKeys(value, GAME_CAPABILITY_PUBLISHED_KEYS) && isSafeInteger(value.count, 0) && value.count <= 512;
@@ -525,6 +649,28 @@ export type StardewInstallationMutationV1 = Readonly<{
   companionMod?: (typeof COMPANION_MOD_OUTCOMES)[number];
 }>;
 
+export type ComposedInstalledExtensionV1 = Readonly<{
+  adapterId: string;
+  displayName: string;
+  version: string;
+  capabilities: readonly ComposedExtensionCapabilityV1[];
+  permissionSummary: ComposedExtensionPermissionSummaryV1;
+  enabled: false;
+}>;
+
+export type ComposedRejectedExtensionV1 = Readonly<{
+  directoryName: string;
+  code: ComposedExtensionRejectionCodeV1;
+  field?: string;
+}>;
+
+export type ComposedExtensionsDiscoveryV1 = Readonly<{
+  apiVersion: 1;
+  configured: boolean;
+  extensions: readonly ComposedInstalledExtensionV1[];
+  rejected: readonly ComposedRejectedExtensionV1[];
+}>;
+
 export type ComposedSessionRenewalV1 = Readonly<{
   csrfToken: string;
   expiresAtMs: number;
@@ -545,6 +691,8 @@ export type ComposedReferenceGameBrowserApi = Readonly<{
    * adopt a CSRF token.
    */
   readGameState(): Promise<GameBrowserStateV1>;
+  /** The installed extension manifests under the Host's extension root, discovered read-only. */
+  readExtensions(): Promise<ComposedExtensionsDiscoveryV1>;
   // source-expiry: wave3-settings-ui-split
   /** The player's own Stardew settings: the one settings route group the Game surface owns. */
   readStardewPlayerSettings(): Promise<StardewPlayerSettingsV1>;
@@ -1249,6 +1397,9 @@ export function createComposedReferenceGameBrowserApi(
       return exchange(fetchLike, "/api/composed-reference-game/v1/game", { method: "GET" }, (value) =>
         validateGameState(value, csrfToken),
       );
+    },
+    async readExtensions(): Promise<ComposedExtensionsDiscoveryV1> {
+      return exchange(fetchLike, EXTENSIONS_PATH, { method: "GET" }, validateExtensionsDiscovery);
     },
     async readStardewPlayerSettings(): Promise<StardewPlayerSettingsV1> {
       return exchange(

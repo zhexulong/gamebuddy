@@ -35,6 +35,7 @@ import {
   type GameEventV1,
 } from "./game-browser-contract/index.js";
 import type { GameEventStream, GameResyncReason } from "./game-browser/game-event-stream.js";
+import { discoverInstalledExtensions, type DiscoveredExtension } from "./extensions/extension-loader.js";
 
 export type ComposedReferenceGameBrowserReadContext = Readonly<{
   csrfToken: string;
@@ -110,6 +111,12 @@ export type ComposedReferenceGameBrowserRequestHandlerOptions = Readonly<{
    * provisioning block are not this surface's to show.
    */
   gameSettings?: GameSettingsCapabilityV1;
+  /**
+   * The directory extension manifests are discovered under. Absent means this
+   * mount publishes no extensions route configuration: the route still answers
+   * `configured: false` with empty arrays rather than inventing an empty root.
+   */
+  extensionsRoot?: string;
 }>;
 
 /**
@@ -145,6 +152,7 @@ const SESSION_RENEW_PATH = "/api/composed-reference-game/v1/session/renew";
 const STATE_PATH = "/api/composed-reference-game/v1/state";
 const GAME_PATH = "/api/composed-reference-game/v1/game";
 const GAME_EVENTS_PATH = "/api/composed-reference-game/v1/events";
+const EXTENSIONS_PATH = "/api/composed-reference-game/v1/extensions";
 const DISCOVERY_PATH = `${GAME_PATH}/installation/discovery`;
 const DISCOVERY_CONFIRM_PATH = `${DISCOVERY_PATH}/confirm`;
 const DISCOVERY_RETRY_PATH = `${DISCOVERY_PATH}/retry`;
@@ -734,7 +742,7 @@ type ComposedBrowserRoute = Readonly<{
 }>;
 
 /** The inbound kinds that carry no lifecycle admission. */
-type SessionRouteKind = "bootstrap" | "session_renew" | "state_read" | "game_read" | "game_events";
+type SessionRouteKind = "bootstrap" | "session_renew" | "state_read" | "game_read" | "game_events" | "extensions_read";
 
 /** What a route requires of the request body before its seam runs. */
 type RouteBody =
@@ -1449,6 +1457,48 @@ export function createComposedReferenceGameBrowserRequestHandler(
     }
   };
 
+  /**
+   * A discovered extension's safe, read-only projection. Only manifest fields
+   * the player may read cross the wire: no entrypoint, homepage, description or
+   * other free-form manifest text, and nothing is ever loaded or executed.
+   */
+  const projectDiscoveredExtension = (extension: DiscoveredExtension) =>
+    Object.freeze({
+      adapterId: extension.adapterId,
+      displayName: extension.displayName,
+      version: extension.version,
+      capabilities: extension.capabilities,
+      permissionSummary: extension.permissionSummary,
+      enabled: false as const,
+    });
+
+  const readExtensionsRoute = async (context: RouteRequest): Promise<void> => {
+    const readContext = await openSessionContext(context);
+    if (readContext === undefined) {
+      return;
+    }
+    if (options.extensionsRoot === undefined) {
+      sendJson(context.response, 200, {
+        apiVersion: 1,
+        configured: false,
+        extensions: [],
+        rejected: [],
+      });
+      return;
+    }
+    try {
+      const result = await discoverInstalledExtensions(options.extensionsRoot);
+      sendJson(context.response, 200, {
+        apiVersion: 1,
+        configured: true,
+        extensions: result.discovered.map(projectDiscoveredExtension),
+        rejected: result.rejected,
+      });
+    } catch {
+      sendProblem(context.response, 409, "state_unavailable");
+    }
+  };
+
   const readGameRoute = async (context: RouteRequest): Promise<void> => {
     const readContext = await openSessionContext(context);
     if (readContext === undefined) {
@@ -1742,6 +1792,7 @@ export function createComposedReferenceGameBrowserRequestHandler(
     state_read: { method: "GET", path: STATE_PATH, handle: readStateRoute },
     game_read: { method: "GET", path: GAME_PATH, handle: readGameRoute },
     game_events: { method: "GET", path: GAME_EVENTS_PATH, handle: readGameEventsRoute },
+    extensions_read: { method: "GET", path: EXTENSIONS_PATH, handle: readExtensionsRoute },
   } satisfies Record<SessionRouteKind, ComposedBrowserRoute>;
 
   // One lookup per request, and one admission operation per admitted shape: both are read from the declarations

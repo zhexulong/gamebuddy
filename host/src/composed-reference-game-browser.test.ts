@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { composeReferenceGameBrowserProfile } from "./composed-browser-contract/index.js";
 import {
@@ -13,6 +16,7 @@ import { createGameEventStream } from "./game-browser/game-event-stream.js";
 import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-contract/index.js";
 import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
 import { createStardewBrowserSettings } from "./composition/stardew/browser/settings.js";
+import { GAME_ADAPTER_CAPABILITIES } from "./game-adapter-contract/contract.js";
 
 const bootstrapToken = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
 const tavernProfile = composeTavernProfile({
@@ -1963,4 +1967,236 @@ test("POST /session/renew slides active session expiry past 2h and preserves 30s
   } finally {
     await server.close();
   }
+});
+
+const EXTENSIONS_PATH = "/api/composed-reference-game/v1/extensions";
+
+function extensionManifest(directoryName: string, overrides: Record<string, unknown> = {}) {
+  return {
+    schema: "gamebuddy-extension-manifest/v1",
+    adapterId: directoryName,
+    displayName: "Dialogue Only",
+    version: "1.2.3",
+    adapterProtocolVersion: 1,
+    entrypoint: "index.js",
+    capabilities: ["session", "observation", "speech"],
+    minHostVersion: "0.1.0",
+    ...overrides,
+  };
+}
+
+function writeExtension(
+  root: string,
+  directoryName: string,
+  document: unknown,
+  entrypointSource = "export const loaded = false;\n",
+): void {
+  const extensionDir = join(root, directoryName);
+  mkdirSync(extensionDir, { recursive: true });
+  writeFileSync(
+    join(extensionDir, "manifest.json"),
+    typeof document === "string" ? document : JSON.stringify(document),
+  );
+  writeFileSync(join(extensionDir, "index.js"), entrypointSource);
+}
+
+async function withTempExtensionsRoot(run: (base: string, root: string) => Promise<void>): Promise<void> {
+  const base = mkdtempSync(join(tmpdir(), "gamebuddy-composed-extensions-"));
+  try {
+    await run(base, join(base, "extensions"));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+async function readExtensions(origin: string, cookie: string) {
+  return await fetch(`${origin}${EXTENSIONS_PATH}`, { headers: { origin, cookie } });
+}
+
+test("extensions route refuses an unauthenticated caller with 401", async () => {
+  await withTempExtensionsRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(root, "dialogue-only", extensionManifest("dialogue-only"));
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const response = await fetch(`${server.origin}${EXTENSIONS_PATH}`, {
+        headers: { origin: server.origin },
+      });
+      assert.equal(response.status, 401);
+      assert.deepEqual(await response.json(), { code: "unauthorized" });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("extensions route answers configured false when no extensions root is mounted", async () => {
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+    bootstrapToken,
+    readChat: async (context) => stateForChat(context),
+    readGame: async (context) => stateForGame(context),
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    await initial.json();
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const response = await readExtensions(server.origin, cookie);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      apiVersion: 1,
+      configured: false,
+      extensions: [],
+      rejected: [],
+    });
+  } finally {
+    await server.close();
+  }
+});
+
+test("extensions route treats a missing extensions directory as an empty configured root", async () => {
+  await withTempExtensionsRoot(async (_base, root) => {
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const initial = await bootstrap(server.origin);
+      assert.equal(initial.status, 200);
+      await initial.json();
+      const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+      const response = await readExtensions(server.origin, cookie);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        apiVersion: 1,
+        configured: true,
+        extensions: [],
+        rejected: [],
+      });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("extensions route projects a discovered extension safely as disabled without executing it", async () => {
+  await withTempExtensionsRoot(async (base, root) => {
+    const marker = join(base, "extension-code-executed.marker");
+    mkdirSync(root, { recursive: true });
+    writeExtension(
+      root,
+      "dialogue-only",
+      extensionManifest("dialogue-only", {
+        description: "Read-only manifest description",
+        homepage: "https://example.com/extension",
+        author: "Ada Lovelace",
+      }),
+      `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "executed");\n`,
+    );
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const initial = await bootstrap(server.origin);
+      assert.equal(initial.status, 200);
+      await initial.json();
+      const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+      const response = await readExtensions(server.origin, cookie);
+      assert.equal(response.status, 200);
+      const capabilities = ["session", "observation", "speech"] as const;
+      const body = (await response.json()) as Record<string, unknown>;
+      assert.deepEqual(body, {
+        apiVersion: 1,
+        configured: true,
+        extensions: [
+          {
+            adapterId: "dialogue-only",
+            displayName: "Dialogue Only",
+            version: "1.2.3",
+            capabilities,
+            permissionSummary: Object.fromEntries(
+              GAME_ADAPTER_CAPABILITIES.map((capability) => [
+                capability,
+                (capabilities as readonly string[]).includes(capability),
+              ]),
+            ),
+            enabled: false,
+          },
+        ],
+        rejected: [],
+      });
+      const [extension] = body.extensions as Record<string, unknown>[];
+      assert.ok(extension);
+      assert.deepEqual(Object.keys(extension).sort(), [
+        "adapterId",
+        "capabilities",
+        "displayName",
+        "enabled",
+        "permissionSummary",
+        "version",
+      ]);
+      assert.equal(existsSync(marker), false, "extension entrypoint code must never execute during discovery");
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("extensions route reports malformed and unsafe manifests while discovering sibling extensions", async () => {
+  await withTempExtensionsRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(root, "sibling", extensionManifest("sibling"));
+    writeExtension(root, "malformed", "{ not valid json");
+    writeExtension(root, "unsafe", extensionManifest("unsafe", { entrypoint: "../outside.js" }));
+    writeExtension(root, "wrong-directory", extensionManifest("wrong-directory", { adapterId: "another-extension" }));
+    const handler = createComposedReferenceGameBrowserRequestHandler({
+      profile: composeReferenceGameBrowserProfile({ tavernProfile, gameProfile }),
+      bootstrapToken,
+      readChat: async (context) => stateForChat(context),
+      readGame: async (context) => stateForGame(context),
+      extensionsRoot: root,
+    });
+    const server = await start(handler);
+    try {
+      const initial = await bootstrap(server.origin);
+      assert.equal(initial.status, 200);
+      await initial.json();
+      const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+      const response = await readExtensions(server.origin, cookie);
+      assert.equal(response.status, 200);
+      const body = (await response.json()) as {
+        extensions: { adapterId: string; enabled: boolean }[];
+        rejected: unknown[];
+      };
+      assert.deepEqual(
+        body.extensions.map((extension) => [extension.adapterId, extension.enabled]),
+        [["sibling", false]],
+      );
+      assert.deepEqual(body.rejected, [
+        { directoryName: "malformed", code: "extension_manifest_invalid" },
+        { directoryName: "unsafe", code: "extension_path_unsafe", field: "entrypoint" },
+        { directoryName: "wrong-directory", code: "extension_id_mismatch", field: "adapterId" },
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
 });

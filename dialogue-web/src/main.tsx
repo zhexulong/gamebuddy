@@ -3,6 +3,8 @@ import { ComposedReferenceGameApp } from "./components/ComposedReferenceGameApp"
 import "./style.css";
 import "./memory-shared-premises.css";
 import "./shell-status-notice.css";
+import "./generic-game-surface.css";
+import "./generic-game-surface-details.css";
 
 /**
  * The one browser entry point.

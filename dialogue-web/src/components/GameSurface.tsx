@@ -15,6 +15,7 @@ import { GameCompanionPreferences } from "./GameCompanionPreferences";
 import { GameDiagnosticsDisclosure } from "./GameDiagnosticsDisclosure";
 import { GamePlayerSettings } from "./GamePlayerSettings";
 import { GameStatePanel } from "./GameStatePanel";
+import { InstalledExtensionsSection } from "./InstalledExtensionsSection";
 import { StardewInstallationDiscovery } from "./StardewInstallationDiscovery";
 import { SurfaceModelSettings } from "./SurfaceModelSettings";
 import { SurfaceView } from "./SurfaceView";
@@ -215,6 +216,7 @@ export function GameSurface({
         companionHandle={companionHandle}
       />
       <GameDiagnosticsDisclosure game={game} labels={labels} />
+      <InstalledExtensionsSection ready={ready} locale={locale} composedApi={composedApi} />
     </SurfaceView>
   );
 }
