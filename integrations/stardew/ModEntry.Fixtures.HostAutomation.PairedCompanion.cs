@@ -165,15 +165,11 @@ public sealed partial class ModEntry
         // ones the single-player live run already stands on (pinned clock and season, a bed she sleeps in, weeds, stone,
         // mature crops around an open crossroads), so this reuses them instead of re-inventing a sparser world. ONCE:
         // this method re-enters every tick while the bound Farmhand has not joined yet.
-        // Give each half its distinct fixture name so chat speakers never collide with `GameBuddy`.
+        // Rename the human half now; rename the companion after she joins so HostFarmhandProvisioner still sees `FarmhandName`.
         string previousHostName = Game1.player.Name;
-        string previousCompanionName = farmhand.Name;
         Game1.player.Name = Game1.player.displayName = PairedCompanionHostPlayerName;
-        farmhand.Name = farmhand.displayName = PairedCompanionName;
         if (!string.Equals(previousHostName, PairedCompanionHostPlayerName, StringComparison.Ordinal))
-            this.Monitor.Log(
-                $"GameBuddy paired companion fixture renamed halves: {previousHostName}->{PairedCompanionHostPlayerName}, {previousCompanionName}->{PairedCompanionName}.",
-                LogLevel.Info);
+            this.Monitor.Log($"GameBuddy paired companion fixture renamed the human half: {previousHostName}->{PairedCompanionHostPlayerName}.", LogLevel.Info);
 
         string activeScenario = this.config.HostAutomation?.FixtureScenario ?? "native_paired_companion_v1";
         PairedCompanionScenarioSpec scenarioSpec = PairedCompanionWorkshopSetup.ResolveScenarioSpec(activeScenario);
@@ -359,6 +355,7 @@ public sealed partial class ModEntry
             this.TryMaintainPairedCompanionStaticStage();
             return;
         }
+        PairedCompanionWorkshopSetup.RenameJoinedCompanionIfNeeded(this.nativePairedCompanionFarmhandId, PairedCompanionName, this.Monitor);
         if (!Game1.IsMasterGame || !Context.IsWorldReady || this.nativePairedCompanionSubjectCropTile is not { } anchorTile)
             return;
         int today = Game1.Date.TotalDays;

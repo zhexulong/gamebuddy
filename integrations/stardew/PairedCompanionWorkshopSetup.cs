@@ -669,4 +669,16 @@ internal static class PairedCompanionWorkshopSetup
         && !farm.terrainFeatures.ContainsKey(tile)
         && farm.isTilePassable(tile)
         && farm.CanItemBePlacedHere(tile, itemIsPassable: false, CollisionMask.All, CollisionMask.None, useFarmerTile: false);
+
+    internal static void RenameJoinedCompanionIfNeeded(long farmhandId, string targetName, StardewModdingAPI.IMonitor monitor)
+    {
+        if (!Game1.IsMasterGame || !StardewModdingAPI.Context.IsWorldReady || farmhandId == 0)
+            return;
+        Farmer? joined = Game1.getOnlineFarmers().FirstOrDefault(farmer => farmer.UniqueMultiplayerID == farmhandId);
+        if (joined is null || string.Equals(joined.Name, targetName, StringComparison.Ordinal))
+            return;
+        string previous = joined.Name;
+        joined.Name = joined.displayName = targetName;
+        monitor.Log($"GameBuddy paired companion fixture renamed the companion half: {previous}->{targetName}.", StardewModdingAPI.LogLevel.Info);
+    }
 }
