@@ -471,7 +471,7 @@ export function extractAssistantTurnParts(message) {
   });
 }
 
-function serializeObservation(observation) {
+export function serializeObservation(observation) {
   return Object.freeze({
     messageId: observation?.messageId ?? null,
     mode: observation?.mode ?? null,
