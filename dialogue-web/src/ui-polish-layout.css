@@ -1,0 +1,86 @@
+/* ==========================================================================
+   UI Polish Layout (Full-viewport scroll surfaces & centered reading column)
+
+   Split into its own file to keep every polish stylesheet under the 300-line
+   ceiling while leaving `style.css` untouched. All rules live inside
+   `theme.polish`, avoid `!important`, and consume only declared design tokens.
+   ========================================================================== */
+
+@layer theme.polish {
+  /* ------------------------------------------------------------------------
+     17. Let the shell's main region span edge-to-edge so every surface's own
+         scroll container hugs the window's right edge rather than sitting
+         16 px inboard.
+     ------------------------------------------------------------------------ */
+  .app-main-content,
+  .main-content {
+    padding-inline: 0;
+  }
+
+  /* ------------------------------------------------------------------------
+     18. Non-chat surfaces (Chats, Memory, Characters, Game, Settings, Preset
+         Assembly): keep `.surface-content` full viewport width for edge-flush
+         scrolling while preserving the 16 px inner gutter for content blocks.
+     ------------------------------------------------------------------------ */
+  .surface-view:not(.surface-conversation) > .surface-content {
+    width: 100%;
+    padding-inline: 16px;
+  }
+
+  /* Prevent `.tavern-memory-section` (a flex column child of `.surface-content`
+     with no block-axis max-height) from shrinking to `min-height: 0` under
+     `overflow-y: auto` and trapping a nested scrollbar inside Memory. */
+  .tavern-memory-section {
+    overflow-y: visible;
+    flex: 0 0 auto;
+  }
+
+  /* ------------------------------------------------------------------------
+     19. Chat surface: full-width scroll canvas on `.surface-conversation`,
+         `.chat-view`, and `.timeline`, with the reading column centered at
+         `--timeline-reading-measure` and aligned with the composer band.
+     ------------------------------------------------------------------------ */
+  .surface-conversation {
+    width: 100%;
+    max-width: none;
+  }
+
+  .chat-view {
+    width: 100%;
+    max-width: none;
+    padding-inline: 0;
+  }
+
+  .timeline {
+    width: 100%;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .timeline > :is(.timeline-heading, .message-list, .empty-state) {
+    width: 100%;
+    max-width: var(--timeline-reading-measure);
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  .composer-section {
+    width: 100%;
+    max-width: var(--timeline-reading-measure);
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+
+  /* Skip off-screen message layout/paint work in long roleplay transcripts;
+     lift containment while a message is focused or holds an open action menu
+     so focus rings and the absolutely positioned menu are never clipped. */
+  .message-list > li.message {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120px;
+  }
+
+  .message-list > li.message:has(.message-more-menu),
+  .message-list > li.message:focus-within {
+    content-visibility: visible;
+  }
+} /* end @layer theme.polish */
