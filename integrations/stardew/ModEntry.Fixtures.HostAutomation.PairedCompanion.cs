@@ -104,6 +104,9 @@ public sealed partial class ModEntry
     /// <summary>The human half's name in this fixture. A name that equals her own makes a line and its speaker ambiguous.</summary>
     private const string PairedCompanionHostPlayerName = "葡萄";
 
+    /// <summary>The companion half's in-game name in this fixture, matching her default character card.</summary>
+    private const string PairedCompanionName = "琥珀";
+
     private int pairedCompanionFarmhandWaitDeadlineTick;
     private int pairedCompanionFarmhandWaitLoggedTick;
     private void InitializeNativePairedCompanionFixture(StardewValley.Farm farm)
@@ -162,19 +165,15 @@ public sealed partial class ModEntry
         // ones the single-player live run already stands on (pinned clock and season, a bed she sleeps in, weeds, stone,
         // mature crops around an open crossroads), so this reuses them instead of re-inventing a sparser world. ONCE:
         // this method re-enters every tick while the bound Farmhand has not joined yet.
-        // THE NAME ON THE OTHER SIDE OF THE CHAT IS NOT HERS. This save's master farmer is called `GameBuddy`, which is
-        // exactly the name her own client reports for itself - so a lobby line and her own words were indistinguishable
-        // in the record she reads (`{"speaker":"GameBuddy"}` for a person and for her). The fixture is the only place
-        // that knows he is the human half, so it says so once, in the field the engine reads.
-        if (!string.Equals(Game1.player.Name, PairedCompanionHostPlayerName, StringComparison.Ordinal))
-        {
-            string previousName = Game1.player.Name;
-            Game1.player.Name = PairedCompanionHostPlayerName;
-            Game1.player.displayName = PairedCompanionHostPlayerName;
+        // Give each half its distinct fixture name so chat speakers never collide with `GameBuddy`.
+        string previousHostName = Game1.player.Name;
+        string previousCompanionName = farmhand.Name;
+        Game1.player.Name = Game1.player.displayName = PairedCompanionHostPlayerName;
+        farmhand.Name = farmhand.displayName = PairedCompanionName;
+        if (!string.Equals(previousHostName, PairedCompanionHostPlayerName, StringComparison.Ordinal))
             this.Monitor.Log(
-                $"GameBuddy paired companion fixture renamed the human half: {previousName} -> {PairedCompanionHostPlayerName}.",
+                $"GameBuddy paired companion fixture renamed halves: {previousHostName}->{PairedCompanionHostPlayerName}, {previousCompanionName}->{PairedCompanionName}.",
                 LogLevel.Info);
-        }
 
         string activeScenario = this.config.HostAutomation?.FixtureScenario ?? "native_paired_companion_v1";
         PairedCompanionScenarioSpec scenarioSpec = PairedCompanionWorkshopSetup.ResolveScenarioSpec(activeScenario);
