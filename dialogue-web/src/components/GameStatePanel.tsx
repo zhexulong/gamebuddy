@@ -20,6 +20,7 @@ export type GameStatePanelProps = Readonly<{
   labels: Messages;
   syncing: boolean;
   controls: GameSessionControls;
+  installationCandidateDetected: boolean;
   handlers: Readonly<{
     reread(): void;
   }>;
@@ -58,7 +59,15 @@ function PanelGroup({
   );
 }
 
-export function GameStatePanel({ game, labels, syncing, controls, handlers }: GameStatePanelProps) {
+export function GameStatePanel({
+  game,
+  labels,
+  syncing,
+  controls,
+  installationCandidateDetected,
+  handlers,
+}: GameStatePanelProps) {
+  const candidateDetected = controls.phase === "game_not_read" && installationCandidateDetected;
   const phaseSentence = GAME_PHASE_SENTENCE[controls.phase];
   const board = game === null ? null : deriveCapabilityBoard(labels, game.game);
   const capabilitiesUnpublished = board !== null && board.waiting !== null;
@@ -70,7 +79,6 @@ export function GameStatePanel({ game, labels, syncing, controls, handlers }: Ga
       aria-label={labels.gameState}
       data-testid="game-state-panel"
       data-game-state={game === null ? "null" : "available"}
-      tabIndex={0}
     >
       {game === null ? (
         <p className="game-panel-empty">{labels.gameStateUnavailable}</p>
@@ -78,7 +86,7 @@ export function GameStatePanel({ game, labels, syncing, controls, handlers }: Ga
         <>
           {capabilitiesUnpublished ? null : capabilityBoard}
           <PanelGroup id="game-group-next-step" title={labels.gameGroupNextStep}>
-            {phaseSentence !== null && (
+            {phaseSentence !== null && !candidateDetected && (
               <p
                 className="game-status"
                 data-tone={phaseSentence.tone}
@@ -88,7 +96,12 @@ export function GameStatePanel({ game, labels, syncing, controls, handlers }: Ga
                 {labels[phaseSentence.key]}
               </p>
             )}
-            {controls.rereadAvailable && (
+            {candidateDetected && (
+              <p className="game-status" data-tone="info" role="status" data-testid="game-candidate-detected">
+                {labels.gameInstallationCandidates}
+              </p>
+            )}
+            {controls.rereadAvailable && !candidateDetected && (
               <div className="game-actions">
                 <button type="button" className="game-action" data-testid="game-reread" onClick={handlers.reread}>
                   <RefreshCw size={16} aria-hidden="true" />

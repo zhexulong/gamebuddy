@@ -1367,6 +1367,7 @@ export function ComposedReferenceGameApp() {
               statusTone={status.tone}
               {...(gameStatus === undefined ? {} : { gameStatus })}
               entries={barEntries}
+              navLabel={labels().appBarNav}
               fold={{ from: LEADING_SURFACE_COUNT, label: labels().appBarMore }}
             />
             <main id="main-content" className="app-main-content" tabIndex={-1}>

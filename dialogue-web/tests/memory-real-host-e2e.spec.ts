@@ -369,7 +369,7 @@ test("D8 real host HTTP server E2E: list, create, edit, archive/cancel, shared p
 
     // 5. SHARED PREMISES: edit+lock -> resume auto-update -> unlock -> verify JSON file on disk changed.
     const updatedPremise = "木椅留给傍晚歇脚；矿石和煤炭绝不乱卖。";
-    await premiseRow.getByRole("textbox", { name: `Shared promise: ${SAVE_ID}` }).fill(updatedPremise);
+    await premiseRow.getByRole("textbox", { name: "Shared promise text" }).fill(updatedPremise);
     await premiseRow.getByRole("button", { name: "Save promise & lock", exact: true }).click();
     await expect(premiseRow.locator("[data-shared-premises-locked]")).toHaveText("Locked");
     await expect(premiseRow.locator("[data-shared-premises-paused]")).toHaveText("Auto-update paused");

@@ -19,6 +19,7 @@ export interface ShellStatusNoticeLabels {
   readonly notices: Readonly<Record<ShellStatusNoticeKind, ShellStatusNoticeCopy>>;
   readonly causeLabel: string;
   readonly requestIdLabel: string;
+  readonly technicalDetailsLabel: string;
   readonly retry: string;
   readonly copyDiagnostic: string;
   readonly diagnosticCopied: string;
@@ -134,28 +135,34 @@ export function ShellStatusNotice({
       )}
 
       {showDiagnostics && (
-        <dl className="ssn-diagnostics">
-          {hasCause && (
-            <>
-              <dt>{copy.causeLabel}</dt>
-              <dd>
-                <code className="ssn-code-chip" data-testid="shell-status-notice-cause">
-                  {cause}
-                </code>
-              </dd>
-            </>
-          )}
-          {hasRequestId && (
-            <>
-              <dt>{copy.requestIdLabel}</dt>
-              <dd>
-                <code className="ssn-code-chip" data-testid="shell-status-notice-request-id">
-                  {requestId}
-                </code>
-              </dd>
-            </>
-          )}
-        </dl>
+        <details className="custom-disclosure ssn-details">
+          <summary>
+            <FileText size={16} aria-hidden="true" />
+            <span>{copy.technicalDetailsLabel}</span>
+          </summary>
+          <dl className="ssn-diagnostics">
+            {hasCause && (
+              <>
+                <dt>{copy.causeLabel}</dt>
+                <dd>
+                  <code className="ssn-code-chip" data-testid="shell-status-notice-cause">
+                    {cause}
+                  </code>
+                </dd>
+              </>
+            )}
+            {hasRequestId && (
+              <>
+                <dt>{copy.requestIdLabel}</dt>
+                <dd>
+                  <code className="ssn-code-chip" data-testid="shell-status-notice-request-id">
+                    {requestId}
+                  </code>
+                </dd>
+              </>
+            )}
+          </dl>
+        </details>
       )}
 
       {hasActions && (

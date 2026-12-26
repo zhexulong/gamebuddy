@@ -1,4 +1,4 @@
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useId, useRef, useState } from "react";
 import { type Locale, type Messages, messages } from "../i18n";
 import type { MemorySharedPremiseV1 } from "../management-pipeline-api";
 import { fieldError } from "./field-error";
@@ -68,11 +68,29 @@ function SharedPremisesRow({
 }>): ReactElement {
   const draft = useDraftOverAuthority(`memory.shared-premises.${entry.saveId}`, entry.premisesText ?? "");
   const [refusal, setRefusal] = useState<string | null>(null);
-  const field = fieldError(refusal, `memory-shared-premise-refusal-${entry.saveId}`);
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+  const refusalId = useId();
+  const field = fieldError(refusal, refusalId);
   const run = async (input: SharedPremisesMutation) => {
-    const outcome = await onMutate(input);
-    setRefusal(outcome.kind === "saved" ? null : (outcome.text ?? labels.memorySharedPremisesSaveFailed));
-    if (outcome.kind === "saved" && input.operation === "shared_premises_edit") draft.release(draft.value);
+    if (pending || pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(true);
+    try {
+      const outcome = await onMutate(input);
+      if (outcome.kind === "saved") {
+        setRefusal(null);
+        if (input.operation === "shared_premises_edit") draft.release(draft.value);
+      } else {
+        const text = outcome.text.trim();
+        setRefusal(text.length > 0 ? outcome.text : labels.memorySharedPremisesSaveFailed);
+      }
+    } catch {
+      setRefusal(labels.memorySharedPremisesSaveFailed);
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
   };
   const unavailableTitle = mutationAvailable ? undefined : labels.memorySharedPremisesEditingUnavailable;
   return (
@@ -98,13 +116,17 @@ function SharedPremisesRow({
         <textarea
           className="form-textarea"
           value={draft.value}
-          disabled={!mutationAvailable}
-          aria-label={labels.memorySharedPremisesAriaLabel.replace("{{saveId}}", entry.saveId)}
+          disabled={pending || !mutationAvailable}
           aria-invalid={field.invalid}
           aria-describedby={field.describedBy}
           onChange={(event) => draft.type(event.target.value)}
         />
       </label>
+      {!mutationAvailable && (
+        <p className="msp-unavailable-note" role="status">
+          {labels.memorySharedPremisesEditingUnavailable}
+        </p>
+      )}
       {refusal !== null && (
         <p id={field.id} className="msp-field-error" role="alert">
           {refusal}
@@ -114,7 +136,7 @@ function SharedPremisesRow({
         <button
           type="button"
           className="small-button"
-          disabled={!mutationAvailable || draft.value.trim().length === 0}
+          disabled={pending || !mutationAvailable || draft.value.trim().length === 0}
           title={unavailableTitle}
           onClick={() => void run({ operation: "shared_premises_edit", saveId: entry.saveId, content: draft.value })}
         >
@@ -123,7 +145,7 @@ function SharedPremisesRow({
         <button
           type="button"
           className="small-button"
-          disabled={!mutationAvailable}
+          disabled={pending || !mutationAvailable}
           title={unavailableTitle}
           onClick={() =>
             void run({ operation: "shared_premises_lock", saveId: entry.saveId, locked: !entry.playerLocked })
@@ -134,7 +156,7 @@ function SharedPremisesRow({
         <button
           type="button"
           className="small-button"
-          disabled={!mutationAvailable}
+          disabled={pending || !mutationAvailable}
           title={unavailableTitle}
           onClick={() =>
             void run({ operation: "shared_premises_pause", saveId: entry.saveId, paused: !entry.autoUpdatePaused })

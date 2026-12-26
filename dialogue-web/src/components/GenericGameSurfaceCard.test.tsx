@@ -90,6 +90,7 @@ const NOTICE_LABELS: ShellStatusNoticeLabels = {
   },
   causeLabel: "Cause code",
   requestIdLabel: "Request ID",
+  technicalDetailsLabel: "Technical details",
   retry: "Retry",
   copyDiagnostic: "Copy diagnostic",
   diagnosticCopied: "Copied",

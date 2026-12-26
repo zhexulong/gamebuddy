@@ -201,7 +201,6 @@ const en = {
   memorySharedPremisesAutoPaused: "Auto-update paused",
   memorySharedPremisesAutoOn: "Auto-update on",
   memorySharedPremisesFieldLabel: "Shared promise text",
-  memorySharedPremisesAriaLabel: "Shared promise: {{saveId}}",
   memorySharedPremisesEditingUnavailable: "Editing is unavailable",
   memorySharedPremisesSaveAndLock: "Save promise & lock",
   memorySharedPremisesUnlock: "Unlock",
@@ -1297,6 +1296,7 @@ const en = {
   gameDiagnosticsUnavailable: "No game data is published for this profile, so there is nothing to show.",
   // The one control that holds the app bar's trailing peers on a 400 px strip.
   appBarMore: "More",
+  appBarNav: "Main navigation",
 
   // The companion capability board and the three-step start guide.
   //
@@ -1612,7 +1612,6 @@ const zh: Messages = {
   memorySharedPremisesAutoPaused: "自动改写已暂停",
   memorySharedPremisesAutoOn: "自动改写开启",
   memorySharedPremisesFieldLabel: "共同约定正文",
-  memorySharedPremisesAriaLabel: "共同约定：{{saveId}}",
   memorySharedPremisesEditingUnavailable: "当前不可修改",
   memorySharedPremisesSaveAndLock: "保存约定并锁定",
   memorySharedPremisesUnlock: "解锁",
@@ -2376,6 +2375,7 @@ const zh: Messages = {
   gameDiagnosticsJson: "按发布内容呈现的游戏与它这次运行",
   gameDiagnosticsUnavailable: "该档案未发布游戏数据，因此没有可显示的内容。",
   appBarMore: "更多",
+  appBarNav: "主导航",
 
   // 伴玩能力台与三步起步指引。能力台由游戏投影真正发布的能力面推导而来
   // （`capabilitySummary`、`role`/`companionName`、`actionAuthority`），

@@ -38,6 +38,8 @@ type Props = {
    * way out was a full reload.
    */
   onAdmitted?: () => void;
+  /** Reports whether a confirmable, not-yet-registered candidate is on screen. */
+  onUnconfirmedCandidateChange?: (present: boolean) => void;
 };
 
 /**
@@ -141,7 +143,7 @@ const SMAPI_DOWNLOAD_URL = "https://smapi.io";
  */
 type CompanionModReport = NonNullable<StardewInstallationMutationV1["companionMod"]> | "not-reported";
 
-export function StardewInstallationDiscovery({ api, labels, onAdmitted }: Props) {
+export function StardewInstallationDiscovery({ api, labels, onAdmitted, onUnconfirmedCandidateChange }: Props) {
   const [state, setState] = useState<InstallationDiscoveryState>("loading");
   /**
    * What happened to the companion Mod in the folder that was just registered, or `null` before one was.
@@ -297,6 +299,13 @@ export function StardewInstallationDiscovery({ api, labels, onAdmitted }: Props)
    * search, which is the sentence's own instruction.
    */
   const showsCandidates = state !== "cancelled" && state !== "expired";
+  const hasUnconfirmedCandidate =
+    showsCandidates &&
+    discovery !== null &&
+    discovery.candidates.some((candidate) => isConfirmableCandidate(candidate.status));
+  useEffect(() => {
+    onUnconfirmedCandidateChange?.(hasUnconfirmedCandidate);
+  }, [hasUnconfirmedCandidate, onUnconfirmedCandidateChange]);
   // The Steam launch option's copy handler was here, with an empty `catch`: nothing rendered a control for it,
   // so the swallow belonged to dead code. The clipboard is the browser's, not the Host's, so a control that
   // copies again reports a refusal through this panel's notice rather than through an empty catch.

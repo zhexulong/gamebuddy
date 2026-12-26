@@ -115,6 +115,8 @@ export type AppBarProps = Readonly<{
    */
   gameStatus?: Readonly<{ label: string; tone: AppBarGameTone }>;
   entries: readonly AppBarEntry[];
+  /** The accessible name of the bar's peer-entry landmark. */
+  navLabel: string;
   /**
    * Where the bar folds its trailing entries behind one `More` disclosure. The
    * entries from `from` on keep every property they have - same control, same
@@ -134,6 +136,7 @@ export function AppBar({
   statusTone = "idle",
   gameStatus,
   entries,
+  navLabel,
   fold,
 }: AppBarProps) {
   // The monogram is derived from the name as before (design/26 §4.1): the first
@@ -167,6 +170,7 @@ export function AppBar({
   const moreRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const moreTriggerRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLElement>(null);
 
   // The folded entries are the same peer controls, so nothing is covered and nothing
   // is modal: there is no backdrop, no dimming and no `aria-modal`, and selecting an
@@ -219,6 +223,19 @@ export function AppBar({
     };
   }, [moreOpen]);
 
+  useEffect(() => {
+    const bar = barRef.current;
+    const trigger = moreTriggerRef.current;
+    if (bar === null || trigger === null || typeof ResizeObserver === "undefined") return;
+    const closeWhenUnfolded = (): void => {
+      if (getComputedStyle(trigger).display === "none") setMoreOpen(false);
+    };
+    closeWhenUnfolded();
+    const observer = new ResizeObserver(closeWhenUnfolded);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [foldAt, entries.length]);
+
   const renderEntry = (entry: AppBarEntry) => {
     const Icon = entry.icon;
     return (
@@ -248,13 +265,13 @@ export function AppBar({
   };
 
   return (
-    <header className="app-bar">
+    <header className="app-bar" ref={barRef}>
       <div className="app-bar-companion">
         <CompanionAvatar handle={companionHandle} name={avatarName} className="avatar-small" digest={companionDigest} />
         {/* The surface's own word, in the row rather than in a band of its own (style.css draws it
             only while the entries are icons). It precedes the companion's name because it answers
             "where am I" before "who is with me". */}
-        <span className="app-bar-surface">{surfaceName}</span>
+        {surfaceName.trim().length > 0 && <span className="app-bar-surface">{surfaceName}</span>}
         <span className="app-bar-title">{companionName}</span>
         {/* One polite live region announces the connection/turn status once
             (design/26 §7.3); `role="status"` is that region. The word is a child
@@ -288,7 +305,7 @@ export function AppBar({
         )}
       </div>
 
-      <div className="app-bar-actions">
+      <nav className="app-bar-actions" aria-label={navLabel}>
         {visibleEntries.map(renderEntry)}
         {foldedEntries.length > 0 && (
           // One row of peers on a wide bar; one `More` on a 400 px strip. The
@@ -325,7 +342,7 @@ export function AppBar({
             </div>
           </div>
         )}
-      </div>
+      </nav>
     </header>
   );
 }

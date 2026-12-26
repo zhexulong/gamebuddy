@@ -864,6 +864,10 @@
     text-align: right;
   }
 
+  .message.player .message-body {
+    align-items: flex-end;
+  }
+
   .message-bubble {
     display: flex;
     flex-direction: column;
@@ -918,7 +922,8 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    min-height: var(--touch-target-min);
+    block-size: var(--message-pill-height);
+    min-block-size: var(--message-pill-height);
     background-color: var(--surface-raised);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
@@ -8003,23 +8008,18 @@
      The condition is the complement of the 430 px break below, which is where the pager is given a
      line of its own: on that line it is the only control, so it keeps the 46 px box it has always
      had, and the two lines' 44 px floors stay 4 px apart instead of overlapping. */
-  @container (min-width: 431px) {
-    .message-actions .swipe-controls {
-      block-size: var(--message-pill-height);
-      min-block-size: var(--message-pill-height);
-    }
+  .message-actions .swipe-btn {
+    block-size: 100%;
+    min-block-size: 0;
+  }
 
-    .message-actions .swipe-btn {
-      block-size: 100%;
-      min-block-size: 0;
-    }
-
-    .message-actions .swipe-remove-btn {
-      block-size: var(--message-pill-height);
-      min-block-size: var(--message-pill-height);
-      padding-block: 0;
-      border-radius: 999px;
-    }
+  .message-actions .swipe-remove-btn {
+    block-size: var(--message-pill-height);
+    min-block-size: var(--message-pill-height);
+    padding-block: 0;
+    border: 0;
+    border-radius: 999px;
+    background-color: transparent;
   }
 
   .message-actions :is(.copy-btn, .regenerate-btn, .more-btn) {

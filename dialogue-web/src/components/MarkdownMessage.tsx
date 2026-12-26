@@ -128,7 +128,7 @@ export function splitLeadingMoodTags(text: string): Readonly<{ tags: readonly st
  * so the badge takes the bubble's first row instead.
  */
 function withMoodTags(html: string, tags: readonly string[]): string {
-  if (tags.length === 0) return html;
+  if (tags.length === 0 || typeof document === "undefined") return html;
   const host = document.createElement("div");
   host.innerHTML = html;
   const first = host.firstElementChild;
@@ -230,9 +230,7 @@ DOMPurify.addHook("uponSanitizeAttribute", (node, attribute) => {
     attribute.attrValue.length > MAX_INLINE_RASTER_DATA_URL_LENGTH ||
     !SAFE_IMAGE_SOURCE.test(attribute.attrValue)
   ) {
-    if (node.nodeName === "IMG" && /^https:\/\//iu.test(attribute.attrValue.trim())) {
-      blockedExternalImages.add(node);
-    }
+    if (node.nodeName === "IMG") blockedExternalImages.add(node);
     attribute.keepAttr = false;
   }
 });
@@ -287,7 +285,7 @@ const BLOCK_CONTAINERS = new Set(["UL", "OL", "LI", "BLOCKQUOTE"]);
  * below-the-rule placement rather than nesting a caret inside a void element.
  */
 function withTrailingHtml(html: string, trailingHtml: string): string {
-  if (trailingHtml === "") return html;
+  if (trailingHtml === "" || typeof document === "undefined") return html;
   const host = document.createElement("div");
   host.innerHTML = html;
   const blocks = [...host.children];
