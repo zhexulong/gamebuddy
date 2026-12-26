@@ -226,7 +226,10 @@ function PresetAssemblyPanel({ labels, csrfToken }: Readonly<{ labels: Messages;
     try {
       const read = await setPresetEntryEnabled({ presetId, identifier, enabled }, csrfToken);
       setView({ kind: "ready", read });
-      setNotice({ kind: "success", text: labels.presetEntryEnabledNotice });
+      setNotice({
+        kind: "success",
+        text: enabled ? labels.presetEntryEnabledNotice : labels.presetEntryDisabledNotice,
+      });
     } catch {
       setNotice({ kind: "failure", text: labels.presetActionFailed });
     } finally {
@@ -323,7 +326,9 @@ function PresetAssemblyPanel({ labels, csrfToken }: Readonly<{ labels: Messages;
             onArmDelete={(presetId) => setDeleteConfirmId(presetId)}
             onCancelDelete={() => setDeleteConfirmId(null)}
             onConfirmDelete={(presetId) => void handleDelete(presetId)}
-            onEnableEntry={(presetId, identifier) => void handleSetEntryEnabled(presetId, identifier, true)}
+            onToggleEntry={(presetId, identifier, nextEnabled) =>
+              void handleSetEntryEnabled(presetId, identifier, nextEnabled)
+            }
           />
         ))}
     </div>
@@ -393,7 +398,7 @@ function PresetAssemblyRow({
   onArmDelete,
   onCancelDelete,
   onConfirmDelete,
-  onEnableEntry,
+  onToggleEntry,
 }: Readonly<{
   preset: PresetAssemblySurfaceV1;
   labels: Messages;
@@ -407,7 +412,7 @@ function PresetAssemblyRow({
   onArmDelete: (presetId: string) => void;
   onCancelDelete: () => void;
   onConfirmDelete: (presetId: string) => void;
-  onEnableEntry: (presetId: string, identifier: string) => void;
+  onToggleEntry: (presetId: string, identifier: string, nextEnabled: boolean) => void;
 }>): ReactElement {
   const deletePair = useArmedConfirmation(deleteArmed, onCancelDelete);
   const displayName = preset.name ?? preset.presetId;
@@ -500,7 +505,7 @@ function PresetAssemblyRow({
                     className="small-button"
                     data-preset-entry-enable={identifier}
                     disabled={saving}
-                    onClick={() => onEnableEntry(preset.presetId, identifier)}
+                    onClick={() => onToggleEntry(preset.presetId, identifier, true)}
                   >
                     {labels.presetEntryEnable}
                   </button>
@@ -538,8 +543,11 @@ function PresetAssemblyRow({
       )}
 
       {preset.depth.count > 0 && (
-        <>
-          <h4>{labels.presetDepthTitle}</h4>
+        <details className="custom-disclosure" data-preset-depth-disclosure>
+          <summary>
+            <ChevronRight size={16} aria-hidden="true" />
+            {labels.presetDepthTitle} ({preset.depth.count})
+          </summary>
           <p className="management-settings-hint" data-preset-depth-line>
             {labels.presetDepthLine
               .replace("{{count}}", String(preset.depth.count))
@@ -547,12 +555,25 @@ function PresetAssemblyRow({
           </p>
           <ul data-preset-depth-blocks>
             {preset.depth.blocks.map((block) => (
-              <li key={block.identifier} data-preset-depth-block={block.identifier}>
-                {block.identifier} · {block.depth}
+              <li key={block.identifier} data-preset-depth-block={block.identifier} className="preset-disabled-row">
+                <span>
+                  {block.identifier} · {block.depth}
+                </span>
+                {canManage && (
+                  <button
+                    type="button"
+                    className="small-button"
+                    data-preset-entry-disable={block.identifier}
+                    disabled={saving}
+                    onClick={() => onToggleEntry(preset.presetId, block.identifier, false)}
+                  >
+                    {labels.presetEntryDisable}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
-        </>
+        </details>
       )}
 
       {preset.notApplied.length > 0 && (

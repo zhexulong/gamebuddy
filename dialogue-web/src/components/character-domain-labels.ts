@@ -180,6 +180,7 @@ export type CharacterLabels = Readonly<{
   companionInspectorScenarioAbsent: string;
   companionInspectorOpeningsTitle: string;
   companionInspectorGreetingsAbsent: string;
+  charactersNavCharacter: string;
   charactersNavCard: string;
   charactersNavWorldBook: string;
   companionInspectorWorldBookTitle: string;
@@ -287,6 +288,7 @@ export type CharacterLabels = Readonly<{
    * always empty, so the empty state is the entry point to the whole feature.
    */
   worldBookEmpty: string;
+  worldBookLibraryDetails: string;
   worldBookCreate: string;
   worldBookCreateTitle: string;
   worldBookEditTitle: string;
@@ -638,6 +640,7 @@ const en: CharacterLabels = Object.freeze({
   companionInspectorScenarioAbsent: "She was made without a scenario.",
   companionInspectorOpeningsTitle: "Openings",
   companionInspectorGreetingsAbsent: "She was made without an opening; a chat with her starts empty.",
+  charactersNavCharacter: "Character",
   charactersNavCard: "Character card",
   charactersNavWorldBook: "World book",
   companionInspectorWorldBookTitle: "World book",
@@ -716,9 +719,9 @@ const en: CharacterLabels = Object.freeze({
   openingSave: "Save opening",
   defaultOpeningLabel: "Initial Greeting",
 
-  worldBookTitle: "World book library",
+  worldBookTitle: "Shared world book library (attachable)",
   worldBookHint:
-    "World books from the library that this conversation can attach. Your companion's own world book is a different list, and it is always with her.",
+    "A separate shared library you can attach per conversation. Your companion's own world book above is stored with her card and is always with her.",
   worldBookAttach: "Attach",
   worldBookDetach: "Detach",
   worldBookPending: "Saved. It fully applies on the next turn.",
@@ -729,6 +732,7 @@ const en: CharacterLabels = Object.freeze({
     "The chat this panel was reading is no longer the selected one, so nothing was sent. Read it again to work on the chat that is selected now.",
 
   worldBookEmpty: "Your world book library is empty.",
+  worldBookLibraryDetails: "Details & import",
   worldBookCreate: "Create a world book",
   worldBookCreateTitle: "New world book",
   worldBookEditTitle: "Editing {{title}}",
@@ -990,6 +994,7 @@ const zh: CharacterLabels = Object.freeze({
   companionInspectorScenarioAbsent: "创建她时没有场景。",
   companionInspectorOpeningsTitle: "开场白",
   companionInspectorGreetingsAbsent: "创建她时没有开场白；与她的对话会以空白开始。",
+  charactersNavCharacter: "角色设定",
   charactersNavCard: "角色卡",
   charactersNavWorldBook: "世界书",
   companionInspectorWorldBookTitle: "世界书",
@@ -1066,8 +1071,8 @@ const zh: CharacterLabels = Object.freeze({
   openingSave: "保存开场白",
   defaultOpeningLabel: "默认开场白",
 
-  worldBookTitle: "世界书库",
-  worldBookHint: "可以从库里关联到这次对话的世界书。伙伴自己的世界书是另一份清单，始终跟她在一起。",
+  worldBookTitle: "公共世界书库（可关联）",
+  worldBookHint: "独立的公共书库，可按对话单独关联；上方「专属世界书」属于她的角色卡，始终随行。",
   worldBookAttach: "关联",
   worldBookDetach: "解除关联",
   worldBookPending: "已保存，将在下一回合完全生效。",
@@ -1078,6 +1083,7 @@ const zh: CharacterLabels = Object.freeze({
     "这个面板读的那条对话已经不是当前选中的那条了，所以什么都没提交。重新读取一下，再改现在选中的对话。",
 
   worldBookEmpty: "你的世界书库还是空的。",
+  worldBookLibraryDetails: "说明与导入",
   worldBookCreate: "新建世界书",
   worldBookCreateTitle: "新建世界书",
   worldBookEditTitle: "正在编辑 {{title}}",

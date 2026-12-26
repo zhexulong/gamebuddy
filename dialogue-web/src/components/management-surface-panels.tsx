@@ -30,7 +30,7 @@
  * `role="status"` banner); when it is absent the panel renders the outcome
  * itself, so the composed shell's surface reports it in place.
  */
-import { Archive, ChevronRight, Download, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { Archive, ArrowLeft, ChevronRight, Download, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
 import {
   type ReactElement,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -237,6 +237,7 @@ export function ChatsSurfacePanel({
   onMountedChatChosen,
   onCurrentChatRemoved,
   onNotice,
+  inlineOpeningPicker,
 }: Readonly<{
   api: ManagementPipelineApi;
   csrfToken: string;
@@ -285,9 +286,12 @@ export function ChatsSurfacePanel({
    */
   onCurrentChatRemoved?: (handle: string) => void;
   onNotice?: (notice: ManagementSurfaceNotice) => void;
+  /** Render the opening picker inline as step 2 (used inside a modal left drawer to avoid nested showModal). */
+  inlineOpeningPicker?: boolean;
 }>): ReactElement {
   const [list, setList] = useState<ChatListView>("loading");
   const [chatFilter, setChatFilter] = useState<ChatLifecycleStatus>("active");
+  const [searchQuery, setSearchQuery] = useState("");
   const [busy, setBusy] = useState(false);
   /**
    * The rename editor's two facts, in the shelf's own store rather than in this panel.
@@ -324,8 +328,11 @@ export function ChatsSurfacePanel({
   // is deciding about that one - collapsing the previous keeps the list scannable and the
   // state trivial (a single id rather than a set that grows as the player explores).
   const [expandedOpening, setExpandedOpening] = useState<string | null>(null);
+  const pickerPair = useArmedConfirmation(inlineOpeningPicker === true && pickerOpen && openings !== null, () =>
+    setPickerOpen(false),
+  );
   /** The control that opens the picker; focus returns here when it closes. */
-  const newChatRef = useRef<HTMLButtonElement>(null);
+  const newChatRef = pickerPair.triggerRef;
   // The Chat whose switch is in flight. Switching another Chat is a focus transfer, so this is
   // never a refusal: the row stays selectable and this only marks the request that is out, so a
   // click during a generating turn does not look ignored while the Host aborts and switches.
@@ -843,6 +850,67 @@ export function ChatsSurfacePanel({
     unnamedRows += 1;
     return { chat, name: labels.untitledChat.replace("{{index}}", String(unnamedRows)) };
   });
+  const needle = searchQuery.trim().toLowerCase();
+  const visibleRows =
+    needle.length === 0
+      ? rows
+      : rows.filter(
+          ({ chat }) =>
+            (chat.title ?? "").toLowerCase().includes(needle) || (chat.preview ?? "").toLowerCase().includes(needle),
+        );
+  const openingList =
+    openings === null ? null : (
+      <div className="opening-options" role="list" data-testid="opening-picker-list">
+        {openings.map((variant, index) => {
+          const name = openingVariantName({ label: variant.label, index, count: openings.length }, labels);
+          const expanded = expandedOpening === variant.optionId;
+          return (
+            <OpeningOptionCard
+              key={variant.optionId}
+              variant={variant}
+              name={name}
+              expanded={expanded}
+              labels={labels}
+              onUse={() => {
+                setPickerOpen(false);
+                void createChat(index);
+              }}
+              onToggleExpand={() => setExpandedOpening(expanded ? null : variant.optionId)}
+            />
+          );
+        })}
+      </div>
+    );
+
+  if (inlineOpeningPicker === true && pickerOpen && openingList !== null) {
+    return (
+      <>
+        <SurfaceNotice notice={inline} />
+        <section
+          className="inline-opening-picker"
+          data-testid="opening-picker"
+          aria-label={labels.openingPickerTitle}
+          onKeyDown={pickerPair.onConfirmKeyDown}
+        >
+          <div className="inline-opening-picker-header">
+            <button
+              ref={pickerPair.cancelRef}
+              type="button"
+              className="small-button"
+              data-testid="opening-picker-back"
+              aria-label={labels.back}
+              onClick={pickerPair.cancel}
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              {labels.back}
+            </button>
+            <h3 className="inline-opening-picker-title">{labels.openingPickerTitle}</h3>
+          </div>
+          {openingList}
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
@@ -866,7 +934,18 @@ export function ChatsSurfacePanel({
           </div>
         )}
       </div>
-      {pickerOpen && openings !== null && (
+      <div className="chats-search-row">
+        <input
+          type="search"
+          className="form-input chats-search-input"
+          data-testid="chats-search-input"
+          placeholder={labels.chatsSearchPlaceholder}
+          aria-label={labels.chatsSearchPlaceholder}
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+        />
+      </div>
+      {pickerOpen && openingList !== null && (
         <ContextDrawer
           title={labels.openingPickerTitle}
           closeLabel={labels.close}
@@ -875,26 +954,7 @@ export function ChatsSurfacePanel({
           icon={Sparkles}
           restoreFocusTo={newChatRef}
         >
-          <div className="opening-options" role="list" data-testid="opening-picker-list">
-            {openings.map((variant, index) => {
-              const name = openingVariantName({ label: variant.label, index, count: openings.length }, labels);
-              const expanded = expandedOpening === variant.optionId;
-              return (
-                <OpeningOptionCard
-                  key={variant.optionId}
-                  variant={variant}
-                  name={name}
-                  expanded={expanded}
-                  labels={labels}
-                  onUse={() => {
-                    setPickerOpen(false);
-                    void createChat(index);
-                  }}
-                  onToggleExpand={() => setExpandedOpening(expanded ? null : variant.optionId)}
-                />
-              );
-            })}
-          </div>
+          {openingList}
         </ContextDrawer>
       )}
       {created !== null && (
@@ -908,10 +968,12 @@ export function ChatsSurfacePanel({
         </div>
       )}
       <div className="chat-list" role="list">
-        {list.length === 0 ? (
-          <p className="empty-subtle">{chatFilter === "active" ? labels.noChats : labels.chatsEmptyFiltered}</p>
+        {visibleRows.length === 0 ? (
+          <p className="empty-subtle">
+            {list.length === 0 && chatFilter === "active" ? labels.noChats : labels.chatsEmptyFiltered}
+          </p>
         ) : (
-          rows.map(({ chat, name }) => {
+          visibleRows.map(({ chat, name }) => {
             const isActiveRow = chat.status === "active";
             const isSelected = isActiveRow && chat.handle === currentChatHandle;
             const isSelecting = isActiveRow && chat.handle === selecting;

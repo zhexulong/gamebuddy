@@ -270,6 +270,24 @@ async function shot(page, file, options = {}) {
  */
 async function activateSurface(page, label) {
   const openDrawer = page.locator("dialog.context-panel[open]");
+  if (label === "会话") {
+    if ((await openDrawer.count()) > 0) {
+      const openTestId = await openDrawer.first().getAttribute("data-testid").catch(() => null);
+      if (openTestId === "chats-surface") return "sessions-drawer";
+      await page.keyboard.press("Escape");
+      const closed = await openDrawer
+        .first()
+        .waitFor({ state: "detached", timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!closed) {
+        throw new Error(`surface_switch_blocked_by_open_drawer: ${openTestId ?? "(no data-testid)"}`);
+      }
+    }
+    await page.locator('[data-testid="sessions-drawer-trigger"]').first().click();
+    await page.waitForTimeout(600);
+    return "sessions-drawer";
+  }
   if ((await openDrawer.count()) > 0) {
     await page.keyboard.press("Escape");
     const closed = await openDrawer

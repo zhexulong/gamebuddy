@@ -1,9 +1,8 @@
-import { Brain, Gamepad2, type LucideIcon, MessageSquare, MessagesSquare, Settings, Users } from "lucide-react";
+import { Brain, Gamepad2, type LucideIcon, MessageSquare, Settings, Users } from "lucide-react";
 import type { RefObject } from "react";
 import {
   CHARACTERS_PANEL,
   CHAT_PANEL,
-  CHATS_PANEL,
   GAME_PANEL,
   MEMORY_PANEL,
   PRESETS_PANEL,
@@ -41,14 +40,8 @@ export type SurfaceEntryOpener = Readonly<{ open: () => void; ref: RefObject<HTM
  * the product keeps the other read-only inspection surfaces.
  */
 const SURFACE_ENTRIES = [
-  // 聊天 and 会话 are two destinations - the conversation open now, and the list of every
-  // conversation - and both used to draw `MessagesSquare`, so the bar offered one picture for
-  // two places. They take the icon family's own singular/plural pair instead: one speech bubble
-  // for the conversation, the many-bubbled one for the list. The pair is chosen for legibility at
-  // the 18 px the bar draws, and it reads as one-of / many-of rather than as two unrelated glyphs.
   { id: CHAT_PANEL, label: "chatPanel", icon: MessageSquare, management: false },
   { id: GAME_PANEL, label: "gamePanel", icon: Gamepad2, management: false },
-  { id: CHATS_PANEL, label: "chatsPanel", icon: MessagesSquare, management: true },
   { id: CHARACTERS_PANEL, label: "charactersPanel", icon: Users, management: true },
   { id: MEMORY_PANEL, label: "memoryPanel", icon: Brain, management: true },
   { id: SETTINGS_PANEL, label: "settingsPanel", icon: Settings, management: true },

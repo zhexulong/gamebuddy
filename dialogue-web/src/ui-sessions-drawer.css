@@ -1,0 +1,72 @@
+/* Left sessions drawer, top-bar trigger anchor, drawer search, and inline opening picker. */
+
+@layer theme.polish {
+  .sessions-drawer-trigger {
+    flex-shrink: 0;
+  }
+
+  .sessions-drawer-trigger[aria-expanded="true"] {
+    background-color: var(--surface-accent);
+    color: var(--text-primary);
+  }
+
+  @container (max-width: 720px) {
+    .app-bar-companion:has(> .sessions-drawer-trigger) > :is(.app-bar-status, .app-bar-game-status) {
+      left: calc(var(--touch-target-min) + 10px + 17px);
+    }
+  }
+
+  @container (max-width: 480px) {
+    .app-bar-companion:has(> .sessions-drawer-trigger) > :is(.app-bar-status, .app-bar-game-status) {
+      left: calc(var(--touch-target-min) + var(--space-1) + 17px);
+    }
+  }
+
+  @keyframes drawer-in-left {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+
+  .context-panel.context-panel-left {
+    animation-name: drawer-in-left;
+  }
+
+  .chats-search-row {
+    margin-block: var(--space-2);
+  }
+
+  .chats-search-input {
+    width: 100%;
+    min-height: 36px;
+    font-size: 13px;
+  }
+
+  .inline-opening-picker {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .inline-opening-picker-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .inline-opening-picker-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .context-panel.context-panel-left {
+      animation: none;
+    }
+  }
+}

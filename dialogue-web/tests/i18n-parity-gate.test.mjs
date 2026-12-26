@@ -455,7 +455,6 @@ const UNREAD_RECORDED_DEBT = [
       "the Settings surface reads the `connection*`, `modelProfiles*`, `language*` and `advancedPiSettings*` keys it kept; these older Settings words have no reader",
     keys: [
       "active",
-      "back",
       "chatModelProfile",
       "chinese",
       "connectionRecommended",

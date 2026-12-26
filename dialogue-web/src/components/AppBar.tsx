@@ -1,5 +1,5 @@
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type Ref } from "react";
+import { MoreHorizontal, PanelLeft, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useRef, useState, type Ref, type RefObject } from "react";
 import { CompanionAvatar } from "./CompanionAvatar";
 
 /**
@@ -125,6 +125,12 @@ export type AppBarProps = Readonly<{
    * the bar never folds, which is the whole bar at any width.
    */
   fold?: Readonly<{ from: number; label: string }>;
+  sessionsDrawer?: Readonly<{
+    label: string;
+    open: boolean;
+    onToggle: () => void;
+    ref: RefObject<HTMLButtonElement | null>;
+  }>;
 }>;
 
 export function AppBar({
@@ -138,6 +144,7 @@ export function AppBar({
   entries,
   navLabel,
   fold,
+  sessionsDrawer,
 }: AppBarProps) {
   // The monogram is derived from the name as before (design/26 §4.1): the first
   // character by code point, not by UTF-16 unit, so a name starting with an emoji
@@ -267,6 +274,20 @@ export function AppBar({
   return (
     <header className="app-bar" ref={barRef}>
       <div className="app-bar-companion">
+        {sessionsDrawer !== undefined && (
+          <button
+            ref={sessionsDrawer.ref}
+            type="button"
+            className="icon-button-small sessions-drawer-trigger"
+            data-testid="sessions-drawer-trigger"
+            aria-label={sessionsDrawer.label}
+            aria-expanded={sessionsDrawer.open}
+            title={sessionsDrawer.label}
+            onClick={sessionsDrawer.onToggle}
+          >
+            <PanelLeft size={18} aria-hidden="true" />
+          </button>
+        )}
         <CompanionAvatar handle={companionHandle} name={avatarName} className="avatar-small" digest={companionDigest} />
         {surfaceName.trim().length > 0 && <span className="visually-hidden">{surfaceName}</span>}
         <span className="app-bar-title">{companionName}</span>

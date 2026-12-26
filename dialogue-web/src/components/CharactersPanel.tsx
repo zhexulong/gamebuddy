@@ -788,7 +788,7 @@ export function CharactersPanel({
       : (companionList.companions.find((entry) => entry.handle === chosenHandle)?.name ?? "");
 
   const tabLabels: Record<CharactersTab, string> = {
-    persona: labels.personaTitle,
+    persona: labels.charactersNavCharacter,
     opening: labels.openingTitle,
     card: labels.charactersNavCard,
     worldbook: labels.charactersNavWorldBook,
@@ -823,7 +823,7 @@ export function CharactersPanel({
   return (
     <section
       className="management-settings-section characters-workbench"
-      aria-label={labels.personaTitle}
+      aria-label={labels.charactersNavCharacter}
       data-characters-panel
     >
       {companionList === "unavailable" ? (
@@ -1005,7 +1005,7 @@ export function CharactersPanel({
           <div
             className="settings-tablist characters-workbench-tabs"
             role="tablist"
-            aria-label={labels.personaTitle}
+            aria-label={labels.charactersNavCharacter}
             data-characters-nav
             onKeyDown={moveBetweenTabs}
           >

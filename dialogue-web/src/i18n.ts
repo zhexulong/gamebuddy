@@ -1035,7 +1035,7 @@ const en = {
    */
   presetBackToSettings: "Back to Settings",
   presetReadOnlyHint:
-    "Import SillyTavern JSON presets, choose which preset is active, enable switched-off prompts, export the original JSON, or remove unused presets.",
+    "Import SillyTavern JSON presets, choose which preset is active, enable or disable prompt entries, export the original JSON, or remove unused presets.",
   presetImportButton: "Import preset",
   presetImportFileLabel: "Choose preset JSON file",
   presetBind: "Enable",
@@ -1046,7 +1046,9 @@ const en = {
   presetDeleteConfirmYes: "Delete",
   presetDeleteConfirmNo: "Cancel",
   presetEntryEnable: "Enable",
-  presetEntryEnabledNotice: "Updated prompt entry.",
+  presetEntryDisable: "Disable",
+  presetEntryEnabledNotice: "Enabled prompt entry.",
+  presetEntryDisabledNotice: "Disabled prompt entry.",
   presetBoundNotice: "Updated active preset.",
   presetImportedNotice: "Imported preset {{name}}.",
   presetExportedNotice: "Saved {{file}}.",
@@ -1103,6 +1105,7 @@ const en = {
   chatPanel: "Chat",
   gamePanel: "Game",
   chatsPanel: "Chats",
+  chatsSearchPlaceholder: "Search chats…",
   charactersPanel: "Characters",
   settingsPanel: "Settings",
   // The Settings surface's three tabs. The middle one is `connectionSettings` (the same two regions the
@@ -2197,7 +2200,7 @@ const zh: Messages = {
   // 只读页面的返回路径：是设置打开了它，所以回到设置。它说的是目的地，不是手势——单说“返回”说不出按下去会到哪里。
   presetBackToSettings: "返回设置",
   presetReadOnlyHint:
-    "可导入 SillyTavern JSON 预设、选择当前使用的预设、重新启用已关闭的条目、导出原始 JSON 或删除不再需要的预设。",
+    "可导入 SillyTavern JSON 预设、选择当前使用的预设、启用或停用预设条目、导出原始 JSON 或删除不再需要的预设。",
   presetImportButton: "导入预设",
   presetImportFileLabel: "选择预设 JSON 文件",
   presetBind: "启用",
@@ -2208,7 +2211,9 @@ const zh: Messages = {
   presetDeleteConfirmYes: "删除",
   presetDeleteConfirmNo: "取消",
   presetEntryEnable: "启用",
+  presetEntryDisable: "停用",
   presetEntryEnabledNotice: "已开启该预设条目。",
+  presetEntryDisabledNotice: "已停用该预设条目。",
   presetBoundNotice: "已更新当前使用的预设。",
   presetImportedNotice: "已导入预设「{{name}}」。",
   presetExportedNotice: "已保存 {{file}}。",
@@ -2257,6 +2262,7 @@ const zh: Messages = {
   chatPanel: "聊天",
   gamePanel: "游戏",
   chatsPanel: "会话",
+  chatsSearchPlaceholder: "搜索会话…",
   charactersPanel: "角色",
   settingsPanel: "设置",
   settingsTabPreferences: "通用",

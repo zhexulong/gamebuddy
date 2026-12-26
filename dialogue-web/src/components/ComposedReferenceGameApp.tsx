@@ -1,4 +1,4 @@
-import { SlidersHorizontal } from "lucide-react";
+import { MessagesSquare, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { chatHalfPair, chatSnapshotPairFromRoot, readChatSnapshotPair, withChatHalf } from "../chat-snapshot-pair";
 import {
@@ -14,6 +14,7 @@ import {
   CHATS_PANEL,
   GAME_PANEL,
   MEMORY_PANEL,
+  PANEL_PARAM,
   PRESETS_PANEL,
   SETTINGS_PANEL,
   useSurfaceRoute,
@@ -27,7 +28,6 @@ import { AppBar } from "./AppBar";
 import { CharactersSurface } from "./CharactersSurface";
 import { ChatDrawerContext } from "./ChatDrawerContext";
 import { ChatSurface } from "./ChatSurface";
-import { ChatsSurface } from "./ChatsSurface";
 import { ContextDrawer } from "./ContextDrawer";
 import { type ChatArmedAction, deriveChatUIState, isTurnInFlight } from "./chat-ui-state";
 import {
@@ -45,14 +45,13 @@ import { newIdempotencyKey } from "./composed-reference-game-view";
 import { createDraftMutation, type DraftNotice } from "./draft-mutation";
 import { GameSurface } from "./GameSurface";
 import { MemorySurface } from "./MemorySurface";
-import { createManagementPipelineApi } from "./management-surface-panels";
+import { ChatsSurfacePanel, createManagementPipelineApi } from "./management-surface-panels";
 import { type ChatMutationKind, createMessageMutation, type MessageMutationOutcome } from "./message-mutation";
 import { PresetAssemblySurface } from "./PresetAssemblySurface";
 import { ProblemView } from "./ProblemView";
 import { SessionRenewalBanner } from "./SessionRenewalBanner";
 import { SettingsSurface } from "./SettingsSurface";
 import { SkipLink } from "./SkipLink";
-import { SurfaceModelSettings } from "./SurfaceModelSettings";
 import { LEADING_SURFACE_COUNT, surfaceBarEntries } from "./surface-bar-entries";
 import { SurfaceDrafts } from "./surface-drafts";
 import { createTurnMutation } from "./turn-mutation";
@@ -155,15 +154,14 @@ export function ComposedReferenceGameApp() {
   // is new, so the live event subscription must reconnect on the new conversation
   // instead of continuing the previous Chat's cursor.
   const [mountedChatRevision, setMountedChatRevision] = useState(0);
-  // This surface's model settings are a popout, not a block inside the reading
-  // flow (design/104 §3 keeps the model on the surface it belongs to; the
-  // conversation keeps its reading column). It is never the URL's `panel` fact,
-  // because the popout replaces no surface: it opens over the conversation and
-  // closes back to it.
-  const [modelPopoutOpen, setModelPopoutOpen] = useState(false);
+  // Single mutually-exclusive drawer state: left sessions list or right context summary.
+  const [activeDrawer, setActiveDrawer] = useState<"none" | "sessions" | "context">(() =>
+    new URLSearchParams(window.location.hash.slice(1)).get(PANEL_PARAM) === CHATS_PANEL ? "sessions" : "none",
+  );
   const gameEntryRef = useRef<HTMLButtonElement>(null);
   const chatEntryRef = useRef<HTMLButtonElement>(null);
   const chatsEntryRef = useRef<HTMLButtonElement>(null);
+  const sessionsRestoreFocusRef = useRef<HTMLElement | null>(null);
   const charactersEntryRef = useRef<HTMLButtonElement>(null);
 
   /**
@@ -224,6 +222,28 @@ export function ComposedReferenceGameApp() {
     // disclosure), so leaving it is a step back to Settings rather than to the conversation.
     parentOf: { [PRESETS_PANEL]: SETTINGS_PANEL },
   });
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const params = new URLSearchParams(url.hash.slice(1));
+    if (params.get(PANEL_PARAM) !== CHATS_PANEL) return;
+    params.delete(PANEL_PARAM);
+    url.hash = params.toString();
+    window.history.replaceState(null, "", url.toString());
+  }, []);
+
+  const previousDrawerSurfaceRef = useRef(shownSurface);
+  useEffect(() => {
+    if (previousDrawerSurfaceRef.current !== shownSurface) {
+      previousDrawerSurfaceRef.current = shownSurface;
+      if (shownSurface !== CHAT_PANEL) setActiveDrawer("none");
+    }
+  }, [shownSurface]);
+
+  const closeSessionsDrawer = (target: HTMLElement | null = chatsEntryRef.current): void => {
+    sessionsRestoreFocusRef.current = target;
+    setActiveDrawer("none");
+  };
 
   const bootstrap = useComposedBootstrap(localeRef, setPreview);
   const {
@@ -944,6 +964,7 @@ export function ComposedReferenceGameApp() {
         if (openingTargetIndex !== undefined) chat = await commitChosenOpening(chat, openingTargetIndex);
         const pair = chatHalfPair(current.root, chat);
         if (!adoptMountedChat(pair.root, pair.draft)) return false;
+        closeSessionsDrawer(composerFieldRef.current);
         openPanelOf(CHAT_PANEL, chatEntryRef)();
         return true;
       } catch (error) {
@@ -1266,18 +1287,25 @@ export function ComposedReferenceGameApp() {
 
   const openGamePanel = openPanelOf(GAME_PANEL, gameEntryRef);
   const openChat = openPanelOf(CHAT_PANEL, chatEntryRef);
-  const openChats = openPanelOf(CHATS_PANEL, chatsEntryRef);
   const openCharacters = openPanelOf(CHARACTERS_PANEL, charactersEntryRef);
   const openSettings = openPanelOf(SETTINGS_PANEL, settingsEntryRef);
   const openPresets = openPanelOf(PRESETS_PANEL, presetsOpenRef);
   const openMemory = openPanelOf(MEMORY_PANEL, memoryEntryRef);
+  const toggleSessionsDrawer = (): void => {
+    if (activeDrawer === "sessions") {
+      closeSessionsDrawer();
+      return;
+    }
+    if (shownSurface !== CHAT_PANEL) openChat();
+    sessionsRestoreFocusRef.current = chatsEntryRef.current;
+    setActiveDrawer("sessions");
+  };
   // Each peer surface's opener, with the button a closed drawer restores focus to. Keyed by the
   // bar table's own ids, so a surface the bar lists without an opener is a type error
   // (`surface-bar-entries`).
   const entryOpeners = {
     [CHAT_PANEL]: { open: openChat, ref: chatEntryRef },
     [GAME_PANEL]: { open: openGamePanel, ref: gameEntryRef },
-    [CHATS_PANEL]: { open: openChats, ref: chatsEntryRef },
     [CHARACTERS_PANEL]: { open: openCharacters, ref: charactersEntryRef },
     [SETTINGS_PANEL]: { open: openSettings, ref: settingsEntryRef },
     [MEMORY_PANEL]: { open: openMemory, ref: memoryEntryRef },
@@ -1372,6 +1400,16 @@ export function ComposedReferenceGameApp() {
               entries={barEntries}
               navLabel={labels().appBarNav}
               fold={{ from: LEADING_SURFACE_COUNT, label: labels().appBarMore }}
+              {...(managementPanelsAvailable
+                ? {
+                    sessionsDrawer: {
+                      label: labels().chatsPanel,
+                      open: activeDrawer === "sessions",
+                      onToggle: toggleSessionsDrawer,
+                      ref: chatsEntryRef,
+                    },
+                  }
+                : {})}
             />
             <main id="main-content" className="app-main-content" tabIndex={-1}>
               {sessionRenewalFailure !== null && (
@@ -1474,8 +1512,8 @@ export function ComposedReferenceGameApp() {
                     voice={chatSession.snapshot.voice}
                     settingsAction={{
                       label: labels().chatModelSettings,
-                      expanded: modelPopoutOpen,
-                      onClick: () => setModelPopoutOpen(true),
+                      expanded: activeDrawer === "context",
+                      onClick: () => setActiveDrawer("context"),
                       ref: modelPopoutEntryRef,
                     }}
                     composerFieldRef={composerFieldRef}
@@ -1529,20 +1567,6 @@ export function ComposedReferenceGameApp() {
                   bar already drops their entries for the same fact (`surfaceBarEntries`). */}
               {platform !== null && chatSession !== null && (
                 <>
-                  {shownSurface === CHATS_PANEL && (
-                    <ChatsSurface
-                      api={managementPipelineApiRef.current}
-                      csrfToken={platform.csrfToken}
-                      labels={labels()}
-                      selectionGeneration={chatSession.snapshot.selection?.generation ?? 0}
-                      currentChatHandle={chatSession.snapshot.selection?.chatHandle ?? ""}
-                      onRenamedTitle={handleRenamedTitle}
-                      onChatSwitched={handleChatSwitched}
-                      onMountedChatChosen={openChat}
-                      onCurrentChatRemoved={handleCurrentChatRemoved}
-                      restoreFocusTo={chatsEntryRef}
-                    />
-                  )}
                   {shownSurface === CHARACTERS_PANEL && (
                     <CharactersSurface
                       api={managementPipelineApiRef.current}
@@ -1595,21 +1619,42 @@ export function ComposedReferenceGameApp() {
               it under the chat half of settings/profiles). The popout is not a
               peer surface: it replaces no region, Escape or the backdrop closes
               it, and focus returns to the composer's own button. */}
-            {chatSession !== null && modelPopoutOpen && (
+            {platform !== null && chatSession !== null && activeDrawer === "sessions" && (
+              <ContextDrawer
+                side="left"
+                title={labels().chatsPanel}
+                closeLabel={labels().close}
+                onClose={() => closeSessionsDrawer()}
+                restoreFocusTo={sessionsRestoreFocusRef}
+                testId="chats-surface"
+                icon={MessagesSquare}
+              >
+                <ChatsSurfacePanel
+                  api={managementPipelineApiRef.current}
+                  csrfToken={platform.csrfToken}
+                  labels={labels()}
+                  selectionGeneration={chatSession.snapshot.selection?.generation ?? 0}
+                  currentChatHandle={chatSession.snapshot.selection?.chatHandle ?? ""}
+                  inlineOpeningPicker
+                  onRenamedTitle={handleRenamedTitle}
+                  onChatSwitched={handleChatSwitched}
+                  onMountedChatChosen={() => {
+                    closeSessionsDrawer(composerFieldRef.current);
+                    openChat();
+                  }}
+                  onCurrentChatRemoved={handleCurrentChatRemoved}
+                />
+              </ContextDrawer>
+            )}
+            {chatSession !== null && activeDrawer === "context" && (
               <ContextDrawer
                 title={labels().chatModelSettings}
                 closeLabel={labels().close}
-                onClose={() => setModelPopoutOpen(false)}
+                onClose={() => setActiveDrawer("none")}
                 restoreFocusTo={modelPopoutEntryRef}
                 testId="chat-model-drawer"
                 icon={SlidersHorizontal}
               >
-                <SurfaceModelSettings
-                  surface="chat"
-                  api={managementPipelineApiRef.current}
-                  csrfToken={chatSession.snapshot.csrfToken}
-                  labels={labels()}
-                />
                 {mountedChat !== null && (
                   <ChatDrawerContext
                     companionName={mountedChat.companion.name}
@@ -1619,19 +1664,19 @@ export function ComposedReferenceGameApp() {
                     labels={labels()}
                     managementAvailable={managementPanelsAvailable}
                     onOpenSettings={() => {
-                      setModelPopoutOpen(false);
+                      setActiveDrawer("none");
                       openSettings();
                     }}
                     onOpenPresets={() => {
-                      setModelPopoutOpen(false);
+                      setActiveDrawer("none");
                       openPresets();
                     }}
                     onOpenCharacters={() => {
-                      setModelPopoutOpen(false);
+                      setActiveDrawer("none");
                       openCharacters();
                     }}
                     onOpenMemory={() => {
-                      setModelPopoutOpen(false);
+                      setActiveDrawer("none");
                       openMemory();
                     }}
                   />

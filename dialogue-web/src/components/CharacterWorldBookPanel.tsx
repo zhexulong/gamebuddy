@@ -606,6 +606,35 @@ export function CharacterWorldBookPanel({
 
   const items = view.worldInfo.items;
   const draft = itemDraft.value;
+  const isCollapsedEmpty = items.length === 0 && draft === null && pickedLorebook === null;
+  const importControls = (
+    <div className="composer-actions">
+      <button
+        type="button"
+        className="small-button"
+        data-world-book-import-trigger
+        disabled={importing}
+        onClick={() => lorebookInputRef.current?.click()}
+      >
+        {labels.worldBookImport}
+      </button>
+      <input
+        ref={lorebookInputRef}
+        type="file"
+        accept=".json,application/json"
+        aria-label={labels.worldBookImportFileLabel}
+        className="card-import-file-input"
+        disabled={importing}
+        tabIndex={-1}
+        data-world-book-import-file
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file !== undefined) void handleLorebookFile(file);
+        }}
+      />
+    </div>
+  );
   return (
     <section
       id="characters-section-worldbook"
@@ -614,80 +643,84 @@ export function CharacterWorldBookPanel({
       data-world-book
     >
       <h3>{labels.worldBookTitle}</h3>
-      <p className="management-settings-hint">{labels.worldBookHint}</p>
-      {/* Empty is where every fresh product starts: the repository seeds no
-          library anywhere, so a panel that rendered nothing here left the whole
-          authoring path invisible and unreachable. The empty library says so
-          and offers the one control that can change it. */}
-      {items.length === 0 ? (
-        <p className="management-settings-hint" data-world-book-empty>
-          {labels.worldBookEmpty}
-        </p>
+      {isCollapsedEmpty ? (
+        <>
+          <div className="composer-actions" data-world-book-empty-row>
+            <p className="management-settings-hint" data-world-book-empty>
+              {labels.worldBookEmpty}
+            </p>
+            <button
+              type="button"
+              className="small-button"
+              data-world-book-create
+              data-draft-revealer
+              onClick={beginCreate}
+            >
+              {labels.worldBookCreate}
+            </button>
+          </div>
+          <details className="custom-disclosure" data-world-book-library-details>
+            <summary>
+              <ChevronDown size={14} aria-hidden="true" />
+              {labels.worldBookLibraryDetails}
+            </summary>
+            <p className="management-settings-hint">{labels.worldBookHint}</p>
+            {importControls}
+          </details>
+        </>
       ) : (
-        <div role="list" data-world-book-list>
-          {items.map((item) => (
-            <WorldBookItemRow
-              key={item.handle}
-              item={item}
-              opened={opened !== null && opened.handle === item.handle ? opened.content : null}
-              isArmed={armed === item.handle}
-              exporting={exporting}
-              labels={labels}
-              onBind={bind}
-              onToggleEntries={toggleEntries}
-              onBeginEdit={beginEdit}
-              onExport={exportItem}
-              onArm={() => setArmed(item.handle)}
-              onDisarm={() => setArmed(null)}
-              onRemove={remove}
-            />
-          ))}
-        </div>
+        <>
+          <p className="management-settings-hint">{labels.worldBookHint}</p>
+          {/* Empty is where every fresh product starts: the repository seeds no
+              library anywhere, so a panel that rendered nothing here left the whole
+              authoring path invisible and unreachable. The empty library says so
+              and offers the one control that can change it. */}
+          {items.length === 0 ? (
+            <p className="management-settings-hint" data-world-book-empty>
+              {labels.worldBookEmpty}
+            </p>
+          ) : (
+            <div role="list" data-world-book-list>
+              {items.map((item) => (
+                <WorldBookItemRow
+                  key={item.handle}
+                  item={item}
+                  opened={opened !== null && opened.handle === item.handle ? opened.content : null}
+                  isArmed={armed === item.handle}
+                  exporting={exporting}
+                  labels={labels}
+                  onBind={bind}
+                  onToggleEntries={toggleEntries}
+                  onBeginEdit={beginEdit}
+                  onExport={exportItem}
+                  onArm={() => setArmed(item.handle)}
+                  onDisarm={() => setArmed(null)}
+                  onRemove={remove}
+                />
+              ))}
+            </div>
+          )}
+          {/* Creating a second item is served by the same route, so the entry point
+              is here whether or not the library already holds one. */}
+          {draft === null && (
+            <div className="composer-actions">
+              <button
+                type="button"
+                className="small-button"
+                data-world-book-create
+                data-draft-revealer
+                onClick={beginCreate}
+              >
+                {labels.worldBookCreate}
+              </button>
+            </div>
+          )}
+          {/* Importing an existing world book file is the other way a library item appears, and it is
+              the one that serves the library's own SillyTavern/Chub importer to the player: the file is
+              chosen here, held locally, and posted whole only when Import is pressed. */}
+          {importControls}
+        </>
       )}
-      {/* Creating a second item is served by the same route, so the entry point
-          is here whether or not the library already holds one. */}
-      {draft === null && (
-        <div className="composer-actions">
-          <button
-            type="button"
-            className="small-button"
-            data-world-book-create
-            data-draft-revealer
-            onClick={beginCreate}
-          >
-            {labels.worldBookCreate}
-          </button>
-        </div>
-      )}
-      {/* Importing an existing world book file is the other way a library item appears, and it is
-          the one that serves the library's own SillyTavern/Chub importer to the player: the file is
-          chosen here, held locally, and posted whole only when Import is pressed. */}
-      <div className="composer-actions">
-        <button
-          type="button"
-          className="small-button"
-          data-world-book-import-trigger
-          disabled={importing}
-          onClick={() => lorebookInputRef.current?.click()}
-        >
-          {labels.worldBookImport}
-        </button>
-        <input
-          ref={lorebookInputRef}
-          type="file"
-          accept=".json,application/json"
-          aria-label={labels.worldBookImportFileLabel}
-          className="card-import-file-input"
-          disabled={importing}
-          tabIndex={-1}
-          data-world-book-import-file
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            if (file !== undefined) void handleLorebookFile(file);
-          }}
-        />
-      </div>
       {pickedLorebook !== null && (
         <div className="composer-actions" data-world-book-import-picked>
           <p className="management-settings-hint">{pickedLorebook.name}</p>
