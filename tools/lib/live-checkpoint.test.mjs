@@ -284,9 +284,7 @@ test("save -> list -> inspect -> restore round-trip on a 10_011 checkpoint witho
   assert.equal(restored.saveDir, join(resolve(target), "save"));
   assert.equal(restored.verified.dbSha256, manifest.db.sha256);
   assert.equal(restored.verified.saveDigestSha256, manifest.saveDir.digestSha256);
-  assert.equal(restored.warnings.length, 1);
-  assert.match(restored.warnings[0], /projectIdentity/u);
-  assert.match(restored.warnings[0], /dir:\/git:/u);
+  assert.equal(restored.warnings.length, 0);
   assert.equal(sha256File(join(target, manifest.db.relPath)), manifest.db.sha256);
   assert.equal(digestDirectory(join(target, "save")).digestSha256, manifest.saveDir.digestSha256);
   for (const entry of manifest.companionStateFiles) {
@@ -550,10 +548,9 @@ test("CLI save/list/inspect/restore works via spawnSync and empty stores exit 0"
 
   const restoreResult = spawnCli(["restore", "--name", "cli-day1", "--to-dir", target, "--store", store, "--json"]);
   assert.equal(restoreResult.status, 0, restoreResult.stderr);
-  assert.match(restoreResult.stderr, /projectIdentity/u);
   const restoreParsed = JSON.parse(restoreResult.stdout);
   assert.equal(restoreParsed.action, "restore");
-  assert.ok(restoreParsed.warnings.some((warning) => warning.includes("projectIdentity")));
+  assert.deepEqual(restoreParsed.warnings, []);
   assert.match(restoreParsed.launchCommand, /^node tools\/run-stardew-multiplayer-live-loop\.mjs /u);
   assert.equal(existsSync(join(target, "runtime-root")), true);
 
@@ -616,4 +613,24 @@ test("readDatabaseSummary reports honest nulls when tables are absent", (t) => {
     activeAftermath: null,
     activeThoughts: null,
   });
+});
+
+test("restore warns with rekey hint only when the checkpoint still holds legacy dir:/git: project_path keys", (t) => {
+  const root = makeTempDir(t, "gb-checkpoint-legacy-warn-");
+  const runtimeRoot = join(root, "source", "runtime-root");
+  const store = join(root, "store");
+  const target = join(root, "restored");
+  const dbPath = join(runtimeRoot, "contexts", "ctx_legacy", "data", "cortexkit", "magic-context", "context.db");
+  mkdirSync(join(dbPath, ".."), { recursive: true });
+  const db = new DatabaseSync(dbPath);
+  db.exec(`
+    CREATE TABLE memories (id INTEGER PRIMARY KEY, project_path TEXT, content TEXT);
+    CREATE TABLE notes (id INTEGER PRIMARY KEY, project_path TEXT, status TEXT, ongoing_kind TEXT, invalid_at_day INTEGER, stance_state TEXT, content TEXT);
+  `);
+  db.prepare("INSERT INTO memories VALUES (1, 'gamebuddy:git:018708db:continuity:c_1', 'mem')").run();
+  db.close();
+  saveCheckpoint({ name: "legacy-day1", fromRun: join(root, "source"), store });
+  const restored = restoreCheckpoint({ name: "legacy-day1", toDir: target, store });
+  assert.equal(restored.warnings.length, 1);
+  assert.match(restored.warnings[0], /rekey-gamebuddy-project-path\.mjs/u);
 });

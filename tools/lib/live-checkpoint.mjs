@@ -23,6 +23,38 @@ export const CHECKPOINT_MANIFEST_FILE = "checkpoint.json";
 export const CHECKPOINT_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/u;
 export const FORK_MIGRATION_VERSION_FLOOR = 10_000;
 
+function hasLegacyProjectPathKey(dbPath) {
+  if (!existsSync(dbPath)) return false;
+  let db;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    const rows = db
+      .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .all()
+      .filter((row) => typeof row.sql === "string" && !/^\s*CREATE\s+VIRTUAL\s+TABLE/i.test(row.sql));
+    for (const row of rows) {
+      const quoted = `"${String(row.name).replaceAll('"', '""')}"`;
+      const cols = db.prepare(`PRAGMA table_info(${quoted})`).all();
+      if (!cols.some((col) => col.name === "project_path")) continue;
+      const hit = db
+        .prepare(
+          `SELECT 1 FROM ${quoted} WHERE typeof(project_path) = 'text' AND (project_path LIKE 'gamebuddy:git:%' OR project_path LIKE 'gamebuddy:dir:%') LIMIT 1`,
+        )
+        .get();
+      if (hit !== undefined) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // ignore close errors on read-only check
+    }
+  }
+}
+
 export const COMPANION_SIDECAR_FILES = Object.freeze([
   "shared-premises-by-save.json",
   "save-visit-store.json",
@@ -889,10 +921,15 @@ export function restoreCheckpoint({ name, toDir, store, overwrite = false, env =
 
   const warnings = [];
   const targetRuntimeRoot = join(targetDir, "runtime-root");
-  if (manifest.sourceRuntimeRoot && !samePath(targetRuntimeRoot, manifest.sourceRuntimeRoot)) {
+  if (
+    manifest.sourceRuntimeRoot &&
+    !samePath(targetRuntimeRoot, manifest.sourceRuntimeRoot) &&
+    manifest.db?.relPath &&
+    hasLegacyProjectPathKey(join(targetDir, manifest.db.relPath))
+  ) {
     warnings.push(
       `runtime_root_moved: restored runtime-root is ${targetRuntimeRoot} but sourceRuntimeRoot was ${manifest.sourceRuntimeRoot}; ` +
-        "Magic Context projectIdentity keys (dir:/git:) can drift between paths, so keep the original path or expect a new continuity key for the same memory.",
+        "legacy Magic Context project_path keys (dir:/git:) detected — run `node tools/rekey-gamebuddy-project-path.mjs --checkpoint <dir> --apply` to migrate to gamebuddy:continuity:<id>.",
     );
   }
   return Object.freeze({
