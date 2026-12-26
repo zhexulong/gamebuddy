@@ -527,4 +527,26 @@ test("game-surface-api hardens retries, attached status precedence, headers, HTM
       ),
   });
   assert.deepEqual(state.capabilities, ["observe", "suggest"]);
+
+  const stateWithNullOptionals = await readGenericGameSurface({
+    coordinator,
+    fetchLike: async () =>
+      new Response(
+        JSON.stringify({
+          integrationId: "demo-sim",
+          displayName: "Demo",
+          status: "connected",
+          actionAuthority: "available",
+          capabilities: ["observe"],
+          latestOutcome: null,
+          hasSettings: null,
+          shellOwnership: null,
+          embeddingStatus: null,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  });
+  assert.equal("hasSettings" in stateWithNullOptionals, false);
+  assert.equal("shellOwnership" in stateWithNullOptionals, false);
+  assert.equal("embeddingStatus" in stateWithNullOptionals, false);
 });

@@ -41,6 +41,7 @@ test("shared premises for one save are legible and editable through memory.mutat
           projectionRevision: revision,
           memories: [],
           chapters: [],
+          notes: [],
           sharedPremises: [shared],
         }),
       });
@@ -77,6 +78,7 @@ test("shared premises for one save are legible and editable through memory.mutat
         projectionRevision: revision,
         memories: [],
         chapters: [],
+        notes: [],
         sharedPremises: [shared],
       }),
     });
@@ -88,7 +90,7 @@ test("shared premises for one save are legible and editable through memory.mutat
   await expect(surface).toBeVisible();
   const section = surface.locator("[data-memory-shared-premises]");
   await expect(section).toBeVisible();
-  await expect(section).toContainText("Continuity");
+  await expect(section).toContainText("Each save carries its own shared promise");
   const row = section.locator(`[data-memory-shared-premise="${saveId}"]`);
   await expect(row).toBeVisible();
   await expect(row.locator("[data-shared-premises-origin]")).toHaveText("Historian");

@@ -90,12 +90,7 @@ export function GameStatePanel({ game, labels, syncing, controls, handlers }: Ga
             )}
             {controls.rereadAvailable && (
               <div className="game-actions">
-                <button
-                  type="button"
-                  className="game-action primary"
-                  data-testid="game-reread"
-                  onClick={handlers.reread}
-                >
+                <button type="button" className="game-action" data-testid="game-reread" onClick={handlers.reread}>
                   <RefreshCw size={16} aria-hidden="true" />
                   {labels.gameReadAgain}
                 </button>

@@ -53,12 +53,6 @@ export const SCROLL_GUTTER_EXEMPTIONS: ReadonlyMap<string, string> = new Map([
     "the same field on the other side of the exchange - two rows at rest, 300 px at the ceiling - and " +
       "exempt for the same reason",
   ],
-  [
-    ".opening-variants",
-    "a nested list capped to `min(32dvh, 300px)` and generated in one answer; the region a machine " +
-      "fills is the region that scrolls, and a permanent strip in a 420 px card costs the rows more " +
-      "than the one-off reflow",
-  ],
   [".installation-candidates", "the same capped, machine-filled list on the installation panel"],
   [
     "[data-card-import-review] .card-import-report",

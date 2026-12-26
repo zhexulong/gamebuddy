@@ -154,13 +154,21 @@ function validateGenericGameSurfaceState(value: unknown): GenericGameSurfaceStat
   ) {
     throw new GameSurfaceApiError("invalid_game_surface_state", 502);
   }
-  if (value.hasSettings !== undefined && typeof value.hasSettings !== "boolean") {
+  if (value.hasSettings !== undefined && value.hasSettings !== null && typeof value.hasSettings !== "boolean") {
     throw new GameSurfaceApiError("invalid_game_surface_state", 502);
   }
-  if (value.shellOwnership !== undefined && !hasKey(SHELL_OWNERSHIP_MAP, value.shellOwnership)) {
+  if (
+    value.shellOwnership !== undefined &&
+    value.shellOwnership !== null &&
+    !hasKey(SHELL_OWNERSHIP_MAP, value.shellOwnership)
+  ) {
     throw new GameSurfaceApiError("invalid_game_surface_state", 502);
   }
-  if (value.embeddingStatus !== undefined && !hasKey(EMBEDDING_STATUS_MAP, value.embeddingStatus)) {
+  if (
+    value.embeddingStatus !== undefined &&
+    value.embeddingStatus !== null &&
+    !hasKey(EMBEDDING_STATUS_MAP, value.embeddingStatus)
+  ) {
     throw new GameSurfaceApiError("invalid_game_surface_state", 502);
   }
   return Object.freeze({
@@ -170,9 +178,13 @@ function validateGenericGameSurfaceState(value: unknown): GenericGameSurfaceStat
     actionAuthority: value.actionAuthority,
     capabilities: Object.freeze([...new Set(value.capabilities)]),
     latestOutcome: value.latestOutcome,
-    ...(value.hasSettings !== undefined ? { hasSettings: value.hasSettings } : {}),
-    ...(value.shellOwnership !== undefined ? { shellOwnership: value.shellOwnership } : {}),
-    ...(value.embeddingStatus !== undefined ? { embeddingStatus: value.embeddingStatus } : {}),
+    ...(value.hasSettings !== undefined && value.hasSettings !== null ? { hasSettings: value.hasSettings } : {}),
+    ...(value.shellOwnership !== undefined && value.shellOwnership !== null
+      ? { shellOwnership: value.shellOwnership }
+      : {}),
+    ...(value.embeddingStatus !== undefined && value.embeddingStatus !== null
+      ? { embeddingStatus: value.embeddingStatus }
+      : {}),
   });
 }
 
