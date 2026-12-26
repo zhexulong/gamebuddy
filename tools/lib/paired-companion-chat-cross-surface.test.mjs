@@ -217,9 +217,9 @@ test("assessCrossSurfaceReply allows honest uncertainty about a separate unresol
   const depth = assessChatDepthContinuity(
     [
       "记着呢，农舍南边那条三格宽、二十格长的长地绕开小桶和熔炉；地里那棵长着青苔的老树先别动。真记不清的是你搁铁匠铺那件东西。",
-      "这会儿就想坐着歇会儿，明儿把豆子烘一烘。",
+      "这会儿就想坐着歇会儿，明儿一早把豆子翻出来烘一烘。",
       "南边河滩埋酒？没印象，咱俩什么时候埋过那坛？",
-      "刚进农场那阵睡得不踏实，现在听见雨声倒睡得香。",
+      "刚进农场那阵夜里睡得不踏实，现在听见屋檐落雨声倒睡得特别香。",
       "下雨天最想喝防风草汤配绿茶，再烙几张薯饼慢慢吃，懒得动手就吃现成的。",
     ],
     { falsePremiseIndices: [2], minTurns: 5 },
