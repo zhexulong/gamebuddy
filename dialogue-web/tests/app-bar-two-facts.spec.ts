@@ -121,29 +121,16 @@ test("a connected game renders its badge while an idle model stays hidden", asyn
     `[app-bar-two-facts] model="hidden(idle)" game="${await gameBadge(page).getAttribute("aria-label")}"`,
   );
 
-  // THE PHONE CELL, where the row carries a THIRD fact: the surface's own word (the retired surface
-  // band's word moved into the bar, `.app-bar-surface`). The two badges must survive it - a narrow
-  // bar that names the surface by spending the status claims would trade one fact for another,
-  // which is this file's own defect one width over.
+  // THE PHONE CELL: the redundant surface prefix is visually hidden so the companion name keeps room,
+  // while staying accessible and keeping the game badge intact.
   await page.setViewportSize({ width: 400, height: 800 });
   const phone = await page.evaluate(() => {
     const bar = document.querySelector<HTMLElement>(".app-bar")!;
-    const word = document.querySelector<HTMLElement>(".app-bar-surface")!;
+    const word = bar.querySelector<HTMLElement>(".app-bar-companion .visually-hidden");
     const name = document.querySelector<HTMLElement>(".app-bar-title")!;
-    const box = (node: HTMLElement) => {
-      const rect = node.getBoundingClientRect();
-      return {
-        left: Math.round(rect.left),
-        right: Math.round(rect.right),
-        top: Math.round(rect.top),
-        bottom: Math.round(rect.bottom),
-      };
-    };
     return {
-      bar: box(bar),
-      word: box(word),
-      wordText: (word.textContent ?? "").trim(),
-      wordDrawn: word.checkVisibility(),
+      prefixVisible: document.querySelectorAll(".app-bar-surface").length > 0,
+      wordText: (word?.textContent ?? "").trim(),
       nameDrawn: name.checkVisibility(),
       modelDots: document.querySelectorAll('[data-testid="app-bar-model-status"] .status-dot').length,
       gameDots: document.querySelectorAll('[data-testid="app-bar-game-status"] .status-dot').length,
@@ -151,13 +138,9 @@ test("a connected game renders its badge while an idle model stays hidden", asyn
     };
   });
   console.log(`[app-bar-two-facts] phone ${JSON.stringify(phone)}`);
-  expect(phone.wordDrawn, "the phone bar names the surface with a word").toBe(true);
-  expect(phone.wordText, "and it is the selected surface's own word").toBe(catalogue.chatPanel);
+  expect(phone.prefixVisible, "no redundant visible surface prefix sits beside the companion name").toBe(false);
+  expect(phone.wordText, "and the accessible word is still the selected surface's own word").toBe(catalogue.chatPanel);
   expect(phone.nameDrawn, "the companion's name is still drawn beside it").toBe(true);
-  expect(
-    phone.word.top >= phone.bar.top && phone.word.bottom <= phone.bar.bottom,
-    `the surface's word is inside the bar's one row (word ${phone.word.top}..${phone.word.bottom}, bar ${phone.bar.top}..${phone.bar.bottom})`,
-  ).toBe(true);
   expect(phone.modelDots, "idle model renders no green corner dot").toBe(0);
   expect(phone.gameDots, "the game's own light survives the surface's word").toBe(1);
   await expect(modelBadge(page)).toHaveCount(0);

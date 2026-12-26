@@ -890,7 +890,7 @@ export function CharactersPanel({
                         <span data-companion-entry-name>{entry.name}</span>
                       </button>
                       <span className="companion-entry-actions">
-                        {controls.markedInPlay && (
+                        {controls.markedInPlay && companionList.companions.length > 1 && (
                           <em className="companion-current-badge">{labels.companionCurrent}</em>
                         )}
                         {controls.markedChosen && (
@@ -1038,23 +1038,27 @@ export function CharactersPanel({
           >
             {voice.kind === "ready" && (
               <section id="characters-section-voice" aria-label={labels.voiceTitle} data-character-voice>
-                <h3>{labels.voiceTitle}</h3>
+                <div className="character-voice-heading">
+                  <h3>{labels.voiceTitle}</h3>
+                  {voice.value.characterVoice !== null && (
+                    <span className="character-voice-source" data-character-voice-source>
+                      {voice.value.characterVoice.source === "card" ? labels.voiceFromCard : labels.voiceEditedByYou}
+                    </span>
+                  )}
+                </div>
                 <p className="management-settings-hint">
                   {voice.value.characterVoice === null ? labels.voiceEmptyHint : labels.voiceHint}
                 </p>
                 {voice.value.characterVoice !== null ? (
                   <>
-                    <p data-character-voice-source>
-                      {voice.value.characterVoice.source === "card" ? labels.voiceFromCard : labels.voiceEditedByYou}
-                    </p>
                     <div>
-                      <label className="management-settings-label" htmlFor={profileFieldId("character-voice", "text")}>
+                      <label className="visually-hidden" htmlFor={profileFieldId("character-voice", "text")}>
                         {labels.voiceText}
                       </label>
                       <textarea
                         id={profileFieldId("character-voice", "text")}
                         className="form-textarea"
-                        rows={4}
+                        rows={6}
                         maxLength={8192}
                         aria-invalid={voiceTextError.invalid}
                         aria-describedby={voiceTextError.describedBy}
@@ -1070,7 +1074,7 @@ export function CharactersPanel({
                     <div className="composer-actions">
                       <button
                         type="button"
-                        className="small-button"
+                        className="small-button primary"
                         data-character-voice-save
                         disabled={voiceSaving || voiceClearing}
                         onClick={() => void handleSaveVoice()}
@@ -1127,13 +1131,13 @@ export function CharactersPanel({
                 ) : voiceAdding.value ? (
                   <>
                     <div>
-                      <label className="management-settings-label" htmlFor={profileFieldId("character-voice", "text")}>
+                      <label className="visually-hidden" htmlFor={profileFieldId("character-voice", "text")}>
                         {labels.voiceText}
                       </label>
                       <textarea
                         id={profileFieldId("character-voice", "text")}
                         className="form-textarea"
-                        rows={4}
+                        rows={6}
                         maxLength={8192}
                         aria-invalid={voiceTextError.invalid}
                         aria-describedby={voiceTextError.describedBy}
@@ -1149,7 +1153,7 @@ export function CharactersPanel({
                     <div className="composer-actions">
                       <button
                         type="button"
-                        className="small-button"
+                        className="small-button primary"
                         data-character-voice-save
                         disabled={voiceSaving}
                         onClick={() => void handleSaveVoice()}
@@ -1440,7 +1444,7 @@ export function CharactersPanel({
                       </button>
                       <button
                         type="button"
-                        className="small-button"
+                        className="small-button primary"
                         disabled={
                           openingSaving || openingVariants.value.every((variant) => variant.text.trim().length === 0)
                         }

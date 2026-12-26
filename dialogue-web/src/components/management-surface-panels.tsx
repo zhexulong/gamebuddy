@@ -43,6 +43,7 @@ import {
 import type { AppearanceChoice } from "../appearance";
 import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated";
 import { type ChatModelRoute, readChatModelRoute } from "../chat-model-route";
+import { type OpeningOption, OpeningOptionCard } from "./OpeningOptionCard";
 import { problemTextWithCode } from "../composed-problem-view";
 import type { Locale, Messages } from "../i18n";
 import {
@@ -153,7 +154,6 @@ type ChatListEntry = Readonly<{
 type ChatListView = readonly ChatListEntry[] | "loading" | "error";
 
 /** One choice in the opening picker: her authored opening, and the id this read minted for it. */
-type OpeningOption = Readonly<{ label: string | null; text: string; optionId: string }>;
 
 function chatListRows(view: ChatListView): readonly ChatListEntry[] {
   return view === "loading" || view === "error" ? [] : view;
@@ -179,33 +179,6 @@ function transcriptFileName(name: string): string {
  */
 function exportDroppedFacts(exported: ChatExportV1): number {
   return exported.dispositions.filter((disposition) => disposition.classification !== "accepted_typed").length;
-}
-
-/**
- * What the chooser shows for one opening: the line the player chooses on, and the
- * stage direction that precedes it when the opening opens on a beat.
- *
- * A real card's opening opens on `*…*` - a rainy roof, a hand on the kettle -
- * before the companion says anything, and a chooser between openings reads the
- * line SHE says: showing the leading beat shows the player the scenery instead of
- * the character, and printing it raw showed her the asterisks. So the first
- * non-beat line is the option's text, and a leading beat is kept beside it as the
- * option's own action line. Both are rendered through `MarkdownMessage`, the same
- * renderer the transcript uses, so `*…*` is the transcript's own
- * `<em class="message-action">` and never literal stars.
- */
-function openingPreview(text: string): Readonly<{ action: string | null; spoken: string }> {
-  const lines = text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-  const isBeat = (line: string): boolean => {
-    const normalized = line.replace(/＊/gu, "*");
-    return normalized.length > 2 && normalized.startsWith("*") && normalized.endsWith("*");
-  };
-  const first = lines[0] ?? "";
-  if (!isBeat(first)) return { action: null, spoken: first };
-  return { action: first, spoken: lines.find((line) => !isBeat(line)) ?? first };
 }
 
 /**
@@ -883,7 +856,7 @@ export function ChatsSurfacePanel({
             <button
               ref={newChatRef}
               type="button"
-              className="small-button"
+              className="small-button primary"
               data-testid="new-chat"
               onClick={pressNewChat}
               disabled={creating}
@@ -902,89 +875,23 @@ export function ChatsSurfacePanel({
           icon={Sparkles}
           restoreFocusTo={newChatRef}
         >
-          <p className="management-settings-hint">{labels.openingPickerHint}</p>
           <div className="opening-options" role="list" data-testid="opening-picker-list">
             {openings.map((variant, index) => {
-              // An opening pins to its position in the set: it has no durable id on this wire, the
-              // Host commits it by that very position, and two openings can share a label. The id is
-              // minted once, when the set is read (`openingOptions`), so React keys by that identity
-              // rather than by a loop index - the same discipline the editor rows follow.
-              const preview = openingPreview(variant.text);
-              // The option names the opening it commits and nothing more: the position in the set
-              // belongs to the strip under the opening bubble, and composing the two here put the
-              // index into the name twice (`备用 1 2/3`).
               const name = openingVariantName({ label: variant.label, index, count: openings.length }, labels);
               const expanded = expandedOpening === variant.optionId;
-              const revealName = (expanded ? labels.openingCollapseName : labels.openingExpandName).replace(
-                "{{name}}",
-                name,
-              );
               return (
-                <div key={variant.optionId} role="listitem">
-                  {/* One card per opening, and the card itself is a container rather than a control: it
-                      reads, and the two things a player can do with it sit in its own footer row. Clicking
-                      the prose used to commit the opening, which meant a reader who only wanted to see the
-                      rest of it started a conversation instead - and on a phone, selecting text did the same.
-                      The prose is now inert text, and both verbs are buttons. */}
-                  <div className="opening-option-card" data-testid="opening-option-card">
-                    <div className="opening-option" data-testid="opening-option">
-                      <span className="opening-option-name" data-testid="opening-option-name">
-                        {name}
-                      </span>
-                      {/* Her first spoken line, with the beat that precedes it kept as the
-                          option's own action line: the two are read in the order the
-                          transcript reads them. */}
-                      {preview.action !== null && (
-                        <MarkdownMessage className="opening-option-action" text={preview.action} />
-                      )}
-                      <MarkdownMessage
-                        className="opening-option-line"
-                        testId="opening-option-line"
-                        text={preview.spoken}
-                      />
-                    </div>
-                    {/* The card's text is exactly what the choice turns on:
-                        one line of beat and two of speech. A real opening runs past that - the
-                        companion's own third opening is a paragraph - and a player choosing a
-                        scene they will live in should be able to read it first. */}
-                    {expanded && (
-                      <div
-                        className="opening-option-full"
-                        id={`${variant.optionId}-full`}
-                        data-testid="opening-option-full"
-                      >
-                        <MarkdownMessage text={variant.text} />
-                      </div>
-                    )}
-                    {/* The reveal names the opening it belongs to: three cards in one drawer mean
-                        three controls whose visible word alone cannot say which one they open. */}
-                    <div className="opening-option-footer">
-                      <button
-                        type="button"
-                        className="opening-option-commit small-button"
-                        data-testid="opening-option-commit"
-                        onClick={() => {
-                          setPickerOpen(false);
-                          void createChat(index);
-                        }}
-                      >
-                        {labels.openingUse}
-                      </button>
-                      <button
-                        type="button"
-                        className="opening-option-expand small-button"
-                        data-testid="opening-option-expand"
-                        aria-expanded={expanded}
-                        {...(expanded ? { "aria-controls": `${variant.optionId}-full` } : {})}
-                        aria-label={revealName}
-                        title={revealName}
-                        onClick={() => setExpandedOpening(expanded ? null : variant.optionId)}
-                      >
-                        {expanded ? labels.openingCollapse : labels.openingExpand}
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                <OpeningOptionCard
+                  key={variant.optionId}
+                  variant={variant}
+                  name={name}
+                  expanded={expanded}
+                  labels={labels}
+                  onUse={() => {
+                    setPickerOpen(false);
+                    void createChat(index);
+                  }}
+                  onToggleExpand={() => setExpandedOpening(expanded ? null : variant.optionId)}
+                />
               );
             })}
           </div>
@@ -1075,6 +982,9 @@ export function ChatsSurfacePanel({
                           {labels.chatSelectSwitching}
                         </span>
                       )}
+                      <span className="chat-item-when" data-testid="chat-item-when">
+                        {chatRowStamp(chat.updatedAtMs, labels, Date.now())}
+                      </span>
                       {armedHere ? null : (
                         <div className="chat-item-actions">
                           {renameHere && (
@@ -1171,13 +1081,11 @@ export function ChatsSurfacePanel({
                         </div>
                       )}
                     </div>
-                    {/* The row's own last-activity facts, below its title line: the durable time
-                        the Host recorded and the plain-text opening of the last message. */}
-                    <div className="chat-item-meta" data-testid="chat-item-meta">
-                      <span data-testid="chat-item-when">{chatRowStamp(chat.updatedAtMs, labels, Date.now())}</span>
-                      {" · "}
-                      {chat.preview === null ? null : <span data-testid="chat-item-preview">{chat.preview}</span>}
-                    </div>
+                    {chat.preview !== null && (
+                      <div className="chat-item-meta" data-testid="chat-item-meta">
+                        <span data-testid="chat-item-preview">{chat.preview}</span>
+                      </div>
+                    )}
                     {/* The confirmation is its own row of the card, below the title row: it never
                         shares a line with the title or with the row's controls. */}
                     {armedHere && (

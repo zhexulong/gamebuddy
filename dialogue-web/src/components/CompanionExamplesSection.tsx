@@ -162,8 +162,9 @@ export function CompanionExamplesSection({
                   </label>
                   <button
                     type="button"
-                    className="small-button"
+                    className="small-button character-example-remove"
                     data-character-example-remove
+                    aria-label={labels.discard}
                     disabled={rows.value.length <= 1}
                     onClick={() => rows.type(rows.value.filter((item) => item.rowId !== row.rowId))}
                   >

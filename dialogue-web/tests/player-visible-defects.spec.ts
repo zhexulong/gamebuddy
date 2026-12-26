@@ -177,7 +177,15 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
     ),
   );
   await page.route("**/api/tavern/v1/companions", (route) =>
-    route.fulfill(jsonOk({ apiVersion: 1, companions: [{ handle, name: "GameBuddy Companion", isCurrent: true }] })),
+    route.fulfill(
+      jsonOk({
+        apiVersion: 1,
+        companions: [
+          { handle, name: "GameBuddy Companion", isCurrent: true },
+          { handle: "E".repeat(42) + "A", name: "Archive Companion", isCurrent: false },
+        ],
+      }),
+    ),
   );
   await page.route("**/api/tavern/v1/persona", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, present: false, revision: null, name: null, description: null })),

@@ -121,7 +121,6 @@ const en = {
   // opening to start from. The options are named with the same vocabulary the
   // opening bubble's own switcher uses (`opening-variant-labels.ts`).
   openingPickerTitle: "Choose an opening",
-  openingPickerHint: "This Chat begins with the opening you pick.",
   openingExpand: "Read it all",
   openingUse: "Use this opening",
   openingCollapse: "Show less",
@@ -1404,8 +1403,7 @@ const en = {
   // co-op night floor is read once, at embodiment initialisation, so it waits for the
   // next world load. A field that cannot be changed at all is not offered.
   gameSettingsTitle: "Companion settings",
-  gameSettingsIntro:
-    "What the companion may do on your farm. These are your own settings, kept in GameBuddy rather than in the mod's config file.",
+  gameSettingsIntro: "What the companion may do on your farm.",
   gameSettingsActionPolicyTitle: "What the companion may do",
   gameSettingsActionPolicyHint:
     "Switch off anything you would rather she never touched. A change takes effect within a few seconds, even while the game is running.",
@@ -1540,7 +1538,6 @@ const zh: Messages = {
   // Chat Actions
   newChat: "新建会话",
   openingPickerTitle: "选择开场白",
-  openingPickerHint: "会话将从你选的开场白开始。",
   openingExpand: "展开全文",
   openingUse: "用这个开场",
   openingCollapse: "收起",
@@ -2454,7 +2451,7 @@ const zh: Messages = {
   // 重新读取，所以对运行中的游戏生效；联机夜晚人数只在角色初始化时读取一次，因此要等下
   // 一次世界载入。根本改不了的字段不提供。
   gameSettingsTitle: "伙伴设置",
-  gameSettingsIntro: "伙伴在你的农场上能做什么。这些是你自己的设置，保存在 GameBuddy 里，不用去改模组的配置文件。",
+  gameSettingsIntro: "伙伴在你的农场上能做什么。",
   gameSettingsActionPolicyTitle: "伙伴可以做什么",
   gameSettingsActionPolicyHint: "关掉你不希望她碰的事情。游戏运行中保存后，几秒内就会生效。",
   // 这一行是整块区域的摘要：不管名单是什么样子它都成立，所以不用读完（或滚完）二十一行，就能知道这份设置还剩下多少。

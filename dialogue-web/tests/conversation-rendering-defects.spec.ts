@@ -501,10 +501,9 @@ test("defect 4: exactly one pinned band names the surface, and the wide window d
     const content = surface.querySelector<HTMLElement>(".surface-content")!;
     const style = getComputedStyle(header);
     const bar = document.querySelector<HTMLElement>(".app-bar")!;
-    const word = document.querySelector<HTMLElement>(".app-bar-surface")!;
+    const word = bar.querySelector<HTMLElement>(".app-bar-companion .visually-hidden");
     const headerRect = header.getBoundingClientRect();
     const barRect = bar.getBoundingClientRect();
-    const wordRect = word.getBoundingClientRect();
     return {
       clipPath: style.clipPath,
       position: style.position,
@@ -516,11 +515,9 @@ test("defect 4: exactly one pinned band names the surface, and the wide window d
       headerBottom: Math.round(headerRect.bottom),
       barBottom: Math.round(barRect.bottom),
       barHeight: Math.round(barRect.height),
-      wordText: (word.textContent ?? "").trim(),
-      wordVisible: word.checkVisibility(),
-      wordRight: Math.round(wordRect.right),
-      wordTop: Math.round(wordRect.top),
-      wordBottom: Math.round(wordRect.bottom),
+      wordText: (word?.textContent ?? "").trim(),
+      wordVisible: word?.checkVisibility() ?? false,
+      prefixVisible: document.querySelectorAll(".app-bar-surface").length > 0,
       headingText: (heading.textContent ?? "").trim(),
       contentTop: Math.round(content.getBoundingClientRect().top),
       contentClientHeight: content.clientHeight,
@@ -564,14 +561,10 @@ test("defect 4: exactly one pinned band names the surface, and the wide window d
     "the 55 px band plus the column's 8 px gap are back on the transcript (content started at 119 before)",
   ).toBe(56);
 
-  // The premise the ruling is about, kept in a different box: the surface's own WORD, in the bar.
-  expect(narrow.wordVisible, "the bar draws the surface's word at 400x800").toBe(true);
-  expect(narrow.wordText, "and the word is the surface's own").toBe("聊天");
-  expect(
-    narrow.wordTop >= narrow.barBottom - narrow.barHeight && narrow.wordBottom <= narrow.barBottom,
-    `the word is inside the bar's own row (word y ${narrow.wordTop}..${narrow.wordBottom}, bar ends at ${narrow.barBottom})`,
-  ).toBe(true);
-  expect(narrow.wordRight, "and inside it horizontally").toBeLessThanOrEqual(400);
+  // The narrow bar keeps the surface name visually hidden so it does not repeat the active tab icon,
+  // while keeping the exact word accessible in the companion header.
+  expect(narrow.prefixVisible, "no redundant visible surface prefix sits beside the companion name").toBe(false);
+  expect(narrow.wordText, "and the accessible word is still the surface's own").toBe("聊天");
 
   // The half a11y depends on, unchanged: the region is still the thing named 聊天, by the node the
   // heading IS - not by the copy of the word in the bar.
@@ -772,7 +765,7 @@ test("the Memory surface's primary action outranks its secondaries", async ({ pa
   expect(opened.backgroundColor, "and the withdraw beside it is not").not.toBe(accentSolid);
   expect(opened.borderTopWidth, "the withdraw keeps its resting border").toBe("1px");
   // The labelled control is the one the surface is for: the primary carries the notebook's words.
-  expect(closed.text, "the primary is the action the surface exists for").toContain("悄悄告诉伙伴一件事");
+  expect(closed.text, "the primary is the action the surface exists for").toContain("记下一件事");
 });
 
 // --- the opening switcher's label vocabulary ---------------------------------

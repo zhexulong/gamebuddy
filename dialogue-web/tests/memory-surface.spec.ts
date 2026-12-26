@@ -211,11 +211,11 @@ test("the Memory surface reads as the companion's notebook, with a real count an
   // an automatic writer (see the file header and memory-notebook-promise-gate.test.mjs).
   const notebook = surface.locator("[data-memory-notebook]");
   await expect(notebook).toBeVisible();
-  await expect(notebook).toContainText("This is her notebook");
+  await expect(notebook).toContainText("Her notebook holds whatever you ask her to keep.");
   await expect(notebook).not.toContainText("writes this down");
   await expect(notebook).not.toContainText("fills in as you talk");
   const notebookCount = notebook.locator("[data-memory-count]");
-  await expect(notebookCount).toContainText("Nothing written down yet (0 so far)");
+  await expect(notebookCount).toContainText("Nothing here yet.");
   await expect(notebookCount).toHaveAttribute("data-memory-count", "0");
 
   // 4. Authoring is secondary: it opens on demand and does not define the surface.
@@ -225,7 +225,7 @@ test("the Memory surface reads as the companion's notebook, with a real count an
   const authoringToggle = surface.locator("[data-memory-authoring-toggle]");
   await expect(authoringToggle).toBeVisible();
   await expect(authoringToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(authoringToggle).toContainText("Whisper something to your companion");
+  await expect(authoringToggle).toContainText("Add a note");
   await authoringToggle.click();
   await expect(authoringToggle).toHaveAttribute("aria-expanded", "true");
   await expect(surface.getByRole("textbox", { name: "Memory content" })).toBeVisible();

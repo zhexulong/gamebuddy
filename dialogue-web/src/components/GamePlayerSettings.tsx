@@ -130,6 +130,16 @@ function ActionPolicyRegion({
 }>): ReactElement {
   const total = families.length;
   const withheld = families.filter((family) => denied.has(family.familyId)).length;
+  const fullSummary = labels.gameSettingsActionPolicySummary
+    .replace("{{allowed}}", String(total - withheld))
+    .replace("{{total}}", String(total))
+    .replace("{{withheld}}", String(withheld));
+  const summaryText =
+    total === 0
+      ? labels.gameSettingsActionPolicyNonePublished
+      : withheld === 0
+        ? fullSummary.split("·")[0]!.trim()
+        : fullSummary;
   return (
     <section
       className="game-player-settings-policy"
@@ -137,29 +147,26 @@ function ActionPolicyRegion({
       data-policy-summary={total === 0 ? "none_published" : withheld === 0 ? "all_allowed" : "some_withheld"}
     >
       <div className="game-player-settings-policy-head">
-        <h4 className="game-player-settings-group" id={ACTION_POLICY_HEADING_ID}>
-          {labels.gameSettingsActionPolicyTitle}
-        </h4>
-        <p className="game-player-settings-policy-summary" data-testid="game-action-policy-summary">
-          {total === 0
-            ? labels.gameSettingsActionPolicyNonePublished
-            : labels.gameSettingsActionPolicySummary
-                .replace("{{allowed}}", String(total - withheld))
-                .replace("{{total}}", String(total))
-                .replace("{{withheld}}", String(withheld))}
-        </p>
+        <div className="game-player-settings-policy-title">
+          <h4 className="game-player-settings-group" id={ACTION_POLICY_HEADING_ID}>
+            {labels.gameSettingsActionPolicyTitle}
+          </h4>
+          <p className="game-player-settings-policy-summary" data-testid="game-action-policy-summary">
+            {summaryText}
+          </p>
+        </div>
+        {total > 0 && (
+          <div className="game-player-settings-policy-bulk">
+            <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(false)}>
+              {labels.gameSettingsActionPolicyAllowAll}
+            </button>
+            <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(true)}>
+              {labels.gameSettingsActionPolicyWithholdAll}
+            </button>
+          </div>
+        )}
       </div>
       <p className="surface-model-settings-hint">{labels.gameSettingsActionPolicyHint}</p>
-      {total > 0 && (
-        <div className="game-player-settings-policy-bulk">
-          <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(false)}>
-            {labels.gameSettingsActionPolicyAllowAll}
-          </button>
-          <button type="button" className="small-button" disabled={saving} onClick={() => onSetAllDenied(true)}>
-            {labels.gameSettingsActionPolicyWithholdAll}
-          </button>
-        </div>
-      )}
       {total > 0 && (
         <ul className="game-player-settings-families">
           {families.map((family) => {

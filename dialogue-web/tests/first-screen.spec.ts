@@ -436,9 +436,12 @@ test.describe("B: the connection section is the first thing in Settings", () => 
     const connection = page.getByTestId("settings-surface").locator("[data-connection-settings]");
     await expect(connection).toBeVisible();
     await expect(connection.locator("[data-connection-active]")).toBeVisible();
+    await expect(connection.locator("[data-connection-list]")).toBeVisible();
+    const createDisclosure = connection.locator("details.connection-create-disclosure");
+    await expect(createDisclosure).not.toHaveAttribute("open", "");
+    await createDisclosure.locator("> summary").click();
     await expect(connection.locator("[data-connection-form]")).toBeVisible();
     await expect(connection.locator("#connection-provider")).toBeVisible();
-    await expect(connection.locator("[data-connection-list]")).toBeVisible();
     await expect(connection.getByRole("button", { name: "Save connection", exact: true })).toBeVisible();
   });
 });

@@ -330,54 +330,55 @@ export function StardewInstallationDiscovery({ api, labels, onAdmitted, onUnconf
         // scrolls at all.
         <ul className="installation-candidates" tabIndex={0}>
           {orderCandidatesByReadiness(discovery.candidates).map(
-            ({ candidateId, label, source, hint, location, status, modLoader }) => (
-              <li className="installation-candidate" key={candidateId} data-label={label} data-location={location}>
-                {/* The row's words are the product's: the game's own name from the
-                  catalogue (the Host's English `label` used to be the last English
-                  text in a Chinese row) and, when the Host publishes one, where this
-                  installation is (`D: · SteamLibrary`) - the fact that tells two
-                  installations of the same game apart. Both wire facts stay as the
-                  row's own attribution (`data-label`/`data-location`). */}
-                <span className="installation-candidate-label">{installationCandidateLabel(labels, location)}</span>
-                {/* Whether this folder can load the companion Mod. A candidate whose Host did not say renders nothing
-                  rather than "missing", so the row never claims a check that did not happen. */}
-                {installationModLoaderLabel(labels, modLoader) !== null && (
-                  <span className="installation-mod-loader" data-mod-loader={modLoader ?? "unknown"}>
-                    {installationModLoaderLabel(labels, modLoader)}
+            ({ candidateId, label, source, hint, location, status, modLoader }) => {
+              const sourceMentionsSteam = source === "steam-registry" || source === "steam-vdf";
+              const displayLocation =
+                location !== null && sourceMentionsSteam
+                  ? location
+                      .split(/\s*·\s*/u)
+                      .filter((part) => !/^steam(?:library)?$/iu.test(part.trim()))
+                      .join(" · ")
+                      .trim() || null
+                  : location;
+              const hintText =
+                hint !== null && hint !== "Detected installation (path hidden)" && displayLocation === null
+                  ? installationHintLabel(labels, hint)
+                  : null;
+              return (
+                <li className="installation-candidate" key={candidateId} data-label={label} data-location={location}>
+                  <span className="installation-candidate-label">
+                    {installationCandidateLabel(labels, displayLocation)}
                   </span>
-                )}
-                {/* Beside the chip that names the gap, and only for the value that means it: a
-                  folder that already loads the companion needs no pointer to a download, and a
-                  Host that said nothing gets neither chip nor link - the panel does not pretend
-                  to know. One outbound link, to the loader's own publisher. */}
-                {modLoader === "missing" && (
-                  <a
-                    className="installation-mod-loader-acquire"
-                    href={SMAPI_DOWNLOAD_URL}
-                    target="_blank"
-                    rel="noreferrer noopener"
+                  {installationModLoaderLabel(labels, modLoader) !== null && (
+                    <span className="installation-mod-loader" data-mod-loader={modLoader ?? "unknown"}>
+                      {installationModLoaderLabel(labels, modLoader)}
+                    </span>
+                  )}
+                  {modLoader === "missing" && (
+                    <a
+                      className="installation-mod-loader-acquire"
+                      href={SMAPI_DOWNLOAD_URL}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >
+                      {labels.gameInstallationModLoaderAcquire}
+                    </a>
+                  )}
+                  <span className="installation-source" data-source={source}>
+                    {installationSourceLabel(labels, source)}
+                  </span>
+                  {hintText !== null && <small className="installation-hint">{hintText}</small>}
+                  <button
+                    type="button"
+                    className={isConfirmableCandidate(status) ? "game-action primary" : "game-action"}
+                    disabled={scannerDisabled || !isConfirmableCandidate(status)}
+                    onClick={() => void action("confirm", candidateId)}
                   >
-                    {labels.gameInstallationModLoaderAcquire}
-                  </a>
-                )}
-                {/* The wire member stays as the row's own attribution (`data-source`),
-                  and the words beside the name are the player's language: a source
-                  the panel has no sentence for reads as "found on this computer"
-                  rather than as the member the Host minted. */}
-                <span className="installation-source" data-source={source}>
-                  {installationSourceLabel(labels, source)}
-                </span>
-                {hint !== null && <small className="installation-hint">{installationHintLabel(labels, hint)}</small>}
-                <button
-                  type="button"
-                  className={isConfirmableCandidate(status) ? "game-action primary" : "game-action"}
-                  disabled={scannerDisabled || !isConfirmableCandidate(status)}
-                  onClick={() => void action("confirm", candidateId)}
-                >
-                  {labels.gameInstallationConfirm}
-                </button>
-              </li>
-            ),
+                    {labels.gameInstallationConfirm}
+                  </button>
+                </li>
+              );
+            },
           )}
         </ul>
       )}

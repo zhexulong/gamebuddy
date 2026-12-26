@@ -35,7 +35,7 @@ export function SharedPremisesSection({
       data-memory-shared-premises
     >
       <h3 className="memory-chapters-title">{labels.memorySharedPremisesTitle}</h3>
-      <p className="memory-chapters-hint">{labels.memorySharedPremisesHint}</p>
+      {entries.length > 0 && <p className="memory-chapters-hint">{labels.memorySharedPremisesHint}</p>}
       {entries.length === 0 ? (
         <p className="memory-chapters-hint" data-memory-shared-premises-empty>
           {labels.memorySharedPremisesEmpty}

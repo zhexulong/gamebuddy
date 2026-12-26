@@ -35,6 +35,34 @@
     border-color: transparent;
     box-shadow: none;
   }
+  .game-player-settings-policy-head {
+    align-items: center;
+  }
+  .game-player-settings-policy-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+  }
+  .game-player-settings-policy-bulk {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    margin-left: auto;
+  }
+  .game-player-settings-policy-bulk .small-button {
+    background-color: transparent;
+    border-color: transparent;
+    color: var(--text-secondary);
+    font-size: 12px;
+    padding-inline: var(--space-2);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .game-player-settings-policy-bulk .small-button:hover:not(:disabled) {
+      background-color: var(--surface-card);
+      color: var(--text-primary);
+    }
+  }
 
   .game-player-settings-families {
     grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
@@ -112,6 +140,28 @@
     gap: var(--space-2);
   }
 
+  .connection-create-disclosure {
+    margin-top: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .connection-controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: flex-end;
+  }
+  .connection-control-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .connection-control-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
   .settings-tabpanel {
     --exceeds-form-measure: "Settings tabpanel hosts the 720px centered reading column";
   }
@@ -124,7 +174,6 @@
     margin-inline: auto;
     border-bottom: 1px solid var(--border-subtle);
   }
-
   .settings-tab {
     flex: 0 0 auto;
     padding: 0 var(--space-2);
@@ -140,7 +189,6 @@
       box-shadow var(--motion-duration-fast) var(--motion-ease-out),
       background-color var(--motion-duration-fast) var(--motion-ease-out);
   }
-
   .settings-tab[aria-selected="true"] {
     background-color: transparent;
     border: none;
@@ -148,14 +196,12 @@
     color: var(--text-primary);
     font-weight: 600;
   }
-
   @media (hover: hover) and (pointer: fine) {
     .settings-tab:hover:not([aria-selected="true"]) {
       color: var(--text-primary);
       background-color: var(--surface-elevated);
     }
   }
-
   @media (max-width: 520px) {
     .settings-tablist {
       display: grid;
@@ -163,13 +209,11 @@
       grid-auto-columns: minmax(0, 1fr);
       gap: 0;
     }
-
     .settings-tab {
       padding: 4px 6px;
       font-size: 12px;
     }
   }
-
   .model-profile-editor {
     background-color: transparent;
     border: none;
@@ -181,7 +225,6 @@
   .model-profile-editor:last-child {
     border-bottom: none;
   }
-
   .model-profile-editor .model-profile-presets {
     display: flex;
     flex-wrap: wrap;
@@ -193,7 +236,6 @@
     border-radius: var(--radius-sm);
     align-self: flex-start;
   }
-
   .model-profile-editor .model-profile-preset-btn {
     flex: 1 0 auto;
     min-width: 0;
@@ -206,7 +248,6 @@
     font-weight: 500;
     box-shadow: none;
   }
-
   .model-profile-editor .model-profile-preset-btn[aria-pressed="true"] {
     background-color: var(--surface-card);
     border-color: var(--palette-burgundy-border);
@@ -214,21 +255,18 @@
     font-weight: 600;
     box-shadow: var(--shadow-card);
   }
-
   @media (hover: hover) and (pointer: fine) {
     .model-profile-editor .model-profile-preset-btn:hover:not(:disabled):not([aria-pressed="true"]) {
       background-color: var(--surface-panel);
       color: var(--text-primary);
     }
   }
-
   /* 3. Chat surface: hover/focus reveal for per-message actions on desktop. */
   @media (hover: hover) and (pointer: fine) {
     .message .message-actions {
       opacity: 0;
       transition: opacity var(--motion-duration-fast) var(--motion-ease-out);
     }
-
     .message:hover .message-actions,
     .message:focus-within .message-actions,
     .message:is([data-pending], [data-streaming], [data-waiting]) .message-actions,
@@ -237,31 +275,6 @@
       opacity: 1;
     }
   }
-
-  /* 4. Chats surface: keep "新建会话" clearly active at all widths & on hover. */
-  .chats-toolbar [data-testid="new-chat"] {
-    background-color: var(--surface-panel);
-    border-color: var(--palette-burgundy-border);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .chats-toolbar [data-testid="new-chat"]:disabled {
-    background-color: var(--surface-raised);
-    border-color: var(--border-subtle);
-    color: var(--text-disabled);
-    font-weight: 500;
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .chats-toolbar [data-testid="new-chat"]:hover:not(:disabled) {
-      background-color: var(--selection);
-      border-color: var(--accent-solid);
-      color: var(--accent);
-    }
-  }
-
-  /* 5. Companion inspector unavailable state & floating composer. */
   .companion-inspector-unavailable {
     display: flex;
     flex-direction: column;
@@ -272,13 +285,11 @@
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
   }
-
   .companion-inspector-unavailable > p {
     margin: 0;
     font-size: 13px;
     color: var(--text-secondary);
   }
-
   @media (prefers-reduced-motion: reduce) {
     .settings-tab,
     .message .message-actions {

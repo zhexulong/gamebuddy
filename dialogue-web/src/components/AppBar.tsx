@@ -268,10 +268,7 @@ export function AppBar({
     <header className="app-bar" ref={barRef}>
       <div className="app-bar-companion">
         <CompanionAvatar handle={companionHandle} name={avatarName} className="avatar-small" digest={companionDigest} />
-        {/* The surface's own word, in the row rather than in a band of its own (style.css draws it
-            only while the entries are icons). It precedes the companion's name because it answers
-            "where am I" before "who is with me". */}
-        {surfaceName.trim().length > 0 && <span className="app-bar-surface">{surfaceName}</span>}
+        {surfaceName.trim().length > 0 && <span className="visually-hidden">{surfaceName}</span>}
         <span className="app-bar-title">{companionName}</span>
         {/* One polite live region announces the connection/turn status once
             (design/26 §7.3); `role="status"` is that region. The word is a child

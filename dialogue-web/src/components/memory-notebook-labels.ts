@@ -44,8 +44,8 @@ export type MemoryNotebookLabels = Readonly<Record<MemoryNotebookLabelKey, strin
 const MESSAGES: Readonly<Record<MemoryNotebookLabelKey, { en: string; zh: string }>> = {
   title: { en: "Memory notebook", zh: "时光手札" },
   promise: {
-    en: "This is her notebook. Whatever you tell her is worth keeping stays in it.",
-    zh: "这是她的手札。你告诉她值得留下的事，就会留在这里。",
+    en: "Her notebook holds whatever you ask her to keep.",
+    zh: "你让她留下的事，都会记在这本手札里。",
   },
   count: { en: "{{count}} memories written down so far.", zh: "已经悄悄记下 {{count}} 件事。" },
   // The one state that printed a number nobody had taken: a notebook no read had returned said
@@ -61,12 +61,12 @@ const MESSAGES: Readonly<Record<MemoryNotebookLabelKey, { en: string; zh: string
   // element's `data-memory-count` attribute, so the one state a new player is most
   // likely to be in was the one state that never showed a figure they could read.
   empty: {
-    en: "Nothing written down yet ({{count}} so far). Tell her something worth keeping whenever you like.",
-    zh: "还没有记下什么（{{count}}）。随时可以告诉她值得留下的事。",
+    en: "Nothing here yet.",
+    zh: "还没有记下什么。",
   },
   unavailable: { en: "The notebook is not open right now.", zh: "手札暂时打不开。" },
   failed: { en: "The notebook could not be opened.", zh: "手札没能打开。" },
-  authoringOpen: { en: "+ Whisper something to your companion", zh: "+ 悄悄告诉伙伴一件事" },
+  authoringOpen: { en: "Add a note", zh: "记下一件事" },
   authoringClose: { en: "Never mind", zh: "先不说了" },
   categorySemantic: { en: "Things she keeps", zh: "记在心里的事" },
   categoryInteraction: { en: "Times you shared", zh: "一起经历的时光" },

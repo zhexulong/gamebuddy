@@ -723,302 +723,317 @@ export function ConnectionSettingsPanel({
           </p>
         )}
 
-        <form
-          className="connection-form"
-          data-connection-form
-          onKeyDown={preventImeFormSubmit}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (selected === undefined) return;
-            void onCreate({
-              providerId: selected.providerId,
-              apiKey,
-              baseUrl: baseUrl.value,
-              apiShape: apiShape.value,
-              modelId: modelId.value,
-              // Only an entry that declares the answer may carry a `false`; every other provider
-              // needs a credential, and a stale local answer must never relax that.
-              apiKeyRequired: selected.setupFields.includes("apiKeyRequired") ? apiKeyRequired.value : true,
-            }).then((saved) => {
-              // The credential is write-only: a saved connection is never
-              // readable back, so once it is stored the field must not keep
-              // the secret in the document (the test's outerHTML scan finds
-              // it there). Only a durable save clears it; a rejected save
-              // keeps the typed value so the player can retry.
-              if (saved) {
-                // The credential is the one thing a save consumes: it is write-only, and leaving it in
-                // the document is what the outerHTML scan finds. Every other field stays exactly as the
-                // player left it - an entry they chose is still theirs to test, activate or correct, and
-                // emptying the form would throw away the choice a save was answering.
-                setApiKey("");
-              }
-            });
-          }}
-        >
-          <label htmlFor="connection-provider">{labels.connectionProvider}</label>
-          <select
-            id="connection-provider"
-            className="form-select"
-            disabled={connectionView.pending}
-            value={providerId.value}
-            onChange={(event) => {
-              const nextProviderId = event.target.value;
-              providerId.type(nextProviderId);
-              apiKeyRequired.type(true);
-              // The only default worth pre-filling is one the endpoint itself served. Our curated
-              // ids are suggestions: naming one silently would be claiming it exists.
-              modelId.type(
-                connectionModelOptions(
-                  providers.find((entry) => entry.providerId === nextProviderId),
-                  connectionView.state.connections,
-                ).served[0] ?? "",
-              );
-            }}
-          >
-            {/*
-             * The empty choice is a real option, not a label: the form has not been answered yet,
-             * and a player who has configured nothing is told which providers they can fill in
-             * instead of being pointed at a channel this product does not supply.
-             */}
-            <option value="" disabled>
-              {labels.connectionProviderNone}
-            </option>
-            {providers.map((provider) => (
-              <option key={provider.providerId} value={provider.providerId}>
-                {provider.escapeHatch ? labels.connectionEscapeHatch : provider.label}
-                {provider.environmentManaged ? ` — ${labels.connectionEnvironmentManaged}` : ""}
-              </option>
-            ))}
-          </select>
-          {selected?.escapeHatch === true && <p className="field-hint">{labels.connectionEscapeHatchHint}</p>}
-
-          {credentialSource !== null && (
-            // The credential story of the entry the player has selected, in the place
-            // where they would look for a key to enter. Which of the two it is decides
-            // the subject of the sentence: the operator's environment, or the player's
-            // own account.
-            <p className="field-hint" data-connection-credential-help={credentialSource}>
-              {credentialSource === "operator"
-                ? labels.connectionCredentialOperatorProvided
-                : labels.connectionCredentialBringYourOwn}
-            </p>
-          )}
-
-          {selected?.setupFields.includes("baseUrl") === true && (
-            <>
-              <label htmlFor="connection-base-url">{labels.connectionBaseUrl}</label>
-              <input
-                id="connection-base-url"
-                className="form-input"
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={connectionView.pending}
-                placeholder={labels.connectionBaseUrlHint}
-                value={baseUrl.value}
-                onChange={(event) => baseUrl.type(event.target.value)}
-              />
-            </>
-          )}
-
-          {selected?.setupFields.includes("apiShape") === true && (
-            <>
-              <label htmlFor="connection-api-shape">{labels.connectionApiShape}</label>
+        {(() => {
+          const hasConnections = connectionView.state.connections.length > 0;
+          const createForm = (
+            <form
+              className="connection-form"
+              data-connection-form
+              onKeyDown={preventImeFormSubmit}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (selected === undefined) return;
+                void onCreate({
+                  providerId: selected.providerId,
+                  apiKey,
+                  baseUrl: baseUrl.value,
+                  apiShape: apiShape.value,
+                  modelId: modelId.value,
+                  // Only an entry that declares the answer may carry a `false`; every other provider
+                  // needs a credential, and a stale local answer must never relax that.
+                  apiKeyRequired: selected.setupFields.includes("apiKeyRequired") ? apiKeyRequired.value : true,
+                }).then((saved) => {
+                  // The credential is write-only: a saved connection is never
+                  // readable back, so once it is stored the field must not keep
+                  // the secret in the document (the test's outerHTML scan finds
+                  // it there). Only a durable save clears it; a rejected save
+                  // keeps the typed value so the player can retry.
+                  if (saved) {
+                    // The credential is the one thing a save consumes: it is write-only, and leaving it in
+                    // the document is what the outerHTML scan finds. Every other field stays exactly as the
+                    // player left it - an entry they chose is still theirs to test, activate or correct, and
+                    // emptying the form would throw away the choice a save was answering.
+                    setApiKey("");
+                  }
+                });
+              }}
+            >
+              <label htmlFor="connection-provider">{labels.connectionProvider}</label>
               <select
-                id="connection-api-shape"
+                id="connection-provider"
                 className="form-select"
                 disabled={connectionView.pending}
-                value={apiShape.value}
-                onChange={(event) => apiShape.type(event.target.value as TavernConnectionApiShapeV1)}
+                value={providerId.value}
+                onChange={(event) => {
+                  const nextProviderId = event.target.value;
+                  providerId.type(nextProviderId);
+                  apiKeyRequired.type(true);
+                  // The only default worth pre-filling is one the endpoint itself served. Our curated
+                  // ids are suggestions: naming one silently would be claiming it exists.
+                  modelId.type(
+                    connectionModelOptions(
+                      providers.find((entry) => entry.providerId === nextProviderId),
+                      connectionView.state.connections,
+                    ).served[0] ?? "",
+                  );
+                }}
               >
-                {CONNECTION_API_SHAPES.map((shape) => (
-                  <option key={shape} value={shape}>
-                    {/*
-                     * The wire value is the option's value and never its name: the protocol is a
-                     * detail of the endpoint, and `bedrock-converse-stream` is not something a
-                     * player should have to recognise. The map is typed over the closed list, so a
-                     * protocol cannot reach the player as a slug.
-                     */}
-                    {labels[CONNECTION_API_SHAPE_LABELS[shape]]}
+                {/*
+                 * The empty choice is a real option, not a label: the form has not been answered yet,
+                 * and a player who has configured nothing is told which providers they can fill in
+                 * instead of being pointed at a channel this product does not supply.
+                 */}
+                <option value="" disabled>
+                  {labels.connectionProviderNone}
+                </option>
+                {providers.map((provider) => (
+                  <option key={provider.providerId} value={provider.providerId}>
+                    {provider.escapeHatch ? labels.connectionEscapeHatch : provider.label}
+                    {provider.environmentManaged ? ` — ${labels.connectionEnvironmentManaged}` : ""}
                   </option>
                 ))}
               </select>
-              <p className="field-hint">{labels.connectionApiShapeHint}</p>
-            </>
-          )}
+              {selected?.escapeHatch === true && <p className="field-hint">{labels.connectionEscapeHatchHint}</p>}
 
-          {/*
-           * The endpoint's own credential requirement: only a self-hosted entry declares it,
-           * because only the player knows whether the server they pointed at needs a key.
-           */}
-          {selected?.setupFields.includes("apiKeyRequired") === true && (
-            <>
-              <label htmlFor="connection-api-key-required">{labels.connectionApiKeyRequirement}</label>
-              <select
-                id="connection-api-key-required"
-                className="form-select"
-                disabled={connectionView.pending}
-                value={apiKeyRequired.value ? "required" : "none"}
-                onChange={(event) => apiKeyRequired.type(event.target.value === "required")}
-              >
-                <option value="required">{labels.connectionApiKeyRequirementYes}</option>
-                <option value="none">{labels.connectionApiKeyRequirementNone}</option>
-              </select>
-              <p className="field-hint">{labels.connectionApiKeyRequirementHint}</p>
-            </>
-          )}
+              {credentialSource !== null && (
+                // The credential story of the entry the player has selected, in the place
+                // where they would look for a key to enter. Which of the two it is decides
+                // the subject of the sentence: the operator's environment, or the player's
+                // own account.
+                <p className="field-hint" data-connection-credential-help={credentialSource}>
+                  {credentialSource === "operator"
+                    ? labels.connectionCredentialOperatorProvided
+                    : labels.connectionCredentialBringYourOwn}
+                </p>
+              )}
 
-          {selected?.setupFields.includes("apiKey") === true && apiKeyRequired.value && (
-            <>
-              <label htmlFor="connection-api-key">{labels.connectionApiKey}</label>
-              <input
-                id="connection-api-key"
-                className="form-input"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={connectionView.pending}
-                value={apiKey}
-                onChange={(event) => setApiKey(event.target.value)}
-              />
-              <p className="field-hint">{labels.connectionApiKeyWriteOnly}</p>
-            </>
-          )}
+              {selected?.setupFields.includes("baseUrl") === true && (
+                <>
+                  <label htmlFor="connection-base-url">{labels.connectionBaseUrl}</label>
+                  <input
+                    id="connection-base-url"
+                    className="form-input"
+                    type="url"
+                    inputMode="url"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={connectionView.pending}
+                    placeholder={labels.connectionBaseUrlHint}
+                    value={baseUrl.value}
+                    onChange={(event) => baseUrl.type(event.target.value)}
+                  />
+                </>
+              )}
 
-          {selected?.setupFields.includes("apiKey") === true && !apiKeyRequired.value && (
-            <p className="field-hint" data-connection-keyless>
-              {labels.connectionApiKeyNotRequired}
-            </p>
-          )}
+              {selected?.setupFields.includes("apiShape") === true && (
+                <>
+                  <label htmlFor="connection-api-shape">{labels.connectionApiShape}</label>
+                  <select
+                    id="connection-api-shape"
+                    className="form-select"
+                    disabled={connectionView.pending}
+                    value={apiShape.value}
+                    onChange={(event) => apiShape.type(event.target.value as TavernConnectionApiShapeV1)}
+                  >
+                    {CONNECTION_API_SHAPES.map((shape) => (
+                      <option key={shape} value={shape}>
+                        {/*
+                         * The wire value is the option's value and never its name: the protocol is a
+                         * detail of the endpoint, and `bedrock-converse-stream` is not something a
+                         * player should have to recognise. The map is typed over the closed list, so a
+                         * protocol cannot reach the player as a slug.
+                         */}
+                        {labels[CONNECTION_API_SHAPE_LABELS[shape]]}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="field-hint">{labels.connectionApiShapeHint}</p>
+                </>
+              )}
 
-          {selected?.setupFields.includes("modelId") === true && (
-            <>
-              <label htmlFor="connection-model-id">{labels.connectionModelId}</label>
-              <input
-                id="connection-model-id"
-                className="form-input"
-                type="text"
-                // Everything this provider's endpoints have told us they serve. A picker and a text
-                // field at once: choose one, or type any id the endpoint serves that no earlier probe
-                // happened to list.
-                list="connection-model-options"
-                autoComplete="off"
-                spellCheck={false}
-                // The player names the model. It is never defaulted: the endpoint - not this panel -
-                // decides which ids exist.
-                required
-                disabled={connectionView.pending}
-                placeholder={labels.connectionModelIdHint}
-                value={modelId.value}
-                onChange={(event) => modelId.type(event.target.value)}
-              />
-              <datalist id="connection-model-options">
-                {/*
-                 * What one provider's endpoints told us they serve, at their last probe, and nothing
-                 * else. GameBuddy ships no model endpoint, so it publishes no model id for one it does
-                 * not run: an id guessed for `api.deepseek.com` only made the endpoint's honest
-                 * `not_found` look like a broken key. A player types any id the endpoint serves.
-                 */}
-                {modelOptions.served.map((id) => (
-                  <option key={`served-${id}`} value={id} label={labels.connectionModelServed} />
-                ))}
-                {/*
-                 * The catalog's stated models, labelled as suggestions. An id appears in exactly one
-                 * of these lists (see `connectionModelOptions`), so a served id is never shown here.
-                 */}
-                {modelOptions.catalog.map((id) => (
-                  <option key={`catalog-${id}`} value={id} label={labels.connectionModelCatalog} />
-                ))}
-                {/*
-                 * The endpoint's documented ids: the only list a first run has, because a probe needs
-                 * a saved connection and saving needs a model id.
-                 */}
-                {modelOptions.suggested.map((id) => (
-                  <option key={`suggested-${id}`} value={id} label={labels.connectionModelCatalog} />
-                ))}
-              </datalist>
               {/*
-               * Both halves of the list state their own count, so the field never looks empty without
-               * saying why. The served count is printed at zero too: 0 is a fact about this endpoint,
-               * and the sentence below it names the only ordinary reason for it.
+               * The endpoint's own credential requirement: only a self-hosted entry declares it,
+               * because only the player knows whether the server they pointed at needs a key.
                */}
-              <p className="field-hint" data-connection-served-count data-served={modelOptions.served.length}>
-                {`${modelOptions.served.length} ${labels.connectionModelsServed}`}
-              </p>
-              {!modelOptions.probed && (
-                <p className="field-hint" data-connection-not-probed>
+              {selected?.setupFields.includes("apiKeyRequired") === true && (
+                <>
+                  <label htmlFor="connection-api-key-required">{labels.connectionApiKeyRequirement}</label>
+                  <select
+                    id="connection-api-key-required"
+                    className="form-select"
+                    disabled={connectionView.pending}
+                    value={apiKeyRequired.value ? "required" : "none"}
+                    onChange={(event) => apiKeyRequired.type(event.target.value === "required")}
+                  >
+                    <option value="required">{labels.connectionApiKeyRequirementYes}</option>
+                    <option value="none">{labels.connectionApiKeyRequirementNone}</option>
+                  </select>
+                  <p className="field-hint">{labels.connectionApiKeyRequirementHint}</p>
+                </>
+              )}
+
+              {selected?.setupFields.includes("apiKey") === true && apiKeyRequired.value && (
+                <>
+                  <label htmlFor="connection-api-key">{labels.connectionApiKey}</label>
+                  <input
+                    id="connection-api-key"
+                    className="form-input"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    disabled={connectionView.pending}
+                    value={apiKey}
+                    onChange={(event) => setApiKey(event.target.value)}
+                  />
+                  <p className="field-hint">{labels.connectionApiKeyWriteOnly}</p>
+                </>
+              )}
+
+              {selected?.setupFields.includes("apiKey") === true && !apiKeyRequired.value && (
+                <p className="field-hint" data-connection-keyless>
+                  {labels.connectionApiKeyNotRequired}
+                </p>
+              )}
+
+              {selected?.setupFields.includes("modelId") === true && (
+                <>
+                  <label htmlFor="connection-model-id">{labels.connectionModelId}</label>
+                  <input
+                    id="connection-model-id"
+                    className="form-input"
+                    type="text"
+                    // Everything this provider's endpoints have told us they serve. A picker and a text
+                    // field at once: choose one, or type any id the endpoint serves that no earlier probe
+                    // happened to list.
+                    list="connection-model-options"
+                    autoComplete="off"
+                    spellCheck={false}
+                    // The player names the model. It is never defaulted: the endpoint - not this panel -
+                    // decides which ids exist.
+                    required
+                    disabled={connectionView.pending}
+                    placeholder={labels.connectionModelIdHint}
+                    value={modelId.value}
+                    onChange={(event) => modelId.type(event.target.value)}
+                  />
+                  <datalist id="connection-model-options">
+                    {/*
+                     * What one provider's endpoints told us they serve, at their last probe, and nothing
+                     * else. GameBuddy ships no model endpoint, so it publishes no model id for one it does
+                     * not run: an id guessed for `api.deepseek.com` only made the endpoint's honest
+                     * `not_found` look like a broken key. A player types any id the endpoint serves.
+                     */}
+                    {modelOptions.served.map((id) => (
+                      <option key={`served-${id}`} value={id} label={labels.connectionModelServed} />
+                    ))}
+                    {/*
+                     * The catalog's stated models, labelled as suggestions. An id appears in exactly one
+                     * of these lists (see `connectionModelOptions`), so a served id is never shown here.
+                     */}
+                    {modelOptions.catalog.map((id) => (
+                      <option key={`catalog-${id}`} value={id} label={labels.connectionModelCatalog} />
+                    ))}
+                    {/*
+                     * The endpoint's documented ids: the only list a first run has, because a probe needs
+                     * a saved connection and saving needs a model id.
+                     */}
+                    {modelOptions.suggested.map((id) => (
+                      <option key={`suggested-${id}`} value={id} label={labels.connectionModelCatalog} />
+                    ))}
+                  </datalist>
                   {/*
-                   * Which sentence is the truth here depends on whether there is a list to start
-                   * from. With one, saving is possible and testing is the next step. With none - the
-                   * ordinary state for an entry whose ids this product does not state - the field
-                   * above is the only thing that can be answered first, so the sentence names the
-                   * typed id and what the probe does with it. The previous wording told the player to
-                   * save a form the field's own `required` attribute would not let them submit.
+                   * Both halves of the list state their own count, so the field never looks empty without
+                   * saying why. The served count is printed at zero too: 0 is a fact about this endpoint,
+                   * and the sentence below it names the only ordinary reason for it.
                    */}
-                  {modelOptions.served.length + modelOptions.catalog.length + modelOptions.suggested.length === 0
-                    ? labels.connectionModelNothingToOffer
-                    : labels.connectionModelNotProbed}
-                </p>
+                  <p className="field-hint" data-connection-served-count data-served={modelOptions.served.length}>
+                    {`${modelOptions.served.length} ${labels.connectionModelsServed}`}
+                  </p>
+                  {!modelOptions.probed && (
+                    <p className="field-hint" data-connection-not-probed>
+                      {/*
+                       * Which sentence is the truth here depends on whether there is a list to start
+                       * from. With one, saving is possible and testing is the next step. With none - the
+                       * ordinary state for an entry whose ids this product does not state - the field
+                       * above is the only thing that can be answered first, so the sentence names the
+                       * typed id and what the probe does with it. The previous wording told the player to
+                       * save a form the field's own `required` attribute would not let them submit.
+                       */}
+                      {modelOptions.served.length + modelOptions.catalog.length + modelOptions.suggested.length === 0
+                        ? labels.connectionModelNothingToOffer
+                        : labels.connectionModelNotProbed}
+                    </p>
+                  )}
+                  {modelOptions.suggested.length > 0 && (
+                    <p className="field-hint" data-connection-suggested-count>
+                      {`${modelOptions.suggested.length} ${labels.connectionModelsSuggested}`}
+                    </p>
+                  )}
+                  {modelOptions.catalog.length > 0 && (
+                    <p className="field-hint" data-connection-catalog-count>
+                      {`${modelOptions.catalog.length} ${labels.connectionModelsCatalog}`}
+                    </p>
+                  )}
+                  <p className="field-hint">{labels.connectionModelSuggestionsHint}</p>
+                </>
               )}
-              {modelOptions.suggested.length > 0 && (
-                <p className="field-hint" data-connection-suggested-count>
-                  {`${modelOptions.suggested.length} ${labels.connectionModelsSuggested}`}
+
+              {/*
+               * An entry whose endpoint and credential both live in this machine's environment asks the
+               * player for nothing, so there is nothing for this form to write. The submit is replaced by
+               * the state rather than disabled: a disabled save standing where an action belongs reads as
+               * "saving is unavailable right now", which is a different and untrue fact. Every entry the
+               * player can fill in keeps the submit exactly as it was.
+               */}
+              {selected?.environmentManaged === true ? (
+                <p className="field-hint" data-connection-no-save>
+                  {labels.connectionEnvironmentManagedNoSave}
                 </p>
+              ) : (
+                <div className="composer-actions">
+                  <button
+                    type="submit"
+                    className="small-button primary"
+                    disabled={connectionView.pending || selected === undefined}
+                  >
+                    {labels.connectionSave}
+                  </button>
+                </div>
               )}
-              {modelOptions.catalog.length > 0 && (
-                <p className="field-hint" data-connection-catalog-count>
-                  {`${modelOptions.catalog.length} ${labels.connectionModelsCatalog}`}
-                </p>
-              )}
-              <p className="field-hint">{labels.connectionModelSuggestionsHint}</p>
+            </form>
+          );
+          return hasConnections ? (
+            <>
+              <div data-connection-list>
+                <h3>{labels.connectionListTitle}</h3>
+                <ul className="connection-rows">
+                  {connectionView.state.connections.map((connection) => (
+                    <ConnectionRow
+                      key={connection.connectionId}
+                      connection={connection}
+                      nothingActive={connectionView.state.active === null}
+                      pending={connectionView.pending}
+                      labels={labels}
+                      onTest={onTest}
+                      onActivate={onActivate}
+                      onSelectModel={onSelectModel}
+                      onRemove={onRemove}
+                    />
+                  ))}
+                </ul>
+              </div>
+              <details className="custom-disclosure connection-create-disclosure">
+                <summary>
+                  <ChevronRight size={14} className="game-diagnostics-chevron" aria-hidden="true" />
+                  <span>{labels.connectionSettings}</span>
+                </summary>
+                {createForm}
+              </details>
             </>
-          )}
-
-          {/*
-           * An entry whose endpoint and credential both live in this machine's environment asks the
-           * player for nothing, so there is nothing for this form to write. The submit is replaced by
-           * the state rather than disabled: a disabled save standing where an action belongs reads as
-           * "saving is unavailable right now", which is a different and untrue fact. Every entry the
-           * player can fill in keeps the submit exactly as it was.
-           */}
-          {selected?.environmentManaged === true ? (
-            <p className="field-hint" data-connection-no-save>
-              {labels.connectionEnvironmentManagedNoSave}
-            </p>
           ) : (
-            <div className="composer-actions">
-              <button
-                type="submit"
-                className="small-button"
-                disabled={connectionView.pending || selected === undefined}
-              >
-                {labels.connectionSave}
-              </button>
-            </div>
-          )}
-        </form>
-
-        {connectionView.state.connections.length > 0 && (
-          <div data-connection-list>
-            <h3>{labels.connectionListTitle}</h3>
-            <ul className="connection-rows">
-              {connectionView.state.connections.map((connection) => (
-                <ConnectionRow
-                  key={connection.connectionId}
-                  connection={connection}
-                  nothingActive={connectionView.state.active === null}
-                  pending={connectionView.pending}
-                  labels={labels}
-                  onTest={onTest}
-                  onActivate={onActivate}
-                  onSelectModel={onSelectModel}
-                  onRemove={onRemove}
-                />
-              ))}
-            </ul>
-          </div>
-        )}
+            createForm
+          );
+        })()}
       </>
     </section>
   );
@@ -1087,10 +1102,12 @@ export function ConnectionRow({
           <dt>{labels.connectionProvider}</dt>
           <dd>{connection.providerLabel}</dd>
         </div>
-        <div>
-          <dt>{labels.connectionModel}</dt>
-          <dd>{connection.modelLabel}</dd>
-        </div>
+        {connection.modelIds === null && (
+          <div>
+            <dt>{labels.connectionModel}</dt>
+            <dd>{connection.modelLabel}</dd>
+          </div>
+        )}
         {connection.baseUrl !== null && (
           <div>
             <dt>{labels.connectionBaseUrl}</dt>
@@ -1171,97 +1188,98 @@ export function ConnectionRow({
           </div>
         </div>
       ) : (
-        <div className="composer-actions">
-          {/*
-           * What this endpoint actually served, once a probe has read it. The model a record names
-           * is always an option, so the control never misrepresents the state it is showing, and
-           * the list is offered rather than enforced: the probe still decides, on the next test.
-           */}
-          {connection.modelIds !== null && (
-            <>
-              <label className="visually-hidden" htmlFor={`connection-model-${connection.connectionId}`}>
-                {labels.connectionModel}
+        <>
+          <div className="connection-controls-row">
+            {connection.modelIds !== null && (
+              <div className="connection-control-field">
+                <label className="connection-control-label" htmlFor={`connection-model-${connection.connectionId}`}>
+                  {labels.connectionModel}
+                </label>
+                <select
+                  id={`connection-model-${connection.connectionId}`}
+                  className="form-select"
+                  disabled={pending}
+                  value={connection.modelId}
+                  onChange={(event) =>
+                    onSelectModel(connection.connectionId, event.target.value, connection.thinkingLevel)
+                  }
+                >
+                  {[connection.modelId, ...connection.modelIds.filter((id) => id !== connection.modelId)].map((id) => (
+                    <option key={id} value={id}>
+                      {id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="connection-control-field">
+              <span className="connection-control-label" aria-hidden="true">
+                {labels.modelProfilesThinkingLevel}
+              </span>
+              <label className="visually-hidden" htmlFor={`connection-level-${connection.connectionId}`}>
+                {recordLabel(labels.thinkingLevelOf, connection.label)}
               </label>
               <select
-                id={`connection-model-${connection.connectionId}`}
+                id={`connection-level-${connection.connectionId}`}
                 className="form-select"
                 disabled={pending}
-                value={connection.modelId}
+                value={connection.thinkingLevel}
                 onChange={(event) =>
-                  onSelectModel(connection.connectionId, event.target.value, connection.thinkingLevel)
+                  onSelectModel(
+                    connection.connectionId,
+                    connection.modelId,
+                    event.target.value as TavernConnectionThinkingLevelV1,
+                  )
                 }
               >
-                {[connection.modelId, ...connection.modelIds.filter((id) => id !== connection.modelId)].map((id) => (
-                  <option key={id} value={id}>
-                    {id}
+                {levels.map((level) => (
+                  <option key={level} value={level}>
+                    {
+                      {
+                        off: labels.connectionLevelOff,
+                        minimal: labels.connectionLevelMinimal,
+                        low: labels.connectionLevelLow,
+                        medium: labels.connectionLevelMedium,
+                        high: labels.connectionLevelHigh,
+                        xhigh: labels.connectionLevelXHigh,
+                        max: labels.connectionLevelMax,
+                      }[level]
+                    }
                   </option>
                 ))}
               </select>
-            </>
-          )}
-          <label className="visually-hidden" htmlFor={`connection-level-${connection.connectionId}`}>
-            {/* This select writes one saved connection's own level, so its label names that
-              connection rather than restating the bare field word the two profile editors and
-              this row were all announcing. */}
-            {recordLabel(labels.thinkingLevelOf, connection.label)}
-          </label>
-          <select
-            id={`connection-level-${connection.connectionId}`}
-            className="form-select"
-            disabled={pending}
-            value={connection.thinkingLevel}
-            onChange={(event) =>
-              onSelectModel(
-                connection.connectionId,
-                connection.modelId,
-                event.target.value as TavernConnectionThinkingLevelV1,
-              )
-            }
-          >
-            {levels.map((level) => (
-              <option key={level} value={level}>
-                {
-                  {
-                    off: labels.connectionLevelOff,
-                    minimal: labels.connectionLevelMinimal,
-                    low: labels.connectionLevelLow,
-                    medium: labels.connectionLevelMedium,
-                    high: labels.connectionLevelHigh,
-                    xhigh: labels.connectionLevelXHigh,
-                    max: labels.connectionLevelMax,
-                  }[level]
-                }
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={nextActionClass("test")}
-            disabled={pending}
-            onClick={() => onTest(connection.connectionId)}
-          >
-            {labels.connectionTest}
-          </button>
-          <button
-            type="button"
-            className={nextActionClass("activate")}
-            disabled={pending || connection.readiness !== "ready" || connection.active}
-            onClick={() => onActivate(connection.connectionId)}
-          >
-            {labels.connectionActivate}
-          </button>
-          <button
-            ref={removal.triggerRef}
-            type="button"
-            className="small-button"
-            data-connection-remove-arm
-            disabled={pending || connection.active}
-            title={connection.active ? labels.connectionRemoveActiveRefused : undefined}
-            onClick={() => setRemovalArmed(true)}
-          >
-            {labels.connectionRemove}
-          </button>
-        </div>
+            </div>
+          </div>
+          <div className="composer-actions">
+            <button
+              type="button"
+              className={nextActionClass("test")}
+              disabled={pending}
+              onClick={() => onTest(connection.connectionId)}
+            >
+              {labels.connectionTest}
+            </button>
+            <button
+              type="button"
+              className={nextActionClass("activate")}
+              disabled={pending || connection.readiness !== "ready" || connection.active}
+              onClick={() => onActivate(connection.connectionId)}
+            >
+              {labels.connectionActivate}
+            </button>
+            <button
+              ref={removal.triggerRef}
+              type="button"
+              className="small-button"
+              data-connection-remove-arm
+              disabled={pending || connection.active}
+              title={connection.active ? labels.connectionRemoveActiveRefused : undefined}
+              onClick={() => setRemovalArmed(true)}
+            >
+              {labels.connectionRemove}
+            </button>
+          </div>
+        </>
       )}
     </li>
   );
@@ -1818,12 +1836,6 @@ export function MemoryPanel({
           {labels.refreshMemory}
         </button>
       </div>
-      {/*
-        The notebook card: the notebook, its promise, and the real accumulated
-        count. The same card whether the notebook has entries or not, so a player
-        who has just started still learns how it fills - the feature says it
-        exists by behaving, not by explaining itself.
-      */}
       <aside className="memory-notebook" data-memory-notebook>
         <p className="memory-notebook-promise">{notebook.promise}</p>
         <p
@@ -1833,6 +1845,32 @@ export function MemoryPanel({
         >
           {notebookReading.text}
         </p>
+        {mutationAvailable && (
+          <div className="memory-authoring" data-memory-authoring>
+            <button
+              type="button"
+              className={
+                authoringOpen.value
+                  ? "small-button memory-authoring-toggle"
+                  : "small-button primary memory-authoring-toggle"
+              }
+              data-memory-authoring-toggle
+              aria-expanded={authoringOpen.value}
+              onClick={() => authoringOpen.type(!authoringOpen.value)}
+            >
+              {authoringOpen.value ? notebook.authoringClose : notebook.authoringOpen}
+            </button>
+            {authoringOpen.value && (
+              <MemoryCreateForm
+                label={labels.create}
+                contentLabel={labels.memoryContent}
+                requiredLabel={labels.memoryCreateRequired}
+                failureLabel={labels.failure}
+                onCreate={(content) => onMutate({ operation: "create", content })}
+              />
+            )}
+          </div>
+        )}
       </aside>
       <SharedPremisesSection
         entries={sharedPremises}
@@ -2138,37 +2176,6 @@ export function MemoryPanel({
               }}
             />
           ))}
-        </div>
-      )}
-      {mutationAvailable && (
-        <div className="memory-authoring" data-memory-authoring>
-          {/* The surface's own action, painted as the product's primary while the form is closed -
-              it was a bare 12 px text link under the card while 刷新记忆 was a bordered button. Once
-              the form is open the primary moves to the verb that commits it, so this button becomes
-              the way out and drops back to the secondary treatment rather than two primaries
-              sharing the panel. */}
-          <button
-            type="button"
-            className={
-              authoringOpen.value
-                ? "small-button memory-authoring-toggle"
-                : "small-button primary memory-authoring-toggle"
-            }
-            data-memory-authoring-toggle
-            aria-expanded={authoringOpen.value}
-            onClick={() => authoringOpen.type(!authoringOpen.value)}
-          >
-            {authoringOpen.value ? notebook.authoringClose : notebook.authoringOpen}
-          </button>
-          {authoringOpen.value && (
-            <MemoryCreateForm
-              label={labels.create}
-              contentLabel={labels.memoryContent}
-              requiredLabel={labels.memoryCreateRequired}
-              failureLabel={labels.failure}
-              onCreate={(content) => onMutate({ operation: "create", content })}
-            />
-          )}
         </div>
       )}
     </section>
