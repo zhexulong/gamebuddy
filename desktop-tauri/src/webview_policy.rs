@@ -162,14 +162,14 @@ pub fn loopback_origin_from_url(uri: &str) -> Option<String> {
 pub fn decide_navigation(
     uri: &str,
     allowed_origin: Option<&str>,
-    allow_error_data_url: bool,
+    allowed_error_data_url: Option<&str>,
 ) -> NavigationDecision {
     if has_control_or_edge_whitespace(uri) {
         return NavigationDecision::Block;
     }
     if is_allowed_loopback_navigation(uri, allowed_origin)
         || uri.eq_ignore_ascii_case("about:blank")
-        || (allow_error_data_url && is_native_error_data_url(uri))
+        || (allowed_error_data_url == Some(uri) && is_native_error_data_url(uri))
     {
         NavigationDecision::Allow
     } else {
@@ -351,7 +351,7 @@ mod tests {
         ];
         for uri in allowed {
             assert_eq!(
-                decide_navigation(uri, Some(ORIGIN), false),
+                decide_navigation(uri, Some(ORIGIN), None),
                 NavigationDecision::Allow,
                 "must allow active loopback navigation {uri}"
             );
@@ -386,12 +386,13 @@ mod tests {
         ];
         for uri in blocked {
             assert_eq!(
-                decide_navigation(uri, Some(ORIGIN), false),
+                decide_navigation(uri, Some(ORIGIN), None),
                 NavigationDecision::Block,
                 "must block navigation {uri}"
             );
         }
 
+        let error_page = "data:text/html;charset=utf-8,%3Chtml%3Eerror%3C/html%3E";
         for invalid_origin in [
             None,
             Some("http://127.0.0.1:43112"),
@@ -405,7 +406,11 @@ mod tests {
             Some("http://127.0.0.1:43111?x"),
         ] {
             assert_eq!(
-                decide_navigation("http://127.0.0.1:43111/path", invalid_origin, true),
+                decide_navigation(
+                    "http://127.0.0.1:43111/path",
+                    invalid_origin,
+                    Some(error_page)
+                ),
                 NavigationDecision::Block,
                 "must require a valid active loopback origin: {invalid_origin:?}"
             );
@@ -414,32 +419,32 @@ mod tests {
 
     #[test]
     fn navigation_allows_about_blank_and_native_error_page_only_when_permitted() {
-        for flag in [false, true] {
+        let error_page = "data:text/html;charset=utf-8,%3Chtml%3Eerror%3C/html%3E";
+        for allowed_error in [None, Some(error_page)] {
             assert_eq!(
-                decide_navigation("about:blank", None, flag),
+                decide_navigation("about:blank", None, allowed_error),
                 NavigationDecision::Allow
             );
             assert_eq!(
-                decide_navigation("ABOUT:BLANK", None, flag),
+                decide_navigation("ABOUT:BLANK", None, allowed_error),
                 NavigationDecision::Allow
             );
         }
 
-        let error_page = "data:text/html;charset=utf-8,%3Chtml%3Eerror%3C/html%3E";
         assert_eq!(
-            decide_navigation(error_page, None, true),
+            decide_navigation(error_page, None, Some(error_page)),
             NavigationDecision::Allow
         );
         assert_eq!(
-            decide_navigation(error_page, Some(ORIGIN), true),
+            decide_navigation(error_page, Some(ORIGIN), Some(error_page)),
             NavigationDecision::Allow
         );
         assert_eq!(
-            decide_navigation(error_page, None, false),
+            decide_navigation(error_page, None, None),
             NavigationDecision::Block
         );
         assert_eq!(
-            decide_navigation(error_page, Some(ORIGIN), false),
+            decide_navigation(error_page, Some(ORIGIN), None),
             NavigationDecision::Block
         );
 
@@ -453,11 +458,46 @@ mod tests {
             "DATA:TEXT/HTML,<p>x</p>",
         ] {
             assert_eq!(
-                decide_navigation(blocked_data, Some(ORIGIN), true),
+                decide_navigation(blocked_data, Some(ORIGIN), Some(error_page)),
                 NavigationDecision::Block,
                 "must block non-native data navigation {blocked_data}"
             );
         }
+    }
+
+    #[test]
+    fn navigation_blocks_arbitrary_error_data_url_unless_exact_url_is_stored() {
+        let expected = "data:text/html;charset=utf-8,%3Chtml%3Ememory%3C/html%3E";
+        let forged = "data:text/html;charset=utf-8,%3Cscript%3Efake%3C/script%3E";
+        assert_eq!(
+            decide_navigation(forged, None, None),
+            NavigationDecision::Block
+        );
+        assert_eq!(
+            decide_navigation(forged, Some(ORIGIN), None),
+            NavigationDecision::Block
+        );
+        assert_eq!(
+            decide_navigation(forged, None, Some(expected)),
+            NavigationDecision::Block
+        );
+        assert_eq!(
+            decide_navigation(forged, Some(ORIGIN), Some(expected)),
+            NavigationDecision::Block
+        );
+        let extended = format!("{expected}%3Cscript%3Efake%3C/script%3E");
+        assert_eq!(
+            decide_navigation(&extended, None, Some(expected)),
+            NavigationDecision::Block
+        );
+        assert_eq!(
+            decide_navigation(forged, None, Some(forged.to_ascii_uppercase().as_str())),
+            NavigationDecision::Block
+        );
+        assert_eq!(
+            decide_navigation(expected, None, Some(expected)),
+            NavigationDecision::Allow
+        );
     }
 
     #[test]

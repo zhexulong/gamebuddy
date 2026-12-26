@@ -23,7 +23,7 @@ pub const PRODUCTION_AUTHORITY_COMPLETION_MARKER_FILE_NAME: &str =
 pub const VERDICT_SCHEMA: &str = "gamebuddy-desktop-companion-switch/v1";
 pub const VERDICT_REFUSED_OUTCOME: &str = "companion_switch_refused";
 pub const RETAINED_VERDICTS: usize = 20;
-pub const PARKED_ROOT_REMEDY_ACTION: &str = "Quit GameBuddy, move this directory out of the parked-companions directory, and delete the parked-companions/index.json entry whose directoryName is this directory's last path segment. Then start GameBuddy and choose her again: with no parked root she is a companion who has never played here, so the switch mints a fresh baseline for her. Nothing here is deleted - her conversations, Memory and cabin binding live outside this directory.";
+pub const PARKED_ROOT_REMEDY_ACTION: &str = "请先退出 GameBuddy，再把这个文件夹移出 parked-companions 目录并妥善保留；在确认文件夹内容之前，请不要删除 parked-companions/index.json 中对应这条目录的索引项。随后重新启动 GameBuddy 并再次选择她：如果该伙伴已没有停放的数据目录，切换会把她当作从未在此游玩过的伙伴并建立全新的基线。你的对话、记忆和游戏绑定都安全地保存在这个目录之外，不会被删除。";
 
 const REQUEST_KEYS: [&str; 6] = [
     "schemaVersion",
@@ -1234,5 +1234,17 @@ mod tests {
             format_utc_stamp_ms(1_700_000_000_000),
             "2023-11-14T22-13-20-000Z"
         );
+    }
+
+    #[test]
+    fn parked_root_remedy_is_game_neutral_chinese_and_preserves_player_data() {
+        assert!(!PARKED_ROOT_REMEDY_ACTION.contains("cabin"));
+        assert!(!PARKED_ROOT_REMEDY_ACTION.contains("Manual"));
+        assert!(PARKED_ROOT_REMEDY_ACTION.contains("对话"));
+        assert!(PARKED_ROOT_REMEDY_ACTION.contains("记忆"));
+        assert!(PARKED_ROOT_REMEDY_ACTION.contains("游戏绑定"));
+        assert!(PARKED_ROOT_REMEDY_ACTION.contains("安全地保存"));
+        assert!(PARKED_ROOT_REMEDY_ACTION.contains("索引项"));
+        assert!(PARKED_ROOT_REMEDY_ACTION.contains("不会被删除"));
     }
 }

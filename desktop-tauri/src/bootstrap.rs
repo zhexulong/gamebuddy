@@ -809,7 +809,7 @@ fn html_escape(value: &str) -> String {
 pub fn render_native_error_html(error: &BootstrapError) -> String {
     let mut rows = Vec::new();
     let error_code: String;
-    match error {
+    let (heading, lead) = match error {
         BootstrapError::Refused(refusal) => {
             error_code = match &refusal.code {
                 Some(code) => format!("HTTP {} · {}", refusal.status, code),
@@ -831,24 +831,44 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             if rows.len() == 1 {
                 rows.push(("cause", "unspecified".to_owned()));
             }
+            (
+                "本地会话启动被拒绝",
+                "本地服务拒绝了本次会话启动请求，应用已停止加载，未更改任何数据。",
+            )
         }
         BootstrapError::LaunchUrl(url_error) => {
             error_code = "launch_url_invalid".to_owned();
             rows.push(("launch URL", url_error.to_string()));
+            (
+                "启动链接无效",
+                "应用收到的启动链接格式不符合要求，已停止加载以保护你的数据。",
+            )
         }
         BootstrapError::Transport(reason) => {
             error_code = "transport_failed".to_owned();
             rows.push(("transport", reason.clone()));
+            (
+                "无法连接本地服务",
+                "未能连接到本机的 GameBuddy 服务，请确认程序已正常启动后重新尝试。",
+            )
         }
         BootstrapError::Protocol(reason) => {
             error_code = "protocol_error".to_owned();
             rows.push(("protocol", reason.clone()));
+            (
+                "本地服务响应异常",
+                "本地服务返回了无法识别的响应，应用已中止加载以避免显示错误内容。",
+            )
         }
         BootstrapError::CookiePolicy(reason) => {
             error_code = "cookie_policy_rejected".to_owned();
             rows.push(("cookie policy", reason.clone()));
+            (
+                "会话凭证校验未通过",
+                "本地服务返回的会话凭证不符合安全要求。应用没有写入无效凭证，也没有跳转页面。",
+            )
         }
-    }
+    };
 
     let mut html = String::from(
         "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\
@@ -874,32 +894,31 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
          .top{display:flex;align-items:center;gap:12px;margin-bottom:20px}\
          .mark{width:36px;height:36px;flex:0 0 auto;display:block}\
          .brand{font-size:14px;font-weight:600;color:var(--fg);line-height:1.2}\
-         .pill{margin-left:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;\
+         .pill{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;\
          border-radius:999px;font-size:12px;font-weight:600;color:var(--tone-ink);\
          background:var(--tone-bg);border:1px solid var(--tone-border);white-space:nowrap}\
          .dot{width:6px;height:6px;border-radius:50%;background:var(--tone)}\
-         h1{margin:0 0 8px;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.01em}\
+         .summary h1{margin:0 0 8px;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.01em}\
          .lead{margin:0 0 18px;font-size:13.5px;color:var(--sec);line-height:1.65}\
          .code-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:18px}\
          .code-label{font-size:12px;font-weight:600;color:var(--muted)}\
          .code-chip{display:inline-block;padding:3px 8px;border-radius:5px;background:var(--chip-bg);\
          border:1px solid var(--chip-border);color:var(--fg);font-size:12px;line-height:1.4;\
-         font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}\
-         .steps{margin:0 0 20px;padding:14px 16px;border-top:1px solid var(--border);\
-         border-bottom:1px solid var(--border);list-style:none;display:flex;flex-direction:column;gap:8px;\
+         font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}\
+         .steps{margin:0 0 20px;padding:14px 16px 14px 36px;border-top:1px solid var(--border);\
+         border-bottom:1px solid var(--border);list-style:decimal;display:flex;flex-direction:column;gap:8px;\
          font-size:13px;color:var(--sec)}\
-         .steps li{display:flex;gap:8px;align-items:flex-start}\
-         .num{flex:0 0 auto;width:18px;height:18px;margin-top:2px;border-radius:50%;\
-         display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;\
-         background:var(--chip-bg);border:1px solid var(--chip-border);color:var(--muted)}\
+         .steps li{display:list-item;padding-inline-start:2px}\
+         .steps li::marker{color:var(--muted);font-weight:600;font-size:12px}\
          details{margin-top:4px}\
          summary{cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted);padding:6px 0;\
-         list-style:none;display:flex;align-items:center;gap:6px;user-select:none}\
+         min-height:44px;list-style:none;display:flex;align-items:center;gap:6px;user-select:none}\
          summary::-webkit-details-marker{display:none}\
          summary::before{content:\"\";width:6px;height:6px;border-right:1.5px solid currentColor;\
          border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s ease}\
          details[open]>summary::before{transform:rotate(45deg)}\
          summary:focus-visible{outline:2px solid #dcae64;outline-offset:3px;border-radius:4px}\
+         @media(prefers-color-scheme:light){summary:focus-visible{outline-color:#6f4d10}}\
          dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;\
          margin:10px 0 0;padding:12px 14px;border-radius:8px;background:var(--chip-bg);\
          border:1px solid var(--chip-border);font-size:12px}\
@@ -909,29 +928,50 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
          @media(max-width:480px){body{padding:16px}.card{padding:20px}\
          dl{grid-template-columns:minmax(0,1fr);gap:2px 0}dd{margin-bottom:8px}}\
          @media(prefers-reduced-motion:reduce){summary::before{transition:none}}\
-         </style></head><body><main class=\"card\" role=\"alert\">\
+         </style></head><body><main class=\"card\">\
          <div class=\"top\">\
          <svg class=\"mark\" viewBox=\"0 0 128 128\" fill=\"none\" aria-hidden=\"true\">\
-         <rect x=\"4\" y=\"4\" width=\"120\" height=\"120\" rx=\"28\" fill=\"#2a191c\"/>\
-         <rect x=\"5.5\" y=\"5.5\" width=\"117\" height=\"117\" rx=\"26.5\" stroke=\"#dcae64\" stroke-opacity=\".42\" stroke-width=\"2.5\"/>\
-         <path d=\"M64 22 C67.5 44.5 83.5 60.5 106 64 C83.5 67.5 67.5 83.5 64 106 C60.5 83.5 44.5 67.5 22 64 C44.5 60.5 60.5 44.5 64 22 Z\" fill=\"#e5bc73\"/>\
+         <defs>\
+         <linearGradient id=\"gb-bg\" x1=\"16\" y1=\"8\" x2=\"112\" y2=\"120\" gradientUnits=\"userSpaceOnUse\">\
+         <stop offset=\"0%\" stop-color=\"#3a1f24\"/>\
+         <stop offset=\"48%\" stop-color=\"#22191b\"/>\
+         <stop offset=\"100%\" stop-color=\"#191718\"/>\
+         </linearGradient>\
+         <linearGradient id=\"gb-spark\" x1=\"42\" y1=\"26\" x2=\"86\" y2=\"102\" gradientUnits=\"userSpaceOnUse\">\
+         <stop offset=\"0%\" stop-color=\"#f2d294\"/>\
+         <stop offset=\"50%\" stop-color=\"#e5bc73\"/>\
+         <stop offset=\"100%\" stop-color=\"#c99645\"/>\
+         </linearGradient>\
+         </defs>\
+         <rect x=\"4\" y=\"4\" width=\"120\" height=\"120\" rx=\"28\" fill=\"url(#gb-bg)\"/>\
+         <rect x=\"5.5\" y=\"5.5\" width=\"117\" height=\"117\" rx=\"26.5\" stroke=\"#dcae64\" stroke-opacity=\"0.4\" stroke-width=\"2.5\"/>\
+         <path d=\"M64 22 C67.5 44.5 83.5 60.5 106 64 C83.5 67.5 67.5 83.5 64 106 C60.5 83.5 44.5 67.5 22 64 C44.5 60.5 60.5 44.5 64 22 Z\" fill=\"url(#gb-spark)\"/>\
          <path d=\"M64 43 C65.8 54.2 73.8 62.2 85 64 C73.8 65.8 65.8 73.8 64 85 C62.2 73.8 54.2 65.8 43 64 C54.2 62.2 62.2 54.2 64 43 Z\" fill=\"#f6efe4\"/>\
          </svg>\
          <span class=\"brand\">GameBuddy</span>\
          <span class=\"pill\"><span class=\"dot\" aria-hidden=\"true\"></span>启动中断</span>\
          </div>\
-         <h1>无法启动当前会话</h1>\
-         <p class=\"lead\">为确保安全，应用未写入无效会话凭证，也未跳转至空白页面。</p>\
+         <div class=\"summary\" role=\"alert\">\
+         <h1>",
+    );
+    html.push_str(heading);
+    html.push_str(
+        "</h1>\
+         <p class=\"lead\">",
+    );
+    html.push_str(lead);
+    html.push_str(
+        "</p></div>\
          <div class=\"code-row\"><span class=\"code-label\">错误代码</span><code class=\"code-chip\">",
     );
     html.push_str(&html_escape(&error_code));
     html.push_str(
         "</code></div>\
-         <ul class=\"steps\">\
-         <li><span class=\"num\">1</span><span>关闭此窗口并确认没有残留的 GameBuddy 后台进程。</span></li>\
-         <li><span class=\"num\">2</span><span>重新启动 GameBuddy 以建立新的安全会话。</span></li>\
-         <li><span class=\"num\">3</span><span>若问题持续出现，请展开下方诊断详情并反馈错误代码。</span></li>\
-         </ul>\
+         <ol class=\"steps\">\
+         <li>点击右上角 × 只会隐藏到托盘，请在右下角托盘图标右键选择“退出”。</li>\
+         <li>重新启动 GameBuddy 以建立新的安全会话。</li>\
+         <li>若问题持续出现，请展开下方诊断详情并反馈错误代码。</li>\
+         </ol>\
          <details><summary>诊断详情</summary><dl>",
     );
     for (label, value) in rows {
@@ -1323,5 +1363,82 @@ mod tests {
         assert_eq!(refusal.effective_cause(), Some("header_cause"));
         let client = BootstrapClient::with_timeouts(Duration::from_secs(1), Duration::from_secs(1));
         assert!(format!("{client:?}").contains("disabled"));
+    }
+
+    #[test]
+    fn native_error_html_has_semantic_landmarks_and_accessible_styles() {
+        let rendered =
+            render_native_error_html(&BootstrapError::Transport("connect refused".to_owned()));
+        assert!(rendered.contains("<main class=\"card\">"));
+        assert!(!rendered.contains("<main class=\"card\" role=\"alert\""));
+        assert!(rendered.contains("<div class=\"summary\" role=\"alert\">"));
+        assert!(rendered.contains("summary:focus-visible{outline:2px solid #dcae64"));
+        assert!(rendered.contains(
+            "@media(prefers-color-scheme:light){summary:focus-visible{outline-color:#6f4d10}}"
+        ));
+        assert!(rendered.contains("min-height:44px"));
+        assert!(rendered.contains("margin-inline-start:auto"));
+        assert!(rendered.contains("<ol class=\"steps\">"));
+        assert!(rendered.contains("</ol>"));
+        assert!(!rendered.contains("<ul"));
+        assert!(rendered.contains("user-select:all"));
+        assert!(rendered.contains("linearGradient id=\"gb-bg\""));
+        assert!(rendered.contains("linearGradient id=\"gb-spark\""));
+        assert!(rendered.contains("fill=\"url(#gb-spark)\""));
+        assert!(rendered.contains("stroke-opacity=\"0.4\""));
+    }
+
+    #[test]
+    fn native_error_html_copy_differs_per_variant_and_explains_tray_exit() {
+        let cases = [
+            (
+                BootstrapError::Refused(BootstrapRefusal {
+                    status: 409,
+                    code: Some("state_unavailable".to_owned()),
+                    body_cause: Some("composed_root_projection_failed".to_owned()),
+                    problem_cause: Some("nested_<cause>".to_owned()),
+                    header_cause: Some("header_cause".to_owned()),
+                }),
+                "本地会话启动被拒绝",
+            ),
+            (
+                BootstrapError::LaunchUrl(LaunchUrlError::SchemeNotHttp),
+                "启动链接无效",
+            ),
+            (
+                BootstrapError::Transport("connect refused".to_owned()),
+                "无法连接本地服务",
+            ),
+            (
+                BootstrapError::Protocol("bad status line".to_owned()),
+                "本地服务响应异常",
+            ),
+            (
+                BootstrapError::CookiePolicy("missing HttpOnly".to_owned()),
+                "会话凭证校验未通过",
+            ),
+        ];
+        let mut headings = std::collections::HashSet::new();
+        for (error, expected_heading) in &cases {
+            let rendered = render_native_error_html(error);
+            assert!(
+                rendered.contains(expected_heading),
+                "missing variant heading {expected_heading}"
+            );
+            assert!(rendered
+                .contains("点击右上角 × 只会隐藏到托盘，请在右下角托盘图标右键选择“退出”。"));
+            assert!(!rendered.contains("关闭此窗口并确认没有残留的 GameBuddy 后台进程"));
+            headings.insert(*expected_heading);
+        }
+        assert_eq!(headings.len(), 5);
+
+        let refusal = render_native_error_html(&cases[0].0);
+        let (summary, diagnostics) = refusal.split_once("<details>").expect("details block");
+        assert!(!summary.contains("x-gamebuddy-bootstrap-cause"));
+        assert!(!summary.contains("problem.cause"));
+        assert!(!summary.contains("nested_<cause>"));
+        assert!(diagnostics.contains("x-gamebuddy-bootstrap-cause"));
+        assert!(diagnostics.contains("problem.cause"));
+        assert!(diagnostics.contains("nested_&lt;cause&gt;"));
     }
 }

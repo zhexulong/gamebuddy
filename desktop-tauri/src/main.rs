@@ -15,6 +15,7 @@ mod update;
 mod voice_supervisor;
 mod webview_policy;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bootstrap::{
@@ -22,7 +23,7 @@ use bootstrap::{
 };
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WebviewWindow};
 
 const MAIN_WINDOW_LABEL: &str = "main";
@@ -44,6 +45,10 @@ enum StartupPlan {
 struct PendingStartup(Mutex<Option<StartupPlan>>);
 
 struct SidecarJob(Mutex<Option<job::JobObject>>);
+
+struct CloseHintState {
+    shown_hide_hint: AtomicBool,
+}
 
 fn build_startup_plan(args: impl Iterator<Item = String>) -> StartupPlan {
     let mut launch_url = None;
@@ -95,8 +100,22 @@ fn html_data_url(html: &str) -> String {
     url
 }
 
-fn navigate_to_html(window: &WebviewWindow, html: &str) {
+fn clear_error_data_url(allowed_error_data_url: &Arc<Mutex<Option<String>>>) {
+    if let Ok(mut slot) = allowed_error_data_url.lock() {
+        *slot = None;
+    }
+}
+
+fn navigate_to_error_html(
+    window: &WebviewWindow,
+    allowed_error_data_url: &Arc<Mutex<Option<String>>>,
+    html: &str,
+) {
+    clear_error_data_url(allowed_error_data_url);
     if let Ok(url) = tauri::Url::parse(&html_data_url(html)) {
+        if let Ok(mut slot) = allowed_error_data_url.lock() {
+            *slot = Some(url.as_str().to_owned());
+        }
         let _ = window.navigate(url);
     }
 }
@@ -198,23 +217,35 @@ fn handle_tray_menu(app: &tauri::AppHandle, menu_id: &str) {
 }
 
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, TRAY_OPEN_ID, "Open", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, TRAY_OPEN_ID, "打开主界面", true, None::<&str>)?;
     let start_game = MenuItem::with_id(
         app,
         TRAY_START_GAME_ID,
-        "Start Stardew Valley",
+        "启动星露谷物语",
         true,
         None::<&str>,
     )?;
-    let hide = MenuItem::with_id(app, TRAY_HIDE_ID, "Hide to Tray", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, TRAY_HIDE_ID, "隐藏到托盘", true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, TRAY_QUIT_ID, "Quit", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, TRAY_QUIT_ID, "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &start_game, &hide, &separator, &quit])?;
     let _tray = TrayIconBuilder::with_id(TRAY_ICON_ID)
         .icon(tray_icon_image())
         .tooltip(tray_policy::truncate_tooltip(tray_policy::DEFAULT_STATUS))
         .menu(&menu)
         .on_menu_event(|app, event| handle_tray_menu(app, event.id().as_ref()))
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }
+            | TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => dispatch_tray_intent(tray.app_handle(), tray_policy::TrayIntent::Open),
+            _ => {}
+        })
         .build(app)?;
     Ok(())
 }
@@ -223,11 +254,14 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 fn install_webview_guards(
     window: &WebviewWindow,
     active_origin: Arc<Mutex<Option<String>>>,
+    allowed_error_data_url: Arc<Mutex<Option<String>>>,
 ) -> std::io::Result<()> {
     window
         .with_webview(move |platform_webview| {
             let controller = platform_webview.controller();
-            if let Err(reason) = attach_webview_guards(controller, active_origin) {
+            if let Err(reason) =
+                attach_webview_guards(controller, active_origin, allowed_error_data_url)
+            {
                 eprintln!("WebView2 security guard setup failed: {reason}");
             }
         })
@@ -238,6 +272,7 @@ fn install_webview_guards(
 fn install_webview_guards(
     _window: &WebviewWindow,
     _active_origin: Arc<Mutex<Option<String>>>,
+    _allowed_error_data_url: Arc<Mutex<Option<String>>>,
 ) -> std::io::Result<()> {
     Ok(())
 }
@@ -246,6 +281,7 @@ fn install_webview_guards(
 fn attach_webview_guards(
     controller: webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller,
     active_origin: Arc<Mutex<Option<String>>>,
+    allowed_error_data_url: Arc<Mutex<Option<String>>>,
 ) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_4;
     use webview2_com::{
@@ -259,6 +295,7 @@ fn attach_webview_guards(
             .CoreWebView2()
             .map_err(|error| format!("CoreWebView2 unavailable: {error}"))?;
         let navigation_origin = Arc::clone(&active_origin);
+        let navigation_error_url = Arc::clone(&allowed_error_data_url);
         let mut navigation_token = 0_i64;
         core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
@@ -269,8 +306,15 @@ fn attach_webview_guards(
                 args.Uri(&mut uri)?;
                 let uri = take_pwstr(uri);
                 let allowed_origin = navigation_origin.lock().ok().and_then(|slot| slot.clone());
-                if webview_policy::decide_navigation(&uri, allowed_origin.as_deref(), true)
-                    == webview_policy::NavigationDecision::Block
+                let allowed_error_url = navigation_error_url
+                    .lock()
+                    .ok()
+                    .and_then(|slot| slot.clone());
+                if webview_policy::decide_navigation(
+                    &uri,
+                    allowed_origin.as_deref(),
+                    allowed_error_url.as_deref(),
+                ) == webview_policy::NavigationDecision::Block
                 {
                     args.SetCancel(true)?;
                 }
@@ -386,30 +430,37 @@ fn inject_cookie_into_webview2(
     Ok(())
 }
 
-fn launch_bootstrapped(window: WebviewWindow, cookie: SessionCookie, clean_url: String) {
+fn launch_bootstrapped(
+    window: WebviewWindow,
+    cookie: SessionCookie,
+    clean_url: String,
+    allowed_error_data_url: Arc<Mutex<Option<String>>>,
+) {
     #[cfg(windows)]
     {
         let dispatch_window = window.clone();
         let navigation_window = window.clone();
+        let webview_error_url = Arc::clone(&allowed_error_data_url);
         let dispatched = dispatch_window.with_webview(move |platform_webview| {
             let controller = platform_webview.controller();
             match inject_cookie_into_webview2(controller, &cookie) {
                 Ok(()) => match tauri::Url::parse(&clean_url) {
                     Ok(url) => {
+                        clear_error_data_url(&webview_error_url);
                         let _ = navigation_window.navigate(url);
                     }
                     Err(error) => {
                         let html = render_native_error_html(&BootstrapError::Protocol(format!(
                             "sanitized navigation URL rejected: {error}"
                         )));
-                        navigate_to_html(&navigation_window, &html);
+                        navigate_to_error_html(&navigation_window, &webview_error_url, &html);
                     }
                 },
                 Err(reason) => {
                     let html = render_native_error_html(&BootstrapError::Protocol(format!(
                         "WebView2 cookie injection failed: {reason}"
                     )));
-                    navigate_to_html(&navigation_window, &html);
+                    navigate_to_error_html(&navigation_window, &webview_error_url, &html);
                 }
             }
         });
@@ -417,12 +468,12 @@ fn launch_bootstrapped(window: WebviewWindow, cookie: SessionCookie, clean_url: 
             let html = render_native_error_html(&BootstrapError::Protocol(format!(
                 "WebView2 dispatch failed: {error}"
             )));
-            navigate_to_html(&window, &html);
+            navigate_to_error_html(&window, &allowed_error_data_url, &html);
         }
     }
     #[cfg(not(windows))]
     {
-        let _ = (window, cookie, clean_url);
+        let _ = (window, cookie, clean_url, allowed_error_data_url);
     }
 }
 
@@ -436,10 +487,14 @@ fn main() {
         }
     };
     let active_origin = Arc::new(Mutex::new(None::<String>));
+    let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
 
     tauri::Builder::default()
         .manage(PendingStartup(Mutex::new(Some(plan))))
         .manage(SidecarJob(Mutex::new(Some(sidecar_job))))
+        .manage(CloseHintState {
+            shown_hide_hint: AtomicBool::new(false),
+        })
         .manage(tray_policy::TrayPolicy::with_stardew_valley())
         .setup(move |app| {
             let window = app
@@ -461,10 +516,23 @@ fn main() {
                         &window_event_handle,
                         tray_policy::TrayIntent::CloseWindowX,
                     );
+                    let hint = window_event_handle.state::<CloseHintState>();
+                    if !hint.shown_hide_hint.swap(true, Ordering::AcqRel) {
+                        if let Some(tray) = window_event_handle.tray_by_id(TRAY_ICON_ID) {
+                            let _ = tray.set_tooltip(Some(tray_policy::truncate_tooltip(
+                                tray_policy::HIDDEN_TO_TRAY_SENTENCE,
+                            )));
+                        }
+                        eprintln!("GameBuddy 已最小化到托盘；右键托盘图标选择“退出”可彻底退出。");
+                    }
                 }
             });
 
-            install_webview_guards(&window, Arc::clone(&active_origin))?;
+            install_webview_guards(
+                &window,
+                Arc::clone(&active_origin),
+                Arc::clone(&allowed_error_data_url),
+            )?;
 
             match plan {
                 Some(StartupPlan::BootstrapReady { clean_url, cookie }) => {
@@ -473,9 +541,12 @@ fn main() {
                             *slot = Some(origin);
                         }
                     }
-                    launch_bootstrapped(window, cookie, clean_url)
+                    clear_error_data_url(&allowed_error_data_url);
+                    launch_bootstrapped(window, cookie, clean_url, allowed_error_data_url)
                 }
-                Some(StartupPlan::ErrorHtml(html)) => navigate_to_html(&window, &html),
+                Some(StartupPlan::ErrorHtml(html)) => {
+                    navigate_to_error_html(&window, &allowed_error_data_url, &html)
+                }
                 Some(StartupPlan::LocalPlaceholder) | None => {}
             }
             Ok(())

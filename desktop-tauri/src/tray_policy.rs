@@ -14,8 +14,8 @@ pub const HIDDEN_TO_TRAY: &str = "shell_hidden_to_tray";
 pub const QUIT_REQUESTED: &str = "shell_quit_requested";
 pub const QUIT_UNAVAILABLE: &str = "shell_quit_unavailable";
 
-pub const HIDDEN_TO_TRAY_SENTENCE: &str = "GameBuddy stays in the tray. Host and AI stay active.";
-pub const DEFAULT_STATUS: &str = "GameBuddy - Desktop Browser Presentation";
+pub const HIDDEN_TO_TRAY_SENTENCE: &str = "已最小化到右下角托盘，右键图标可彻底退出。";
+pub const DEFAULT_STATUS: &str = "星露谷AI伴侣（GameBuddy）· 正在运行";
 
 pub const STARDEW_VALLEY_STEAM_APP_ID: &str = "413150";
 pub const STARDEW_VALLEY_LAUNCH_URI: &str = "steam://rungameid/413150";
@@ -213,6 +213,7 @@ impl TrayPolicy {
                 true,
             )
         } else {
+            self.quit_requested.store(false, Ordering::Release);
             self.outcome(
                 TrayIntent::Quit,
                 QUIT_UNAVAILABLE,
@@ -337,7 +338,9 @@ mod tests {
         assert_eq!(close_handler.stops, 0);
         assert!(hide.tooltip.chars().count() <= MAX_TRAY_TOOLTIP_CHARS);
         assert!(!hide.tooltip.is_empty());
-        assert!(hide.status_text.contains("Host") && hide.status_text.contains("AI"));
+        assert_eq!(hide.status_text, HIDDEN_TO_TRAY_SENTENCE);
+        assert!(hide.status_text.contains("托盘"));
+        assert!(!hide.status_text.contains("Host"));
     }
 
     #[test]
@@ -385,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_quit_still_burns_the_single_shot_and_never_retries() {
+    fn failed_quit_resets_quit_requested_and_second_click_retries_stop_epoch() {
         let policy = TrayPolicy::with_stardew_valley();
         let mut handler = RecordingHandler {
             stop_result: false,
@@ -394,11 +397,17 @@ mod tests {
         let first = policy.dispatch(TrayIntent::Quit, &mut handler);
         assert_eq!(first.category, QUIT_UNAVAILABLE);
         assert!(!first.stop_epoch_transition);
+        assert!(!policy.quit_requested());
         assert_eq!(handler.stops, 1);
+
+        handler.stop_result = true;
         let second = policy.dispatch(TrayIntent::Quit, &mut handler);
         assert_eq!(second.category, QUIT_REQUESTED);
-        assert!(!second.stop_epoch_transition);
-        assert_eq!(handler.stops, 1);
+        assert!(second.stop_epoch_transition);
+        assert!(second.stops_ai_authority);
+        assert!(!second.keeps_host_running);
+        assert!(policy.quit_requested());
+        assert_eq!(handler.stops, 2);
     }
 
     #[test]

@@ -12,6 +12,9 @@ pub enum SetupFailure {
     Unhandled,
 }
 
+pub const SUCCESS_DIALOG_TITLE: &str = "GameBuddy 安装完成";
+pub const SUCCESS_DIALOG_MESSAGE: &str = "GameBuddy 已安装完成，可以从桌面快捷方式启动。\n\n普通卸载默认会保留你的聊天和记忆数据。\n如需退出正在运行的 GameBuddy，请右键点击右下角托盘图标并选择“退出”。";
+
 impl SetupFailure {
     pub fn code(self) -> &'static str {
         match self {
@@ -23,6 +26,41 @@ impl SetupFailure {
             SetupFailure::UninstallUnavailable => "installer_uninstall_unavailable",
             SetupFailure::ProductRunning => "installer_product_running",
             SetupFailure::Unhandled => "installer_failed",
+        }
+    }
+
+    pub fn dialog_title(self) -> &'static str {
+        match self {
+            SetupFailure::None => SUCCESS_DIALOG_TITLE,
+            SetupFailure::ProductRunning => "请先退出 GameBuddy",
+            _ => "GameBuddy 安装未完成",
+        }
+    }
+
+    pub fn dialog_message(self) -> &'static str {
+        match self {
+            SetupFailure::None => SUCCESS_DIALOG_MESSAGE,
+            SetupFailure::UsageInvalid => {
+                "安装指令无效。请直接双击安装程序，或使用官方提供的安装入口。"
+            }
+            SetupFailure::PayloadUnavailable => {
+                "找不到完整的安装包内容，本次未更改任何现有数据。请重新下载 GameBuddy 安装程序后再试。"
+            }
+            SetupFailure::ProgramRootUnavailable => {
+                "无法访问安装目录，本次未更改任何现有数据。请检查当前用户权限，或关闭占用该目录的程序后重试。"
+            }
+            SetupFailure::RegistrationUnavailable => {
+                "无法写入安装登记信息，本次未更改任何现有数据。请确认系统权限后重试。"
+            }
+            SetupFailure::UninstallUnavailable => {
+                "无法完成卸载操作。请稍后重试，或重新运行安装程序进行修复。"
+            }
+            SetupFailure::ProductRunning => {
+                "GameBuddy 正在运行，安装已暂停且未更改任何数据。\n\n请右键点击右下角托盘图标并选择“退出”，然后重新运行安装程序。"
+            }
+            SetupFailure::Unhandled => {
+                "安装过程中出现未知错误，本次未更改任何现有数据。请重新运行安装程序；若问题持续出现，请联系支持人员。"
+            }
         }
     }
 }
@@ -127,5 +165,46 @@ mod tests {
             detailed.to_string(),
             "installer_product_running: Close GameBuddy (GameBuddy.Desktop) and run Setup again. Nothing was changed."
         );
+    }
+
+    #[test]
+    fn dialog_copy_is_friendly_chinese_and_explains_preservation_and_tray_exit() {
+        let variants = [
+            SetupFailure::None,
+            SetupFailure::UsageInvalid,
+            SetupFailure::PayloadUnavailable,
+            SetupFailure::ProgramRootUnavailable,
+            SetupFailure::RegistrationUnavailable,
+            SetupFailure::UninstallUnavailable,
+            SetupFailure::ProductRunning,
+            SetupFailure::Unhandled,
+        ];
+        for failure in variants {
+            let title = failure.dialog_title();
+            let message = failure.dialog_message();
+            assert!(!title.is_empty());
+            assert!(!message.is_empty());
+            assert!(
+                title.chars().any(|character| !character.is_ascii()),
+                "dialog title must be Chinese for {failure:?}"
+            );
+            assert!(
+                message.chars().any(|character| !character.is_ascii()),
+                "dialog message must be Chinese for {failure:?}"
+            );
+        }
+
+        let success = SetupFailure::None.dialog_message();
+        assert!(success.contains("卸载"));
+        assert!(success.contains("保留"));
+        assert!(success.contains("聊天"));
+        assert!(success.contains("记忆"));
+
+        let running = SetupFailure::ProductRunning;
+        assert_ne!(running.dialog_title(), SetupFailure::None.dialog_title());
+        let running_message = running.dialog_message();
+        assert!(running_message.contains("右键"));
+        assert!(running_message.contains("托盘"));
+        assert!(running_message.contains("退出"));
     }
 }
