@@ -71,7 +71,8 @@ export function GameStatePanel({
   const phaseSentence = GAME_PHASE_SENTENCE[controls.phase];
   const board = game === null ? null : deriveCapabilityBoard(labels, game.game);
   const capabilitiesUnpublished = board !== null && board.waiting !== null;
-  const capabilityBoard = board === null ? null : <CapabilityBoardView board={board} />;
+  const hideUnpublishedBoard = capabilitiesUnpublished && game !== null && game.game.connectionStatus === "none";
+  const capabilityBoard = board === null || hideUnpublishedBoard ? null : <CapabilityBoardView board={board} />;
 
   return (
     <section

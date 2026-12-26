@@ -316,8 +316,9 @@ test("every field on the Characters surface clears the 44px floor", async ({ pag
  */
 test("the paste disclosure retires the native marker and carries its open state", async ({ page }) => {
   await mountCharacters(page);
+  await page.getByTestId("characters-surface").locator("#characters-tab-card").click();
 
-  const details = page.locator("details.custom-disclosure").first();
+  const details = page.locator("[data-card-import] details.custom-disclosure").first();
   const summary = details.locator("> summary");
   await expect(summary).toBeVisible();
 
@@ -383,39 +384,55 @@ test("the Game diagnostics disclosure keeps its treatment on the shared rule", a
  */
 test("the world book and import history read as card rows, not native bullets", async ({ page }) => {
   await mountCharacters(page);
+  const surface = page.getByTestId("characters-surface");
 
-  const measured = await page.getByTestId("characters-surface").evaluate((node) => {
-    const token = (name: string) => {
-      const probe = document.createElement("span");
-      probe.style.color = `var(${name})`;
-      document.body.appendChild(probe);
-      const value = getComputedStyle(probe).color;
-      probe.remove();
-      return value;
-    };
-    const read = (selector: string) => {
-      const element = node.querySelector(selector);
-      if (element === null) return null;
-      const style = getComputedStyle(element);
-      return {
-        listStyleType: style.listStyleType,
-        paddingLeft: style.paddingLeft,
-        minHeight: style.minHeight,
-        height: Math.round(element.getBoundingClientRect().height),
-        background: style.backgroundColor,
-        borderTopColor: style.borderTopColor,
+  const readMetrics = async (node: import("@playwright/test").Locator) =>
+    node.evaluate((root) => {
+      const token = (name: string) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(${name})`;
+        document.body.appendChild(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
       };
-    };
-    return {
-      card: token("--surface-card"),
-      glass: token("--border-glass"),
-      worldBook: read("[data-world-book-list]"),
-      worldBookRow: read("[data-world-book-list] > [role=listitem]"),
-      history: read("[data-import-history-entries]"),
-      historyRow: read("[data-import-history-entries] > li"),
-      counts: read("[data-import-history-counts]"),
-    };
-  });
+      const read = (selector: string) => {
+        const element = root.querySelector(selector);
+        if (element === null) return null;
+        const style = getComputedStyle(element);
+        return {
+          listStyleType: style.listStyleType,
+          paddingLeft: style.paddingLeft,
+          minHeight: style.minHeight,
+          height: Math.round(element.getBoundingClientRect().height),
+          background: style.backgroundColor,
+          borderTopColor: style.borderTopColor,
+        };
+      };
+      return {
+        card: token("--surface-card"),
+        glass: token("--border-glass"),
+        worldBook: read("[data-world-book-list]"),
+        worldBookRow: read("[data-world-book-list] > [role=listitem]"),
+        history: read("[data-import-history-entries]"),
+        historyRow: read("[data-import-history-entries] > li"),
+        counts: read("[data-import-history-counts]"),
+      };
+    });
+
+  await surface.locator("#characters-tab-worldbook").click();
+  const worldBookMeasured = await readMetrics(surface);
+  await surface.locator("#characters-tab-card").click();
+  const cardMeasured = await readMetrics(surface);
+  const measured = {
+    card: cardMeasured.card,
+    glass: cardMeasured.glass,
+    worldBook: worldBookMeasured.worldBook,
+    worldBookRow: worldBookMeasured.worldBookRow,
+    history: cardMeasured.history,
+    historyRow: cardMeasured.historyRow,
+    counts: cardMeasured.counts,
+  };
 
   for (const [what, list] of [
     ["the import history", measured.history],

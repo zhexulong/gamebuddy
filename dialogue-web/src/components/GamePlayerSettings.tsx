@@ -171,10 +171,10 @@ function ActionPolicyRegion({
                     readable at a glance: the input itself is clipped out of the visual flow, so
                     without a face the only sign of a withheld family was dimmed text. */}
                 <label className="game-player-settings-family">
-                  <span className="game-player-settings-family-name">{familyText}</span>
                   <span className="game-player-settings-tick" aria-hidden="true">
                     <Check size={14} aria-hidden="true" />
                   </span>
+                  <span className="game-player-settings-family-name">{familyText}</span>
                   <input
                     type="checkbox"
                     className="surface-delivery-pacing-input"

@@ -279,17 +279,19 @@ export function AppBar({
             dot (style.css) - and `aria-label` and `title` on the region itself
             name it at every width, so retiring the word never retires the fact
             and "a coloured dot" is never the whole of it. */}
-        <span
-          className="app-bar-status"
-          role="status"
-          aria-label={statusLabel}
-          title={statusLabel}
-          data-status-tone={statusTone}
-          data-testid="app-bar-model-status"
-        >
-          {statusTone !== "unknown" && <span className="status-dot" data-tone={statusDotTone} aria-hidden="true" />}
-          <span className="app-bar-status-label">{statusLabel}</span>
-        </span>
+        {statusTone !== "idle" && (
+          <span
+            className="app-bar-status"
+            role="status"
+            aria-label={statusLabel}
+            title={statusLabel}
+            data-status-tone={statusTone}
+            data-testid="app-bar-model-status"
+          >
+            {statusTone !== "unknown" && <span className="status-dot" data-tone={statusDotTone} aria-hidden="true" />}
+            <span className="app-bar-status-label">{statusLabel}</span>
+          </span>
+        )}
         {/* The companion's other half: whether the game she lives in is there. Its own class, so a
             reader that means "the model's badge" keeps naming exactly one element. */}
         {gameStatus !== undefined && gameStatus.tone !== "none" && (

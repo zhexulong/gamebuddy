@@ -220,6 +220,7 @@ test("a refused card leaves no answer behind: the same picker stages the next ca
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await openCharactersSurface(page);
   const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-card").click();
   const picker = surface.locator("[data-card-import-file]");
   const review = surface.locator("[data-card-import-review]");
   const confirm = review.locator("[data-card-import-review-confirm]");

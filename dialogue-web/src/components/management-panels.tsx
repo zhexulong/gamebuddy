@@ -388,31 +388,25 @@ export function ModelProfileEditor({
   onSave: (thinkingLevel: string) => void;
 }>): ReactElement {
   const [ownThinkingLevel, setOwnThinkingLevel] = useState(profile.thinkingLevel);
-  // Adopt the durable profile whenever it changes: a save's read-back is the
-  // only thing the editor ever shows. An owning draft decides that for itself, which is why this
-  // effect is the local field's alone.
+  const isPresetValue = (value: string): boolean =>
+    (MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS as readonly string[]).includes(value.trim());
+  const draftValue = draft === undefined ? ownThinkingLevel : draft.value;
+  const [editingCustom, setEditingCustom] = useState(() => !isPresetValue(draftValue));
   useEffect(() => {
     setOwnThinkingLevel(profile.thinkingLevel);
+    setEditingCustom(!isPresetValue(profile.thinkingLevel));
   }, [profile.thinkingLevel]);
   const thinkingLevel = draft === undefined ? ownThinkingLevel : draft.value;
   const setThinkingLevel = draft === undefined ? setOwnThinkingLevel : draft.type;
   const busy = pending !== null;
   /*
-   * The press is always offered (except while a request is in flight), and it names the field it cannot
-   * honour instead of the control being withdrawn.
-   *
-   * It used to be `disabled={!busy && dirty && thinkingLevel.trim().length > 0}`, and the reason the
-   * field was empty existed all along - `modelProfilesLevelRequired`, "Enter a thinking level." - on the
-   * Host's `invalid_request` answer, which this form can never receive: the only press that could send
-   * it is the press the empty field withdrew. The reason belongs to the field (the `fieldError` pair and
-   * the sentence under it, the shape Memory's authoring forms use), and the keyboard lands on it.
-   *
-   * A press with nothing changed sends the level the field holds: "save" is what the control says, and
-   * a press that silently did nothing would be the same defect wearing a different hat.
+   * Preset pills save immediately on click so users don't face a redundant per-card
+   * Save button; custom (non-preset) values keep the input and submit button mounted
+   * while editing so invalid/empty levels still surface an inline refusal naming the field.
    */
   const press = useRequiredField();
   const levelFieldId = `model-profile-level-${surface}`;
-  const isPresetLevel = (MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS as readonly string[]).includes(thinkingLevel.trim());
+  const showCustomInput = editingCustom || !isPresetValue(thinkingLevel);
   const levelLabel = recordLabel(labels.thinkingLevelOf, surfaceLabel);
   const problem = press.marked(thinkingLevel.trim().length === 0 ? labels.modelProfilesLevelRequired : null);
   const field = fieldError(problem, `model-profile-level-refusal-${surface}`);
@@ -432,9 +426,7 @@ export function ModelProfileEditor({
       }}
     >
       <h3>{surfaceLabel}</h3>
-      {isPresetLevel ? (
-        <span className="field-hint">{levelLabel}</span>
-      ) : (
+      {showCustomInput ? (
         <>
           <label htmlFor={levelFieldId}>{levelLabel}</label>
           <input
@@ -447,6 +439,8 @@ export function ModelProfileEditor({
             onChange={(event) => setThinkingLevel(event.target.value)}
           />
         </>
+      ) : (
+        <span className="field-hint">{levelLabel}</span>
       )}
       <div className="model-profile-presets" role="group" aria-label={levelLabel}>
         {MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS.map((level) => (
@@ -459,7 +453,12 @@ export function ModelProfileEditor({
             disabled={busy}
             onClick={() => {
               press.reset();
+              setEditingCustom(false);
               setThinkingLevel(level);
+              if (level !== thinkingLevel.trim()) {
+                draft?.release(level);
+                onSave(level);
+              }
             }}
           >
             {thinkingLevelShortLabel(labels, level)}
@@ -471,15 +470,16 @@ export function ModelProfileEditor({
           {problem}
         </p>
       )}
-      {/* Named after its surface so screen readers and tests distinguish each save. */}
-      <button
-        type="submit"
-        className="small-button"
-        aria-label={`${labels.modelProfilesApply} ${surfaceLabel}`}
-        disabled={busy}
-      >
-        {labels.modelProfilesApply}
-      </button>
+      {showCustomInput ? (
+        <button
+          type="submit"
+          className="small-button"
+          aria-label={`${labels.modelProfilesApply} ${surfaceLabel}`}
+          disabled={busy}
+        >
+          {labels.modelProfilesApply}
+        </button>
+      ) : null}
     </form>
   );
 }
@@ -662,7 +662,7 @@ export function ConnectionSettingsPanel({
          * save control. The sentence below is the one that also says what to do
          * about it, so it is the one that stays.
          */}
-        {connectionView.state.active !== null && (
+        {connectionView.state.active !== null && !connectionView.state.connections.some((c) => c.active) && (
           <dl className="management-settings-details" data-connection-active>
             <div>
               <dt>{labels.connectionActiveLabel}</dt>

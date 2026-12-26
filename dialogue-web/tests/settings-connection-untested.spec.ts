@@ -344,9 +344,9 @@ test.describe("an untested connection states the step it still needs", () => {
     // The second half of the press: the Host's own `ready` is what the panel asked activation on,
     // so the player never meets a "ready but not enabled" row they must enable themselves.
     expect(stubs.activations(), "one press asked for the enabling too").toBe(1);
-    await expect(page.getByTestId("settings-surface").locator("[data-connection-active-value]")).toHaveText(
-      `DeepSeek · ${modelId}`,
-    );
+    await expect(page.getByTestId("settings-surface").locator("[data-connection-active]")).toHaveCount(0);
+    await expect(page.getByTestId("settings-surface").locator("[data-connection-row]")).toContainText("DeepSeek");
+    await expect(page.getByTestId("settings-surface").locator("[data-connection-row]")).toContainText(modelId);
     expect(after.testPrimary, "the step just done is no longer painted as the next one").toBe(false);
     expect(after.activateDisabled, "and the enable control is shut because the record is the active one").toBe(true);
   });

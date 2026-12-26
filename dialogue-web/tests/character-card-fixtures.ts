@@ -119,7 +119,9 @@ export async function openCharactersSurface(page: Page): Promise<void> {
 }
 
 export async function chooseCardFile(page: Page, text: string): Promise<void> {
-  await page.getByTestId("characters-surface").locator("[data-card-import-file]").setInputFiles({
+  const surface = page.getByTestId("characters-surface");
+  await surface.locator("#characters-tab-card").click();
+  await surface.locator("[data-card-import-file]").setInputFiles({
     name: "nova.json",
     mimeType: "application/json",
     buffer: Buffer.from(text, "utf8"),

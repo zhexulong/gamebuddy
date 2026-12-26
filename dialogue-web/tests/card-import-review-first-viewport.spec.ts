@@ -199,6 +199,7 @@ async function stageCard(page: Page, companions: readonly unknown[] = COMPANIONS
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-card").click();
   await surface.locator("[data-card-import-file]").setInputFiles({
     name: "nova.json",
     mimeType: "application/json",

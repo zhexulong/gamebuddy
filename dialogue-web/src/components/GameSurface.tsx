@@ -17,7 +17,6 @@ import { GamePlayerSettings } from "./GamePlayerSettings";
 import { GameStatePanel } from "./GameStatePanel";
 import { InstalledExtensionsSection } from "./InstalledExtensionsSection";
 import { StardewInstallationDiscovery } from "./StardewInstallationDiscovery";
-import { SurfaceModelSettings } from "./SurfaceModelSettings";
 import { SurfaceView } from "./SurfaceView";
 
 const GAME_STREAM_RESYNC_LIMIT = 3;
@@ -212,7 +211,6 @@ export function GameSurface({
         </p>
       )}
       {gettingGoing}
-      <SurfaceModelSettings surface="game" api={managementApi} csrfToken={csrfToken} labels={labels} />
       <GamePlayerSettings api={composedApi} labels={labels} />
       <GameCompanionPreferences
         api={managementApi}

@@ -750,41 +750,27 @@ test("the Memory surface's primary action outranks its secondaries", async ({ pa
 
   const toggle = surface.locator("[data-memory-authoring-toggle]");
   const refresh = surface.getByRole("button", { name: "刷新记忆", exact: true });
+  await expect(refresh, "刷新记忆 stays hidden when the notebook is clean and loaded").toBeHidden();
   const closed = await read(toggle);
-  const secondary = await read(refresh);
-  console.log(`[memory-primary closed] primary=${JSON.stringify(closed)} secondary=${JSON.stringify(secondary)}`);
+  console.log(`[memory-primary closed] primary=${JSON.stringify(closed)}`);
 
   expect(closed.backgroundColor, "the surface's own action is painted as the product's primary").toBe(accentSolid);
-  expect(
-    closed.backgroundColor,
-    `the primary (${closed.backgroundColor}) is not the secondary's fill (${secondary.backgroundColor})`,
-  ).not.toBe(secondary.backgroundColor);
-  expect(
-    closed.fontSize,
-    `the primary is not quieter than the recovery control (${closed.fontSize} vs ${secondary.fontSize})`,
-  ).toBe(secondary.fontSize);
   expect(closed.height, "and it keeps the 44 px floor like every other control").toBe(44);
-  // The two secondaries are untouched: the recovery control keeps its quiet fill and border.
-  expect(secondary.borderTopWidth, "刷新记忆 keeps its resting border").toBe("1px");
 
   // Opening the form moves the primary to the verb that commits it: the toggle becomes the way
   // out, so it drops back to the secondary treatment instead of two primaries sharing the panel.
   await toggle.click();
   const save = surface.getByRole("button", { name: "创建", exact: true });
   await expect(save).toBeVisible();
-  // Off the button, and settled: `small-button` transitions its own fill, so the reading below is
-  // taken after the repaint rather than mid-interpolation.
   await page.mouse.move(0, 0);
-  await expect(toggle).toHaveCSS("background-color", secondary.backgroundColor);
+  await expect(toggle).not.toHaveCSS("background-color", accentSolid);
   const opened = await read(toggle);
   const committed = await read(save);
   console.log(`[memory-primary open] withdraw=${JSON.stringify(opened)} save=${JSON.stringify(committed)}`);
 
   expect(committed.backgroundColor, "the compose-and-save control is the primary one").toBe(accentSolid);
   expect(opened.backgroundColor, "and the withdraw beside it is not").not.toBe(accentSolid);
-  expect(opened.backgroundColor, "the withdraw is the same secondary treatment as 刷新记忆").toBe(
-    secondary.backgroundColor,
-  );
+  expect(opened.borderTopWidth, "the withdraw keeps its resting border").toBe("1px");
   // The labelled control is the one the surface is for: the primary carries the notebook's words.
   expect(closed.text, "the primary is the action the surface exists for").toContain("悄悄告诉伙伴一件事");
 });

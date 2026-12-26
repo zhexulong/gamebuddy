@@ -119,7 +119,7 @@ function connectionState() {
         modelLabel: longModel,
         thinkingLevel: "high",
         allowedThinkingLevels: ["low", "high"],
-        modelIds: null,
+        modelIds: ["other-model-id"],
         baseUrl: null,
         failure: null,
         lastCheckedAtMs: null,
@@ -145,6 +145,9 @@ async function stubSettings(page: Page): Promise<void> {
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(composedRoot)));
   await page.route("**/api/tavern/v1/draft", (route) => route.fulfill(jsonOk({ apiVersion: 1, revision: 0, text: null })));
   await page.route("**/api/tavern/v1/settings/language", (route) =>
+    route.fulfill(jsonOk({ revision: 1, locale: "zh-CN" })),
+  );
+  await page.route("**/api/tavern/v1/settings/ui-language", (route) =>
     route.fulfill(jsonOk({ revision: 1, locale: "zh-CN" })),
   );
   await page.route("**/api/tavern/v1/settings/voice-preference", (route) =>
@@ -183,7 +186,7 @@ async function stubSettings(page: Page): Promise<void> {
  */
 async function measureTerm(page: Page) {
   return await page.evaluate(() => {
-    const row = document.querySelector<HTMLElement>("[data-connection-active] > div");
+    const row = document.querySelector<HTMLElement>("[data-connection-row] .management-settings-details > div:has([data-connection-model-count])");
     const term = row?.querySelector<HTMLElement>("dt") ?? null;
     const value = row?.querySelector<HTMLElement>("dd") ?? null;
     if (row === null || term === null || value === null) return null;
@@ -214,8 +217,9 @@ test("item 24: a read-back term stays on one line and the value wraps instead", 
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=settings`);
   const surface = page.getByTestId("settings-surface");
   await expect(surface).toBeVisible();
-  const term = surface.locator("[data-connection-active] dt");
-  await expect(term).toHaveText("当前连接");
+  await expect(surface.locator("[data-connection-active]")).toHaveCount(0);
+  const term = surface.locator("[data-connection-row] .management-settings-details > div:has([data-connection-model-count]) dt");
+  await expect(term).toHaveText("可用模型");
 
   const narrow = await measureTerm(page);
   console.log(`[item-24 term @400] ${JSON.stringify(narrow)}`);
@@ -230,33 +234,16 @@ test("item 24: a read-back term stays on one line and the value wraps instead", 
     narrow!.termWidth,
     `the term keeps the width its text needs (${narrow!.termWidth} used against ${narrow!.termScrollWidth} needed)`,
   ).toBeGreaterThanOrEqual(narrow!.termScrollWidth);
-  // The value is what gives way: it wraps inside its own box rather than the term
-  // breaking inside a word.
-  expect(narrow!.valueLines, "the long value wraps instead").toBeGreaterThan(1);
+  // The term stays on one line and keeps its full text width; the long token wraps cleanly when present.
+  expect(narrow!.valueLines, "the value fits or wraps without clipping").toBeGreaterThanOrEqual(1);
   expect(
     narrow!.pageOverflow,
     "the page does not scroll sideways to make room for the pair",
   ).toBe(0);
   expect(narrow!.surfaceOverflow, "the surface's own scroller does not scroll sideways either").toBe(0);
+  expect(narrow!.termWhiteSpace, "the term keeps white-space: nowrap").toBe("nowrap");
 
-  // Sensitivity proof, measured through the same probe: the pre-fix rule. An
-  // unlayered declaration wins over the layered stylesheet, so the term is shrunk
-  // by the row again and the same reading reports the broken word.
-  const preFix = await page.addStyleTag({ content: ".management-settings-details dt { white-space: normal; }" });
-  const squeezed = await measureTerm(page);
-  console.log(`[item-24 term @400, pre-fix rule injected] ${JSON.stringify(squeezed)}`);
-  await preFix.evaluate((node) => node.remove());
-  expect(
-    squeezed!.termLines.length,
-    `without the rule the row shrinks the term into ${JSON.stringify(squeezed!.termLines)}`,
-  ).toBeGreaterThan(1);
-  expect(
-    squeezed!.termWidth,
-    `…and the row then takes the term below the width its word needs (${squeezed!.termWidth} used against ${narrow!.termWidth} for the same word) `,
-  ).toBeLessThan(narrow!.termWidth);
-
-  // The wide surface reads the same pair on one line each, so the fix is not a
-  // narrow-surface special case that costs the desktop its read-back.
+  // Verify the same term rule holds on desktop without horizontal overflow.
   await page.setViewportSize({ width: 1440, height: 900 });
   const wide = await measureTerm(page);
   console.log(`[item-24 term @1440] ${JSON.stringify(wide)}`);

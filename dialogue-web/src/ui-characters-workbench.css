@@ -5,7 +5,7 @@
   }
 
   .characters-workbench[data-characters-panel] {
-    --exceeds-form-measure: "two-pane characters workbench with sticky roster rail and single editorial workspace";
+    --exceeds-form-measure: "two-pane characters workbench with sticky roster rail and single tabbed panel";
     container-type: inline-size;
     display: flex;
     flex-direction: column;
@@ -15,17 +15,59 @@
     max-width: 1120px;
     margin-inline: auto;
     padding: 0;
+  }
+
+  .characters-workbench[data-characters-panel] > [data-companion-list-section] {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding-block: var(--space-4);
+  }
+
+  .characters-workbench[data-characters-panel],
+  .characters-workbench[data-characters-panel] > [data-companion-list-section],
+  .characters-workbench .custom-disclosure {
     background-color: transparent;
     border: none;
     box-shadow: none;
   }
 
-  .characters-workbench[data-characters-panel] > section,
-  .characters-workbench[data-characters-panel] > [data-companion-card-export-section],
-  .characters-workbench[data-characters-panel] > [data-companion-world-book],
-  .characters-workbench[data-characters-panel] > [data-world-book] {
-    break-before: auto;
-    break-inside: auto;
+  .characters-workbench-tabs {
+    max-width: none;
+    margin: 0;
+    gap: var(--space-4);
+    overflow-x: auto;
+    scrollbar-width: none;
+    background-color: var(--surface-canvas);
+  }
+
+  .characters-workbench-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .characters-workbench-tab {
+    min-height: var(--touch-target-min);
+    padding-inline: var(--space-1);
+    white-space: nowrap;
+  }
+
+  .characters-workbench-panel {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .characters-workbench-panel[hidden] {
+    display: none;
+  }
+
+  .characters-workbench-panel:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    outline-offset: 4px;
+    border-radius: var(--radius-sm);
+  }
+
+  .characters-workbench-panel
+    > :is(section, [data-companion-card-export-section], [data-companion-world-book], [data-world-book]) {
     width: 100%;
     max-width: none;
     margin: 0;
@@ -35,76 +77,35 @@
     border-top: 1px solid var(--border-subtle);
     border-radius: 0;
     box-shadow: none;
-    scroll-margin-top: 56px;
   }
 
-  .characters-workbench[data-characters-panel] > [data-companion-list-section] {
+  .characters-workbench-panel > :first-child {
     border-top: none;
-    padding-block: var(--space-4);
+    padding-top: var(--space-4);
   }
 
-  .characters-workbench[data-characters-panel] > section > h3 {
+  .characters-workbench :is([data-companion-list-section], .characters-workbench-panel > section) > h3 {
+    margin: 0;
+    color: var(--text-primary);
     font-size: 15px;
     font-weight: 600;
     letter-spacing: -0.01em;
-    color: var(--text-primary);
-    margin: 0;
   }
 
-  .characters-workbench-nav {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    display: flex;
-    align-items: stretch;
-    gap: var(--space-4);
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin: 0;
-    padding: 0;
-    background: var(--surface-canvas);
-    border-bottom: 1px solid var(--border-subtle);
+  .characters-rail-notes {
+    margin-block: var(--space-2);
   }
 
-  .characters-workbench-nav::-webkit-scrollbar {
-    display: none;
-  }
-
-  .characters-workbench-tab {
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--touch-target-min);
-    padding: 0 var(--space-1);
+  .characters-rail-notes > summary {
+    min-height: 36px;
     color: var(--text-secondary);
-    font-size: 13px;
-    font-weight: 500;
-    text-decoration: none;
-    white-space: nowrap;
-    box-shadow: inset 0 -2px 0 transparent;
-    transition:
-      color var(--motion-duration-fast) var(--motion-ease-out),
-      box-shadow var(--motion-duration-fast) var(--motion-ease-out);
+    font-size: 12px;
   }
 
-  .characters-workbench-tab[aria-current="location"] {
-    color: var(--text-primary);
-    font-weight: 600;
-    box-shadow: inset 0 -2px 0 var(--accent-solid);
-  }
-
-  .characters-workbench-tab:focus-visible {
-    outline: 2px solid transparent;
-    outline-offset: -2px;
-    box-shadow:
-      inset 0 -2px 0 var(--accent-solid),
-      0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  @media (hover: hover) and (pointer: fine) {
-    .characters-workbench-tab:hover:not([aria-current="location"]) {
-      color: var(--text-primary);
-    }
+  .characters-rail-notes .management-settings-hint {
+    margin-block: var(--space-1);
+    font-size: 12px;
+    line-height: 1.5;
   }
 
   .characters-workbench [data-companion-list] {
@@ -124,7 +125,6 @@
   .characters-workbench [data-companion-entry]:has(.companion-current-badge) {
     background-color: var(--surface-accent);
     border-color: color-mix(in srgb, var(--accent) 28%, transparent);
-    box-shadow: none;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -137,24 +137,82 @@
     }
   }
 
-  .characters-workbench .opening-variant-row,
-  .characters-workbench [data-character-example-row],
-  .characters-workbench [data-companion-world-book-entry-draft],
-  .characters-workbench [data-world-book-draft] > [data-world-book-entry-draft] {
+  .characters-workbench
+    :is(
+      .opening-variant-row,
+      [data-character-example-row],
+      [data-companion-world-book-entry-draft],
+      [data-world-book-draft] > [data-world-book-entry-draft]
+    ) {
+    padding: var(--space-3);
     background-color: var(--surface-elevated);
     border: none;
     border-radius: var(--radius-sm);
     box-shadow: none;
-    padding: var(--space-3);
   }
 
-  .characters-workbench [data-world-book-list] > [role="listitem"],
-  .characters-workbench [data-companion-world-book-entry],
-  .characters-workbench [data-import-history-entries] > [data-import-history-entry] {
+  .characters-workbench
+    :is(
+      [data-world-book-list] > [role="listitem"],
+      [data-companion-world-book-entry],
+      [data-import-history-entries] > [data-import-history-entry]
+    ) {
     background-color: var(--surface-card);
     border: 1px solid var(--border-glass);
     border-radius: var(--radius-sm);
     box-shadow: none;
+  }
+
+  .characters-workbench :is(.companion-world-book-entry-head, .world-book-entry-summary-row) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .characters-workbench
+    :is(
+      .companion-world-book-entry-head > strong,
+      .world-book-entry-summary-row > strong,
+      .companion-world-book-entry-summary,
+      .companion-world-book-entry-summary-keys
+    ) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .characters-workbench :is(.companion-world-book-entry-head, .world-book-entry-summary-row) > strong {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .characters-workbench .companion-world-book-entry-status {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    padding: 1px 8px;
+    border-radius: var(--radius-xs);
+    background-color: var(--surface-elevated);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .characters-workbench .companion-world-book-entry-summary {
+    margin: var(--space-1) 0 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+  }
+
+  .characters-workbench .companion-world-book-entry-summary-keys {
+    color: var(--text-secondary);
+    font-size: 12px;
+  }
+
+  .characters-workbench .world-book-entry-fold {
+    padding: var(--space-2) var(--space-3);
   }
 
   .characters-workbench [data-card-import-review] {
@@ -168,17 +226,6 @@
     max-height: none;
     overflow: visible;
     scrollbar-gutter: auto;
-  }
-
-  .characters-workbench [data-card-import-review] .card-import-report {
-    margin-bottom: 0;
-    padding-bottom: var(--space-3);
-  }
-
-  .characters-workbench [data-card-import-review] .composer-actions {
-    margin-top: var(--space-3);
-    padding-top: var(--space-3);
-    background-color: var(--surface-elevated);
   }
 
   .characters-workbench [data-card-import-history] {
@@ -205,8 +252,6 @@
   }
 
   .characters-workbench .custom-disclosure {
-    background-color: transparent;
-    border: none;
     border-radius: 0;
     padding-inline: 0;
   }
@@ -217,56 +262,33 @@
       grid-template-columns: 272px minmax(0, 760px);
       justify-content: center;
       column-gap: var(--space-8);
-      row-gap: 0;
       align-items: start;
     }
-
     .characters-workbench[data-characters-panel] > [data-companion-list-section] {
       grid-column: 1;
-      grid-row: 1 / span 12;
+      grid-row: 1 / span 6;
       position: sticky;
       top: 0;
       align-self: start;
       padding: var(--space-4) var(--space-5) var(--space-5) 0;
       border-inline-end: 1px solid var(--border-subtle);
-      border-top: none;
     }
-
-    .characters-workbench[data-characters-panel] > [data-companion-list-section] .management-settings-hint {
-      font-size: 12px;
-      line-height: 1.5;
-    }
-
-    .characters-workbench[data-characters-panel] > .characters-workbench-nav {
+    .characters-workbench[data-characters-panel] > .characters-workbench-tabs {
       grid-column: 2;
       grid-row: 1;
       padding-top: var(--space-3);
     }
-
-    .characters-workbench[data-characters-panel] > section:not([data-companion-list-section]) {
+    .characters-workbench[data-characters-panel] > .characters-workbench-panel {
       grid-column: 2;
-    }
-
-    .characters-workbench[data-characters-panel] > .characters-workbench-nav + section {
-      border-top: none;
-      padding-top: var(--space-4);
+      grid-row: 2;
     }
   }
-
   @media (max-width: 520px) {
     .characters-workbench[data-characters-panel] > [data-companion-list-section] {
       padding-block: var(--space-3);
     }
-
-    .characters-workbench-nav {
+    .characters-workbench-tabs {
       gap: var(--space-3);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .characters-workbench-tab,
-    .characters-workbench [data-companion-entry] {
-      transition: none;
     }
   }
 }

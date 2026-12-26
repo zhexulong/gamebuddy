@@ -324,10 +324,7 @@ export function Timeline({
    * surface heading and the invitation already name the screen and a second title
    * would only stack (gate 7 pins that).
    */
-  const conversationName =
-    chatTitle !== null || transcript.length > 0 || preview !== null
-      ? (chatTitle ?? labels.untitledChat.replace("{{index}}", "").trim())
-      : null;
+  const conversationName = chatTitle !== null && chatTitle.trim().length > 0 ? chatTitle : null;
   const sectionRef = useRef<HTMLElement>(null);
   /**
    * Whether the reader is parked at the newest content. A streaming reply

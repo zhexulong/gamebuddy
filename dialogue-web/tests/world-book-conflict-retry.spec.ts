@@ -150,6 +150,7 @@ async function openEditor(page: Page): Promise<{
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   const block = surface.locator("[data-companion-world-book]");
   await expect(block).toBeVisible();
   await block.locator("[data-companion-world-book-edit]").click();

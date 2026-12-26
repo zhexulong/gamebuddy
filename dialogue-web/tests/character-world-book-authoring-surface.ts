@@ -109,6 +109,7 @@ export async function openLibraryWorldBookEditor(
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await page.getByRole("button", { name: "Characters", exact: true }).click();
   await expect(page.getByTestId("characters-surface")).toBeVisible();
+  await page.getByTestId("characters-surface").locator("#characters-tab-worldbook").click();
   const panel = page.locator("[data-world-book]");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: `Edit: ${libraryItemTitle}` }).click();

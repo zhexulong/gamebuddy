@@ -123,10 +123,8 @@ test("the product Memory surface authors through memory.mutate and shows the Hos
   await expect(surface.locator(`[data-memory-handle="${memoryHandle}"]`)).toBeVisible();
   await expect(surface.getByText(writtenContent, { exact: true })).toBeVisible();
 
-  // A refresh re-reads the authority, and the written row is still the store's.
-  await surface.getByRole("button", { name: "Refresh Memory" }).click();
-  await expect.poll(() => reads).toBe(2);
-  await expect(surface.getByText(writtenContent, { exact: true })).toBeVisible();
+  // The manual refresh button stays hidden while the notebook is clean and loaded.
+  await expect(surface.getByRole("button", { name: "Refresh Memory" })).toBeHidden();
 
   // A refused write is re-read and reported, never rendered as a written memory. Two readings say
   // so, and both are asserted: the surface's own banner reports the refusal, and the create field
@@ -140,7 +138,9 @@ test("the product Memory surface authors through memory.mutate and shows the Hos
   await expect(surface.locator(".error-banner").first()).toContainText(reconciliation);
   await expect(surface.locator("[data-memory-create-refusal]")).toHaveText(reconciliation);
   await expect(surface.getByRole("textbox", { name: "Memory content" })).toHaveValue(refusedContent);
-  await expect.poll(() => reads).toBe(3);
+  await expect.poll(() => reads).toBe(2);
+  // Once an error banner is shown, Refresh Memory reappears as a recovery action.
+  await expect(surface.getByRole("button", { name: "Refresh Memory" })).toBeVisible();
   // The refusal did not become a row. The words are still in the field the player typed them into,
   // which is where they must be until the write lands - so this reading is about the LIST, not the
   // page: the earlier form of it matched any text in the surface, which a preserved draft would fail
@@ -231,11 +231,14 @@ test("the Memory surface reads as the companion's notebook, with a real count an
   await expect(surface.getByRole("textbox", { name: "Memory content" })).toBeVisible();
 
   // 2 + 3. Two rows, two life-flavoured badges, and a count that equals them.
+  // The manual refresh button stays hidden when clean and loaded, so re-read by revisiting Memory.
+  await expect(surface.getByRole("button", { name: "Refresh Memory" })).toBeHidden();
   memories = [
     { handle: semanticHandle, title: "Semantic memory", content: "The farmer keeps a spare watering can by the door.", category: "semantic", status: "active", origin: "player", pinned: false },
     { handle: interactionHandle, title: "Interaction memory", content: "They shared a rainy afternoon by the sea.", category: "interaction", status: "active", origin: "companion", pinned: false },
   ];
-  await surface.getByRole("button", { name: "Refresh Memory" }).click();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Memory", exact: true }).click();
   const rows = surface.locator("[data-memory-state=ready] [role=listitem]");
   await expect(rows).toHaveCount(2);
   await expect(notebookCount).toContainText("2 memories written down");

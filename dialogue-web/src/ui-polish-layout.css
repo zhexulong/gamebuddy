@@ -1,45 +1,21 @@
-/* ==========================================================================
-   UI Polish Layout (Full-viewport scroll surfaces & centered reading column)
-
-   Split into its own file to keep every polish stylesheet under the 300-line
-   ceiling while leaving `style.css` untouched. All rules live inside
-   `theme.polish`, avoid `!important`, and consume only declared design tokens.
-   ========================================================================== */
+/* UI Polish Layout — edge-flush scroll surfaces & centered reading column. */
 
 @layer theme.polish {
-  /* ------------------------------------------------------------------------
-     17. Let the shell's main region span edge-to-edge so every surface's own
-         scroll container hugs the window's right edge rather than sitting
-         16 px inboard.
-     ------------------------------------------------------------------------ */
   .app-main-content,
   .main-content {
     padding-inline: 0;
   }
 
-  /* ------------------------------------------------------------------------
-     18. Non-chat surfaces (Chats, Memory, Characters, Game, Settings, Preset
-         Assembly): keep `.surface-content` full viewport width for edge-flush
-         scrolling while preserving the 16 px inner gutter for content blocks.
-     ------------------------------------------------------------------------ */
   .surface-view:not(.surface-conversation) > .surface-content {
     width: 100%;
     padding-inline: 16px;
   }
 
-  /* Prevent `.tavern-memory-section` (a flex column child of `.surface-content`
-     with no block-axis max-height) from shrinking to `min-height: 0` under
-     `overflow-y: auto` and trapping a nested scrollbar inside Memory. */
   .tavern-memory-section {
     overflow-y: visible;
     flex: 0 0 auto;
   }
 
-  /* ------------------------------------------------------------------------
-     19. Chat surface: full-width scroll canvas on `.surface-conversation`,
-         `.chat-view`, and `.timeline`, with the reading column centered at
-         `--timeline-reading-measure` and aligned with the composer band.
-     ------------------------------------------------------------------------ */
   .surface-conversation {
     width: 100%;
     max-width: none;
@@ -128,7 +104,7 @@
 
   .timeline-jump-bottom {
     position: absolute;
-    bottom: var(--space-3);
+    bottom: var(--space-4);
     left: 50%;
     transform: translateX(-50%);
     display: inline-flex;
@@ -182,6 +158,15 @@
   .tavern-memory-section :is(.memory-shared-premises, .memory-chapters, .memory-authoring) {
     border-top: none;
     border-bottom: none;
+  }
+
+  .surface-content:not(:has(> .error-banner))
+    > .tavern-memory-section:has(
+      .memory-notebook-count:is([data-memory-state="empty"], [data-memory-state="ready"], [data-memory-state="loading"])
+    )
+    > .tavern-memory-header
+    > button.small-button {
+    display: none;
   }
 
   .tavern-memory-header > button.small-button:not(.primary):not(:disabled),
@@ -289,5 +274,22 @@
 
   .management-settings-details dd {
     overflow-wrap: anywhere;
+  }
+
+  .composer-section {
+    background-color: transparent;
+    border-top: none;
+    padding-inline: 0;
+  }
+
+  .composer-container {
+    box-shadow: var(--shadow-card);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .characters-workbench-tab,
+    .characters-workbench [data-companion-entry] {
+      transition: none;
+    }
   }
 } /* end @layer theme.polish */

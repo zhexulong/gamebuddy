@@ -178,6 +178,7 @@ test("item 30: opening a world-book entry leaves the line above it where it was"
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   const disclosure = page.locator("[data-companion-world-book-disclosure]");
   await disclosure.locator("summary").first().click();
   const entrySummaries = surface.locator("[data-companion-world-book-entry-text] > summary");

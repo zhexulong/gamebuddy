@@ -105,24 +105,20 @@ async function successPaint(page: Page): Promise<string> {
   });
 }
 
-test("a connected game and an active model are two badges with two names", async ({ page }) => {
+test("a connected game renders its badge while an idle model stays hidden", async ({ page }) => {
   await stub(page, "connected_idle");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 
-  await expect(modelBadge(page)).toHaveAttribute("aria-label", catalogue.online);
+  await expect(modelBadge(page), "idle online status is hidden instead of permanent noise").toHaveCount(0);
   await expect(gameBadge(page)).toHaveAttribute("aria-label", catalogue.gameStatusConnected);
-  expect(
-    await modelBadge(page).getAttribute("aria-label"),
-    "the two facts are two words, not one light painted twice",
-  ).not.toBe(await gameBadge(page).getAttribute("aria-label"));
   // The game's own light: the shared success paint is the "connected" claim in the other channel.
   const success = await successPaint(page);
   const gameDot = gameBadge(page).locator(".status-dot");
   await expect(gameDot).toHaveCount(1);
   expect(await gameDot.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(success);
   console.log(
-    `[app-bar-two-facts] model="${await modelBadge(page).getAttribute("aria-label")}" game="${await gameBadge(page).getAttribute("aria-label")}"`,
+    `[app-bar-two-facts] model="hidden(idle)" game="${await gameBadge(page).getAttribute("aria-label")}"`,
   );
 
   // THE PHONE CELL, where the row carries a THIRD fact: the surface's own word (the retired surface
@@ -162,32 +158,28 @@ test("a connected game and an active model are two badges with two names", async
     phone.word.top >= phone.bar.top && phone.word.bottom <= phone.bar.bottom,
     `the surface's word is inside the bar's one row (word ${phone.word.top}..${phone.word.bottom}, bar ${phone.bar.top}..${phone.bar.bottom})`,
   ).toBe(true);
-  // Two facts, two lights: the WORDS are retired at this width (`@container (max-width: 720px)`), so
-  // the dot is the claim - and both claims are still made.
-  expect(phone.modelDots, "the model's own light survives the surface's word").toBe(1);
-  expect(phone.gameDots, "and so does the game's").toBe(1);
-  await expect(modelBadge(page)).toHaveAttribute("aria-label", catalogue.online);
+  expect(phone.modelDots, "idle model renders no green corner dot").toBe(0);
+  expect(phone.gameDots, "the game's own light survives the surface's word").toBe(1);
+  await expect(modelBadge(page)).toHaveCount(0);
   await expect(gameBadge(page)).toHaveAttribute("aria-label", catalogue.gameStatusConnected);
   expect(phone.pageOverflowX, "and the row still fits the window").toBeLessThanOrEqual(0);
 });
 
-test("a crashed game is disconnected while the model keeps its own word", async ({ page }) => {
+test("a crashed game is disconnected while the idle model stays hidden", async ({ page }) => {
   await stub(page, "failed");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 
   await expect(gameBadge(page)).toHaveAttribute("aria-label", catalogue.gameStatusDisconnected);
-  // The defect this item fixes: the old badge said "Online" here, because the game was not a fact
-  // it carried. The model badge still says it - that half is true - and the game half does not.
-  await expect(modelBadge(page)).toHaveAttribute("aria-label", catalogue.online);
+  await expect(modelBadge(page)).toHaveCount(0);
   await expect(gameBadge(page).locator(".status-dot")).toHaveAttribute("data-tone", "danger");
 });
 
-test("no game session hides the game status badge while the model light stays", async ({ page }) => {
+test("no game session and an idle model hide both status badges", async ({ page }) => {
   await stub(page, "none");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 
   await expect(gameBadge(page), "no game session renders no permanent badge noise").toHaveCount(0);
-  await expect(modelBadge(page).locator(".status-dot"), "the model's own light is unaffected").toHaveCount(1);
+  await expect(modelBadge(page), "an idle model renders no permanent badge noise").toHaveCount(0);
 });

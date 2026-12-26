@@ -160,7 +160,7 @@ async function readBar(page: Page): Promise<BarReading> {
     const title = document.querySelector<HTMLElement>(".app-bar-title");
     const trigger = document.querySelector<HTMLElement>(".app-bar-more-trigger");
     const statusWord = document.querySelector<HTMLElement>(".app-bar-status-label");
-    if (bar === null || title === null || statusWord === null)
+    if (bar === null || title === null)
       throw new Error("app-bar-folds-on-its-container: the app bar is not rendered");
     // `offsetParent` is null for a box with a `display: none` ancestor, which is how the
     // disclosure's wrapper retires itself above its threshold (`display: contents`).
@@ -189,7 +189,7 @@ async function readBar(page: Page): Promise<BarReading> {
       peers,
       titleWidth: Math.round(title.getBoundingClientRect().width),
       titleOverBy: title.scrollWidth - title.clientWidth,
-      statusWord: getComputedStyle(statusWord).display,
+      statusWord: statusWord === null ? "hidden" : getComputedStyle(statusWord).display,
       overflowers,
       pageOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
@@ -200,7 +200,8 @@ test("the bar behaves the same in a window that width and in a dock that width",
   await page.setViewportSize(DESKTOP);
   await stubBar(page);
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await expect(page.locator(".app-bar-status")).toHaveAccessibleName("Online");
+  await expect(page.getByTestId("chat-surface")).toBeVisible();
+  await expect(page.locator(".app-bar-status")).toHaveCount(0);
   await page.addStyleTag({ content: DOCK_FRAME });
 
   const rows: { name: string; natural: BarReading; docked: BarReading }[] = [];
@@ -255,7 +256,8 @@ test("the strip beside the game folds while the window it sits in is wide", asyn
   await page.setViewportSize(DESKTOP);
   await stubBar(page);
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await expect(page.locator(".app-bar-status")).toHaveAccessibleName("Online");
+  await expect(page.getByTestId("chat-surface")).toBeVisible();
+  await expect(page.locator(".app-bar-status")).toHaveCount(0);
   await page.addStyleTag({ content: DOCK_FRAME });
 
   // The widths the owner's report names: GameBuddy floats beside Stardew Valley in a 400-500 px

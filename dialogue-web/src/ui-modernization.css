@@ -1,15 +1,7 @@
-/* ==========================================================================
-   UI Modernization Polish (Wave 2a visual defects)
-
-   Scoped rules kept out of `style.css` to respect the file-complexity ratchet.
-   All rules sit inside `theme.polish` and consume only declared design tokens.
-   ========================================================================== */
+/* Scoped Wave 2a polish in @layer theme.polish using declared design tokens only. */
 
 @layer theme.polish {
-  /* ------------------------------------------------------------------------
-     1. Game surface: balance 1440x900 layout when installation is unconfigured
-        and keep the SMAPI status chip compact on narrow viewports.
-     ------------------------------------------------------------------------ */
+  /* 1. Game surface: calm single-layered installation panel & left-aligned checkboxes. */
   .installation-mod-loader {
     white-space: nowrap;
     font-weight: 500;
@@ -25,18 +17,32 @@
     color: var(--warning);
   }
 
-  .installation-candidate,
+  .game-installation-panel,
+  .installation-source {
+    background-color: transparent;
+    border-color: transparent;
+    padding-inline: 0;
+  }
+
+  .installation-candidate {
+    background-color: var(--surface-panel);
+    border-color: var(--border-subtle);
+    box-shadow: none;
+  }
+
   .game-player-settings-policy {
     background-color: var(--surface-elevated);
     border-color: transparent;
     box-shadow: none;
   }
 
-  .installation-source {
-    background-color: var(--surface-panel);
-    border-color: transparent;
+  .game-player-settings-families {
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+    column-gap: var(--space-6);
   }
-
+  .game-player-settings-family {
+    justify-content: flex-start;
+  }
   .game-player-settings-family:hover {
     background-color: var(--surface-card);
   }
@@ -63,13 +69,7 @@
       grid-template-rows: auto;
     }
 
-    .surface-game.game-installation-unregistered.game-connection-none > .surface-content > * {
-      grid-column: 1 / -1;
-      width: 100%;
-      max-width: 960px;
-      margin-inline: auto;
-    }
-
+    .surface-game.game-installation-unregistered.game-connection-none > .surface-content > *,
     .surface-game.game-installation-unregistered > .surface-content > .game-installation-panel {
       grid-column: 1 / -1;
       width: 100%;
@@ -80,7 +80,8 @@
     .surface-game
       > .surface-content
       > .game-installation-panel
-      + .composed-game-drawer:has(> [data-capability-state="unpublished"]) {
+      + .composed-game-drawer:has(> [data-capability-state="unpublished"]),
+    .surface-game.game-connection-none .composed-game-drawer:has(> [data-capability-state="unpublished"]) {
       grid-template-rows: auto;
     }
 
@@ -93,10 +94,6 @@
       grid-row: auto;
     }
 
-    .surface-game.game-connection-none .composed-game-drawer:has(> [data-capability-state="unpublished"]) {
-      grid-template-rows: auto;
-    }
-
     .surface-game.game-connection-none
       .composed-game-drawer:has(> [data-capability-state="unpublished"])
       > :is(#game-group-next-step, .game-capability-board) {
@@ -104,14 +101,27 @@
     }
   }
 
-  /* ------------------------------------------------------------------------
-     2. Settings surface: crisp underline tabs and compact segmented thinking
-        level selector (replaces clunky bordered button walls).
-     ------------------------------------------------------------------------ */
+  /* 2. Settings surface: single centered reading column, underline tabs & flat profile rows. */
+  [data-settings-tracks] {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 720px;
+    margin-inline: auto;
+    gap: var(--space-3);
+  }
+  [data-settings-tracks] .management-settings-section {
+    gap: var(--space-2);
+  }
+
+  .settings-tabpanel {
+    --exceeds-form-measure: "Settings tabpanel hosts the 720px centered reading column";
+  }
   .settings-tablist {
+    --exceeds-form-measure: "Settings tablist spans the 720px centered column";
     display: flex;
     align-items: stretch;
     gap: var(--space-5);
+    max-width: 720px;
+    margin-inline: auto;
     border-bottom: 1px solid var(--border-subtle);
   }
 
@@ -160,6 +170,18 @@
     }
   }
 
+  .model-profile-editor {
+    background-color: transparent;
+    border: none;
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0;
+    box-shadow: none;
+    padding: var(--space-3) 0;
+  }
+  .model-profile-editor:last-child {
+    border-bottom: none;
+  }
+
   .model-profile-editor .model-profile-presets {
     display: flex;
     flex-wrap: wrap;
@@ -200,10 +222,7 @@
     }
   }
 
-  /* ------------------------------------------------------------------------
-     3. Chat surface: hover/focus reveal for per-message actions on desktop
-        (always visible on touch & keyboard focus).
-     ------------------------------------------------------------------------ */
+  /* 3. Chat surface: hover/focus reveal for per-message actions on desktop. */
   @media (hover: hover) and (pointer: fine) {
     .message .message-actions {
       opacity: 0;
@@ -219,10 +238,7 @@
     }
   }
 
-  /* ------------------------------------------------------------------------
-     4. Chats surface: keep "新建会话" clearly active at all widths & on hover
-        instead of turning flat heavy grey in light mode.
-     ------------------------------------------------------------------------ */
+  /* 4. Chats surface: keep "新建会话" clearly active at all widths & on hover. */
   .chats-toolbar [data-testid="new-chat"] {
     background-color: var(--surface-panel);
     border-color: var(--palette-burgundy-border);
@@ -245,9 +261,7 @@
     }
   }
 
-  /* ------------------------------------------------------------------------
-     5. Companion inspector: clean layout for retryable unavailable state.
-     ------------------------------------------------------------------------ */
+  /* 5. Companion inspector unavailable state & floating composer. */
   .companion-inspector-unavailable {
     display: flex;
     flex-direction: column;
@@ -265,24 +279,10 @@
     color: var(--text-secondary);
   }
 
-  /* ------------------------------------------------------------------------
-     6. Composer: float the rounded input cleanly on the canvas instead of
-        wrapping it inside an 800px square panel box with a top hairline.
-     ------------------------------------------------------------------------ */
-  .composer-section {
-    background-color: transparent;
-    border-top: none;
-    padding-inline: 0;
-  }
-
-  .composer-container {
-    box-shadow: var(--shadow-card);
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .settings-tab,
     .message .message-actions {
       transition: none;
     }
   }
-} /* end @layer theme.polish */
+}

@@ -611,12 +611,11 @@ test("defect 4 (refuted): the first screen names the surface and the conversatio
   const texts = rendered.map((heading) => heading.text);
   expect(
     rendered.length,
-    `the surface's word and the conversation's own name, found ${JSON.stringify(rendered)}`,
-  ).toBe(2);
+    `the surface keeps its own heading without a default untitled band, found ${JSON.stringify(rendered)}`,
+  ).toBe(1);
   expect(texts, "the surface keeps its own word").toContain("聊天");
-  expect(texts, "the untitled conversation carries the catalogue's own name").toContain("新对话");
-  expect(new Set(texts).size, "no two headings print the same word").toBe(texts.length);
-  expect(measured.placeholderBand, "the conversation's name is a real band, not suppressed").toBe(true);
+  expect(texts, "no generic 新对话 heading is printed when untitled").not.toContain("新对话");
+  expect(measured.placeholderBand, "no default timeline heading is rendered when title is null").toBe(false);
   expect(
     measured.appBarText,
     "the app bar omits the product wordmark inside the shell",

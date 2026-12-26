@@ -137,7 +137,9 @@ async function mountGame(
   await expect(page.getByTestId("chat-surface")).toBeVisible();
   await page.getByRole("button", { name: "Game", exact: true }).click();
   await expect(page.getByTestId("game-surface")).toBeVisible();
-  await expect(page.locator(".game-capability-board")).toBeVisible();
+  if (options.published === true || options.active === true) {
+    await expect(page.locator(".game-capability-board")).toBeVisible();
+  }
 }
 
 type DrawerReading = Readonly<{
@@ -313,7 +315,7 @@ test("a published capability board keeps its own cell and its own cards", async 
  */
 test("the capability board is one line at both viewports, with its facts closed", async ({ page }) => {
   for (const published of [false, true]) {
-    await mountGame(page, { published });
+    await mountGame(page, { published, active: !published });
     for (const viewport of [
       { width: 1440, height: 900 },
       { width: 400, height: 800 },
@@ -367,5 +369,5 @@ test("unregistered and unconnected game hides duplicate next-step and empty plac
   await expect(page.locator("#game-group-session")).toBeHidden();
   await expect(page.locator("#game-group-connection")).toBeHidden();
   await expect(page.locator(".game-installation-panel")).toBeVisible();
-  await expect(page.locator(".game-capability-board")).toBeVisible();
+  await expect(page.locator(".game-capability-board")).toHaveCount(0);
 });

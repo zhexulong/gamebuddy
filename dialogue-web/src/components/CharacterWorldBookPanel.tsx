@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { problemTextWithCode } from "../composed-problem-view";
 import { type Locale, messages } from "../i18n";
@@ -870,35 +871,43 @@ function WorldBookItemRow({
             </p>
           ) : (
             <div role="list" data-world-book-entry-list>
-              {opened.entries.map((entry) => (
-                // An entry has no durable id on this wire: the fields the player reads
-                // are what distinguish one from another, so the key is built from them
-                // rather than from the position in the list - a position is not an
-                // identity, and keying by it is exactly what makes a reordered list
-                // reconcile into the wrong rows. Two entries equal in every one of
-                // these fields are the same row to the player.
-                <div
-                  key={`${entry.publicTitle}\u0000${entry.scope}\u0000${entry.summary}\u0000${(entry.keys ?? []).join(",")}`}
-                  role="listitem"
-                  data-world-book-entry
-                >
-                  <strong>{entry.publicTitle}</strong>
-                  <p>{entry.summary}</p>
-                  <p className="management-settings-hint" data-world-book-entry-facts>
-                    {entry.scope === "companion"
-                      ? labels.worldBookEntryScopeCompanion
-                      : labels.worldBookEntryScopeSetting}
-                    {entry.keys === undefined || entry.keys.length === 0
-                      ? ` - ${labels.companionWorldBookAlwaysOn}`
-                      : ` - ${labels.worldBookEntryKeys}: ${entry.keys.join(labels.companionWorldBookKeySeparator)}`}
-                  </p>
-                  {entry.enabled === false && (
-                    <p className="management-settings-hint" data-world-book-entry-disabled>
-                      {labels.companionWorldBookDisabled}
+              {opened.entries.map((entry) => {
+                const keyCount = entry.keys?.length ?? 0;
+                const scopeLabel =
+                  entry.scope === "companion" ? labels.worldBookEntryScopeCompanion : labels.worldBookEntryScopeSetting;
+                const statusText =
+                  entry.enabled === false
+                    ? labels.companionWorldBookDisabled
+                    : keyCount === 0
+                      ? labels.companionWorldBookAlwaysOn
+                      : `${keyCount} · ${scopeLabel}`;
+                return (
+                  <details
+                    key={`${entry.publicTitle}\u0000${entry.scope}\u0000${entry.summary}\u0000${(entry.keys ?? []).join(",")}`}
+                    role="listitem"
+                    className="custom-disclosure world-book-entry-fold"
+                    data-world-book-entry
+                  >
+                    <summary className="world-book-entry-summary-row">
+                      <ChevronDown size={14} aria-hidden="true" />
+                      <strong>{entry.publicTitle}</strong>
+                      <span className="companion-world-book-entry-status">{statusText}</span>
+                    </summary>
+                    <p>{entry.summary}</p>
+                    <p className="management-settings-hint" data-world-book-entry-facts>
+                      {scopeLabel}
+                      {keyCount === 0
+                        ? ` - ${labels.companionWorldBookAlwaysOn}`
+                        : ` - ${labels.worldBookEntryKeys}: ${(entry.keys ?? []).join(labels.companionWorldBookKeySeparator)}`}
                     </p>
-                  )}
-                </div>
-              ))}
+                    {entry.enabled === false && (
+                      <p className="management-settings-hint" data-world-book-entry-disabled>
+                        {labels.companionWorldBookDisabled}
+                      </p>
+                    )}
+                  </details>
+                );
+              })}
             </div>
           )}
         </div>

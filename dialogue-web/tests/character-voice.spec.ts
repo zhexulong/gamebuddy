@@ -220,6 +220,7 @@ test("clearing the directive is two presses, and a re-import of the same card do
   // Re-importing the same card must not bring the cleared field back: the
   // player's "cleared" is player intent, and no import writes into the mounted
   // companion's own profile.
+  await surface.locator("#characters-tab-card").click();
   await surface.locator("[data-card-import-file]").setInputFiles({
     name: "nova.json",
     mimeType: "application/json",

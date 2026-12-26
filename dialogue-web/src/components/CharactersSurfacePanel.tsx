@@ -74,9 +74,9 @@ export function CharactersSurfacePanel({
       onAvatarUpdated={onAvatarUpdated}
       inspected={inspected}
       onInspect={setInspected}
-      extraSections={
+      cardExtraSections={<CompanionCardExportSection api={api} locale={locale} inspected={inspected} />}
+      worldBookExtraSections={
         <>
-          <CompanionCardExportSection api={api} locale={locale} inspected={inspected} />
           <CompanionWorldBookSection api={api} csrfToken={csrfToken} locale={locale} />
           <CharacterWorldBookPanel api={api} csrfToken={csrfToken} locale={locale} read={read} />
         </>

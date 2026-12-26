@@ -324,6 +324,7 @@ test("a Game projection failure does not empty the world book the Chat owns", as
   // The Game half breaks; the conversation does not.
   gameHalfBroken = true;
   await page.getByRole("button", { name: "Characters", exact: true }).click();
+  await page.getByTestId("characters-surface").locator("#characters-tab-worldbook").click();
   const worldBook = page.getByTestId("characters-surface").locator("[data-world-book]");
   await expect(worldBook, "the managed World Info library is on the surface").toBeVisible();
   const libraryRead = () => aggregateReads + chatHalfReads;
@@ -378,6 +379,7 @@ test("a Chat projection failure writes nothing to the Game surface", async ({ pa
 
   chatHalfBroken = true;
   await page.getByRole("button", { name: "Characters", exact: true }).click();
+  await page.getByTestId("characters-surface").locator("#characters-tab-worldbook").click();
   await expect(page.getByTestId("characters-surface").locator("[data-world-book]")).toBeVisible();
 
   await page.getByRole("button", { name: "Game", exact: true }).click();

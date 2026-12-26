@@ -140,6 +140,7 @@ async function openCharacters(
   await page.getByRole("button", { name: navLabel, exact: true }).click();
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   return surface;
 }
 
@@ -275,6 +276,7 @@ test("the companion's trigger list folds into a disclosure at 400x800", async ({
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   const surface = page.getByTestId("characters-surface");
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
 
   const block = surface.locator("[data-companion-world-book]");
   await expect(block).toBeVisible();
@@ -759,6 +761,7 @@ test("the editor fits its column at 1440x900 and at 400x800, and removing a row 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=characters`);
   await expect(surface).toBeVisible();
+  await surface.locator("#characters-tab-worldbook").click();
   const block = surface.locator("[data-companion-world-book]");
   await block.locator("[data-companion-world-book-edit]").click();
   const editor = block.locator("[data-companion-world-book-draft]");

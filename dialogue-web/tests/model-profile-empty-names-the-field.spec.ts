@@ -190,15 +190,14 @@ test("an empty thinking level names the field instead of withdrawing the press",
  * unchanged field saves the level it holds - measured here as one write carrying that level, rather
  * than a press that silently does nothing.
  */
-test("a press with nothing changed saves the level the field holds", async ({ page }) => {
+test("preset pills auto-save without a redundant Save button and keep the active pill pressed", async ({ page }) => {
   const writes = await stubProfiles(page);
   const surface = await openSettings(page);
   const editor = chatEditor(surface);
-  const save = editor.getByRole("button", { name: "Save Chat", exact: true });
   await expect(editor.locator("#model-profile-level-chat")).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "Save Chat", exact: true })).toHaveCount(0);
   await expect(editor.getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(save, "an unchanged field is still offered a press").toBeEnabled();
-  await save.click();
+  await editor.getByRole("button", { name: "High", exact: true }).click();
   await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0]).toEqual({ apiVersion: 1, surface: "chat", expectedRevision: 1, thinkingLevel: "low" });
+  expect(writes[0]).toEqual({ apiVersion: 1, surface: "chat", expectedRevision: 1, thinkingLevel: "high" });
 });

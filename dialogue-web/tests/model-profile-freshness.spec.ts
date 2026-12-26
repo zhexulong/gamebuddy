@@ -176,7 +176,7 @@ function settingsEditor(page: Page, surface: Surface) {
  * Settings. The value each entry shows after the switch is the durable one, and
  * each switch is one fresh read (the counter proves the remount).
  */
-test("the Settings game profile and the Game surface's editor show each other's writes", async ({ page }) => {
+test("the Settings game profile auto-saves independently and Game surface has no duplicate editor", async ({ page }) => {
   const mount = await mountWithProfiles(page, { chat: "low", game: "low" });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=settings`);
@@ -186,11 +186,11 @@ test("the Settings game profile and the Game surface's editor show each other's 
   await expect(gameEditor).toBeVisible();
   await expect(gameEditor.locator("h3")).toHaveText("Game companion");
   await expect(gameEditor.locator("#model-profile-level-game")).toHaveCount(0);
+  await expect(gameEditor.getByRole("button", { name: "Save Game companion" })).toHaveCount(0);
   await expect(gameEditor.getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
   const readsBeforeSettingsSave = mount.gets.count;
 
   await gameEditor.getByRole("button", { name: "High", exact: true }).click();
-  await gameEditor.getByRole("button", { name: "Save Game companion" }).click();
   await expect.poll(() => mount.puts.length).toBe(1);
   expect(mount.puts[0]).toEqual({
     apiVersion: 1,
@@ -199,40 +199,18 @@ test("the Settings game profile and the Game surface's editor show each other's 
     thinkingLevel: "high",
   });
   await expect(gameEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
-  // The Settings entry's own write re-reads nothing: its validated read-back is
-  // the durable value (management-surface-panels.tsx:1262).
   expect(mount.gets.count, "the Settings entry re-read after its own save").toBe(readsBeforeSettingsSave);
 
-  // The Game entry is a different mount, reached by a surface switch. It must
-  // show the Settings entry's write, not the value it seeded with.
-  const readsBeforeGame = mount.gets.count;
   await page.getByRole("button", { name: "Game", exact: true }).click();
-  const surfaceEditor = gameSurfaceEditor(page);
-  await expect(surfaceEditor).toBeVisible();
-  await expect(surfaceEditor.locator("h3")).toHaveText("Game companion");
-  await expect(surfaceEditor.getByLabel("Thinking level")).toHaveValue("high");
-  expect(mount.gets.count, "the Game entry issued its own fresh read on mount").toBeGreaterThan(readsBeforeGame);
-  console.log(`[profile-freshness] settings->game: entry shows ${await surfaceEditor.getByLabel("Thinking level").inputValue()}`);
+  await expect(page.getByTestId("game-surface")).toBeVisible();
+  await expect(gameSurfaceEditor(page)).toHaveCount(0);
 
-  // ...and the write travels back the other way.
   const readsBeforeSettingsReturn = mount.gets.count;
-  await surfaceEditor.getByLabel("Thinking level").selectOption("max");
-  await surfaceEditor.getByRole("button", { name: "Save", exact: true }).click();
-  await expect.poll(() => mount.puts.length).toBe(2);
-  expect(mount.puts[1]).toEqual({
-    apiVersion: 1,
-    surface: "game",
-    expectedRevision: 2,
-    thinkingLevel: "max",
-  });
-  await expect(surfaceEditor.getByLabel("Thinking level")).toHaveValue("max");
-
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const returnedGameEditor = settingsEditor(page, "game");
   await expect(returnedGameEditor.locator("#model-profile-level-game")).toHaveCount(0);
-  await expect(returnedGameEditor.getByRole("button", { name: "Max", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(returnedGameEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
   expect(mount.gets.count, "the Settings entry issued its own fresh read on remount").toBeGreaterThan(readsBeforeSettingsReturn);
-  console.log("[profile-freshness] game->settings: entry shows max");
 });
 
 /**
@@ -299,7 +277,6 @@ test("the Chat drawer's chat profile and the Settings chat editor show each othe
   console.log("[profile-freshness] chat drawer->settings: entry shows high");
 
   await chatEditor.getByRole("button", { name: "Max", exact: true }).click();
-  await chatEditor.getByRole("button", { name: "Save Chat" }).click();
   await expect.poll(() => mount.puts.length).toBe(2);
   expect(mount.puts[1]).toEqual({
     apiVersion: 1,
@@ -346,7 +323,6 @@ test("each entry edits its own key and a save on one surface leaves the other's 
 
   // A Settings write to `game` only moves the `game` profile.
   await settingsEditor(page, "game").getByRole("button", { name: "Max", exact: true }).click();
-  await settingsEditor(page, "game").getByRole("button", { name: "Save Game companion" }).click();
   await expect.poll(() => mount.puts.length).toBe(1);
   expect(mount.puts[0]).toMatchObject({ surface: "game" });
   await expect(settingsEditor(page, "chat").getByRole("button", { name: "Low", exact: true })).toHaveAttribute("aria-pressed", "true");
