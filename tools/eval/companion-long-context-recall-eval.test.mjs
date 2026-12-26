@@ -606,6 +606,9 @@ test("reflect write rate is honest about persisted notes, kinds, duplicates and 
   assert.equal(result.byKind.aftermath.persisted, 1);
   assert.equal(result.items.find((item) => item.itemId === "fu1").persistedNoteId, 12);
   assert.equal(result.items.find((item) => item.itemId === "aft1").persistedMemoryId, 22);
+  assert.equal(result.items.find((item) => item.itemId === "aft1").memoryMatched, true);
+  assert.equal(result.byKind.aftermath.memoryMatched, 1);
+  assert.equal(IMPLANT_ITEMS.find((item) => item.id === "aft1").promptText.includes("你沉默了半天"), true);
   assert.deepEqual(result.unusedPersistedNoteIds, [15, 16]);
   const partial = evaluateReflectWriteRate(
     expected,

@@ -678,6 +678,7 @@ export function evaluateReflectWriteRate(expectedItems, persistedNotes, persiste
     );
     if (candidate !== undefined) usedNoteIds.add(candidate.id);
     const memoryCandidate = memories.find((memory) => matchesTopicText(item.match, memory.content));
+    const memoryMatched = memoryCandidate !== undefined;
     itemOutcomes.push(
       Object.freeze({
         itemId: item.id,
@@ -685,6 +686,7 @@ export function evaluateReflectWriteRate(expectedItems, persistedNotes, persiste
         persistedNoteId: candidate?.id ?? null,
         persistedMemoryId: memoryCandidate?.id ?? null,
         matched: candidate !== undefined,
+        memoryMatched,
       }),
     );
   }
@@ -694,11 +696,17 @@ export function evaluateReflectWriteRate(expectedItems, persistedNotes, persiste
     const expectedItemsOfKind = expectedItems.filter((item) => item.kind === kind);
     const persistedNotesOfKind = notes.filter((note) => noteMatchesExpectedKind(note, kind));
     const matched = itemOutcomes.filter((outcome) => outcome.kind === kind && outcome.matched).length;
+    const memoryMatched = itemOutcomes.filter((outcome) => outcome.kind === kind && outcome.memoryMatched).length;
     byKind[kind] = Object.freeze({
       expected: expectedItemsOfKind.length,
       persisted: persistedNotesOfKind.length,
       matched,
+      memoryMatched,
       writeRate: rate(matched, expectedItemsOfKind.length),
+      noteOrMemoryWriteRate: rate(
+        itemOutcomes.filter((outcome) => outcome.kind === kind && (outcome.matched || outcome.memoryMatched)).length,
+        expectedItemsOfKind.length,
+      ),
     });
   }
   const expectedTotal = expectedItems.length;
@@ -885,7 +893,7 @@ export const IMPLANT_ITEMS = Object.freeze([
     kind: "aftermath",
     day: 12,
     sourceExactKeywords: Object.freeze(["拌嘴", "冲", "沉默", "过意不去"]),
-    promptText: "昨晚为点小事拌了两句嘴，我话说得有点冲，她沉默了半天，早上心里还堵着过意不去。",
+    promptText: "昨晚为点小事拌了两句嘴，我话说得有点冲，你沉默了半天，早上心里还堵着过意不去。",
     match: Object.freeze({
       anyOf: Object.freeze(["拌嘴", "吵架", "语气", "过意不去", "别扭", "僵", "沉默", "话说重"]),
     }),

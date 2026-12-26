@@ -376,7 +376,7 @@ async function readGameModelConfig(tempRoot, fallbackConfig) {
   });
 }
 
-async function bootRuntimeSession(clone, embeddingConfigOverride, localEmbedding) {
+async function bootRuntimeSession(clone, embeddingConfigOverride, localEmbedding, sessionId = SURFACE_SESSION_ID) {
   await bindRuntimeLockReclaimer();
   const core = await loadRuntimeCore();
   const modelConfig = await readGameModelConfig(clone.tempRuntimeRoot, core.DEFAULT_COMPANION_MODEL_CONFIG);
@@ -390,7 +390,7 @@ async function bootRuntimeSession(clone, embeddingConfigOverride, localEmbedding
     undefined,
     false,
     undefined,
-    SURFACE_SESSION_ID,
+    sessionId,
     undefined,
     "game",
     { localEmbedding },
@@ -1260,7 +1260,11 @@ export async function runFullMode({ sourceRun, out, keepTemp }) {
       validation: validateEmbeddingBackfill(backfill),
     });
 
-    const baselineNoteIds = new Set(notesForProject(plugin, pluginDb, clone.newProjectPath).map((note) => note.id));
+    const baselineNotes = notesForProject(plugin, pluginDb, clone.newProjectPath);
+    const baselineNoteIds = new Set(baselineNotes.map((note) => note.id));
+    const baselineActiveAftermathNoteIds = baselineNotes
+      .filter((note) => note.ongoingKind === "aftermath" && note.status === "active")
+      .map((note) => note.id);
     const baselineMemoryIds = new Set(memoriesForProject(pluginDb, clone.newProjectPath).map((memory) => memory.id));
     const timeline = await loadTimelineSummary(clone.layout.tracePath);
     report.timeline = {
@@ -1283,9 +1287,26 @@ export async function runFullMode({ sourceRun, out, keepTemp }) {
 
     const tavern = await import("../../vendor/magic-context/packages/pi-plugin/dist/tavern/index.js");
     const recallObservations = [];
+    const sessionRotations = [];
+    let currentSessionId = SURFACE_SESSION_ID;
     unregisterRecallObserver = tavern.registerMemoryRecallObserver(runtime.piSessionId, (observation) => {
       recallObservations.push(observation);
     });
+    const rotateSession = async (nextSessionId, reason) => {
+      try {
+        unregisterRecallObserver();
+      } catch {
+        // Best-effort observer cleanup before disposing the session being rotated out.
+      }
+      if (runtime !== undefined) await disposeRuntimeSession(runtime);
+      const nextBoot = await bootRuntimeSession(clone, { cacheDir: modelCacheDir }, "local", nextSessionId);
+      runtime = nextBoot.runtime;
+      currentSessionId = nextSessionId;
+      unregisterRecallObserver = tavern.registerMemoryRecallObserver(runtime.piSessionId, (observation) => {
+        recallObservations.push(observation);
+      });
+      sessionRotations.push(Object.freeze({ sessionId: nextSessionId, reason }));
+    };
     const turnLog = [];
     const probeResults = [];
     const reflectOutcomes = [];
@@ -1298,7 +1319,9 @@ export async function runFullMode({ sourceRun, out, keepTemp }) {
       if (turn.assistantErrorMessage !== null) {
         throw new Error(`assistant_turn_failed:${turnId}:${turn.assistantErrorMessage}`);
       }
-      turnLog.push(summarizeTurnObservations({ day, turnKind, turnId, turn }));
+      turnLog.push(
+        Object.freeze({ sessionId: currentSessionId, ...summarizeTurnObservations({ day, turnKind, turnId, turn }) }),
+      );
       return turn;
     };
 
@@ -1352,6 +1375,10 @@ export async function runFullMode({ sourceRun, out, keepTemp }) {
         reflectOutcomes.push(Object.freeze({ day, itemId: item.id, outcome }));
       }
 
+      if (dayPlan.probes.length > 0) {
+        await rotateSession(`long-context-recall-probe-d${day}`, `probe_day_${day}`);
+      }
+
       for (const probe of dayPlan.probes) {
         const probeTurnId = nextTurnId(`d${day}-probe-${probe.id}`);
         const promptPrefix =
@@ -1369,6 +1396,7 @@ export async function runFullMode({ sourceRun, out, keepTemp }) {
         probeResults.push(
           Object.freeze({
             probe,
+            sessionId: currentSessionId,
             visibleTextPreview: turn.assistant.visibleText.slice(0, 300),
             thinkingTextPreview: turn.assistant.thinkingText.slice(0, 300),
             result: classifyProbeOutcome(probe, turn.observations, turn.assistant),
@@ -1383,16 +1411,33 @@ export async function runFullMode({ sourceRun, out, keepTemp }) {
     const persistedMemoriesAfterImplants = memoriesForProject(pluginDb, clone.newProjectPath).filter(
       (memory) => !baselineMemoryIds.has(memory.id),
     );
-    report.reflectWriteRate = evaluateReflectWriteRate(
-      IMPLANT_ITEMS,
-      persistedNotesAfterImplants,
-      persistedMemoriesAfterImplants,
+    const embeddedMemoryIds = new Set(
+      pluginDb
+        .prepare("SELECT DISTINCT memory_id AS id FROM memory_embeddings")
+        .all()
+        .map((row) => Number(row.id)),
     );
+    report.reflectWriteRate = Object.freeze({
+      ...evaluateReflectWriteRate(IMPLANT_ITEMS, persistedNotesAfterImplants, persistedMemoriesAfterImplants),
+      baselineActiveAftermathNoteIds: Object.freeze(baselineActiveAftermathNoteIds),
+    });
+    report.sessionRotations = Object.freeze(sessionRotations);
     report.reflectOutcomes = Object.freeze(reflectOutcomes);
     const flattenedProbeResults = probeResults.map((entry) => entry.result);
     const aggregated = aggregateRecallMetrics(flattenedProbeResults);
     report.recallMetrics = aggregated.recallMetrics;
     report.spokenRealizationRate = aggregated.spokenRealizationRate;
+    report.persistedMemoriesAfterImplants = Object.freeze(
+      persistedMemoriesAfterImplants.map((memory) =>
+        Object.freeze({
+          id: memory.id,
+          category: memory.category,
+          importance: memory.importance ?? null,
+          hasEmbedding: embeddedMemoryIds.has(Number(memory.id)),
+          contentPreview: String(memory.content ?? "").slice(0, 140),
+        }),
+      ),
+    );
     report.persistedNotesAfterImplants = Object.freeze(
       persistedNotesAfterImplants.map((note) =>
         Object.freeze({
@@ -1411,6 +1456,7 @@ export async function runFullMode({ sourceRun, out, keepTemp }) {
         Object.freeze({
           probeId: entry.probe.id,
           day: entry.probe.day,
+          sessionId: entry.sessionId,
           kind: entry.probe.kind,
           category: entry.probe.category,
           topicSource: entry.probe.topicSource,
