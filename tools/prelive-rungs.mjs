@@ -96,6 +96,7 @@ export const L0_GATES = Object.freeze([
   // sentence).
   ...READ_ONLY_L0[0],
   "gates/meta/check-git-config-sane.mjs",
+  "gates/meta/check-windows-spawn-env-sane.mjs",
   // The other half of "this checkout is a checkout": a file's BYTES must hold the line ending `.gitattributes` declares,
   // because the `eol=lf` filter normalises on the way into the index and `git status` therefore calls a drifted file clean.
   // Measured 2026-12-19: `host/src/games/stardew/bridge/protocol.ts` sat in the worktree with 4117 CRLF pairs, and three
