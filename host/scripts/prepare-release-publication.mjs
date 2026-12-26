@@ -60,9 +60,6 @@ export async function preparePublication({
 
   const directory = dirname(resolve(manifestPath));
   const assets = [join(directory, manifest.installer.file), resolve(manifestPath)];
-  // The payload is uploaded alongside the installer so an upgrade path, or a player who wants to inspect what the
-  // installer carries, can bind it to the manifest's digest without unpacking a 447 MB executable.
-  const payload = join(directory, "payload.zip");
   const unsigned = verdict.signed !== true;
   return Object.freeze({
     tag,
@@ -72,7 +69,7 @@ export async function preparePublication({
     // Carried in the publication record, so "was this release signed?" is answerable from the record rather than by
     // reading a workflow.
     unsigned,
-    assets: Object.freeze([...assets, payload]),
+    assets: Object.freeze(assets),
     body: [
       ...(unsigned
         ? [
@@ -86,7 +83,6 @@ export async function preparePublication({
       `- Installer: \`${manifest.installer.file}\` (${manifest.installer.bytes} bytes)`,
       `- SHA-256: \`${manifest.installer.sha256}\``,
       `- Generation: \`${verdict.generation}\``,
-      `- Payload SHA-256: \`${manifest.payload.sha256}\``,
       ...(unsigned
         ? ["- Signature: none"]
         : [`- Signature: \`${manifest.signature.scheme}\`, thumbprint \`${manifest.signature.thumbprint}\``]),

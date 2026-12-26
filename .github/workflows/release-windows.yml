@@ -274,7 +274,6 @@ jobs:
           if-no-files-found: error
           path: |
             desktop/dist/release/GameBuddy.Setup.exe
-            desktop/dist/release/payload.zip
             desktop/dist/release/release-manifest.json
             desktop/dist/release/publication.json
       - name: Upload the verified Host generation

@@ -67,10 +67,11 @@ test("a signed release published under its own tag prepares the asset list and t
     platform: "win32",
   });
   assert.equal(publication.version, "0.1.0");
-  assert.equal(publication.assets.length, 3);
+  assert.equal(publication.assets.length, 2);
   assert.ok(publication.assets.some((asset) => asset.endsWith("GameBuddy.Setup.exe")));
   assert.ok(publication.assets.some((asset) => asset.endsWith("release-manifest.json")));
-  assert.ok(publication.assets.some((asset) => asset.endsWith("payload.zip")));
+  assert.ok(!publication.assets.some((asset) => asset.endsWith("payload.zip")));
+  assert.doesNotMatch(publication.body, /Payload SHA-256/u);
   // The notes carry the digest a player can check by hand, not just the version.
   assert.match(publication.body, /certutil -hashfile GameBuddy\.Setup\.exe SHA256/u);
   assert.match(publication.body, new RegExp(publication.installerSha256, "u"));
