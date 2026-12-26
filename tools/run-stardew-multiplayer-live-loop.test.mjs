@@ -12,6 +12,7 @@ import {
   commitHeadroomVerdictAfterReleasingBuildServers,
   deriveLoopVerdict,
   derivePairedVerdict,
+  effectivePairedRunOffset,
   freeSpaceVerdict,
   isPairedRunner,
   LOOP_MIN_FREE_BYTES,
@@ -1339,5 +1340,25 @@ test("prepareCheckpointFork refuses hashed contexts/ split-brain when manifest i
     assert.equal(sha(restoredManifest.principal), expectedKey);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("paired loop wires --run-offset and skips Day-1 clearing on mature farm checkpoints", () => {
+  assert.equal(parseLoopArgs(BASE).runOffset, null);
+  assert.equal(parseLoopArgs([...BASE, "--run-offset", "2"]).runOffset, 2);
+  assert.throws(() => parseLoopArgs([...BASE, "--run-offset", "-1"]), /invalid_multiplayer_loop_run_offset:-1/u);
+  assert.equal(effectivePairedRunOffset({ requestRunOffset: null, checkpointTotalDays: 8 }), 1);
+  assert.equal(effectivePairedRunOffset({ requestRunOffset: 0, checkpointTotalDays: 8 }), 0);
+  assert.equal(effectivePairedRunOffset({ requestRunOffset: null, checkpointTotalDays: 1 }), null);
+  assert.equal(effectivePairedRunOffset({ requestRunOffset: 2, checkpointTotalDays: 8 }), 2);
+
+  const prev = process.env.GAMEBUDDY_PAIRED_RUN_OFFSET;
+  try {
+    process.env.GAMEBUDDY_PAIRED_RUN_OFFSET = "1";
+    assert.equal(readPairedOptions(["node", "runner.mjs"]).runOffset, 1);
+    assert.equal(readPairedOptions(["node", "runner.mjs", "--run-offset", "3"]).runOffset, 3);
+  } finally {
+    if (prev === undefined) delete process.env.GAMEBUDDY_PAIRED_RUN_OFFSET;
+    else process.env.GAMEBUDDY_PAIRED_RUN_OFFSET = prev;
   }
 });

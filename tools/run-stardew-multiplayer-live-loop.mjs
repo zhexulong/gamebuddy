@@ -127,6 +127,7 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   "--slices",
   "--days",
   "--start-day",
+  "--run-offset",
   "--paired-action",
   // OPTIONAL BECAUSE A FRESH WORLD HAS NOBODY TO NAME YET: the id is minted by the first join (`-ProvisionNewBinding`), and every later run
   // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
@@ -190,6 +191,12 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   if (!Number.isSafeInteger(startDay) || startDay < 1 || (days !== null && startDay > days)) {
     throw new Error(`invalid_multiplayer_loop_start_day:${String(values.get("--start-day") ?? startDay)}`);
   }
+  const runOffset = values.has("--run-offset") ? Number(values.get("--run-offset")) : null;
+  if (runOffset !== null && (!Number.isSafeInteger(runOffset) || runOffset < 0)) {
+    throw new Error(`invalid_multiplayer_loop_run_offset:${String(values.get("--run-offset"))}`);
+  }
+  if (runOffset !== null && !isPairedRunner(runner))
+    throw new Error("multiplayer_loop_run_offset_requires_paired_runner");
   const scenario = values.get("--scenario") ?? LOOP_SCENARIO;
   if (isPairedRunner(runner) && values.has("--duration-seconds"))
     throw new Error("multiplayer_loop_paired_uses_days_not_duration_seconds");
@@ -231,6 +238,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     slices: values.get("--slices") ?? null,
     days,
     startDay,
+    runOffset,
     fromCheckpoint,
     checkpointStore,
     skipNativeSaveAfterBinding: values.get("--skip-native-save-after-binding") === "true",
@@ -241,6 +249,12 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
  * Whether this request is the paired companion run. `--runner` is a FILE NAME the driver resolves against its own
  * directory, so the comparison is on the last path segment.
  */
+export function effectivePairedRunOffset({ requestRunOffset = null, checkpointTotalDays = null } = {}) {
+  if (requestRunOffset !== null) return requestRunOffset;
+  if (Number.isSafeInteger(checkpointTotalDays) && checkpointTotalDays > 1) return 1;
+  return null;
+}
+
 export function isPairedRunner(runner) {
   return typeof runner === "string" && PAIRED_RUNNERS.includes(runner.split(/[\\/]/u).pop());
 }
@@ -1080,6 +1094,12 @@ export async function main(argv) {
   if (request.slices !== null) childEnv.GAMEBUDDY_PAIRED_SLICES = request.slices;
   if (request.days !== null) childEnv.GAMEBUDDY_PAIRED_DAYS = String(request.days);
   if (request.startDay > 1) childEnv.GAMEBUDDY_PAIRED_START_DAY = String(request.startDay);
+  const resolvedRunOffset = effectivePairedRunOffset({
+    requestRunOffset: request.runOffset,
+    checkpointTotalDays: checkpointFork?.totalDays ?? null,
+  });
+  if (resolvedRunOffset !== null && resolvedRunOffset > 0)
+    childEnv.GAMEBUDDY_PAIRED_RUN_OFFSET = String(resolvedRunOffset);
   if (request.pairedAction !== null) childEnv.GAMEBUDDY_PAIRED_ACTION = request.pairedAction;
   if (spatialTacitNeedsHistorianFoldEnv(request.slices)) {
     for (const [name, value] of Object.entries(SPATIAL_TACIT_HISTORIAN_FOLD_ENV)) childEnv[name] ??= value;

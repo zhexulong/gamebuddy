@@ -1314,7 +1314,7 @@ export function readPairedOptions(argv = process.argv) {
     sliceSeconds: Number(value("slice-seconds") ?? 0) || null,
     // WHICH ROTATION THIS RUN IS IN: the single-player runner's own offset, so a second day asks for the second day's task
     // instead of repeating the first one (measured 2026-11-27: the day was hardcoded to day 1 of run 0).
-    runOffset: Number(value("run-offset") ?? 0) || 0,
+    runOffset: Number(value("run-offset") ?? process.env.GAMEBUDDY_PAIRED_RUN_OFFSET ?? 0) || 0,
     slices,
     // THE PROBE'S DAY IS ITS OWN. `speakTheDaysTask` is what puts the rotation's sentence in front of her at dawn, and a
     // run that is ONLY the tacit probe has no task to be judged on - it has a habit stated once and a bare greeting the
