@@ -541,8 +541,7 @@ const en: CharacterLabels = Object.freeze({
   discard: "Remove",
 
   importTitle: "Import a character card",
-  importHint:
-    "Choose a character card file (.json or .png). You can also paste the card text below. The file is read in your browser and stays on this machine.",
+  importHint: "Choose a .json or .png card, or paste text below. Read locally only.",
   importFileLabel: "Character card file",
   importChooseFile: "Choose card file",
   importPasteLabel: "Paste card text",
@@ -603,8 +602,7 @@ const en: CharacterLabels = Object.freeze({
   companionsTitle: "Companions",
   companionsEmpty: "No companions yet.",
   companionsUnreadable: "The companion list could not be read.",
-  companionsRefreshFailed:
-    "The companion was imported, but the list could not be refreshed. Reload the page to see them.",
+  companionsRefreshFailed: "The companion was imported, but the list could not be refreshed. Refresh to see them.",
   companionCurrent: "current",
   companionInPlay: "Your current companion plays until you choose another and restart GameBuddy.",
   companionInspect: "View {{name}}'s character",
@@ -617,8 +615,8 @@ const en: CharacterLabels = Object.freeze({
     "Restart GameBuddy from its tray icon for her to take over - a restart is what applies the choice.",
   companionChosen: "chosen",
   companionStopGameBadge: "stop the game first",
-  companionActivateFailed: "Her choice was not recorded, so she is still the one in play. Try it again.",
-  companionActivateUnsupported: "This build does not serve choosing a companion. Update GameBuddy or reload the page.",
+  companionActivateFailed: "Could not save your choice. The current companion is unchanged—try again.",
+  companionActivateUnsupported: "This build does not support choosing a companion. Update or restart GameBuddy.",
   companionSwitchAlreadyInPlay: "She is already the companion in play, so there is nothing to choose.",
   companionSwitchRequiresNoSession:
     "Stop the game first. She stays with the game that is already running, so another companion can join only once it stops.",
@@ -634,7 +632,7 @@ const en: CharacterLabels = Object.freeze({
     "{{name}} is saved in your companion library. She is not the companion in play — this installation started with someone else. Close this and choose her in the roster if you want her to play from the next start.",
   companionInspectorReadOnly:
     "The description, scenario, openings, examples and speaking style shown here are edited for the companion in play — so her records can only be changed once she is the one playing.",
-  companionInspectorUnavailable: "Her character details couldn't be loaded. Try again or reload the page.",
+  companionInspectorUnavailable: "Her character details couldn't be loaded. Try again or restart GameBuddy.",
   companionInspectorPersonaTitle: "Description and personality",
   companionInspectorPersonaCore: "Who she is",
   companionInspectorScenarioAbsent: "She was made without a scenario.",
@@ -843,8 +841,7 @@ const en: CharacterLabels = Object.freeze({
     "Nothing was saved: her own book or her conversations' storage is unavailable. Try again.",
 
   exportTitle: "Save her as a character card",
-  exportHint:
-    "Saves the companion in play as a standard character card (V3), in either form: a JSON card (.json - her world book, scenario, openings and performance directive as text) or a PNG card (.png - her picture with that same card inside it). Either can be imported again here or in any app that reads character cards. A PNG card needs her own picture, so a companion without one can only save the JSON card.",
+  exportHint: "Export as a V3 card: JSON (text only) or PNG (includes her picture; requires one).",
   exportJsonCard: "Export JSON card",
   exportPngCard: "Export PNG card",
   exportBusy: "Exporting…",
@@ -863,8 +860,7 @@ const en: CharacterLabels = Object.freeze({
   dispositionRejected: "rejected",
 
   avatarTitle: "Her picture",
-  avatarHint:
-    "A PNG image GameBuddy keeps for her and draws wherever it draws her — the roster, the chat and the app bar. A PNG, JPEG or WebP picture is accepted: it is turned into a PNG here, before it is sent. Without one she is shown by her initial.",
+  avatarHint: "PNG, JPEG, or WebP (converted to PNG locally). Shown everywhere she appears; defaults to her initial.",
   avatarChoose: "Give her a picture",
   avatarSaved: "She has this picture now.",
   avatarTooLarge: "That picture is too large to keep (limit 32 MB).",
@@ -877,7 +873,7 @@ const en: CharacterLabels = Object.freeze({
 
   companionDeleteTitle: "Remove this companion",
   companionDeleteHint:
-    "This removes her for good: her persona and how she speaks, her picture, her scenario, her opening lines, her own world book, and her examples and card additions are all deleted. It cannot be undone. The conversations you had with her are not deleted - that text stays on this machine - but this Chat list only ever shows the companion in play, so her Chats are not opened or cleaned up from here, either before or after her removal.",
+    "Deletes her persona, how she speaks, her picture, her scenario, her opening lines, her own world book, her examples, and card additions. This cannot be undone. The conversations you had with her are not deleted, though they are only accessible when she is in play.",
   companionDelete: "Delete her for good",
   companionDeleteConfirm:
     "Delete {{name}} for good? Her persona and how she speaks, her picture, her scenario, her opening lines, her own world book, and her examples and card additions are gone permanently. It cannot be undone. The conversations you had with her are not deleted - that text stays on this machine.",
@@ -902,7 +898,7 @@ const zh: CharacterLabels = Object.freeze({
   discard: "移除",
 
   importTitle: "导入角色卡",
-  importHint: "选择角色卡文件（.json 或 .png）。也可以在下方粘贴角色卡文本。文件在你的浏览器中读取，不会离开本机。",
+  importHint: "选择 .json 或 .png 角色卡，或粘贴文本（仅本地读取）。",
   importFileLabel: "角色卡文件",
   importChooseFile: "选择角色卡文件",
   importPasteLabel: "粘贴角色卡文本",
@@ -961,7 +957,7 @@ const zh: CharacterLabels = Object.freeze({
   companionsTitle: "伙伴",
   companionsEmpty: "还没有伙伴。",
   companionsUnreadable: "无法读取伙伴列表。",
-  companionsRefreshFailed: "伙伴已导入，但列表没能刷新；重新加载页面就能看到。",
+  companionsRefreshFailed: "伙伴已导入，但列表没刷出来，刷新一下就能看到。",
   companionCurrent: "当前",
   companionInPlay: "当前在玩的伙伴会一直陪你，直到你选好另一位并重启 GameBuddy。",
   companionInspect: "查看 {{name}} 的角色",
@@ -973,8 +969,8 @@ const zh: CharacterLabels = Object.freeze({
   companionActivationRestart: "想让她上场，请从托盘图标重新启动 GameBuddy——重新启动才会兑现这个选择。",
   companionChosen: "已选好",
   companionStopGameBadge: "请先停掉游戏",
-  companionActivateFailed: "没能记下这个选择，所以还是一位之前的伙伴。请再试一次。",
-  companionActivateUnsupported: "当前版本不支持选择伙伴。请更新 GameBuddy 或重新加载页面。",
+  companionActivateFailed: "切换没成功，当前还是原来的伙伴，再试一次。",
+  companionActivateUnsupported: "当前版本不支持切换伙伴。请更新或重启 GameBuddy。",
   companionSwitchAlreadyInPlay: "她已经就是在玩的伙伴，不用再选。",
   companionSwitchRequiresNoSession:
     "先停掉游戏再换。她跟着已经在运行的那个游戏，所以只有等它停下来，另一位伙伴才能加入。",
@@ -986,8 +982,8 @@ const zh: CharacterLabels = Object.freeze({
   companionInspectorNotInPlay:
     "{{name}} 已保存在你的伙伴库中。她不是在玩的伙伴——这次启动的是另一位。关掉这里，到伙伴列表里选她，她就会从下次启动开始陪你。",
   companionInspectorReadOnly:
-    "这里显示的描述、场景、开场白、对话示例和说话方式，都是为「正在上场的同伴」编辑的——所以她的这些记录，要等她真正上场之后才能改。",
-  companionInspectorUnavailable: "暂时无法读取她的角色资料，请稍后重试或重新加载页面。",
+    "这里的描述、场景、开场白、对话示例和说话方式，只有当前在玩的伙伴能改——先让她上场再编辑吧。",
+  companionInspectorUnavailable: "暂时读不到她的角色资料，再试一次或重启 GameBuddy 吧。",
   companionInspectorPersonaTitle: "描述与性格",
   companionInspectorPersonaCore: "她是谁",
   companionInspectorScenarioAbsent: "创建她时没有场景。",
@@ -1167,7 +1163,7 @@ const zh: CharacterLabels = Object.freeze({
   companionWorldBookEditHint:
     "可以修改词条的正文或触发词，也可以添加、移除词条。她自己的世界书在对话开始时载入，所以正在进行的对话仍使用已经载入的背景，改动会在对话重新开始时生效。",
   companionWorldBookEntryBody: "词条正文",
-  companionWorldBookEntryKeysHint: "用逗号分隔；对话命中任一词即触发。勾选“始终随行”后每轮都会生效。",
+  companionWorldBookEntryKeysHint: "用逗号分隔；对话命中任一词就会触发。勾选「始终随行」后每轮都会生效。",
   companionWorldBookAddEntry: "添加词条",
   companionWorldBookRemove: "移除词条",
   companionWorldBookRemoveConfirm: "要移除「{{title}}」这条词条吗？",
@@ -1189,8 +1185,7 @@ const zh: CharacterLabels = Object.freeze({
   companionWorldBookNotSaved: "没有保存：她的世界书或她对话的存储暂时不可用。请重试。",
 
   exportTitle: "把她另存为角色卡",
-  exportHint:
-    "把在玩的伙伴另存为标准的角色卡（V3），有两种形式：JSON 卡（.json——她的世界书、场景、开场白和演出指导，以文本保存）或 PNG 卡（.png——她的画像，卡片就装在画像里）。两种都可以在这里或任何读取角色卡的应用中重新导入。PNG 卡需要她自己的画像，因此没有画像的伙伴只能另存为 JSON 卡。",
+  exportHint: "导出为 V3 角色卡（JSON 含全部文字；PNG 需先有画像）。",
   exportJsonCard: "导出 JSON 角色卡",
   exportPngCard: "导出 PNG 角色卡",
   exportBusy: "导出中…",
@@ -1208,8 +1203,7 @@ const zh: CharacterLabels = Object.freeze({
   dispositionRejected: "已拒绝",
 
   avatarTitle: "她的画像",
-  avatarHint:
-    "GameBuddy 为她保存的 PNG 图片，会用在所有画她的地方——伙伴列表、对话和顶栏。可以选择 PNG、JPEG 或 WebP 图片：它会在送出之前在这里转成 PNG。没有图片时显示她名字的首字母。",
+  avatarHint: "支持 PNG、JPEG 或 WebP（本地转为 PNG），用于列表、对话和顶栏；未设置时显示首字母。",
   avatarChoose: "给她一张图片",
   avatarSaved: "现在她已用上这张图片。",
   avatarTooLarge: "这张图片太大，无法保存（上限 32 MB）。",
@@ -1221,7 +1215,7 @@ const zh: CharacterLabels = Object.freeze({
 
   companionDeleteTitle: "移除这位伙伴",
   companionDeleteHint:
-    "这会把她永久移除：她的设定与说话方式、她的画像、她的场景、她的开场白、她自己的世界书，以及她的对话示例和随卡片带来的附加内容，都会被删除。此操作无法撤销。你和她有过的对话不会被删除——那些文字仍在这台电脑上——但这里的对话列表只显示在玩的伙伴，因此无论她是否已被移除，她的对话都不从这里打开或清理。",
+    "会永久删掉她的设定、说话方式、她的画像、她的场景、开场白、她自己的世界书、对话示例和附加内容，无法撤销。你和她有过的对话不会被删除，只是在她上场时才会显示。",
   companionDelete: "永久删除她",
   companionDeleteConfirm:
     "要永久删除{{name}}吗？她的设定与说话方式、她的画像、她的场景、她的开场白、她自己的世界书，以及她的对话示例和随卡片带来的附加内容都会永久消失。此操作无法撤销。你和她有过的对话不会被删除——那些文字仍在这台电脑上。",

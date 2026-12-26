@@ -42,7 +42,7 @@ const ZH = {
   searching: "正在查找《星露谷物语》安装位置…",
   notFound: "未找到《星露谷物语》安装位置。",
   genericLoading: "加载中...",
-  reloadAdvice: "重新加载页面",
+  reloadAdvice: "刷新",
   cabinAwaitingSession: "还没有可以读取小屋的游戏会话",
   advancedTitle: "高级配置",
   advancedSettings: "模型与连接设置",

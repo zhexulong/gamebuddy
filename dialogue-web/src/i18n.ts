@@ -132,8 +132,7 @@ const en = {
   openingCollapseName: "Show less: {{name}}",
   // A created Chat whose chosen opening could not be committed: the Chat exists and
   // is durable, so the one fact to state is which opening it does start on.
-  chatCreatedWithDefaultOpening:
-    "The Chat was created, but it could not be started on the opening you picked. It opens with the default opening.",
+  chatCreatedWithDefaultOpening: "The Chat was created with the default opening instead of the one you picked.",
   exportChat: "Export Chat",
   renameChat: "Rename Chat",
   // The rename button's own affordance is `renameChat`; this names the FIELD that button opens,
@@ -285,7 +284,7 @@ const en = {
   // model the endpoint does not serve; an endpoint that cannot be reached - because naming the
   // product's own "runtime" pointed at nothing.
   chatFailedRuntimeUnavailable:
-    "This reply never reached a model: the endpoint GameBuddy sends your messages to turned it down - the API key is missing, wrong or revoked, the model you picked is not one that endpoint serves, or the endpoint could not be reached. Open Settings (Connection and model), fix the connection there, then send this message again; sending it unchanged will be turned down the same way.",
+    "The model endpoint refused this request. Check your API key, model, and URL in Settings (Connection and model) before resending — sending it unchanged will be turned down the same way.",
   // One sentence per classified cause. The Host reads the cause from the provider's own status line
   // and publishes it as a closed class beside `problemCode` (`providerFailure`), because the
   // paragraph above covers five causes and therefore prescribes nothing: a player holding a
@@ -398,7 +397,7 @@ const en = {
   embeddingEnabledStatus: "On — enabled by default.",
   embeddingDisabledStatus: "Off — Memory search uses keyword/FTS only.",
   embeddingHintDetail:
-    "Uses the local Xenova/bge-small-zh-v1.5 (q8) model. It downloads once, lazily, to the shared GameBuddy cache on first use. If unavailable or turned off, search falls back to keyword/FTS.",
+    "Downloads a local Chinese search model on first use; falls back to keyword search if off or unavailable.",
   embeddingUnavailable: "Semantic memory search settings are unavailable.",
   voiceSettingsUnavailable: "Voice settings are unavailable.",
 
@@ -495,7 +494,7 @@ const en = {
   connectionModelCatalog: "suggested by GameBuddy; the endpoint decides",
   connectionModelsCatalog: "suggestions from GameBuddy's catalog",
   connectionModelOffered: "Models offered",
-  connectionModelsOfferedNotAmong: "models offered, but not the one you picked.",
+  connectionModelsOfferedNotAmong: "offered — selected model not listed.",
   connectionTestResult: "Test result",
   connectionReadiness: "Readiness",
   connectionReadinessUnconfigured: "Not configured",
@@ -714,7 +713,7 @@ const en = {
   // and names the one place another opening is still available - a NEW Chat, which is a second
   // conversation rather than a rewrite of this one.
   problemBootstrapUnavailableTitle: "Unable to open chat",
-  problemBootstrapUnavailableDetail: "The bootstrap handoff is unavailable.",
+  problemBootstrapUnavailableDetail: "Startup handoff unavailable. Please reopen GameBuddy.",
   // Three faults a player meets while a chat cannot be read, and three headings: the card's `<h1>` is
   // what a player reads first and compares between two failures, so a heading it shares with another
   // fault is the card saying nothing where it must say what. The retryable refusal clears itself, the
@@ -725,11 +724,9 @@ const en = {
   problemReconciliationFailedTitle: "Chat needs to be read again",
   problemReconciliationFailedDetail: "The chat state could not be safely reconciled.",
   problemSessionExpiredTitle: "This page has expired",
-  problemSessionExpiredDetail:
-    "The GameBuddy run this page was reading has ended, so there is nothing to read. Start GameBuddy again and reload the page it opens.",
+  problemSessionExpiredDetail: "The GameBuddy run behind this chat has ended. Restart GameBuddy to continue.",
   problemRouteUnavailableTitle: "Unable to reach chat",
-  problemRouteUnavailableDetail:
-    "This GameBuddy build does not serve the route the page asked for. Update GameBuddy or reload the page.",
+  problemRouteUnavailableDetail: "This GameBuddy build does not serve what was requested. Update GameBuddy or refresh.",
   // The problem screen's one control, whose call the shell owns: it re-reads the composed state the
   // screen came from, so it says what it does rather than naming a mechanism.
   problemRetryRead: "Read it again",
@@ -784,8 +781,7 @@ const en = {
   problemChatMessageNotFoundDetail:
     "This conversation no longer has that message. Read it again and pick another point to rewind to.",
   problemChatMessageRevisionConflictTitle: "The conversation moved",
-  problemChatMessageRevisionConflictDetail:
-    "This message is no longer where the page read it. Reload the page and try again.",
+  problemChatMessageRevisionConflictDetail: "This message is no longer where it was. Refresh the chat and try again.",
   // The variant removal's own refusal: the position has one attempt left, and a reply with no words is
   // not a state this conversation has.
   problemChatSwipeLastVariantTitle: "That is her only reply",
@@ -843,7 +839,7 @@ const en = {
     "GameBuddy could not match this to your earlier attempt, so it did not run it again. Reload the chat and try again.",
   problemNoSuchItemTitle: "That is not there any more",
   problemNoSuchItemDetail:
-    "What this names is gone - it was removed or replaced. Reload the page and choose again from what is shown.",
+    "What this names is gone — it was removed or replaced. Refresh and choose again from what is shown.",
   problemServiceUnavailableTitle: "GameBuddy is not available right now",
   problemServiceUnavailableDetail:
     "One of GameBuddy's own services could not be used just now, so the chat could not go on. Try again in a moment.",
@@ -954,7 +950,7 @@ const en = {
     "The request could not be taken as it was sent. Reload the game page and try again.",
   gameProblemRouteUnavailableTitle: "Unable to reach the game",
   gameProblemRouteUnavailableDetail:
-    "This GameBuddy build does not serve the game route the page asked for. Update GameBuddy or reload the page.",
+    "This GameBuddy build does not serve that game route. Update GameBuddy or refresh.",
   gameProblemStateUnavailableTitle: "The game is not available right now",
   gameProblemStateUnavailableDetail:
     "GameBuddy could not read or settle the game's own state just now. Reload the game page to see where it stands, then try again.",
@@ -1114,7 +1110,7 @@ const en = {
   voiceRevoked: "Revoked",
   voiceUndecided: "Undecided",
   gameStateUnavailable:
-    "GameBuddy cannot read your game with this profile. Reload the page; if it stays empty, check Game installation.",
+    "GameBuddy cannot read your game with this profile. Refresh; if it stays empty, check Game installation.",
   gameGroupConnection: "Connection",
   gameGroupNextStep: "Next step",
   gameGroupSession: "This game",
@@ -1311,7 +1307,7 @@ const en = {
   // The board's one line. Each states one published fact, and the three are three
   // different answers: how much the game says the companion can do, a game that is
   // here and has published nothing, and a session with no game in it at all.
-  gameBoardLinePublished: "{{count}} things your companion can do with you.",
+  gameBoardLinePublished: "{{count}} available activities.",
   gameBoardLineAttachedEmpty: "Game connected; waiting for available actions.",
   gameBoardLineNoGame: "Start a game to see what your companion can do here.",
   gameBoardWaiting:
@@ -1319,7 +1315,7 @@ const en = {
   gameBoardCompanionTitle: "Your companion",
   gameBoardCompanionPresent: "{{name}} is with you in the farm.",
   gameBoardCompanionAbsent: "No companion has taken a cabin in your farm yet.",
-  gameBoardAbilitiesPublished: "{{count}} things published",
+  gameBoardAbilitiesPublished: "{{count}} available",
   gameBoardAbilitiesUnpublished: "Nothing published yet",
   gameBoardAbilitiesPublishedDetail: "These are the abilities the game itself reported.",
   gameBoardAbilitiesUnpublishedDetail: "Waiting for the game to report available actions.",
@@ -1341,7 +1337,7 @@ const en = {
   // --- class A/B action split lane (appended): a focus transfer aborts, a state change waits ---
   // The transient acknowledgement while a Chat switch is in flight. The row stays enabled, so this
   // says the request is out rather than that the switch was refused.
-  chatSelectSwitching: "Switching...",
+  chatSelectSwitching: "Switching…",
   // The fail-closed answer: the mounted turn could not be aborted, so the runtime deliberately stays
   // where it is instead of being torn down under that turn. The selection itself is recorded.
   chatSelectTurnNotAbortable:
@@ -1376,7 +1372,7 @@ const en = {
   profileBackupImport: "Restore backup file",
   profileBackupImportBusy: "Restoring…",
   profileBackupImportStaged:
-    "Restore queued for the next start ({{authorities}} sections, {{entries}} files). Restart the companion to apply it.",
+    "Restore queued ({{authorities}} sections, {{entries}} files). Restart GameBuddy to apply.",
   profileBackupImportRefused: "This backup was not accepted: {{reason}}.",
   profileBackupImportRefusedAuthority: " Section: {{authority}}.",
   profileBackupImportFailed: "The backup file could not be imported.",
@@ -1550,7 +1546,7 @@ const zh: Messages = {
   openingCollapse: "收起",
   openingExpandName: "展开全文：{{name}}",
   openingCollapseName: "收起：{{name}}",
-  chatCreatedWithDefaultOpening: "会话已创建，但无法以您选择的开场白开始，将使用默认开场白。",
+  chatCreatedWithDefaultOpening: "会话已创建，没能用上你选的开场白，已改为默认开场白。",
   exportChat: "导出聊天",
   renameChat: "重命名会话",
   renameChatTitleField: "会话标题",
@@ -1581,7 +1577,7 @@ const zh: Messages = {
   // Persona
   userPersona: "你的设定",
   personaName: "你的显示名称",
-  personaDescription: "设定描述 (外貌、身份、习惯等)",
+  personaDescription: "设定描述（外貌、身份、习惯等）",
   save: "保存",
   discard: "丢弃",
 
@@ -1662,7 +1658,7 @@ const zh: Messages = {
   chatFailedNoVisiblePresentation: "她没能开口，回复没有显示出来。你可以重试。",
   // 拒绝分类：英文目录同名字段说明了承载它的 wire 代码（runtime_unavailable）和理由。
   chatFailedRuntimeUnavailable:
-    "这条回复没有送到模型：GameBuddy 转发消息的那个端点拒绝了它——API Key 缺失、错误或已被吊销，你选的模型该端点不提供，或者根本连不上它。请打开「设置 → 连接与模型」检查连接，改好之后再发这一条；原样重发会以同样的方式被拒绝。",
+    "模型服务拒绝了这次请求。请到「设置 → 连接与模型」检查 API Key、模型和地址后再发；原样重发还会以同样的方式被拒绝。",
   // 每种已分类原因一句话，见英文目录同名字段的说明。每句都说明玩家可以做什么；
   // 上下文超长那句不得过度承诺：只有「对话太长」时开新会话才真的有用，
   // 而固定底座（系统提示词、工具、记忆、作者上下文）不是玩家能缩短的东西。
@@ -1753,8 +1749,7 @@ const zh: Messages = {
   embeddingSwitchLabel: "启用本地中文语义检索",
   embeddingEnabledStatus: "已开启——默认启用。",
   embeddingDisabledStatus: "已关闭——记忆检索仅使用关键词/FTS。",
-  embeddingHintDetail:
-    "使用本地 Xenova/bge-small-zh-v1.5（q8）模型；首次使用时按需下载一次到共享的 GameBuddy 缓存；模型不可用或关闭时回退到关键词/FTS 检索。",
+  embeddingHintDetail: "首次使用会下载本地中文语义模型；不可用时自动改用关键词搜索。",
   embeddingUnavailable: "语义记忆检索设置不可用。",
   voiceSettingsUnavailable: "语音设置不可用。",
 
@@ -1810,7 +1805,7 @@ const zh: Messages = {
   connectionModelCatalog: "GameBuddy 的建议，最终以端点为准",
   connectionModelsCatalog: "GameBuddy 目录里的建议",
   connectionModelOffered: "可用模型",
-  connectionModelsOfferedNotAmong: "个模型可选，但没有你选的那个。",
+  connectionModelsOfferedNotAmong: "个可用模型里没有你选的那个。",
   connectionTestResult: "测试结果",
   connectionReadiness: "状态",
   connectionReadinessUnconfigured: "未配置",
@@ -1928,7 +1923,7 @@ const zh: Messages = {
   // 标记本身，落在每一条“写在一版已经不在的字上”的行上。它是上面编辑器答应过的那句话，落在它答应的那些行上：
   // 编辑只改一行，其余各行原地不动，所以那些行并没有错，只是所回应的字已经换了——它们欠玩家的一件事，就是说清
   // 自己站在这次更正的那一边。
-  answeredEarlierWording: "回应修改前内容",
+  answeredEarlierWording: "修改前回应的内容",
   editMessageField: "你的消息",
   editMessageSave: "保存",
   editMessageCancel: "取消",
@@ -1971,16 +1966,15 @@ const zh: Messages = {
   // （`openingLockedAtEventIdOf`），所以上面那个翻页器直接消失。消失的位置就是玩家会去看的位置，
   // 所以这句话落在那里，并点名另一个开场白唯一还在的地方——新建会话，那是另一场对话，而不是改写这一场。
   problemBootstrapUnavailableTitle: "无法打开聊天",
-  problemBootstrapUnavailableDetail: "Bootstrap 令牌不可用。",
+  problemBootstrapUnavailableDetail: "启动凭证不可用，请重新打开 GameBuddy。",
   problemTemporarilyUnavailableTitle: "聊天还没准备好",
   problemTemporarilyUnavailableDetail: "聊天状态暂时不可用。",
   problemReconciliationFailedTitle: "聊天需要重新读取",
   problemReconciliationFailedDetail: "聊天状态未能安全对齐。",
-  problemSessionExpiredTitle: "这个页面已经失效",
-  problemSessionExpiredDetail:
-    "这个页面所连接的那次 GameBuddy 运行已经结束，因此没有可读取的内容。请重新启动 GameBuddy，并重新加载它打开的页面。",
+  problemSessionExpiredTitle: "本次会话已失效",
+  problemSessionExpiredDetail: "后台的 GameBuddy 已经退出。重新打开 GameBuddy 后再继续。",
   problemRouteUnavailableTitle: "无法访问聊天",
-  problemRouteUnavailableDetail: "当前 GameBuddy 版本不提供该页面请求的路由。请更新 GameBuddy，或重新加载页面。",
+  problemRouteUnavailableDetail: "当前版本的 GameBuddy 不支持这项操作。请更新 GameBuddy，或刷新重试。",
   problemRetryRead: "重新读取",
   problemStepElsewhere: "下一步就是这句话里点名的那个控件，GameBuddy 没有第二个。",
   problemStepSelfHealsHostRetries: "不用点：GameBuddy 会把手上的事做完，这个状态自己就消失了。",
@@ -1992,8 +1986,7 @@ const zh: Messages = {
   problemStepNoStepAlreadyTrue: "这里不用做什么：这已经就是你要的状态。",
   problemStepNoStepNotThisArtifact: "这里改变不了：这个名字指向的东西不是 GameBuddy 能对它做什么的东西。",
   problemInternalErrorTitle: "GameBuddy 内部出错了",
-  problemInternalErrorDetail:
-    "是 GameBuddy 自己出了错，不是你的聊天出了问题。这一页说不清是哪一部分，GameBuddy 已经把它记下来了。请再读一次；如果还是一样，从系统托盘退出 GameBuddy（Quit GameBuddy），再重新打开。",
+  problemInternalErrorDetail: "GameBuddy 内部出错了。请重试；如果还不行，请彻底退出后重新打开。",
   problemBootHostNotAnsweringTitle: "GameBuddy 没有响应",
   problemBootHostNotAnsweringDetail:
     "提供这个页面的 GameBuddy 没有在运行，所以这里没有聊天可读。请从系统托盘图标启动 GameBuddy，再打开它给出的页面。",
@@ -2008,11 +2001,11 @@ const zh: Messages = {
     "打开这个页面的那次启动没有指定任何对话，而这个页面也无法自己创建一段。再读一次同样什么都没有：请从系统托盘图标重新启动 GameBuddy；如果它停在同一处，请发送它启动窗口给出的报告。",
   problemBootPageMismatchTitle: "这个页面和这个 GameBuddy 不匹配",
   problemBootPageMismatchDetail:
-    "打开它的页面和回应它的 GameBuddy 对“读取聊天”的理解不一致，所以这里显示不了聊天。请关闭这个页面并重新启动 GameBuddy；如果还是同一个页面、同样的结果，请更新 GameBuddy。",
+    "当前界面和 GameBuddy 对「读取聊天」的版本不一致，暂时显示不了聊天。请重启 GameBuddy；若仍如此，请更新版本。",
   problemChatMessageNotFoundTitle: "这条消息已经不在了",
   problemChatMessageNotFoundDetail: "这个对话里已经没有这条消息了。请重新读取，另选一个回退位置。",
   problemChatMessageRevisionConflictTitle: "对话已经变化",
-  problemChatMessageRevisionConflictDetail: "这条消息已经不在页面上显示的位置了。请重新加载页面后重试。",
+  problemChatMessageRevisionConflictDetail: "这条消息已经不在原来的位置了。请刷新对话后重试。",
   problemChatSwipeLastVariantTitle: "只剩这一个版本了",
   problemChatSwipeLastVariantDetail: "这条消息没有其他版本可以切换。要删掉这条回复本身，请删除这条消息。",
   problemChatRewindOpeningRetainedTitle: "这是开场问候",
@@ -2050,8 +2043,7 @@ const zh: Messages = {
   problemRepeatNotMatchedDetail:
     "GameBuddy 无法确认这与刚才那次是同一个请求，因此没有再次执行。请重新加载聊天后再试一次。",
   problemNoSuchItemTitle: "那一项已经不在了",
-  problemNoSuchItemDetail:
-    "这次操作指向的内容已经不在了——它被删除或被替换了。请重新加载页面，从当前显示的内容里重新选择。",
+  problemNoSuchItemDetail: "这项内容已经不在了，可能删掉了或换了新的。请刷新后再选。",
   problemServiceUnavailableTitle: "GameBuddy 现在不可用",
   problemServiceUnavailableDetail: "GameBuddy 自己的某个服务现在用不了，聊天无法继续。请稍后再试。",
   problemChatServiceClosedTitle: "这个聊天已经关闭",
@@ -2125,8 +2117,7 @@ const zh: Messages = {
   gameProblemRequestRejectedTitle: "GameBuddy 无法接受这次请求",
   gameProblemRequestRejectedDetail: "请求不能按发送的样子被接受。请重新加载游戏页面，再试一次。",
   gameProblemRouteUnavailableTitle: "无法访问游戏",
-  gameProblemRouteUnavailableDetail:
-    "当前 GameBuddy 版本不提供该页面请求的游戏路由。请更新 GameBuddy，或重新加载页面。",
+  gameProblemRouteUnavailableDetail: "当前版本的 GameBuddy 不支持这项游戏操作。请更新 GameBuddy，或刷新重试。",
   gameProblemStateUnavailableTitle: "游戏现在不可用",
   gameProblemStateUnavailableDetail:
     "GameBuddy 刚才无法读取或确认游戏自身的状态。请重新加载游戏页面，看清它现在的情况，再试一次。",
@@ -2233,7 +2224,7 @@ const zh: Messages = {
   presetNotAppliedNone: "这个预设没有填写本产品会识别但不下发的字段。",
   presetNotAppliedReasonModelOwnedSetting: "不下发：上下文窗口与输出上限属于所选模型。",
   presetNotAppliedReasonHostOwnedTransport: "不下发：这个产品始终使用流式传输，不由预设决定。",
-  presetNotAppliedReasonNoValueToSend: "不下发：SillyTavern 用 -1 表示“随机”，因此没有种子可下发。",
+  presetNotAppliedReasonNoValueToSend: "不下发：SillyTavern 用 -1 表示「随机」，因此没有种子可下发。",
   presetNotAppliedReasonOneCompletionPerCall: "不下发：本产品每次只请求一个补全。",
   samplingTemperatureTitle: "采样温度",
   samplingTemperatureHint: "每次请求下发的温度。回复开始重复时通常是温度太高；留空则沿用当前生效预设里的值。",
@@ -2262,7 +2253,7 @@ const zh: Messages = {
   voiceAccepted: "已接受",
   voiceRevoked: "已撤销",
   voiceUndecided: "未决定",
-  gameStateUnavailable: "这个配置下 GameBuddy 读不到你的游戏。请刷新页面；如果还是空着，去「游戏安装」看看。",
+  gameStateUnavailable: "当前配置下读不到你的游戏。请刷新重试；如果还是显示不出来，到「游戏安装」检查一下。",
   gameGroupConnection: "连接",
   gameGroupNextStep: "下一步",
   gameGroupSession: "这次游戏",
@@ -2363,7 +2354,7 @@ const zh: Messages = {
   gameInstallationChooseFolder: "选择游戏文件夹",
   gameModLoaderInstallRequired:
     "这个文件夹里有《星露谷物语》，但没有装游戏模组加载器（SMAPI）。请先到 smapi.io 安装 SMAPI：伙伴 Mod 运行在它之上，而它属于它自己的项目，本应用不附带分发。",
-  gameModLoaderInstallThenRetry: "SMAPI 装进该文件夹后，点下面的“重新查找”，伙伴 Mod 会自动配置好。",
+  gameModLoaderInstallThenRetry: "SMAPI 装进该文件夹后，点下面的「重新查找」，伙伴 Mod 会自动配置好。",
   gameInstallationFindAgain: "重新查找",
   gameInstallationSourceSteamRegistry: "通过 Steam 找到",
   gameInstallationSourceSteamVdf: "在 Steam 库文件夹中找到",
@@ -2375,7 +2366,7 @@ const zh: Messages = {
   gameInstallationHintPathHidden: "已识别本地游戏目录（路径已隐藏）",
 
   gameDiagnostics: "游戏数据与诊断",
-  gameCompanionPreferences: "日常习性与伴侣约定",
+  gameCompanionPreferences: "日常习性与伙伴约定",
   gameDiagnosticsPublished: "本次运行的只读诊断信息。",
   gameDiagnosticsJson: "按发布内容呈现的游戏与它这次运行",
   gameDiagnosticsUnavailable: "该档案未发布游戏数据，因此没有可显示的内容。",
@@ -2387,14 +2378,14 @@ const zh: Messages = {
   // 绝不是手写的能力清单：每句话都是某一个已发布事实的玩家语言，
   // 因此原始枚举、操作 id 或能力 id 永远不会出现在界面上（design/104 §10）。
   gameBoardTitle: "和伙伴一起能做的事",
-  gameBoardLinePublished: "伙伴可以和你一起做 {{count}} 件事。",
+  gameBoardLinePublished: "当前有 {{count}} 项可一起做的事。",
   gameBoardLineAttachedEmpty: "游戏已连接，正在等待游戏上报可用行动。",
   gameBoardLineNoGame: "启动游戏后，这里会显示伙伴能做的事。",
   gameBoardWaiting: "伙伴能做的事由游戏本身决定。游戏为你正在玩的农场报上来之后，它们会出现在这里。",
   gameBoardCompanionTitle: "你的伙伴",
   gameBoardCompanionPresent: "{{name}} 已经在农场里陪你。",
   gameBoardCompanionAbsent: "农场里还没有伙伴住进小屋。",
-  gameBoardAbilitiesPublished: "已公布 {{count}} 件事",
+  gameBoardAbilitiesPublished: "已公布 {{count}} 项",
   gameBoardAbilitiesUnpublished: "等待游戏上报",
   gameBoardAbilitiesPublishedDetail: "这些是游戏自己报上来的能力。",
   gameBoardAbilitiesUnpublishedDetail: "正在等待游戏上报可用行动。",
@@ -2436,7 +2427,7 @@ const zh: Messages = {
   profileBackupFailed: "无法生成备份。",
   profileBackupImport: "导入备份文件",
   profileBackupImportBusy: "正在恢复…",
-  profileBackupImportStaged: "已在下次启动时恢复（{{authorities}} 项、{{entries}} 个文件）。重启伴侣后生效。",
+  profileBackupImportStaged: "已加入恢复队列（{{authorities}} 项、{{entries}} 个文件），重启 GameBuddy 后生效。",
   profileBackupImportRefused: "未接受这份备份：{{reason}}。",
   profileBackupImportRefusedAuthority: "涉及部分：{{authority}}。",
   profileBackupImportFailed: "无法导入备份文件。",

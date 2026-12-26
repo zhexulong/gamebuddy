@@ -573,7 +573,7 @@ test("the endpoint's own listing is what the form offers, and a typed id it does
     "The endpoint did not offer the selected model.",
   );
   await expect(panel.locator("[data-connection-model-count]")).toHaveText(
-    `${listed.length} models offered, but not the one you picked.`,
+    `${listed.length} offered — selected model not listed.`,
   );
   // The record is not ready, so it cannot be activated - the invariant the probe protects.
   await expect(panel.getByRole("button", { name: "Save and activate" })).toBeDisabled();

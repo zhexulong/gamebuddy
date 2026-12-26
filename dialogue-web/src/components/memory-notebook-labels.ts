@@ -62,7 +62,7 @@ const MESSAGES: Readonly<Record<MemoryNotebookLabelKey, { en: string; zh: string
   // likely to be in was the one state that never showed a figure they could read.
   empty: {
     en: "Nothing written down yet ({{count}} so far). Tell her something worth keeping whenever you like.",
-    zh: "还没有记下什么。你随时可以告诉她一件值得留下的事。",
+    zh: "还没有记下什么（{{count}}）。随时可以告诉她值得留下的事。",
   },
   unavailable: { en: "The notebook is not open right now.", zh: "手札暂时打不开。" },
   failed: { en: "The notebook could not be opened.", zh: "手札没能打开。" },
