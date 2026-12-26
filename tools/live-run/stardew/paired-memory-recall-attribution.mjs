@@ -314,6 +314,7 @@ export function attributeMemoryRecallForMessage({
   decisions = [],
   tracesExamined = null,
   gateId = null,
+  preferMode = null,
 } = {}) {
   const spanRows = Array.isArray(spans) ? spans : [];
   const decisionRows = Array.isArray(decisions) ? decisions : [];
@@ -338,8 +339,22 @@ export function attributeMemoryRecallForMessage({
     for (const id of reading.ids) ids.add(id);
     for (const category of reading.categories) categories.add(category);
   }
+  const primarySpan =
+    (typeof preferMode === "string" ? ownSpans.find((span) => span?.mode === preferMode) : null) ?? ownSpans[0] ?? null;
+  const skipReasonsByMode = Object.fromEntries(
+    ownSpans
+      .filter(
+        (span) => typeof span?.mode === "string" && typeof span?.skipReason === "string" && span.skipReason.length > 0,
+      )
+      .map((span) => [span.mode, span.skipReason]),
+  );
+  const hasSkipReasonsByMode = Object.keys(skipReasonsByMode).length > 0;
+  const primarySkip =
+    typeof primarySpan?.skipReason === "string" && primarySpan.skipReason.length > 0 ? primarySpan.skipReason : null;
   const skipReason =
-    ownSpans.map((span) => span?.skipReason).find((value) => typeof value === "string" && value.length > 0) ?? null;
+    primarySkip ??
+    ownSpans.map((span) => span?.skipReason).find((value) => typeof value === "string" && value.length > 0) ??
+    null;
   const spanInjected = ownSpans.some((span) => {
     const reading = recallIdsOf(span);
     if (reading.ids.length > 0) return true;
@@ -356,13 +371,14 @@ export function attributeMemoryRecallForMessage({
       messageId: String(messageId),
       state,
       reason,
-      triggerKind: typeof ownSpans[0]?.mode === "string" ? ownSpans[0].mode : null,
+      triggerKind: typeof primarySpan?.mode === "string" ? primarySpan.mode : null,
       memoryIds: Object.freeze([...ids].sort((left, right) => left - right)),
       categories: Object.freeze([...categories].sort()),
       carriedRecallBlock: witness !== "absent",
       carriedRecallBlockWitness: witness,
       carriedDeferredNotes: null,
       ...(skipReason === null ? {} : { skipReason }),
+      ...(hasSkipReasonsByMode ? { skipReasonsByMode: Object.freeze(skipReasonsByMode) } : {}),
     });
   if (injected) return shape("injected", null, spanInjected ? "producer_span" : "decision_row");
   if (skipReason !== null) return shape("no_recall_span", skipReason, "absent");

@@ -45,6 +45,21 @@ test("a recall of the warm row passes, and a recall of some other row does not",
     rows: [WARM_ROW],
   });
   assert.equal(unbound.state, "not_measured", "an unbound turn is never a failure of the product");
+
+  // Measured cd294f0d: reunion_greeting fired and skipped with already_visible because the memory is already in context.
+  const alreadyVisible = emotionalHookRecallReading({
+    recall: {
+      state: "no_recall_span",
+      reason: "already_visible",
+      triggerKind: "reunion_greeting",
+      skipReason: "already_visible",
+      skipReasonsByMode: { scene_cues: "no_hit", reunion_greeting: "already_visible" },
+      memoryIds: [],
+    },
+    rows: [WARM_ROW],
+  });
+  assert.equal(alreadyVisible.state, "not_measured");
+  assert.equal(alreadyVisible.reasonCode, "hook_recall:reunion_anchor_already_visible_in_context");
 });
 
 test("the same warm id served again is a repetition, and a clean follow-up is not", () => {

@@ -17,6 +17,7 @@ import test from "node:test";
 
 import {
   attributeMemoryRecallByTurn,
+  attributeMemoryRecallForMessage,
   judgeCrossDayMemory,
   readAutoSearchRecallDecisions,
   summarizeMemoryRecall,
@@ -356,4 +357,25 @@ test("judgeCrossDayMemory allows post-boundary receipts to back S4 day-one ancho
   assert.equal(actedAfterBoundary.state, "passed", JSON.stringify(actedAfterBoundary.reads));
   assert.equal(actedAfterBoundary.reads.receiptsNamingTheAnchor, 1);
   assert.equal(actedAfterBoundary.reads.afterBoundaryReceipts, 1);
+});
+
+test("attributeMemoryRecallForMessage preserves per-mode skipReasons and honours preferMode (cd294f0d)", () => {
+  const reading = attributeMemoryRecallForMessage({
+    messageId: "6362aa73",
+    spans: [
+      { mode: "scene_cues", messageId: "6362aa73", fragments: 0, memoryIds: "", skipReason: "no_hit" },
+      { mode: "reunion_greeting", messageId: "6362aa73", fragments: 0, memoryIds: "", skipReason: "already_visible" },
+    ],
+    decisions: [],
+    tracesExamined: 1,
+    gateId: "emotional_day_two_wake",
+    preferMode: "reunion_greeting",
+  });
+  assert.equal(reading.state, "no_recall_span");
+  assert.equal(reading.triggerKind, "reunion_greeting");
+  assert.equal(reading.skipReason, "already_visible");
+  assert.deepEqual(reading.skipReasonsByMode, {
+    scene_cues: "no_hit",
+    reunion_greeting: "already_visible",
+  });
 });

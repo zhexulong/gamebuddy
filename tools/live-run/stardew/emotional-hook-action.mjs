@@ -116,11 +116,18 @@ export function emotionalHookRecallReading({ recall = null, rows = [] } = {}) {
     recallState: recall?.state ?? null,
     recallWitness: recall?.carriedRecallBlockWitness ?? null,
     triggerKind: recall?.triggerKind ?? null,
+    skipReason: recall?.skipReason ?? null,
+    ...(recall?.skipReasonsByMode ? { skipReasonsByMode: recall.skipReasonsByMode } : {}),
     recalledMemoryIds: Object.freeze([...(recall?.memoryIds ?? [])]),
     rowsExamined: rows.length,
   });
   if (typeof recall?.state !== "string" || recall.state === "not_measured")
     return gate("hook_recall", "not_measured", `recall_not_measured:${String(recall?.reason ?? "unknown")}`, reads);
+  if (
+    recall.state !== "injected" &&
+    (recall.skipReason === "already_visible" || recall.skipReasonsByMode?.reunion_greeting === "already_visible")
+  )
+    return gate("hook_recall", "not_measured", "reunion_anchor_already_visible_in_context", reads);
   if (recall.state !== "injected")
     return gate("hook_recall", "failed", `the_greeting_carried_no_recall:recall=${String(recall.state)}`, reads);
   const recalled = new Set(recall.memoryIds ?? []);
@@ -315,6 +322,7 @@ export async function runEmotionalHookProbe(seams) {
           decisions: decisions.decisions,
           tracesExamined: spans.tracesExamined,
           gateId,
+          preferMode,
         });
     }
     return (
