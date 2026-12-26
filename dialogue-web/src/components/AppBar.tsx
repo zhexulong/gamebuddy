@@ -291,7 +291,7 @@ export function AppBar({
         </span>
         {/* The companion's other half: whether the game she lives in is there. Its own class, so a
             reader that means "the model's badge" keeps naming exactly one element. */}
-        {gameStatus !== undefined && (
+        {gameStatus !== undefined && gameStatus.tone !== "none" && (
           <span
             className="app-bar-game-status"
             role="status"
@@ -299,7 +299,7 @@ export function AppBar({
             title={gameStatus.label}
             data-testid="app-bar-game-status"
           >
-            {gameStatus.tone !== "none" && <span className="status-dot" data-tone={gameDotTone} aria-hidden="true" />}
+            <span className="status-dot" data-tone={gameDotTone} aria-hidden="true" />
             <span className="app-bar-game-status-label">{gameStatus.label}</span>
           </span>
         )}

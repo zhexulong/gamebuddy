@@ -183,15 +183,11 @@ test("a crashed game is disconnected while the model keeps its own word", async 
   await expect(gameBadge(page).locator(".status-dot")).toHaveAttribute("data-tone", "danger");
 });
 
-test("no game session draws no game dot at all", async ({ page }) => {
+test("no game session hides the game status badge while the model light stays", async ({ page }) => {
   await stub(page, "none");
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   await expect(page.getByTestId("chat-surface")).toBeVisible();
 
-  await expect(gameBadge(page), "the absence of a game is still stated").toHaveAttribute(
-    "aria-label",
-    catalogue.gameStatusNoSession,
-  );
-  await expect(gameBadge(page).locator(".status-dot"), "and nothing is lit for it").toHaveCount(0);
+  await expect(gameBadge(page), "no game session renders no permanent badge noise").toHaveCount(0);
   await expect(modelBadge(page).locator(".status-dot"), "the model's own light is unaffected").toHaveCount(1);
 });

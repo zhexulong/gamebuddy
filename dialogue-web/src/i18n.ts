@@ -72,7 +72,7 @@ const en = {
   gameState: "Game state",
   gameActionsPaused: "Game actions are paused.",
   gameResumeCancel: "Cancel",
-  gameSyncing: "Syncing the game connection...",
+  gameSyncing: "Syncing the game connection…",
   // The same pair's other half: the ending GameBuddy really reported (`instance.status: stopped`,
   // `playerHostExitCode`), which the attempt after it does NOT need a fresh GameBuddy for. The one
   // fact that tells the two shapes apart is the exit the Host published, and it changes every part of
@@ -1105,7 +1105,7 @@ const en = {
   settingsTabPreferences: "Preferences",
   settingsTabAdvanced: "Advanced and tuning",
   memoryPanel: "Memory",
-  loading: "Loading...",
+  loading: "Loading…",
   chatsEmpty: "No chats yet.",
   untitled: "Untitled",
   memoryEmpty: "No memories yet.",
@@ -1336,7 +1336,7 @@ const en = {
   chatSwitchFailed: "The chat switched, but this window could not follow it. Open it again from Chats.",
 
   // --- optimistic send lane: the sent text is visible before the Host answers ---
-  chatSending: "Sending...",
+  chatSending: "Sending…",
 
   // --- class A/B action split lane (appended): a focus transfer aborts, a state change waits ---
   // The transient acknowledgement while a Chat switch is in flight. The row stays enabled, so this
@@ -1512,7 +1512,7 @@ const zh: Messages = {
   gameState: "游戏状态",
   gameActionsPaused: "游戏行动已暂停。",
   gameResumeCancel: "取消",
-  gameSyncing: "正在同步游戏连接...",
+  gameSyncing: "正在同步游戏连接…",
   gameEndedQuarantined:
     "《星露谷物语》在伙伴住进农场前就退出了。GameBuddy 看着它结束，所以那次启动已经过去了，什么都没被留住：不用退出 GameBuddy，游戏就能再开下一局。再按一次「启用伙伴陪玩」，下一局会像第一局那样开始。",
   gameNotRead: "GameBuddy 还没读到你的游戏，所以现在还不能说你的伙伴能做什么。请再读一次。",
@@ -1764,7 +1764,7 @@ const zh: Messages = {
     "一条保存的连接由渠道、它提供的模型和该渠道的凭据组成。选择渠道和它提供的模型，然后在这里保存连接。保存后的记录会出现在下方：在那里测试，测试通过即可启用。",
   connectionNeedsYourKey:
     "还没有连接，所以她暂时没有可用的模型来回答。请自备：在下方选择渠道和它提供的模型，填入你在该渠道的 API Key，保存并测试。GameBuddy 本身不提供任何端点。",
-  connectionProviderNone: "请选择渠道……",
+  connectionProviderNone: "请选择渠道…",
   connectionActivationNotice: "连接已启用。你发的下一条消息就走它，包括当前这个会话（只要它处于空闲状态）。",
   connectionProvider: "渠道",
   connectionRecommended: "推荐",
@@ -2253,7 +2253,7 @@ const zh: Messages = {
   settingsTabPreferences: "常规偏好",
   settingsTabAdvanced: "高级与调优",
   memoryPanel: "记忆",
-  loading: "加载中...",
+  loading: "加载中…",
   chatsEmpty: "还没有聊天。",
   untitled: "未命名",
   memoryEmpty: "还没有记忆。",
@@ -2409,7 +2409,7 @@ const zh: Messages = {
   chatSwitchFailed: "会话已切换，但这个窗口没能跟过去。请到会话列表里再打开它。",
 
   // --- 乐观发送 lane：在 Host 回应前先显示已发送文本 ---
-  chatSending: "发送中...",
+  chatSending: "发送中…",
 
   // --- Class A/B 动作分层 lane（追加）：焦点转移会中止，状态变更等待 ---
   // 切换会话进行中的临时提示：该行仍可点击，所以它表示请求已发出，而不是切换被拒绝。

@@ -7,6 +7,7 @@ import "./generic-game-surface.css";
 import "./generic-game-surface-details.css";
 import "./ui-modernization.css";
 import "./ui-polish-surfaces.css";
+import "./ui-polish-controls.css";
 
 /**
  * The one browser entry point.

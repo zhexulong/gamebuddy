@@ -1,0 +1,220 @@
+/* ==========================================================================
+   UI Polish Controls (Round 3 information subtraction & control craft)
+
+   Split from `ui-polish-surfaces.css` to stay under the 300-line CSS ceiling.
+   All rules sit inside `theme.polish` and consume only declared design tokens.
+   ========================================================================== */
+
+@layer theme.polish {
+  /* ------------------------------------------------------------------------
+     12. Composer: single soft container ring and clean inner textarea.
+     ------------------------------------------------------------------------ */
+  .composer-container {
+    padding: 6px 8px 6px 14px;
+  }
+
+  .composer-container:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+
+  .composer-textarea,
+  .composer-textarea:focus,
+  .composer-textarea:focus-visible {
+    border: none;
+    box-shadow: none;
+    outline: none;
+    background-color: transparent;
+  }
+
+  .composer-textarea {
+    padding: 6px 0 6px 2px;
+  }
+
+  .message-edit-field {
+    border-color: var(--border-control);
+  }
+
+  .message-edit-field:focus,
+  .message-edit-field:focus-visible {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+  }
+
+  /* ------------------------------------------------------------------------
+     13. Alive hover/active states for clickable `.small-button` & icon rows
+         (replaces light-mode `--palette-gray-700` dead-grey fill).
+     ------------------------------------------------------------------------ */
+  @media (hover: hover) and (pointer: fine) {
+    .small-button:not(.primary):not(.danger):hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--accent) 7%, var(--surface-card));
+      border-color: color-mix(in srgb, var(--accent) 32%, var(--border-control));
+    }
+
+    .small-button:not(.primary):not(.danger):active:not(:disabled) {
+      background-color: color-mix(in srgb, var(--accent) 12%, var(--surface-card));
+    }
+
+    .small-button.primary:hover:not(:disabled) {
+      background-color: var(--accent-solid-hover);
+      border-color: var(--accent-solid-hover);
+    }
+
+    .icon-button-small:hover:not(:disabled) {
+      background-color: var(--surface-elevated);
+      color: var(--text-primary);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     14. Game surface selects: cap desktop width so short labels like "高"
+         never stretch across wide columns.
+     ------------------------------------------------------------------------ */
+  @media (min-width: 521px) {
+    .surface-game .surface-model-field > .form-select {
+      max-width: 240px;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     15. Chats filter bar: underline tabs matching Settings, plus gentle
+         desktop hover-reveal on row action icons.
+     ------------------------------------------------------------------------ */
+  .chats-filter-bar {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-4);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-wrap: nowrap;
+  }
+
+  .chats-filter-bar > .small-button,
+  .chats-filter-bar > .small-button.primary {
+    flex: 0 0 auto;
+    min-width: var(--touch-target-min);
+    padding: 0 var(--space-2);
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: inset 0 -2px 0 transparent;
+    white-space: nowrap;
+    transition:
+      color var(--motion-duration-fast) var(--motion-ease-out),
+      box-shadow var(--motion-duration-fast) var(--motion-ease-out),
+      background-color var(--motion-duration-fast) var(--motion-ease-out);
+  }
+
+  .chats-filter-bar > .small-button[aria-pressed="true"],
+  .chats-filter-bar > .small-button.primary[aria-pressed="true"] {
+    background-color: transparent;
+    border: none;
+    box-shadow: inset 0 -2px 0 var(--accent-solid);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .chats-filter-bar > .small-button[aria-pressed="true"]:focus-visible,
+  .chats-filter-bar > .small-button.primary[aria-pressed="true"]:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    box-shadow:
+      inset 0 -2px 0 var(--accent-solid),
+      0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .chats-filter-bar > .small-button:hover:not(:disabled):not([aria-pressed="true"]) {
+      color: var(--text-primary);
+      background-color: var(--surface-elevated);
+      border-color: transparent;
+    }
+
+    .chats-filter-bar > .small-button[aria-pressed="true"]:hover:not(:disabled) {
+      color: var(--text-primary);
+      background-color: transparent;
+      border-color: transparent;
+    }
+
+    .chat-item-card .chat-item-actions .icon-button-small {
+      opacity: 0.35;
+      transition:
+        opacity var(--motion-duration-fast) var(--motion-ease-out),
+        background-color var(--motion-duration-fast) var(--motion-ease-out),
+        color var(--motion-duration-fast) var(--motion-ease-out);
+    }
+
+    .chat-item-card:hover .chat-item-actions .icon-button-small,
+    .chat-item-card:focus-within .chat-item-actions .icon-button-small,
+    .chat-item-card .chat-item-actions .icon-button-small:focus-visible {
+      opacity: 1;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .chats-filter-bar {
+      gap: var(--space-3);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     16. Thin scrollbars for WebView2 / narrow 400x800 cards, balanced hint
+         wrapping, and icon-text spacing on armed confirmation buttons.
+     ------------------------------------------------------------------------ */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--border-control) 45%, transparent) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--border-control) 45%, transparent);
+    border-radius: var(--radius-xs);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--border-control) 75%, transparent);
+  }
+
+  .surface-model-settings-hint,
+  .message-edit-consequence,
+  .message-confirm-prompt,
+  .empty-state p,
+  .empty-subtle,
+  .game-player-settings-policy-summary,
+  .companion-inspector-unavailable > p {
+    text-wrap: pretty;
+  }
+
+  .rewind-confirm-yes,
+  .rewind-confirm-no,
+  .delete-confirm-yes,
+  .delete-confirm-no,
+  .fork-confirm-yes,
+  .act-confirm-no,
+  .swipe-remove-confirm-yes,
+  .swipe-remove-confirm-no {
+    gap: var(--space-1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chats-filter-bar > .small-button,
+    .chat-item-card .chat-item-actions .icon-button-small {
+      transition: none;
+    }
+  }
+} /* end @layer theme.polish */
