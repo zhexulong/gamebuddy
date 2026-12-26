@@ -504,7 +504,7 @@ test("a disclosure in one track opens without moving the other track", async ({ 
   // The third tab, because that is the tab whose two columns this is about: its instruction column stays
   // open and its machine column is the one that opens rows. One press, and the assertion below is the
   // assertion it always was - the extra press is the tab.
-  await page.getByRole("tab", { name: "Advanced and tuning", exact: true }).click();
+  await page.getByRole("tab", { name: "Advanced", exact: true }).click();
   const disclosure = page.locator("[data-settings-presets-disclosure]");
   await expect(disclosure).toHaveCount(1);
 

@@ -408,8 +408,8 @@ test("the confirmation says what goes and what stays, and only a second answer d
     "not deleted - that text stays on this machine",
   );
   // The answers are the two the player already knows.
-  await expect(drawer.locator("[data-companion-removal-confirm-yes]")).toHaveText("Delete her for good");
-  await expect(drawer.locator("[data-companion-removal-confirm-no]")).toHaveText("Keep her");
+  await expect(drawer.locator("[data-companion-removal-confirm-yes]")).toHaveText("Delete");
+  await expect(drawer.locator("[data-companion-removal-confirm-no]")).toHaveText("Cancel");
   // The armed pair is where the player is asked to confirm: it must be visible, not just
   // mounted at the bottom of a scroll.
   const confirmAt = await measureRemoval(drawer, "[data-companion-removal-confirm]");
@@ -512,7 +512,7 @@ test("the companion in play has no removal control, and the reason is on screen 
   ).toBeLessThan(reasonAt.viewportHeight);
   await expect(drawer.locator("[data-companion-removal-in-play]")).toContainText("cannot be deleted");
   // And her section's heading says what the reader is being told about.
-  await expect(drawer.locator("[data-companion-removal] h3")).toHaveText("Remove this companion");
+  await expect(drawer.locator("[data-companion-removal] h3")).toHaveText("Remove companion");
 
   // The narrow viewport is reported, not asserted to the same bar: the drawer is then the
   // whole 400 px width and the sheet's own chrome is taller, so a section that is one

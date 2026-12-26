@@ -192,7 +192,7 @@ test("a card whose lorebook entries import produces them on the character's own 
   // card carried, its count, and the words that actually reach each entry ...
   const own = surface.locator("[data-companion-world-book]");
   await expect(own).toBeVisible();
-  await expect(own.locator("h3")).toHaveText("Your companion's own world book");
+  await expect(own.locator("h3")).toHaveText("Companion world book");
   await expect(own.locator("[data-companion-world-book-count]")).toHaveText("Entries in her own book: 2");
   const ownEntries = own.locator("[data-companion-world-book-entry]");
   await expect(ownEntries).toHaveCount(2);

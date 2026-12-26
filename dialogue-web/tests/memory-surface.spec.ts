@@ -337,7 +337,7 @@ test("the Memory surface narrows to one origin and back", async ({ page }) => {
   await expect(filter).toBeVisible();
   // The group is named by the panel's heading, and the two origin chips reuse the
   // labels the rows themselves carry: the filter is the same split, said twice.
-  await expect(filter).toHaveAccessibleName("Your companion's notebook");
+  await expect(filter).toHaveAccessibleName("Memory notebook");
   const chips = {
     all: filter.locator("[data-memory-filter=all]"),
     player: filter.locator("[data-memory-filter=player]"),

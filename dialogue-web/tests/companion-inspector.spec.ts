@@ -372,7 +372,7 @@ test("the inspector shows four groups with no editor, and its writes are her pic
   // the armed pair rather than beside it.
   expect(controls.removalSections, "the drawer carries exactly one removal section").toBe(1);
   expect(controls.removalControls, "the unarmed removal section offers exactly one control").toBe(1);
-  await expect(drawer.locator("[data-companion-removal-arm]")).toHaveText("Delete her for good");
+  await expect(drawer.locator("[data-companion-removal-arm]")).toHaveText("Delete permanently");
 
   // The one exception, stated exactly: one hidden picker that takes the pictures a
   // player has, named for the player, driven by the themed control beside it. The

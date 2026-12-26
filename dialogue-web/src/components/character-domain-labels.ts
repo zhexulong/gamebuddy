@@ -541,7 +541,7 @@ const en: CharacterLabels = Object.freeze({
   saveFailed: "Could not save. The content changed elsewhere; reload and retry.",
   discard: "Remove",
 
-  importTitle: "Import a character card",
+  importTitle: "Card import",
   importHint: "Choose a .json or .png card, or paste text below. Read locally only.",
   importFileLabel: "Character card file",
   importChooseFile: "Choose card file",
@@ -633,16 +633,16 @@ const en: CharacterLabels = Object.freeze({
   companionInspectorReadOnly:
     "The description, scenario, openings, examples and speaking style shown here are edited for the companion in play — so her records can only be changed once she is the one playing.",
   companionInspectorUnavailable: "Her character details couldn't be loaded. Try again or restart GameBuddy.",
-  companionInspectorPersonaTitle: "Description and personality",
+  companionInspectorPersonaTitle: "Character profile",
   companionInspectorPersonaCore: "Who she is",
   companionInspectorScenarioAbsent: "She was made without a scenario.",
   companionInspectorOpeningsTitle: "Openings",
   companionInspectorGreetingsAbsent: "She was made without an opening; a chat with her starts empty.",
   charactersNavCard: "Character card",
   charactersNavWorldBook: "World book",
-  companionInspectorWorldBookTitle: "Her own world book",
+  companionInspectorWorldBookTitle: "World book",
   companionInspectorWorldBookAbsent: "She was made without a world book.",
-  companionInspectorHabitsTitle: "Her own habits",
+  companionInspectorHabitsTitle: "Habits",
   companionInspectorHabitsAbsent: "Her card gave her none she acts on by herself.",
   companionInspectorHabitsStaleSwitch: "A switched-off habit is no longer in her card.",
   companionInspectorHabitsRestore: "Restore the habits her card gave her",
@@ -662,7 +662,7 @@ const en: CharacterLabels = Object.freeze({
     "This companion has no performance directive yet. You can write one here; it is stored with her and used when she performs.",
   voiceFromCard: "From the card",
   voiceEditedByYou: "Edited by you",
-  voiceText: "Behaviour and tone",
+  voiceText: "Directive text",
   voiceSave: "Save directive",
   voiceTextRequired: "Write the direction before saving it.",
   voiceClear: "Clear directive",
@@ -716,7 +716,7 @@ const en: CharacterLabels = Object.freeze({
   openingSave: "Save opening",
   defaultOpeningLabel: "Initial Greeting",
 
-  worldBookTitle: "World books you can attach",
+  worldBookTitle: "World book library",
   worldBookHint:
     "World books from the library that this conversation can attach. Your companion's own world book is a different list, and it is always with her.",
   worldBookAttach: "Attach",
@@ -783,7 +783,7 @@ const en: CharacterLabels = Object.freeze({
   worldBookDeleteFailed: "The world book could not be deleted. Try it again.",
   worldBookDetailFailed: "Its own text could not be read.",
 
-  worldBookImport: "Import a lorebook file",
+  worldBookImport: "Import world book",
   worldBookImportFileLabel: "Lorebook file",
   worldBookImportBusy: "Importing…",
   worldBookImportImported: "Imported this world book into your library. Its entries are now in the list above.",
@@ -791,12 +791,12 @@ const en: CharacterLabels = Object.freeze({
   worldBookImportTooLarge: "That file is too large to import (limit 2 MB).",
   worldBookImportFailed: "The world book could not be imported. Check the file, then try it again.",
 
-  worldBookExport: "Save this world book as a file",
+  worldBookExport: "Export world book",
   worldBookExportBusy: "Saving…",
   worldBookExportSaved: "Saved {{file}}. It can be imported again here or opened in another app.",
   worldBookExportFailed: "This world book could not be saved as a file. Try exporting it again.",
 
-  companionWorldBookTitle: "Your companion's own world book",
+  companionWorldBookTitle: "Companion world book",
   companionWorldBookHint:
     "The world book her card carried, kept here with her. An entry is used when your own words match one of its trigger words, unless it is marked as always on.",
   companionWorldBookReadFailed: "Her own world book could not be read. Reading it again may work.",
@@ -814,8 +814,8 @@ const en: CharacterLabels = Object.freeze({
   companionWorldBookNoEntries: "Her own book is here, but it carries no entries yet.",
   companionWorldBookEntryText: "What it says",
 
-  companionWorldBookEdit: "Edit her own book",
-  companionWorldBookEditTitle: "Editing her own world book",
+  companionWorldBookEdit: "Edit world book",
+  companionWorldBookEditTitle: "Editing companion world book",
   companionWorldBookEditHint:
     "Change an entry's text or its trigger words, or add and remove entries. Her own book is loaded when a chat starts, so a conversation that is already running keeps the background it loaded and picks this up when it starts again.",
   companionWorldBookEntryBody: "What it says",
@@ -824,7 +824,7 @@ const en: CharacterLabels = Object.freeze({
   companionWorldBookAddEntry: "Add entry",
   companionWorldBookRemove: "Remove entry",
   companionWorldBookRemoveConfirm: 'Remove the entry "{{title}}"?',
-  companionWorldBookSave: "Save her own book",
+  companionWorldBookSave: "Save world book",
   companionWorldBookEntryTitleRequired: "This entry needs a title before her book can keep it.",
   companionWorldBookEntryBodyRequired: "This entry needs its text before her book can keep it.",
   companionWorldBookUntitledEntry: "Untitled entry",
@@ -842,7 +842,7 @@ const en: CharacterLabels = Object.freeze({
   companionWorldBookNotSaved:
     "Nothing was saved: her own book or her conversations' storage is unavailable. Try again.",
 
-  exportTitle: "Save her as a character card",
+  exportTitle: "Card export",
   exportHint: "Export as a V3 card: JSON (text only) or PNG (includes her picture; requires one).",
   exportJsonCard: "Export JSON card",
   exportPngCard: "Export PNG card",
@@ -853,7 +853,7 @@ const en: CharacterLabels = Object.freeze({
   exportTooLarge:
     "Her records are too large to fit in a character card, so nothing was saved. Remove a few entries and export again.",
   exportImageAbsent:
-    "She has no picture yet, so a PNG card has no image to carry. Open her row, use Give her a picture, then export again — or save the JSON card, which carries her records without a picture.",
+    "She has no picture yet, so a PNG card has no image to carry. Open her row, use Upload avatar, then export again — or save the JSON card, which carries her records without a picture.",
   exportFailed: "The character card could not be exported. Try it again.",
 
   dispositionAccepted: "used",
@@ -861,9 +861,9 @@ const en: CharacterLabels = Object.freeze({
   dispositionDropped: "not used",
   dispositionRejected: "rejected",
 
-  avatarTitle: "Her picture",
+  avatarTitle: "Avatar",
   avatarHint: "PNG, JPEG, or WebP (converted to PNG locally). Shown everywhere she appears; defaults to her initial.",
-  avatarChoose: "Give her a picture",
+  avatarChoose: "Upload avatar",
   avatarSaved: "She has this picture now.",
   avatarTooLarge: "That picture is too large to keep (limit 32 MB).",
   avatarInvalid: "That file is not a picture GameBuddy can keep. Choose a PNG, JPEG or WebP image.",
@@ -873,14 +873,14 @@ const en: CharacterLabels = Object.freeze({
   avatarUnreadable: "Her picture could not be read, so nothing was saved.",
   avatarFailed: "Her picture could not be saved. Choose it again, or pick a smaller one.",
 
-  companionDeleteTitle: "Remove this companion",
+  companionDeleteTitle: "Remove companion",
   companionDeleteHint:
     "Deletes her persona, how she speaks, her picture, her scenario, her opening lines, her own world book, her examples, and card additions. This cannot be undone. The conversations you had with her are not deleted, though they are only accessible when she is in play.",
-  companionDelete: "Delete her for good",
+  companionDelete: "Delete permanently",
   companionDeleteConfirm:
     "Delete {{name}} for good? Her persona and how she speaks, her picture, her scenario, her opening lines, her own world book, and her examples and card additions are gone permanently. It cannot be undone. The conversations you had with her are not deleted - that text stays on this machine.",
-  companionDeleteConfirmYes: "Delete her for good",
-  companionDeleteCancel: "Keep her",
+  companionDeleteConfirmYes: "Delete",
+  companionDeleteCancel: "Cancel",
   companionDeleteInPlay:
     "She is the companion in play, so she cannot be deleted: the conversation you are having is hers.",
   companionDeleted: "{{name}} was removed.",
@@ -899,7 +899,7 @@ const zh: CharacterLabels = Object.freeze({
   saveFailed: "无法保存。内容已在其他位置更改；请重新加载后再试。",
   discard: "移除",
 
-  importTitle: "导入角色卡",
+  importTitle: "角色卡导入",
   importHint: "选择 .json 或 .png 角色卡，或粘贴文本（仅本地读取）。",
   importFileLabel: "角色卡文件",
   importChooseFile: "选择角色卡文件",
@@ -985,16 +985,16 @@ const zh: CharacterLabels = Object.freeze({
   companionInspectorReadOnly:
     "这里的描述、场景、开场白、对话示例和说话方式，只有当前在玩的伙伴能改——先让她上场再编辑吧。",
   companionInspectorUnavailable: "暂时读不到她的角色资料，再试一次或重启 GameBuddy 吧。",
-  companionInspectorPersonaTitle: "描述与性格",
+  companionInspectorPersonaTitle: "角色设定",
   companionInspectorPersonaCore: "她是谁",
   companionInspectorScenarioAbsent: "创建她时没有场景。",
   companionInspectorOpeningsTitle: "开场白",
   companionInspectorGreetingsAbsent: "创建她时没有开场白；与她的对话会以空白开始。",
   charactersNavCard: "角色卡",
   charactersNavWorldBook: "世界书",
-  companionInspectorWorldBookTitle: "她自己的世界书",
+  companionInspectorWorldBookTitle: "世界书",
   companionInspectorWorldBookAbsent: "创建她时没有世界书。",
-  companionInspectorHabitsTitle: "她自己的习性",
+  companionInspectorHabitsTitle: "习性",
   companionInspectorHabitsAbsent: "这张卡没有给她能自己动起来的习性。",
   companionInspectorHabitsStaleSwitch: "有一个关掉的习性已经不在她的卡里了。",
   companionInspectorHabitsRestore: "还原她卡片自带的习性",
@@ -1013,10 +1013,10 @@ const zh: CharacterLabels = Object.freeze({
   voiceEmptyHint: "这位伙伴还没有演出指导。你可以在这里写一条；它会随她保存，并在她演出时用于提示词。",
   voiceFromCard: "来自卡片",
   voiceEditedByYou: "你已修改",
-  voiceText: "行为与性格引导",
-  voiceSave: "保存指令",
+  voiceText: "演出指导内容",
+  voiceSave: "保存指导",
   voiceTextRequired: "写点什么，再保存这段演出指导。",
-  voiceClear: "清除指令",
+  voiceClear: "清除指导",
   voiceAdd: "添加演出指导",
   voiceCancel: "取消",
   voiceSaveFailed: "无法保存指令。内容已在其他位置更改；请重新加载后再试。",
@@ -1066,7 +1066,7 @@ const zh: CharacterLabels = Object.freeze({
   openingSave: "保存开场白",
   defaultOpeningLabel: "默认开场白",
 
-  worldBookTitle: "可关联的世界书",
+  worldBookTitle: "世界书库",
   worldBookHint: "可以从库里关联到这次对话的世界书。伙伴自己的世界书是另一份清单，始终跟她在一起。",
   worldBookAttach: "关联",
   worldBookDetach: "解除关联",
@@ -1130,7 +1130,7 @@ const zh: CharacterLabels = Object.freeze({
   worldBookDeleteFailed: "无法删除这本世界书。请再试一次。",
   worldBookDetailFailed: "无法读取它的内容。",
 
-  worldBookImport: "导入世界书文件",
+  worldBookImport: "导入世界书",
   worldBookImportFileLabel: "世界书文件",
   worldBookImportBusy: "正在导入…",
   worldBookImportImported: "已把这本世界书导入到你的书库，它的词条已在上面列表中。",
@@ -1138,12 +1138,12 @@ const zh: CharacterLabels = Object.freeze({
   worldBookImportTooLarge: "该文件过大，无法导入（上限 2 MB）。",
   worldBookImportFailed: "无法导入这本世界书。请检查文件后再试一次。",
 
-  worldBookExport: "把这本世界书保存为文件",
+  worldBookExport: "导出世界书",
   worldBookExportBusy: "正在保存…",
   worldBookExportSaved: "已保存 {{file}}。可以在这里重新导入，也可以用其他应用打开。",
   worldBookExportFailed: "无法把这本世界书保存为文件。请再导一次。",
 
-  companionWorldBookTitle: "伙伴自己的世界书",
+  companionWorldBookTitle: "专属世界书",
   companionWorldBookHint:
     "她卡片自带的世界书，一直保存在她这里。当你自己的话命中某条词条的触发词时，这条词条才会被用到；标为常驻的除外。",
   companionWorldBookReadFailed: "无法读取她自己的世界书，可以再读一次。",
@@ -1161,8 +1161,8 @@ const zh: CharacterLabels = Object.freeze({
   companionWorldBookNoEntries: "她的世界书已在这里，但里面还没有词条。",
   companionWorldBookEntryText: "看看正文",
 
-  companionWorldBookEdit: "编辑她自己的世界书",
-  companionWorldBookEditTitle: "正在编辑她自己的世界书",
+  companionWorldBookEdit: "编辑世界书",
+  companionWorldBookEditTitle: "编辑专属世界书",
   companionWorldBookEditHint:
     "可以修改词条的正文或触发词，也可以添加、移除词条。她自己的世界书在对话开始时载入，所以正在进行的对话仍使用已经载入的背景，改动会在对话重新开始时生效。",
   companionWorldBookEntryBody: "词条正文",
@@ -1170,7 +1170,7 @@ const zh: CharacterLabels = Object.freeze({
   companionWorldBookAddEntry: "添加词条",
   companionWorldBookRemove: "移除词条",
   companionWorldBookRemoveConfirm: "要移除「{{title}}」这条词条吗？",
-  companionWorldBookSave: "保存她自己的世界书",
+  companionWorldBookSave: "保存世界书",
   companionWorldBookEntryTitleRequired: "这条词条还没有标题，她的世界书收不下。",
   companionWorldBookEntryBodyRequired: "这条词条还没有正文，她的世界书收不下。",
   companionWorldBookUntitledEntry: "未命名词条",
@@ -1187,7 +1187,7 @@ const zh: CharacterLabels = Object.freeze({
     "她的世界书已经保存，但正在读它的那些对话没能换到新的这一份。请重新启动 GameBuddy 后再继续这些对话。",
   companionWorldBookNotSaved: "没有保存：她的世界书或她对话的存储暂时不可用。请重试。",
 
-  exportTitle: "把她另存为角色卡",
+  exportTitle: "角色卡导出",
   exportHint: "导出为 V3 角色卡（JSON 含全部文字；PNG 需先有画像）。",
   exportJsonCard: "导出 JSON 角色卡",
   exportPngCard: "导出 PNG 角色卡",
@@ -1197,7 +1197,7 @@ const zh: CharacterLabels = Object.freeze({
   exportUnreadable: "无法读取她的档案，未能生成角色卡。",
   exportTooLarge: "她的档案太大，放不进一张角色卡，所以这次没有导出。请删掉几条再导出。",
   exportImageAbsent:
-    "她还没有画像，PNG 角色卡里没有图片可放。打开她的资料，用「给她一张图片」，再导出；或者改存 JSON 角色卡——它同样携带她的设定，只是没有画像。",
+    "她还没有画像，PNG 角色卡里没有图片可放。打开她的资料，用「上传画像」，再导出；或者改存 JSON 角色卡——它同样携带她的设定，只是没有画像。",
   exportFailed: "无法导出这张角色卡。请再试一次。",
 
   dispositionAccepted: "已使用",
@@ -1205,9 +1205,9 @@ const zh: CharacterLabels = Object.freeze({
   dispositionDropped: "未使用",
   dispositionRejected: "已拒绝",
 
-  avatarTitle: "她的画像",
+  avatarTitle: "画像",
   avatarHint: "支持 PNG、JPEG 或 WebP（本地转为 PNG），用于列表、对话和顶栏；未设置时显示首字母。",
-  avatarChoose: "给她一张图片",
+  avatarChoose: "上传画像",
   avatarSaved: "现在她已用上这张图片。",
   avatarTooLarge: "这张图片太大，无法保存（上限 32 MB）。",
   avatarInvalid: "该文件不是 GameBuddy 能保存的图片，请选择 PNG、JPEG 或 WebP 图片。",
@@ -1216,14 +1216,14 @@ const zh: CharacterLabels = Object.freeze({
   avatarUnreadable: "无法读取她的画像，这次没有保存。",
   avatarFailed: "无法保存她的画像。请重新选一张，或者换一张更小的。",
 
-  companionDeleteTitle: "移除这位伙伴",
+  companionDeleteTitle: "移除伙伴",
   companionDeleteHint:
     "会永久删掉她的设定、说话方式、她的画像、她的场景、开场白、她自己的世界书、对话示例和附加内容，无法撤销。你和她有过的对话不会被删除，只是在她上场时才会显示。",
-  companionDelete: "永久删除她",
+  companionDelete: "永久删除",
   companionDeleteConfirm:
     "要永久删除{{name}}吗？她的设定与说话方式、她的画像、她的场景、她的开场白、她自己的世界书，以及她的对话示例和随卡片带来的附加内容都会永久消失。此操作无法撤销。你和她有过的对话不会被删除——那些文字仍在这台电脑上。",
-  companionDeleteConfirmYes: "永久删除",
-  companionDeleteCancel: "留下她",
+  companionDeleteConfirmYes: "确认删除",
+  companionDeleteCancel: "取消",
   companionDeleteInPlay: "她正是在玩的伙伴，所以不能被删除：你正在进行的对话就是她的。",
   companionDeleted: "已移除{{name}}。",
   companionDeleteConflict: "在你打开这里之后她的记录已被改动，因此没有删除任何内容。请关闭这里，重新打开她，再删除。",

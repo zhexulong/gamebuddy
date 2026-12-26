@@ -48,7 +48,7 @@ const en = {
   gameStatusDisconnected: "Game disconnected",
   gameStatusNoSession: "No game yet",
   voiceUnavailable: "Voice unavailable",
-  voiceReady: "Companion's voice is ready",
+  voiceReady: "Companion voice ready",
   voiceSpeaking: "Companion speaking…",
   you: "You",
   companion: "Companion",
@@ -133,7 +133,7 @@ const en = {
   // A created Chat whose chosen opening could not be committed: the Chat exists and
   // is durable, so the one fact to state is which opening it does start on.
   chatCreatedWithDefaultOpening: "The Chat was created with the default opening instead of the one you picked.",
-  exportChat: "Export Chat",
+  exportChat: "Export chat",
   renameChat: "Rename Chat",
   // The rename button's own affordance is `renameChat`; this names the FIELD that button opens,
   // so the affordance and the field it edits are two controls with two accessible names.
@@ -196,7 +196,7 @@ const en = {
   memorySharedPremisesSaveFailed: "Save failed",
   memorySharedPremisesSaveLabel: "Save",
   memorySharedPremisesOriginPlayer: "Player word",
-  memorySharedPremisesOriginHistorian: "Historian",
+  memorySharedPremisesOriginHistorian: "Auto-organized",
   memorySharedPremisesLocked: "Locked",
   memorySharedPremisesUnlocked: "Unlocked",
   memorySharedPremisesAutoPaused: "Auto-update paused",
@@ -343,7 +343,7 @@ const en = {
   back: "Back",
   success: "Saved successfully.",
   failure: "Operation failed.",
-  voiceSettings: "Voice settings",
+  voiceSettings: "Voice",
   voiceDisclosure: "Assistant text may be sent to Xiaomi MiMo cloud TTS.",
   voiceConsent: "Cloud TTS consent",
   voiceConsentUndecided: "Not decided",
@@ -371,7 +371,7 @@ const en = {
   voicePersonaGentleMaid: "Gentle maid",
   voicePersonaEnergeticYouth: "Energetic youth",
   voicePersonaSteadyMature: "Steady and mature",
-  languageSettings: "Companion language",
+  languageSettings: "Language",
   languageHint: "The language your companion speaks. It applies from the next time your companion starts.",
   languageChinese: "Chinese (Simplified)",
   languageEnglish: "English",
@@ -1017,7 +1017,7 @@ const en = {
    * opens are one fact, with a verb in front because a button that repeats a heading beside that
    * heading names nothing it does.
    */
-  presetsOpen: "Open the presets",
+  presetsOpen: "Presets",
   /**
    * The readout's way back. Settings opened it, so Settings is where it returns: the surface is a
    * full-region page reached from a disclosure, and a player who is done reading has no other exit
@@ -1027,11 +1027,11 @@ const en = {
   presetBackToSettings: "Back to Settings",
   presetReadOnlyHint:
     "Import SillyTavern JSON presets, choose which preset is active, enable switched-off prompts, export the original JSON, or remove unused presets.",
-  presetImportButton: "Import preset JSON",
+  presetImportButton: "Import preset",
   presetImportFileLabel: "Choose preset JSON file",
-  presetBind: "Use this preset",
-  presetUnbind: "Stop using",
-  presetExport: "Export JSON",
+  presetBind: "Enable",
+  presetUnbind: "Disable",
+  presetExport: "Export",
   presetDelete: "Delete",
   presetDeleteConfirmPrompt: "Delete preset {{name}}?",
   presetDeleteConfirmYes: "Delete",
@@ -1046,13 +1046,13 @@ const en = {
   presetImportDuplicate: "A preset with that name is already imported.",
   presetActionFailed: "The preset could not be updated.",
   presetEntriesLine: "Entries: {{total}} · {{enabled}} enabled · {{disabled}} disabled",
-  presetDisabledTitle: "Switched off",
+  presetDisabledTitle: "Disabled entries",
   presetDisabledNone: "No entry is switched off.",
-  presetUnfilledTitle: "Markers with no content source",
+  presetUnfilledTitle: "Empty markers",
   presetUnfilledNone: "Every marker has a content source.",
-  presetMacrosTitle: "Macros this product cannot evaluate",
+  presetMacrosTitle: "Unsupported macros",
   presetMacrosNone: "Every macro this preset spells is implemented.",
-  presetDepthTitle: "How deep in the chat it is inserted",
+  presetDepthTitle: "Insert depth",
   presetDepthLine: "{{count}} blocks at depths {{depths}}",
   presetDepthNone: "No entry is injected at a depth.",
   presetEmpty: "No preset has been imported yet.",
@@ -1063,12 +1063,12 @@ const en = {
   presetActiveMissing: "{{preset}} is bound but is no longer imported: import it again, or bind another preset.",
   presetActiveUnreported:
     "GameBuddy did not report which preset is in use, so this build cannot say whether these requests go through one.",
-  presetSamplingTitle: "Sampling in force",
+  presetSamplingTitle: "Active sampling",
   presetSamplingHint:
     "What each sampler key is actually sent as, and which layer decided it: a preset value can be overridden by the model or the thinking level, and a key nobody sets is simply left out.",
   presetSamplingUnavailable:
     "Sampling not measured: no composed model exists for this preset yet, so nothing states what would be sent.",
-  presetNotAppliedTitle: "Managed by GameBuddy",
+  presetNotAppliedTitle: "Managed items",
   presetNotAppliedNone: "This preset states no field this product recognises and leaves out.",
   presetNotAppliedReasonModelOwnedSetting:
     "is not sent: the context window and output reserve belong to the selected model.",
@@ -1099,7 +1099,7 @@ const en = {
   // The Settings surface's three tabs. The middle one is `connectionSettings` (the same two regions the
   // surface has always called by that name), so only the two this split introduces are named here.
   settingsTabPreferences: "Preferences",
-  settingsTabAdvanced: "Advanced and tuning",
+  settingsTabAdvanced: "Advanced",
   memoryPanel: "Memory",
   loading: "Loading…",
   chatsEmpty: "No chats yet.",
@@ -1113,7 +1113,7 @@ const en = {
     "GameBuddy cannot read your game with this profile. Refresh; if it stays empty, check Game installation.",
   gameGroupConnection: "Connection",
   gameGroupNextStep: "Next step",
-  gameGroupSession: "This game",
+  gameGroupSession: "Current game",
 
   // Game facts. Every value is a localized player outcome; the raw Host enum
   // (`connected_idle`, `state_unavailable`, ...) is never rendered (design/104 §10).
@@ -1287,8 +1287,8 @@ const en = {
   // Game data disclosure. The dump is what the composed state route publishes
   // (`game.state.read`), read-only, and the panel says so rather than showing an
   // empty box.
-  gameDiagnostics: "Game data and diagnostics",
-  gameCompanionPreferences: "Daily habits & companion rules",
+  gameDiagnostics: "Diagnostics",
+  gameCompanionPreferences: "Habits & instructions",
   gameDiagnosticsPublished: "Read-only diagnostics for this run.",
   gameDiagnosticsJson: "The game and this run of it, as published",
   gameDiagnosticsUnavailable: "No game data is published for this profile, so there is nothing to show.",
@@ -1303,7 +1303,7 @@ const en = {
   // `actionAuthority`); it is never a hand-written list of abilities. Every
   // sentence here is player language for one published fact, so a raw enum, an
   // operation id or an ability id is never rendered (design/104 §10).
-  gameBoardTitle: "What you can do together",
+  gameBoardTitle: "Available actions",
   // The board's one line. Each states one published fact, and the three are three
   // different answers: how much the game says the companion can do, a game that is
   // here and has published nothing, and a session with no game in it at all.
@@ -1312,7 +1312,7 @@ const en = {
   gameBoardLineNoGame: "Start a game to see what your companion can do here.",
   gameBoardWaiting:
     "The companion's abilities come from the game itself. They appear here once the game reports them for the farm you are playing.",
-  gameBoardCompanionTitle: "Your companion",
+  gameBoardCompanionTitle: "Companion",
   gameBoardCompanionPresent: "{{name}} is with you in the farm.",
   gameBoardCompanionAbsent: "No companion has taken a cabin in your farm yet.",
   gameBoardAbilitiesPublished: "{{count}} available",
@@ -1360,7 +1360,7 @@ const en = {
   // what is NOT in it, because a player who reads "backup" and finds their game saves missing would
   // be right to feel misled. A refusal names the authority by the Host's own id: the set of ids is
   // the Host's declaration, and a table of translated names here would silently omit the next one.
-  profileBackupTitle: "Back up your profile",
+  profileBackupTitle: "Profile backup",
   profileBackupHint:
     "One file with your chats, companions, world info, memory and settings. Your game installation, game saves and model credentials are not in it.",
   profileBackupExport: "Save backup file",
@@ -1421,7 +1421,7 @@ const en = {
   gameSettingsCoopTitle: "Farmers needed before night falls",
   gameSettingsCoopHint:
     "How many players must be online before the companion may end the day. A change takes effect the next time the world loads.",
-  gameSettingsWindowModeTitle: "While she plays",
+  gameSettingsWindowModeTitle: "Window mode",
   gameSettingsWindowModeHint: "How her own game window behaves. A change takes effect the next time the world loads.",
   gameSettingsWindowModeVisible: "Visible (present, no focus steal)",
   gameSettingsWindowModeBackground: "Background (hidden, muted, no render)",
@@ -1464,7 +1464,7 @@ const en = {
   // composes its instructions when it starts, so the sentence says "next start" instead of
   // borrowing the action policy's "within seconds". A save that quietly did nothing visible
   // until the next launch, with no sentence saying so, would read as a broken control.
-  gamePromptAdditionTitle: "Extra instructions for your companion",
+  gamePromptAdditionTitle: "Companion instructions",
   gamePromptAdditionHint:
     "Written into the instructions she plays with. Say what you want her to do, or to leave alone.",
   gamePromptAdditionField: "Your extra instructions",
@@ -1493,8 +1493,8 @@ const zh: Messages = {
   gameStatusDisconnected: "游戏未连接",
   gameStatusNoSession: "还没有游戏",
   voiceUnavailable: "语音不可用",
-  voiceReady: "角色的声音已就绪",
-  voiceSpeaking: "角色正在说话…",
+  voiceReady: "伙伴语音已就绪",
+  voiceSpeaking: "伙伴正在说话…",
   you: "你",
   companion: "角色",
   chatTranscript: "聊天记录",
@@ -1547,7 +1547,7 @@ const zh: Messages = {
   openingExpandName: "展开全文：{{name}}",
   openingCollapseName: "收起：{{name}}",
   chatCreatedWithDefaultOpening: "会话已创建，没能用上你选的开场白，已改为默认开场白。",
-  exportChat: "导出聊天",
+  exportChat: "导出会话",
   renameChat: "重命名会话",
   renameChatTitleField: "会话标题",
   deleteChat: "删除会话",
@@ -1606,7 +1606,7 @@ const zh: Messages = {
   memorySharedPremisesSaveFailed: "保存失败",
   memorySharedPremisesSaveLabel: "存档",
   memorySharedPremisesOriginPlayer: "由你定",
-  memorySharedPremisesOriginHistorian: "历史学家整理",
+  memorySharedPremisesOriginHistorian: "自动整理",
   memorySharedPremisesLocked: "已锁定",
   memorySharedPremisesUnlocked: "未锁定",
   memorySharedPremisesAutoPaused: "自动改写已暂停",
@@ -1703,7 +1703,7 @@ const zh: Messages = {
   back: "返回",
   success: "保存成功",
   failure: "操作失败。",
-  voiceSettings: "语音设置",
+  voiceSettings: "语音",
   voiceDisclosure: "助手文本可能会发送到 Xiaomi MiMo 云端 TTS。",
   voiceConsent: "云端 TTS 授权",
   voiceConsentUndecided: "未决定",
@@ -1727,7 +1727,7 @@ const zh: Messages = {
   voicePersonaGentleMaid: "温婉女仆音",
   voicePersonaEnergeticYouth: "元气少年音",
   voicePersonaSteadyMature: "沉稳磁性音",
-  languageSettings: "伙伴语言",
+  languageSettings: "语言",
   languageHint: "伙伴说话使用的语言，下次伙伴启动时生效。",
   languageChinese: "简体中文",
   languageEnglish: "English",
@@ -1857,7 +1857,7 @@ const zh: Messages = {
   modelProfilesUnavailable: "模型配置不可用。",
   modelProfilesLevelRequired: "请填写思考强度。",
   chatModelSettings: "聊天模型配置",
-  chatContextSummary: "当前上下文与快捷入口",
+  chatContextSummary: "当前上下文",
   chatContextCompanion: "当前伙伴",
   chatContextConnection: "当前连接",
   chatContextPreset: "当前预设",
@@ -2154,7 +2154,7 @@ const zh: Messages = {
   authoredContentSaved: "已保存",
   authoredContentError: "无法保存。内容已在其他位置更改；请重新加载后再试。",
   chatRetentionArchive: "归档",
-  chatRetentionTrash: "删除",
+  chatRetentionTrash: "移入回收站",
   chatRetentionFailed: "无法更改聊天生命周期。",
   cardImportTitle: "导入角色卡",
   cardImportHint: "把角色卡的文本粘贴到这里。创建之前，你可以先看清她带来了哪些内容。",
@@ -2176,16 +2176,16 @@ const zh: Messages = {
   // 预设面（design/architecture/tavern-preset-compatibility.md §2.1、§2.5、§4）。预设只读，因此这里的每一行都是关于装配的事实，而不是控件。
   presetsPanel: "预设",
   // 打开只读页面的控件（英文目录同名字段的说明）：它带着目的地的名字，前面加动词，因为紧挨着同名标题的按钮什么也没说。
-  presetsOpen: "查看预设",
+  presetsOpen: "预设",
   // 只读页面的返回路径：是设置打开了它，所以回到设置。它说的是目的地，不是手势——单说“返回”说不出按下去会到哪里。
   presetBackToSettings: "返回设置",
   presetReadOnlyHint:
     "可导入 SillyTavern JSON 预设、选择当前使用的预设、重新启用已关闭的条目、导出原始 JSON 或删除不再需要的预设。",
-  presetImportButton: "导入预设 JSON",
+  presetImportButton: "导入预设",
   presetImportFileLabel: "选择预设 JSON 文件",
-  presetBind: "使用此预设",
-  presetUnbind: "取消使用",
-  presetExport: "导出 JSON",
+  presetBind: "启用",
+  presetUnbind: "停用",
+  presetExport: "导出",
   presetDelete: "删除",
   presetDeleteConfirmPrompt: "确定删除预设「{{name}}」吗？",
   presetDeleteConfirmYes: "删除",
@@ -2200,13 +2200,13 @@ const zh: Messages = {
   presetImportDuplicate: "已导入过同名预设。",
   presetActionFailed: "无法更新预设。",
   presetEntriesLine: "条目：{{total}} · {{enabled}} 启用 · {{disabled}} 关闭",
-  presetDisabledTitle: "已关闭",
+  presetDisabledTitle: "已关闭条目",
   presetDisabledNone: "没有已关闭的条目。",
-  presetUnfilledTitle: "没有内容来源的标记",
+  presetUnfilledTitle: "空内容标记",
   presetUnfilledNone: "每个标记都有内容来源。",
-  presetMacrosTitle: "本产品无法求值的宏",
+  presetMacrosTitle: "未支持宏",
   presetMacrosNone: "这个预设用到的宏都已实现。",
-  presetDepthTitle: "插入深度（离对话结尾多远）",
+  presetDepthTitle: "插入深度",
   presetDepthLine: "{{count}} 个块，深度 {{depths}}",
   presetDepthNone: "没有条目注入到某个深度。",
   presetEmpty: "还没有导入预设。",
@@ -2216,11 +2216,11 @@ const zh: Messages = {
   presetActiveBound: "当前使用：{{preset}}——它启用的条目会用在这次聊天的请求里。",
   presetActiveMissing: "绑定的 {{preset}} 已不在预设库里：请重新导入它，或改绑其他预设。",
   presetActiveUnreported: "GameBuddy 没有说明哪个预设正在使用，因此这里无法说明这些请求是否经过预设。",
-  presetSamplingTitle: "实际生效的采样参数",
+  presetSamplingTitle: "生效采样参数",
   presetSamplingHint:
     "每个采样键真正下发的值，以及由哪一层决定：预设里的值可能被模型或思考等级覆盖；没有被设置的键就不会发送。",
   presetSamplingUnavailable: "未测量采样参数：这个预设还没有合成后的模型，因此无法说明会下发什么。",
-  presetNotAppliedTitle: "由 GameBuddy 统一管理",
+  presetNotAppliedTitle: "托管项",
   presetNotAppliedNone: "这个预设没有填写本产品会识别但不下发的字段。",
   presetNotAppliedReasonModelOwnedSetting: "不下发：上下文窗口与输出上限属于所选模型。",
   presetNotAppliedReasonHostOwnedTransport: "不下发：这个产品始终使用流式传输，不由预设决定。",
@@ -2242,8 +2242,8 @@ const zh: Messages = {
   chatsPanel: "会话",
   charactersPanel: "角色",
   settingsPanel: "设置",
-  settingsTabPreferences: "常规偏好",
-  settingsTabAdvanced: "高级与调优",
+  settingsTabPreferences: "通用",
+  settingsTabAdvanced: "高级",
   memoryPanel: "记忆",
   loading: "加载中…",
   chatsEmpty: "还没有聊天。",
@@ -2254,9 +2254,9 @@ const zh: Messages = {
   voiceRevoked: "已撤销",
   voiceUndecided: "未决定",
   gameStateUnavailable: "当前配置下读不到你的游戏。请刷新重试；如果还是显示不出来，到「游戏安装」检查一下。",
-  gameGroupConnection: "连接",
+  gameGroupConnection: "连接状态",
   gameGroupNextStep: "下一步",
-  gameGroupSession: "这次游戏",
+  gameGroupSession: "当前游戏",
 
   // 游戏事实。每个取值都是本地化的玩家结果，绝不显示 Host 原始枚举
   // （`connected_idle`、`state_unavailable` 等，design/104 §10）。
@@ -2365,8 +2365,8 @@ const zh: Messages = {
   gameInstallationCandidateLocation: "{{name}}（{{location}}）",
   gameInstallationHintPathHidden: "已识别本地游戏目录（路径已隐藏）",
 
-  gameDiagnostics: "游戏数据与诊断",
-  gameCompanionPreferences: "日常习性与伙伴约定",
+  gameDiagnostics: "数据与诊断",
+  gameCompanionPreferences: "日常习性与约定",
   gameDiagnosticsPublished: "本次运行的只读诊断信息。",
   gameDiagnosticsJson: "按发布内容呈现的游戏与它这次运行",
   gameDiagnosticsUnavailable: "该档案未发布游戏数据，因此没有可显示的内容。",
@@ -2377,12 +2377,12 @@ const zh: Messages = {
   // （`capabilitySummary`、`role`/`companionName`、`actionAuthority`），
   // 绝不是手写的能力清单：每句话都是某一个已发布事实的玩家语言，
   // 因此原始枚举、操作 id 或能力 id 永远不会出现在界面上（design/104 §10）。
-  gameBoardTitle: "和伙伴一起能做的事",
+  gameBoardTitle: "可用能力",
   gameBoardLinePublished: "当前有 {{count}} 项可一起做的事。",
   gameBoardLineAttachedEmpty: "游戏已连接，正在等待游戏上报可用行动。",
   gameBoardLineNoGame: "启动游戏后，这里会显示伙伴能做的事。",
   gameBoardWaiting: "伙伴能做的事由游戏本身决定。游戏为你正在玩的农场报上来之后，它们会出现在这里。",
-  gameBoardCompanionTitle: "你的伙伴",
+  gameBoardCompanionTitle: "当前伙伴",
   gameBoardCompanionPresent: "{{name}} 已经在农场里陪你。",
   gameBoardCompanionAbsent: "农场里还没有伙伴住进小屋。",
   gameBoardAbilitiesPublished: "已公布 {{count}} 项",
@@ -2418,7 +2418,7 @@ const zh: Messages = {
   chatExportSaved: "已保存 {{file}}。",
   chatExportFailed: "无法导出这个会话。",
   chatExportDropped: "文件中不包含：{{fields}}。",
-  profileBackupTitle: "备份你的档案",
+  profileBackupTitle: "档案备份",
   profileBackupHint: "一个文件，包含会话、角色、世界书、记忆和设置。不包含游戏安装、游戏存档和模型凭据。",
   profileBackupExport: "保存备份文件",
   profileBackupBusy: "正在保存…",
@@ -2465,7 +2465,7 @@ const zh: Messages = {
   gameSettingsActionPolicyWithholdAll: "全部暂停",
   gameSettingsCoopTitle: "入夜前需要到场的玩家人数",
   gameSettingsCoopHint: "伙伴结束一天之前，需要有几位玩家在线。更改在下次载入世界时生效。",
-  gameSettingsWindowModeTitle: "她玩的时候",
+  gameSettingsWindowModeTitle: "窗口模式",
   gameSettingsWindowModeHint: "她那扇游戏窗口的表现。改动在下次世界加载时生效。",
   gameSettingsWindowModeVisible: "可见（出现但不抢焦点）",
   gameSettingsWindowModeBackground: "后台（隐藏、静音且不渲染）",
@@ -2500,7 +2500,7 @@ const zh: Messages = {
   // Player-editable Game prompt addition. The when-sentence is the requirement behind the
   // whole group: the addition is composed into a game's instructions when that game starts,
   // so it says "next start" rather than claiming a running game changed.
-  gamePromptAdditionTitle: "给你的伙伴的额外指令",
+  gamePromptAdditionTitle: "伙伴额外指令",
   gamePromptAdditionHint: "这些内容会写进她进行游戏时收到的指令里。写你希望她做、或不要去碰的事。",
   gamePromptAdditionField: "你的额外指令",
   gamePromptAdditionEffective: "保存的指令会在下次启动游戏时生效；正在运行的游戏仍使用启动时的那一份。",

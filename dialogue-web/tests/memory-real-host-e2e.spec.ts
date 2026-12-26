@@ -324,7 +324,7 @@ test("D8 real host HTTP server E2E: list, create, edit, archive/cancel, shared p
     await expect(surface).toContainText("下雨天只喝热姜茶，不端凉水。");
     const premiseRow = surface.locator(`[data-memory-shared-premise="${SAVE_ID}"]`);
     await expect(premiseRow).toBeVisible();
-    await expect(premiseRow.locator("[data-shared-premises-origin]")).toHaveText("Historian");
+    await expect(premiseRow.locator("[data-shared-premises-origin]")).toHaveText("Auto-organized");
     const beforeMemories = readSqliteMemories(host.dbPath);
     expect(beforeMemories.length).toBe(1);
 

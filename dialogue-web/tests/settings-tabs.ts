@@ -17,7 +17,7 @@ import { type Page, expect } from "./frontend-coverage";
 export const SETTINGS_TAB = {
   connection: "Connection and model",
   preferences: "Preferences",
-  advanced: "Advanced and tuning",
+  advanced: "Advanced",
 } as const;
 
 /** Press one tab, and require that pressing it made it the selected one. */

@@ -93,7 +93,7 @@ test("shared premises for one save are legible and editable through memory.mutat
   await expect(section).toContainText("Each save carries its own shared promise");
   const row = section.locator(`[data-memory-shared-premise="${saveId}"]`);
   await expect(row).toBeVisible();
-  await expect(row.locator("[data-shared-premises-origin]")).toHaveText("Historian");
+  await expect(row.locator("[data-shared-premises-origin]")).toHaveText("Auto-organized");
   const field = row.getByRole("textbox", { name: "Shared promise text" });
   await expect(field).toHaveValue(initialText);
 

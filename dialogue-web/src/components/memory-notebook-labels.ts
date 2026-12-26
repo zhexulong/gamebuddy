@@ -42,7 +42,7 @@ export type MemoryNotebookLabelKey =
 export type MemoryNotebookLabels = Readonly<Record<MemoryNotebookLabelKey, string>>;
 
 const MESSAGES: Readonly<Record<MemoryNotebookLabelKey, { en: string; zh: string }>> = {
-  title: { en: "Your companion's notebook", zh: "伙伴的时光手札" },
+  title: { en: "Memory notebook", zh: "时光手札" },
   promise: {
     en: "This is her notebook. Whatever you tell her is worth keeping stays in it.",
     zh: "这是她的手札。你告诉她值得留下的事，就会留在这里。",
