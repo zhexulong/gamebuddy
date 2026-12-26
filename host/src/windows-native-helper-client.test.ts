@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { WindowsNativeHelperClient, WindowsNativeHelperError } from "./windows-native-helper-client.js";
+import {
+  WindowsNativeHelperClient,
+  WindowsNativeHelperError,
+  resolveWindowsNativeHelperExecutable,
+} from "./windows-native-helper-client.js";
 
 const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(hostRoot, "..");
@@ -226,6 +230,20 @@ test("dryRunPickFolderInit confirms COM init, dialog creation and release withou
     dialogCreated: true,
     released: true,
   });
+});
+
+test("resolveWindowsNativeHelperExecutable discovers the published pair relative to moduleUrl", () => {
+  const root = mkdtempSync(join(tmpdir(), "gb-helper-discovery-"));
+  try {
+    const publishedDir = join(root, "native", "windows-native-helper", "win-x64");
+    mkdirSync(publishedDir, { recursive: true });
+    const publishedHelper = join(publishedDir, "gamebuddy-win-helper.exe");
+    writeFileSync(publishedHelper, "helper", "utf8");
+    const moduleUrl = pathToFileURL(join(root, "windows-native-helper-client.js")).href;
+    assert.equal(resolveWindowsNativeHelperExecutable({}, moduleUrl), publishedHelper);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("fail-closed on invalid helperPath, empty stdout child and timeout", async () => {

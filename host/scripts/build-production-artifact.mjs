@@ -3,9 +3,10 @@ import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { assertApprovedProductionBundledRuntimeAvailable, publishProductionArtifact, reachableProductionModules, readArtifactConfig, verifyWindowsReparseInspectorPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
+import { assertApprovedProductionBundledRuntimeAvailable, publishProductionArtifact, reachableProductionModules, readArtifactConfig, verifyWindowsNativeHelperPair, verifyWindowsReparseInspectorPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
 import { buildWindowsReparseInspector, outputRoot as windowsReparseInspectorBuildRoot } from "./build-windows-reparse-inspector.mjs";
 import { buildWindowsStardewFolderPicker, outputRoot as windowsStardewFolderPickerBuildRoot } from "./build-windows-stardew-folder-picker.mjs";
+import { buildWindowsNativeHelperRs, defaultOutputRoot as windowsNativeHelperBuildRoot } from "./build-windows-native-helper-rs.mjs";
 import { runBoundedChild } from "./child-process-tool.mjs";
 import { createMagicContextArtifactManifest, describeMagicContextArtifactManifestDifference } from "./magic-context-artifact-manifest.mjs";
 // pi-koe is the split-out Voice repository (git submodule); its release
@@ -568,6 +569,10 @@ async function buildComposedProductionArtifact({
       await buildWindowsStardewFolderPicker();
       if (config.windowsStardewFolderPicker === undefined) throw new Error("windows_stardew_folder_picker_descriptor_missing");
       await verifyWindowsStardewFolderPickerPair({ root: resolve(windowsStardewFolderPickerBuildRoot, ".."), descriptor: { ...config.windowsStardewFolderPicker, destination: "win-x64" } });
+      if (config.windowsNativeHelper !== undefined) {
+        await buildWindowsNativeHelperRs();
+        await verifyWindowsNativeHelperPair({ root: resolve(windowsNativeHelperBuildRoot, ".."), descriptor: { ...config.windowsNativeHelper, destination: "win-x64" } });
+      }
     }
     const invocation = await resolveTypeScriptInvocation({ project: "tsconfig.production.json" });
     await runChild({ ...invocation, args: [...invocation.args, "--outDir", stagingRoot] });

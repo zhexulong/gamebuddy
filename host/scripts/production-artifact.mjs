@@ -7,6 +7,7 @@ import ts from "typescript";
 import { publishVoiceGatewayFixture, verifyPublishedVoiceGateway, VOICE_GATEWAY_ADMISSION } from "./voice-artifact-fixture-publisher.mjs";
 import { closureOriginsFromInventory, stageDeclaredRuntimeClosure } from "./production-artifact-closure-staging.mjs";
 import { assertReleasePersonaHygiene } from "./check-release-persona-hygiene.mjs";
+import { verifyWindowsNativeHelperRsPair } from "./build-windows-native-helper-rs.mjs";
 
 const TEST_ARTIFACT = /(?:^|\/)(?:[^/]*\.(?:test|test-support)(?:\.[^/]+)?|test-fixtures|[^/]*(?:physical-)?fixture-worker[^/]*)(?:\/|$)|legacy-writer-fixture/i;
 // Production is a fresh semantic-continuity authority. Reject legacy module
@@ -95,6 +96,12 @@ const WINDOWS_STARDEW_FOLDER_PICKER = Object.freeze({
   destination: "native/windows-stardew-folder-picker/win-x64",
   helper: "GameBuddy.WindowsStardewFolderPicker.exe",
   manifest: "windows-stardew-folder-picker.manifest.json",
+});
+const WINDOWS_NATIVE_HELPER = Object.freeze({
+  kind: "verified_windows_native_helper",
+  destination: "native/windows-native-helper/win-x64",
+  helper: "gamebuddy-win-helper.exe",
+  manifest: "windows-native-helper.manifest.json",
 });
 
 const STARDEW_MOD_PACKAGE = Object.freeze({
@@ -319,47 +326,6 @@ export function lexicalModuleIngress(content) {
   visit(source);
   return { staticSpecifiers, dynamicCalls, processBuiltinModuleIngresses };
 }
-/* Legacy fallback scanner retained below only as unreachable implementation
- * detail for a future parser removal. */
-function unusedLegacyLexicalModuleIngress(content) {
-  const staticSpecifiers = []; const dynamicCalls = []; const length = content.length;
-  const wordAt = (index, word) => content.startsWith(word, index) && !/[\w$]/.test(content[index - 1] ?? "") && !/[\w$]/.test(content[index + word.length] ?? "");
-  const skipSpace = (index) => { while (index < length && /\s/.test(content[index])) index++; return index; };
-  const quoted = (index) => {
-    const quote = content[index]; if (quote !== "'" && quote !== '"') return undefined;
-    let value = ""; for (let cursor = index + 1; cursor < length; cursor++) { const char = content[cursor]; if (char === "\\") { if (++cursor >= length) throw new Error("production_module_lexical_parse_failed"); value += content[cursor]; continue; } if (char === quote) return { value, end: cursor + 1 }; value += char; }
-    throw new Error(`production_module_lexical_parse_failed_unterminated_quote:${index}`);
-  };
-  const template = (index) => {
-    for (let cursor = index + 1; cursor < length; cursor++) { if (content[cursor] === "\\") { if (++cursor >= length) throw new Error("production_module_lexical_parse_failed"); continue; } if (content[cursor] === "`") return { end: cursor + 1 }; }
-    throw new Error(`production_module_lexical_parse_failed_unterminated_template:${index}`);
-  };
-  const expression = (open) => {
-    let depth = 1; let cursor = open + 1;
-    for (; cursor < length; cursor++) { const char = content[cursor]; if (char === "'" || char === String.fromCharCode(34)) { cursor = quoted(cursor).end - 1; continue; } if (char === String.fromCharCode(96)) { cursor = template(cursor).end - 1; continue; } if (char === "(") depth++; else if (char === ")" && --depth === 0) return { value: content.slice(open + 1, cursor).trim(), end: cursor + 1 }; }
-    throw new Error(`production_module_lexical_parse_failed_unterminated_expression:${open}`);
-  };
-  for (let index = 0; index < length;) {
-    const char = content[index];
-    if (char === "'" || char === String.fromCharCode(34) || char === String.fromCharCode(96)) { index = char === String.fromCharCode(96) ? template(index).end : quoted(index).end; continue; }
-    if (char === "/" && content[index + 1] === "/") { const end = content.indexOf("\n", index + 2); index = end < 0 ? length : end + 1; continue; }
-    if (char === "/" && content[index + 1] === "*") { const end = content.indexOf("*/", index + 2); if (end < 0) throw new Error("production_module_lexical_parse_failed"); index = end + 2; continue; }
-    // Emitted modules contain regular expressions. Skip a complete regex token
-    // conservatively so quoted characters inside its pattern are not code.
-    if (char === "/" && /[=(:,!&|?{[]/.test(content[index - 1] ?? "")) { let cursor = index + 1; let bracket = false; for (; cursor < length; cursor++) { if (content[cursor] === "\\") { cursor++; continue; } if (content[cursor] === "[") bracket = true; else if (content[cursor] === "]") bracket = false; else if (content[cursor] === "/" && !bracket) { index = cursor + 1; while (/[a-z]/i.test(content[index] ?? "")) index++; break; } } if (cursor >= length) throw new Error("production_module_lexical_parse_failed"); continue; }
-    const keyword = wordAt(index, "import") ? "import" : wordAt(index, "export") ? "export" : wordAt(index, "require") ? "require" : undefined;
-    if (!keyword) { index++; continue; }
-    let cursor = skipSpace(index + keyword.length);
-    if ((keyword === "import" || keyword === "require") && content[cursor] === "(") { const call = expression(cursor); dynamicCalls.push({ kind: keyword, expression: call.value }); index = call.end; continue; }
-    if (keyword === "require") throw new Error("production_dynamic_module_ingress_forbidden:require");
-    const declarationEnd = content.indexOf(";", cursor); const end = declarationEnd < 0 ? length : declarationEnd;
-    const segment = content.slice(cursor, end); const from = /\bfrom\s*(['"])([^'"\\]+)\1/.exec(segment); const direct = quoted(cursor);
-    if (keyword === "import" && direct) staticSpecifiers.push(direct.value);
-    else if (from) staticSpecifiers.push(from[2]);
-    index = end + 1;
-  }
-  return { staticSpecifiers, dynamicCalls };
-}
 
 async function regular(path, label) {
   const state = await lstat(path);
@@ -428,6 +394,12 @@ function validateWindowsStardewFolderPicker(value) {
     || Object.keys(WINDOWS_STARDEW_FOLDER_PICKER).some((key) => value[key] !== WINDOWS_STARDEW_FOLDER_PICKER[key]))
     throw new Error("invalid_windows_stardew_folder_picker_descriptor");
   return Object.freeze({ ...WINDOWS_STARDEW_FOLDER_PICKER });
+}
+function validateWindowsNativeHelper(value) {
+  if (!exactKeys(value, ["kind", "destination", "helper", "manifest"])
+    || Object.keys(WINDOWS_NATIVE_HELPER).some((key) => value[key] !== WINDOWS_NATIVE_HELPER[key]))
+    throw new Error("invalid_windows_native_helper_descriptor");
+  return Object.freeze({ ...WINDOWS_NATIVE_HELPER });
 }
 function validateStardewModPackage(value) {
   if (!exactKeys(value, ["kind", "destination", "contract", "entries", "manifest"])
@@ -526,6 +498,26 @@ export async function verifyWindowsStardewFolderPickerPair({ root, descriptor = 
     return Object.freeze({ helperSha256, pairRoot, helper, manifest });
   } catch { throw new Error("windows_stardew_folder_picker_pair_invalid"); }
 }
+export async function verifyWindowsNativeHelperPair({ root, descriptor = WINDOWS_NATIVE_HELPER }) {
+  try {
+    const pairRoot = resolve(root, descriptor.destination.replaceAll("/", sep));
+    await safeAncestors(root, pairRoot, "windows_native_helper");
+    await directory(pairRoot, "windows_native_helper");
+    const verified = await verifyWindowsNativeHelperRsPair({
+      root: pairRoot,
+      helperFileName: descriptor.helper,
+      manifestFileName: descriptor.manifest,
+    });
+    return Object.freeze({
+      helperSha256: verified.sha256,
+      pairRoot,
+      helper: resolve(pairRoot, descriptor.helper),
+      manifest: resolve(pairRoot, descriptor.manifest),
+    });
+  } catch {
+    throw new Error("windows_native_helper_pair_invalid");
+  }
+}
 function validateExternalClosure(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)
     || value.kind !== "declared_external_runtime_closure"
@@ -560,7 +552,7 @@ export async function readArtifactConfigFromText(text) {
 }
 
 function validateArtifactConfig(config) {
-  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsReparseInspector", "windowsStaleLockReclaimer", "windowsStardewFolderPicker", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
+  const allowedKeys = ["schema", "entryRoots", "verificationRoots", "resources", "bundledRuntime", "browserArtifact", "windowsReparseInspector", "windowsStaleLockReclaimer", "windowsStardewFolderPicker", "windowsNativeHelper", "stardewModPackage", "stardewActionSurfaceContract", "voiceGateway", "externalRuntimeClosure"];
   if (config === null || typeof config !== "object" || Array.isArray(config)
     || config.schema !== "gamebuddy-host-production-artifact-config/v3"
     || Object.keys(config).some((key) => !allowedKeys.includes(key))
@@ -581,6 +573,7 @@ function validateArtifactConfig(config) {
   if (config.windowsReparseInspector !== undefined) config.windowsReparseInspector = validateWindowsReparseInspector(config.windowsReparseInspector);
   if (config.windowsStaleLockReclaimer !== undefined) config.windowsStaleLockReclaimer = validateWindowsStaleLockReclaimer(config.windowsStaleLockReclaimer);
   if (config.windowsStardewFolderPicker !== undefined) config.windowsStardewFolderPicker = validateWindowsStardewFolderPicker(config.windowsStardewFolderPicker);
+  if (config.windowsNativeHelper !== undefined) config.windowsNativeHelper = validateWindowsNativeHelper(config.windowsNativeHelper);
   if (config.stardewModPackage !== undefined) config.stardewModPackage = validateStardewModPackage(config.stardewModPackage);
   if (config.stardewActionSurfaceContract !== undefined) config.stardewActionSurfaceContract = validateStardewActionSurfaceContract(config.stardewActionSurfaceContract);
   if (config.voiceGateway !== undefined) config.voiceGateway = validateVoiceGatewayDescriptor(config.voiceGateway);
@@ -751,21 +744,28 @@ async function verifiedWindowsReparseInspectorOrigins({ stagingRoot, descriptor 
  * source the artifact pipeline copies the reclaimer pair from. There is no
  * runtime or pipeline fallback: a missing or tampered source pair fails the
  * publication closed. */
-async function ensureWindowsStaleLockReclaimerPair({ hostRoot, stagingRoot, descriptor }) {
-  const buildPairRoot = resolve(hostRoot, "native", "windows-stale-lock-reclaimer", ".dist", "win-x64");
-  const source = await verifyWindowsStaleLockReclaimerPair({
-    root: resolve(buildPairRoot, ".."),
-    descriptor: { ...descriptor, destination: "win-x64" },
-  });
+async function ensureWindowsHelperPair({ hostRoot, stagingRoot, descriptor, buildSegments, label, verify }) {
+  const buildPairRoot = resolve(hostRoot, ...buildSegments);
+  const source = await verify({ root: resolve(buildPairRoot, ".."), descriptor: { ...descriptor, destination: "win-x64" } });
   const destinationRoot = resolve(stagingRoot, descriptor.destination.replaceAll("/", sep));
   for (const name of [descriptor.helper, descriptor.manifest]) {
     const destination = resolve(destinationRoot, name);
     await mkdir(dirname(destination), { recursive: true });
     await copyFile(resolve(source.pairRoot, name), destination);
-    await safeAncestors(stagingRoot, destination, "windows_stale_lock_reclaimer_destination");
-    await regular(destination, "windows_stale_lock_reclaimer_destination");
+    await safeAncestors(stagingRoot, destination, label);
+    await regular(destination, label);
   }
-  return await verifyWindowsStaleLockReclaimerPair({ root: stagingRoot, descriptor });
+  return await verify({ root: stagingRoot, descriptor });
+}
+async function ensureWindowsStaleLockReclaimerPair({ hostRoot, stagingRoot, descriptor }) {
+  return await ensureWindowsHelperPair({
+    hostRoot,
+    stagingRoot,
+    descriptor,
+    buildSegments: ["native", "windows-stale-lock-reclaimer", ".dist", "win-x64"],
+    label: "windows_stale_lock_reclaimer_destination",
+    verify: verifyWindowsStaleLockReclaimerPair,
+  });
 }
 
 async function verifiedWindowsStaleLockReclaimerOrigins({ stagingRoot, descriptor }) {
@@ -777,18 +777,36 @@ function windowsStardewFolderPickerOrigin(descriptor, helperSha256) {
   return Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256 });
 }
 async function ensureWindowsStardewFolderPickerPair({ hostRoot, stagingRoot, descriptor }) {
-  const buildPairRoot = resolve(hostRoot, "native", "windows-stardew-folder-picker", ".dist", "win-x64");
-  const source = await verifyWindowsStardewFolderPickerPair({ root: resolve(buildPairRoot, ".."), descriptor: { ...descriptor, destination: "win-x64" } });
-  const destinationRoot = resolve(stagingRoot, descriptor.destination.replaceAll("/", sep));
-  for (const name of [descriptor.helper, descriptor.manifest]) {
-    const destination = resolve(destinationRoot, name); await mkdir(dirname(destination), { recursive: true }); await copyFile(resolve(source.pairRoot, name), destination);
-    await safeAncestors(stagingRoot, destination, "windows_stardew_folder_picker_destination"); await regular(destination, "windows_stardew_folder_picker_destination");
-  }
-  return verifyWindowsStardewFolderPickerPair({ root: stagingRoot, descriptor });
+  return await ensureWindowsHelperPair({
+    hostRoot,
+    stagingRoot,
+    descriptor,
+    buildSegments: ["native", "windows-stardew-folder-picker", ".dist", "win-x64"],
+    label: "windows_stardew_folder_picker_destination",
+    verify: verifyWindowsStardewFolderPickerPair,
+  });
 }
 async function verifiedWindowsStardewFolderPickerOrigins({ stagingRoot, descriptor }) {
   const verified = await verifyWindowsStardewFolderPickerPair({ root: stagingRoot, descriptor });
   const origin = windowsStardewFolderPickerOrigin(descriptor, verified.helperSha256);
+  return new Map([...[descriptor.helper, descriptor.manifest].map((name) => [`${descriptor.destination}/${name}`, origin])]);
+}
+function windowsNativeHelperOrigin(descriptor, helperSha256) {
+  return Object.freeze({ kind: descriptor.kind, destination: descriptor.destination, helper: descriptor.helper, manifest: descriptor.manifest, helperSha256 });
+}
+async function ensureWindowsNativeHelperPair({ hostRoot, stagingRoot, descriptor }) {
+  return await ensureWindowsHelperPair({
+    hostRoot,
+    stagingRoot,
+    descriptor,
+    buildSegments: ["native-rs", "gamebuddy-win-helper", ".dist", "win-x64"],
+    label: "windows_native_helper_destination",
+    verify: verifyWindowsNativeHelperPair,
+  });
+}
+async function verifiedWindowsNativeHelperOrigins({ stagingRoot, descriptor }) {
+  const verified = await verifyWindowsNativeHelperPair({ root: stagingRoot, descriptor });
+  const origin = windowsNativeHelperOrigin(descriptor, verified.helperSha256);
   return new Map([...[descriptor.helper, descriptor.manifest].map((name) => [`${descriptor.destination}/${name}`, origin])]);
 }
 async function verifiedStardewModPackageOrigins({ stagingRoot, descriptor }) {
@@ -1412,6 +1430,10 @@ async function publishProductionArtifactWithRuntimeCopier({ hostRoot, emittedRoo
       await ensureWindowsStardewFolderPickerPair({ hostRoot, stagingRoot, descriptor: config.windowsStardewFolderPicker });
       for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
     }
+    if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
+      await ensureWindowsNativeHelperPair({ hostRoot, stagingRoot, descriptor: config.windowsNativeHelper });
+      for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
+    }
     if (config.stardewModPackage !== undefined) {
       await ensureStardewModPackage({ stagingRoot, descriptor: config.stardewModPackage });
       for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
@@ -1545,6 +1567,9 @@ export async function assertCompleteProductionArtifact({ hostRoot, outputRoot })
   if (process.platform === "win32" && config.windowsStardewFolderPicker !== undefined) {
     for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
   }
+  if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
+    for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot: artifactRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
+  }
   if (config.stardewModPackage !== undefined) {
     for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);
   }
@@ -1647,6 +1672,9 @@ export async function recheckProductionEntry({ hostRoot, selected }) {
   }
   if (process.platform === "win32" && config.windowsStardewFolderPicker !== undefined) {
     for (const [path, origin] of await verifiedWindowsStardewFolderPickerOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsStardewFolderPicker })) origins.set(path, origin);
+  }
+  if (process.platform === "win32" && config.windowsNativeHelper !== undefined) {
+    for (const [path, origin] of await verifiedWindowsNativeHelperOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.windowsNativeHelper })) origins.set(path, origin);
   }
   if (config.stardewModPackage !== undefined) {
     for (const [path, origin] of await verifiedStardewModPackageOrigins({ stagingRoot: selected.artifactRoot, descriptor: config.stardewModPackage })) origins.set(path, origin);

@@ -2,7 +2,7 @@ import { closureOriginsFromInventory } from "./production-artifact-closure-stagi
 import { createHash, randomUUID } from "node:crypto";
 import { copyFile, lstat, mkdir, open, readFile, readdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifyWindowsReparseInspectorPair, verifyWindowsStaleLockReclaimerPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
+import { copyApprovedResources, ensureStardewActionSurfaceContract, readArtifactConfig, verifyArtifact, verifiedStardewActionSurfaceContractOrigins, verifyWindowsNativeHelperPair, verifyWindowsReparseInspectorPair, verifyWindowsStaleLockReclaimerPair, verifyWindowsStardewFolderPickerPair } from "./production-artifact.mjs";
 import { publishVoiceGatewayFixture, verifyPublishedVoiceGateway } from "./voice-artifact-fixture-publisher.mjs";
 
 const MARKER = "TEST_ONLY_NOT_A_PRODUCTION_ARTIFACT.txt";
@@ -23,6 +23,7 @@ const windowsHelpers = [
   ["windowsReparseInspector", "native/windows-reparse-inspector/win-x64", verifyWindowsReparseInspectorPair, true],
   ["windowsStaleLockReclaimer", "native/windows-stale-lock-reclaimer/.dist/win-x64", verifyWindowsStaleLockReclaimerPair, false],
   ["windowsStardewFolderPicker", "native/windows-stardew-folder-picker/.dist/win-x64", verifyWindowsStardewFolderPickerPair, false],
+  ["windowsNativeHelper", "native-rs/gamebuddy-win-helper/.dist/win-x64", verifyWindowsNativeHelperPair, false],
 ];
 
 /**

@@ -101,12 +101,16 @@ export function resolveWindowsNativeHelperExecutable(
     }
     return configured;
   }
-  const candidate = fileURLToPath(new URL(`./${NATIVE_HELPER_EXECUTABLE}`, moduleUrl));
-  try {
-    return statSync(candidate).isFile() ? candidate : undefined;
-  } catch {
-    return undefined;
+  const candidates = [
+    fileURLToPath(new URL(`./${NATIVE_HELPER_EXECUTABLE}`, moduleUrl)),
+    fileURLToPath(new URL(`./native/windows-native-helper/win-x64/${NATIVE_HELPER_EXECUTABLE}`, moduleUrl)),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {}
   }
+  return undefined;
 }
 
 export class WindowsNativeHelperError extends Error {
