@@ -19,7 +19,7 @@
 // resolved to the right input, holding the right value, and was simply inside a shut fold. The fold is
 // opened BY NAME before anything is typed or pressed in it, and `openDraftRow` reads the row back and
 // refuses to continue unless it is open — a summary press that silently misses leaves the same bug.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot , observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot , observe, observationStart } = require("./common.cjs");
 const { editRow, entryReading } = require("./world-book-entry.cjs");
 
 const bookFacts = () => {
@@ -210,6 +210,7 @@ const stimulusWrite = async ({ handle, token, expectedRevision, entries }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "worldbook");
   await page.waitForTimeout(2200);
 
   const handle = await page.evaluate(currentCompanionHandle);

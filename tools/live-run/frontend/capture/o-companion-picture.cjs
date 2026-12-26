@@ -10,7 +10,7 @@
 // The monogram is not a missing asset: it is the case of a companion a card brought without a
 // picture. A `.json` card carries no image arm at all, so the companion it provisions IS the
 // fallback case, and it is driven through the surface's own picker.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart } = require("./common.cjs");
 
 const CARD = JSON.stringify({
   spec: "chara_card_v3",
@@ -148,6 +148,8 @@ const stageJsonCard = (card) => {
   await shot(page, "84-roster-avatars-1440x900.png");
 
   say("=== ITEM: the monogram fallback — a card that carries no picture ===");
+  await activateCharactersTab(page, "card");
+  await page.waitForTimeout(400);
   let importOutcome = "could_not_drive";
   // The review's own cancel is the only one the product renders (`data-card-import-review-cancel`,
   // `CharacterCardImport.tsx`); a bare `data-card-import-cancel` was the pre-rename spelling and no

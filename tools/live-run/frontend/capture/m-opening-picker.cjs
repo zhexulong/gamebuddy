@@ -7,7 +7,7 @@
 // editor (`data-opening-editor`). The chat the picker creates is NOT the mounted one, so the choice
 // is proven twice: the panel's own card for the created Chat, and the transcript's first row after
 // switching to that Chat — read from the row the panel itself previews with the chosen text.
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart, waitForPanel, conversationShown } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart, waitForPanel, conversationShown } = require("./common.cjs");
 const { reconciliationVerdict } = require("./reconciliation-verdict.mjs");
 
 const NEW_CHAT = '[data-testid="new-chat"]';
@@ -227,6 +227,7 @@ const waitForCreatedConversation = async (page, timeoutMs = 30000) => {
 
   say("=== ITEM: her opening set, as the 角色 surface's own editor holds it ===");
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "opening");
   await waitForPanel(page, OPENING_EDITOR);
   const editorBefore = await page.evaluate(openingEditorFacts);
   say(JSON.stringify(editorBefore, null, 1));
@@ -319,6 +320,7 @@ const waitForCreatedConversation = async (page, timeoutMs = 30000) => {
 
   say("=== ITEM: her opening set edited down to exactly one ===");
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "opening");
   await waitForPanel(page, OPENING_EDITOR);
   let removed = 0;
   for (let attempt = 0; attempt < 6; attempt += 1) {

@@ -11,6 +11,7 @@ import "./ui-polish-controls.css";
 import "./ui-polish-layout.css";
 import "./ui-polish-motion.css";
 import "./ui-characters-workbench.css";
+import "./ui-polish-v8.css";
 
 /**
  * The one browser entry point.

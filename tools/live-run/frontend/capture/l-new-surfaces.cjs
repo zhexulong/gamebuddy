@@ -10,7 +10,7 @@
 // matters - the byte identity is proven separately by `scratch/probe-avatar-e2e.mjs`.
 const path = require("node:path");
 const zlib = require("node:zlib");
-const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, shot, REPO_ROOT, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, SHOTS, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, REPO_ROOT, observe, observationStart } = require("./common.cjs");
 
 /**
  * A real PNG character card: signature + IHDR + tEXt(`chara`) + IEND, CRC32s correct.
@@ -157,6 +157,8 @@ function pngCardFile(cardJson) {
 
   // The World Info library's authoring panel.
   say("=== ITEM: the World Info library's authoring panel ===");
+  await activateCharactersTab(page, "worldbook");
+  await page.waitForTimeout(400);
   const panelBefore = await page.evaluate(() => {
     const panel = document.querySelector("[data-world-book]");
     if (panel === null) return { present: false };
@@ -310,6 +312,7 @@ function pngCardFile(cardJson) {
   // picture appear, and the only way to measure that the browser decodes it.
   say("=== ITEM: a PNG card's picture, imported and shown ===");
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "card");
   await page.waitForTimeout(1200);
   // The stage route's own answer, so a refusal is named rather than guessed at from the
   // surface's generic sentence.

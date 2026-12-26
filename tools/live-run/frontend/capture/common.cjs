@@ -494,6 +494,12 @@ async function createChat(page, { openingIndex = 0, settleMs = 1500, rounds = 20
   return { started, committed, landed: false };
 }
 
+async function activateCharactersTab(page, tabId) {
+  const tab = page.locator(`#characters-tab-${tabId}`);
+  await tab.click();
+  await page.waitForTimeout(300);
+}
+
 const { observe, observationStart } = require("./observation.cjs");
 
 module.exports = {
@@ -505,6 +511,7 @@ module.exports = {
   SHOTS,
   PAGE_HELPERS,
   activateSurface,
+  activateCharactersTab,
   waitForPanel,
   waitForPanelSettled,
   shot,

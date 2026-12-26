@@ -8,7 +8,7 @@
 // Node: signature, IHDR dimensions, and the `chara` chunk's own card - which is the round trip the
 // work claims, because that is the file the surface's own picker is then given back.
 const { readFileSync } = require("node:fs");
-const { connect, reporter, PAGE_HELPERS, activateSurface, shot, observe, observationStart } = require("./common.cjs");
+const { connect, reporter, PAGE_HELPERS, activateSurface, activateCharactersTab, shot, observe, observationStart } = require("./common.cjs");
 
 const sectionFacts = () => {
   const section = document.querySelector("[data-companion-card-export-section]");
@@ -152,6 +152,7 @@ const rosterIdentities = async (page) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(`${PAGE_HELPERS};undefined`);
   await activateSurface(page, "角色");
+  await activateCharactersTab(page, "card");
   await page.waitForTimeout(2200);
 
   say("=== ITEM: the export section and its two named controls ===");
