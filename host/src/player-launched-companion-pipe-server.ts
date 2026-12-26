@@ -9,6 +9,7 @@ import {
   PLAYER_LAUNCHED_PROTOCOL_VERSION,
   type PlayerLaunchedCompanionSessionService,
 } from "./player-launched-companion-session.js";
+import { resolveWindowsNativeHelperExecutable } from "./windows-native-helper-client.js";
 import { requireWindowsPowerShell } from "./windows-powershell-executable.js";
 
 const IDENTIFIER = /^[A-Za-z0-9_-]{1,128}$/;
@@ -23,6 +24,7 @@ export type PlayerLaunchedCompanionPipeServer = Readonly<{
 export type PlayerLaunchedCompanionPipeServerTestDependencies = Readonly<{
   platform?: NodeJS.Platform;
   spawnHelper?: () => ChildProcessWithoutNullStreams;
+  nativeHelperPath?: string;
 }>;
 
 type HelperFrame = Readonly<{ connectionId: string; line: string }>;
@@ -58,23 +60,35 @@ export async function startPlayerLaunchedCompanionPipeServer(
   await rename(temporaryDiscovery, options.discoveryPath);
 
   const helperAsset = fileURLToPath(new URL("./windows-current-user-control-pipe.ps1", import.meta.url));
-  const child =
-    testDependencies?.spawnHelper?.() ??
-    spawn(
-      requireWindowsPowerShell(),
-      [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        helperAsset,
-        "-PipeName",
-        pipeName,
-      ],
-      { stdio: "pipe", windowsHide: true },
-    );
+  let child: ChildProcessWithoutNullStreams;
+  if (testDependencies?.spawnHelper !== undefined) {
+    child = testDependencies.spawnHelper();
+  } else {
+    const nativeHelperPath =
+      testDependencies?.nativeHelperPath ?? resolveWindowsNativeHelperExecutable(process.env, import.meta.url);
+    if (nativeHelperPath !== undefined) {
+      child = spawn(nativeHelperPath, ["control-pipe", "--pipe-name", pipeName], {
+        stdio: "pipe",
+        windowsHide: true,
+      });
+    } else {
+      child = spawn(
+        requireWindowsPowerShell(),
+        [
+          "-NoLogo",
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          helperAsset,
+          "-PipeName",
+          pipeName,
+        ],
+        { stdio: "pipe", windowsHide: true },
+      );
+    }
+  }
   let closed = false;
   let helperProtocolFailed = false;
   let closedPromise: Promise<void> | undefined;
