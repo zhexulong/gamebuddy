@@ -384,6 +384,12 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm audit:stardew-state-coverage",
   },
   {
+    path: "gates/stardew/check-async-slot-exit-coverage.mjs",
+    reason:
+      "environment: reads the gitignored decompiled tree under ref/external/StardewValleyDecompiled to diff AST exit signals against ActiveBodySlots handlers",
+    runsIn: "pnpm check:async-slot-exit-coverage",
+  },
+  {
     path: "gates/stardew/audit-stardew-test-shape.mjs",
     reason: "elsewhere: static audit of source-shape pins in the C# test projects, runs on every push",
     runsIn: "pnpm audit:stardew-test-shape",
