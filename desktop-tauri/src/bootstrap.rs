@@ -873,6 +873,10 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
         }
     };
 
+    render_error_page(heading, lead, &rows)
+}
+
+pub fn render_error_page(heading: &str, lead: &str, rows: &[(&'static str, String)]) -> String {
     let mut html = String::from(
         "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
@@ -981,7 +985,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
         html.push_str("<dt>");
         html.push_str(&html_escape(label));
         html.push_str("</dt><dd>");
-        html.push_str(&html_escape(&value));
+        html.push_str(&html_escape(value));
         html.push_str("</dd>");
     }
     html.push_str(

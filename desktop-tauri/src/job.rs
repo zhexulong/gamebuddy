@@ -20,9 +20,11 @@ mod windows_job {
         JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     };
     use windows_sys::Win32::System::Threading::{
-        CreateProcessW, GetExitCodeProcess, ResumeThread, TerminateProcess, WaitForSingleObject,
-        CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, INFINITE,
-        PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW,
+        CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess,
+        InitializeProcThreadAttributeList, ResumeThread, TerminateProcess,
+        UpdateProcThreadAttribute, WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED,
+        CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, INFINITE, PROCESS_INFORMATION,
+        PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW,
     };
 
     pub struct JobObject {
@@ -36,6 +38,13 @@ mod windows_job {
     pub struct JobChild {
         process: HANDLE,
         pid: u32,
+    }
+
+    #[derive(Clone, Copy)]
+    pub struct ChildStdio {
+        pub stdin: HANDLE,
+        pub stdout: HANDLE,
+        pub stderr: HANDLE,
     }
 
     // The wrapper exclusively owns one process handle returned by CreateProcessW.
@@ -212,6 +221,120 @@ mod windows_job {
                 pid: process_information.dwProcessId,
             })
         }
+
+        pub fn spawn_in_job_with_stdio(
+            &self,
+            exe: &Path,
+            args: &[String],
+            env: &[(String, String)],
+            stdio: ChildStdio,
+        ) -> io::Result<JobChild> {
+            let application_name = wide_null(exe.as_os_str());
+            let mut command_line = Vec::<u16>::new();
+            append_quoted_argument(&mut command_line, exe.as_os_str());
+            for argument in args {
+                command_line.push(b' ' as u16);
+                append_quoted_argument(&mut command_line, OsStr::new(argument));
+            }
+            command_line.push(0);
+
+            let environment = build_environment_block(env)?;
+
+            let mut attribute_size = 0_usize;
+            unsafe {
+                InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut attribute_size);
+            }
+            if attribute_size == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let mut attribute_storage = vec![0_u64; attribute_size.div_ceil(8)];
+            let attribute_list = attribute_storage.as_mut_ptr() as *mut c_void;
+            if unsafe {
+                InitializeProcThreadAttributeList(attribute_list, 1, 0, &mut attribute_size)
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+
+            let handles: [HANDLE; 3] = [stdio.stdin, stdio.stdout, stdio.stderr];
+            let attribute_updated = unsafe {
+                UpdateProcThreadAttribute(
+                    attribute_list,
+                    0,
+                    PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                    handles.as_ptr() as *const c_void,
+                    size_of::<[HANDLE; 3]>(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                )
+            };
+            if attribute_updated == 0 {
+                let error = io::Error::last_os_error();
+                unsafe { DeleteProcThreadAttributeList(attribute_list) };
+                return Err(error);
+            }
+
+            let startup = STARTUPINFOEXW {
+                StartupInfo: STARTUPINFOW {
+                    cb: size_of::<STARTUPINFOEXW>() as u32,
+                    dwFlags: STARTF_USESTDHANDLES,
+                    hStdInput: stdio.stdin,
+                    hStdOutput: stdio.stdout,
+                    hStdError: stdio.stderr,
+                    ..unsafe { zeroed() }
+                },
+                lpAttributeList: attribute_list,
+            };
+            let creation_flags =
+                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
+            let mut process_information: PROCESS_INFORMATION = unsafe { zeroed() };
+            let created = unsafe {
+                CreateProcessW(
+                    application_name.as_ptr(),
+                    command_line.as_mut_ptr(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    creation_flags,
+                    environment.as_ptr() as *const c_void,
+                    std::ptr::null(),
+                    &startup.StartupInfo,
+                    &mut process_information,
+                )
+            };
+            let create_error = if created == 0 {
+                Some(io::Error::last_os_error())
+            } else {
+                None
+            };
+            unsafe { DeleteProcThreadAttributeList(attribute_list) };
+            if let Some(error) = create_error {
+                return Err(error);
+            }
+
+            let assigned =
+                unsafe { AssignProcessToJobObject(self.handle, process_information.hProcess) };
+            if assigned == 0 {
+                let error = io::Error::last_os_error();
+                terminate_and_close(process_information);
+                return Err(error);
+            }
+
+            let resumed = unsafe { ResumeThread(process_information.hThread) };
+            unsafe {
+                let _ = CloseHandle(process_information.hThread);
+            }
+            if resumed == u32::MAX {
+                let error = io::Error::last_os_error();
+                terminate_and_close(process_information);
+                return Err(error);
+            }
+
+            Ok(JobChild {
+                process: process_information.hProcess,
+                pid: process_information.dwProcessId,
+            })
+        }
     }
 
     impl Drop for JobObject {
@@ -317,7 +440,7 @@ pub use windows_job::JobObject;
 
 #[cfg(windows)]
 #[cfg_attr(not(test), allow(unused_imports))]
-pub use windows_job::JobChild;
+pub use windows_job::{ChildStdio, JobChild};
 
 #[cfg(not(windows))]
 pub struct JobObject;

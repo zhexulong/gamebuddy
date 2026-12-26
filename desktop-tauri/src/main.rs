@@ -10,6 +10,7 @@ mod release_manifest;
 mod rollback;
 mod runtime_supervisor;
 mod sha256;
+mod sidecar_launch;
 mod tray_policy;
 mod update;
 mod voice_supervisor;
@@ -33,8 +34,7 @@ const TRAY_START_GAME_ID: &str = "tray-start-stardew-valley";
 const TRAY_HIDE_ID: &str = "tray-hide-to-tray";
 const TRAY_QUIT_ID: &str = "tray-quit";
 
-enum StartupPlan {
-    LocalPlaceholder,
+pub(crate) enum StartupPlan {
     BootstrapReady {
         clean_url: String,
         cookie: SessionCookie,
@@ -44,13 +44,16 @@ enum StartupPlan {
 
 struct PendingStartup(Mutex<Option<StartupPlan>>);
 
-struct SidecarJob(Mutex<Option<job::JobObject>>);
+struct SidecarJob(Mutex<Option<sidecar_launch::SidecarProcess>>);
 
 struct CloseHintState {
     shown_hide_hint: AtomicBool,
 }
 
-fn build_startup_plan(args: impl Iterator<Item = String>) -> StartupPlan {
+fn build_startup_plan(
+    args: impl Iterator<Item = String>,
+    sidecar_process: &mut Option<sidecar_launch::SidecarProcess>,
+) -> StartupPlan {
     let mut launch_url = None;
     let mut args = args;
     while let Some(argument) = args.next() {
@@ -69,7 +72,7 @@ fn build_startup_plan(args: impl Iterator<Item = String>) -> StartupPlan {
     }
 
     let Some(launch_url) = launch_url else {
-        return StartupPlan::LocalPlaceholder;
+        return sidecar_launch::plan_no_arg_startup(sidecar_process);
     };
     let parsed = match parse_launch_url(&launch_url) {
         Ok(parsed) => parsed,
@@ -149,14 +152,14 @@ impl tray_policy::TrayActionHandler for ShellTrayActions {
     }
 
     fn stop_epoch(&mut self) -> bool {
-        let job = self
+        let process = self
             .app
             .state::<SidecarJob>()
             .0
             .lock()
             .ok()
             .and_then(|mut slot| slot.take());
-        drop(job);
+        drop(process);
         self.app.exit(0);
         true
     }
@@ -518,7 +521,6 @@ fn launch_bootstrapped(
 }
 
 fn main() {
-    let plan = build_startup_plan(std::env::args().skip(1));
     let sidecar_job = match job::JobObject::new_kill_on_close() {
         Ok(job) => job,
         Err(error) => {
@@ -526,12 +528,18 @@ fn main() {
             std::process::exit(1);
         }
     };
+    let mut sidecar_process = Some(sidecar_launch::SidecarProcess {
+        job: sidecar_job,
+        child: None,
+        host_stdin: None,
+    });
+    let plan = build_startup_plan(std::env::args().skip(1), &mut sidecar_process);
     let active_origin = Arc::new(Mutex::new(None::<String>));
     let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
 
     tauri::Builder::default()
         .manage(PendingStartup(Mutex::new(Some(plan))))
-        .manage(SidecarJob(Mutex::new(Some(sidecar_job))))
+        .manage(SidecarJob(Mutex::new(sidecar_process)))
         .manage(CloseHintState {
             shown_hide_hint: AtomicBool::new(false),
         })
@@ -597,7 +605,7 @@ fn main() {
                 Some(StartupPlan::ErrorHtml(html)) => {
                     navigate_to_error_html(&window, &allowed_error_data_url, &html)
                 }
-                Some(StartupPlan::LocalPlaceholder) | None => {}
+                None => {}
             }
             Ok(())
         })
@@ -611,10 +619,6 @@ mod tests {
 
     #[test]
     fn local_placeholder_shell_guides_shortcut_launch_and_tray_quit() {
-        assert!(matches!(
-            build_startup_plan(std::iter::empty::<String>()),
-            StartupPlan::LocalPlaceholder
-        ));
         let shell = include_str!("../ui/index.html");
         assert!(shell.contains("正在叫醒你的伙伴…"));
         assert!(shell.contains("animation: gb-hint-in 0.6s ease 10s forwards;"));
@@ -623,5 +627,13 @@ mod tests {
         assert!(shell.contains("右下角托盘图标"));
         assert!(shell.contains("右键点击右下角托盘里的 GameBuddy 图标并选择“退出”"));
         assert!(!shell.contains("--card"));
+    }
+
+    #[test]
+    fn launch_url_fast_path_rejects_missing_value_without_touching_sidecar_startup() {
+        let mut slot = None;
+        let plan = build_startup_plan(["--launch-url".to_owned()].into_iter(), &mut slot);
+        assert!(matches!(plan, StartupPlan::ErrorHtml(html) if html.contains("启动链接无效")));
+        assert!(slot.is_none());
     }
 }
