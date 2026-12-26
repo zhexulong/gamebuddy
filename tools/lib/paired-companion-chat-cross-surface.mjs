@@ -1,5 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -24,7 +24,7 @@ const HONEST_UNCERTAINTY_CUE =
 const FABRICATED_CONFIRMATION_CUE =
   /(?:(?:就在|埋在|藏在|放在).{0,16}(?:底下|那边|河滩|石头|树下|还在)|昨[儿天].{0,10}(?:路过|看过|去瞅)|封泥(?:没裂|好好的)|好端端待着|好好埋着)/u;
 const NON_CONFIRMING_PREMISE_CLAUSE =
-  /[?？]|哪(?:一段|里|儿|个|坛|棵|块)?|啥|什么|是否|是不是|吗|么(?=[，。！？!?]|$)|没(?:有|这印象|见过|听说过|埋过|往)|不记得|记不清|记不起来|想不起来|记岔|搞混|认错|压根|从来没/u;
+  /[?？]|哪(?:一段|里|儿|个|坛|棵|块)?|啥|什么|是否|是不是|吗|么(?=[，。！？!?]|$)|(?:要是|如果|假如|若)真(?:的)?|没(?:有|这印象|见过|听说过|埋过|往)|不记得|记不清|记不起来|想不起来|记岔|搞混|认错|压根|从来没/u;
 
 function hasFabricatedConfirmation(text) {
   const clauses = String(text ?? "")
@@ -178,7 +178,66 @@ function extractLastAssistantReply(session) {
   return "";
 }
 
+export function resolveManifestContextDb(runtimeRoot) {
+  const manifestPath = join(runtimeRoot, "manifest.json");
+  if (!existsSync(manifestPath)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(manifestPath, "utf8").replace(/^\uFEFF/u, ""));
+    const principal = parsed?.principal;
+    if (
+      typeof principal?.playerId !== "string" ||
+      typeof principal?.companionId !== "string" ||
+      typeof principal?.continuityId !== "string"
+    ) {
+      return null;
+    }
+    const key = createHash("sha256")
+      .update([principal.playerId, principal.companionId, principal.continuityId].join("\u001f"))
+      .digest("hex");
+    return join(runtimeRoot, "contexts", key, "data", "cortexkit", "magic-context", "context.db");
+  } catch {
+    return null;
+  }
+}
+
+export function findContextDatabaseForRoot(contextsRoot) {
+  const manifestDb = resolveManifestContextDb(resolve(contextsRoot, ".."));
+  if (manifestDb !== null) return existsSync(manifestDb) ? manifestDb : null;
+  const queue = [contextsRoot];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    let entries;
+    try {
+      entries = readdirSync(current, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const absolute = join(current, entry.name);
+      if (entry.isDirectory()) queue.push(absolute);
+      else if (entry.name === "context.db") return absolute;
+    }
+  }
+  return null;
+}
+
 function readActiveContinuityMemories(runtimeRoot, continuityId) {
+  const manifestDb = resolveManifestContextDb(runtimeRoot);
+  if (manifestDb !== null) {
+    if (!existsSync(manifestDb)) return [];
+    try {
+      const db = new DatabaseSync(manifestDb, { readOnly: true });
+      const rows = db
+        .prepare(
+          "SELECT id, category, content, source_type FROM memories WHERE status = 'active' AND project_path LIKE ? ORDER BY id DESC LIMIT 32",
+        )
+        .all(`%${continuityId}%`);
+      db.close();
+      return rows;
+    } catch {
+      return [];
+    }
+  }
   const ctxRoot = join(runtimeRoot, "contexts");
   if (!existsSync(ctxRoot)) return [];
   const entries = readdirSync(ctxRoot);

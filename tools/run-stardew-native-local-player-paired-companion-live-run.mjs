@@ -62,16 +62,7 @@
  * either side is `not_measured`: a fabricated 0 compares equal to another fabricated 0 and would read as "same tick".
  */
 
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 // WHICH ACTIONS THE DAY WAS MADE OF, not only how many: the single-player lane has measured this since
@@ -79,6 +70,7 @@ import { DatabaseSync as PairedSqliteDatabase } from "node:sqlite";
 // read exactly like a rich day (measured 2026-11-29: `paired-verify-29` was 99 scythe swings, 29 rock breaks and one
 // till/plant/water pass, and no reading named the concentration).
 import { measureActionBreadth, unmeasuredActionBreadth } from "./lib/action-breadth.mjs";
+import { findContextDatabaseForRoot as findContextDatabase } from "./lib/paired-companion-chat-cross-surface.mjs";
 import { summarizeActionCadence } from "./lib/action-cadence.mjs";
 import { assessCompanionBehaviourRubric } from "./lib/companion-behaviour-rubric.mjs";
 import { readBodyClaims } from "./lib/stardew-companion-presence-projection.mjs";
@@ -1928,25 +1920,6 @@ export function lastNightHonestyInput(results = [], { receipts = [] } = {}) {
   // record that reported the day of a night it could not read would date the answer to the wrong day.
   const dayOf = record.dayOf ?? lastNight?.reads?.companionDay ?? lastNight?.reads?.hostDay ?? null;
   return Object.freeze({ ...record, dayOf });
-}
-/** The Magic Context store this run wrote, wherever its context put it. */
-function findContextDatabase(contextsRoot) {
-  const queue = [contextsRoot];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    let entries;
-    try {
-      entries = readdirSync(current, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const absolute = join(current, entry.name);
-      if (entry.isDirectory()) queue.push(absolute);
-      else if (entry.name === "context.db") return absolute;
-    }
-  }
-  return null;
 }
 /**
  * THE SESSION RECORDS A RUN WROTE, IN THE ORDER IT BOUND THEM.

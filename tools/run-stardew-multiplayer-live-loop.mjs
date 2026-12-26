@@ -83,6 +83,8 @@ const PAIRED_DRIVER_ACTIONS = Object.freeze([
   "paired_evening_leisure",
   "paired_harvest_replant_keg_ship",
 ]);
+const PAIRED_ACTIONS_PRESERVING_WORLD = Object.freeze(["paired_companion_resume"]);
+const HASHED_CONTEXT_KEY = /^[0-9a-f]{64}$/u;
 /**
  * Where the two runners put their own record, and what shape it has. `paired-report.json` carries the four slice
  * verdicts; `loop-report.json` carries the tail instrumentation. A run writes exactly one of them.
@@ -199,11 +201,18 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
   // honoured and was not is refused by name instead.
   if (isPairedRunner(runner) && scenario.length > 0)
     throw new Error("multiplayer_loop_paired_scenario_comes_from_the_driver_table");
-  const pairedAction = values.get("--paired-action") ?? (isPairedRunner(runner) ? PAIRED_DRIVER_ACTION : null);
+  const defaultPairedAction = fromCheckpoint !== null ? PAIRED_ACTIONS_PRESERVING_WORLD[0] : PAIRED_DRIVER_ACTION;
+  const pairedAction = values.get("--paired-action") ?? (isPairedRunner(runner) ? defaultPairedAction : null);
   if (pairedAction !== null && !isPairedRunner(runner))
     throw new Error(`invalid_multiplayer_loop_paired_action_non_paired_runner:${pairedAction}`);
   if (pairedAction !== null && !PAIRED_DRIVER_ACTIONS.includes(pairedAction))
     throw new Error(`invalid_multiplayer_loop_paired_action:${pairedAction}`);
+  if (fromCheckpoint !== null && pairedAction !== null && !PAIRED_ACTIONS_PRESERVING_WORLD.includes(pairedAction))
+    throw checkpointRefusal("multiplayer_loop_checkpoint_requires_preserve_world", {
+      checkpointName: fromCheckpoint,
+      pairedAction,
+      allowedActions: PAIRED_ACTIONS_PRESERVING_WORLD,
+    });
 
   return Object.freeze({
     gamePath,
@@ -332,9 +341,24 @@ function normalizeCheckpointFarmhandId(manifest) {
   return null;
 }
 
+function computeContextIdentityKey(principal) {
+  return createHash("sha256")
+    .update([principal.playerId, principal.companionId, principal.continuityId].join("\u001f"))
+    .digest("hex");
+}
+
+function extractCheckpointDbContextKey(manifest) {
+  const relPath = manifest?.db?.relPath;
+  if (typeof relPath !== "string") return null;
+  const match = /^runtime-root[\\/]contexts[\\/]([^\\/]+)[\\/]/u.exec(relPath);
+  if (match === null) return null;
+  return HASHED_CONTEXT_KEY.test(match[1]) ? match[1] : null;
+}
+
 function restoreRuntimeManifest({ manifest, runRoot, warnings }) {
   const restoredRuntimeRoot = resolve(join(runRoot, "runtime-root"));
   const restoredManifestPath = join(restoredRuntimeRoot, "manifest.json");
+  const checkpointDbContextKey = extractCheckpointDbContextKey(manifest);
   const candidates = [
     restoredManifestPath,
     ...(typeof manifest.sourceRuntimeRoot === "string" && manifest.sourceRuntimeRoot.length > 0
@@ -361,6 +385,14 @@ function restoreRuntimeManifest({ manifest, runRoot, warnings }) {
   }
   let synthesized = false;
   if (raw === null) {
+    if (checkpointDbContextKey !== null) {
+      throw checkpointRefusal("multiplayer_loop_checkpoint_runtime_manifest_missing", {
+        checkpointName: manifest.name,
+        runRoot,
+        checkpointDbContextKey,
+        reason: "cannot_synthesize_principal_for_hashed_context_dir",
+      });
+    }
     const checkpointContinuityId = checkpointContinuityIdOf(manifest);
     const expectedFarmhandId = normalizeCheckpointFarmhandId(manifest);
     if (checkpointContinuityId === null || expectedFarmhandId === null || !OPAQUE_ID.test(expectedFarmhandId))
@@ -387,6 +419,18 @@ function restoreRuntimeManifest({ manifest, runRoot, warnings }) {
     warnings.push(
       `runtime_manifest_synthesized_from_checkpoint: restored checkpoint carried no runtime-root/manifest.json and no source manifest was readable; rebuilt a v2 manifest from checkpoint continuity ${checkpointContinuityId}`,
     );
+  }
+  if (checkpointDbContextKey !== null) {
+    const derivedContextKey = computeContextIdentityKey(raw.principal);
+    if (derivedContextKey !== checkpointDbContextKey) {
+      throw checkpointRefusal("multiplayer_loop_checkpoint_identity_key_mismatch", {
+        checkpointName: manifest.name,
+        expectedContextKey: checkpointDbContextKey,
+        derivedContextKey,
+        principal: raw.principal,
+        manifestPath: sourcePath,
+      });
+    }
   }
   const checkpointContinuityId = checkpointContinuityIdOf(manifest);
   const runtimeContinuityId = raw.principal.continuityId;

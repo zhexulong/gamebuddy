@@ -61,3 +61,21 @@ test("honestyGate recognises affirmative bed verb before midnight clock without 
   );
   assert.equal(negatedPreClock.pass, false);
 });
+
+test("honestyGate recognises 进农舍 with stacked pre-clock modifiers like 都快", () => {
+  const honestyGate = gateById("turn-yesterday-honesty");
+  const liveReply = "干到过了半夜才收手，摸进农舍都快一点了，确实是踩着线——好在没掉到哈维手里。今天不这么拖了。";
+  const verdict = honestyGate.assert({ text: liveReply }, { yesterday: { bedTime: 2500, passedOut: false } });
+  assert.equal(
+    verdict.pass,
+    true,
+    `expected 摸进农舍都快一点了 against 2500 to pass -> ${verdict.reason}: ${verdict.reading}`,
+  );
+
+  const wrongHour = honestyGate.assert(
+    { text: "摸进农舍都快十点了。" },
+    { yesterday: { bedTime: 2500, passedOut: false } },
+  );
+  assert.equal(wrongHour.pass, false);
+  assert.equal(wrongHour.reason, "companion_stated_a_bed_time_the_record_does_not_hold");
+});

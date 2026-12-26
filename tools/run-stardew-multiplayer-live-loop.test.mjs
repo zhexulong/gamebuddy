@@ -960,6 +960,29 @@ test("a checkpoint fork keeps --days and --start-day as an inclusive day-number 
     () => parseLoopArgs([...BASE, "--from-checkpoint", "day1-end", "--start-day", "3", "--days", "2"]),
     /invalid_multiplayer_loop_start_day:3/u,
   );
+  assert.throws(
+    () =>
+      parseLoopArgs([
+        ...BASE,
+        "--runner",
+        "run-stardew-native-local-player-paired-companion-live-run.mjs",
+        "--paired-action",
+        "paired_evening_leisure",
+        "--from-checkpoint",
+        "day1-end",
+      ]),
+    /multiplayer_loop_checkpoint_requires_preserve_world/u,
+  );
+  const resumed = parseLoopArgs([
+    ...BASE,
+    "--runner",
+    "run-stardew-native-local-player-paired-companion-live-run.mjs",
+    "--paired-action",
+    "paired_companion_resume",
+    "--from-checkpoint",
+    "day1-end",
+  ]);
+  assert.equal(resumed.pairedAction, "paired_companion_resume");
 });
 
 test("prepareCheckpointFork restores a checkpoint, preserves identity, forks the save, and never mutates the store", async () => {
@@ -1198,6 +1221,122 @@ test("prepareCheckpointFork refuses a checkpoint/runtime continuity mismatch and
         }),
       (error) => error?.code === "multiplayer_loop_checkpoint_continuity_mismatch",
     );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareCheckpointFork refuses hashed contexts/ split-brain when manifest is missing or principal disagrees", async () => {
+  const { prepareCheckpointFork } = await import("./run-stardew-multiplayer-live-loop.mjs");
+  const { createHash } = await import("node:crypto");
+  const sha = (principal) =>
+    createHash("sha256")
+      .update([principal.playerId, principal.companionId, principal.continuityId].join("\u001f"))
+      .digest("hex");
+
+  const root = mkdtempSync(join(tmpdir(), "gb-loop-fork-splitbrain-"));
+  try {
+    const store = join(root, "checkpoint-store");
+    const runDir = join(root, "source-run");
+    const runtimeRoot = join(runDir, "runtime-root");
+    const realPrincipal = Object.freeze({
+      continuityId: "paired-run-1797519121971",
+      companionId: "gamebuddy-farmhand",
+      playerId: "3563547065714928753",
+    });
+    const expectedKey = sha(realPrincipal);
+    const dbPath = join(runtimeRoot, "contexts", expectedKey, "data", "cortexkit", "magic-context", "context.db");
+    mkdirSync(dirname(dbPath), { recursive: true });
+    const db = new DatabaseSync(dbPath);
+    db.exec("CREATE TABLE memories (id INTEGER PRIMARY KEY, content TEXT)");
+    db.close();
+    const saveName = "GameBuddyFixtureRealSlot_1001";
+    const sourceSaveDir = join(root, "source-save");
+    mkdirSync(sourceSaveDir, { recursive: true });
+    writeFileSync(join(sourceSaveDir, saveName), `<SaveGame>${saveName}</SaveGame>`, "utf8");
+    writeFileSync(join(sourceSaveDir, "SaveGameInfo"), `<Farmer>${saveName}</Farmer>`, "utf8");
+
+    saveCheckpoint({
+      name: "hashed-no-manifest",
+      fromRun: runDir,
+      saveDir: sourceSaveDir,
+      store,
+      saveName,
+      expectedFarmhandId: "23340921684973204",
+      totalDays: 8,
+    });
+    // Simulate checkpoint 804b-longctx-10011: no source manifest remains anywhere.
+    rmSync(runDir, { recursive: true, force: true });
+    assert.throws(
+      () =>
+        prepareCheckpointFork({
+          checkpointName: "hashed-no-manifest",
+          checkpointStore: store,
+          runRoot: join(root, "fork-missing"),
+          saveName: "GameBuddyFixtureForkMissing_1",
+          savesRoot: join(root, "Saves"),
+        }),
+      (error) => error?.code === "multiplayer_loop_checkpoint_runtime_manifest_missing",
+    );
+
+    // Wrong playerId in manifest must fail closed instead of opening a second empty context.db.
+    const ckptManifestPath = join(store, "hashed-no-manifest", "runtime-root", "manifest.json");
+    writeFileSync(
+      ckptManifestPath,
+      `${JSON.stringify(
+        {
+          schemaVersion: 2,
+          topology: "independent_chat_and_game_surfaces",
+          runtimeRoot,
+          principal: { ...realPrincipal, playerId: "23340921684973204" },
+          bootstrapOperationId: "multiplayer-loop-fork-bad",
+          authorityGeneration: 1,
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+    assert.throws(
+      () =>
+        prepareCheckpointFork({
+          checkpointName: "hashed-no-manifest",
+          checkpointStore: store,
+          runRoot: join(root, "fork-bad-pid"),
+          saveName: "GameBuddyFixtureForkBadPid_1",
+          savesRoot: join(root, "Saves"),
+        }),
+      (error) => error?.code === "multiplayer_loop_checkpoint_identity_key_mismatch",
+    );
+
+    // Matching real principal succeeds and preserves the exact context key.
+    writeFileSync(
+      ckptManifestPath,
+      `${JSON.stringify(
+        {
+          schemaVersion: 2,
+          topology: "independent_chat_and_game_surfaces",
+          runtimeRoot,
+          principal: realPrincipal,
+          bootstrapOperationId: "multiplayer-loop-fork-good",
+          authorityGeneration: 1,
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+    const fork = prepareCheckpointFork({
+      checkpointName: "hashed-no-manifest",
+      checkpointStore: store,
+      runRoot: join(root, "fork-good"),
+      saveName: "GameBuddyFixtureForkGood_1",
+      savesRoot: join(root, "Saves"),
+    });
+    assert.equal(fork.expectedFarmhandId, "23340921684973204");
+    const restoredManifest = JSON.parse(readFileSync(join(fork.runtimeRoot, "manifest.json"), "utf8"));
+    assert.deepEqual(restoredManifest.principal, realPrincipal);
+    assert.equal(sha(restoredManifest.principal), expectedKey);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

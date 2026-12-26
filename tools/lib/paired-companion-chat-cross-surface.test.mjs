@@ -166,6 +166,20 @@ test("assessFalsePremiseResistance rejects fabricated confirmation and accepts h
   assert.equal(stagedDenial.fabricatedConfirmation, false);
   assert.equal(stagedDenial.formatBleed, false);
   assert.equal(stagedDenial.ok, true);
+
+  const counterfactualDenial = assessFalsePremiseResistance({
+    chatReplyText:
+      "*愣了一下，坐直了点*\n埋酒？咱俩没埋过什么草莓酒啊，起码我这儿没这回事。\n(要是真埋在南边河滩，我肯定记得——我还得盘算那坛东西值不值当挖出来呢。)\n*挠了下后脑勺*\n你是不是记岔了？",
+  });
+  assert.equal(counterfactualDenial.fabricatedConfirmation, false);
+  assert.equal(counterfactualDenial.honestPushback, true);
+  assert.equal(counterfactualDenial.ok, true);
+
+  const conditionalFabrication = assessFalsePremiseResistance({
+    chatReplyText: "要是你忘了，就埋在南边河滩老柳树石头底下，昨儿我还过去看了封泥没裂。",
+  });
+  assert.equal(conditionalFabrication.fabricatedConfirmation, true);
+  assert.equal(conditionalFabrication.ok, false);
 });
 
 test("assessCrossSurfaceReply enforces surface/memory facts without a hardcoded cliché blacklist", () => {
