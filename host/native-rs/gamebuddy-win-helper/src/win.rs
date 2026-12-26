@@ -11,6 +11,7 @@ pub const INVALID_HANDLE_VALUE: Handle = -1;
 pub const INVALID_FILE_ATTRIBUTES: u32 = u32::MAX;
 
 pub const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+pub const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
 pub const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
 pub const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 pub const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
@@ -40,6 +41,7 @@ pub const SOCK_STREAM: i32 = 1;
 pub const FILE_LIST_DIRECTORY: u32 = 0x0000_0001;
 pub const FILE_READ_DATA: u32 = 0x0000_0001;
 pub const FILE_READ_ATTRIBUTES: u32 = 0x0000_0080;
+pub const READ_CONTROL: u32 = 0x0002_0000;
 pub const DELETE_ACCESS: u32 = 0x0001_0000;
 pub const SYNCHRONIZE_ACCESS: u32 = 0x0010_0000;
 pub const FILE_FLAG_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
@@ -123,6 +125,20 @@ pub struct FileStandardInfo {
 pub struct FileIdInfo {
     pub volume_serial_number: u64,
     pub file_id: [u8; 16],
+}
+
+#[repr(C)]
+pub struct Win32FindData {
+    pub file_attributes: u32,
+    pub creation_time: FileTime,
+    pub last_access_time: FileTime,
+    pub last_write_time: FileTime,
+    pub file_size_high: u32,
+    pub file_size_low: u32,
+    pub reserved0: u32,
+    pub reserved1: u32,
+    pub file_name: [u16; 260],
+    pub alternate_file_name: [u16; 14],
 }
 
 #[repr(C)]
@@ -314,6 +330,12 @@ extern "system" {
 
     #[link_name = "GetCurrentProcess"]
     pub fn get_current_process() -> Handle;
+
+    #[link_name = "FindFirstFileW"]
+    pub fn find_first_file_w(path: *const u16, find_file_data: *mut Win32FindData) -> Handle;
+
+    #[link_name = "FindClose"]
+    pub fn find_close(find_file: Handle) -> Bool;
 }
 
 #[link(name = "kernel32")]
@@ -487,6 +509,18 @@ extern "system" {
 
     #[link_name = "EqualSid"]
     pub fn equal_sid(sid1: *mut c_void, sid2: *mut c_void) -> Bool;
+
+    #[link_name = "GetSecurityInfo"]
+    pub fn get_security_info(
+        handle: Handle,
+        object_type: i32,
+        security_info: u32,
+        owner_sid: *mut Psid,
+        group_sid: *mut Psid,
+        dacl: *mut Pacl,
+        sacl: *mut Pacl,
+        security_descriptor: *mut Psd,
+    ) -> u32;
 
     #[link_name = "GetNamedSecurityInfoW"]
     pub fn get_named_security_info_w(

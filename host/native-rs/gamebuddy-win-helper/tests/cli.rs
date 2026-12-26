@@ -938,7 +938,8 @@ fn version_contract() {
             "control-pipe",
             "reclaim-stale-lock",
             "af-unix-fixture",
-            "job-runner"
+            "job-runner",
+            "reparse-inspector"
         ]
     );
 }
@@ -2261,4 +2262,410 @@ fn reclaim_rejects_reparse_junction_ancestor() {
         status
     );
     fs::remove_dir(&link).expect("remove junction");
+}
+
+fn invoke_reparse_inspector_raw(input: &[u8]) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_gamebuddy-win-helper"))
+        .arg("reparse-inspector")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn reparse-inspector helper");
+    {
+        let mut stdin = child.stdin.take().expect("reparse-inspector stdin");
+        let _ = stdin.write_all(input);
+    }
+    child
+        .wait_with_output()
+        .expect("wait reparse-inspector helper")
+}
+
+fn reparse_inspector_stdout(input: &[u8]) -> String {
+    let output = invoke_reparse_inspector_raw(input);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "reparse-inspector must exit 0; stderr={:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        output.stderr.is_empty(),
+        "reparse-inspector stderr must stay empty: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8(output.stdout).expect("reparse-inspector stdout must be UTF-8");
+    assert!(
+        stdout.ends_with('\n'),
+        "stdout must be newline terminated: {:?}",
+        stdout
+    );
+    let trimmed = &stdout[..stdout.len() - 1];
+    assert!(
+        !trimmed.contains('\n') && !trimmed.contains('\r'),
+        "stdout must be a single compact line: {:?}",
+        stdout
+    );
+    assert!(!trimmed.is_empty(), "stdout must contain compact JSON");
+    stdout
+}
+
+fn parse_reparse_inspector_response(input: &[u8]) -> Json {
+    let stdout = reparse_inspector_stdout(input);
+    Parser::new(stdout.trim_end_matches('\n')).parse()
+}
+
+fn reparse_inspector_request(schema_version: i32, operation: &str, path: &str) -> String {
+    format!(
+        "{{\"schemaVersion\":{},\"operation\":{},\"path\":{}}}",
+        schema_version,
+        wire_json_string(operation),
+        wire_json_string(path)
+    )
+}
+
+fn assert_reparse_inspector_exact(input: &[u8], expected: &str) {
+    assert_eq!(reparse_inspector_stdout(input), expected);
+}
+
+fn is_lower_hex(value: &str, length: usize) -> bool {
+    value.len() == length
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn expected_chain_component_count(path: &Path) -> usize {
+    let text = path.to_str().expect("test path must be UTF-8");
+    let bytes = text.as_bytes();
+    assert!(
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\',
+        "unexpected absolute temp path: {}",
+        text
+    );
+    let relative = &text[3..];
+    1 + if relative.is_empty() {
+        0
+    } else {
+        relative.split('\\').count()
+    }
+}
+
+#[test]
+fn reparse_inspector_inspect_and_identity_operations() {
+    let temp = TempDir::new("reparse-inspect");
+    let directory = temp.path().join("directory");
+    let file = directory.join("regular.txt");
+    let missing = temp.path().join("missing.txt");
+    let target = temp.path().join("target");
+    let junction = temp.path().join("junction");
+    fs::create_dir(&directory).expect("create directory");
+    fs::write(&file, "regular").expect("write file");
+    fs::create_dir(&target).expect("create target");
+    fs::create_dir(&junction).expect("create junction directory");
+    create_junction(&junction, &target).expect("create junction");
+
+    let file_path = file.to_string_lossy().into_owned();
+    let directory_path = directory.to_string_lossy().into_owned();
+    let junction_path = junction.to_string_lossy().into_owned();
+    let missing_path = missing.to_string_lossy().into_owned();
+    let target_path = target.to_string_lossy().into_owned();
+
+    for (path, expected) in [
+        (&file_path, "regular"),
+        (&directory_path, "regular"),
+        (&junction_path, "reparse"),
+        (&missing_path, "missing"),
+    ] {
+        let response = parse_reparse_inspector_response(
+            reparse_inspector_request(1, "inspect", path).as_bytes(),
+        );
+        assert_eq!(response.field("schemaVersion").as_u64(), 1);
+        assert_eq!(response.field("result").as_str(), expected);
+    }
+
+    let file_identity = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_identity_v2", &file_path).as_bytes(),
+    );
+    assert_eq!(file_identity.field("schemaVersion").as_u64(), 2);
+    assert_eq!(
+        file_identity.field("operation").as_str(),
+        "inspect_identity_v2"
+    );
+    assert_eq!(file_identity.field("status").as_str(), "ok");
+    assert_eq!(file_identity.field("objectKind").as_str(), "regular_file");
+    assert!(!file_identity.field("isReparsePoint").as_bool());
+    let file_volume = file_identity.field("volumeIdentity").as_str().to_owned();
+    let file_id = file_identity.field("fileId").as_str().to_owned();
+    assert!(is_lower_hex(&file_volume, 16));
+    assert!(is_lower_hex(&file_id, 32));
+
+    let repeated_identity = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_identity_v2", &file_path).as_bytes(),
+    );
+    assert_eq!(
+        repeated_identity.field("volumeIdentity").as_str(),
+        file_volume
+    );
+    assert_eq!(repeated_identity.field("fileId").as_str(), file_id);
+
+    let directory_identity = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_identity_v2", &directory_path).as_bytes(),
+    );
+    assert_eq!(directory_identity.field("status").as_str(), "ok");
+    assert_eq!(directory_identity.field("objectKind").as_str(), "directory");
+    assert!(!directory_identity.field("isReparsePoint").as_bool());
+    assert!(is_lower_hex(
+        directory_identity.field("volumeIdentity").as_str(),
+        16
+    ));
+    assert!(is_lower_hex(
+        directory_identity.field("fileId").as_str(),
+        32
+    ));
+
+    let target_identity = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_identity_v2", &target_path).as_bytes(),
+    );
+    let junction_identity = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_identity_v2", &junction_path).as_bytes(),
+    );
+    assert_eq!(junction_identity.field("status").as_str(), "ok");
+    assert_eq!(junction_identity.field("objectKind").as_str(), "directory");
+    assert!(junction_identity.field("isReparsePoint").as_bool());
+    assert!(
+        junction_identity.field("volumeIdentity").as_str()
+            != target_identity.field("volumeIdentity").as_str()
+            || junction_identity.field("fileId").as_str()
+                != target_identity.field("fileId").as_str(),
+        "a junction must expose its own object identity instead of its target identity"
+    );
+
+    assert_reparse_inspector_exact(
+        reparse_inspector_request(2, "inspect_identity_v2", &missing_path).as_bytes(),
+        "{\"schemaVersion\":2,\"operation\":\"inspect_identity_v2\",\"status\":\"missing\"}\n",
+    );
+
+    fs::remove_dir(&junction).expect("remove junction");
+}
+
+#[test]
+fn reparse_inspector_chain_and_security_operations() {
+    let temp = TempDir::new("reparse-chain-security");
+    let directory = temp.path().join("directory");
+    let file = directory.join("regular.txt");
+    let missing = temp.path().join("missing.txt");
+    let target = temp.path().join("target");
+    let junction = temp.path().join("junction");
+    fs::create_dir(&directory).expect("create directory");
+    fs::write(&file, "regular").expect("write file");
+    fs::create_dir(&target).expect("create target");
+    fs::write(target.join("leaf.txt"), "leaf").expect("write junction leaf");
+    fs::create_dir(&junction).expect("create junction directory");
+    create_junction(&junction, &target).expect("create junction");
+
+    let file_path = file.to_string_lossy().into_owned();
+    let directory_path = directory.to_string_lossy().into_owned();
+    let junction_path = junction.to_string_lossy().into_owned();
+    let junction_leaf_path = junction.join("leaf.txt").to_string_lossy().into_owned();
+    let missing_path = missing.to_string_lossy().into_owned();
+
+    let file_identity = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_identity_v2", &file_path).as_bytes(),
+    );
+    let file_volume = file_identity.field("volumeIdentity").as_str().to_owned();
+    let file_id = file_identity.field("fileId").as_str().to_owned();
+
+    let chain = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_path_chain_v2", &file_path).as_bytes(),
+    );
+    assert_eq!(chain.field("schemaVersion").as_u64(), 2);
+    assert_eq!(chain.field("operation").as_str(), "inspect_path_chain_v2");
+    assert_eq!(chain.field("status").as_str(), "ok");
+    let components = chain.field("components").as_array();
+    assert_eq!(components.len(), expected_chain_component_count(&file));
+    assert!(components.len() >= 3);
+    for component in &components[..components.len() - 1] {
+        assert_eq!(component.field("objectKind").as_str(), "directory");
+    }
+    let leaf = components.last().expect("chain leaf");
+    assert_eq!(leaf.field("objectKind").as_str(), "regular_file");
+    assert!(!leaf.field("isReparsePoint").as_bool());
+    assert_eq!(leaf.field("volumeIdentity").as_str(), file_volume);
+    assert_eq!(leaf.field("fileId").as_str(), file_id);
+    for component in components {
+        assert_eq!(component.field("volumeIdentity").as_str(), file_volume);
+        assert!(is_lower_hex(component.field("volumeIdentity").as_str(), 16));
+        assert!(is_lower_hex(component.field("fileId").as_str(), 32));
+    }
+
+    let junction_chain = parse_reparse_inspector_response(
+        reparse_inspector_request(2, "inspect_path_chain_v2", &junction_leaf_path).as_bytes(),
+    );
+    assert_eq!(junction_chain.field("status").as_str(), "ok");
+    let junction_components = junction_chain.field("components").as_array();
+    assert_eq!(
+        junction_components.len(),
+        expected_chain_component_count(Path::new(&junction_leaf_path))
+    );
+    assert!(junction_components.len() >= 2);
+    let junction_component = &junction_components[junction_components.len() - 2];
+    assert_eq!(junction_component.field("objectKind").as_str(), "directory");
+    assert!(junction_component.field("isReparsePoint").as_bool());
+    let junction_leaf = junction_components.last().expect("junction chain leaf");
+    assert_eq!(junction_leaf.field("objectKind").as_str(), "regular_file");
+    assert!(!junction_leaf.field("isReparsePoint").as_bool());
+    let leaf_volume = junction_leaf.field("volumeIdentity").as_str().to_owned();
+    for component in junction_components {
+        assert_eq!(component.field("volumeIdentity").as_str(), leaf_volume);
+    }
+
+    assert_reparse_inspector_exact(
+        reparse_inspector_request(2, "inspect_path_chain_v2", &missing_path).as_bytes(),
+        "{\"schemaVersion\":2,\"operation\":\"inspect_path_chain_v2\",\"status\":\"missing\"}\n",
+    );
+
+    for (path, expected_kind, expected_reparse) in [
+        (&file_path, "regular_file", false),
+        (&directory_path, "directory", false),
+        (&junction_path, "directory", true),
+    ] {
+        let security = parse_reparse_inspector_response(
+            reparse_inspector_request(3, "inspect_path_security_v3", path).as_bytes(),
+        );
+        assert_eq!(security.field("schemaVersion").as_u64(), 3);
+        assert_eq!(
+            security.field("operation").as_str(),
+            "inspect_path_security_v3"
+        );
+        assert_eq!(security.field("status").as_str(), "ok");
+        assert_eq!(security.field("objectKind").as_str(), expected_kind);
+        assert_eq!(security.field("isReparsePoint").as_bool(), expected_reparse);
+        assert!(security.field("currentUserOwner").as_bool());
+        assert!(is_lower_hex(security.field("volumeIdentity").as_str(), 16));
+        assert!(is_lower_hex(security.field("fileId").as_str(), 32));
+        if path == &file_path {
+            assert_eq!(security.field("volumeIdentity").as_str(), file_volume);
+            assert_eq!(security.field("fileId").as_str(), file_id);
+        }
+    }
+
+    assert_reparse_inspector_exact(
+        reparse_inspector_request(3, "inspect_path_security_v3", &missing_path).as_bytes(),
+        "{\"schemaVersion\":3,\"operation\":\"inspect_path_security_v3\",\"status\":\"indeterminate\"}\n",
+    );
+
+    fs::remove_dir(&junction).expect("remove junction");
+}
+
+#[test]
+fn reparse_inspector_rejects_invalid_protocol_inputs() {
+    let temp = TempDir::new("reparse-invalid");
+    let file = temp.path().join("regular.txt");
+    fs::write(&file, "regular").expect("write file");
+    let path = file.to_string_lossy().into_owned();
+    let legacy_indeterminate = "{\"schemaVersion\":1,\"result\":\"indeterminate\"}\n";
+    let identity_indeterminate =
+        "{\"schemaVersion\":2,\"operation\":\"inspect_identity_v2\",\"status\":\"indeterminate\"}\n";
+    let chain_indeterminate =
+        "{\"schemaVersion\":2,\"operation\":\"inspect_path_chain_v2\",\"status\":\"indeterminate\"}\n";
+    let security_indeterminate =
+        "{\"schemaVersion\":3,\"operation\":\"inspect_path_security_v3\",\"status\":\"indeterminate\"}\n";
+
+    let valid_legacy = reparse_inspector_request(1, "inspect", &path);
+    assert_reparse_inspector_exact(b"", legacy_indeterminate);
+    let mut bom = vec![0xEF, 0xBB, 0xBF];
+    bom.extend_from_slice(valid_legacy.as_bytes());
+    assert_reparse_inspector_exact(&bom, legacy_indeterminate);
+    assert_reparse_inspector_exact(&[0xFF, 0xFE], legacy_indeterminate);
+    assert_reparse_inspector_exact(b"{", legacy_indeterminate);
+    assert_reparse_inspector_exact(
+        format!("{}\n", valid_legacy).as_bytes(),
+        legacy_indeterminate,
+    );
+    assert_reparse_inspector_exact(
+        format!("{}\r", valid_legacy).as_bytes(),
+        legacy_indeterminate,
+    );
+    assert_reparse_inspector_exact(
+        format!("{} // comment", valid_legacy).as_bytes(),
+        legacy_indeterminate,
+    );
+    assert_reparse_inspector_exact(
+        b"{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":1}}}}}",
+        legacy_indeterminate,
+    );
+    let mut trailing_comma = valid_legacy.clone();
+    trailing_comma.pop();
+    trailing_comma.push_str(",}");
+    assert_reparse_inspector_exact(trailing_comma.as_bytes(), legacy_indeterminate);
+    let duplicate_key = format!(
+        "{{\"schemaVersion\":1,\"schemaVersion\":1,\"operation\":\"inspect\",\"path\":{}}}",
+        wire_json_string(&path)
+    );
+    assert_reparse_inspector_exact(duplicate_key.as_bytes(), legacy_indeterminate);
+    let extra_key = format!(
+        "{{\"schemaVersion\":1,\"operation\":\"inspect\",\"path\":{},\"extra\":true}}",
+        wire_json_string(&path)
+    );
+    assert_reparse_inspector_exact(extra_key.as_bytes(), legacy_indeterminate);
+    let wildcard = format!(
+        "{}\\*.txt",
+        temp.path().to_string_lossy().trim_end_matches('\\')
+    );
+    assert_reparse_inspector_exact(
+        reparse_inspector_request(1, "inspect", &wildcard).as_bytes(),
+        legacy_indeterminate,
+    );
+    let oversized = vec![b' '; 64 * 1024 + 1];
+    assert_reparse_inspector_exact(&oversized, legacy_indeterminate);
+
+    let v2_extra = format!(
+        "{{\"schemaVersion\":2,\"operation\":\"inspect_identity_v2\",\"path\":{},\"extra\":true}}",
+        wire_json_string("C:\\valid")
+    );
+    assert_reparse_inspector_exact(v2_extra.as_bytes(), identity_indeterminate);
+    let v2_duplicate = format!(
+        "{{\"schemaVersion\":2,\"operation\":\"inspect_identity_v2\",\"path\":{},\"path\":{}}}",
+        wire_json_string("C:\\valid"),
+        wire_json_string("C:\\other")
+    );
+    assert_reparse_inspector_exact(v2_duplicate.as_bytes(), identity_indeterminate);
+    for invalid_path in [
+        "\\\\server\\share\\object",
+        "\\\\?\\C:\\object",
+        "C:relative",
+        "C:\\*.txt",
+    ] {
+        assert_reparse_inspector_exact(
+            reparse_inspector_request(2, "inspect_identity_v2", invalid_path).as_bytes(),
+            identity_indeterminate,
+        );
+    }
+    for invalid_path in ["\\\\server\\share\\object", "\\\\?\\C:\\object"] {
+        assert_reparse_inspector_exact(
+            reparse_inspector_request(2, "inspect_path_chain_v2", invalid_path).as_bytes(),
+            chain_indeterminate,
+        );
+        assert_reparse_inspector_exact(
+            reparse_inspector_request(3, "inspect_path_security_v3", invalid_path).as_bytes(),
+            security_indeterminate,
+        );
+    }
+    assert_reparse_inspector_exact(
+        reparse_inspector_request(2, "inspect_path_security_v3", "C:\\valid").as_bytes(),
+        security_indeterminate,
+    );
+    assert_reparse_inspector_exact(
+        reparse_inspector_request(3, "inspect_identity_v2", "C:\\valid").as_bytes(),
+        identity_indeterminate,
+    );
+    assert_reparse_inspector_exact(
+        b"{\"schemaVersion\":2.0,\"operation\":\"inspect_identity_v2\",\"path\":\"C:\\\\valid\"}",
+        legacy_indeterminate,
+    );
+    assert_reparse_inspector_exact(
+        b"{\"schemaVersion\":2,\"operation\":123,\"path\":\"C:\\\\valid\"}",
+        legacy_indeterminate,
+    );
 }

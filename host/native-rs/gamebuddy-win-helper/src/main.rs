@@ -4,6 +4,7 @@ mod control_pipe;
 mod job_runner;
 mod json;
 mod reclaimer;
+mod reparse_inspector;
 mod win;
 
 use std::ffi::{c_void, OsStr, OsString};
@@ -27,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "reclaim-stale-lock",
     "af-unix-fixture",
     "job-runner",
+    "reparse-inspector",
 ];
 
 const ERROR_ACCESS_DENIED: u32 = 5;
@@ -1453,6 +1455,7 @@ fn main() {
             }
         },
         Some("af-unix-fixture") => std::process::exit(af_unix_fixture::run(&args[1..])),
+        Some("reparse-inspector") => std::process::exit(reparse_inspector::run(&args[1..])),
         _ => {}
     }
     match run(&args) {
