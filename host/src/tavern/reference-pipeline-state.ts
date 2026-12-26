@@ -16,6 +16,7 @@ import {
   TavernBrowserValidatorsV1,
 } from "./browser-contract/index.js";
 import type { ChatEventStream } from "./chat-event-stream.js";
+import { type ChatMessagesPageQuery, type ChatMessagesPageV1, sliceBrowserMessagesPage } from "./chat-messages-page.js";
 import {
   type ChatThreadState,
   type ChatTurnLedger,
@@ -75,6 +76,7 @@ export type ReferencePipelineState = Readonly<{
 export type ReferencePipelineStateFacade = Readonly<{
   read(): Promise<ReferencePipelineState>;
   readDraft(): Promise<BrowserDraftV1>;
+  readMessagesPage?(chatHandle: string, query: ChatMessagesPageQuery): Promise<ChatMessagesPageV1 | null>;
   /** Releases the facade's own store. The mounted lease stays its own owner's. */
   close(): Promise<void>;
 }>;
@@ -158,6 +160,26 @@ export async function createReferencePipelineStateFacade(
         });
         if (!TavernBrowserValidatorsV1.BrowserDraftV1Schema.Check(draft)) throw unavailable();
         return draft;
+      } catch {
+        throw unavailable();
+      }
+    },
+    async readMessagesPage(chatHandle: string, query: ChatMessagesPageQuery): Promise<ChatMessagesPageV1 | null> {
+      if (closed || !isCurrentMountedChatRuntimeLease(lease)) throw unavailable();
+      if (chatHandle !== lease.browserProjection.chatHandle) return null;
+      try {
+        const state = await threads.resumeThread(binding.chatThreadId, binding.chatSurfaceSessionId);
+        validateStateBinding(state, binding);
+        const openingGreeting = await readOpeningGreeting(greetingService);
+        assertReferencePipelineLeaseAfterDurableRead(lease);
+        const openingLocked = state.thread.openingLockedAtEventId !== null;
+        const transcript = state.messages.map((message, order) =>
+          projectMessage(lease, message, order, openingGreeting ?? null, openingLocked),
+        );
+        if (transcript.some((message) => !TavernBrowserValidatorsV1.BrowserMessageV1Schema.Check(message))) {
+          throw unavailable();
+        }
+        return sliceBrowserMessagesPage(chatHandle, transcript, query);
       } catch {
         throw unavailable();
       }

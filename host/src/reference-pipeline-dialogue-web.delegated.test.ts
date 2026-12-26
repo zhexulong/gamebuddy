@@ -29,6 +29,7 @@ import {
 } from "./tavern/browser-contract/index.js";
 import type { ChatPipelineService, SubmitResultV1 } from "./tavern/chat-pipeline-service.js";
 import { createChatEventStream } from "./tavern/chat-event-stream.js";
+import { sliceBrowserMessagesPage } from "./tavern/chat-messages-page.js";
 import type { ReferencePipelineState, ReferencePipelineStateFacade } from "./tavern/reference-pipeline-state.js";
 
 const bootstrapToken = "QWxhZGRpbjpvcGVuIHNlc2FtZQ";
@@ -1102,4 +1103,123 @@ test("only the composed shell imports the internal delegated facade in productio
   );
   const coreSource = await readFile(join(sourceRoot, "reference-pipeline-dialogue-web.core.ts"), "utf8");
   assert.doesNotMatch(coreSource, /DelegatedAuth|verifyAuth|delegatedAuth|ComposedReferenceGameBrowser/);
+});
+
+test("delegated handler paginates older messages backwards over GET /api/tavern/v1/chats/:chatHandle/messages", async () => {
+  const transcript = Object.freeze(
+    Array.from({ length: 5 }, (_, order) =>
+      Object.freeze({
+        handle: Buffer.alloc(32, order + 10).toString("base64url"),
+        role: order % 2 === 0 ? ("companion" as const) : ("player" as const),
+        text: `Turn ${order}`,
+        locale: "und" as const,
+        order,
+        revision: 1,
+      }),
+    ),
+  );
+  const pagedFacade: ReferencePipelineStateFacade = Object.freeze({
+    read: async () => ({ ...state, transcript }),
+    readDraft: async () => Object.freeze({ apiVersion: 1, revision: 0, text: null }),
+    readMessagesPage: async (chatHandle, query) =>
+      chatHandle === handle ? sliceBrowserMessagesPage(chatHandle, transcript, query) : null,
+    close: async () => undefined,
+  });
+  const composed = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile }),
+    bootstrapToken,
+    async readChat(context) {
+      return stateForChat(context);
+    },
+  });
+  const delegated = createReferencePipelineDialogueWebDelegatedHandler({
+    profile: tavernProfile,
+    referenceStateFacade: pagedFacade,
+    eventStream,
+    capability: composed.delegatedAuthCapability,
+  });
+  const httpServer: Server = createServer((req, res) => {
+    const port = (httpServer.address() as { port: number }).port;
+    const origin = `http://127.0.0.1:${port}`;
+    if ((req.url ?? "/").startsWith("/api/composed-reference-game/")) composed.handle(req, res, origin);
+    else delegated.handle(req, res, origin);
+  });
+  await new Promise<void>((resolveListen) => httpServer.listen(0, "127.0.0.1", resolveListen));
+  const origin = `http://127.0.0.1:${(httpServer.address() as { port: number }).port}`;
+  try {
+    const boot = await bootstrap(origin);
+    assert.equal(boot.status, 200);
+    const cookie = boot.headers.get("set-cookie")!.split(";")[0]!;
+    const otherHandle = Buffer.alloc(32, 99).toString("base64url");
+
+    const unauth = await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1&limit=2`, {
+      headers: { "sec-fetch-site": "same-origin" },
+    });
+    assert.equal(unauth.status, 401);
+
+    const crossSite = await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1&limit=2`, {
+      headers: { cookie, "sec-fetch-site": "cross-site" },
+    });
+    assert.equal(crossSite.status, 401);
+
+    const badQuery = await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1&limit=0`, {
+      headers: { cookie, "sec-fetch-site": "same-origin" },
+    });
+    assert.equal(badQuery.status, 400);
+
+    const missing = await fetch(`${origin}/api/tavern/v1/chats/${otherHandle}/messages?apiVersion=1&limit=2`, {
+      headers: { cookie, "sec-fetch-site": "same-origin" },
+    });
+    assert.equal(missing.status, 404);
+    assert.equal(((await missing.json()) as { code: string }).code, "chat_not_found");
+
+    const p1 = (await (
+      await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1&limit=2`, {
+        headers: { cookie, "sec-fetch-site": "same-origin" },
+      })
+    ).json()) as {
+      messages: Array<{ order: number }>;
+      nextBefore: number | null;
+      hasMore: boolean;
+      totalCount: number;
+    };
+    assert.deepEqual(
+      p1.messages.map((m) => m.order),
+      [3, 4],
+    );
+    assert.equal(p1.nextBefore, 3);
+    assert.equal(p1.hasMore, true);
+    assert.equal(p1.totalCount, 5);
+
+    const p2 = (await (
+      await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1&before=${p1.nextBefore}&limit=2`, {
+        headers: { cookie, "sec-fetch-site": "same-origin" },
+      })
+    ).json()) as typeof p1;
+    assert.deepEqual(
+      p2.messages.map((m) => m.order),
+      [1, 2],
+    );
+    assert.equal(p2.nextBefore, 1);
+    assert.equal(p2.hasMore, true);
+
+    const p3 = (await (
+      await fetch(`${origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1&before=${p2.nextBefore}&limit=2`, {
+        headers: { cookie, "sec-fetch-site": "same-origin" },
+      })
+    ).json()) as typeof p1;
+    assert.deepEqual(
+      p3.messages.map((m) => m.order),
+      [0],
+    );
+    assert.equal(p3.nextBefore, null);
+    assert.equal(p3.hasMore, false);
+  } finally {
+    await delegated.close();
+    await composed.close();
+    httpServer.closeAllConnections();
+    await new Promise<void>((resolveClose, rejectClose) =>
+      httpServer.close((err) => (err ? rejectClose(err) : resolveClose())),
+    );
+  }
 });
