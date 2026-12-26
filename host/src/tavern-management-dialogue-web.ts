@@ -78,6 +78,9 @@ import {
   type TavernEmbeddingPreferenceV1,
   type TavernMemoryCollectionPreferenceCommandV1,
   type TavernMemoryCollectionPreferenceV1,
+  type TavernMemoryCuratePreferenceCommandV1,
+  type TavernMemoryCuratePreferenceV1,
+  type TavernMemoryCurateResultV1,
   type TavernUiLanguagePreferenceCommandV1,
   type TavernUiLanguagePreferenceV1,
   type TavernConnectionCreateCommandV1,
@@ -213,6 +216,11 @@ const MANAGEMENT_EMBEDDING_ROUTES = ["settings.embedding.read", "settings.embedd
 const MANAGEMENT_MEMORY_COLLECTION_ROUTES = [
   "settings.memory-collection.read",
   "settings.memory-collection.update",
+] as const;
+const MANAGEMENT_MEMORY_CURATE_ROUTES = [
+  "memory.curate",
+  "settings.memory-curate.read",
+  "settings.memory-curate.update",
 ] as const;
 /**
  * Optional interface-language extension: only a profile that declares these routes mounts the
@@ -494,6 +502,10 @@ const embeddingPreferenceUpdateValidator = Compile(
 const memoryCollectionPreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernMemoryCollectionPreferenceCommandV1Schema,
 );
+const memoryCurateCommandValidator = Compile(TavernBrowserContractV1.schemas.TavernMemoryCurateCommandV1Schema);
+const memoryCuratePreferenceUpdateValidator = Compile(
+  TavernBrowserContractV1.schemas.TavernMemoryCuratePreferenceCommandV1Schema,
+);
 const uiLanguagePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernUiLanguagePreferenceCommandV1Schema,
 );
@@ -574,6 +586,7 @@ export type TavernManagementDialogueWebOptions = Readonly<{
   managementStateFacade?: TavernManagementStateFacade;
   managementService?: ChatManagementService;
   memoryService?: MemoryManagementService;
+  curateMemories?: () => Promise<TavernMemoryCurateResultV1>;
   worldInfoService?: WorldInfoBindingManagementService;
   /**
    * The one Host-owned player preference record: the companion language and the
@@ -1057,6 +1070,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   const managementStateFacade = options.managementStateFacade;
   const managementService = options.managementService;
   const memoryService = options.memoryService;
+  const curateMemories = options.curateMemories;
   const worldInfoService = options.worldInfoService;
   const playerPreferenceStore = options.playerPreferenceStore;
   const listVoiceOutputDevices = options.listVoiceOutputDevices;
@@ -1141,6 +1155,8 @@ export function createTavernManagementDialogueWebRequestHandler(
       profile.routeIds.includes("settings.embedding.update") ||
       profile.routeIds.includes("settings.memory-collection.read") ||
       profile.routeIds.includes("settings.memory-collection.update") ||
+      profile.routeIds.includes("settings.memory-curate.read") ||
+      profile.routeIds.includes("settings.memory-curate.update") ||
       profile.routeIds.includes("settings.ui-language.read") ||
       profile.routeIds.includes("settings.ui-language.update") ||
       profile.routeIds.includes("settings.sampler.read") ||
@@ -1514,6 +1530,36 @@ export function createTavernManagementDialogueWebRequestHandler(
         TavernBrowserValidatorsV1.TavernMemoryCollectionPreferenceV1Schema,
         "player_preference_store_unavailable",
       ],
+    },
+    {
+      method: "POST",
+      path: "/api/tavern/v1/memory/curate",
+      routeId: "memory.curate",
+      operationId: "memory.curate",
+      available: curateMemories !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: memoryCurateCommandValidator,
+      answer: async () => curateMemories!(),
+      contract: [TavernBrowserValidatorsV1.TavernMemoryCurateResultV1Schema, "memory_read_service_unavailable"],
+    },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/settings/memory-curate",
+      routeId: "settings.memory-curate.update",
+      operationId: "settings.memory-curate.update",
+      available: playerPreferenceStore !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: memoryCuratePreferenceUpdateValidator,
+      answer: async (body) => {
+        const command = body as TavernMemoryCuratePreferenceCommandV1;
+        return memoryCuratePreference(
+          await playerPreferenceStore!.update(command.expectedRevision, {
+            action: "setAutoCurateMemories",
+            enabled: command.autoEnabled,
+          }),
+        );
+      },
+      contract: [TavernBrowserValidatorsV1.TavernMemoryCuratePreferenceV1Schema, "player_preference_store_unavailable"],
     },
     // The write half of the display language above: a separate field from the companion language,
     // accepting only a catalogue the browser ships.
@@ -2062,6 +2108,20 @@ export function createTavernManagementDialogueWebRequestHandler(
           await playerPreferenceStore.read(),
         );
         if (!TavernBrowserValidatorsV1.TavernMemoryCollectionPreferenceV1Schema.Check(preference))
+          throw new Error("player_preference_store_unavailable");
+        return sendJson(response, 200, preference);
+      }
+      if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/memory-curate") {
+        if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
+        if (admitRequest(request, origin) === null) return sendProblem(response, 401, "unauthorized");
+        if (
+          !profile.routeIds.includes("settings.memory-curate.read") ||
+          !profile.operationIds.includes("settings.memory-curate.read") ||
+          playerPreferenceStore === undefined
+        )
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const preference: TavernMemoryCuratePreferenceV1 = memoryCuratePreference(await playerPreferenceStore.read());
+        if (!TavernBrowserValidatorsV1.TavernMemoryCuratePreferenceV1Schema.Check(preference))
           throw new Error("player_preference_store_unavailable");
         return sendJson(response, 200, preference);
       }
@@ -3291,6 +3351,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_APPEARANCE_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_MEMORY_COLLECTION_ROUTES,
+    MANAGEMENT_MEMORY_CURATE_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
     MANAGEMENT_MODEL_PROFILE_ROUTES,
@@ -3326,6 +3387,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_APPEARANCE_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_MEMORY_COLLECTION_ROUTES,
+    MANAGEMENT_MEMORY_CURATE_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
     MANAGEMENT_MODEL_PROFILE_ROUTES,
@@ -3602,6 +3664,10 @@ function memoryCollectionPreference(preference: PlayerPreference): TavernMemoryC
     consent: preference.memoryCollectionConsent ?? "accepted",
     decidedAtMs: preference.memoryCollectionDecidedAtMs ?? null,
   };
+}
+
+function memoryCuratePreference(preference: PlayerPreference): TavernMemoryCuratePreferenceV1 {
+  return { revision: preference.revision, autoEnabled: preference.autoCurateMemories ?? false };
 }
 
 /** The interface-language field group of the one player preference record. */

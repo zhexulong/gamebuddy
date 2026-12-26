@@ -27,7 +27,11 @@ import {
 import { type RuntimeMagicContextRoot, withRuntimeMagicContextRoot } from "../runtime-core.internal.js";
 import { resolveRuntimePaths } from "../runtime-identity.js";
 import { SAVE_VISITS_FILE } from "../save-visit-store.js";
-import { resolveLocalEmbeddingEnabled, resolveMemoryCollectionEnabled } from "../settings/player-preference-store.js";
+import {
+  resolveAutoCurateMemoriesEnabled,
+  resolveLocalEmbeddingEnabled,
+  resolveMemoryCollectionEnabled,
+} from "../settings/player-preference-store.js";
 import { readPhysicalFrictionSummary } from "./stardew/physical-friction-ledger.js";
 
 /**
@@ -236,6 +240,8 @@ export async function reflectCompanionSessionOnce(
   const preferenceEnabled =
     inferredRuntimeRoot !== undefined ? await resolveLocalEmbeddingEnabled(inferredRuntimeRoot) : true;
   const embeddingConfig = resolveHostMagicContextEmbeddingConfig(input.localEmbedding, process.env, preferenceEnabled);
+  const autoCurateEnabled =
+    inferredRuntimeRoot !== undefined ? await resolveAutoCurateMemoriesEnabled(inferredRuntimeRoot) : false;
   const worldExperienceSummary = normalizeWorldExperienceSummary(input.worldExperienceSummary);
   const saveScope = await resolveReflectionSaveScope(input.runtimeCwd, input.saveId, input.totalDays);
   let attempt: CompanionReflectionRun | undefined;
@@ -247,7 +253,13 @@ export async function reflectCompanionSessionOnce(
         async (root) => {
           const planned = plan
             ? await plan(root, { worldExperienceSummary })
-            : await planAgainstRuntimeStore(root, saveScope, embeddingConfig, worldExperienceSummary);
+            : await planAgainstRuntimeStore(
+                root,
+                saveScope,
+                embeddingConfig,
+                worldExperienceSummary,
+                autoCurateEnabled,
+              );
           if (planned.kind === "terminal") return planned.outcome;
           attempt = planned.attempt;
           // A mount that arrived while the store was being resolved already asked this attempt to yield, and the
@@ -350,17 +362,171 @@ export function hasReflectableShortSessionDialogue(db: ReflectionReadableDb): bo
   return sourceRows.some((row) => isUserFingerprint(row.entryFingerprint) && isMeaningfulUserTurn(row.content));
 }
 
-function lastReflectRunAt(db: ReflectionReadableDb, projectIdentity: string): number {
+export const AUTO_CURATE_MEMORY_DELTA_THRESHOLD = 6;
+
+export type CompanionMemoryCurateOutcome = Readonly<{
+  status: "completed" | "not_applicable" | "busy" | "unavailable" | "failed";
+  merged: number;
+  deleted: number;
+  archived: number;
+  detail: string | null;
+}>;
+
+function lastTaskRunAt(db: ReflectionReadableDb, projectIdentity: string, task: "reflect" | "curate"): number {
   if (!hasSqliteTable(db, "task_schedule_state")) return 0;
   try {
     const row = db
-      .prepare(
-        "SELECT last_run_at AS lastRunAt FROM task_schedule_state WHERE project_path = ? AND task = 'reflect' LIMIT 1",
-      )
-      .get(projectIdentity) as { lastRunAt?: unknown } | undefined;
+      .prepare("SELECT last_run_at AS lastRunAt FROM task_schedule_state WHERE project_path = ? AND task = ? LIMIT 1")
+      .get(projectIdentity, task) as { lastRunAt?: unknown } | undefined;
     return typeof row?.lastRunAt === "number" && Number.isFinite(row.lastRunAt) ? row.lastRunAt : 0;
   } catch {
     return 0;
+  }
+}
+
+function lastReflectRunAt(db: ReflectionReadableDb, projectIdentity: string): number {
+  return lastTaskRunAt(db, projectIdentity, "reflect");
+}
+
+function countActiveMemoriesSinceLastCurate(db: ReflectionReadableDb, projectIdentity: string): number {
+  if (!hasSqliteTable(db, "memories")) return 0;
+  try {
+    const since = lastTaskRunAt(db, projectIdentity, "curate");
+    const row = db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM memories WHERE project_path = ? AND status IN ('active', 'permanent') AND created_at > ?",
+      )
+      .get(projectIdentity, since) as { n?: unknown } | undefined;
+    return typeof row?.n === "number" && Number.isFinite(row.n) ? row.n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function readLatestCurateChanges(
+  db: ReflectionReadableDb,
+  projectIdentity: string,
+  sinceMs: number,
+): Readonly<{ merged: number; deleted: number; archived: number }> {
+  if (!hasSqliteTable(db, "dream_runs")) return Object.freeze({ merged: 0, deleted: 0, archived: 0 });
+  try {
+    const row = db
+      .prepare(
+        "SELECT memory_changes_json AS changesJson FROM dream_runs WHERE project_path = ? AND started_at >= ? ORDER BY id DESC LIMIT 1",
+      )
+      .get(projectIdentity, sinceMs) as { changesJson?: unknown } | undefined;
+    if (typeof row?.changesJson !== "string") return Object.freeze({ merged: 0, deleted: 0, archived: 0 });
+    const parsed = JSON.parse(row.changesJson) as { merged?: unknown; deleted?: unknown; archived?: unknown };
+    const safeInt = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : 0);
+    return Object.freeze({
+      merged: safeInt(parsed.merged),
+      deleted: safeInt(parsed.deleted),
+      archived: safeInt(parsed.archived),
+    });
+  } catch {
+    return Object.freeze({ merged: 0, deleted: 0, archived: 0 });
+  }
+}
+
+/**
+ * Manually runs Magic Context's native `curate` task (semantic duplicate merge and hygiene)
+ * against the mounted continuity store without introducing a second deduplication engine.
+ */
+export async function curateCompanionMemories(input: {
+  runtimeCwd: string;
+  runtimeRoot?: string;
+  timeoutMs?: number;
+}): Promise<CompanionMemoryCurateOutcome> {
+  const timeoutMs = input.timeoutMs ?? DEFAULT_REFLECTION_TIMEOUT_MS;
+  const resolvedCwd = resolve(input.runtimeCwd);
+  const inferredRuntimeRoot =
+    input.runtimeRoot ?? (basename(dirname(resolvedCwd)) === "contexts" ? dirname(dirname(resolvedCwd)) : undefined);
+  const preferenceEnabled =
+    inferredRuntimeRoot !== undefined ? await resolveLocalEmbeddingEnabled(inferredRuntimeRoot) : true;
+  const embeddingConfig = resolveHostMagicContextEmbeddingConfig(undefined, process.env, preferenceEnabled);
+  try {
+    return await withRuntimeMagicContextRoot(input.runtimeCwd, async (root) => {
+      const dreamer = (await import("@cortexkit/pi-magic-context/dreamer")) as unknown as DreamerSubpath;
+      const db = dreamer.openRuntimeDatabase();
+      if (db === null) {
+        return Object.freeze({ status: "not_applicable", merged: 0, deleted: 0, archived: 0, detail: null });
+      }
+      const meta = db
+        .prepare(
+          "SELECT cached_m0_project_identity AS identity FROM session_meta WHERE cached_m0_project_identity IS NOT NULL AND cached_m0_project_identity <> '' ORDER BY last_response_time DESC LIMIT 1",
+        )
+        .get() as { identity?: string } | undefined;
+      const projectIdentity = meta?.identity;
+      if (typeof projectIdentity !== "string" || projectIdentity.length === 0) {
+        return Object.freeze({ status: "not_applicable", merged: 0, deleted: 0, archived: 0, detail: null });
+      }
+      const loaded = dreamer.loadPiConfig({ cwd: root.runtimeCwd });
+      const registrationOwner = {};
+      dreamer.registerPiDreamerProject({
+        db,
+        projectDir: root.dataHome,
+        projectIdentity,
+        registrationOwner,
+        harness: "pi",
+        embeddingConfig,
+        memoryEnabled: true,
+        memoryDomain: "ongoing-interaction",
+        gitCommitIndexing: { enabled: false, since_days: 30, max_commits: 200 },
+        config: dreamer.dreamerRunConfig(loaded.config, loaded.config),
+      });
+      const startedAt = Date.now();
+      try {
+        const result = (await withTimeout(timeoutMs, () =>
+          dreamer.runPiDreamForProject(projectIdentity, "curate", registrationOwner),
+        )) as
+          | {
+              ran?: readonly string[];
+              skippedNoWork?: readonly string[];
+              skipped?: readonly string[];
+              deferredBusy?: readonly string[];
+              failed?: readonly string[];
+              failureDetails?: readonly string[];
+              details?: readonly string[];
+            }
+          | null
+          | undefined;
+        if (Array.isArray(result?.failed) && result.failed.length > 0) {
+          const detail = Array.isArray(result.failureDetails)
+            ? result.failureDetails.join("; ").slice(0, 200)
+            : result.failed.join(",");
+          return Object.freeze({ status: "failed", merged: 0, deleted: 0, archived: 0, detail });
+        }
+        if (Array.isArray(result?.deferredBusy) && result.deferredBusy.length > 0) {
+          return Object.freeze({ status: "busy", merged: 0, deleted: 0, archived: 0, detail: null });
+        }
+        if (Array.isArray(result?.ran) && result.ran.includes("curate")) {
+          const counts = readLatestCurateChanges(db, projectIdentity, startedAt);
+          return Object.freeze({ status: "completed", ...counts, detail: null });
+        }
+        const skipDetail = Array.isArray(result?.skipped) ? result.skipped.join("; ").slice(0, 200) : null;
+        return Object.freeze({
+          status: "not_applicable",
+          merged: 0,
+          deleted: 0,
+          archived: 0,
+          detail: skipDetail && skipDetail.length > 0 ? skipDetail : null,
+        });
+      } finally {
+        try {
+          dreamer.unregisterPiDreamerProject({ projectIdentity, registrationOwner });
+        } catch {
+          // Best-effort unregister on exit.
+        }
+      }
+    });
+  } catch (error) {
+    return Object.freeze({
+      status: "failed",
+      merged: 0,
+      deleted: 0,
+      archived: 0,
+      detail: (error instanceof Error ? error.message : String(error)).slice(0, 200),
+    });
   }
 }
 
@@ -378,6 +544,7 @@ async function planAgainstRuntimeStore(
   saveScope: ReflectionSaveScope,
   embeddingConfig: HostMagicContextEmbeddingConfig,
   worldExperienceSummary: string | null,
+  autoCurateEnabled = false,
 ): Promise<CompanionReflectionPlan> {
   // The specifier is spelled here, as a literal, because the production artifact's external-closure gate declares a
   // dynamic import by its emitted argument text and accepts only a canonical JSON string literal or the frozen
@@ -435,6 +602,16 @@ async function planAgainstRuntimeStore(
           | null
           | undefined;
         assertDreamerReflectSucceeded(result);
+        if (
+          autoCurateEnabled &&
+          countActiveMemoriesSinceLastCurate(db, projectIdentity) >= AUTO_CURATE_MEMORY_DELTA_THRESHOLD
+        ) {
+          try {
+            await dreamer.runPiDreamForProject(projectIdentity, "curate", registrationOwner);
+          } catch {
+            // Optional periodic curate must never fail a completed reflection.
+          }
+        }
       },
       // The dreamer's own abort for this registration: it stops the spawned `pi` child through that run's signal.
       abort: (): void => {

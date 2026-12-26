@@ -42,6 +42,31 @@
  */
 
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
+import {
+  createMemorySettingsApiMethods,
+  hasExactKeys,
+  isNonNegativeSafeInteger,
+  isRecord,
+  type TavernMemoryCollectionConsentV1,
+  type TavernMemoryCollectionPreferenceCommandV1,
+  type TavernMemoryCollectionPreferenceV1,
+  type TavernMemoryCuratePreferenceCommandV1,
+  type TavernMemoryCuratePreferenceV1,
+  type TavernMemoryCurateResultV1,
+  type TavernMemoryCurateStatusV1,
+  validateMemoryCollectionPreference as validateMemoryCollectionPrefImpl,
+  validateMemoryCuratePreference as validateMemoryCuratePrefImpl,
+  validateMemoryCurateResult as validateMemoryCurateResultImpl,
+} from "./memory-curate-api";
+export type {
+  TavernMemoryCollectionConsentV1,
+  TavernMemoryCollectionPreferenceCommandV1,
+  TavernMemoryCollectionPreferenceV1,
+  TavernMemoryCuratePreferenceCommandV1,
+  TavernMemoryCuratePreferenceV1,
+  TavernMemoryCurateResultV1,
+  TavernMemoryCurateStatusV1,
+};
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
 // declares, and `i18n-parity-gate` holds the two to each other.
@@ -154,6 +179,7 @@ type TavernBrowserOperationV1 = Readonly<{
     | "chat.create"
     | "chat.select"
     | "memory.mutate"
+    | "memory.curate"
     | "world-info.bind"
     | "world-info.detail"
     | "world-info.create"
@@ -174,6 +200,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "settings.embedding.update"
     | "settings.memory-collection.read"
     | "settings.memory-collection.update"
+    | "settings.memory-curate.read"
+    | "settings.memory-curate.update"
     | "settings.ui-language.read"
     | "settings.ui-language.update"
     | "settings.connection.read"
@@ -223,6 +251,7 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.chat.create"
     | "tavern.operation.chat.select"
     | "tavern.operation.memory.mutate"
+    | "tavern.operation.memory.curate"
     | "tavern.operation.world-info.bind"
     | "tavern.operation.world-info.detail"
     | "tavern.operation.world-info.create"
@@ -243,6 +272,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.settings.embedding.update"
     | "tavern.operation.settings.memory-collection.read"
     | "tavern.operation.settings.memory-collection.update"
+    | "tavern.operation.settings.memory-curate.read"
+    | "tavern.operation.settings.memory-curate.update"
     | "tavern.operation.settings.ui-language.read"
     | "tavern.operation.settings.ui-language.update"
     | "tavern.operation.settings.sampler.read"
@@ -918,17 +949,6 @@ export type TavernEmbeddingPreferenceCommandV1 = Readonly<{
   enabled: boolean;
 }>;
 
-export type TavernMemoryCollectionConsentV1 = "accepted" | "revoked";
-export type TavernMemoryCollectionPreferenceV1 = Readonly<{
-  revision: number;
-  consent: TavernMemoryCollectionConsentV1;
-  decidedAtMs: number | null;
-}>;
-export type TavernMemoryCollectionPreferenceCommandV1 = Readonly<{
-  expectedRevision: number;
-  consent: TavernMemoryCollectionConsentV1;
-}>;
-
 /**
  * Mirrors the Host's TavernUiLanguagePreferenceV1: the language this browser paints its own interface
  * in.
@@ -1459,6 +1479,7 @@ const OPERATION_IDS = [
   "chat.create",
   "chat.select",
   "memory.mutate",
+  "memory.curate",
   "world-info.bind",
   "world-info.detail",
   "world-info.create",
@@ -1479,6 +1500,8 @@ const OPERATION_IDS = [
   "settings.embedding.update",
   "settings.memory-collection.read",
   "settings.memory-collection.update",
+  "settings.memory-curate.read",
+  "settings.memory-curate.update",
   "settings.ui-language.read",
   "settings.ui-language.update",
   "settings.sampler.read",
@@ -1548,6 +1571,7 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.chat.create",
   "tavern.operation.chat.select",
   "tavern.operation.memory.mutate",
+  "tavern.operation.memory.curate",
   "tavern.operation.world-info.bind",
   "tavern.operation.world-info.detail",
   "tavern.operation.world-info.create",
@@ -1568,6 +1592,8 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.settings.embedding.update",
   "tavern.operation.settings.memory-collection.read",
   "tavern.operation.settings.memory-collection.update",
+  "tavern.operation.settings.memory-curate.read",
+  "tavern.operation.settings.memory-curate.update",
   "tavern.operation.settings.ui-language.read",
   "tavern.operation.settings.ui-language.update",
   "tavern.operation.settings.sampler.read",
@@ -1844,8 +1870,6 @@ const GAME_PROMPT_ADDITION_COMMAND_KEYS = ["expectedRevision", "addition"] as co
 const APPEARANCE_PREFERENCE_KEYS = ["revision", "appearance"] as const;
 const APPEARANCE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "appearance"] as const;
 const EMBEDDING_PREFERENCE_KEYS = ["revision", "enabled"] as const;
-const MEMORY_COLLECTION_PREFERENCE_KEYS = ["revision", "consent", "decidedAtMs"] as const;
-const MEMORY_COLLECTION_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "consent"] as const;
 const EMBEDDING_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "enabled"] as const;
 const UI_LANGUAGE_PREFERENCE_KEYS = ["revision", "locale"] as const;
 const UI_LANGUAGE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "locale"] as const;
@@ -1971,21 +1995,6 @@ function isStageStCardImportCommand(value: unknown): value is StageStCardImportC
   return false;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
-  const ownKeys = Object.keys(record);
-  if (ownKeys.length !== keys.length) return false;
-  for (const key of keys) {
-    if (!ownKeys.includes(key)) return false;
-  }
-  return true;
-}
-
 function hasExactKeysWithOptional(
   record: Record<string, unknown>,
   allowed: readonly string[],
@@ -1995,10 +2004,6 @@ function hasExactKeysWithOptional(
   if (ownKeys.length < required.length || ownKeys.length > allowed.length) return false;
   if (!ownKeys.every((key) => allowed.includes(key))) return false;
   return required.every((key) => ownKeys.includes(key));
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isPositiveSafeInteger(value: unknown): value is number {
@@ -3502,28 +3507,11 @@ function isEmbeddingPreferenceCommand(value: unknown): value is TavernEmbeddingP
   );
 }
 
-export function validateMemoryCollectionPreference(value: unknown): TavernMemoryCollectionPreferenceV1 {
-  if (
-    !(
-      isRecord(value) &&
-      hasExactKeys(value, MEMORY_COLLECTION_PREFERENCE_KEYS) &&
-      isNonNegativeSafeInteger(value.revision) &&
-      (value.consent === "accepted" || value.consent === "revoked") &&
-      (value.decidedAtMs === null || isNonNegativeSafeInteger(value.decidedAtMs))
-    )
-  )
-    throw new TavernProtocolError();
-  return value as TavernMemoryCollectionPreferenceV1;
-}
-
-function isMemoryCollectionPreferenceCommand(value: unknown): value is TavernMemoryCollectionPreferenceCommandV1 {
-  return (
-    isRecord(value) &&
-    hasExactKeys(value, MEMORY_COLLECTION_PREFERENCE_COMMAND_KEYS) &&
-    isNonNegativeSafeInteger(value.expectedRevision) &&
-    (value.consent === "accepted" || value.consent === "revoked")
-  );
-}
+const makeCurateProtocolError = () => new TavernProtocolError();
+export const validateMemoryCollectionPreference = (v: unknown) =>
+  validateMemoryCollectionPrefImpl(v, makeCurateProtocolError);
+export const validateMemoryCuratePreference = (v: unknown) => validateMemoryCuratePrefImpl(v, makeCurateProtocolError);
+export const validateMemoryCurateResult = (v: unknown) => validateMemoryCurateResultImpl(v, makeCurateProtocolError);
 
 export function validateUiLanguagePreference(value: unknown): TavernUiLanguagePreferenceV1 {
   if (
@@ -4351,6 +4339,12 @@ export type ManagementPipelineApi = Readonly<{
     command: TavernMemoryCollectionPreferenceCommandV1,
     csrfToken: string,
   ): Promise<TavernMemoryCollectionPreferenceV1>;
+  curateMemories(csrfToken: string): Promise<TavernMemoryCurateResultV1>;
+  readMemoryCuratePreference(): Promise<TavernMemoryCuratePreferenceV1>;
+  updateMemoryCuratePreference(
+    command: TavernMemoryCuratePreferenceCommandV1,
+    csrfToken: string,
+  ): Promise<TavernMemoryCuratePreferenceV1>;
   /**
    * GET /api/platform/v1/locale (browser session; no CSRF header): the language this browser paints its own
    * interface in, or null when the player never chose one.
@@ -4962,30 +4956,7 @@ export function createManagementPipelineApi(
         command,
       );
     },
-    async readMemoryCollectionPreference(): Promise<TavernMemoryCollectionPreferenceV1> {
-      return exchange(
-        fetchLike,
-        "GET",
-        "/api/tavern/v1/settings/memory-collection",
-        200,
-        validateMemoryCollectionPreference,
-      );
-    },
-    async updateMemoryCollectionPreference(
-      command: TavernMemoryCollectionPreferenceCommandV1,
-      csrfToken: string,
-    ): Promise<TavernMemoryCollectionPreferenceV1> {
-      if (!(isMemoryCollectionPreferenceCommand(command) && isOpaqueHandle(csrfToken))) throw new TavernProtocolError();
-      return await exchange(
-        fetchLike,
-        "PUT",
-        "/api/tavern/v1/settings/memory-collection",
-        200,
-        validateMemoryCollectionPreference,
-        { "Content-Type": "application/json", "x-csrf-token": csrfToken },
-        command,
-      );
-    },
+    ...createMemorySettingsApiMethods({ fetchLike, exchange, isOpaqueHandle, makeError: makeCurateProtocolError }),
     async readUiLanguagePreference(): Promise<TavernUiLanguagePreferenceV1> {
       return exchange(fetchLike, "GET", "/api/platform/v1/locale", 200, validateUiLanguagePreference);
     },

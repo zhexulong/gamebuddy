@@ -366,6 +366,7 @@ function appliedPreference(
   if (update.action === "setLocalEmbedding") return { ...next, localEmbeddingEnabled: update.enabled };
   if (update.action === "setMemoryCollectionConsent")
     return { ...next, memoryCollectionConsent: update.consent, memoryCollectionDecidedAtMs: 1 };
+  if (update.action === "setAutoCurateMemories") return { ...next, autoCurateMemories: update.enabled };
   if (update.action === "setSamplingTemperature") return { ...next, samplingTemperature: update.temperature };
   return { ...next, appearance: update.appearance };
 }

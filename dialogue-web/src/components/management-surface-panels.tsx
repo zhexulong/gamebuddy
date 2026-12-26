@@ -45,13 +45,13 @@ import type { ChatLifecycleStatus } from "../chat-lifecycle-statuses.generated";
 import { type ChatModelRoute, readChatModelRoute } from "../chat-model-route";
 import { problemTextWithCode } from "../composed-problem-view";
 import type { Locale, Messages } from "../i18n";
+import { memoryViewOf, useMemoryCurate } from "./memory-curate-controller";
 import {
   type ChatExportV1,
   type ChatTitleV1,
   createManagementPipelineApi,
   MAX_GAME_PROMPT_ADDITION_CHARS,
   type ManagementPipelineApi,
-  type MemoryReadV1,
   SAMPLING_TEMPERATURE_MAX,
   SAMPLING_TEMPERATURE_MIN,
   type TavernAppearancePreferenceV1,
@@ -1234,26 +1234,6 @@ export function ChatsSurfacePanel({
   );
 }
 
-function memoryViewOf(result: MemoryReadV1): MemoryView {
-  const sharedPremises = result.sharedPremises ?? [];
-  return result.memories.length === 0
-    ? {
-        kind: "empty",
-        projectionRevision: result.projectionRevision,
-        chapters: result.chapters,
-        sharedPremises,
-        notes: result.notes,
-      }
-    : {
-        kind: "ready",
-        rows: result.memories,
-        projectionRevision: result.projectionRevision,
-        chapters: result.chapters,
-        sharedPremises,
-        notes: result.notes,
-      };
-}
-
 /**
  * The Memory panel: the player's authoring surface over `memory.mutate`.
  *
@@ -1318,6 +1298,14 @@ export function MemorySurfacePanel({
       active = false;
     };
   }, [api, turnIdentity]);
+  const curate = useMemoryCurate({
+    api,
+    csrfToken,
+    labels,
+    onRefreshAfterCurate: async () => setView(memoryViewOf(await api.readMemory())),
+    onNotice: report,
+    formatError: (error) => problemTextWithCode(labels.failure, error, labels),
+  });
 
   const refresh = (): void => {
     setView((current) => (current.kind === "ready" || current.kind === "empty" ? current : { kind: "loading" }));
@@ -1390,6 +1378,11 @@ export function MemorySurfacePanel({
         onRefresh={refresh}
         mutationAvailable={mutationAvailable}
         onMutate={mutate}
+        onCurate={curate.handleCurate}
+        curating={curate.curating}
+        autoCurateEnabled={curate.autoCurateEnabled}
+        autoCurateSaving={curate.autoCurateSaving}
+        onToggleAutoCurate={curate.handleToggleAutoCurate}
       />
     </>
   );

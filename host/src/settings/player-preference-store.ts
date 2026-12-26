@@ -202,6 +202,8 @@ export type PlayerPreference = Readonly<{
   memoryCollectionConsent?: "accepted" | "revoked";
   /** Timestamp of the player's last memory-collection consent choice, or null if never changed. */
   memoryCollectionDecidedAtMs?: number | null;
+  /** Whether background reflection periodically runs native Magic Context curate after new memories accumulate; defaults to false. */
+  autoCurateMemories?: boolean;
 }>;
 
 /**
@@ -221,6 +223,7 @@ export type PlayerPreferenceUpdate =
   | Readonly<{ action: "setUiLocale"; uiLocale: UiLocale }>
   | Readonly<{ action: "setLocalEmbedding"; enabled: boolean }>
   | Readonly<{ action: "setMemoryCollectionConsent"; consent: "accepted" | "revoked" }>
+  | Readonly<{ action: "setAutoCurateMemories"; enabled: boolean }>
   | Readonly<{ action: "setSamplingTemperature"; temperature: SamplingTemperature }>;
 
 type StoredPlayerPreference = Readonly<{
@@ -239,6 +242,7 @@ type StoredPlayerPreference = Readonly<{
   localEmbeddingEnabled: boolean;
   memoryCollectionConsent: "accepted" | "revoked";
   memoryCollectionDecidedAtMs: number | null;
+  autoCurateMemories: boolean;
   samplingTemperature: SamplingTemperature;
 }>;
 
@@ -368,6 +372,10 @@ export async function resolveMemoryCollectionEnabled(runtimeRoot: string): Promi
   return (pref.memoryCollectionConsent ?? "accepted") === "accepted";
 }
 
+export async function resolveAutoCurateMemoriesEnabled(runtimeRoot: string): Promise<boolean> {
+  return (await new PlayerPreferenceStore(playerPreferencePath(runtimeRoot)).read()).autoCurateMemories ?? false;
+}
+
 const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   schemaVersion: PLAYER_PREFERENCE_SCHEMA_VERSION,
   revision: 0,
@@ -384,6 +392,7 @@ const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   localEmbeddingEnabled: true,
   memoryCollectionConsent: "accepted",
   memoryCollectionDecidedAtMs: null,
+  autoCurateMemories: false,
   samplingTemperature: null,
 });
 
@@ -426,6 +435,8 @@ function applyPreferenceUpdate(
         memoryCollectionConsent: update.consent,
         memoryCollectionDecidedAtMs: Date.now(),
       });
+    case "setAutoCurateMemories":
+      return Object.freeze({ ...current, revision, autoCurateMemories: update.enabled });
     case "setSamplingTemperature":
       return Object.freeze({ ...current, revision, samplingTemperature: update.temperature });
   }
@@ -447,6 +458,7 @@ function project(value: StoredPlayerPreference): PlayerPreference {
     localEmbeddingEnabled: value.localEmbeddingEnabled,
     memoryCollectionConsent: value.memoryCollectionConsent,
     memoryCollectionDecidedAtMs: value.memoryCollectionDecidedAtMs,
+    autoCurateMemories: value.autoCurateMemories,
     samplingTemperature: value.samplingTemperature,
   });
 }
@@ -471,11 +483,13 @@ function validateStored(value: unknown): StoredPlayerPreference {
   const hasLocalEmbeddingEnabled = record(value) && Object.hasOwn(value, "localEmbeddingEnabled");
   const hasMemoryCollectionConsent = record(value) && Object.hasOwn(value, "memoryCollectionConsent");
   const hasMemoryCollectionDecidedAtMs = record(value) && Object.hasOwn(value, "memoryCollectionDecidedAtMs");
+  const hasAutoCurateMemories = record(value) && Object.hasOwn(value, "autoCurateMemories");
   const expectedKeys = [
     ...STORED_PLAYER_PREFERENCE_KEYS,
     ...(hasLocalEmbeddingEnabled ? ["localEmbeddingEnabled"] : []),
     ...(hasMemoryCollectionConsent ? ["memoryCollectionConsent"] : []),
     ...(hasMemoryCollectionDecidedAtMs ? ["memoryCollectionDecidedAtMs"] : []),
+    ...(hasAutoCurateMemories ? ["autoCurateMemories"] : []),
   ];
   if (
     !record(value) ||
@@ -496,6 +510,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
       value.memoryCollectionConsent !== "accepted" &&
       value.memoryCollectionConsent !== "revoked") ||
     (hasMemoryCollectionDecidedAtMs && !isDecisionTimeOrNull(value.memoryCollectionDecidedAtMs)) ||
+    (hasAutoCurateMemories && typeof value.autoCurateMemories !== "boolean") ||
     !isSamplingTemperature(value.samplingTemperature) ||
     !hasExactKeys(value, expectedKeys)
   )
@@ -532,6 +547,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
     memoryCollectionDecidedAtMs: hasMemoryCollectionDecidedAtMs
       ? (value.memoryCollectionDecidedAtMs as number | null)
       : null,
+    autoCurateMemories: hasAutoCurateMemories ? (value.autoCurateMemories as boolean) : false,
     samplingTemperature: value.samplingTemperature as SamplingTemperature,
   });
 }
@@ -570,6 +586,9 @@ function isUpdate(value: unknown): value is PlayerPreferenceUpdate {
   }
   if (value.action === "setMemoryCollectionConsent") {
     return hasExactKeys(value, ["action", "consent"]) && (value.consent === "accepted" || value.consent === "revoked");
+  }
+  if (value.action === "setAutoCurateMemories") {
+    return hasExactKeys(value, ["action", "enabled"]) && typeof value.enabled === "boolean";
   }
   if (value.action === "setSamplingTemperature") {
     return hasExactKeys(value, ["action", "temperature"]) && isSamplingTemperature(value.temperature);

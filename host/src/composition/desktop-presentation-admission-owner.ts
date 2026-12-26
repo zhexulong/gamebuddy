@@ -1,5 +1,6 @@
 import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { companionReflectionRuntimeCwd, curateCompanionMemories } from "./companion-session-reflection.js";
 
 import { identityProfileMetadata, readIdentityProfile } from "../identity-profile.js";
 import {
@@ -315,6 +316,11 @@ function createTavernManagementDomains(
   owned.push(managementService);
   const memoryService = createMemoryManagementService({ manifest, lease, profile });
   owned.push(memoryService);
+  const curateMemories = async () =>
+    curateCompanionMemories({
+      runtimeCwd: companionReflectionRuntimeCwd(manifest, lease.chatSurfaceSessionId),
+      runtimeRoot: manifest.runtimeRoot,
+    });
   // The one Host-owned Chat/Game model profile record (design/28 §2.3). It is
   // the same durable `settings/model-profiles.json` the Chat and Game runtime
   // construction reads at mount, so a profile saved here is the exact profile
@@ -899,6 +905,7 @@ function createTavernManagementDomains(
     domains: Object.freeze({
       managementService,
       memoryService,
+      curateMemories,
       worldInfoService,
       modelProfileStore,
       playerPreferenceStore,
@@ -1444,6 +1451,9 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.embedding.update",
       "settings.memory-collection.read",
       "settings.memory-collection.update",
+      "settings.memory-curate.read",
+      "settings.memory-curate.update",
+      "memory.curate",
       "settings.ui-language.read",
       "settings.ui-language.update",
       "settings.connection.read",
@@ -1559,6 +1569,9 @@ export function composeTavernManagementProfile(): ComposedTavernProfile {
       "settings.embedding.update",
       "settings.memory-collection.read",
       "settings.memory-collection.update",
+      "settings.memory-curate.read",
+      "settings.memory-curate.update",
+      "memory.curate",
       "settings.ui-language.read",
       "settings.ui-language.update",
       "settings.connection.read",

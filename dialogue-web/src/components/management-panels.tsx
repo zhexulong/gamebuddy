@@ -23,11 +23,18 @@ import {
 } from "../management-pipeline-api";
 import { CONNECTION_THINKING_LEVELS as MODEL_PROFILE_THINKING_LEVEL_SUGGESTIONS } from "../model-thinking-levels.generated";
 import { useArmedConfirmation } from "./armed-confirmation";
+import {
+  MemoryCurateAutoToggle,
+  MemoryCurateButton,
+  memoryNotebookReading,
+  memoryNotebookState,
+} from "./memory-curate-controls";
+export { memoryNotebookReading, memoryNotebookState };
 import { CONNECTION_API_SHAPE_LABELS } from "./connection-api-shape-labels";
 import { connectionModelOptions } from "./connection-model-options";
 import { fieldError } from "./field-error";
 import { isImeProcessingKey, preventImeFormSubmit } from "./ime-composition";
-import { type MemoryNotebookLabels, memoryNotebookLabels } from "./memory-notebook-labels";
+import { memoryNotebookLabels } from "./memory-notebook-labels";
 import {
   MEMORY_CREATE_REFUSAL_ID,
   memoryChapterFieldId,
@@ -1730,65 +1737,6 @@ const MEMORY_TITLE_ID = "tavern-memory-title";
  * field can say it beside the text it kept.
  */
 
-/**
- * Which of the read's states a view is.
- *
- * A `switch` rather than a chain of ternaries, because the chain's last arm was `ready`: every member
- * nobody had thought about was silently reported as a read that found a notebook, and `idle` - the one
- * state in which nothing has been read at all - was the member that fell through it. An exhaustive
- * switch makes a forgotten member a compile error instead.
- */
-export function memoryNotebookState(memoryView: MemoryView): MemoryReadState {
-  switch (memoryView.kind) {
-    case "idle":
-      return "unknown";
-    case "loading":
-      return "loading";
-    case "unavailable":
-      return "unavailable";
-    case "error":
-      return "error";
-    case "empty":
-      return "empty";
-    case "ready":
-      return "ready";
-    default:
-      return assertNever(memoryView);
-  }
-}
-
-/**
- * The notebook card's sentence, and the count it may print, for one state.
- *
- * `count` is `null` for every state no read produced the rows in - `unknown`, `loading`,
- * `unavailable`, `error` - so the card cannot print a number nobody measured. The empty and ready
- * sentences both carry their figure as text, because a count that exists only as an element attribute
- * is not something a player can read.
- */
-export function memoryNotebookReading(
-  state: MemoryReadState,
-  rows: number,
-  notebook: MemoryNotebookLabels,
-  loadingText: string,
-): Readonly<{ text: string; count: number | null }> {
-  switch (state) {
-    case "unknown":
-      return { text: notebook.unknown, count: null };
-    case "loading":
-      return { text: loadingText, count: null };
-    case "unavailable":
-      return { text: notebook.unavailable, count: null };
-    case "error":
-      return { text: notebook.failed, count: null };
-    case "empty":
-      return { text: notebook.empty.replace("{{count}}", String(rows)), count: rows };
-    case "ready":
-      return { text: notebook.count.replace("{{count}}", String(rows)), count: rows };
-    default:
-      return assertNever(state);
-  }
-}
-
 export function MemoryPanel({
   memoryView,
   labels,
@@ -1796,6 +1744,11 @@ export function MemoryPanel({
   onRefresh,
   mutationAvailable,
   onMutate,
+  onCurate,
+  curating = false,
+  autoCurateEnabled = null,
+  autoCurateSaving = false,
+  onToggleAutoCurate,
 }: Readonly<{
   memoryView: MemoryView;
   labels: ReturnType<typeof messages>;
@@ -1820,6 +1773,11 @@ export function MemoryPanel({
       | { operation: "shared_premises_pause"; saveId: string; paused: boolean }
       | { operation: "shared_premises_lock"; saveId: string; locked: boolean },
   ) => Promise<MemoryMutationOutcome>;
+  onCurate?: () => void;
+  curating?: boolean;
+  autoCurateEnabled?: boolean | null;
+  autoCurateSaving?: boolean;
+  onToggleAutoCurate?: (enabled: boolean) => void;
 }>): ReactElement {
   const statusText = (status: string, pinned: boolean, origin: string): string => {
     const base = MEMORY_STATUS_LABELS[status]?.[locale === "zh-CN" ? "zh" : "en"] ?? status;
@@ -1902,9 +1860,19 @@ export function MemoryPanel({
         <h2 className="tavern-memory-title" id={MEMORY_TITLE_ID}>
           {notebook.title}
         </h2>
-        <button type="button" className="small-button" onClick={onRefresh} title={labels.refreshMemory}>
-          {labels.refreshMemory}
-        </button>
+        <div className="tavern-memory-header-actions">
+          {onCurate !== undefined && (
+            <MemoryCurateButton
+              labels={labels}
+              onCurate={onCurate}
+              curating={curating}
+              disabled={memoryView.kind !== "ready"}
+            />
+          )}
+          <button type="button" className="small-button" onClick={onRefresh} title={labels.refreshMemory}>
+            {labels.refreshMemory}
+          </button>
+        </div>
       </div>
       {/*
         The notebook card: the notebook, its promise, and the real accumulated
@@ -1921,6 +1889,14 @@ export function MemoryPanel({
         >
           {notebookReading.text}
         </p>
+        {onToggleAutoCurate !== undefined && autoCurateEnabled !== null && (
+          <MemoryCurateAutoToggle
+            labels={labels}
+            enabled={autoCurateEnabled}
+            saving={autoCurateSaving}
+            onToggle={onToggleAutoCurate}
+          />
+        )}
       </aside>
       <SharedPremisesSection
         entries={sharedPremises}

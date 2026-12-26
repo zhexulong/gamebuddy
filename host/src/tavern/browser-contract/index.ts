@@ -1,6 +1,18 @@
 import { type Static, type TSchema, Type } from "typebox";
 import { Compile, type Validator } from "typebox/compile";
 import { Format } from "typebox/format";
+import {
+  buildMemoryMutationCommandSchema,
+  TavernMemoryCollectionConsentV1Schema,
+  TavernMemoryCollectionPreferenceCommandV1Schema,
+  TavernMemoryCollectionPreferenceV1Schema,
+  TavernMemoryCurateCommandV1Schema,
+  TavernMemoryCuratePreferenceCommandV1Schema,
+  TavernMemoryCuratePreferenceV1Schema,
+  TavernMemoryCurateResultV1Schema,
+  TavernMemoryCurateStatusV1Schema,
+} from "./memory-curate-contract.js";
+export * from "./memory-curate-contract.js";
 
 import { ST_CARD_DECODER_LIMITS_V1 } from "../compatibility-manifest.v1.js";
 import { PRESET_NOT_APPLIED_CODES } from "../../tavern/preset-sampling.js";
@@ -533,115 +545,7 @@ export const MemoryReadV1Schema = strictObject({
  * vendor-owned state-token CAS. No provider, Pi session, receipt or evidence
  * fact is expressible by this command.
  */
-export const MemoryMutationCommandV1Schema = Type.Union([
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("create"),
-    expectedProjectionRevision: OpaqueHandle,
-    content: MemoryText,
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("update"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-    content: MemoryText,
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("archive"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  /** Restore an archived Memory row back to `active`. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("restore"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  /** Permanently remove a Memory row along with its embeddings and FTS entries. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("delete"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  /** Replace a chapter's body with the player's words; the fold's own span and title do not move. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("update_chapter"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-    content: MemoryText,
-  }),
-  /** Remove a chapter: a tombstone, so the span stays covered and a later fold cannot re-derive it. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("delete_chapter"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("shared_premises_edit"),
-    expectedProjectionRevision: OpaqueHandle,
-    saveId: Type.String({ minLength: 1, maxLength: 256 }),
-    content: MemoryText,
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("shared_premises_pause"),
-    expectedProjectionRevision: OpaqueHandle,
-    saveId: Type.String({ minLength: 1, maxLength: 256 }),
-    paused: Type.Boolean(),
-  }),
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("shared_premises_lock"),
-    expectedProjectionRevision: OpaqueHandle,
-    saveId: Type.String({ minLength: 1, maxLength: 256 }),
-    locked: Type.Boolean(),
-  }),
-  /**
-   * Lock a Memory row: a locked row is `permanent`, so the companion's own lifecycle may not archive,
-   * supersede or otherwise rewrite it. The lock is the player's; only the player's panel can set it.
-   */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("pin"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  /** Release a lock the player set: the row returns to `active`. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("unpin"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  /** Remove one of the companion's ongoing notes: the note leaves the active pool as a dismissal. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("dismiss_note"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  /** Lock an ongoing note: exempt from the day-count drain the companion's own life clock applies. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("lock_note"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-  /** Release the lock: the note returns to the ordinary bounded drain. */
-  strictObject({
-    apiVersion: ApiVersion,
-    operation: Type.Literal("unlock_note"),
-    expectedProjectionRevision: OpaqueHandle,
-    handle: OpaqueHandle,
-  }),
-]);
+export const MemoryMutationCommandV1Schema = buildMemoryMutationCommandSchema(ApiVersion, OpaqueHandle, MemoryText);
 /**
  * Reviewed ST-card import pipeline (design/28 Import/export row).
  *
@@ -1131,6 +1035,7 @@ const OperationId = Type.Union([
   Type.Literal("draft.discard"),
   Type.Literal("chat.rename"),
   Type.Literal("memory.mutate"),
+  Type.Literal("memory.curate"),
   Type.Literal("world-info.bind"),
   Type.Literal("world-info.detail"),
   Type.Literal("world-info.create"),
@@ -1194,6 +1099,8 @@ const OperationId = Type.Union([
   Type.Literal("settings.embedding.update"),
   Type.Literal("settings.memory-collection.read"),
   Type.Literal("settings.memory-collection.update"),
+  Type.Literal("settings.memory-curate.read"),
+  Type.Literal("settings.memory-curate.update"),
   Type.Literal("settings.ui-language.read"),
   Type.Literal("settings.ui-language.update"),
   Type.Literal("settings.connection.read"),
@@ -1222,6 +1129,7 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.draft.discard"),
   Type.Literal("tavern.operation.rename"),
   Type.Literal("tavern.operation.memory.mutate"),
+  Type.Literal("tavern.operation.memory.curate"),
   Type.Literal("tavern.operation.world-info.bind"),
   Type.Literal("tavern.operation.world-info.detail"),
   Type.Literal("tavern.operation.world-info.create"),
@@ -1268,6 +1176,8 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.settings.embedding.update"),
   Type.Literal("tavern.operation.settings.memory-collection.read"),
   Type.Literal("tavern.operation.settings.memory-collection.update"),
+  Type.Literal("tavern.operation.settings.memory-curate.read"),
+  Type.Literal("tavern.operation.settings.memory-curate.update"),
   Type.Literal("tavern.operation.settings.sampler.read"),
   Type.Literal("tavern.operation.settings.sampler.update"),
   Type.Literal("tavern.operation.settings.ui-language.read"),
@@ -2583,17 +2493,6 @@ export const TavernEmbeddingPreferenceCommandV1Schema = strictObject({
   enabled: Type.Boolean(),
 });
 
-export const TavernMemoryCollectionConsentV1Schema = Type.Union([Type.Literal("accepted"), Type.Literal("revoked")]);
-export const TavernMemoryCollectionPreferenceV1Schema = strictObject({
-  revision: Revision,
-  consent: TavernMemoryCollectionConsentV1Schema,
-  decidedAtMs: Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]),
-});
-export const TavernMemoryCollectionPreferenceCommandV1Schema = strictObject({
-  expectedRevision: Revision,
-  consent: TavernMemoryCollectionConsentV1Schema,
-});
-
 /**
  * The interface's own display language: one of the catalogues this product ships.
  *
@@ -3828,6 +3727,44 @@ const RouteDescriptors = Object.freeze([
     success: { status: 200, contentType: "application/json", schema: TavernMemoryCollectionPreferenceV1Schema },
   }),
   route({
+    routeId: "memory.curate",
+    method: "POST",
+    path: "/api/tavern/v1/memory/curate",
+    operationId: "memory.curate",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernMemoryCurateCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernMemoryCurateResultV1Schema },
+  }),
+  route({
+    routeId: "settings.memory-curate.read",
+    method: "GET",
+    path: "/api/tavern/v1/settings/memory-curate",
+    operationId: "settings.memory-curate.read",
+    ...BrowserSessionRouteFields,
+    success: { status: 200, contentType: "application/json", schema: TavernMemoryCuratePreferenceV1Schema },
+  }),
+  route({
+    routeId: "settings.memory-curate.update",
+    method: "PUT",
+    path: "/api/tavern/v1/settings/memory-curate",
+    operationId: "settings.memory-curate.update",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: TavernMemoryCuratePreferenceCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: TavernMemoryCuratePreferenceV1Schema },
+  }),
+  route({
     routeId: "settings.ui-language.read",
     method: "GET",
     path: "/api/tavern/v1/settings/ui-language",
@@ -4492,6 +4429,11 @@ export const TavernBrowserContractV1 = Object.freeze({
     TavernMemoryCollectionConsentV1Schema,
     TavernMemoryCollectionPreferenceV1Schema,
     TavernMemoryCollectionPreferenceCommandV1Schema,
+    TavernMemoryCuratePreferenceV1Schema,
+    TavernMemoryCuratePreferenceCommandV1Schema,
+    TavernMemoryCurateStatusV1Schema,
+    TavernMemoryCurateCommandV1Schema,
+    TavernMemoryCurateResultV1Schema,
     TavernUiLanguagePreferenceV1Schema,
     TavernUiLanguagePreferenceCommandV1Schema,
     TavernStateSnapshotV1Schema,
@@ -4647,9 +4589,6 @@ export type TavernAppearancePreferenceV1 = Static<typeof TavernAppearancePrefere
 export type TavernAppearancePreferenceCommandV1 = Static<typeof TavernAppearancePreferenceCommandV1Schema>;
 export type TavernEmbeddingPreferenceV1 = Static<typeof TavernEmbeddingPreferenceV1Schema>;
 export type TavernEmbeddingPreferenceCommandV1 = Static<typeof TavernEmbeddingPreferenceCommandV1Schema>;
-export type TavernMemoryCollectionConsentV1 = Static<typeof TavernMemoryCollectionConsentV1Schema>;
-export type TavernMemoryCollectionPreferenceV1 = Static<typeof TavernMemoryCollectionPreferenceV1Schema>;
-export type TavernMemoryCollectionPreferenceCommandV1 = Static<typeof TavernMemoryCollectionPreferenceCommandV1Schema>;
 export type TavernUiLocaleV1 = Static<typeof TavernUiLocaleV1Schema>;
 export type TavernUiLanguagePreferenceV1 = Static<typeof TavernUiLanguagePreferenceV1Schema>;
 export type TavernUiLanguagePreferenceCommandV1 = Static<typeof TavernUiLanguagePreferenceCommandV1Schema>;
