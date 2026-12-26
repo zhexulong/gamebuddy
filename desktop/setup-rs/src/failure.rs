@@ -29,6 +29,29 @@ impl SetupFailure {
         }
     }
 
+    pub fn support_code(self) -> &'static str {
+        match self {
+            SetupFailure::None => "",
+            SetupFailure::UsageInvalid => "[E-USAGE]",
+            SetupFailure::PayloadUnavailable => "[E-PAYLOAD]",
+            SetupFailure::ProgramRootUnavailable => "[E-ROOT]",
+            SetupFailure::RegistrationUnavailable => "[E-REGISTRY]",
+            SetupFailure::UninstallUnavailable => "[E-UNINSTALL]",
+            SetupFailure::ProductRunning => "[E-LOCK]",
+            SetupFailure::Unhandled => "[E-UNKNOWN]",
+        }
+    }
+
+    pub fn dialog_message_with_support_code(self) -> String {
+        let message = self.dialog_message();
+        let support_code = self.support_code();
+        if support_code.is_empty() {
+            message.to_owned()
+        } else {
+            format!("{message}\n\n支持代码：{support_code}")
+        }
+    }
+
     pub fn dialog_title(self) -> &'static str {
         match self {
             SetupFailure::None => SUCCESS_DIALOG_TITLE,
@@ -206,5 +229,34 @@ mod tests {
         assert!(running_message.contains("右键"));
         assert!(running_message.contains("托盘"));
         assert!(running_message.contains("退出"));
+    }
+
+    #[test]
+    fn interactive_failure_dialogs_include_short_support_codes() {
+        let cases = [
+            (SetupFailure::UsageInvalid, "[E-USAGE]"),
+            (SetupFailure::PayloadUnavailable, "[E-PAYLOAD]"),
+            (SetupFailure::ProgramRootUnavailable, "[E-ROOT]"),
+            (SetupFailure::RegistrationUnavailable, "[E-REGISTRY]"),
+            (SetupFailure::UninstallUnavailable, "[E-UNINSTALL]"),
+            (SetupFailure::ProductRunning, "[E-LOCK]"),
+            (SetupFailure::Unhandled, "[E-UNKNOWN]"),
+        ];
+        let mut seen = std::collections::HashSet::new();
+        for (failure, expected_code) in cases {
+            assert_eq!(failure.support_code(), expected_code);
+            assert!(seen.insert(expected_code));
+            let dialog = failure.dialog_message_with_support_code();
+            assert!(dialog.contains(&format!("支持代码：{expected_code}")));
+            assert!(dialog.contains(failure.dialog_message()));
+        }
+        assert_eq!(SetupFailure::None.support_code(), "");
+        assert_eq!(
+            SetupFailure::None.dialog_message_with_support_code(),
+            SetupFailure::None.dialog_message()
+        );
+        assert!(!SetupFailure::None
+            .dialog_message_with_support_code()
+            .contains("支持代码"));
     }
 }

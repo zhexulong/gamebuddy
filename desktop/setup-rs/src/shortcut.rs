@@ -1,11 +1,13 @@
+use crate::layout::PRODUCT_DISPLAY_NAME;
 use crate::win;
 use std::ffi::c_void;
 use std::fs;
 use std::path::Path;
 use std::ptr;
 
-pub const SHORTCUT_FILE_NAME: &str = "星露谷AI伴侣.lnk";
-const SHORTCUT_DESCRIPTION: &str = "星露谷AI伴侣";
+pub const SHORTCUT_FILE_NAME: &str = "GameBuddy.lnk";
+pub const SHORTCUT_DESCRIPTION: &str = PRODUCT_DISPLAY_NAME;
+pub const SHORTCUT_CREATION_FAILED_DIAGNOSTIC: &str = "shortcut:create_failed";
 
 const CLSID_SHELL_LINK: win::Guid = win::Guid {
     data1: 0x0002_1401,
@@ -324,6 +326,26 @@ mod tests {
         assert!(!shortcut.exists());
         remove(&desktop);
         assert!(!shortcut.exists());
+    }
+
+    #[test]
+    fn shortcut_display_name_unifies_with_interactive_product_dialogs() {
+        use super::{SHORTCUT_CREATION_FAILED_DIAGNOSTIC, SHORTCUT_DESCRIPTION};
+        use crate::failure::SetupFailure;
+        use crate::layout::PRODUCT_DISPLAY_NAME;
+        assert_eq!(PRODUCT_DISPLAY_NAME, "GameBuddy");
+        assert_eq!(SHORTCUT_FILE_NAME, format!("{PRODUCT_DISPLAY_NAME}.lnk"));
+        assert_eq!(SHORTCUT_DESCRIPTION, PRODUCT_DISPLAY_NAME);
+        assert_eq!(
+            SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
+            "shortcut:create_failed"
+        );
+        assert!(SetupFailure::None
+            .dialog_title()
+            .contains(PRODUCT_DISPLAY_NAME));
+        assert!(SetupFailure::ProductRunning
+            .dialog_title()
+            .contains(PRODUCT_DISPLAY_NAME));
     }
 
     #[test]

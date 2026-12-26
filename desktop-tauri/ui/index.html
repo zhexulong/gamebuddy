@@ -7,6 +7,7 @@
     <style>
       :root {
         --bg: #131518;
+        --card: #202226;
         --fg: #f1f2f5;
         --muted: #969aa0;
         --track: rgba(220, 174, 100, 0.16);
@@ -16,11 +17,12 @@
 
       @media (prefers-color-scheme: light) {
         :root {
-          --bg: #f6f4f0;
+          --bg: #f8f9fa;
+          --card: #ffffff;
           --fg: #1c1e22;
           --muted: #5f636a;
           --track: rgba(111, 77, 16, 0.14);
-          --bar: #8c6218;
+          --bar: #6f4d10;
         }
       }
 
@@ -35,6 +37,7 @@
         margin: 0;
         padding: 0;
         width: 100%;
+        height: 100%;
         min-height: 100dvh;
         background-color: var(--bg);
         color: var(--fg);
@@ -44,6 +47,7 @@
 
       main {
         min-height: 100%;
+        height: 100%;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -162,12 +166,12 @@
       </svg>
       <div class="copy">
         <h1>GameBuddy</h1>
-        <p role="status" aria-live="polite">正在准备本地会话环境…</p>
+        <p role="status" aria-live="polite">正在叫醒你的伙伴…</p>
       </div>
       <div class="progress-track" aria-hidden="true">
         <div class="progress-bar"></div>
       </div>
-      <p class="stalled-hint">如果启动时间过长，请右键右下角托盘图标并选择“退出”，然后从桌面快捷方式重新打开 GameBuddy。</p>
+      <p class="stalled-hint">如果等待时间有点久：右键点击右下角托盘里的 GameBuddy 图标并选择“退出”，然后从桌面快捷方式重新打开一次。</p>
     </main>
   </body>
 </html>

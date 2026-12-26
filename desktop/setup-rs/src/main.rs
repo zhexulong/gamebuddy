@@ -10,6 +10,8 @@ use std::path::Path;
 const MB_ICONERROR: u32 = 0x0000_0010;
 const MB_ICONWARNING: u32 = 0x0000_0030;
 const MB_ICONINFORMATION: u32 = 0x0000_0040;
+const PROGRESS_WINDOW_TITLE: &str = "GameBuddy 安装";
+const PROGRESS_STATUS_TEXT: &str = "正在安装 GameBuddy…";
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -46,8 +48,7 @@ fn run_interactive() -> i32 {
     if std::env::var_os(flow::CLEANUP_PLAN_ENV).is_some() {
         return run_cli(Vec::new());
     }
-    let mut silent = |_line: &str| {};
-    match execute_with_emit(Vec::new(), &mut silent) {
+    match run_interactive_install() {
         Ok(()) => {
             show_dialog(SetupFailure::None);
             0
@@ -57,6 +58,29 @@ fn run_interactive() -> i32 {
             1
         }
     }
+}
+
+#[cfg(windows)]
+fn run_interactive_install() -> SetupResult<()> {
+    let mut progress = ProgressWindow::show(PROGRESS_WINDOW_TITLE, PROGRESS_STATUS_TEXT);
+    let worker = std::thread::spawn(|| {
+        let mut silent = |_line: &str| {};
+        execute_with_emit(Vec::new(), &mut silent)
+    });
+    while !worker.is_finished() {
+        progress.pump();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    progress.close();
+    worker
+        .join()
+        .unwrap_or_else(|_| Err(SetupError::new(SetupFailure::Unhandled)))
+}
+
+#[cfg(not(windows))]
+fn run_interactive_install() -> SetupResult<()> {
+    let mut silent = |_line: &str| {};
+    execute_with_emit(Vec::new(), &mut silent)
 }
 
 fn execute(args: Vec<OsString>) -> SetupResult<()> {
@@ -103,9 +127,222 @@ fn dialog_icon(failure: SetupFailure) -> u32 {
 fn show_dialog(failure: SetupFailure) {
     message_box(
         failure.dialog_title(),
-        failure.dialog_message(),
+        &failure.dialog_message_with_support_code(),
         dialog_icon(failure),
     );
+}
+
+#[cfg(windows)]
+type Hwnd = *mut core::ffi::c_void;
+
+#[cfg(windows)]
+#[repr(C)]
+struct WndClassW {
+    style: u32,
+    wnd_proc: Option<unsafe extern "system" fn(Hwnd, u32, usize, isize) -> isize>,
+    cls_extra: i32,
+    wnd_extra: i32,
+    instance: *mut core::ffi::c_void,
+    icon: *mut core::ffi::c_void,
+    cursor: *mut core::ffi::c_void,
+    background: *mut core::ffi::c_void,
+    menu_name: *const u16,
+    class_name: *const u16,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct Msg {
+    hwnd: Hwnd,
+    message: u32,
+    w_param: usize,
+    l_param: isize,
+    time: u32,
+    point_x: i32,
+    point_y: i32,
+}
+
+#[cfg(windows)]
+struct ProgressWindow {
+    hwnd: Hwnd,
+    class_name: Vec<u16>,
+    instance: *mut core::ffi::c_void,
+}
+
+#[cfg(windows)]
+impl ProgressWindow {
+    fn show(title: &str, status: &str) -> Self {
+        let class_name: Vec<u16> = "GameBuddySetupProgress"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+        let class = WndClassW {
+            style: 0,
+            wnd_proc: Some(progress_window_proc),
+            cls_extra: 0,
+            wnd_extra: 0,
+            instance,
+            icon: std::ptr::null_mut(),
+            cursor: std::ptr::null_mut(),
+            background: 16usize as *mut core::ffi::c_void,
+            menu_name: std::ptr::null(),
+            class_name: class_name.as_ptr(),
+        };
+        unsafe {
+            RegisterClassW(&class);
+        }
+        let title_wide: Vec<u16> = title.encode_utf16().chain(std::iter::once(0)).collect();
+        let status_wide: Vec<u16> = status.encode_utf16().chain(std::iter::once(0)).collect();
+        let static_class: Vec<u16> = "STATIC".encode_utf16().chain(std::iter::once(0)).collect();
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0,
+                class_name.as_ptr(),
+                title_wide.as_ptr(),
+                WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                380,
+                140,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                instance,
+                std::ptr::null(),
+            )
+        };
+        if !hwnd.is_null() {
+            unsafe {
+                CreateWindowExW(
+                    0,
+                    static_class.as_ptr(),
+                    status_wide.as_ptr(),
+                    WS_CHILD | WS_VISIBLE | SS_CENTER,
+                    16,
+                    48,
+                    332,
+                    32,
+                    hwnd,
+                    std::ptr::null_mut(),
+                    instance,
+                    std::ptr::null(),
+                );
+                ShowWindow(hwnd, SW_SHOWNORMAL);
+                UpdateWindow(hwnd);
+            }
+        }
+        Self {
+            hwnd,
+            class_name,
+            instance,
+        }
+    }
+
+    fn pump(&self) {
+        unsafe {
+            let mut msg = Msg {
+                hwnd: std::ptr::null_mut(),
+                message: 0,
+                w_param: 0,
+                l_param: 0,
+                time: 0,
+                point_x: 0,
+                point_y: 0,
+            };
+            while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+
+    fn close(&mut self) {
+        if !self.hwnd.is_null() {
+            unsafe {
+                DestroyWindow(self.hwnd);
+            }
+            self.hwnd = std::ptr::null_mut();
+        }
+        if !self.instance.is_null() && !self.class_name.is_empty() {
+            unsafe {
+                UnregisterClassW(self.class_name.as_ptr(), self.instance);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ProgressWindow {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+#[cfg(windows)]
+unsafe extern "system" fn progress_window_proc(
+    hwnd: Hwnd,
+    msg: u32,
+    wparam: usize,
+    lparam: isize,
+) -> isize {
+    DefWindowProcW(hwnd, msg, wparam, lparam)
+}
+
+#[cfg(windows)]
+const WS_CAPTION: u32 = 0x00C0_0000;
+#[cfg(windows)]
+const WS_SYSMENU: u32 = 0x0008_0000;
+#[cfg(windows)]
+const WS_VISIBLE: u32 = 0x1000_0000;
+#[cfg(windows)]
+const WS_CHILD: u32 = 0x4000_0000;
+#[cfg(windows)]
+const SS_CENTER: u32 = 0x0000_0001;
+#[cfg(windows)]
+const SW_SHOWNORMAL: i32 = 1;
+#[cfg(windows)]
+const PM_REMOVE: u32 = 0x0001;
+#[cfg(windows)]
+const CW_USEDEFAULT: i32 = 0x8000_0000u32 as i32;
+
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn RegisterClassW(lpwndclass: *const WndClassW) -> u16;
+    fn UnregisterClassW(lpclassname: *const u16, hinstance: *mut core::ffi::c_void) -> i32;
+    fn CreateWindowExW(
+        dwexstyle: u32,
+        lpclassname: *const u16,
+        lpwindowname: *const u16,
+        dwstyle: u32,
+        x: i32,
+        y: i32,
+        nwidth: i32,
+        nheight: i32,
+        hwndparent: *mut core::ffi::c_void,
+        hmenu: *mut core::ffi::c_void,
+        hinstance: *mut core::ffi::c_void,
+        lpparam: *const core::ffi::c_void,
+    ) -> Hwnd;
+    fn DestroyWindow(hwnd: Hwnd) -> i32;
+    fn ShowWindow(hwnd: Hwnd, ncmdshow: i32) -> i32;
+    fn UpdateWindow(hwnd: Hwnd) -> i32;
+    fn DefWindowProcW(hwnd: Hwnd, msg: u32, wparam: usize, lparam: isize) -> isize;
+    fn PeekMessageW(
+        lpmsg: *mut Msg,
+        hwnd: Hwnd,
+        wmsgfiltermin: u32,
+        wmsgfiltermax: u32,
+        wremovemsg: u32,
+    ) -> i32;
+    fn TranslateMessage(lpmsg: *const Msg) -> i32;
+    fn DispatchMessageW(lpmsg: *const Msg) -> isize;
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetModuleHandleW(lpmodulename: *const u16) -> *mut core::ffi::c_void;
 }
 
 #[cfg(windows)]
@@ -128,3 +365,30 @@ fn message_box(title: &str, message: &str, icon: u32) {
 
 #[cfg(not(windows))]
 fn message_box(_title: &str, _message: &str, _icon: u32) {}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        dialog_icon, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, PROGRESS_STATUS_TEXT,
+        PROGRESS_WINDOW_TITLE,
+    };
+    use gamebuddy_setup::failure::SetupFailure;
+
+    #[test]
+    fn interactive_progress_copy_is_visible_and_chinese() {
+        assert_eq!(PROGRESS_STATUS_TEXT, "正在安装 GameBuddy…");
+        assert!(PROGRESS_STATUS_TEXT.contains("正在安装 GameBuddy"));
+        assert!(PROGRESS_STATUS_TEXT.contains('…'));
+        assert!(PROGRESS_WINDOW_TITLE.contains("GameBuddy"));
+        assert!(PROGRESS_WINDOW_TITLE
+            .chars()
+            .any(|character| !character.is_ascii()));
+    }
+
+    #[test]
+    fn interactive_dialog_icons_match_outcome_severity() {
+        assert_eq!(dialog_icon(SetupFailure::None), MB_ICONINFORMATION);
+        assert_eq!(dialog_icon(SetupFailure::ProductRunning), MB_ICONWARNING);
+        assert_eq!(dialog_icon(SetupFailure::PayloadUnavailable), MB_ICONERROR);
+    }
+}

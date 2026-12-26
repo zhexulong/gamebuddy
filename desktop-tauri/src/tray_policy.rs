@@ -3,7 +3,7 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const PRODUCT_SURFACE_LABEL: &str = "Desktop Browser Presentation";
+pub const PRODUCT_SURFACE_LABEL: &str = "GameBuddy 主界面";
 pub const MAX_TRAY_TOOLTIP_CHARS: usize = 63;
 
 pub const OPEN_ACCEPTED: &str = "shell_open_accepted";
@@ -15,7 +15,10 @@ pub const QUIT_REQUESTED: &str = "shell_quit_requested";
 pub const QUIT_UNAVAILABLE: &str = "shell_quit_unavailable";
 
 pub const HIDDEN_TO_TRAY_SENTENCE: &str = "已最小化到右下角托盘，右键图标可彻底退出。";
-pub const DEFAULT_STATUS: &str = "星露谷AI伴侣（GameBuddy）· 正在运行";
+pub const DEFAULT_STATUS: &str = "GameBuddy · 正在运行";
+pub const HIDE_BALLOON_TITLE: &str = "GameBuddy 仍在运行";
+pub const HIDE_BALLOON_BODY: &str =
+    "GameBuddy 已最小化到右下角托盘。右键托盘图标并选择“退出”即可彻底退出。";
 
 pub const STARDEW_VALLEY_STEAM_APP_ID: &str = "413150";
 pub const STARDEW_VALLEY_LAUNCH_URI: &str = "steam://rungameid/413150";
@@ -148,7 +151,7 @@ impl TrayPolicy {
             self.outcome(
                 TrayIntent::Open,
                 OPEN_ACCEPTED,
-                &format!("{PRODUCT_SURFACE_LABEL} opened."),
+                &format!("{PRODUCT_SURFACE_LABEL}已打开。"),
                 true,
                 false,
                 false,
@@ -157,7 +160,7 @@ impl TrayPolicy {
             self.outcome(
                 TrayIntent::Open,
                 OPEN_UNAVAILABLE,
-                &format!("{PRODUCT_SURFACE_LABEL} is not available right now."),
+                &format!("{PRODUCT_SURFACE_LABEL}暂时无法打开，请稍后重试。"),
                 true,
                 false,
                 false,
@@ -173,7 +176,7 @@ impl TrayPolicy {
             self.outcome(
                 TrayIntent::StartGame,
                 LAUNCH_ACCEPTED,
-                "Asked Steam to start Stardew Valley.",
+                "已请求 Steam 启动星露谷物语。",
                 true,
                 false,
                 false,
@@ -182,7 +185,7 @@ impl TrayPolicy {
             self.outcome(
                 TrayIntent::StartGame,
                 LAUNCH_UNAVAILABLE,
-                "Could not start Stardew Valley through Steam. Start it manually from your Steam library.",
+                "无法通过 Steam 启动星露谷物语，请从 Steam 库中手动启动。",
                 true,
                 false,
                 false,
@@ -196,7 +199,7 @@ impl TrayPolicy {
             return self.outcome(
                 TrayIntent::Quit,
                 QUIT_REQUESTED,
-                "Closing GameBuddy.",
+                "正在退出 GameBuddy。",
                 false,
                 false,
                 false,
@@ -207,7 +210,7 @@ impl TrayPolicy {
             self.outcome(
                 TrayIntent::Quit,
                 QUIT_REQUESTED,
-                "Closing GameBuddy.",
+                "正在退出 GameBuddy。",
                 false,
                 true,
                 true,
@@ -217,7 +220,7 @@ impl TrayPolicy {
             self.outcome(
                 TrayIntent::Quit,
                 QUIT_UNAVAILABLE,
-                "GameBuddy could not confirm the close. It is still running.",
+                "无法确认退出，GameBuddy 仍在运行。",
                 true,
                 false,
                 false,
@@ -514,5 +517,72 @@ mod tests {
         let unicode = "é".repeat(100);
         assert_eq!(truncate_tooltip(&unicode).chars().count(), 63);
         assert!(truncate_tooltip(DEFAULT_STATUS).chars().count() <= 63);
+    }
+
+    #[test]
+    fn player_facing_tray_strings_are_localized_chinese_without_developer_phrases() {
+        let forbidden = [
+            "Desktop Browser Presentation",
+            "opened.",
+            "not available right now",
+            "Asked Steam",
+            "Stardew Valley",
+            "Closing GameBuddy",
+            "could not confirm the close",
+            "It is still running",
+            "Start it manually",
+        ];
+        let mut strings = vec![
+            PRODUCT_SURFACE_LABEL.to_owned(),
+            DEFAULT_STATUS.to_owned(),
+            HIDDEN_TO_TRAY_SENTENCE.to_owned(),
+            HIDE_BALLOON_TITLE.to_owned(),
+            HIDE_BALLOON_BODY.to_owned(),
+        ];
+        for accepted in [false, true] {
+            for intent in [TrayIntent::Open, TrayIntent::StartGame, TrayIntent::Quit] {
+                let policy = TrayPolicy::with_stardew_valley();
+                let mut handler = RecordingHandler {
+                    open_result: accepted,
+                    launch_result: accepted,
+                    stop_result: accepted,
+                    ..RecordingHandler::default()
+                };
+                let outcome = policy.dispatch(intent, &mut handler);
+                assert!(
+                    outcome
+                        .status_text
+                        .chars()
+                        .any(|character| !character.is_ascii()),
+                    "tray status must be Chinese: {}",
+                    outcome.status_text
+                );
+                assert!(outcome.tooltip.chars().count() <= MAX_TRAY_TOOLTIP_CHARS);
+                strings.push(outcome.status_text);
+                strings.push(outcome.tooltip);
+            }
+        }
+        strings.push(
+            TrayPolicy::with_stardew_valley()
+                .dispatch(TrayIntent::HideToTray, &mut RecordingHandler::default())
+                .status_text,
+        );
+        for value in strings {
+            assert!(
+                value.chars().any(|character| !character.is_ascii()),
+                "tray string must be localized Chinese: {value}"
+            );
+            for phrase in forbidden {
+                assert!(
+                    !value.contains(phrase),
+                    "tray string leaked developer phrase {phrase:?}: {value}"
+                );
+            }
+        }
+        assert!(DEFAULT_STATUS.contains("正在运行"));
+        assert!(HIDE_BALLOON_TITLE.contains("仍在运行"));
+        assert!(HIDE_BALLOON_BODY.contains("托盘"));
+        assert!(HIDE_BALLOON_BODY.contains("退出"));
+        assert!(HIDE_BALLOON_TITLE.chars().count() <= MAX_TRAY_TOOLTIP_CHARS);
     }
 }

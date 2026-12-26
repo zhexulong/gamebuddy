@@ -149,7 +149,9 @@ where
         .map_err(|_| SetupError::new(SetupFailure::RegistrationUnavailable))?;
     if let Some(desktop) = desktop_directory {
         let launcher = layout.program_root.join(LAUNCHER_ENTRY_RELATIVE_PATH);
-        let _ = shortcut::try_create(desktop, &launcher, &layout.program_root);
+        if !shortcut::try_create(desktop, &launcher, &layout.program_root) {
+            emit(shortcut::SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
+        }
     }
     Ok(())
 }
@@ -643,6 +645,7 @@ mod tests {
             &mut emit,
         )
         .expect("install without desktop");
+        assert_eq!(lines, vec![String::from("shortcut:create_failed")]);
         assert_eq!(
             store
                 .value(crate::layout::UNINSTALL_SUB_KEY, "DisplayVersion")

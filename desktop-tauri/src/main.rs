@@ -205,6 +205,46 @@ fn dispatch_tray_intent(app: &tauri::AppHandle, intent: tray_policy::TrayIntent)
     }
 }
 
+#[cfg(windows)]
+const TRAY_ICON_UID: u32 = 1;
+
+#[cfg(windows)]
+fn copy_utf16_field(text: &str, slots: &mut [u16]) {
+    if slots.is_empty() {
+        return;
+    }
+    let limit = slots.len() - 1;
+    for (slot, unit) in slots.iter_mut().zip(text.encode_utf16()).take(limit) {
+        *slot = unit;
+    }
+}
+
+#[cfg(windows)]
+fn show_tray_balloon(app: &tauri::AppHandle, title: &str, body: &str) -> bool {
+    use std::mem::size_of;
+    use windows_sys::Win32::UI::Shell::{
+        Shell_NotifyIconW, NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW,
+    };
+
+    let Some(tray) = app.tray_by_id(TRAY_ICON_ID) else {
+        return false;
+    };
+    let Ok(hwnd) = tray.with_inner_tray_icon(|inner| inner.window_handle() as usize) else {
+        return false;
+    };
+    let mut data = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd as _,
+        uID: TRAY_ICON_UID,
+        uFlags: NIF_INFO,
+        dwInfoFlags: NIIF_INFO,
+        ..Default::default()
+    };
+    copy_utf16_field(title, &mut data.szInfoTitle);
+    copy_utf16_field(body, &mut data.szInfo);
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 }
+}
+
 fn handle_tray_menu(app: &tauri::AppHandle, menu_id: &str) {
     let intent = match menu_id {
         TRAY_OPEN_ID => tray_policy::TrayIntent::Open,
@@ -522,6 +562,16 @@ fn main() {
                             let _ = tray.set_tooltip(Some(tray_policy::truncate_tooltip(
                                 tray_policy::HIDDEN_TO_TRAY_SENTENCE,
                             )));
+                        }
+                        #[cfg(windows)]
+                        {
+                            if !show_tray_balloon(
+                                &window_event_handle,
+                                tray_policy::HIDE_BALLOON_TITLE,
+                                tray_policy::HIDE_BALLOON_BODY,
+                            ) {
+                                eprintln!("托盘气泡提示发送失败，已仅保留托盘图标提示。");
+                            }
                         }
                         eprintln!("GameBuddy 已最小化到托盘；右键托盘图标选择“退出”可彻底退出。");
                     }

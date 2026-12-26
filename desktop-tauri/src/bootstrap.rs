@@ -807,17 +807,17 @@ fn html_escape(value: &str) -> String {
 }
 
 pub fn render_native_error_html(error: &BootstrapError) -> String {
-    let mut rows = Vec::new();
-    let error_code: String;
+    let mut rows: Vec<(&'static str, String)> = Vec::new();
     let (heading, lead) = match error {
         BootstrapError::Refused(refusal) => {
-            error_code = match &refusal.code {
+            let error_code = match &refusal.code {
                 Some(code) => format!("HTTP {} · {}", refusal.status, code),
                 None => format!("HTTP {}", refusal.status),
             };
+            rows.push(("错误代码", error_code));
             rows.push(("HTTP 状态", refusal.status.to_string()));
             if let Some(code) = &refusal.code {
-                rows.push(("错误代码", code.clone()));
+                rows.push(("响应代码", code.clone()));
             }
             if let Some(cause) = &refusal.body_cause {
                 rows.push(("body cause", cause.clone()));
@@ -828,7 +828,10 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             if let Some(cause) = &refusal.header_cause {
                 rows.push(("x-gamebuddy-bootstrap-cause", cause.clone()));
             }
-            if rows.len() == 1 {
+            if refusal.body_cause.is_none()
+                && refusal.problem_cause.is_none()
+                && refusal.header_cause.is_none()
+            {
                 rows.push(("cause", "unspecified".to_owned()));
             }
             (
@@ -837,7 +840,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             )
         }
         BootstrapError::LaunchUrl(url_error) => {
-            error_code = "launch_url_invalid".to_owned();
+            rows.push(("错误代码", "launch_url_invalid".to_owned()));
             rows.push(("launch URL", url_error.to_string()));
             (
                 "启动链接无效",
@@ -845,7 +848,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             )
         }
         BootstrapError::Transport(reason) => {
-            error_code = "transport_failed".to_owned();
+            rows.push(("错误代码", "transport_failed".to_owned()));
             rows.push(("transport", reason.clone()));
             (
                 "无法连接本地服务",
@@ -853,7 +856,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             )
         }
         BootstrapError::Protocol(reason) => {
-            error_code = "protocol_error".to_owned();
+            rows.push(("错误代码", "protocol_error".to_owned()));
             rows.push(("protocol", reason.clone()));
             (
                 "本地服务响应异常",
@@ -861,7 +864,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
             )
         }
         BootstrapError::CookiePolicy(reason) => {
-            error_code = "cookie_policy_rejected".to_owned();
+            rows.push(("错误代码", "cookie_policy_rejected".to_owned()));
             rows.push(("cookie policy", reason.clone()));
             (
                 "会话凭证校验未通过",
@@ -873,19 +876,19 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
     let mut html = String::from(
         "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-         <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'\">\
          <title>GameBuddy · 无法启动会话</title>\
          <style>\
-         :root{--bg:#131518;--card:#1c1e22;--fg:#f1f2f5;--sec:#c4c7cd;--muted:#969aa0;\
-         --border:rgba(214,224,240,.11);--chip-bg:#14161a;--chip-border:rgba(214,224,240,.12);\
+         :root{--bg:#131518;--card:#202226;--fg:#f1f2f5;--sec:#c4c7cd;--muted:#969aa0;\
+         --border:rgba(214,224,240,.10);--chip-bg:#1a1c1f;--chip-border:rgba(214,224,240,.10);\
          --tone:#e38383;--tone-ink:#eab0b0;--tone-bg:rgba(227,131,131,.10);--tone-border:rgba(227,131,131,.26);\
          --shadow:0 12px 32px rgba(0,0,0,.38);color-scheme:dark light}\
-         @media(prefers-color-scheme:light){:root{--bg:#f6f4f0;--card:#ffffff;--fg:#1c1e22;--sec:#474a51;\
-         --muted:#5f636a;--border:rgba(18,21,27,.10);--chip-bg:#f4f3f0;--chip-border:rgba(18,21,27,.10);\
+         @media(prefers-color-scheme:light){:root{--bg:#f8f9fa;--card:#ffffff;--fg:#1c1e22;--sec:#474a51;\
+         --muted:#5f636a;--border:rgba(0,0,0,.08);--chip-bg:#f1f3f5;--chip-border:rgba(0,0,0,.08);\
          --tone:#a32424;--tone-ink:#7f1d1d;--tone-bg:rgba(163,36,36,.07);--tone-border:rgba(163,36,36,.20);\
-         --shadow:0 1px 3px rgba(0,0,0,.05),0 12px 28px -8px rgba(0,0,0,.08)}}\
+         --shadow:0 1px 3px rgba(0,0,0,.05),0 8px 16px -4px rgba(0,0,0,.02)}}\
          *,*::before,*::after{box-sizing:border-box}\
-         html,body{margin:0;padding:0;min-height:100%;background:var(--bg);color:var(--fg);\
+         html,body{margin:0;padding:0;height:100%;min-height:100dvh;background:var(--bg);color:var(--fg);\
          font-family:ui-sans-serif,system-ui,-apple-system,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;\
          line-height:1.55;-webkit-font-smoothing:antialiased}\
          body{display:flex;align-items:center;justify-content:center;padding:24px}\
@@ -900,11 +903,15 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
          .dot{width:6px;height:6px;border-radius:50%;background:var(--tone)}\
          .summary h1{margin:0 0 8px;font-size:18px;font-weight:600;line-height:1.35;letter-spacing:-.01em}\
          .lead{margin:0 0 18px;font-size:13.5px;color:var(--sec);line-height:1.65}\
-         .code-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:18px}\
-         .code-label{font-size:12px;font-weight:600;color:var(--muted)}\
-         .code-chip{display:inline-block;padding:3px 8px;border-radius:5px;background:var(--chip-bg);\
-         border:1px solid var(--chip-border);color:var(--fg);font-size:12px;line-height:1.4;\
-         font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all}\
+         .actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 18px}\
+         .copy-button{cursor:pointer;font:inherit;font-size:12.5px;font-weight:600;color:var(--fg);\
+         background:var(--chip-bg);border:1px solid var(--chip-border);border-radius:8px;padding:8px 12px;\
+         min-height:36px}\
+         .copy-button:hover{border-color:var(--tone-border)}\
+         .copy-button:focus-visible{outline:2px solid #dcae64;outline-offset:3px}\
+         @media(prefers-color-scheme:light){.copy-button:focus-visible{outline-color:#6f4d10}}\
+         .copy-status{font-size:12px;color:var(--muted)}\
+         .diag-source{position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none}\
          .steps{margin:0 0 20px;padding:14px 16px 14px 36px;border-top:1px solid var(--border);\
          border-bottom:1px solid var(--border);list-style:decimal;display:flex;flex-direction:column;gap:8px;\
          font-size:13px;color:var(--sec)}\
@@ -924,7 +931,7 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
          border:1px solid var(--chip-border);font-size:12px}\
          dt{color:var(--muted);font-weight:600}\
          dd{margin:0;color:var(--sec);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;\
-         overflow-wrap:anywhere}\
+         overflow-wrap:anywhere;user-select:all}\
          @media(max-width:480px){body{padding:16px}.card{padding:20px}\
          dl{grid-template-columns:minmax(0,1fr);gap:2px 0}dd{margin-bottom:8px}}\
          @media(prefers-reduced-motion:reduce){summary::before{transition:none}}\
@@ -962,17 +969,13 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
     html.push_str(lead);
     html.push_str(
         "</p></div>\
-         <div class=\"code-row\"><span class=\"code-label\">错误代码</span><code class=\"code-chip\">",
-    );
-    html.push_str(&html_escape(&error_code));
-    html.push_str(
-        "</code></div>\
+         <div class=\"actions\"><button id=\"gb-copy-button\" class=\"copy-button\" type=\"button\">复制诊断信息</button><span id=\"gb-copy-status\" class=\"copy-status\" role=\"status\" aria-live=\"polite\"></span></div>\
          <ol class=\"steps\">\
          <li>点击右上角 × 只会隐藏到托盘，请在右下角托盘图标右键选择“退出”。</li>\
          <li>重新启动 GameBuddy 以建立新的安全会话。</li>\
-         <li>若问题持续出现，请展开下方诊断详情并反馈错误代码。</li>\
+         <li>若问题持续出现，请点开下方“查看技术详情”并点击“复制诊断信息”，把内容发给支持人员。</li>\
          </ol>\
-         <details><summary>诊断详情</summary><dl>",
+         <details><summary>查看技术详情</summary><dl>",
     );
     for (label, value) in rows {
         html.push_str("<dt>");
@@ -981,7 +984,10 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
         html.push_str(&html_escape(&value));
         html.push_str("</dd>");
     }
-    html.push_str("</dl></details></main></body></html>");
+    html.push_str(
+        "</dl></details><textarea id=\"gb-diagnostic-text\" class=\"diag-source\" readonly tabindex=\"-1\" aria-hidden=\"true\"></textarea></main>\
+         <script>(function(){var button=document.getElementById('gb-copy-button');var status=document.getElementById('gb-copy-status');var source=document.getElementById('gb-diagnostic-text');var details=document.querySelector('details');if(!button||!status||!source||!details){return;}function diagnosticText(){var lines=['GameBuddy 启动诊断'];var title=document.querySelector('h1');if(title&&title.textContent){lines.push(title.textContent.trim());}var terms=details.querySelectorAll('dt');for(var index=0;index<terms.length;index+=1){var term=terms[index];var value=term.nextElementSibling;lines.push(term.textContent.trim()+': '+(value?value.textContent.trim():''));}return lines.join('\\n');}function fallbackCopy(text){source.value=text;source.focus();source.select();var copied=false;try{copied=document.execCommand('copy');}catch(error){copied=false;}source.blur();return copied;}function markResult(copied){var label=copied?'已复制':'复制失败';button.textContent=label;status.textContent=label;}button.addEventListener('click',function(){var text=diagnosticText();if(navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){navigator.clipboard.writeText(text).then(function(){markResult(true);},function(){markResult(fallbackCopy(text));});}else{markResult(fallbackCopy(text));}});})();</script></body></html>",
+    );
     html
 }
 
@@ -1440,5 +1446,121 @@ mod tests {
         assert!(diagnostics.contains("x-gamebuddy-bootstrap-cause"));
         assert!(diagnostics.contains("problem.cause"));
         assert!(diagnostics.contains("nested_&lt;cause&gt;"));
+    }
+
+    #[test]
+    fn native_error_html_keeps_raw_protocol_jargon_inside_technical_details() {
+        let variants = [
+            BootstrapError::Refused(BootstrapRefusal {
+                status: 409,
+                code: Some("state_unavailable".to_owned()),
+                body_cause: Some("composed_root_projection_failed".to_owned()),
+                problem_cause: Some("nested_cause".to_owned()),
+                header_cause: Some("header_cause".to_owned()),
+            }),
+            BootstrapError::LaunchUrl(LaunchUrlError::SchemeNotHttp),
+            BootstrapError::Transport("connect refused".to_owned()),
+            BootstrapError::Protocol("bad status line".to_owned()),
+            BootstrapError::CookiePolicy("missing HttpOnly".to_owned()),
+        ];
+        let jargon = [
+            "HTTP 409",
+            "launch_url_invalid",
+            "transport_failed",
+            "protocol_error",
+            "cookie_policy_rejected",
+            "body cause",
+            "problem.cause",
+            "x-gamebuddy-bootstrap-cause",
+        ];
+        for error in &variants {
+            let rendered = render_native_error_html(error);
+            let (primary, technical) = rendered.split_once("<details>").expect("technical details");
+            assert!(
+                !primary.contains("<summary"),
+                "summary must live inside details"
+            );
+            for token in jargon {
+                assert!(
+                    !primary.contains(token),
+                    "primary card must not expose protocol token {token} for {error:?}"
+                );
+            }
+            assert!(rendered.contains("查看技术详情"));
+            assert!(!technical.is_empty());
+        }
+        let refused = render_native_error_html(&variants[0]);
+        let (_, technical) = refused.split_once("<details>").expect("technical details");
+        for token in [
+            "HTTP 409",
+            "state_unavailable",
+            "body cause",
+            "problem.cause",
+            "x-gamebuddy-bootstrap-cause",
+        ] {
+            assert!(
+                technical.contains(token),
+                "technical details missing {token}"
+            );
+        }
+        for (error, token) in [
+            (&variants[1], "launch_url_invalid"),
+            (&variants[2], "transport_failed"),
+            (&variants[3], "protocol_error"),
+            (&variants[4], "cookie_policy_rejected"),
+        ] {
+            let rendered = render_native_error_html(error);
+            let (_, technical) = rendered.split_once("<details>").expect("technical details");
+            assert!(
+                technical.contains(token),
+                "technical details missing {token}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_error_html_copy_diagnostics_is_offline_and_accessible() {
+        let rendered =
+            render_native_error_html(&BootstrapError::Transport("connect refused".to_owned()));
+        assert!(rendered.contains("<summary>查看技术详情</summary>"));
+        assert!(rendered.contains(">复制诊断信息</button>"));
+        assert!(rendered.contains("role=\"status\" aria-live=\"polite\""));
+        assert!(rendered.contains("已复制"));
+        assert!(rendered.contains("<textarea"));
+        assert!(rendered.contains("navigator.clipboard.writeText"));
+        assert!(rendered.contains("document.execCommand('copy')"));
+        assert!(rendered.contains("script-src 'unsafe-inline'"));
+        assert!(!rendered.contains("__TAURI__"));
+        assert!(!rendered.contains("invoke("));
+    }
+
+    #[test]
+    fn native_error_html_centers_and_matches_main_app_palette() {
+        let rendered =
+            render_native_error_html(&BootstrapError::Transport("connect refused".to_owned()));
+        assert!(rendered.contains("html,body{margin:0;padding:0;height:100%;min-height:100dvh"));
+        assert!(rendered.contains("--bg:#131518"));
+        assert!(rendered.contains("--card:#202226"));
+        assert!(rendered.contains("--bg:#f8f9fa"));
+        assert!(rendered.contains("--card:#ffffff"));
+        assert!(rendered.contains("--fg:#1c1e22"));
+    }
+
+    #[test]
+    fn loading_shell_is_centered_and_matches_main_app_palette() {
+        let shell = include_str!("../ui/index.html");
+        assert!(shell.contains("height: 100%;"));
+        assert!(shell.matches("height: 100%;").count() >= 2);
+        assert!(shell.contains("min-height: 100dvh;"));
+        assert!(shell.contains("min-height: 100%;"));
+        assert!(shell.contains("justify-content: center;"));
+        assert!(shell.contains("--bg: #131518;"));
+        assert!(shell.contains("--card: #202226;"));
+        assert!(shell.contains("--bg: #f8f9fa;"));
+        assert!(shell.contains("--card: #ffffff;"));
+        assert!(shell.contains("--fg: #1c1e22;"));
+        assert!(shell.contains("正在叫醒你的伙伴…"));
+        assert!(shell.contains("托盘"));
+        assert!(shell.contains("桌面快捷方式"));
     }
 }
