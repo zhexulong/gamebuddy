@@ -65,6 +65,7 @@ const rosterFacts = () =>
 
 const transcriptFacts = () => [...document.querySelectorAll(".message-list > li.message")].map((row) => ({
   role: row.className.includes("player") ? "player" : "companion",
+  grouped: row.classList.contains("message-continued"),
   text: (row.querySelector(".message-bubble")?.innerText ?? "").trim().slice(0, 24),
   ...window.__pictureOf(row),
 }));
@@ -130,8 +131,9 @@ const stageJsonCard = (card) => {
   say("=== ITEM: her picture in the transcript ===");
   const transcript = await page.evaluate(transcriptFacts);
   say(JSON.stringify(transcript, null, 1));
-  say(`transcript rows=${transcript.length} companionWithPicture=${transcript.filter((row) => row.role === "companion" && (row.naturalWidth ?? 0) > 0).length} playerRowsWithPicture=${transcript.filter((row) => row.role === "player" && row.hasImage).length}`);
-  say(`every companion row addresses the Host's own picture URL: ${transcript.filter((row) => row.role === "companion").every((row) => row.srcIsSameOriginCompanionAsset !== false)}`);
+  const companionGroupHeads = transcript.filter((row) => row.role === "companion" && !row.grouped);
+  say(`transcript rows=${transcript.length} companionGroupHeads=${companionGroupHeads.length} companionWithPicture=${companionGroupHeads.filter((row) => (row.naturalWidth ?? 0) > 0).length} playerRowsWithPicture=${transcript.filter((row) => row.role === "player" && row.hasImage).length}`);
+  say(`every companion group head addresses the Host's own picture URL: ${companionGroupHeads.every((row) => row.srcIsSameOriginCompanionAsset !== false)}`);
   await shot(page, "84-transcript-avatars-1440x900.png");
 
   say("=== ITEM: her picture in the roster ===");

@@ -233,16 +233,12 @@ test("defect 1: the player avatar hugs the right outer boundary, outside the bub
 
   const player = measured.player;
   expect(player, "the player row renders").not.toBeNull();
-  expect(player!.avatar, "the player row carries its monogram").not.toBeNull();
+  expect(player!.avatar, "the player row carries no monogram").toBeNull();
   expect(player!.bubble, "the player row carries its bubble").not.toBeNull();
-  const { avatar, bubble, row } = player!;
+  const { bubble, row } = player!;
   expect(
-    avatar!.left,
-    `the player avatar sits inboard at left=${avatar!.left} while the bubble ends at ${bubble!.right}: the avatar must be outside the bubble, hugging the right boundary`,
-  ).toBeGreaterThanOrEqual(bubble!.right - 1);
-  expect(
-    row.right - avatar!.right,
-    `the player avatar must hug the row's right boundary (avatar right ${avatar!.right}, row right ${row.right})`,
+    row.right - bubble!.right,
+    `the player bubble must hug the row's right boundary (bubble right ${bubble!.right}, row right ${row.right})`,
   ).toBeLessThanOrEqual(8);
   // The companion row keeps the mirrored layout: avatar outside on the left.
   expect(measured.companion!.avatar!.right, "the companion avatar sits outside its bubble").toBeLessThanOrEqual(
@@ -276,7 +272,7 @@ test("defect 2: the player's own line is not repeated above the bubble", async (
   });
   console.log(`[defect-2] measured: ${JSON.stringify(measured)}`);
 
-  expect(measured.player.avatars, "the player keeps the right-edge monogram").toEqual(["你"]);
+  expect(measured.player.avatars, "the player carries no monogram").toEqual([]);
   expect(measured.player.authors, "the player line is not printed twice").toEqual([]);
   expect(measured.companion.authors, "the companion keeps its author line").toEqual(["Mira"]);
   // The companion's author line is real content in its header; the player's
@@ -1125,8 +1121,8 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
     const readPlayer = (row: HTMLElement) => {
       const body = row.querySelector<HTMLElement>(".message-body")!;
       const bubble = row.querySelector<HTMLElement>(".message-bubble")!;
-      const avatar = row.querySelector<HTMLElement>(".avatar-small")!;
-      return { body: box(body), bubble: box(bubble), avatar: box(avatar) };
+      const avatar = row.querySelector<HTMLElement>(".avatar-small");
+      return { body: box(body), bubble: box(bubble), avatar: avatar === null ? null : box(avatar) };
     };
     return {
       strip: { box: box(strip), rows: new Set(controls.map((control) => control.centre)).size, controls },
@@ -1318,7 +1314,8 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
   expect(measured.short.bubble.right, "the short line still ends at the row's own outer edge").toBe(
     measured.long.bubble.right,
   );
-  expect(measured.short.avatar.left, "and the avatar is where it always was").toBe(measured.long.avatar.left);
+  expect(measured.short.avatar, "the player row carries no avatar").toBeNull();
+  expect(measured.long.avatar, "and neither does a long player row").toBeNull();
   // A long line is unchanged: it fills the column the row gives it.
   expect(
     measured.long.bubble.width,

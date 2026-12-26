@@ -147,17 +147,8 @@
 
   /* ------------------------------------------------------------------------
      3. Chat surface: hover/focus reveal for per-message actions on desktop
-        (always visible on touch & keyboard focus) and softer player monogram.
+        (always visible on touch & keyboard focus).
      ------------------------------------------------------------------------ */
-  .message.player .avatar-small {
-    background-color: var(--surface-elevated);
-    border-color: transparent;
-    border-radius: 999px;
-    color: var(--text-secondary);
-    font-size: 11px;
-    font-weight: 500;
-  }
-
   @media (hover: hover) and (pointer: fine) {
     .message .message-actions {
       opacity: 0;

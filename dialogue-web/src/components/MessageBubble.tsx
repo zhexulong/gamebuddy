@@ -320,6 +320,7 @@ function MessageEditor({
  */
 export const MessageBubble = memo(function MessageBubble({
   message,
+  showAuthor = true,
   companionName,
   companionHandle,
   companionDigest,
@@ -350,6 +351,7 @@ export const MessageBubble = memo(function MessageBubble({
   labels,
 }: {
   message: BrowserMessageV1;
+  showAuthor?: boolean;
   companionName: string;
   /** The mounted companion's own roster handle: how her picture is addressed. */
   companionHandle: string | null;
@@ -555,6 +557,7 @@ export const MessageBubble = memo(function MessageBubble({
     }>;
 }) {
   const isPlayer = message.role === "player";
+  const showCompanionAuthor = !isPlayer && showAuthor;
   const authorName = isPlayer ? playerLabel : companionName;
   const swipeInfo = message.swipeInfo;
   const openingVariant = message.openingVariant;
@@ -1215,41 +1218,19 @@ export const MessageBubble = memo(function MessageBubble({
 
   return (
     <Row
-      className={`message ${isPlayer ? "player" : "companion"}${waitingNote === null ? "" : " message-waiting-row"}`}
+      className={`message ${isPlayer ? "player" : "companion"}${!isPlayer && !showAuthor ? " message-continued" : ""}${waitingNote === null ? "" : " message-waiting-row"}`}
       data-handle={message.handle}
       {...(busy ? { "aria-busy": "true" as const, "data-pending": pending } : {})}
       {...(waitingNote === null ? {} : { "aria-busy": "true" as const, "data-waiting": "true" as const })}
       {...(streaming ? { "aria-busy": "true" as const, "data-streaming": "true" as const } : {})}
     >
-      {/* The avatar is the row's first child on both sides, and the player's
-          row is mirrored by `flex-direction: row-reverse` (style.css): the
-          monogram ends up outside the bubble, hugging the outer boundary. The
-          companion's side carries her real picture when the Host has one;
-          everything else about the element - size, plate, `aria-hidden` - is the
-          monogram it already was. */}
-      <CompanionAvatar
-        handle={isPlayer ? null : companionHandle}
-        name={authorName}
-        className="avatar-small"
-        digest={companionDigest}
-      />
+      {showCompanionAuthor && (
+        <CompanionAvatar handle={companionHandle} name={authorName} className="avatar-small" digest={companionDigest} />
+      )}
       <div className="message-body">
-        {/* The header band belongs to the author line, and to the row's edit control.
-
-            The author line itself is the companion's only: the player's own monogram already sits at the
-            row's edge, so printing the same name again reads as "[你] 你: 你好" - a duplicate of the
-            avatar rather than an attribution. The edit control, though, is at the row's TOP-RIGHT on
-            BOTH sides, which is where a 44 px target can sit above the words without covering one: the
-            band is the half of the row a reply's controls do not use, and it is the pattern the owner
-            pointed at (Google AI Studio's prompt rows carry their edit affordance at the top right).
-
-            The player's row therefore renders the band whenever it is a row the player may rewrite - not only
-            while the plate is painted - because the band is 18 px of the row's own geometry: a band that came
-            and went with the editor would move the field 22 px up (18 px of band and the body's own gap) the
-            moment the field replaced the bubble. */}
-        {(!isPlayer || editPoint !== undefined) && (
+        {(showCompanionAuthor || editPoint !== undefined) && (
           <div className="message-header">
-            {!isPlayer && <span className="message-author">{authorName}</span>}
+            {showCompanionAuthor && <span className="message-author">{authorName}</span>}
             {editOffered && (
               <button
                 ref={editRevealerRef}

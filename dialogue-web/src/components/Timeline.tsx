@@ -567,6 +567,7 @@ export function Timeline({
             <MessageBubble
               key={message.handle}
               message={message}
+              showAuthor={message.role !== "companion" || index === 0 || transcript[index - 1]?.role !== "companion"}
               companionName={companionName}
               companionHandle={companionHandle}
               companionDigest={companionDigest}
@@ -606,6 +607,7 @@ export function Timeline({
                 order: transcript.length,
                 revision: 0,
               })}
+              showAuthor={transcript.length === 0 || transcript[transcript.length - 1]?.role !== "companion"}
               companionName={companionName}
               companionHandle={companionHandle}
               companionDigest={companionDigest}
