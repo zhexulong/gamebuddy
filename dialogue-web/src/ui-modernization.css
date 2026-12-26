@@ -209,6 +209,20 @@
     color: var(--text-secondary);
   }
 
+  /* ------------------------------------------------------------------------
+     6. Composer: float the rounded input cleanly on the canvas instead of
+        wrapping it inside an 800px square panel box with a top hairline.
+     ------------------------------------------------------------------------ */
+  .composer-section {
+    background-color: transparent;
+    border-top: none;
+    padding-inline: 0;
+  }
+
+  .composer-container {
+    box-shadow: var(--shadow-card);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .settings-tab,
     .message .message-actions {
