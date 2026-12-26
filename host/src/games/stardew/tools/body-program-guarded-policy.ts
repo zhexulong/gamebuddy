@@ -27,6 +27,9 @@ const RETROSPECTIVE_OR_RHETORICAL_CHORE_QUESTION =
 const EXPLICIT_CHORE_REQUEST_ZH =
   /(?:帮我|帮忙|帮一下|帮个忙|替我|麻烦你|请你|能不能(?:帮|去|把)|可以(?:帮|去|把)|你(?:能|可以|去|来|帮|替我|把|顺手|干|做|收|种|浇|清|砍)|去(?:把|干|做|浇|收|种|砍|清|弄|整理|打理|除草|砍树|种地|干活)|把[^。！？!?\n]{0,24}(?:浇|收|种|砍|清|干|做|弄|打理|整|除)|干点(?:农)?活|做点(?:农)?活|来点(?:农)?活)/u;
 
+const BARE_IMPERATIVE_CHORE_ZH =
+  /(?:开(?:出|垦|一条|一块)|清(?:理|出|掉)|翻(?:一下|一翻|出来|地)|种(?:上|下|点|进去)|浇(?:上|一遍|一下|点|水)|收(?:下来|掉|起来|割)|割(?:掉|干净)|砍(?:掉|下来)|除(?:掉|草)|砸(?:掉|碎)|挖(?:掉|出来)|喂(?:一下|食))[^。！？!?\n]{0,24}(?:出来|种上|一下|一遍|干净|上|掉|完)/u;
+
 const EXPLICIT_CHORE_REQUEST_EN =
   /(?:(?:^|\b)(?:please|pls|kindly)\b|\b(?:could|can|would|will)\s+you\b|(?:^|\b)(?:help\s+(?:me|us)|go\s+(?:and\s+)?|let(?:'s|\s+us))\b|\bI\s+(?:need|want)\s+you\s+to\b|^(?:plant|water|harvest|till|hoe|weed|chop|clear|feed|pet|collect|load|inspect|clean|refill|cut|break|pick|dig|shake|sweep|process)\b)/iu;
 
@@ -62,12 +65,25 @@ export function hasExplicitChoreRequest(recentPlayerText: string | null | undefi
   if (typeof recentPlayerText !== "string") return false;
   const text = recentPlayerText.trim();
   if (text.length === 0) return false;
-  if (EXPLICIT_CHORE_NEGATION.test(text)) return false;
-  if (RETROSPECTIVE_OR_RHETORICAL_CHORE_QUESTION.test(text)) return false;
-  return (
-    (EXPLICIT_CHORE_REQUEST_ZH.test(text) && CHORE_REQUEST_WORDS_ZH.test(text)) ||
-    (EXPLICIT_CHORE_REQUEST_EN.test(text) && CHORE_REQUEST_WORDS_EN.test(text))
-  );
+  const sentences = text
+    .split(/(?<=[。！？!?\n])/u)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean);
+  return sentences.some((sentence) => {
+    if (EXPLICIT_CHORE_NEGATION.test(sentence)) return false;
+    if (RETROSPECTIVE_OR_RHETORICAL_CHORE_QUESTION.test(sentence)) return false;
+    if (
+      /[？?]\s*$/u.test(sentence) &&
+      !EXPLICIT_CHORE_REQUEST_ZH.test(sentence) &&
+      !EXPLICIT_CHORE_REQUEST_EN.test(sentence)
+    )
+      return false;
+    return (
+      ((EXPLICIT_CHORE_REQUEST_ZH.test(sentence) || BARE_IMPERATIVE_CHORE_ZH.test(sentence)) &&
+        CHORE_REQUEST_WORDS_ZH.test(sentence)) ||
+      (EXPLICIT_CHORE_REQUEST_EN.test(sentence) && CHORE_REQUEST_WORDS_EN.test(sentence))
+    );
+  });
 }
 
 function isGuardedStance(stance: unknown): stance is "unresolved" | "softened" {

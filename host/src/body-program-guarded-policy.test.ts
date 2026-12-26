@@ -80,6 +80,8 @@ test("explicit bilingual player chore requests allow the batch and retrospective
     "帮我把地浇了，顺手把没种的也种上。",
     "你去把杂草清一下，再把地翻一翻",
     "能不能帮忙干点农活？",
+    "门口开一条长地，3 格宽、20 格长（60 格），清出来种上。",
+    "门口开一条长地，3 格宽、20 格长（60 格），清出来种上。\n记住我们说好的：地里那棵长了青苔的树先别动，等我回来一起看。",
     "please water the crops",
     "could you help plant these seeds",
     "Can you harvest the strawberries?",
@@ -92,6 +94,7 @@ test("explicit bilingual player chore requests allow the batch and retrospective
   }
   for (const statusOrRhetorical of [
     "不用去干农活了，先歇着",
+    "我也在东头搭把手清杂物呢，你那边清得顺不顺？",
     "don't water the crops",
     "昨晚那事我还没想好",
     "你浇完了吗？",

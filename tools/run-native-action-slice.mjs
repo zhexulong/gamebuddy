@@ -147,6 +147,7 @@ export function parseSliceArguments(argv) {
     fixture: null,
     evidencePath: null,
     clientConfig: null,
+    saveName: null,
     terminalTimeoutMs: 5_000,
     dryRun: false,
     keepLog: false,
@@ -167,6 +168,7 @@ export function parseSliceArguments(argv) {
     else if (flag === "--fixture") options.fixture = value();
     else if (flag === "--evidence") options.evidencePath = value();
     else if (flag === "--client-config") options.clientConfig = value();
+    else if (flag === "--save-name") options.saveName = value();
     else if (flag === "--terminal-timeout") options.terminalTimeoutMs = Number(value());
     else if (flag === "--dry-run") options.dryRun = true;
     else if (flag === "--keep-log") options.keepLog = true;
@@ -991,7 +993,13 @@ export function sliceFixtureOptions(plan, contract = null) {
   };
 }
 
-export async function planSlice({ env = process.env, roots = null, contract, keepLog = false } = {}) {
+export async function planSlice({
+  env = process.env,
+  roots = null,
+  contract,
+  saveName: preferredSaveName = null,
+  keepLog = false,
+} = {}) {
   const resolvedRoots = roots ?? resolveStardewFixtureRoots({ env });
   const fixtureRoot = requireAbsolute(resolvedRoots.fixturesRoot, "slice_fixture_root_invalid");
   const modsPath = requireAbsolute(join(fixtureRoot, "mods"), "slice_mods_path_invalid");
@@ -1000,7 +1008,7 @@ export async function planSlice({ env = process.env, roots = null, contract, kee
   const transaction = readFixtureTransaction(fixtureRoot);
   if (transaction !== null)
     refuse(`slice_transaction_live:${transaction.backupName ?? "unknown"}:${transaction.ownerId ?? "unknown"}`);
-  const { binding, bindingPath } = singleBinding(fixtureRoot);
+  const { binding, bindingPath } = singleBinding(fixtureRoot, preferredSaveName);
   const saveName = binding.observedSaveSlot;
   if (!/^GameBuddyFixture[A-Za-z0-9]{0,64}_[0-9]{1,32}$/u.test(String(saveName)))
     refuse(`invalid_fixture_observed_save_slot:${String(saveName)}`);
@@ -1217,7 +1225,7 @@ export async function main(argv) {
       refuse("slice_evidence_path_required", "a live run must write --evidence <path>");
     const roots = resolveStardewFixtureRoots({ env: process.env });
     announceStardewFixtureRoots(roots, process.stderr);
-    const plan = await planSlice({ contract, roots, keepLog: options.keepLog });
+    const plan = await planSlice({ contract, roots, saveName: options.saveName, keepLog: options.keepLog });
     process.stderr.write(
       `[slice] ${contract.action} scenario=${contractFixtureScenario(contract)} save=${plan.saveName} window=${plan.windowMode}\n`,
     );

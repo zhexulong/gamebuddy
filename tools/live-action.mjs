@@ -582,13 +582,20 @@ export function requireAbsolute(value, code) {
   return resolve(value);
 }
 
-/** The root's one bootstrap-captured binding, or a refusal that names what it found instead. */
-export function singleBinding(fixtureRoot) {
+/** The root's one bootstrap-captured binding (or the named save slot's binding), or a refusal naming what it found. */
+export function singleBinding(fixtureRoot, preferredSaveName = null) {
   if (!existsSync(fixtureRoot)) throw refusal(`live_action_fixture_root_missing:${fixtureRoot}`);
   const names = readdirSync(fixtureRoot).filter((name) => name.endsWith(".native-local-binding.json"));
   if (names.length === 0) throw refusal(`live_action_binding_missing:${fixtureRoot}`);
-  if (names.length > 1) throw refusal(`live_action_binding_ambiguous:${names.sort().join(",")}`);
-  const bindingPath = join(fixtureRoot, names[0]);
+  let selected = names[0];
+  if (typeof preferredSaveName === "string" && preferredSaveName.length > 0) {
+    const exact = `${preferredSaveName}.native-local-binding.json`;
+    if (!names.includes(exact)) throw refusal(`live_action_binding_missing:${exact}`);
+    selected = exact;
+  } else if (names.length > 1) {
+    throw refusal(`live_action_binding_ambiguous:${names.sort().join(",")}`);
+  }
+  const bindingPath = join(fixtureRoot, selected);
   const binding = JSON.parse(readFileSync(bindingPath, "utf8"));
   if (typeof binding?.observedSaveSlot !== "string" || binding.observedSaveSlot.length === 0)
     throw refusal(`live_action_binding_invalid:${bindingPath}`);
