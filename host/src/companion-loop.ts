@@ -1120,7 +1120,8 @@ export class CompanionLoop {
           });
       };
       const rearmEpochOnSteeredUserMessage = (event: AgentSessionEvent): void => {
-        if (!accepted || settled || event.type !== "message_start" || toolSpeechBubble === undefined) return;
+        if (!accepted || settled || event.type !== "message_start") return;
+        if (!producedText && toolSpeechBubble === undefined && silentTerminator === undefined) return;
         if (!isUserLifecycleMessage(event.message)) return;
         toolSpeechBubble = undefined;
         toolSpeechDelivered = false;

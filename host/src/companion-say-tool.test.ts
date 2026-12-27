@@ -273,6 +273,43 @@ test("stardew_say enforces one bubble per turn across repeated stardew_say calls
   assert.equal(fx.loop.lastTurnDelivery?.delivered, 1);
 });
 
+test("steered user message mid-turn rearms stardew_say even when prior reply set producedText without toolSpeechBubble", async () => {
+  let secondSay: { details?: { spoken?: boolean; reasonCode?: string } } | undefined;
+  const fx = scriptedLoopSetup(async ({ emit, sayTool }) => {
+    const round1 = assistant([textPart("我先去看一眼。")], "toolUse");
+    emit({ type: "message_start", message: round1 });
+    emit({ type: "message_end", message: round1 });
+
+    // A brand-new steered player message arrives mid-turn while producedText === true and toolSpeechBubble === undefined.
+    emit({ type: "message_start", message: { role: "user", content: [textPart("先弄草还是先搬石头？")] } });
+
+    const round2 = assistant([toolCallPart("c2", STARDEW_SAY_TOOL_NAME, { text: "先割草，再搬石头。" })], "toolUse");
+    emit({ type: "message_start", message: round2 });
+    emit({ type: "message_end", message: round2 });
+    emit({ type: "tool_execution_start", toolCallId: "c2", toolName: STARDEW_SAY_TOOL_NAME, args: {} });
+    secondSay = (await runTool(sayTool, "c2", { text: "先割草，再搬石头。" })) as typeof secondSay;
+    emit({
+      type: "tool_execution_end",
+      toolCallId: "c2",
+      toolName: STARDEW_SAY_TOOL_NAME,
+      result: secondSay,
+      isError: false,
+    });
+    const round3 = assistant([], "stop");
+    emit({ type: "message_start", message: round3 });
+    emit({ type: "message_end", message: round3 });
+  });
+
+  enqueuePlayerLine(fx.loop, "p-steer-text", "刚才那句");
+  await fx.loop.flush();
+  assert.equal(
+    secondSay?.details?.spoken,
+    true,
+    `expected stardew_say after steered user message to succeed, got ${JSON.stringify(secondSay?.details)}`,
+  );
+  assert.ok(fx.bubbles.some((bubble) => bubble.text.includes("先割草，再搬石头。")));
+});
+
 test("stardew_say removes duplicate trailing assistant text before it persists to the transcript", async () => {
   let trailing: { readonly content: ReadonlyArray<unknown> } | undefined;
   const fx = scriptedLoopSetup(async ({ emit, sayTool }) => {
