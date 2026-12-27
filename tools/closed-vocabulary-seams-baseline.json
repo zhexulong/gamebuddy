@@ -395,6 +395,15 @@
       ]
     },
     {
+      "key": "after|before|cut|depth|disabled|unplaced",
+      "count": 3,
+      "files": [
+        "dialogue-web/src/preset-assembly-surface.ts",
+        "host/src/tavern/browser-contract/index.ts",
+        "host/src/tavern/preset-placement.ts"
+      ]
+    },
+    {
       "key": "model|player|preset|thinking-level|unset",
       "count": 5,
       "files": [
