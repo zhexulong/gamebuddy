@@ -1,11 +1,61 @@
 // Real OS window resize (from desktop-tauri/tauri.conf.json) and runtime DOM visual-seam audit.
 const path = require("node:path");
-const { readFileSync } = require("node:fs");
+const { execFileSync } = require("node:child_process");
+const { existsSync, readFileSync } = require("node:fs");
 
 const WINDOW_SIZE_WARN_TOLERANCE_PX = 8;
 const WINDOW_SIZE_HARD_TOLERANCE_PX = 120;
 const SHOT_SIZE_WARN_TOLERANCE_PX = 16;
 const SHOT_SIZE_HARD_TOLERANCE_PX = 120;
+
+function readLaunchTarget(launchStatePath) {
+  if (typeof launchStatePath !== "string" || launchStatePath.length === 0 || !existsSync(launchStatePath)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(readFileSync(launchStatePath, "utf8"));
+    const shell = typeof parsed?.shell === "string" ? parsed.shell : null;
+    const browserPid = Number.isInteger(parsed?.browserPid) && parsed.browserPid > 0 ? parsed.browserPid : null;
+    return Object.freeze({ shell, browserPid });
+  } catch {
+    return null;
+  }
+}
+
+function resizeTopLevelHwndForPid(pid, targetWidthPx, targetHeightPx) {
+  const script = [
+    "Add-Type @'",
+    "using System;",
+    "using System.Runtime.InteropServices;",
+    "public static class GbWinResize {",
+    '  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }',
+    '  [DllImport("user32.dll")] public static extern IntPtr SetProcessDpiAwarenessContext(IntPtr v);',
+    '  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);',
+    '  [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);',
+    '  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);',
+    '  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);',
+    '  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);',
+    "}",
+    "'@",
+    "[GbWinResize]::SetProcessDpiAwarenessContext([IntPtr](-4)) | Out-Null",
+    `$p = Get-Process -Id ${pid} -ErrorAction Stop`,
+    "$h = $p.MainWindowHandle",
+    "if ($h -eq [IntPtr]::Zero) { throw 'main_window_handle_missing' }",
+    "if ([GbWinResize]::IsIconic($h)) { [GbWinResize]::ShowWindow($h, 9) | Out-Null }",
+    "$wr = New-Object GbWinResize+RECT; [GbWinResize]::GetWindowRect($h, [ref]$wr) | Out-Null",
+    "$cr = New-Object GbWinResize+RECT; [GbWinResize]::GetClientRect($h, [ref]$cr) | Out-Null",
+    "$frameW = ($wr.R - $wr.L) - ($cr.R - $cr.L)",
+    "$frameH = ($wr.B - $wr.T) - ($cr.B - $cr.T)",
+    `$outerW = [int]${targetWidthPx} + $frameW`,
+    `$outerH = [int]${targetHeightPx} + $frameH`,
+    "if (-not [GbWinResize]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, $outerW, $outerH, 0x0016)) { throw 'set_window_pos_failed' }",
+  ].join("\n");
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+    windowsHide: true,
+    timeout: 10_000,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
 
 function readWindowConfig(tauriConfigPath) {
   let parsed;
@@ -82,10 +132,35 @@ async function cdpWindowSend(cdp, method, params) {
   }
 }
 
-function createWindowAndSeamHelpers({ repoRoot, recordFact }) {
+function createWindowAndSeamHelpers({
+  repoRoot,
+  recordFact,
+  launchStatePath = process.env.GB_SHOTS_LAUNCH_STATE,
+  resizeHwnd = resizeTopLevelHwndForPid,
+  platform = process.platform,
+}) {
   const tauriConfigPath = path.join(repoRoot, "desktop-tauri", "tauri.conf.json");
   const windowConfig = readWindowConfig(tauriConfigPath);
   const windowTiers = buildWindowTiers(windowConfig);
+
+  async function setWindowSizeViaOuterHwnd(page, width, height, browserPid) {
+    const initial = await readViewport(page);
+    const dpr = Number.isFinite(initial.devicePixelRatio) && initial.devicePixelRatio > 0 ? initial.devicePixelRatio : 1;
+    let targetPxW = Math.round(width * dpr);
+    let targetPxH = Math.round(height * dpr);
+    let reading = initial;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      resizeHwnd(browserPid, targetPxW, targetPxH);
+      reading = await waitForWindowSettled(page);
+      const widthOffset = width - reading.innerWidth;
+      const heightOffset = height - reading.innerHeight;
+      if (Math.abs(widthOffset) <= 1 && Math.abs(heightOffset) <= 1) break;
+      const nextDpr = Number.isFinite(reading.devicePixelRatio) && reading.devicePixelRatio > 0 ? reading.devicePixelRatio : dpr;
+      targetPxW = Math.max(1, targetPxW + Math.round(widthOffset * nextDpr));
+      targetPxH = Math.max(1, targetPxH + Math.round(heightOffset * nextDpr));
+    }
+    return { reading, boundsWidth: targetPxW, boundsHeight: targetPxH };
+  }
 
   async function setWindowSize(page, width, height) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
@@ -95,6 +170,40 @@ function createWindowAndSeamHelpers({ repoRoot, recordFact }) {
       throw new Error(
         `window_size_below_configured_minimum:${width}x${height}:min=${windowConfig.minWidth}x${windowConfig.minHeight}:source=${windowConfig.path}`,
       );
+    }
+    const launchTarget = readLaunchTarget(launchStatePath);
+    if (platform === "win32" && launchTarget?.shell === "tauri" && launchTarget.browserPid !== null) {
+      const { reading, boundsWidth, boundsHeight } = await setWindowSizeViaOuterHwnd(
+        page,
+        width,
+        height,
+        launchTarget.browserPid,
+      );
+      if (reading.innerWidth < windowConfig.minWidth || reading.innerHeight < windowConfig.minHeight) {
+        throw new Error(
+          `window_below_configured_minimum:requested=${width}x${height}:actual=${reading.innerWidth}x${reading.innerHeight}:min=${windowConfig.minWidth}x${windowConfig.minHeight}`,
+        );
+      }
+      const widthDelta = Math.abs(reading.innerWidth - width);
+      const heightDelta = Math.abs(reading.innerHeight - height);
+      if (widthDelta > WINDOW_SIZE_WARN_TOLERANCE_PX || heightDelta > WINDOW_SIZE_WARN_TOLERANCE_PX) {
+        recordFact(
+          `WINDOW-SIZE: clamped requested=${width}x${height} actual=${reading.innerWidth}x${reading.innerHeight} min=${windowConfig.minWidth}x${windowConfig.minHeight}`,
+        );
+      }
+      if (widthDelta > WINDOW_SIZE_HARD_TOLERANCE_PX || heightDelta > WINDOW_SIZE_HARD_TOLERANCE_PX) {
+        throw new Error(
+          `window_resize_mismatch:requested=${width}x${height}:actual=${reading.innerWidth}x${reading.innerHeight}:min=${windowConfig.minWidth}x${windowConfig.minHeight}`,
+        );
+      }
+      return {
+        requestedWidth: width,
+        requestedHeight: height,
+        innerWidth: reading.innerWidth,
+        innerHeight: reading.innerHeight,
+        boundsWidth,
+        boundsHeight,
+      };
     }
     let cdp;
     try {

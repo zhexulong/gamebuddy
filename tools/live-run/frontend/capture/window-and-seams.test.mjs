@@ -75,3 +75,47 @@ test("auditVisualSeams border predicate counts 150%/125% HiDPI subpixel borders 
   );
   assert.equal(hasVisibleBorder(side("0px", "solid", "rgb(180, 170, 165)")), false, "zero width");
 });
+
+test("setWindowSize resizes Tauri outer HWND on win32 instead of calling CDP Browser.setWindowBounds", async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+  const { tmpdir } = require("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "gb-win-resize-"));
+  const statePath = join(dir, "launch.json");
+  writeFileSync(statePath, JSON.stringify({ shell: "tauri", browserPid: 4242 }));
+  try {
+    const resized = [];
+    let cdpCalled = false;
+    let viewport = { innerWidth: 960, innerHeight: 640, outerWidth: 975, outerHeight: 677, devicePixelRatio: 1.5 };
+    const { setWindowSize } = createWindowAndSeamHelpers({
+      repoRoot: REPO_ROOT,
+      recordFact: () => {},
+      launchStatePath: statePath,
+      platform: "win32",
+      resizeHwnd(pid, wPx, hPx) {
+        resized.push({ pid, wPx, hPx });
+        viewport = { ...viewport, innerWidth: Math.round(wPx / 1.5), innerHeight: Math.round(hPx / 1.5) };
+      },
+    });
+    const page = {
+      context() {
+        return {
+          async newCDPSession() {
+            cdpCalled = true;
+            throw new Error("must not call CDP Browser.setWindowBounds for Tauri WebView2");
+          },
+        };
+      },
+      async evaluate() {
+        return viewport;
+      },
+      async waitForTimeout() {},
+    };
+    const result = await setWindowSize(page, 1440, 900);
+    assert.equal(cdpCalled, false);
+    assert.deepEqual(resized, [{ pid: 4242, wPx: 2160, hPx: 1350 }]);
+    assert.equal(result.innerWidth, 1440);
+    assert.equal(result.innerHeight, 900);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
