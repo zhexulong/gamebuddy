@@ -2,6 +2,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod bootstrap;
+mod brand_icon;
 mod companion_switch;
 mod handoff;
 mod instance;
@@ -44,6 +45,8 @@ const TRAY_QUIT_ID: &str = "tray-quit";
 const RENEWAL_COOLDOWN: Duration = Duration::from_secs(10);
 const MAX_CONSECUTIVE_RENEWAL_ATTEMPTS: u32 = 3;
 const RENEWAL_TIMEOUT: Duration = Duration::from_secs(5);
+const TRAY_BRAND_ICON_FRAME_INTERVAL: Duration = Duration::from_millis(350);
+const TRAY_BRAND_ICON_PREFERENCE_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RenewalRoute {
@@ -350,8 +353,108 @@ fn navigate_to_error_html(
     }
 }
 
-fn tray_icon_image() -> Image<'static> {
-    Image::new_owned(include_bytes!("../icons/tray-32x32.rgba").to_vec(), 32, 32)
+fn tray_icon_image(rgba: Vec<u8>) -> Image<'static> {
+    Image::new_owned(rgba, 32, 32)
+}
+
+#[cfg(windows)]
+fn resolve_operational_root() -> Option<PathBuf> {
+    let registration = layout::read_current_user_root_registration().ok()?;
+    let local_application_data = std::env::var("LOCALAPPDATA").ok()?;
+    let root_layout = layout::derive(&registration, &local_application_data).ok()?;
+    Some(root_layout.operational_root().to_path_buf())
+}
+
+#[cfg(not(windows))]
+fn resolve_operational_root() -> Option<PathBuf> {
+    None
+}
+
+struct TrayBrandIconInner {
+    animator: brand_icon::BrandIconAnimator,
+    last_variant_check: Instant,
+}
+
+struct TrayBrandIconState {
+    inner: Mutex<TrayBrandIconInner>,
+    preference_root: Option<PathBuf>,
+}
+
+impl TrayBrandIconState {
+    fn new(variant: brand_icon::BrandIconVariant, preference_root: Option<PathBuf>) -> Self {
+        let mut animator = brand_icon::BrandIconAnimator::new(brand_icon::BrandIconVariant::Core);
+        let _ = animator.set_variant(variant);
+        let _ = animator.set_thinking(false);
+        Self {
+            inner: Mutex::new(TrayBrandIconInner {
+                animator,
+                last_variant_check: Instant::now(),
+            }),
+            preference_root,
+        }
+    }
+
+    fn current_frame_rgba(&self) -> Vec<u8> {
+        match self.inner.lock() {
+            Ok(inner) => inner.animator.current_frame_rgba(),
+            Err(_) => brand_icon::idle_frame_rgba(brand_icon::BrandIconVariant::Core),
+        }
+    }
+
+    fn tick(&self, app: &tauri::AppHandle) {
+        let Ok(mut inner) = self.inner.lock() else {
+            return;
+        };
+        let now = Instant::now();
+        if let Some(root) = self.preference_root.as_deref()
+            && now.saturating_duration_since(inner.last_variant_check)
+                >= TRAY_BRAND_ICON_PREFERENCE_INTERVAL
+        {
+            inner.last_variant_check = now;
+            let variant = brand_icon::read_brand_icon_variant_from_operational_root(root);
+            if inner.animator.variant() != variant && inner.animator.set_variant(variant).is_some()
+            {
+                eprintln!(
+                    "{{\"event\":\"tray_brand_icon_variant\",\"variant\":\"{}\"}}",
+                    variant.as_str()
+                );
+                let _ = apply_tray_brand_icon_frame(app, &inner.animator);
+            }
+        }
+        if inner.animator.thinking() {
+            if inner.animator.advance().is_some() {
+                let _ = apply_tray_brand_icon_frame(app, &inner.animator);
+            }
+        } else if inner.animator.set_thinking(false).is_some() {
+            let _ = apply_tray_brand_icon_frame(app, &inner.animator);
+        }
+    }
+}
+
+fn apply_tray_brand_icon_frame(
+    app: &tauri::AppHandle,
+    animator: &brand_icon::BrandIconAnimator,
+) -> bool {
+    let Some(tray) = app.tray_by_id(TRAY_ICON_ID) else {
+        return false;
+    };
+    tray.set_icon(Some(tray_icon_image(animator.current_frame_rgba())))
+        .is_ok()
+}
+
+fn spawn_tray_brand_icon_animation(app: tauri::AppHandle) {
+    let spawned = std::thread::Builder::new()
+        .name("tray-brand-icon".to_owned())
+        .spawn(move || {
+            loop {
+                std::thread::sleep(TRAY_BRAND_ICON_FRAME_INTERVAL);
+                let state = app.state::<TrayBrandIconState>();
+                state.tick(&app);
+            }
+        });
+    if let Err(error) = spawned {
+        eprintln!("tray brand icon animation thread unavailable: {error}");
+    }
 }
 
 struct ShellTrayActions {
@@ -539,8 +642,9 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
         }
         None => Menu::with_items(app, &[&open, &hide, &separator, &quit])?,
     };
+    let initial_frame_rgba = app.state::<TrayBrandIconState>().current_frame_rgba();
     let _tray = TrayIconBuilder::with_id(TRAY_ICON_ID)
-        .icon(tray_icon_image())
+        .icon(tray_icon_image(initial_frame_rgba))
         .tooltip(tray_policy::truncate_tooltip(tray_policy::DEFAULT_STATUS))
         .menu(&menu)
         .on_menu_event(|app, event| handle_tray_menu(app, event.id().as_ref()))
@@ -1011,6 +1115,11 @@ fn main() {
         .unwrap_or_else(|| build_startup_plan(args.into_iter(), &mut sidecar_process));
     let active_origin = Arc::new(Mutex::new(None::<String>));
     let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
+    let brand_icon_preference_root = resolve_operational_root();
+    let initial_brand_icon_variant = brand_icon_preference_root
+        .as_deref()
+        .map(brand_icon::read_brand_icon_variant_from_operational_root)
+        .unwrap_or_default();
 
     let result = tauri::Builder::default()
         .manage(PendingStartup(Mutex::new(Some(plan))))
@@ -1019,6 +1128,10 @@ fn main() {
             shown_hide_hint: AtomicBool::new(false),
         })
         .manage(tray_policy::TrayPolicy::new(registered_game))
+        .manage(TrayBrandIconState::new(
+            initial_brand_icon_variant,
+            brand_icon_preference_root,
+        ))
         .setup(move |app| {
             let window = app
                 .get_webview_window(MAIN_WINDOW_LABEL)
@@ -1031,6 +1144,7 @@ fn main() {
                 .take();
 
             build_tray(app)?;
+            spawn_tray_brand_icon_animation(app.handle().clone());
             if is_primary {
                 let intent_handle = app.handle().clone();
                 if let Err(error) = instance::start_primary_intent_server(move |_intent| {
