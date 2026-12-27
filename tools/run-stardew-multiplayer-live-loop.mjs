@@ -988,13 +988,11 @@ export async function main(argv) {
   const fixtureRoots = resolveStardewFixtureRoots({ profileRoot: request.profileRoot ?? undefined });
 
   // THE RUN MUST MEASURE ITS OWN BUILD - see `deployedModuleVerdict`, which owns the comparison and the two codes.
+  // Multiplayer profiles are stamped from `releaseDir` inside `armGateProfiles` and verified there, so the stale
+  // pre-copied profile DLLs are not a deployment authority and cannot block this run.
   const moduleVerdict = deployedModuleVerdict({
     releaseDir: request.releaseDir,
     fixturesDir: fixtureRoots.fixturesRoot,
-    // THE PROFILES ARE WHAT THE GAME LOADS. Measured 2026-12-07: with only the fixture copy compared, a round started on
-    // `854675662E4E609B` while the built module was `4CA1289E7BCADE5E`, because `stardew-profiles/A-{host,ai-client,ai-probe}`
-    // each carry their own `Mods/GameBuddy` copy.
-    profilesDir: fixtureRoots.profilesDir,
   });
   if (moduleVerdict !== null) throw new Error(moduleVerdict);
   const artifact = await ensureFreshArtifact();
@@ -1092,7 +1090,13 @@ export async function main(argv) {
     experimental: LOOP_ACTION_IS_EXPERIMENTAL,
     runner: request.runner,
   };
-  const armed = await armGateProfiles({ fixtureRoots, runRoot, plan, expectedFarmhandId });
+  const armed = await armGateProfiles({
+    fixtureRoots,
+    runRoot,
+    plan,
+    expectedFarmhandId,
+    releaseDir: request.releaseDir,
+  });
   armAttachmentSavePersistence(armed.hostRoot);
 
   const childEnv = {

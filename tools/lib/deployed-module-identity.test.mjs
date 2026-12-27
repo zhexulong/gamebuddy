@@ -4,19 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import {
-  ARMED_PROFILE_ROLES,
-  MODULE_FILE_NAME,
-  deployedModuleCopies,
-  deployedModuleVerdict,
-} from "./deployed-module-identity.mjs";
+import { MODULE_FILE_NAME, deployedModuleVerdict } from "./deployed-module-identity.mjs";
 
 /**
- * WHICH DIRECTORY THE GAME LOADS FROM, which is not the one the first version of this check measured.
- *
- * Measured 2026-12-07: `stardew-fixtures/mods/GameBuddy` matched the built module (so this check passed), and the round
- * then ran `854675662E4E609B` while the built module was `4CA1289E7BCADE5E` - because `stardew-profiles/A-host`,
- * `A-ai-client` and `A-ai-probe` each carry their own `Mods/GameBuddy` copy, and those are what SMAPI loads.
+ * The module identity check governs the shared fixture copy used by single-action slices. Multiplayer runs arm private
+ * profiles from `releaseDir` inside `armGateProfiles`, which verifies the copied bytes there; pre-copied profile DLLs are
+ * no longer a deployment authority and must not block a run.
  */
 
 function rootsWith({ built, deployed, profiles = {} }) {
@@ -36,20 +29,19 @@ function rootsWith({ built, deployed, profiles = {} }) {
   return { root, releaseDir, fixturesDir, profilesDir };
 }
 
-test("the module the game will load is the one this run built", () => {
-  const { root, releaseDir, fixturesDir, profilesDir } = rootsWith({
+test("the fixture module the game will load is the one this run built", () => {
+  const { root, releaseDir, fixturesDir } = rootsWith({
     built: "the built bytes",
     deployed: "the built bytes",
-    profiles: { "A-host": "the built bytes", "A-ai-client": "the built bytes" },
   });
   try {
-    assert.equal(deployedModuleVerdict({ releaseDir, fixturesDir, profilesDir }), null);
+    assert.equal(deployedModuleVerdict({ releaseDir, fixturesDir }), null);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("another lane's module is named by role and both digests instead of being measured", () => {
+test("another lane's fixture module is named by role and both digests instead of being measured", () => {
   const { root, releaseDir, fixturesDir } = rootsWith({ built: "mine", deployed: "theirs" });
   try {
     const verdict = deployedModuleVerdict({ releaseDir, fixturesDir });
@@ -60,43 +52,16 @@ test("another lane's module is named by role and both digests instead of being m
   }
 });
 
-test("a profile copy that differs is the one named, even when the fixture copy matches", () => {
-  // The exact shape that ran the wrong build: the fixture copy was right, the profiles held yesterday's module.
+test("stale pre-copied profiles are not the deployment authority and cannot block a run", () => {
   const { root, releaseDir, fixturesDir, profilesDir } = rootsWith({
     built: "the built bytes",
     deployed: "the built bytes",
-    profiles: { "A-host": "yesterday's module", "A-ai-client": "the built bytes" },
-  });
-  try {
-    const verdict = String(deployedModuleVerdict({ releaseDir, fixturesDir, profilesDir }));
-    assert.match(verdict, /^deployed_mod_is_not_the_built_one:profile:A-host:[0-9a-f]{12}:[0-9a-f]{12}$/u);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("the population is the profiles the run arms, not every profile on the machine", () => {
-  // MEASURED the hour this scoping landed: `native-local-navigation` held a two-hour-old module from a different session and
-  // blocked a run that never loads it - `deployed_mod_is_not_the_built_one:profile:native-local-navigation`.
-  const { root, fixturesDir, profilesDir } = rootsWith({
-    built: "the built bytes",
-    deployed: "the built bytes",
-    profiles: { "A-host": "x", "A-ai-client": "x", "A-ai-probe": "x", "native-local-navigation": "x" },
-  });
-  try {
-    const roles = deployedModuleCopies({ fixturesDir, profilesDir }).map((copy) => copy.role);
-    assert.deepEqual(roles, ["fixture", "profile:A-host", "profile:A-ai-client"]);
-    assert.deepEqual([...ARMED_PROFILE_ROLES], ["A-host", "A-ai-client"], "the armed roles are the gate's own two");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("an unarmed profile's stale module does not block a run that never loads it", () => {
-  const { root, releaseDir, fixturesDir, profilesDir } = rootsWith({
-    built: "the built bytes",
-    deployed: "the built bytes",
-    profiles: { "A-host": "the built bytes", "A-ai-client": "the built bytes", "native-local-navigation": "yesterday" },
+    profiles: {
+      "A-host": "yesterday's module",
+      "A-ai-client": "yesterday's module",
+      "A-ai-probe": "yesterday's module",
+      "native-local-navigation": "yesterday's module",
+    },
   });
   try {
     assert.equal(deployedModuleVerdict({ releaseDir, fixturesDir, profilesDir }), null);

@@ -281,3 +281,146 @@ test("a profile that is not in the formal attachment shape is refused by name", 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+async function createFormalGateProfiles(profilesDir, { profileModFiles = {} } = {}) {
+  const formalHost = {
+    HostFarmhandProvisioning: { Enable: true },
+    HostAutomation: { Enable: true, FixtureScenario: "native_pickup_item_v1", SaveName: "GameBuddyFixture_X" },
+    SaveId: "445094166",
+    WorldId: "11",
+    PlayerId: "123456789",
+    CompanionId: "companion_01",
+  };
+  const formalAi = { FarmhandProvisioner: { Enable: true }, ExperimentalActions: [] };
+  for (const [profile, config] of [
+    ["A-host", formalHost],
+    ["A-ai-client", formalAi],
+  ]) {
+    for (const relative of ["GameBuddy", "Mods/GameBuddy"]) {
+      const directory = join(profilesDir, profile, relative);
+      await mkdir(directory, { recursive: true });
+      await writeFile(join(directory, "config.json"), `${JSON.stringify(config, null, 2)}\n`);
+    }
+    for (const [fileName, bytes] of Object.entries(profileModFiles)) {
+      await writeFile(join(profilesDir, profile, "Mods/GameBuddy", fileName), bytes);
+    }
+  }
+}
+
+test("armGateProfiles overwrites stale profile DLLs and manifest with releaseDir's built bytes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "gamebuddy-multiplayer-gate-"));
+  try {
+    const profilesDir = join(root, "stardew-profiles");
+    const releaseDir = join(root, "release");
+    await createFormalGateProfiles(profilesDir, {
+      profileModFiles: {
+        "GameBuddy.Stardew.dll": "old",
+        "manifest.json": JSON.stringify({ stale: true }),
+      },
+    });
+    await mkdir(releaseDir, { recursive: true });
+    const releaseManifest = `${JSON.stringify(
+      { UniqueID: "GameBuddy.Stardew", EntryDll: "GameBuddy.Stardew.dll" },
+      null,
+      2,
+    )}\n`;
+    await writeFile(join(releaseDir, "GameBuddy.Stardew.dll"), "new");
+    await writeFile(join(releaseDir, "manifest.json"), releaseManifest);
+    await writeFile(join(releaseDir, "GameBuddy.Stardew.pdb"), "pdb new");
+
+    const armed = await armGateProfiles({
+      fixtureRoots: { profilesDir },
+      runRoot: join(root, "run"),
+      plan: resolveMultiplayerGatePlan({ action: "send_multiplayer_chat" }),
+      expectedFarmhandId: "123456789",
+      releaseDir,
+    });
+
+    for (const [role, profileRoot] of [
+      ["A-host", armed.hostRoot],
+      ["A-ai-client", armed.aiRoot],
+    ]) {
+      assert.equal(
+        await readFile(join(profileRoot, "Mods/GameBuddy/GameBuddy.Stardew.dll"), "utf8"),
+        "new",
+        `${role} Must carry releaseDir's exact built DLL bytes`,
+      );
+      assert.equal(
+        await readFile(join(profileRoot, "Mods/GameBuddy/manifest.json"), "utf8"),
+        releaseManifest,
+        `${role} must carry releaseDir's manifest.json`,
+      );
+      assert.equal(
+        await readFile(join(profileRoot, "Mods/GameBuddy/GameBuddy.Stardew.pdb"), "utf8"),
+        "pdb new",
+        `${role} copies the built pdb when releaseDir has one`,
+      );
+    }
+
+    const armedHost = JSON.parse(await readFile(join(armed.hostRoot, "Mods/GameBuddy/config.json"), "utf8"));
+    assert.equal(armedHost.SaveId, "445094166", "A-host keeps its own config identity");
+    assert.equal(armedHost.HostAutomation.FixtureScenario, "native_farmhand_chat_v1");
+    assert.equal(armedHost.HostAutomation.SaveName, "GameBuddyFixture_X");
+    assert.equal(
+      await readFile(join(profilesDir, "A-host/Mods/GameBuddy/GameBuddy.Stardew.dll"), "utf8"),
+      "old",
+      "the shared profile copy is never written",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("armGateProfiles copies no pdb when releaseDir has none", async () => {
+  const root = await mkdtemp(join(tmpdir(), "gamebuddy-multiplayer-gate-"));
+  try {
+    const profilesDir = join(root, "stardew-profiles");
+    const releaseDir = join(root, "release");
+    await createFormalGateProfiles(profilesDir, {
+      profileModFiles: { "GameBuddy.Stardew.pdb": "stale pdb" },
+    });
+    await mkdir(releaseDir, { recursive: true });
+    await writeFile(join(releaseDir, "GameBuddy.Stardew.dll"), "new");
+    await writeFile(join(releaseDir, "manifest.json"), "{}\n");
+
+    const armed = await armGateProfiles({
+      fixtureRoots: { profilesDir },
+      runRoot: join(root, "run"),
+      plan: resolveMultiplayerGatePlan({ action: "send_multiplayer_chat" }),
+      expectedFarmhandId: "123456789",
+      releaseDir,
+    });
+
+    for (const profileRoot of [armed.hostRoot, armed.aiRoot]) {
+      assert.equal(await readFile(join(profileRoot, "Mods/GameBuddy/GameBuddy.Stardew.dll"), "utf8"), "new");
+      await assert.rejects(readFile(join(profileRoot, "Mods/GameBuddy/GameBuddy.Stardew.pdb"), "utf8"));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("armGateProfiles refuses loudly when releaseDir has no built module", async () => {
+  const root = await mkdtemp(join(tmpdir(), "gamebuddy-multiplayer-gate-"));
+  try {
+    const profilesDir = join(root, "stardew-profiles");
+    const releaseDir = join(root, "release");
+    await createFormalGateProfiles(profilesDir);
+    await mkdir(releaseDir, { recursive: true });
+    await writeFile(join(releaseDir, "manifest.json"), "{}\n");
+
+    const builtModulePath = join(releaseDir, "GameBuddy.Stardew.dll");
+    await assert.rejects(
+      armGateProfiles({
+        fixtureRoots: { profilesDir },
+        runRoot: join(root, "run"),
+        plan: resolveMultiplayerGatePlan({ action: "send_multiplayer_chat" }),
+        expectedFarmhandId: "123456789",
+        releaseDir,
+      }),
+      (error) => String(error?.message) === `built_mod_missing:${builtModulePath}`,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
