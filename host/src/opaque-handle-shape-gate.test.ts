@@ -47,7 +47,8 @@ import { TavernBrowserContractV1 } from "./tavern/browser-contract/index.js";
 
 const HOST_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_ROOT = join(HOST_ROOT, "src");
-const CONTRACT_SOURCE = join(SOURCE_ROOT, "tavern", "browser-contract", "index.ts");
+const CONTRACT_DIR = join(SOURCE_ROOT, "tavern", "browser-contract");
+const CONTRACT_SOURCE = CONTRACT_DIR;
 const REQUEST_PATH = "/api/tavern/v1/";
 
 /** An opaque-shape literal: `[A-Za-z0-9_-]{n}` or `[A-Za-z0-9_-]{n,m}`. */
@@ -58,7 +59,11 @@ const DECLARED_PATTERN_CONSTANTS = /const ([A-Z_]+_PATTERN) = "([^"]*)";/gu;
 const BOUNDED_CHARACTER_CLASS = /^\^(\[[^\]]+\])\{(\d+),(\d+)\}\$$/u;
 const ALPHABET_DECLARATION = /const BASE64URL_ALPHABET = "([^"]*)";/u;
 
-const contractSource = readFileSync(CONTRACT_SOURCE, "utf8");
+const contractSource = readdirSync(CONTRACT_DIR)
+  .filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+  .sort()
+  .map((name) => readFileSync(join(CONTRACT_DIR, name), "utf8"))
+  .join("\n");
 
 /** Every opacity bound the contract declares, as the exact literal a module must spell. */
 const declaredOpaqueShapes: ReadonlySet<string> = new Set(
