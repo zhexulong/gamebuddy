@@ -425,6 +425,35 @@ test("meta-gate itself never hardcodes another gate's filename or private helper
   assert.doesNotMatch(source, /check-stardew-verb-seams/u);
 });
 
+test("Rule 10 catches a meta-gate that hardcodes a non-meta gate filename in decision logic RED", () => {
+  const { root, baselinePath } = gateFixture({
+    "gates/stardew/check-sample-domain.mjs": "export const ok = true;\n",
+    "gates/meta/check-coupled-meta.mjs": [
+      'export const OVERFIT = "gates/stardew/check-sample-domain.mjs";',
+      "export function run(name) { return name === OVERFIT; }",
+    ].join("\n"),
+    "gates/meta/check-prose-only-meta.mjs": [
+      'export const ENTRY = { detail: "mentions check-sample-domain.mjs in prose only" };',
+    ].join("\n"),
+  });
+  try {
+    const verdict = checkGateDefensibility({ root, baselinePath });
+    assert.equal(verdict.status, "failed");
+    assert.ok(
+      verdict.findings.some(
+        (f) => f.key === "gates/meta/check-coupled-meta.mjs::gate_meta_domain_coupling::check-sample-domain.mjs",
+      ),
+      JSON.stringify(verdict.findings),
+    );
+    assert.ok(
+      !verdict.findings.some((f) => f.key.startsWith("gates/meta/check-prose-only-meta.mjs::")),
+      "prose detail fields are not decision logic coupling",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("catches frozen source-file path enumerations RED while leaving RED_PROOF_FILES clean", () => {
   const paths = ["host/src/a.ts", "host/src/b.ts", "host/src/c.ts", "host/src/d.ts", "host/src/e.ts"];
   const { root, baselinePath } = gateFixture({

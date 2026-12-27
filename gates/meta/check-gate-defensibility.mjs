@@ -22,11 +22,12 @@
  *      (`gate_hand_maintained_member_enumeration`);
  *   9. exporting a `*_RULINGS` / `*_BINDINGS` / `*_DISPATCH` / `*_MAP` table that maps engine dispatch arms to
  *      published `action`/`actionId` entries without a comment-free executable probe outside the gate's own unit test
- *      (`gate_ruling_table_without_executable_probe`).
+ *      (`gate_ruling_table_without_executable_probe`);
+ *  10. a meta-gate under `gates/meta/` hardcoding a non-meta gate's filename in its AST decision logic
+ *      (`gate_meta_domain_coupling`), catching self-discipline rules that overfit to one domain gate.
  *
- * Rule 4 (`gate_half_surface_coverage`) also guards paired C# item-dispatch syntaxes (`HasContextTag` paired with
- * `HasBaseTag`, and uppercase `Is[A-Z]` predicate regexes paired with lowercase `is[A-Z]`), with no gate-specific
- * helper or filename coupling.
+ * Rule 4 (`gate_half_surface_coverage`) separates domain-specific paired-surface checks into the declarative
+ * `PAIRED_SURFACE_CHECKS` table rather than mixing them into universal structural rules.
  *
  * POPULATION IS DERIVED, never listed: `gates/registry.mjs` (`isGateFile`) over `gates/`. This gate checks itself under
  * the exact same rules (`self: clean`). Pre-existing legacy gates not yet migrated live in a strictly shrinking ratchet
@@ -350,6 +351,92 @@ function hasExecutableRulingProbe(root, gatePath, tableName, probeContext) {
   return false;
 }
 
+const PROSE_PROPERTY_NAMES = new Set(["detail", "reason", "summary", "description", "note", "message"]);
+const META_REGISTRY_EXEMPT = new Set(["gates/meta/prelive-register-tables.mjs"]);
+
+/**
+ * Declarative paired-surface checks for Rule 4 (`gate_half_surface_coverage`).
+ * Kept as data so domain-specific API/syntax pairs never masquerade as universal structural rules.
+ */
+export const PAIRED_SURFACE_CHECKS = Object.freeze([
+  Object.freeze({
+    id: "access_tools_vs_reflection",
+    matches: ({ code }) =>
+      /AccessTools\\\./u.test(code) &&
+      !(/\bGetMethod\b/u.test(code) && /\bGetField\b/u.test(code) && /\bGetProperty\b/u.test(code)),
+    detail: "guards AccessTools without sibling Type.GetMethod/GetField/GetProperty reflection calls",
+  }),
+  Object.freeze({
+    id: "read_config_vs_read_json_file",
+    matches: ({ code }) => /(?<![A-Za-z0-9_])(?:\\b)?ReadConfig\b/u.test(code) && !/ReadJsonFile\b/u.test(code),
+    detail: "guards ReadConfig without sibling ReadJsonFile",
+  }),
+  Object.freeze({
+    id: "dialogue_web_vs_host_switch",
+    matches: ({ code }) =>
+      /\bdialogue-web\b/u.test(code) && /\bswitch_not_exhaustive\b/u.test(code) && !/\bhost\b/u.test(code),
+    detail: "guards dialogue-web switch exhaustiveness without sibling host workspace",
+  }),
+  Object.freeze({
+    id: "context_tag_vs_base_tag",
+    matches: ({ readsCSharp, code }) => readsCSharp && code.includes("HasContextTag") !== code.includes("HasBaseTag"),
+    detail: "guards only one of HasContextTag / HasBaseTag in a C# source scan",
+  }),
+  Object.freeze({
+    id: "is_predicate_both_cases",
+    matches: ({ readsCSharp, regexes }) =>
+      readsCSharp &&
+      regexes.some((text) => text.includes("Is[A-Z") || text.includes(String.raw`Is\w`)) &&
+      !regexes.some(
+        (text) =>
+          text.includes("is[A-Z") ||
+          text.includes("[Ii]s") ||
+          text.includes(String.raw`is\w`) ||
+          text.includes("Is|is") ||
+          text.includes("is|Is"),
+      ),
+    detail: "matches uppercase Is[A-Z] predicates in C# without lowercase is[A-Z]",
+  }),
+]);
+
+function metaDomainCouplings(gatePath, sf, domainGateBasenames) {
+  if (!gatePath.startsWith("gates/meta/") || META_REGISTRY_EXEMPT.has(gatePath)) return [];
+  const findings = [];
+  const seen = new Set();
+  const isProseProperty = (node) => {
+    let current = node;
+    while (
+      typescript.isBinaryExpression(current.parent) &&
+      current.parent.operatorToken.kind === typescript.SyntaxKind.PlusToken
+    ) {
+      current = current.parent;
+    }
+    return (
+      typescript.isPropertyAssignment(current.parent) &&
+      current.parent.initializer === current &&
+      (typescript.isIdentifier(current.parent.name) || typescript.isStringLiteralLike(current.parent.name)) &&
+      PROSE_PROPERTY_NAMES.has(current.parent.name.text)
+    );
+  };
+  const visit = (node) => {
+    if (
+      (typescript.isStringLiteralLike(node) || typescript.isRegularExpressionLiteral(node)) &&
+      !isProseProperty(node)
+    ) {
+      const text = typescript.isStringLiteralLike(node) ? node.text : node.getText(sf);
+      for (const basename of domainGateBasenames) {
+        if (!text.includes(basename) || seen.has(basename)) continue;
+        seen.add(basename);
+        const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+        findings.push({ basename, line });
+      }
+    }
+    typescript.forEachChild(node, visit);
+  };
+  visit(sf);
+  return findings;
+}
+
 function regexLiteralTexts(sf) {
   const literals = [];
   const visit = (node) => {
@@ -412,7 +499,7 @@ function literalDirectoryScopes(sf) {
   return lists;
 }
 
-function detectFindingsInGate(root, gatePath, raw, probeContext) {
+function detectFindingsInGate(root, gatePath, raw, probeContext, domainGateBasenames = []) {
   const sf = typescript.createSourceFile(gatePath, raw, typescript.ScriptTarget.Latest, true, typescript.ScriptKind.JS);
   const code = withoutComments(raw);
   const importedCode = readImportedHelpers(root, gatePath, raw);
@@ -473,38 +560,17 @@ function detectFindingsInGate(root, gatePath, raw, probeContext) {
     });
   }
 
-  const guardsAccessTools =
-    /AccessTools\\\./u.test(code) &&
-    !(/\bGetMethod\b/u.test(code) && /\bGetField\b/u.test(code) && /\bGetProperty\b/u.test(code));
-  const guardsReadConfig = /(?<![A-Za-z0-9_])(?:\\b)?ReadConfig\b/u.test(code) && !/ReadJsonFile\b/u.test(code);
-  const guardsSwitchDialogueWebOnly =
-    /\bdialogue-web\b/u.test(code) && /\bswitch_not_exhaustive\b/u.test(code) && !/\bhost\b/u.test(code);
   const readsCSharp = readsCodeFiles && /\.cs\b/u.test(code);
-  const guardsContextTagHalf = readsCSharp && code.includes("HasContextTag") !== code.includes("HasBaseTag");
   const regexes = readsCSharp ? regexLiteralTexts(sf) : [];
-  const guardsIsPredicateOneCaseOnly =
-    readsCSharp &&
-    regexes.some((text) => text.includes("Is[A-Z") || text.includes(String.raw`Is\w`)) &&
-    !regexes.some(
-      (text) =>
-        text.includes("is[A-Z") ||
-        text.includes("[Ii]s") ||
-        text.includes(String.raw`is\w`) ||
-        text.includes("Is|is") ||
-        text.includes("is|Is"),
-    );
-  if (
-    guardsAccessTools ||
-    guardsReadConfig ||
-    guardsSwitchDialogueWebOnly ||
-    guardsContextTagHalf ||
-    guardsIsPredicateOneCaseOnly
-  ) {
-    findings.push({
-      rule: "gate_half_surface_coverage",
-      key: `${gatePath}::gate_half_surface_coverage`,
-      detail: `${gatePath}: guards only one spelling/surface of the mechanism without its sibling runtime API/workspace/syntax`,
-    });
+  for (const check of PAIRED_SURFACE_CHECKS) {
+    if (check.matches({ code, readsCSharp, regexes })) {
+      findings.push({
+        rule: "gate_half_surface_coverage",
+        key: `${gatePath}::gate_half_surface_coverage`,
+        detail: `${gatePath}: ${check.detail}`,
+      });
+      break;
+    }
   }
 
   const hasGlobalValuesIncludes =
@@ -566,6 +632,16 @@ function detectFindingsInGate(root, gatePath, raw, probeContext) {
     }
   }
 
+  for (const coupling of metaDomainCouplings(gatePath, sf, domainGateBasenames)) {
+    findings.push({
+      rule: "gate_meta_domain_coupling",
+      key: `${gatePath}::gate_meta_domain_coupling::${coupling.basename}`,
+      detail:
+        `${gatePath}:${coupling.line}: meta-gate hardcodes non-meta gate \`${coupling.basename}\` in decision logic; ` +
+        "derive the target set from the population authority instead",
+    });
+  }
+
   return findings;
 }
 
@@ -602,11 +678,19 @@ export function checkGateDefensibility({
     };
   }
 
+  const domainGateBasenames = [
+    ...new Set(
+      population
+        .filter((gatePath) => gatePath.startsWith("gates/") && !gatePath.startsWith("gates/meta/"))
+        .map((gatePath) => gatePath.slice(gatePath.lastIndexOf("/") + 1)),
+    ),
+  ];
+
   const allObserved = [];
   const probeContext = { paths: null };
   for (const gatePath of gates) {
     const raw = readFileSync(join(root, gatePath), "utf8");
-    allObserved.push(...detectFindingsInGate(root, gatePath, raw, probeContext));
+    allObserved.push(...detectFindingsInGate(root, gatePath, raw, probeContext, domainGateBasenames));
   }
 
   const effectiveBaselinePath = baselinePath ?? join(root, "tools", "gate-defensibility-baseline.json");
