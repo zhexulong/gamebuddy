@@ -124,6 +124,11 @@ const isMemoryText = (value: string): boolean =>
  */
 const isGamePromptAdditionText = (value: string): boolean =>
   !hasUnpairedUtf16Surrogate(value) && value.length <= MAX_GAME_PROMPT_ADDITION_CHARS;
+export const IDENTITY_PROFILE_TEXT_MAX_LENGTH = 262_144;
+const isIdentityProfileText = (value: string): boolean =>
+  !hasUnpairedUtf16Surrogate(value) &&
+  value === value.normalize("NFC") &&
+  value.length <= IDENTITY_PROFILE_TEXT_MAX_LENGTH;
 const isCanonicalUnpaddedBase64Url = (value: string): boolean => {
   if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) return false;
   const finalValue = BASE64URL_ALPHABET.indexOf(value.at(-1)!);
@@ -132,6 +137,7 @@ const isCanonicalUnpaddedBase64Url = (value: string): boolean => {
 Format.Set("tavern-browser-nfc-utf8-text-v1", isNfcUtf8Text);
 Format.Set("tavern-browser-memory-text-v1", isMemoryText);
 Format.Set("tavern-browser-game-prompt-addition-v1", isGamePromptAdditionText);
+Format.Set("tavern-browser-identity-profile-text-v1", isIdentityProfileText);
 Format.Set("tavern-browser-canonical-base64url-v1", isCanonicalUnpaddedBase64Url);
 
 const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
@@ -1618,15 +1624,7 @@ export const UpdateCompanionWorldBookCommandV1Schema = strictObject({
   expectedRevision: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
   entries: Type.Array(CompanionWorldBookEntryV1Schema, { maxItems: 128 }),
 });
-/**
- * The longest authored profile text the browser may read, in UTF-16 code units.
- *
- * It is the same authored-text bound the neighbouring schema projections carry
- * (`ScenarioV1Schema`, `GreetingV1Schema`, `CompanionCharacterVoiceV1Schema`),
- * and it exists in the same shape as `COMPANION_WORLD_BOOK_CONTENT_MAX_LENGTH`:
- * a field that renders past it is refused with a named code rather than
- * truncated, because a silently shortened field would read as the author's text.
- */
+/** Longest authored scenario/opening text the browser may read (UTF-16 code units). */
 export const COMPANION_PROFILE_TEXT_MAX_LENGTH = 8_192;
 /**
  * The longest single-line profile label: a name, a set label, a variant label.
@@ -1648,24 +1646,24 @@ const CompanionProfilePersonaV1Schema = strictObject({
   core: Type.Union([
     Type.String({
       minLength: 1,
-      maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-      format: "tavern-browser-nfc-utf8-text-v1",
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
     }),
     Type.Null(),
   ]),
   interactionStyle: Type.Union([
     Type.String({
       minLength: 1,
-      maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-      format: "tavern-browser-nfc-utf8-text-v1",
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
     }),
     Type.Null(),
   ]),
   expressionStyle: Type.Union([
     Type.String({
       minLength: 1,
-      maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-      format: "tavern-browser-nfc-utf8-text-v1",
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
     }),
     Type.Null(),
   ]),
@@ -1896,7 +1894,11 @@ export const CompanionActivationV1Schema = strictObject({
  * text - the same shape the prompt renders.
  */
 export const CompanionCharacterVoiceV1Schema = strictObject({
-  text: Type.String({ minLength: 1, maxLength: 8_192, format: "tavern-browser-nfc-utf8-text-v1" }),
+  text: Type.String({
+    minLength: 1,
+    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+    format: "tavern-browser-identity-profile-text-v1",
+  }),
   source: Type.Union([Type.Literal("card"), Type.Literal("player")]),
 });
 /**
@@ -1917,7 +1919,11 @@ export const UpdateCompanionVoiceCommandV1Schema = Type.Union([
   strictObject({
     apiVersion: ApiVersion,
     expectedProfileRevision: Revision,
-    text: Type.String({ minLength: 1, maxLength: 8_192, format: "tavern-browser-nfc-utf8-text-v1" }),
+    text: Type.String({
+      minLength: 1,
+      maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+      format: "tavern-browser-identity-profile-text-v1",
+    }),
   }),
   strictObject({
     apiVersion: ApiVersion,
@@ -1941,13 +1947,13 @@ export const MAX_COMPANION_EXAMPLES = 64;
 export const CompanionExamplePairV1Schema = strictObject({
   user: Type.String({
     minLength: 1,
-    maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-    format: "tavern-browser-nfc-utf8-text-v1",
+    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+    format: "tavern-browser-identity-profile-text-v1",
   }),
   companion: Type.String({
     minLength: 1,
-    maxLength: COMPANION_PROFILE_TEXT_MAX_LENGTH,
-    format: "tavern-browser-nfc-utf8-text-v1",
+    maxLength: IDENTITY_PROFILE_TEXT_MAX_LENGTH,
+    format: "tavern-browser-identity-profile-text-v1",
   }),
 });
 /**
@@ -2296,7 +2302,7 @@ export const PresetIdSchema = Type.String({
 
 export const PresetAssemblyReadV1Schema = strictObject({
   apiVersion: ApiVersion,
-  presets: Type.Array(PresetAssemblySurfaceV1Schema, { maxItems: 100 }),
+  presets: Type.Array(PresetAssemblySurfaceV1Schema),
   activePreset: Type.Optional(PresetActiveBindingV1Schema),
 });
 

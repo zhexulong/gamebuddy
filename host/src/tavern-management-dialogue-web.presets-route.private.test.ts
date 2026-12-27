@@ -25,7 +25,11 @@ import test from "node:test";
 
 import { bindWindowsStaleLockReclaimer } from "./path-lock.js";
 import { type PresetAssemblySurfaceV1, presetAssemblySurface } from "./preset-assembly-surface.js";
-import { TAVERN_BROWSER_API_VERSION, composeTavernProfile } from "./tavern/browser-contract/index.js";
+import {
+  TAVERN_BROWSER_API_VERSION,
+  TavernBrowserValidatorsV1,
+  composeTavernProfile,
+} from "./tavern/browser-contract/index.js";
 import { createPresetAssemblyRead } from "./tavern/preset-assembly-read.js";
 import { createPresetBindingStore } from "./tavern/preset-binding.js";
 import type { PresetDocument } from "./tavern/preset-document.js";
@@ -602,6 +606,38 @@ test("preset management routes import, bind, toggle entries, export verbatim, an
       const deletedBody = (await deleted.json()) as { activePreset?: unknown; presets: readonly unknown[] };
       assert.deepEqual(deletedBody.presets, []);
       assert.deepEqual(deletedBody.activePreset, { state: "missing", presetId: PRESET_ID });
+    } finally {
+      await server.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test("the preset population has no artificial 100-item cap and all stored presets remain readable", async () => {
+  const root = await canonicalTestRoot("tavern-presets-population-");
+  try {
+    const store = await storeAt(root);
+    for (let index = 0; index <= 100; index += 1)
+      await store.import({
+        presetId: `cap-${String(index).padStart(3, "0")}`,
+        document: structuredClone(PRESET_DOCUMENT),
+      });
+    const server = await startTavernManagementDialogueWebServer(
+      managementOptions({ store, activeProfile: profile, read: readOver(store, root) }),
+    );
+    try {
+      const session = await bootstrap(server.origin);
+      const response = await readPresets(server.origin, session);
+      const body = await response.text();
+      assert.equal(response.status, 200, body);
+      const payload = JSON.parse(body) as { presets: readonly unknown[] };
+      assert.equal(payload.presets.length, 101);
+      assert.equal(
+        TavernBrowserValidatorsV1.PresetAssemblyReadV1Schema.Check(payload),
+        true,
+        "presets.read must accept more than 100 presets with no artificial cap",
+      );
     } finally {
       await server.close();
     }

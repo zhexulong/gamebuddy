@@ -5,7 +5,7 @@ import { resolveRuntimePaths } from "../runtime-identity.js";
 import type { TavernArtifactStore } from "./artifact-store.js";
 import {
   COMPANION_PROFILE_NAME_MAX_LENGTH,
-  COMPANION_PROFILE_TEXT_MAX_LENGTH,
+  IDENTITY_PROFILE_TEXT_MAX_LENGTH,
   type CompanionProfileV1,
   TAVERN_BROWSER_API_VERSION,
 } from "./browser-contract/index.js";
@@ -151,7 +151,7 @@ export function createCompanionProfileService(
  */
 function renderProfileText(text: string, macros: MacroTable): string {
   const rendered = renderMacros(text, macros);
-  if (rendered.length > COMPANION_PROFILE_TEXT_MAX_LENGTH) throw new Error("companion_profile_text_too_long");
+  if (rendered.length > IDENTITY_PROFILE_TEXT_MAX_LENGTH) throw new Error("companion_profile_text_too_long");
   return rendered;
 }
 

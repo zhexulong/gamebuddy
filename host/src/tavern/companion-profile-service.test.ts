@@ -268,3 +268,34 @@ test("the inspector projection read() returns is accepted by the browser contrac
     await rm(seeded.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
+
+test("a persona authored at the durable profile ceiling is accepted by the inspector wire schema", async () => {
+  const root = await canonicalTestRoot("gamebuddy-companion-profile-long-persona-");
+  try {
+    const runtimePaths = resolveRuntimePaths(identity, root);
+    const core = "长".repeat(10_000);
+    await writeIdentityProfile(runtimePaths.identityProfilePath, {
+      ...DEFAULT_IDENTITY_PROFILE,
+      profileId: "profile_long_persona",
+      identity: { ...DEFAULT_IDENTITY_PROFILE.identity, name: "Mira" },
+      persona: { core },
+    });
+    const service = createCompanionProfileService({
+      store: new TavernArtifactStore(root),
+      runtimeRoot: root,
+      playerId: identity.playerId,
+      locale: async () => "en-US",
+      resolveCompanion: async () => ({ ...identity, name: "Mira" }),
+    });
+    const profile = await service.read("handle_01");
+    assert.ok(profile !== null);
+    assert.equal(profile.persona.core, core);
+    assert.equal(
+      TavernBrowserValidatorsV1.CompanionProfileV1Schema.Check(profile),
+      true,
+      "a persona the durable identity profile accepts was refused by CompanionProfileV1Schema, so companion.profile.read would throw companion_profile_service_unavailable",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});

@@ -22,7 +22,12 @@ import {
   acceptMountedPlayerMessage,
   createProfileAwareChatThreadCreationCapability,
 } from "./chat-thread-store.js";
-import { projectCompanionVoice, updateMountedCompanionVoice } from "./companion-voice-service.js";
+import { TavernBrowserValidatorsV1 } from "./browser-contract/index.js";
+import {
+  projectCompanionVoice,
+  renderCompanionVoiceText,
+  updateMountedCompanionVoice,
+} from "./companion-voice-service.js";
 import type { CompanionProfileBindingRefresh } from "./mounted-identity-profile-write.js";
 import { macroTable } from "./macro-engine.js";
 import { provisionNewCompanion, type NewCompanionReview } from "./new-companion-service.js";
@@ -465,3 +470,25 @@ async function acceptTurn(
     mounted.close?.();
   }
 }
+
+test("a directive the durable identity profile accepts is accepted by the voice wire schema", () => {
+  const text = "演".repeat(10_000);
+  const profile = candidateToIdentityProfile(
+    previewStCard({ spec: "chara_card_v3", data: { name: "Nova", system_prompt: text } }),
+    4,
+  );
+  const voice = projectCompanionVoice(profile);
+  assert.ok(voice !== null, "the card's reviewed system_prompt must reach the identity profile's characterVoice");
+  const rendered = renderCompanionVoiceText(voice, IDENTITY_MACROS);
+  assert.equal(rendered.text, text);
+  const result = Object.freeze({
+    apiVersion: 1 as const,
+    profileRevision: profile.revision,
+    characterVoice: rendered,
+  });
+  assert.equal(
+    TavernBrowserValidatorsV1.CompanionVoiceV1Schema.Check(result),
+    true,
+    "a character voice the durable identity profile accepts was refused by CompanionVoiceV1Schema, so character.voice.read would throw character_voice_service_unavailable",
+  );
+});

@@ -2370,7 +2370,7 @@ function isCompanionCharacterVoice(value: unknown): value is CompanionCharacterV
   return (
     isRecord(value) &&
     hasExactKeys(value, COMPANION_CHARACTER_VOICE_KEYS) &&
-    isLengthBoundedString(value.text, 1, 8_192) &&
+    isLengthBoundedString(value.text, 1, 262_144) &&
     (value.source === "card" || value.source === "player")
   );
 }
@@ -2397,8 +2397,8 @@ function isCompanionExamples(value: unknown): value is CompanionExamplesV1 {
       (pair: unknown) =>
         isRecord(pair) &&
         hasExactKeys(pair, COMPANION_EXAMPLE_PAIR_KEYS) &&
-        isLengthBoundedString(pair.user, 1, 8_192) &&
-        isLengthBoundedString(pair.companion, 1, 8_192),
+        isLengthBoundedString(pair.user, 1, 262_144) &&
+        isLengthBoundedString(pair.companion, 1, 262_144),
     )
   );
 }
@@ -2579,9 +2579,9 @@ function isCompanionProfilePersona(value: unknown): value is CompanionProfilePer
     isRecord(value) &&
     hasExactKeys(value, COMPANION_PROFILE_PERSONA_KEYS) &&
     typeof value.present === "boolean" &&
-    (value.core === null || isLengthBoundedString(value.core, 1, 8_192)) &&
-    (value.interactionStyle === null || isLengthBoundedString(value.interactionStyle, 1, 8_192)) &&
-    (value.expressionStyle === null || isLengthBoundedString(value.expressionStyle, 1, 8_192))
+    (value.core === null || isLengthBoundedString(value.core, 1, 262_144)) &&
+    (value.interactionStyle === null || isLengthBoundedString(value.interactionStyle, 1, 262_144)) &&
+    (value.expressionStyle === null || isLengthBoundedString(value.expressionStyle, 1, 262_144))
   );
 }
 
