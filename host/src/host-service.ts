@@ -69,7 +69,15 @@ import {
   resolveStopSystemNotice,
   type SystemNotice,
 } from "./system-notices.js";
-import { deliverFinalVoiceInput, type FinalVoiceInput } from "./voice.js";
+import {
+  deliverFinalVoiceInput,
+  deliverVoiceTranscriptWithDraftPolicy,
+  type FinalVoiceInput,
+  type VoiceChatSelectionBinding,
+  type VoiceDraftTarget,
+  type VoiceTranscriptDeliveryMode,
+  type VoiceTranscriptDeliveryResult,
+} from "./voice.js";
 
 export type FinalVoiceSource = Readonly<{ onFinalTranscript(listener: (input: FinalVoiceInput) => void): () => void }>;
 
@@ -1208,6 +1216,25 @@ export class CompanionHostService {
       },
       input,
     );
+  }
+
+  public async acceptFinalVoiceWithDraftPolicy(
+    target: VoiceDraftTarget,
+    input: FinalVoiceInput,
+    options: Readonly<{
+      mode: VoiceTranscriptDeliveryMode;
+      binding: VoiceChatSelectionBinding;
+    }>,
+  ): Promise<VoiceTranscriptDeliveryResult> {
+    if (this.#closed || !this.#integrationAdmissionOpen) return "blocked_failure";
+    return await deliverVoiceTranscriptWithDraftPolicy(target, input, {
+      mode: options.mode,
+      binding: options.binding,
+      submit: async (transcript) => {
+        if (this.#closed || !this.#integrationAdmissionOpen) throw new Error("voice_delivery_blocked");
+        await this.acceptFinalVoice(transcript);
+      },
+    });
   }
 
   /** Attach only a Gateway that already validates/authenticates final ASR events. */

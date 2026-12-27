@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import test from "node:test";
 
 import type { VoiceAudioEpochAdmission, VoiceEnqueueAdmission } from "./voice.js";
-import { LocalVoiceGatewayClient } from "./voice-gateway-client.js";
+import { LocalVoiceGatewayClient, MAX_PARTIAL_TRANSCRIPT_LENGTH } from "./voice-gateway-client.js";
 
 function enqueueAdmission(
   options: Readonly<{ hostCurrent?: boolean; audioCurrent?: boolean }> = {},
@@ -1143,5 +1143,397 @@ test("chat voice streaming sink cancels the exact job and idles an empty job", a
   } finally {
     peer?.destroy();
     await close(server);
+  }
+});
+
+type ScriptedGatewayRequest = { type: string; requestId?: string; [key: string]: unknown };
+
+function createScriptedGateway(events: unknown[]) {
+  const sockets = new Set<Socket>();
+  const requests: ScriptedGatewayRequest[] = [];
+  let handler: ((socket: Socket, request: ScriptedGatewayRequest) => boolean | void) | undefined;
+  const start = async (): Promise<{ port: number; close: () => Promise<void> }> => {
+    const server = await listen((socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+      let buffer = "";
+      socket.setEncoding("utf8");
+      socket.on("data", (chunk: string) => {
+        buffer += chunk;
+        for (;;) {
+          const newline = buffer.indexOf("\n");
+          if (newline < 0) return;
+          const request = JSON.parse(buffer.slice(0, newline)) as ScriptedGatewayRequest;
+          buffer = buffer.slice(newline + 1);
+          requests.push(request);
+          if (request.type === "hello") reply(socket, request.requestId!, { type: "hello_ack", protocolVersion: 1 });
+          else if (request.type === "health")
+            reply(socket, request.requestId!, {
+              type: "health",
+              protocolVersion: 1,
+              status: "ready",
+              capabilities: {
+                providerId: "fake-tts",
+                modelRevision: "fake-v1",
+                perUtteranceDirection: false,
+                ready: true,
+                epoch: 3,
+              },
+            });
+          else if (request.type === "events") {
+            const after = typeof request.after === "number" ? request.after : 0;
+            reply(socket, request.requestId!, {
+              type: "events",
+              next: events.length,
+              events: events.slice(after),
+            });
+          } else if (handler === undefined || handler(socket, request) !== true) {
+            if (request.type === "speech_enqueue" || request.type === "stop_all" || request.type === "speech_cancel")
+              reply(socket, request.requestId!, { type: "accepted", value: true });
+          }
+        }
+      });
+    });
+    return {
+      port: port(server),
+      close: async () => {
+        for (const socket of sockets) socket.destroy();
+        await close(server);
+      },
+    };
+  };
+  return {
+    requests,
+    setHandler(next: (socket: Socket, request: ScriptedGatewayRequest) => boolean | void) {
+      handler = next;
+    },
+    start,
+  };
+}
+
+test("listInputDevices round-trips input devices and preserves isLoopback", async () => {
+  const gateway = createScriptedGateway([]);
+  gateway.setHandler((socket, request) => {
+    if (request.type === "list_input_devices") {
+      reply(socket, request.requestId!, {
+        type: "input_devices",
+        devices: [
+          { id: "wasapi:{0.0.1.00000000}.{abc}", name: "Headset Microphone", isLoopback: false },
+          { id: "wavein:2", name: "Stereo Mix", isLoopback: true },
+          { id: "wavein:3", name: "USB Mic" },
+        ],
+      });
+    }
+  });
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    const devices = await client.listInputDevices();
+    assert.deepEqual(devices, [
+      { id: "wasapi:{0.0.1.00000000}.{abc}", name: "Headset Microphone", isLoopback: false },
+      { id: "wavein:2", name: "Stereo Mix", isLoopback: true },
+      { id: "wavein:3", name: "USB Mic" },
+    ]);
+    assert.equal(
+      gateway.requests.some((request) => request.type === "list_input_devices"),
+      true,
+    );
+    client.close();
+  } finally {
+    await gatewayServer.close();
+  }
+});
+
+test("pollEventsOnce dispatches partial_transcript, asr_failure, and speech_state while settling active v1 jobs", async () => {
+  const events: unknown[] = [];
+  const gateway = createScriptedGateway(events);
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    const partials: unknown[] = [];
+    const failures: unknown[] = [];
+    const states: unknown[] = [];
+    client.onPartialTranscript((partial) => partials.push(partial));
+    client.onAsrFailure((failure) => failures.push(failure));
+    client.onSpeechState((state) => states.push(state));
+    await client.health();
+    await client.bootstrapSession("session_01");
+    const admission = client.createAudioEpochAdmission();
+    await client.enqueue(expression(), audioEnqueueAdmission(admission, admission.capture()));
+    assert.equal(client.activeSpeechJobCount, 1);
+    assert.deepEqual(client.activeV1SpeechJobIds, ["expr_01"]);
+    const longText = "a".repeat(1_500);
+    events.push(
+      { type: "partial_transcript", sessionId: "session_01", inputId: "input_01", text: longText },
+      { type: "partial_transcript", sessionId: "session_01", inputId: "input_01", text: "最新中间态" },
+      {
+        type: "asr_failure",
+        sessionId: "session_01",
+        inputId: "input_01",
+        locale: "zh-CN",
+        providerId: "local-rms-gate",
+        modelRevision: "rms-v1",
+        reasonCode: "asr_no_speech",
+        timestampMs: 123,
+      },
+      {
+        type: "asr_failure",
+        sessionId: "session_01",
+        inputId: "input_02",
+        locale: "zh-CN",
+        providerId: "fake-asr",
+        modelRevision: "v1",
+        reasonCode: "asr_failed",
+        timestampMs: 124,
+      },
+      {
+        type: "speech_state",
+        sessionId: "session_01",
+        jobId: "expr_01",
+        epoch: 0,
+        state: "queued",
+        reasonCode: "queued",
+      },
+      {
+        type: "speech_state",
+        sessionId: "session_01",
+        jobId: "expr_01",
+        epoch: 0,
+        state: "started",
+        reasonCode: "started",
+      },
+    );
+    await client.pollEvents();
+    assert.equal(partials.length, 2);
+    assert.equal((partials[0] as { text: string }).text.length, MAX_PARTIAL_TRANSCRIPT_LENGTH);
+    assert.equal((partials[0] as { text: string }).text, "a".repeat(MAX_PARTIAL_TRANSCRIPT_LENGTH));
+    assert.equal((partials[1] as { text: string }).text, "最新中间态");
+    assert.deepEqual(client.lastPartialTranscript, {
+      sessionId: "session_01",
+      inputId: "input_01",
+      text: "最新中间态",
+    });
+    assert.deepEqual(failures, [
+      {
+        sessionId: "session_01",
+        inputId: "input_01",
+        locale: "zh-CN",
+        providerId: "local-rms-gate",
+        modelRevision: "rms-v1",
+        reasonCode: "asr_no_speech",
+        timestampMs: 123,
+        noSpeech: true,
+      },
+      {
+        sessionId: "session_01",
+        inputId: "input_02",
+        locale: "zh-CN",
+        providerId: "fake-asr",
+        modelRevision: "v1",
+        reasonCode: "asr_failed",
+        timestampMs: 124,
+        noSpeech: false,
+      },
+    ]);
+    assert.deepEqual(states, [
+      { sessionId: "session_01", jobId: "expr_01", epoch: 0, state: "queued", reasonCode: "queued" },
+      { sessionId: "session_01", jobId: "expr_01", epoch: 0, state: "started", reasonCode: "started" },
+    ]);
+    assert.equal(client.activeSpeechJobCount, 1);
+    assert.deepEqual(client.activeV1SpeechJobIds, ["expr_01"]);
+    events.push({
+      type: "speech_state",
+      sessionId: "session_01",
+      jobId: "expr_01",
+      epoch: 0,
+      state: "completed",
+      reasonCode: "completed",
+    });
+    await client.pollEvents();
+    assert.equal(client.activeSpeechJobCount, 0);
+    assert.deepEqual(client.activeV1SpeechJobIds, []);
+    assert.equal(states.length, 3);
+    assert.equal((states[2] as { state: string }).state, "completed");
+    client.close();
+  } finally {
+    await gatewayServer.close();
+  }
+});
+
+test("waitForSpeechQuietBeforeCapture allows capture when no active speech job exists", async () => {
+  const gateway = createScriptedGateway([]);
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    await client.health();
+    const result = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 100 });
+    assert.deepEqual(result, { ok: true, reason: "no_active_job" });
+    client.close();
+  } finally {
+    await gatewayServer.close();
+  }
+});
+
+test("waitForSpeechQuietBeforeCapture sends speech_cancel for an active v1 job and awaits a cancelled terminal state", async () => {
+  const events: unknown[] = [];
+  const gateway = createScriptedGateway(events);
+  gateway.setHandler((socket, request) => {
+    if (request.type === "speech_cancel") {
+      const jobId = request.jobId as string;
+      setTimeout(() => {
+        events.push({
+          type: "speech_state",
+          sessionId: "session_01",
+          jobId,
+          epoch: 0,
+          state: "cancelled",
+          reasonCode: "speech_stop_for_capture",
+        });
+      }, 15);
+      reply(socket, request.requestId!, { type: "accepted", value: true });
+      return true;
+    }
+    return false;
+  });
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    await client.health();
+    await client.bootstrapSession("session_01");
+    const admission = client.createAudioEpochAdmission();
+    await client.enqueue(expression(), audioEnqueueAdmission(admission, admission.capture()));
+    const result = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 1_000 });
+    assert.deepEqual(result, { ok: true, reason: "speech_stop_confirmed" });
+    const cancel = gateway.requests.find((request) => request.type === "speech_cancel");
+    assert.equal(cancel?.jobId, "expr_01");
+    assert.equal(cancel?.reasonCode, "speech_stop_for_capture");
+    assert.equal(client.activeSpeechJobCount, 0);
+    assert.deepEqual(client.activeV1SpeechJobIds, []);
+    client.close();
+  } finally {
+    await gatewayServer.close();
+  }
+});
+
+test("waitForSpeechQuietBeforeCapture sends cancel_speech for an active v2 job and awaits a completed playback observation", async () => {
+  const gateway = createScriptedGateway([]);
+  gateway.setHandler((socket, request) => {
+    if (request.type === "cancel_speech") {
+      const speechJobId = request.speechJobId as string;
+      const sessionId = request.sessionId as string;
+      const connectionEpoch = request.connectionEpoch as number;
+      setTimeout(() => {
+        socket.write(
+          JSON.stringify({
+            protocolVersion: 2,
+            sessionId,
+            connectionEpoch,
+            timestampMs: Date.now(),
+            type: "playback_observation",
+            speechJobId,
+            audioEndMs: 0,
+            terminalStatus: "completed",
+          }) + "\n",
+        );
+      }, 15);
+    }
+  });
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    await client.health();
+    await client.streamSpeechChunk("session_v2", "speech_v2_1", 0, "你好。", true, Date.now() + 60_000);
+    assert.equal(client.activeSpeechJobCount, 1);
+    const result = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 1_000 });
+    assert.deepEqual(result, { ok: true, reason: "speech_stop_confirmed" });
+    const cancel = gateway.requests.find((request) => request.type === "cancel_speech");
+    assert.equal(cancel?.speechJobId, "speech_v2_1");
+    assert.equal(cancel?.reason, "speech_stop_for_capture");
+    assert.equal(client.activeSpeechJobCount, 0);
+    client.close();
+  } finally {
+    await gatewayServer.close();
+  }
+});
+
+test("waitForSpeechQuietBeforeCapture fails closed on unknown_after_admission and never treats the job as idle", async () => {
+  const gateway = createScriptedGateway([]);
+  let unknownDelivered = false;
+  gateway.setHandler((socket, request) => {
+    if (request.type === "cancel_speech" && !unknownDelivered) {
+      unknownDelivered = true;
+      const speechJobId = request.speechJobId as string;
+      const sessionId = request.sessionId as string;
+      const connectionEpoch = request.connectionEpoch as number;
+      setTimeout(() => {
+        socket.write(
+          JSON.stringify({
+            protocolVersion: 2,
+            sessionId,
+            connectionEpoch,
+            timestampMs: Date.now(),
+            type: "playback_observation",
+            speechJobId,
+            audioEndMs: 0,
+            terminalStatus: "unknown_after_admission",
+          }) + "\n",
+        );
+      }, 15);
+    }
+  });
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    await client.health();
+    await client.streamSpeechChunk("session_v2", "speech_v2_unknown", 0, "危险。", true, Date.now() + 60_000);
+    const result = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 1_000 });
+    assert.deepEqual(result, { ok: false, reason: "speech_stop_unknown_after_admission" });
+    assert.equal(client.activeSpeechJobCount, 1);
+    const second = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 60 });
+    assert.equal(second.ok, false);
+    assert.notEqual(second.reason, "no_active_job");
+    assert.equal(client.activeSpeechJobCount, 1);
+    client.close();
+  } finally {
+    await gatewayServer.close();
+  }
+});
+
+test("waitForSpeechQuietBeforeCapture fails closed with speech_stop_timeout when no terminal event arrives", async () => {
+  const gateway = createScriptedGateway([]);
+  const gatewayServer = await gateway.start();
+  try {
+    const client = await LocalVoiceGatewayClient.connect({
+      port: gatewayServer.port,
+      token: "voice_token_1234567890",
+    });
+    await client.health();
+    await client.streamSpeechChunk("session_v2", "speech_v2_timeout", 0, "等待。", true, Date.now() + 60_000);
+    const startedAtMs = Date.now();
+    const result = await client.waitForSpeechQuietBeforeCapture({ timeoutMs: 50 });
+    assert.deepEqual(result, { ok: false, reason: "speech_stop_timeout" });
+    assert.ok(Date.now() - startedAtMs >= 40);
+    assert.equal(client.activeSpeechJobCount, 1);
+    client.close();
+  } finally {
+    await gatewayServer.close();
   }
 });

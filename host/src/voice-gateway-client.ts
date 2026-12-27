@@ -14,11 +14,13 @@ import {
   parseVoiceGatewayResponse,
   VOICE_PROTOCOL_VERSION,
   VOICE_PROTOCOL_VERSION_V2,
+  type SpeechJobTerminalStatus,
   type VoiceGatewayEvent,
   type VoiceGatewayEventV2,
   type VoiceGatewayRequest,
   type VoiceGatewayRequestV2,
   type VoiceGatewayResponse,
+  type VoiceInputDeviceInfo,
 } from "@gamebuddy/voice-protocol";
 
 import type {
@@ -52,6 +54,50 @@ type GameVoicePresentationPayload = Readonly<{
 
 const GAME_VOICE_PRESENTATIONS = new WeakMap<object, GameVoicePresentationPayload>();
 
+export const VOICE_ASR_NO_SPEECH_REASON = "asr_no_speech";
+export const MAX_PARTIAL_TRANSCRIPT_LENGTH = 1_000;
+
+export type VoicePartialTranscript = Readonly<{
+  sessionId: string;
+  inputId: string;
+  text: string;
+}>;
+
+export type VoiceAsrFailure = Readonly<{
+  sessionId: string;
+  inputId: string;
+  locale: string;
+  providerId: string;
+  modelRevision: string;
+  reasonCode: string;
+  timestampMs: number;
+  noSpeech: boolean;
+}>;
+
+export type VoiceSpeechState = Readonly<{
+  sessionId: string;
+  jobId: string;
+  epoch: number;
+  state: "queued" | "started" | "first_audio" | "completed" | "cancelled" | "failed";
+  reasonCode: string;
+}>;
+
+export type VoiceSpeechQuietResult =
+  | Readonly<{ ok: true; reason: "no_active_job" | "speech_stop_confirmed" }>
+  | Readonly<{
+      ok: false;
+      reason: "speech_stop_unknown_after_admission" | "speech_stop_timeout" | "speech_stop_unconfirmed";
+    }>;
+
+type SpeechStopOutcome = "ok" | "unknown_after_admission" | "unconfirmed";
+
+type SpeechStopWaiter = {
+  readonly jobIds: ReadonlySet<string>;
+  readonly outcomes: Map<string, SpeechStopOutcome>;
+  finished: boolean;
+  finish(result: VoiceSpeechQuietResult): void;
+};
+
 const REQUEST_TIMEOUT_MS = 5_000;
 type Response = VoiceGatewayResponse;
 type VoiceRequestType = VoiceGatewayRequest["type"];
@@ -77,6 +123,13 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
   readonly #pending = new Map<string, Pending>();
   readonly #finalListeners = new Set<(input: FinalVoiceInput) => void>();
   readonly #playbackListeners = new Set<(observation: VoiceGatewayEventV2) => void>();
+  readonly #partialListeners = new Set<(partial: VoicePartialTranscript) => void>();
+  readonly #asrFailureListeners = new Set<(failure: VoiceAsrFailure) => void>();
+  readonly #speechStateListeners = new Set<(state: VoiceSpeechState) => void>();
+  #lastPartialTranscript: VoicePartialTranscript | undefined;
+  readonly #activeV1SpeechJobs = new Map<string, Readonly<{ jobId: string; sessionId: string }>>();
+  readonly #activeV2SpeechJobs = new Map<string, Readonly<{ jobId: string; sessionId: string }>>();
+  readonly #speechStopWaiters = new Set<SpeechStopWaiter>();
   #socket: Socket | undefined;
   readonly #framer = createBoundedUtf8NdjsonDecoder({
     maxRecordBytes: MAX_NDJSON_FRAME_BYTES,
@@ -153,19 +206,36 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
   #trackVoiceSurface(value: VoiceGatewayEventV2): void {
     if (value.type !== "playback_observation") return;
     const status = value.terminalStatus;
-    if (
+    if (!isTerminalPlaybackStatus(status)) return;
+    if (this.#surfaceActiveJobs > 0) this.#surfaceActiveJobs -= 1;
+    const confirmedTerminal =
       status === "completed" ||
       status === "cancelled" ||
       status === "failed_before_side_effect" ||
-      status === "not_accepted" ||
-      status === "unknown_after_admission" ||
-      status === "quarantined"
-    ) {
-      if (this.#surfaceActiveJobs > 0) this.#surfaceActiveJobs -= 1;
-    }
+      status === "not_accepted";
+    if (confirmedTerminal) this.#activeV2SpeechJobs.delete(value.speechJobId);
+    const outcome: SpeechStopOutcome =
+      status === "unknown_after_admission"
+        ? "unknown_after_admission"
+        : status === "quarantined"
+          ? "unconfirmed"
+          : "ok";
+    this.#recordSpeechJobTerminal(value.speechJobId, outcome);
   }
   public get epoch(): number {
     return this.#capabilities?.epoch ?? 0;
+  }
+
+  public get activeSpeechJobCount(): number {
+    return this.#activeV1SpeechJobs.size + this.#activeV2SpeechJobs.size;
+  }
+
+  public get activeV1SpeechJobIds(): readonly string[] {
+    return Object.freeze([...this.#activeV1SpeechJobs.keys()]);
+  }
+
+  public get lastPartialTranscript(): VoicePartialTranscript | undefined {
+    return this.#lastPartialTranscript;
   }
 
   /**
@@ -306,7 +376,10 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
     // pushes one observation per job, so the counter increments once per job
     // (first chunk), not once per chunk: multi-chunk turns must still settle
     // back to ready after their single terminal observation.
-    if (chunkIndex === 0) this.#surfaceActiveJobs += 1;
+    if (chunkIndex === 0) {
+      this.#surfaceActiveJobs += 1;
+      this.#activeV2SpeechJobs.set(speechJobId, Object.freeze({ jobId: speechJobId, sessionId }));
+    }
   }
 
   public onPlaybackObservation(listener: (observation: VoiceGatewayEventV2) => void): () => void {
@@ -344,6 +417,21 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
     return () => this.#finalListeners.delete(listener);
   }
 
+  public onPartialTranscript(listener: (partial: VoicePartialTranscript) => void): () => void {
+    this.#partialListeners.add(listener);
+    return () => this.#partialListeners.delete(listener);
+  }
+
+  public onAsrFailure(listener: (failure: VoiceAsrFailure) => void): () => void {
+    this.#asrFailureListeners.add(listener);
+    return () => this.#asrFailureListeners.delete(listener);
+  }
+
+  public onSpeechState(listener: (state: VoiceSpeechState) => void): () => void {
+    this.#speechStateListeners.add(listener);
+    return () => this.#speechStateListeners.delete(listener);
+  }
+
   /**
    * Read-only enumeration of the Windows output endpoints the gateway can
    * render to. Returns bounded `{ id: waveout:N, name }` entries; an empty
@@ -362,6 +450,23 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
         Object.freeze({
           id: device.id,
           name: device.name,
+        }),
+      ),
+    );
+  }
+
+  public async listInputDevices(): Promise<readonly VoiceInputDeviceInfo[]> {
+    if (!this.#connected || this.#socket === undefined || this.#socket.destroyed)
+      throw new Error("voice_gateway_disconnected");
+    const response = await this.request("list_input_devices", {});
+    if (response.type !== "input_devices" || !Array.isArray(response.devices))
+      throw new Error("invalid_voice_gateway_devices");
+    return Object.freeze(
+      response.devices.map((device) =>
+        Object.freeze({
+          id: device.id,
+          name: device.name,
+          ...(device.isLoopback === undefined ? {} : { isLoopback: device.isLoopback }),
         }),
       ),
     );
@@ -445,16 +550,71 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
     )
       throw new Error("invalid_voice_gateway_events");
     const next = response.next as number;
-    for (const event of response.events) {
-      const final = finalVoiceInput(event);
-      if (final !== null && final.sessionId === sessionId && !this.#deliveredInputs.has(final.inputId)) {
-        this.#deliveredInputs.add(final.inputId);
-        if (this.#deliveredInputs.size > 4_096)
-          this.#deliveredInputs.delete(this.#deliveredInputs.values().next().value!);
-        for (const listener of this.#finalListeners) listener(final);
-      }
-    }
+    for (const event of response.events) this.#dispatchPolledEvent(event, sessionId);
     this.#eventCursor = next;
+  }
+
+  #dispatchPolledEvent(event: VoiceGatewayEvent, sessionId: string): void {
+    const final = finalVoiceInput(event);
+    if (final !== null && final.sessionId === sessionId && !this.#deliveredInputs.has(final.inputId)) {
+      this.#deliverFinalInput(final);
+      return;
+    }
+    if (event.sessionId !== sessionId) return;
+    if (event.type === "partial_transcript") this.#emitPartialTranscript(event);
+    else if (event.type === "asr_failure") this.#emitAsrFailure(event);
+    else if (event.type === "speech_state") this.#handleSpeechState(event);
+  }
+
+  #deliverFinalInput(final: FinalVoiceInput): void {
+    this.#deliveredInputs.add(final.inputId);
+    if (this.#deliveredInputs.size > 4_096) this.#deliveredInputs.delete(this.#deliveredInputs.values().next().value!);
+    for (const listener of this.#finalListeners) listener(final);
+  }
+
+  #emitPartialTranscript(event: Extract<VoiceGatewayEvent, { type: "partial_transcript" }>): void {
+    const text =
+      event.text.length > MAX_PARTIAL_TRANSCRIPT_LENGTH
+        ? event.text.slice(0, MAX_PARTIAL_TRANSCRIPT_LENGTH)
+        : event.text;
+    const partial: VoicePartialTranscript = Object.freeze({
+      sessionId: event.sessionId,
+      inputId: event.inputId,
+      text,
+    });
+    this.#lastPartialTranscript = partial;
+    for (const listener of this.#partialListeners) listener(partial);
+  }
+
+  #emitAsrFailure(event: Extract<VoiceGatewayEvent, { type: "asr_failure" }>): void {
+    const failure: VoiceAsrFailure = Object.freeze({
+      sessionId: event.sessionId,
+      inputId: event.inputId,
+      locale: event.locale,
+      providerId: event.providerId,
+      modelRevision: event.modelRevision,
+      reasonCode: event.reasonCode,
+      timestampMs: event.timestampMs,
+      noSpeech: event.reasonCode === VOICE_ASR_NO_SPEECH_REASON,
+    });
+    for (const listener of this.#asrFailureListeners) listener(failure);
+  }
+
+  #handleSpeechState(event: Extract<VoiceGatewayEvent, { type: "speech_state" }>): void {
+    const state: VoiceSpeechState = Object.freeze({
+      sessionId: event.sessionId,
+      jobId: event.jobId,
+      epoch: event.epoch,
+      state: event.state,
+      reasonCode: event.reasonCode,
+    });
+    for (const listener of this.#speechStateListeners) listener(state);
+    if (event.state === "completed" || event.state === "cancelled" || event.state === "failed") {
+      if (this.#activeV1SpeechJobs.delete(event.jobId) && this.#surfaceActiveJobs > 0) {
+        this.#surfaceActiveJobs -= 1;
+      }
+      this.#recordSpeechJobTerminal(event.jobId, "ok");
+    }
   }
 
   public async enqueue(expression: VoiceExpression, admission: VoiceEnqueueAdmission): Promise<void> {
@@ -477,6 +637,97 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
     // An accepted utterance is an in-flight voice surface; the terminal
     // playback observation (pushed by the v2 runtime) decrements it.
     this.#surfaceActiveJobs += 1;
+    this.#activeV1SpeechJobs.set(job.jobId, Object.freeze({ jobId: job.jobId, sessionId: job.sessionId }));
+  }
+
+  public async waitForSpeechQuietBeforeCapture(
+    options: Readonly<{ timeoutMs: number }>,
+  ): Promise<VoiceSpeechQuietResult> {
+    const timeoutMs = options.timeoutMs;
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 0) throw new Error("invalid_voice_quiet_timeout");
+    const v1Jobs = [...this.#activeV1SpeechJobs.values()];
+    const v2Jobs = [...this.#activeV2SpeechJobs.values()];
+    if (v1Jobs.length === 0 && v2Jobs.length === 0) return Object.freeze({ ok: true, reason: "no_active_job" });
+    const jobIds = new Set<string>([...v1Jobs.map((job) => job.jobId), ...v2Jobs.map((job) => job.jobId)]);
+    return await new Promise<VoiceSpeechQuietResult>((resolvePromise) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const waiter: SpeechStopWaiter = {
+        jobIds,
+        outcomes: new Map(),
+        finished: false,
+        finish: (result) => {
+          if (waiter.finished) return;
+          waiter.finished = true;
+          if (timer !== undefined) clearTimeout(timer);
+          this.#speechStopWaiters.delete(waiter);
+          resolvePromise(result);
+        },
+      };
+      this.#speechStopWaiters.add(waiter);
+      timer = setTimeout(() => waiter.finish(Object.freeze({ ok: false, reason: "speech_stop_timeout" })), timeoutMs);
+      void this.#driveSpeechStop(v1Jobs, v2Jobs, waiter);
+    });
+  }
+
+  async #driveSpeechStop(
+    v1Jobs: readonly Readonly<{ jobId: string; sessionId: string }>[],
+    v2Jobs: readonly Readonly<{ jobId: string; sessionId: string }>[],
+    waiter: SpeechStopWaiter,
+  ): Promise<void> {
+    try {
+      for (const job of v1Jobs) {
+        if (waiter.finished) return;
+        const response = await this.request("speech_cancel", {
+          jobId: job.jobId,
+          reasonCode: "speech_stop_for_capture",
+        });
+        if (response.type !== "accepted" || response.value !== true) {
+          waiter.finish(Object.freeze({ ok: false, reason: "speech_stop_unconfirmed" }));
+          return;
+        }
+      }
+      for (const job of v2Jobs) {
+        if (waiter.finished) return;
+        await this.cancelSpeechStreamJob(job.sessionId, job.jobId, "speech_stop_for_capture");
+      }
+    } catch {
+      waiter.finish(Object.freeze({ ok: false, reason: "speech_stop_unconfirmed" }));
+      return;
+    }
+    while (!waiter.finished) {
+      if (this.#sessionBootstrapped && this.#eventSessionId !== undefined) {
+        try {
+          await this.pollEvents(this.#eventSessionId);
+        } catch {
+          // Poll failure defers to the bounded timeout.
+        }
+      }
+      if (waiter.finished) return;
+      await new Promise<void>((resolvePromise) => setTimeout(resolvePromise, 10));
+    }
+  }
+
+  #recordSpeechJobTerminal(jobId: string, outcome: SpeechStopOutcome): void {
+    for (const waiter of [...this.#speechStopWaiters]) {
+      if (!waiter.jobIds.has(jobId) || waiter.outcomes.has(jobId)) continue;
+      waiter.outcomes.set(jobId, outcome);
+      if (outcome === "unknown_after_admission") {
+        waiter.finish(Object.freeze({ ok: false, reason: "speech_stop_unknown_after_admission" }));
+        continue;
+      }
+      if (outcome === "unconfirmed") {
+        waiter.finish(Object.freeze({ ok: false, reason: "speech_stop_unconfirmed" }));
+        continue;
+      }
+      let allSettled = true;
+      for (const pendingId of waiter.jobIds) {
+        if (!waiter.outcomes.has(pendingId)) {
+          allSettled = false;
+          break;
+        }
+      }
+      if (allSettled) waiter.finish(Object.freeze({ ok: true, reason: "speech_stop_confirmed" }));
+    }
   }
 
   public async stopAll(reasonCode = "player_stop_all"): Promise<void> {
@@ -653,6 +904,9 @@ export class LocalVoiceGatewayClient implements VoiceSpeechPort {
       pending.reject(new Error(reasonCode));
     }
     this.#pending.clear();
+    for (const waiter of [...this.#speechStopWaiters]) {
+      waiter.finish(Object.freeze({ ok: false, reason: "speech_stop_unconfirmed" }));
+    }
   }
 }
 
@@ -762,4 +1016,15 @@ function finalVoiceInput(event: VoiceGatewayEvent): FinalVoiceInput | null {
 
 function isOpaque(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(value);
+}
+
+function isTerminalPlaybackStatus(status: SpeechJobTerminalStatus): boolean {
+  return (
+    status === "completed" ||
+    status === "cancelled" ||
+    status === "failed_before_side_effect" ||
+    status === "not_accepted" ||
+    status === "unknown_after_admission" ||
+    status === "quarantined"
+  );
 }

@@ -86,3 +86,83 @@ export interface ChatVoiceSpeechPublisher {
 export async function deliverFinalVoiceInput(sink: PlayerTextInputSink, input: FinalVoiceInput): Promise<void> {
   await sink.receive(Object.freeze({ ...input }));
 }
+
+export type VoiceTranscriptDeliveryMode = "manual_confirm" | "auto_submit";
+
+export type VoiceChatSelectionBinding = Readonly<{
+  chatThreadId: string;
+  selectionGeneration: number;
+}>;
+
+export type VoiceDraftSnapshot = Readonly<{
+  revision: number;
+  text: string | null;
+}>;
+
+export type VoiceDraftSaveInput = Readonly<{
+  expectedDraftRevision: number;
+  text: string;
+}>;
+
+export type VoiceDraftTarget = Readonly<{
+  readActiveSelection(): VoiceChatSelectionBinding | Promise<VoiceChatSelectionBinding>;
+  readDraft(selection: VoiceChatSelectionBinding): VoiceDraftSnapshot | Promise<VoiceDraftSnapshot>;
+  saveDraft(
+    selection: VoiceChatSelectionBinding,
+    input: VoiceDraftSaveInput,
+  ): VoiceDraftSnapshot | Promise<VoiceDraftSnapshot>;
+}>;
+
+export type VoiceTranscriptDeliveryResult =
+  | "submitted"
+  | "saved_to_draft"
+  | "draft_conflict"
+  | "stale_selection"
+  | "kept_nonempty_draft"
+  | "blocked_failure";
+
+export type VoiceTranscriptDeliveryOptions = Readonly<{
+  mode: VoiceTranscriptDeliveryMode;
+  binding: VoiceChatSelectionBinding;
+  submit: (transcript: FinalVoiceInput) => Promise<void> | void;
+}>;
+
+export async function deliverVoiceTranscriptWithDraftPolicy(
+  target: VoiceDraftTarget,
+  transcript: FinalVoiceInput,
+  options: VoiceTranscriptDeliveryOptions,
+): Promise<VoiceTranscriptDeliveryResult> {
+  try {
+    const active = await target.readActiveSelection();
+    if (
+      active.chatThreadId !== options.binding.chatThreadId ||
+      active.selectionGeneration !== options.binding.selectionGeneration
+    )
+      return "stale_selection";
+    if (transcript.text.trim().length === 0) return "blocked_failure";
+    const draft = await target.readDraft(options.binding);
+    if (options.mode === "auto_submit") {
+      if (draft.text !== null && draft.text.trim().length > 0) return "kept_nonempty_draft";
+      await options.submit(Object.freeze({ ...transcript }));
+      return "submitted";
+    }
+    if (options.mode !== "manual_confirm") return "blocked_failure";
+    try {
+      await target.saveDraft(options.binding, {
+        expectedDraftRevision: draft.revision,
+        text: transcript.text,
+      });
+      return "saved_to_draft";
+    } catch (error) {
+      if (isDraftRevisionConflict(error)) return "draft_conflict";
+      return "blocked_failure";
+    }
+  } catch {
+    return "blocked_failure";
+  }
+}
+
+function isDraftRevisionConflict(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return error.message === "chat_draft_revision_conflict" || error.message === "chat_management_revision_conflict";
+}
