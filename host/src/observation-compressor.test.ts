@@ -707,3 +707,30 @@ test("fact brief axis convention appears only when the digest carries relative c
     `axis convention omitted without 相对(: ${withoutRelative}`,
   );
 });
+
+test("localized zh-CN snapshot.location still matches canonical otherFarmers[].location for relative traces", () => {
+  const compressor = createObservationCompressor();
+  const baseMs = 50_000;
+  const localizedFarm = (rev: number, otherX: number, otherY: number, selfX: number, selfY: number) =>
+    ({
+      ...farmerSnapshot(rev, [farmerRow({ name: "葡萄", location: "Farm", x: otherX, y: otherY })]),
+      location: "GameBuddyFixtureNavigation农场",
+      tile: { x: selfX, y: selfY },
+    }) as unknown as Snapshot;
+  compressor.observeSnapshot(localizedFarm(1, 52, 12, 50, 12), baseMs);
+  compressor.observeSnapshot(localizedFarm(2, 56, 14, 50, 12), baseMs + 5_000);
+  const digest = compressor.formatDigest(baseMs + 5_000);
+  assert.ok(
+    digest.includes("葡萄@Farm 相对(+2,+0)@0s→(+6,+2)@5s · 共2帧"),
+    `expected relative trace on localized Farm, got: ${digest}`,
+  );
+
+  const townSnap = {
+    ...farmerSnapshot(3, [farmerRow({ name: "葡萄", location: "Town", x: 10, y: 20 })]),
+    location: "GameBuddyFixtureNavigation农场",
+    tile: { x: 50, y: 12 },
+  } as unknown as Snapshot;
+  compressor.observeSnapshot(townSnap, baseMs + 10_000);
+  const afterTown = compressor.formatDigest(baseMs + 10_000);
+  assert.ok(afterTown.includes("葡萄@Town (10,20)"), `cross-map must stay absolute: ${afterTown}`);
+});

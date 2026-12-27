@@ -415,6 +415,45 @@ function readCompanionTile(snapshot: Snapshot): Readonly<{ x: number; y: number 
     : undefined;
 }
 
+const LOCALIZED_LOCATION_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  Farm: ["农场"],
+  FarmHouse: ["农舍"],
+  Town: ["镇上", "鹈鹕镇"],
+  Beach: ["海滩"],
+  Forest: ["森林", "煤矿森林"],
+  Mountain: ["山区", "山"],
+  Backwoods: ["山间小路"],
+  BusStop: ["巴士站"],
+  Mine: ["矿井"],
+  UndergroundMine: ["矿井"],
+  SeedShop: ["杂货铺"],
+  JoshHouse: ["木匠铺"],
+  Hospital: ["诊所"],
+  Saloon: ["酒馆", "星之果实餐吧"],
+  ArchaeologyHouse: ["博物馆"],
+  Blacksmith: ["铁匠铺", "铁匠"],
+  AnimalShop: ["牧场"],
+  FishShop: ["渔具店"],
+  ManorHouse: ["庄园"],
+  CommunityCenter: ["社区中心"],
+  JojaMart: ["乔家超市"],
+  Railroad: ["铁路"],
+  Desert: ["沙漠"],
+  Greenhouse: ["温室"],
+  Cellar: ["地窖"],
+  Barn: ["畜棚"],
+  Coop: ["鸡舍"],
+  Shed: ["小屋"],
+});
+
+export function isSameGameLocation(canonicalOrRowLocation: string, snapshotLocation: string | undefined): boolean {
+  if (snapshotLocation === undefined) return false;
+  if (canonicalOrRowLocation === snapshotLocation) return true;
+  if (canonicalOrRowLocation === "Farm" && snapshotLocation.endsWith("农场")) return true;
+  const aliases = LOCALIZED_LOCATION_ALIASES[canonicalOrRowLocation];
+  return aliases !== undefined && aliases.includes(snapshotLocation);
+}
+
 function resolveTraceInput(
   row: OtherFarmerRow,
   companionLocation: string | undefined,
@@ -427,7 +466,7 @@ function resolveTraceInput(
 }> {
   const hasCoords = Number.isFinite(row.x) && Number.isFinite(row.y);
   if (!hasCoords) return { mode: "location_only", coordX: 0, coordY: 0, selfTile: undefined };
-  if (companionLocation !== undefined && row.location === companionLocation && companionTile !== undefined) {
+  if (isSameGameLocation(row.location, companionLocation) && companionTile !== undefined) {
     return {
       mode: "relative",
       coordX: row.x - companionTile.x,
@@ -683,7 +722,7 @@ export function createObservationCompressor(
     const nextHeld = row.heldDisplayName ?? MEASURED_ABSENCE;
     const sameMapAndNear =
       prev.location === row.location &&
-      (companionLocation === undefined || companionLocation === row.location) &&
+      (companionLocation === undefined || isSameGameLocation(row.location, companionLocation)) &&
       (companionTile === undefined || manhattan(companionTile.x, companionTile.y, row.x, row.y) <= HELD_EDGE_MAX_TILES);
     if (
       sameMapAndNear &&
