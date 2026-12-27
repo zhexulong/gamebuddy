@@ -258,6 +258,23 @@
       "name": "localEmbeddingEnabled",
       "class": "player_setting",
       "domain": "memory"
+    },
+    {
+      "source": "playerPreference",
+      "name": "memoryCollectionConsent",
+      "class": "player_setting",
+      "domain": "memory"
+    },
+    {
+      "source": "playerPreference",
+      "name": "memoryCollectionDecidedAtMs",
+      "class": "runtime_binding"
+    },
+    {
+      "source": "playerPreference",
+      "name": "autoCurateMemories",
+      "class": "player_setting",
+      "domain": "memory"
     }
   ]
 }

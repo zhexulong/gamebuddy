@@ -21,6 +21,7 @@ import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { loadHostProductionModule } from "../../lib/host-production-module.mjs";
+import { SOURCE_MODULE_RESOLUTION_SUFFIXES } from "../../lib/module-resolution-suffixes.mjs";
 
 export const TACIT_PROBE_GROUPS = Object.freeze(["S_habit", "S_spatial", "N_chore", "N_poison"]);
 export const TACIT_PROBE_POSITIVE_GROUPS = Object.freeze(["S_habit", "S_spatial"]);
@@ -397,7 +398,7 @@ function installPluginSourceLoader() {
     resolve(specifier, context, nextResolve) {
       if (specifier.startsWith("@magic-context/core/")) {
         const rest = specifier.slice("@magic-context/core/".length);
-        for (const suffix of [".ts", "/index.ts", ".mjs", ".js"]) {
+        for (const suffix of SOURCE_MODULE_RESOLUTION_SUFFIXES) {
           const candidate = resolve(pluginSourceRoot, rest + suffix);
           if (existsSync(candidate)) {
             return { url: pathToFileURL(candidate).href, shortCircuit: true };
@@ -411,7 +412,7 @@ function installPluginSourceLoader() {
         context.parentURL?.startsWith("file:")
       ) {
         const base = dirname(fileURLToPath(context.parentURL));
-        for (const suffix of [".ts", "/index.ts", ".mjs", ".js"]) {
+        for (const suffix of SOURCE_MODULE_RESOLUTION_SUFFIXES) {
           const candidate = resolve(base, specifier + suffix);
           if (existsSync(candidate)) {
             return { url: pathToFileURL(candidate).href, shortCircuit: true };

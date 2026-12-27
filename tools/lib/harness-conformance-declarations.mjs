@@ -715,11 +715,31 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       " string strippers, half-surface checks, whole-tree token shortcuts, legacy `tools/` gates, stale baseline" +
       " entries, and empty gate populations each fail with their named rule code)",
   },
-  { gate: "check-windows-spawn-env-sane.mjs", reason: "prints a one-line census (`check-windows-spawn-env-sane: scripts_examined=N ... findings=F`) rather than a `{gate, checks[]}` report, and is falsified by `gates/meta/check-windows-spawn-env-sane.test.mjs` (leaked `.tmp` dotnet-home PATH entries and unsafe DOTNET_CLI_HOME setters fail RED)" },
-  { gate: "check-stardew-geometry-coverage.mjs", reason: "prints a one-line census over the decompiled Stardew tree rather than a `{gate, checks[]}` report, and is falsified by `gates/stardew/check-stardew-geometry-coverage.test.mjs` (synthetic unexposed `Object.GetSprinklerTiles` fails RED with `geometry_method_unexposed`)" },
-  { gate: "check-validator-clause-diagnostics.mjs", reason: "prints a one-line census (`validator_clause_diagnostics files=N validators=M ...`) and JSON on failure/--json rather than a `{gate, checks[]}` report, and is falsified by `gates/product/check-validator-clause-diagnostics.test.mjs` (synthetic multi-conjunct and multi-return collapsed validators fail RED, Fault-backed validators pass, stale baseline entries fail, and empty host/src exits blocked)" },
-  { gate: "check-csharp-switch-exhaustiveness.mjs", reason: "prints a one-line census (`csharp_switch_exhaustiveness files=N enums=M ...`) and JSON on failure/--json rather than a `{gate, checks[]}` report, and is falsified by `gates/stardew/check-csharp-switch-exhaustiveness.test.mjs` (synthetic partial switch statements and silent discard fallbacks fail RED, exhaustive/throwing/annotated switches pass, stale baseline entries fail, and empty C# trees exit blocked)" },
-  { gate: "check-multiday-transition-cases.mjs", reason: "prints a one-line census (`multiday_transition_cases population=N covered=M ...`) and JSON on failure/--json rather than a `{gate, checks[]}` report, and is falsified by `gates/stardew/check-multiday-transition-cases.test.mjs` (untested DayStarted handlers, MethodBody()-only string pins, and untested IClockedGameState machines fail RED, behavioral multi-day tests pass, stale baseline entries fail, and empty C# trees exit blocked)" },
+  {
+    gate: "check-windows-spawn-env-sane.mjs",
+    reason:
+      "prints a one-line census (`check-windows-spawn-env-sane: scripts_examined=N ... findings=F`) rather than a `{gate, checks[]}` report, and is falsified by `gates/meta/check-windows-spawn-env-sane.test.mjs` (leaked `.tmp` dotnet-home PATH entries and unsafe DOTNET_CLI_HOME setters fail RED)",
+  },
+  {
+    gate: "check-stardew-geometry-coverage.mjs",
+    reason:
+      "prints a one-line census over the decompiled Stardew tree rather than a `{gate, checks[]}` report, and is falsified by `gates/stardew/check-stardew-geometry-coverage.test.mjs` (synthetic unexposed `Object.GetSprinklerTiles` fails RED with `geometry_method_unexposed`)",
+  },
+  {
+    gate: "check-validator-clause-diagnostics.mjs",
+    reason:
+      "prints a one-line census (`validator_clause_diagnostics files=N validators=M ...`) and JSON on failure/--json rather than a `{gate, checks[]}` report, and is falsified by `gates/product/check-validator-clause-diagnostics.test.mjs` (synthetic multi-conjunct and multi-return collapsed validators fail RED, Fault-backed validators pass, stale baseline entries fail, and empty host/src exits blocked)",
+  },
+  {
+    gate: "check-csharp-switch-exhaustiveness.mjs",
+    reason:
+      "prints a one-line census (`csharp_switch_exhaustiveness files=N enums=M ...`) and JSON on failure/--json rather than a `{gate, checks[]}` report, and is falsified by `gates/stardew/check-csharp-switch-exhaustiveness.test.mjs` (synthetic partial switch statements and silent discard fallbacks fail RED, exhaustive/throwing/annotated switches pass, stale baseline entries fail, and empty C# trees exit blocked)",
+  },
+  {
+    gate: "check-multiday-transition-cases.mjs",
+    reason:
+      "prints a one-line census (`multiday_transition_cases population=N covered=M ...`) and JSON on failure/--json rather than a `{gate, checks[]}` report, and is falsified by `gates/stardew/check-multiday-transition-cases.test.mjs` (untested DayStarted handlers, MethodBody()-only string pins, and untested IClockedGameState machines fail RED, behavioral multi-day tests pass, stale baseline entries fail, and empty C# trees exit blocked)",
+  },
   {
     gate: "check-live-run-held-tool.mjs",
     reason:
@@ -1167,7 +1187,10 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "counts rather than a self-verification report",
   },
   { gate: "check-stardew-companion-production-admission.mjs", reason: "requires a production-admission artifact" },
-  { gate: "check-stardew-dialogue-autonomy.mjs", reason: "requires a ladder-result json or a result json under --stream" },
+  {
+    gate: "check-stardew-dialogue-autonomy.mjs",
+    reason: "requires a ladder-result json or a result json under --stream",
+  },
   {
     gate: "check-stardew-discovery-collection-coverage.mjs",
     reason:
@@ -1278,7 +1301,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "field or the engine stops declaring the property; a `not_measured` verdict names an instance case, from run data " +
       "(`the Furniture at (6,6)`) or from the engine's closed values; and a zero population is blocked rather than green. " +
       "Its default run prints the population line, one line per finding and a `{gate, population, checks[]}` report",
-  },
+  }, { gate: "check-async-slot-exit-coverage.mjs", reason: "falsifier: gates/stardew/check-async-slot-exit-coverage.test.mjs" },
   {
     gate: "check-stardew-crop-row-derivation.mjs",
     reason:

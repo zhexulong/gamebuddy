@@ -47,26 +47,10 @@ import {
   hasExactKeys,
   isNonNegativeSafeInteger,
   isRecord,
-  type TavernMemoryCollectionConsentV1,
-  type TavernMemoryCollectionPreferenceCommandV1,
-  type TavernMemoryCollectionPreferenceV1,
-  type TavernMemoryCuratePreferenceCommandV1,
-  type TavernMemoryCuratePreferenceV1,
-  type TavernMemoryCurateResultV1,
-  type TavernMemoryCurateStatusV1,
-  validateMemoryCollectionPreference as validateMemoryCollectionPrefImpl,
-  validateMemoryCuratePreference as validateMemoryCuratePrefImpl,
-  validateMemoryCurateResult as validateMemoryCurateResultImpl,
+  MEMORY_ROUTE_LABEL_KEYS,
+  MEMORY_ROUTE_OPERATION_IDS,
 } from "./memory-curate-api";
-export type {
-  TavernMemoryCollectionConsentV1,
-  TavernMemoryCollectionPreferenceCommandV1,
-  TavernMemoryCollectionPreferenceV1,
-  TavernMemoryCuratePreferenceCommandV1,
-  TavernMemoryCuratePreferenceV1,
-  TavernMemoryCurateResultV1,
-  TavernMemoryCurateStatusV1,
-};
+export * from "./memory-curate-api";
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
 // module emits nothing for it and keeps its runtime closure. The guard below re-spells the members the catalogue
 // declares, and `i18n-parity-gate` holds the two to each other.
@@ -179,7 +163,7 @@ type TavernBrowserOperationV1 = Readonly<{
     | "chat.create"
     | "chat.select"
     | "memory.mutate"
-    | "memory.curate"
+    | (typeof MEMORY_ROUTE_OPERATION_IDS)[number]
     | "world-info.bind"
     | "world-info.detail"
     | "world-info.create"
@@ -198,10 +182,6 @@ type TavernBrowserOperationV1 = Readonly<{
     | "settings.appearance.update"
     | "settings.embedding.read"
     | "settings.embedding.update"
-    | "settings.memory-collection.read"
-    | "settings.memory-collection.update"
-    | "settings.memory-curate.read"
-    | "settings.memory-curate.update"
     | "settings.ui-language.read"
     | "settings.ui-language.update"
     | "settings.connection.read"
@@ -251,7 +231,7 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.chat.create"
     | "tavern.operation.chat.select"
     | "tavern.operation.memory.mutate"
-    | "tavern.operation.memory.curate"
+    | (typeof MEMORY_ROUTE_LABEL_KEYS)[number]
     | "tavern.operation.world-info.bind"
     | "tavern.operation.world-info.detail"
     | "tavern.operation.world-info.create"
@@ -270,10 +250,6 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.settings.appearance.update"
     | "tavern.operation.settings.embedding.read"
     | "tavern.operation.settings.embedding.update"
-    | "tavern.operation.settings.memory-collection.read"
-    | "tavern.operation.settings.memory-collection.update"
-    | "tavern.operation.settings.memory-curate.read"
-    | "tavern.operation.settings.memory-curate.update"
     | "tavern.operation.settings.ui-language.read"
     | "tavern.operation.settings.ui-language.update"
     | "tavern.operation.settings.sampler.read"
@@ -1479,7 +1455,7 @@ const OPERATION_IDS = [
   "chat.create",
   "chat.select",
   "memory.mutate",
-  "memory.curate",
+  ...MEMORY_ROUTE_OPERATION_IDS,
   "world-info.bind",
   "world-info.detail",
   "world-info.create",
@@ -1498,10 +1474,6 @@ const OPERATION_IDS = [
   "settings.appearance.update",
   "settings.embedding.read",
   "settings.embedding.update",
-  "settings.memory-collection.read",
-  "settings.memory-collection.update",
-  "settings.memory-curate.read",
-  "settings.memory-curate.update",
   "settings.ui-language.read",
   "settings.ui-language.update",
   "settings.sampler.read",
@@ -1571,7 +1543,7 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.chat.create",
   "tavern.operation.chat.select",
   "tavern.operation.memory.mutate",
-  "tavern.operation.memory.curate",
+  ...MEMORY_ROUTE_LABEL_KEYS,
   "tavern.operation.world-info.bind",
   "tavern.operation.world-info.detail",
   "tavern.operation.world-info.create",
@@ -1590,10 +1562,6 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.settings.appearance.update",
   "tavern.operation.settings.embedding.read",
   "tavern.operation.settings.embedding.update",
-  "tavern.operation.settings.memory-collection.read",
-  "tavern.operation.settings.memory-collection.update",
-  "tavern.operation.settings.memory-curate.read",
-  "tavern.operation.settings.memory-curate.update",
   "tavern.operation.settings.ui-language.read",
   "tavern.operation.settings.ui-language.update",
   "tavern.operation.settings.sampler.read",
@@ -3507,12 +3475,6 @@ function isEmbeddingPreferenceCommand(value: unknown): value is TavernEmbeddingP
   );
 }
 
-const makeCurateProtocolError = () => new TavernProtocolError();
-export const validateMemoryCollectionPreference = (v: unknown) =>
-  validateMemoryCollectionPrefImpl(v, makeCurateProtocolError);
-export const validateMemoryCuratePreference = (v: unknown) => validateMemoryCuratePrefImpl(v, makeCurateProtocolError);
-export const validateMemoryCurateResult = (v: unknown) => validateMemoryCurateResultImpl(v, makeCurateProtocolError);
-
 export function validateUiLanguagePreference(value: unknown): TavernUiLanguagePreferenceV1 {
   if (
     !(
@@ -4334,17 +4296,6 @@ export type ManagementPipelineApi = Readonly<{
     command: TavernEmbeddingPreferenceCommandV1,
     csrfToken: string,
   ): Promise<TavernEmbeddingPreferenceV1>;
-  readMemoryCollectionPreference(): Promise<TavernMemoryCollectionPreferenceV1>;
-  updateMemoryCollectionPreference(
-    command: TavernMemoryCollectionPreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernMemoryCollectionPreferenceV1>;
-  curateMemories(csrfToken: string): Promise<TavernMemoryCurateResultV1>;
-  readMemoryCuratePreference(): Promise<TavernMemoryCuratePreferenceV1>;
-  updateMemoryCuratePreference(
-    command: TavernMemoryCuratePreferenceCommandV1,
-    csrfToken: string,
-  ): Promise<TavernMemoryCuratePreferenceV1>;
   /**
    * GET /api/platform/v1/locale (browser session; no CSRF header): the language this browser paints its own
    * interface in, or null when the player never chose one.
@@ -4526,7 +4477,8 @@ export type ManagementPipelineApi = Readonly<{
   confirmStCardImport(importId: string, csrfToken: string): Promise<StCardImportConfirmResultV1>;
   /** GET /api/tavern/v1/import-history: the durable loss report for confirmed imports. */
   readStCardImportHistory(): Promise<StCardImportHistoryV1>;
-}>;
+}> &
+  ReturnType<typeof createMemorySettingsApiMethods>;
 
 export type ManagementOperationObservation = Readonly<{
   operationId: string;
@@ -4956,7 +4908,7 @@ export function createManagementPipelineApi(
         command,
       );
     },
-    ...createMemorySettingsApiMethods({ fetchLike, exchange, isOpaqueHandle, makeError: makeCurateProtocolError }),
+    ...createMemorySettingsApiMethods({ fetchLike, exchange, isOpaqueHandle }),
     async readUiLanguagePreference(): Promise<TavernUiLanguagePreferenceV1> {
       return exchange(fetchLike, "GET", "/api/platform/v1/locale", 200, validateUiLanguagePreference);
     },

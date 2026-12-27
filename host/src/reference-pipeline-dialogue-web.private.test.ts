@@ -1173,8 +1173,15 @@ test("reference broker rotates with a bounded single-use renewal token, slides a
     handler.handle(request, response, `http://127.0.0.1:${port}`);
   });
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    const timer = setTimeout(() => reject(new Error("server_listen_timeout")), 5_000);
+    server.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    server.listen(0, "127.0.0.1", () => {
+      clearTimeout(timer);
+      resolve();
+    });
   });
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const bootstrapWith = async (submitted: string) =>
@@ -1320,8 +1327,15 @@ test("reference broker slides active renewal at 1h55m and 3h50m past hour 4 and 
     handler.handle(request, response, `http://127.0.0.1:${port}`);
   });
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    const timer = setTimeout(() => reject(new Error("server_listen_timeout")), 5_000);
+    server.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    server.listen(0, "127.0.0.1", () => {
+      clearTimeout(timer);
+      resolve();
+    });
   });
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const bootstrapWith = async (submitted: string) =>

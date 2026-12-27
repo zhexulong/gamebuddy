@@ -133,8 +133,15 @@ async function startShellServer(
       });
   });
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => resolve());
+    const timer = setTimeout(() => reject(new Error("server_listen_timeout")), 5_000);
+    server.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    server.listen(0, "127.0.0.1", () => {
+      clearTimeout(timer);
+      resolve();
+    });
   });
   const port = (server.address() as { port: number }).port;
   const origin = `http://127.0.0.1:${port}`;

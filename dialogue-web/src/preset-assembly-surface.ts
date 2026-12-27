@@ -87,6 +87,21 @@ type PresetNotAppliedCodeV1 = (typeof PRESET_NOT_APPLIED_CODES)[number];
 /** One preset field this product recognises and does not send. */
 export type PresetNotAppliedV1 = Readonly<{ field: string; code: PresetNotAppliedCodeV1 }>;
 
+export type PresetBranchEntryV1 = Readonly<{
+  identifier: string;
+  name: string | null;
+  enabled: boolean;
+  segment: string;
+  depth: number | null;
+}>;
+
+export type PresetAssemblyBranchesV1 = Readonly<{
+  shared: readonly PresetBranchEntryV1[];
+  chat: readonly PresetBranchEntryV1[];
+  game: readonly PresetBranchEntryV1[];
+  hasExplicitGameBranch: boolean;
+}>;
+
 export type PresetAssemblySurfaceV1 = Readonly<{
   presetId: string;
   name: string | null;
@@ -110,6 +125,8 @@ export type PresetAssemblySurfaceV1 = Readonly<{
    * sampler rows reads as though those rows were everything the preset said.
    */
   notApplied: readonly PresetNotAppliedV1[];
+  /** Present once the Host serves branch partitions; absent means this Host does not publish them. */
+  branches?: PresetAssemblyBranchesV1;
 }>;
 
 export type PresetActiveBindingV1 =
@@ -309,18 +326,23 @@ function activeBindingOf(value: unknown): PresetActiveBindingV1 {
 
 function presetOf(value: unknown, path: string): PresetAssemblySurfaceV1 {
   expectRecord(value, path);
-  expectExactKeys(value, path, [
-    "presetId",
-    "name",
-    "revision",
-    "entries",
-    "disabledEntries",
-    "unfilledMarkers",
-    "macros",
-    "depth",
-    "sampling",
-    "notApplied",
-  ]);
+  expectKeys(
+    value,
+    path,
+    [
+      "presetId",
+      "name",
+      "revision",
+      "entries",
+      "disabledEntries",
+      "unfilledMarkers",
+      "macros",
+      "depth",
+      "sampling",
+      "notApplied",
+    ],
+    ["branches"],
+  );
   if (typeof value.presetId !== "string" || value.presetId.length === 0) refuse(`${path}.presetId`, "is not a name");
   if (value.name !== null && typeof value.name !== "string") refuse(`${path}.name`, "is neither a string nor null");
   const revision = expectCount(value.revision, `${path}.revision`);
@@ -360,6 +382,7 @@ function presetOf(value: unknown, path: string): PresetAssemblySurfaceV1 {
     refuse(`${path}.sampling`, "is neither rows nor the reason there are none");
   const sampling = samplingReadingOf(value.sampling, `${path}.sampling`);
   const notApplied = notAppliedList(value.notApplied, `${path}.notApplied`);
+  const branches = value.branches === undefined ? undefined : branchesOf(value.branches, `${path}.branches`);
 
   return Object.freeze({
     presetId: value.presetId,
@@ -372,6 +395,42 @@ function presetOf(value: unknown, path: string): PresetAssemblySurfaceV1 {
     depth: Object.freeze({ count, depths: Object.freeze(depths), blocks: Object.freeze(blocks) }),
     sampling: Object.freeze(sampling),
     notApplied,
+    ...(branches === undefined ? {} : { branches }),
+  });
+}
+
+function branchEntryOf(value: unknown, path: string): PresetBranchEntryV1 {
+  expectRecord(value, path);
+  expectExactKeys(value, path, ["identifier", "name", "enabled", "segment", "depth"]);
+  if (typeof value.identifier !== "string" || value.identifier.length === 0)
+    refuse(`${path}.identifier`, "is not a preset entry identifier");
+  if (value.name !== null && typeof value.name !== "string") refuse(`${path}.name`, "is neither a string nor null");
+  if (typeof value.enabled !== "boolean") refuse(`${path}.enabled`, "is not a boolean");
+  const segment = value.segment;
+  if (typeof segment !== "string" || segment.length === 0)
+    refuse(`${path}.segment`, `is ${String(segment)}, which is not a known segment`);
+  if (
+    value.depth !== null &&
+    (typeof value.depth !== "number" || !Number.isSafeInteger(value.depth) || value.depth < 0)
+  )
+    refuse(`${path}.depth`, "is neither null nor a non-negative integer");
+  const depth = value.depth === null ? null : (value.depth as number);
+  return Object.freeze({ identifier: value.identifier, name: value.name, enabled: value.enabled, segment, depth });
+}
+
+function branchesOf(value: unknown, path: string): PresetAssemblyBranchesV1 {
+  expectRecord(value, path);
+  expectExactKeys(value, path, ["shared", "chat", "game", "hasExplicitGameBranch"]);
+  const list = (source: unknown, name: string): readonly PresetBranchEntryV1[] => {
+    if (!Array.isArray(source)) refuse(`${path}.${name}`, "is not a list");
+    return Object.freeze(source.map((entry, index) => branchEntryOf(entry, `${path}.${name}[${index}]`)));
+  };
+  if (typeof value.hasExplicitGameBranch !== "boolean") refuse(`${path}.hasExplicitGameBranch`, "is not a boolean");
+  return Object.freeze({
+    shared: list(value.shared, "shared"),
+    chat: list(value.chat, "chat"),
+    game: list(value.game, "game"),
+    hasExplicitGameBranch: value.hasExplicitGameBranch,
   });
 }
 

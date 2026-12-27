@@ -167,8 +167,15 @@ test("findPortOwner reports live 127.0.0.1 listener pid and null after close", a
     response.end();
   });
   await new Promise<void>((resolveListen, rejectListen) => {
-    server.once("error", rejectListen);
-    server.listen(0, "127.0.0.1", () => resolveListen());
+    const timer = setTimeout(() => rejectListen(new Error("server_listen_timeout")), 5_000);
+    server.once("error", (error) => {
+      clearTimeout(timer);
+      rejectListen(error);
+    });
+    server.listen(0, "127.0.0.1", () => {
+      clearTimeout(timer);
+      resolveListen();
+    });
   });
   let port: number;
   const address = server.address();

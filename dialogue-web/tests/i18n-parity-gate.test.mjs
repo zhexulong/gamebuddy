@@ -575,6 +575,18 @@ const UNREAD_RECORDED_DEBT = [
       "an attempt the Host watched end now offers the next one instead of naming a tray quit, so nothing renders this sentence; the copy lane that owns the two restart sentences deletes it with `gameLaunchQuarantined`'s sibling (ADR-0015 §9.4 item 3) and that change owns `i18n.ts`",
     keys: ["gameEndedQuarantined"],
   },
+  {
+    reason:
+      "the Host preset branch wire contract is declared but no browser surface renders its per-branch entry list yet; these six preset-tree labels have no reader until the branch readout lands",
+    keys: [
+      "presetTreeMasterTitle",
+      "presetTreeChatTitle",
+      "presetTreeGameTitle",
+      "presetTreeBranchEmpty",
+      "presetTreeGameFallbackHint",
+      "presetTreeGameActiveHint",
+    ],
+  },
 ];
 
 /** Every allowed unread key, its reason, and the failures a list itself can have. */

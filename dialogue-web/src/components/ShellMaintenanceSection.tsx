@@ -1,4 +1,5 @@
 import { type ReactElement, useState } from "react";
+import { assertNever } from "../assert-never";
 import { GameSurfaceApiError, performShellAction } from "../game-surface-api";
 import type { Messages } from "../i18n";
 import { SessionRenewalFailedError, type SessionRotationCoordinator } from "./session-rotation-coordinator";
@@ -149,9 +150,15 @@ export function shellMaintenanceNoticeText(notice: ShellMaintenanceNotice, label
           return labels.shellMaintenanceNotFound;
         case "network":
           return labels.shellMaintenanceNetwork;
-        default:
+        case "attached_external_host_active":
+          return labels.shellMaintenanceAttachedExternalHost;
+        case "failed":
           return labels.shellMaintenanceFailed;
+        default:
+          return assertNever(notice.failure.state);
       }
+    default:
+      return assertNever(notice);
   }
 }
 

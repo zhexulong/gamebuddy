@@ -15,7 +15,6 @@ import {
 export * from "./memory-curate-contract.js";
 
 import { ST_CARD_DECODER_LIMITS_V1 } from "../compatibility-manifest.v1.js";
-import { PRESET_NOT_APPLIED_CODES } from "../../tavern/preset-sampling.js";
 import { BEHAVIOUR_HOOK_LIMITS } from "../../behaviour-hooks.js";
 import { PROVIDER_FAILURE_CLASSES, type ProviderFailureClass } from "../../provider-failure-classification.js";
 import { PROFILE_BACKUP_RESTORE_REFUSAL_REASONS } from "../../profile-backup-restore-refusal-reasons.generated.js";
@@ -29,6 +28,58 @@ import {
   type TavernAppearanceChoiceV1,
 } from "./tavern-appearance-choices.generated.js";
 import * as brandIconPref from "./brand-icon-preference.js";
+import {
+  MAX_PRESET_ENTRY_IDENTIFIER_LENGTH,
+  PRESET_NAME_CHARS,
+  PresetAssemblyBranchesV1Schema,
+  PresetBranchEntryV1Schema,
+  type PresetAssemblyBranchesV1,
+  type PresetBranchEntryV1,
+} from "./preset-branch-contract.js";
+export {
+  MAX_PRESET_ENTRY_IDENTIFIER_LENGTH,
+  PRESET_NAME_CHARS,
+  PresetAssemblyBranchesV1Schema,
+  PresetBranchEntryV1Schema,
+  type PresetAssemblyBranchesV1,
+  type PresetBranchEntryV1,
+};
+import {
+  PresetSamplingSourceV1Schema,
+  PresetSamplingRowV1Schema,
+  PresetSamplingUnavailableV1Schema,
+  PresetAssemblyMacroV1Schema,
+  PresetNotAppliedV1Schema,
+  PresetAssemblyDepthBlockV1Schema,
+  PresetAssemblySurfaceV1Schema,
+  PresetActiveBindingV1Schema,
+  PresetIdSchema,
+  PresetAssemblyReadV1Schema,
+  PresetImportCommandV1Schema,
+  PresetDeleteCommandV1Schema,
+  PresetBindCommandV1Schema,
+  PresetEntrySetEnabledCommandV1Schema,
+  PresetExportQueryV1Schema,
+  PresetExportV1Schema,
+} from "./preset-wire-contract.js";
+export {
+  PresetSamplingSourceV1Schema,
+  PresetSamplingRowV1Schema,
+  PresetSamplingUnavailableV1Schema,
+  PresetAssemblyMacroV1Schema,
+  PresetNotAppliedV1Schema,
+  PresetAssemblyDepthBlockV1Schema,
+  PresetAssemblySurfaceV1Schema,
+  PresetActiveBindingV1Schema,
+  PresetIdSchema,
+  PresetAssemblyReadV1Schema,
+  PresetImportCommandV1Schema,
+  PresetDeleteCommandV1Schema,
+  PresetBindCommandV1Schema,
+  PresetEntrySetEnabledCommandV1Schema,
+  PresetExportQueryV1Schema,
+  PresetExportV1Schema,
+};
 import { BrowserEventResyncReasonV1Schema } from "./chat-event-stream-resync-reasons.generated.js";
 import { BrowserTurnProblemCodeV1Schema } from "./turn-terminal-failure-reasons.generated.js";
 import { NavigationItemId, type TavernBrowserNavigationItemIdV1 } from "./tavern-navigation-item-ids.generated.js";
@@ -66,24 +117,6 @@ export const MAX_TEXT_UTF8_BYTES = 16_384;
  * `MAX_GAME_PROMPT_ADDITION_CHARS`; a test there pins the two to one value.
  */
 export const MAX_GAME_PROMPT_ADDITION_CHARS = 2000;
-/**
- * The longest identifier this contract accepts for one world-book entry a player may switch on or off.
- *
- * <p>
- * IT IS NAMED BECAUSE THE FIELD'S CEILING IS A FACT OF THIS FIELD. A bare `maxLength: 256` in the schema below was paired by
- * `gates/meta/audit-totality.mjs` with the nearest writer constant that named an "identifier" by its own name - which is
- * `MAX_IDENTIFIER_LENGTH = 128` in `host/src/companion-interruption.ts`, a STOP/source-event id. That pairing was a false
- * one (two different identifiers in two unrelated modules), and it read as a blocking `bounds` disagreement: "the wire can
- * only truncate what the writer allows". Naming the cap here states the fact in the module that owns it, so the audit's
- * survey classifies it as a cap whose declaration exists rather than as one an unrelated constant governs.
- * </p>
- * <p>
- * The NUMBER IS UNCHANGED - a Tavern world-book entry's own id is well under it - and a test pins the two mirrors of this
- * field to one value.
- * </p>
- */
-export const MAX_PRESET_ENTRY_IDENTIFIER_LENGTH = 256;
-
 const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const OPAQUE_HANDLE_PATTERN = "^[A-Za-z0-9_-]{22,128}$";
 // A model id and a thinking level are the player's own input (design/28 §2.3.1):
@@ -2111,188 +2144,6 @@ export const ProfileBackupImportResultV1Schema = Type.Union([
  * emitting fails closed here instead of reaching a panel that would draw it as an absence.
  */
 
-/** Where an effective sampler value came from. `unset` means no layer sets it, so nothing is sent. */
-export const PresetSamplingSourceV1Schema = Type.Union([
-  Type.Literal("preset"),
-  Type.Literal("player"),
-  Type.Literal("model"),
-  Type.Literal("thinking-level"),
-  Type.Literal("unset"),
-]);
-/**
- * One sampler key's value in force and the layer that decided it (§5).
- *
- * `value` is null exactly when `source` is `unset`: JSON cannot carry `undefined`, and a row that
- * lost its value that way would be an omitted row - which a player reads as "there is no such
- * setting", the opposite of the fact.
- */
-export const PresetSamplingRowV1Schema = strictObject({
-  key: Type.String({ minLength: 1, maxLength: 64 }),
-  value: Type.Union([Type.Number(), Type.Null()]),
-  source: PresetSamplingSourceV1Schema,
-});
-/**
- * Why the sampler reading could not be taken.
- *
- * `no_composed_model` is the whole set today and it is a NAMED absence: the reading is taken
- * against the composed model the adapter will send, and no preset is bound to the runtime yet.
- * A closed union rather than a free string, so a reason the browser has no line for cannot be
- * published as prose.
- */
-export const PresetSamplingUnavailableV1Schema = strictObject({
-  unavailable: Type.Union([Type.Literal("no_composed_model")]),
-});
-/** One macro the preset spells that this product will not evaluate, with the entries that spell it. */
-export const PresetAssemblyMacroV1Schema = strictObject({
-  code: Type.String({ minLength: 1, maxLength: 192 }),
-  name: Type.String({ minLength: 1, maxLength: 128 }),
-  entries: Type.Array(Type.String({ minLength: 1, maxLength: 128 }), { minItems: 1 }),
-});
-/**
- * One preset field this product recognises and does not send, by name and reason class.
- *
- * The code union is DERIVED from `preset-sampling.ts`'s `PRESET_NOT_APPLIED_CODES` rather than restated: the table
- * that decides which fields are reported is also the table that decides which reasons exist, and two spellings of
- * that set is how a wire grows a reason no producer emits. The prose sentence beside each code stays in the Host - a
- * reason the browser has no line for cannot be published as prose.
- */
-export const PresetNotAppliedV1Schema = strictObject({
-  field: Type.String({ minLength: 1, maxLength: 64 }),
-  code: Type.Union(PRESET_NOT_APPLIED_CODES.map((code) => Type.Literal(code))),
-});
-/** One entry placed inside the transcript by `injection_depth`. */
-export const PresetAssemblyDepthBlockV1Schema = strictObject({
-  identifier: Type.String({ minLength: 1, maxLength: 128 }),
-  depth: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
-});
-/**
- * One stored preset, assembled: the entry partition, the slots with no source, the macros this
- * product declines, the depth injection, and the sampler reading.
- *
- * `sampling` is one shape or the other, never both and never neither: rows say what will be sent,
- * `{ unavailable }` says the reading does not exist and why. A body carrying both would state two
- * things about one fact, and a body carrying neither leaves the player unable to tell "nothing is
- * sent" from "nobody looked".
- */
-/**
- * The longest preset name this wire publishes, and the ceiling the preset document's validator refuses a longer one at.
- *
- * A preset's name is SillyTavern's own top-level `name` - a label the panel shows beside the preset, not authored text -
- * and it carries the ceiling every other name on this wire carries. It is declared here, where it is published, and
- * imported by the WRITER so the document a store accepts and the body a panel draws cannot disagree about it. The
- * version of this fact that used to exist was `maxLength: 256` here and nothing at the writer: a preset whose name was
- * longer imported cleanly, and the read's own schema check then answered the whole listing with
- * `preset_assembly_read_unavailable`.
- */
-export const PRESET_NAME_CHARS = 128;
-
-export const PresetBranchEntryV1Schema = strictObject({
-  identifier: Type.String({ minLength: 1, maxLength: MAX_PRESET_ENTRY_IDENTIFIER_LENGTH }),
-  name: Type.Union([Type.String({ minLength: 1, maxLength: PRESET_NAME_CHARS }), Type.Null()]),
-  enabled: Type.Boolean(),
-  segment: Type.Union([
-    Type.Literal("before"),
-    Type.Literal("after"),
-    Type.Literal("depth"),
-    Type.Literal("cut"),
-    Type.Literal("disabled"),
-    Type.Literal("unplaced"),
-  ]),
-  depth: Type.Union([Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }), Type.Null()]),
-});
-
-export const PresetAssemblyBranchesV1Schema = strictObject({
-  shared: Type.Array(PresetBranchEntryV1Schema),
-  chat: Type.Array(PresetBranchEntryV1Schema),
-  game: Type.Array(PresetBranchEntryV1Schema),
-  hasExplicitGameBranch: Type.Boolean(),
-});
-
-export const PresetAssemblySurfaceV1Schema = strictObject({
-  presetId: Type.String({ minLength: 1, maxLength: 128 }),
-  name: Type.Union([Type.String({ minLength: 1, maxLength: PRESET_NAME_CHARS }), Type.Null()]),
-  revision: Revision,
-  entries: strictObject({ total: Revision, enabled: Revision, disabled: Revision }),
-  disabledEntries: Type.Array(Type.String({ minLength: 1, maxLength: 128 })),
-  unfilledMarkers: Type.Array(Type.String({ minLength: 1, maxLength: 128 })),
-  macros: Type.Array(PresetAssemblyMacroV1Schema),
-  depth: strictObject({
-    count: Revision,
-    depths: Type.Array(Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
-    blocks: Type.Array(PresetAssemblyDepthBlockV1Schema),
-  }),
-  sampling: Type.Union([Type.Array(PresetSamplingRowV1Schema, { maxItems: 8 }), PresetSamplingUnavailableV1Schema]),
-  notApplied: Type.Array(PresetNotAppliedV1Schema, { maxItems: 16 }),
-  branches: Type.Optional(PresetAssemblyBranchesV1Schema),
-});
-/**
- * Which preset is IN FORCE for this installation: one fact, three named states.
- *
- * `none` is the ordinary state of a player who has bound nothing; `bound` names a preset the store
- * holds and will assemble this installation's requests; `missing` names a preset that was bound and
- * has since been deleted - kept rather than folded into `none`, because a binding that silently
- * becomes "nothing bound" makes a player's own choice invisible and unactionable.
- *
- * Optional on the read body because it is an addition to a shipped v1 read: the browser mirror's
- * strictness is then the CONTRACT's, and an older panel keeps reading the body it already knows.
- */
-export const PresetActiveBindingV1Schema = Type.Union([
-  strictObject({ state: Type.Literal("none") }),
-  strictObject({ state: Type.Literal("bound"), presetId: Type.String({ minLength: 1, maxLength: 128 }) }),
-  strictObject({ state: Type.Literal("missing"), presetId: Type.String({ minLength: 1, maxLength: 128 }) }),
-]);
-/**
- * `GET /api/tavern/v1/presets`: every preset the durable store holds, one assembly row each.
- *
- * The cap is the browser mirror's own (`MAX_PRESETS` in
- * `dialogue-web/src/preset-assembly-surface.ts`): a readout the surface refuses to draw is not a
- * readout, so the wire carries the same ceiling rather than a longer list the panel would reject.
- */
-export const PresetIdSchema = Type.String({
-  minLength: 1,
-  maxLength: 128,
-  pattern: "^[A-Za-z0-9._-]{1,128}$",
-});
-
-export const PresetAssemblyReadV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  presets: Type.Array(PresetAssemblySurfaceV1Schema),
-  activePreset: Type.Optional(PresetActiveBindingV1Schema),
-});
-
-export const PresetImportCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  presetId: PresetIdSchema,
-  document: Type.Object({}, { additionalProperties: true }),
-});
-
-export const PresetDeleteCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  presetId: PresetIdSchema,
-});
-
-export const PresetBindCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  presetId: Type.Union([PresetIdSchema, Type.Null()]),
-});
-
-export const PresetEntrySetEnabledCommandV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  presetId: PresetIdSchema,
-  identifier: Type.String({ minLength: 1, maxLength: MAX_PRESET_ENTRY_IDENTIFIER_LENGTH }),
-  enabled: Type.Boolean(),
-});
-
-export const PresetExportQueryV1Schema = strictObject({
-  presetId: PresetIdSchema,
-});
-
-export const PresetExportV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  presetId: PresetIdSchema,
-  document: Type.Object({}, { additionalProperties: true }),
-});
-
 export const TavernStateEventStreamV1Schema = strictObject({ epoch: OpaqueHandle, cursor: OpaqueHandle });
 
 /**
@@ -3678,7 +3529,29 @@ const RouteDescriptors = Object.freeze([
     request: TavernAppearancePreferenceCommandV1Schema,
     success: { status: 200, contentType: "application/json", schema: TavernAppearancePreferenceV1Schema },
   }),
-  ...brandIconPref.BRAND_ICON_ROUTE_DESCRIPTORS,
+  route({
+    routeId: "settings.brand-icon.read",
+    method: "GET",
+    path: "/api/tavern/v1/settings/brand-icon",
+    operationId: "settings.brand-icon.read",
+    ...BrowserSessionRouteFields,
+    success: { status: 200, contentType: "application/json", schema: brandIconPref.TavernBrandIconPreferenceV1Schema },
+  }),
+  route({
+    routeId: "settings.brand-icon.update",
+    method: "PUT",
+    path: "/api/tavern/v1/settings/brand-icon",
+    operationId: "settings.brand-icon.update",
+    auth: "browser_session",
+    origin: "same-origin",
+    csrf: "required",
+    idempotency: "none",
+    headers: CsrfHeaders,
+    pathParams: noPath,
+    query: noQuery,
+    request: brandIconPref.TavernBrandIconPreferenceCommandV1Schema,
+    success: { status: 200, contentType: "application/json", schema: brandIconPref.TavernBrandIconPreferenceV1Schema },
+  }),
   route({
     routeId: "settings.embedding.read",
     method: "GET",
@@ -4674,19 +4547,6 @@ export type PresetAssemblyDepthBlockV1 = Readonly<{ identifier: string; depth: n
 export type PresetNotAppliedV1 = Readonly<{
   field: string;
   code: "model_owned_setting" | "host_owned_transport" | "no_value_to_send" | "one_completion_per_call";
-}>;
-export type PresetBranchEntryV1 = Readonly<{
-  identifier: string;
-  name: string | null;
-  enabled: boolean;
-  segment: "before" | "after" | "depth" | "cut" | "disabled" | "unplaced";
-  depth: number | null;
-}>;
-export type PresetAssemblyBranchesV1 = Readonly<{
-  shared: readonly PresetBranchEntryV1[];
-  chat: readonly PresetBranchEntryV1[];
-  game: readonly PresetBranchEntryV1[];
-  hasExplicitGameBranch: boolean;
 }>;
 export type PresetAssemblySurfaceV1 = Readonly<{
   presetId: string;

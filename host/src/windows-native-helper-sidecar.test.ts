@@ -153,12 +153,18 @@ async function connectControlPipe(pipeName: string, timeoutMs = 10_000): Promise
     try {
       const socket = await new Promise<Socket>((resolveSocket, rejectSocket) => {
         const candidate = createConnection(path);
+        const timer = setTimeout(() => {
+          candidate.destroy();
+          rejectSocket(new Error("control_pipe_connect_timeout"));
+        }, timeoutMs);
         const onError = (error: Error) => {
+          clearTimeout(timer);
           candidate.destroy();
           rejectSocket(error);
         };
         candidate.once("error", onError);
         candidate.once("connect", () => {
+          clearTimeout(timer);
           candidate.removeListener("error", onError);
           resolveSocket(candidate);
         });

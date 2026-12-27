@@ -4,6 +4,7 @@ import { lstat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
 import type { ShellAction, ShellControlPort } from "./shell-control-routes.js";
+import { assertNever } from "./assert-never.js";
 
 const UPDATE_CHECK_URL = "https://api.github.com/repos/zhexulong/gamebuddy/releases/latest";
 const UPDATE_CHECK_TIMEOUT_MS = 8_000;
@@ -233,7 +234,7 @@ export function createShellControlPort(options: ShellControlPortOptions = {}): S
         if (options.onQuit !== undefined) await options.onQuit();
         return Object.freeze({ status: "accepted" as const });
       default:
-        throw new Error("shell_control_action_invalid");
+        return assertNever(action);
     }
   };
   return Object.freeze({ owner, dispatch });

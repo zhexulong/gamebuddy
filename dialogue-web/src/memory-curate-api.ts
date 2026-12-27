@@ -1,3 +1,5 @@
+import { TavernProtocolError } from "./reference-pipeline-api";
+
 export type TavernMemoryCollectionConsentV1 = "accepted" | "revoked";
 export type TavernMemoryCollectionPreferenceV1 = Readonly<{
   revision: number;
@@ -28,6 +30,24 @@ export type TavernMemoryCurateResultV1 = Readonly<{
   detail: string | null;
 }>;
 
+/** The operation ids and label keys the memory-curate routes add to the management wire. */
+export const MEMORY_ROUTE_OPERATION_IDS = [
+  "memory.curate",
+  "settings.memory-collection.read",
+  "settings.memory-collection.update",
+  "settings.memory-curate.read",
+  "settings.memory-curate.update",
+] as const;
+export type MemoryRouteOperationIdV1 = (typeof MEMORY_ROUTE_OPERATION_IDS)[number];
+export const MEMORY_ROUTE_LABEL_KEYS = [
+  "tavern.operation.memory.curate",
+  "tavern.operation.settings.memory-collection.read",
+  "tavern.operation.settings.memory-collection.update",
+  "tavern.operation.settings.memory-curate.read",
+  "tavern.operation.settings.memory-curate.update",
+] as const;
+export type MemoryRouteLabelKeyV1 = (typeof MEMORY_ROUTE_LABEL_KEYS)[number];
+
 const MEMORY_COLLECTION_PREFERENCE_KEYS = ["revision", "consent", "decidedAtMs"] as const;
 const MEMORY_COLLECTION_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "consent"] as const;
 const MEMORY_CURATE_PREFERENCE_KEYS = ["revision", "autoEnabled"] as const;
@@ -53,10 +73,7 @@ export function isNonNegativeSafeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-export function validateMemoryCollectionPreference(
-  value: unknown,
-  makeError: () => Error,
-): TavernMemoryCollectionPreferenceV1 {
+export function validateMemoryCollectionPreference(value: unknown): TavernMemoryCollectionPreferenceV1 {
   if (
     !(
       isRecord(value) &&
@@ -66,7 +83,7 @@ export function validateMemoryCollectionPreference(
       (value.decidedAtMs === null || isNonNegativeSafeInteger(value.decidedAtMs))
     )
   )
-    throw makeError();
+    throw new TavernProtocolError();
   return value as TavernMemoryCollectionPreferenceV1;
 }
 
@@ -81,7 +98,7 @@ export function isMemoryCollectionPreferenceCommand(
   );
 }
 
-export function validateMemoryCuratePreference(value: unknown, makeError: () => Error): TavernMemoryCuratePreferenceV1 {
+export function validateMemoryCuratePreference(value: unknown): TavernMemoryCuratePreferenceV1 {
   if (
     !(
       isRecord(value) &&
@@ -90,7 +107,7 @@ export function validateMemoryCuratePreference(value: unknown, makeError: () => 
       typeof value.autoEnabled === "boolean"
     )
   )
-    throw makeError();
+    throw new TavernProtocolError();
   return value as TavernMemoryCuratePreferenceV1;
 }
 
@@ -103,7 +120,7 @@ export function isMemoryCuratePreferenceCommand(value: unknown): value is Tavern
   );
 }
 
-export function validateMemoryCurateResult(value: unknown, makeError: () => Error): TavernMemoryCurateResultV1 {
+export function validateMemoryCurateResult(value: unknown): TavernMemoryCurateResultV1 {
   if (
     !(
       isRecord(value) &&
@@ -116,7 +133,7 @@ export function validateMemoryCurateResult(value: unknown, makeError: () => Erro
       (value.detail === null || (typeof value.detail === "string" && value.detail.length <= 240))
     )
   )
-    throw makeError();
+    throw new TavernProtocolError();
   return value as TavernMemoryCurateResultV1;
 }
 
@@ -134,12 +151,11 @@ export function createMemorySettingsApiMethods(deps: {
   fetchLike: typeof fetch;
   exchange: MemoryCurateExchangeFn;
   isOpaqueHandle: (value: unknown) => value is string;
-  makeError: () => Error;
 }) {
-  const { fetchLike, exchange, isOpaqueHandle, makeError } = deps;
-  const checkCollection = (v: unknown) => validateMemoryCollectionPreference(v, makeError);
-  const checkCuratePref = (v: unknown) => validateMemoryCuratePreference(v, makeError);
-  const checkCurateResult = (v: unknown) => validateMemoryCurateResult(v, makeError);
+  const { fetchLike, exchange, isOpaqueHandle } = deps;
+  const checkCollection = validateMemoryCollectionPreference;
+  const checkCuratePref = validateMemoryCuratePreference;
+  const checkCurateResult = validateMemoryCurateResult;
   const writeJson = <T>(
     method: "POST" | "PUT",
     path: string,
@@ -147,7 +163,7 @@ export function createMemorySettingsApiMethods(deps: {
     csrfToken: string,
     body: unknown,
   ): Promise<T> => {
-    if (!isOpaqueHandle(csrfToken)) throw makeError();
+    if (!isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
     return exchange(
       fetchLike,
       method,
@@ -166,7 +182,7 @@ export function createMemorySettingsApiMethods(deps: {
       command: TavernMemoryCollectionPreferenceCommandV1,
       csrfToken: string,
     ): Promise<TavernMemoryCollectionPreferenceV1> {
-      if (!isMemoryCollectionPreferenceCommand(command)) throw makeError();
+      if (!isMemoryCollectionPreferenceCommand(command)) throw new TavernProtocolError();
       return writeJson("PUT", "/api/tavern/v1/settings/memory-collection", checkCollection, csrfToken, command);
     },
     async curateMemories(csrfToken: string): Promise<TavernMemoryCurateResultV1> {
@@ -179,7 +195,7 @@ export function createMemorySettingsApiMethods(deps: {
       command: TavernMemoryCuratePreferenceCommandV1,
       csrfToken: string,
     ): Promise<TavernMemoryCuratePreferenceV1> {
-      if (!isMemoryCuratePreferenceCommand(command)) throw makeError();
+      if (!isMemoryCuratePreferenceCommand(command)) throw new TavernProtocolError();
       return writeJson("PUT", "/api/tavern/v1/settings/memory-curate", checkCuratePref, csrfToken, command);
     },
   };

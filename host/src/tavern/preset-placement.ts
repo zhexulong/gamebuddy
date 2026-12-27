@@ -53,7 +53,15 @@ export const PRESET_MARKERS = Object.freeze({
  * `before` ends, `disabled` is a switched-off row, and `unplaced` is a row naming a prompt the document does not
  * define (SillyTavern never sends it either).
  */
-export type PresetEntrySegment = "before" | "after" | "depth" | "cut" | "disabled" | "unplaced";
+export const PRESET_ENTRY_SEGMENTS = Object.freeze([
+  "before",
+  "after",
+  "depth",
+  "cut",
+  "disabled",
+  "unplaced",
+] as const);
+export type PresetEntrySegment = (typeof PRESET_ENTRY_SEGMENTS)[number];
 
 /** One `prompt_order` row, in the order the preset assembles it, with the segment it lands in. */
 export type PresetEntryPlacement = Readonly<{ identifier: string; segment: PresetEntrySegment }>;

@@ -8,6 +8,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { canonicalTestRoot, removeTestRoot } from "../lib/canonical-test-root.mjs";
 import {
+  loadHostProductionModule,
+  loadSelectedHostProductionModule,
+  selectHostProductionArtifact,
+} from "../lib/host-production-module.mjs";
+import { SOURCE_MODULE_RESOLUTION_SUFFIXES } from "../lib/module-resolution-suffixes.mjs";
+import {
   DEFAULT_SOURCE_RUN,
   DEFAULT_OUT_PATH,
   BENCHMARK_DAYS,
@@ -336,22 +342,24 @@ async function disposeRuntimeSession(runtime) {
 let lockReclaimerBound = false;
 async function bindRuntimeLockReclaimer() {
   if (lockReclaimerBound) return;
-  const pathLock = await import("../../host/dist-test/path-lock.js");
-  const reclaimer = await import("../../host/dist-test/windows-stale-lock-reclaimer/index.js");
+  const selected = await selectHostProductionArtifact();
+  const pathLock = await loadSelectedHostProductionModule(selected, "path-lock.js");
+  const reclaimer = await loadSelectedHostProductionModule(selected, "windows-stale-lock-reclaimer/index.js");
   pathLock.bindWindowsStaleLockReclaimer(await reclaimer.createBuildWindowsStaleLockReclaimer());
   lockReclaimerBound = true;
 }
 
 async function loadRuntimeCore() {
-  return await import("../../host/dist-test/runtime-core.internal.js");
+  return await loadHostProductionModule("runtime-core.internal.js");
 }
 
 async function loadHostHelpers() {
+  const selected = await selectHostProductionArtifact();
   const [embeddingConfig, pathLock, reclaimer, reflection] = await Promise.all([
-    import("../../host/dist-test/magic-context-embedding-config.js"),
-    import("../../host/dist-test/path-lock.js"),
-    import("../../host/dist-test/windows-stale-lock-reclaimer/index.js"),
-    import("../../host/dist-test/composition/companion-session-reflection.js"),
+    loadSelectedHostProductionModule(selected, "magic-context-embedding-config.js"),
+    loadSelectedHostProductionModule(selected, "path-lock.js"),
+    loadSelectedHostProductionModule(selected, "windows-stale-lock-reclaimer/index.js"),
+    loadSelectedHostProductionModule(selected, "composition/companion-session-reflection.js"),
   ]);
   return Object.freeze({ embeddingConfig, pathLock, reclaimer, reflection });
 }
@@ -516,7 +524,7 @@ function installPluginSourceLoader() {
     resolve(specifier, context, nextResolve) {
       if (specifier.startsWith("@magic-context/core/")) {
         const rest = specifier.slice("@magic-context/core/".length);
-        for (const suffix of [".ts", "/index.ts", ".mjs", ".js"]) {
+        for (const suffix of SOURCE_MODULE_RESOLUTION_SUFFIXES) {
           const candidate = resolve(pluginSourceRoot, rest + suffix);
           if (existsSync(candidate)) return { url: pathToFileURL(candidate).href, shortCircuit: true };
         }
@@ -528,7 +536,7 @@ function installPluginSourceLoader() {
         context.parentURL?.startsWith("file:")
       ) {
         const base = dirname(fileURLToPath(context.parentURL));
-        for (const suffix of [".ts", "/index.ts", ".mjs", ".js"]) {
+        for (const suffix of SOURCE_MODULE_RESOLUTION_SUFFIXES) {
           const candidate = resolve(base, specifier + suffix);
           if (existsSync(candidate)) return { url: pathToFileURL(candidate).href, shortCircuit: true };
         }
