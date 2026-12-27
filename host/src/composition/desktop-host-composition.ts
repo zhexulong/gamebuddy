@@ -115,6 +115,8 @@ export type DesktopHostAssemblyInput = Readonly<{
    * endpoints; absent => the Windows default selection only.
    */
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>;
+  /** The real operational diagnostics directory supplied by the Host bootstrap. */
+  diagnosticsDir?: string;
 }>;
 
 /**
@@ -178,6 +180,10 @@ export async function prepareDesktopHostLaunch(
  * pauses, or closes the other, and the presentation admission owner serves the
  * composed browser surface over both without becoming a third authority.
  */
+function diagnosticsDirOption(dir: string | undefined): Readonly<{ diagnosticsDir?: string }> {
+  return dir === undefined ? {} : { diagnosticsDir: dir };
+}
+
 function bindStardewGameSettings(
   presentation: ReturnType<typeof createPlayerLaunchedGamePresentation>,
 ): ReturnType<typeof createStardewBrowserSettings> {
@@ -250,6 +256,7 @@ export async function createDesktopProductComposition(
     // launch ended in windows_stardew_folder_picker_unavailable.
     const hostArtifactRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     const surface = input.surface ?? "composed-reference-game";
+    const diagnosticsOption = diagnosticsDirOption(input.diagnosticsDir);
     if (surface === "chat-only" || surface === "management") {
       const variantInput = Object.freeze({
         manifest: input.manifest,
@@ -263,6 +270,7 @@ export async function createDesktopProductComposition(
         // The retention route refuses a removal that would leave the next start with no Chat it
         // could mount, and that answer is the catalog's alone.
         chatCatalog: shared.catalog,
+        ...diagnosticsOption,
       });
       presentationAdmission =
         surface === "chat-only"
@@ -344,6 +352,7 @@ export async function createDesktopProductComposition(
       gameSettings: stardewGameSettings,
       chatSelection: shared.chat,
       chatCatalog: shared.catalog,
+      ...diagnosticsOption,
     });
     // The composed reference-game surface is ready at the Host-owned seam; the
     // launch URL is published exactly once and never projects through the

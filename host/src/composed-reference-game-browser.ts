@@ -36,6 +36,7 @@ import {
 } from "./game-browser-contract/index.js";
 import type { GameEventStream, GameResyncReason } from "./game-browser/game-event-stream.js";
 import { discoverInstalledExtensions, type DiscoveredExtension } from "./extensions/extension-loader.js";
+import { handleShellControlRequest, type ShellControlPort } from "./shell-control-routes.js";
 
 export type ComposedReferenceGameBrowserReadContext = Readonly<{
   csrfToken: string;
@@ -117,6 +118,8 @@ export type ComposedReferenceGameBrowserRequestHandlerOptions = Readonly<{
    * `configured: false` with empty arrays rather than inventing an empty root.
    */
   extensionsRoot?: string;
+  /** The Host-owned shell lifecycle port that serves `/api/shell/v1/*`. */
+  shellControlPort?: ShellControlPort;
 }>;
 
 /**
@@ -1093,6 +1096,14 @@ export function createComposedReferenceGameBrowserRequestHandler(
     }
     return previousSession;
   };
+  const authenticateShellControl = (request: IncomingMessage, _origin: string): BrowserSession | null => {
+    const bearerToken = parseSingleCookie(request.headers.cookie, SESSION_COOKIE_NAME);
+    if (bearerToken === undefined) return null;
+    const activeSession = currentSession();
+    return activeSession !== undefined && timingSafeStringEqual(bearerToken, activeSession.bearerToken)
+      ? activeSession
+      : null;
+  };
   const issueRenewalBootstrapToken = (renewalOptions?: Readonly<{ ttlMs?: number }>): string => {
     if (closed) {
       throw new Error("composed_reference_game_browser_closed");
@@ -1911,6 +1922,16 @@ export function createComposedReferenceGameBrowserRequestHandler(
 
     const route = routes.get(routeKey(request.method, requestUrl.pathname));
     if (route === undefined) {
+      if (
+        options.shellControlPort !== undefined &&
+        (await handleShellControlRequest(request, response, {
+          origin,
+          port: options.shellControlPort,
+          authenticate: authenticateShellControl,
+          csrfOf: (activeSession) => activeSession.csrfToken,
+        }))
+      )
+        return;
       sendProblem(response, 404, "not_found");
       return;
     }
@@ -1940,15 +1961,15 @@ export function createComposedReferenceGameBrowserRequestHandler(
     issueRenewalBootstrapToken,
     async close(): Promise<void> {
       closed = true;
-      session = undefined;
-      previousSession = undefined;
-      previousSessionGraceExpiresAtMs = 0;
-      renewalBootstrapToken = undefined;
       // The push connections hold no session themselves, so they end here rather than when the socket dies: a
       // closed handler stops answering on every stream it opened.
       for (const closeConnection of [...gameEventConnections]) closeConnection();
       await Promise.allSettled([...dispatches]);
       session = undefined;
+      previousSession = undefined;
+      previousSessionGraceExpiresAtMs = 0;
+      renewalBootstrapToken = undefined;
+      consumedRenewalBootstrapToken = undefined;
     },
   });
 }

@@ -82,9 +82,9 @@ export function validateExtensionManifestShape(value: unknown): ExtensionManifes
   const adapterId = value.adapterId;
   if (typeof adapterId !== "string" || !EXTENSION_ADAPTER_ID_PATTERN.test(adapterId)) return invalid("adapterId");
 
-  const displayName = boundedString(value.displayName, 200);
+  const displayName = boundedString(value.displayName, 200, true);
   if (displayName === null) return invalid("displayName");
-  const version = boundedString(value.version, 128);
+  const version = boundedString(value.version, 128, true);
   if (version === null) return invalid("version");
   const minHostVersion = boundedString(value.minHostVersion, 128);
   if (minHostVersion === null) return invalid("minHostVersion");
@@ -107,9 +107,9 @@ export function validateExtensionManifestShape(value: unknown): ExtensionManifes
   const homepage = validatedHomepage(value);
   if (homepage === null) return invalid("homepage");
 
-  const author = optionalBoundedString(value, "author", 128);
+  const author = optionalBoundedString(value, "author", 128, true);
   if (author === null) return invalid("author");
-  const license = optionalBoundedString(value, "license", 64);
+  const license = optionalBoundedString(value, "license", 64, true);
   if (license === null) return invalid("license");
   const icon = optionalSafePath(value, "icon");
   if (icon === null) return rejected("extension_path_unsafe", "icon");
@@ -164,7 +164,7 @@ function validatedCapabilities(value: unknown): ValidatedCapabilities {
 
 function validatedHomepage(value: Record<string, unknown>): string | null | undefined {
   if (!Object.hasOwn(value, "homepage")) return undefined;
-  const homepage = boundedString(value.homepage, 2048);
+  const homepage = boundedString(value.homepage, 2048, true);
   if (homepage === null || /\s/u.test(homepage)) return null;
   try {
     const parsed = new URL(homepage);
@@ -212,9 +212,10 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   );
 }
 
-function boundedString(value: unknown, maximumLength: number): string | null {
+function boundedString(value: unknown, maximumLength: number, rejectFormatControls = false): string | null {
   if (typeof value !== "string" || value.length === 0 || value.length > maximumLength) return null;
   if (/[\u0000-\u001f\u007f]/u.test(value)) return null;
+  if (rejectFormatControls && /\p{Cf}/u.test(value)) return null;
   return value;
 }
 
@@ -222,9 +223,10 @@ function optionalBoundedString(
   value: Record<string, unknown>,
   key: string,
   maximumLength: number,
+  rejectFormatControls = false,
 ): string | null | undefined {
   if (!Object.hasOwn(value, key)) return undefined;
-  return boundedString(value[key], maximumLength);
+  return boundedString(value[key], maximumLength, rejectFormatControls);
 }
 
 function rejected(

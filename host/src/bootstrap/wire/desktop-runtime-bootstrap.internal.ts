@@ -121,6 +121,7 @@ async function runAdmittedHostBootstrap(artifactRoot: string, controller: Deskto
       voice?.reader,
       voice?.speechSink,
       voice?.listOutputDevices,
+      rootLayout.operationalRoot,
     );
     // A whole-profile backup the player imported while the previous Host ran is applied here, before anything
     // mounts an authority or writes a store: the restore replaces the declared roots wholesale, which is only safe
@@ -501,6 +502,7 @@ async function loadDesktopHostAssemblyInput(
   voiceSurface?: VoiceSurfaceReader,
   speechSink?: import("../../voice.js").ChatVoiceSpeechPublisher,
   listVoiceOutputDevices?: () => Promise<readonly Readonly<{ id: string; name: string }>[]>,
+  diagnosticsDir?: string,
 ): Promise<DesktopHostAssemblyInput> {
   const manifestPath = process.env.GAMEBUDDY_HOST_DEPLOYMENT_MANIFEST;
   const surface = process.env.GAMEBUDDY_HOST_SURFACE;
@@ -528,6 +530,7 @@ async function loadDesktopHostAssemblyInput(
     ...(voiceSurface === undefined ? {} : { voiceSurface }),
     ...(speechSink === undefined ? {} : { speechSink }),
     ...(listVoiceOutputDevices === undefined ? {} : { listVoiceOutputDevices }),
+    ...(diagnosticsDir === undefined ? {} : { diagnosticsDir }),
     publishLaunchUrl,
   });
 }

@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
-import { statSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseStrictJson } from "./strict-json-reader.js";
 
 export const WINDOWS_NATIVE_HELPER_SCHEMA = "gamebuddy-win-helper/v1";
 export const WINDOWS_NATIVE_HELPER_DEFAULT_TIMEOUT_MS = 10_000;
@@ -80,23 +81,27 @@ const knownReparseTags: ReadonlySet<string> = new Set(Object.values(reparseTagsB
 
 const NATIVE_HELPER_EXECUTABLE = "gamebuddy-win-helper.exe";
 
+function devHelperOverrideAllowed(environment: NodeJS.ProcessEnv): boolean {
+  return environment.NODE_ENV === "test" || environment.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE === "1";
+}
+
 export function resolveWindowsNativeHelperExecutable(
   environment: NodeJS.ProcessEnv = process.env,
   moduleUrl: string = import.meta.url,
 ): string | undefined {
   const configured = environment.GAMEBUDDY_WIN_HELPER_PATH;
-  if (configured !== undefined) {
+  if (configured !== undefined && devHelperOverrideAllowed(environment)) {
     if (!isAbsolute(configured)) {
       throw new WindowsNativeHelperError("invalid_helper_path", "GAMEBUDDY_WIN_HELPER_PATH must be an absolute path");
     }
     let stats;
     try {
-      stats = statSync(configured);
+      stats = lstatSync(configured);
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code === "ENOENT" ? "helper_not_found" : "invalid_helper_path";
       throw new WindowsNativeHelperError(code, "GAMEBUDDY_WIN_HELPER_PATH does not exist");
     }
-    if (!stats.isFile()) {
+    if (!stats.isFile() || stats.isSymbolicLink()) {
       throw new WindowsNativeHelperError("invalid_helper_path", "GAMEBUDDY_WIN_HELPER_PATH must be a regular file");
     }
     return configured;
@@ -107,7 +112,8 @@ export function resolveWindowsNativeHelperExecutable(
   ];
   for (const candidate of candidates) {
     try {
-      if (statSync(candidate).isFile()) return candidate;
+      const stats = lstatSync(candidate);
+      if (stats.isFile() && !stats.isSymbolicLink()) return candidate;
     } catch {}
   }
   return undefined;
@@ -308,10 +314,7 @@ function parseReparseInspection(record: Record<string, unknown>): WindowsNativeH
   return { ok: true, path, classification, reparseTag };
 }
 
-function parsePidVerification(
-  record: Record<string, unknown>,
-  rawCreationFileTime: string | null,
-): WindowsNativeHelperPidVerification {
+function parsePidVerification(record: Record<string, unknown>, source: string): WindowsNativeHelperPidVerification {
   assertExactKeys(record, ["ok", "pid", "sameUser", "creationFileTime", "imagePath"], "verify-pid");
   if (record.ok !== true) {
     throw invalidResponse("verify-pid.ok must be true");
@@ -320,6 +323,7 @@ function parsePidVerification(
   if (record.sameUser !== true) {
     throw invalidResponse("verify-pid.sameUser must be true");
   }
+  const rawCreationFileTime = parseRawCreationFileTime(source);
   if (rawCreationFileTime === null || !/^\d+$/u.test(rawCreationFileTime)) {
     throw invalidResponse("verify-pid.creationFileTime must be a lossless u64 integer");
   }
@@ -329,6 +333,25 @@ function parsePidVerification(
   }
   const imagePath = requireNonEmptyString(record.imagePath, "verify-pid.imagePath");
   return { ok: true, pid, sameUser: true, creationFileTime, imagePath };
+}
+
+function parseRawCreationFileTime(source: string): string | null {
+  try {
+    parseStrictJson(source);
+  } catch {
+    return null;
+  }
+  let raw: string | null = null;
+  let seen = 0;
+  const reviver = (key: string, value: unknown, context?: { source?: string }): unknown => {
+    if (key === "creationFileTime" && typeof context?.source === "string") {
+      seen += 1;
+      raw = context.source;
+    }
+    return value;
+  };
+  JSON.parse(source, reviver as Parameters<typeof JSON.parse>[1]);
+  return seen === 1 ? raw : null;
 }
 
 function parsePortOwner(record: Record<string, unknown>, requestedPort: number): WindowsNativeHelperPortOwner {
@@ -471,11 +494,11 @@ export class WindowsNativeHelperClient {
     }
     let stats;
     try {
-      stats = statSync(helperPath);
+      stats = lstatSync(helperPath);
     } catch {
       throw new WindowsNativeHelperError("invalid_helper_path", "helperPath does not exist");
     }
-    if (!stats.isFile()) {
+    if (!stats.isFile() || stats.isSymbolicLink()) {
       throw new WindowsNativeHelperError("invalid_helper_path", "helperPath must be a regular file");
     }
     const timeoutMs = options.timeoutMs ?? WINDOWS_NATIVE_HELPER_DEFAULT_TIMEOUT_MS;
@@ -514,8 +537,8 @@ export class WindowsNativeHelperClient {
       }
       args.push("--expected-image", options.expectedImage);
     }
-    const { record, rawCreationFileTime } = await this.invokeRaw(args);
-    return parsePidVerification(record, rawCreationFileTime);
+    const { record, source } = await this.invokeRaw(args);
+    return parsePidVerification(record, source);
   }
 
   async findPortOwner(port: number): Promise<WindowsNativeHelperPortOwner> {
@@ -552,17 +575,13 @@ export class WindowsNativeHelperClient {
     return (await this.invokeRaw(args)).record;
   }
 
-  private async invokeRaw(
-    args: readonly string[],
-  ): Promise<{ record: Record<string, unknown>; rawCreationFileTime: string | null }> {
+  private async invokeRaw(args: readonly string[]): Promise<{ record: Record<string, unknown>; source: string }> {
     const outcome = await this.runHelper(args);
     const cleaned = cleanStdout(outcome.stdout);
     if (cleaned.length === 0) {
       const detail = boundedSnippet(outcome.stderr) || `exit code ${outcome.exitCode ?? "null"} with empty stdout`;
       throw new WindowsNativeHelperError("helper_empty_stdout", detail);
     }
-    const rawFileTimeMatch = /"creationFileTime"\s*:\s*(\d+)/u.exec(cleaned);
-    const rawCreationFileTime = rawFileTimeMatch?.[1] ?? null;
     let parsed: unknown;
     try {
       parsed = JSON.parse(cleaned);
@@ -584,7 +603,7 @@ export class WindowsNativeHelperClient {
         `helper reported ok true with exit code ${outcome.exitCode ?? "null"}`,
       );
     }
-    return { record: parsed, rawCreationFileTime };
+    return { record: parsed, source: cleaned };
   }
 
   private runHelper(args: readonly string[]): Promise<InvocationOutcome> {

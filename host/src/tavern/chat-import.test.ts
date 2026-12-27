@@ -251,6 +251,64 @@ test("idempotent replay never clobbers existing chats, duplicates messages, or a
   });
 });
 
+test("idempotent replay rejects identical messages with different title, header names, or skipped system count", async () => {
+  await withStore(async (_root, store, context) => {
+    const messageLines = [
+      JSON.stringify({ name: "Avery", is_user: true, send_date: 1_700_000_000_000, mes: "Hello there" }),
+      JSON.stringify({ name: "Mira", is_user: false, send_date: 1_700_000_001_000, mes: "Hello back" }),
+    ];
+    const jsonl = (header: Record<string, unknown>, extraLines: readonly string[] = []): string =>
+      [JSON.stringify(header), ...extraLines, ...messageLines].join("\n");
+    const systemLine = JSON.stringify({ name: "System", is_user: false, is_system: true, mes: "System note" });
+    const baseHeader = { user_name: "Avery", character_name: "Mira", chat_metadata: {} };
+
+    const titleKey = "C".repeat(22);
+    const titleIdentity = chatImportIdentityFor(titleKey);
+    await importChatThread(context, { apiVersion: 1, jsonl: jsonl(baseHeader), title: "Imported" }, titleKey);
+    const titleState = await store.resumeThread(titleIdentity.chatThreadId, titleIdentity.chatSurfaceSessionId);
+    await assert.rejects(
+      () => importChatThread(context, { apiVersion: 1, jsonl: jsonl(baseHeader), title: "Renamed" }, titleKey),
+      /idempotency_conflict/,
+    );
+    const titleAfter = await store.resumeThread(titleIdentity.chatThreadId, titleIdentity.chatSurfaceSessionId);
+    assert.equal(titleAfter.thread.title, "Imported");
+    assert.deepEqual(titleAfter.messages, titleState.messages);
+
+    const headerKey = "D".repeat(22);
+    await importChatThread(context, { apiVersion: 1, jsonl: jsonl(baseHeader), title: "Imported" }, headerKey);
+    await assert.rejects(
+      () =>
+        importChatThread(
+          context,
+          { apiVersion: 1, jsonl: jsonl({ ...baseHeader, user_name: "Kai" }), title: "Imported" },
+          headerKey,
+        ),
+      /idempotency_conflict/,
+    );
+    await assert.rejects(
+      () =>
+        importChatThread(
+          context,
+          { apiVersion: 1, jsonl: jsonl({ ...baseHeader, character_name: "Nova" }), title: "Imported" },
+          headerKey,
+        ),
+      /idempotency_conflict/,
+    );
+
+    const skippedKey = "E".repeat(22);
+    await importChatThread(context, { apiVersion: 1, jsonl: jsonl(baseHeader), title: "Imported" }, skippedKey);
+    await assert.rejects(
+      () =>
+        importChatThread(
+          context,
+          { apiVersion: 1, jsonl: jsonl(baseHeader, [systemLine]), title: "Imported" },
+          skippedKey,
+        ),
+      /idempotency_conflict/,
+    );
+  });
+});
+
 test("empty, malformed, and oversized inputs are rejected with named codes", () => {
   assert.throws(() => parseChatImportJsonl(""), /^Error: chat_import_empty$/);
   assert.throws(() => parseChatImportJsonl(" \n\t "), /^Error: chat_import_empty$/);

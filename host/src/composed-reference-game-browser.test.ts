@@ -12,6 +12,7 @@ import {
   issueComposedReferenceGameBrowserLifecycleActivationAdmission,
 } from "./composed-reference-game-browser.js";
 import { composeGameProfile, GameBrowserFixtureV1 } from "./game-browser-contract/index.js";
+import { createShellControlPort } from "./shell-control-port.js";
 import { createGameEventStream } from "./game-browser/game-event-stream.js";
 import { composeTavernProfile, TavernBrowserFixtureV1 } from "./tavern/browser-contract/index.js";
 import { SettingsRevisionConflict } from "./settings/settings-revision-conflict.js";
@@ -2199,4 +2200,88 @@ test("extensions route reports malformed and unsafe manifests while discovering 
       await server.close();
     }
   });
+});
+
+test("composed broker serves shell update and diagnostics actions with session auth and CSRF", async () => {
+  const diagnosticsDir = mkdtempSync(join(tmpdir(), "gamebuddy-shell-broker-"));
+  const opened: string[] = [];
+  const shellControlPort = createShellControlPort({
+    currentVersion: "1.2.0",
+    diagnosticsDir,
+    openDirectory: (directory) => {
+      opened.push(directory);
+    },
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: "v1.2.0",
+          html_url: "https://github.com/zhexulong/gamebuddy/releases/tag/v1.2.0",
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+  });
+  const handler = createComposedReferenceGameBrowserRequestHandler({
+    profile: composeReferenceGameBrowserProfile({ tavernProfile }),
+    bootstrapToken,
+    readChat: async (context) => stateForChat(context),
+    shellControlPort,
+  });
+  const server = await start(handler);
+  try {
+    const initial = await bootstrap(server.origin);
+    assert.equal(initial.status, 200);
+    const cookie = initial.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const root = (await initial.json()) as { chat: { csrfToken: string } };
+    const shellRequest = (
+      action: "check-update" | "open-diagnostics",
+      headers: Readonly<Record<string, string>>,
+    ): Promise<Response> =>
+      fetch(`${server.origin}/api/shell/v1/${action}`, {
+        method: "POST",
+        headers: { origin: server.origin, ...headers },
+      });
+
+    const unauthenticated = await shellRequest("check-update", {});
+    assert.equal(unauthenticated.status, 401);
+    assert.deepEqual(await unauthenticated.json(), { ok: false, code: "unauthorized" });
+
+    const missingCsrf = await shellRequest("check-update", { cookie });
+    assert.equal(missingCsrf.status, 400);
+    assert.deepEqual(await missingCsrf.json(), { ok: false, code: "invalid_request" });
+
+    const wrongCsrf = await shellRequest("check-update", {
+      cookie,
+      "x-csrf-token": "wrong-csrf",
+    });
+    assert.equal(wrongCsrf.status, 403);
+    assert.deepEqual(await wrongCsrf.json(), { ok: false, code: "csrf_failed" });
+
+    const update = await shellRequest("check-update", {
+      cookie,
+      "x-csrf-token": root.chat.csrfToken,
+    });
+    assert.equal(update.status, 200);
+    assert.deepEqual(await update.json(), {
+      ok: true,
+      action: "check-update",
+      status: "completed",
+      message: "当前已是最新版本 (v1.2.0)",
+    });
+
+    const diagnostics = await shellRequest("open-diagnostics", {
+      cookie,
+      "x-csrf-token": root.chat.csrfToken,
+    });
+    assert.equal(diagnostics.status, 200);
+    assert.deepEqual(await diagnostics.json(), {
+      ok: true,
+      action: "open-diagnostics",
+      status: "completed",
+      message: "已打开诊断目录",
+    });
+    assert.deepEqual(opened, [diagnosticsDir]);
+  } finally {
+    await server.close();
+    rmSync(diagnosticsDir, { recursive: true, force: true });
+  }
 });

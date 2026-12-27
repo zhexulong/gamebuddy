@@ -7,6 +7,7 @@ import {
   type ComposedReferenceGameBrowserReadContext,
 } from "../composed-reference-game-browser.js";
 import { createReferencePipelineDialogueWebDelegatedHandler } from "../reference-pipeline-dialogue-web.delegated.js";
+import type { ShellControlPort } from "../shell-control-routes.js";
 // The listener contract this composition mounts its handlers on: one loopback address, defined once.
 import { closeListenerAfterDrain, LOOPBACK_HOST } from "../reference-pipeline-dialogue-web.core.js";
 import {
@@ -88,6 +89,8 @@ export type ComposedReferenceGameStaticShellCompositionOptions = Readonly<{
   gameSettings?: GameSettingsCapabilityV1;
   /** The runtime root's extension directory, forwarded to the composed Game broker's discovery route. */
   extensionsRoot?: string;
+  /** The Host-owned shell lifecycle port, forwarded to the composed broker's `/api/shell/v1/*` routes. */
+  shellControlPort?: ShellControlPort;
 }>;
 
 export type ComposedReferenceGameStaticShellComposition = Readonly<{
@@ -154,6 +157,7 @@ export async function startComposedReferenceGameStaticShellComposition(
         }),
     ...(options.gameSettings === undefined ? {} : { gameSettings: options.gameSettings }),
     ...(options.extensionsRoot === undefined ? {} : { extensionsRoot: options.extensionsRoot }),
+    ...(options.shellControlPort === undefined ? {} : { shellControlPort: options.shellControlPort }),
   });
   const referenceHandler = createReferencePipelineDialogueWebDelegatedHandler({
     profile: options.profile.tavernProfile,
@@ -230,7 +234,10 @@ export async function startComposedReferenceGameStaticShellComposition(
       response.end();
       return;
     }
-    if (pathname.startsWith("/api/composed-reference-game/")) {
+    if (
+      pathname.startsWith("/api/composed-reference-game/") ||
+      (options.shellControlPort !== undefined && pathname.startsWith("/api/shell/"))
+    ) {
       composedHandler.handle(request, response, origin);
     } else if (pathname.startsWith("/api/tavern/") && servesManagementRoute(request.method, pathname)) {
       managementHandler?.handle(request, response, origin);

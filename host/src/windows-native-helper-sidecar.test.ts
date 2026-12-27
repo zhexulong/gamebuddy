@@ -178,13 +178,17 @@ test("Rust mutex broker acquires, releases and closes cleanly", async (t) => {
     return;
   }
   const previous = process.env.GAMEBUDDY_WIN_HELPER_PATH;
+  const previousAllowOverride = process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
   process.env.GAMEBUDDY_WIN_HELPER_PATH = helperPath;
+  process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = "1";
   let broker: WindowsNamedMutexBroker;
   try {
     broker = new WindowsNamedMutexBroker();
   } finally {
     if (previous === undefined) delete process.env.GAMEBUDDY_WIN_HELPER_PATH;
     else process.env.GAMEBUDDY_WIN_HELPER_PATH = previous;
+    if (previousAllowOverride === undefined) delete process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
+    else process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = previousAllowOverride;
   }
   const name = windowsNamedMutexName(unique());
   try {
@@ -279,7 +283,9 @@ test("explicit invalid GAMEBUDDY_WIN_HELPER_PATH fails closed without falling ba
     return;
   }
   const previous = process.env.GAMEBUDDY_WIN_HELPER_PATH;
+  const previousAllowOverride = process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
   try {
+    process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = "1";
     process.env.GAMEBUDDY_WIN_HELPER_PATH = "relative\\gamebuddy-win-helper.exe";
     assert.throws(
       () => resolveWindowsNativeHelperExecutable(process.env, import.meta.url),
@@ -315,6 +321,8 @@ test("explicit invalid GAMEBUDDY_WIN_HELPER_PATH fails closed without falling ba
   } finally {
     if (previous === undefined) delete process.env.GAMEBUDDY_WIN_HELPER_PATH;
     else process.env.GAMEBUDDY_WIN_HELPER_PATH = previous;
+    if (previousAllowOverride === undefined) delete process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
+    else process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = previousAllowOverride;
   }
 });
 
@@ -324,7 +332,9 @@ test("control server fails closed on an explicit invalid GAMEBUDDY_WIN_HELPER_PA
     return;
   }
   const previous = process.env.GAMEBUDDY_WIN_HELPER_PATH;
+  const previousAllowOverride = process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
   try {
+    process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = "1";
     process.env.GAMEBUDDY_WIN_HELPER_PATH = "relative\\gamebuddy-win-helper.exe";
     const launch = uniqueLaunch("gb_ctl_invalid");
     const target = {
@@ -342,6 +352,8 @@ test("control server fails closed on an explicit invalid GAMEBUDDY_WIN_HELPER_PA
   } finally {
     if (previous === undefined) delete process.env.GAMEBUDDY_WIN_HELPER_PATH;
     else process.env.GAMEBUDDY_WIN_HELPER_PATH = previous;
+    if (previousAllowOverride === undefined) delete process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE;
+    else process.env.GAMEBUDDY_ALLOW_DEV_HELPER_OVERRIDE = previousAllowOverride;
   }
 });
 

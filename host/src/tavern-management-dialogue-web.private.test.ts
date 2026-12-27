@@ -3532,3 +3532,42 @@ test("management broker slides active renewal at 1h55m and 3h50m past hour 4 and
     await handler.close();
   }
 });
+
+test("standalone management bootstrap consumes its token and publishes a session only after the projected read succeeds", async () => {
+  let failRead = true;
+  const failingFacade: TavernManagementStateFacade = Object.freeze({
+    read: async () => {
+      if (failRead) {
+        failRead = false;
+        throw new Error("state_reconciliation_required");
+      }
+      return state;
+    },
+    close: async () => undefined,
+  });
+  const recorder = { lists: 0, renames: 0, draftReads: 0, draftSaves: 0, draftDiscards: 0, closes: 0 };
+  const server = await startTavernManagementDialogueWebServer({
+    managementStateFacade: failingFacade,
+    managementService: service(recorder),
+    worldInfoService: worldInfoService(),
+    profile,
+    playerPreferenceStore: voicePreferenceStore,
+    bootstrapToken: token,
+  });
+  try {
+    const bootstrap = () =>
+      fetch(`${server.origin}/api/tavern/v1/bootstrap`, {
+        method: "POST",
+        headers: { Origin: server.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ apiVersion: 1, bootstrapToken: token }),
+      });
+    const failed = await bootstrap();
+    assert.notEqual(failed.status, 200);
+    assert.equal(failed.headers.get("set-cookie"), null);
+    const retried = await bootstrap();
+    assert.equal(retried.status, 200);
+    assert.ok(retried.headers.get("set-cookie"));
+  } finally {
+    await server.close();
+  }
+});

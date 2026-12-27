@@ -1377,3 +1377,106 @@ test("reference broker slides active renewal at 1h55m and 3h50m past hour 4 and 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("standalone bootstrap consumes its token and publishes a session only after the projected read succeeds", async () => {
+  let failRead = true;
+  const failingFacade: ReferencePipelineStateFacade = Object.freeze({
+    read: async () => {
+      if (failRead) {
+        failRead = false;
+        throw new Error("state_reconciliation_required");
+      }
+      return state;
+    },
+    readDraft: facade.readDraft,
+    close: async () => undefined,
+  });
+  const recorder = { starts: 0, statuses: 0, closes: 0 };
+  const server = await startReferencePipelineDialogueWebServer({
+    referenceStateFacade: failingFacade,
+    pipelineService: service(recorder),
+    profile,
+    eventStream,
+    bootstrapToken: token,
+  });
+  try {
+    const bootstrap = () =>
+      fetch(`${server.origin}/api/tavern/v1/bootstrap`, {
+        method: "POST",
+        headers: { Origin: server.origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ apiVersion: 1, bootstrapToken: token }),
+      });
+    const failed = await bootstrap();
+    assert.notEqual(failed.status, 200);
+    assert.equal(failed.headers.get("set-cookie"), null);
+    const retried = await bootstrap();
+    assert.equal(retried.status, 200);
+    assert.ok(retried.headers.get("set-cookie"));
+  } finally {
+    await server.close();
+  }
+});
+
+test("standalone reference handler wires the page and search routes through the existing validation helpers", async () => {
+  const pagedState: ReferencePipelineStateFacade = Object.freeze({
+    ...facade,
+    readMessagesPage: async (chatHandle) => ({
+      apiVersion: 1 as const,
+      chatHandle,
+      messages: [],
+      nextBefore: null,
+      hasMore: false,
+      totalCount: 0,
+    }),
+    searchMessages: async (chatHandle, query) => ({
+      apiVersion: 1 as const,
+      chatHandle,
+      query: query.q,
+      totalMatches: 0,
+      truncated: false,
+      hits: [],
+    }),
+  });
+  const recorder = { starts: 0, statuses: 0, closes: 0 };
+  const server = await startReferencePipelineDialogueWebServer({
+    referenceStateFacade: pagedState,
+    pipelineService: service(recorder),
+    profile,
+    eventStream,
+    bootstrapToken: token,
+  });
+  try {
+    const bootstrap = await fetch(`${server.origin}/api/tavern/v1/bootstrap`, {
+      method: "POST",
+      headers: { Origin: server.origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ apiVersion: 1, bootstrapToken: token }),
+    });
+    assert.equal(bootstrap.status, 200);
+    const cookie = bootstrap.headers.get("set-cookie")!.split(";", 1)[0]!;
+    const headers = { Origin: server.origin, Cookie: cookie };
+    const page = await fetch(`${server.origin}/api/tavern/v1/chats/${handle}/messages?apiVersion=1`, { headers });
+    assert.equal(page.status, 200);
+    assert.deepEqual(await page.json(), {
+      apiVersion: 1,
+      chatHandle: handle,
+      messages: [],
+      nextBefore: null,
+      hasMore: false,
+      totalCount: 0,
+    });
+    const search = await fetch(`${server.origin}/api/tavern/v1/chats/${handle}/messages/search?apiVersion=1&q=turn`, {
+      headers,
+    });
+    assert.equal(search.status, 200);
+    assert.deepEqual(await search.json(), {
+      apiVersion: 1,
+      chatHandle: handle,
+      query: "turn",
+      totalMatches: 0,
+      truncated: false,
+      hits: [],
+    });
+  } finally {
+    await server.close();
+  }
+});

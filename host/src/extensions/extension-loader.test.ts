@@ -243,6 +243,41 @@ test("rejects non-HTTPS homepages while accepting an HTTPS sibling", async () =>
   });
 });
 
+test("rejects Unicode format and bidi controls in metadata fields", async () => {
+  await withTempRoot(async (_base, root) => {
+    mkdirSync(root, { recursive: true });
+    writeExtension(root, "sibling", manifest("sibling"));
+    const fields = ["displayName", "version", "author", "license", "homepage"] as const;
+    const forbiddenCharacters = ["\u202E", "\u200B"] as const;
+    const cases: Array<{ directoryName: string; field: (typeof fields)[number] }> = [];
+    for (const field of fields) {
+      for (const [index, character] of forbiddenCharacters.entries()) {
+        const directoryName = `format-${field.toLowerCase()}-${index}`;
+        const value = field === "homepage" ? `https://example.com/extension${character}` : `Safe${character}Value`;
+        writeExtension(root, directoryName, manifest(directoryName, { [field]: value }));
+        cases.push({ directoryName, field });
+      }
+    }
+    const result = await discoverInstalledExtensions(root);
+    assert.deepEqual(
+      result.discovered.map((extension) => extension.adapterId),
+      ["sibling"],
+    );
+    assert.deepEqual(
+      result.rejected,
+      cases
+        .map((entry) => ({
+          directoryName: entry.directoryName,
+          code: "extension_manifest_invalid",
+          field: entry.field,
+        }))
+        .sort((left, right) =>
+          left.directoryName < right.directoryName ? -1 : left.directoryName > right.directoryName ? 1 : 0,
+        ),
+    );
+  });
+});
+
 test("rejects missing and non-regular entrypoints while discovering a sibling", async () => {
   await withTempRoot(async (_base, root) => {
     mkdirSync(root, { recursive: true });

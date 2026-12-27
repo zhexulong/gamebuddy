@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   CHAT_EXPORT_JSONL_MAX_LENGTH,
   chatListPreviewText,
@@ -107,13 +108,37 @@ export function createChatImportService(context: ChatImportContext): ChatImportS
   });
 }
 
-function assertReplayMatches(state: ChatThreadState, messages: readonly ParsedChatImportMessage[]): void {
+function importMetadataDigest(parsed: ParsedChatImport, explicitTitle: string | undefined): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        "gamebuddy-chat-import-metadata/v1",
+        parsed.header.characterName,
+        parsed.header.userName,
+        parsed.skippedSystemCount,
+        explicitTitle ?? null,
+      ]),
+    )
+    .digest("hex");
+}
+
+function assertReplayMatches(
+  state: ChatThreadState,
+  idempotencyKey: string,
+  metadataDigest: string,
+  messages: readonly ParsedChatImportMessage[],
+): void {
   if (state.messages.length > messages.length) throw new Error("idempotency_conflict");
   for (let index = 0; index < state.messages.length; index += 1) {
     const existing = state.messages[index]!;
     const expected = messages[index]!;
     const expectedKind = expected.role === "player" ? "player" : "response";
-    if (existing.role !== expected.role || existing.kind !== expectedKind || existing.text !== expected.text)
+    if (
+      existing.role !== expected.role ||
+      existing.kind !== expectedKind ||
+      existing.text !== expected.text ||
+      existing.messageId !== importedMessageId(idempotencyKey, metadataDigest, index)
+    )
       throw new Error("idempotency_conflict");
   }
   if (state.messages.length < messages.length && (state.thread.title ?? null) !== null)
@@ -150,6 +175,7 @@ async function appendImportedMessages(
   store: ChatThreadStore,
   chatThreadId: string,
   idempotencyKey: string,
+  metadataDigest: string,
   initial: ChatThreadState,
   messages: readonly ParsedChatImportMessage[],
   baseTimeMs: number,
@@ -158,7 +184,7 @@ async function appendImportedMessages(
   for (let index = initial.messages.length; index < messages.length; index += 1) {
     const message = messages[index]!;
     const input = Object.freeze({
-      messageId: importedMessageId(idempotencyKey, index),
+      messageId: importedMessageId(idempotencyKey, metadataDigest, index),
       text: message.text,
       occurredAtMs: occurredAtMsFor(message.sendDate, baseTimeMs, index),
     });
@@ -201,12 +227,21 @@ export async function importChatThread(
     throw new Error("invalid_request");
   const parsed = parseChatImportJsonl(request.jsonl);
   const title = inferredTitle(request.title, parsed);
+  const metadataDigest = importMetadataDigest(parsed, request.title);
   const { chatThreadId, chatSurfaceSessionId } = chatImportIdentityFor(idempotencyKey);
   const { store } = context;
   const baseTimeMs = (context.now ?? Date.now)();
   const { state, replay } = await openOrReplayImportThread(context, chatThreadId, chatSurfaceSessionId);
-  if (replay) assertReplayMatches(state, parsed.messages);
-  const latest = await appendImportedMessages(store, chatThreadId, idempotencyKey, state, parsed.messages, baseTimeMs);
+  if (replay) assertReplayMatches(state, idempotencyKey, metadataDigest, parsed.messages);
+  const latest = await appendImportedMessages(
+    store,
+    chatThreadId,
+    idempotencyKey,
+    metadataDigest,
+    state,
+    parsed.messages,
+    baseTimeMs,
+  );
   await applyImportedTitle(store, chatThreadId, chatSurfaceSessionId, latest, title, replay);
   const finalState = await store.resumeThread(chatThreadId, chatSurfaceSessionId);
   const last = finalState.messages[finalState.messages.length - 1];
@@ -380,8 +415,8 @@ function normaliseTitle(value: string | null | undefined): string | null {
   return bounded.length === 0 ? null : bounded;
 }
 
-function importedMessageId(idempotencyKey: string, index: number): string {
-  return `import_${idempotencyKey}_${String(index).padStart(3, "0")}`;
+function importedMessageId(idempotencyKey: string, metadataDigest: string, index: number): string {
+  return `import_${metadataDigest}_${idempotencyKey}_${String(index).padStart(3, "0")}`;
 }
 
 function occurredAtMsFor(sendDate: unknown, fallbackMs: number, index: number): number {

@@ -1324,6 +1324,7 @@ export function createTavernManagementDialogueWebRequestHandler(
   let previousBrowser: BrowserSession | undefined;
   let previousBrowserGraceExpiresAtMs = 0;
   let bootstrapUsed = false;
+  let bootstrapPending = false;
   let renewalBootstrapToken: RenewalBootstrapToken | undefined;
   let consumedRenewalBootstrapToken: string | undefined;
   const readNow = (): number => (options.now === undefined ? Date.now() : options.now());
@@ -1930,10 +1931,10 @@ export function createTavernManagementDialogueWebRequestHandler(
         const bootstrap = body as Readonly<{ bootstrapToken: string }>;
         const nowMs = readNow();
         const renewal = renewalBootstrapToken;
+        let exchangeKind: "renewal" | "initial";
         if (renewal !== undefined && tokensEqual(bootstrap.bootstrapToken, renewal.token)) {
           if (renewal.expiresAtMs <= nowMs) return sendProblem(response, 401, "unauthorized");
-          renewalBootstrapToken = undefined;
-          consumedRenewalBootstrapToken = bootstrap.bootstrapToken;
+          exchangeKind = "renewal";
         } else if (
           consumedRenewalBootstrapToken !== undefined &&
           tokensEqual(bootstrap.bootstrapToken, consumedRenewalBootstrapToken)
@@ -1942,28 +1943,42 @@ export function createTavernManagementDialogueWebRequestHandler(
         } else if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken)) {
           return sendProblem(response, 401, "unauthorized");
         } else {
-          bootstrapUsed = true;
+          exchangeKind = "initial";
         }
-        const session = Object.freeze({
-          bearer: randomToken(),
-          csrf: randomToken(),
-          expiresAtMs: nowMs + BROWSER_TTL_MS,
-        });
-        const rotatedOut = browser;
-        browser = session;
-        if (rotatedOut !== undefined && rotatedOut.expiresAtMs > nowMs) {
-          previousBrowser = rotatedOut;
-          previousBrowserGraceExpiresAtMs = nowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+        if (bootstrapPending) return sendProblem(response, 401, "unauthorized");
+        bootstrapPending = true;
+        try {
+          const session = Object.freeze({
+            bearer: randomToken(),
+            csrf: randomToken(),
+            expiresAtMs: nowMs + BROWSER_TTL_MS,
+          });
+          const snapshot = await readProjectedSnapshot(
+            managementStateFacade!,
+            profile,
+            session,
+            memoryService,
+            worldInfoService,
+          );
+          if (snapshot === null) return sendProblem(response, 409, "state_reconciliation_required");
+          const commitNowMs = readNow();
+          if (exchangeKind === "renewal") {
+            renewalBootstrapToken = undefined;
+            consumedRenewalBootstrapToken = bootstrap.bootstrapToken;
+          } else {
+            bootstrapUsed = true;
+          }
+          const rotatedOut = browser;
+          browser = session;
+          if (rotatedOut !== undefined && rotatedOut.expiresAtMs > commitNowMs) {
+            previousBrowser = rotatedOut;
+            previousBrowserGraceExpiresAtMs = commitNowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+          }
+          response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
+          return sendJson(response, 200, snapshot);
+        } finally {
+          bootstrapPending = false;
         }
-        response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
-        return await sendProjectedSnapshot(
-          response,
-          managementStateFacade!,
-          profile,
-          session,
-          memoryService,
-          worldInfoService,
-        );
       }
       if (request.method === "GET" && url.pathname === "/api/tavern/v1/state") {
         if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
@@ -3180,11 +3195,12 @@ export function createTavernManagementDialogueWebRequestHandler(
     async close() {
       closePromise ??= (async () => {
         closed = true;
+        await Promise.allSettled([...activeDispatches]);
         browser = undefined;
         previousBrowser = undefined;
         previousBrowserGraceExpiresAtMs = 0;
         renewalBootstrapToken = undefined;
-        await Promise.allSettled([...activeDispatches]);
+        consumedRenewalBootstrapToken = undefined;
         // The standalone mount is the owner of these services, so it drains
         // them last. The delegated mount does not own them: the presentation
         // admission that built them drains them itself, in reverse creation
@@ -3227,14 +3243,13 @@ export async function startTavernManagementDialogueWebServer(
   });
 }
 
-async function sendProjectedSnapshot(
-  response: ServerResponse,
+async function readProjectedSnapshot(
   facade: TavernManagementStateFacade,
   profile: ComposedTavernProfile,
   browser: AdmissionSession,
   memoryService?: MemoryManagementService,
   worldInfoService?: WorldInfoBindingManagementService,
-): Promise<void> {
+): Promise<TavernStateSnapshotV1 | null> {
   const [state, memory] = await Promise.all([facade.read(), projectMemoryStateV1(profile, memoryService)]);
   // A World Info-capable profile always projects a validated World Info
   // state: the facade supplies it in production; handler-level stubs obtain
@@ -3272,8 +3287,20 @@ async function sendProjectedSnapshot(
     memory: memory.state,
     eventStream: null,
   } satisfies TavernStateSnapshotV1;
-  if (!TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check(snapshot))
-    return sendProblem(response, 409, "state_reconciliation_required");
+  if (!TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check(snapshot)) return null;
+  return snapshot;
+}
+
+async function sendProjectedSnapshot(
+  response: ServerResponse,
+  facade: TavernManagementStateFacade,
+  profile: ComposedTavernProfile,
+  browser: AdmissionSession,
+  memoryService?: MemoryManagementService,
+  worldInfoService?: WorldInfoBindingManagementService,
+): Promise<void> {
+  const snapshot = await readProjectedSnapshot(facade, profile, browser, memoryService, worldInfoService);
+  if (snapshot === null) return sendProblem(response, 409, "state_reconciliation_required");
   return sendJson(response, 200, snapshot);
 }
 

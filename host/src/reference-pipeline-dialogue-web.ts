@@ -11,9 +11,12 @@ import {
   type TavernProblemV1,
   type RegenerateMessageCommandV1,
   type SwipeSelectCommandV1,
+  type TavernStateSnapshotV1,
   projectSnapshotDraftV1,
   sameOrderedValues,
 } from "./tavern/browser-contract/index.js";
+import { isValidChatMessagesPageV1, parseChatMessagesPageQuery } from "./tavern/chat-messages-page.js";
+import { isValidChatMessagesSearchV1, parseChatMessagesSearchQuery } from "./tavern/chat-messages-search.js";
 import type { ChatEventStream, ResyncReason } from "./tavern/chat-event-stream.js";
 import type { ChatPipelineService } from "./tavern/chat-pipeline-service.js";
 import { projectMemoryStateV1 } from "./tavern/memory-management/memory-state-projection.js";
@@ -131,6 +134,7 @@ export function createReferencePipelineDialogueWebRequestHandler(
   let previousBrowser: BrowserSession | undefined;
   let previousBrowserGraceExpiresAtMs = 0;
   let bootstrapUsed = false;
+  let bootstrapPending = false;
   let renewalBootstrapToken: RenewalBootstrapToken | undefined;
   let consumedRenewalBootstrapToken: string | undefined;
   let closed = false;
@@ -208,10 +212,10 @@ export function createReferencePipelineDialogueWebRequestHandler(
         const bootstrap = body as Readonly<{ bootstrapToken: string }>;
         const nowMs = readNow();
         const renewal = renewalBootstrapToken;
+        let exchangeKind: "renewal" | "initial";
         if (renewal !== undefined && tokensEqual(bootstrap.bootstrapToken, renewal.token)) {
           if (renewal.expiresAtMs <= nowMs) return sendProblem(response, 401, "unauthorized");
-          renewalBootstrapToken = undefined;
-          consumedRenewalBootstrapToken = bootstrap.bootstrapToken;
+          exchangeKind = "renewal";
         } else if (
           consumedRenewalBootstrapToken !== undefined &&
           tokensEqual(bootstrap.bootstrapToken, consumedRenewalBootstrapToken)
@@ -220,21 +224,37 @@ export function createReferencePipelineDialogueWebRequestHandler(
         } else if (bootstrapUsed || !tokensEqual(bootstrap.bootstrapToken, bootstrapToken)) {
           return sendProblem(response, 401, "unauthorized");
         } else {
-          bootstrapUsed = true;
+          exchangeKind = "initial";
         }
-        const session = Object.freeze({
-          bearer: randomToken(),
-          csrf: randomToken(),
-          expiresAtMs: nowMs + BROWSER_TTL_MS,
-        });
-        const rotatedOut = browser;
-        browser = session;
-        if (rotatedOut !== undefined && rotatedOut.expiresAtMs > nowMs) {
-          previousBrowser = rotatedOut;
-          previousBrowserGraceExpiresAtMs = nowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+        if (bootstrapPending) return sendProblem(response, 401, "unauthorized");
+        bootstrapPending = true;
+        try {
+          const session = Object.freeze({
+            bearer: randomToken(),
+            csrf: randomToken(),
+            expiresAtMs: nowMs + BROWSER_TTL_MS,
+          });
+          const snapshot = await readProjectedSnapshot(referenceStateFacade, profile, session);
+          if (snapshot === null) return sendProblem(response, 409, "state_reconciliation_required");
+          const commitNowMs = readNow();
+          if (exchangeKind === "renewal") {
+            renewalBootstrapToken = undefined;
+            consumedRenewalBootstrapToken = bootstrap.bootstrapToken;
+          } else {
+            bootstrapUsed = true;
+          }
+          const rotatedOut = browser;
+          browser = session;
+          if (rotatedOut !== undefined && rotatedOut.expiresAtMs > commitNowMs) {
+            previousBrowser = rotatedOut;
+            previousBrowserGraceExpiresAtMs = commitNowMs + DEFAULT_PREVIOUS_SESSION_GRACE_MS;
+          }
+          response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
+          sendJson(response, 200, snapshot);
+          return;
+        } finally {
+          bootstrapPending = false;
         }
-        response.setHeader("Set-Cookie", `gb_tavern_session=${session.bearer}; HttpOnly; SameSite=Strict; Path=/`);
-        return await sendProjectedSnapshot(response, referenceStateFacade, profile, session);
       }
       if (request.method === "POST" && url.pathname === "/api/tavern/v1/messages") {
         const admitted = admitBrokerMutation(request, url, origin, authenticate, (session) => session.csrf);
@@ -377,6 +397,40 @@ export function createReferencePipelineDialogueWebRequestHandler(
           return sendProblem(response, 409, "state_reconciliation_required");
         return sendJson(response, 200, draft);
       }
+      const messagesPageMatch =
+        request.method === "GET"
+          ? /^\/api\/tavern\/v1\/chats\/([A-Za-z0-9_-]{22,128})\/messages$/u.exec(url.pathname)
+          : null;
+      if (messagesPageMatch !== null) {
+        if (await hasRequestBody(request)) return sendProblem(response, 400, "invalid_request");
+        if (!isBrowserSameOriginRead(request, origin) || authenticate(request, origin) === null)
+          return sendProblem(response, 401, "unauthorized");
+        const query = parseChatMessagesPageQuery(url.searchParams);
+        if (query === null) return sendProblem(response, 400, "invalid_request");
+        if (referenceStateFacade.readMessagesPage === undefined)
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const page = await referenceStateFacade.readMessagesPage(messagesPageMatch[1]!, query);
+        if (page === null) return sendProblem(response, 404, "chat_not_found");
+        if (!isValidChatMessagesPageV1(page)) return sendProblem(response, 409, "state_reconciliation_required");
+        return sendJson(response, 200, page);
+      }
+      const messagesSearchMatch =
+        request.method === "GET"
+          ? /^\/api\/tavern\/v1\/chats\/([A-Za-z0-9_-]{22,128})\/messages\/search$/u.exec(url.pathname)
+          : null;
+      if (messagesSearchMatch !== null) {
+        if (await hasRequestBody(request)) return sendProblem(response, 400, "invalid_request");
+        if (!isBrowserSameOriginRead(request, origin) || authenticate(request, origin) === null)
+          return sendProblem(response, 401, "unauthorized");
+        const query = parseChatMessagesSearchQuery(url.searchParams);
+        if (query === null) return sendProblem(response, 400, "invalid_request");
+        if (referenceStateFacade.searchMessages === undefined)
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const result = await referenceStateFacade.searchMessages(messagesSearchMatch[1]!, query);
+        if (result === null) return sendProblem(response, 404, "chat_not_found");
+        if (!isValidChatMessagesSearchV1(result)) return sendProblem(response, 409, "state_reconciliation_required");
+        return sendJson(response, 200, result);
+      }
       return sendProblem(response, 404, "profile_operation_unavailable");
     } catch (error) {
       const { status, code } = problemFor(error);
@@ -408,16 +462,17 @@ export function createReferencePipelineDialogueWebRequestHandler(
     issueRenewalBootstrapToken,
     async close() {
       closed = true;
-      browser = undefined;
-      previousBrowser = undefined;
-      previousBrowserGraceExpiresAtMs = 0;
-      renewalBootstrapToken = undefined;
       for (const close of [...activeStreams]) close();
       // Closing sockets interrupts transport but cannot prove an already
       // admitted facade read is no longer using the mounted lease. Drain the
       // tracked dispatches before the composer permits lease closure, then
       // drain the service's post-finish claim/start work as well.
       await Promise.allSettled([...activeDispatches]);
+      browser = undefined;
+      previousBrowser = undefined;
+      previousBrowserGraceExpiresAtMs = 0;
+      renewalBootstrapToken = undefined;
+      consumedRenewalBootstrapToken = undefined;
       await pipelineService.close();
     },
   });
@@ -445,14 +500,13 @@ export async function startReferencePipelineDialogueWebServer(
   });
 }
 
-async function sendProjectedSnapshot(
-  response: ServerResponse,
+async function readProjectedSnapshot(
   facade: ReferencePipelineStateFacade,
   profile: ComposedTavernProfile,
   browser: BrowserSession,
-): Promise<void> {
+): Promise<TavernStateSnapshotV1 | null> {
   const [state, memory] = await Promise.all([facade.read(), projectMemoryStateV1(profile, undefined)]);
-  const snapshot = {
+  const snapshot: TavernStateSnapshotV1 = {
     apiVersion: 1,
     build: {
       browserContract: TAVERN_BROWSER_API_V1,
@@ -460,7 +514,7 @@ async function sendProjectedSnapshot(
     },
     csrfToken: browser.csrf,
     browserSession: { expiresAtMs: browser.expiresAtMs },
-    operations: state.operations,
+    operations: [...state.operations],
     navigation: profile.navigationItemIds.map(navigationItem),
     selection: state.selection,
     chat: {
@@ -478,8 +532,18 @@ async function sendProjectedSnapshot(
     ...(state.voice === null ? {} : { voice: state.voice }),
     eventStream: profile.routeIds.includes("events") && state.eventStream !== null ? state.eventStream : null,
   };
-  if (!TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check(snapshot))
-    return sendProblem(response, 409, "state_reconciliation_required");
+  if (!TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check(snapshot)) return null;
+  return snapshot;
+}
+
+async function sendProjectedSnapshot(
+  response: ServerResponse,
+  facade: ReferencePipelineStateFacade,
+  profile: ComposedTavernProfile,
+  browser: BrowserSession,
+): Promise<void> {
+  const snapshot = await readProjectedSnapshot(facade, profile, browser);
+  if (snapshot === null) return sendProblem(response, 409, "state_reconciliation_required");
   return sendJson(response, 200, snapshot);
 }
 

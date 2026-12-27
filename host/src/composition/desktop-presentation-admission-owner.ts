@@ -114,6 +114,7 @@ import {
   createPublishedWindowsReparseInspector,
   type WindowsReparseInspectorCapability,
 } from "../windows-reparse-inspector/index.js";
+import { createShellControlPort } from "../shell-control-port.js";
 
 /**
  * Host-owned assembly input for the one browser presentation this product
@@ -147,6 +148,8 @@ export type DesktopPresentationAdmissionInput = Readonly<{
   gameSettings?: GameSettingsCapabilityV1;
   /** Dev/QA artifact roots supply their own inspector; production uses the published helper. */
   inspector?: WindowsReparseInspectorCapability;
+  /** The real operational diagnostics directory, when the Host bootstrap supplied one. */
+  diagnosticsDir?: string;
   /** Optional Voice surface reader: projects the additive v1 `voice` snapshot field. */
   voiceSurface?: VoiceSurfaceReader;
   /**
@@ -1265,6 +1268,9 @@ export async function startDesktopPresentationAdmission(
       // Greeting and card-import routes under /api/tavern/v1/ from them.
       management: stableManagementOptions,
       companionAvatar,
+      shellControlPort: createShellControlPort({
+        ...(input.diagnosticsDir === undefined ? {} : { diagnosticsDir: input.diagnosticsDir }),
+      }),
     });
   } catch (error) {
     // No listener exists yet; the lane this admission just built is the only
