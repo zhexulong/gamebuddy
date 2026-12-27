@@ -378,6 +378,36 @@
       "key": "host/src/game-adapter-host/action-program.ts::PROGRAM_STOP_POLL_INTERVAL_MS=25",
       "bucket": "safeguard_cap",
       "evidence": "bounded polling cadence for the program shouldStop callback while an action.execute node is in flight; action-program.test.ts proves the poll triggers session.stop and cancels pending nodes instead of waiting for the action timeout"
+    },
+    {
+      "key": "host/src/desktop-bootstrap-renewal.internal.ts::DESKTOP_HOST_DISCOVERY_TTL_MS=30000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded freshness window for atomic host-discovery.json heartbeat; desktop-bootstrap-renewal.internal.test.ts and desktop-tauri/src/instance.rs agree on the discovery TTL"
+    },
+    {
+      "key": "host/src/desktop-bootstrap-renewal.internal.ts::REQUEST_TIMEOUT_MS=5000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded IPC wait for one desktop renewal helper call; desktop-bootstrap-renewal.internal.test.ts covers stalled/refused renewal handling"
+    },
+    {
+      "key": "host/src/session-broker-auth.ts::DEFAULT_RENEWAL_BOOTSTRAP_TOKEN_TTL_MS=60000",
+      "bucket": "safeguard_cap",
+      "evidence": "default short-lived TTL for a broker-minted renewal bootstrap token redeemed immediately on loopback; verified by desktop-bootstrap-renewal.internal.test.ts"
+    },
+    {
+      "key": "host/src/session-broker-auth.ts::MAX_RENEWAL_BOOTSTRAP_TOKEN_TTL_MS=120000",
+      "bucket": "safeguard_cap",
+      "evidence": "hard ceiling clamping caller-named renewal bootstrap token TTLs in resolveRenewalBootstrapTokenTtlMs"
+    },
+    {
+      "key": "host/src/shell-control-port.ts::UPDATE_CHECK_TIMEOUT_MS=8000",
+      "bucket": "safeguard_cap",
+      "evidence": "bounded HTTPS wait for GitHub Releases latest-version check; shell-control-port.test.ts proves timeout fails closed with a structured message"
+    },
+    {
+      "key": "host/src/windows-native-helper-client.ts::WINDOWS_NATIVE_HELPER_DEFAULT_TIMEOUT_MS=10000",
+      "bucket": "safeguard_cap",
+      "evidence": "default watchdog for one gamebuddy-win-helper.exe invocation; windows-native-helper-client.test.ts verifies timeout fails closed"
     }
   ],
   "ratchet": {

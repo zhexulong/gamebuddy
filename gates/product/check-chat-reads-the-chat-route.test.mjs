@@ -79,7 +79,10 @@ test("the tree passes: every aggregate read is the session mint's, and every Cha
     "every read site is classified as exactly one of the two routes",
   );
   // The exemption is a measured module, not a list here: the one that spends a boot token.
-  assert.deepEqual(reading.sessionMint, [`${WEB_SOURCES}/components/use-composed-bootstrap.ts`]);
+  assert.deepEqual(reading.sessionMint, [
+    `${WEB_SOURCES}/components/session-coordinated-clients.ts`,
+    `${WEB_SOURCES}/components/use-composed-bootstrap.ts`,
+  ]);
   assert.ok(
     reading.composedReceivers.length > 0,
     "the composed client is resolved from its declarations, or the aggregate half of this gate measured nothing",

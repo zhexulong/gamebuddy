@@ -162,7 +162,7 @@ export function CompanionExamplesSection({
                   </label>
                   <button
                     type="button"
-                    className="small-button character-example-remove"
+                    className="small-button"
                     data-character-example-remove
                     aria-label={labels.discard}
                     disabled={rows.value.length <= 1}

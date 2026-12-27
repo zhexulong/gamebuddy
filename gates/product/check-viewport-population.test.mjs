@@ -116,8 +116,7 @@ test("a spec that spells a partial list is named with the declared sizes it is m
     const detail = detailOf(verdict, "viewport_cells_incomplete");
     assert.match(detail, /spelled-locally\.spec\.ts:8/u, "the finding names the file and the site");
     assert.match(detail, /measures 1024x768,1440x900,900x700/u, "it names the cells the site does evaluate");
-    for (const cell of ["1280x800", "1280x720", "816x767", "480x900", "400x800"])
-      assert.match(detail, new RegExp(cell, "u"));
+    for (const cell of ["1280x720", "960x640", "720x520"]) assert.match(detail, new RegExp(cell, "u"));
     assert.doesNotMatch(detail.split("missing=")[1] ?? "", /1024x768/u, "a cell it does measure is not owed back");
   } finally {
     rmSync(space.root, { recursive: true, force: true });
@@ -136,8 +135,8 @@ test("declaring a new cell makes the hand-written spec owe it and leaves the ite
   }
 
   const policy = REAL_POLICY.replace(
-    "  PHONE,\n];",
-    '  PHONE,\n  { name: "red-proof", width: 1200, height: 640, reason: "" },\n];',
+    "  MIN_WINDOW,\n];",
+    '  MIN_WINDOW,\n  { name: "red-proof", width: 1200, height: 640, reason: "" },\n];',
   );
   assert.notEqual(policy, REAL_POLICY, "the fixture declares the extra cell");
   const after = workspace({

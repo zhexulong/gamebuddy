@@ -11,7 +11,7 @@ import type { ComposedReferenceGameBrowserRootV1 } from "../composed-reference-g
 import {
   CHARACTERS_PANEL,
   CHAT_PANEL,
-  CHATS_PANEL,
+  LEGACY_CHATS_HASH_VALUE,
   GAME_PANEL,
   MEMORY_PANEL,
   PANEL_PARAM,
@@ -157,7 +157,9 @@ export function ComposedReferenceGameApp() {
   const [mountedChatRevision, setMountedChatRevision] = useState(0);
   // Single mutually-exclusive drawer state: left sessions list or right context summary.
   const [activeDrawer, setActiveDrawer] = useState<"none" | "sessions" | "context">(() =>
-    new URLSearchParams(window.location.hash.slice(1)).get(PANEL_PARAM) === CHATS_PANEL ? "sessions" : "none",
+    new URLSearchParams(window.location.hash.slice(1)).get(PANEL_PARAM) === LEGACY_CHATS_HASH_VALUE
+      ? "sessions"
+      : "none",
   );
   const gameEntryRef = useRef<HTMLButtonElement>(null);
   const chatEntryRef = useRef<HTMLButtonElement>(null);
@@ -229,7 +231,7 @@ export function ComposedReferenceGameApp() {
   useEffect(() => {
     const url = new URL(window.location.href);
     const params = new URLSearchParams(url.hash.slice(1));
-    if (params.get(PANEL_PARAM) !== CHATS_PANEL) return;
+    if (params.get(PANEL_PARAM) !== LEGACY_CHATS_HASH_VALUE) return;
     params.delete(PANEL_PARAM);
     url.hash = params.toString();
     window.history.replaceState(null, "", url.toString());

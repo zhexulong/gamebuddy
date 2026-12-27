@@ -76,13 +76,6 @@ export const EXEMPT_NAMES = Object.freeze([
       "with `.custom-disclosure`",
   }),
   Object.freeze({
-    className: "opening-option-commit",
-    reason:
-      "the button also carries `small-button`, whose declared rule carries the 44 px floor and the whole " +
-      "treatment; this name marks which control in the footer commits the opening, and the test targets it by " +
-      "its `data-testid`",
-  }),
-  Object.freeze({
     className: "game-diagnostics-summary",
     reason:
       "a `<summary>` inside `.custom-disclosure`, which owns its row, its chevron and its open/closed rotation; " +
@@ -111,15 +104,34 @@ export const EXEMPT_NAMES = Object.freeze([
 export const UNREADABLE_GAPS = Object.freeze([
   Object.freeze({
     path: "dialogue-web/src/components/CompanionAvatar.tsx",
-    witness: "`avatar ${className}`",
+    witness: 'className={`avatar ${className}${isFallback ? " avatar-monogram" : ""}`}',
     reason:
-      "the suffix is the caller's own prop applied on top of the declared `avatar`; which names a caller passes is not knowable here",
+      "the suffix is the caller's own prop applied on top of the declared `avatar` and `avatar-monogram`; which names a caller passes is not knowable here",
     sites: 1,
   }),
   Object.freeze({
     path: "dialogue-web/src/components/ContextDrawer.tsx",
-    witness: "`context-panel ${panelClassName}`",
-    reason: "the suffix is the panel's caller-supplied variant name, applied on top of the declared `context-panel`",
+    witness: 'className={panelClasses.join(" ")}',
+    reason:
+      "joins the declared `context-panel`, optional open/drawer state class, and caller-supplied `panelClassName`",
+    sites: 1,
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/GameSurface.tsx",
+    witness: "className={gameSurfaceClassName}",
+    reason: "selects between declared surface layout classes at runtime",
+    sites: 1,
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/GenericGameSurfaceCard.tsx",
+    witness: 'className={outcomeMuted ? "gs-fact-muted" : undefined}',
+    reason: "toggles the declared `gs-fact-muted` class on or omits className entirely",
+    sites: 1,
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/ShellMaintenanceSection.tsx",
+    witness: "className={noticeClass}",
+    reason: "selects between declared notice tone classes from the shell action outcome",
     sites: 1,
   }),
   Object.freeze({

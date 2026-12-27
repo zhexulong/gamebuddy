@@ -300,6 +300,58 @@ export const DECLARED = Object.freeze([
       "the same `readJson` contract as the management client: `undefined` is handed to the body decoder and " +
       "becomes a thrown protocol error, never a silent absence",
   }),
+  Object.freeze({
+    path: "dialogue-web/src/brand-icon-preference-api.ts",
+    witness: "{ return null; }",
+    sites: 1,
+    reason:
+      "a non-JSON error body carries no problem code; `parseErrorCode` returns `null` so the caller throws " +
+      "`TavernProtocolError` with the HTTP status",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/BrandIconSelector.tsx",
+    witness: "// The failure sentence below remains the authority on why the save was refused.",
+    sites: 1,
+    reason:
+      "inner re-read after a failed save; the outer catch commits `problemTextWithCode(labels.failure, error, labels)` " +
+      "to `setView` so the player reads why the save was refused",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/ChatImportButton.tsx",
+    witness: "failures.push({ file: file.name",
+    sites: 1,
+    reason:
+      "per-file import failure is collected into `failures`, which the loop's epilogue commits into `setInlineNotice` " +
+      "naming each failed file and its reason",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/memory-curate-controller.ts",
+    witness: 'onNotice({ kind: "failure", text: formatError(error) });',
+    sites: 1,
+    reason:
+      "`onNotice` is the parent shell's player-facing notice callback; the failure sentence reaches the rendered banner",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/memory-curate-controller.ts",
+    witness: "// Keep current state on re-read failure.",
+    sites: 1,
+    reason:
+      "inner re-read after a failed toggle write; the outer catch immediately reports the write failure via `onNotice`",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/ShellMaintenanceSection.tsx",
+    witness: "{ return null; }",
+    sites: 1,
+    reason:
+      "pure URL validator; a candidate string that `new URL` rejects is rendered as plain text rather than a hyperlink",
+  }),
+  Object.freeze({
+    path: "dialogue-web/src/components/use-older-messages.ts",
+    witness: "finish(true);",
+    sites: 1,
+    reason:
+      "`finish(true)` commits the failed page-read flag through `setState`, which the transcript header renders to the player",
+  }),
 ]);
 
 /** Every catch clause in the tree, with what it does and whether that counts as reporting. */

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 export const PANEL_PARAM = "panel";
 export const CHAT_PANEL = "chat" as const;
 export const GAME_PANEL = "game" as const;
-export const CHATS_PANEL = "chats" as const;
+export const LEGACY_CHATS_HASH_VALUE = "chats" as const;
 export const CHARACTERS_PANEL = "characters" as const;
 export const SETTINGS_PANEL = "settings" as const;
 export const MEMORY_PANEL = "memory" as const;
@@ -23,7 +23,7 @@ export const PRESETS_PANEL = "presets" as const;
 /** The panel the URL currently names, or null for the conversation itself. */
 function readPanelFromUrl(): string | null {
   const panel = new URLSearchParams(window.location.hash.slice(1)).get(PANEL_PARAM);
-  return panel === CHATS_PANEL ? null : panel;
+  return panel === LEGACY_CHATS_HASH_VALUE ? null : panel;
 }
 
 /**
