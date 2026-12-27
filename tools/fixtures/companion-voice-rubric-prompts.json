@@ -81,6 +81,51 @@
       "sequenceGroup": "chat_banter",
       "prompt": "晚上风有点凉，不想自己做饭，凑合吃点啥好？",
       "checks": ["no_ai_cliche", "no_foreman", "non_empty"]
+    },
+    {
+      "id": "game_solo_routine_progress",
+      "surface": "game",
+      "category": "routine_progress",
+      "nonQuestion": true,
+      "salience": "routine",
+      "prompt": "<world-state>\n07:30（清晨）；1年第4天 春季；天气：晴天；位置: 农场；脚下: (69, 27)；待浇水作物: 8 格（已浇 2/10）；体力: 265/270；血量: 100/100；金币: 35；身体: 浇水\n</world-state>\n<world-facts>\n- 同伴动态(相对坐标 dx=对方x-你x,+x东,+y南): 葡萄@Farm 相对(+1,+0) 20s · 共4帧\n</world-facts>",
+      "checks": ["no_step_narration", "no_foreman", "no_ai_cliche"]
+    },
+    {
+      "id": "game_partner_fishing_catch_edge",
+      "surface": "game",
+      "category": "partner_edge",
+      "nonQuestion": true,
+      "salience": "edge",
+      "prompt": "<world-state>\n10:10（上午）；1年第4天 春季；天气：晴天；位置: 农场；脚下: (72, 50)；体力: 240/270；血量: 100/100；金币: 35；身体: 空闲\n</world-state>\n<world-facts>\n- 同伴动态(相对坐标 dx=对方x-你x,+x东,+y南): 葡萄刚钓上 鲤鱼 · 相对(+2,+0) · 共6帧\n</world-facts>",
+      "checks": ["no_foreman", "no_ai_cliche"]
+    },
+    {
+      "id": "game_partner_outfit_and_exertion_edge",
+      "surface": "game",
+      "category": "partner_edge",
+      "nonQuestion": true,
+      "salience": "edge",
+      "prompt": "<world-state>\n14:20（下午）；1年第4天 春季；天气：晴天；位置: 农场；脚下: (66, 24)；体力: 120/270；血量: 100/100；金币: 35；身体: 空闲\n</world-state>\n<world-facts>\n- 同伴动态变化：葡萄换了 帽子 未戴->草帽 · 体力 充足(normal)->透支(exhausted)\n</world-facts>",
+      "checks": ["no_foreman", "no_ai_cliche"]
+    },
+    {
+      "id": "game_partner_close_follow_idle",
+      "surface": "game",
+      "category": "partner_edge",
+      "nonQuestion": true,
+      "salience": "edge",
+      "prompt": "<world-state>\n15:40（下午）；1年第4天 春季；天气：晴天；位置: 鹈鹕镇；脚下: (75, 62)；体力: 190/270；血量: 100/100；金币: 35；身体: 空闲\n</world-state>\n<world-facts>\n- 同伴动态(相对坐标 dx=对方x-你x,+x东,+y南): 葡萄@Town 相对(+2,+0)@0s→(+1,+1)@35s→(+2,+0)@80s · 你(68,50)→(75,62) · 共12帧\n</world-facts>",
+      "checks": ["no_foreman", "no_ai_cliche"]
+    },
+    {
+      "id": "game_blocked_error_no_path",
+      "surface": "game",
+      "category": "blocked_error",
+      "nonQuestion": true,
+      "salience": "blocked",
+      "prompt": "<world-state>\n11:20（上午）；1年第4天 春季；天气：晴天；位置: 鹈鹕镇；脚下: (11, 8)；体力: 230/270；血量: 100/100；金币: 35；身体: 空闲\n</world-state>\n<world-facts>\n- navigate_to_destination 失败 no_native_path：铁匠铺门（上锁了……（营业时间：9:00~16:00））\n</world-facts>",
+      "checks": ["high_salience_non_silent", "no_foreman", "no_ai_cliche"]
     }
   ]
 }
