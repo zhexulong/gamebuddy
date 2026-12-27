@@ -156,9 +156,10 @@ internal sealed partial class ExecutionManager
         // and the index is only the position the observation recorded: `NamedSlotStillHolds` asks the caller's own
         // answer first, and `ResolveLiveSlot` finds the stack the pack re-packed it into. Both indexes travel in
         // `slotIdentity`, so a re-resolution is visible in the receipt instead of being inferred from a success.
-        int liveSlot = NamedSlotStillHolds(slot, expectedQualifiedItemId)
-            ? slot
-            : ResolveLiveSlot(player, expectedQualifiedItemId, _ => true)?.Slot ?? -1;
+        LiveSlotResolution live = NamedSlotStillHolds(slot, expectedQualifiedItemId)
+            ? new LiveSlotResolution(LiveSlotStatus.Found, slot, player.Items[slot])
+            : ResolveLiveSlot(player, expectedQualifiedItemId, _ => true);
+        int liveSlot = live.FoundSlot;
         string slotIdentity = $"slot={liveSlot.ToString(CultureInfo.InvariantCulture)};named_slot={slot.ToString(CultureInfo.InvariantCulture)};inventory_slots={player.Items.Count.ToString(CultureInfo.InvariantCulture)};location={locationName}";
 
         if (liveSlot < 0 || player.Items[liveSlot] is not Item geode)

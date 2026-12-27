@@ -5,6 +5,7 @@ using StardewValley;
 using StardewValley.Tools;
 using StardewValley.Characters;
 using GameBuddy.Stardew.Core;
+using GameBuddy.Stardew.Core.Policy;
 
 namespace GameBuddy.Stardew;
 
@@ -2029,7 +2030,10 @@ internal sealed partial class ExecutionManager
         Func<string, string, LocalExecutionReceipt> onArrival,
         long nowMs,
         long requestedDeadlineMs,
-        string? noStandingTileCodePrefix = null)
+        string? noStandingTileCodePrefix = null,
+        Func<GameLocation, (int X, int Y)?>? resolveLiveTargetTile = null,
+        int reaimCount = 0,
+        bool reaimContinuation = false)
     {
         int deadlineTicks = Math.Max(1, (int)Math.Ceiling((requestedDeadlineMs - nowMs) * 60d / 1000d));
         // THE STAND TILE IS CHOSEN FOR THE ACTION THAT WILL STAND THERE, so the ring comes from the action's own row. A row
@@ -2070,7 +2074,7 @@ internal sealed partial class ExecutionManager
             LocalMoveSpec towardsTarget = new(executionId, requestId, new Vector2(anchor.X, anchor.Y), true, this.revision, this.tick + deadlineTicks, requestedDeadlineMs);
             if (this.controller.TryStartClearApproach(towardsTarget, Game1.player, this.tick, out string? clearStep))
             {
-                this.slots.ToolApproach.Assign(new LocalApproachSpec(executionId, requestId, actionId, location.NameOrUniqueName, anchor.X, anchor.Y, expectedTargetId, onArrival, this.revision, requestedDeadlineMs));
+                this.slots.ToolApproach.Assign(new LocalApproachSpec(executionId, requestId, actionId, location.NameOrUniqueName, anchor.X, anchor.Y, expectedTargetId, onArrival, this.revision, requestedDeadlineMs, resolveLiveTargetTile, reaimCount));
                 this.slots.Active.Assign(towardsTarget);
                 // THE APPROACH IS THE ARRIVAL THE CHAIN BELONGS TO. This leg ends at the blocker exactly as a `move_to_tile`
                 // walk does, and measured `multiplayer-loop-b7aa8017` recorded four `clear_step_blocked` here while every
@@ -2079,6 +2083,8 @@ internal sealed partial class ExecutionManager
                 string chained = this.ArmPathClearance(towardsTarget, PathClearLegKind.Approach, PathClearancePolicy.MaximumClears, out string? armed)
                     ? armed!
                     : $"path_clear=unarmed;path_clear_leg={PathClearLegWord(PathClearLegKind.Approach)}";
+                if (reaimContinuation)
+                    return this.receiptsByRequestId[requestId];
                 return this.RememberTerminal(requestId, executionId, ExecutionState.Accepted, "accepted", $"location={location.NameOrUniqueName};target={expectedTargetId};tile={anchor.X},{anchor.Y};reach=1;approach=clear_step;clear_step_approach=true;{clearStep};{chained}");
             }
 
@@ -2114,7 +2120,9 @@ internal sealed partial class ExecutionManager
             expectedTargetId,
             onArrival,
             this.revision,
-            requestedDeadlineMs));
+            requestedDeadlineMs,
+            resolveLiveTargetTile,
+            reaimCount));
         this.slots.Active.Assign(approach);
         if (!this.controller.TryStart(approach, Game1.player, this.tick, out string reasonCode, out string? approachEvidence))
         {
@@ -2135,6 +2143,8 @@ internal sealed partial class ExecutionManager
         string steppedOut = actorOnTarget
             ? $";stepped_out_from={actor.X},{actor.Y};stepped_out_to={goal.X},{goal.Y}"
             : string.Empty;
+        if (reaimContinuation)
+            return this.receiptsByRequestId[requestId];
         return this.RememberTerminal(
             requestId,
             executionId,
@@ -2154,7 +2164,10 @@ internal sealed partial class ExecutionManager
         Func<string, string, LocalExecutionReceipt> onArrival,
         long nowMs,
         long requestedDeadlineMs,
-        string? noStandingTileCodePrefix = null) =>
+        string? noStandingTileCodePrefix = null,
+        Func<GameLocation, (int X, int Y)?>? resolveLiveTargetTile = null,
+        int reaimCount = 0,
+        bool reaimContinuation = false) =>
         this.TryBeginToolApproach(
             requestId,
             executionId,
@@ -2166,7 +2179,10 @@ internal sealed partial class ExecutionManager
             onArrival,
             nowMs,
             requestedDeadlineMs,
-            noStandingTileCodePrefix);
+            noStandingTileCodePrefix,
+            resolveLiveTargetTile,
+            reaimCount,
+            reaimContinuation);
 
     private static bool NamesAFrontierObstruction(string evidence) =>
         evidence.Contains(";blocker_occupant=", StringComparison.Ordinal)
@@ -2199,34 +2215,105 @@ internal sealed partial class ExecutionManager
             return;
         }
 
-        bool inNativeReach = IsTileWithinChebyshevRadius(Game1.player, specification.TargetX, specification.TargetY, 1);
-        // AND THE RING THE ACTION DECLARES, which the native radius does not answer: a swing that must be faced and a
-        // charged tool use are worked from a cardinal neighbour only, and a walk that ends one tile away on a diagonal
-        // arrives inside the radius the engine admits from and outside the ring the body can work from. The row is where
-        // that ring is written, so the arrival reads it rather than restating an adjacency the action has already refused
-        // to work from (`sweep_needs_cardinal_stance`, `charge_needs_cardinal_stance`).
-        string? stanceRefusal = StandsOutsideADeclaredRing(specification.ActionId, Game1.player, specification.TargetX, specification.TargetY)
-            ? ApproachStanceWords.Refusal(DeclaredStance(specification.ActionId))
-            : null;
-        if (!inNativeReach || stanceRefusal is not null)
+        if (specification.ResolveLiveTargetTile is null)
         {
-            this.revision++;
-            LocalExecutionReceipt short_ = new(specification.ExecutionId, specification.RequestId, ExecutionState.Rejected, stanceRefusal ?? "target_out_of_reach", this.revision,
-                $"target={specification.TargetX},{specification.TargetY};distance={ChebyshevDistance(Game1.player, specification.TargetX, specification.TargetY).ToString(CultureInfo.InvariantCulture)};reach=1;approach=did_not_arrive");
-            this.ledger.Remember(short_);
-            this.AddTrace(short_);
-            this.ledger.PublishIdleAfterRelease(specification.ExecutionId, specification.RequestId);
+            bool inNativeReach = IsTileWithinChebyshevRadius(Game1.player, specification.TargetX, specification.TargetY, 1);
+            // AND THE RING THE ACTION DECLARES, which the native radius does not answer: a swing that must be faced and a
+            // charged tool use are worked from a cardinal neighbour only, and a walk that ends one tile away on a diagonal
+            // arrives inside the radius the engine admits from and outside the ring the body can work from. The row is where
+            // that ring is written, so the arrival reads it rather than restating an adjacency the action has already refused
+            // to work from (`sweep_needs_cardinal_stance`, `charge_needs_cardinal_stance`).
+            string? stanceRefusal = StandsOutsideADeclaredRing(specification.ActionId, Game1.player, specification.TargetX, specification.TargetY)
+                ? ApproachStanceWords.Refusal(DeclaredStance(specification.ActionId))
+                : null;
+            if (!inNativeReach || stanceRefusal is not null)
+            {
+                this.revision++;
+                LocalExecutionReceipt short_ = new(specification.ExecutionId, specification.RequestId, ExecutionState.Rejected, stanceRefusal ?? "target_out_of_reach", this.revision,
+                    $"target={specification.TargetX},{specification.TargetY};distance={ChebyshevDistance(Game1.player, specification.TargetX, specification.TargetY).ToString(CultureInfo.InvariantCulture)};reach=1;approach=did_not_arrive");
+                this.ledger.Remember(short_);
+                this.AddTrace(short_);
+                this.ledger.PublishIdleAfterRelease(specification.ExecutionId, specification.RequestId);
+                return;
+            }
+
+            if (IsToolTargetUnderActor(Game1.player, specification.TargetX, specification.TargetY))
+            {
+                this.revision++;
+                LocalExecutionReceipt unmoved = new(specification.ExecutionId, specification.RequestId, ExecutionState.Rejected, "hollow_ring_step_out_failed", this.revision,
+                    $"target={specification.TargetX},{specification.TargetY};tile={FormatTile(Game1.player.Tile)};reach=1;approach=did_not_arrive;hollow_ring=true;step_out=failed");
+                this.ledger.Remember(unmoved);
+                this.AddTrace(unmoved);
+                this.ledger.PublishIdleAfterRelease(specification.ExecutionId, specification.RequestId);
+                return;
+            }
+
+            _ = specification.Execute(specification.ExecutionId, specification.RequestId);
             return;
         }
 
-        if (IsToolTargetUnderActor(Game1.player, specification.TargetX, specification.TargetY))
+        (int X, int Y)? liveTile = specification.ResolveLiveTargetTile(location!);
+        bool inReachOfTarget = liveTile is { } reachTile && IsTileWithinChebyshevRadius(Game1.player, reachTile.X, reachTile.Y, 1);
+        bool outsideDeclaredStance = liveTile is { } stanceTile && StandsOutsideADeclaredRing(specification.ActionId, Game1.player, stanceTile.X, stanceTile.Y);
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        ApproachReaimDecision decision = ApproachReaimPolicy.Decide(
+            hasLiveTargetResolver: true,
+            liveTile: liveTile,
+            inReachOfTarget: inReachOfTarget,
+            outsideDeclaredStance: outsideDeclaredStance,
+            reaimCount: specification.ReaimCount,
+            maxReaims: ApproachReaimPolicy.DefaultMaxReaims,
+            nowMs: nowMs,
+            deadlineMs: specification.DeadlineMs);
+        switch (decision.Action)
+        {
+            case ApproachReaimAction.Reaim:
+                _ = this.TryBeginToolApproach(
+                    specification.RequestId,
+                    specification.ExecutionId,
+                    specification.ActionId,
+                    location!,
+                    decision.TargetTile!.Value,
+                    new[] { decision.TargetTile.Value },
+                    specification.ExpectedTargetId,
+                    specification.Execute,
+                    nowMs,
+                    specification.DeadlineMs,
+                    resolveLiveTargetTile: specification.ResolveLiveTargetTile,
+                    reaimCount: decision.NextReaimCount,
+                    reaimContinuation: true);
+                return;
+            case ApproachReaimAction.Exhausted:
+                this.revision++;
+                _ = this.RememberTerminal(
+                    specification.RequestId,
+                    specification.ExecutionId,
+                    ExecutionState.Rejected,
+                    decision.ReasonCode!,
+                    $"target={specification.ExpectedTargetId};reaims={specification.ReaimCount};last_tile={specification.TargetX},{specification.TargetY};live_tile={decision.TargetTile!.Value.X},{decision.TargetTile.Value.Y};distance={ChebyshevDistance(Game1.player, decision.TargetTile.Value.X, decision.TargetTile.Value.Y).ToString(CultureInfo.InvariantCulture)};reach=1;approach=reaim_exhausted");
+                return;
+            case ApproachReaimAction.DeadlineExpired:
+                this.revision++;
+                _ = this.RememberTerminal(
+                    specification.RequestId,
+                    specification.ExecutionId,
+                    ExecutionState.Expired,
+                    decision.ReasonCode!,
+                    $"target={specification.ExpectedTargetId};tile={specification.TargetX},{specification.TargetY};live_tile={(liveTile is { } deadlineTile ? $"{deadlineTile.X},{deadlineTile.Y}" : "none")};reaims={specification.ReaimCount};approach=adjacent");
+                return;
+            case ApproachReaimAction.ExecuteNow:
+                break;
+        }
+
+        if (liveTile is { } arrivedTile && IsToolTargetUnderActor(Game1.player, arrivedTile.X, arrivedTile.Y))
         {
             this.revision++;
-            LocalExecutionReceipt unmoved = new(specification.ExecutionId, specification.RequestId, ExecutionState.Rejected, "hollow_ring_step_out_failed", this.revision,
-                $"target={specification.TargetX},{specification.TargetY};tile={FormatTile(Game1.player.Tile)};reach=1;approach=did_not_arrive;hollow_ring=true;step_out=failed");
-            this.ledger.Remember(unmoved);
-            this.AddTrace(unmoved);
-            this.ledger.PublishIdleAfterRelease(specification.ExecutionId, specification.RequestId);
+            _ = this.RememberTerminal(
+                specification.RequestId,
+                specification.ExecutionId,
+                ExecutionState.Rejected,
+                "hollow_ring_step_out_failed",
+                $"target={arrivedTile.X},{arrivedTile.Y};tile={FormatTile(Game1.player.Tile)};reach=1;approach=did_not_arrive;hollow_ring=true;step_out=failed");
             return;
         }
 

@@ -125,10 +125,13 @@ internal sealed partial class ExecutionManager
             return this.RememberTileTargetAnswer(requestId, executionId, answer);
         // The admission above just proved the pack holds one, so this is the same resolution one tick later: a pack that
         // changed in between is a pack that no longer holds the explosive, and that is the card's own refusal.
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => BombBlastPolicy.IsBomb(item.QualifiedItemId)) is not { Item: StardewValley.Object bomb })
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "bomb_not_held", $"slot={slot};expected_item={expectedQualifiedItemId};pack_changed_after_admission=true");
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => BombBlastPolicy.IsBomb(item.QualifiedItemId));
+        if (held.Missing)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, BombBlastPolicy.NotHeldRefusal, $"slot={slot};expected_item={expectedQualifiedItemId};pack_changed_after_admission=true");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object bomb)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "bomb_not_supported_item", $"slot={held.Slot};expected_item={expectedQualifiedItemId};slot_item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot}");
 
-        int liveSlot = ResolveLiveSlot(Game1.player, bomb.QualifiedItemId, item => BombBlastPolicy.IsBomb(item.QualifiedItemId))?.Slot ?? slot;
+        int liveSlot = held.Slot;
         Vector2 tile = new(targetX, targetY);
         int radius = BombBlastRadiusTiles(bomb);
         Dictionary<Vector2, string> before = SnapshotBlastOccupants(location, targetX, targetY, radius);
@@ -665,9 +668,14 @@ internal sealed partial class ExecutionManager
             return false;
         }
 
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => BombBlastPolicy.IsBomb(item.QualifiedItemId)) is not { } held
-            || held.Item is not StardewValley.Object candidate
-            || candidate.Stack <= 0)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => BombBlastPolicy.IsBomb(item.QualifiedItemId));
+        if (held.PresentButUnsupported)
+        {
+            reasonCode = "bomb_not_supported_item";
+            evidence = $"slot={held.Slot};expected_item={expectedQualifiedItemId};slot_item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot}";
+            return false;
+        }
+        if (held.Missing || held.Item is not StardewValley.Object candidate || candidate.Stack <= 0)
         {
             reasonCode = "bomb_not_held";
             evidence = $"slot={slot};expected_item={expectedQualifiedItemId};slot_item={(slot >= 0 && slot < Game1.player.Items.Count ? Game1.player.Items[slot]?.QualifiedItemId ?? "empty" : "out_of_range")}";

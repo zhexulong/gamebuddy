@@ -135,18 +135,18 @@ export const VERB_RULINGS = Object.freeze({
   IsFruitTreeSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   IsTeaSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   // `isSapling()` is the union of tea, wild-tree, and fruit-tree saplings (Object.cs:5975-5982), and its placement
-  // branch (Object.cs:6888) handles all three. `plant_sapling` accepts only wild tree seeds (`IsWildTreeSeedItem`,
-  // farmingconstructionactions.cs:907-909), already ruled under `IsWildTreeSapling`; tea and fruit-tree saplings have
+  // branch (Object.cs:6888) handles all three. `plant_sapling` accepts only wild tree seeds (`IsWildTreeSeedItem` in
+  // `farmingconstructionactions.cs`), already ruled under `IsWildTreeSapling`; tea and fruit-tree saplings have
   // no placement action in this milestone. Binding this composite guard to `plant_sapling` would claim refused families.
   isSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   // `performUseAction`'s book branches call `readBook(location)` for `base.Category == -102` / `-103`
   // (Object.cs:3471-3474). `use_item` only consumes edible objects through `Farmer.eatHeldObject`
-  // (farmhandexecutioncontroller.machinesanimalsitemsactions.cs:426-453), and no published action reads a book.
+  // (`RequestLocalUseItem` in `farmhandexecutioncontroller.machinesanimalsitemsactions.cs`), and no published action reads a book.
   "category:-102": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   "category:-103": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   // `HasContextTag("sign_item")` (Object.cs:6585) is inside the bigCraftable/Furniture `else` branch
   // (Object.cs:6564), and `place_owned_object` admits every bigCraftable/Furniture stack
-  // (`IsPlaceableOwnedObject`, farmhandexecutioncontroller.worldobjectactions.cs:1044-1046) while driving the same
+  // (`IsPlaceableOwnedObject` in `farmhandexecutioncontroller.worldobjectactions.cs`) while driving the same
   // native `Object.placementAction`.
   "tag:sign_item": Object.freeze({ action: "place_owned_object" }),
   // `torch_item` is checked in the ordinary-object branch at Object.cs:6244 (`HasBaseTag(...)`) and again in the
@@ -155,10 +155,10 @@ export const VERB_RULINGS = Object.freeze({
   // placement arm.
   "tag:torch_item": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   // `Object.fertilizerCategory = -19` (Object.cs:221); `fertilize_tile` admits exactly that category
-  // (`IsFertilizerItem`, farmingconstructionactions.cs:914-916) and drives `fertilizer.placementAction` (line 1285).
+  // (`IsFertilizerItem` in `farmingconstructionactions.cs`) and drives `fertilizer.placementAction`.
   "category:-19": Object.freeze({ action: "fertilize_tile" }),
   // `Object.SeedsCategory = -74` (Object.cs:205); `plant_seed` admits exactly that category
-  // (`IsPlantableSeed`, farmingconstructionactions.cs:903-905) and drives `seed.placementAction` (line 876).
+  // (`IsPlantableSeed` in `farmingconstructionactions.cs`) and drives `seed.placementAction`.
   "category:-74": Object.freeze({ action: "plant_seed" }),
 });
 

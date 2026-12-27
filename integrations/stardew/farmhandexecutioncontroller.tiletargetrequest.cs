@@ -254,7 +254,8 @@ internal sealed partial class ExecutionManager
         Func<string, string, LocalExecutionReceipt> execute,
         Func<TileTargetRefusal?>? authorize,
         Func<Farmer, int, int, bool>? inReach = null,
-        int? charge = null)
+        int? charge = null,
+        Func<GameLocation, (int X, int Y)?>? resolveLiveTargetTile = null)
     {
         if (this.BeginLocalExecution(requestId, out string executionId, out long nowMs) is LocalExecutionReceipt replay)
             return replay;
@@ -282,7 +283,7 @@ internal sealed partial class ExecutionManager
             // floods the actor's walkable component to choose a standing tile and then asks the body controller for a
             // route, which floods again. Each flood reports its own tile count and milliseconds to the same line.
             using GameThreadCost.SeamScope approach = new(GameThreadCost.ApproachSeam);
-            return this.TryBeginToolApproach(requestId, executionId, actionId, location, (answer.X, answer.Y), answer.Footprint ?? new[] { (answer.X, answer.Y) }, expectedTargetId, execute, nowMs, requestedDeadlineMs);
+            return this.TryBeginToolApproach(requestId, executionId, actionId, location, (answer.X, answer.Y), answer.Footprint ?? new[] { (answer.X, answer.Y) }, expectedTargetId, execute, nowMs, requestedDeadlineMs, resolveLiveTargetTile: resolveLiveTargetTile);
         }
         return execute(executionId, requestId);
     }
@@ -309,8 +310,9 @@ internal sealed partial class ExecutionManager
         long requestedDeadlineMs,
         AdmissionActionabilityProfile profile,
         Func<GameLocation, TileTargetGate> gate,
-        Func<string, string, LocalExecutionReceipt> execute) =>
-        this.RequestLocalTileTarget(actionId, requestId, expectedTargetId, requestedDeadlineMs, profile, gate, execute, this.AuthorizeActorOnReadyWorld);
+        Func<string, string, LocalExecutionReceipt> execute,
+        Func<GameLocation, (int X, int Y)?>? resolveLiveTargetTile = null) =>
+        this.RequestLocalTileTarget(actionId, requestId, expectedTargetId, requestedDeadlineMs, profile, gate, execute, this.AuthorizeActorOnReadyWorld, resolveLiveTargetTile: resolveLiveTargetTile);
 
 
     private LocalExecutionReceipt RequestLocalTileTarget(
@@ -324,7 +326,8 @@ internal sealed partial class ExecutionManager
         Func<GameLocation, TileTargetRefusal?>? gate,
         Func<Farmer, int, int, bool> inReach,
         Func<string, string, LocalExecutionReceipt> execute,
-        Func<TileTargetRefusal?>? authorize = null) =>
+        Func<TileTargetRefusal?>? authorize = null,
+        Func<GameLocation, (int X, int Y)?>? resolveLiveTargetTile = null) =>
         this.RequestLocalTileTarget(
             actionId,
             requestId,
@@ -336,7 +339,8 @@ internal sealed partial class ExecutionManager
                 : TileTargetGate.Resolved(targetX, targetY),
             execute,
             authorize,
-            inReach);
+            inReach,
+            resolveLiveTargetTile: resolveLiveTargetTile);
 
     private TileTargetRefusal? AuthorizeActorOnReadyWorld()
     {

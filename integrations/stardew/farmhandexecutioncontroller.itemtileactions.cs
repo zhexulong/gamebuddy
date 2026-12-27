@@ -275,9 +275,10 @@ internal sealed partial class ExecutionManager
 
         Farmer player = Game1.player;
         GameLocation location = player.currentLocation;
-        int liveSlot = NamedSlotStillHolds(slot, expectedQualifiedItemId)
-            ? slot
-            : ResolveLiveSlot(player, expectedQualifiedItemId, _ => true)?.Slot ?? -1;
+        LiveSlotResolution live = NamedSlotStillHolds(slot, expectedQualifiedItemId)
+            ? new LiveSlotResolution(LiveSlotStatus.Found, slot, player.Items[slot])
+            : ResolveLiveSlot(player, expectedQualifiedItemId, _ => true);
+        int liveSlot = live.FoundSlot;
         if (liveSlot < 0 || player.Items[liveSlot] is not StardewValley.Object totem)
             return this.RememberTerminal(
                 requestId,

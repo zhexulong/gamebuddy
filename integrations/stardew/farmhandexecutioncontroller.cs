@@ -2820,12 +2820,40 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
         return player.FacingDirection;
     }
 
-    /// <summary>The live pack slot holding the item a request named, and that item.</summary>
-    internal readonly record struct LiveSlot(int Slot, Item Item);
+    /// <summary>What the live pack answered for the item a request named.</summary>
+    internal enum LiveSlotStatus
+    {
+        /// <summary>The pack holds no stack of that qualified item id at all.</summary>
+        Missing,
+
+        /// <summary>The pack holds a stack of that qualified item id and the action's kind predicate admits it.</summary>
+        Found,
+
+        /// <summary>The pack holds a stack of that qualified item id, but the action's kind predicate refuses that item.</summary>
+        PresentButUnsupported,
+    }
 
     /// <summary>
-    /// The slot the pack HOLDS <paramref name="qualifiedItemId"/> in, resolved live against the pack, or null when the
-    /// pack holds none of it.
+    /// The live pack's answer for the item a request named: <paramref name="Slot"/> and <paramref name="Item"/> name the
+    /// real stack when it is <see cref="LiveSlotStatus.Found"/> or <see cref="LiveSlotStatus.PresentButUnsupported"/>, and
+    /// are <c>-1</c>/<c>null</c> only when the item is <see cref="LiveSlotStatus.Missing"/>.
+    /// </summary>
+    internal readonly record struct LiveSlotResolution(LiveSlotStatus Status, int Slot, Item? Item)
+    {
+        internal bool Found => Status == LiveSlotStatus.Found;
+
+        internal bool PresentButUnsupported => Status == LiveSlotStatus.PresentButUnsupported;
+
+        internal bool Missing => Status == LiveSlotStatus.Missing;
+
+        internal int FoundSlot => Found ? Slot : -1;
+    }
+
+    /// <summary>
+    /// The slot the pack HOLDS <paramref name="qualifiedItemId"/> in, resolved live against the pack as one of three
+    /// answers: <see cref="LiveSlotStatus.Found"/> when the stack satisfies the action's kind predicate,
+    /// <see cref="LiveSlotStatus.PresentButUnsupported"/> when the pack holds that exact item but the predicate refuses it,
+    /// and <see cref="LiveSlotStatus.Missing"/> only when the pack holds no stack of that item at all.
     ///
     /// <para>
     /// WHY A REQUEST'S SLOT IS NOT AN ADDRESS. A plan's node was written from an observation, and that observation named
@@ -2843,8 +2871,10 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// name for the thing, not an index into a snapshot.
     /// </para>
     /// <para>
-    /// A stale index and a missing item are therefore two different answers: this returns null only when the pack holds
-    /// no such item at all, which is the refusal a caller can act on. Nothing here searches by KIND alone - the caller's
+    /// A stale index, a missing item, and an owned item this action cannot use are therefore three different answers:
+    /// <see cref="LiveSlotStatus.Missing"/> only when the pack holds no such item at all, and
+    /// <see cref="LiveSlotStatus.PresentButUnsupported"/> when the caller's own item is in the pack but is the wrong kind for
+    /// this action (the wrong-item refusal, never "not owned"). Nothing here searches by KIND alone - the caller's
     /// qualified id is required - so a request can never spend a different item than the one it named.
     /// </para>
     /// <para>
@@ -2858,17 +2888,20 @@ this.navigationApproachNative is null && this.navigationLifecycleTestAuthorizati
     /// family into another).
     /// </para>
     /// </summary>
-    internal static LiveSlot? ResolveLiveSlot(Farmer player, string qualifiedItemId, Func<Item, bool> isKind)
+    internal static LiveSlotResolution ResolveLiveSlot(Farmer player, string qualifiedItemId, Func<Item, bool> isKind)
     {
+        LiveSlotResolution? presentButUnsupported = null;
         for (int index = 0; index < player.Items.Count; index++)
         {
-            if (player.Items[index] is Item candidate
-                && candidate.Stack > 0
-                && string.Equals(candidate.QualifiedItemId, qualifiedItemId, StringComparison.Ordinal)
-                && isKind(candidate))
-                return new LiveSlot(index, candidate);
+            if (player.Items[index] is not Item candidate
+                || candidate.Stack <= 0
+                || !string.Equals(candidate.QualifiedItemId, qualifiedItemId, StringComparison.Ordinal))
+                continue;
+            if (isKind(candidate))
+                return new LiveSlotResolution(LiveSlotStatus.Found, index, candidate);
+            presentButUnsupported ??= new LiveSlotResolution(LiveSlotStatus.PresentButUnsupported, index, candidate);
         }
-        return null;
+        return presentButUnsupported ?? new LiveSlotResolution(LiveSlotStatus.Missing, -1, null);
     }
 
     internal static int CountQualifiedItem(Farmer player, string qualifiedItemId) => player.Items.OfType<StardewValley.Object>()

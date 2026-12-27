@@ -207,6 +207,71 @@ public sealed class ToolApproachContractSourceShapeTests
         rangeGate.Should().BeLessThan(execute, "range must be re-checked before executing");
     }
 
+    // ---- 3a. bounded live-target re-aiming ----------------------------------
+
+    [Fact]
+    public void CompleteToolApproach_CallsApproachReaimPolicy_AndHandlesEveryDecision()
+    {
+        string body = MethodBody(Read("integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs"),
+            "private void CompleteToolApproach(");
+
+        body.Should().Contain("ApproachReaimPolicy.Decide(", "the arrival leg delegates its bounded re-aim decision to the pure Core policy");
+        body.Should().Contain("ApproachReaimAction.ExecuteNow");
+        body.Should().Contain("ApproachReaimAction.Reaim");
+        body.Should().Contain("ApproachReaimAction.Exhausted");
+        body.Should().Contain("ApproachReaimAction.DeadlineExpired");
+        body.Should().Contain("decision.ReasonCode", "both terminal branches carry the reason the policy named");
+        string policy = Read("integrations/stardew/src/Core/Policy/ApproachReaimPolicy.cs");
+        policy.Should().Contain("\"target_moved_during_approach\"");
+        policy.Should().Contain("\"tool_approach_deadline_expired\"");
+        foreach (string field in new[] { "target=", "reaims=", "last_tile=", "live_tile=", "distance=" })
+            body.Should().Contain(field, $"the exhausted evidence must name {field}");
+        body.Should().Contain("reaimCount: decision.NextReaimCount", "each next leg carries the bounded count the policy returned");
+        body.Should().Contain("reaimContinuation: true", "a re-aim leg is a continuation under the same execution lineage");
+        body.Should().Contain("specification.ResolveLiveTargetTile", "the continuation keeps the same resolver");
+        body.Should().Contain("specification.ExecutionId");
+        body.Should().Contain("specification.RequestId");
+        body.Should().Contain("specification.ActionId");
+        body.Should().Contain("specification.ExpectedTargetId");
+        body.Should().Contain("specification.DeadlineMs");
+        body.Should().Contain("specification.Execute");
+        body.Should().Contain("decision.TargetTile", "the next leg aims at the live tile the policy carried");
+        body.Should().Contain("liveTile", "reach and stance are measured against the live tile, not the stale target tile");
+    }
+
+    [Fact]
+    public void LocalApproachSpec_CarriesLiveResolverAndReaimCount()
+    {
+        string models = Read("integrations/stardew/ExecutionModels.cs");
+        int start = models.IndexOf("internal sealed record LocalApproachSpec(", StringComparison.Ordinal);
+        start.Should().BeGreaterThanOrEqualTo(0);
+        int end = models.IndexOf("internal sealed record LocalCropWateringSpec(", start, StringComparison.Ordinal);
+        string spec = models[start..end];
+
+        spec.Should().Contain("Func<GameLocation, (int X, int Y)?>? ResolveLiveTargetTile = null");
+        spec.Should().Contain("int ReaimCount = 0");
+    }
+
+    [Fact]
+    public void ReaimContinuation_DoesNotMintASecondAcceptedReceipt()
+    {
+        string source = Read("integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs");
+        string body = MethodBody(source, "private LocalExecutionReceipt TryBeginToolApproach(");
+
+        source.Should().Contain("bool reaimContinuation = false");
+        body.Should().Contain("return this.receiptsByRequestId[requestId];", "the continuation reuses the existing accepted receipt");
+        body.Should().Contain("if (reaimContinuation)", "both success paths must guard their Accepted terminal behind the continuation flag");
+        int acceptedMints = CountOccurrences(body, "ExecutionState.Accepted");
+        acceptedMints.Should().Be(2, "two approach shapes mint Accepted, and each does so only when not continuing");
+        int guard = body.IndexOf("if (reaimContinuation)", StringComparison.Ordinal);
+        int firstMint = body.IndexOf("ExecutionState.Accepted", StringComparison.Ordinal);
+        guard.Should().BeGreaterThanOrEqualTo(0);
+        firstMint.Should().BeGreaterThanOrEqualTo(0);
+        CountOccurrences(body, "if (reaimContinuation)").Should().Be(2, "each Accepted mint has its own continuation return");
+        body.Should().Contain("reaimCount)");
+        body.Should().Contain("resolveLiveTargetTile,");
+    }
+
     // ---- 3b. the closure the mechanism carries must re-validate -------------
 
     [Fact]

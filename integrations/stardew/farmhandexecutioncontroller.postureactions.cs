@@ -416,13 +416,19 @@ internal sealed partial class ExecutionManager
 
         (int targetX, int targetY) = AccompanyPlayerResolution.TargetTile(dynamicTargetRef, liveX, liveY, playerX, playerY);
         bool besideBefore = IsBeside(body, player);
+        Func<GameLocation, (int X, int Y)?>? resolveLiveTargetTile = dynamicTargetRef
+            ? location => FindFarmerById(location.farmers, playerId) is { } livePlayer
+                ? ((int)livePlayer.Tile.X, (int)livePlayer.Tile.Y)
+                : null
+            : null;
         return this.RequestLocalTileTarget(
             "accompany_player", request.RequestId, targetX, targetY, expectedTargetId, request.DeadlineMs,
             AdmissionActionabilityProfile.General, authorize: this.AuthorizeActorOnReadyWorld,
             gate: location => AccompanyPlayerResolution.CheckGate(location, dynamicTargetRef, targetX, targetY, expectedTargetId, static (c, d) => new TileTargetRefusal(c, d)),
             inReach: (candidate, _, _) => IsBeside(candidate, player),
             execute: (executionId, admittedRequestId) =>
-                this.ExecuteAccompanyPlayer(executionId, admittedRequestId, playerX, playerY, playerId, besideBefore, staleReading, targetX, targetY));
+                this.ExecuteAccompanyPlayer(executionId, admittedRequestId, playerX, playerY, playerId, besideBefore, staleReading, targetX, targetY),
+            resolveLiveTargetTile: resolveLiveTargetTile);
     }
 
     /// <summary>

@@ -227,6 +227,7 @@ export const EXPLICIT_CLASSES = Object.freeze(
     //   state    - the world did not let the fuse finish, so nothing was detonated.
     ["bomb_not_held", "argument"],
     ["bomb_not_supported_item", "argument"],
+    ["place_owned_object_unsupported_item", "argument"],
     ["bomb_no_escape_path", "target"],
     ["bomb_target_out_of_map", "target"],
     ["bomb_target_not_standable", "target"],

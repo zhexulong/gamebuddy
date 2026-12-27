@@ -182,7 +182,10 @@ internal sealed partial class ExecutionManager
         int npcTileY = (int)resolution.Npc.Tile.Y;
         if (!IsTileWithinChebyshevRadius(Game1.player, npcTileX, npcTileY, 1))
             return this.TryBeginToolApproach(requestId, executionId, "talk_to_npc", location, npcTileX, npcTileY, expectedTargetId,
-                (arrivalExecutionId, arrivalRequestId) => this.ExecuteTalkToNpc(arrivalExecutionId, arrivalRequestId, expectedTargetId), nowMs, requestedDeadlineMs);
+                (arrivalExecutionId, arrivalRequestId) => this.ExecuteTalkToNpc(arrivalExecutionId, arrivalRequestId, expectedTargetId), nowMs, requestedDeadlineMs,
+                resolveLiveTargetTile: liveLocation => ResolveTalkNpcTarget(liveLocation, expectedTargetId).Npc is { } liveNpc
+                    ? ((int)liveNpc.Tile.X, (int)liveNpc.Tile.Y)
+                    : null);
         return this.ExecuteTalkToNpc(executionId, requestId, expectedTargetId);
     }
 

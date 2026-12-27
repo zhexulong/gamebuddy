@@ -430,3 +430,7 @@ ThirdPartyModItemChainTests.cs	mod-assembly	TargetFamilyWorld, TargetFamilyCompl
 UseBombFuseLifecycleTests.cs	mod-assembly	ExecutionManager, TargetFamilyWorld, TargetFamilyCompletenessTests, StardewValley, Game1, GameLocation, Microsoft.Xna, HeadlessGameWorld
 WindowModeReleaseTests.cs	mod-assembly	ModEntry, WindowModeController, WindowModeEnvironmentGroup
 OpenGeodeActionSourceShapeTests.cs	mod-assembly	ModEntry, Handlers, FarmhandActionCatalog, BridgeExecution, BridgeEnvelope, BridgeProtocol, BridgeScope, Game1, GameLocation
+VerbRulingAdmissionTests.cs	mod-assembly	ExecutionManager, BombBlastPolicy, StardewValley, ActionRunnerHarness, HeadlessGameWorld
+ContentDataQueryGeometryTests.cs	mod-assembly	ContentDataQuery, StardewValley, Microsoft.Xna
+PairedCompanionAdvancedFarmSetupTests.cs	mod-assembly	PairedCompanionAdvancedFarmSetup, StardewValley, HeadlessGameWorld
+PlaceOwnedObjectSprinklerAndSlotResolutionTests.cs	mod-assembly	ExecutionManager, StardewValley, Microsoft.Xna, ActionRunnerHarness, HeadlessGameWorld

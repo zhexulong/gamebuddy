@@ -207,9 +207,10 @@ internal sealed partial class ExecutionManager
         // names one of the actor's OWN body slots, and a ring slot is not "some ring slot": re-resolving that would change
         // what the receipt is about instead of repairing a stale index, so it is not re-resolved and its occupant is
         // checked above by `wearable_target_changed`.
-        int liveSlot = NamedSlotStillHolds(slot, expectedQualifiedItemId)
-            ? slot
-            : ResolveLiveSlot(player, expectedQualifiedItemId, _ => true)?.Slot ?? -1;
+        LiveSlotResolution live = NamedSlotStillHolds(slot, expectedQualifiedItemId)
+            ? new LiveSlotResolution(LiveSlotStatus.Found, slot, player.Items[slot])
+            : ResolveLiveSlot(player, expectedQualifiedItemId, _ => true);
+        int liveSlot = live.FoundSlot;
         if (liveSlot < 0 || player.Items[liveSlot] is not Item source)
             return this.RememberTerminal(
                 requestId,

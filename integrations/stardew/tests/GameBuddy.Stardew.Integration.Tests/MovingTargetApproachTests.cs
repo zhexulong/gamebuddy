@@ -154,6 +154,37 @@ public sealed class MovingTargetApproachTests
         executed.Should().Contain("IsTileWithinChebyshevRadius(Game1.player, npcTileX, npcTileY, 1)");
     }
 
+    // ---- Stage A: bounded mid-walk dynamic re-aiming -------------------------
+
+    [Theory]
+    [InlineData(AnimalsFile, "private LocalExecutionReceipt RequestLocalHouseholdPet(", "ResolvePetTarget(location, expectedTargetId)")]
+    [InlineData(AnimalsFile, "private LocalExecutionReceipt RequestLocalFarmAnimalPet(", "ResolveFarmAnimalPetTarget(location, expectedTargetId)")]
+    [InlineData(AnimalsFile, "public LocalExecutionReceipt RequestLocalCollectAnimalProduct(", "ResolveAnimalProductTarget(location, slot, tool, expectedTargetId)")]
+    [InlineData(AnimalsFile, "public LocalExecutionReceipt RequestLocalInspectNpcRelationship(", "FindVillagerByTargetId(location, expectedTargetId)")]
+    [InlineData(AnimalsFile, "public LocalExecutionReceipt RequestLocalInteractNpcWithItem(", "FindVillagerByTargetId(location, expectedTargetId)")]
+    [InlineData(NpcFile, "public LocalExecutionReceipt RequestLocalTalkToNpc(", "ResolveTalkNpcTarget(")]
+    public void EveryMovingTargetAction_PassesALiveTargetResolver(string file, string signature, string resolver)
+    {
+        string body = MethodBody(Read(file), signature);
+
+        body.Should().Contain("resolveLiveTargetTile:", "the arrival leg must re-resolve a walking subject instead of trusting its stale tile");
+        body.Should().Contain(resolver, "the live tile comes from the family's own identity lookup on the game thread");
+    }
+
+    [Fact]
+    public void AccompanyPlayer_ResolvesTheLiveFarmerOnlyWhenThePlayerIdMakesTheTargetDynamic()
+    {
+        string body = MethodBody(Read("farmhandexecutioncontroller.postureactions.cs"), "public LocalExecutionReceipt RequestLocalAccompanyPlayer(");
+
+        int dynamicRef = body.IndexOf("Func<GameLocation, (int X, int Y)?>? resolveLiveTargetTile = dynamicTargetRef", StringComparison.Ordinal);
+        int liveLookup = body.IndexOf("FindFarmerById(location.farmers, playerId)", StringComparison.Ordinal);
+        int snapshotFallback = body.IndexOf(": null;", dynamicRef, StringComparison.Ordinal);
+        dynamicRef.Should().BeGreaterThanOrEqualTo(0, "the resolver is gated on whether the request named a live player id");
+        liveLookup.Should().BeGreaterThan(dynamicRef, "the dynamic branch resolves the farmer by id on the game thread");
+        snapshotFallback.Should().BeGreaterThan(liveLookup, "the omitted-player-id path keeps strict snapshot-tile semantics");
+        body.Should().Contain("resolveLiveTargetTile: resolveLiveTargetTile", "the conditional resolver is handed to the shared approach leg");
+    }
+
     // ---- one radius, one spelling --------------------------------------------
 
     [Fact]

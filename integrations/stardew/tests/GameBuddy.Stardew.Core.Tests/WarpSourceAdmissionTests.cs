@@ -178,6 +178,7 @@ public sealed class WarpSourceAdmissionTests
         int? charge = null;
         string? expectedQualifiedItemId = null;
         string? expectedTargetId = null;
+        string? expectedPlayerId = null;
         string? chestId = null;
         string? buildingType = null;
         string? tool = null;
@@ -213,6 +214,7 @@ public sealed class WarpSourceAdmissionTests
                 case "charge": charge = int.Parse(scalar); break;
                 case "expectedQualifiedItemId": expectedQualifiedItemId = scalar; break;
                 case "expectedTargetId": expectedTargetId = scalar; break;
+                case "expectedPlayerId": expectedPlayerId = scalar; break;
                 case "chestId": chestId = scalar; break;
                 case "buildingType": buildingType = scalar; break;
                 case "tool": tool = scalar; break;
@@ -246,6 +248,7 @@ public sealed class WarpSourceAdmissionTests
             Charge = charge,
             ExpectedQualifiedItemId = expectedQualifiedItemId,
             ExpectedTargetId = expectedTargetId,
+            ExpectedPlayerId = expectedPlayerId,
             ChestId = chestId,
             BuildingType = buildingType,
             Tool = tool,

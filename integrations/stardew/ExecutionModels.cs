@@ -1,6 +1,7 @@
 using GameBuddy.Stardew.Core.Models;
 using GameBuddy.Stardew.Navigation;
 using Microsoft.Xna.Framework;
+using StardewValley;
 
 namespace GameBuddy.Stardew;
 
@@ -184,7 +185,9 @@ internal sealed record LocalApproachSpec(
     string ExpectedTargetId,
     Func<string, string, LocalExecutionReceipt> Execute,
     long RouteRevision,
-    long DeadlineMs);
+    long DeadlineMs,
+    Func<GameLocation, (int X, int Y)?>? ResolveLiveTargetTile = null,
+    int ReaimCount = 0);
 
 internal sealed record LocalCropWateringSpec(
     string ExecutionId,

@@ -117,7 +117,7 @@ public sealed class CropApproachWiringSourceShapeTests
         string seam = MethodBody(
             System.IO.File.ReadAllText(RepositoryFile("integrations/stardew/farmhandexecutioncontroller.tiletargetrequest.cs")),
             "private LocalExecutionReceipt RequestLocalTileTarget(");
-        seam.Should().Contain("expectedTargetId, execute, nowMs, requestedDeadlineMs)", "the approach leg finishes in that delegate");
+        seam.Should().Contain("expectedTargetId, execute, nowMs, requestedDeadlineMs, resolveLiveTargetTile: resolveLiveTargetTile)", "the approach leg finishes in that delegate");
         seam.Should().Contain("return execute(executionId, requestId);", "the in-reach path runs that same delegate");
     }
 

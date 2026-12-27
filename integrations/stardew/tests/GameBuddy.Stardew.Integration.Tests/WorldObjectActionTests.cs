@@ -287,7 +287,8 @@ public sealed class WorldObjectActionTests
         code.Should().NotContain("(O)");
         code.Should().NotContain("(T)");
         code.Should().Contain("owned.canBePlacedHere(location, tile)");
-        code.Should().Contain("candidate.bigCraftable.Value && candidate is not Furniture");
+        code.Should().Contain("placeable.bigCraftable.Value || placeable is Furniture || placeable.IsSprinkler()");
+        code.Should().Contain("ExecutionManager.IsPlaceableOwnedObject(owned)");
         code.Should().Contain("target.IsTwig()");
         code.Should().Contain("Contains(\"SupplyCrate\", StringComparison.Ordinal)");
     }

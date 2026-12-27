@@ -50,6 +50,11 @@ internal sealed partial class ExecutionManager
         internal const string PotAlreadyBaited = "pot_already_baited";
         internal const string MachineNotPresent = "machine_not_present";
         internal const string NotAMachine = "not_a_machine";
+        internal const string ItemIsNotSeed = "item_is_not_seed";
+        internal const string ItemIsNotSapling = "item_is_not_sapling";
+        internal const string ItemIsNotFence = "item_is_not_fence";
+        internal const string ItemIsNotBait = "item_is_not_bait";
+        internal const string ItemIsNotFertilizer = "item_is_not_fertilizer";
         internal const string TargetIdChanged = "target_id_changed";
 
         /// <summary>
@@ -816,9 +821,11 @@ internal sealed partial class ExecutionManager
         // answer (`seed_not_owned_in_pack`) is about an item somebody named.
         if (string.IsNullOrWhiteSpace(expectedTargetId) && string.IsNullOrWhiteSpace(expectedQualifiedItemId))
             return new TileTargetRefusal("seed_target_unavailable", $"target={targetX},{targetY};named_slot={namedSlot};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.TargetIdUnresolved}");
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsPlantableSeed) is not { } held
-            || held.Item is not StardewValley.Object heldSeed)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsPlantableSeed);
+        if (held.Missing)
             return new TileTargetRefusal("seed_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={namedSlot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object heldSeed)
+            return new TileTargetRefusal("seed_target_unavailable", $"slot={held.Slot};named_slot={namedSlot};item={held.Item?.QualifiedItemId ?? expectedQualifiedItemId};type={(held.Item is StardewValley.Object typedHeld ? typedHeld.Type ?? "none" : "none")};item_type={held.Item?.GetType().Name ?? "none"};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.ItemIsNotSeed}");
         liveSlot = held.Slot;
         seed = heldSeed;
         string soil = $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={liveSlot};named_slot={namedSlot}";
@@ -950,9 +957,11 @@ internal sealed partial class ExecutionManager
 
     private LocalExecutionReceipt ExecutePlantSapling(string executionId, string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId)
     {
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsWildTreeSeedItem) is not { } held
-            || held.Item is not StardewValley.Object sapling)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsWildTreeSeedItem);
+        if (held.Missing)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "sapling_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object sapling)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "sapling_target_unavailable", $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={held.Slot};named_slot={slot};slot_item={held.Item?.QualifiedItemId ?? "none"};type={(held.Item is StardewValley.Object typedHeld ? typedHeld.Type ?? "none" : "none")};item_type={held.Item?.GetType().Name ?? "none"};reason={TileTargetRefusalClause.ItemIsNotSapling}");
         int liveSlot = held.Slot;
 
         StardewValley.GameLocation location = Game1.player.currentLocation;
@@ -1009,9 +1018,11 @@ internal sealed partial class ExecutionManager
     {
         if (expectedQualifiedItemId != "(O)322")
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "unsupported_fence_item", $"item={expectedQualifiedItemId}");
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsWoodFenceItem) is not { } held
-            || held.Item is not StardewValley.Object source)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsWoodFenceItem);
+        if (held.Missing)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "wood_fence_not_owned_in_slot", $"item={expectedQualifiedItemId};named_slot={slot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object source)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "wood_fence_target_unavailable", $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={held.Slot};named_slot={slot};slot_item={held.Item?.QualifiedItemId ?? "none"};type={(held.Item is StardewValley.Object typedHeld ? typedHeld.Type ?? "none" : "none")};item_type={held.Item?.GetType().Name ?? "none"};reason={TileTargetRefusalClause.ItemIsNotFence}");
         int liveSlot = held.Slot;
         GameLocation fenceLocation = Game1.player.currentLocation;
         if (fenceLocation is not Farm farm)
@@ -1080,9 +1091,11 @@ internal sealed partial class ExecutionManager
     {
         if (expectedQualifiedItemId != "(O)710")
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "unsupported_crab_pot_item", $"item={expectedQualifiedItemId}");
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } held
-            || held.Item is not StardewValley.Object source)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject);
+        if (held.Missing)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "crab_pot_not_owned_in_slot", $"item={expectedQualifiedItemId};named_slot={slot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object source)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "unsupported_crab_pot_item", $"item={expectedQualifiedItemId};slot={held.Slot};slot_item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot}");
         int liveSlot = held.Slot;
         GameLocation crabPotLocation = Game1.player.currentLocation;
         if (crabPotLocation is not Farm farm)
@@ -1160,9 +1173,11 @@ internal sealed partial class ExecutionManager
         // only moved in the pack still answers (`ResolveLiveSlot`), and WHICH baits the pot accepts is the pot's own probe
         // (`CrabPot.performObjectDropInAction`), not an allowlist here - wild bait (O)774 and magnet bait (O)703 are baits
         // the engine takes and a constant would refuse them.
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } held
-            || held.Item is not StardewValley.Object heldBait)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject);
+        if (held.Missing)
             return new TileTargetRefusal("bait_not_owned_in_slot", $"item={expectedQualifiedItemId};named_slot={namedSlot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object heldBait)
+            return new TileTargetRefusal("bait_crab_pot_target_unavailable", $"slot={held.Slot};named_slot={namedSlot};item={held.Item?.QualifiedItemId ?? expectedQualifiedItemId};type={(held.Item is StardewValley.Object typedHeld ? typedHeld.Type ?? "none" : "none")};item_type={held.Item?.GetType().Name ?? "none"};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.ItemIsNotBait}");
         bait = heldBait;
         liveSlot = held.Slot;
         string evidence = $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={liveSlot};named_slot={namedSlot}";
@@ -1227,9 +1242,11 @@ internal sealed partial class ExecutionManager
         fertilizer = null;
         liveSlot = -1;
         dirt = null;
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsFertilizerItem) is not { } held
-            || held.Item is not StardewValley.Object heldFertilizer)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, IsFertilizerItem);
+        if (held.Missing)
             return new TileTargetRefusal("fertilizer_not_owned_in_slot", $"item={expectedQualifiedItemId};named_slot={namedSlot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object heldFertilizer)
+            return new TileTargetRefusal("fertilizer_target_unavailable", $"slot={held.Slot};named_slot={namedSlot};item={held.Item?.QualifiedItemId ?? expectedQualifiedItemId};type={(held.Item is StardewValley.Object typedHeld ? typedHeld.Type ?? "none" : "none")};item_type={held.Item?.GetType().Name ?? "none"};{TileTargetRefusalClause.Field}{TileTargetRefusalClause.ItemIsNotFertilizer}");
         fertilizer = heldFertilizer;
         liveSlot = held.Slot;
         string evidence = $"target={targetX},{targetY};item={expectedQualifiedItemId};slot={liveSlot};named_slot={namedSlot}";

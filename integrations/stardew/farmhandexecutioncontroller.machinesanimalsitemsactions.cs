@@ -23,9 +23,11 @@ internal sealed partial class ExecutionManager
             gate: location =>
             {
                 expectedTargetId = ResolveMachineTarget(location, targetX, targetY, expectedTargetId);
-                if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } held
-                    || held.Item is not StardewValley.Object input)
+                LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject);
+                if (held.Missing)
                     return new TileTargetRefusal("machine_load_input_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}");
+                if (held.PresentButUnsupported || held.Item is not StardewValley.Object input)
+                    return new TileTargetRefusal("machine_load_unsupported_input", $"item={expectedQualifiedItemId};slot={held.Slot};slot_item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot};reason=item_not_object");
                 return MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, held.Slot, input, resolvedAtExecution) is { } machineRefusal
                     ? new TileTargetRefusal(machineRefusal.ReasonCode, machineRefusal.Detail)
                     : null;
@@ -195,9 +197,11 @@ internal sealed partial class ExecutionManager
 
     private LocalExecutionReceipt ExecuteMachineLoad(string executionId, string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, bool resolvedAtExecution)
     {
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } liveInput
-            || liveInput.Item is not StardewValley.Object input)
+        LiveSlotResolution liveInput = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject);
+        if (liveInput.Missing)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_load_input_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}");
+        if (liveInput.PresentButUnsupported || liveInput.Item is not StardewValley.Object input)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "machine_load_unsupported_input", $"item={expectedQualifiedItemId};slot={liveInput.Slot};slot_item={liveInput.Item?.QualifiedItemId ?? "none"};item_type={liveInput.Item?.GetType().Name ?? "none"};named_slot={slot};reason=item_not_object");
         int liveSlot = liveInput.Slot;
         if (MachineLoadRefusal(targetX, targetY, expectedTargetId, slot, liveSlot, input, resolvedAtExecution) is { } machineRefusal)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, machineRefusal.ReasonCode, machineRefusal.Detail);
@@ -429,9 +433,11 @@ internal sealed partial class ExecutionManager
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "world_not_ready", null);
         if (this.AdmitExecution(requestId, executionId, requestedDeadlineMs, nowMs, AdmissionActionabilityProfile.General) is { } admissionRefusal)
             return admissionRefusal;
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } held
-            || held.Item is not StardewValley.Object food)
+        LiveSlotResolution held = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject);
+        if (held.Missing)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "item_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object food)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "item_not_consumable", $"item={expectedQualifiedItemId};slot={held.Slot};slot_item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot};edibility=unavailable;is_drink=false");
         int liveSlot = held.Slot;
         bool isDrink = Game1.objectData.TryGetValue(food.ItemId, out var objectData) && objectData.IsDrink;
         if (food.QualifiedItemId == "(O)434" || (!isDrink && food.Edibility == -300))
@@ -553,7 +559,14 @@ internal sealed partial class ExecutionManager
                     return TileTargetGate.Refused(new TileTargetRefusal("inventory_full", $"item={produce.QualifiedItemId};stack={produceStack};space=none"));
                 return TileTargetGate.Resolved((int)animal.Tile.X, (int)animal.Tile.Y);
             },
-            (executionId, admittedRequestId) => this.ExecuteCollectAnimalProduct(executionId, admittedRequestId, slot, expectedTargetId, requestedDeadlineMs));
+            (executionId, admittedRequestId) => this.ExecuteCollectAnimalProduct(executionId, admittedRequestId, slot, expectedTargetId, requestedDeadlineMs),
+            resolveLiveTargetTile: location =>
+            {
+                if (slot < 0 || slot >= Game1.player.Items.Count || Game1.player.Items[slot] is not Tool tool || tool is not MilkPail and not Shears)
+                    return null;
+                FarmAnimal? liveAnimal = ResolveAnimalProductTarget(location, slot, tool, expectedTargetId);
+                return liveAnimal is null ? null : ((int)liveAnimal.Tile.X, (int)liveAnimal.Tile.Y);
+            });
     }
 
     private LocalExecutionReceipt ExecuteCollectAnimalProduct(string executionId, string requestId, int slot, string expectedTargetId, long requestedDeadlineMs)
@@ -681,7 +694,10 @@ internal sealed partial class ExecutionManager
                     return TileTargetGate.Refused(new TileTargetRefusal(heldRefusal.Code, heldRefusal.Detail));
                 return TileTargetGate.Resolved((int)pet.Tile.X, (int)pet.Tile.Y);
             },
-            (executionId, admittedRequestId) => this.ExecutePetAnimal(executionId, admittedRequestId, expectedTargetId, requestedDeadlineMs));
+            (executionId, admittedRequestId) => this.ExecutePetAnimal(executionId, admittedRequestId, expectedTargetId, requestedDeadlineMs),
+            resolveLiveTargetTile: location => ResolvePetTarget(location, expectedTargetId) is Pet livePet
+                ? ((int)livePet.Tile.X, (int)livePet.Tile.Y)
+                : null);
     }
 
     private LocalExecutionReceipt ExecutePetAnimal(string executionId, string requestId, string expectedTargetId, long requestedDeadlineMs)
@@ -745,7 +761,10 @@ internal sealed partial class ExecutionManager
                     return TileTargetGate.Refused(new TileTargetRefusal(refusal, $"target={expectedTargetId};animal={animal.myID.Value};time_of_day={Game1.timeOfDay}"));
                 return TileTargetGate.Resolved((int)animal.Tile.X, (int)animal.Tile.Y);
             },
-            (executionId, admittedRequestId) => this.ExecutePetFarmAnimal(executionId, admittedRequestId, expectedTargetId));
+            (executionId, admittedRequestId) => this.ExecutePetFarmAnimal(executionId, admittedRequestId, expectedTargetId),
+            resolveLiveTargetTile: location => ResolveFarmAnimalPetTarget(location, expectedTargetId) is FarmAnimal liveAnimal
+                ? ((int)liveAnimal.Tile.X, (int)liveAnimal.Tile.Y)
+                : null);
     }
 
     /// <summary>
@@ -829,7 +848,10 @@ internal sealed partial class ExecutionManager
                     return TileTargetGate.Refused(new TileTargetRefusal("npc_relationship_target_gone", $"target={expectedTargetId}"));
                 return TileTargetGate.Resolved((int)npc.Tile.X, (int)npc.Tile.Y);
             },
-            (executionId, admittedRequestId) => this.ExecuteInspectNpcRelationship(executionId, admittedRequestId, expectedTargetId, requestedDeadlineMs));
+            (executionId, admittedRequestId) => this.ExecuteInspectNpcRelationship(executionId, admittedRequestId, expectedTargetId, requestedDeadlineMs),
+            resolveLiveTargetTile: location => FindVillagerByTargetId(location, expectedTargetId) is StardewValley.NPC liveNpc
+                ? ((int)liveNpc.Tile.X, (int)liveNpc.Tile.Y)
+                : null);
     }
 
     private LocalExecutionReceipt ExecuteInspectNpcRelationship(string executionId, string requestId, string expectedTargetId, long requestedDeadlineMs)
@@ -895,21 +917,29 @@ internal sealed partial class ExecutionManager
         return this.RequestLocalTileTarget("interact_npc_with_item", requestId, expectedTargetId, requestedDeadlineMs, AdmissionActionabilityProfile.General,
             location =>
             {
-                if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject) is not { } offered)
+                LiveSlotResolution offered = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, AnyObject);
+                if (offered.Missing)
                     return TileTargetGate.Refused(new TileTargetRefusal("item_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}"));
+                if (offered.PresentButUnsupported || offered.Item is not StardewValley.Object)
+                    return TileTargetGate.Refused(new TileTargetRefusal("gift_rejected_not_giftable", $"item={expectedQualifiedItemId};slot={offered.Slot};slot_item={offered.Item?.QualifiedItemId ?? "none"};item_type={offered.Item?.GetType().Name ?? "none"};named_slot={slot}"));
                 if (FindVillagerByTargetId(location, expectedTargetId) is not StardewValley.NPC npc)
                     return TileTargetGate.Refused(new TileTargetRefusal("npc_interaction_target_gone", $"target={expectedTargetId}"));
                 return TileTargetGate.Resolved((int)npc.Tile.X, (int)npc.Tile.Y);
             },
-            (executionId, admittedRequestId) => this.ExecuteInteractNpcWithItem(executionId, admittedRequestId, slot, targetX, targetY, expectedQualifiedItemId, expectedTargetId, requestedDeadlineMs));
+            (executionId, admittedRequestId) => this.ExecuteInteractNpcWithItem(executionId, admittedRequestId, slot, targetX, targetY, expectedQualifiedItemId, expectedTargetId, requestedDeadlineMs),
+            resolveLiveTargetTile: location => FindVillagerByTargetId(location, expectedTargetId) is StardewValley.NPC liveNpc
+                ? ((int)liveNpc.Tile.X, (int)liveNpc.Tile.Y)
+                : null);
     }
 
     private LocalExecutionReceipt ExecuteInteractNpcWithItem(string executionId, string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId, long requestedDeadlineMs)
     {
         Farmer player = Game1.player;
-        if (ResolveLiveSlot(player, expectedQualifiedItemId, AnyObject) is not { } held
-            || held.Item is not StardewValley.Object offered)
+        LiveSlotResolution held = ResolveLiveSlot(player, expectedQualifiedItemId, AnyObject);
+        if (held.Missing)
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "item_not_owned_in_pack", $"item={expectedQualifiedItemId};named_slot={slot}");
+        if (held.PresentButUnsupported || held.Item is not StardewValley.Object offered)
+            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_rejected_not_giftable", $"item={expectedQualifiedItemId};slot={held.Slot};slot_item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot}");
         int liveSlot = held.Slot;
         StardewValley.GameLocation location = player.currentLocation;
         StardewValley.NPC? npc = FindVillagerByTargetId(location, expectedTargetId);

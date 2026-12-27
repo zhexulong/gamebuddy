@@ -195,7 +195,7 @@ public sealed class TileTargetRequestSeamSourceShapeTests
             "and it reads the ring the action's own row declares, which the native radius does not answer for a swing that"
                 + " must be faced or a charged tool use (`sweep_needs_cardinal_stance`, `charge_needs_cardinal_stance`)");
         seam.Should().Contain(
-            "return this.TryBeginToolApproach(requestId, executionId, actionId, location, (answer.X, answer.Y), answer.Footprint ?? new[] { (answer.X, answer.Y) }, expectedTargetId, execute, nowMs, requestedDeadlineMs);",
+            "return this.TryBeginToolApproach(requestId, executionId, actionId, location, (answer.X, answer.Y), answer.Footprint ?? new[] { (answer.X, answer.Y) }, expectedTargetId, execute, nowMs, requestedDeadlineMs, resolveLiveTargetTile: resolveLiveTargetTile);",
             "the approach leg takes the admitted execution, the action's own wire identity, the resolved anchor, the tiles the"
                 + " target occupies and the delegate in the order the leg declares");
         seam.Should().Contain("return execute(executionId, requestId);", "a target already in reach runs the body with the admitted identity");
@@ -257,7 +257,8 @@ public sealed class TileTargetRequestSeamSourceShapeTests
             "the action's own gate is asked first, against the actor's location");
         seam.Should().Contain("TileTargetGate.Refused(refusal)", "a refused target answers no tile, so nothing is walked to");
         seam.Should().Contain("TileTargetGate.Resolved(targetX, targetY)", "an accepted target is the tile the caller named");
-        seam.Should().Contain("inReach);", "the action's own reach predicate is handed on to the one pipeline");
+        seam.Should().Contain("inReach,", "the action's own reach predicate is handed on to the one pipeline");
+        seam.Should().Contain("resolveLiveTargetTile: resolveLiveTargetTile);", "the live-target resolver is handed on to the one pipeline");
         seam.Should().Contain("authorize,", "the action's own authorization step is handed on with it");
     }
 

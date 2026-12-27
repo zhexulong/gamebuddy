@@ -247,8 +247,9 @@ internal sealed partial class ExecutionManager
             return admissionRejection;
 
         GameLocation location = Game1.player.currentLocation;
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => item is StardewValley.Object placeable && (placeable.bigCraftable.Value || placeable is Furniture)) is not { } placement)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "place_owned_object_not_owned_in_slot", $"slot={slot};expected_item={expectedQualifiedItemId};slot_item=none");
+        LiveSlotResolution placement = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => IsPlaceableOwnedObject(item));
+        if (!placement.Found)
+            return this.RejectPlacementSlot(executionId, requestId, placement, slot, expectedQualifiedItemId);
         slot = placement.Slot;
         if (!TryDescribePlacementSource(slot, expectedQualifiedItemId, out StardewValley.Object? source, out string sourceRefusal, out string sourceEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, sourceRefusal, sourceEvidence);
@@ -292,8 +293,9 @@ internal sealed partial class ExecutionManager
     private LocalExecutionReceipt ExecutePlaceOwnedObject(string executionId, string requestId, int slot, int targetX, int targetY, string expectedQualifiedItemId, string expectedTargetId)
     {
         GameLocation location = Game1.player.currentLocation;
-        if (ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => item is StardewValley.Object placeable && (placeable.bigCraftable.Value || placeable is Furniture)) is not { } placement)
-            return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "place_owned_object_not_owned_in_slot", $"slot={slot};expected_item={expectedQualifiedItemId};slot_item=none");
+        LiveSlotResolution placement = ResolveLiveSlot(Game1.player, expectedQualifiedItemId, item => IsPlaceableOwnedObject(item));
+        if (!placement.Found)
+            return this.RejectPlacementSlot(executionId, requestId, placement, slot, expectedQualifiedItemId);
         slot = placement.Slot;
         if (!TryDescribePlacementSource(slot, expectedQualifiedItemId, out StardewValley.Object? source, out string sourceRefusal, out string sourceEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, sourceRefusal, sourceEvidence);
@@ -1034,12 +1036,50 @@ internal sealed partial class ExecutionManager
     }
 
     /// <summary>
+    /// The ONE predicate the action, its execution half, its source description and companion discovery share: an owned
+    /// item is placeable here when it is a big craftable, a piece of furniture, or a sprinkler (the native
+    /// <c>Object.placementAction</c> routes sprinklers through the same ordinary-object placement path, with its own
+    /// <c>NoSprinklers</c> tile refusal at <c>Object.cs:6203-6207</c>).
+    /// </summary>
+    internal static bool IsPlaceableOwnedObject(Item item) =>
+        item is StardewValley.Object placeable
+        && (placeable.bigCraftable.Value || placeable is Furniture || placeable.IsSprinkler());
+
+    /// <summary>
+    /// The refusal for a live slot resolution that cannot serve a placement, with the real owned item named when it is
+    /// present but unsupported - never the missing-item refusal or <c>slot_item=none</c>.
+    /// </summary>
+    private LocalExecutionReceipt RejectPlacementSlot(
+        string executionId,
+        string requestId,
+        LiveSlotResolution placement,
+        int namedSlot,
+        string expectedQualifiedItemId)
+    {
+        if (placement.Missing)
+            return this.RememberTerminal(
+                requestId,
+                executionId,
+                ExecutionState.Rejected,
+                "place_owned_object_not_owned_in_slot",
+                $"slot={namedSlot};expected_item={expectedQualifiedItemId};slot_item=none");
+        Item? item = placement.Item;
+        bool bigCraftable = item is StardewValley.Object placeable && placeable.bigCraftable.Value;
+        bool furniture = item is Furniture;
+        bool sprinkler = item is StardewValley.Object sprinklerItem && sprinklerItem.IsSprinkler();
+        return this.RememberTerminal(
+            requestId,
+            executionId,
+            ExecutionState.Rejected,
+            "place_owned_object_unsupported_item",
+            $"slot={placement.Slot};named_slot={namedSlot};expected_item={expectedQualifiedItemId};slot_item={item?.QualifiedItemId ?? "none"};item={item?.QualifiedItemId ?? "none"};type={(item is StardewValley.Object typedItem ? typedItem.Type ?? "none" : "none")};item_type={item?.GetType().Name ?? "none"};big_craftable={bigCraftable.ToString().ToLowerInvariant()};furniture={furniture.ToString().ToLowerInvariant()};sprinkler={sprinkler.ToString().ToLowerInvariant()}");
+    }
+
+    /// <summary>
     /// The one place that answers "is this an object this action's placement shape can
-    /// place?", i.e. an object whose <c>placementAction</c> takes the
-    /// bigCraftable/Furniture branch (<c>Object.cs:6201</c> is
-    /// <c>!bigCraftable.Value &amp;&amp; !(this is Furniture)</c>, so that branch is exactly
-    /// bigCraftables, furniture, and mod subclasses of the two). The named slot must
-    /// really hold it and the wire identity must match, so a request can never place a
+    /// place?" through <see cref="IsPlaceableOwnedObject"/> — the same predicate the
+    /// request half, the execution half and discovery use. The named slot must really
+    /// hold it and the wire identity must match, so a request can never place a
     /// different item than the one it named.
     /// </summary>
     private static bool TryDescribePlacementSource(int slot, string expectedQualifiedItemId, out StardewValley.Object? source, out string reasonCode, out string evidence)
@@ -1047,7 +1087,7 @@ internal sealed partial class ExecutionManager
         source = null;
         reasonCode = "accepted";
         evidence = string.Empty;
-        if (slot < 0 || slot >= Game1.player.Items.Count || Game1.player.Items[slot] is not StardewValley.Object candidate || candidate.Stack <= 0)
+        if (slot < 0 || slot >= Game1.player.Items.Count || Game1.player.Items[slot] is not Item candidate || candidate.Stack <= 0)
         {
             reasonCode = "place_owned_object_not_owned_in_slot";
             evidence = $"slot={slot};expected_item={expectedQualifiedItemId};slot_item={(slot >= 0 && slot < Game1.player.Items.Count ? Game1.player.Items[slot]?.QualifiedItemId ?? "empty" : "out_of_range")}";
@@ -1059,13 +1099,13 @@ internal sealed partial class ExecutionManager
             evidence = $"slot={slot};expected_item={expectedQualifiedItemId};slot_item={candidate.QualifiedItemId}";
             return false;
         }
-        if (!candidate.bigCraftable.Value && candidate is not Furniture)
+        if (!IsPlaceableOwnedObject(candidate) || candidate is not StardewValley.Object placeable)
         {
             reasonCode = "place_owned_object_unsupported_item";
-            evidence = $"slot={slot};item={candidate.QualifiedItemId};type={candidate.Type ?? "none"};big_craftable=false;furniture=false";
+            evidence = $"slot={slot};item={candidate.QualifiedItemId};type={(candidate is StardewValley.Object unsupportedTyped ? unsupportedTyped.Type ?? "none" : "none")};item_type={candidate.GetType().Name};big_craftable={candidate is StardewValley.Object unsupportedObject && unsupportedObject.bigCraftable.Value};furniture={candidate is Furniture};sprinkler={candidate is StardewValley.Object unsupportedSprinkler && unsupportedSprinkler.IsSprinkler()}";
             return false;
         }
-        source = candidate;
+        source = placeable;
         return true;
     }
 

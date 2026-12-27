@@ -75,9 +75,16 @@ internal sealed class GiftProposalAuthority
 
         // THE SLOT IS RE-RESOLVED ON THE GAME THREAD. The request names the item, not the slot it happened to sit in when the plan was written:
         // the pack shifts between the request and this frame, so `slot` is only a hint and a stale index must never decide what leaves her hands.
-        if (ExecutionManager.ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true) is not { } held)
+        ExecutionManager.LiveSlotResolution held = ExecutionManager.ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true);
+        if (held.PresentButUnsupported)
+            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_rejected_not_giftable",
+                $"slot={held.Slot};expected={expectedQualifiedItemId};item={held.Item?.QualifiedItemId ?? "none"};item_type={held.Item?.GetType().Name ?? "none"};named_slot={slot}");
+        if (held.Missing)
             return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_item_not_held",
                 $"slot={slot};expected={expectedQualifiedItemId};held=none");
+        if (held.Item is not Item heldItem)
+            return manager.RememberTerminal(requestId, executionId, ExecutionState.Rejected, "gift_rejected_not_giftable",
+                $"slot={held.Slot};expected={expectedQualifiedItemId};item=none;item_type=none;named_slot={slot}");
 
         bool sameLocation = ReferenceEquals(recipient.currentLocation, Game1.player.currentLocation);
         int distance = Math.Max(
@@ -99,7 +106,7 @@ internal sealed class GiftProposalAuthority
             // PendingProposalDialog settles acceptance via `Game1.player.reduceActiveItemByOne()`, which consumes `Items[CurrentToolIndex]`.
             // Selecting the offered item's live slot ensures acceptance consumes the gift itself rather than whatever tool she held before.
             Game1.player.CurrentToolIndex = held.Slot;
-            Game1.player.team.SendProposal(recipient, ProposalType.Gift, held.Item.getOne());
+            Game1.player.team.SendProposal(recipient, ProposalType.Gift, heldItem.getOne());
         }
         catch (Exception error)
         {
@@ -123,7 +130,7 @@ internal sealed class GiftProposalAuthority
             executionId,
             ExecutionState.Accepted,
             "gift_proposed",
-            $"proposal_id={proposalId};recipient_player_id={expectedRecipientPlayerId};recipient_name={recipient.Name};qualified_item_id={expectedQualifiedItemId};stack={held.Item.Stack.ToString(CultureInfo.InvariantCulture)};slot={held.Slot.ToString(CultureInfo.InvariantCulture)};sent_at={nowMs.ToString(CultureInfo.InvariantCulture)}");
+            $"proposal_id={proposalId};recipient_player_id={expectedRecipientPlayerId};recipient_name={recipient.Name};qualified_item_id={expectedQualifiedItemId};stack={heldItem.Stack.ToString(CultureInfo.InvariantCulture)};slot={held.Slot.ToString(CultureInfo.InvariantCulture)};sent_at={nowMs.ToString(CultureInfo.InvariantCulture)}");
     }
 
     internal bool TryHandleCancel(

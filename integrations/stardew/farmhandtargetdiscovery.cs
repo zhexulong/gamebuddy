@@ -2832,7 +2832,7 @@ internal sealed partial class FarmhandTargetDiscovery
         {
             if (player.Items[slot] is not StardewValley.Object owned
                 || owned.Stack <= 0
-                || !(owned.bigCraftable.Value || owned is Furniture))
+                || !ExecutionManager.IsPlaceableOwnedObject(owned))
                 continue;
             for (int x = Math.Max(0, actorX - ExecutionManager.TargetDiscoveryRadius); x <= actorX + ExecutionManager.TargetDiscoveryRadius; x++)
             for (int y = Math.Max(0, actorY - ExecutionManager.TargetDiscoveryRadius); y <= actorY + ExecutionManager.TargetDiscoveryRadius; y++)

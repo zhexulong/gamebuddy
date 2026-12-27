@@ -747,9 +747,10 @@ internal sealed partial class ExecutionManager
         if (!TryDescribeFishTank(location, targetX, targetY, expectedTargetId, out FishTankFurniture? resolved, out string refusalCode, out string refusalEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, refusalCode, $"{refusalEvidence};{DescribePlacedIdentity(location, targetX, targetY, expectedTargetId)}");
         FishTankFurniture tank = resolved!;
-        int liveSlot = NamedSlotStillHolds(slot, expectedQualifiedItemId)
-            ? slot
-            : ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true)?.Slot ?? -1;
+        LiveSlotResolution live = NamedSlotStillHolds(slot, expectedQualifiedItemId)
+            ? new LiveSlotResolution(LiveSlotStatus.Found, slot, Game1.player.Items[slot])
+            : ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true);
+        int liveSlot = live.FoundSlot;
         if (liveSlot < 0 || Game1.player.Items[liveSlot] is not Item carried)
             return this.RememberTerminal(
                 requestId,
@@ -921,9 +922,10 @@ internal sealed partial class ExecutionManager
         GameLocation location = Game1.player.currentLocation;
         if (!TryDescribePedestal(location, targetX, targetY, expectedTargetId, out ItemPedestal? pedestal, out string pedestalRefusal, out RefusalLayerToken pedestalLayer, out string pedestalEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, pedestalRefusal, $"{pedestalEvidence};{DescribeRefusalLayer(pedestalLayer)}");
-        int liveSlot = NamedSlotStillHolds(slot, expectedQualifiedItemId)
-            ? slot
-            : ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true)?.Slot ?? -1;
+        LiveSlotResolution live = NamedSlotStillHolds(slot, expectedQualifiedItemId)
+            ? new LiveSlotResolution(LiveSlotStatus.Found, slot, Game1.player.Items[slot])
+            : ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true);
+        int liveSlot = live.FoundSlot;
         if (liveSlot < 0)
             return this.RememberTerminal(
                 requestId,
@@ -954,9 +956,10 @@ internal sealed partial class ExecutionManager
         GameLocation location = Game1.player.currentLocation;
         if (!TryDescribePedestal(location, targetX, targetY, expectedTargetId, out ItemPedestal? pedestal, out string pedestalRefusal, out RefusalLayerToken pedestalLayer, out string pedestalEvidence))
             return this.RememberTerminal(requestId, executionId, ExecutionState.Rejected, pedestalRefusal, $"{pedestalEvidence};{DescribeRefusalLayer(pedestalLayer)}");
-        int liveSlot = NamedSlotStillHolds(slot, expectedQualifiedItemId)
-            ? slot
-            : ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true)?.Slot ?? -1;
+        LiveSlotResolution live = NamedSlotStillHolds(slot, expectedQualifiedItemId)
+            ? new LiveSlotResolution(LiveSlotStatus.Found, slot, Game1.player.Items[slot])
+            : ResolveLiveSlot(Game1.player, expectedQualifiedItemId, _ => true);
+        int liveSlot = live.FoundSlot;
         if (liveSlot < 0 || Game1.player.Items[liveSlot] is not Item carried)
             return this.RememberTerminal(
                 requestId,
