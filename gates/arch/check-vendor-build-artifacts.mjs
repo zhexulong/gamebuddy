@@ -321,7 +321,7 @@ export function checkVendorBuildArtifacts({ root = REPOSITORY_ROOT } = {}) {
           expected: promise.absolute,
           produce:
             dependency.name === "@gamebuddy/voice-protocol"
-              ? "pnpm --dir vendor/pi-koe install --frozen-lockfile && pnpm run build --dir vendor/pi-koe/packages/voice-protocol"
+              ? "pnpm --filter @gamebuddy/voice-protocol build"
               : "node tools/build-magic-context.mjs",
         });
       }

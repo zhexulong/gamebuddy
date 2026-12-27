@@ -246,7 +246,7 @@ function testPaths(command, packageDir, root) {
  * The commands a checkout actually runs: the workflow steps are the roots, and a script a reached
  * command names joins them, resolving `--filter`/`--dir` against the workspace's own packages.
  *
- * `--dir` names a directory, not a package: `vendor/pi-koe` is outside the workspace and still owns
+ * `--dir` names a directory, not a package: `vendor/magic-context` is outside the workspace and still owns
  * scripts, so the directory's own manifest is read rather than looked up in the workspace list. A
  * directory with no manifest is recorded as unassessed instead of being silently skipped.
  */

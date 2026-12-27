@@ -2,19 +2,15 @@
 // directory become a module error four steps later.
 //
 // Measured 2026-11-25 (round32 attempt 1, `D:\gb-runs\round32-out`, kit run FROM a bare worktree):
-// `git worktree add --detach` left `vendor/{pi-koe,magic-context}` empty, `pin.ps1` §2 faithfully
-// junctioned those empty directories into the stage worktree, and the first symptom was
+// `git worktree add --detach` left `vendor/magic-context` empty, `pin.ps1` §2 faithfully
+// junctioned that empty directory into the stage worktree, and the first symptom was
 //   code: 'ERR_MODULE_NOT_FOUND',
-//   url: 'file:///D:/gb-runs/round32-out.stage/worktree/vendor/pi-koe/scripts/build-release-artifact.mjs'
+//   url: 'file:///D:/gb-runs/round32-out.stage/worktree/vendor/magic-context/packages/pi-plugin/dist/index.js'
 // at generation-build step 4 - after the host typecheck, the Mod build and the reclaimer had all been
-// paid for. Two live rounds were spent on it. The same run then supplied three artifacts by hand
-// (`git submodule update --init` at the pin's recorded commits, `magic-context/packages/pi-plugin/dist`
-// copied after proving the product's submodule was at the same commit with clean source, and pi-koe's
-// two `tsc --project` runs invoked directly because pnpm's pre-run check aborts on a junctioned
-// `node_modules`). Those three hand steps are the pin's §2/§2b now, and these tests drive the real
-// `pin.ps1` to prove it: an empty submodule is NAMED before any build, the supply at the recorded
-// commit then succeeds end to end, and a submodule at a commit the pin does not record is refused with
-// both commits named.
+// paid for. Two live rounds were spent on it. The pin's §2/§2b now supply the submodule and compile the
+// workspace voice packages from the pinned source, and these tests drive the real `pin.ps1` to prove it:
+// an empty submodule is NAMED before any build, the supply at the recorded commit then succeeds end to
+// end, and a submodule at a commit the pin does not record is refused with both commits named.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -28,6 +24,7 @@ const PIN_SCRIPT = fileURLToPath(new URL("./pin.ps1", import.meta.url));
 const NON_WINDOWS = process.platform !== "win32" ? "pin.ps1 and its junctions are Windows-only" : false;
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const HOST_TYPESCRIPT = join(REPO_ROOT, "host", "node_modules", "typescript");
+const HOST_NODE_TYPES = join(REPO_ROOT, "host", "node_modules", "@types", "node");
 const DOTNET_SDK_LOCK = join(REPO_ROOT, "host", "scripts", "dotnet-sdk-lock.mjs");
 const WINDOWS_NATIVE_DOTNET = join(REPO_ROOT, "host", "scripts", "windows-native-dotnet.mjs");
 
@@ -64,28 +61,16 @@ function seedSubmoduleOrigin(path, files) {
 
 /**
  * The pinned repository: everything `pin.ps1` §1-§4d reads from the main checkout, as placeholders, plus
- * the two submodules as real gitlinks whose origins are local paths.
+ * the magic-context submodule as a real gitlink whose origin is a local path, and the two voice workspace
+ * packages in their pinned source locations.
  *
  * `protocol.file.allow=always` is set in the fixture's config because a local-path submodule origin is
  * otherwise refused by this git; the live pin clones the real ssh urls.
  */
 async function seedPinnedRepo(root) {
   const repo = join(root, "repo");
-  const piKoeOrigin = join(root, "origin", "pi-koe");
   const magicContextOrigin = join(root, "origin", "magic-context");
-
-  // The gateway's own two-project layout, which `build:all` compiles protocol-first. The fixture keeps the
-  // two projects independent: a source that imported the package would need the install's
-  // `@gamebuddy/voice-protocol` link, and the install is not what this test is about.
-  seedSubmoduleOrigin(piKoeOrigin, {
-    "package.json": '{"name":"pi-koe","private":true,"type":"module"}\n',
-    "tsconfig.json": `${JSON.stringify({ compilerOptions: { target: "ES2024", module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmitOnError: true, outDir: "dist", rootDir: "src", skipLibCheck: true }, include: ["src/**/*.ts"] }, null, 2)}\n`,
-    "src/main.ts": 'export const main = "gateway";\n',
-    "packages/voice-protocol/package.json": '{"name":"@gamebuddy/voice-protocol","private":true,"type":"module"}\n',
-    "packages/voice-protocol/tsconfig.json": `${JSON.stringify({ compilerOptions: { target: "ES2024", module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmitOnError: true, declaration: true, outDir: "dist", rootDir: "src", skipLibCheck: true }, include: ["src/**/*.ts"] }, null, 2)}\n`,
-    "packages/voice-protocol/src/index.ts": 'export const protocol = "v1";\n',
-  });
-  const magicContextPin = seedSubmoduleOrigin(magicContextOrigin, {
+  seedSubmoduleOrigin(magicContextOrigin, {
     "packages/pi-plugin/package.json": '{"name":"@cortexkit/pi-magic-context","type":"module"}\n',
     "packages/pi-plugin/src/index.ts": 'export const plugin = "magic-context";\n',
   });
@@ -93,6 +78,26 @@ async function seedPinnedRepo(root) {
   mkdirSync(repo, { recursive: true });
   git(repo, ["init", "-q"]);
   git(repo, ["config", "core.autocrlf", "false"]);
+
+  // The two voice workspace packages, compiled by pin §2b protocol-first.
+  seedFile(
+    join(repo, "packages", "voice-protocol", "package.json"),
+    '{"name":"@gamebuddy/voice-protocol","private":true,"type":"module"}\n',
+  );
+  seedFile(
+    join(repo, "packages", "voice-protocol", "tsconfig.json"),
+    `${JSON.stringify({ compilerOptions: { target: "ES2024", module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmitOnError: true, declaration: true, outDir: "dist", rootDir: "src", skipLibCheck: true }, include: ["src/**/*.ts"] }, null, 2)}\n`,
+  );
+  seedFile(join(repo, "packages", "voice-protocol", "src", "index.ts"), 'export const protocol = "v1";\n');
+  seedFile(
+    join(repo, "packages", "voice", "package.json"),
+    '{"name":"@gamebuddy/voice","private":true,"type":"module"}\n',
+  );
+  seedFile(
+    join(repo, "packages", "voice", "tsconfig.json"),
+    `${JSON.stringify({ compilerOptions: { target: "ES2024", module: "NodeNext", moduleResolution: "NodeNext", strict: true, noEmitOnError: true, outDir: "dist", rootDir: "src", skipLibCheck: true }, include: ["src/**/*.ts"] }, null, 2)}\n`,
+  );
+  seedFile(join(repo, "packages", "voice", "src", "main.ts"), 'export const main = "gateway";\n');
 
   // §1, §3, §4, §4b: the placeholders the pin junctions or copies.
   seedFile(join(repo, "node_modules", ".gitkeep"));
@@ -134,23 +139,23 @@ async function seedPinnedRepo(root) {
   }
 
   git(repo, ["config", "protocol.file.allow", "always"]);
-  git(repo, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", piKoeOrigin, "vendor/pi-koe"]);
   git(repo, ["-c", "protocol.file.allow=always", "submodule", "add", "-q", magicContextOrigin, "vendor/magic-context"]);
   const pinnedSha = commitAll(repo, "pin");
-  const piKoePin = git(repo, ["rev-parse", `${pinnedSha}:vendor/pi-koe`]);
+  const recordedMagicContextPin = git(repo, ["rev-parse", `${pinnedSha}:vendor/magic-context`]);
 
-  // A commit the pin does NOT record, fetched into the checkout's submodule clone so test 3 can leave
-  // that checkout drifted forward while the gitlink still records `piKoePin`.
-  seedFile(join(piKoeOrigin, "src/main.ts"), 'export const main = "gateway-2";\n');
-  const piKoeSecond = commitAll(piKoeOrigin, "second");
-  git(join(repo, "vendor", "pi-koe"), ["fetch", "-q", "origin"]);
+  // A commit the pin does NOT record, fetched into the checkout's submodule clone so test 2 can leave
+  // that checkout drifted forward while the gitlink still records the pinned commit.
+  seedFile(join(magicContextOrigin, "packages/pi-plugin/src/index.ts"), 'export const plugin = "magic-context-2";\n');
+  const magicContextSecond = commitAll(magicContextOrigin, "second");
+  git(join(repo, "vendor", "magic-context"), ["fetch", "-q", "origin"]);
 
-  // The candidate artifacts §2b consumes, in the checkout that holds the submodules: tsc from the
-  // repository's real install (so the fixture's compiles are real), and the two gitignored build
-  // outputs a `bun`/`pnpm` run would have left behind.
-  mkdirSync(join(repo, "vendor", "pi-koe", "node_modules"), { recursive: true });
-  symlinkSync(HOST_TYPESCRIPT, join(repo, "vendor", "pi-koe", "node_modules", "typescript"), "junction");
-  seedFile(join(repo, "vendor", "pi-koe", "node_modules", "esbuild", "package.json"), '{"name":"esbuild"}\n');
+  // The candidate artifacts §2b consumes, in the checkout that holds the workspace packages: tsc and
+  // node types from the repository's real install (so the fixture's compiles are real), and the
+  // gitignored build output a `bun` run would have left behind.
+  mkdirSync(join(repo, "packages", "voice", "node_modules"), { recursive: true });
+  symlinkSync(HOST_TYPESCRIPT, join(repo, "packages", "voice", "node_modules", "typescript"), "junction");
+  mkdirSync(join(repo, "packages", "voice", "node_modules", "@types"), { recursive: true });
+  symlinkSync(HOST_NODE_TYPES, join(repo, "packages", "voice", "node_modules", "@types", "node"), "junction");
   seedFile(
     join(repo, "vendor", "magic-context", "packages", "pi-plugin", "dist", "index.js"),
     'export const plugin = "magic-context";\n',
@@ -158,10 +163,9 @@ async function seedPinnedRepo(root) {
 
   return {
     repo,
-    piKoeOrigin,
-    piKoePin,
-    piKoeSecond,
-    magicContextPin,
+    magicContextOrigin,
+    magicContextPin: recordedMagicContextPin,
+    magicContextSecond,
     stageRoot: join(root, "shots.stage"),
     worktree: join(root, "shots.stage", "worktree"),
     logPath: join(root, "pin.log"),
@@ -207,7 +211,10 @@ function runPin(fixture) {
 
 test(
   "an empty submodule is named before any build, and the supply at the recorded commit then succeeds",
-  { skip: NON_WINDOWS, timeout: 300_000 },
+  {
+    skip: NON_WINDOWS,
+    timeout: 300_000,
+  },
   async () => {
     const root = canonicalTestRoot("gb-pin-submodule-");
     let fixture;
@@ -215,18 +222,18 @@ test(
       fixture = await seedPinnedRepo(root);
       // The origin is away, so the supply cannot succeed: the state a machine with an unreachable
       // submodule url is in. It must be named at §2, not surface later as a module error.
-      const hidden = `${fixture.piKoeOrigin}.away`;
-      renameSync(fixture.piKoeOrigin, hidden);
+      const hidden = `${fixture.magicContextOrigin}.away`;
+      renameSync(fixture.magicContextOrigin, hidden);
 
       const refused = await runPin(fixture);
       const refusedLog = readFileSync(fixture.logPath, "utf8");
 
       assert.match(
         refusedLog,
-        new RegExp(`submodule_empty: vendor/pi-koe \\(the pin records ${fixture.piKoePin}`, "u"),
+        new RegExp(`submodule_empty: vendor/magic-context \\(the pin records ${fixture.magicContextPin}`, "u"),
         `the empty checkout must be named at the step that meets it; the pin said:\n${refusedLog.slice(-3000)}`,
       );
-      assert.match(refusedLog, /submodule_supply_failed: vendor\/pi-koe/u);
+      assert.match(refusedLog, /submodule_supply_failed: vendor\/magic-context/u);
       assert.match(refusedLog, /DONE-PIN-FAIL \(a submodule the pin needs is not in the worktree\)/u);
       assert.equal(refused.code, 1, `the pin must refuse; it said:\n${refused.output.slice(-2000)}`);
 
@@ -244,7 +251,7 @@ test(
 
       // Recovery: the origin is back and the same --out succeeds. The stage still holds the failed run's
       // worktree, so this also exercises §1's re-create next to the new supply.
-      renameSync(hidden, fixture.piKoeOrigin);
+      renameSync(hidden, fixture.magicContextOrigin);
       const supplied = await runPin(fixture);
       const suppliedLog = readFileSync(fixture.logPath, "utf8");
 
@@ -260,23 +267,15 @@ test(
       );
       assert.match(
         suppliedLog,
-        new RegExp(`submodule_supplied: vendor/pi-koe ${fixture.piKoePin} \\(\\d+ files\\)`, "u"),
+        new RegExp(`submodule_supplied: vendor/magic-context ${fixture.magicContextPin} \\(\\d+ files\\)`, "u"),
         `a supplied submodule must name its path, its commit and how much it supplied:\n${suppliedLog.slice(-3000)}`,
       );
+      // §2b: the workspace voice packages compiled from the pinned tree, and the vendored dist supplied by proof.
       assert.match(
         suppliedLog,
-        new RegExp(`submodule_supplied: vendor/magic-context ${fixture.magicContextPin} \\(\\d+ files\\)`, "u"),
+        /voice_dist_compiled: voice-protocol exit=0 entry=packages\\voice-protocol\\dist\\index\.js/u,
       );
-      // §2b: the three artifacts round32 had to supply by hand.
-      assert.match(
-        suppliedLog,
-        /pi_koe_node_modules_junctioned: .*\(that checkout's pi-koe is at .*, the commit this pin records\)/u,
-      );
-      assert.match(
-        suppliedLog,
-        /pi_koe_dist_compiled: voice-protocol exit=0 entry=vendor\\pi-koe\\packages\\voice-protocol\\dist\\index\.js/u,
-      );
-      assert.match(suppliedLog, /pi_koe_dist_compiled: voice-gateway exit=0 entry=vendor\\pi-koe\\dist\\main\.js/u);
+      assert.match(suppliedLog, /voice_dist_compiled: voice-gateway exit=0 entry=packages\\voice\\dist\\main\.js/u);
       assert.match(
         suppliedLog,
         new RegExp(
@@ -286,7 +285,8 @@ test(
         `the copied build output must carry the proof it was copied from:\n${suppliedLog.slice(-3000)}`,
       );
       assert.match(suppliedLog, /DONE-PIN$/mu);
-      // The no-overlay proof still holds with real submodule checkouts and their build outputs in place.
+      // The no-overlay proof still holds with a real submodule checkout, its build output and compiled
+      // workspace packages in place.
       assert.match(suppliedLog, /worktree diff vs HEAD = \[\]/u);
     } finally {
       if (fixture)
@@ -298,17 +298,23 @@ test(
 
 test(
   "a submodule at a commit the pin does not record is refused with both commits named",
-  { skip: NON_WINDOWS, timeout: 300_000 },
+  {
+    skip: NON_WINDOWS,
+    timeout: 300_000,
+  },
   async () => {
     const root = canonicalTestRoot("gb-pin-submodule-sha-");
     let fixture;
     try {
       fixture = await seedPinnedRepo(root);
-      // The candidate checkout's pi-koe drifts forward: the gitlink still records the pinned commit while
-      // the dependency install beside it was produced by a later one. Consuming that install is exactly
+      // The candidate checkout's magic-context drifts forward: the gitlink still records the pinned commit
+      // while the build output beside it was produced by a later one. Consuming that output is exactly
       // the unprovable supply this step exists to refuse.
-      git(join(fixture.repo, "vendor", "pi-koe"), ["checkout", "-q", fixture.piKoeSecond]);
-      assert.equal(git(join(fixture.repo, "vendor", "pi-koe"), ["rev-parse", "HEAD"]), fixture.piKoeSecond);
+      git(join(fixture.repo, "vendor", "magic-context"), ["checkout", "-q", fixture.magicContextSecond]);
+      assert.equal(
+        git(join(fixture.repo, "vendor", "magic-context"), ["rev-parse", "HEAD"]),
+        fixture.magicContextSecond,
+      );
 
       const result = await runPin(fixture);
       const log = readFileSync(fixture.logPath, "utf8");
@@ -316,14 +322,14 @@ test(
       assert.match(
         log,
         new RegExp(
-          `submodule_mismatch: .*vendor\\\\pi-koe pin=${fixture.piKoePin} checkout=${fixture.piKoeSecond}`,
+          `submodule_mismatch: .*vendor\\\\magic-context pin=${fixture.magicContextPin} checkout=${fixture.magicContextSecond}`,
           "u",
         ),
         `the drift must name both commits; the pin said:\n${log.slice(-3000)}`,
       );
-      assert.match(log, /pi_koe_node_modules_unavailable: .*examined \d+ checkout\(s\)/u);
+      assert.match(log, /magic_context_dist_unavailable: .*examined \d+ checkout\(s\)/u);
       assert.equal(result.code, 1, `the pin must refuse; it said:\n${result.output.slice(-2000)}`);
-      assert.match(log, /DONE-PIN-FAIL \(a submodule dependency install the pin needs is not on this machine\)/u);
+      assert.match(log, /DONE-PIN-FAIL \(a submodule build output the pin needs is not on this machine\)/u);
       assert.ok(!log.includes("=== 3. host/node_modules"), "the pin ran past the unproven install into §3");
       assert.doesNotMatch(log, /DONE-PIN$/mu);
     } finally {
@@ -336,7 +342,10 @@ test(
 
 test(
   "a pin run FROM a bare worktree takes the install and the dist from the main worktree, by proof",
-  { skip: NON_WINDOWS, timeout: 300_000 },
+  {
+    skip: NON_WINDOWS,
+    timeout: 300_000,
+  },
   async () => {
     const root = canonicalTestRoot("gb-pin-from-worktree-");
     let fixture;
@@ -345,7 +354,7 @@ test(
       fixture = await seedPinnedRepo(root);
       const main = fixture.repo;
       // The round31/round32 recipe (`.tmp/lane-round31.md` §5): run the kit FROM a detached worktree at
-      // the same commit. Its own `vendor/{pi-koe,magic-context}` are EMPTY stubs - that is what round32's
+      // the same commit. Its own `vendor/magic-context` is an EMPTY stub - that is what round32's
       // pin junctioned into the stage, and what killed its generation build on a missing module - so the
       // install and the dist can only come from the main worktree, and only through this step's proof.
       // (The recipe also junctions the three `node_modules` by hand; the fixture commits those as
@@ -353,7 +362,7 @@ test(
       lane = join(root, "lane");
       git(main, ["worktree", "add", "--detach", lane, "HEAD"]);
       assert.deepEqual(
-        readdirSync(join(lane, "vendor", "pi-koe")),
+        readdirSync(join(lane, "vendor", "magic-context")),
         [],
         "the lane worktree must start with an empty submodule",
       );
@@ -366,16 +375,12 @@ test(
         0,
         `the pin must succeed from a bare worktree; it said:\n${result.output.slice(-3000)}`,
       );
-      assert.match(log, new RegExp(`submodule_supplied: vendor/pi-koe ${fixture.piKoePin} \\(\\d+ files\\)`, "u"));
-      assert.match(log, new RegExp(`pi_koe_node_modules_absent: ${lane.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}`, "u"));
       assert.match(
         log,
-        new RegExp(
-          `pi_koe_node_modules_junctioned: ${main.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&")}\\\\vendor\\\\pi-koe\\\\node_modules`,
-          "u",
-        ),
-        `the install must come from the checkout that is at the recorded commit:\n${log.slice(-3000)}`,
+        new RegExp(`submodule_supplied: vendor/magic-context ${fixture.magicContextPin} \\(\\d+ files\\)`, "u"),
       );
+      assert.match(log, /voice_dist_compiled: voice-protocol exit=0/u);
+      assert.match(log, /voice_dist_compiled: voice-gateway exit=0/u);
       assert.match(
         log,
         new RegExp(
@@ -383,7 +388,6 @@ test(
           "u",
         ),
       );
-      assert.match(log, /pi_koe_dist_compiled: voice-gateway exit=0/u);
       assert.match(log, /DONE-PIN$/mu);
     } finally {
       if (fixture) {

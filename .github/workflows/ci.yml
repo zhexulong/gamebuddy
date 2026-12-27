@@ -24,9 +24,10 @@ jobs:
     # takes about 23 minutes on the hosted Windows runner and the preceding gates add about 15.
     timeout-minutes: 120
     steps:
-      # vendor/magic-context and vendor/pi-koe are git submodules (d8bf059,
-      # 00e7640) and the steps below install and build inside both. A fresh
-      # checkout without `submodules: recursive` leaves them empty.
+      # vendor/magic-context is a git submodule (d8bf059) and the steps below
+      # install and build inside it. packages/voice and packages/voice-protocol
+      # are ordinary workspace packages. A fresh checkout without
+      # `submodules: recursive` leaves vendor/magic-context empty.
       - uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -56,16 +57,6 @@ jobs:
       # `npm_config_verify_deps_before_run: "false"` on the step did not stop it - the install still ran - so the
       # ordering is fixed structurally: this script calls `bun` directly and no pnpm process decides anything first.
       - run: node tools/build-magic-context.mjs
-      # pi-koe is the Voice repository mounted as vendor/pi-koe (git submodule)
-      # and is a pnpm workspace of its own, so the root install does not install
-      # it. Its protocol package must exist BEFORE the root install: the root
-      # `pnpm install` snapshots the `file:` dependency into the pnpm store AT
-      # RESOLUTION TIME, and `dist/` is gitignored in the submodule, so a fresh
-      # checkout snapshots a store copy with no dist. The same ordering is what
-      # release-windows.yml already needed for the identical reason.
-      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
-      - run: pnpm run build
-        working-directory: vendor/pi-koe/packages/voice-protocol
       # The gate runs AFTER the install, because the installed copy is what the compiler reads and it does not exist
       # before the install. Before the fix, pnpm installed the workspace ahead of the vendor build, so that copy was
       # captured from a tree with no `dist/` - measured in run 42463460197, where a gate reading the SOURCE tree said
@@ -221,8 +212,8 @@ jobs:
       # step finally executed - it never had before, because the knip gate died ahead of it.
       # Bounded generously, on the measured work (45-60 minutes locally): the companion-host suite runs
       # here, and a step timeout is what keeps a future stall inside this step nameable. The voice-gateway
-      # job owns vendor/pi-koe's `test:all`, so this step names the host package directly instead of
-      # repeating the vendor protocol suite in both jobs.
+      # job owns packages/voice's `test:all`, so this step names the host package directly instead of
+      # repeating the voice protocol suite in both jobs.
       - run: pnpm --filter @gamebuddy/companion-host test
         timeout-minutes: 90
         env:
@@ -276,11 +267,9 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       - run: node tools/build-magic-context.mjs
-      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
-      - run: pnpm run build
-        working-directory: vendor/pi-koe/packages/voice-protocol
-      - run: pnpm --dir vendor/pi-koe run build
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamebuddy/voice-protocol build
+      - run: pnpm --filter @gamebuddy/voice build
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -314,11 +303,9 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       - run: node tools/build-magic-context.mjs
-      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
-      - run: pnpm run build
-        working-directory: vendor/pi-koe/packages/voice-protocol
-      - run: pnpm --dir vendor/pi-koe run build
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamebuddy/voice-protocol build
+      - run: pnpm --filter @gamebuddy/voice build
       - run: pnpm --filter @gamebuddy/dialogue-web build
       - uses: actions/setup-dotnet@v4
         with:
@@ -367,8 +354,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      # Installing needs the submodules: `pnpm install` walks the workspace, and `vendor/magic-context` and
-      # `vendor/pi-koe` are submodules. Without this the install failed with ENOENT on `vendor/…` before a
+      # Installing needs the submodule: `pnpm install` walks the workspace, and `vendor/magic-context` is a
+      # submodule. Without this the install failed with ENOENT on `vendor/...` before a
       # single gate could run.
       - uses: actions/checkout@v4
         with:
@@ -385,21 +372,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      # The same prerequisite chain the `host` job runs, in the same order - and the order is the point.
-      # `build:test` compiles the test project, which imports `@gamebuddy/voice-protocol`; that package is a
-      # `file:` dependency into `vendor/pi-koe`, a submodule with its own lockfile and a gitignored `dist/`.
-      # The root `pnpm install` snapshots the `file:` dependency into the pnpm store *at resolution time*, so
-      # the protocol package has to be BUILT before that install runs, or the snapshot has no `dist/` and the
-      # compile fails with `Cannot find module '@gamebuddy/voice-protocol'`.
+      # The same prerequisite chain the `host` job runs. `build:test` compiles the test project, which imports
+      # `@gamebuddy/voice-protocol`; the protocol package is a workspace member whose `dist/` is gitignored,
+      # so it is built here from source before the Host test artifact is compiled.
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       # See the `host` job: `pnpm build:magic-context` installs the workspace before the build it depends on.
       - run: node tools/build-magic-context.mjs
-      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
-      - run: pnpm run build
-        working-directory: vendor/pi-koe/packages/voice-protocol
-      - run: pnpm run build
-        working-directory: vendor/pi-koe
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamebuddy/voice-protocol build
+      - run: pnpm --filter @gamebuddy/voice build
       # See the `host` job: the gate reads the installed copy, which the install above creates.
       - run: node gates/arch/check-vendor-build-artifacts.mjs
       - run: pnpm check:dist-runtime-exports
@@ -524,19 +505,15 @@ jobs:
         with:
           node-version: 24.13.0
           cache: pnpm
-      # pi-koe is the split-out Voice repository (git submodule). It is a
-      # pnpm workspace of its own: the gateway consumes an independently
-      # compiled and tested protocol there, not through the main workspace.
+      # Voice lives in the workspace packages packages/voice-protocol and
+      # packages/voice. The gateway consumes an independently compiled and
+      # tested protocol package.
       - run: pnpm install --frozen-lockfile
-        working-directory: vendor/pi-koe
-      - run: pnpm run build:protocol
-        working-directory: vendor/pi-koe
-      - run: pnpm run build
-        working-directory: vendor/pi-koe
-      - run: pnpm run test
-        working-directory: vendor/pi-koe
-      - run: pnpm run typecheck
-        working-directory: vendor/pi-koe
+      - run: pnpm --filter @gamebuddy/voice-protocol build
+      - run: pnpm --filter @gamebuddy/voice-protocol test
+      - run: pnpm --filter @gamebuddy/voice build
+      - run: pnpm --filter @gamebuddy/voice test
+      - run: pnpm --filter @gamebuddy/voice typecheck
 
   stardew-scaffold:
     runs-on: windows-latest
@@ -549,8 +526,8 @@ jobs:
       GAMEBUDDY_STARDEW_GAME_PATH: ${{ vars.GAMEBUDDY_STARDEW_GAME_PATH }}
     steps:
       # The root `pnpm install --frozen-lockfile` below resolves host's
-      # `file:../vendor/pi-koe/packages/voice-protocol` dependency, so this job
-      # needs the submodule checked out too.
+      # workspace and submodule dependencies, so this job needs
+      # vendor/magic-context checked out too.
       - uses: actions/checkout@v4
         with:
           submodules: recursive

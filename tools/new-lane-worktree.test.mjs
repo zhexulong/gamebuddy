@@ -27,18 +27,14 @@ function manifest(inputs) {
 }
 
 test("a submodule package whose dist the lane lacks is listed for copying, and one that has it is not", () => {
-  const packages = [
-    "vendor/magic-context/packages/cli",
-    "vendor/magic-context/packages/pi-plugin",
-    "vendor/pi-koe/packages/voice-protocol",
-  ];
+  const packages = ["vendor/magic-context/packages/cli", "vendor/magic-context/packages/pi-plugin"];
   const copies = planVendoredDistCopies({
     packages,
     laneHasDist: (directory) => directory === "vendor/magic-context/packages/cli",
   });
   assert.deepEqual(
     copies.map((entry) => entry.package),
-    ["vendor/magic-context/packages/pi-plugin", "vendor/pi-koe/packages/voice-protocol"],
+    ["vendor/magic-context/packages/pi-plugin"],
     "every vendored package the lane cannot resolve must be copied; the compiler reports these as missing modules",
   );
   assert.deepEqual(copies[0], {
@@ -49,7 +45,7 @@ test("a submodule package whose dist the lane lacks is listed for copying, and o
 });
 
 test("a lane that already carries every vendored dist copies nothing", () => {
-  const packages = ["vendor/pi-koe/packages/voice-protocol"];
+  const packages = ["vendor/magic-context/packages/pi-plugin"];
   assert.deepEqual(planVendoredDistCopies({ packages, laneHasDist: () => true }), []);
 });
 

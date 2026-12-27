@@ -21,11 +21,9 @@
 #   - integrations/stardew/bin/Release/net6.0   built fresh in the build phase (never copied)
 #
 # Checked out IN the worktree, at the commits the pin records (never junctioned from a checkout):
-#   - vendor/{pi-koe,magic-context}      submodule gitlinks (section 2), supplied by `git submodule update
+#   - vendor/magic-context                submodule gitlink (section 2), supplied by `git submodule update
 #                                        --init` when the fresh worktree holds the empty stub
-#   - vendor/pi-koe/node_modules         junction from a checkout whose pi-koe is at the recorded
-#                                        commit; the tsc + esbuild install the compiles resolve from
-#   - vendor/pi-koe/dist, packages/voice-protocol/dist   compiled here from the pinned source (section 2b)
+#   - packages/voice-protocol/dist, packages/voice/dist   compiled here from the pinned workspace source (section 2b)
 #   - vendor/magic-context/packages/pi-plugin/dist       copied from a checkout at the recorded commit
 #                                        with a clean source tree, and the proof is printed (section 2b)
 param(
@@ -140,13 +138,13 @@ Log "=== 2. submodules: the pin's gitlinks, supplied before anything junctions o
 # directory. Until 2026-11-25 this step junctioned that empty directory from the materialization source,
 # which is empty whenever the kit is run FROM a bare worktree (the reusable recipe in
 # `.tmp/lane-round31.md` section 5, which round32 followed). The first sign was then
-#   ERR_MODULE_NOT_FOUND .../vendor/pi-koe/scripts/build-release-artifact.mjs
+#   ERR_MODULE_NOT_FOUND .../vendor/magic-context/packages/pi-plugin/dist/index.js
 # at generation-build step 4 - four steps and ~200 s below the empty directory - and two live rounds
 # were spent on it. A pin step that cannot tell "empty checkout" from "broken module" costs a round,
 # so every gitlink in the pinned tree is asserted HERE, before section 3 or section 4 builds anything.
 # A linked worktree keeps its own module clone (`git worktree list` + `git submodule status` in the
-# main checkout stay untouched), so the supply clones once per pin: measured 32 s for both submodules
-# from cold, at the recorded commits c212554f / d4bc32df.
+# main checkout stay untouched), so the supply clones once per pin: measured 32 s for the
+# vendor/magic-context submodule from cold at its recorded commit.
 $submodules = @()
 foreach ($line in @(git -C $Worktree ls-tree -r $resolved)) {
   if ($line -match '^160000 commit ([0-9a-f]{40})\t(.+)$') {
@@ -185,21 +183,20 @@ foreach ($sub in $submodules) {
   else { Log ("  submodule_present: " + $sub.path + " " + $head + " (" + $files + " files)") }
 }
 
-Log "=== 2b. submodule dependency installs and build outputs: proven, then supplied ==="
+Log "=== 2b. vendored build outputs and workspace compile outputs: proven, then supplied ==="
 # A submodule checkout carries source only. Its `node_modules` and its `dist` are gitignored, so neither
-# arrives with `git submodule update --init`, and all four of these are inputs of the generation build:
-#   vendor/pi-koe/node_modules                          tsc + esbuild (the compiles below, and the release
-#                                                       bundle host/scripts/build-production-artifact.mjs
-#                                                       imports from vendor/pi-koe/scripts)
-#   vendor/pi-koe/dist, packages/voice-protocol/dist     the bundle's entry sources
+# arrives with `git submodule update --init`:
 #   vendor/magic-context/packages/pi-plugin/dist         manifest-compared by the generation build against
 #                                                       the shipped node_modules/@cortexkit/pi-magic-context
-# Measured 2026-11-25 (round32): supplying them was three hand steps; the pin must supply them, and each
-# is only worth anything when it is PROVEN to come from the source the pin records - a dist built from a
-# different commit is an overlay nobody can see. So the candidates are the two checkouts an operator holds
-# (`-Repo` and this repository's main worktree), a candidate is accepted only at the recorded sha (and, for
-# the copied build output, only with a clean source tree), and a rejected candidate is named with the
-# reading that rejected it.
+# packages/voice-protocol and packages/voice are ordinary workspace members; their gitignored dist/
+# outputs are compiled here from the pinned tree so the build phase's host typecheck and generation
+# build read declarations produced by this commit.
+# Measured 2026-11-25 (round32): supplying the vendored output was a hand step; the pin must supply it,
+# and it is only worth anything when it is PROVEN to come from the source the pin records - a dist built
+# from a different commit is an overlay nobody can see. So the candidates are the two checkouts an
+# operator holds (`-Repo` and this repository's main worktree), a candidate is accepted only at the
+# recorded sha and, for the copied build output, only with a clean source tree, and a rejected candidate
+# is named with the reading that rejected it.
 $checkouts = @([System.IO.Path]::GetFullPath($Repo))
 # The main worktree is the OTHER checkout an operator deliberately holds, and `git worktree list` prints it
 # first. Sibling lane worktrees are deliberately NOT in this population: their submodule state is another
@@ -219,55 +216,51 @@ function GitlinkSha($path) {
   return ""
 }
 
-$piKoeSha = GitlinkSha 'vendor/pi-koe'
-if ($piKoeSha) {
-  $install = Join-Path $Worktree "vendor\pi-koe\node_modules"
-  if (Test-Path $install) {
-    Log ("  pi_koe_node_modules_already_present: " + $install)
-  } else {
-    $source = ""
-    foreach ($checkout in $checkouts) {
-      $candidate = Join-Path $checkout "vendor\pi-koe\node_modules"
-      if (-not (Test-Path (Join-Path $candidate "typescript\lib\tsc.js")) -or -not (Test-Path (Join-Path $candidate "esbuild\package.json"))) {
-        Log ("  pi_koe_node_modules_absent: " + $checkout)
-        continue
-      }
-      $candidateSha = SubmoduleHead (Join-Path $checkout "vendor\pi-koe")
-      if ($candidateSha -ne $piKoeSha) {
-        LogSubmoduleMismatch (Join-Path $checkout "vendor\pi-koe") $piKoeSha $candidateSha
-        continue
-      }
-      $source = $candidate
-      break
-    }
-    if (-not $source) {
-      Log ("  pi_koe_node_modules_unavailable: no checkout of this repository holds vendor\pi-koe\node_modules with typescript + esbuild while its vendor/pi-koe is at the commit this pin records (" + $piKoeSha + "); examined " + $checkouts.Count + " checkout(s)")
-      Log ("  remedy: once, in a checkout whose `"git -C <checkout>/vendor/pi-koe rev-parse HEAD`" is " + $piKoeSha + ", run `"pnpm --dir vendor/pi-koe install`"")
-      Log "DONE-PIN-FAIL (a submodule dependency install the pin needs is not on this machine)"
-      exit 1
-    }
-    LinkDir $source $install
-    Log ("  pi_koe_node_modules_junctioned: " + $source + " -> " + $install + " (that checkout's pi-koe is at " + $piKoeSha + ", the commit this pin records)")
+# packages/voice-protocol and packages/voice are workspace members in the pinned tree. Their
+# gitignored dist/ outputs are compiled here from the pinned source so the build phase's host
+# typecheck (which imports @gamebuddy/voice-protocol) reads declarations from this commit.
+$voiceRoot = Join-Path $Worktree "packages\voice"
+$protocolRoot = Join-Path $Worktree "packages\voice-protocol"
+if ((Test-Path (Join-Path $voiceRoot "tsconfig.json")) -and (Test-Path (Join-Path $protocolRoot "tsconfig.json"))) {
+  $tsc = ""
+  $tscCandidates = @((Join-Path $voiceRoot "node_modules\typescript\lib\tsc.js"))
+  foreach ($checkout in $checkouts) {
+    $tscCandidates += (Join-Path $checkout "packages\voice\node_modules\typescript\lib\tsc.js")
   }
-  $tsc = Join-Path $install "typescript\lib\tsc.js"
-  if (-not (Test-Path $tsc)) {
-    Log ("  pi_koe_typescript_missing: " + $tsc + " (the pi-koe dependency install must carry its own typescript devDependency)")
-    Log "DONE-PIN-FAIL (the pin cannot compile the pi-koe submodule)"
+  foreach ($checkout in $checkouts) {
+    $tscCandidates += (Join-Path $checkout "host\node_modules\typescript\lib\tsc.js")
+  }
+  foreach ($candidate in $tscCandidates) {
+    if (Test-Path $candidate) { $tsc = $candidate; break }
+  }
+  if (-not $tsc) {
+    Log ("  voice_typescript_missing: no typescript install in the pinned worktree or the examined checkouts [" + ($tscCandidates -join ', ') + "]")
+    Log "DONE-PIN-FAIL (the pin cannot compile the voice workspace packages)"
     exit 1
   }
-  # WHY NOT `pnpm --dir vendor/pi-koe run build:all`: pnpm's pre-run install check inspects the junctioned
-  # `vendor/pi-koe/node_modules` and tries to purge it, aborting with
-  # ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY (measured 2026-11-25, round32). It refused rather than
-  # deleted - the safe direction - but it cannot run here. `build:all` is exactly two `tsc --project`
-  # invocations (vendor/pi-koe/package.json: build:protocol, then build), so the pin runs those two
-  # directly, in `build:all`'s order: the gateway's tsconfig imports `@gamebuddy/voice-protocol`, whose
-  # `dist` the first run produces.
-  # EXPIRY: the day `pnpm --dir vendor/pi-koe run build:all` can run against a junctioned node_modules
-  # (pnpm's check learns to skip one), delete this workaround and call that instead - it keeps the build
-  # recipe in the submodule's own package.json instead of in this file.
+  $voiceNm = Join-Path $voiceRoot "node_modules"
+  $protocolLink = Join-Path $voiceNm "@gamebuddy\voice-protocol"
+  if (-not (Test-Path $protocolLink)) {
+    New-Item -ItemType Directory -Force (Split-Path $protocolLink) | Out-Null
+    LinkDir $protocolRoot $protocolLink
+  }
+  foreach ($packageNm in @($voiceNm, (Join-Path $protocolRoot "node_modules"))) {
+    $typesLink = Join-Path $packageNm "@types"
+    if (Test-Path $typesLink) { continue }
+    foreach ($checkout in $checkouts) {
+      foreach ($candidateTypes in @((Join-Path $checkout "packages\voice\node_modules\@types"), (Join-Path $checkout "host\node_modules\@types"))) {
+        if (Test-Path $candidateTypes) {
+          New-Item -ItemType Directory -Force $packageNm | Out-Null
+          LinkDir $candidateTypes $typesLink
+          break
+        }
+      }
+      if (Test-Path $typesLink) { break }
+    }
+  }
   $compiles = @(
-    @{ label = 'voice-protocol'; project = 'vendor\pi-koe\packages\voice-protocol\tsconfig.json'; entry = 'vendor\pi-koe\packages\voice-protocol\dist\index.js' },
-    @{ label = 'voice-gateway'; project = 'vendor\pi-koe\tsconfig.json'; entry = 'vendor\pi-koe\dist\main.js' }
+    @{ label = 'voice-protocol'; project = 'packages\voice-protocol\tsconfig.json'; entry = 'packages\voice-protocol\dist\index.js' },
+    @{ label = 'voice-gateway'; project = 'packages\voice\tsconfig.json'; entry = 'packages\voice\dist\main.js' }
   )
   foreach ($compile in $compiles) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -277,11 +270,11 @@ if ($piKoeSha) {
     $entry = Join-Path $Worktree $compile.entry
     if ($compileExit -ne 0 -or -not (Test-Path $entry)) {
       ($compileOutput | Select-Object -First 12) | ForEach-Object { Log ("  | " + $_) }
-      Log ("  pi_koe_dist_build_failed: " + $compile.label + " (tsc exited " + $compileExit + ", entry " + $compile.entry + " present=" + (Test-Path $entry) + ")")
-      Log "DONE-PIN-FAIL (the pi-koe submodule did not compile from the pinned source)"
+      Log ("  voice_dist_build_failed: " + $compile.label + " (tsc exited " + $compileExit + ", entry " + $compile.entry + " present=" + (Test-Path $entry) + ")")
+      Log "DONE-PIN-FAIL (the voice workspace packages did not compile from the pinned source)"
       exit 1
     }
-    Log ("  pi_koe_dist_compiled: " + $compile.label + " exit=0 entry=" + $compile.entry + " elapsed=" + [int]$sw.Elapsed.TotalSeconds + "s")
+    Log ("  voice_dist_compiled: " + $compile.label + " exit=0 entry=" + $compile.entry + " elapsed=" + [int]$sw.Elapsed.TotalSeconds + "s")
   }
 }
 
@@ -337,6 +330,18 @@ $hostNm = Join-Path $Worktree "host\node_modules"
 New-Item -ItemType Directory -Force $hostNm | Out-Null
 foreach ($child in @(Get-ChildItem (Join-Path $Repo "host\node_modules") -Force)) {
   if ($child.Name -eq 'typescript') { continue }
+  if ($child.Name -eq '@gamebuddy' -and (Test-Path $child.FullName)) {
+    $scopeDir = Join-Path $hostNm '@gamebuddy'
+    New-Item -ItemType Directory -Force $scopeDir | Out-Null
+    foreach ($scopeChild in @(Get-ChildItem $child.FullName -Force)) {
+      if ($scopeChild.Name -eq 'voice-protocol') {
+        LinkDir (Join-Path $Worktree "packages\voice-protocol") (Join-Path $scopeDir 'voice-protocol')
+        continue
+      }
+      LinkDir $scopeChild.FullName (Join-Path $scopeDir $scopeChild.Name)
+    }
+    continue
+  }
   LinkDir $child.FullName (Join-Path $hostNm $child.Name)
 }
 $tsSource = (Resolve-Path (Join-Path $Repo "host\node_modules\typescript")).Path

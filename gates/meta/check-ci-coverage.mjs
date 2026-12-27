@@ -109,7 +109,9 @@ const REGISTER = Object.freeze([
   {
     script: "typecheck:voice-protocol",
     reason: "superseded",
-    detail: "the voice-gateway job already runs pi-koe's own `pnpm run typecheck`, which covers the protocol package",
+    detail:
+      "the voice-gateway job builds and tests the protocol package through workspace filters, and root typecheck's " +
+      "`pnpm --filter @gamebuddy/voice run typecheck:all` compiles the protocol package before typechecking the gateway",
   },
   {
     script: "check:gameplay-capability-catalog",

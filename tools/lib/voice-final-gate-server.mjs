@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 
-// pi-koe is the split-out Voice repository (git submodule).
-import { auditSenseVoiceAssets, SenseVoiceCliAsrProvider } from "../../vendor/pi-koe/dist/sensevoice.js";
-import { startVoiceGateway } from "../../vendor/pi-koe/dist/server.js";
-import { WindowsPttCapture } from "../../vendor/pi-koe/dist/windows-capture.js";
+// Voice runtime is the workspace package `packages/voice`.
+import { auditSenseVoiceAssets, SenseVoiceCliAsrProvider } from "../../packages/voice/dist/sensevoice.js";
+import { startVoiceGateway } from "../../packages/voice/dist/server.js";
+import { WindowsPttCapture } from "../../packages/voice/dist/windows-capture.js";
 
 const [manifestPath, portText] = process.argv.slice(2);
 const token = process.env.GAMEBUDDY_VOICE_TOKEN;

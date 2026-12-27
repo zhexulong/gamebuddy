@@ -111,7 +111,7 @@ export type VoiceView =
  * The MIMO voice personas the picker offers, in the extension's own ids.
  *
  * The set is the vendored Voice extension's `MIMO_TTS_PERSONAS`
- * (vendor/pi-koe/src/mimo.ts:50): dialogue-web cannot import across that
+ * (packages/voice/src/mimo.ts:50): dialogue-web cannot import across that
  * submodule boundary at runtime, so this is the display-time mirror of it and
  * `tests/persona-catalogue-gate.test.mjs` pins the two identical - the list
  * can never drift silently. A persona the extension grows but this UI does not
@@ -125,11 +125,11 @@ export const MIMO_PERSONA_IDS = ["soft_maid", "gentle_maid", "energetic_youth", 
  *
  * The label promises a default, so the product has to name the one it means: a
  * null persona reaches the Voice child as neither a voice nor a persona, and the
- * extension then has nothing to speak with (vendor/pi-koe/src/main.ts:105), which
+ * extension then has nothing to speak with (packages/voice/src/main.ts:105), which
  * is silence rather than a default. `soft_maid` is the catalogue's own companion
  * entry - the 深度求索娘 card persona, the character the product ships and the one
  * every vendor live-run script already falls back to (`GAMEBUDDY_MIMO_PERSONA ??
- * "soft_maid"`, e.g. vendor/pi-koe/scripts/run-player-release-gate.mjs:39) - so the
+ * "soft_maid"`, e.g. packages/voice/scripts/run-player-release-gate.mjs:39) - so the
  * player who accepted voice hears the companion instead of nothing.
  *
  * The type pins it to the mirrored set (a non-member is a compile error) and

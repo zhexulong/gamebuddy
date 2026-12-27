@@ -1,7 +1,7 @@
 /**
  * The repo-wide lint step cannot be read while 87 errors are red.
  *
- * `pnpm lint` (`biome lint tools host/src dialogue-web/src vendor/pi-koe/src`) is red with 88 errors
+ * `pnpm lint` (`biome lint tools host/src dialogue-web/src packages/voice/src`) is red with 88 errors
  * over 70 files, so the number says nothing about the file a lane just touched. The lint step and
  * the formatter step were added to the same CI job in the same commit (`b9650bd9`, 2026-08-21
  * 23:24), and the formatter step ahead of it was a repo-wide red (682 files) until its own ratchet
@@ -48,7 +48,7 @@ import { GATE_TREE_ROOTS } from "../../gates/directories.mjs";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The roots `package.json`'s `lint` script names, unchanged. */
-export const SCOPE = [...GATE_TREE_ROOTS, "host/src", "dialogue-web/src", "vendor/pi-koe/src"];
+export const SCOPE = [...GATE_TREE_ROOTS, "host/src", "dialogue-web/src", "packages/voice/src"];
 const biomeBinary = join(repositoryRoot, "node_modules", "@biomejs", "biome", "bin", "biome");
 
 const baselineFor = (root) => join(root, "tools", "scripts", "lint-baseline.json");

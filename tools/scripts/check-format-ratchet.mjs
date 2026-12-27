@@ -1,7 +1,7 @@
 /**
  * The repo-wide formatter step cannot be read while 682 errors are red.
  *
- * `biome format tools host/src dialogue-web/src vendor/pi-koe/src` is red at HEAD with 682 errors
+ * `biome format tools host/src dialogue-web/src packages/voice/src` is red at HEAD with 682 errors
  * over 1116 files, so the number says nothing about the file a lane just touched - and the CI host
  * job dies at an earlier step, so the line itself has not run in a long time.
  *
@@ -57,7 +57,7 @@ import { GATE_TREE_ROOTS } from "../../gates/directories.mjs";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 /** The roots `package.json`'s `format:check` named before this gate, unchanged. */
-export const SCOPE = [...GATE_TREE_ROOTS, "host/src", "dialogue-web/src", "vendor/pi-koe/src"];
+export const SCOPE = [...GATE_TREE_ROOTS, "host/src", "dialogue-web/src", "packages/voice/src"];
 const biomeBinary = join(repositoryRoot, "node_modules", "@biomejs", "biome", "bin", "biome");
 
 const baselineFor = (root) => join(root, "tools", "scripts", "format-baseline.json");
