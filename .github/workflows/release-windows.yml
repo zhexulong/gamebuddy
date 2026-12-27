@@ -237,7 +237,27 @@ jobs:
           --repository "${{ github.repository }}"
       # No certificate: the artifact is built in the configuration that is allowed to exist unsigned, and the manifest
       # records that it is unsigned. Publication accepts it only because this lane says so - see `--allow-unsigned`.
-      - name: Assemble the player release (unsigned)
+      - name: Build Windows Rust native binaries (helper, setup-rs, desktop-tauri)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+          target: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            host/native-rs/gamebuddy-win-helper -> target
+            desktop/setup-rs -> target
+            desktop-tauri -> target
+      - name: Build Rust release executables (helper, setup-rs, desktop-tauri)
+        shell: pwsh
+        run: |
+          Push-Location host/native-rs/gamebuddy-win-helper
+          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
+          Push-Location desktop/setup-rs
+          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
+          Push-Location desktop-tauri
+          try { cargo build --release --target x86_64-pc-windows-msvc; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } } finally { Pop-Location }
+      - name: Assemble the player release (unsigned Tauri + setup-rs)
         if: env.HAS_SIGNING_CERTIFICATE == 'false'
         run: >-
           node host/scripts/build-release-installer.mjs
@@ -245,6 +265,7 @@ jobs:
           --out desktop/dist/release
           --version "$env:GAMEBUDDY_RELEASE_VERSION"
           --repository "${{ github.repository }}"
+          --shell tauri
           --unsigned
       # The two artifact gates run HERE, not in `ci.yml`, because this is the only job that can satisfy them.
       - name: Verify the generation the release was assembled from
