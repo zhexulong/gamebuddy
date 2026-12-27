@@ -267,6 +267,8 @@ function createWindowAndSeamHelpers({ repoRoot, recordFact }) {
       "input,button,select,textarea,option,optgroup,svg,img,canvas,video,audio,br,hr,progress,meter,script,style,link,meta,[role='button'],[role='textbox'],[role='combobox']";
     const nonTransparent = (color) => {
       if (!color || color === "transparent") return false;
+      const slash = /\/\s*([0-9.]+)\s*\)/u.exec(color);
+      if (slash !== null) return parseFloat(slash[1]) > 0;
       const match = /rgba?\(([^)]+)\)/u.exec(color);
       if (match === null) return true;
       const parts = match[1].split(",").map((part) => parseFloat(part.trim()));
@@ -281,7 +283,7 @@ function createWindowAndSeamHelpers({ repoRoot, recordFact }) {
       ];
       return sides.some(
         ([width, borderStyle, color]) =>
-          parseFloat(width) >= 1 && borderStyle !== "none" && borderStyle !== "hidden" && nonTransparent(color),
+          parseFloat(width) > 0 && borderStyle !== "none" && borderStyle !== "hidden" && nonTransparent(color),
       );
     };
     const allElements = [...document.querySelectorAll("body *")];
