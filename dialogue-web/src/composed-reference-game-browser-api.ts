@@ -1349,7 +1349,7 @@ export function createComposedReferenceGameBrowserApi(
       // The composed broker's own session token, for the routes that need one. Both halves publish the same
       // value when both are here (`validateComposedReferenceGameRoot` refuses a pair that disagrees), so a root
       // whose Chat half could not be read still hands this client the session the Game route is bound to.
-      csrfToken = root.chat?.csrfToken ?? root.game?.csrfToken;
+      csrfToken = root.platform?.csrfToken ?? root.chat?.csrfToken ?? root.game?.csrfToken;
       return root;
     },
     async readState(): Promise<ComposedReferenceGameBrowserRootV1> {
@@ -1359,7 +1359,7 @@ export function createComposedReferenceGameBrowserApi(
         { method: "GET" },
         validateComposedReferenceGameRoot,
       );
-      csrfToken = root.chat?.csrfToken ?? root.game?.csrfToken;
+      csrfToken = root.platform?.csrfToken ?? root.chat?.csrfToken ?? root.game?.csrfToken;
       return root;
     },
     async renewSession(): Promise<ComposedSessionRenewalV1> {

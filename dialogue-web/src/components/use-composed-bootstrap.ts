@@ -22,8 +22,8 @@ import { PANEL_PARAM } from "../composed-surface-route";
 import { applyDocumentLocale, type Locale, type Messages, messages, persistLocale } from "../i18n";
 import {
   type BrowserTurnV1,
-  createReferencePipelineApi,
   type ReferencePipelineApi,
+  type TavernStateSnapshotV1,
   TavernProblemError,
   TavernProtocolError,
 } from "../reference-pipeline-api";
@@ -34,9 +34,15 @@ import {
   ReferencePipelineSessionError,
 } from "../reference-pipeline-session";
 import {
+  createSessionCoordinatedComposedApi,
+  createSessionCoordinatedReferencePipelineApi,
+  sessionTokensFromComposedRoot,
+} from "./session-coordinated-clients";
+import {
+  SessionRenewalFailedError,
   createSessionRotationCoordinator,
-  type SessionRenewalFailedError,
   type SessionRotationCoordinator,
+  type SessionTokens,
 } from "./session-rotation-coordinator";
 import type { ViewState } from "./composed-reference-game-view";
 
@@ -121,6 +127,37 @@ function sessionExpiryOf(root: ComposedReferenceGameBrowserRootV1): number | nul
   );
 }
 
+function applyRenewedSession(
+  current: ViewState,
+  csrfToken: string,
+  expiresAtMs: number,
+  freshChat?: TavernStateSnapshotV1 | null,
+): ViewState {
+  if (current.kind !== "ready") return current;
+  const baseRoot = rootWithRenewedSession(current.root, csrfToken, expiresAtMs);
+  const renewedChat =
+    freshChat == null
+      ? baseRoot.chat
+      : Object.freeze({ ...freshChat, csrfToken, browserSession: Object.freeze({ expiresAtMs }) });
+  const nextRoot = freshChat == null ? baseRoot : Object.freeze({ ...baseRoot, chat: renewedChat });
+  if (current.session === null || renewedChat == null) {
+    return { ...current, root: nextRoot };
+  }
+  try {
+    return { ...current, root: nextRoot, session: current.session.applySnapshot(renewedChat) };
+  } catch (error) {
+    throw new SessionRenewalFailedError("retry_failed", {
+      message: "renewed session no longer matches the mounted conversation",
+      causeCode: error instanceof ReferencePipelineSessionError ? error.code : "state_reconciliation_required",
+      cause: error,
+    });
+  }
+}
+
+export function applyRenewedSessionToView(current: ViewState, csrfToken: string, expiresAtMs: number): ViewState {
+  return applyRenewedSession(current, csrfToken, expiresAtMs, null);
+}
+
 export type ComposedBootstrap = Readonly<{
   view: ViewState;
   viewRef: RefObject<ViewState>;
@@ -161,8 +198,7 @@ export function useComposedBootstrap(
   localeRef: RefObject<Locale>,
   setPreview: Dispatch<SetStateAction<ComposedPreviewV1 | null>>,
 ): ComposedBootstrap {
-  const composedApiRef = useRef(createComposedReferenceGameBrowserApi());
-  const tavernApiRef = useRef(createReferencePipelineApi());
+  const rawComposedApiRef = useRef(createComposedReferenceGameBrowserApi());
   const [view, setView] = useState<ViewState>({ kind: "loading" });
   const viewRef = useRef<ViewState>({ kind: "loading" });
   const cancelledRef = useRef(false);
@@ -181,61 +217,80 @@ export function useComposedBootstrap(
   const [pollFailure, setPollFailure] = useState<PendingSubmission | null>(null);
   const [sessionRenewalFailure, setSessionRenewalFailure] = useState<SessionRenewalFailedError | null>(null);
   const renewedExpiryRef = useRef<number | null>(null);
-  const [sessionCoordinator] = useState<SessionRotationCoordinator>(() =>
-    createSessionRotationCoordinator({
-      refreshRoot: async () => {
-        const renewed = await composedApiRef.current.renewSession();
-        renewedExpiryRef.current = renewed.expiresAtMs;
-        return {
-          platformCsrfToken: renewed.csrfToken,
-          chatCsrfToken: renewed.csrfToken,
-        };
-      },
-    }),
-  );
 
   const commit = useCallback((next: ViewState): void => {
     viewRef.current = next;
     setView(next);
   }, []);
 
+  const [sessionCoordinator] = useState<SessionRotationCoordinator>(() =>
+    createSessionRotationCoordinator({
+      refreshRoot: async (): Promise<SessionTokens> => {
+        const root = await rawComposedApiRef.current.readState();
+        const tokens = sessionTokensFromComposedRoot(root);
+        if (tokens === null) {
+          throw new SessionRenewalFailedError("missing_tokens", {
+            message: "renewed session carried no CSRF token",
+            causeCode: "missing_tokens",
+          });
+        }
+        const expiresAtMs = sessionExpiryOf(root);
+        if (expiresAtMs === null) {
+          throw new SessionRenewalFailedError("refresh_failed", {
+            message: "renewed session carried no expiry",
+            causeCode: "missing_session_expiry",
+          });
+        }
+        renewedExpiryRef.current = expiresAtMs;
+        const current = viewRef.current;
+        if (current.kind === "ready") {
+          commit(applyRenewedSession(current, tokens.platformCsrfToken, expiresAtMs, root.chat));
+        }
+        return tokens;
+      },
+    }),
+  );
+  const [composedApi] = useState(() =>
+    createSessionCoordinatedComposedApi(rawComposedApiRef.current, sessionCoordinator),
+  );
+  const composedApiRef = useRef(composedApi);
+  const [tavernApi] = useState(() => createSessionCoordinatedReferencePipelineApi(sessionCoordinator));
+  const tavernApiRef = useRef(tavernApi);
+
   const renewOnce = useCallback(async (): Promise<void> => {
     if (cancelledRef.current) return;
     try {
+      const renewed = await rawComposedApiRef.current.renewSession();
+      if (cancelledRef.current) return;
+      renewedExpiryRef.current = renewed.expiresAtMs;
       const tokens = await sessionCoordinator.refreshSession();
       if (cancelledRef.current) return;
       const current = viewRef.current;
       const expiresAtMs = renewedExpiryRef.current;
       if (current.kind === "ready" && expiresAtMs !== null) {
-        const nextRoot = rootWithRenewedSession(current.root, tokens.platformCsrfToken, expiresAtMs);
-        commit({
-          ...current,
-          root: nextRoot,
-          session:
-            current.session === null || nextRoot.chat == null
-              ? current.session
-              : createReferencePipelineSession(nextRoot.chat),
-        });
+        commit(applyRenewedSessionToView(current, tokens.platformCsrfToken, expiresAtMs));
       }
       setSessionRenewalFailure(null);
     } catch (error) {
       if (cancelledRef.current) return;
-      setSessionRenewalFailure(error as SessionRenewalFailedError);
+      setSessionRenewalFailure(
+        error instanceof SessionRenewalFailedError
+          ? error
+          : new SessionRenewalFailedError("refresh_failed", { cause: error }),
+      );
     }
   }, [commit, sessionCoordinator]);
 
-  const platformCsrfToken = view.kind === "ready" ? (view.root.platform?.csrfToken ?? null) : null;
+  const activeTokens = view.kind === "ready" ? sessionTokensFromComposedRoot(view.root) : null;
+  const platformCsrfToken = activeTokens?.platformCsrfToken ?? null;
+  const chatCsrfToken = activeTokens?.chatCsrfToken ?? null;
   useEffect(() => {
-    if (platformCsrfToken === null) return;
+    if (platformCsrfToken === null || chatCsrfToken === null) return;
     const current = sessionCoordinator.getTokens();
-    if (
-      current !== null &&
-      current.platformCsrfToken === platformCsrfToken &&
-      current.chatCsrfToken === platformCsrfToken
-    )
+    if (current !== null && current.platformCsrfToken === platformCsrfToken && current.chatCsrfToken === chatCsrfToken)
       return;
-    sessionCoordinator.setTokens({ platformCsrfToken, chatCsrfToken: platformCsrfToken });
-  }, [platformCsrfToken, sessionCoordinator]);
+    sessionCoordinator.setTokens({ platformCsrfToken, chatCsrfToken });
+  }, [platformCsrfToken, chatCsrfToken, sessionCoordinator]);
 
   const activeSessionExpiry = view.kind === "ready" ? sessionExpiryOf(view.root) : null;
   useEffect(() => {

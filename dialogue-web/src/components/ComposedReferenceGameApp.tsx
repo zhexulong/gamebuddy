@@ -45,11 +45,12 @@ import { newIdempotencyKey } from "./composed-reference-game-view";
 import { createDraftMutation, type DraftNotice } from "./draft-mutation";
 import { GameSurface } from "./GameSurface";
 import { MemorySurface } from "./MemorySurface";
-import { ChatsSurfacePanel, createManagementPipelineApi } from "./management-surface-panels";
+import { ChatsSurfacePanel } from "./management-surface-panels";
 import { type ChatMutationKind, createMessageMutation, type MessageMutationOutcome } from "./message-mutation";
 import { PresetAssemblySurface } from "./PresetAssemblySurface";
 import { ProblemView } from "./ProblemView";
 import { SessionRenewalBanner } from "./SessionRenewalBanner";
+import { createSessionCoordinatedManagementPipelineApi } from "./session-coordinated-clients";
 import { SettingsSurface } from "./SettingsSurface";
 import { SkipLink } from "./SkipLink";
 import { LEADING_SURFACE_COUNT, surfaceBarEntries } from "./surface-bar-entries";
@@ -196,8 +197,9 @@ export function ComposedReferenceGameApp() {
   // broker session, so the library, the Persona/Scenario/Greeting records, the
   // reviewed card import and the Chat, Memory, World Info and Settings panels are
   // the real ones rather than a second implementation (design/28 §2, design/104 §2).
-  const managementPipelineApiRef = useRef(
-    createManagementPipelineApi(fetch, (observation) => {
+  const bootstrap = useComposedBootstrap(localeRef, setPreview);
+  const [managementPipelineApi] = useState(() =>
+    createSessionCoordinatedManagementPipelineApi(bootstrap.sessionCoordinator, (observation) => {
       // The opt-in, content-free operation-observation hook the removed
       // management surface owned, preserved verbatim (same fragment parameter,
       // same storage key). The Tavern release live gate consumes the mapping
@@ -211,6 +213,7 @@ export function ComposedReferenceGameApp() {
       sessionStorage.setItem(key, JSON.stringify([...current, observation]));
     }),
   );
+  const managementPipelineApiRef = useRef(managementPipelineApi);
 
   useEffect(() => {
     applyDocumentLocale(localeRef.current);
@@ -245,7 +248,6 @@ export function ComposedReferenceGameApp() {
     setActiveDrawer("none");
   };
 
-  const bootstrap = useComposedBootstrap(localeRef, setPreview);
   const {
     view,
     viewRef,
