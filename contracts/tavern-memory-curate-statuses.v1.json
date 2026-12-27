@@ -1,0 +1,17 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The five outcomes a memory curate request reports to the browser, owned by the Tavern browser contract's curate status union.",
+  "members": ["completed", "not_applicable", "busy", "unavailable", "failed"],
+  "outputs": {
+    "typebox": {
+      "path": "host/src/tavern/browser-contract/memory-curate-statuses.generated.ts",
+      "symbol": "TavernMemoryCurateStatusV1Schema",
+      "type": "TavernMemoryCurateStatusV1"
+    },
+    "ts": {
+      "path": "dialogue-web/src/memory-curate-statuses.generated.ts",
+      "symbol": "MEMORY_CURATE_STATUSES",
+      "type": "TavernMemoryCurateStatusV1"
+    }
+  }
+}

@@ -2959,6 +2959,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1000
+          },
+          "expectedPlayerId": {
+            "type": "string",
+            "description": "Optional multiplayer player id copied from `otherFarmers[].playerId`. When supplied, the body resolves that player's LIVE tile at execution time instead of failing on a stale snapshot tile.",
+            "resolvedAtExecution": true,
+            "minLength": 1,
+            "maxLength": 128
           }
         },
         "outputFacts": {},

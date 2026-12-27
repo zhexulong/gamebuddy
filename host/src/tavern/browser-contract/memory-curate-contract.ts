@@ -1,4 +1,7 @@
 import { type Static, type TSchema, Type } from "typebox";
+import { TavernMemoryCurateStatusV1Schema } from "./memory-curate-statuses.generated.js";
+export { TavernMemoryCurateStatusV1Schema };
+export type { TavernMemoryCurateStatusV1 } from "./memory-curate-statuses.generated.js";
 
 const Revision = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 const strictObject = <T extends Record<string, TSchema>>(properties: T) =>
@@ -27,13 +30,6 @@ export const TavernMemoryCuratePreferenceCommandV1Schema = strictObject({
   expectedRevision: Revision,
   autoEnabled: Type.Boolean(),
 });
-export const TavernMemoryCurateStatusV1Schema = Type.Union([
-  Type.Literal("completed"),
-  Type.Literal("not_applicable"),
-  Type.Literal("busy"),
-  Type.Literal("unavailable"),
-  Type.Literal("failed"),
-]);
 export const TavernMemoryCurateCommandV1Schema = strictObject({});
 export const TavernMemoryCurateResultV1Schema = strictObject({
   status: TavernMemoryCurateStatusV1Schema,
@@ -45,7 +41,6 @@ export const TavernMemoryCurateResultV1Schema = strictObject({
 
 export type TavernMemoryCuratePreferenceV1 = Static<typeof TavernMemoryCuratePreferenceV1Schema>;
 export type TavernMemoryCuratePreferenceCommandV1 = Static<typeof TavernMemoryCuratePreferenceCommandV1Schema>;
-export type TavernMemoryCurateStatusV1 = Static<typeof TavernMemoryCurateStatusV1Schema>;
 export type TavernMemoryCurateResultV1 = Static<typeof TavernMemoryCurateResultV1Schema>;
 
 export function buildMemoryMutationCommandSchema<TApi extends TSchema, THandle extends TSchema, TText extends TSchema>(

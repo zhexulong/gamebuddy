@@ -39,6 +39,8 @@ import { fileURLToPath } from "node:url";
 import { auditGameThreadCost, traceFiles } from "../gates/data/check-live-run-game-thread-cost.mjs";
 import { auditToolRefusals } from "../gates/data/check-live-run-tool-refusals.mjs";
 import { resolveStardewFixtureRoots } from "../packages/stardew-tooling/src/stardew-fixture-roots.mjs";
+import { DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS } from "./deployment-manifest-top-level-keys.generated.mjs";
+import { DEPLOYMENT_PRINCIPAL_KEYS } from "./deployment-principal.generated.mjs";
 import { harvestFrictionFromRun } from "./harvest-stardew-friction.mjs";
 import { deployedModuleVerdict } from "./lib/deployed-module-identity.mjs";
 import { diskSpace, MIN_FREE_BYTES } from "./lib/disk-space.mjs";
@@ -281,15 +283,6 @@ export function isPairedRunner(runner) {
   return typeof runner === "string" && PAIRED_RUNNERS.includes(runner.split(/[\\/]/u).pop());
 }
 
-const DEPLOYMENT_MANIFEST_KEYS = Object.freeze([
-  "schemaVersion",
-  "topology",
-  "runtimeRoot",
-  "principal",
-  "bootstrapOperationId",
-  "authorityGeneration",
-]);
-const DEPLOYMENT_PRINCIPAL_KEYS = Object.freeze(["continuityId", "companionId", "playerId"]);
 const DEPLOYMENT_MANIFEST_TOPOLOGY = "independent_chat_and_game_surfaces";
 const OPAQUE_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 const FARMHAND_ID = /^-?[0-9]{6,20}$/u;
@@ -307,8 +300,8 @@ function validateRuntimeManifest(value, path) {
     checkpointRefusal("multiplayer_loop_checkpoint_runtime_manifest_invalid", { path, reason });
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalid("not_an_object");
   if (
-    Object.keys(value).length !== DEPLOYMENT_MANIFEST_KEYS.length ||
-    !DEPLOYMENT_MANIFEST_KEYS.every((key) => Object.hasOwn(value, key))
+    Object.keys(value).length !== DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS.length ||
+    !DEPLOYMENT_MANIFEST_TOP_LEVEL_KEYS.every((key) => Object.hasOwn(value, key))
   )
     throw invalid("top_level_keys");
   if (value.schemaVersion !== 2) throw invalid("schema_version");

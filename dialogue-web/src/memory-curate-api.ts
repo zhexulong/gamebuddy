@@ -17,7 +17,9 @@ export type TavernMemoryCuratePreferenceCommandV1 = Readonly<{
   expectedRevision: number;
   autoEnabled: boolean;
 }>;
-export type TavernMemoryCurateStatusV1 = "completed" | "not_applicable" | "busy" | "unavailable" | "failed";
+
+import { MEMORY_CURATE_STATUSES, type TavernMemoryCurateStatusV1 } from "./memory-curate-statuses.generated";
+export type { TavernMemoryCurateStatusV1 };
 export type TavernMemoryCurateResultV1 = Readonly<{
   status: TavernMemoryCurateStatusV1;
   merged: number;
@@ -31,7 +33,6 @@ const MEMORY_COLLECTION_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "consent"
 const MEMORY_CURATE_PREFERENCE_KEYS = ["revision", "autoEnabled"] as const;
 const MEMORY_CURATE_PREFERENCE_COMMAND_KEYS = ["expectedRevision", "autoEnabled"] as const;
 const MEMORY_CURATE_RESULT_KEYS = ["status", "merged", "deleted", "archived", "detail"] as const;
-const MEMORY_CURATE_STATUSES = ["completed", "not_applicable", "busy", "unavailable", "failed"] as const;
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;

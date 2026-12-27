@@ -2189,7 +2189,7 @@ export const PresetAssemblyDepthBlockV1Schema = strictObject({
 export const PRESET_NAME_CHARS = 128;
 
 export const PresetBranchEntryV1Schema = strictObject({
-  identifier: Type.String({ minLength: 1, maxLength: 512 }),
+  identifier: Type.String({ minLength: 1, maxLength: MAX_PRESET_ENTRY_IDENTIFIER_LENGTH }),
   name: Type.Union([Type.String({ minLength: 1, maxLength: PRESET_NAME_CHARS }), Type.Null()]),
   enabled: Type.Boolean(),
   segment: Type.Union([

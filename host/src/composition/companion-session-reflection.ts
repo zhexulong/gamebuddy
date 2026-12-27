@@ -32,6 +32,7 @@ import {
   resolveLocalEmbeddingEnabled,
   resolveMemoryCollectionEnabled,
 } from "../settings/player-preference-store.js";
+import type { TavernMemoryCurateStatusV1 } from "../tavern/browser-contract/memory-curate-contract.js";
 import { readPhysicalFrictionSummary } from "./stardew/physical-friction-ledger.js";
 
 /**
@@ -365,7 +366,7 @@ export function hasReflectableShortSessionDialogue(db: ReflectionReadableDb): bo
 export const AUTO_CURATE_MEMORY_DELTA_THRESHOLD = 6;
 
 export type CompanionMemoryCurateOutcome = Readonly<{
-  status: "completed" | "not_applicable" | "busy" | "unavailable" | "failed";
+  status: TavernMemoryCurateStatusV1;
   merged: number;
   deleted: number;
   archived: number;

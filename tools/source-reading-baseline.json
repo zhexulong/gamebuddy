@@ -53,7 +53,6 @@
     "gates/meta/check-spec-reachability.mjs",
     "gates/meta/check-workflow-expressions.mjs",
     "gates/product/audit-chat-live-run.mjs",
-    "gates/product/audit-preset-macro-frequency.mjs",
     "gates/product/check-browser-state-projection-fields.mjs",
     "gates/product/check-chat-conversational-quality-gate.mjs",
     "gates/product/check-configuration-surfaces.mjs",

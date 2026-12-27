@@ -194,6 +194,7 @@ export const SEAMS = Object.freeze([
     ["player preference consent states", "player-preference-consent-states", "the player preference lane"],
     ["tavern appearance choices", "tavern-appearance-choices", "the settings surface lane"],
     ["chat event stream resync reasons", "chat-event-stream-resync-reasons", "the chat stream lane"],
+    ["memory curate statuses", "tavern-memory-curate-statuses", "the memory curate lane"],
     ["model thinking levels", "model-thinking-levels", "the connection panel lane"],
     ["provider failure classes", "provider-failure-classes", "the problem-catalogue lane"],
     ["turn terminal failure reasons", "turn-terminal-failure-reasons", "the chat turn failure lane"],
