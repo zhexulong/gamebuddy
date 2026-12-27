@@ -56,7 +56,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { bracesFrom } from "../../tools/lib/gate-preamble.mjs";
+import { blankCommentsAndStrings, braceEnd, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -109,7 +109,7 @@ export const ALLOWED_CLEARING_EXCLUSIONS = Object.freeze([
 
 /** Comments are not code; a word quoted in a doc comment is not published. */
 export function stripComments(source) {
-  return source.replace(/\/\*[\s\S]*?\*\//gu, "").replace(/\/\/[^\n]*/gu, "");
+  return withoutComments(source);
 }
 
 /** `public const string Stone = "stone";` -> `{ Stone: "stone", ... }`. */
@@ -128,11 +128,13 @@ export function literalsIn(source) {
 /** The brace-delimited initializer of a declared table (`Name = new[] { ... }`), or null. */
 export function tableBody(source, name) {
   const code = stripComments(source);
-  const declaration = new RegExp(`\\b${name}\\s*=`, "u").exec(code);
+  const masked = blankCommentsAndStrings(code);
+  const declaration = new RegExp(`\\b${name}\\s*=`, "u").exec(masked);
   if (declaration === null) return null;
-  const open = code.indexOf("{", declaration.index);
+  const open = masked.indexOf("{", declaration.index);
   if (open < 0) return null;
-  return bracesFrom(code, open);
+  const end = braceEnd(masked, open);
+  return end < 0 ? null : code.slice(open, end + 1);
 }
 
 /**
@@ -143,11 +145,13 @@ export function tableBody(source, name) {
  */
 export function memberBody(source, name, declaration = `${name}(`) {
   const code = stripComments(source);
-  const start = code.indexOf(declaration);
+  const masked = blankCommentsAndStrings(code);
+  const start = masked.indexOf(declaration);
   if (start < 0) return null;
-  const open = code.indexOf("{", start);
+  const open = masked.indexOf("{", start);
   if (open < 0) return null;
-  return bracesFrom(code, open);
+  const end = braceEnd(masked, open);
+  return end < 0 ? null : code.slice(open, end + 1);
 }
 
 /**
@@ -178,11 +182,12 @@ export function publishedWords(source, { constants = new Map(), vocabularyName =
 
 /** Top-level comma-separated arguments of one call, so a nested `SelfWalked(...)` stays one argument. */
 export function topLevelArguments(source) {
+  const masked = blankCommentsAndStrings(source);
   const parts = [];
   let depth = 0;
   let start = 0;
-  for (let index = 0; index < source.length; index += 1) {
-    const character = source[index];
+  for (let index = 0; index < masked.length; index += 1) {
+    const character = masked[index];
     if (character === "(" || character === "{" || character === "[") depth += 1;
     else if (character === ")" || character === "}" || character === "]") depth -= 1;
     else if (character === "," && depth === 0) {
@@ -210,13 +215,14 @@ export function topLevelArguments(source) {
  */
 export function wrapperShape(catalogSource) {
   const code = stripComments(catalogSource);
-  const declaration = /\bFarmhandActionDescriptor\s+Clears\s*\(/u.exec(code);
+  const masked = blankCommentsAndStrings(code);
+  const declaration = /\bFarmhandActionDescriptor\s+Clears\s*\(/u.exec(masked);
   if (declaration === null) return { position: -1, declarationStart: -1, declarationEnd: -1 };
   const open = declaration.index + declaration[0].length - 1;
   let depth = 0;
-  for (let cursor = open; cursor < code.length; cursor += 1) {
-    if (code[cursor] === "(") depth += 1;
-    else if (code[cursor] === ")") {
+  for (let cursor = open; cursor < masked.length; cursor += 1) {
+    if (masked[cursor] === "(") depth += 1;
+    else if (masked[cursor] === ")") {
       depth -= 1;
       if (depth !== 0) continue;
       const parameters = topLevelArguments(code.slice(open + 1, cursor));
@@ -239,13 +245,14 @@ export function wrapperShape(catalogSource) {
  */
 export function clearingDeclarations(catalogSource, constants = new Map()) {
   const code = stripComments(catalogSource);
+  const masked = blankCommentsAndStrings(code);
   const arrays = stringArrayDeclarations(code);
   const { position, declarationStart, declarationEnd } = wrapperShape(code);
   const cleared = new Map();
   let blocks = 0;
   if (position >= 0) {
     for (let index = 0; ; ) {
-      const call = nextCallArguments(code, "Clears(", index);
+      const call = nextCallArguments(code, masked, "Clears(", index);
       if (call === null) break;
       index = call.next;
       // The wrapper's own declaration is not a declaration BLOCK: its "arguments" are parameter names, and counting it
@@ -285,9 +292,10 @@ export function enclosingActionId(code, at) {
  */
 export function actionTargetFamilies(catalogSource) {
   const code = stripComments(catalogSource);
+  const masked = blankCommentsAndStrings(code);
   const families = new Map();
   for (let index = 0; ; ) {
-    const call = nextCallArguments(code, "E(", index);
+    const call = nextCallArguments(code, masked, "E(", index);
     if (call === null) break;
     index = call.next;
     const idMatch = /^"([a-z0-9_]+)"$/u.exec(call.arguments[0] ?? "");
@@ -397,14 +405,14 @@ function stringArrayDeclarations(code) {
 }
 
 /** The top-level arguments of the next `<marker>...` call at or after `<paramref name="from"/>`, where it began and ended. */
-function nextCallArguments(code, marker, from) {
-  const start = code.indexOf(marker, from);
+function nextCallArguments(code, maskedCode, marker, from) {
+  const start = maskedCode.indexOf(marker, from);
   if (start < 0) return null;
   const open = start + marker.length - 1;
   let depth = 0;
-  for (let cursor = open; cursor < code.length; cursor += 1) {
-    if (code[cursor] === "(") depth += 1;
-    else if (code[cursor] === ")") {
+  for (let cursor = open; cursor < maskedCode.length; cursor += 1) {
+    if (maskedCode[cursor] === "(") depth += 1;
+    else if (maskedCode[cursor] === ")") {
       depth -= 1;
       if (depth === 0) return { start, arguments: topLevelArguments(code.slice(open + 1, cursor)), next: cursor + 1 };
     }

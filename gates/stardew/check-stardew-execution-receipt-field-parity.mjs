@@ -47,6 +47,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const gate = "stardew_execution_receipt_field_parity/v1";
@@ -162,41 +163,32 @@ export const DOCUMENTED_EXTRA_REASONS = Object.freeze({
 // ---------------------------------------------------------------------------
 
 function tokenize(source) {
+  const text = withoutComments(source);
   const result = [];
-  for (let index = 0; index < source.length; ) {
-    const char = source[index];
+  for (let index = 0; index < text.length; ) {
+    const char = text[index];
     if (/\s/u.test(char)) {
       index += 1;
-      continue;
-    }
-    if (char === "/" && source[index + 1] === "/") {
-      index = source.indexOf("\n", index + 2);
-      if (index < 0) break;
-      continue;
-    }
-    if (char === "/" && source[index + 1] === "*") {
-      const close = source.indexOf("*/", index + 2);
-      index = close < 0 ? source.length : close + 2;
       continue;
     }
     if (char === "'" || char === '"' || char === "`") {
       const quote = char;
       let value = "";
       index += 1;
-      while (index < source.length && source[index] !== quote) {
-        if (source[index] === "\\") index += 1;
-        value += source[index] ?? "";
+      while (index < text.length && text[index] !== quote) {
+        if (text[index] === "\\") index += 1;
+        value += text[index] ?? "";
         index += 1;
       }
-      if (source[index] === quote) index += 1;
+      if (text[index] === quote) index += 1;
       result.push({ type: "string", value, offset: index });
       continue;
     }
     if (/[A-Za-z_$]/u.test(char)) {
       const start = index;
       index += 1;
-      while (/[A-Za-z0-9_$]/u.test(source[index] ?? "")) index += 1;
-      result.push({ type: "word", value: source.slice(start, index), offset: start });
+      while (/[A-Za-z0-9_$]/u.test(text[index] ?? "")) index += 1;
+      result.push({ type: "word", value: text.slice(start, index), offset: start });
       continue;
     }
     result.push({ type: "punct", value: char, offset: index });
@@ -369,9 +361,10 @@ export function extractProjectionArgCount(source) {
 /** String offsets of `export type X = Readonly<{ ... }>` — start at `{`, end just past `}`. */
 export function findTsTypeBodyRange(source, typeName) {
   const anchor = `type ${typeName} = Readonly<{`;
-  const start = source.indexOf(anchor);
+  const commentFree = withoutComments(source);
+  const start = commentFree.indexOf(anchor);
   if (start < 0) throw new Error(`TS type '${typeName}' not found (expected '${anchor}')`);
-  const tokens = tokenize(source.slice(start));
+  const tokens = tokenize(commentFree.slice(start));
   const open = tokens.findIndex((token) => token.value === "{");
   if (open < 0) throw new Error(`TS type '${typeName}' has no object body`);
   const inner = tokens.slice(open);

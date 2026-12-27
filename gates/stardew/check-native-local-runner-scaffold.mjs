@@ -484,13 +484,11 @@ export function detectPrimitiveCopies(source, exports) {
   return [...new Set(copies)];
 }
 
-const TILE_DETECTORS = new Set([
-  "sameTile",
-  "tilesAdjacent",
-  "tilesNeighbouring",
-  "tilesCardinallyAdjacent",
-  "tileChebyshevDistance",
-]);
+const TILE_DETECTORS = new Set(
+  Object.keys(PRIMITIVE_DETECTORS).filter((primitive) =>
+    Object.values(TILE_KINDS).includes(PRIMITIVE_DETECTORS[primitive]),
+  ),
+);
 
 /** The one grammar all three evidence primitives read: `a=1;b=2`. */
 function evidenceGrammar(body) {

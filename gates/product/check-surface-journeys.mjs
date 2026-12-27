@@ -75,7 +75,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { assertionsOf, journeySpecs, parseTests } from "../../tools/lib/journey-source.mjs";
-import { rootFromArgv } from "../../tools/lib/gate-preamble.mjs";
+import { blankCommentsAndStrings, rootFromArgv, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
@@ -122,97 +122,18 @@ function importedModule(root, file, name) {
 const SURFACE_COMPARISON = /\bshownSurface\s*===\s*(\w+_PANEL)\b/gu;
 
 /**
- * A character after which a quote opens a string. A quote after a letter, digit or `_` is an apostrophe in prose
- * (`the conversation's own failure`), and reading it as a string start swallowed the brace that closes the guard.
- */
-const STRING_PRECEDERS = new Set([
-  "(",
-  ",",
-  "=",
-  ":",
-  "?",
-  "[",
-  "{",
-  ";",
-  "+",
-  "-",
-  "*",
-  "%",
-  "!",
-  "&",
-  "|",
-  "<",
-  ">",
-  "~",
-  "^",
-  "/",
-]);
-
-function opensString(source, index) {
-  let previous = index - 1;
-  while (previous >= 0 && /\s/u.test(source[previous])) previous -= 1;
-  return previous < 0 || STRING_PRECEDERS.has(source[previous]);
-}
-
-/**
- * The shell source with its comments blanked out, every offset and newline kept.
- *
- * A guard writes its own prose between the condition and the element it renders (`&& (`, then `// the problem
- * card is drawn where the conversation is drawn`, then `<div …`). That prose is not syntax: reading it as part
- * of the condition made the chain-position test below land on the NEXT guard's element, and a naive string
- * skipper closed nothing over `conversation's`, so the scan walked past the container's own `}` - the same
- * false reading the fixed string shape produced, one layer along.
- */
-function blankComments(source) {
-  const out = source.split("");
-  let index = 0;
-  while (index < source.length) {
-    const character = source[index];
-    if (character === "/" && source[index + 1] === "/") {
-      while (index < source.length && source[index] !== "\n") out[index++] = " ";
-      continue;
-    }
-    if (character === "/" && source[index + 1] === "*") {
-      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) {
-        if (source[index] !== "\n") out[index] = " ";
-        index += 1;
-      }
-      out[index] = " ";
-      out[index + 1] = " ";
-      index += 2;
-      continue;
-    }
-    if ((character === '"' || character === "'" || character === "`") && opensString(source, index)) {
-      for (index += 1; index < source.length; index += 1) {
-        if (source[index] === "\\") index += 1;
-        else if (source[index] === character) break;
-      }
-      continue;
-    }
-    index += 1;
-  }
-  return out.join("");
-}
-
-/**
  * The index of the `}` that closes the expression the comparison sits in, or the end of the file.
  *
  * The container's end is what bounds a guard: without it, a condition that renders nothing (`{cond && helper()}`)
  * would be read on into the NEXT guard's element and attribute that element to the wrong surface. Nested `{}`, `()`
- * and `[]` are counted, and string bodies are skipped, so an attribute expression inside the consequent
- * (`notice={pollFailure !== null ? …}`) does not close it early.
+ * and `[]` are counted on the comment- and string-blanked source, so an attribute expression inside the consequent
+ * (`notice={pollFailure !== null ? …}`) does not close it early and prose inside a string literal does not move it.
  */
 function expressionEnd(source, from) {
+  const masked = blankCommentsAndStrings(source);
   let depth = 0;
-  for (let index = from; index < source.length; index += 1) {
-    const character = source[index];
-    if ((character === '"' || character === "'" || character === "`") && opensString(source, index)) {
-      for (index += 1; index < source.length; index += 1) {
-        if (source[index] === "\\") index += 1;
-        else if (source[index] === character) break;
-      }
-      continue;
-    }
+  for (let index = from; index < masked.length; index += 1) {
+    const character = masked[index];
     if (character === "{" || character === "(" || character === "[") depth += 1;
     else if (character === "}" || character === ")" || character === "]") {
       if (depth === 0) return index;
@@ -263,7 +184,7 @@ export function surfaceComponents(root) {
   const components = new Map();
   const ambiguous = new Map();
   if (file === null) return { components, ambiguous };
-  const source = blankComments(file);
+  const source = withoutComments(file);
   const rendered = new Map();
   const note = (constant, component) => rendered.set(constant, new Set([...(rendered.get(constant) ?? []), component]));
   for (const match of source.matchAll(SURFACE_COMPARISON)) {

@@ -93,6 +93,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
+import { loadHostTypeScript } from "../../tools/lib/gate-preamble.mjs";
 import { isProductionSource, listSources, sourcePath } from "../../tools/lib/host-production-sources.mjs";
 import { runWhenEntry } from "../../tools/scripts/cli-entry.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
@@ -100,11 +101,13 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 export const HOST_SOURCE = join(REPOSITORY_ROOT, "host", "src");
 const BASELINE_PATH = join(REPOSITORY_ROOT, "tools", "host-diagnostic-output-baseline.json");
+const ts = loadHostTypeScript(REPOSITORY_ROOT);
 
 /** A message that declares itself debug/trace output. Whole words only, case-insensitive. */
 export const MARKER = /\b(?:DEBUG|XDEBUG|TRACE|DBG)\b/iu;
 /** `console.<level>(` and `process.<stream>.write(` - the two text sinks this gate knows. */
 const PRINT_CALL = /(?:console\.(?:log|error|warn|info|debug|trace)|process\.(?:stderr|stdout)\.write)\s*\(/gu;
+const PRINT_SINK = /^(?:console\.(?:log|error|warn|info|debug|trace)|process\.(?:stderr|stdout)\.write)$/u;
 const TEXT_ARGUMENT = /[`"']/u;
 const CLOSERS = { "`": "`", '"': '"', "'": "'" };
 
@@ -148,20 +151,53 @@ function literalAt(text, open) {
   return undefined;
 }
 
+/** The opening parenthesis of a call, or -1 when the call is not parenthesised. */
+function callOpen(text, node) {
+  return text.indexOf("(", node.expression.getEnd());
+}
+
+/** Every comment range in `text` as `[start, end)`. */
+function commentRanges(text) {
+  const scanner = ts.createScanner(ts.ScriptTarget.Latest, false, ts.LanguageVariant.Standard, text);
+  const ranges = [];
+  for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
+    if (token === ts.SyntaxKind.SingleLineCommentTrivia || token === ts.SyntaxKind.MultiLineCommentTrivia)
+      ranges.push([scanner.getTokenPos(), scanner.getTextPos()]);
+  }
+  return ranges;
+}
+
 /**
  * Every diagnostic print site in a production file: `{ line, literal }` for each call whose first
- * argument is text. A file that is not production source yields nothing.
+ * argument is text. A file that is not production source yields nothing. Comments are scanned as
+ * well as parsed call expressions because a commented-out print is still a site.
  */
 export function diagnosticPrints(relativePath, text) {
   if (!isProductionSource(relativePath)) return [];
   const sites = [];
-  PRINT_CALL.lastIndex = 0;
-  for (let match = PRINT_CALL.exec(text); match !== null; match = PRINT_CALL.exec(text)) {
-    const literal = literalAt(text, PRINT_CALL.lastIndex);
-    if (literal === undefined) continue;
-    sites.push({ line: lineOf(text, match.index), literal });
+  const addSite = (offset, open) => {
+    const literal = literalAt(text, open + 1);
+    if (literal === undefined) return;
+    sites.push({ offset, line: lineOf(text, offset), literal });
+  };
+  const sourceFile = ts.createSourceFile("source.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && PRINT_SINK.test(node.expression.getText(sourceFile))) {
+      const open = callOpen(text, node);
+      if (open >= 0) addSite(node.getStart(sourceFile), open);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  for (const [start, end] of commentRanges(text)) {
+    const comment = text.slice(start, end);
+    PRINT_CALL.lastIndex = 0;
+    for (let match = PRINT_CALL.exec(comment); match !== null; match = PRINT_CALL.exec(comment)) {
+      addSite(start + match.index, start + PRINT_CALL.lastIndex - 1);
+    }
   }
-  return sites;
+  sites.sort((left, right) => left.offset - right.offset);
+  return sites.map(({ line, literal }) => ({ line, literal }));
 }
 
 /**

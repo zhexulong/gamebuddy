@@ -66,7 +66,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { publishedRowFields } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
-import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+import { blankCommentsAndStrings, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
@@ -142,10 +142,10 @@ function uncommented(line) {
  * The switch scrutinee and its `case` labels have to be read as a unit: a `case` in a nested `switch` is a label of
  * the inner one, and attributing it to the outer member would name an instance kind the engine never tests.
  */
-function blockAfter(text, open, close = "}") {
+function blockAfter(text, open, close = "}", masked = blankCommentsAndStrings(text)) {
   let depth = 0;
-  for (let index = open; index < text.length; index += 1) {
-    const character = text[index];
+  for (let index = open; index < masked.length; index += 1) {
+    const character = masked[index];
     if (character === "{") depth += 1;
     else if (character === close) {
       depth -= 1;
@@ -157,7 +157,7 @@ function blockAfter(text, open, close = "}") {
 
 /** Every member a type declares at its own body's top level, with the constants it names values with. */
 export function typeBody(text) {
-  const lines = text.split("\n");
+  const lines = withoutComments(text).split("\n");
   const members = [];
   const constants = new Map();
   let depth = 0;
@@ -198,8 +198,10 @@ export function typeBody(text) {
  * `switch (itemId)` in `Furniture.cs` counts and `switch (Game1.GetSeasonForLocation(location))` does not.
  */
 export function switchDomains(text, declaredNames) {
+  const code = withoutComments(text);
+  const masked = blankCommentsAndStrings(text);
   const domains = new Map();
-  for (const match of text.matchAll(/\bswitch\s*\(\s*([^{}()]+?)\s*\)|([A-Za-z_][\w.]*)\s+switch\b/gu)) {
+  for (const match of code.matchAll(/\bswitch\s*\(\s*([^{}()]+?)\s*\)|([A-Za-z_][\w.]*)\s+switch\b/gu)) {
     const raw = (match[1] ?? match[2])
       .trim()
       .replace(/^base\./u, "")
@@ -207,9 +209,10 @@ export function switchDomains(text, declaredNames) {
     const member = raw.includes(".") ? raw.slice(raw.lastIndexOf(".") + 1) : raw;
     if (!(/^[A-Za-z_]\w*$/u.test(member) && declaredNames.has(member))) continue;
     const labels = domains.get(member) ?? new Set();
-    const open = text.indexOf("{", match.index + match[0].length - 1);
+    const open = masked.indexOf("{", match.index + match[0].length - 1);
     if (open >= 0)
-      for (const label of blockAfter(text, open).matchAll(/\bcase\s+(-?\d+|[A-Za-z_]\w*)\s*:/gu)) labels.add(label[1]);
+      for (const label of blockAfter(text, open, "}", masked).matchAll(/\bcase\s+(-?\d+|[A-Za-z_]\w*)\s*:/gu))
+        labels.add(label[1]);
     domains.set(member, labels);
   }
   const named = new Map();
@@ -389,11 +392,12 @@ export function entityFamilies(table) {
  * has to get right; the angle bracket version of the same guess made the common case wrong.
  */
 function splitTopLevel(text) {
+  const masked = blankCommentsAndStrings(text);
   const parts = [];
   let depth = 0;
   let start = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index];
+  for (let index = 0; index < masked.length; index += 1) {
+    const character = masked[index];
     if ("([{".includes(character)) depth += 1;
     else if (")]}".includes(character)) depth -= 1;
     else if (character === "," && depth === 0) {
@@ -408,10 +412,11 @@ function splitTopLevel(text) {
 /**
  * The text between a pair of brackets from the opening one, counting only that bracket kind. */
 function between(text, open, opening, closing) {
+  const masked = blankCommentsAndStrings(text);
   let depth = 0;
-  for (let index = open; index < text.length; index += 1) {
-    if (text[index] === opening) depth += 1;
-    else if (text[index] === closing) {
+  for (let index = open; index < masked.length; index += 1) {
+    if (masked[index] === opening) depth += 1;
+    else if (masked[index] === closing) {
       depth -= 1;
       if (depth === 0) return text.slice(open + 1, index);
     }
@@ -421,10 +426,11 @@ function between(text, open, opening, closing) {
 
 /** The brace block containing `at`, walked backwards: the body of the method a construction sits in. */
 function enclosingBlock(text, at) {
+  const masked = blankCommentsAndStrings(text);
   let depth = 0;
   for (let index = at; index >= 0; index -= 1) {
-    if (text[index] === "}") depth += 1;
-    else if (text[index] === "{") {
+    if (masked[index] === "}") depth += 1;
+    else if (masked[index] === "{") {
       if (depth === 0) return between(text, index, "{", "}");
       depth -= 1;
     }
@@ -443,7 +449,7 @@ function enclosingBlock(text, at) {
 export function modRecords(sources) {
   const records = new Map();
   for (const text of sources) {
-    const code = text.replace(/\/\/.*$/gmu, "");
+    const code = withoutComments(text);
     for (const match of code.matchAll(/\brecord\s+(Bridge[A-Za-z_]\w*)\s*\(/gu)) {
       const open = code.indexOf("(", match.index + match[0].length - 1);
       const body = between(code, open, "(", ")");
@@ -509,7 +515,7 @@ export function builderArguments({ sources, record, field }) {
   const position = record.fields.findIndex((name) => name.toLowerCase() === field.toLowerCase());
   if (position < 0) return argumentsFound;
   for (const text of sources) {
-    const code = text.replace(/\/\/.*$/gmu, "");
+    const code = withoutComments(text);
     const constructions = [
       ...code.matchAll(new RegExp(`new\\s+${record.name}\\s*\\(`, "gu")),
       ...code.matchAll(new RegExp(`\\b${record.name}\\s+[A-Za-z_]\\w*\\s*=\\s*new\\s*\\(`, "gu")),
@@ -795,16 +801,31 @@ function isAddressOrHandleField(field) {
 }
 
 function braceBlockAfter(source, headerRegex) {
-  const m = headerRegex.exec(source);
+  const text = withoutComments(source);
+  const m = headerRegex.exec(text);
   if (!m) return "";
-  const start = source.indexOf("{", m.index + m[0].length);
+  const start = text.indexOf("{", m.index + m[0].length);
   if (start < 0) return "";
   let depth = 0;
-  for (let i = start; i < source.length; i++) {
-    if (source[i] === "{") depth++;
-    else if (source[i] === "}") {
-      depth--;
-      if (depth === 0) return source.slice(start, i + 1);
+  let quote = null;
+  for (let i = start; i < text.length; i += 1) {
+    const character = text[i];
+    if (quote !== null) {
+      if (character === "\\" && quote !== "`") {
+        i += 1;
+        continue;
+      }
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === '"' || character === "'" || character === "`") {
+      quote = character;
+      continue;
+    }
+    if (character === "{") depth += 1;
+    else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, i + 1);
     }
   }
   return "";

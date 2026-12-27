@@ -18,6 +18,7 @@ export const gateDeclaration = {
 };
 
 import { readFileSync } from "node:fs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 export const SCHEMA = "protocol/bridge-v1.schema.json";
 // THE DECLARATION'S OWN HOME. `5c4a985a1` moved `OBSERVE_ASKERS` into the kernel's `bridge-protocol` (the game protocol
@@ -52,13 +53,14 @@ export function schemaAskers(schemaText) {
 
 /** The members of one source declaration, from the `[` … `]` (or `{` … `}`) that follows its anchor. */
 export function declarationWords(source, anchor, open, close) {
-  const at = source.indexOf(anchor);
+  const stripped = withoutComments(source);
+  const at = stripped.indexOf(anchor);
   if (at < 0) return null;
-  const from = source.indexOf(open, at);
+  const from = stripped.indexOf(open, at);
   if (from < 0) return null;
-  const to = source.indexOf(close, from);
+  const to = stripped.indexOf(close, from);
   if (to < 0) return null;
-  return words(source.slice(from, to));
+  return words(stripped.slice(from, to));
 }
 
 const compare = (authority, host, mod) => {

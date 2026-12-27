@@ -91,6 +91,7 @@ import {
   PROJECT,
   SUITE_DIR,
 } from "../../tools/lib/nogame-partition.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
@@ -114,13 +115,13 @@ const REFERENCE_TREE = "StardewValleyDecompiled";
 
 /** Whether one suite file reads the gitignored decompiled tree. */
 function readsReferenceTree(name) {
-  return readFileSync(join(SUITE_DIR, name), "utf8").includes(REFERENCE_TREE);
+  return withoutComments(readFileSync(join(SUITE_DIR, name), "utf8")).includes(REFERENCE_TREE);
 }
 
 /** The project's own package and framework settings, so the probe build asks the same question
  *  the project asks instead of restating the versions here. */
 function probePreamble() {
-  const project = readFileSync(PROJECT, "utf8");
+  const project = readFileSync(PROJECT, "utf8").replace(/<!--[\s\S]*?-->/gu, "");
   const property = (name) => {
     const match = new RegExp(`<${name}>([^<]+)</${name}>`, "u").exec(project);
     return match === null ? null : match[1];

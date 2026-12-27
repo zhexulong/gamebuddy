@@ -47,6 +47,7 @@ import { appendLaneOutput, laneDiagnosis, liveLaneVerdict } from "../../tools/li
 import { STARDEW_MOD_FOLDER } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { laneSaveName, laneSmapiLogPath } from "../../tools/lib/stardew-lane-scope.mjs";
 import { MOD_BUNDLE_FILE_NAMES } from "../../packages/stardew-tooling/src/stardew-mod-bundle.mjs";
+import { lockPath } from "../../packages/stardew-tooling/src/stardew-native-local-player-fixture-fs.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPO = repositoryRoot(import.meta.url);
@@ -62,16 +63,8 @@ const SAVE_SLOT = "GameBuddyFixtureStable2_451844707";
 const PIPE_A = "gamebuddy-isolation-lane-a";
 const PIPE_B = "gamebuddy-isolation-lane-b";
 
-/** The fixture's own lock directory name, read from the module that creates it rather than guessed. */
-const LOCK_DIRECTORY = (() => {
-  const source = readFileSync(
-    join(REPO, "packages", "stardew-tooling", "src", "stardew-native-local-player-fixture.mjs"),
-    "utf8",
-  );
-  const match = source.match(/const LOCK_DIRECTORY = "([^"]+)";/u);
-  if (match === null) throw new Error("lock_directory_name_not_found");
-  return match[1];
-})();
+/** The fixture's own lock directory name, derived from the module that creates it rather than guessed. */
+const LOCK_DIRECTORY = lockPath({ root: "" });
 
 const checks = [];
 let liveVerdict = null;

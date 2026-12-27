@@ -463,8 +463,8 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-
 import { RUNNER_FILE } from "../stardew/check-native-local-runner-scaffold.mjs";
+import { blankCommentsAndStrings } from "../../tools/lib/gate-preamble.mjs";
 import { GATE_TREE_ROOTS } from "../../gates/directories.mjs";
 import { materializeIndexTree, refuseUncommittedMeasurements } from "../../tools/lib/index-tree.mjs";
 
@@ -760,7 +760,7 @@ const LITERAL_TEXT = /"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|
  * rule below reads punctuation only.
  */
 export function withoutLiterals(fragment) {
-  return fragment.replace(LITERAL_TEXT, "");
+  return blankCommentsAndStrings(fragment).replace(LITERAL_TEXT, "");
 }
 
 /** The text a `;` has to follow to be a statement's end rather than a member of a type or a literal. */

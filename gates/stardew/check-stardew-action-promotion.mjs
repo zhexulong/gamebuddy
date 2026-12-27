@@ -19,6 +19,7 @@ import {
 import { readModSources } from "../../integrations/stardew/action-development/src/analysis/stardew-mod-csharp-source.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 import { namedRunner } from "../../tools/lib/stardew-action-gate-route.mjs";
+import { blankCommentsAndStrings } from "../../tools/lib/gate-preamble.mjs";
 import { STARDEW_PUBLISHED_ACTION_GATES } from "../../tools/stardew-action-gate-descriptors.mjs";
 import { TARGET_FIELD as STARDEW_SNAPSHOT_TARGET_FIELD } from "./audit-stardew-discovery-channels.mjs";
 import { frozenStringArray } from "./check-action-surface-parity.mjs";
@@ -791,14 +792,15 @@ function extractUniqueHostWrapperFactoryBody(gameTools) {
  */
 function extractUniqueMethodBody(source, anchor) {
   if (typeof source !== "string") return null;
-  const at = source.indexOf(anchor);
+  const masked = blankCommentsAndStrings(source);
+  const at = masked.indexOf(anchor);
   if (at < 0) return null;
-  if (source.indexOf(anchor, at + 1) >= 0) return null;
-  const open = source.indexOf("{", at);
+  if (masked.indexOf(anchor, at + 1) >= 0) return null;
+  const open = masked.indexOf("{", at);
   if (open < 0) return null;
   let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    const character = source[index];
+  for (let index = open; index < masked.length; index += 1) {
+    const character = masked[index];
     if (character === "{") depth += 1;
     else if (character === "}") {
       depth -= 1;

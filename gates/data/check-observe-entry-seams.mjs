@@ -20,6 +20,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { blankCommentsAndStrings } from "../../tools/lib/gate-preamble.mjs";
+
 export const gateDeclaration = {
   id: "check-observe-entry-seams",
   domain: "data",
@@ -60,11 +62,12 @@ const lineOf = (text, index) => text.slice(0, index).split("\n").length;
  * arguments has to name one of the look words, because `observe(x)` where `x` is a rectangle is a different function.
  */
 export function asksWithoutALook(source, file = "<memory>") {
+  const code = blankCommentsAndStrings(source);
   const findings = [];
   for (const pattern of ASK_PATTERNS) {
     pattern.lastIndex = 0;
-    for (let match = pattern.exec(source); match !== null; match = pattern.exec(source)) {
-      const openAt = source.indexOf("(", match.index + match[0].length - 1);
+    for (let match = pattern.exec(code); match !== null; match = pattern.exec(code)) {
+      const openAt = code.indexOf("(", match.index + match[0].length - 1);
       if (openAt < 0) continue;
       const call = readCall(source, openAt);
       if (call === null) continue;
@@ -76,7 +79,7 @@ export function asksWithoutALook(source, file = "<memory>") {
       // effect. This is a SHAPE, not an allow-list of receivers: every real ask awaits the promise the bridge returns, or
       // binds the receiver through `observe.call`. It applies only when there ARE arguments, because zero arguments is the
       // swallow itself, awaited or not.
-      const prefix = source.slice(Math.max(0, match.index - 80), match.index);
+      const prefix = code.slice(Math.max(0, match.index - 80), match.index);
       const awaited = /await\s+[\w.$?[\]()"'`]*\s*$/u.test(prefix);
       const boundCall = match[0].startsWith("observe.call");
       if (argumentsText.length === 0) {

@@ -18,30 +18,15 @@ export const gateDeclaration = {
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { loadHostTypeScript, withoutComments } from "../../tools/lib/gate-preamble.mjs";
+import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+
+export { withoutComments };
 
 export const PRODUCER_PATH = "tools/lib/day-shortfall-facts.mjs";
 export const RENDERER_PATH = "tools/run-stardew-native-local-player-paired-companion-live-run.mjs";
 
-/** The builders whose output reaches her ear: the only places a fact kind may be minted for this gate's population. */
-const BUILDER_FUNCTIONS = Object.freeze([
-  "readDayShortfallFacts",
-  "patchDayShortfallFacts",
-  "plotDayShortfallFacts",
-  "heldSeedShortfall",
-  "seedSupplyUnused",
-]);
-
-/**
- * THE CODE WITHOUT ITS PROSE. A doc comment that explains `before_its_postcondition:<reasonCode>` names a Host code, not a kind
- * this producer emits; reading it as a fact makes the population a list of everything the file talks about.
- */
-export function withoutComments(source) {
-  return String(source ?? "")
-    .replace(/\/\*[\s\S]*?\*\//gu, "")
-    .split("\n")
-    .map((line) => line.replace(/\/\/[^\n]*$/u, ""))
-    .join("\n");
-}
+const ts = loadHostTypeScript(repositoryRoot(import.meta.url));
 
 /** The declared kinds, read from the producer's own frozen array. */
 export function declaredKinds(producerSource) {
@@ -54,17 +39,32 @@ export function declaredKinds(producerSource) {
   return kinds;
 }
 
-/** Every `word:` literal the builders actually emit. */
+/** Every `word:` literal the producer emits as a shortfall fact, read from its template expressions. */
 export function emittedKinds(producerSource) {
   const emitted = new Set();
-  for (const name of BUILDER_FUNCTIONS) {
-    const at = producerSource.indexOf(`function ${name}(`);
-    if (at < 0) continue;
-    const rest = producerSource.slice(at);
-    const end = rest.indexOf("\n}\n");
-    const scope = end > 0 ? rest.slice(0, end) : rest;
-    for (const match of scope.matchAll(/`([a-z][a-z0-9_]{2,})[:@]/gu)) emitted.add(match[1]);
-  }
+  const sourceFile = ts.createSourceFile(
+    "producer.mjs",
+    producerSource,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  );
+  const head = /^`([a-z][a-z0-9_]{2,})[:@]/u;
+  const isDiagnosticOnly = (node) => {
+    for (let current = node.parent; current !== undefined; current = current.parent) {
+      if (ts.isThrowStatement(current) || ts.isPropertyAssignment(current)) return true;
+      if (ts.isSourceFile(current)) return false;
+    }
+    return false;
+  };
+  const visit = (node) => {
+    if (ts.isTemplateExpression(node)) {
+      const match = head.exec(node.head.getText(sourceFile));
+      if (match !== null && !isDiagnosticOnly(node)) emitted.add(match[1]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
   return emitted;
 }
 

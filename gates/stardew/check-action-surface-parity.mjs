@@ -190,6 +190,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import process from "node:process";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
@@ -244,12 +245,13 @@ export const CODES = Object.freeze({
  * literal would report a declaration the file does not make.
  */
 function inertEnd(text, index) {
-  const char = text[index];
-  if (char === '"' || char === "'" || char === "`") {
+  const quote = text[index];
+  if (quote === '"' || quote === "'" || quote === "`") {
     let cursor = index + 1;
-    while (cursor < text.length && text[cursor] !== char) cursor += text[cursor] === "\\" ? 2 : 1;
+    while (cursor < text.length && text[cursor] !== quote) cursor += text[cursor] === "\\" ? 2 : 1;
     return Math.min(cursor + 1, text.length);
   }
+  const char = text[index];
   if (char === "/" && text[index + 1] === "/") {
     const end = text.indexOf("\n", index);
     return end < 0 ? text.length : end;
@@ -263,13 +265,7 @@ function inertEnd(text, index) {
 
 /** The source without its comments; string literals are kept, because a declaration sometimes IS a literal. */
 export function stripComments(source) {
-  let out = "";
-  for (let index = 0; index < source.length; ) {
-    const end = inertEnd(source, index);
-    out += end > index + 1 && source[index] === "/" ? "" : source.slice(index, end);
-    index = end;
-  }
-  return out;
+  return withoutComments(source);
 }
 
 /** Index of the bracket closing the one at `openIndex`, or -1. Brackets inside strings and comments do not count. */

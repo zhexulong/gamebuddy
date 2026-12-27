@@ -73,6 +73,7 @@ import {
   resolveStardewDecompileRoot,
   StardewDecompileRootMissingError,
 } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
+import { blankCommentsAndStrings, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -360,12 +361,15 @@ export const STATE_COVERAGE = Object.freeze([
 
 /** The body of one member, from its declaration to the matching close brace. */
 function memberBody(source, declaration) {
-  const at = source.indexOf(declaration);
+  const masked = blankCommentsAndStrings(source);
+  const at = masked.indexOf(declaration);
   if (at < 0) return null;
+  const open = masked.indexOf("{", at);
+  if (open < 0) return null;
   let depth = 0;
   let started = false;
-  for (let index = source.indexOf("{", at); index < source.length; index += 1) {
-    const character = source[index];
+  for (let index = open; index < masked.length; index += 1) {
+    const character = masked[index];
     if (character === "{") {
       depth += 1;
       started = true;
@@ -402,7 +406,7 @@ export function deriveEngineGuardStates(decompileRoot) {
 
   const states = [];
   const bodyAt = source.indexOf(body);
-  for (const match of body.matchAll(/if \(([^)]+)\)/g)) {
+  for (const match of withoutComments(body).matchAll(/if \(([^)]+)\)/g)) {
     const predicate = match[1].trim();
     const member = predicate
       .replace(/^!/, "")
@@ -455,68 +459,6 @@ export function auditStateCoverage({ root = ROOT, decompileRoot } = {}) {
   }
 
   return { rows: rows.map(describeRow), findings };
-}
-
-/**
- * A C# source with its comments removed, for a judgement about whether an identifier is PUBLISHED.
- *
- * A `///` doc comment that explains why a flag must NOT be read in a given hook mentions the flag by
- * name, and a raw substring search over the file then reports it as published - the gate reading a
- * sentence about the opposite. Measured on `passedOut`: its only occurrences in the world-fact
- * publishers are two doc-comment lines saying the day-started hook always sees it as false, which is
- * evidence the companion CANNOT see it, and the gate read that evidence backwards.
- *
- * String literals are left alone: a state that reaches the wire through an evidence string is a real
- * publication, and that is exactly what an `evidence` anchor names.
- */
-function withoutComments(source) {
-  let out = "";
-  let index = 0;
-  let inString = false;
-  let inVerbatim = false;
-  while (index < source.length) {
-    const character = source[index];
-    const next = source[index + 1];
-    if (inString) {
-      out += character;
-      if (inVerbatim && character === '"' && next === '"') {
-        out += next;
-        index += 2;
-        continue;
-      }
-      if (!inVerbatim && character === "\\") {
-        out += next ?? "";
-        index += 2;
-        continue;
-      }
-      if (character === '"') {
-        inString = false;
-        inVerbatim = false;
-      }
-      index += 1;
-      continue;
-    }
-    if (character === '"') {
-      inString = true;
-      inVerbatim = source[index - 1] === "@";
-      out += character;
-      index += 1;
-      continue;
-    }
-    if (character === "/" && next === "/") {
-      while (index < source.length && source[index] !== "\n") index += 1;
-      continue;
-    }
-    if (character === "/" && next === "*") {
-      index += 2;
-      while (index < source.length && !(source[index] === "*" && source[index + 1] === "/")) index += 1;
-      index += 2;
-      continue;
-    }
-    out += character;
-    index += 1;
-  }
-  return out;
 }
 
 /**

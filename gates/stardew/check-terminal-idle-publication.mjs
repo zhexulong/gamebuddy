@@ -361,7 +361,7 @@ export function classifySites(sites, exemptions) {
         continue;
       }
       findings.push({
-        code: `terminal_without_idle_publication:${site.path}:${site.line}:${site.family}`,
+        code: `${FINDING_CODES.terminalWithoutIdle}:${site.path}:${site.line}:${site.family}`,
         detail:
           site.seam === true
             ? `${site.member} stores and publishes every receipt its callers pass without ${IDLE_METHOD}`
@@ -370,7 +370,7 @@ export function classifySites(sites, exemptions) {
     }
     if (remaining > 0)
       findings.push({
-        code: `stale_terminal_idle_exemption:${entries[0].file}:${entries[0].line ?? 0}`,
+        code: `${FINDING_CODES.staleExemption}:${entries[0].file}:${entries[0].line ?? 0}`,
         detail: `${entries[0].member} owes ${group.length} silent terminal site(s) but its exemption records ${entries[0].sites}`,
       });
   }
@@ -380,7 +380,7 @@ export function classifySites(sites, exemptions) {
     if (observed.has(key)) continue;
     const reached = sites.some((site) => siteKey(site) === key && (site.terminal ?? []).length === 0);
     findings.push({
-      code: `stale_terminal_idle_exemption:${entry.file}:${entry.line ?? 0}`,
+      code: `${FINDING_CODES.staleExemption}:${entry.file}:${entry.line ?? 0}`,
       detail: reached
         ? `${entry.member} publishes no terminal any more, so its exemption must be removed`
         : `${entry.member} no longer owes a silent terminal in ${entry.file}, so its exemption must be removed`,
@@ -389,7 +389,7 @@ export function classifySites(sites, exemptions) {
 
   for (const site of unresolved)
     findings.push({
-      code: `terminal_idle_state_unresolved:${site.path}:${site.line}:${site.member}`,
+      code: `${FINDING_CODES.stateUnresolved}:${site.path}:${site.line}:${site.member}`,
       detail: "the receipt's state is not readable at the site, so whether this silence is a debt cannot be decided",
     });
 
@@ -433,13 +433,16 @@ function loadExemptions(root) {
   return entries;
 }
 
-const RULE_CODES = Object.freeze([
-  "terminal_without_idle_publication",
-  "terminal_idle_state_unresolved",
-  "stale_terminal_idle_exemption",
-  "terminal_state_population_unreadable",
-  "no_terminal_idle_site",
-]);
+/** The finding codes, declared once, so the report and every emitter read the same vocabulary. */
+const FINDING_CODES = Object.freeze({
+  terminalWithoutIdle: "terminal_without_idle_publication",
+  stateUnresolved: "terminal_idle_state_unresolved",
+  staleExemption: "stale_terminal_idle_exemption",
+  statePopulationUnreadable: "terminal_state_population_unreadable",
+  noSite: "no_terminal_idle_site",
+});
+
+const RULE_CODES = Object.freeze(Object.values(FINDING_CODES));
 
 /** One rule's outcome: blocked when the run decided nothing, failed when it named this code, passed otherwise. */
 function checkOutcome(id, status, findings) {
@@ -501,7 +504,7 @@ function decide(root, out, err) {
     return 2;
   }
   if (terminalStates === null) {
-    err(`${GATE_ID}_blocked:terminal_state_population_unreadable:${TERMINAL_AUTHORITY}\n`);
+    err(`${GATE_ID}_blocked:${FINDING_CODES.statePopulationUnreadable}:${TERMINAL_AUTHORITY}\n`);
     report(out, { status: "blocked", examined: 0, verdict: null });
     return 2;
   }
@@ -517,7 +520,7 @@ function decide(root, out, err) {
   const seamCalls = scanned.reduce((total, file) => total + file.seamCalls, 0);
   if (pairPopulation === 0) {
     err(
-      `${GATE_ID}_blocked:no_terminal_idle_site: examined ${sources.length} file(s) and matched no store-and-publish pair\n`,
+      `${GATE_ID}_blocked:${FINDING_CODES.noSite}: examined ${sources.length} file(s) and matched no store-and-publish pair\n`,
     );
     report(out, { status: "blocked", examined: 0, verdict: null });
     return 2;

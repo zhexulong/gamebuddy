@@ -56,6 +56,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings, braceEnd, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -87,40 +88,6 @@ const ENVELOPE_COMMAND_FIELDS = new Set(["apiVersion", "expectedRevision"]);
  */
 const EXPECTED_DEFAULT_PLAYER_WINDOW_MODE = "background";
 
-function stripComments(source) {
-  const parts = [];
-  let plain = 0;
-  for (let i = 0; i < source.length; ) {
-    const ch = source[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      i += 1;
-      while (i < source.length && source[i] !== ch) {
-        if (source[i] === "\\") i += 1;
-        i += 1;
-      }
-      i += 1;
-      continue;
-    }
-    if (ch === "/" && source[i + 1] === "/") {
-      parts.push(source.slice(plain, i));
-      const close = source.indexOf("\n", i);
-      i = close < 0 ? source.length : close;
-      plain = i;
-      continue;
-    }
-    if (ch === "/" && source[i + 1] === "*") {
-      parts.push(source.slice(plain, i));
-      const close = source.indexOf("*/", i + 2);
-      i = close < 0 ? source.length : close + 2;
-      plain = i;
-      continue;
-    }
-    i += 1;
-  }
-  parts.push(source.slice(plain));
-  return parts.join("");
-}
-
 function readOptional(root, relPath) {
   const fullPath = join(root, relPath);
   if (!existsSync(fullPath)) return null;
@@ -128,30 +95,14 @@ function readOptional(root, relPath) {
 }
 
 function extractBraceBlock(rawSource, anchorRegex) {
-  const source = stripComments(rawSource);
+  const source = withoutComments(rawSource);
+  const masked = blankCommentsAndStrings(rawSource);
   const match = anchorRegex.exec(source);
   if (!match) return null;
   const openBrace = source.indexOf("{", match.index + match[0].length - 1);
   if (openBrace < 0) return null;
-  let depth = 0;
-  for (let i = openBrace; i < source.length; i += 1) {
-    const ch = source[i];
-    if (ch === '"' || ch === "'" || ch === "`") {
-      const q = ch;
-      i += 1;
-      while (i < source.length && source[i] !== q) {
-        if (source[i] === "\\") i += 1;
-        i += 1;
-      }
-      continue;
-    }
-    if (ch === "{") depth += 1;
-    else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) return source.slice(openBrace, i + 1);
-    }
-  }
-  return null;
+  const end = braceEnd(masked, openBrace);
+  return end < 0 ? null : source.slice(openBrace, end + 1);
 }
 
 function extractStringArray(source, name) {
@@ -159,7 +110,7 @@ function extractStringArray(source, name) {
     `(?:export\\s+)?const\\s+${name}\\s*(?::[^=]+)?=\\s*(?:Object\\.freeze\\s*\\(\\s*)?\\[([^\\]]*)\\]`,
     "u",
   );
-  const match = pattern.exec(stripComments(source));
+  const match = pattern.exec(withoutComments(source));
   if (!match) return null;
   return [...match[1].matchAll(/"([^"]+)"/gu)].map((m) => m[1]);
 }
@@ -168,28 +119,19 @@ function extractStrictObjectKeys(source, schemaName) {
   const anchor = new RegExp(`export\\s+const\\s+${schemaName}\\s*=\\s*strictObject\\s*\\(\\s*\\{`, "u");
   const block = extractBraceBlock(source, anchor);
   if (!block) return null;
-  const clean = stripComments(block);
+  const clean = withoutComments(block).split(/\r?\n/u);
+  const masked = blankCommentsAndStrings(block).split(/\r?\n/u);
   const keys = [];
   let depth = 0;
-  for (const line of clean.split(/\r?\n/u)) {
-    const trimmed = line.trim();
+  for (let index = 0; index < clean.length; index += 1) {
+    const trimmed = clean[index].trim();
     if (depth === 1) {
       const prop = /^([A-Za-z_$][\w$]*)\s*:/u.exec(trimmed);
       if (prop) keys.push(prop[1]);
     }
-    for (let i = 0; i < line.length; i += 1) {
-      const ch = line[i];
-      if (ch === '"' || ch === "'" || ch === "`") {
-        const q = ch;
-        i += 1;
-        while (i < line.length && line[i] !== q) {
-          if (line[i] === "\\") i += 1;
-          i += 1;
-        }
-        continue;
-      }
-      if (ch === "{") depth += 1;
-      else if (ch === "}") depth = Math.max(0, depth - 1);
+    for (const character of masked[index] ?? "") {
+      if (character === "{") depth += 1;
+      else if (character === "}") depth = Math.max(0, depth - 1);
     }
   }
   return keys;
@@ -206,7 +148,7 @@ function labelSuffix(mode) {
 
 /** Every literal `windowMode` names in a file, as the source writes it. */
 function windowModeLiterals(source) {
-  const clean = stripComments(source);
+  const clean = withoutComments(source);
   const pattern = /windowMode(?::\s*(?:Type\.Literal\(\s*)?| !==\s*)"([a-z_]+)"/gu;
   return [...clean.matchAll(pattern)].map((match) => match[1]);
 }
@@ -282,12 +224,12 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   ]) {
     const declaresOwn = extractStringArray(files[key], "STARDEW_PLAYER_WINDOW_MODES") !== null;
     if (declaresOwn) findings.push(`window_mode_redeclared:${file}`);
-    if (!stripComments(files[key]).includes("stardew-player-window-modes.generated"))
+    if (!withoutComments(files[key]).includes("stardew-player-window-modes.generated"))
       findings.push(`window_mode_not_generated:${file}`);
   }
 
   // ─── 2. The settings surface offers exactly the player vocabulary ─────────────
-  const panelCode = stripComments(files.browserSettingsPanel);
+  const panelCode = withoutComments(files.browserSettingsPanel);
   if (!panelCode.includes("STARDEW_PLAYER_WINDOW_MODES.map("))
     findings.push("window_mode_surface_not_reading_the_vocabulary");
   if (extractStringArray(files.browserSettingsPanel, "WINDOW_MODE_KEYS") !== null)
@@ -303,7 +245,7 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
     /const\s+windowModeLabels\s*=\s*Object\.freeze\(/u,
   );
   const namedLabelModes = new Set(
-    [...stripComments(panelLabelBlock ?? "").matchAll(/^\s*([a-z][a-z0-9_]*)\s*:\s*labels\./gmu)].map((m) => m[1]),
+    [...withoutComments(panelLabelBlock ?? "").matchAll(/^\s*([a-z][a-z0-9_]*)\s*:\s*labels\./gmu)].map((m) => m[1]),
   );
   for (const mode of playerModes) {
     if (!namedLabelModes.has(mode)) findings.push(`window_mode_label_missing:${mode}`);
@@ -313,7 +255,7 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   }
 
   // ─── 3. The copy beside the control names exactly those modes ─────────────────
-  const copyCode = stripComments(files.browserCopy);
+  const copyCode = withoutComments(files.browserCopy);
   const copyKeys = new Set([...copyCode.matchAll(/^\s*(gameSettingsWindowMode[A-Za-z0-9]*)\s*:/gmu)].map((m) => m[1]));
   for (const mode of playerModes) {
     const key = `gameSettingsWindowMode${labelSuffix(mode)}`;
@@ -338,7 +280,7 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   const appliesValue = [...stated][0];
 
   // A promise of a live change needs a live carrier: the policy frame a running Mod receives.
-  const frameBlock = stripComments(
+  const frameBlock = withoutComments(
     extractBraceBlock(files.actionPolicyProjection, /export\s+function\s+projectStardewModActionPolicyFrame\s*\(/u) ??
       "",
   );
@@ -359,19 +301,19 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
 
   // ─── 5. The default is the product's, and it reaches the staged config ───────
   const defaultMatch = /DEFAULT_STARDEW_PLAYER_WINDOW_MODE\s*:\s*StardewPlayerWindowMode\s*=\s*"([a-z_]+)"/u.exec(
-    stripComments(files.playerSettingsStore),
+    withoutComments(files.playerSettingsStore),
   );
   if (defaultMatch === null) findings.push("window_mode_default_not_named");
   else if (defaultMatch[1] !== EXPECTED_DEFAULT_PLAYER_WINDOW_MODE)
     findings.push(`window_mode_default_not_background:${defaultMatch[1]}`);
 
   // ─── 6. The Mod's own hide/render decision ───────────────────────────────────
-  const modCode = stripComments(files.modWindowMode);
+  const modCode = withoutComments(files.modWindowMode);
   const normalizeBlock = extractBraceBlock(files.modWindowMode, /\bNormalizeMode\s*\([^)]*\)\s*\{/u);
   if (!normalizeBlock) {
     findings.push("window_mode_mod_normalizer_missing");
   } else if (normalizeBlock.includes("LiveRunWindowModes.Contains(")) {
-    const generated = stripComments(files.modWindowModeGenerated);
+    const generated = withoutComments(files.modWindowModeGenerated);
     for (const mode of liveRunModes) {
       if (!generated.includes(`"${mode}"`)) findings.push(`window_mode_missing_in_mod:${mode}`);
     }
@@ -383,10 +325,10 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   const hideBlock = extractBraceBlock(files.modWindowMode, /\bResolveWindowCommandForInstance\s*\([^)]*\)\s*\{/u);
   const skipBlock = extractBraceBlock(files.modWindowMode, /\bShouldSkipRenderForInstance\s*\([^)]*\)\s*\{/u);
   if (guardBlock === null || hideBlock === null) findings.push("window_mode_hide_guard_missing");
-  if (hideBlock !== null && !stripComments(hideBlock).includes("IsHumanPlayerInstance("))
+  if (hideBlock !== null && !withoutComments(hideBlock).includes("IsHumanPlayerInstance("))
     findings.push("window_mode_hide_guard_missing");
   // One spelling of "this is the human's own window": the render guard and the hide guard read the same predicate.
-  if (skipBlock !== null && !stripComments(skipBlock).includes("IsHumanPlayerInstance("))
+  if (skipBlock !== null && !withoutComments(skipBlock).includes("IsHumanPlayerInstance("))
     findings.push("window_mode_guard_is_two_spellings");
   // …and every place that resolves a command for the live window must go through the instance-aware resolver.
   if (modCode.includes("int cmd = ResolveWindowCommand(mode)")) findings.push("window_mode_instance_guard_unused");
@@ -403,7 +345,7 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   const targetConfigEnd = files.playerLaunchedTarget.indexOf("await writeFile(", Math.max(0, targetConfigStart));
   const playerLaunchedConfigBlock =
     targetConfigStart >= 0 && targetConfigEnd > targetConfigStart
-      ? stripComments(files.playerLaunchedTarget.slice(targetConfigStart, targetConfigEnd))
+      ? withoutComments(files.playerLaunchedTarget.slice(targetConfigStart, targetConfigEnd))
       : "";
   const policyProjectionBlock = extractBraceBlock(
     files.actionPolicyProjection,
@@ -411,20 +353,20 @@ export function evaluateSettingsAndWindowMode(root = REPO_ROOT) {
   );
 
   for (const field of playerSettingFields) {
-    if (!storeWriteBlock || !stripComments(storeWriteBlock).includes(`next.${field}`)) {
+    if (!storeWriteBlock || !withoutComments(storeWriteBlock).includes(`next.${field}`)) {
       findings.push(`settings_field_dropped_in_store_write:${field}`);
     }
-    if (!storeUpdateBlock || !stripComments(storeUpdateBlock).includes(`readBack.${field}`)) {
+    if (!storeUpdateBlock || !withoutComments(storeUpdateBlock).includes(`readBack.${field}`)) {
       findings.push(`settings_field_unchecked_in_store_readback:${field}`);
     }
-    if (!storeProjectBlock || !stripComments(storeProjectBlock).includes(`value.${field}`)) {
+    if (!storeProjectBlock || !withoutComments(storeProjectBlock).includes(`value.${field}`)) {
       findings.push(`settings_field_dropped_in_store_project:${field}`);
     }
     const configKey = toModConfigKey(field);
     if (!playerLaunchedConfigBlock.includes(`policy.${configKey}`)) {
       findings.push(`settings_field_dropped_in_player_launched_target:${configKey}`);
     }
-    if (!policyProjectionBlock || !stripComments(policyProjectionBlock).includes(configKey)) {
+    if (!policyProjectionBlock || !withoutComments(policyProjectionBlock).includes(configKey)) {
       findings.push(`settings_projection_missing_in_policy_mapper:${configKey}`);
     }
   }

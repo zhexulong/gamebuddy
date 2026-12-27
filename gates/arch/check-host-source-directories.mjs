@@ -75,6 +75,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
@@ -136,7 +137,7 @@ export function gameModules({ trackedFiles }) {
     .sort();
 }
 
-const importsOf = (text) => [...text.matchAll(/(?:from|import)\s*"([^"]+)"/gu)].map((match) => match[1]);
+const importsOf = (text) => [...withoutComments(text).matchAll(/(?:from|import)\s*"([^"]+)"/gu)].map((match) => match[1]);
 
 /**
  * One placement verdict over one tree.

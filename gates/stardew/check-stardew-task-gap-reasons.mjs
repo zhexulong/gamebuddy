@@ -93,13 +93,6 @@ const SURFACE = join(
 const HOST_CONTRACT = join(REPO, "host", "src", "games", "stardew", "stardew-completion-contracts.ts");
 
 /** The claim kinds this gate can check, and the one it cannot. */
-export const MECHANICAL_CLAIM_KINDS = Object.freeze([
-  "action_lifecycle",
-  "action_postcondition",
-  "absent_action",
-  "absent_evidence_field",
-  "present_evidence_field",
-]);
 export const PROSE_CLAIM_KIND = "prose";
 
 /** The declared reason classes, and the `reason` value each gap entry must carry. */
@@ -119,22 +112,62 @@ function claimClass(claims) {
   return claims.some((claim) => claim?.kind === PROSE_CLAIM_KIND) ? "prose" : "mechanical";
 }
 
+/** One mechanical claim against the two authorities. */
+function evidenceFieldClaim(claim, contracts, expected) {
+  const contract = contracts.get(claim.actionId);
+  if (contract === undefined) return { state: "blocked", measured: "the Host declares no completion contract" };
+  // A key list read as empty is a contract whose keys this reader could not resolve (its shape is `"key" in
+  // evidence` rather than an array literal). Reading that as "carries no field" would pass every absent-field
+  // claim about such an action, so it is refused by name instead.
+  if (contract.keys.length === 0) return { state: "blocked", measured: "its evidence keys could not be read" };
+  const carries = contract.keys.includes(claim.field);
+  return carries === expected ? { state: "holds" } : { state: "expired", measured: `keys=${contract.keys.join(",")}` };
+}
+
+const CLAIM_READERS = Object.freeze({
+  action_lifecycle: Object.freeze({
+    describe: (claim) => `action_${claim.actionId}_lifecycle`,
+    read: (claim, catalogue) => {
+      const entry = catalogue.get(claim.actionId);
+      if (entry === undefined) return { state: "expired", measured: "the catalog declares no such action" };
+      return entry.lifecycle === claim.lifecycle
+        ? { state: "holds" }
+        : { state: "expired", measured: `lifecycle=${String(entry.lifecycle)}` };
+    },
+  }),
+  action_postcondition: Object.freeze({
+    describe: (claim) => `action_${claim.actionId}_postcondition`,
+    read: (claim, catalogue) => {
+      const entry = catalogue.get(claim.actionId);
+      if (entry === undefined) return { state: "expired", measured: "the catalog declares no such action" };
+      return entry.postcondition === claim.name
+        ? { state: "holds" }
+        : { state: "expired", measured: `postcondition=${String(entry.postcondition)}` };
+    },
+  }),
+  absent_action: Object.freeze({
+    describe: (claim) => `action_${claim.actionId}_absent_from_the_catalog`,
+    read: (claim, catalogue) => {
+      const entry = catalogue.get(claim.actionId);
+      return entry === undefined ? { state: "holds" } : { state: "expired", measured: "the catalog declares it" };
+    },
+  }),
+  absent_evidence_field: Object.freeze({
+    describe: (claim) => `receipt_for_${claim.actionId}_carries_no_${claim.field}`,
+    read: (claim, catalogue, contracts) => evidenceFieldClaim(claim, contracts, false),
+  }),
+  present_evidence_field: Object.freeze({
+    describe: (claim) => `receipt_for_${claim.actionId}_carries_${claim.field}`,
+    read: (claim, catalogue, contracts) => evidenceFieldClaim(claim, contracts, true),
+  }),
+});
+
+/** The mechanical claim kinds, derived from the readers that own them. */
+export const MECHANICAL_CLAIM_KINDS = Object.freeze(Object.keys(CLAIM_READERS));
+
 /** One claim as the failure message names it - the `<cited blocker>` half of `gap_reason_no_longer_holds`. */
 function describeClaim(claim) {
-  switch (claim?.kind) {
-    case "action_lifecycle":
-      return `action_${claim.actionId}_lifecycle`;
-    case "action_postcondition":
-      return `action_${claim.actionId}_postcondition`;
-    case "absent_action":
-      return `action_${claim.actionId}_absent_from_the_catalog`;
-    case "absent_evidence_field":
-      return `receipt_for_${claim.actionId}_carries_no_${claim.field}`;
-    case "present_evidence_field":
-      return `receipt_for_${claim.actionId}_carries_${claim.field}`;
-    default:
-      return `unreadable_claim_${String(claim?.kind)}`;
-  }
+  return CLAIM_READERS[claim?.kind]?.describe(claim) ?? `unreadable_claim_${String(claim?.kind)}`;
 }
 
 /**
@@ -144,34 +177,9 @@ function describeClaim(claim) {
  * not readable for that action, which is neither "the claim holds" nor "the claim expired".
  */
 function readClaim(claim, catalogue, contracts) {
-  const entry = catalogue.get(claim.actionId);
-  switch (claim.kind) {
-    case "absent_action":
-      return entry === undefined ? { state: "holds" } : { state: "expired", measured: `the catalog declares it` };
-    case "action_lifecycle":
-      if (entry === undefined) return { state: "expired", measured: "the catalog declares no such action" };
-      return entry.lifecycle === claim.lifecycle
-        ? { state: "holds" }
-        : { state: "expired", measured: `lifecycle=${String(entry.lifecycle)}` };
-    case "action_postcondition":
-      if (entry === undefined) return { state: "expired", measured: "the catalog declares no such action" };
-      return entry.postcondition === claim.name
-        ? { state: "holds" }
-        : { state: "expired", measured: `postcondition=${String(entry.postcondition)}` };
-    default: {
-      const contract = contracts.get(claim.actionId);
-      if (contract === undefined) return { state: "blocked", measured: "the Host declares no completion contract" };
-      // A key list read as empty is a contract whose keys this reader could not resolve (its shape is `"key" in
-      // evidence` rather than an array literal). Reading that as "carries no field" would pass every absent-field
-      // claim about such an action, so it is refused by name instead.
-      if (contract.keys.length === 0) return { state: "blocked", measured: "its evidence keys could not be read" };
-      const carries = contract.keys.includes(claim.field);
-      const expected = claim.kind === "present_evidence_field";
-      return carries === expected
-        ? { state: "holds" }
-        : { state: "expired", measured: `keys=${contract.keys.join(",")}` };
-    }
-  }
+  const reader = CLAIM_READERS[claim?.kind];
+  if (reader === undefined) return { state: "blocked", measured: `unknown claim kind ${String(claim?.kind)}` };
+  return reader.read(claim, catalogue, contracts);
 }
 
 /**

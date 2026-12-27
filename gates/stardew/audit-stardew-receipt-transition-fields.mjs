@@ -51,6 +51,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -182,46 +183,7 @@ const isIdentifier = (expression) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(expression
  * skipped rather than parsed.
  */
 export function stripComments(source) {
-  const characters = [...source];
-  const blank = (from, to) => {
-    for (let index = from; index < to; index += 1) if (characters[index] !== "\n") characters[index] = " ";
-  };
-  let index = 0;
-  while (index < source.length) {
-    const character = source[index];
-    if (character === "/" && source[index + 1] === "/") {
-      const end = source.indexOf("\n", index);
-      const stop = end < 0 ? source.length : end;
-      blank(index, stop);
-      index = stop;
-      continue;
-    }
-    if (character === "/" && source[index + 1] === "*") {
-      const end = source.indexOf("*/", index + 2);
-      const stop = end < 0 ? source.length : end + 2;
-      blank(index, stop);
-      index = stop;
-      continue;
-    }
-    if (character === '"' || character === "'") {
-      let cursor = index + 1;
-      while (cursor < source.length) {
-        if (source[cursor] === "\\") {
-          cursor += 2;
-          continue;
-        }
-        if (source[cursor] === character) {
-          cursor += 1;
-          break;
-        }
-        cursor += 1;
-      }
-      index = cursor;
-      continue;
-    }
-    index += 1;
-  }
-  return characters.join("");
+  return withoutComments(source);
 }
 
 function lineOffsets(source) {
@@ -338,17 +300,18 @@ function readInterpolatedString(code, start, prefix) {
 
 /** The offset of the `}` closing the hole that opens at `open`; nesting inside the expression is counted. */
 function endOfHole(code, open) {
-  let cursor = open;
+  const masked = blankCommentsAndStrings(code.slice(open));
+  let cursor = 0;
   let depth = 0;
-  while (cursor < code.length) {
-    if (code[cursor] === "{") depth += 1;
-    else if (code[cursor] === "}") {
+  while (cursor < masked.length) {
+    if (masked[cursor] === "{") depth += 1;
+    else if (masked[cursor] === "}") {
       depth -= 1;
-      if (depth === 0) return cursor;
+      if (depth === 0) return open + cursor;
     }
     cursor += 1;
   }
-  return cursor;
+  return open + cursor;
 }
 
 /** `fabricated` for a value that is literal text, or for `{name}` whose binding is itself a literal. */

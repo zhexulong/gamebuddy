@@ -79,6 +79,7 @@ import {
   writeEstablishes,
 } from "../../tools/lib/stardew-actor-holds.mjs";
 import { reportBlockedInput } from "../../tools/lib/blocked-input-report.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { mintedKinds, namedFindings, publishFindings } from "../../tools/lib/stardew-disposition-mint.mjs";
 import { basename, join, relative } from "node:path";
 
@@ -159,7 +160,7 @@ function resolveRead(member) {
     `^\\s*(?:public|internal|private|protected|readonly|static|virtual|override)[^;=()]*\\b${name}\\b\\s*(?:;[^;]*$|=|=>|\\{|$)`,
   );
   for (const f of candidates) {
-    const lines = readFileSync(f, "utf8").split("\n");
+    const lines = withoutComments(readFileSync(f, "utf8")).split("\n");
     for (let i = 0; i < lines.length; i++)
       if (decl.test(lines[i]))
         return {
@@ -475,9 +476,8 @@ const catalog = (() => {
   try {
     return new Set(
       [
-        ...readFileSync(
-          join(ROOT, "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs"),
-          "utf8",
+        ...withoutComments(
+          readFileSync(join(ROOT, "integrations/stardew/src/Core/Policy/FarmhandActionDefinitions.cs"), "utf8"),
         ).matchAll(/E\("([a-z0-9_]+)"/g),
       ].map((m) => m[1]),
     );

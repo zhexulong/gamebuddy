@@ -154,6 +154,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
@@ -533,7 +534,7 @@ export function checkVendorPatchesApply({ root = REPOSITORY_ROOT } = {}) {
       }
       for (const point of seam.points) {
         result.examined += 1;
-        if (pinned.text.includes(point)) {
+        if (withoutComments(pinned.text).includes(point)) {
           measure("sealed");
           continue;
         }
@@ -774,7 +775,7 @@ export function checkVendorPatchesApply({ root = REPOSITORY_ROOT } = {}) {
         let extensionFailed = false;
         for (const point of declared.extensionPoints) {
           result.extensionPoints += 1;
-          if (applied.some((entry) => entry.text.includes(point))) {
+          if (applied.some((entry) => withoutComments(entry.text).includes(point))) {
             measure("present");
             continue;
           }
@@ -803,7 +804,7 @@ export function checkVendorPatchesApply({ root = REPOSITORY_ROOT } = {}) {
           .filter((file) => existsSync(join(submoduleDirectory, file)))
           .map((file) => ({ file, text: readFileSync(join(submoduleDirectory, file), "utf8") }));
         for (const point of declared.extensionPoints) {
-          const carrier = pristine.find((entry) => entry.text.includes(point));
+          const carrier = pristine.find((entry) => withoutComments(entry.text).includes(point));
           if (carrier === undefined) {
             measure("absent");
             continue;

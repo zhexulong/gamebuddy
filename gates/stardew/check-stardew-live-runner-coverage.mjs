@@ -92,6 +92,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+
 import { describeUntracked, untrackedSources } from "../../tools/lib/indexed-sources.mjs";
 import {
   CONTRACT_ROUTE,
@@ -126,7 +128,7 @@ const REGISTRATION_CALL = /(?:^|[\s;{])([A-Z])\(\s*"([a-z][a-z0-9_]*)"\s*,\s*"([
  * declares", so a third helper is a population this gate cannot read, not a member it may ignore.
  */
 export function readCatalogRegistrationCalls(catalogSource) {
-  const body = REGISTRATIONS_BODY.exec(String(catalogSource ?? ""))?.[1];
+  const body = REGISTRATIONS_BODY.exec(withoutComments(String(catalogSource ?? "")))?.[1];
   if (body === undefined) return null;
   const calls = [];
   for (const match of body.matchAll(REGISTRATION_CALL))
@@ -320,19 +322,36 @@ const CONFIG_READERS = Object.freeze(["connectNativeLocalClient", "readNativeCli
  * key position and a key written without a colon are not read as the same thing: `inValue` is what tells them apart.
  */
 function objectLiteralShape(source, open) {
+  const code = withoutComments(source);
   let depth = 0;
   let inValue = false;
   const keys = [];
   const spreads = [];
   let token = "";
+  let quote = null;
   const flush = () => {
     const trimmed = token.trim();
     if (trimmed.startsWith("...") && /^\.\.\.[A-Za-z_$][\w$]*$/u.test(trimmed)) spreads.push(trimmed.slice(3));
     else if (!inValue && /^[A-Za-z_$][\w$]*$/u.test(trimmed)) keys.push(trimmed);
     token = "";
   };
-  for (let index = open; index < source.length; index += 1) {
-    const character = source[index];
+  for (let index = open; index < code.length; index += 1) {
+    const character = code[index];
+    if (quote !== null) {
+      token += character;
+      if (character === "\\" && quote !== "`") {
+        token += code[index + 1] ?? "";
+        index += 1;
+        continue;
+      }
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === '"' || character === "'" || character === "`") {
+      quote = character;
+      token += character;
+      continue;
+    }
     if (character === "{" || character === "[" || character === "(") {
       depth += 1;
       token = "";

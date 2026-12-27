@@ -121,6 +121,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const gate = "planner_guidance_observation_tools/v1";
@@ -259,13 +260,6 @@ export const PLANNER_NEED_NOT_MENTION = Object.freeze({
   },
 });
 
-/** Blank TypeScript comments out, preserving every offset and newline. */
-function blankCommentText(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//gu, (comment) => comment.replace(/[^\n]/gu, " "))
-    .replace(/\/\/[^\n]*/gu, (comment) => " ".repeat(comment.length));
-}
-
 /** The body of the top-level function named `name`, from its signature to the closing brace in column 0, or null. */
 export function functionBody(source, name) {
   const signature = source.indexOf(`function ${name}(`);
@@ -281,7 +275,7 @@ export function functionBody(source, name) {
  * an empty population that passes.
  */
 export function observationToolNames(source) {
-  const producer = functionBody(blankCommentText(source), PRODUCER_FUNCTION);
+  const producer = functionBody(withoutComments(source), PRODUCER_FUNCTION);
   if (producer === null) return null;
   const names = new Set();
   const constants = new Map();
@@ -305,7 +299,7 @@ export function observationToolNames(source) {
  * beside it is not.
  */
 export function plannerGuidanceText(source) {
-  const body = functionBody(blankCommentText(source), GUIDANCE_FUNCTION);
+  const body = functionBody(withoutComments(source), GUIDANCE_FUNCTION);
   return body === null ? null : body;
 }
 
@@ -425,7 +419,7 @@ function interpolation(source, start, end) {
 export function numericConstants(...sources) {
   const constants = new Map();
   for (const source of sources) {
-    for (const match of blankCommentText(source).matchAll(NUMERIC_CONSTANT)) constants.set(match[1], Number(match[2]));
+    for (const match of withoutComments(source).matchAll(NUMERIC_CONSTANT)) constants.set(match[1], Number(match[2]));
   }
   return constants;
 }
@@ -442,14 +436,14 @@ export function numericConstants(...sources) {
 export function planTextPlaces({ guidanceSource, toolsSource }) {
   const places = [];
   const unreadable = [];
-  const script = blankCommentText(guidanceSource);
+  const script = withoutComments(guidanceSource);
   const guidance = plannerGuidanceText(guidanceSource);
   if (guidance !== null) {
     // Read in the FILE's coordinates, not the function body's: a finding has to name the line the sentence is written on.
     const start = script.indexOf(guidance);
     places.push({ place: GUIDANCE_PATH, literals: modelVisibleLiterals(script, start, start + guidance.length) });
   }
-  const tools = blankCommentText(toolsSource);
+  const tools = withoutComments(toolsSource);
   const lineOf = lineCounter(tools);
   for (const match of tools.matchAll(PLAN_DESCRIPTION_KEY)) {
     const at = match.index + match[0].length;
@@ -483,7 +477,7 @@ export function quotedLimit(token, constants) {
  * does not carry a second copy of the number to drift from it.
  */
 export function planNodeLimitReading({ guidanceSource, toolsSource }) {
-  const script = blankCommentText(guidanceSource);
+  const script = withoutComments(guidanceSource);
   const guard = PLAN_FULL_GUARD.exec(script);
   const limitConstant = guard?.[1];
   const constants = numericConstants(script, toolsSource);
@@ -632,7 +626,7 @@ function observationChainFindings(read, push) {
     [ADAPTER_PATH, ADAPTER_ANCHOR, "the adapter no longer hands it to the tool set as `observation`"],
     [RUNTIME_CORE_PATH, RUNTIME_ANCHOR, "the Game surface no longer mounts `integrationToolSet.observation`"],
   ]) {
-    if (!anchor.test(blankCommentText(read(file))))
+    if (!anchor.test(withoutComments(read(file))))
       push("observation_chain_unanchored", file, `${what}; the population below is not the mounted observation class`);
   }
 }

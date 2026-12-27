@@ -1,3 +1,5 @@
+// red-proof: inject  missing DOTNET_ADD_GLOBAL_TOOLS_TO_PATH and leaked/oversized PATH entries ->
+//   `dotnet_cli_home_missing_path_optout`, `leaked_dotnet_home_path_entries`, and `path_exceeds_cmd_limit`.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";

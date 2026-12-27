@@ -145,7 +145,9 @@ function main() {
   const { values, positional } = parseArguments(process.argv.slice(2));
   const path = positional[0];
   if (path === undefined) {
-    console.error("usage: check-stardew-dialogue-stream.mjs <result.json> [--expect-speaker Gus] [--session <file>]");
+    console.error(
+      "usage: node gates/stardew/check-stardew-dialogue-stream.mjs <result.json> [--expect-speaker Gus] [--session <file>]",
+    );
     return 2;
   }
   let result;

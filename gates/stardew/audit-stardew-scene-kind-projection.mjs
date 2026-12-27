@@ -43,6 +43,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { OBSERVE_SCENE_TRUNCATION_REASONS as TRUNCATION_REASONS } from "../../tools/observe-scene-truncation-reasons.generated.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -56,14 +57,6 @@ const SCHEMA = "protocol/bridge-v1.schema.json";
 
 const DEFAULT_ROOT = ROOT;
 const read = (relative, root = ROOT) => readFileSync(path.join(root, relative), "utf8");
-
-/**
- * Drop comments from a captured declaration body before scraping its quoted
- * strings. The Host protocol documents scene kinds in prose, and the reachability
- * doc comment quotes "we could not check" / "you cannot go there"; read as
- * literals those two phrases became kinds the Mod enum does not declare.
- */
-const commentFree = (source) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 
 /** PascalCase enum member -> lower snake wire value, applied to the C# wire rows. */
 function enumMembers(contractsSource) {
@@ -184,11 +177,11 @@ function runnerSources(root = DEFAULT_ROOT) {
   if (!existsSync(directory)) return [];
   return readdirSync(directory)
     .filter((name) => name.startsWith("run-stardew-") && name.endsWith("-smoke.mjs"))
-    .map((name) => [name, readFileSync(path.join(directory, name), "utf8")]);
+    .map((name) => [name, withoutComments(readFileSync(path.join(directory, name), "utf8"))]);
 }
 
 export function auditSceneKindProjection({ root = DEFAULT_ROOT } = {}) {
-  const contracts = read(CONTRACTS, root);
+  const contracts = withoutComments(read(CONTRACTS, root));
   const members = enumMembers(contracts);
 
   const wireByMember = switchMap(contracts, "ToWireValue");
@@ -244,7 +237,7 @@ export function auditSceneKindProjection({ root = DEFAULT_ROOT } = {}) {
     }
   }
 
-  const bridge = read(BRIDGE_PROTOCOL, root);
+  const bridge = withoutComments(read(BRIDGE_PROTOCOL, root));
   // Take only the `kind` comparison row. A greedy window would also swallow the
   // following `direction` row and report its values as unknown kinds.
   const csharpKindComparisons = (source, marker) => {
@@ -258,22 +251,20 @@ export function auditSceneKindProjection({ root = DEFAULT_ROOT } = {}) {
   const outbound = csharpKindComparisons(bridge, 'value.GetProperty("kind").GetString() is not');
   const inbound = csharpKindComparisons(bridge, "&& affordance.Kind is ");
 
-  const host = read(HOST_PROTOCOL, root);
+  const host = withoutComments(read(HOST_PROTOCOL, root));
   // Anchor on the ObserveSceneAffordance declaration: other `kind:` unions in
   // this file (destination "label"|"ref", body event kinds) are unrelated, and
   // the affordance union wraps across lines in current formatting.
   const affordanceDecl = host.match(/export type ObserveSceneAffordance = Readonly<\{([\s\S]*?)\}>;/);
   const hostUnion = new Set(
     affordanceDecl
-      ? [...commentFree(affordanceDecl[1]).matchAll(/"([^"]+)"/g)]
+      ? [...affordanceDecl[1].matchAll(/"([^"]+)"/g)]
           .map((m) => m[1])
           .filter((v) => v !== "North" && v !== "South" && v !== "East" && v !== "West" && v !== "CurrentTile")
       : [],
   );
   const hostSetMatch = host.match(/const OBSERVE_SCENE_KINDS = new Set\(\[([^\]]*)\]\)/);
-  const hostSet = new Set(
-    hostSetMatch ? [...commentFree(hostSetMatch[1]).matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [],
-  );
+  const hostSet = new Set(hostSetMatch ? [...hostSetMatch[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : []);
 
   const schema = JSON.parse(read(SCHEMA, root));
   const schemaEnum = new Set(schema?.$defs?.observeSceneAffordance?.properties?.kind?.enum ?? []);
@@ -299,7 +290,7 @@ export function auditSceneKindProjection({ root = DEFAULT_ROOT } = {}) {
   const runnerList = runnerSources(root);
   const ground = auditGroundProjection({
     contracts,
-    projection: read(PROJECTION, root),
+    projection: withoutComments(read(PROJECTION, root)),
     bridge,
     host,
     schema,

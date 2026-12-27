@@ -42,6 +42,7 @@ import {
   METHOD_VERDICTS,
 } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 import { REJECTED_LAYER_VERDICTS } from "../../integrations/stardew/action-development/src/analysis/stardew-rejected-layer-verdicts.mjs";
+import { blankCommentsAndStrings } from "../../tools/lib/gate-preamble.mjs";
 import { resolveStardewDecompileRoot } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -125,20 +126,20 @@ async function anchorExists(hop) {
   const lines = text.split("\n");
   if (hop.line > lines.length)
     return { exists: false, why: `line ${hop.line} beyond ${hop.file} (${lines.length} lines)` };
-  return { exists: true, text, lines, line: hop.line };
+  return { exists: true, text, lines, maskedLines: blankCommentsAndStrings(text).split("\n"), line: hop.line };
 }
 
 /** Check one hop: public entry? realtime? terminal write inside the method at line? */
-function checkHop(anchor, hop, { lines, line }) {
-  const lineText = lines[line - 1] ?? "";
+function checkHop(anchor, hop, { lines, maskedLines, line }) {
+  const lineText = maskedLines[line - 1] ?? "";
   // Selector hop: the anchor is a `case "X":` line inside the big map-Action
   // interpreter. Resolve visibility from the enclosing method and check the
   // case branch segment (this case until the next `case ` / `break;`).
   if (/^\s*case\s*"[^"]*"\s*:/.test(lineText)) {
-    const decl = enclosingDeclaration(lines, line);
+    const decl = enclosingDeclaration(lines, maskedLines, line);
     if (!decl)
       return { vis: "UNRESOLVED", body: null, why: `no enclosing declaration for selector at ${hop.file}:${line}` };
-    const branch = caseBranch(lines, line);
+    const branch = caseBranch(lines, maskedLines, line);
     if (!branch) return { vis: decl.vis, body: null, why: `no branch body resolved for ${hop.file}:${line}` };
     const rt = SIGNALS.realtime.test(branch);
     const terminal =
@@ -153,7 +154,7 @@ function checkHop(anchor, hop, { lines, line }) {
   let declLine = null;
   let declText = "";
   for (let l = line; l >= Math.max(1, line - 120); l--) {
-    const t = lines[l - 1];
+    const t = maskedLines[l - 1] ?? "";
     if (
       /^\s*(public|private|protected|internal)\s/.test(t) &&
       /\w+\s*\([^)]*\)/.test(t) &&
@@ -172,7 +173,7 @@ function checkHop(anchor, hop, { lines, line }) {
         : "private"
     : "UNRESOLVED";
   // Extract the body of that declared member by balancing from the first `{`.
-  const body = extractBodyFromLine(lines, declLine);
+  const body = extractBodyFromLine(lines, maskedLines, declLine);
   if (!body) return { vis, body: null, why: `no body resolved for ${hop.file}:${declLine}` };
   const rt = SIGNALS.realtime.test(body);
   const terminal =
@@ -182,9 +183,9 @@ function checkHop(anchor, hop, { lines, line }) {
 }
 
 /** The visibility of the method enclosing `line` (for selector hops). */
-function enclosingDeclaration(lines, line) {
+function enclosingDeclaration(lines, maskedLines, line) {
   for (let l = line; l >= Math.max(1, line - 3000); l--) {
-    const t = lines[l - 1];
+    const t = maskedLines[l - 1] ?? "";
     if (
       /^\s*(public|private|protected|internal)\s/.test(t) &&
       /\w+\s*\([^)]*\)/.test(t) &&
@@ -198,17 +199,14 @@ function enclosingDeclaration(lines, line) {
 }
 
 /** The text of one switch branch starting at the case line, up to the next `case ` / end. */
-function caseBranch(lines, line) {
+function caseBranch(lines, maskedLines, line) {
   const out = [];
   let depth = 0;
-  let inStr = false;
   for (let l = line - 1; l < lines.length; l++) {
-    const t = lines[l];
-    out.push(t);
+    out.push(lines[l]);
+    const t = maskedLines[l] ?? "";
     for (let c = 0; c < t.length; c++) {
       const ch = t[c];
-      if (ch === '"' && t[c - 1] !== "\\") inStr = !inStr;
-      if (inStr) continue;
       if (ch === "{") depth++;
       else if (ch === "}") depth--;
       else if (ch === ";" && depth === 0 && /^\s*case\s+"/.test(t.trim())) return out.join("\n");
@@ -218,12 +216,13 @@ function caseBranch(lines, line) {
   return out.join("\n");
 }
 
-function extractBodyFromLine(lines, declLine) {
+function extractBodyFromLine(lines, maskedLines, declLine) {
   if (!declLine) return null;
   // Find the `{` after the declaration line.
   let open = null;
   for (let l = declLine - 1; l < Math.min(lines.length, declLine + 8); l++) {
-    const idx = lines[l].indexOf("{");
+    const maskedLine = maskedLines[l] ?? "";
+    const idx = maskedLine.indexOf("{");
     if (idx >= 0) {
       open = { line: l + 1, col: idx };
       break;
@@ -231,15 +230,13 @@ function extractBodyFromLine(lines, declLine) {
   }
   if (!open) return null;
   let depth = 0;
-  let inStr = false;
   const out = [];
   for (let l = open.line - 1; l < lines.length; l++) {
     const lineText = lines[l];
+    const maskedLine = maskedLines[l] ?? "";
     out.push(lineText);
-    for (let c = l === open.line - 1 ? open.col : 0; c < lineText.length; c++) {
-      const ch = lineText[c];
-      if (ch === '"' && lineText[c - 1] !== "\\") inStr = !inStr;
-      if (inStr) continue;
+    for (let c = l === open.line - 1 ? open.col : 0; c < maskedLine.length; c++) {
+      const ch = maskedLine[c];
       if (ch === "{") depth++;
       else if (ch === "}") {
         depth--;

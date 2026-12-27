@@ -85,6 +85,7 @@ import {
   resolveCitation,
   sourceNames,
 } from "../../tools/lib/source-citation.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
@@ -235,7 +236,7 @@ export function citationReading({ sources, ownNames, engineNames, readSource, ba
     }
     if (site.kind === "line") continue;
     const text = readSource(site.citedFile);
-    const resolved = text === null ? null : resolveCitation(text, site.symbol);
+    const resolved = text === null ? null : resolveCitation(withoutComments(text), site.symbol);
     if (resolved === null)
       findings.push({
         code: "citation_names_a_symbol_the_file_does_not_carry",

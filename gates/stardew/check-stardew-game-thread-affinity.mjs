@@ -135,22 +135,35 @@ const DECLARATION_KINDS = new Set([
   "operator_declaration",
   "local_function_statement",
 ]);
-const TYPE_DECLARATION_KINDS = new Set([
-  "class_declaration",
-  "struct_declaration",
-  "record_declaration",
-  "interface_declaration",
-  "enum_declaration",
-]);
 const LAMBDA_KINDS = new Set(["lambda_expression", "anonymous_method_expression"]);
 
+let languagePromise;
 let parserPromise;
+
+async function csharpLanguage() {
+  languagePromise ??= (async () => {
+    await Parser.init();
+    return Language.load(require.resolve("@vscode/tree-sitter-wasm/wasm/tree-sitter-c-sharp.wasm"));
+  })();
+  return languagePromise;
+}
+
+/** The grammar's own type-declaration node kinds, read from the pinned C# grammar rather than listed here. */
+function typeDeclarationKinds(language) {
+  const kinds = new Set();
+  for (let id = 0; id < language.nodeTypeCount; id += 1) {
+    if (!language.nodeTypeIsNamed(id)) continue;
+    const name = language.nodeTypeForId(id);
+    if (typeof name === "string" && /^(?:class|struct|record|interface|enum)_declaration$/u.test(name)) kinds.add(name);
+  }
+  return kinds;
+}
 
 async function csharpParser() {
   parserPromise ??= (async () => {
-    await Parser.init();
+    const language = await csharpLanguage();
     const parser = new Parser();
-    parser.setLanguage(await Language.load(require.resolve("@vscode/tree-sitter-wasm/wasm/tree-sitter-c-sharp.wasm")));
+    parser.setLanguage(language);
     return parser;
   })();
   return parserPromise;
@@ -278,6 +291,7 @@ function hopRoots(argumentList, source, modTypes) {
 
 export async function readMod({ root = SOURCE_ROOT, exclude = new Set() } = {}) {
   const parser = await csharpParser();
+  const typeKinds = typeDeclarationKinds(await csharpLanguage());
   const files = sourceFiles(root, { exclude });
   const declarations = [];
   const hops = [];
@@ -289,20 +303,21 @@ export async function readMod({ root = SOURCE_ROOT, exclude = new Set() } = {}) 
     return { source, relativePath, rootNode: parser.parse(source).rootNode };
   });
   const modTypes = new Set();
-  for (const file of parsed) collectTypes(file.rootNode, file.source, modTypes);
-  for (const file of parsed) collectFile(file.rootNode, file.source, file.relativePath, modTypes, declarations, hops);
+  for (const file of parsed) collectTypes(file.rootNode, file.source, modTypes, typeKinds);
+  for (const file of parsed)
+    collectFile(file.rootNode, file.source, file.relativePath, modTypes, declarations, hops, typeKinds);
   return { files: files.length, declarations, hops };
 }
 
 const sliceOf = (source, node) => (node === null ? "" : source.slice(node.startIndex, node.endIndex));
 
 /** Every type name this Mod declares, so a qualified call can be told apart from a BCL static. */
-function collectTypes(node, source, types) {
-  if (TYPE_DECLARATION_KINDS.has(node.type)) {
+function collectTypes(node, source, types, typeKinds) {
+  if (typeKinds.has(node.type)) {
     const name = node.childForFieldName("name");
     if (name !== null) types.add(sliceOf(source, name));
   }
-  for (const child of node.namedChildren) collectTypes(child, source, types);
+  for (const child of node.namedChildren) collectTypes(child, source, types, typeKinds);
 }
 
 /** The declaration a node opens, or `null` when it opens none. */
@@ -356,11 +371,11 @@ function recordedHop(node, source, relativePath, owner, modTypes) {
 }
 
 /** One file's declarations, calls and hops. A hop outside any declaration (a field initializer) is still a hop. */
-function collectFile(rootNode, source, relativePath, modTypes, declarations, hops) {
+function collectFile(rootNode, source, relativePath, modTypes, declarations, hops, typeKinds) {
   const stack = [];
   const types = [];
   const walk = (node) => {
-    const typeNode = TYPE_DECLARATION_KINDS.has(node.type) ? node.childForFieldName("name") : null;
+    const typeNode = typeKinds.has(node.type) ? node.childForFieldName("name") : null;
     if (typeNode !== null) types.push(sliceOf(source, typeNode));
     const record = openedDeclaration(node, source, relativePath, types.at(-1) ?? null);
     if (record !== null) {

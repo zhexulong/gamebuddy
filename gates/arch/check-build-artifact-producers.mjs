@@ -40,10 +40,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 const TEXT_EXTENSIONS = /\.(?:md|mjs|cjs|js|ts|tsx|json|cmd|ps1|py|cs|yml|yaml)$/u;
+const COMMENTED_EXTENSIONS = /\.(?:mjs|cjs|js|ts|tsx|cs)$/u;
 const SETUP_ARGUMENT = /--setup\s+"?([^\s"'`]+)/gu;
 // The documents that declare how an artifact is produced are not consumers of it: the
 // project file that embeds the payload is a producer's own statement.
@@ -60,7 +62,8 @@ export function setupArguments({ trackedFiles, read }) {
     } catch {
       continue;
     }
-    for (const match of text.matchAll(SETUP_ARGUMENT)) {
+    const searchable = COMMENTED_EXTENSIONS.test(file) ? withoutComments(text) : text;
+    for (const match of searchable.matchAll(SETUP_ARGUMENT)) {
       const path = match[1].replace(/[.,;:)\]]+$/u, "").replaceAll("\\", "/");
       // `<path>` and `<GameBuddy.Setup.exe>` are usage prose - a placeholder is not a claim that
       // an artifact exists. A real expectation names a path.

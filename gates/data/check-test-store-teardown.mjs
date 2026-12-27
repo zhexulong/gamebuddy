@@ -78,58 +78,54 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { isProductionSource, isTestSource, listSources, sourcePath } from "../../tools/lib/host-production-sources.mjs";
+import { loadHostTypeScript } from "../../tools/lib/gate-preamble.mjs";
 import { runWhenEntry } from "../../tools/scripts/cli-entry.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 export const HOST_SOURCE = join(REPOSITORY_ROOT, "host", "src");
 const BASELINE_PATH = join(REPOSITORY_ROOT, "tools", "test-store-teardown-baseline.json");
+const typescript = loadHostTypeScript(REPOSITORY_ROOT);
+
+function parseSource(text, fileName = "source.ts") {
+  return typescript.createSourceFile(fileName, text, typescript.ScriptTarget.Latest, true, typescript.ScriptKind.TS);
+}
+
+function isExported(node) {
+  return node.modifiers?.some((modifier) => modifier.kind === typescript.SyntaxKind.ExportKeyword) === true;
+}
+
+function isDefaultExported(node) {
+  return node.modifiers?.some((modifier) => modifier.kind === typescript.SyntaxKind.DefaultKeyword) === true;
+}
 
 /** A SQLite handle on a real file; `:memory:` holds no file handle to leak. */
-const FILE_BACKED_CONSTRUCTION = "new\\s+DatabaseSync\\s*\\(\\s*(?![\"'`]:memory:)";
-/** Exported `function`/`const` declarations, whose text is searched for the construction. */
-const EXPORTED_DECLARATION =
-  /\bexport\s+(?:async\s+)?(?:function\s+([A-Za-z_$][\w$]*)|const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>))/gu;
-/** A construction whose throw is the assertion: no handle escapes, so it is not an opening. */
-const THROW_ASSERTION = /\bassert\.(?:throws|rejects)\s*\(/gu;
-const CLOSE_SITE = /\.close\s*\??\.?\s*\(/gu;
-
-/** The index of the closer matching the opener at `open`, or `text.length`. */
-function matchingIndex(text, open, opener, closer) {
-  let depth = 0;
-  for (let index = open; index < text.length; index += 1) {
-    const character = text[index];
-    if (character === opener) depth += 1;
-    else if (character === closer && --depth === 0) return index;
-  }
-  return text.length;
+function isFileBackedConstruction(node) {
+  if (!typescript.isNewExpression(node)) return false;
+  if (!typescript.isIdentifier(node.expression) || node.expression.text !== "DatabaseSync") return false;
+  const [first] = node.arguments ?? [];
+  if (first === undefined) return true;
+  return !(typescript.isStringLiteralLike(first) && first.text === ":memory:");
 }
 
-/**
- * The body of a declaration, from its opening brace to the matching close. The brace is found by
- * taking the first `{` after the parameter list whose match ends the line - a return-type literal
- * such as `Readonly<{ ... }>` closes into `>` and is skipped.
- */
-function declarationSpan(text, start) {
-  const paren = text.indexOf("(", start);
-  if (paren < 0 || paren - start > 2000) return text.slice(start, start + 2000);
-  const parametersEnd = matchingIndex(text, paren, "(", ")");
-  for (
-    let brace = text.indexOf("{", parametersEnd);
-    brace >= 0 && brace < text.length;
-    brace = text.indexOf("{", brace + 1)
-  ) {
-    const end = matchingIndex(text, brace, "{", "}");
-    if (/^[ \t]*\r?\n/u.test(text.slice(end + 1, end + 6))) return text.slice(start, end + 1);
-  }
-  return text.slice(start, start + 2000);
+function containsFileBackedConstruction(root) {
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (isFileBackedConstruction(node)) {
+      found = true;
+      return;
+    }
+    typescript.forEachChild(node, visit);
+  };
+  visit(root);
+  return found;
 }
 
-/** A 1-based line number for a character offset. */
-function lineOf(text, offset) {
-  let line = 1;
-  for (let index = 0; index < offset; index += 1) if (text[index] === "\n") line += 1;
-  return line;
+function isFunctionValue(node) {
+  let current = node;
+  while (typescript.isParenthesizedExpression(current)) current = current.expression;
+  return typescript.isArrowFunction(current) || typescript.isFunctionExpression(current);
 }
 
 /**
@@ -137,22 +133,35 @@ function lineOf(text, offset) {
  * file-backed SQLite construction, plus the union of those names.
  */
 export function deriveStoreOpeners(root) {
-  const construction = new RegExp(FILE_BACKED_CONSTRUCTION, "u");
   const modules = new Map();
   const names = new Set();
   for (const file of listSources(root)) {
     const rel = sourcePath(root, file);
     if (!isProductionSource(rel)) continue;
     const text = readFileSync(file, "utf8");
-    if (!construction.test(text)) continue;
+    if (!text.includes("DatabaseSync")) continue;
+    const sourceFile = parseSource(text, file);
     const found = [];
-    EXPORTED_DECLARATION.lastIndex = 0;
-    for (let match = EXPORTED_DECLARATION.exec(text); match !== null; match = EXPORTED_DECLARATION.exec(text)) {
-      if (!construction.test(declarationSpan(text, match.index))) continue;
-      const name = match[1] ?? match[2];
-      found.push(name);
-      names.add(name);
-    }
+    const record = (name, container) => {
+      if (name === undefined || !typescript.isIdentifier(name) || !containsFileBackedConstruction(container)) return;
+      found.push(name.text);
+      names.add(name.text);
+    };
+    const visit = (node) => {
+      if (typescript.isFunctionDeclaration(node) && isExported(node) && !isDefaultExported(node)) {
+        record(node.name, node);
+        return;
+      }
+      if (typescript.isVariableStatement(node) && isExported(node) && !isDefaultExported(node)) {
+        for (const declaration of node.declarationList.declarations) {
+          if (declaration.initializer === undefined || !isFunctionValue(declaration.initializer)) continue;
+          record(declaration.name, declaration);
+        }
+        return;
+      }
+      typescript.forEachChild(node, visit);
+    };
+    visit(sourceFile);
     if (found.length > 0) modules.set(rel, found);
   }
   return { modules, names };
@@ -160,36 +169,61 @@ export function deriveStoreOpeners(root) {
 
 /** The line numbers of every `.close(...)` call site in a source, for the reader's context. */
 export function closeLines(text) {
+  const sourceFile = parseSource(text);
   const lines = [];
-  CLOSE_SITE.lastIndex = 0;
-  for (let match = CLOSE_SITE.exec(text); match !== null; match = CLOSE_SITE.exec(text))
-    lines.push(lineOf(text, match.index));
+  const visit = (node) => {
+    if (typescript.isCallExpression(node)) {
+      const callee = node.expression;
+      if (typescript.isPropertyAccessExpression(callee) && callee.name.text === "close")
+        lines.push(sourceFile.getLineAndCharacterOfPosition(callee.name.getStart(sourceFile)).line + 1);
+    }
+    typescript.forEachChild(node, visit);
+  };
+  visit(sourceFile);
   return lines;
 }
 
-/** Character offsets that lie inside an `assert.throws(...)` / `assert.rejects(...)` argument. */
-function throwAssertionRanges(text) {
+/** Character ranges that lie inside an `assert.throws(...)` / `assert.rejects(...)` argument. */
+function throwAssertionRanges(sourceFile) {
   const ranges = [];
-  THROW_ASSERTION.lastIndex = 0;
-  for (let match = THROW_ASSERTION.exec(text); match !== null; match = THROW_ASSERTION.exec(text)) {
-    const open = text.indexOf("(", match.index);
-    ranges.push([open, matchingIndex(text, open, "(", ")")]);
-  }
+  const visit = (node) => {
+    if (typescript.isCallExpression(node)) {
+      const callee = node.expression;
+      if (
+        typescript.isPropertyAccessExpression(callee) &&
+        typescript.isIdentifier(callee.expression) &&
+        callee.expression.text === "assert" &&
+        (callee.name.text === "throws" || callee.name.text === "rejects")
+      )
+        ranges.push([node.getStart(sourceFile), node.getEnd()]);
+    }
+    typescript.forEachChild(node, visit);
+  };
+  visit(sourceFile);
   return ranges;
 }
 
 /** The 1-based lines of a source that open a store, excluding asserted throws. */
 export function openingLines(text, openers) {
-  const construction = new RegExp(FILE_BACKED_CONSTRUCTION, "gu");
-  const patterns = [construction];
-  if (openers.length > 0) patterns.unshift(new RegExp(`\\b(?:${[...openers].sort().join("|")})\\s*\\(`, "gu"));
-  const ranges = throwAssertionRanges(text);
+  if (!text.includes("DatabaseSync") && openers.every((name) => !text.includes(name))) return [];
+  const sourceFile = parseSource(text);
+  const ranges = throwAssertionRanges(sourceFile);
+  const openerNames = new Set(openers);
   const offsets = new Set();
-  for (const pattern of patterns)
-    for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) offsets.add(match.index);
+  const visit = (node) => {
+    if (isFileBackedConstruction(node)) offsets.add(node.getStart(sourceFile));
+    if (typescript.isCallExpression(node)) {
+      const callee = node.expression;
+      if (typescript.isIdentifier(callee) && openerNames.has(callee.text)) offsets.add(callee.getStart(sourceFile));
+      else if (typescript.isPropertyAccessExpression(callee) && openerNames.has(callee.name.text))
+        offsets.add(callee.name.getStart(sourceFile));
+    }
+    typescript.forEachChild(node, visit);
+  };
+  visit(sourceFile);
   return [...offsets]
     .filter((offset) => !ranges.some(([start, end]) => offset > start && offset < end))
-    .map((offset) => lineOf(text, offset))
+    .map((offset) => sourceFile.getLineAndCharacterOfPosition(offset).line + 1)
     .filter((line, index, lines) => lines.indexOf(line) === index)
     .sort((left, right) => left - right);
 }

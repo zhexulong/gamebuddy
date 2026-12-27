@@ -15,9 +15,9 @@
  *   against `ContentDataQuery.cs` reads those declarations from the decompiled tree.
  * source-expiry: retire when `ContentDataQuery` generates its geometry fields
  *   directly from reflection or a shared contract checked by the C# compiler.
- * red-proof: synthetic temp tree with an unexposed `Object.GetSprinklerTiles`
+ * red-proof: inject  synthetic temp tree with an unexposed `Object.GetSprinklerTiles`
  *   fails with `geometry_method_unexposed:Object.GetSprinklerTiles` (and running
- *   against the live repo today flags the 4 real unexposed sprinkler/scarecrow
+ *   against the live repo before `3fa46de5c` flagged the 4 real unexposed sprinkler/scarecrow
  *   methods).
  */
 

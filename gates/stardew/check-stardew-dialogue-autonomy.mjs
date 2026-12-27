@@ -168,7 +168,9 @@ function main() {
   };
   const path = args.find((arg) => !arg.startsWith("--") && arg !== option("session"));
   if (path === undefined) {
-    console.error("usage: check-stardew-dialogue-autonomy.mjs <ladder-result.json> [--session <file>]");
+    console.error(
+      "usage: node gates/stardew/check-stardew-dialogue-autonomy.mjs <ladder-result.json> [--session <file>]",
+    );
     return 2;
   }
   let result;

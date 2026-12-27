@@ -54,7 +54,7 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { csharpMethods, csharpReturnStatements } from "../../tools/lib/csharp-parser.mjs";
-import { braceEnd } from "../../tools/lib/gate-preamble.mjs";
+import { blankCommentsAndStrings, braceEnd, withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -117,11 +117,6 @@ function read(relative) {
   return readFileSync(path.join(repositoryRoot, relative), "utf8");
 }
 
-/** Comments carry braces, parentheses and commas of their own, so they go before any parsing. */
-function withoutComments(text) {
-  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-}
-
 /** Whether some `with { … }` projection on this construction fills the named field. */
 function fillsByWithExpression(construction, field) {
   for (const match of construction.matchAll(/\bwith\s*\{/gu)) {
@@ -161,10 +156,12 @@ function modSources() {
 
 /** Splits on top-level commas, ignoring commas inside brackets. */
 export function splitTopLevel(text) {
+  const masked = blankCommentsAndStrings(text);
   const parts = [];
   let depth = 0;
   let current = "";
-  for (const character of text) {
+  for (let index = 0; index < masked.length; index += 1) {
+    const character = masked[index];
     if (character === "(" || character === "[" || character === "{") depth += 1;
     else if (character === ")" || character === "]" || character === "}") depth -= 1;
     if (character === "," && depth === 0) {
@@ -172,7 +169,7 @@ export function splitTopLevel(text) {
       current = "";
       continue;
     }
-    current += character;
+    current += text[index];
   }
   if (current.trim().length > 0) parts.push(current.trim());
   return parts;
@@ -180,12 +177,13 @@ export function splitTopLevel(text) {
 
 /** The text between the parenthesis at `startIndex` and its matching close. */
 export function balancedParentheses(text, startIndex) {
-  const open = text.indexOf("(", startIndex);
+  const masked = blankCommentsAndStrings(text);
+  const open = masked.indexOf("(", startIndex);
   if (open < 0) return null;
   let depth = 0;
-  for (let index = open; index < text.length; index += 1) {
-    if (text[index] === "(") depth += 1;
-    else if (text[index] === ")") {
+  for (let index = open; index < masked.length; index += 1) {
+    if (masked[index] === "(") depth += 1;
+    else if (masked[index] === ")") {
       depth -= 1;
       if (depth === 0) return { inner: text.slice(open + 1, index), end: index };
     }
@@ -195,9 +193,10 @@ export function balancedParentheses(text, startIndex) {
 
 /** The contents of the brace block that starts at `startIndex`. */
 function braceBlock(text, startIndex) {
-  const open = text.indexOf("{", startIndex);
+  const masked = blankCommentsAndStrings(text);
+  const open = masked.indexOf("{", startIndex);
   if (open < 0) return null;
-  const end = braceEnd(text, open);
+  const end = braceEnd(masked, open);
   return end < 0 ? null : { inner: text.slice(open + 1, end), end };
 }
 

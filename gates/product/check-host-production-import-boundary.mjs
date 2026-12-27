@@ -27,14 +27,6 @@ export const repositoryRoot = findRepositoryRoot(import.meta.url);
 const requireFromHost = createRequire(resolve(repositoryRoot, "host/package.json"));
 const ts = requireFromHost("typescript");
 export const DEFAULT_ROOTS = Object.freeze(["host/src/main.ts"]);
-/** Mounted-turn composition is a production island, not an application entry root. */
-export const MOUNTED_TURN_COMPOSITION_ROOTS = Object.freeze([
-  "host/src/tavern/player-turn-acceptance.ts",
-  "host/src/tavern/player-turn-acceptance.internal.ts",
-  "host/src/tavern/provider-attempt-claim.ts",
-  "host/src/tavern/provider-attempt-claim.internal.ts",
-  "host/src/tavern/chat-provider-start.ts",
-]);
 export function validateHostProductionImportBoundaryBaseline(report) {
   return report?.verdict === "passed"
     ? { accepted: true, mode: "clean" }
@@ -68,6 +60,17 @@ const ACCEPTANCE_BRIDGE_MODULE = "tavern/player-turn-acceptance.internal.ts";
 const CLAIM_FACADE_MODULE = "tavern/provider-attempt-claim.ts";
 const CLAIM_BRIDGE_MODULE = "tavern/provider-attempt-claim.internal.ts";
 const PROVIDER_START_MODULE = "tavern/chat-provider-start.ts";
+const MOUNTED_TURN_COMPOSITION_MODULES = Object.freeze([
+  ACCEPTANCE_FACADE_MODULE,
+  ACCEPTANCE_BRIDGE_MODULE,
+  CLAIM_FACADE_MODULE,
+  CLAIM_BRIDGE_MODULE,
+  PROVIDER_START_MODULE,
+]);
+/** Mounted-turn composition is a production island, not an application entry root. */
+export const MOUNTED_TURN_COMPOSITION_ROOTS = Object.freeze(
+  MOUNTED_TURN_COMPOSITION_MODULES.map((module) => `host/src/${module}`),
+);
 const CHAT_THREAD_STORE_MODULE = "tavern/chat-thread-store.ts";
 const MOUNTED_TURN_TRANSITION_AUTHORITY_MODULE = "tavern/chat-thread-store.mounted-turn-transition.internal.ts";
 const ACCEPTANCE_COORDINATOR_IMPORTS = new Set(["acceptMountedDurableTurn", "consumeMountedDurableAdmission"]);

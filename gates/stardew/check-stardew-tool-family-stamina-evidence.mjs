@@ -42,6 +42,7 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { csharpMethods } from "../../tools/lib/csharp-parser.mjs";
@@ -51,40 +52,11 @@ import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 const ROOT = repositoryRoot(import.meta.url);
 
 /**
- * The Mod partials one request runs through, and why each one is here.
- *
- * THE ENTRY POINTS AND THEIR EXECUTION BODIES live in the action partials. `frameloop.cs` is a member because a tool
- * action does not always mint its receipt where it is accepted: an action the engine finishes on a later frame
- * publishes its terminal from the tick handler (`animal_product_collected`,
- * farmhandexecutioncontroller.frameloop.cs:311), and every managed swing's terminal is the settlement that handler runs
- * (`swing.Settle(this, swing)` -> `RememberTerminal(... settlement.Evidence ...)`, :349). `managedtoolswing.cs` is a
- * member because the swing entry a managed action lights (`StartManagedToolSwing`, :33) and `till_soil`'s settlement
- * bearer (:58) live there.
- *
- * ADDING A FILE IS A POPULATION CHANGE and is measured as one: the family is derived from these sources, so a handler
- * that only becomes visible with a new file arrives as a missing `TOOL_FAMILY` row rather than as silence.
- */
-export const STARDEW_EXECUTION_MANAGER_FILES = Object.freeze([
-  "integrations/stardew/farmhandexecutioncontroller.cs",
-  "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs",
-  "integrations/stardew/farmhandexecutioncontroller.farmingconstructionactions.cs",
-  "integrations/stardew/farmhandexecutioncontroller.machinesanimalsitemsactions.cs",
-  "integrations/stardew/farmhandexecutioncontroller.frameloop.cs",
-  "integrations/stardew/farmhandexecutioncontroller.managedtoolswing.cs",
-]);
-
-/**
  * The one class that states each tool action's receipt detail. A managed swing's four stamina fields are written once,
  * in `FinishSettlement`, and every settlement formatter composes through it - so a walk that stops at the settlement
  * body reads a call (`ToolActionEvidence.FormatCutWeedsSettlement(`) rather than the fields it produces.
  */
 export const STARDEW_TOOL_EVIDENCE_FILES = Object.freeze(["integrations/stardew/ToolActionEvidence.cs"]);
-
-/** Every source this gate reads: the execution-manager partials plus the evidence seam. */
-export const STARDEW_TOOL_FAMILY_FILES = Object.freeze([
-  ...STARDEW_EXECUTION_MANAGER_FILES,
-  ...STARDEW_TOOL_EVIDENCE_FILES,
-]);
 
 /** The sources this gate reads, exactly as `main` reads them: comments stripped, so a doc comment can never answer a row. */
 export async function loadToolFamilySources() {
@@ -129,6 +101,47 @@ const TOOL_FAMILY = Object.freeze({
   },
 });
 export const STARDEW_TOOL_FAMILY = TOOL_FAMILY;
+
+/** The one shared native tool-use seam. */
+export const STARDEW_NATIVE_TOOL_USE_SEAM = "UseNativeToolOnTile";
+
+const SETTLEMENT_TYPE = "ManagedSwingSettlement";
+
+/** Every execution-controller partial in the Mod directory, derived by directory scan rather than a path list. */
+const CONTROLLER_PARTIAL = /^farmhandexecutioncontroller(?:\.[a-z0-9]+)*\.cs$/u;
+const controllerPartialFiles = () =>
+  readdirSync(resolve(ROOT, "integrations/stardew"))
+    .filter((name) => CONTROLLER_PARTIAL.test(name))
+    .map((name) => `integrations/stardew/${name}`)
+    .sort();
+
+/**
+ * The Mod partials one request runs through: the files that declare a tool-family handler, the shared native seam, or
+ * the settlement carrier, derived from a directory scan of the controller partials and the declarations inside them.
+ */
+export const STARDEW_EXECUTION_MANAGER_FILES = Object.freeze(
+  (() => {
+    const handlerNames = new Set(Object.keys(TOOL_FAMILY));
+    const seamNames = new Set([STARDEW_NATIVE_TOOL_USE_SEAM]);
+    const candidates = [...handlerNames, ...seamNames, SETTLEMENT_TYPE];
+    const selected = [];
+    for (const file of controllerPartialFiles()) {
+      const text = withoutComments(readFileSync(resolve(ROOT, file), "utf8"));
+      if (!candidates.some((symbol) => text.includes(symbol))) continue;
+      const declaresSymbol = csharpMethods(text).some(
+        (method) => handlerNames.has(method.name) || seamNames.has(method.name),
+      );
+      if (declaresSymbol || text.includes(SETTLEMENT_TYPE)) selected.push(file);
+    }
+    return selected;
+  })(),
+);
+
+/** Every source this gate reads: the execution-manager partials plus the evidence seam. */
+export const STARDEW_TOOL_FAMILY_FILES = Object.freeze([
+  ...STARDEW_EXECUTION_MANAGER_FILES,
+  ...STARDEW_TOOL_EVIDENCE_FILES,
+]);
 
 /**
  * The native calls that mean "this handler drives a tool", so the family can be derived from the C# rather than listed.
@@ -178,16 +191,6 @@ export const STARDEW_EXHAUSTION_FAMILY = Object.freeze(
     .map(([handler]) => handler),
 );
 
-/**
- * The one shared native tool-use seam. Every direct-dispatch tool-family handler
- * routes its single `DoFunction` swing through this helper instead of hand-copying
- * vanilla `Farmer.useTool`'s closing steps. Naming the seam here is what lets the
- * exhaustion invariant be checked in two places at once: each handler must reach
- * the seam (below), and the seam itself must still run both native steps (further
- * below). Either half drifting is a failure.
- */
-export const STARDEW_NATIVE_TOOL_USE_SEAM = "UseNativeToolOnTile";
-
 /** `Farmer.useTool`'s three native steps, in their native order. */
 const SEAM_REQUIRED_STEPS = Object.freeze(["DoFunction(", "lastClick = Vector2.Zero", "checkForExhaustion("]);
 
@@ -218,7 +221,6 @@ export const STARDEW_NATIVE_ANIMATION_FAMILY = Object.freeze(
  * closed, not the cause of the rows this gate was reporting.
  */
 const RECEIPT_TYPE = "LocalExecutionReceipt";
-const SETTLEMENT_TYPE = "ManagedSwingSettlement";
 const EVIDENCE_TYPE = "string";
 const SEAM_RETURN_TYPE = "void";
 const EVIDENCE_TYPES = Object.freeze([RECEIPT_TYPE, SETTLEMENT_TYPE, EVIDENCE_TYPE]);

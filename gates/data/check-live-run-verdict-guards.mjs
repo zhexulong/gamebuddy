@@ -39,6 +39,7 @@ export const gateDeclaration = {
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { blankCommentsAndStrings } from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const repositoryRoot = findRepositoryRoot(import.meta.url);
@@ -117,9 +118,10 @@ export function scanAbsencePass({ root }) {
   const modules = collectModules(root);
   const findings = [];
   for (const file of modules) {
-    const lines = readFileSync(file, "utf8").split("\n");
-    lines.forEach((line, index) => {
-      if (/^\s*(\/\/|\*)/.test(line)) return;
+    const original = readFileSync(file, "utf8");
+    const lines = original.split("\n");
+    const maskedLines = blankCommentsAndStrings(original).split("\n");
+    maskedLines.forEach((line, index) => {
       // Either spelling counts: `? true` / `?? true`, or `: true` as the alternate of
       // a ternary (the mirror form the first version missed - it early-returned on the
       // narrow rule, so the widened check was dead code until a mutation test caught
@@ -129,11 +131,11 @@ export function scanAbsencePass({ root }) {
       // The exception must be declared ON the branch or the two lines above it,
       // and it must carry a reason on that same line: a bare marker is not an
       // exception (a reasonless exemption is the silent pass again).
-      const window = [lines[index - 2], lines[index - 1], line].filter((entry) => typeof entry === "string");
+      const window = [lines[index - 2], lines[index - 1], lines[index]].filter((entry) => typeof entry === "string");
       if (window.some((entry) => MARKER.test(entry))) return;
       // A pass-shaped name may sit on this line or on the head of the expression
       // it continues (the ladder spreads one judgement over several lines).
-      const head = [lines[index - 3], lines[index - 2], lines[index - 1], line]
+      const head = [maskedLines[index - 3], maskedLines[index - 2], maskedLines[index - 1], line]
         .filter((entry) => typeof entry === "string" && entry.trim().length > 0)
         .slice(-3)
         .join("\n");
@@ -142,7 +144,7 @@ export function scanAbsencePass({ root }) {
         file: relative(repositoryRoot, file).replaceAll("\\", "/"),
         line: index + 1,
         kind: absentByDisjunction ? "absence_by_disjunction" : "absence_default_true",
-        snippet: line.trim().slice(0, 160),
+        snippet: (lines[index] ?? line).trim().slice(0, 160),
       });
     });
   }

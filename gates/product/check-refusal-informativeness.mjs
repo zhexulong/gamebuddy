@@ -226,6 +226,7 @@ export const EXPLICIT_CLASSES = Object.freeze(
     //              (another farmer, a building, a machine) - a place is protected, which is the target class' own line;
     //   state    - the world did not let the fuse finish, so nothing was detonated.
     ["bomb_not_held", "argument"],
+    ["bomb_not_supported_item", "argument"],
     ["bomb_no_escape_path", "target"],
     ["bomb_target_out_of_map", "target"],
     ["bomb_target_not_standable", "target"],
@@ -1893,21 +1894,8 @@ function cellApplies(classId, action) {
  * class at once.
  */
 function classVerdict(classId, findings) {
-  return findings.some((item) => item.class === classId || GLOBAL_FINDINGS.has(item.id))
-    ? "not_informative"
-    : "informative";
+  return findings.some((item) => item.class === classId || item.class === null) ? "not_informative" : "informative";
 }
-
-/** Findings that are about the contract as a whole rather than one class. */
-const GLOBAL_FINDINGS = Object.freeze(
-  new Set([
-    "free_form_reason_code",
-    "unclassified_reason_code",
-    "action_id_projection",
-    "refusal_target_kind_undeclared",
-    "located_refusal_population_empty",
-  ]),
-);
 
 /**
  * The seam that would tell a caller to re-observe after a stale target. It is looked for in the

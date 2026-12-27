@@ -49,11 +49,61 @@ export const gateDeclaration = {
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 import {
   STARDEW_MOD_FOLDER,
   STARDEW_MOD_FOLDER_ALIASES,
 } from "../../packages/stardew-tooling/src/stardew-mod-folder.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+
+/** Remove PowerShell comments while keeping string literals, so a sentence about the old name is not a spelling. */
+function withoutPowerShellComments(source) {
+  const characters = [...source];
+  const blank = (from, to) => {
+    for (let index = from; index < to; index += 1) if (characters[index] !== "\n") characters[index] = " ";
+  };
+  let index = 0;
+  while (index < source.length) {
+    const character = source[index];
+    if (character === "<" && source[index + 1] === "#") {
+      const end = source.indexOf("#>", index + 2);
+      const stop = end < 0 ? source.length : end + 2;
+      blank(index, stop);
+      index = stop;
+      continue;
+    }
+    if (character === "#") {
+      const end = source.indexOf("\n", index);
+      const stop = end < 0 ? source.length : end;
+      blank(index, stop);
+      index = stop;
+      continue;
+    }
+    if (character === "'" || character === '"') {
+      const quote = character;
+      let cursor = index + 1;
+      while (cursor < source.length) {
+        if (source[cursor] === "`" && quote === '"') {
+          cursor += 2;
+          continue;
+        }
+        if (source[cursor] === quote && source[cursor + 1] === quote) {
+          cursor += 2;
+          continue;
+        }
+        if (source[cursor] === quote) {
+          cursor += 1;
+          break;
+        }
+        cursor += 1;
+      }
+      index = cursor;
+      continue;
+    }
+    index += 1;
+  }
+  return characters.join("");
+}
 
 const DEFAULT_ROOT = repositoryRoot(import.meta.url);
 
@@ -97,7 +147,11 @@ try {
   );
   process.exit(2);
 }
-const [csproj, profile, launcher, powershellHelper] = named;
+const [csprojRaw, profileRaw, launcherRaw, powershellHelperRaw] = named;
+const csproj = csprojRaw.replace(/<!--[\s\S]*?-->/gu, "");
+const profile = withoutComments(profileRaw);
+const launcher = withoutComments(launcherRaw);
+const powershellHelper = withoutPowerShellComments(powershellHelperRaw);
 
 const declared = /<ModFolderName>\s*([^<]+?)\s*<\/ModFolderName>/u.exec(csproj);
 if (declared === null) {
@@ -157,7 +211,7 @@ if (harnessFiles.length === 0) {
 }
 for (const path of harnessFiles) {
   const label = relative(ROOT, path).replaceAll("\\", "/");
-  const source = readFileSync(path, "utf8");
+  const source = withoutPowerShellComments(readFileSync(path, "utf8"));
   for (const alias of DISAGREEING_ALIASES) {
     // A path segment: the alias followed by a separator, so `GameBuddy.Stardew.dll` is not a folder spelling.
     const spelled = new RegExp(`(?:^|[\\s"'\\\\/])${escapeRegExp(alias)}[/\\\\]`, "mu");
