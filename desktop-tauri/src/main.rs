@@ -7,6 +7,8 @@ mod handoff;
 mod instance;
 mod job;
 mod layout;
+#[cfg(test)]
+mod parser_proptests;
 #[cfg(windows)]
 mod raii;
 mod release_manifest;
