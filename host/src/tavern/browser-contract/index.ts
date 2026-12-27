@@ -1127,15 +1127,13 @@ const OperationId = Type.Union([
   Type.Literal("settings.language.update"),
   Type.Literal("settings.delivery.read"),
   Type.Literal("settings.delivery.update"),
-  // The player's own addition to the Game companion's starting instructions. It is a
-  // settings write like language and delivery, but it lands in a RUNNING SESSION's
-  // prompt only at the next start: the addition is read once when a Game session is
-  // constructed, so a running game keeps the text it started with.
+  // The player's Game companion starting-instruction addition; applied on next mount.
   Type.Literal("settings.game-prompt.read"),
   Type.Literal("settings.game-prompt.update"),
   Type.Literal("settings.appearance.read"),
   Type.Literal("settings.appearance.update"),
-  ...brandIconPref.BRAND_ICON_OPERATION_ID_LITERALS,
+  Type.Literal("settings.brand-icon.read"),
+  Type.Literal("settings.brand-icon.update"),
   Type.Literal("settings.embedding.read"),
   Type.Literal("settings.embedding.update"),
   Type.Literal("settings.memory-collection.read"),
@@ -1213,7 +1211,8 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.settings.game-prompt.update"),
   Type.Literal("tavern.operation.settings.appearance.read"),
   Type.Literal("tavern.operation.settings.appearance.update"),
-  ...brandIconPref.BRAND_ICON_LABEL_KEY_LITERALS,
+  Type.Literal("tavern.operation.settings.brand-icon.read"),
+  Type.Literal("tavern.operation.settings.brand-icon.update"),
   Type.Literal("tavern.operation.settings.embedding.read"),
   Type.Literal("tavern.operation.settings.embedding.update"),
   Type.Literal("tavern.operation.settings.memory-collection.read"),

@@ -144,6 +144,11 @@ export const MIRRORED_VOCABULARIES = [
     mirrorFile: join(WEB, "preset-assembly-surface.ts"),
     contract: { file: "host/src/tavern/preset-sampling.ts", name: "PRESET_NOT_APPLIED_CODES" },
   },
+  {
+    mirror: "PRESET_ENTRY_SEGMENTS",
+    mirrorFile: join(WEB, "preset-assembly-surface.ts"),
+    contract: { file: "host/src/tavern/preset-placement.ts", name: "PRESET_ENTRY_SEGMENTS" },
+  },
   // The probe's closed failure vocabulary has a Host-side restatement too: `connection-store.ts` checks
   // an untrusted record's `failure` against its own set before it is projected. `mirrorFile` names it,
   // because the rule is the same one - a declaration that restates a fact is compared to the

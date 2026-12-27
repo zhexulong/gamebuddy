@@ -1,44 +1,11 @@
 // @zone contract:platform
 /**
- * Browser-only strict DTO validators and fetch client for the
- * `tavern_browser_api/v1` tavern-management wire contract
- * (`gamebuddy.tavern-management.chat-list-title`): metadata-only Chat list and
- * exact title rename.
- *
- * This module is deliberately dependency-free and closed:
- *
- * - it imports no Host package and no typebox: the only runtime imports are the problem
- *   identity `./reference-pipeline-api` declares. The player-facing wording of a refusal lives
- *   in the catalogue (`./composed-problem-view`), not here: a wire contract must not depend on a
- *   UI module, so `problemTextWithCode` is that module's export and the panels import it there;
- * - every DTO validator is strict and local: extra fields are rejected,
- *   handles are canonical opaque unpadded base64url strings, and every union
- *   accepts only its exact frozen variants;
- * - the fetch client uses only same-origin relative routes with
- *   `credentials: "same-origin"`; `chat.rename` sends `Content-Type` and
- *   `x-csrf-token`; reads never send a CSRF header;
- * - validated non-2xx responses surface the RFC-9457-style `TavernProblemV1`
- *   as `TavernProblemError`; any opaque protocol failure throws
- *   `TavernProtocolError` and never echoes raw body text.
- *
- * ## What the `/api/tavern/v1/` prefix means, and what it does not
- *
- * It is tavern-*named*, not tavern-dependent: there is no mounted Chat behind it. Every route below
- * is answered by the management mount (`host/src/tavern-management-dialogue-web.ts`), which admits
- * the browser session the shell already has - on the composed shell that is the composed broker's
- * own session, verified through its capability, the same token every Game and Chat command carries -
- * and then gates on the profile's declared route id and on the Host store behind the route
- * (`PlayerPreferenceStore`, `ModelProfileStore`). No route reads a conversation.
- *
- * So a surface's own settings are the player's, not a Chat's. The Game surface's thinking level
- * (`SurfaceModelSettings surface="game"`) is written on that one session, and the write lands with no
- * conversation readable at all; the token is readable off the composed root's Chat half only because
- * `TavernStateSnapshotV1` - the wire's Chat snapshot - is where the session is published, which is a
- * fact about the root's shape rather than about ownership. Measured, both halves, in
- * `tests/game-thinking-level-uses-the-shells-own-session.spec.ts`.
- *
- * There is no SSE, polling, timer, storage, generated handle, local list or
- * mock anywhere in this module.
+ * Browser-only strict DTO validators and fetch client for `tavern_browser_api/v1`
+ * (`gamebuddy.tavern-management.chat-list-title`). Dependency-free and closed:
+ * strict local validators, same-origin relative routes with `credentials: "same-origin"`,
+ * CSRF on writes, validated `TavernProblemError` / `TavernProtocolError`, and no
+ * SSE, polling, timer, storage, or mocks. Routes under `/api/tavern/v1/` are served
+ * by `tavern-management-dialogue-web.ts` using the shell's existing session.
  */
 
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
@@ -47,8 +14,8 @@ import {
   hasExactKeys,
   isNonNegativeSafeInteger,
   isRecord,
-  MEMORY_ROUTE_LABEL_KEYS,
-  MEMORY_ROUTE_OPERATION_IDS,
+  type MEMORY_ROUTE_LABEL_KEYS,
+  type MEMORY_ROUTE_OPERATION_IDS,
 } from "./memory-curate-api";
 export * from "./memory-curate-api";
 // The interface language is the catalogue's own union, imported as a TYPE for the same reason the appearance is: this
@@ -180,6 +147,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "settings.game-prompt.update"
     | "settings.appearance.read"
     | "settings.appearance.update"
+    | "settings.brand-icon.read"
+    | "settings.brand-icon.update"
     | "settings.embedding.read"
     | "settings.embedding.update"
     | "settings.ui-language.read"
@@ -248,6 +217,8 @@ type TavernBrowserOperationV1 = Readonly<{
     | "tavern.operation.settings.game-prompt.update"
     | "tavern.operation.settings.appearance.read"
     | "tavern.operation.settings.appearance.update"
+    | "tavern.operation.settings.brand-icon.read"
+    | "tavern.operation.settings.brand-icon.update"
     | "tavern.operation.settings.embedding.read"
     | "tavern.operation.settings.embedding.update"
     | "tavern.operation.settings.ui-language.read"
@@ -1455,7 +1426,13 @@ const OPERATION_IDS = [
   "chat.create",
   "chat.select",
   "memory.mutate",
-  ...MEMORY_ROUTE_OPERATION_IDS,
+  "memory.curate",
+  "settings.memory-collection.read",
+  "settings.memory-collection.update",
+  "settings.memory-curate.read",
+  "settings.memory-curate.update",
+  "settings.brand-icon.read",
+  "settings.brand-icon.update",
   "world-info.bind",
   "world-info.detail",
   "world-info.create",
@@ -1543,7 +1520,13 @@ const MANAGEMENT_LABEL_KEYS = [
   "tavern.operation.chat.create",
   "tavern.operation.chat.select",
   "tavern.operation.memory.mutate",
-  ...MEMORY_ROUTE_LABEL_KEYS,
+  "tavern.operation.memory.curate",
+  "tavern.operation.settings.memory-collection.read",
+  "tavern.operation.settings.memory-collection.update",
+  "tavern.operation.settings.memory-curate.read",
+  "tavern.operation.settings.memory-curate.update",
+  "tavern.operation.settings.brand-icon.read",
+  "tavern.operation.settings.brand-icon.update",
   "tavern.operation.world-info.bind",
   "tavern.operation.world-info.detail",
   "tavern.operation.world-info.create",

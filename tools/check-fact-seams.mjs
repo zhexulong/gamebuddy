@@ -455,6 +455,17 @@ export const SEAMS = Object.freeze([
     },
     owner: "the management surface lane",
   },
+  {
+    fact: "preset entry segments",
+    authority: { file: "host/src/tavern/preset-placement.ts", name: "PRESET_ENTRY_SEGMENTS" },
+    readers: [{ file: "dialogue-web/src/preset-assembly-surface.ts", name: "PRESET_ENTRY_SEGMENTS" }],
+    derives: {
+      kind: "asserted-by",
+      assertion: "dialogue-web/tests/vocabulary-drift-gate.test.mjs",
+      symbols: ["PRESET_ENTRY_SEGMENTS", "PRESET_ENTRY_SEGMENTS"],
+    },
+    owner: "the preset assembly surface lane",
+  },
 ]);
 
 /** `"path/to/file.ts:Name"` -> the declaration the scan indexes. The one spelling this file uses to name one. */
