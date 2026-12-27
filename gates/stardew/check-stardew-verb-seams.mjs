@@ -14,11 +14,9 @@
  * <h2>The population, and why it is these two methods</h2>
  * <p>
  * The engine dispatches an item's world-changing behaviour from two seams in `Object.cs`: `performUseAction` (use it
- * where you stand) and `placementAction` (put it into the world). Both are one `switch`/`if` over `QualifiedItemId` and
- * `Is*()` item-family predicates, so the population is the ids and predicate branches those bodies actually dispatch on,
- * read out of the decompiled tree - never a list kept here. Measured shape at the time of writing: `performUseAction`
- * 10 ids and no predicate branches, `placementAction` 14 ids and 8 predicate branches, the three bombs (`(O)286`,
- * `(O)287`, `(O)288`) among the placement arms and no action for any of them.
+ * where you stand) and `placementAction` (put it into the world). Both branch over `QualifiedItemId` ids,
+ * `Is*()`/`is*()` item-family predicates, item context tags, and item `Category` values, so the population is the ids
+ * and condition branches those bodies actually dispatch on, read out of the decompiled tree - never a list kept here.
  * </p>
  *
  * <h2>What each id must say</h2>
@@ -39,8 +37,9 @@
  * *          `verb_seam_unruled:(O)286`, `(O)287`, `(O)288` (measured 2026-12-06); its `Is*()` condition branches
  * *          without rulings -> `verb_seam_unruled:Is*` (measured 2026-12-27)
  */
-// source-invariant: the two seam names are the engine's own method names in `StardewValley.Object`, and the item ids and
-// `Is*()` predicate names are read out of the decompiled bodies rather than listed by hand.
+// source-invariant: the two seam names are the engine's own method names in `StardewValley.Object`, and the item ids,
+// `Is*()`/`is*()` predicate names, context tag names, and category values are read out of the decompiled bodies rather
+// than listed by hand.
 // source-expiry: retire this gate when `Object` stops carrying item behaviour in `performUseAction`/`placementAction`,
 // or when the action surface publishes a placement verb so the ruling table has nothing left to decide. The tree read is
 // `ref/external/StardewValleyDecompiled/**`; an absent tree answers `not_measured`, never a pass.
@@ -74,11 +73,11 @@ export const VERB_SEAMS = Object.freeze([
 ]);
 
 /**
- * One ruling per engine-dispatched item id or `Is*()` predicate branch.
+ * One ruling per engine-dispatched item id, predicate branch, context tag, or category check.
  *
  * <p>
  * `action` names a published action; `notAnAction` is the product's own sentence about why the engine's verb has no
- * gesture in this milestone. Neither is a silent absence: an id or predicate with no row here fails the gate by name.
+ * gesture in this milestone. Neither is a silent absence: any of these keys with no row here fails the gate by name.
  * </p>
  */
 /**
@@ -135,12 +134,41 @@ export const VERB_RULINGS = Object.freeze({
   IsFloorPathItem: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   IsFruitTreeSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   IsTeaSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  // `isSapling()` is the union of tea, wild-tree, and fruit-tree saplings (Object.cs:5975-5982), and its placement
+  // branch (Object.cs:6888) handles all three. `plant_sapling` accepts only wild tree seeds (`IsWildTreeSeedItem`,
+  // farmingconstructionactions.cs:907-909), already ruled under `IsWildTreeSapling`; tea and fruit-tree saplings have
+  // no placement action in this milestone. Binding this composite guard to `plant_sapling` would claim refused families.
+  isSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  // `performUseAction`'s book branches call `readBook(location)` for `base.Category == -102` / `-103`
+  // (Object.cs:3471-3474). `use_item` only consumes edible objects through `Farmer.eatHeldObject`
+  // (farmhandexecutioncontroller.machinesanimalsitemsactions.cs:426-453), and no published action reads a book.
+  "category:-102": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  "category:-103": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  // `HasContextTag("sign_item")` (Object.cs:6585) is inside the bigCraftable/Furniture `else` branch
+  // (Object.cs:6564), and `place_owned_object` admits every bigCraftable/Furniture stack
+  // (`IsPlaceableOwnedObject`, farmhandexecutioncontroller.worldobjectactions.cs:1044-1046) while driving the same
+  // native `Object.placementAction`.
+  "tag:sign_item": Object.freeze({ action: "place_owned_object" }),
+  // `torch_item` is checked in the ordinary-object branch at Object.cs:6244 (`HasBaseTag(...)`) and again in the
+  // bigCraftable branch at Object.cs:6595. `place_owned_object` rejects ordinary objects (`IsPlaceableOwnedObject`
+  // requires bigCraftable, Furniture, or `IsSprinkler()`), and no published action drives the ordinary-object torch
+  // placement arm.
+  "tag:torch_item": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  // `Object.fertilizerCategory = -19` (Object.cs:221); `fertilize_tile` admits exactly that category
+  // (`IsFertilizerItem`, farmingconstructionactions.cs:914-916) and drives `fertilizer.placementAction` (line 1285).
+  "category:-19": Object.freeze({ action: "fertilize_tile" }),
+  // `Object.SeedsCategory = -74` (Object.cs:205); `plant_seed` admits exactly that category
+  // (`IsPlantableSeed`, farmingconstructionactions.cs:903-905) and drives `seed.placementAction` (line 876).
+  "category:-74": Object.freeze({ action: "plant_seed" }),
 });
 
-const PREDICATE_CALL = /(?<![A-Za-z0-9_.])(?:this\.)?(Is[A-Z][A-Za-z0-9_]*)\s*\(\s*\)/gu;
+const PREDICATE_CALL = /(?<![A-Za-z0-9_.])(?:this\.)?((?:Is|is)[A-Z][A-Za-z0-9_]*)\s*\(\s*\)/gu;
+const CONTEXT_TAG_CALL = /(?<![A-Za-z0-9_.])(?:this\.)?HasContextTag\s*\(/gu;
+const BASE_TAG_CALL = /(?<![A-Za-z0-9_.])ItemContextTagManager\.HasBaseTag\s*\(/gu;
+const CATEGORY_CHECK = /(?<![A-Za-z0-9_.])(?:(?:this|base)\.)?Category\s*(?:==|!=)\s*(-?\d+)/gu;
 
-/** The condition text of every `if`/`switch`/`while`/`for` and ternary branch inside one blanked method body. */
-function conditionExpressions(blankedBody) {
+/** The offsets of every `if`/`switch`/`while`/`for` and ternary condition inside one blanked method body. */
+function conditionRanges(blankedBody) {
   const conditions = [];
   for (const match of blankedBody.matchAll(/\b(?:if|switch|while|for)\s*\(/gu)) {
     const openParen = blankedBody.indexOf("(", match.index);
@@ -150,7 +178,7 @@ function conditionExpressions(blankedBody) {
       else if (blankedBody[index] === ")") {
         depth -= 1;
         if (depth === 0) {
-          conditions.push(blankedBody.slice(openParen + 1, index));
+          conditions.push({ start: openParen + 1, end: index });
           break;
         }
       }
@@ -163,12 +191,68 @@ function conditionExpressions(blankedBody) {
     if (previous === "?" || next === "?" || next === "." || next === "[") continue;
     let start = index - 1;
     while (start >= 0 && !";{},".includes(blankedBody[start])) start -= 1;
-    conditions.push(blankedBody.slice(start + 1, index));
+    conditions.push({ start: start + 1, end: index });
   }
   return conditions;
 }
 
-/** Every quoted `(O)` item id and every `Is*()` predicate branch in one method body's conditions. */
+function matchingCloseParen(blanked, openParen) {
+  let depth = 0;
+  for (let index = openParen; index < blanked.length; index += 1) {
+    if (blanked[index] === "(") depth += 1;
+    else if (blanked[index] === ")") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function topLevelArgumentSpans(blanked, start, end) {
+  const spans = [];
+  let depth = 0;
+  let argumentStart = start;
+  for (let index = start; index < end; index += 1) {
+    const character = blanked[index];
+    if (character === "(" || character === "[" || character === "{") depth += 1;
+    else if (character === ")" || character === "]" || character === "}") depth -= 1;
+    else if (character === "," && depth === 0) {
+      spans.push({ start: argumentStart, end: index });
+      argumentStart = index + 1;
+    }
+  }
+  spans.push({ start: argumentStart, end });
+  return spans;
+}
+
+/** A plain string literal's contents, or null when the argument is not a single literal. */
+function readStringLiteral(sourceSpan) {
+  const trimmed = sourceSpan.trim();
+  const match = /^(?:\$@|@\$|\$|@)?"((?:[^"\\]|\\.)*)"$/u.exec(trimmed);
+  return match === null ? null : match[1];
+}
+
+/** The tag names checked by `HasContextTag` / `this.HasContextTag` / `ItemContextTagManager.HasBaseTag`. */
+function contextTagsInCondition(blankedCondition, sourceCondition) {
+  const tags = [];
+  for (const [callPattern, argumentIndex] of [
+    [CONTEXT_TAG_CALL, 0],
+    [BASE_TAG_CALL, 1],
+  ]) {
+    for (const match of blankedCondition.matchAll(callPattern)) {
+      const openParen = blankedCondition.indexOf("(", match.index);
+      const closeParen = matchingCloseParen(blankedCondition, openParen);
+      if (closeParen < 0) continue;
+      const argument = topLevelArgumentSpans(blankedCondition, openParen + 1, closeParen)[argumentIndex];
+      if (argument === undefined) continue;
+      const tag = readStringLiteral(sourceCondition.slice(argument.start, argument.end));
+      if (tag !== null && tag !== "") tags.push(tag);
+    }
+  }
+  return tags;
+}
+
+/** Every quoted `(O)` item id, `Is*()`/`is*()` predicate, context tag, and `Category` check in one method body. */
 export function idsInsideMethod(lines, signature) {
   const source = withoutComments(lines.join("\n"));
   const startOffset = source.indexOf(signature);
@@ -178,15 +262,28 @@ export function idsInsideMethod(lines, signature) {
   if (openBrace < 0) return null;
   const closeEnd = braceEnd(blanked, openBrace);
   if (closeEnd < 0) return null;
-  const bodySlice = source.slice(openBrace, closeEnd);
+  const bodySource = source.slice(openBrace, closeEnd);
+  const bodyBlanked = blanked.slice(openBrace, closeEnd);
   const spanLines = source.slice(startOffset, closeEnd).split("\n").length;
   const ids = new Set();
-  for (const match of bodySlice.matchAll(/"\(O\)(\d+)"/gu)) ids.add(`(O)${match[1]}`);
+  for (const match of bodySource.matchAll(/"\(O\)(\d+)"/gu)) ids.add(`(O)${match[1]}`);
   const predicates = new Set();
-  for (const condition of conditionExpressions(blanked.slice(openBrace, closeEnd))) {
-    for (const match of condition.matchAll(PREDICATE_CALL)) predicates.add(match[1]);
+  const tags = new Set();
+  const categories = new Set();
+  for (const range of conditionRanges(bodyBlanked)) {
+    const blankedCondition = bodyBlanked.slice(range.start, range.end);
+    const sourceCondition = bodySource.slice(range.start, range.end);
+    for (const match of blankedCondition.matchAll(PREDICATE_CALL)) predicates.add(match[1]);
+    for (const match of blankedCondition.matchAll(CATEGORY_CHECK)) categories.add(`category:${match[1]}`);
+    for (const tag of contextTagsInCondition(blankedCondition, sourceCondition)) tags.add(`tag:${tag}`);
   }
-  return { ids: [...ids].sort(), predicates: [...predicates].sort(), lines: spanLines };
+  return {
+    ids: [...ids].sort(),
+    predicates: [...predicates].sort(),
+    tags: [...tags].sort(),
+    categories: [...categories].sort(),
+    lines: spanLines,
+  };
 }
 
 /** What is wrong with one population, as named codes - the whole verdict in one place. */
@@ -194,7 +291,8 @@ export function seamDefects({ seams, rulings, publishedActions }) {
   const defects = [];
   const seen = new Set();
   for (const seam of seams) {
-    for (const id of [...seam.ids, ...(seam.predicates ?? [])]) {
+    const facts = [...seam.ids, ...(seam.predicates ?? []), ...(seam.tags ?? []), ...(seam.categories ?? [])];
+    for (const id of facts) {
       if (seen.has(id)) continue;
       seen.add(id);
       const ruling = rulings[id];
@@ -245,6 +343,24 @@ function main() {
       unruledPredicate.defects[0] === "verb_seam_unruled:IsSprinkler:place",
       `an unruled predicate branch fails by name, got ${JSON.stringify(unruledPredicate.defects)}`,
     );
+    const unruledTag = seamDefects({
+      seams: [{ verb: "place", ids: [], tags: ["tag:sign_item"] }],
+      rulings: {},
+      publishedActions: published,
+    });
+    assertSelfCheck(
+      unruledTag.defects[0] === "verb_seam_unruled:tag:sign_item:place",
+      `an unruled context tag branch fails by name, got ${JSON.stringify(unruledTag.defects)}`,
+    );
+    const unruledCategory = seamDefects({
+      seams: [{ verb: "place", ids: [], categories: ["category:-74"] }],
+      rulings: {},
+      publishedActions: published,
+    });
+    assertSelfCheck(
+      unruledCategory.defects[0] === "verb_seam_unruled:category:-74:place",
+      `an unruled category branch fails by name, got ${JSON.stringify(unruledCategory.defects)}`,
+    );
     const unpublished = seamDefects({
       seams: [{ verb: "use", ids: ["(O)2"] }],
       rulings: { "(O)2": { action: "use_bomb" } },
@@ -254,7 +370,7 @@ function main() {
       unpublished.defects[0] === "verb_seam_names_an_unpublished_action:(O)2:use_bomb",
       "an action that is not in the surface is not a ruling",
     );
-    process.stdout.write("verb-seam gate self-check: 4 cases, 0 deviations\n");
+    process.stdout.write("verb-seam gate self-check: 6 cases, 0 deviations\n");
     process.exit(0);
   }
 
@@ -272,19 +388,26 @@ function main() {
       process.stdout.write(`not_measured: seam ${seam.verb} not found in Object.cs\n`);
       process.exit(0);
     }
-    seams.push({ verb: seam.verb, ids: found.ids, predicates: found.predicates, bodyLines: found.lines });
+    seams.push({
+      verb: seam.verb,
+      ids: found.ids,
+      predicates: found.predicates,
+      tags: found.tags,
+      categories: found.categories,
+      bodyLines: found.lines,
+    });
   }
   const surface = JSON.parse(readFileSync(ACTION_SURFACE, "utf8"));
   const publishedActions = new Set((surface.actions ?? []).map((action) => action.actionId));
   const verdict = seamDefects({ seams, rulings: VERB_RULINGS, publishedActions });
 
   process.stdout.write(
-    `examined ${String(verdict.examined)} engine-dispatched item ids and predicate branches across ${String(
+    `examined ${String(verdict.examined)} engine-dispatched item ids, predicate, tag and category branches across ${String(
       seams.length,
     )} seams (${seams
       .map(
         (seam) =>
-          `${seam.verb}:${String(seam.ids.length)} ids/${String(seam.predicates.length)} predicates ${String(seam.bodyLines)} lines`,
+          `${seam.verb}:${String(seam.ids.length)} ids/${String(seam.predicates.length)} predicates/${String(seam.tags.length)} tags/${String(seam.categories.length)} categories ${String(seam.bodyLines)} lines`,
       )
       .join(" · ")})\n`,
   );

@@ -118,9 +118,77 @@ test("predicate branches in condition expressions are extracted and caught when 
   assert.deepEqual(verdict.defects, ["verb_seam_unruled:IsSprinkler:place"]);
 });
 
+test("lowercase is* predicates, context tags, and category checks are extracted from conditions only", () => {
+  const lines = [
+    "class Object {",
+    "    public virtual bool placementAction(GameLocation location, int x, int y, Farmer who = null)",
+    "    {",
+    "        if (isSapling()) return false;",
+    "        if (other.isFoo()) return false;",
+    '        if (other.HasContextTag("ignored_other_tag")) return false;',
+    '        if (HasContextTag("sign_item")) return false;',
+    '        if (this.HasContextTag("torch_item")) return false;',
+    '        if (ItemContextTagManager.HasBaseTag(base.QualifiedItemId, "campfire_item")) return false;',
+    '        // if (HasContextTag("commented_tag")) return false;',
+    "        if (base.Category == -74 || this.Category != -19) return false;",
+    "        if (who.ActiveObject.Category == -55) return false;",
+    "        if (IsSprinkler()) return false;",
+    "        return IsIgnoredHelper();",
+    "    }",
+    "}",
+  ];
+  const place = idsInsideMethod(lines, VERB_SEAMS[1].method);
+  assert.deepEqual(
+    place?.predicates,
+    ["IsSprinkler", "isSapling"],
+    "is*() on the item is collected, and other.isFoo() is ignored",
+  );
+  assert.deepEqual(
+    place?.tags,
+    ["tag:campfire_item", "tag:sign_item", "tag:torch_item"],
+    "HasContextTag and HasBaseTag tag literals are normalized, deduplicated, and comment-safe",
+  );
+  assert.deepEqual(
+    place?.categories,
+    ["category:-19", "category:-74"],
+    "Category on this/base is collected, and another receiver's Category is ignored",
+  );
+  const unruled = seamDefects({
+    seams: [
+      {
+        verb: "place",
+        ids: [],
+        predicates: place?.predicates ?? [],
+        tags: place?.tags ?? [],
+        categories: place?.categories ?? [],
+      },
+    ],
+    rulings: {},
+    publishedActions: new Set(),
+  });
+  assert.deepEqual(unruled.defects, [
+    "verb_seam_unruled:IsSprinkler:place",
+    "verb_seam_unruled:isSapling:place",
+    "verb_seam_unruled:tag:campfire_item:place",
+    "verb_seam_unruled:tag:sign_item:place",
+    "verb_seam_unruled:tag:torch_item:place",
+    "verb_seam_unruled:category:-19:place",
+    "verb_seam_unruled:category:-74:place",
+  ]);
+  const ruled = seamDefects({
+    seams: [{ verb: "place", ids: [], tags: ["tag:sign_item"], categories: ["category:-74"] }],
+    rulings: {
+      "tag:sign_item": { action: "place_owned_object" },
+      "category:-74": { action: "plant_seed" },
+    },
+    publishedActions: new Set(["place_owned_object", "plant_seed"]),
+  });
+  assert.deepEqual(ruled.defects, []);
+});
+
 test("--self-check proves both directions on the gate's own entry point", () => {
   const output = execFileSync(process.execPath, ["gates/stardew/check-stardew-verb-seams.mjs", "--self-check"], {
     encoding: "utf8",
   });
-  assert.match(output, /4 cases, 0 deviations/u);
+  assert.match(output, /6 cases, 0 deviations/u);
 });
