@@ -210,6 +210,7 @@
         "src/action-policy/action-policy.test-support.ts!", // compiled-test-bootstrap.mjs:7 imports dist-test/action-policy/action-policy.test-support.js
         "src/config-field-classifications.generated.ts", // check-fact-seams.mjs reads the generated contract output by path
         "scripts/build-tavern-preset.mjs", // runbook: generates the reviewed default-companion card/worldbook assets
+        "src/tavern/preset-artifacts.ts!", // build-tavern-preset.mjs dynamically imports its compiled output
       ],
       "project": [
         "src/**/*.{ts,tsx,mjs}",
@@ -219,7 +220,10 @@
       // than importing the constant: no production module imports these bindings, so an import-graph tool cannot see the
       // consumers - the same shape as `src/identity-profile.ts!` above, and narrower than making the files entry points.
       "ignoreIssues": {
-        "src/game-surface-prompt-floor.ts": ["exports"]
+        "src/game-surface-prompt-floor.ts": ["exports"],
+        // Legacy `.cs` compiler helper kept until §5.3 exit gate #5; its exported entry point stays
+        // reachable for the migration caller that owns that gate.
+        "src/windows-player-launched-ai-client-job-assembly.ts": ["exports"]
       }
     },
     "dialogue-web": {

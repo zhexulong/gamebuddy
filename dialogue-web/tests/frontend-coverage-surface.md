@@ -130,8 +130,8 @@ execution path" family.
 ### Not ranked, because their gaps are small and their behaviour is structural
 
 `ComposedReferenceGameApp.tsx` (97.2%, 40 lines), `Timeline.tsx` (94.8%),
-`SurfaceModelSettings.tsx` (88.2%), `composed-problem-view.ts` (93.9%),
-`game-presentation.ts` (92.0%), `reference-pipeline-session.ts` (93.8%). These carry the
+`composed-problem-view.ts` (93.9%), `game-presentation.ts` (92.0%),
+`reference-pipeline-session.ts` (93.8%). These carry the
 shell's routing and presentation mapping; their untested lines are branches of one
 already-covered mapping, not behaviours of their own.
 

@@ -495,7 +495,7 @@ test("defect 4: the settled surface does not carry a generic loading line", asyn
   await expect(installationPanel(page)).toHaveAttribute("data-state", "no-candidates");
   // The Game surface no longer mounts the duplicate model block that used to leave a generic loading line
   // behind; its remaining settled state is the installation panel above.
-  await expect(page.locator('.surface-model-settings[data-surface="game"]'), "the Game surface mounts no duplicate model settings").toHaveCount(0);
+  await expect(page.getByTestId("game-surface").locator(".model-profile-editor"), "the Game surface mounts no duplicate model settings").toHaveCount(0);
   const surfaceText = (await page.getByTestId("game-surface").innerText()) ?? "";
   console.log(`[defect-4] settled surface carries the generic loading line: ${surfaceText.includes(ZH.genericLoading)}`);
   expect(surfaceText, "no block still claims to be loading once every read has settled").not.toContain(ZH.genericLoading);

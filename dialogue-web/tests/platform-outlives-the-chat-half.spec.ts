@@ -213,7 +213,7 @@ test("a Chat-absent mount's management peers authenticate on the platform's toke
   await page.getByRole("button", { name: messages("en").gamePanel, exact: true }).click();
   const gameSurface = page.getByTestId("game-surface");
   await expect(gameSurface, "the Game surface is not the Chat half's subject").toBeVisible();
-  await expect(gameSurface.locator('.surface-model-settings[data-surface="game"]'), "the Game surface mounts no duplicate model editor").toHaveCount(0);
+  await expect(gameSurface.locator(".model-profile-editor"), "the Game surface mounts no duplicate model editor").toHaveCount(0);
   const preferences = gameSurface.getByTestId("game-companion-preferences");
   await preferences.locator("summary").click();
   const addition = preferences.locator("#game-surface-prompt-addition");

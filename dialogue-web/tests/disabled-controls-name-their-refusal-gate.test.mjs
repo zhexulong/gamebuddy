@@ -140,12 +140,6 @@ export const OPEN = Object.freeze([
     why: "a composed flag: the name restates the control",
   },
   {
-    file: "src/components/SurfaceModelSettings.tsx",
-    predicate: "unavailable || saving",
-    expires: "2027-01-31",
-    why: "half in flight, half 'this route is not served' - the second half says nothing",
-  },
-  {
     file: "src/components/management-panels.tsx",
     predicate: "connectionView.pending || selected === undefined",
     expires: "2027-01-31",

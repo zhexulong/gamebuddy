@@ -107,7 +107,7 @@ async function mountWithProfiles(page: Page, thinkingLevel: string): Promise<Pro
 
 /** The Game surface, which no longer carries its own model editor. */
 function gameSurfaceEditor(page: Page) {
-  return page.getByTestId("game-surface").locator('.surface-model-settings[data-surface="game"]');
+  return page.getByTestId("game-surface").locator(".model-profile-editor");
 }
 
 /** The single Settings authority's editor for the game profile. */

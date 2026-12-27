@@ -147,7 +147,7 @@ async function mountWithProfiles(page: Page, seed: { chat: SurfaceThinkingLevel;
 
 /** The Game surface's own editor, read through the DOM the player sees. */
 function gameSurfaceEditor(page: Page) {
-  return page.getByTestId("game-surface").locator('.surface-model-settings[data-surface="game"]');
+  return page.getByTestId("game-surface").locator(".model-profile-editor");
 }
 
 /** The Chat drawer's read-only context summary. */

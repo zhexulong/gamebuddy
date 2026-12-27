@@ -352,10 +352,6 @@ const en = {
   voiceConsent: "Cloud TTS consent",
   voiceConsentUndecided: "Not decided",
   voiceConsentAccepted: "Accepted",
-  chatDeliveryPacedTitle: "Replies arrive in short pieces",
-  chatDeliveryPacedHint: "Like typing — each piece comes as it is ready, instead of one whole message.",
-  chatDeliveryPacedOff: "Off, so each reply arrives as one whole message.",
-  chatDeliveryPacedUnavailable: "Not available yet on this connection.",
   voiceConsentRevoked: "Revoked",
   voiceDisclosureVersion: "Disclosure version",
   // The disclosure version is null until a consent decision is made, and a bare
@@ -573,11 +569,6 @@ const en = {
   connectionLevelMax: "Max",
 
   modelProfilesTitle: "Model profiles",
-  // What this panel configures now that a profile names no model: the level a surface reasons at.
-  // The model itself is chosen in the connection form, where the endpoint that serves it is named,
-  // so a hint promising "any model name" here would point at a field this panel no longer has.
-  modelProfilesHint:
-    "How much thinking the chat and the game each do before answering. The model itself comes from the connection you activated in Connection and model.",
   modelProfilesChat: "Chat",
   modelProfilesGame: "Game companion",
   modelProfilesThinkingLevel: "Thinking level",
@@ -588,11 +579,9 @@ const en = {
   // `modelProfilesGame`); a saved connection passes its own `label`, so a second connection row
   // does not reintroduce the collision the first one had.
   thinkingLevelOf: "{{record}} thinking level",
-  modelProfilesRecommended: "Suggested models",
   modelProfilesApply: "Save",
   modelProfilesApplied: "Saved. It applies the next time that chat or game starts.",
   modelProfilesRevisionConflict: "This profile changed elsewhere. Reopen the panel and try again.",
-  modelProfilesUnavailable: "Model profiles are unavailable.",
   modelProfilesLevelRequired: "Enter a thinking level.",
   chatModelSettings: "Chat model settings",
   chatContextSummary: "Current context",
@@ -1790,10 +1779,6 @@ const zh: Messages = {
   voiceConsent: "云端 TTS 授权",
   voiceConsentUndecided: "未决定",
   voiceConsentAccepted: "已接受",
-  chatDeliveryPacedTitle: "回复一小段一小段来",
-  chatDeliveryPacedHint: "像在打字——每一小段准备好就发过来，而不是一整条消息。",
-  chatDeliveryPacedOff: "关闭时，每条回复都是一整条消息。",
-  chatDeliveryPacedUnavailable: "当前连接暂时还用不了这项。",
   voiceConsentRevoked: "已撤销",
   voiceDisclosureVersion: "披露版本",
   voiceDisclosureUndisclosed: "尚未披露——尚未做出授权决定",
@@ -1950,17 +1935,14 @@ const zh: Messages = {
   connectionLevelMax: "最大",
 
   modelProfilesTitle: "模型配置",
-  modelProfilesHint: "聊天和游戏各自在回答前思考多少。模型本身来自你在「连接与模型」中启用的连接。",
   modelProfilesChat: "聊天",
   modelProfilesGame: "游戏陪玩",
   modelProfilesThinkingLevel: "思考强度",
   connectionDefaultThinkingLevel: "默认思考强度",
   thinkingLevelOf: "{{record}}思考强度",
-  modelProfilesRecommended: "建议模型",
   modelProfilesApply: "保存",
   modelProfilesApplied: "已保存。将在该聊天或游戏下次开始时生效。",
   modelProfilesRevisionConflict: "该配置已在其它地方被修改，请重新打开面板后再试。",
-  modelProfilesUnavailable: "模型配置不可用。",
   modelProfilesLevelRequired: "请填写思考强度。",
   chatModelSettings: "聊天模型配置",
   chatContextSummary: "当前上下文",

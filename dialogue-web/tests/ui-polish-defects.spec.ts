@@ -449,11 +449,10 @@ test("the author line and a section heading read the live tone, not the disabled
   await expect(page.locator(".message-author")).toBeVisible();
 
   const [author] = await sampleContrast(page, [".message-author"]);
-  // The right context drawer is a read-only summary now: no duplicate model panel
-  // and no recommendation caption.
+  // The right context drawer is a read-only summary now: no duplicate model panel.
   await page.getByTestId("chat-model-trigger").click();
   await expect(page.getByTestId("chat-model-drawer")).toBeVisible();
-  await expect(page.locator(".surface-model-recommended > p")).toHaveCount(0);
+  await expect(page.getByTestId("chat-model-drawer").locator(".model-profile-editor")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chat-model-drawer")).toHaveCount(0);
 
@@ -646,14 +645,15 @@ test("defect 4 (refuted): a published title is the panel's own heading, not a se
 
 // --- defect 5 ----------------------------------------------------------------
 
-test("defect 5: surface model editors stay distinct with no duplicate recommendation chips", async ({ page }) => {
+test("defect 5: surface model editors stay distinct under one Settings authority", async ({ page }) => {
   await mountShell(page, { transcript: [{ role: "companion", text: "Hello." }], recommendedModels: SAME_ID_TWO_PROVIDERS, locale: "en" });
-  // The right drawer is a read-only summary: the duplicate model panel that used to
-  // print ambiguous recommendation chips is gone from it.
+  // The right drawer is a read-only summary: it mounts no duplicate model editor.
   await page.getByTestId("chat-model-trigger").click();
   await expect(page.getByTestId("chat-model-drawer")).toBeVisible();
-  await expect(page.locator(".surface-model-settings"), "the chat drawer mounts no duplicate model editor").toHaveCount(0);
-  await expect(page.locator(".surface-model-chip"), "no recommendation chip renders in the chat drawer").toHaveCount(0);
+  await expect(
+    page.getByTestId("chat-model-drawer").locator(".model-profile-editor"),
+    "the chat drawer mounts no duplicate model editor",
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chat-model-drawer")).toHaveCount(0);
 
@@ -668,12 +668,11 @@ test("defect 5: surface model editors stay distinct with no duplicate recommenda
   await expect(editors.nth(1)).toHaveAttribute("data-model-profile-surface", "game");
   await expect(editors.nth(0).locator(".model-profile-presets")).toBeVisible();
   await expect(editors.nth(1).locator(".model-profile-presets")).toBeVisible();
-  await expect(page.locator(".surface-model-chip"), "no recommendation chip renders anywhere on Settings").toHaveCount(0);
 
   // The Game surface no longer carries its own duplicate editor either.
   await page.getByRole("button", { name: "Game", exact: true }).click();
   await expect(page.getByTestId("game-surface")).toBeVisible();
-  await expect(page.locator('.surface-model-settings[data-surface="game"]')).toHaveCount(0);
+  await expect(page.getByTestId("game-surface").locator(".model-profile-editor")).toHaveCount(0);
 });
 
 // --- the disabled pager's double attenuation ---------------------------------

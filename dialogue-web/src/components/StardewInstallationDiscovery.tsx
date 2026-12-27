@@ -311,8 +311,8 @@ export function StardewInstallationDiscovery({ api, labels, onAdmitted, onUnconf
   // copies again reports a refusal through this panel's notice rather than through an empty catch.
   return (
     <section className="game-installation-panel" aria-label={labels.gameInstallationAria} data-state={state}>
-      {/* The section's own title, at the level of its sibling panels' (`SurfaceModelSettings`,
-          `GamePlayerSettings`): while no installation is registered this block leads the surface,
+      {/* The section's own title, at the level of its sibling panels' (`GamePlayerSettings`):
+          while no installation is registered this block leads the surface,
           and an `h4` above the guide's `h3`s would break the outline it leads. */}
       <h3 className="section-subtitle">{labels.gameInstallationTitle}</h3>
       {/* `data-state` above stays the typed state the tests assert; the sentence

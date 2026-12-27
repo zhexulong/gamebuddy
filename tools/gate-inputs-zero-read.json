@@ -53,6 +53,12 @@
       "because": "tools/check-action-surface-parity.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
+      "gate": "check:async-slot-exit-coverage",
+      "class": "reader-blind",
+      "blind": "member_predicate",
+      "because": "The gate guards its slot population with `if (slots.length === 0) fail(\"async_slot_population_empty\", …)`, which throws and makes its CLI exit 2; the census's zero-guard model does not recognise the shared `fail()` helper, so it reports this gate as an unguarded green over zero."
+    },
+    {
       "gate": "check:catalog-fact-ownership",
       "class": "reader-blind",
       "blind": "root",
@@ -290,6 +296,13 @@
       "because": "`readdirSync(current)` in `walk` (tools\\lib\\unreported-catch.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
+      "gate": "check:windows-spawn-env-sane",
+      "class": "unguarded-population",
+      "area": "tools",
+      "guard": "must print `examined 0` and exit 2 when `host/scripts` holds no `.mjs` file: the population is a committed source tree, so zero means the root or the filter moved",
+      "because": "gates/meta/check-windows-spawn-env-sane.mjs scans `host/scripts` with `readdirSync` and reports `scripts_examined=0 ... findings=0` with exit 0 over an empty directory, the same green it prints over hundreds of scripts: a root or filter that moved is indistinguishable from a clean run. The census sees the directory scan and the gate has no zero branch."
+    },
+    {
       "gate": "dependency-audit",
       "class": "unmeasurable",
       "because": "`loadPolicy(root, policyPath, read = readFile)` reads a descriptor the caller passes. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
@@ -346,6 +359,12 @@
       "gate": "test:ast-grep-rules",
       "class": "unmeasurable",
       "because": "the suite drives the installed `@ast-grep/cli` binary over temporary fixture trees using `sgconfig.yml`; its population is the tooling install and the fixtures it writes, not a committed file set the census can empty. What would settle it: the installed tool and its config."
+    },
+    {
+      "gate": "test:async-slot-exit-coverage",
+      "class": "reader-blind",
+      "blind": "member_predicate",
+      "because": "The suite asserts `result.examined === 18` and pins the engine-exit signals from the gate's own audit over the historical `git show` input, but the census does not model those assertions, so it reports the test as an unguarded green over zero."
     },
     {
       "gate": "test:audit-totality",
