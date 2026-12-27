@@ -183,7 +183,6 @@ test("host discovery record carries the exact 11 canonical keys and schema value
     "recordedAtUnixMs",
   ]);
   assert.deepEqual([...DESKTOP_HOST_DISCOVERY_KEYS], Object.keys(parsed));
-  assert.equal(DESKTOP_HOST_DISCOVERY_KEYS.length, 11);
   assert.equal(parsed.schema, DESKTOP_HOST_DISCOVERY_SCHEMA);
   assert.equal(parsed.owner, "spawned");
   assert.equal(parsed.root, input.root);
