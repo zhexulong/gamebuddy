@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { canonicalTestRoot, removeTestRoot } from "../lib/canonical-test-root.mjs";
 import { loadHostTestModule } from "../lib/host-test-module.mjs";
+import { TS_RESOLVE_SUFFIXES } from "../lib/ts-resolve-suffixes.mjs";
 import {
   DEFAULT_SOURCE_RUN,
   DEFAULT_OUT_PATH,
@@ -519,7 +520,7 @@ function installPluginSourceLoader() {
     resolve(specifier, context, nextResolve) {
       if (specifier.startsWith("@magic-context/core/")) {
         const rest = specifier.slice("@magic-context/core/".length);
-        for (const suffix of [".ts", "/index.ts", ".mjs", ".js"]) {
+        for (const suffix of TS_RESOLVE_SUFFIXES) {
           const candidate = resolve(pluginSourceRoot, rest + suffix);
           if (existsSync(candidate)) return { url: pathToFileURL(candidate).href, shortCircuit: true };
         }
@@ -531,7 +532,7 @@ function installPluginSourceLoader() {
         context.parentURL?.startsWith("file:")
       ) {
         const base = dirname(fileURLToPath(context.parentURL));
-        for (const suffix of [".ts", "/index.ts", ".mjs", ".js"]) {
+        for (const suffix of TS_RESOLVE_SUFFIXES) {
           const candidate = resolve(base, specifier + suffix);
           if (existsSync(candidate)) return { url: pathToFileURL(candidate).href, shortCircuit: true };
         }
