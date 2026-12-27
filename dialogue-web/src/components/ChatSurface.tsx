@@ -170,10 +170,15 @@ export function ChatSurface({
       restoreFocusTo={restoreFocusTo}
     >
       {chatHandle !== null && (
-        <ChatSearchBar key={chatHandle} chatHandle={chatHandle} labels={labels} onSelectHit={handleSelectHit} />
+        <ChatSearchBar
+          key={`chat-search:${chatHandle}`}
+          chatHandle={chatHandle}
+          labels={labels}
+          onSelectHit={handleSelectHit}
+        />
       )}
       <Timeline
-        key={chatHandle ?? "no-chat"}
+        key={`timeline:${chatHandle ?? "no-chat"}`}
         transcript={olderHistory.visibleTranscript}
         jumpTarget={jumpTarget}
         totalMessageCount={olderHistory.totalCount}

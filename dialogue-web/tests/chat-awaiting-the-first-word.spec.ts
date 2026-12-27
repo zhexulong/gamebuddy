@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { PHONE } from "./viewport-policy";
+import { MIN_WINDOW } from "./viewport-policy";
 
 /**
  * The window between "the Host accepted the turn" and "her first word is on screen".
@@ -87,7 +87,7 @@ test("she is drawn while the turn has written nothing", async ({ page }) => {
  * complaint came from, and this row is the whole of what tells "working" from "broken" there.
  */
 test("the row is drawn on the strip where the bar keeps only its dot", async ({ page }) => {
-  await page.setViewportSize(PHONE);
+  await page.setViewportSize(MIN_WINDOW);
   await openProbe(page);
   await page.evaluate((entries) => {
     window.chatProbe.setConversation(entries);
@@ -96,8 +96,8 @@ test("the row is drawn on the strip where the bar keeps only its dot", async ({ 
 
   const row = await page.evaluate(() => window.chatProbe.awaitingRow());
   expect(row?.text, "the word is on screen at the measured width").toBeTruthy();
-  expect(row?.height ?? 0, `the row keeps a box at ${PHONE.width}x${PHONE.height}`).toBeGreaterThan(0);
-  expect(row?.width ?? 0).toBeLessThanOrEqual(PHONE.width);
+  expect(row?.height ?? 0, `the row keeps a box at ${MIN_WINDOW.width}x${MIN_WINDOW.height}`).toBeGreaterThan(0);
+  expect(row?.width ?? 0).toBeLessThanOrEqual(MIN_WINDOW.width);
 });
 
 test("the row says the bar's own word, once", async ({ page }) => {

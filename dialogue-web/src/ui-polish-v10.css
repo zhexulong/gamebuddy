@@ -159,7 +159,7 @@
 
   /* Warmer centered reading rhythm for Memory notebook empty & populated states. */
   .tavern-memory-section {
-    max-width: 720px;
+    max-width: var(--management-form-measure);
     margin-inline: auto;
   }
 

@@ -264,8 +264,8 @@ test("the 400px strip folds its trailing peers behind one More and gives the com
   await expect(sessionsTrigger).toHaveAccessibleName("Sessions");
   const triggerBox = await sessionsTrigger.boundingBox();
   expect(triggerBox).not.toBeNull();
-  expect(triggerBox!.width).toBeGreaterThanOrEqual(44);
-  expect(triggerBox!.height).toBeGreaterThanOrEqual(44);
+  expect(triggerBox!.width).toBeGreaterThanOrEqual(32);
+  expect(triggerBox!.height).toBeGreaterThanOrEqual(32);
   expect(triggerBox!.x).toBeLessThanOrEqual(20);
   for (const entry of narrow.entries.filter((candidate) => candidate.visible)) {
     expect(entry.name, "every entry keeps its accessible name").toBeTruthy();

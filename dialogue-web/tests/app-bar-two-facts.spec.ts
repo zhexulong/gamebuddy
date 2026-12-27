@@ -21,6 +21,7 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { game, jsonOk, root, token } from "./composed-reference-game-fixtures";
 import { messages } from "../src/i18n";
+import { MIN_WINDOW } from "./viewport-policy";
 
 const catalogue = messages("en");
 const connectionId = `${"E".repeat(42)}A`;
@@ -123,7 +124,7 @@ test("a connected game renders its badge while an idle model stays hidden", asyn
 
   // THE PHONE CELL: the redundant surface prefix is visually hidden so the companion name keeps room,
   // while staying accessible and keeping the game badge intact.
-  await page.setViewportSize({ width: 400, height: 800 });
+  await page.setViewportSize(MIN_WINDOW);
   const phone = await page.evaluate(() => {
     const bar = document.querySelector<HTMLElement>(".app-bar")!;
     const word = bar.querySelector<HTMLElement>(".app-bar-companion .visually-hidden");
@@ -148,7 +149,7 @@ test("a connected game renders its badge while an idle model stays hidden", asyn
       pageOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     };
   });
-  console.log(`[app-bar-two-facts] phone ${JSON.stringify(phone)}`);
+  console.log(`[app-bar-two-facts] min-window ${JSON.stringify(phone)}`);
   expect(phone.prefixVisible, "no redundant visible surface prefix sits beside the companion name").toBe(false);
   expect(phone.wordText, "and the accessible word is still the selected surface's own word").toBe(catalogue.chatPanel);
   expect(phone.nameDrawn, "the companion's name is still drawn beside it").toBe(true);

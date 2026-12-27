@@ -42,7 +42,7 @@
   .chat-search-input {
     width: clamp(120px, 24vw, 200px);
     min-width: 0;
-    min-height: var(--touch-target-min);
+    min-height: var(--desktop-control-height);
     padding: 6px 10px;
     font-size: 13px;
   }

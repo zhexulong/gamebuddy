@@ -58,11 +58,11 @@ const SURFACES: readonly Readonly<{ label: string; testId: string }>[] = [
   { label: "Settings", testId: "settings-surface" },
 ];
 
-/** The AppBar's keyboard order: the Sessions drawer trigger first, then the five bar entries. */
-const APPBAR_ORDER = ["Chats", ...SURFACES.map((surface) => surface.label)];
-
 /** The left Sessions drawer that replaced the retired Chats top-bar entry. */
 const SESSIONS_DRAWER = { label: "Sessions", testId: "chats-surface" } as const;
+
+/** The AppBar's keyboard order: the Sessions drawer trigger first, then the five bar entries. */
+const APPBAR_ORDER = [SESSIONS_DRAWER.label, ...SURFACES.map((surface) => surface.label)];
 
 /** A long token, and the longest name the wire's 256-unit bound admits. */
 const LONG_URL = `https://example.invalid/${"p".repeat(272)}`;
@@ -987,8 +987,21 @@ test("gate 5: no console error, page error or failed API response while opening 
   const consoleNoise: string[] = [];
   const pageErrors: string[] = [];
   const badResponses: string[] = [];
+  const consoleReads: Promise<void>[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error" || message.type() === "warning") consoleNoise.push(`${message.type()}: ${message.text().slice(0, 200)}`);
+    if (message.type() !== "error" && message.type() !== "warning") return;
+    consoleReads.push(
+      Promise.all(
+        message.args().map((arg) =>
+          arg.jsonValue().then(
+            (value) => JSON.stringify(value),
+            () => arg.toString(),
+          ),
+        ),
+      ).then((args) => {
+        consoleNoise.push(`${message.type()}: ${message.text().slice(0, 200)} args=${args.join(" | ").slice(0, 600)}`);
+      }),
+    );
   });
   page.on("pageerror", (error) => pageErrors.push(String(error.message ?? error).slice(0, 200)));
   page.on("response", (response) => {
@@ -1010,6 +1023,7 @@ test("gate 5: no console error, page error or failed API response while opening 
   await openSurface(page, SURFACES[0]!);
   await page.waitForTimeout(150);
 
+  await Promise.all(consoleReads);
   record(
     "gate-5",
     `console ${consoleNoise.length}, pageerror ${pageErrors.length}, non-2xx /api/ ${badResponses.length}`,
@@ -1778,7 +1792,23 @@ function roleReadingOf(element: Element): RoleReading {
 
 /** The fill one element paints: the plate its own ink, and anything inside it, is drawn on. */
 function paintedBackgroundOf(element: Element): string {
-  const parse = parsePaintedInk;
+  const parse = (color: string): readonly [number, number, number, number] => {
+    const rgb = color.match(/^rgba?\(([^)]+)\)$/u);
+    if (rgb !== null) {
+      const parts = rgb[1]!.split(",").map((part) => Number.parseFloat(part.trim()));
+      return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+    }
+    const srgb = color.match(/^color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\s*\)$/u);
+    if (srgb !== null) {
+      return [
+        Math.round(Number.parseFloat(srgb[1]!) * 255),
+        Math.round(Number.parseFloat(srgb[2]!) * 255),
+        Math.round(Number.parseFloat(srgb[3]!) * 255),
+        srgb[4] === undefined ? 1 : Number.parseFloat(srgb[4]),
+      ];
+    }
+    throw new Error(`unparsed painted colour: ${color}`);
+  };
   const stack: [number, number, number, number][] = [];
   let node: Element | null = element;
   while (node !== null) {

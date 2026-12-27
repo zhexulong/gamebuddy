@@ -16,6 +16,7 @@
 import { type Locator, type Page, expect, test } from "./frontend-coverage";
 import { messages } from "../src/i18n";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR, MIN_WINDOW } from "./viewport-policy";
 
 const token = "A".repeat(43);
 const csrfToken = `${"C".repeat(42)}A`;
@@ -184,7 +185,7 @@ test("the product Chats surface renames through chat/title and moves the convers
 
   await surface.getByTestId("chat-item").first().hover();
   await surface.getByTitle("Rename Chat").click();
-  await surface.locator("input.form-input").fill("A renamed product chat");
+  await surface.getByTestId("chat-rename-field").fill("A renamed product chat");
   await surface.getByRole("button", { name: "Save" }).click();
 
   await expect.poll(() => titleWrites.length).toBe(1);
@@ -839,7 +840,7 @@ test("the Chats row's archive cannot fire without its confirmation step", async 
  * the surface's own mount, so the row's controls are measured where a player
  * taps them rather than only where the gate happens to look.
  */
-test("every control on the Chats surface clears the 44px touch floor", async ({ page }) => {
+test("every control on the Chats surface clears the desktop control floor", async ({ page }) => {
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(composedRoot) }),
   );
@@ -857,10 +858,7 @@ test("every control on the Chats surface clears the 44px touch floor", async ({ 
     }),
   );
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=chats`);
     const surface = page.getByTestId("chats-surface");
@@ -885,8 +883,10 @@ test("every control on the Chats surface clears the 44px touch floor", async ({ 
     console.log(
       `[chats-floor] ${viewport.width}x${viewport.height}: ${JSON.stringify(rendered)}`,
     );
-    const short = rendered.filter((control) => control.height < 44);
-    expect(short, `controls under the 44 px floor at ${viewport.width}x${viewport.height}`).toEqual([]);
+    const short = rendered.filter((control) => control.height < 32);
+    expect(short, `controls under the 32 px desktop floor at ${viewport.width}x${viewport.height}`).toEqual([]);
+    const search = rendered.find((control) => control.label === "Search sessions…");
+    expect(search?.height ?? 0, `the desktop search keeps its 36 px control height at ${viewport.width}x${viewport.height}`).toBeGreaterThanOrEqual(36);
   }
 });
 
@@ -1289,10 +1289,7 @@ test("the armed Chats row puts the confirmation on its own line and hides the ro
   // One navigation, and the arm is cancelled between widths: re-navigating to the
   // same URL only moves the fragment, so the app would stay mounted (and armed)
   // and the next "Archive" click would land on the confirmation's own button.
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await expect(row).toBeVisible();
 
@@ -1926,6 +1923,7 @@ test("the Chats list rows take the surface's own measure instead of the whole pa
       textToIcons: Math.round(icons.left - text.right),
       titleCentre: Math.round(text.top + text.height / 2),
       iconsCentre: Math.round(icons.top + icons.height / 2),
+      metaHeight: Math.round(root.querySelector<HTMLElement>(".chat-item-meta")?.getBoundingClientRect().height ?? 0),
     };
   });
   console.log(`[chats-measure] measured: ${JSON.stringify(measured)}`);
@@ -1946,8 +1944,8 @@ test("the Chats list rows take the surface's own measure instead of the whole pa
   // Constrained, not wrapped: the icons stay on the title's own line.
   expect(
     Math.abs(measured.iconsCentre - measured.titleCentre),
-    "the row's controls stay on the title's line",
-  ).toBeLessThanOrEqual(8);
+    `the row's controls stay within the title line box (meta ${measured.metaHeight}px tall)`,
+  ).toBeLessThanOrEqual(Math.ceil(measured.metaHeight / 2) + 2);
 });
 
 /**
@@ -1996,7 +1994,7 @@ test("two Chats that were opened differently read differently in their rows", as
   await page.route("**/api/tavern/v1/draft", (route) => route.fulfill(json200(composedDraft)));
   await page.route("**/api/tavern/v1/chats?*", (route) => route.fulfill(json200({ apiVersion: 1, chats })));
 
-  await page.setViewportSize({ width: 400, height: 800 });
+  await page.setViewportSize(MIN_WINDOW);
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=chats`);
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
@@ -3055,10 +3053,7 @@ test("the armed World Info delete puts its confirmation on its own block, measur
       };
     });
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await expect(row).toBeVisible();
 

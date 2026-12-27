@@ -29,6 +29,7 @@ import { type Messages, messages } from "../src/i18n";
 import { validatePresetAssemblyRead } from "../src/preset-assembly-surface";
 import { type Page, expect, test } from "./frontend-coverage";
 import { composedRootFixture, platform } from "./composed-reference-game-fixtures";
+import { DESKTOP, MIN_WINDOW } from "./viewport-policy";
 
 const catalogue = messages("en");
 const token = "A".repeat(43);
@@ -642,10 +643,10 @@ test("a preset with nothing to report says so on all four counts", async ({ page
   await expect(surface.locator("[data-preset-depth-blocks]"), "no depth block is listed").toHaveCount(0);
 });
 
-test("the preset surface names the entry switch, the unfilled markers, the unusable macros, the depths and the sampling in force at 400x800", async ({
+test("the preset surface names the entry switch, the unfilled markers, the unusable macros, the depths and the sampling in force at 720x520", async ({
   page,
 }) => {
-  const rendered = await expectPresetReadout(page, { width: 400, height: 800 });
+  const rendered = await expectPresetReadout(page, MIN_WINDOW);
   const expected = expectedReadout();
   // The switch as the player reads it: the total, how many entries are on, and how many are off.
   expect(rendered.entriesLine, "the entries line does not state the assembly's own split").toBe(expected.entriesLine);
@@ -659,18 +660,18 @@ test("the preset surface names the entry switch, the unfilled markers, the unusa
   expect(rendered.depthLine, "the depth line does not state the assembly's own count and depths").toBe(
     expected.depthLine,
   );
-  // Where they sit: every readout inside the 400x800 window, with the region at the top of its own scroll.
+  // Where they sit: every readout inside the 720x520 window, with the region at the top of its own scroll.
   expect(rendered.regionScrollTop, "the region is at its top when this is measured").toBe(0);
   for (const rect of rendered.rects)
     expect(
       rect.top >= 0 && rect.bottom <= rendered.windowHeight,
-      `the ${rect.readout} is outside the 400x800 window: it reads top ${rect.top}, bottom ${rect.bottom}, ` +
+      `the ${rect.readout} is outside the 720x520 window: it reads top ${rect.top}, bottom ${rect.bottom}, ` +
         `window ${rendered.windowHeight} px`,
     ).toBe(true);
 });
 
 test("the same five facts are named at 1440x900", async ({ page }) => {
-  const rendered = await expectPresetReadout(page, { width: 1440, height: 900 });
+  const rendered = await expectPresetReadout(page, DESKTOP);
   const expected = expectedReadout();
   // The same five facts, at the wide window: the panel states them in the same words rather than widening them into
   // a summary, so a player on a desktop reads what a player on a phone reads.

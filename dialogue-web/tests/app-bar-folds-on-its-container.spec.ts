@@ -1,7 +1,7 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { draft, jsonOk, root, token } from "./composed-reference-game-fixtures";
 import { LEADING_SURFACE_COUNT } from "../src/components/surface-bar-entries";
-import { DESKTOP, PHONE, VIEWPORT_SIZES } from "./viewport-policy";
+import { DESKTOP, MIN_WINDOW, VIEWPORT_SIZES } from "./viewport-policy";
 
 /**
  * The AppBar's shape is a fact about the AppBar's own width, not about the window's.
@@ -283,7 +283,7 @@ test("the strip beside the game folds while the window it sits in is wide", asyn
   // `100dvh` with the overflow hidden), so a 900 px bar in a 400 px window is CLIPPED, not laid
   // out wide. Measured rather than assumed, because this is the direction that would justify a
   // media query the container cannot replace.
-  await page.setViewportSize(PHONE);
+  await page.setViewportSize(MIN_WINDOW);
   await dock(page, 900);
   const wider = await readBar(page);
   console.log(`[app-bar-container] wider-than-window ${JSON.stringify(wider)}`);

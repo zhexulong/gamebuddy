@@ -733,7 +733,7 @@ test("a save refused because the book changed says the book changed, not that it
  * and the text - so its own geometry is measured at both widths, and after a save the list
  * is asserted to be the book the Host returned.
  */
-test("the editor fits its column at 1440x900 and at 400x800, and removing a row needs a confirmation", async ({ page }) => {
+test("the editor fits its column at 1440x900 and at 720x520, and removing a row needs a confirmation", async ({ page }) => {
   const entries = Array.from({ length: 3 }, (_, index) => ({
     title: `词条 ${index}`,
     keys: ["料理", "做饭"],
@@ -785,11 +785,11 @@ test("the editor fits its column at 1440x900 and at 400x800, and removing a row 
   };
 
   const wide = await measure(1440, 900);
-  const narrow = await measure(400, 800);
+  const narrow = await measure(720, 520);
   console.log(`[world-book-editor] wide=${JSON.stringify(wide)} narrow=${JSON.stringify(narrow)}`);
   for (const [label, measured, viewport] of [
     ["1440x900", wide, 1440],
-    ["400x800", narrow, 400],
+    ["720x520", narrow, 720],
   ] as const) {
     expect(measured.width, `${label}: the editor has a width`).toBeGreaterThan(0);
     expect(measured.right, `${label}: the editor stays inside its viewport`).toBeLessThanOrEqual(viewport);

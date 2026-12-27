@@ -58,19 +58,6 @@
     padding-inline: 16px;
   }
 
-  /* Skip off-screen message layout/paint work in long roleplay transcripts;
-     lift containment while a message is focused or holds an open action menu
-     so focus rings and the absolutely positioned menu are never clipped. */
-  .message-list > li.message {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 120px;
-  }
-
-  .message-list > li.message:has(.message-more-menu),
-  .message-list > li.message:focus-within {
-    content-visibility: visible;
-  }
-
   /* ------------------------------------------------------------------------
      20. Reverse scroll-up history indicator and floating Jump to Bottom pill.
          Both sit inside the centered reading flow / viewport edge cleanly.

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * Editing HER reply, mounted, with its own measurements.
@@ -109,10 +110,7 @@ async function openConversation(page: Page): Promise<void> {
 test("her reply is editable through the row's edit icon, and the editor has room to write", async ({ page }) => {
   await openConversation(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const where = `${viewport.width}x${viewport.height}`;
     const control = await page.evaluate(() => window.chatProbe.editAffordance("h2"));
@@ -263,10 +261,7 @@ test("the greeting is edited in place, and its own switcher still names the open
   await page.evaluate(() => window.chatProbe.withOpening("h0", "An opening greet."));
   await page.evaluate(() => window.chatProbe.resetEditCalls());
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const where = `${viewport.width}x${viewport.height}`;
 

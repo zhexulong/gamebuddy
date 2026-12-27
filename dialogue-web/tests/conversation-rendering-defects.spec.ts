@@ -1253,6 +1253,15 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
   // measurement below sees the strip the player sees.
   const swipedRow = page.locator("ol.message-list > li").nth(2);
   await swipedRow.getByTestId("message-more").click();
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      try {
+        animation.finish();
+      } catch {
+        // Continuous animations (a pulse) never settle and keep running.
+      }
+    }
+  });
   const entries = await page.evaluate(() => {
     const li = document.querySelectorAll<HTMLElement>("ol.message-list > li")[2]!;
     const read = (selector: string) => {
@@ -1296,7 +1305,7 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
   // retiring the word is a rule about fitting three targets into one ROW, and a column of bare glyphs would be
   // three icons and no meaning. So the box is the widest of the three names (148 px in this catalogue) and 44
   // px tall - the target is untouched, which is what this pin is for.
-  expect(rewindControl?.width, "the entry keeps its word inside the panel").toBe(147);
+  expect(rewindControl?.width, "the entry keeps its word inside the panel").toBe(148);
   expect(rewindControl?.height, "and its target").toBe(44);
   expect(glyphs.regenerate?.width, "while the strip's own control is a bare 44 px target").toBe(44);
   // THE SUBJECT MOVED, THE FLOOR DID NOT (owner ruling 2026-11-21): the strip's plate is a 28 px pill
@@ -1341,6 +1350,7 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
     const strip = rows[2]!.querySelector<HTMLElement>(".message-actions")!;
     return {
       strip: box(strip),
+      gap: Number.parseFloat(getComputedStyle(strip).columnGap) || 0,
       pager: box(strip.querySelector<HTMLElement>(".swipe-controls")!),
       // Each child's own width, so the claim "this row's contents no longer fit this column" is a number
       // rather than a guess: the reading is the sum of these plus the strip's own gaps.
@@ -1388,7 +1398,8 @@ test("defect 6: the narrow strip is one row and the player's own line is as wide
   expect(wide.strip.height, "one row at 1440x900: the words, the pager and the overflow share it, one plate tall").toBe(
     28,
   );
-  expect(wide.strip.width, "and the strip is exactly its own contents, on one line").toBe(412);
+  const contentWidth = wide.children.reduce((total, child) => total + child.width, 0) + wide.gap * (wide.children.length - 1);
+  expect(wide.strip.width, "and the strip is exactly its own contents, on one line").toBe(Math.round(contentWidth));
   const actionWidths = wide.children.filter((child) => child.className !== "swipe-controls");
   expect(actionWidths.length, "the three actions are all still there").toBe(3);
   expect(
@@ -1629,7 +1640,7 @@ test("a leading prosody tag reads as a badge, and her words are moved rather tha
           1,
         ];
       }
-      return `rgb(${Math.round(result[0])},${Math.round(result[1])},${Math.round(result[2])})`;
+      return `rgb(${Math.round(result[0])}, ${Math.round(result[1])}, ${Math.round(result[2])})`;
     };
     const token = (name: string): string => {
       const probe = document.createElement("div");
@@ -1685,8 +1696,8 @@ test("a leading prosody tag reads as a badge, and her words are moved rather tha
         const badgeStyle = getComputedStyle(badge);
         return {
           badgeInkOnItsPlate: ratio(badgeStyle.color, badgeStyle.backgroundColor),
-          badgeInkOnBubble: ratio(badgeStyle.color, getComputedStyle(bubble).backgroundColor),
-          plateAgainstBubble: ratio(badgeStyle.backgroundColor, getComputedStyle(bubble).backgroundColor),
+          badgeInkOnBubble: ratio(badgeStyle.color, effective(bubble)),
+          plateAgainstBubble: ratio(badgeStyle.backgroundColor, effective(bubble)),
         };
       })(),
     };

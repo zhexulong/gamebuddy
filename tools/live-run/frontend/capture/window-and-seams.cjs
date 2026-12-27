@@ -237,7 +237,7 @@ function createWindowAndSeamHelpers({ repoRoot, recordFact }) {
       const testid = el.getAttribute("data-testid") ?? "";
       const className = typeof el.className === "string" ? el.className : "";
       const drawerLike =
-        el.matches('[role="dialog"], [aria-modal="true"], .context-panel') ||
+        el.matches('[role="dialog"], .context-panel') ||
         /(?:^|[-_])(drawer|inspector)(?:[-_](panel|content|surface))?$/iu.test(testid) ||
         (/drawer/iu.test(className) && !/trigger/iu.test(className));
       if (drawerLike) scopeSet.add(el);

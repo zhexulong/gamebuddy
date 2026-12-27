@@ -3,6 +3,7 @@ import { hitAreaViolations, readHitArea } from "./hit-area";
 
 import { messages } from "../src/i18n";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * Copying one message.
@@ -213,10 +214,7 @@ test("the strip keeps every target at the touch minimum, at both widths, without
 }) => {
   await openConversation(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const where = `${viewport.width}x${viewport.height}`;
 
@@ -435,10 +433,7 @@ test("the receipt does not move the control that was pressed, the strip it sits 
   page,
 }) => {
   await openConversation(page);
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const where = `${viewport.width}x${viewport.height}`;
     // Her reply with the swipe set is the row the receipt is measured on, and it is deliberately NOT

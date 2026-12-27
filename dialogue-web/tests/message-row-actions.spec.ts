@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
-import { DESKTOP, LAYOUT_PAIR, PHONE } from "./viewport-policy";
+import { DESKTOP, LAYOUT_PAIR, MIN_WINDOW } from "./viewport-policy";
 
 /**
  * One row's actions are split around the bubble, and the words are prose again.
@@ -286,14 +286,14 @@ test("the row's controls cost the reply less room than the five-action strip did
   // actions and the pager made a strip two rows tall (102 px), and the same four targets draw one 46 px row
   // beside the pager now, so a short reply pays one row of controls here too.
   const wide = await readAt(DESKTOP);
-  // 400x800: the PHONE layout, where the pager still owns the line beneath the actions - the narrow rule is
-  // unchanged - so the strip's HEIGHT is the same two-row box it was (98 px). What shrank there is the actions
-  // line: five 44 px targets became three plus the overflow (236 px -> 140 px), which is what let the pager's
-  // own break move in from an 833 px column to 430.
-  const phone = await readAt(PHONE);
+  // 720x520: the MIN_WINDOW layout, where the pager still owns the line beneath the actions when the column is
+  // tight - the narrow rule is unchanged - so the strip's HEIGHT stays within the two-row box. What shrank there
+  // is the actions line: five 44 px targets became three plus the overflow (236 px -> 140 px), which is what let
+  // the pager's own break move in from an 833 px column to 430.
+  const phone = await readAt(MIN_WINDOW);
   for (const [where, reading] of [
     [DESKTOP.name, wide],
-    [PHONE.name, phone],
+    [MIN_WINDOW.name, phone],
   ] as const) {
     console.log(
       `[block ${where}] ${JSON.stringify({
@@ -309,15 +309,15 @@ test("the row's controls cost the reply less room than the five-action strip did
   // The fact both layouts share, because it is the structure and not the width: three frequent actions and
   // ONE overflow, whatever the column does with the pager under them.
   expect(wide.stripChildren.length, "desktop: three targets plus the overflow, the five that stranded it gone").toBe(4);
-  expect(phone.stripChildren.length, "phone: the same four, on the two-row strip").toBe(4);
+  expect(phone.stripChildren.length, "min-window: the same four, on the compact strip").toBe(4);
 
   // The ceilings are the AFTER, per layout. The wide one moved: its strip was 102 px and is 46, so its block
   // gets the same 100 px ceiling the one-row strip gives 520x900. The phone's never moved - 152 px before,
   // because its strip was already two rows there.
   expect(wide.strip!.height, "desktop: copy, pager, Regenerate and the overflow on ONE line").toBeLessThanOrEqual(48);
   expect(wide.blockHeight, "desktop: the bubble plus one row of controls").toBeLessThanOrEqual(100);
-  expect(phone.strip!.height, "phone: the two-row paged strip, unchanged in height").toBeLessThanOrEqual(98);
-  expect(phone.blockHeight, "phone: the bubble plus the two-row strip").toBeLessThanOrEqual(152);
+  expect(phone.strip!.height, "min-window: the compact paged strip, unchanged in height").toBeLessThanOrEqual(98);
+  expect(phone.blockHeight, "min-window: the bubble plus the compact strip").toBeLessThanOrEqual(152);
 
   // 520x900: the width five actions plus the pager stopped fitting at, where a one-line reply paid 98 px of
   // controls for a 46 px bubble. Pinned rather than iterated: 520 is not a declared cell, and it is the one

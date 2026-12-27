@@ -264,7 +264,7 @@ test("a Class B action mid-turn reaches its route and leaves the running turn al
     targetTitle = renamedTitle;
     targetTitleRevision = 2;
     return route.fulfill(
-      jsonOk({ apiVersion: 1, handle: targetHandle, title: renamedTitle, managementRevision: 2 }),
+      jsonOk({ apiVersion: 1, title: renamedTitle, managementRevision: 2 }),
     );
   });
 

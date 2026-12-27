@@ -193,6 +193,7 @@
   --characters-column-width: 420px;
   --characters-column-gap: 12px;
   --touch-target-min: 44px;
+  --desktop-control-height: 36px;
   --row-min-height: 52px;
   /* The press beat's own geometry: how far a held control travels. One token, so
      a nav entry, a sheet button and a disclosure summary press by the same
@@ -1932,10 +1933,10 @@
   }
 
   .icon-button-small {
-    width: var(--touch-target-min);
-    height: var(--touch-target-min);
-    min-width: var(--touch-target-min);
-    min-height: var(--touch-target-min);
+    width: var(--desktop-control-height);
+    height: var(--desktop-control-height);
+    min-width: var(--desktop-control-height);
+    min-height: var(--desktop-control-height);
     border-radius: var(--radius-xs);
     display: flex;
     align-items: center;
@@ -7993,7 +7994,7 @@
   .message-actions {
     /* The painted plate. One number, because the pill's radius and the hit box's
        overshoot are both derived from it (`(28 - 44) / 2` = the 8 px each side). */
-    --message-pill-height: 28px;
+    --message-pill-height: calc(var(--desktop-control-height) - 8px);
   }
 
   /* THE PAGER WEARS THE SAME PLATE AS THE PILLS BESIDE IT, WHEREVER IT SITS BESIDE THEM.
@@ -8034,6 +8035,14 @@
     border-radius: 999px;
   }
 
+  .message-actions > :is(.act-btn, .delete-btn) {
+    position: relative;
+    block-size: var(--message-pill-height);
+    min-block-size: var(--message-pill-height);
+    padding-block: 0;
+    border-radius: 999px;
+  }
+
   /* The arrow is not a pill in its own right on a phone - the group around it is the plate - but
      the floor below hangs off it, and that needs a positioning context. The variant's discard
      shares the group and the same floor (`::before` against the strip instead would paint a 44 px
@@ -8052,7 +8061,8 @@
      centred on the plate, and one frame wider than the padding box on each side so it is exactly as
      wide as the plate. It grows in the block direction only, because two controls 4 px apart must not
      swallow each other's taps. */
-  .message-actions :is(.copy-btn, .regenerate-btn, .more-btn, .swipe-btn, .swipe-remove-btn)::before {
+  .message-actions :is(.copy-btn, .regenerate-btn, .more-btn, .swipe-btn, .swipe-remove-btn)::before,
+  .message-actions > :is(.act-btn, .delete-btn)::before {
     content: "";
     position: absolute;
     inset-inline: -1px;

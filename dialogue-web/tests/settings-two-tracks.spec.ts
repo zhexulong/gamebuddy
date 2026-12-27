@@ -59,7 +59,18 @@ const CELLS = [
     height: 1440,
     reason: "The widest window the product is used at: more measures fit than the surface has tracks, so a grid that",
   },
-  { name: "phone", width: 400, height: 800, reason: "The phone baseline: one track, and the first-viewport gate's cell." },
+  {
+    name: "default-window",
+    width: 960,
+    height: 640,
+    reason: "The Tauri default window: above the 860 fold and below the two-track arrangement.",
+  },
+  {
+    name: "min-window",
+    width: 720,
+    height: 520,
+    reason: "The Tauri minimum window: below the 860 fold and the shortest height the product must hold.",
+  },
 ] as const;
 
 /** Every block the surface is made of, by the hook the sheet selects it on. */

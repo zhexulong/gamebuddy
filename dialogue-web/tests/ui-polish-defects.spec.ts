@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * The polish defects a three-reviewer audit of the shipped UI listed, each
@@ -816,10 +817,7 @@ async function lastLineClearance(page: Page) {
   });
 }
 
-for (const viewport of [
-  { width: 400, height: 800 },
-  { width: 1440, height: 900 },
-] as const) {
+for (const viewport of LAYOUT_PAIR) {
   test(`defect 6 (refuted): the last line stays above the composer at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     // The short transcript first: the case where the clearance is not a scroll
@@ -903,6 +901,15 @@ test("defect 7: a held control answers with the product's own press beat, and re
   const nav = await press(".app-bar .nav-button");
   await page.getByRole("button", { name: "会话", exact: true }).click();
   await expect(page.getByTestId("chats-surface")).toBeVisible();
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) {
+      try {
+        animation.finish();
+      } catch {
+        // Continuous animations keep running.
+      }
+    }
+  });
   const sheet = await press("[data-testid='chats-surface'] .small-button");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("chats-surface")).toHaveCount(0);
@@ -1256,7 +1263,7 @@ function inversions(sections: readonly SectionReading[]): string[] {
   );
 }
 
-test("defect 8: a Game section heading outranks the body it introduces, at 1440 and 400", async ({ page }) => {
+test("defect 8: a Game section heading outranks the body it introduces, at 1440 and the minimum desktop window", async ({ page }) => {
   await mountShell(page, { locale: "zh-CN", connectionStatus: "failed" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "游戏", exact: true }).click();
@@ -1267,7 +1274,7 @@ test("defect 8: a Game section heading outranks the body it introduces, at 1440 
   const measured: Record<string, Awaited<ReturnType<typeof measureGameSectionHeadings>>> = {};
   for (const viewport of [
     { width: 1440, height: 900, label: "1440x900" },
-    { width: 400, height: 800, label: "400x800" },
+    { width: 720, height: 520, label: "720x520" },
   ] as const) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await expect(page.locator(".game-capability-board .game-group-title")).toBeVisible();

@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "./frontend-coverage";
 import { messages } from "../src/i18n";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /** The labels the mounted shell reads, in the locale `playwright.config.ts` pins. */
 const labels = messages("en");
@@ -626,10 +627,7 @@ test.describe("installation panel: its actions are never behind its own scroll",
     // every state and control that puts an action out of reach.
     const failures: string[] = [];
     let first = true;
-    for (const viewport of [
-      { width: 400, height: 800 },
-      { width: 1440, height: 900 },
-    ]) {
+    for (const viewport of LAYOUT_PAIR) {
       await page.setViewportSize(viewport);
       const at = `${viewport.width}x${viewport.height}`;
       for (const scenario of SCENARIOS) {
@@ -888,10 +886,7 @@ expect(reading.hasInstallCard, "the install card is not offered").toBe(false);
   }) => {
     test.setTimeout(180_000);
     const failures: string[] = [];
-    for (const viewport of [
-      { width: 400, height: 800 },
-      { width: 1440, height: 900 },
-    ]) {
+    for (const viewport of LAYOUT_PAIR) {
       const at = `${viewport.width}x${viewport.height}`;
       // Both Host answers are held open, so the order the test needs is the order it gets: the picker
       // is pressed while the scan is still out, and the scan then settles behind the dialog.

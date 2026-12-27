@@ -119,6 +119,9 @@ export async function stubShell(page: Page): Promise<{ languageWrites: () => num
   await page.route("**/api/tavern/v1/settings/connection", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, revision: 3, active: null, connections: [], providers: PROVIDERS })),
   );
+  await page.route("**/api/platform/v1/locale", (route) =>
+    route.fulfill(jsonOk({ revision: 1, locale: "en" })),
+  );
   await page.route("**/api/tavern/v1/settings/language", async (route) => {
     if (route.request().method() === "PUT") {
       languageWrites += 1;
@@ -329,14 +332,19 @@ export async function enumerateControls(region: Locator): Promise<DraftControl[]
        * and moves with the locale, while the hook is the control's own frozen identity. Then `id`,
        * then the first class - and only a control with none of those falls back to its name.
        */
-      const hooks = [...element.attributes]
-        .map((attribute) => attribute.name)
-        .filter((name) => name.startsWith("data-"));
+      const hooks = [...element.attributes].filter((attribute) => attribute.name.startsWith("data-"));
+      const firstHook = hooks[0];
+      const hookKey =
+        firstHook === undefined
+          ? null
+          : firstHook.value === ""
+            ? `${tag}[${firstHook.name}]`
+            : `${tag}[${firstHook.name}=${JSON.stringify(firstHook.value)}]`;
       const key =
         id !== null && id !== ""
           ? `#${id}`
-          : hooks.length > 0
-            ? `${tag}[${hooks[0]}]`
+          : hookKey !== null
+            ? hookKey
             : testId !== null && testId !== ""
               ? `${tag}[data-testid=${JSON.stringify(testId)}]`
               : aria !== null && aria !== ""
@@ -344,7 +352,7 @@ export async function enumerateControls(region: Locator): Promise<DraftControl[]
                 : className !== null && className !== ""
                   ? `${tag}.${className}`
                   : "";
-      const name = aria ?? (id !== null && id !== "" ? id : (hooks[0] ?? className ?? tag));
+      const name = aria ?? (id !== null && id !== "" ? id : (firstHook?.name ?? className ?? tag));
       if (key === "") {
         throw new Error(`${name} has no id, aria-label, data-testid or class, so a draft in it cannot be found again`);
       }
@@ -437,8 +445,10 @@ export async function forEachTab(region: Locator, visit: () => Promise<void>): P
  * control fails the run rather than quietly protecting nothing.
  */
 export const CONTROL_EXEMPTIONS: Readonly<Record<string, string>> = {
-  "input[data-memory-search]":
+  "input[data-memory-search=\"true\"]":
     "a filter over rows already in hand: it selects nothing and authors nothing, so re-typing it costs one keystroke rather than work",
+  "input[data-testid=\"chats-search-input\"]":
+    "a filter over sessions already in hand: it selects nothing and authors nothing, so re-typing it costs one keystroke rather than work",
   "#connection-api-key":
     "a write-only credential the product deliberately does not retain past the attempt; holding it across surfaces would keep a secret in page memory, which is not a decision this gate may make",
   "#ui-language":
@@ -503,7 +513,7 @@ export async function openSurface(page: Page, surface: Readonly<{ label: string;
   }
   const chatsDrawer = page.getByTestId("chats-surface");
   if (await chatsDrawer.isVisible()) {
-    await page.keyboard.press("Escape");
+    await chatsDrawer.locator(".drawer-header > button").click();
     await expect(chatsDrawer).toHaveCount(0);
   }
   await page.getByRole("button", { name: surface.label, exact: true }).click();

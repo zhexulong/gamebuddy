@@ -1,5 +1,6 @@
 import { type Page, expect, test } from "./frontend-coverage";
 import { chat, game, jsonOk, platform, root as composedRoot, tavernRefusal, token } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * A Game projection that cannot be read is not a conversation that cannot be read - and neither is the
@@ -89,11 +90,8 @@ async function stubCharactersSurface(page: Page): Promise<void> {
  */
 const gameUnreadableRoot = { apiVersion: 1, build: composedRoot.build, platform, chat };
 
-/** The two windows the shell has to stand in: a phone-width one and a desktop one. */
-const VIEWPORTS = [
-  { width: 400, height: 800 },
-  { width: 1440, height: 900 },
-] as const;
+/** The two desktop windows the shell has to stand in: the minimum window and the widest one. */
+const VIEWPORTS = LAYOUT_PAIR;
 
 /**
  * One bar entry, pressed the way a player reaches it.

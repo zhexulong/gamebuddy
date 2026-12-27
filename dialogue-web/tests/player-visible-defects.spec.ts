@@ -354,7 +354,7 @@ test("defect 1: a filled accent control and the current badge clear WCAG AA", as
   // must keep is its direction: a badge below 4.5:1 is reported below 4.5:1.
   await page.addStyleTag({
     content:
-      ":root{--accent-solid:#c8787d}em.companion-current-badge{color:#c8787d;background-color:#3a2226}",
+      ":root,:root[data-theme]{--accent-solid:#c8787d}em.companion-current-badge{color:#c8787d;background-color:#3a2226}",
   });
   const beforeBadge = await sampleContrast(page, ["em.companion-current-badge"]);
   await openSurface(page, "游戏", "game-surface");

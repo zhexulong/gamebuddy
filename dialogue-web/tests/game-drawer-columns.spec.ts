@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * The Game drawer's columns, measured rather than assumed.
@@ -316,10 +317,7 @@ test("a published capability board keeps its own cell and its own cards", async 
 test("the capability board is one line at both viewports, with its facts closed", async ({ page }) => {
   for (const published of [false, true]) {
     await mountGame(page, { published, active: !published });
-    for (const viewport of [
-      { width: 1440, height: 900 },
-      { width: 400, height: 800 },
-    ]) {
+    for (const viewport of LAYOUT_PAIR) {
       await page.setViewportSize(viewport);
       const reading = await page.evaluate(() => {
         const round = (value: number) => Math.round(value);

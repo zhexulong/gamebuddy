@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./frontend-coverage";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * An edited line leaves its replies answering words that are no longer there, and the surface now says
@@ -137,10 +138,7 @@ test("the mark is one line under the row, in both catalogues, with no control an
 test("the mark moves nothing: the row's bubble, strip and controls keep their boxes at both widths", async ({ page }) => {
   await openConversation(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await openConversation(page);
     await page.setViewportSize(viewport);
     const where = `${viewport.width}x${viewport.height}`;

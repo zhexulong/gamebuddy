@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./frontend-coverage";
 import { composedRootFixture } from "./composed-reference-game-fixtures";
+import { LAYOUT_PAIR } from "./viewport-policy";
 
 /**
  * Choosing the opening when a Chat is created, mounted.
@@ -433,10 +434,7 @@ test("the chooser's geometry at 1440x900 and 400x800", async ({ page }) => {
   await boot(page);
   await openChats(page);
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     await page.getByTestId("new-chat").click();
     const picker = page.getByTestId("opening-picker");
@@ -519,10 +517,7 @@ test("the player can read a whole opening before choosing it", async ({ page }) 
   // The expanded drawer still sits inside the region it opens over, at the narrow width too.
   // The reveal toggles, so the state is forced from the attribute rather than assumed: clicking
   // it again would collapse what this loop is about to measure.
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
     const third = picker.getByTestId("opening-option-card").nth(2).getByTestId("opening-option-expand");
     if ((await third.getAttribute("aria-expanded")) !== "true") await third.click();
@@ -566,10 +561,7 @@ test("the reveal is drawn inside its own card, at 1440x900 and 400x800", async (
   const picker = page.getByTestId("opening-picker");
   await expect(picker).toBeVisible();
 
-  for (const viewport of [
-    { width: 1440, height: 900 },
-    { width: 400, height: 800 },
-  ]) {
+  for (const viewport of LAYOUT_PAIR) {
     await page.setViewportSize(viewport);
 
     for (let index = 0; index < OPENINGS.length; index += 1) {
