@@ -186,12 +186,10 @@ ai-game-companion/
 ├── host/                  # Companion Host：身份、Memory、Pi runtime、Game Action 路由
 ├── dialogue-web/          # 产品界面：Chat / Tavern / Game 组合表面
 ├── integrations/stardew/  # C# SMAPI Mod：Farmhand 具身、typed actions、原生校验
-├── packages/              # 共享契约（如 Game Action Program 模型与校验器）
+├── packages/              # 共享契约与语音运行时（Game Action Program、voice-protocol、voice）
 ├── protocol/              # 跨语言 Bridge 协议与 schema
 ├── desktop/               # Windows 桌面外壳与安装器
-├── voice-gateway/         # 本地语音网关（PTT / ASR / TTS，开发中）
 ├── vendor/
-│   ├── pi-koe/            # 第一方语音中枢（submodule）
 │   └── magic-context/     # 长期 Memory 引擎（定制 fork）
 ├── assets/tavern/         # 角色卡与提示词预设
 ├── fixtures/              # 场景、角色卡与协议验证样本

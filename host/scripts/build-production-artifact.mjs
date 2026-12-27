@@ -9,9 +9,9 @@ import { buildWindowsStardewFolderPicker, outputRoot as windowsStardewFolderPick
 import { buildWindowsNativeHelperRs, defaultOutputRoot as windowsNativeHelperBuildRoot } from "./build-windows-native-helper-rs.mjs";
 import { runBoundedChild } from "./child-process-tool.mjs";
 import { createMagicContextArtifactManifest, describeMagicContextArtifactManifestDifference } from "./magic-context-artifact-manifest.mjs";
-// pi-koe is the split-out Voice repository (git submodule); its release
+// Voice runtime is the workspace package `packages/voice`; its release
 // artifact builder produces the single-file bundle consumed by production.
-import { buildReleaseArtifact as buildVoiceGatewayReleaseArtifact } from "../../vendor/pi-koe/scripts/build-release-artifact.mjs";
+import { buildReleaseArtifact as buildVoiceGatewayReleaseArtifact } from "../../packages/voice/scripts/build-release-artifact.mjs";
 
 const scriptPath = fileURLToPath(import.meta.url);
 const hostRoot = resolve(dirname(scriptPath), "..");

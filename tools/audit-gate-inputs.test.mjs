@@ -407,8 +407,8 @@ test("the CLI over a tree with no gate in it exits 2 instead of passing", (t) =>
 });
 
 test("the two gates the red-proof ledger calls unassessed are external here, never green", async () => {
-  // `report:clones` runs jscpd and `test:voice-protocol` runs a suite in the vendored `pi-koe` package: neither runs a
-  // file this repository owns, which is the whole of what `unassessed` meant. This reading must reach the same
+  // `report:clones` runs jscpd and `test:voice-protocol` runs a workspace package suite through pnpm delegation: neither
+  // runs a file this repository's gate reader owns directly, which is the whole of what `unassessed` meant. This reading must reach the same
   // conclusion and must NOT report them as gates that measured nothing - that would be the silent green it exists for.
   const reading = await readGateInputs();
   assert.ok(reading.examined > 300, `the real census read ${reading.examined} gates`);

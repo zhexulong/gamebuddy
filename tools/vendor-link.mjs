@@ -44,8 +44,8 @@ const LINKS = [
   {
     name: "@gamebuddy/voice-protocol",
     link: path.join(ROOT, "host", "node_modules", "@gamebuddy", "voice-protocol"),
-    target: path.join(ROOT, "vendor", "pi-koe", "packages", "voice-protocol"),
-    build: "pnpm --dir vendor/pi-koe/packages/voice-protocol build",
+    target: path.join(ROOT, "packages", "voice-protocol"),
+    build: "pnpm --filter @gamebuddy/voice-protocol build",
   },
 ];
 

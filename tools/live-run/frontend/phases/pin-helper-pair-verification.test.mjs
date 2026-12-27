@@ -43,7 +43,6 @@ function seedMaterialization(repo) {
   seedFile(join(repo, "dialogue-web", "node_modules", "vite", "bin", "vite.js"));
   for (const sibling of ["rolldown", "postcss", "esbuild", "picomatch", "tinyglobby", "jiti", "lightningcss", "yaml"])
     seedFile(join(repo, "node_modules", ".pnpm", "node_modules", sibling, ".gitkeep"));
-  seedFile(join(repo, "vendor", "pi-koe", ".gitkeep"));
   seedFile(join(repo, "vendor", "magic-context", "packages", "cli", ".gitkeep"));
   seedFile(join(repo, "vendor", "magic-context", "packages", "dashboard", ".gitkeep"));
 }
@@ -107,7 +106,10 @@ function runPin({ repo, stageRoot, worktree, logPath }) {
 
 test(
   "a poisoned helper pair in the main checkout refuses the pin by name instead of being copied",
-  { skip: NON_WINDOWS, timeout: 180_000 },
+  {
+    skip: NON_WINDOWS,
+    timeout: 180_000,
+  },
   async () => {
     const root = canonicalTestRoot("gb-pin-helper-pair-");
     const repo = join(root, "repo");
@@ -124,7 +126,9 @@ test(
     execFileSync(
       "git",
       ["-C", repo, "-c", "user.email=pin@test", "-c", "user.name=pin", "commit", "-q", "-m", "seed"],
-      { windowsHide: true },
+      {
+        windowsHide: true,
+      },
     );
 
     try {

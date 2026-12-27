@@ -15,10 +15,10 @@
  *   2. vendored dist  a submodule checkout carries no build output, so every package that has a `dist` in the main
  *                     tree and not here gets a copy. The submodule commit is identical on both sides, so the artifact
  *                     describes the same source. Without it the compiler reports `Cannot find module
- *                     '@cortexkit/pi-magic-context'` and `'@gamebuddy/voice-protocol'`.
- *   3. install       `pnpm install --frozen-lockfile --offline` in the lane, plus one install per vendored submodule
- *                     that owns its own workspace: the build imports `vendor/pi-koe/scripts/build-release-artifact.mjs`,
- *                     which needs esbuild.
+ *                     '@cortexkit/pi-magic-context'`.
+ *   3. install       `pnpm install --frozen-lockfile --offline` in the lane. `packages/voice` and
+ *                     `packages/voice-protocol` are ordinary workspace members, so the root install covers them
+ *                     and their devDependencies (including the esbuild the release artifact builder imports).
  *
  * Step 2 before step 3 is the whole point of that order. pnpm snapshots a `file:` dependency into `node_modules/.pnpm`
  * when it installs and never re-copies it, so a `dist` that appears afterwards is invisible - `Already up to date`,
@@ -60,11 +60,8 @@ import { assessLiveRunArtifactFreshness, findTestArtifactInputDrift } from "./li
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** The submodules the Host build reads from. Both sit outside the pnpm workspace, so neither is installed by step 3. */
-const VENDORED_SUBMODULES = Object.freeze(["vendor/pi-koe", "vendor/magic-context"]);
-
-/** A vendored submodule that owns a pnpm workspace of its own; the build imports a script that imports esbuild. */
-const SUBMODULE_INSTALLS = Object.freeze(["vendor/pi-koe"]);
+/** The submodule the Host build reads from. It sits outside the pnpm workspace, so it is not installed by step 3. */
+const VENDORED_SUBMODULES = Object.freeze(["vendor/magic-context"]);
 
 /**
  * The dependency entries whose resolution decides whether this lane owns its install. `typescript` is the compiler
@@ -253,9 +250,7 @@ function pnpmInstall({ target, directory }) {
 /** Vendored dist copies first, install second. Returns false when any install failed. */
 async function installLane({ target, copies }) {
   await copyVendoredDists({ target, copies });
-  if (!pnpmInstall({ target, directory: "." })) return false;
-  for (const directory of SUBMODULE_INSTALLS) if (!pnpmInstall({ target, directory })) return false;
-  return true;
+  return pnpmInstall({ target, directory: "." });
 }
 
 /**

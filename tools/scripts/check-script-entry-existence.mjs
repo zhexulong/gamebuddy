@@ -41,9 +41,9 @@ const PACKAGE_DIRS = [
   "host",
   "dialogue-web",
   "packages/voice-protocol",
+  "packages/voice",
   "packages/game-action-program",
   "integrations/stardew/action-development",
-  "voice-gateway",
 ];
 
 function repoRelative(ref, base = root) {

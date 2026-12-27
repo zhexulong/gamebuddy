@@ -10,9 +10,10 @@
 # "you must ensure that all values are unique and there is no overlap in
 # directories defined".
 #
-# `vendor/magic-context` (Bun, own `bun.lock`) and `vendor/pi-koe` (own pnpm
-# workspace) are submodules deliberately outside this workspace. Their files
-# belong to their own repositories, so they are not configured here.
+# `vendor/magic-context` (Bun, own `bun.lock`) is a submodule deliberately
+# outside this workspace. Its files belong to its own repository, so it is not
+# configured here. `packages/voice` and `packages/voice-protocol` are ordinary
+# workspace members covered by the root entry.
 version: 2
 updates:
   - package-ecosystem: "npm"

@@ -119,7 +119,7 @@
  * above reads literal paths, so both read `unassessed` ("runs no file in this repository") over scripts that run 84 and
  * 5 suites. A command nothing else can be read from is now resolved through the coverage gate's own authorities rather
  * than a second walk of the tree: `tokenCoversFile` for the path, glob or directory a token spells, `workspacePackages` for
- * the package a delegation names - so a nested workspace such as `vendor/pi-koe`, deliberately outside this one, is not
+ * the package a delegation names - so a nested workspace such as `vendor/magic-context`, deliberately outside this one, is not
  * followed in. Its members are the files it runs, each carrying a proof when the file states one itself; a population the
  * members all prove makes the runner proven by inheritance, a member that states none is named in the finding rather than
  * averaged away, and a command whose population expands to NO file stays `unassessed`, because an empty expansion is not a
@@ -593,8 +593,8 @@ function directoryRun(command) {
  * Both halves are the coverage gate's, imported rather than restated, because both questions already have one answer in this
  * tree: `tokenCoversFile` decides what a command token covers (a path, the glob that expands to it, or - asked
  * explicitly - the files beneath a directory) against the files the INDEX carries, and `workspacePackages` answers which
- * package a delegation names. The second matters as much as the first: `vendor/pi-koe` is deliberately outside this
- * workspace, so `pnpm --dir vendor/pi-koe run test:protocol` resolves to nothing here and stays unassessed rather than being
+ * package a delegation names. The second matters as much as the first: `vendor/magic-context` is deliberately outside this
+ * workspace, so `pnpm --dir vendor/magic-context run test:protocol` resolves to nothing here and stays unassessed rather than being
  * read through a package this repository does not declare.
  */
 function commandMemberFiles({ root, command, base = "", carried, packages, invocations, seen = new Set() }) {
@@ -632,7 +632,7 @@ function commandMemberFiles({ root, command, base = "", carried, packages, invoc
     });
     for (const file of delegated) files.add(file);
   }
-  // A member is a file a suite can be read in. The index carries a submodule as one path too (`vendor/pi-koe`), and a
+  // A member is a file a suite can be read in. The index carries a submodule as one path too (`vendor/magic-context`), and a
   // directory no glob can open is not a member of anything.
   return [...files].filter((file) => isFile(join(root, file))).sort();
 }

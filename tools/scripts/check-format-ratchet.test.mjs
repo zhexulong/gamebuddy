@@ -75,12 +75,12 @@ test("ratchet.3: an empty baseline is a rule, not a disarmed gate", () => {
 
 const fixture = (build) => {
   const root = mkdtempSync(join(tmpdir(), "gb-format-ratchet-"));
-  for (const relativePath of ["tools", "host/src", "dialogue-web/src", "vendor/pi-koe/src", "tools/scripts"]) {
+  for (const relativePath of ["tools", "host/src", "dialogue-web/src", "packages/voice/src", "tools/scripts"]) {
     mkdirSync(join(root, relativePath), { recursive: true });
   }
   writeFileSync(
     join(root, "biome.json"),
-    `${JSON.stringify({ files: { includes: ["tools/**/*.mjs", "host/src/**/*.ts", "dialogue-web/src/**/*.{ts,tsx}", "vendor/pi-koe/src/**/*.ts"] } }, null, 2)}\n`,
+    `${JSON.stringify({ files: { includes: ["tools/**/*.mjs", "host/src/**/*.ts", "dialogue-web/src/**/*.{ts,tsx}", "packages/voice/src/**/*.ts"] } }, null, 2)}\n`,
   );
   writeFileSync(join(root, "tools", "clean.mjs"), "const value = 1;\n");
   for (const [relativePath, contents] of Object.entries(build)) writeFileSync(join(root, relativePath), contents);

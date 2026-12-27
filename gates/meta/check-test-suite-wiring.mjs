@@ -70,7 +70,7 @@
  *   - An invocation that carries `--dir <path>` or `--filter <selector>` runs ANOTHER package's script, so it never
  *     makes a root script reachable. This is not a convenience: `check-maintained-test-coverage.mjs`'s own derivation
  *     reads a bare script name against any text it has reached, and `test`'s command
- *     (`pnpm --dir vendor/pi-koe run test:all ...`) therefore makes the ROOT `test:all` read REACHABLE today, a false
+ *     (`pnpm --filter @gamebuddy/voice run test:all ...`) therefore makes the ROOT `test:all` read REACHABLE today, a false
  *     green measured on this checkout. `test:all` is in this gate's unreachable set, and it is invoked by nothing.
  *   - `npm run`/`yarn` spellings and a script name reached through a shell variable are not read. No workflow in this
  *     tree uses either; a step that did would produce an unreachable finding, which is loud rather than silent.
@@ -189,8 +189,8 @@ const CORPUS_QUARANTINE = "tools/tool-test-corpus-quarantine.json";
 /**
  * A `pnpm` invocation of a script of THIS package: `pnpm <name>` or `pnpm run <name>`.
  *
- * The optional-`run` group cannot be widened over a flag: `pnpm --dir vendor/pi-koe run test:all` reads as the token
- * `--dir`, which is no script here, so another package's script of the same name is never mistaken for this one.
+ * The optional-`run` group cannot be widened over a flag: `pnpm --filter @gamebuddy/voice run test:all` reads as the token
+ * `--filter`, which is no script here, so another package's script of the same name is never mistaken for this one.
  */
 const SCRIPT_INVOCATION = /\bpnpm\s+(?:run\s+)?([\w:@.-]+)/gu;
 
@@ -211,7 +211,7 @@ export const EXEMPTIONS = Object.freeze([
     detail:
       "its two halves run as their own steps: `pnpm test` (ci.yml, the host job) and the three `--filter " +
       "@gamebuddy/dialogue-web test:static|test:artifact|test:mounted` steps across ci.yml and frozen-tavern-mounted.yml " +
-      "that are `test:dialogue-web`'s whole command. The aggregate itself has no caller, and `pnpm --dir vendor/pi-koe " +
+      "that are `test:dialogue-web`'s whole command. The aggregate itself has no caller, and `pnpm --filter @gamebuddy/voice " +
       "run test:all` is another package's script of the same name",
   },
   {
@@ -410,11 +410,11 @@ export const EXEMPTIONS = Object.freeze([
   },
   {
     script: "test:voice-protocol",
-    reason: "debt",
+    reason: "superseded",
     detail:
-      "`vendor/pi-koe`'s voice-gateway job builds the protocol package and runs pi-koe's own `test` (which compiles " +
-      "`dist/**/*.test.js` from `src/`), and `packages/voice-protocol`'s own `node --test --import tsx src/**/*.test.ts` " +
-      "is invoked by nothing - so the protocol package's tests run nowhere while its build runs",
+      "its two steps run directly in ci.yml's voice-gateway job: `pnpm --filter @gamebuddy/voice-protocol build` and " +
+      "`pnpm --filter @gamebuddy/voice-protocol test`, which runs `node --test --import tsx src/**/*.test.ts`; the " +
+      "aggregate root script itself has no caller",
   },
 ]);
 

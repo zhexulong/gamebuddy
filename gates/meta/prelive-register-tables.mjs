@@ -202,7 +202,7 @@ export const EXEMPTIONS = Object.freeze([
     path: "gates/arch/check-vendor-build-artifacts.mjs",
     reason:
       "elsewhere: asks whether the files the workspace's `file:` dependencies promise exist, so it must run AFTER " +
-      "`vendor/magic-context` and `vendor/pi-koe` are built and BEFORE the install that imports them; that seam is " +
+      "`vendor/magic-context` is built and BEFORE the install that imports it; that seam is " +
       "the `host` and `gates` CI jobs, not a prelive rung (a rung that ran it before the build would only measure " +
       "an unbuilt checkout)",
     runsIn: "pnpm check:vendor-build-artifacts",

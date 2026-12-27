@@ -360,7 +360,7 @@ test("the corpus rule reaches a member, and suppressing it names the same member
 
 test("a --dir invocation runs another package's script of the same name, so it reaches nothing here", (t) => {
   const root = fixture({
-    scripts: { test: "pnpm --dir vendor/pi-koe run test:all", "test:all": "pnpm test" },
+    scripts: { test: "pnpm --dir vendor/magic-context run test:all", "test:all": "pnpm test" },
     workflows: { "ci.yml": workflowOf([runStep("pnpm test")]) },
   });
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -370,7 +370,7 @@ test("a --dir invocation runs another package's script of the same name, so it r
   assert.deepEqual(
     scriptsOf(reading, "test_suite_unreachable"),
     ["test:all"],
-    "`pnpm --dir vendor/pi-koe run test:all` is vendor/pi-koe's script; reading it as this package's is the false green " +
+    "`pnpm --dir vendor/magic-context run test:all` is another package's script; reading it as this package's is the false green " +
       "check-maintained-test-coverage.mjs shows today",
   );
 });

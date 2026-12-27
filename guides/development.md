@@ -15,7 +15,7 @@ pnpm install
 pnpm build          # Host + 前端
 ```
 
-`vendor/pi-koe` 是独立 workspace 的 submodule；首次检出后如果缺少它，先初始化 submodule 再安装依赖。
+`packages/voice` 与 `packages/voice-protocol` 是 monorepo 内的 workspace 成员；`vendor/magic-context` 仍是独立 workspace 的 submodule，首次检出后如果缺少它，先初始化 submodule 再安装依赖。
 
 ## 运行
 
@@ -84,7 +84,7 @@ pnpm test:sandbox-wiring
 ## 仓库边界
 
 - `design/` 是独立的私有设计仓库（本地挂载）。产品架构、ADR、领域规范与实施计划以它为准；在公共仓库提交时不要把 `design/` 加进 commit。
-- `vendor/magic-context` 与 `vendor/pi-koe` 是 vendored 依赖/submodule，改动前先确认归属与上游同步方式。
+- `packages/voice` 与 `packages/voice-protocol` 是 workspace 成员；`vendor/magic-context` 是 vendored submodule，改动前先确认归属与上游同步方式。
 - 工作区卫生：临时脚本放 `scratch/` 或 `.tmp/`，不要留在仓库根目录；不要提交 API key、存档、角色卡私密内容或运行日志。
 
 ## 提交前

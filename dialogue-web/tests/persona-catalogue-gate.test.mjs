@@ -2,7 +2,7 @@
  * The voice persona picker must offer exactly the extension's personas.
  *
  * The measured risk: `MIMO_TTS_PERSONAS` is the Voice layer's own allowlist
- * (`vendor/pi-koe/src/mimo.ts`), and dialogue-web cannot import across the
+ * (`packages/voice/src/mimo.ts`), and dialogue-web cannot import across the
  * submodule boundary at runtime - the shipped browser artifact has no access to
  * the vendored extension's TypeScript sources, and there is no published
  * package that carries the persona ids (`@gamebuddy/voice-protocol` carries the
@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_MIMO_PERSONA_ID, MIMO_PERSONA_IDS } from "../src/components/management-panels.tsx";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const EXTENSION_MIMO = join(REPO, "vendor", "pi-koe", "src", "mimo.ts");
+const EXTENSION_MIMO = join(REPO, "packages", "voice", "src", "mimo.ts");
 
 /** The persona ids the extension declares, read from its own `MIMO_TTS_PERSONAS` block. */
 export function extensionPersonaIds(source) {

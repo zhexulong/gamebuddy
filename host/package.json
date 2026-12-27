@@ -28,7 +28,7 @@
   "dependencies": {
     "@cortexkit/pi-magic-context": "file:..\\vendor\\magic-context\\packages\\pi-plugin",
     "@earendil-works/pi-coding-agent": "1.4.0",
-    "@gamebuddy/voice-protocol": "file:../vendor/pi-koe/packages/voice-protocol",
+    "@gamebuddy/voice-protocol": "workspace:*",
     "typebox": "1.4.11"
   },
   "devDependencies": {

@@ -32,10 +32,8 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       - run: node tools/build-magic-context.mjs
-      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
-      - run: pnpm run build
-        working-directory: vendor/pi-koe/packages/voice-protocol
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamebuddy/voice-protocol build
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:

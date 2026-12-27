@@ -39,9 +39,10 @@ jobs:
       # conditions below read this instead.
       HAS_SIGNING_CERTIFICATE: ${{ secrets.GAMEBUDDY_SIGNING_CERTIFICATE_PFX_BASE64 != '' }}
     steps:
-      # vendor/magic-context and vendor/pi-koe are git submodules, and the job
-      # below builds and consumes both. Without `submodules: recursive` a fresh
-      # checkout leaves them empty and the bun/pnpm steps fail.
+      # vendor/magic-context is a git submodule built with Bun; packages/voice and
+      # packages/voice-protocol are workspace packages. Without
+      # `submodules: recursive` a fresh checkout leaves vendor/magic-context
+      # empty and the bun steps fail.
       - uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -61,19 +62,12 @@ jobs:
       # bun runs the root script without pnpm's pre-run dependency verification, which would install
       # root file: snapshots before the vendored dist declarations exist.
       - run: bun run build:magic-context
-      # pi-koe is the Voice repository mounted as vendor/pi-koe (git submodule).
-      # Its protocol package and gateway root must be BUILT BEFORE the root
-      # install: the root `pnpm install` snapshots the `file:` dependency into
-      # the pnpm store AT RESOLUTION TIME, and `dist/` is gitignored in the
-      # submodule, so a fresh checkout snapshots a store copy with no dist.
-      # Building later (inside `typecheck:all`) only writes into the source
-      # tree, never the store copy, which is why host typecheck failed with
-      # TS2307 on @gamebuddy/voice-protocol (measured on tag v0.1.0-rc.70).
-      # The release artifact step also bundles voice-gateway/dist/main.js, so
-      # `build:all` builds both the protocol and the gateway root.
-      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
-      - run: pnpm --dir vendor/pi-koe run build:all
+      # packages/voice-protocol and packages/voice are workspace members; the
+      # release artifact step bundles voice/dist/main.js, so build both from
+      # source after the root install.
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamebuddy/voice-protocol build
+      - run: pnpm --filter @gamebuddy/voice build
       - run: pnpm check:host-windows-test-preflight
       - run: pnpm test:host-windows-test-preflight
       # Repository-wide formatting/linting belongs to ordinary contributor CI.
@@ -160,9 +154,9 @@ jobs:
           bun-version: 1.4.2
       - run: bun install --cwd vendor/magic-context --frozen-lockfile
       - run: bun run build:magic-context
-      - run: pnpm --dir vendor/pi-koe install --frozen-lockfile
-      - run: pnpm --dir vendor/pi-koe run build:all
       - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @gamebuddy/voice-protocol build
+      - run: pnpm --filter @gamebuddy/voice build
       - run: pnpm --filter @gamebuddy/dialogue-web build
       - run: node host/scripts/build-windows-stale-lock-reclaimer.mjs
       - run: node host/scripts/build-windows-reparse-inspector.mjs

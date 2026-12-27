@@ -1500,11 +1500,11 @@ export async function publishProductionArtifact({ hostRoot, emittedRoot, outputR
 export async function publishFixedReleaseArtifactFromVerifiedRuntime() {
   const fixedHostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
   const fixedOutputRoot = resolve(fixedHostRoot, "dist");
-  // pi-koe is the split-out Voice repository, mounted as a git submodule. The
-  // release config declares the voice gateway descriptor, so this path must
-  // pass the same fixed dist root the test counterpart does or the publisher
-  // fails closed with `voice_gateway_dist_root_required`.
-  const fixedVoiceDistRoot = resolve(fixedHostRoot, "..", "vendor", "pi-koe", ".dist");
+  // Voice runtime is the workspace package `packages/voice`. The release config
+  // declares the voice gateway descriptor, so this path must pass the same
+  // fixed dist root the test counterpart does or the publisher fails closed with
+  // `voice_gateway_dist_root_required`.
+  const fixedVoiceDistRoot = resolve(fixedHostRoot, "..", "packages", "voice", ".dist");
   const [{ takeComposedFixedReleaseRuntimeForPublisher }, { takeComposedFixedReleaseEmittedRootForPublisher }] = await Promise.all([
     import("./node-runtime-release-acquisition.mjs"),
     import("./build-production-artifact.mjs"),
@@ -1522,8 +1522,8 @@ export async function publishFixedReleaseArtifactFromVerifiedRuntime() {
 /** Test-only counterpart: its source is available only through fixed composition. */
 export async function publishFixedReleaseArtifactFromVerifiedRuntimeForTest({ outputRoot }) {
   const fixedHostRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
-  // pi-koe is the split-out Voice repository, mounted as a git submodule.
-  const fixedVoiceDistRoot = resolve(fixedHostRoot, "..", "vendor", "pi-koe", ".dist");
+  // Voice runtime is the workspace package `packages/voice`.
+  const fixedVoiceDistRoot = resolve(fixedHostRoot, "..", "packages", "voice", ".dist");
   if (typeof outputRoot !== "string" || outputRoot.length === 0) throw new Error("invalid_release_runtime_composition");
   const [{ takeComposedFixedReleaseRuntimeForPublisher }, { takeComposedFixedReleaseEmittedRootForPublisher }] = await Promise.all([
     import("./node-runtime-release-acquisition.mjs"),

@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
  */
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const GATEWAY_ENTRY = join(REPOSITORY_ROOT, "vendor", "pi-koe", "dist", "main.js");
+const GATEWAY_ENTRY = join(REPOSITORY_ROOT, "packages", "voice", "dist", "main.js");
 const CLOUD_TTS_ADMISSION = "desktop-consent-v1";
 
 /** Configuration facts for one voice attempt. `enabled: false` carries why. */
