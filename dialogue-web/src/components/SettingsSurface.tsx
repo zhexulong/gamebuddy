@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import type { AppearanceChoice } from "../appearance";
 import type { Locale, Messages } from "../i18n";
 import type { ManagementPipelineApi } from "../management-pipeline-api";
+import { BrandIconPreferenceSection } from "./BrandIconSelector";
 import { SettingsSurfacePanel } from "./management-surface-panels";
 import type { SessionRotationCoordinator } from "./session-rotation-coordinator";
 import { SurfaceView } from "./SurfaceView";
@@ -67,6 +68,9 @@ export function SettingsSurface({
         uiLocale={uiLocale}
         onSelectUiLocale={onSelectUiLocale}
         onSelectAppearance={onSelectAppearance}
+        brandIconSection={
+          <BrandIconPreferenceSection csrfToken={csrfToken} labels={labels} sessionCoordinator={sessionCoordinator} />
+        }
         presets={presets}
         sessionCoordinator={sessionCoordinator}
       />

@@ -237,6 +237,12 @@
     },
     {
       "source": "playerPreference",
+      "name": "brandIconVariant",
+      "class": "player_setting",
+      "domain": "appearance"
+    },
+    {
+      "source": "playerPreference",
       "name": "uiLocale",
       "class": "player_setting",
       "domain": "language"

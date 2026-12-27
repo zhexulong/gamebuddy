@@ -7,6 +7,7 @@ import type { StCardFieldClassification } from "./st-card-field-classifications.
 import { ModelProfileRevisionConflict } from "./settings/model-profile-store.js";
 import type { ChatRetentionOperationId } from "./tavern/tavern-management-state.js";
 import {
+  DEFAULT_BRAND_ICON_VARIANT,
   PlayerPreferenceRevisionConflict,
   type PlayerPreference,
   type PlayerPreferenceUpdate,
@@ -110,6 +111,10 @@ import {
   projectSnapshotDraftV1,
   sameOrderedValues,
 } from "./tavern/browser-contract/index.js";
+import type {
+  TavernBrandIconPreferenceCommandV1,
+  TavernBrandIconPreferenceV1,
+} from "./tavern/browser-contract/brand-icon-preference.js";
 import type { CompanionCardFormat } from "./tavern/companion-card-export.js";
 import type { CompanionCardExportResult } from "./tavern/companion-card-export-service.js";
 import type { CompanionAvatarService } from "./tavern/companion-avatar/index.js";
@@ -220,6 +225,7 @@ const MANAGEMENT_GAME_PROMPT_ROUTES = ["settings.game-prompt.read", "settings.ga
  * record fails closed at composition.
  */
 const MANAGEMENT_APPEARANCE_ROUTES = ["settings.appearance.read", "settings.appearance.update"] as const;
+const MANAGEMENT_BRAND_ICON_ROUTES = ["settings.brand-icon.read", "settings.brand-icon.update"] as const;
 const MANAGEMENT_EMBEDDING_ROUTES = ["settings.embedding.read", "settings.embedding.update"] as const;
 /**
  * Optional interface-language extension: only a profile that declares these routes mounts the
@@ -494,6 +500,9 @@ const gamePromptAdditionUpdateValidator = Compile(
 );
 const appearancePreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernAppearancePreferenceCommandV1Schema,
+);
+const brandIconPreferenceUpdateValidator = Compile(
+  TavernBrowserContractV1.schemas.TavernBrandIconPreferenceCommandV1Schema,
 );
 const embeddingPreferenceUpdateValidator = Compile(
   TavernBrowserContractV1.schemas.TavernEmbeddingPreferenceCommandV1Schema,
@@ -1154,6 +1163,8 @@ export function createTavernManagementDialogueWebRequestHandler(
       profile.routeIds.includes("settings.delivery.update") ||
       profile.routeIds.includes("settings.appearance.read") ||
       profile.routeIds.includes("settings.appearance.update") ||
+      profile.routeIds.includes("settings.brand-icon.read") ||
+      profile.routeIds.includes("settings.brand-icon.update") ||
       profile.routeIds.includes("settings.embedding.read") ||
       profile.routeIds.includes("settings.embedding.update") ||
       profile.routeIds.includes("settings.ui-language.read") ||
@@ -1526,6 +1537,25 @@ export function createTavernManagementDialogueWebRequestHandler(
         );
       },
       contract: [TavernBrowserValidatorsV1.TavernAppearancePreferenceV1Schema, "player_preference_store_unavailable"],
+    },
+    {
+      method: "PUT",
+      path: "/api/tavern/v1/settings/brand-icon",
+      routeId: "settings.brand-icon.update",
+      operationId: "settings.brand-icon.update",
+      available: playerPreferenceStore !== undefined,
+      maxBytes: MAX_BODY_BYTES,
+      validator: brandIconPreferenceUpdateValidator,
+      answer: async (body) => {
+        const command = body as TavernBrandIconPreferenceCommandV1;
+        return brandIconPreference(
+          await playerPreferenceStore!.update(command.expectedRevision, {
+            action: "setBrandIconVariant",
+            brandIconVariant: command.brandIconVariant,
+          }),
+        );
+      },
+      contract: [TavernBrowserValidatorsV1.TavernBrandIconPreferenceV1Schema, "player_preference_store_unavailable"],
     },
     {
       method: "PUT",
@@ -2115,6 +2145,20 @@ export function createTavernManagementDialogueWebRequestHandler(
           return sendProblem(response, 404, "profile_operation_unavailable");
         const preference: TavernAppearancePreferenceV1 = appearancePreference(await playerPreferenceStore.read());
         if (!TavernBrowserValidatorsV1.TavernAppearancePreferenceV1Schema.Check(preference))
+          throw new Error("player_preference_store_unavailable");
+        return sendJson(response, 200, preference);
+      }
+      if (request.method === "GET" && url.pathname === "/api/tavern/v1/settings/brand-icon") {
+        if (url.search !== "" || (await hasRequestBody(request))) return sendProblem(response, 400, "invalid_request");
+        if (admitRequest(request, origin) === null) return sendProblem(response, 401, "unauthorized");
+        if (
+          !profile.routeIds.includes("settings.brand-icon.read") ||
+          !profile.operationIds.includes("settings.brand-icon.read") ||
+          playerPreferenceStore === undefined
+        )
+          return sendProblem(response, 404, "profile_operation_unavailable");
+        const preference: TavernBrandIconPreferenceV1 = brandIconPreference(await playerPreferenceStore.read());
+        if (!TavernBrowserValidatorsV1.TavernBrandIconPreferenceV1Schema.Check(preference))
           throw new Error("player_preference_store_unavailable");
         return sendJson(response, 200, preference);
       }
@@ -3384,6 +3428,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
+    MANAGEMENT_BRAND_ICON_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
@@ -3418,6 +3463,7 @@ export function managementProfileFitsCanonicalGroups(profile: ComposedTavernProf
     MANAGEMENT_DELIVERY_ROUTES,
     MANAGEMENT_GAME_PROMPT_ROUTES,
     MANAGEMENT_APPEARANCE_ROUTES,
+    MANAGEMENT_BRAND_ICON_ROUTES,
     MANAGEMENT_EMBEDDING_ROUTES,
     MANAGEMENT_UI_LANGUAGE_ROUTES,
     MANAGEMENT_CONNECTION_ROUTES,
@@ -3683,6 +3729,14 @@ function appearancePreference(preference: PlayerPreference): TavernAppearancePre
   // `?? "system"` for the same reason the addition reads `?? ""`: the store always sets it, and a fixture that does
   // not care about the appearance must not have to learn it.
   return { revision: preference.revision, appearance: preference.appearance ?? "system" };
+}
+
+/** The GameBuddy brand icon field group of the one player preference record. */
+function brandIconPreference(preference: PlayerPreference): TavernBrandIconPreferenceV1 {
+  return {
+    revision: preference.revision,
+    brandIconVariant: preference.brandIconVariant ?? DEFAULT_BRAND_ICON_VARIANT,
+  };
 }
 
 function embeddingPreference(preference: PlayerPreference): TavernEmbeddingPreferenceV1 {

@@ -16,6 +16,7 @@ import {
   TavernAppearanceChoiceV1Schema,
   type TavernAppearanceChoiceV1,
 } from "./tavern-appearance-choices.generated.js";
+import * as brandIconPref from "./brand-icon-preference.js";
 import { BrowserEventResyncReasonV1Schema } from "./chat-event-stream-resync-reasons.generated.js";
 import { BrowserTurnProblemCodeV1Schema } from "./turn-terminal-failure-reasons.generated.js";
 import { NavigationItemId, type TavernBrowserNavigationItemIdV1 } from "./tavern-navigation-item-ids.generated.js";
@@ -1182,6 +1183,7 @@ const OperationId = Type.Union([
   Type.Literal("settings.game-prompt.update"),
   Type.Literal("settings.appearance.read"),
   Type.Literal("settings.appearance.update"),
+  ...brandIconPref.BRAND_ICON_OPERATION_ID_LITERALS,
   Type.Literal("settings.embedding.read"),
   Type.Literal("settings.embedding.update"),
   Type.Literal("settings.ui-language.read"),
@@ -1254,6 +1256,7 @@ const LabelKey = Type.Union([
   Type.Literal("tavern.operation.settings.game-prompt.update"),
   Type.Literal("tavern.operation.settings.appearance.read"),
   Type.Literal("tavern.operation.settings.appearance.update"),
+  ...brandIconPref.BRAND_ICON_LABEL_KEY_LITERALS,
   Type.Literal("tavern.operation.settings.embedding.read"),
   Type.Literal("tavern.operation.settings.embedding.update"),
   Type.Literal("tavern.operation.settings.sampler.read"),
@@ -3724,6 +3727,7 @@ const RouteDescriptors = Object.freeze([
     request: TavernAppearancePreferenceCommandV1Schema,
     success: { status: 200, contentType: "application/json", schema: TavernAppearancePreferenceV1Schema },
   }),
+  ...brandIconPref.BRAND_ICON_ROUTE_DESCRIPTORS,
   route({
     routeId: "settings.ui-language.read",
     method: "GET",
@@ -4407,6 +4411,7 @@ export const TavernBrowserContractV1 = Object.freeze({
     TavernGamePromptAdditionCommandV1Schema,
     TavernAppearancePreferenceV1Schema,
     TavernAppearancePreferenceCommandV1Schema,
+    ...brandIconPref.BRAND_ICON_SCHEMAS,
     TavernEmbeddingPreferenceV1Schema,
     TavernEmbeddingPreferenceCommandV1Schema,
     TavernUiLanguagePreferenceV1Schema,

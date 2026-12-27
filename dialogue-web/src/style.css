@@ -2391,6 +2391,28 @@
     color: var(--text-secondary);
   }
 
+  .brand-icon-selector {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .brand-icon-option {
+    flex-direction: column;
+    min-width: 0;
+    padding: 8px 6px;
+  }
+
+  .brand-icon-option[aria-checked="true"] {
+    border-color: var(--accent-solid);
+    box-shadow: 0 0 0 1px var(--accent-solid);
+  }
+
+  .brand-icon-preview {
+    width: 48px;
+    height: 48px;
+  }
+
   .management-settings-hint,
   .field-hint {
     margin: 0;

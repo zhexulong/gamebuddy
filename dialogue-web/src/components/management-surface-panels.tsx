@@ -1849,6 +1849,7 @@ export function SettingsSurfacePanel({
   uiLocale,
   onSelectUiLocale,
   onSelectAppearance,
+  brandIconSection,
   presets,
   sessionCoordinator,
   onNotice,
@@ -1861,6 +1862,7 @@ export function SettingsSurfacePanel({
   uiLocale: Locale;
   onSelectUiLocale: (locale: Locale) => void;
   onSelectAppearance: (appearance: AppearanceChoice) => void;
+  brandIconSection?: ReactNode;
   /** Opens the preset readout, and the button focus returns to when it is left. */
   presets: Readonly<{ open: () => void; ref: RefObject<HTMLButtonElement | null> }>;
   sessionCoordinator: SessionRotationCoordinator;
@@ -2729,6 +2731,7 @@ export function SettingsSurfacePanel({
               labels={labels}
               onSelectAppearance={mutateAppearance}
             />
+            {brandIconSection}
           </div>
           <div data-settings-track="embedding">
             <EmbeddingSettingsPanel
