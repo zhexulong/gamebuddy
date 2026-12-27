@@ -708,13 +708,15 @@ test("fact brief axis convention appears only when the digest carries relative c
   );
 });
 
-test("localized zh-CN snapshot.location still matches canonical otherFarmers[].location for relative traces", () => {
+test("localized zh-CN snapshot.location matches canonical otherFarmers[].location through locationId", () => {
   const compressor = createObservationCompressor();
   const baseMs = 50_000;
   const localizedFarm = (rev: number, otherX: number, otherY: number, selfX: number, selfY: number) =>
     ({
       ...farmerSnapshot(rev, [farmerRow({ name: "葡萄", location: "Farm", x: otherX, y: otherY })]),
       location: "GameBuddyFixtureNavigation农场",
+      locationId: "Farm",
+      locationDisplayName: "农场",
       tile: { x: selfX, y: selfY },
     }) as unknown as Snapshot;
   compressor.observeSnapshot(localizedFarm(1, 52, 12, 50, 12), baseMs);
@@ -722,15 +724,50 @@ test("localized zh-CN snapshot.location still matches canonical otherFarmers[].l
   const digest = compressor.formatDigest(baseMs + 5_000);
   assert.ok(
     digest.includes("葡萄@Farm 相对(+2,+0)@0s→(+6,+2)@5s · 共2帧"),
-    `expected relative trace on localized Farm, got: ${digest}`,
+    `expected relative trace via canonical locationId, got: ${digest}`,
   );
 
   const townSnap = {
     ...farmerSnapshot(3, [farmerRow({ name: "葡萄", location: "Town", x: 10, y: 20 })]),
     location: "GameBuddyFixtureNavigation农场",
+    locationId: "Farm",
+    locationDisplayName: "农场",
     tile: { x: 50, y: 12 },
   } as unknown as Snapshot;
   compressor.observeSnapshot(townSnap, baseMs + 10_000);
   const afterTown = compressor.formatDigest(baseMs + 10_000);
   assert.ok(afterTown.includes("葡萄@Town (10,20)"), `cross-map must stay absolute: ${afterTown}`);
+});
+
+test("mismatched locationId or localized-only location without locationId does not fuzzy-match", () => {
+  const crossMapDigest = (locationFields: Readonly<{ locationId?: string | null }>): string => {
+    const compressor = createObservationCompressor();
+    const baseMs = 75_000;
+    const snap = (rev: number, otherX: number, otherY: number) =>
+      ({
+        ...farmerSnapshot(rev, [farmerRow({ name: "葡萄", location: "Farm", x: otherX, y: otherY })]),
+        location: "GameBuddyFixtureNavigation农场",
+        locationDisplayName: "农场",
+        ...locationFields,
+        tile: { x: 50, y: 12 },
+      }) as unknown as Snapshot;
+    compressor.observeSnapshot(snap(1, 52, 12), baseMs);
+    compressor.observeSnapshot(snap(2, 56, 14), baseMs + 5_000);
+    return compressor.formatDigest(baseMs + 5_000);
+  };
+
+  const mismatched = crossMapDigest({ locationId: "Town" });
+  assert.equal(mismatched.includes("相对("), false, `mismatched locationId must not fuzzy-match Farm: ${mismatched}`);
+  assert.ok(mismatched.includes("葡萄@Farm (52,12)→(56,14)"), `mismatched locationId stays cross-map: ${mismatched}`);
+
+  const localizedOnly = crossMapDigest({});
+  assert.equal(
+    localizedOnly.includes("相对("),
+    false,
+    `localized snapshot.location without locationId must not fuzzy-match Farm: ${localizedOnly}`,
+  );
+  assert.ok(
+    localizedOnly.includes("葡萄@Farm (52,12)→(56,14)"),
+    `localized-only location stays cross-map: ${localizedOnly}`,
+  );
 });

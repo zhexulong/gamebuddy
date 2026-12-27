@@ -3785,6 +3785,8 @@ function validateSnapshot(value: Record<string, unknown>): string | null {
     typeof value.locationDisplayName !== "string"
   )
     return "invalid_snapshot";
+  if (value.locationId !== undefined && value.locationId !== null && typeof value.locationId !== "string")
+    return "invalid_snapshot";
   if (firstSnapshotFamilyVerdict(value) !== null) return "invalid_snapshot";
   if (acceptedDailyQuestVerdict(value) !== null) return "invalid_snapshot";
   if (mineLevelVerdict(value) !== null || deepestMineLevelVerdict(value) !== null) return "invalid_snapshot";
@@ -3803,6 +3805,8 @@ function diagnoseSnapshotDelta(value: Record<string, unknown>): string {
     typeof value.locationDisplayName !== "string"
   )
     return "invalid_snapshot_delta:locationDisplayName";
+  if (value.locationId !== undefined && value.locationId !== null && typeof value.locationId !== "string")
+    return "invalid_snapshot_delta:locationId";
   if (!hasOnlyKeys(value, SNAPSHOT_DELTA_KEYS)) {
     const unexpected = Object.keys(value)
       .filter((key) => !(SNAPSHOT_DELTA_KEYS as readonly string[]).includes(key))

@@ -415,43 +415,8 @@ function readCompanionTile(snapshot: Snapshot): Readonly<{ x: number; y: number 
     : undefined;
 }
 
-const LOCALIZED_LOCATION_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  Farm: ["农场"],
-  FarmHouse: ["农舍"],
-  Town: ["镇上", "鹈鹕镇"],
-  Beach: ["海滩"],
-  Forest: ["森林", "煤矿森林"],
-  Mountain: ["山区", "山"],
-  Backwoods: ["山间小路"],
-  BusStop: ["巴士站"],
-  Mine: ["矿井"],
-  UndergroundMine: ["矿井"],
-  SeedShop: ["杂货铺"],
-  JoshHouse: ["木匠铺"],
-  Hospital: ["诊所"],
-  Saloon: ["酒馆", "星之果实餐吧"],
-  ArchaeologyHouse: ["博物馆"],
-  Blacksmith: ["铁匠铺", "铁匠"],
-  AnimalShop: ["牧场"],
-  FishShop: ["渔具店"],
-  ManorHouse: ["庄园"],
-  CommunityCenter: ["社区中心"],
-  JojaMart: ["乔家超市"],
-  Railroad: ["铁路"],
-  Desert: ["沙漠"],
-  Greenhouse: ["温室"],
-  Cellar: ["地窖"],
-  Barn: ["畜棚"],
-  Coop: ["鸡舍"],
-  Shed: ["小屋"],
-});
-
-export function isSameGameLocation(canonicalOrRowLocation: string, snapshotLocation: string | undefined): boolean {
-  if (snapshotLocation === undefined) return false;
-  if (canonicalOrRowLocation === snapshotLocation) return true;
-  if (canonicalOrRowLocation === "Farm" && snapshotLocation.endsWith("农场")) return true;
-  const aliases = LOCALIZED_LOCATION_ALIASES[canonicalOrRowLocation];
-  return aliases !== undefined && aliases.includes(snapshotLocation);
+export function isSameGameLocation(rowLocation: string, companionLocation: string | undefined): boolean {
+  return companionLocation !== undefined && rowLocation === companionLocation;
 }
 
 function resolveTraceInput(
@@ -903,7 +868,8 @@ export function createObservationCompressor(
       lastRowsSignature = rowsSignature;
       observationSamples += 1;
 
-      const companionLocation = typeof snapshot.location === "string" ? snapshot.location : undefined;
+      const companionLocation =
+        snapshot.locationId ?? (typeof snapshot.location === "string" ? snapshot.location : undefined);
       const companionTile = readCompanionTile(snapshot);
       const seenNow = new Set<string>();
       for (const row of rows) {

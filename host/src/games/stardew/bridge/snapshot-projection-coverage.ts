@@ -194,6 +194,8 @@ const WITHHELD_SCALAR_KEYS: Readonly<Record<string, string>> = Object.freeze({
     "The qualified item id in the current tool slot; `currentTool` and `toolSlots[].label` already publish the tool identity, which the environment line renders as a tool word, so this would be a second spelling of a fact already in the prompt.",
   seedSupplyTargetsOmitted:
     "The number of `seedSupplyTargets` rows the Mod's cap (8) left out, paired with the family it counts. The family's seed half now prints as `种子: …` in `<world-state>` (`formatHeldSeeds`), and this count still reaches no product text: a seed dropped by that cap is printed by the pack list instead (it is only left out of the seed sentence when a row names it), so the understatement is bounded rather than silent. The live harness (`tools/lib/seed-shortage.mjs`) computes the shortage from the rows alone and never consults this count, so a supply truncated at eight rows still reads as a complete one to that layer. That file is where it has to be read if the fact is ever to state the truncation.",
+  locationId:
+    "The canonical map identity (`GameLocation.NameOrUniqueName`) the observation compressor uses to match `otherFarmers[].location` for relative traces; player-facing prose uses `locationDisplayName`, so printing the machine identity would duplicate that label and could expose an instanced interior's GUID.",
 });
 
 /**

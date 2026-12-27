@@ -2972,6 +2972,7 @@
         "spatialRevision": { "type": "integer", "minimum": 0 },
         "location": { "type": "string" },
         "locationDisplayName": { "type": ["string", "null"], "maxLength": 128 },
+        "locationId": { "type": ["string", "null"], "maxLength": 128 },
         "tile": {
           "type": "object",
           "additionalProperties": false,
@@ -3078,6 +3079,14 @@
         },
         "locationDisplayName": {
           "description": "The engine's own display name for `location` in the running game's language (`GameLocation.GetDisplayName` from `Data/Locations`); absent when the game declares none.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "locationId": {
+          "description": "The canonical map identity (`GameLocation.NameOrUniqueName`), matching `otherFarmers[].location`; used for same-map matching and absent when no world is ready.",
           "type": [
             "string",
             "null"

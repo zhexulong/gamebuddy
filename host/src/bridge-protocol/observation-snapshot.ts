@@ -108,6 +108,12 @@ export type Snapshot = Readonly<{
    * world-state line prints instead of the Host's closed fallback table.
    */
   locationDisplayName?: string | null;
+  /**
+   * The canonical map identity (`GameLocation.NameOrUniqueName`), matching `otherFarmers[].location` identically on
+   * vanilla and instanced maps. Unlike `locationDisplayName`, this is the machine key for same-map comparison, never a
+   * player-facing label; absent when no world is ready.
+   */
+  locationId?: string | null;
   tile: Readonly<{ x: number; y: number }>;
   /**
    * THE WINDOW THIS OBSERVATION LOOKED THROUGH, in tiles, as the Mod that produced it enforces it.
@@ -1451,6 +1457,7 @@ export const SNAPSHOT_KEYS = [
   "revision",
   "location",
   "locationDisplayName",
+  "locationId",
   "tile",
   "discoveryRadius",
   "stamina",
@@ -1581,6 +1588,7 @@ export const SNAPSHOT_BODY_DELTA_FIELDS = [
   "revision",
   "location",
   "locationDisplayName",
+  "locationId",
   "tile",
   "discoveryRadius",
   "stamina",
