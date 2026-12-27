@@ -122,6 +122,7 @@ import {
   DAILY_TASK_ACTION_HINTS,
   DAILY_TASK_PROMPT_ZH,
   DAILY_TASK_ROTATION,
+  overriddenTaskForDay,
 } from "./lib/multiday-daily-tasks.mjs";
 import {
   buildRichCoopTimeline,
@@ -3230,7 +3231,10 @@ export async function runPairedLiveRun({
   const runADayOfTheRotation = async ({ dayOf, budgetMs, speakTheTask = false }) => {
     if (placementRejectionReason !== null) return null;
     const dayOpenedAtMs = now();
-    const taskId = pairedTaskForDay({ dayOf, runOffset, totalDays: days });
+    const pinnedTaskLookup = process.env.GAMEBUDDY_TASK_FOR_DAY
+      ? overriddenTaskForDay(process.env.GAMEBUDDY_TASK_FOR_DAY)
+      : undefined;
+    const taskId = pinnedTaskLookup?.(dayOf) ?? pairedTaskForDay({ dayOf, runOffset, totalDays: days });
     // WHERE THE TEAMMATE WALKS IS PUBLISHED, NOT GUESSED: the crop anchor the fixture built is a tile the world holds, and the day`s
     // walk steps are derived from it. Without a published anchor there are no walk steps at all - a day whose first step is
     // `walk_no_route_to_tile` stops before its first gate, which is a measurement of nothing (measured 2026-11-27).

@@ -93,9 +93,34 @@ test("the three bombs are ruled by the action that places them", () => {
   }
 });
 
+test("predicate branches in condition expressions are extracted and caught when unruled", () => {
+  const lines = [
+    "class Object {",
+    "    public virtual bool placementAction(GameLocation location, int x, int y, Farmer who = null)",
+    "    {",
+    "        if (IsSprinkler() && location != null) return false;",
+    "        if (this.IsTapper()) return true;",
+    "        return IsIgnoredHelper();",
+    "    }",
+    "}",
+  ];
+  const place = idsInsideMethod(lines, VERB_SEAMS[1].method);
+  assert.deepEqual(
+    place?.predicates,
+    ["IsSprinkler", "IsTapper"],
+    "only Is*() predicate calls inside branch conditions are collected",
+  );
+  const verdict = seamDefects({
+    seams: [{ verb: "place", ids: [], predicates: place?.predicates ?? [] }],
+    rulings: { IsTapper: { action: "place_owned_object" } },
+    publishedActions: new Set(["place_owned_object"]),
+  });
+  assert.deepEqual(verdict.defects, ["verb_seam_unruled:IsSprinkler:place"]);
+});
+
 test("--self-check proves both directions on the gate's own entry point", () => {
   const output = execFileSync(process.execPath, ["gates/stardew/check-stardew-verb-seams.mjs", "--self-check"], {
     encoding: "utf8",
   });
-  assert.match(output, /3 cases, 0 deviations/u);
+  assert.match(output, /4 cases, 0 deviations/u);
 });

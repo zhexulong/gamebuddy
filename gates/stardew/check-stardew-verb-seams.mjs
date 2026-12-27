@@ -14,10 +14,11 @@
  * <h2>The population, and why it is these two methods</h2>
  * <p>
  * The engine dispatches an item's world-changing behaviour from two seams in `Object.cs`: `performUseAction` (use it
- * where you stand) and `placementAction` (put it into the world). Both are one `switch`/`if` over `QualifiedItemId`, so
- * the population is the ids those bodies actually branch on, read out of the decompiled tree - never a list kept here.
- * Measured shape at the time of writing: `performUseAction` 10 ids, `placementAction` 14 ids, the three bombs
- * (`(O)286`, `(O)287`, `(O)288`) among the placement arms and no action for any of them.
+ * where you stand) and `placementAction` (put it into the world). Both are one `switch`/`if` over `QualifiedItemId` and
+ * `Is*()` item-family predicates, so the population is the ids and predicate branches those bodies actually dispatch on,
+ * read out of the decompiled tree - never a list kept here. Measured shape at the time of writing: `performUseAction`
+ * 10 ids and no predicate branches, `placementAction` 14 ids and 8 predicate branches, the three bombs (`(O)286`,
+ * `(O)287`, `(O)288`) among the placement arms and no action for any of them.
  * </p>
  *
  * <h2>What each id must say</h2>
@@ -35,10 +36,11 @@
  * </pre>
  *
  * red-proof: `Object.placementAction` branches on `(O)286`/`(O)287`/`(O)288` and no action places a bomb ->
- * *          `verb_seam_unruled:(O)286`, `(O)287`, `(O)288` (measured 2026-12-06)
+ * *          `verb_seam_unruled:(O)286`, `(O)287`, `(O)288` (measured 2026-12-06); its `Is*()` condition branches
+ * *          without rulings -> `verb_seam_unruled:Is*` (measured 2026-12-27)
  */
-// source-invariant: the two seam names are the engine's own method names in `StardewValley.Object`, and the item ids are
-// read out of the decompiled bodies rather than listed by hand.
+// source-invariant: the two seam names are the engine's own method names in `StardewValley.Object`, and the item ids and
+// `Is*()` predicate names are read out of the decompiled bodies rather than listed by hand.
 // source-expiry: retire this gate when `Object` stops carrying item behaviour in `performUseAction`/`placementAction`,
 // or when the action surface publishes a placement verb so the ruling table has nothing left to decide. The tree read is
 // `ref/external/StardewValleyDecompiled/**`; an absent tree answers `not_measured`, never a pass.
@@ -72,11 +74,11 @@ export const VERB_SEAMS = Object.freeze([
 ]);
 
 /**
- * One ruling per engine-dispatched item id.
+ * One ruling per engine-dispatched item id or `Is*()` predicate branch.
  *
  * <p>
  * `action` names a published action; `notAnAction` is the product's own sentence about why the engine's verb has no
- * gesture in this milestone. Neither is a silent absence: an id with no row here fails the gate by name.
+ * gesture in this milestone. Neither is a silent absence: an id or predicate with no row here fails the gate by name.
  * </p>
  */
 /**
@@ -98,8 +100,8 @@ export const VERB_RULINGS = Object.freeze({
   "(O)286": Object.freeze({ action: "use_bomb" }),
   "(O)287": Object.freeze({ action: "use_bomb" }),
   "(O)288": Object.freeze({ action: "use_bomb" }),
-  // The use seam's ten ids and the placement seam's non-explosive arms. Ids only: this file does not invent item names,
-  // and the id is what the engine branches on.
+  // The use seam's ten ids and the placement seam's non-explosive id arms. Ids only: this file does not invent item
+  // names, and the id is what the engine branches on.
   "(O)79": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   "(O)261": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   "(O)681": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
@@ -121,9 +123,52 @@ export const VERB_RULINGS = Object.freeze({
   "(O)895": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   "(O)913": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
   "(O)926": Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  // The placement seam's `Is*()` item-family predicate branches, ruled against the published action surface:
+  // `place_owned_object` handles bigCraftable/Furniture plus `IsSprinkler()`, `IsTapper()`, and `(BC)TextSign`;
+  // `plant_sapling` handles wild tree seeds; `place_wood_fence` handles `(O)322` (other fence ids stay outside it).
+  // `IsFloorPathItem`, `IsFruitTreeSapling`, and `IsTeaSapling` have no placement action in this milestone yet.
+  IsSprinkler: Object.freeze({ action: "place_owned_object" }),
+  IsTapper: Object.freeze({ action: "place_owned_object" }),
+  IsTextSign: Object.freeze({ action: "place_owned_object" }),
+  IsWildTreeSapling: Object.freeze({ action: "plant_sapling" }),
+  IsFenceItem: Object.freeze({ action: "place_wood_fence" }),
+  IsFloorPathItem: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  IsFruitTreeSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
+  IsTeaSapling: Object.freeze({ notAnAction: NOT_IN_THIS_MILESTONE }),
 });
 
-/** Every quoted qualified item id inside one method body, found via comment/string-safe brace matching. */
+const PREDICATE_CALL = /(?<![A-Za-z0-9_.])(?:this\.)?(Is[A-Z][A-Za-z0-9_]*)\s*\(\s*\)/gu;
+
+/** The condition text of every `if`/`switch`/`while`/`for` and ternary branch inside one blanked method body. */
+function conditionExpressions(blankedBody) {
+  const conditions = [];
+  for (const match of blankedBody.matchAll(/\b(?:if|switch|while|for)\s*\(/gu)) {
+    const openParen = blankedBody.indexOf("(", match.index);
+    let depth = 0;
+    for (let index = openParen; index < blankedBody.length; index += 1) {
+      if (blankedBody[index] === "(") depth += 1;
+      else if (blankedBody[index] === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          conditions.push(blankedBody.slice(openParen + 1, index));
+          break;
+        }
+      }
+    }
+  }
+  for (let index = 0; index < blankedBody.length; index += 1) {
+    if (blankedBody[index] !== "?") continue;
+    const previous = blankedBody[index - 1] ?? "";
+    const next = blankedBody[index + 1] ?? "";
+    if (previous === "?" || next === "?" || next === "." || next === "[") continue;
+    let start = index - 1;
+    while (start >= 0 && !";{},".includes(blankedBody[start])) start -= 1;
+    conditions.push(blankedBody.slice(start + 1, index));
+  }
+  return conditions;
+}
+
+/** Every quoted `(O)` item id and every `Is*()` predicate branch in one method body's conditions. */
 export function idsInsideMethod(lines, signature) {
   const source = withoutComments(lines.join("\n"));
   const startOffset = source.indexOf(signature);
@@ -137,7 +182,11 @@ export function idsInsideMethod(lines, signature) {
   const spanLines = source.slice(startOffset, closeEnd).split("\n").length;
   const ids = new Set();
   for (const match of bodySlice.matchAll(/"\(O\)(\d+)"/gu)) ids.add(`(O)${match[1]}`);
-  return { ids: [...ids].sort(), lines: spanLines };
+  const predicates = new Set();
+  for (const condition of conditionExpressions(blanked.slice(openBrace, closeEnd))) {
+    for (const match of condition.matchAll(PREDICATE_CALL)) predicates.add(match[1]);
+  }
+  return { ids: [...ids].sort(), predicates: [...predicates].sort(), lines: spanLines };
 }
 
 /** What is wrong with one population, as named codes - the whole verdict in one place. */
@@ -145,7 +194,7 @@ export function seamDefects({ seams, rulings, publishedActions }) {
   const defects = [];
   const seen = new Set();
   for (const seam of seams) {
-    for (const id of seam.ids) {
+    for (const id of [...seam.ids, ...(seam.predicates ?? [])]) {
       if (seen.has(id)) continue;
       seen.add(id);
       const ruling = rulings[id];
@@ -187,6 +236,15 @@ function main() {
       unruled.defects[0] === "verb_seam_unruled:(O)286:place",
       `an unruled bomb fails by name, got ${JSON.stringify(unruled.defects)}`,
     );
+    const unruledPredicate = seamDefects({
+      seams: [{ verb: "place", ids: [], predicates: ["IsSprinkler"] }],
+      rulings: {},
+      publishedActions: published,
+    });
+    assertSelfCheck(
+      unruledPredicate.defects[0] === "verb_seam_unruled:IsSprinkler:place",
+      `an unruled predicate branch fails by name, got ${JSON.stringify(unruledPredicate.defects)}`,
+    );
     const unpublished = seamDefects({
       seams: [{ verb: "use", ids: ["(O)2"] }],
       rulings: { "(O)2": { action: "use_bomb" } },
@@ -196,7 +254,7 @@ function main() {
       unpublished.defects[0] === "verb_seam_names_an_unpublished_action:(O)2:use_bomb",
       "an action that is not in the surface is not a ruling",
     );
-    process.stdout.write("verb-seam gate self-check: 3 cases, 0 deviations\n");
+    process.stdout.write("verb-seam gate self-check: 4 cases, 0 deviations\n");
     process.exit(0);
   }
 
@@ -214,15 +272,20 @@ function main() {
       process.stdout.write(`not_measured: seam ${seam.verb} not found in Object.cs\n`);
       process.exit(0);
     }
-    seams.push({ verb: seam.verb, ids: found.ids, bodyLines: found.lines });
+    seams.push({ verb: seam.verb, ids: found.ids, predicates: found.predicates, bodyLines: found.lines });
   }
   const surface = JSON.parse(readFileSync(ACTION_SURFACE, "utf8"));
   const publishedActions = new Set((surface.actions ?? []).map((action) => action.actionId));
   const verdict = seamDefects({ seams, rulings: VERB_RULINGS, publishedActions });
 
   process.stdout.write(
-    `examined ${String(verdict.examined)} engine-dispatched item ids across ${String(seams.length)} seams (${seams
-      .map((seam) => `${seam.verb}:${String(seam.ids.length)} ids ${String(seam.bodyLines)} lines`)
+    `examined ${String(verdict.examined)} engine-dispatched item ids and predicate branches across ${String(
+      seams.length,
+    )} seams (${seams
+      .map(
+        (seam) =>
+          `${seam.verb}:${String(seam.ids.length)} ids/${String(seam.predicates.length)} predicates ${String(seam.bodyLines)} lines`,
+      )
       .join(" · ")})\n`,
   );
   for (const defect of verdict.defects) process.stdout.write(`${defect}\n`);
