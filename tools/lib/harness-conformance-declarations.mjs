@@ -1,10 +1,6 @@
 /**
- * The two declaration tables `checkGateFalsifiers` reads, in a module of their own.
- *
- * They are DATA: which gates print their own `{gate, checks[]}` report, and which print their reading as lines instead
- * plus the falsifier that proves each can fail. Keeping them beside the checks made a file of 1,973 lines whose ceiling
- * the file-complexity ratchet had recorded and refused to let grow - which is the ratchet working: an entry added to this
- * table is a declaration a reader must see, so the table belongs where it can grow without the checks paying for it.
+ * Declaration tables `checkGateFalsifiers` reads: which gates self-report
+ * `{gate, checks[]}` and which rely on a `red-proof:` marker or falsifier.
  */
 
 export const AUDIT_WITHOUT_SELF_REPORT = Object.freeze([
@@ -22,7 +18,8 @@ export const AUDIT_WITHOUT_SELF_REPORT = Object.freeze([
   "audit-stardew-open-ground-claims.mjs",
   "audit-stardew-scene-kind-projection.mjs",
   "audit-stardew-state-coverage.mjs",
-  "audit-stardew-test-shape.mjs", "check-async-slot-exit-coverage.mjs",
+  "audit-stardew-test-shape.mjs",
+  "check-async-slot-exit-coverage.mjs",
   "audit-totality.mjs",
 ]);
 
