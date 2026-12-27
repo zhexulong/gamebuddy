@@ -344,8 +344,11 @@ test("sequential receipt scaling rejects super-linear O(N^2) payloads", () => {
       tile: { x: 40 + i, y: 20 },
     }),
   );
-  assert.ok(
-    measureLinearGrowthRatio(healthyReceipts.map((r) => Buffer.byteLength(r, "utf8"))) <= MAX_LINEAR_SLOPE_RATIO,
+  const healthyRatio = measureLinearGrowthRatio(healthyReceipts.map((r) => Buffer.byteLength(r, "utf8")));
+  assert.equal(
+    healthyRatio <= MAX_LINEAR_SLOPE_RATIO,
+    true,
+    `expected linear growth <= ${String(MAX_LINEAR_SLOPE_RATIO)}, got ${healthyRatio.toFixed(2)}`,
   );
 
   const quadraticReceipts = Array.from({ length: 20 }, (_, i) =>
@@ -357,8 +360,9 @@ test("sequential receipt scaling rejects super-linear O(N^2) payloads", () => {
     }),
   );
   const ratio = measureLinearGrowthRatio(quadraticReceipts.map((r) => Buffer.byteLength(r, "utf8")));
-  assert.ok(
+  assert.equal(
     ratio > MAX_LINEAR_SLOPE_RATIO,
+    true,
     `expected O(N^2) falsifier > ${String(MAX_LINEAR_SLOPE_RATIO)}, got ${ratio.toFixed(2)}`,
   );
 });

@@ -137,8 +137,9 @@ test("recency-weighted SQUISH keeps recent waypoints denser than older ones over
     { x: 28, y: 2, atMs: 108_000 }, // most recent detour
     { x: 32, y: 0, atMs: 120_000 },
   ];
-  const simplified = simplifyWaypointsSquish(points, 5, RECENCY_HALF_LIFE_MS);
-  assert.equal(simplified.length, 5);
+  const waypointBudget = 5;
+  const simplified = simplifyWaypointsSquish(points, waypointBudget, RECENCY_HALF_LIFE_MS);
+  assert.equal(simplified.length, waypointBudget);
   assert.deepEqual(simplified[0], points[0]);
   assert.deepEqual(simplified[simplified.length - 1], points[points.length - 1]);
   const recentKept = simplified.filter((p) => p.atMs >= 80_000 && p.atMs < 120_000).length;
@@ -722,8 +723,9 @@ test("localized zh-CN snapshot.location matches canonical otherFarmers[].locatio
   compressor.observeSnapshot(localizedFarm(1, 52, 12, 50, 12), baseMs);
   compressor.observeSnapshot(localizedFarm(2, 56, 14, 50, 12), baseMs + 5_000);
   const digest = compressor.formatDigest(baseMs + 5_000);
-  assert.ok(
-    digest.includes("葡萄@Farm 相对(+2,+0)@0s→(+6,+2)@5s · 共2帧"),
+  assert.match(
+    digest,
+    /葡萄@Farm 相对\(\+2,\+0\)@0s→\(\+6,\+2\)@5s · 共2帧/u,
     `expected relative trace via canonical locationId, got: ${digest}`,
   );
 
@@ -736,7 +738,7 @@ test("localized zh-CN snapshot.location matches canonical otherFarmers[].locatio
   } as unknown as Snapshot;
   compressor.observeSnapshot(townSnap, baseMs + 10_000);
   const afterTown = compressor.formatDigest(baseMs + 10_000);
-  assert.ok(afterTown.includes("葡萄@Town (10,20)"), `cross-map must stay absolute: ${afterTown}`);
+  assert.match(afterTown, /葡萄@Town \(10,20\)/u, `cross-map must stay absolute: ${afterTown}`);
 });
 
 test("mismatched locationId or localized-only location without locationId does not fuzzy-match", () => {

@@ -223,6 +223,11 @@ export const RENDERING_EXEMPTIONS = Object.freeze({
   fixedInteractionPointsOmitted: { reason: TRUNCATION_COUNT_REASON, owedBy: "host/src/fact-brief.ts" },
   soilTilesOmitted: { reason: TRUNCATION_COUNT_REASON, owedBy: "host/src/fact-brief.ts" },
   seedSupplyTargetsOmitted: { reason: TRUNCATION_COUNT_REASON, owedBy: "host/src/fact-brief.ts" },
+  locationId: {
+    reason:
+      "the canonical map identity (`GameLocation.NameOrUniqueName`) used internally by `observation-compressor.ts` to match `otherFarmers[].location` for relative traces; player-facing prose uses `locationDisplayName`, so printing it would duplicate that label and could expose an instanced interior's GUID.",
+    owedBy: "host/src/observation-compressor.ts",
+  },
   discoveryExclusionsOmitted: {
     reason:
       "the number of distinct (family, reason) rows the excluded register's cap left out, paired with `discoveryExclusions`. Without it a bounded register reads as complete - the same defect the truncation counts exist for, one layer out.",

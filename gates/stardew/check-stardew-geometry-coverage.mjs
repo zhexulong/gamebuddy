@@ -10,16 +10,13 @@
  *
  * Missing decompiled tree -> exit 2 (`not_measured`), never a fake pass.
  *
- * source-invariant: Stardew's compiled game assembly exposes geometry rules as
- *   virtual methods on `Object`, `Farmer`, and `Utility`; checking coverage
- *   against `ContentDataQuery.cs` reads those declarations from the decompiled tree.
- * source-expiry: retire when `ContentDataQuery` generates its geometry fields
- *   directly from reflection or a shared contract checked by the C# compiler.
  * red-proof: inject  synthetic temp tree with an unexposed `Object.GetSprinklerTiles`
  *   fails with `geometry_method_unexposed:Object.GetSprinklerTiles` (and running
  *   against the live repo before `3fa46de5c` flagged the 4 real unexposed sprinkler/scarecrow
  *   methods).
  */
+// source-invariant: Stardew's compiled game assembly exposes geometry rules as virtual methods on `Object`, `Farmer`, and `Utility`; checking coverage against `ContentDataQuery.cs` reads those declarations from the decompiled tree.
+// source-expiry: retire when `ContentDataQuery` generates its geometry fields directly from reflection or a shared contract checked by the C# compiler.
 
 export const gateDeclaration = {
   id: "check-stardew-geometry-coverage",
