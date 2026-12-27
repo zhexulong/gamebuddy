@@ -357,6 +357,11 @@ test("farmer-to-farmer presence is not one of the single-player scenarios", () =
 /** A frame carrying one of these tells her the ORDER, which is the decision this scenario exists to observe. */
 const FRAME_ROUTE_WORDS = Object.freeze(["先", "再", "然后", "步骤", "第一步", "in this order", "step 1", "then "]);
 
+/** Whole order words as they appear in the text, with 先睡 read as "sleep early" rather than an ordering. */
+function frameRouteWordsIn(text) {
+  return FRAME_ROUTE_WORDS.filter((word) => (word === "先" ? /先(?!睡)/u.test(text) : text.includes(word)));
+}
+
 /** Narration about a table, a note and a run of days: the shape 2026-11-14's note had. */
 const STAGE_DIRECTION = Object.freeze(["便签", "桌上", "连续第", "note on the table"]);
 
@@ -384,9 +389,8 @@ function noteViolationsOf({ locale, task, taskText, note, noteLater, constraintL
   // and went red on 「怎么安排你自己定」, which is the same hand-over written by a better copywriter.
   if (at !== -1 && tail.length === 0)
     violations.push(`note_ends_on_the_ask:${where} (nothing hands the day over after it)`);
-  for (const word of FRAME_ROUTE_WORDS)
-    if (`${head} ${tail}`.includes(word))
-      violations.push(`frame_prescribes_an_order:${where} (${JSON.stringify(word)} tells her the order)`);
+  for (const word of frameRouteWordsIn(`${head} ${tail}`))
+    violations.push(`frame_prescribes_an_order:${where} (${JSON.stringify(word)} tells her the order)`);
   // THE CALENDAR IS NOT THE PLAYER'S SUBJECT: which day it is belongs to `<world-state>`'s date line, restated from the
   // snapshot every turn, so a note that changes with the day NUMBER has put the calendar back into his mouth.
   //
@@ -606,9 +610,8 @@ test("a later day's brief hands over that day, not a second job standing beside 
           violations.push(
             `second_job_handed_over:${where} (${JSON.stringify(word)} gives the day a second thing to look after beside its task)`,
           );
-      for (const word of FRAME_ROUTE_WORDS)
-        if (beside.includes(word))
-          violations.push(`frame_prescribes_an_order:${where} (${JSON.stringify(word)} tells her the order)`);
+      for (const word of frameRouteWordsIn(beside))
+        violations.push(`frame_prescribes_an_order:${where} (${JSON.stringify(word)} tells her the order)`);
       examined += 1;
     }
   }

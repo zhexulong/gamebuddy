@@ -100,11 +100,11 @@ import { bundleDirectories } from "./program-pace.mjs";
  * no row of this table, so the table cannot silently fall behind the Mod.
  */
 export const NOTHING_CHANGED_TERMINALS = Object.freeze({
-  soil_already_tilled: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:759",
-  weed_target_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:1429",
-  rock_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:425",
-  tree_chop_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:88",
-  already_equipped: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:935",
+  soil_already_tilled: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:760",
+  weed_target_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:1430",
+  rock_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:426",
+  tree_chop_source_gone: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:89",
+  already_equipped: "integrations/stardew/farmhandexecutioncontroller.resourcetoolactions.cs:936",
   nothing_to_dismiss: "integrations/stardew/farmhandexecutioncontroller.modalactions.cs:100",
   nothing_to_answer: "integrations/stardew/farmhandexecutioncontroller.modalactions.cs:642",
 });
