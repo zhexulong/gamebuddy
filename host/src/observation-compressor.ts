@@ -11,10 +11,11 @@ import type { Snapshot } from "./games/stardew/bridge/protocol.js";
  *     real LLM turn.
  *
  * TRACK C IS TABLE-DRIVEN, because it now watches two kinds of fact. The five BASE edges (`appeared`, `departed`,
- * `location`, `emote`, `doing`) are transitions of the row's own precondition fields and are computed from the field names
- * the sentence prints. The three FIELD-GROUP edges watch the `edge_diff_only` members of `PLAYER_STATE_POLICY`
- * (`host/src/player-state-policy.ts`): `outfit` (four garment display names), `exertion` (`staminaBand`) and
- * `social_witness` (`witnessedNpcEvents`). They are declared in `EDGE_FIELD_GROUPS` rather than in an `if` chain so that
+ * `location`, `emote`, `doing`, `held`) are transitions of the row's own precondition fields and are computed from the
+ * field names the sentence prints. The four FIELD-GROUP edges watch the `edge_diff_only` members of `PLAYER_STATE_POLICY`
+ * (`host/src/player-state-policy.ts`): `outfit` (four garment display names), `exertion` (`staminaBand`),
+ * `social_witness` (`witnessedNpcEvents`) and `fishing_catch` (`caughtDisplayName`). They are declared in
+ * `EDGE_FIELD_GROUPS` rather than in an `if` chain so that
  * `gates/product/check-observation-edge-contract.mjs` can hold the declaration against the policy in both directions - a
  * field classified `edge_diff_only` with no group here is a fact the compressor silently drops.
  *
@@ -81,7 +82,7 @@ type TraceRenderProfile = Readonly<{
 }>;
 
 /**
- * The five edges the row's own precondition fields produce, unchanged from the first version of this module.
+ * The six edges the row's own precondition fields produce, unchanged from the first version of this module.
  *
  * `location`, `emote` and `doing` are `world_state_precondition` members: they are printed every turn anyway, and the edge
  * exists so a CHANGE survives to the turn that answers it. `appeared`/`departed` are the family's own two membership
@@ -90,8 +91,31 @@ type TraceRenderProfile = Readonly<{
 export const BASE_EDGE_KINDS = Object.freeze(["appeared", "departed", "location", "emote", "doing", "held"] as const);
 export const HELD_EDGE_MAX_TILES = 8;
 
+/**
+ * The `doing` values an edge may announce: the active tool uses and `sitting`.
+ *
+ * `fishing_caught` is deliberately left out - the `fishing_catch` field group carries the richer fish-name edge for that
+ * same frame. `emoting` has its own edge, and `walking`/`idle`/`not_measured` are not moments a companion reacts to.
+ */
+const ACTIVE_DOING_EDGE_VALUES: ReadonlySet<string> = new Set([
+  "fishing",
+  "fishing_reeling",
+  "watering",
+  "hoeing",
+  "chopping",
+  "mining",
+  "scything",
+  "fighting",
+  "shooting",
+  "milking",
+  "shearing",
+  "panning",
+  "using_wand",
+  "using_tool",
+  "sitting",
+]);
 /** The kind of one field-group edge, in the closed vocabulary the policy and the gates share. */
-export type EdgeFieldGroupKind = "outfit" | "exertion" | "social_witness";
+export type EdgeFieldGroupKind = "outfit" | "exertion" | "social_witness" | "fishing_catch";
 
 export type EdgeKind = (typeof BASE_EDGE_KINDS)[number] | EdgeFieldGroupKind;
 
@@ -102,7 +126,7 @@ export type EdgeFieldReading = Readonly<{ field: string; label: string }>;
  * One declared field group.
  *
  * `transition` reads one value per field and reports the pairs that CROSSED; `occurrence` reads a SET per field and reports
- * the members that are new. The two modes are the only shapes the three groups need, and stating which one a group is
+ * the members that are new. The two modes are the only shapes the four groups need, and stating which one a group is
  * keeps the emitter from guessing at a list.
  */
 export type EdgeFieldGroup = Readonly<{
@@ -139,6 +163,11 @@ export const EDGE_FIELD_GROUPS: readonly EdgeFieldGroup[] = Object.freeze([
     mode: "occurrence",
     fields: Object.freeze([Object.freeze({ field: "witnessedNpcEvents", label: "目击" })]),
   }),
+  Object.freeze({
+    kind: "fishing_catch",
+    mode: "transition",
+    fields: Object.freeze([Object.freeze({ field: "caughtDisplayName", label: "钓上" })]),
+  }),
 ]);
 
 const STAMINA_BAND_GLOSS: Readonly<Record<string, string>> = Object.freeze({
@@ -155,6 +184,7 @@ function formatTransitionFieldValue(field: string, value: string): string {
   )
     return "未穿";
   if (field === "staminaBand") return STAMINA_BAND_GLOSS[value] ?? value;
+  if (field === "caughtDisplayName" && value === "none") return "无";
   return value;
 }
 
@@ -172,6 +202,7 @@ function buildTransitionGroupEdge(
     const before = prevValues[reading.field];
     const after = nextValues[reading.field];
     if (before === undefined || after === undefined || before === after) continue;
+    if (reading.field === "caughtDisplayName" && after === MEASURED_ABSENCE) continue;
     lastAfter = after;
     if (after !== MEASURED_ABSENCE && after !== NOT_MEASURED && !postValues.includes(after)) {
       postValues.push(after);
@@ -559,9 +590,14 @@ export function createObservationCompressor(
   const pushEdge = (edge: ObservationEdge, nowMs: number): void => {
     const cutoff = nowMs - edgeTtlMs;
     while (pendingEdges.length > 0 && pendingEdges[0]!.atMs < cutoff) pendingEdges.shift();
-    if (edge.kind === "held") {
-      const idx = pendingEdges.findIndex((candidate) => candidate.kind === "held" && candidate.actor === edge.actor);
-      if (idx >= 0) pendingEdges.splice(idx, 1);
+    if (edge.kind === "held" || edge.kind === "doing" || edge.kind === "fishing_catch") {
+      for (;;) {
+        const idx = pendingEdges.findIndex(
+          (candidate) => candidate.kind === edge.kind && candidate.actor === edge.actor,
+        );
+        if (idx < 0) break;
+        pendingEdges.splice(idx, 1);
+      }
     }
     pendingEdges.push(edge);
     while (pendingEdges.length > maxEdges) pendingEdges.shift();
@@ -712,9 +748,10 @@ export function createObservationCompressor(
     }
     if (
       prev.doing !== row.doing &&
+      prev.doing !== NOT_MEASURED &&
       row.doing !== NOT_MEASURED &&
       prev.location === row.location &&
-      (row.doing === "using_tool" || row.doing === "sitting")
+      ACTIVE_DOING_EDGE_VALUES.has(row.doing)
     ) {
       pushEdge({ atMs: nowMs, actor: name, kind: "doing", detail: `${row.doing}@(${row.x},${row.y})` }, nowMs);
     }

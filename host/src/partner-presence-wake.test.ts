@@ -107,6 +107,7 @@ function snapshotWithFarmer(
           pantsDisplayName: "农夫裤",
           bootsDisplayName: "none",
           staminaBand: "normal",
+          caughtDisplayName: "none",
           witnessedNpcEvents: [],
           ...overrides,
         },
@@ -451,40 +452,103 @@ test("partner_presence_wake is not starved by non-waking receipts held in carrie
   service.close();
 });
 
-test("partner_presence_wake allows low stamina drops on localized Chinese farm/indoor locations while suppressing towns", async (t) => {
+test("partner_presence_wake allows low stamina drops on canonical farm/indoor locationId beside localized display names while suppressing towns", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
 
-  for (const location of ["GameBuddyFixtureNavigation农场", "农舍", "联机小屋", "温室"]) {
+  for (const [location, locationId] of [
+    ["GameBuddyFixtureNavigation农场", "Farm"],
+    ["农舍", "FarmHouse"],
+    ["联机小屋", "Cabin"],
+    ["温室", "Greenhouse"],
+  ] as const) {
     const { adapter, loop, service } = host();
-    adapter.emit(snapshotWithFarmer(1, { staminaBand: "normal", location }, { location }));
+    adapter.emit(snapshotWithFarmer(1, { staminaBand: "normal", location }, { location, locationId }));
     await settle();
-    adapter.emit(snapshotWithFarmer(2, { staminaBand: "low", location }, { location }));
+    adapter.emit(snapshotWithFarmer(2, { staminaBand: "low", location }, { location, locationId }));
     await settle();
     assert.equal(
       loop.pump.partnerPresenceWake.deferred,
       undefined,
-      `localized farm/indoor location '${location}' must not defer low stamina edge`,
+      `canonical farm/indoor locationId '${locationId}' beside localized '${location}' must not defer low stamina edge`,
     );
     t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
     await settle();
     assert.equal(
       loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
       1,
-      `localized farm/indoor location '${location}' must wake on ->low stamina`,
+      `canonical farm/indoor locationId '${locationId}' beside localized '${location}' must wake on ->low stamina`,
     );
     service.close();
   }
 
   const { adapter, loop, service } = host();
-  adapter.emit(snapshotWithFarmer(1, { staminaBand: "normal", location: "鹈鹕镇" }, { location: "鹈鹕镇" }));
+  adapter.emit(
+    snapshotWithFarmer(1, { staminaBand: "normal", location: "鹈鹕镇" }, { location: "鹈鹕镇", locationId: "Town" }),
+  );
   await settle();
-  adapter.emit(snapshotWithFarmer(2, { staminaBand: "low", location: "鹈鹕镇" }, { location: "鹈鹕镇" }));
+  adapter.emit(
+    snapshotWithFarmer(2, { staminaBand: "low", location: "鹈鹕镇" }, { location: "鹈鹕镇", locationId: "Town" }),
+  );
   await settle();
   assert.equal(
     loop.pump.partnerPresenceWake.deferred,
     "no_edge",
-    "Chinese town location must still suppress non-crisis ->low stamina drop",
+    "canonical town locationId must still suppress non-crisis ->low stamina drop",
   );
+  service.close();
+});
+
+test("partner_presence_wake: localized zh-CN location without locationId does not match farm/indoor regex", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, loop, service } = host();
+  adapter.emit(
+    snapshotWithFarmer(
+      1,
+      { staminaBand: "normal", location: "GameBuddyFixtureNavigation农场" },
+      { location: "GameBuddyFixtureNavigation农场" },
+    ),
+  );
+  await settle();
+  adapter.emit(
+    snapshotWithFarmer(
+      2,
+      { staminaBand: "low", location: "GameBuddyFixtureNavigation农场" },
+      { location: "GameBuddyFixtureNavigation农场" },
+    ),
+  );
+  await settle();
+  assert.equal(
+    loop.pump.partnerPresenceWake.deferred,
+    "no_edge",
+    "localized-only location without canonical locationId must fail closed rather than rely on a zh-CN suffix regex",
+  );
+  service.close();
+});
+
+test("partner_presence_wake: zh-CN localized location with canonical locationId wakes on ->Farm( arrival edge", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: BASE_MS });
+  const { adapter, scripted, loop, service } = host();
+  const topOverrides = { location: "GameBuddyFixtureNavigation农场", locationId: "Farm" };
+  adapter.emit(snapshotWithFarmer(1, { location: "Town", doing: "idle" }, topOverrides));
+  await settle();
+  const initialCount = scripted.prompts.length;
+  adapter.emit(snapshotWithFarmer(2, { location: "Farm", doing: "idle" }, topOverrides));
+  await settle();
+  assert.notEqual(
+    loop.pump.partnerPresenceWake.deferred,
+    "no_edge",
+    "arrival edge ->Farm( must be recognized through canonical locationId",
+  );
+  assert.equal(loop.pump.partnerPresenceWake.dueInMs, PARTNER_PRESENCE_SETTLE_MS);
+  t.mock.timers.tick(PARTNER_PRESENCE_SETTLE_MS);
+  await settle();
+  assert.equal(
+    loop.pump.turnAccount.openedByProducer.due?.[FACT_PRODUCER.partnerPresenceEdge] ?? 0,
+    1,
+    "zh-CN arrival onto the companion's canonical map wakes partnerPresenceEdge",
+  );
+  const arrivalPrompt = scripted.prompts.slice(initialCount).join("\n");
+  assert.match(arrivalPrompt, /->Farm\(/u, "wake prompt names the canonical ->Farm( arrival edge");
   service.close();
 });
 

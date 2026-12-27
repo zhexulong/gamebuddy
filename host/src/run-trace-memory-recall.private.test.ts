@@ -409,6 +409,7 @@ test("Host Pump -> CompanionLoop -> Pi pushes structured partner/villager/post-o
           pantsDisplayName: "none",
           bootsDisplayName: "none",
           staminaBand: "normal",
+          caughtDisplayName: "none",
           witnessedNpcEvents: [],
         },
       ],

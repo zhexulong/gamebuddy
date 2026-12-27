@@ -10,6 +10,7 @@
     "src/st-card-import.ts",
     "src/identity-profile.ts",
     "src/tavern/preset-artifacts.ts",
+    "src/tavern/preset-document.ts",
     "src/worldbook.ts"
   ]
 }

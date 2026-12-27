@@ -262,6 +262,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
       "Removed duplicated Layer 4 formatting/wording bans from `GAME_DELIVERY_READING_RULE` in `game-surface-prompt-floor.ts` (list bans and cutscene/route wording already owned by `amber-game.json`, while preserving the `*…*` surface-channel notice and `<project-memory>`/`ctx_search` card floor; -202 ASCII chars vs `3,992`), moving `systemChars` 3,992 -> 3,790 and `charShareOfSystemPrompt` to 162 / 3,790 = 0.0427; tokens remain unchanged under `remeasured_2026_11_05`.",
     remeasured_2026_12_23:
       "Clarified body-actions-via-action-tools and pure-spoken-words bubble rule in `GAME_DELIVERY_READING_RULE` in `game-surface-prompt-floor.ts` (+74 ASCII chars & JSON UTF-8 bytes vs `3,790`; `conductBlock.chars` unchanged at 162), moving `systemChars` 3,790 -> 3,864 and `charShareOfSystemPrompt` to 162 / 3,864 = 0.0419. envelopeChars (23,840 -> 23,914) and envelopeBytes (34,311 -> 34,385) follow the measured prompt delta; tokens remain unchanged under `remeasured_2026_11_05`.",
+    remeasured_2026_12_25:
+      "Added personality contrast (`【性格反差与软肋】`) and 5 nuanced dialogue examples (25 -> 30) to `DEFAULT_COMPANION_PRESET` (`card-source.json` -> `card.json`, compiled into `default-companion-preset.ts`), moving `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN')` to measured `systemChars` 3,962 while `conductBlock.chars` stayed 162; `charShareOfSystemPrompt` is re-derived as 162 / 3,962 = 0.0409. Token and envelope columns remain carried from `remeasured_2026_12_23`.",
   }),
   floor: Object.freeze({
     // The plan-builder-only measurement: 13 tools. The surface a Game session is handed now carries 15, because the two
@@ -282,8 +284,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // Measured against `buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN')`, not summed by hand.
     // The INPUT HEADER the conduct column measures is untouched, so that column stays 162 and its share is re-derived:
     // 162 / 4,481 = 0.0362.
-    // Re-measured 2026-12-25 from buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN') after the persona card's emotion/conflict layer and dialogue examples (2,946 -> 3,389).
-    systemChars: 3389,
+    // Re-measured 2026-12-25 from buildGameCompanionSystemPrompt(DEFAULT_COMPANION_PRESET.profile, 'zh-CN') after enriching card-source.json (`【性格反差与软肋】` + 5 nuanced dialogue examples).
+    systemChars: 3962,
     systemTokens: 5119,
     toolsTokens: 3552,
     // The recorded envelope plus this change's measured JSON-escaped delta (+74 ASCII chars vs remeasured_2026_12_22_b).
@@ -297,8 +299,8 @@ export const GAME_SURFACE_PROMPT_FLOOR: PromptFloorReading = Object.freeze({
     // list; the name is kept because the pair-budget gate reads this column, and what it measures is stated here.
     chars: 162,
     tokens: 1227,
-    // The measured slice over the measured prompt: 162 / 3,389 = 0.0478.
-    charShareOfSystemPrompt: 0.0478,
+    // The measured slice over the measured prompt: 162 / 3,962.
+    charShareOfSystemPrompt: 0.0409,
     tokenShareOfSystemPrompt: 0.24,
   }),
   denominator: Object.freeze([

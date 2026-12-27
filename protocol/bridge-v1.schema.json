@@ -2592,6 +2592,7 @@
         "pantsDisplayName",
         "bootsDisplayName",
         "staminaBand",
+        "caughtDisplayName",
         "witnessedNpcEvents"
       ],
       "properties": {
@@ -2639,6 +2640,20 @@
         "doing": {
           "type": "string",
           "enum": [
+            "fishing",
+            "fishing_reeling",
+            "fishing_caught",
+            "watering",
+            "hoeing",
+            "chopping",
+            "mining",
+            "scything",
+            "fighting",
+            "shooting",
+            "milking",
+            "shearing",
+            "panning",
+            "using_wand",
             "using_tool",
             "emoting",
             "sitting",
@@ -2646,7 +2661,7 @@
             "idle",
             "not_measured"
           ],
-          "description": "The first of the engine's own action predicates that holds (`UsingTool`, `isEmoting`, `IsSitting()`, `isMoving()`), else a measured `idle`; `not_measured` when the engine holds no sprite for that farmer, so no animation state was asked."
+          "description": "The engine's own current action: `UsingTool` dispatched to its tool subclass (`FishingRod` casting/reeling/caught, `WateringCan`, `Hoe`, `Axe`, `Pickaxe`, scythe vs weapon, `Slingshot`, `MilkPail`, `Shears`, `Pan`, `Wand`, else `using_tool`), then `isEmoting`, `IsSitting()`, `isMoving()`, else a measured `idle`; `not_measured` when the engine holds no sprite for that farmer."
         },
         "emote": {
           "type": "string",
@@ -2687,6 +2702,11 @@
             "not_measured"
           ],
           "description": "That body's exertion as a discrete band, never the continuous value: `exhausted` is the engine's own `Farmer.exhausted` flag, `low` is its own warning boundary (`Stamina <= 15`, `Farmer.checkForExhaustion`), `not_measured` when the body answers no stamina at all."
+        },
+        "caughtDisplayName": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The display name of the fish a `FishingRod` is pulling out of the water or holding caught (`FishingRod.whichFish`), read only while `pullingOutOfWater || fishCaught` so the stale `whichFish` after `doDoneFishing` is never repeated; `none` otherwise, or `not_measured` when the engine holds no farmer sprite."
         },
         "witnessedNpcEvents": {
           "type": "array",

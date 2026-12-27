@@ -8,6 +8,7 @@ import {
   createObservationCompressor,
   MAX_CROSS_MAP_WAYPOINTS,
   MAX_OBSERVATION_DIGEST_BYTES,
+  MAX_OBSERVATION_EDGES,
   MAX_OBSERVATION_SPANS,
   MAX_SEGMENTS_PER_ACTOR,
   MAX_SELF_WAYPOINTS,
@@ -18,6 +19,7 @@ import {
   TRACE_WINDOW_MS,
 } from "./observation-compressor.js";
 import { readInFlightProgrammes } from "./program-status-wait.js";
+import { PLAYER_DOING_VALUES } from "./player-state-policy.js";
 
 function farmerSnapshot(
   revision: number,
@@ -68,6 +70,7 @@ const FARMER_ROW: NonNullable<Snapshot["otherFarmers"]>[number] = Object.freeze(
   pantsDisplayName: "none",
   bootsDisplayName: "none",
   staminaBand: "normal",
+  caughtDisplayName: "none",
   witnessedNpcEvents: [],
 });
 
@@ -771,5 +774,208 @@ test("mismatched locationId or localized-only location without locationId does n
   assert.ok(
     localizedOnly.includes("葡萄@Farm (52,12)→(56,14)"),
     `localized-only location stays cross-map: ${localizedOnly}`,
+  );
+});
+
+test("doing edges cover every active tool-use doing and sitting, never the resting or catch-only words", () => {
+  const excluded = new Set(["fishing_caught", "emoting", "walking", "idle", "not_measured"]);
+  for (const doing of PLAYER_DOING_VALUES) {
+    const compressor = createObservationCompressor();
+    compressor.observeSnapshot(farmerSnapshot(1, [farmerRow()]), 1_000);
+    compressor.observeSnapshot(
+      farmerSnapshot(
+        2,
+        [
+          farmerRow({
+            doing,
+            emote: doing === "emoting" ? "heart" : "none",
+            caughtDisplayName: doing === "fishing_caught" ? "Carp" : "none",
+          }),
+        ],
+        2_000,
+      ),
+    );
+    const edges = compressor.pendingEdges(2_000);
+    const doingEdges = edges.filter((edge) => edge.kind === "doing");
+    const catchEdges = edges.filter((edge) => edge.kind === "fishing_catch");
+    if (excluded.has(doing)) {
+      assert.equal(doingEdges.length, 0, `${doing} must not emit a doing edge: ${JSON.stringify(edges)}`);
+    } else {
+      assert.equal(doingEdges.length, 1, `${doing} must emit one doing edge: ${JSON.stringify(edges)}`);
+      assert.equal(doingEdges[0]?.detail, `${doing}@(52,12)`, `the edge names the active doing: ${doing}`);
+    }
+    assert.equal(
+      catchEdges.length,
+      doing === "fishing_caught" ? 1 : 0,
+      `${doing}: only a real catch frame emits fishing_catch: ${JSON.stringify(edges)}`,
+    );
+  }
+});
+
+test("fishing_catch is an edge only when entering a real catch; none, not_measured and unchanged emit zero", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ caughtDisplayName: "none" })]), 1_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "first sight is a baseline");
+
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ caughtDisplayName: "Carp" })]), 2_000);
+  const edge = compressor.pendingEdges(2_000)[0];
+  assert.equal(compressor.pendingEdgeCount, 1, "entering a real catch is one edge");
+  assert.equal(edge?.kind, "fishing_catch");
+  assert.equal(edge?.to, "Carp");
+  assert.deepEqual(edge?.postValues, ["Carp"]);
+  assert.ok(compressor.formatDigest(2_000).includes("钓上 无->Carp"), compressor.formatDigest(2_000));
+
+  compressor.markTurnDelivered(2_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "delivery clears the edge");
+  compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ caughtDisplayName: "none" })]), 3_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "Carp -> none updates the baseline and emits 0 edges");
+  compressor.observeSnapshot(farmerSnapshot(4, [farmerRow({ caughtDisplayName: "not_measured" })]), 4_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "a measurement gap emits 0 edges");
+  compressor.observeSnapshot(farmerSnapshot(5, [farmerRow({ caughtDisplayName: "Carp" })]), 5_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "not_measured -> Carp is a gap, not a catch entry");
+  compressor.observeSnapshot(farmerSnapshot(6, [farmerRow({ caughtDisplayName: "Carp" })]), 6_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "an unchanged value emits 0 edges");
+
+  const first = createObservationCompressor();
+  first.observeSnapshot(farmerSnapshot(1, [farmerRow({ caughtDisplayName: "Carp" })]), 1_000);
+  assert.equal(first.pendingEdgeCount, 0, "a farmer already holding a fish on first sight is a baseline");
+});
+
+test("a catch frame sets live doing to fishing_caught and emits only the fishing_catch edge", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ doing: "fishing", caughtDisplayName: "none" })]), 1_000);
+  compressor.observeSnapshot(
+    farmerSnapshot(2, [farmerRow({ doing: "fishing_caught", caughtDisplayName: "Carp" })]),
+    2_000,
+  );
+  const edges = compressor.pendingEdges(2_000);
+  assert.equal(edges.length, 1, `a catch is one rich edge, not two: ${JSON.stringify(edges)}`);
+  assert.equal(edges[0]?.kind, "fishing_catch");
+  assert.equal(
+    edges.some((edge) => edge.kind === "doing"),
+    false,
+    "doing still reads fishing_caught in the row without a duplicate doing edge",
+  );
+
+  compressor.markTurnDelivered(2_000);
+  compressor.observeSnapshot(
+    farmerSnapshot(3, [farmerRow({ doing: "fishing_caught", caughtDisplayName: "none" })]),
+    3_000,
+  );
+  assert.equal(compressor.pendingEdgeCount, 0, "putting the fish away emits no catch edge and no doing edge");
+
+  compressor.observeSnapshot(farmerSnapshot(4, [farmerRow({ doing: "fishing", caughtDisplayName: "none" })]), 4_000);
+  const next = compressor.pendingEdges(4_000);
+  assert.equal(next.length, 1, `leaving the catch frame for casting is one doing edge: ${JSON.stringify(next)}`);
+  assert.equal(next[0]?.kind, "doing");
+  assert.equal(next[0]?.detail, "fishing@(52,12)");
+});
+
+test("not_measured on either side of a doing change emits no doing edge", () => {
+  const compressor = createObservationCompressor();
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ doing: "not_measured" })]), 1_000);
+  compressor.observeSnapshot(farmerSnapshot(2, [farmerRow({ doing: "watering" })]), 2_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "a body nobody measured did not start watering");
+
+  compressor.observeSnapshot(farmerSnapshot(3, [farmerRow({ doing: "not_measured" })]), 3_000);
+  assert.equal(compressor.pendingEdgeCount, 0, "a body that stopped being measured did not stop watering");
+});
+
+test("adversarial fan-out: 50 rapid tool, catch, emote and outfit transitions in 10s stay bounded and coalesce", () => {
+  const compressor = createObservationCompressor();
+  const baseMs = 10_000;
+  const activeDoings = PLAYER_DOING_VALUES.filter(
+    (value) => !["fishing_caught", "emoting", "walking", "idle", "not_measured"].includes(value),
+  );
+  const forbiddenDoingDetail = /^(?:fishing_caught|emoting|walking|idle|not_measured)@/u;
+  const hats = ["none", "Straw Hat", "Cowboy Hat", "Top Hat"];
+
+  compressor.observeSnapshot(farmerSnapshot(1, [farmerRow({ doing: "idle", caughtDisplayName: "none" })]), baseMs);
+
+  for (let step = 0; step < 50; step += 1) {
+    const revision = step + 2;
+    const nowMs = baseMs + (step + 1) * 200;
+    const phase = step % 6;
+    let override: Partial<NonNullable<Snapshot["otherFarmers"]>[number]>;
+    if (step === 49) {
+      override = { doing: "idle", caughtDisplayName: "none", emote: "none", hatDisplayName: hats[step % hats.length]! };
+    } else if (phase === 0) {
+      override = {
+        doing: "fishing_caught",
+        caughtDisplayName: (step / 6) % 2 === 0 ? "Carp" : "Trout",
+        emote: "none",
+        hatDisplayName: hats[step % hats.length]!,
+      };
+    } else if (phase === 1) {
+      override = { doing: "fishing_caught", caughtDisplayName: "none", emote: "none" };
+    } else if (phase === 2) {
+      override = {
+        doing: "emoting",
+        caughtDisplayName: "none",
+        emote: step % 12 === 2 ? "heart" : "question",
+        hatDisplayName: hats[step % hats.length]!,
+      };
+    } else if (phase === 3) {
+      override = { doing: "walking", caughtDisplayName: "none", emote: "none" };
+    } else if (phase === 4) {
+      override = {
+        doing: activeDoings[step % activeDoings.length]!,
+        caughtDisplayName: "none",
+        emote: "none",
+        hatDisplayName: hats[step % hats.length]!,
+      };
+    } else {
+      override = { doing: "not_measured", caughtDisplayName: "not_measured", emote: "none" };
+    }
+
+    compressor.observeSnapshot(farmerSnapshot(revision, [farmerRow(override)]), nowMs);
+    const edges = compressor.pendingEdges(nowMs);
+    const doingEdges = edges.filter((edge) => edge.kind === "doing");
+    const catchEdges = edges.filter((edge) => edge.kind === "fishing_catch");
+    assert.ok(doingEdges.length <= 1, `at most one unconsumed doing edge: ${JSON.stringify(edges)}`);
+    assert.ok(catchEdges.length <= 1, `at most one unconsumed fishing_catch edge: ${JSON.stringify(edges)}`);
+    for (const edge of doingEdges)
+      assert.equal(
+        forbiddenDoingDetail.test(edge.detail),
+        false,
+        `a resting or catch-only doing never becomes a doing edge: ${edge.detail}`,
+      );
+    for (const edge of catchEdges)
+      assert.equal(edge.detail.includes("->none"), false, `returning to none never emits a catch edge: ${edge.detail}`);
+  }
+
+  const endMs = baseMs + 50 * 200;
+  assert.ok(compressor.pendingEdgeCount <= MAX_OBSERVATION_EDGES, `edge count ${compressor.pendingEdgeCount}`);
+  const digest = compressor.formatDigest(endMs);
+  assert.ok(
+    Buffer.byteLength(digest, "utf8") <= MAX_OBSERVATION_DIGEST_BYTES,
+    `digest ${Buffer.byteLength(digest, "utf8")} bytes`,
+  );
+  const edges = compressor.pendingEdges(endMs);
+  assert.ok(edges.filter((edge) => edge.kind === "doing").length <= 1, "one doing slot per actor");
+  assert.ok(edges.filter((edge) => edge.kind === "fishing_catch").length <= 1, "one fishing_catch slot per actor");
+  assert.equal(
+    edges.some((edge) => edge.kind === "doing" && edge.detail.startsWith("idle@")),
+    false,
+    "a measured idle is not announced as an active change",
+  );
+  assert.equal(
+    edges.some((edge) => edge.kind === "fishing_catch" && edge.detail.includes("->none")),
+    false,
+    "no catch edge survives as a stale none value",
+  );
+
+  compressor.markTurnDelivered(endMs);
+  assert.equal(compressor.pendingEdgeCount, 0, "markTurnDelivered drains every pending edge");
+  compressor.observeSnapshot(
+    farmerSnapshot(52, [
+      farmerRow({ doing: "idle", caughtDisplayName: "none", emote: "none", hatDisplayName: hats[49 % hats.length]! }),
+    ]),
+    endMs + 200,
+  );
+  assert.equal(
+    compressor.pendingEdgeCount,
+    0,
+    "after delivery and while idle with no catch, no stale doing or caughtDisplayName edge returns",
   );
 });

@@ -855,6 +855,12 @@ test("a completed loop report carries harvested friction from its timeline and s
     assert.deepEqual(emptyWritten.friction, {
       run: basename(emptyRunRoot),
       examined: 0,
+      payloadFormats: { worldFactPayload: 0, payload: 0, unknown: 0 },
+      candidates: [],
+      candidateCount: 0,
+      missingContextPatterns: {},
+      unreadableLines: 0,
+      errors: ["timeline_absent"],
       findings: [],
     });
   } finally {

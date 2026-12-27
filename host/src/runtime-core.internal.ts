@@ -89,12 +89,13 @@ import type { ReceiptRecoveryOutcome, ReceiptRecoveryPort } from "./receipt-reco
 import type { TavernAuthoredContextCatalog } from "./tavern/catalog-service.js";
 import { mergeModelProviderEntry, modelProviderEntry } from "./tavern/pi-provider-store.js";
 import { createPresetBindingStore } from "./tavern/preset-binding.js";
+import { DEFAULT_COMPANION_PRESET } from "./tavern/default-companion-preset.js";
 import {
   formatPresetOverlap,
   type GameSessionPreset,
   presetOverlaps,
-  readGameSessionPreset,
   renderPresetMainSegment,
+  resolveGameSessionPreset,
 } from "./tavern/preset-game-session.js";
 import type { MacroContext } from "./tavern/preset-macros.js";
 import {
@@ -1203,6 +1204,43 @@ function installOptInLocalEmbeddingPrewarm(
   };
 }
 
+async function resolveRuntimeSurfacePresets(input: {
+  runtimeSurface: "chat" | "game";
+  identity: CompanionIdentity;
+  paths: ReturnType<typeof resolveRuntimePaths>;
+  profile: IdentityProfile;
+  locale: Awaited<ReturnType<typeof resolveCompanionLocale>>;
+}) {
+  const tavernPaths =
+    input.identity.continuityId !== undefined ? resolveTavernPaths(input.paths, input.identity) : null;
+  if (input.runtimeSurface === "chat" && tavernPaths === null) {
+    resolveTavernPaths(input.paths, input.identity);
+  }
+  const gameSessionPreset =
+    input.runtimeSurface === "game"
+      ? await resolveGameSessionPreset({
+          runtimeRoot: input.paths.root,
+          runtimeCwd: input.paths.runtimeCwd,
+          ...(tavernPaths === null ? {} : { playerRoot: tavernPaths.playerRoot }),
+          profile: input.profile,
+          locale: input.locale,
+          fallbackDocument: DEFAULT_COMPANION_PRESET.generationPreset,
+        })
+      : null;
+  const chatPreset =
+    input.runtimeSurface !== "chat" || tavernPaths === null
+      ? null
+      : (() => {
+          const presets = createPresetStore({ runtimeRoot: input.paths.root, playerRoot: tavernPaths.playerRoot });
+          const binding = createPresetBindingStore(
+            { runtimeRoot: input.paths.root, playerRoot: tavernPaths.playerRoot },
+            presets,
+          );
+          return Object.freeze({ presets, binding, projectDir: input.paths.runtimeCwd });
+        })();
+  return { gameSessionPreset, chatPreset };
+}
+
 /**
  * Create a Pi SDK session without coding-agent discovery. Only the installed,
  * pinned Magic Context extension can load; built-ins, project/user extensions,
@@ -1603,36 +1641,13 @@ export async function createRuntimeWithFixedToolsCore(
     paths.identityProfilePath,
     identity.saveId,
   );
-  // The generation preset this runtime cwd was provisioned with (`tavern/preset-game-session.ts`). Chat reads none:
-  // the ruling is about the Game surface, and a Chat mount that started honouring a preset file would change how
-  // every stored conversation is assembled without anyone asking it to.
-  const gameSessionPreset =
-    runtimeSurface === "game"
-      ? await readGameSessionPreset(paths.runtimeCwd, {
-          profile,
-          locale: companionLocale,
-        })
-      : null;
-  // The preset in force on the CHAT surface: the durable player-scoped binding (`tavern/preset-binding.ts`) over the
-  // imported store, which is the same pair the panel's readout reads. The Game surface has its own mounted preset
-  // above and deliberately reads none of this: one surface, one answer to "which preset", and the Game one is a file
-  // provisioning put in its runtime cwd.
-  //
-  // Two consumers, one composition: the sampler half is spliced into `models.json` at mount (it decides the model Pi
-  // describes, so it cannot change per turn), and the segment half is republished before every prompt
-  // (`refreshPresetRequestSegments`), because binding a preset while a Chat is open must reach the very next request.
-  const chatPreset =
-    runtimeSurface !== "chat"
-      ? null
-      : (() => {
-          const tavernPaths = resolveTavernPaths(paths, identity);
-          const presets = createPresetStore({ runtimeRoot: paths.root, playerRoot: tavernPaths.playerRoot });
-          const binding = createPresetBindingStore(
-            { runtimeRoot: paths.root, playerRoot: tavernPaths.playerRoot },
-            presets,
-          );
-          return Object.freeze({ presets, binding, projectDir: paths.runtimeCwd });
-        })();
+  const { gameSessionPreset, chatPreset } = await resolveRuntimeSurfacePresets({
+    runtimeSurface,
+    identity,
+    paths,
+    profile,
+    locale: companionLocale,
+  });
   const chatPresetSampling = chatPreset === null ? null : await boundPresetSampling(chatPreset);
   // The ONE sampler value a player owns rather than a preset. Read at mount, like the Game prompt addition, because it
   // is spliced into `models.json` when the runtime is constructed - a settings surface that took effect per turn would

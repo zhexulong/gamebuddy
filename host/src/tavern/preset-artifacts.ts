@@ -300,6 +300,98 @@ export function buildPresetArtifacts(
   return Object.freeze({ card, worldbook: buildFlatWorldBook(characterBook) });
 }
 
+export type SurfacePresetProjectionSpec = Readonly<{
+  surface: "chat" | "game";
+  name: string;
+  description: string;
+  presencePenalty: number;
+}>;
+
+/**
+ * Projects one surface-specific SillyTavern preset (`amber-chat.json` or `amber-game.json`) from the single
+ * authored master preset (`default-companion/preset-master.json`), collapsing `shared + <surface>` entries into
+ * `main` and `jailbreak` so every surface consumer and live-run gate reads one single-source projection.
+ */
+export function buildSurfacePresetProjection(
+  master: Readonly<Record<string, unknown>>,
+  spec: SurfacePresetProjectionSpec,
+): Readonly<Record<string, unknown>> {
+  const promptsRaw = Array.isArray(master.prompts) ? (master.prompts as Readonly<Record<string, unknown>>[]) : [];
+  const byId = new Map(
+    promptsRaw
+      .filter((entry) => typeof entry.identifier === "string")
+      .map((entry) => [entry.identifier as string, entry]),
+  );
+  const conductId = spec.surface === "game" ? "game_conduct" : "chat_conduct";
+  const tailId = spec.surface === "game" ? "game_tail" : "chat_tail";
+  const joinContent = (ids: readonly string[]): string =>
+    ids
+      .map((id) => {
+        const entry = byId.get(id);
+        return entry !== undefined && entry.enabled !== false ? entry.content : undefined;
+      })
+      .filter((text): text is string => typeof text === "string" && text.trim().length > 0)
+      .join("\n\n");
+
+  const prompts: Readonly<Record<string, unknown>>[] = [];
+  for (const entry of promptsRaw) {
+    const id = entry.identifier;
+    if (typeof id !== "string") continue;
+    const surfaceTag = entry.gamebuddy_surface;
+    if (surfaceTag === "chat" || surfaceTag === "game") continue;
+    const clean = { ...entry };
+    delete clean.gamebuddy_surface;
+    if (id === "main") {
+      prompts.push(
+        Object.freeze({
+          ...clean,
+          name: spec.surface === "game" ? "Main Prompt（星露谷具身伴侣）" : "Main Prompt（系统总纲与具身角色扮演框架）",
+          content: joinContent(["main", conductId]),
+        }),
+      );
+      continue;
+    }
+    if (id === "jailbreak") {
+      prompts.push(
+        Object.freeze({
+          ...clean,
+          name:
+            spec.surface === "game"
+              ? "Post-History Instructions（农田即时反应）"
+              : "Post-History Instructions（尾部即时决策与截断）",
+          content: joinContent(["jailbreak", tailId]),
+        }),
+      );
+      continue;
+    }
+    prompts.push(Object.freeze(clean));
+  }
+
+  const keptIds = new Set(prompts.map((entry) => entry.identifier as string));
+  const promptOrderRaw = Array.isArray(master.prompt_order)
+    ? (master.prompt_order as Readonly<{ character_id: unknown; order?: unknown[] }>[])
+    : [];
+  const prompt_order = promptOrderRaw.map((group) =>
+    Object.freeze({
+      ...group,
+      order: Array.isArray(group.order)
+        ? group.order.filter(
+            (row) => isRecord(row) && typeof row.identifier === "string" && keptIds.has(row.identifier),
+          )
+        : [],
+    }),
+  );
+
+  return Object.freeze({
+    ...master,
+    name: spec.name,
+    description: spec.description,
+    presence_penalty: spec.presencePenalty,
+    prompts: Object.freeze(prompts),
+    prompt_order: Object.freeze(prompt_order),
+  });
+}
+
 /** The bytes an artifact is written with: the repository's two-space JSON and one trailing newline. */
 export function renderArtifact(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;

@@ -15,6 +15,7 @@ import {
 } from "./chat-thread-store.js";
 import { ST_CARD_DECODER_LIMITS_V1 } from "./compatibility-manifest.v1.js";
 import { DEFAULT_COMPANION_PRESET } from "./default-companion-preset.js";
+import { validatePresetDocument } from "./preset-document.js";
 
 /**
  * The reviewed preset card is a dev seed OUTSIDE every generation, and the raw
@@ -96,7 +97,7 @@ async function workingTreeBytes(name: string): Promise<Buffer> {
 }
 
 /** What the product converter produces for a given card + world book. */
-function convertedPreset(card: unknown, rawBook: unknown) {
+function convertedPreset(card: unknown, rawBook: unknown, rawGenerationPreset?: unknown) {
   const preview = previewStCard(card, "gamebuddy.companion.default");
   const profile = validateIdentityProfile(candidateToIdentityProfile(preview, 1));
   const candidate = preview.profileCandidate;
@@ -108,6 +109,7 @@ function convertedPreset(card: unknown, rawBook: unknown) {
     ...(rawBook as Record<string, unknown>),
     ...(preview.worldBookScanDepth === undefined ? {} : { scanDepth: preview.worldBookScanDepth }),
   });
+  const generationPreset = rawGenerationPreset === undefined ? undefined : validatePresetDocument(rawGenerationPreset);
   const scenario =
     typeof preview.scenario === "string" && preview.scenario.trim() !== "" ? preview.scenario : undefined;
   const greetings: Array<Readonly<{ label: string; text: string }>> = [];
@@ -117,7 +119,14 @@ function convertedPreset(card: unknown, rawBook: unknown) {
     if (typeof text === "string" && text.trim() !== "")
       greetings.push(Object.freeze({ label: `Alternate ${index + 1}`, text }));
   });
-  return { profile, worldBook, scenario, postHistoryInstructions: preview.postHistoryInstructions, greetings };
+  return {
+    profile,
+    worldBook,
+    generationPreset,
+    scenario,
+    postHistoryInstructions: preview.postHistoryInstructions,
+    greetings,
+  };
 }
 
 /**
@@ -129,6 +138,9 @@ function convertedPreset(card: unknown, rawBook: unknown) {
 function assertPresetMatches(expected: ReturnType<typeof convertedPreset>, avatarBase64: string): void {
   assert.deepEqual(DEFAULT_COMPANION_PRESET.profile, expected.profile);
   assert.deepEqual(DEFAULT_COMPANION_PRESET.worldBook, expected.worldBook);
+  if (expected.generationPreset !== undefined) {
+    assert.deepEqual(DEFAULT_COMPANION_PRESET.generationPreset, expected.generationPreset);
+  }
   // The card's scenario is not profile text (the decoder keeps it candidate-only),
   // so it has its own field on the preset — and it must be the card's own text,
   // because `default-companion-seed.ts` installs the durable scenario record from it.
@@ -273,7 +285,11 @@ test("the card's prompt prose states no sprite texture code, because the machine
 
 test("the shipped compiled preset also matches the WORKING-TREE card and world book (editing-time check, not committed parity)", async () => {
   assertPresetMatches(
-    convertedPreset(await workingTreeAsset("card.json"), await workingTreeAsset("worldbook.json")),
+    convertedPreset(
+      await workingTreeAsset("card.json"),
+      await workingTreeAsset("worldbook.json"),
+      await workingTreeAsset("preset-master.json"),
+    ),
     (await workingTreeBytes("avatar.png")).toString("base64"),
   );
 });

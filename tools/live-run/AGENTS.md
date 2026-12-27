@@ -43,3 +43,18 @@ action trace looks unchanged can still have paid five refusals and eleven droppe
 - Print `population`, `source`, `method`, and `window` for every reading.
 - Key comparison identities on content (never on line number, list position, or reflection order), or explicitly mark ceiling readings.
 - Clean up only PIDs this run started, and leave the run root on disk for inspection.
+- Before launching a rung-5 run, run `pnpm --dir host build:test` and confirm all three armed Mod copies match Release SHA256 (`integrations/stardew/AGENTS.md`). Do not edit or commit `host/src` while a live run is active (`s4_memory` checks `build-manifest.json` content parity and fails `live_run_artifact_stale`).
+- For prompt/preset tweaks, test at rung 2 (`companion-voice-rubric.mjs` / `scaffolding-visibility-ab.mjs`) before spending a rung-5 multi-day run.
+
+## Change Type → Empirical Verification / A/B Routing
+Static gates run automatically via `pnpm prelive`; pick the cheapest **empirical** rung below for changes whose real LLM/game behavior static checks cannot prove:
+
+| Change type | First empirical rung (zero-game / fast) | Escalation rung |
+| --- | --- | --- |
+| Preset / character card / `stardew_say` tone | `node tools/eval/companion-voice-rubric.mjs --preset-a <old> --preset-b <new> --order alternate` | Rung-5 paired live run |
+| `stardew_look_up` / mechanism visibility | `node tools/eval/stardew/scaffolding-visibility-ab.mjs` (multi-arm + permutations) | Rung-5 paired live run |
+| Tool descriptions / arg schema / refusal codes | `node tools/eval/stardew/probe-stardew-host-tool-friction.mjs`, `host-tool-blind-eval.mjs` (~20–40 s) | `tools/live-action.mjs` |
+| `otherFarmers` / `同伴动态` perception & compression | `node tools/eval/companion-partner-trace-ab.mjs` (real trace → compressor → 1-turn LLM) | Rung-5 paired follow run |
+| Memory / Dreamer reflect / cross-day recall | `companion-long-context-recall-eval.mjs`, `companion-reflect-quality-eval.mjs`, `companion-seven-night-sim.mjs`, `companion-zh-recall-matrix.mjs` | Rung-5 `s4_memory` |
+| Single action / `ActionProgram` / historical red | `tools/live-action.mjs --action <id>`, `tools/live-program.mjs`, `tools/replay-stardew-historical-actions.mjs` | Rung-5 paired live run |
+| Cross-day / Day-2 continuation | `tools/live-checkpoint.mjs` (fork Day-1-end) | `tools/run-stardew-multiplayer-live-loop.mjs` |

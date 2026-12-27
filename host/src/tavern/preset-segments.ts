@@ -82,7 +82,7 @@ export async function renderPresetPass(
   // describe two different revisions of the same preset.
   const record = await input.presets.read(bound.presetId);
   const macros = await input.macros();
-  const assembly = assemblePreset(record.document, { macros, markers: input.markers });
+  const assembly = assemblePreset(record.document, { macros, markers: input.markers, surface: "chat" });
   const before = assembly.before.map(segmentOf);
   const after = assembly.after.map(segmentOf);
   const depth = assembly.depth.map((block) => Object.freeze({ ...segmentOf(block), depth: block.depth }));

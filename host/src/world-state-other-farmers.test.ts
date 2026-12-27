@@ -37,6 +37,7 @@ import test from "node:test";
 
 import { composeWorldState } from "./fact-brief.js";
 import { FARMER_DOING_WORDS, FARMER_FACING_WORDS, TARGET_FAMILY_LABELS } from "./game-world-vocabulary.js";
+import { PLAYER_DOING_VALUES } from "./player-state-policy.js";
 import type { Snapshot } from "./games/stardew/bridge/protocol.js";
 import { type ActionSurfaceCatalog, addressingDeclarations } from "./stardew-addressing-arguments.test-support.js";
 
@@ -103,6 +104,7 @@ const BESIDE_HER = Object.freeze({
   heldDisplayName: "洒水壶",
   doing: "using_tool" as const,
   emote: "none" as const,
+  caughtDisplayName: "none",
 });
 
 /** The smallest snapshot the composer accepts, so each case varies only the family under test. */
@@ -275,4 +277,34 @@ test("the row's address and the published action's argument are one fact with on
     }
   }
   assert.deepEqual(problems, [], problems.join("\n"));
+});
+
+test("every closed doing value has one natural Chinese gloss and renders on the world line", () => {
+  assert.deepEqual(
+    Object.keys(FARMER_DOING_WORDS).sort(),
+    [...PLAYER_DOING_VALUES].sort(),
+    "FARMER_DOING_WORDS must be the total record over PLAYER_DOING_VALUES",
+  );
+  const glosses = PLAYER_DOING_VALUES.map((doing) => FARMER_DOING_WORDS[doing]);
+  for (const doing of PLAYER_DOING_VALUES) {
+    const gloss = FARMER_DOING_WORDS[doing];
+    assert.ok(
+      gloss.length > 0 && /[\u4e00-\u9fff]/u.test(gloss),
+      `${doing}: expected a natural Chinese gloss, got ${gloss}`,
+    );
+    assert.notEqual(gloss, doing, `${doing}: the gloss must not repeat the wire token`);
+  }
+  assert.equal(new Set(glosses).size, glosses.length, "two doings must not share one gloss");
+
+  for (const doing of PLAYER_DOING_VALUES) {
+    const block = blockOf({
+      ...BASE,
+      otherFarmers: [{ ...BESIDE_HER, doing, emote: "none", caughtDisplayName: "none" }],
+      otherFarmersOmitted: 0,
+    } as unknown as Snapshot);
+    assert.ok(
+      block.includes(`在做 ${FARMER_DOING_WORDS[doing]}`),
+      `${doing} reaches the world line through its gloss: ${block}`,
+    );
+  }
 });

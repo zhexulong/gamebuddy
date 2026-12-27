@@ -30,6 +30,7 @@
  * `itemId`, the preset entry's own identity, which is what seeds §2.7's content-addressed draws.
  */
 import { evaluatePresetText, type MacroContext } from "./preset-macros.js";
+import { type PresetEntrySurface, entrySurfaceScope } from "./preset-document.js";
 import { PRESET_MARKERS, type PresetMarkerKind, selectedPromptOrderGroup } from "./preset-placement.js";
 
 /** The marker table is re-published here because this module is where a marker's MEANING is consumed (§2.5). */
@@ -56,6 +57,8 @@ export type PresetAssembly = {
   unfilled: readonly string[];
   /** Every entry skipped because enabled === false. */
   disabled: readonly string[];
+  /** Entries skipped because they belong solely to the other surface (`chat` vs `game`). */
+  otherSurface: readonly string[];
 };
 
 /** One prompt definition from `prompts[]`, still raw where a decision has not been made yet. */
@@ -63,6 +66,7 @@ type PresetPromptDefinition = {
   identifier: string;
   marker: boolean;
   role: PresetSegment["role"];
+  surface: PresetEntrySurface;
   content: string;
   /** The definition's mirror of the switch; `prompt_order[].enabled` wins when both are present. */
   enabled: unknown;
@@ -82,7 +86,7 @@ type PresetPromptDefinition = {
  */
 export function assemblePreset(
   doc: unknown,
-  ctx: { macros: MacroContext; markers: Partial<Record<string, string>> },
+  ctx: { macros: MacroContext; markers: Partial<Record<string, string>>; surface?: "chat" | "game" },
 ): PresetAssembly {
   const definitions = readPromptDefinitions(doc);
   const order = readPromptOrder(doc);
@@ -91,6 +95,7 @@ export function assemblePreset(
   const depth: PresetDepthBlock[] = [];
   const unfilled: string[] = [];
   const disabled: string[] = [];
+  const otherSurface: string[] = [];
   let cutRowPresent = false;
   let cutSeen = false;
   let pastCut = false;
@@ -101,6 +106,10 @@ export function assemblePreset(
     if (definition === undefined) throw new Error(`preset_order_references_undefined_prompt:${identifier}`);
     const kind = definition.marker ? markerKindOf(identifier) : undefined;
     if (kind === "cut") cutRowPresent = true;
+    if (ctx.surface !== undefined && definition.surface !== "shared" && definition.surface !== ctx.surface) {
+      pushOnce(otherSurface, identifier);
+      continue;
+    }
     if (!switchIsOn(row, definition)) {
       pushOnce(disabled, identifier);
       continue;
@@ -132,7 +141,7 @@ export function assemblePreset(
 
   if (!cutRowPresent) throw new Error("preset_cut_point_missing");
   depth.sort(compareDepthBlocks);
-  return { before, after, depth, unfilled, disabled };
+  return { before, after, depth, unfilled, disabled, otherSurface };
 }
 
 /**
@@ -239,6 +248,7 @@ function readPromptDefinitions(doc: unknown): ReadonlyMap<string, PresetPromptDe
       identifier,
       marker: definition.marker === true,
       role: roleOf(definition.role),
+      surface: entrySurfaceScope(definition),
       content: typeof definition.content === "string" ? definition.content : "",
       enabled: definition.enabled,
       injectionPosition: definition.injection_position,

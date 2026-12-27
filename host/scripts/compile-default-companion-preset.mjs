@@ -65,6 +65,7 @@ const buildUrl = (module) => pathToFileURL(join(compiledRoot, module)).href;
 const { previewStCard, candidateToIdentityProfile } = await import(buildUrl("st-card-import.js"));
 const { validateIdentityProfile } = await import(buildUrl("identity-profile.js"));
 const { validateWorldBook } = await import(buildUrl("worldbook.js"));
+const { validatePresetDocument } = await import(buildUrl("tavern/preset-document.js"));
 
 const readAsset = async (name) => {
   if (!fromCommitted) return JSON.parse(await readFile(join(presetDirectory, name), "utf8"));
@@ -73,6 +74,7 @@ const readAsset = async (name) => {
 };
 const card = await readAsset("card.json");
 const rawBook = await readAsset("worldbook.json");
+const generationPreset = validatePresetDocument(await readAsset("preset-master.json"));
 
 /**
  * The reviewed preset's own picture, as the bytes the compiled module carries - or
@@ -196,11 +198,13 @@ const source = `/**
  */
 import type { IdentityProfile } from "../identity-profile.js";
 import type { WorldBook } from "../worldbook.js";
+import type { PresetDocument } from "./preset-document.js";
 
 export type DefaultCompanionPreset = Readonly<{
   schemaVersion: 1;
   profile: IdentityProfile;
   worldBook: WorldBook;
+  generationPreset: PresetDocument;
   /**
    * The reviewed card's own \`scenario\` field, verbatim as the decoder read it.
    *
@@ -239,6 +243,7 @@ export const DEFAULT_COMPANION_PRESET: DefaultCompanionPreset = Object.freeze({
   schemaVersion: 1,
   profile: ${json(profile)} as IdentityProfile,
   worldBook: ${json(book)} as WorldBook,
+  generationPreset: ${json(generationPreset)} as PresetDocument,
 ${scenario === undefined ? "" : `  scenario: ${json(scenario)},\n`}${
   postHistoryInstructions === undefined ? "" : `  postHistoryInstructions: ${json(postHistoryInstructions)},\n`
 }${avatarBase64 === undefined ? "" : `  avatarBase64: "${avatarBase64}",\n`}  greetings: ${json(greetings)} as readonly Readonly<{ label: string; text: string }>[],

@@ -91,7 +91,7 @@ export type PresetBranchEntryV1 = Readonly<{
   identifier: string;
   name: string | null;
   enabled: boolean;
-  segment: string;
+  segment: "before" | "after" | "depth" | "cut" | "disabled" | "unplaced";
   depth: number | null;
 }>;
 
@@ -399,39 +399,44 @@ function presetOf(value: unknown, path: string): PresetAssemblySurfaceV1 {
   });
 }
 
-function branchEntryOf(value: unknown, path: string): PresetBranchEntryV1 {
-  expectRecord(value, path);
-  expectExactKeys(value, path, ["identifier", "name", "enabled", "segment", "depth"]);
-  if (typeof value.identifier !== "string" || value.identifier.length === 0)
-    refuse(`${path}.identifier`, "is not a preset entry identifier");
-  if (value.name !== null && typeof value.name !== "string") refuse(`${path}.name`, "is neither a string nor null");
-  if (typeof value.enabled !== "boolean") refuse(`${path}.enabled`, "is not a boolean");
-  const segment = value.segment;
-  if (typeof segment !== "string" || segment.length === 0)
-    refuse(`${path}.segment`, `is ${String(segment)}, which is not a known segment`);
-  if (
-    value.depth !== null &&
-    (typeof value.depth !== "number" || !Number.isSafeInteger(value.depth) || value.depth < 0)
-  )
-    refuse(`${path}.depth`, "is neither null nor a non-negative integer");
-  const depth = value.depth === null ? null : (value.depth as number);
-  return Object.freeze({ identifier: value.identifier, name: value.name, enabled: value.enabled, segment, depth });
-}
+const PRESET_ENTRY_SEGMENTS = new Set(["before", "after", "depth", "cut", "disabled", "unplaced"]);
 
 function branchesOf(value: unknown, path: string): PresetAssemblyBranchesV1 {
   expectRecord(value, path);
   expectExactKeys(value, path, ["shared", "chat", "game", "hasExplicitGameBranch"]);
-  const list = (source: unknown, name: string): readonly PresetBranchEntryV1[] => {
-    if (!Array.isArray(source)) refuse(`${path}.${name}`, "is not a list");
-    return Object.freeze(source.map((entry, index) => branchEntryOf(entry, `${path}.${name}[${index}]`)));
-  };
   if (typeof value.hasExplicitGameBranch !== "boolean") refuse(`${path}.hasExplicitGameBranch`, "is not a boolean");
   return Object.freeze({
-    shared: list(value.shared, "shared"),
-    chat: list(value.chat, "chat"),
-    game: list(value.game, "game"),
+    shared: branchEntriesOf(value.shared, `${path}.shared`),
+    chat: branchEntriesOf(value.chat, `${path}.chat`),
+    game: branchEntriesOf(value.game, `${path}.game`),
     hasExplicitGameBranch: value.hasExplicitGameBranch,
   });
+}
+
+function branchEntriesOf(value: unknown, path: string): readonly PresetBranchEntryV1[] {
+  if (!Array.isArray(value)) refuse(path, "is not a list");
+  return Object.freeze(
+    value.map((entry, index) => {
+      const entryPath = `${path}[${index}]`;
+      expectRecord(entry, entryPath);
+      expectExactKeys(entry, entryPath, ["identifier", "name", "enabled", "segment", "depth"]);
+      if (typeof entry.identifier !== "string" || entry.identifier.length === 0)
+        refuse(`${entryPath}.identifier`, "is not an identifier");
+      if (entry.name !== null && typeof entry.name !== "string")
+        refuse(`${entryPath}.name`, "is neither a string nor null");
+      if (typeof entry.enabled !== "boolean") refuse(`${entryPath}.enabled`, "is not a boolean");
+      if (typeof entry.segment !== "string" || !PRESET_ENTRY_SEGMENTS.has(entry.segment))
+        refuse(`${entryPath}.segment`, `is ${String(entry.segment)}, not a known segment`);
+      const depth = entry.depth === null ? null : expectCount(entry.depth, `${entryPath}.depth`);
+      return Object.freeze({
+        identifier: entry.identifier,
+        name: entry.name,
+        enabled: entry.enabled,
+        segment: entry.segment as PresetBranchEntryV1["segment"],
+        depth,
+      });
+    }),
+  );
 }
 
 /**

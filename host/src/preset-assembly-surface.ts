@@ -28,8 +28,15 @@
  * as disabled instead of disappearing from the total.
  */
 import { assemblePreset } from "./tavern/preset-assembler.js";
+import { PRESET_NAME_CHARS } from "./tavern/browser-contract/index.js";
 import { type MacroContext, presetMacroEntryFor, presetMacroTokens } from "./tavern/preset-macros.js";
-import { type PresetDocument, validatePresetDocument } from "./tavern/preset-document.js";
+import {
+  type PresetDocument,
+  entrySurfaceScope,
+  hasExplicitGameBranch,
+  validatePresetDocument,
+} from "./tavern/preset-document.js";
+import { type PresetEntrySegment, presetEntryPlacements } from "./tavern/preset-placement.js";
 import {
   type PresetNotAppliedCode,
   type PresetSamplingValues,
@@ -95,6 +102,23 @@ type PresetSamplingReadingV1 =
  * be sent as, and which layer decided it. `notApplied` is the sixth: the fields the preset states that this product
  * recognises and does not send, so the sampler rows are not mistaken for the whole of what a preset can say.
  */
+/** One entry inside the `预设总 / Chat分 / Game分` tree readout. */
+export type PresetBranchEntryV1 = Readonly<{
+  identifier: string;
+  name: string | null;
+  enabled: boolean;
+  segment: PresetEntrySegment;
+  depth: number | null;
+}>;
+
+/** Tree grouping of a preset's authored content entries into shared core, Chat branch, and Game branch. */
+export type PresetAssemblyBranchesV1 = Readonly<{
+  shared: readonly PresetBranchEntryV1[];
+  chat: readonly PresetBranchEntryV1[];
+  game: readonly PresetBranchEntryV1[];
+  hasExplicitGameBranch: boolean;
+}>;
+
 export type PresetAssemblySurfaceV1 = Readonly<{
   presetId: string;
   name: string | null;
@@ -123,6 +147,8 @@ export type PresetAssemblySurfaceV1 = Readonly<{
    * always present - an empty list is "this preset states none of them", which is a fact and not an absence.
    */
   notApplied: readonly PresetNotAppliedRowV1[];
+  /** Tree view grouping (`预设总` shared / `Chat分` / `Game分`). */
+  branches?: PresetAssemblyBranchesV1;
 }>;
 
 /**
@@ -172,6 +198,46 @@ export function presetAssemblySurface(
         ? Object.freeze({ unavailable: "no_composed_model" as const })
         : presetSurfaceSampling(document, input.sampling),
     notApplied: presetSurfaceNotApplied(document),
+    branches: presetSurfaceBranches(document, assembly.disabled),
+  });
+}
+
+function presetSurfaceBranches(document: PresetDocument, disabled: readonly string[]): PresetAssemblyBranchesV1 {
+  const placements = new Map(presetEntryPlacements(document).map((row) => [row.identifier, row.segment]));
+  const disabledSet = new Set(disabled);
+  const shared: PresetBranchEntryV1[] = [];
+  const chat: PresetBranchEntryV1[] = [];
+  const game: PresetBranchEntryV1[] = [];
+  for (const entry of document.prompts) {
+    if (entry.marker === true) continue;
+    const segment = placements.get(entry.identifier) ?? "unplaced";
+    const enabled = segment === "unplaced" ? entry.enabled === true : !disabledSet.has(entry.identifier);
+    const depth =
+      entry.injection_position === 1
+        ? typeof entry.injection_depth === "number" &&
+          Number.isInteger(entry.injection_depth) &&
+          entry.injection_depth >= 0
+          ? entry.injection_depth
+          : 0
+        : null;
+    const trimmedName = typeof entry.name === "string" ? entry.name.trim() : "";
+    const item: PresetBranchEntryV1 = Object.freeze({
+      identifier: entry.identifier,
+      name: trimmedName.length > 0 ? trimmedName.slice(0, PRESET_NAME_CHARS) : null,
+      enabled,
+      segment,
+      depth,
+    });
+    const scope = entrySurfaceScope(entry);
+    if (scope === "chat") chat.push(item);
+    else if (scope === "game") game.push(item);
+    else shared.push(item);
+  }
+  return Object.freeze({
+    shared: Object.freeze(shared),
+    chat: Object.freeze(chat),
+    game: Object.freeze(game),
+    hasExplicitGameBranch: hasExplicitGameBranch(document),
   });
 }
 

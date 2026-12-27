@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { ComposedReferenceGameApp } from "./components/ComposedReferenceGameApp";
 import "./style.css";
 import "./memory-shared-premises.css";
+import "./preset-assembly-tree.css";
 import "./shell-status-notice.css";
 import "./generic-game-surface.css";
 import "./generic-game-surface-details.css";
