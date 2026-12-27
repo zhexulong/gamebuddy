@@ -30,6 +30,7 @@ export const gateDeclaration = {
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const HOST_SCRIPTS_DIR = join(REPO_ROOT, "host", "scripts");
@@ -38,9 +39,10 @@ export const CMD_PATH_WARN_LIMIT = 7500;
 const LEAKED_DOTNET_TOOLS_PATTERN = /\\\.tmp\\.*\\dotnet-home\\\.dotnet\\tools\\?$/iu;
 
 export function inspectDotnetCliHomeSource(fileName, sourceText) {
+  const code = withoutComments(sourceText);
   const findings = [];
-  if (/\bDOTNET_CLI_HOME\s*:/u.test(sourceText)) {
-    if (!/\bDOTNET_ADD_GLOBAL_TOOLS_TO_PATH\s*:\s*["']0["']/u.test(sourceText)) {
+  if (/\bDOTNET_CLI_HOME\s*:/u.test(code)) {
+    if (!/\bDOTNET_ADD_GLOBAL_TOOLS_TO_PATH\s*:\s*["']0["']/u.test(code)) {
       findings.push({
         code: "dotnet_cli_home_missing_path_optout",
         target: fileName,

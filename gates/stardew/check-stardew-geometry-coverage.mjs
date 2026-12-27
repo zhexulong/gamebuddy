@@ -32,6 +32,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const DEFAULT_DECOMPILED_SUBDIR = "ref/external/StardewValleyDecompiled/Stardew Valley/StardewValley";
@@ -73,7 +74,7 @@ export function discoverGeometryMethods(decompiledDir) {
   const seen = new Set();
   for (const file of collectCsFiles(decompiledDir)) {
     const ownerType = path.basename(file, ".cs");
-    const text = readFileSync(file, "utf8");
+    const text = withoutComments(readFileSync(file, "utf8"));
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
@@ -131,7 +132,7 @@ export function evaluateGeometryCoverage({ decompiledDir, contentQueryPath, excl
     };
   }
 
-  const querySource = readFileSync(contentQueryPath, "utf8");
+  const querySource = withoutComments(readFileSync(contentQueryPath, "utf8"));
   const discoveredKeys = new Set(methods.map((m) => m.key));
   const exposed = [];
   const excluded = [];
