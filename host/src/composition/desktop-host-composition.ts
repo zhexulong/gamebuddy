@@ -98,6 +98,12 @@ export type DesktopHostAssemblyInput = Readonly<{
    */
   publishLaunchUrl?: (launchUrl: string) => void;
   /**
+   * Host-owned publication of the presentation admission's renewal bootstrap token issuer.
+   * The Desktop launcher consumes it through the private renewal control pipe; the
+   * issuer itself never enters the composition facade.
+   */
+  publishRenewalBootstrapTokenIssuer?: (issue: (options?: Readonly<{ ttlMs?: number }>) => string) => void;
+  /**
    * Optional Voice surface reader (from a healthy local Voice client). When
    * supplied, the reference Chat facade projects the additive v1 snapshot
    * `voice` field so the browser mic icon lights up; absent => no mic icon.
@@ -182,6 +188,13 @@ export async function prepareDesktopHostLaunch(
  */
 function diagnosticsDirOption(dir: string | undefined): Readonly<{ diagnosticsDir?: string }> {
   return dir === undefined ? {} : { diagnosticsDir: dir };
+}
+
+function publishPresentationAdmissionRenewal(
+  input: DesktopHostAssemblyInput,
+  presentation: Readonly<{ issueRenewalBootstrapToken(options?: Readonly<{ ttlMs?: number }>): string }>,
+): void {
+  input.publishRenewalBootstrapTokenIssuer?.(presentation.issueRenewalBootstrapToken);
 }
 
 function bindStardewGameSettings(
@@ -291,6 +304,7 @@ export async function createDesktopProductComposition(
       // The composed surface is ready at the Host-owned seam: the launch URL is
       // published exactly once and never projects through the composition facade.
       input.publishLaunchUrl?.(presentationAdmission.launchUrl);
+      publishPresentationAdmissionRenewal(input, presentationAdmission);
       // The shell is serving: the reflection an earlier exit deferred runs beside it, where its
       // output can still be read. Unawaited by construction - a launch never waits on a model
       // call - and every failure is answered as a bounded outcome of its own.
@@ -358,6 +372,7 @@ export async function createDesktopProductComposition(
     // launch URL is published exactly once and never projects through the
     // composition facade.
     input.publishLaunchUrl?.(presentationAdmission.launchUrl);
+    publishPresentationAdmissionRenewal(input, presentationAdmission);
     // The shell is serving: the reflection an earlier exit deferred runs beside it, where its output
     // can still be read. Unawaited by construction, and every failure is a bounded outcome of its own.
     runPendingCompanionReflectionBesideShell(input.manifest, mountedLease.chatSurfaceSessionId);
