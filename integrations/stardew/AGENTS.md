@@ -6,6 +6,7 @@ This directory owns the Stardew Valley SMAPI integration, native action seams, a
 - **Mod is the single authority** for action metadata (name, sentence, target kinds), argument bounds, player capability policy (`config.json` with `ActionPolicyVersion: 1`), and typed execution/chore receipts. Host and browser layers hold restrictive projections only.
 - **No duplicated search or scoring on the Mod**: Pure text matching lives on the Host; the Mod publishes the destination index (`TryDestinationIndex`) and never duplicates search/ranking logic.
 - **Game-thread-only**: All Stardew/SMAPI APIs execute on the game thread (`BridgeProtocol` / `BridgeSession` drained via `UpdateTicked`). Never call game APIs from background tasks.
+- **Multiplayer-synced facts only**: Before publishing a field for remote players (`otherFarmers`), verify its `NetFields` / `NetEvent` replication in `ref/external/StardewValleyDecompiled/`; guard fields that reset flags fail to clear (e.g. `FishingRod.whichFish` stays stale after `doDoneFishing`).
 
 ## Action Implementation Invariants
 - **Self-contained actions**: Every tool action declares its own tool and preconditions via a unified guard-first preamble; plans never require a separate `equip` step before an action.
@@ -18,6 +19,13 @@ This directory owns the Stardew Valley SMAPI integration, native action seams, a
 2. **Implement**: Deliver one connected path (`request → game-thread admission → native commit → terminal receipt → fresh postcondition`).
 3. **Close**: Run deterministic package checks, runner contract gates, and a single-action live slice (`tools/live-action.mjs`, see `tools/live-run/AGENTS.md`). Never relabel static setup or incomplete evidence as a live pass.
 4. **Publish**: Update Mod catalog/policy authority first, then update restrictive Host/protocol projections.
+
+## Build & Fixture Deployment
+- **Never rebuild or deploy while Stardew/SMAPI is running**, and **never touch** `D:\Steam\steamapps\common\Stardew Valley\Mods`.
+- Copy `GameBuddy.Stardew.dll` + `manifest.json` from `integrations/stardew/bin/Release/net6.0/` (Release has no `.pdb`) to **all three** armed copies verified by `tools/lib/deployed-module-identity.mjs`, and confirm identical SHA256s before launching any live run:
+  - `%LOCALAPPDATA%\GameBuddy\stardew-fixtures\mods\GameBuddy`
+  - `%LOCALAPPDATA%\GameBuddy\stardew-profiles\A-host\Mods\GameBuddy`
+  - `%LOCALAPPDATA%\GameBuddy\stardew-profiles\A-ai-client\Mods\GameBuddy`
 
 ## Verification Commands
 - **Mod build** (0 warnings, 0 errors; `TreatWarningsAsErrors`):

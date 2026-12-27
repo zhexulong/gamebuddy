@@ -43,3 +43,5 @@ action trace looks unchanged can still have paid five refusals and eleven droppe
 - Print `population`, `source`, `method`, and `window` for every reading.
 - Key comparison identities on content (never on line number, list position, or reflection order), or explicitly mark ceiling readings.
 - Clean up only PIDs this run started, and leave the run root on disk for inspection.
+- Before launching a rung-5 run, run `pnpm --dir host build:test` and confirm all three armed Mod copies match Release SHA256 (`integrations/stardew/AGENTS.md`). Do not edit or commit `host/src` while a live run is active (`s4_memory` checks `build-manifest.json` content parity and fails `live_run_artifact_stale`).
+- For prompt/preset tweaks, test at rung 2 (`companion-voice-rubric.mjs` / `scaffolding-visibility-ab.mjs`) before spending a rung-5 multi-day run.
