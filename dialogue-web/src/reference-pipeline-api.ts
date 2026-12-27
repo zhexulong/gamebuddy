@@ -227,7 +227,7 @@ export type TavernStateSnapshotV1 = Readonly<{
   }> | null;
   memory: Readonly<{ readAvailable: boolean; mutationAvailable: boolean; projectionRevision: string | null }>;
   /** Additive optional v1 voice surface: present only when a Host voice surface is attached. */
-  voice?: Readonly<{ state: "unavailable" | "ready" | "speaking" }> | null;
+  voice?: Readonly<{ state: "unavailable" | "ready" | "listening" | "capturing" | "speaking" }> | null;
   eventStream: Readonly<{ epoch: string; cursor: string }> | null;
 }>;
 
@@ -500,7 +500,7 @@ export const SNAPSHOT_KEYS = [
 /** Additive v1 optional `voice` field: old shells send keys without it; new shells may include it. */
 export const SNAPSHOT_KEYS_WITH_VOICE = [...SNAPSHOT_KEYS, "voice"] as const;
 const VOICE_SURFACE_KEYS = ["state"] as const;
-const VOICE_SURFACE_STATES = ["unavailable", "ready", "speaking"] as const;
+const VOICE_SURFACE_STATES = ["unavailable", "ready", "listening", "capturing", "speaking"] as const;
 /**
  * The five `eventType` members `BrowserEventV1Schema` declares. Named once because two things read
  * it - the `EventSource` listener list below and the payload dispatch - and because a contract that

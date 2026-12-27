@@ -74,7 +74,7 @@ export type ReferencePipelineState = Readonly<{
   operations: readonly TavernBrowserOperationV1[];
   eventStream: Readonly<{ epoch: string; cursor: string }> | null;
   /** Redacted Voice surface projection: null when a voice source is not attached. */
-  voice: Readonly<{ state: "unavailable" | "ready" | "speaking" }> | null;
+  voice: Readonly<{ state: "unavailable" | "ready" | "listening" | "capturing" | "speaking" }> | null;
 }>;
 
 /** Read-only reference-pipeline capability: no roots, stores, selector, lease, or mutation authority escapes. */
@@ -93,7 +93,9 @@ export type ReferencePipelineStateFacade = Readonly<{
  * reader is deliberately a plain function: it never exposes the client,
  * token, epoch, or any provider/audio fact across the facade boundary.
  */
-export type VoiceSurfaceReader = () => Readonly<{ state: "unavailable" | "ready" | "speaking" }> | null;
+export type VoiceSurfaceReader = () => Readonly<{
+  state: "unavailable" | "ready" | "listening" | "capturing" | "speaking";
+}> | null;
 
 /**
  * Builds the exact mounted state facade only from the production coordinator's
@@ -303,7 +305,14 @@ function project(
 function projectVoice(voiceSurface: VoiceSurfaceReader): ReferencePipelineState["voice"] {
   const current = voiceSurface();
   if (current === null) return null;
-  if (current.state !== "unavailable" && current.state !== "ready" && current.state !== "speaking") throw unavailable();
+  if (
+    current.state !== "unavailable" &&
+    current.state !== "ready" &&
+    current.state !== "listening" &&
+    current.state !== "capturing" &&
+    current.state !== "speaking"
+  )
+    throw unavailable();
   return Object.freeze({ state: current.state });
 }
 

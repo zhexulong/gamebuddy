@@ -127,6 +127,17 @@ export const TavernVoiceDevicesV1Schema = strictObject({
     }),
     { maxItems: 32 },
   ),
+  /** Capture input endpoints, matching `VoiceInputDeviceInfo` in `packages/voice-protocol`. */
+  inputDevices: Type.Optional(
+    Type.Array(
+      strictObject({
+        id: Type.String({ pattern: "^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$" }),
+        name: Type.String({ minLength: 1, maxLength: 128 }),
+        isLoopback: Type.Optional(Type.Boolean()),
+      }),
+      { maxItems: 32 },
+    ),
+  ),
   /** The Windows default endpoint is always selectable and is not enumerated. */
   defaultSelectable: Type.Literal(true),
 });

@@ -101,7 +101,7 @@ const mountPreamble = `
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const nextTime = async () => { await sleep(2); return Date.now(); };
   let fixtureNumber = 0;
-  async function fixture() {
+  async function fixture(voiceSurface) {
     const fixtureRoot = root + "/fixture_" + (++fixtureNumber);
     await (await import("node:fs/promises")).mkdir(fixtureRoot, { recursive: true });
     const fixtureManifestPath = fixtureRoot + "/manifest.json";
@@ -115,7 +115,7 @@ const mountPreamble = `
       manifest: fixtureManifest,
       authority,
       lease,
-      facade: await createReferencePipelineStateFacade(fixtureManifest, lease, profile),
+      facade: await createReferencePipelineStateFacade(fixtureManifest, lease, profile, undefined, voiceSurface),
       accept: createPlayerTurnAcceptor(fixtureManifest, lease),
       attempt: createProviderAttemptClaimer(fixtureManifest, lease),
       store,
@@ -469,6 +469,36 @@ describe("concurrent cases", { concurrency: 3 }, () => {
         assert.equal(TavernBrowserValidatorsV1.BrowserTurnV1Schema.Check(readable.turn), true);
     }
     assert.equal(result.profileRejection, "Error: reference_pipeline_state_unavailable");
+  });
+
+  test("the voice surface forwards every transient state and fails closed on an unknown one", async (t) => {
+    if (process.platform !== "win32") {
+      t.skip(
+        "the case mounts the real Windows production coordinator, which a POSIX host cannot construct; CI's windows-latest `pnpm test` job is where it runs.",
+      );
+      return;
+    }
+    const result = (await mounted(`
+  const states = ["unavailable", "ready", "listening", "capturing", "speaking"];
+  const voices = [];
+  for (const state of states) {
+    const fx = await fixture(() => ({ state }));
+    voices.push((await fx.facade.read()).voice);
+    await fx.lease.close();
+    await fx.authority.close();
+  }
+  const invalidFixture = await fixture(() => ({ state: "bogus" }));
+  let invalidError = "none";
+  try { await invalidFixture.facade.read(); } catch (error) { invalidError = error instanceof Error ? error.message : String(error); }
+  await invalidFixture.lease.close();
+  await invalidFixture.authority.close();
+  process.stdout.write(JSON.stringify({ voices, invalidError }));
+`)) as { voices: readonly unknown[]; invalidError: string };
+    assert.deepEqual(
+      result.voices,
+      ["unavailable", "ready", "listening", "capturing", "speaking"].map((state) => ({ state })),
+    );
+    assert.equal(result.invalidError, "reference_pipeline_state_unavailable");
   });
 
   test("a swipe variant reaches the browser as the same reply position, and the Host publishes the plain position", async (t) => {

@@ -127,7 +127,7 @@ export type TavernStateSnapshotV1 = Readonly<{
     worldInfo: WorldInfoStateV1 | null;
   }> | null;
   memory: Readonly<{ readAvailable: boolean; mutationAvailable: boolean; projectionRevision: string | null }>;
-  voice?: Readonly<{ state: "unavailable" | "ready" | "speaking" }> | null;
+  voice?: Readonly<{ state: "unavailable" | "ready" | "listening" | "capturing" | "speaking" }> | null;
   eventStream: Readonly<{ epoch: string; cursor: string }> | null;
 }>;
 

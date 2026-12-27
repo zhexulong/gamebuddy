@@ -15,7 +15,9 @@ import { fieldSizingSupported } from "./field-sizing";
 import { isImeProcessingKey } from "./ime-composition";
 
 /** Voice surface narrow state from the additive optional snapshot field. */
-export type VoiceSurfaceStateV1 = Readonly<{ state: "unavailable" | "ready" | "speaking" }>;
+export type VoiceSurfaceStateV1 = Readonly<{
+  state: "unavailable" | "ready" | "listening" | "capturing" | "speaking";
+}>;
 
 /**
  * The durable draft's authoring controls, folded into the composer (design/26
@@ -149,11 +151,15 @@ export function Composer({
     (draftActions.durable || value.trim().length > 0 || draftActions.notice?.kind === "failure");
 
   const voiceLabel =
-    voice?.state === "speaking"
-      ? labels.voiceSpeaking
-      : voice?.state === "ready"
-        ? labels.voiceReady
-        : labels.voiceUnavailable;
+    voice?.state === "listening"
+      ? labels.voiceListening
+      : voice?.state === "capturing"
+        ? labels.voiceCapturing
+        : voice?.state === "speaking"
+          ? labels.voiceSpeaking
+          : voice?.state === "ready"
+            ? labels.voiceReady
+            : labels.voiceUnavailable;
 
   // The field is as tall as the drafted text between the band's floor and its ceiling, and that is
   // the sheet's job (`.composer-textarea`'s `field-sizing: content` with the 48 px floor and the
@@ -305,23 +311,23 @@ export function Composer({
             </button>
           )}
           {voice !== undefined && voice !== null && (
-            // Host and client agree on exactly three states (`unavailable`,
-            // `ready`, `speaking`); richer facts (consent, device) live on the
-            // management voice-preference route, not on the chat snapshot. The
-            // state is projected as a readable label, not only as a dot, so a
-            // player who does not hover still learns what the surface can do.
-            // The labels describe the voice LANE, never an interaction: this
-            // surface has no capture path (no acquisition, no ASR request), so a
-            // label that instructs the player to talk would promise a control
-            // that does not exist (tests/chat-surface-voice.spec.ts).
+            // Host and client agree on the transient UI surface projection
+            // (`unavailable`, `ready`, `listening`, `capturing`, `speaking`);
+            // richer facts (consent, device) live on the management
+            // voice-preference route, not on the chat snapshot, and no state
+            // here authorizes capture. The state is projected as a readable
+            // label, not only as a dot, so a player who does not hover still
+            // learns what the surface reports. The labels describe the voice
+            // LANE, never an interaction, and the playback halo stays keyed to
+            // companion playback alone (tests/chat-surface-voice.spec.ts).
             <span className="voice-status" data-voice-state={voice.state} role="status" title={voiceLabel}>
               <span
                 className={
                   voice.state === "speaking"
                     ? "voice-status-dot voice-status-speaking"
-                    : voice.state === "ready"
-                      ? "voice-status-dot voice-status-ready"
-                      : "voice-status-dot voice-status-unavailable"
+                    : voice.state === "unavailable"
+                      ? "voice-status-dot voice-status-unavailable"
+                      : "voice-status-dot voice-status-ready"
                 }
                 aria-hidden="true"
               >
@@ -330,12 +336,11 @@ export function Composer({
                 ) : (
                   <Mic size={16} aria-hidden="true" />
                 )}
-                {/* The only active-audio state this wire carries is `speaking`,
-                    so the pulse ring is keyed to exactly that Host reading and
-                    to nothing else. There is no recording/capturing state on
-                    `tavern_browser_api/v1` to animate, and the browser's own
-                    MediaRecorder is not a Host fact. Decorative: the state's
-                    readable label above is the carrier (style.css). */}
+                {/* The playback halo is keyed to `speaking` alone; `listening`
+                    and `capturing` are transient UI surface readings (never
+                    microphone/open-mic consent) that keep their labelled Mic
+                    without the playback pulse. Decorative: the state's readable
+                    label above is the carrier (style.css). */}
                 {voice.state === "speaking" && <span className="voice-pulse-ring" data-voice-pulse="" />}
               </span>
               <span className="voice-status-label">{voiceLabel}</span>

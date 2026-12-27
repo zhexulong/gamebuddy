@@ -9,6 +9,8 @@
  */
 
 import { CHAT_LIFECYCLE_STATUSES, type ChatLifecycleStatus } from "./chat-lifecycle-statuses.generated";
+import { isOptionalVoiceInputDevices, type TavernVoiceDevicesV1 } from "./voice-devices-v1";
+export type { TavernVoiceDevicesV1 };
 import {
   createMemorySettingsApiMethods,
   hasExactKeys,
@@ -793,11 +795,6 @@ export type TavernVoicePreferenceV1 = Readonly<{
   outputDevice: string | null;
   /** `null` = no persona; otherwise the bounded lowercase-snake persona id. */
   persona: string | null;
-}>;
-
-export type TavernVoiceDevicesV1 = Readonly<{
-  devices: readonly Readonly<{ id: string; name: string }>[];
-  defaultSelectable: true;
 }>;
 
 export type TavernVoicePreferenceConsentCommandV1 =
@@ -3280,10 +3277,11 @@ function isVoiceDevice(value: unknown): value is Readonly<{ id: string; name: st
 function isVoiceDevices(value: unknown): value is TavernVoiceDevicesV1 {
   return (
     isRecord(value) &&
-    hasExactKeys(value, VOICE_DEVICES_KEYS) &&
+    hasExactKeysWithOptional(value, ["devices", "inputDevices", "defaultSelectable"], VOICE_DEVICES_KEYS) &&
     Array.isArray(value.devices) &&
     value.devices.length <= 32 &&
     value.devices.every(isVoiceDevice) &&
+    isOptionalVoiceInputDevices(value.inputDevices) &&
     value.defaultSelectable === true
   );
 }

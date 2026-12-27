@@ -67,7 +67,7 @@ type ChatProbe = {
   /** Every regeneration this probe asked the shell for, in order. */
   regenerateCalls(): readonly string[];
   resetRegenerateCalls(): void;
-  setVoice(state: { state: "unavailable" | "ready" | "speaking" } | null): void;
+  setVoice(state: { state: "unavailable" | "ready" | "listening" | "capturing" | "speaking" } | null): void;
   setPending(pending: { kind: "swipe" | "regenerate" | "opening"; handle: string } | null): void;
   withSwipes(handle: string, text: string): void;
   withOpening(handle: string, text: string): void;

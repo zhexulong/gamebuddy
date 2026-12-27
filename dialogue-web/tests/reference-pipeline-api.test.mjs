@@ -323,7 +323,7 @@ test("validateSnapshot accepts the additive optional voice surface", () => {
   // Absent (old shell) and null both validate; no voice equals no mic icon.
   assert.doesNotThrow(() => validateSnapshot(snapshot()));
   assert.doesNotThrow(() => validateSnapshot(snapshot({ voice: null })));
-  for (const state of ["unavailable", "ready", "speaking"]) {
+  for (const state of ["unavailable", "ready", "listening", "capturing", "speaking"]) {
     const parsed = validateSnapshot(snapshot({ voice: { state } }));
     assert.equal(parsed.voice?.state, state);
   }

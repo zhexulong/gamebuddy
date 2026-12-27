@@ -502,10 +502,28 @@ test("management Voice device enumeration and output-device selection use exact 
     defaultSelectable: true,
   };
   assert.deepEqual(validateVoiceDevices(devices), devices);
+  const withInputs = {
+    ...devices,
+    inputDevices: [
+      { id: "wavein:1", name: "USB Mic" },
+      { id: "wasapi:{0.0.0.00000000}.{abc}", name: "Classic Mic", isLoopback: false },
+      { id: "wavein:2", name: "Stereo Mix", isLoopback: true },
+    ],
+  };
+  assert.deepEqual(validateVoiceDevices(withInputs), withInputs);
   // A malformed endpoint id must fail closed rather than reach the gateway.
   assert.throws(() => validateVoiceDevices({ ...devices, devices: [{ id: "speakers", name: "X" }] }), TavernProtocolError);
   assert.throws(() => validateVoiceDevices({ ...devices, defaultSelectable: false }), TavernProtocolError);
   assert.throws(() => validateVoiceDevices({ ...devices, devices: Array.from({ length: 33 }, () => ({ id: "waveout:0", name: "x" })) }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: null }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: {} }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: [{ id: "microphone", name: "Mic" }] }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: [{ id: "wavein:12345", name: "Mic" }] }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: [{ id: "wavein:1", name: "" }] }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: [{ id: "wavein:1", name: "x".repeat(129) }] }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: [{ id: "wavein:1", name: "Mic", isLoopback: "yes" }] }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: [{ id: "wavein:1", name: "Mic", extra: true }] }), TavernProtocolError);
+  assert.throws(() => validateVoiceDevices({ ...devices, inputDevices: Array.from({ length: 33 }, () => ({ id: "wavein:0", name: "x" })) }), TavernProtocolError);
 
   const selected = { revision: 4, disclosureVersion: "mimo-cloud-tts-v1", consent: "accepted", decidedAtMs: 10, outputDevice: "waveout:1", persona: null };
   const calls = [];

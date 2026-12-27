@@ -1421,32 +1421,26 @@ export const TavernStateEventStreamV1Schema = strictObject({ epoch: OpaqueHandle
  * Voice surface narrow projection (additive optional in v1): a redacted,
  * device-free Voice Gateway state for the input-adjacent status icon.
  * `unavailable` = no usable audio surface; `ready` = PTT available;
+ * `listening` = capture armed and awaiting speech; `capturing` = capture active;
  * `speaking` = companion utterance is playing (barge-in possible).
  *
- * Reserved: `unavailable` has no producer on this wire. The one production reader
- * (`voice-gateway-client.ts`, `createVoiceSurfaceReader`) emits only `ready` and
- * `speaking`; an absent or null `voice` field is how "no usable audio surface" is
- * published today. The member stays declared for a producer that can say it.
+ * This is strictly a transient UI surface projection, never microphone or open-mic
+ * consent: consent and device choice live on the management voice-preference route,
+ * and no state here authorizes capture by itself.
  *
- * There is deliberately no `listening`/`capturing` member, and no producer for one could exist
- * today: this product has no audio-capture path at all. Nothing in `host/`, `dialogue-web/` or
- * `desktop/` opens a microphone - `MediaRecorder`, `getUserMedia`, speech-to-text and any
- * audio-carrying request body appear nowhere in production code. The Desktop Voice lane is
- * output-only (`VoiceLaunchCoordinator.cs` admits a TTS artifact and injects the loopback
- * port/token so the Host can connect the gateway for SPEECH), and `voice-gateway-client.ts`'s
- * audio-epoch admission fences outbound playback, not captured input. The front end's mic thus
- * renders only what the Host reports, and the browser's own MediaRecorder is - correctly - not a
- * Host fact (`dialogue-web/src/components/Composer.tsx`).
- *
- * Closing it would take, in order: a component that captures (browser `getUserMedia` +
- * `MediaRecorder`, or a native desktop capture), a bounded Host route that carries the audio (a new
- * operation with its own admission, byte bound and redaction), a Host action on that audio
- * (speech-to-text into a player message, with the provider and the `chat.submit`-adjacent
- * admission that implies), and a durable capture state with a deadline and a producer. Only then
- * would the member mean something; declaring it first would be a state nobody can produce.
+ * Reserved: `unavailable`, `listening` and `capturing` have no producer on this wire
+ * today. The one production reader (`voice-gateway-client.ts`,
+ * `createVoiceSurfaceReader`) emits only `ready` and `speaking`; an absent or null
+ * `voice` field is how "no usable audio surface" is published today.
  */
 export const TavernVoiceSurfaceStateV1Schema = strictObject({
-  state: Type.Union([Type.Literal("unavailable"), Type.Literal("ready"), Type.Literal("speaking")]),
+  state: Type.Union([
+    Type.Literal("unavailable"),
+    Type.Literal("ready"),
+    Type.Literal("listening"),
+    Type.Literal("capturing"),
+    Type.Literal("speaking"),
+  ]),
 });
 
 export const TavernStateSnapshotV1Schema = strictObject({
@@ -3769,7 +3763,23 @@ export const TAVERN_BROWSER_CONTRACT_RESERVATIONS_V1: readonly TavernBrowserCont
     servedBy: "host/src/voice-gateway-client.ts",
     instead: "ready",
     reason:
-      "audio capture is out of scope by design: no production path captures audio (no `MediaRecorder`, no `getUserMedia`, no speech-to-text, no audio upload; the Desktop Voice lane is output only), and opening this member would first need all four of a capture component, a bounded Host route carrying audio, a Host speech-to-text action and durable capture state - none of which is built",
+      "an absent or null `voice` field is how no usable audio surface is published today, so no production reader emits this member; `ready` is the attached voice surface's idle reading",
+  }),
+  Object.freeze({
+    kind: "voice-state",
+    member: "listening",
+    servedBy: "host/src/voice-gateway-client.ts",
+    instead: "ready",
+    reason:
+      "the voice surface state is a transient UI projection only: no production reader emits `listening` today, so the literal is reserved for a capture producer without implying microphone or open-mic consent",
+  }),
+  Object.freeze({
+    kind: "voice-state",
+    member: "capturing",
+    servedBy: "host/src/voice-gateway-client.ts",
+    instead: "ready",
+    reason:
+      "the voice surface state is a transient UI projection only: no production reader emits `capturing` today, so the literal is reserved for a capture producer without implying microphone or open-mic consent",
   }),
 ]);
 

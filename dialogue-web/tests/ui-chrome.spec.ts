@@ -78,7 +78,9 @@ const game = {
 };
 
 /** The additive v1 voice field lives on the envelope, not on the nested chat. */
-function composed(voice: "unavailable" | "ready" | "speaking" | null = null) {
+function composed(
+  voice: "unavailable" | "ready" | "listening" | "capturing" | "speaking" | null = null,
+) {
   return {
     ...composedRootFixture(),
     chat: voice === null ? chat : { ...chat, voice: { state: voice } },
@@ -92,7 +94,10 @@ const jsonOk = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
-async function mountChat(page: Page, voice: "unavailable" | "ready" | "speaking" | null = null): Promise<void> {
+async function mountChat(
+  page: Page,
+  voice: "unavailable" | "ready" | "listening" | "capturing" | "speaking" | null = null,
+): Promise<void> {
   const root = composed(voice);
   await page.route("**/api/composed-reference-game/v1/bootstrap", (route) => route.fulfill(jsonOk(root)));
   await page.route("**/api/composed-reference-game/v1/state", (route) => route.fulfill(jsonOk(root)));

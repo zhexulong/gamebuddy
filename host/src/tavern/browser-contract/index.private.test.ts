@@ -669,21 +669,15 @@ test("memory state requires a read-backed opaque projection revision before it c
   assert.equal(state.memory.mutationAvailable, false);
   assert.equal(state.memory.projectionRevision, null);
   assert.equal(TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check(state), true);
-  // Additive optional voice surface: absent (old shell) and the three states
-  // validate; a forged extra field or unknown state is rejected.
+  // Additive optional voice surface: absent (old shell) and all five transient
+  // surface states validate; a forged extra field or unknown state is rejected.
   assert.equal(TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check({ ...state, voice: null }), true);
-  assert.equal(
-    TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check({ ...state, voice: { state: "unavailable" } }),
-    true,
-  );
-  assert.equal(
-    TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check({ ...state, voice: { state: "ready" } }),
-    true,
-  );
-  assert.equal(
-    TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check({ ...state, voice: { state: "speaking" } }),
-    true,
-  );
+  for (const voiceState of ["unavailable", "ready", "listening", "capturing", "speaking"])
+    assert.equal(
+      TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check({ ...state, voice: { state: voiceState } }),
+      true,
+      voiceState,
+    );
   assert.equal(
     TavernBrowserValidatorsV1.TavernStateSnapshotV1Schema.Check({ ...state, voice: { state: "bogus" } }),
     false,
@@ -2796,6 +2790,60 @@ test("the voice persona is the same bounded shape on the wire and in the store, 
   assert.equal(write.Check({ expectedRevision: 1, action: "setPersona", persona: "a".repeat(33) }), false);
   assert.equal(write.Check({ expectedRevision: 1, action: "setPersona" }), false);
   assert.equal(write.Check({ expectedRevision: 1, action: "setPersona", persona: null, extra: true }), false);
+});
+
+test("voice devices keep the output list and carry an optional bounded input list", () => {
+  const check = TavernBrowserValidatorsV1.TavernVoiceDevicesV1Schema;
+  assert.equal(check.Check({ devices: [], defaultSelectable: true }), true);
+  const devices = [{ id: "waveout:1", name: "Speakers" }];
+  assert.equal(check.Check({ devices, defaultSelectable: true }), true);
+  assert.equal(
+    check.Check({
+      devices,
+      inputDevices: [
+        { id: "wavein:1", name: "USB Mic" },
+        { id: "wasapi:{0.0.0.00000000}.{abc}", name: "Classic Mic", isLoopback: true },
+        { id: "wavein:2", name: "Line In", isLoopback: false },
+      ],
+      defaultSelectable: true,
+    }),
+    true,
+  );
+  assert.equal(check.Check({ devices, inputDevices: null, defaultSelectable: true }), false);
+  assert.equal(check.Check({ devices, inputDevices: {}, defaultSelectable: true }), false);
+  assert.equal(
+    check.Check({ devices, inputDevices: [{ id: "microphone", name: "Mic" }], defaultSelectable: true }),
+    false,
+  );
+  assert.equal(
+    check.Check({ devices, inputDevices: [{ id: "wavein:12345", name: "Mic" }], defaultSelectable: true }),
+    false,
+  );
+  assert.equal(check.Check({ devices, inputDevices: [{ id: "wavein:1", name: "" }], defaultSelectable: true }), false);
+  assert.equal(
+    check.Check({ devices, inputDevices: [{ id: "wavein:1", name: "x".repeat(129) }], defaultSelectable: true }),
+    false,
+  );
+  assert.equal(
+    check.Check({
+      devices,
+      inputDevices: [{ id: "wavein:1", name: "Mic", isLoopback: "yes" }],
+      defaultSelectable: true,
+    }),
+    false,
+  );
+  assert.equal(
+    check.Check({ devices, inputDevices: [{ id: "wavein:1", name: "Mic", extra: true }], defaultSelectable: true }),
+    false,
+  );
+  assert.equal(
+    check.Check({
+      devices,
+      inputDevices: Array.from({ length: 33 }, () => ({ id: "wavein:0", name: "x" })),
+      defaultSelectable: true,
+    }),
+    false,
+  );
 });
 
 test("the delivery preference is a strict two-key pair on both sides of the wire", () => {
