@@ -1,4 +1,4 @@
-# Game automation cadence (workflow_dispatch + a nightly schedule).
+# Game automation cadence (workflow_dispatch only; hosted runners have no game).
 #
 # WHY THIS WORKFLOW EXISTS
 # ------------------------
@@ -81,13 +81,10 @@ on:
         description: The exact native farmhand id a release cadence's B4 block binds to (release only)
         required: false
         default: ""
-  schedule:
-    - cron: "17 3 * * *"
 permissions:
   contents: read
 env:
-  # A workflow_dispatch input wins; on the schedule the `inputs` context is empty, so the
-  # literal after `||` is what a scheduled run uses. These are the cadence's documented defaults.
+  # A workflow_dispatch input wins; when omitted the literal after `||` is the documented default.
   GB_CADENCE: ${{ inputs.cadence || 'nightly' }}
   GB_GAME_PATH: ${{ inputs['game-path'] || 'D:\Steam\steamapps\common\Stardew Valley' }}
   GB_MODS_PATH: ${{ inputs['mods-path'] || 'D:\Steam\steamapps\common\Stardew Valley\Mods' }}
