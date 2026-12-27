@@ -10,6 +10,110 @@ import { fileURLToPath } from "node:url";
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPOSITORY_ROOT = resolve(dirname(SCRIPT_PATH), "..", "..");
 export const SCHEMA = "gamebuddy-rust-acceptance/v1";
+export const PAYLOAD_TRAILER_MAGIC = Buffer.from("GBPAYLD1", "ascii");
+export const PAYLOAD_TRAILER_LENGTH = 16;
+export const MAX_PAYLOAD_BYTES = 1_073_741_824;
+
+export function assemblePayloadTrailer(executablePrefix, payload) {
+  const prefix = Buffer.isBuffer(executablePrefix) ? executablePrefix : Buffer.from(executablePrefix ?? "", "utf8");
+  const body = Buffer.isBuffer(payload) ? payload : Buffer.from(payload ?? "", "utf8");
+  const footer = Buffer.alloc(PAYLOAD_TRAILER_LENGTH);
+  PAYLOAD_TRAILER_MAGIC.copy(footer, 0);
+  footer.writeBigUInt64LE(BigInt(body.length), 8);
+  return Buffer.concat([prefix, body, footer]);
+}
+
+export function parsePayloadTrailer(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < PAYLOAD_TRAILER_LENGTH) {
+    return {
+      ok: false,
+      reason: "trailer_truncated",
+      payload: null,
+      payloadLength: null,
+      prefixLength: null,
+    };
+  }
+  const footerStart = buffer.length - PAYLOAD_TRAILER_LENGTH;
+  const footer = buffer.subarray(footerStart);
+  if (!footer.subarray(0, 8).equals(PAYLOAD_TRAILER_MAGIC)) {
+    return {
+      ok: false,
+      reason: "trailer_magic_mismatch",
+      payload: null,
+      payloadLength: null,
+      prefixLength: null,
+    };
+  }
+  const lengthBigInt = footer.readBigUInt64LE(8);
+  if (lengthBigInt === 0n) {
+    return {
+      ok: false,
+      reason: "trailer_length_zero",
+      payload: null,
+      payloadLength: 0,
+      prefixLength: null,
+    };
+  }
+  if (lengthBigInt > BigInt(MAX_PAYLOAD_BYTES)) {
+    return {
+      ok: false,
+      reason: "trailer_length_exceeds_limit",
+      payload: null,
+      payloadLength: null,
+      prefixLength: null,
+    };
+  }
+  if (lengthBigInt > BigInt(footerStart)) {
+    return {
+      ok: false,
+      reason: "trailer_length_exceeds_file",
+      payload: null,
+      payloadLength: null,
+      prefixLength: null,
+    };
+  }
+  const payloadLength = Number(lengthBigInt);
+  const payloadStart = footerStart - payloadLength;
+  return {
+    ok: true,
+    reason: null,
+    payload: buffer.subarray(payloadStart, footerStart),
+    payloadLength,
+    prefixLength: payloadStart,
+  };
+}
+
+export function parseCargoTestSummary(text) {
+  const summary = {
+    binaries: 0,
+    passed: 0,
+    failed: 0,
+    ignored: 0,
+    measured: 0,
+    filtered: 0,
+    allOk: true,
+    lifecycleMatrix: false,
+  };
+  for (const rawLine of String(text).split(/\r?\n/u)) {
+    const line = rawLine.replace(/\u001b\[[0-9;]*m/gu, "").trim();
+    if (/tests[\\/]lifecycle_matrix\.rs\b/iu.test(line)) {
+      summary.lifecycleMatrix = true;
+    }
+    const match =
+      /^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; (\d+) measured; (\d+) filtered out;/u.exec(
+        line,
+      );
+    if (match === null) continue;
+    summary.binaries += 1;
+    summary.passed += Number(match[2]);
+    summary.failed += Number(match[3]);
+    summary.ignored += Number(match[4]);
+    summary.measured += Number(match[5]);
+    summary.filtered += Number(match[6]);
+    if (match[1] !== "ok") summary.allOk = false;
+  }
+  return summary;
+}
 
 export const DEFAULT_BINARIES = Object.freeze({
   setupRs: join(
@@ -71,34 +175,34 @@ const INVALID_SETUP_ARGUMENT_CASES = Object.freeze([
 
 export const NOT_MEASURED = Object.freeze([
   Object.freeze({
-    id: "setup.install_hkcu_registration_and_shortcuts",
+    id: "setup.real_win32_hkcu_hive_writes",
     reason:
-      "Not executed: desktop/setup-rs/src/main.rs constructs HkcuRegistrationStore::new() and resolves real Desktop/Start Menu known folders even when --local-application-data is supplied. A successful install would write HKCU\\Software\\GameBuddy\\Registration\\v1, the HKCU uninstall keys, and real .lnk files outside the scratch root.",
+      "Not measured: the compiled gamebuddy-setup.exe constructs HkcuRegistrationStore::new() and writes real HKCU\\Software\\GameBuddy\\Registration\\v1 and HKCU uninstall keys during install/uninstall; this acceptance run never writes the real HKCU hive. Registration behavior is exercised only in isolation by desktop/setup-rs/tests/lifecycle_matrix.rs with an in-memory RegistrationStore, reported separately through cargo test --locked --offline.",
   }),
   Object.freeze({
-    id: "setup.install_payload_extraction_and_uninstaller_copy",
+    id: "setup.real_desktop_and_start_menu_shortcut_writes",
     reason:
-      "Not executed: the compiled install flow proceeds from payload extraction through real HKCU registration and shortcut creation without an HKCU/Desktop isolation hook. The .update-active refusal was measured before payload extraction, while successful extraction and commit were intentionally not run.",
+      "Not measured: the compiled CLI resolves real Desktop/Start Menu known folders and writes real .lnk files outside the scratch root on a successful install. No real Desktop or Start Menu path is written here; isolated shortcut creation and removal against scratch directories is covered by desktop/setup-rs/tests/lifecycle_matrix.rs.",
   }),
   Object.freeze({
-    id: "setup.version_display_value_persistence",
+    id: "setup.legacy_dotnet_baseline_exe_upgrade",
     reason:
-      "Not executed: --version requires a display-version value and only persists it during install, which would write real HKCU/Desktop state. Bare --version was measured and fails closed with installer_usage_invalid as implemented by request.rs.",
-  }),
-  Object.freeze({
-    id: "setup.uninstall_and_purge_lifecycle",
-    reason:
-      "Not executed: uninstall removes real Desktop/Start Menu shortcuts, deletes real HKCU registration/uninstall keys, and may schedule filesystem cleanup; the compiled binary has no scratch-only HKCU/Desktop override.",
+      "Not measured: no real legacy .NET baseline GameBuddy.Desktop.exe installation was executed. The .NET-to-Rust in-place upgrade over a seeded legacy layout is verified in isolation by desktop/setup-rs/tests/lifecycle_matrix.rs against scratch directories and an in-memory RegistrationStore; the legacy baseline executable itself was not run.",
   }),
   Object.freeze({
     id: "desktop_tauri.live_gui_launch",
     reason:
-      "Not measured: gamebuddy-tauri-spike.exe is a live GUI/WebView2 application requiring an interactive desktop session and could create real window/app state. Only its PE dependents and extended DLL characteristics were measured.",
+      "Not measured: gamebuddy-tauri-spike.exe was not executed; it is a live GUI/WebView2 application requiring an interactive desktop session and could create real window/app state. Only its PE dependents and extended DLL characteristics were measured.",
+  }),
+  Object.freeze({
+    id: "sandbox.sac_1_windows_sandbox",
+    reason:
+      "Not measured: Windows Sandbox with Smart App Control enforced (SAC=1) was not executed and SAC was not bypassed; SAC=1 Sandbox behavior remains unmeasured.",
   }),
   Object.freeze({
     id: "host.live_runtime_and_helper_broker",
     reason:
-      "Not measured: live Host/Game runtime integration and helper job, control-pipe, AF_UNIX, lock-broker, and reparse-inspector flows require the dedicated live harness and protected desktop/reparse fixtures. Only the helper version JSON and command surface smoke were measured.",
+      "Not measured: live Host/Game runtime integration and helper job, control-pipe, AF_UNIX, lock-broker, and reparse-inspector flows were not executed; they require the dedicated live harness and protected desktop/reparse fixtures. Only the helper version JSON and command surface smoke were measured.",
   }),
 ]);
 
@@ -769,13 +873,70 @@ function setupFailureMatches(result, expectedStatus, expectedStderr) {
   );
 }
 
+async function appendPayloadTrailerCheck(checks, payloadBytes, scratchRoot, source) {
+  try {
+    const prefix = Buffer.from("MZ-GAMEBUDDY-ACCEPTANCE-SETUP-IMAGE\n", "utf8");
+    const image = assemblePayloadTrailer(prefix, payloadBytes);
+    const trailerPath = join(scratchRoot, "payload-trailer-roundtrip.exe");
+    await writeFile(trailerPath, image);
+    const diskImage = await readFile(trailerPath);
+    const parsed = parsePayloadTrailer(diskImage);
+    const footer = diskImage.subarray(diskImage.length - PAYLOAD_TRAILER_LENGTH);
+    const magicMatches = footer.subarray(0, 8).equals(PAYLOAD_TRAILER_MAGIC);
+    const lengthMatches = footer.readBigUInt64LE(8) === BigInt(payloadBytes.length);
+    if (
+      !magicMatches ||
+      !lengthMatches ||
+      !parsed.ok ||
+      parsed.payloadLength !== payloadBytes.length ||
+      parsed.prefixLength !== prefix.length ||
+      !parsed.payload.equals(payloadBytes)
+    ) {
+      pushCheck(
+        checks,
+        "payload.gbpayld1_trailer_assembly_footer",
+        false,
+        `source=${source}; magicMatches=${magicMatches}; lengthMatches=${lengthMatches}; parsed=${JSON.stringify({ ok: parsed.ok, reason: parsed.reason, payloadLength: parsed.payloadLength, prefixLength: parsed.prefixLength })}`,
+      );
+      return;
+    }
+    pushCheck(
+      checks,
+      "payload.gbpayld1_trailer_assembly_footer",
+      true,
+      `assembled ${source} with GBPAYLD1 + u64le length=${payloadBytes.length}; disk footer parsed magic=GBPAYLD1 length=${parsed.payloadLength}; prefix=${parsed.prefixLength}; payload bytes matched`,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    pushCheck(
+      checks,
+      "payload.gbpayld1_trailer_assembly_footer",
+      false,
+      `source=${source}; trailer_roundtrip_failed:${boundedText(message)}`,
+    );
+  }
+}
+
 async function appendPayloadCheck(checks, options, scratchRoot) {
   if (options.payload !== undefined) {
     if (!isRegularFile(options.payload)) {
       pushCheck(checks, "payload.fixture_zip", false, `payload_absent:${options.payload}`);
+      pushCheck(checks, "payload.gbpayld1_trailer_assembly_footer", false, `payload_absent:${options.payload}`);
       return null;
     }
     pushCheck(checks, "payload.fixture_zip", true, `provided payload:${options.payload}`);
+    try {
+      const bytes = await readFile(options.payload);
+      await appendPayloadTrailerCheck(checks, bytes, scratchRoot, `provided payload:${options.payload}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      pushCheck(
+        checks,
+        "payload.gbpayld1_trailer_assembly_footer",
+        false,
+        `provided_payload_unreadable:${boundedText(message)}`,
+      );
+    }
     return options.payload;
   }
   try {
@@ -799,10 +960,17 @@ async function appendPayloadCheck(checks, options, scratchRoot) {
       true,
       `built minimal stored ZIP with ${entryNames.length} entries: ${required.join(", ")}`,
     );
+    await appendPayloadTrailerCheck(checks, archive, scratchRoot, "minimal stored ZIP payload");
     return archivePath;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     pushCheck(checks, "payload.fixture_zip", false, `payload_build_failed:${boundedText(message)}`);
+    pushCheck(
+      checks,
+      "payload.gbpayld1_trailer_assembly_footer",
+      false,
+      `payload_build_failed:${boundedText(message)}`,
+    );
     return null;
   }
 }
@@ -965,6 +1133,43 @@ function appendSetupChecks(checks, setupPath, scratchRoot, payloadPath) {
   };
 }
 
+function appendCargoTestChecks(checks) {
+  const crateDir = join(REPOSITORY_ROOT, "desktop", "setup-rs");
+  const manifestPath = join(crateDir, "Cargo.toml");
+  if (!isRegularFile(manifestPath)) {
+    pushCheck(checks, "setup-rs.cargo_test_locked_offline", false, `cargo_manifest_absent:${manifestPath}`);
+    return;
+  }
+  const result = runCommand("cargo", ["test", "--locked", "--offline"], {
+    cwd: crateDir,
+    timeout: 300_000,
+  });
+  const summary = parseCargoTestSummary(`${result.stdout}\n${result.stderr}`);
+  if (
+    result.error !== undefined ||
+    result.status !== 0 ||
+    summary.binaries === 0 ||
+    !summary.allOk ||
+    summary.failed !== 0 ||
+    summary.passed === 0 ||
+    !summary.lifecycleMatrix
+  ) {
+    pushCheck(
+      checks,
+      "setup-rs.cargo_test_locked_offline",
+      false,
+      `${commandFailureDetail(result, "cargo_test_failed")}; summary=${JSON.stringify(summary)}`,
+    );
+    return;
+  }
+  pushCheck(
+    checks,
+    "setup-rs.cargo_test_locked_offline",
+    true,
+    `cargo test --locked --offline: ${summary.passed} passed, ${summary.failed} failed, ${summary.ignored} ignored across ${summary.binaries} test binaries; tests/lifecycle_matrix.rs executed with isolated scratch dirs and in-memory RegistrationStore`,
+  );
+}
+
 export function summarizeChecks({ checks, notMeasured, isolation, tools }) {
   const passed = checks.filter((check) => check.status === "passed").length;
   const failed = checks.filter((check) => check.status === "failed").length;
@@ -1075,6 +1280,7 @@ export async function runAcceptance(rawOptions = {}) {
     appendHelperVersionCheck(checks, options.helper);
     const setupTail = appendSetupChecks(checks, options.setupRs, scratchRoot, payloadPath);
     if (typeof setupTail === "function") await setupTail();
+    appendCargoTestChecks(checks);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     pushCheck(checks, "runner.unexpected_error", false, `unexpected_error:${boundedText(message)}`);

@@ -7,14 +7,20 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  assemblePayloadTrailer,
   buildStoredZip,
   evaluateDumpbinDependents,
   evaluateDumpbinHeaders,
   inspectBinaryStaticChecks,
   listZipEntryNames,
+  NOT_MEASURED,
   parseAcceptanceVerdict,
+  parseCargoTestSummary,
   parseDumpbinDependents,
   parseDumpbinHeaders,
+  parsePayloadTrailer,
+  PAYLOAD_TRAILER_LENGTH,
+  PAYLOAD_TRAILER_MAGIC,
   SCHEMA,
   summarizeChecks,
 } from "./run-rust-acceptance.mjs";
@@ -260,4 +266,113 @@ test("stored ZIP builder preserves required entry names", () => {
     listZipEntryNames(archive),
     entries.map((entry) => entry.name),
   );
+});
+
+test("GBPAYLD1 payload trailer assembly and footer parsing round-trips real stored ZIP bytes", () => {
+  const archive = buildStoredZip([
+    { name: "current.json", data: Buffer.from('{"schema":"x","generation":"g1"}\n') },
+    { name: "generations/g1/app.bin", data: Buffer.from("app-body\n") },
+    { name: "GameBuddy.Desktop.exe", data: Buffer.from("desktop\n") },
+  ]);
+  const prefix = Buffer.from("MZ-synthetic-setup-image\n", "utf8");
+  const image = assemblePayloadTrailer(prefix, archive);
+  assert.equal(image.length, prefix.length + archive.length + PAYLOAD_TRAILER_LENGTH);
+  const footer = image.subarray(image.length - PAYLOAD_TRAILER_LENGTH);
+  assert.ok(footer.subarray(0, 8).equals(PAYLOAD_TRAILER_MAGIC));
+  assert.equal(PAYLOAD_TRAILER_MAGIC.toString("ascii"), "GBPAYLD1");
+  assert.equal(footer.readBigUInt64LE(8), BigInt(archive.length));
+  const parsed = parsePayloadTrailer(image);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.reason, null);
+  assert.equal(parsed.payloadLength, archive.length);
+  assert.equal(parsed.prefixLength, prefix.length);
+  assert.ok(parsed.payload.equals(archive));
+});
+
+test("parsePayloadTrailer fails closed on malformed footer magic and lengths", () => {
+  const payload = Buffer.from("payload-bytes", "utf8");
+  const valid = assemblePayloadTrailer(Buffer.from("MZ", "utf8"), payload);
+  assert.equal(parsePayloadTrailer(Buffer.from("MZ")).reason, "trailer_truncated");
+
+  const wrongMagic = Buffer.from(valid);
+  wrongMagic[wrongMagic.length - PAYLOAD_TRAILER_LENGTH] = 0x58;
+  assert.equal(parsePayloadTrailer(wrongMagic).reason, "trailer_magic_mismatch");
+
+  const zeroFooter = Buffer.alloc(PAYLOAD_TRAILER_LENGTH);
+  PAYLOAD_TRAILER_MAGIC.copy(zeroFooter, 0);
+  zeroFooter.writeBigUInt64LE(0n, 8);
+  assert.equal(parsePayloadTrailer(Buffer.concat([Buffer.from("MZ"), zeroFooter])).reason, "trailer_length_zero");
+
+  const limitFooter = Buffer.alloc(PAYLOAD_TRAILER_LENGTH);
+  PAYLOAD_TRAILER_MAGIC.copy(limitFooter, 0);
+  limitFooter.writeBigUInt64LE(1_073_741_825n, 8);
+  assert.equal(
+    parsePayloadTrailer(Buffer.concat([Buffer.from("MZ"), limitFooter])).reason,
+    "trailer_length_exceeds_limit",
+  );
+
+  const exceedsFileFooter = Buffer.alloc(PAYLOAD_TRAILER_LENGTH);
+  PAYLOAD_TRAILER_MAGIC.copy(exceedsFileFooter, 0);
+  exceedsFileFooter.writeBigUInt64LE(14n, 8);
+  assert.equal(
+    parsePayloadTrailer(Buffer.concat([Buffer.from("MZ"), exceedsFileFooter])).reason,
+    "trailer_length_exceeds_file",
+  );
+});
+
+test("parseCargoTestSummary sums all test binaries and requires lifecycle_matrix execution", () => {
+  const output = [
+    "running 87 tests",
+    "test result: ok. 87 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s",
+    "Running tests\\cli.rs (target\\debug\\deps\\cli.exe)",
+    "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s",
+    "Running tests\\lifecycle_matrix.rs (target\\debug\\deps\\lifecycle_matrix.exe)",
+    "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.47s",
+  ].join("\r\n");
+  const summary = parseCargoTestSummary(output);
+  assert.equal(summary.binaries, 3);
+  assert.equal(summary.passed, 101);
+  assert.equal(summary.failed, 0);
+  assert.equal(summary.ignored, 0);
+  assert.equal(summary.allOk, true);
+  assert.equal(summary.lifecycleMatrix, true);
+
+  const missingLifecycle = parseCargoTestSummary(
+    "Running tests\\cli.rs\r\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;",
+  );
+  assert.equal(missingLifecycle.lifecycleMatrix, false);
+  assert.equal(missingLifecycle.passed, 5);
+
+  const failedRun = parseCargoTestSummary(
+    "Running tests\\lifecycle_matrix.rs\r\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out;",
+  );
+  assert.equal(failedRun.allOk, false);
+  assert.equal(failedRun.failed, 1);
+  assert.equal(parseCargoTestSummary("no cargo output").binaries, 0);
+});
+
+test("notMeasured stays honest about real HKCU, Desktop, GUI, SAC=1, and legacy .NET baseline", () => {
+  const ids = new Set(NOT_MEASURED.map((entry) => entry.id));
+  for (const required of [
+    "setup.real_win32_hkcu_hive_writes",
+    "setup.real_desktop_and_start_menu_shortcut_writes",
+    "setup.legacy_dotnet_baseline_exe_upgrade",
+    "desktop_tauri.live_gui_launch",
+    "sandbox.sac_1_windows_sandbox",
+    "host.live_runtime_and_helper_broker",
+  ]) {
+    assert.ok(ids.has(required), `missing notMeasured entry ${required}`);
+  }
+  for (const stale of [
+    "setup.install_hkcu_registration_and_shortcuts",
+    "setup.install_payload_extraction_and_uninstaller_copy",
+    "setup.version_display_value_persistence",
+    "setup.uninstall_and_purge_lifecycle",
+  ]) {
+    assert.ok(!ids.has(stale), `stale unisolated notMeasured entry remains: ${stale}`);
+  }
+  for (const entry of NOT_MEASURED) {
+    assert.ok(entry.reason.startsWith("Not measured:"), entry.id);
+    assert.match(entry.reason, /not (?:executed|run|measured)|never writes|No real/iu, entry.id);
+  }
 });
