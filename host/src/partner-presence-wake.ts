@@ -63,6 +63,13 @@ export function isPartnerPresenceWakeEdge(edge: ObservationEdge, companionLocati
   return edge.kind === "doing" && edge.detail.startsWith("sitting@");
 }
 
+export function companionLocationOf(payload: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  const locationId = payload?.locationId;
+  if (typeof locationId === "string" && locationId.length > 0) return locationId;
+  const location = payload?.location;
+  return typeof location === "string" && location.length > 0 ? location : undefined;
+}
+
 export const PARTNER_PRESENCE_DEFERRALS = Object.freeze({
   noReading: "no_reading",
   noEdge: "no_edge",
@@ -87,7 +94,7 @@ export type PartnerPresenceWakeReading = Readonly<{
 
 export type PartnerPresenceState = { asked: number; notBeforeMs: number };
 
-const FARM_OR_INDOOR_RE = /^(?:Farm|FarmHouse|Cabin|Greenhouse)\b|(?:农场|农舍|小屋|温室)$/u;
+const FARM_OR_INDOOR_RE = /^(?:Farm|FarmHouse|Cabin|Greenhouse)\b/u;
 
 function isLowDropExertionEdge(edge: ObservationEdge): boolean {
   return edge.kind === "exertion" && (edge.to === "low" || edge.detail.endsWith("->low"));

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { overriddenTaskForDay } from "./multiday-daily-tasks.mjs";
-import { buildHostFollowStep } from "./paired-host-follow.mjs";
+import { armPairedHostFollowCadence, buildHostFollowStep, hostFollowCadenceKey } from "./paired-host-follow.mjs";
 import { readActivityPoints } from "./companion-activity.mjs";
 import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
 import {
@@ -1641,10 +1641,13 @@ export function deliverPairedDayTimeline({
   startedAtMs,
 }) {
   if (!scenarioConfig.allowDefaultDayTimeline) return;
+  const followEnabled = process.env.GAMEBUDDY_PAIRED_HOST_FOLLOW === "1";
+  const cadenceKey = followEnabled ? hostFollowCadenceKey(hhmm) : null;
   for (const entry of dayTimelineOf(hostWalkTile, chestTile)) {
     if (hhmm < entry.atHhmm || armed.has(entry.atHhmm)) continue;
     armed.add(entry.atHhmm);
     const followStep = buildHostFollowStep(reading, hhmm);
+    if (followEnabled && followStep !== null && cadenceKey !== null) armed.add(cadenceKey);
     const steps = followStep !== null ? [followStep] : entry.steps.map((step) => Object.freeze(step));
     const armedStep = appendHostPlayerScript(hostPlayerScript, steps);
     timeline({
@@ -1659,6 +1662,18 @@ export function deliverPairedDayTimeline({
       }),
     });
   }
+  armPairedHostFollowCadence({
+    armed,
+    reading,
+    hhmm,
+    dayOf,
+    hostPlayerScript,
+    appendHostPlayerScript,
+    milestoneStepPayload,
+    timeline,
+    now,
+    startedAtMs,
+  });
 }
 
 /** CLI entrypoint wrapper for running paired live scenarios directly. */

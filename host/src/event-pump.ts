@@ -64,6 +64,7 @@ import { type GameEnvironmentFactsRender, renderGameEnvironmentFactsObservation 
 import { NATIVE_NOTICE_SEMANTIC_KIND } from "./native-notice-fact.js";
 import { createObservationCompressor, type ObservationCompressor } from "./observation-compressor.js";
 import {
+  companionLocationOf,
   computePartnerPresenceWakeReading,
   deferredPresenceEdgeDelivery,
   isPartnerPresencePingFact,
@@ -4186,8 +4187,7 @@ export class CompanionEventPump {
       notBeforeMs: this.#partnerPresence.notBeforeMs,
       asked: this.#partnerPresence.asked,
       calmDeferral: this.#calmTurnDeferral(PARTNER_PRESENCE_LATEST_TIME, true),
-      companionLocation:
-        typeof this.#lastSnapshot?.payload?.location === "string" ? this.#lastSnapshot.payload.location : undefined,
+      companionLocation: companionLocationOf(this.#lastSnapshot?.payload),
       suppressLowExertion: dayKey !== undefined && this.#lowExertionSurfacedDayKey === dayKey,
     });
   }
