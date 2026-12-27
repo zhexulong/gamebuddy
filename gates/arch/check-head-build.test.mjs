@@ -46,6 +46,7 @@ import test from "node:test";
 import {
   headTestsLines,
   junctionPlan,
+  linkNativeHelperPairs,
   measureHeadTests,
   missingRestoreAssets,
   renderReport,
@@ -490,6 +491,79 @@ test("an unbound reclaimer names the invocation, not the commit", () => {
   });
   assert.equal(bound.outcome, "failed");
   assert.equal(bound.exitCode, 1);
+});
+
+test("native helper linking covers both host/native and host/native-rs and gates preloadBound on the Rust reclaimer pair", () => {
+  const source = scratch("head-build-native-src");
+  const worktree = scratch("head-build-native-wt");
+  const legacyExe = join(source, "host", "native", "windows-reparse-inspector", ".dist", "win-x64", "inspector.exe");
+  mkdirSync(dirname(legacyExe), { recursive: true });
+  writeFileSync(legacyExe, "legacy");
+  const legacyOnly = linkNativeHelperPairs({ worktree, root: source });
+  assert.equal(legacyOnly.linked + legacyOnly.copied, 1);
+  assert.equal(
+    legacyOnly.reclaimerBound,
+    false,
+    "linking a legacy host/native pair must not claim the Rust reclaimer preload pair is bound",
+  );
+  assert.equal(
+    existsSync(join(worktree, "host", "native", "windows-reparse-inspector", ".dist", "win-x64", "inspector.exe")),
+    true,
+  );
+
+  const rustExe = join(
+    source,
+    "host",
+    "native-rs",
+    "gamebuddy-win-helper",
+    ".dist",
+    "win-x64",
+    "gamebuddy-win-helper.exe",
+  );
+  const rustManifest = join(
+    source,
+    "host",
+    "native-rs",
+    "gamebuddy-win-helper",
+    ".dist",
+    "win-x64",
+    "windows-native-helper.manifest.json",
+  );
+  mkdirSync(dirname(rustExe), { recursive: true });
+  writeFileSync(rustExe, "rust-helper");
+  writeFileSync(rustManifest, "{}");
+  const worktreeBoth = scratch("head-build-native-wt-both");
+  const both = linkNativeHelperPairs({ worktree: worktreeBoth, root: source });
+  assert.equal(both.linked + both.copied, 3);
+  assert.equal(both.reclaimerBound, true);
+  assert.equal(
+    existsSync(
+      join(
+        worktreeBoth,
+        "host",
+        "native-rs",
+        "gamebuddy-win-helper",
+        ".dist",
+        "win-x64",
+        "gamebuddy-win-helper.exe",
+      ),
+    ),
+    true,
+  );
+  assert.equal(
+    existsSync(
+      join(
+        worktreeBoth,
+        "host",
+        "native-rs",
+        "gamebuddy-win-helper",
+        ".dist",
+        "win-x64",
+        "windows-native-helper.manifest.json",
+      ),
+    ),
+    true,
+  );
 });
 
 test("a red test of the commit's own fails the run its two layers passed", () => {

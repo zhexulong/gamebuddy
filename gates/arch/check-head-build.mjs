@@ -256,7 +256,9 @@ export const HOST_PROJECT = "host/tsconfig.json";
  */
 export const HOST_TEST_PROJECT = "host/tsconfig.test.json";
 export const HOST_TEST_BOOTSTRAP = "host/scripts/compiled-test-bootstrap.mjs";
-export const NATIVE_HELPER_ROOT = "host/native";
+export const NATIVE_HELPER_ROOTS = ["host/native", "host/native-rs"];
+export const RECLAIMER_HELPER_PAIR = "host/native-rs/gamebuddy-win-helper/.dist/win-x64";
+const RECLAIMER_HELPER_FILES = ["gamebuddy-win-helper.exe", "windows-native-helper.manifest.json"];
 
 /** One test file gets five minutes; a file still running then is named as failed, never counted as a pass. */
 export const TEST_FILE_TIMEOUT_MS = 5 * 60_000;
@@ -531,32 +533,38 @@ export function compiledTestPath({ worktree, testPath }) {
  * the reading says which it did: these are build outputs of this machine, not files of the commit.
  */
 export function linkNativeHelperPairs({ worktree, root = REPOSITORY_ROOT }) {
-  const source = join(root, NATIVE_HELPER_ROOT);
-  const reading = { linked: 0, copied: 0, failed: [] };
-  if (!existsSync(source)) return reading;
-  const walk = (relative) => {
-    for (const entry of readdirSync(join(source, relative), { withFileTypes: true })) {
-      const child = `${relative}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(child);
-        continue;
-      }
-      const target = join(worktree, NATIVE_HELPER_ROOT, child);
-      mkdirSync(dirname(target), { recursive: true });
-      try {
-        linkSync(join(source, child), target);
-        reading.linked += 1;
-      } catch {
+  const reading = { linked: 0, copied: 0, failed: [], reclaimerBound: false };
+  for (const helperRoot of NATIVE_HELPER_ROOTS) {
+    const source = join(root, helperRoot);
+    if (!existsSync(source)) continue;
+    const walk = (relative) => {
+      for (const entry of readdirSync(join(source, relative), { withFileTypes: true })) {
+        const child = `${relative}/${entry.name}`;
+        if (entry.isDirectory()) {
+          walk(child);
+          continue;
+        }
+        const target = join(worktree, helperRoot, child);
+        mkdirSync(dirname(target), { recursive: true });
         try {
-          copyFileSync(join(source, child), target);
-          reading.copied += 1;
-        } catch (error) {
-          reading.failed.push(`${child} (${error instanceof Error ? error.message : String(error)})`);
+          linkSync(join(source, child), target);
+          reading.linked += 1;
+        } catch {
+          try {
+            copyFileSync(join(source, child), target);
+            reading.copied += 1;
+          } catch (error) {
+            reading.failed.push(`${helperRoot}/${child} (${error instanceof Error ? error.message : String(error)})`);
+          }
         }
       }
-    }
-  };
-  for (const name of readdirSync(source)) if (existsSync(join(source, name, ".dist"))) walk(`${name}/.dist`);
+    };
+    for (const name of readdirSync(source)) if (existsSync(join(source, name, ".dist"))) walk(`${name}/.dist`);
+  }
+  const reclaimerDir = join(worktree, RECLAIMER_HELPER_PAIR);
+  reading.reclaimerBound =
+    !reading.failed.some((entry) => entry.startsWith(`${RECLAIMER_HELPER_PAIR}/`)) &&
+    RECLAIMER_HELPER_FILES.every((file) => existsSync(join(reclaimerDir, file)));
   return reading;
 }
 
@@ -910,7 +918,7 @@ export function measureHeadTests({
       };
     base.native = linkNativeHelperPairs({ worktree, root });
   }
-  const preloadBound = (base.native?.linked ?? 0) + (base.native?.copied ?? 0) > 0;
+  const preloadBound = base.native?.reclaimerBound === true;
   let deadline = null;
   for (const [index, test] of population.tests.entries()) {
     if (now() - startedAt >= timeoutMs) {
