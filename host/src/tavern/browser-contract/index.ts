@@ -1711,23 +1711,21 @@ const CompanionProfileGreetingsV1Schema = strictObject({
   label: Type.Union([Type.String({ minLength: 1, maxLength: COMPANION_PROFILE_NAME_MAX_LENGTH }), Type.Null()]),
   variants: Type.Array(CompanionProfileOpeningVariantV1Schema, { maxItems: 16 }),
 });
-/**
- * The read-only character inspector's projection: one companion's own authored
- * facts, addressed by the same opaque handle the roster projected.
- *
- * It is NOT the mounted editor's projection. `persona.read` is the PLAYER's
- * persona; `scenario.read`/`greeting.read` and the world-book read resolve only
- * the mounted companion. This is the one read that resolves any roster
- * companion and returns what SHE carries: her name, her persona, her scenario,
- * her openings and her own world book. It is read-only by construction - the
- * schema declares no command and no route serves a write - so the inspector can
- * never become a second, divergent place to edit a field another panel owns.
- *
- * `present` on each group is the fact the panel tells apart: "she was made
- * without one" versus "she has one and it is empty". Every authored string is
- * rendered through the run's macro table before it leaves the Host, exactly as
- * the scenario and world-book projections do.
- */
+/** Read-only inspector projection for any roster companion handle. */
+const MAX_BEHAVIOUR_HOOKS = BEHAVIOUR_HOOK_LIMITS.maxHooks;
+export const CompanionHabitsV1Schema = strictObject({
+  apiVersion: ApiVersion,
+  profileRevision: Revision,
+  items: Type.Array(
+    strictObject({
+      id: Type.String({ minLength: 1, maxLength: 200 }),
+      text: Type.String({ minLength: 1, maxLength: 200 }),
+      disabled: Type.Boolean(),
+    }),
+    { maxItems: MAX_BEHAVIOUR_HOOKS },
+  ),
+  staleDisabledIds: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: MAX_BEHAVIOUR_HOOKS }),
+});
 export const CompanionProfileV1Schema = strictObject({
   apiVersion: ApiVersion,
   name: Type.String({ minLength: 1, maxLength: COMPANION_PROFILE_NAME_MAX_LENGTH }),
@@ -1746,6 +1744,11 @@ export const CompanionProfileV1Schema = strictObject({
   scenario: CompanionProfileScenarioV1Schema,
   greetings: CompanionProfileGreetingsV1Schema,
   worldBook: CompanionWorldBookV1Schema,
+  habits: strictObject({
+    present: Type.Boolean(),
+    items: CompanionHabitsV1Schema.properties.items,
+    staleDisabledIds: CompanionHabitsV1Schema.properties.staleDisabledIds,
+  }),
 });
 /** The PNG card ceiling, base64-inflated - the decoder's own PNG input bound. */
 const CARD_FILE_BASE64_MAX_CHARS = Math.ceil(ST_CARD_DECODER_LIMITS_V1.inputBytesPng / 3) * 4;
@@ -1956,7 +1959,6 @@ export const CompanionExamplePairV1Schema = strictObject({
  * for. The read is not the place to tell those apart - there is nothing to show either way.
  */
 /** The most rules a card may carry, mirrored from `BEHAVIOUR_HOOK_LIMITS.maxHooks`. */
-const MAX_BEHAVIOUR_HOOKS = BEHAVIOUR_HOOK_LIMITS.maxHooks;
 export const CompanionExamplesV1Schema = strictObject({
   apiVersion: ApiVersion,
   profileRevision: Revision,
@@ -1976,19 +1978,6 @@ export const UpdateCompanionExamplesCommandV1Schema = strictObject({
  * The habit list as the panel reads it: one readable line per rule, the player's switches marked, and the ids that no
  * longer name a rule (what a re-imported card leaves behind).
  */
-export const CompanionHabitsV1Schema = strictObject({
-  apiVersion: ApiVersion,
-  profileRevision: Revision,
-  items: Type.Array(
-    strictObject({
-      id: Type.String({ minLength: 1, maxLength: 200 }),
-      text: Type.String({ minLength: 1, maxLength: 200 }),
-      disabled: Type.Boolean(),
-    }),
-    { maxItems: MAX_BEHAVIOUR_HOOKS },
-  ),
-  staleDisabledIds: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: MAX_BEHAVIOUR_HOOKS }),
-});
 /**
  * One save of her switches: the whole disabled set, CASed on the profile revision the browser read. An empty array
  * restores the card's own set, which removes the profile member rather than storing an empty list - the shape every
