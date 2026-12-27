@@ -20,10 +20,13 @@
  *   8. re-typing the members an action/family enumeration has (`const ACTION_FAMILIES = ["move_to_tile", …]`) instead of
  *      deriving them from the contract or the declaration that owns them
  *      (`gate_hand_maintained_member_enumeration`);
- *   9. exporting a `*_RULINGS` table that maps engine dispatch arms to published action ids without an executable
- *      probe outside the gate's own unit test (`gate_ruling_table_without_executable_probe`);
- *  10. extracting C# dispatch arms from a method body while matching only item ids / uppercase `Is*` predicates and
- *      ignoring lowercase `is*`, context tags, or `Category` branches (`gate_single_syntax_branch_scan`).
+ *   9. exporting a `*_RULINGS` / `*_BINDINGS` / `*_DISPATCH` / `*_MAP` table that maps engine dispatch arms to
+ *      published `action`/`actionId` entries without a comment-free executable probe outside the gate's own unit test
+ *      (`gate_ruling_table_without_executable_probe`).
+ *
+ * Rule 4 (`gate_half_surface_coverage`) also guards paired C# item-dispatch syntaxes (`HasContextTag` paired with
+ * `HasBaseTag`, and uppercase `Is[A-Z]` predicate regexes paired with lowercase `is[A-Z]`), with no gate-specific
+ * helper or filename coupling.
  *
  * POPULATION IS DERIVED, never listed: `gates/registry.mjs` (`isGateFile`) over `gates/`. This gate checks itself under
  * the exact same rules (`self: clean`). Pre-existing legacy gates not yet migrated live in a strictly shrinking ratchet
@@ -42,7 +45,7 @@
  *   each rule's sanctioned twin (a recorded `unparsed`, a `gateFiles()` population, a `RED_PROOF_CASES` list) staying
  *   clean (gates/meta/check-gate-defensibility.test.mjs).
  */
-// source-invariant: Checking whether gates parse ASTs, strip comments/strings safely, cover paired API surfaces, count what they could not parse, derive their scan population from the authority instead of a literal directory list, derive member enumerations from a declaration, avoid whole-tree string-presence shortcuts, pair an action-ruling table with an executable probe, and handle every C# dispatch syntax is an invariant of gate script source text itself.
+// source-invariant: Checking whether gates parse ASTs, strip comments/strings safely, cover paired API/syntax surfaces, count what they could not parse, derive their scan population from the authority instead of a literal directory list, derive member enumerations from a declaration, avoid whole-tree string-presence shortcuts, and pair an action-mapping table with an executable probe is an invariant of gate script source text itself.
 // source-expiry: when every source-reading gate runs through a single shared compiler/AST query runtime that forbids raw regex source matching at construction time.
 
 export const gateDeclaration = {
@@ -238,7 +241,7 @@ function upperCaseEnumerations(sf) {
   return found;
 }
 
-const RULING_TABLE_NAME = /^[A-Za-z_$][\w$]*_RULINGS$/u;
+const RULING_TABLE_NAME = /^[A-Za-z_$][\w$]*_(?:RULINGS|BINDINGS|DISPATCH|MAP)$/u;
 const TEST_PROBE_FILE = /(?:^|\/)(?:tests?|__tests__)\/.*\.cs$|(?:^|\/).*\.(?:test|spec)\.[cm]?[jt]sx?$/iu;
 const SKIPPED_PROBE_DIRECTORIES = new Set([
   ".git",
@@ -265,7 +268,7 @@ function literalHasActionEntry(node) {
     if (typescript.isPropertyAssignment(child) && child.name !== undefined) {
       const name =
         typescript.isIdentifier(child.name) || typescript.isStringLiteralLike(child.name) ? child.name.text : null;
-      if (name === "action" && child.initializer !== undefined) {
+      if ((name === "action" || name === "actionId") && child.initializer !== undefined) {
         found = true;
         return;
       }
@@ -337,7 +340,7 @@ function hasExecutableRulingProbe(root, gatePath, tableName, probeContext) {
     if (candidate === gatePath || candidate.startsWith(ownTestPrefix)) continue;
     let text;
     try {
-      text = readFileSync(join(root, candidate), "utf8");
+      text = withoutComments(readFileSync(join(root, candidate), "utf8"));
     } catch {
       continue;
     }
@@ -347,17 +350,14 @@ function hasExecutableRulingProbe(root, gatePath, tableName, probeContext) {
   return false;
 }
 
-function gateLexicalSignals(sf) {
-  const identifiers = new Set();
-  const patterns = [];
+function regexLiteralTexts(sf) {
+  const literals = [];
   const visit = (node) => {
-    if (typescript.isIdentifier(node)) identifiers.add(node.text);
-    else if (typescript.isRegularExpressionLiteral(node)) patterns.push(node.getText(sf));
-    else if (typescript.isStringLiteralLike(node)) patterns.push(node.text);
+    if (typescript.isRegularExpressionLiteral(node)) literals.push(node.getText(sf));
     typescript.forEachChild(node, visit);
   };
   visit(sf);
-  return { identifiers, patterns };
+  return literals;
 }
 
 /** The name a call is made through, or `null` for an expression this rule does not read. */
@@ -479,11 +479,31 @@ function detectFindingsInGate(root, gatePath, raw, probeContext) {
   const guardsReadConfig = /(?<![A-Za-z0-9_])(?:\\b)?ReadConfig\b/u.test(code) && !/ReadJsonFile\b/u.test(code);
   const guardsSwitchDialogueWebOnly =
     /\bdialogue-web\b/u.test(code) && /\bswitch_not_exhaustive\b/u.test(code) && !/\bhost\b/u.test(code);
-  if (guardsAccessTools || guardsReadConfig || guardsSwitchDialogueWebOnly) {
+  const readsCSharp = readsCodeFiles && /\.cs\b/u.test(code);
+  const guardsContextTagHalf = readsCSharp && code.includes("HasContextTag") !== code.includes("HasBaseTag");
+  const regexes = readsCSharp ? regexLiteralTexts(sf) : [];
+  const guardsIsPredicateOneCaseOnly =
+    readsCSharp &&
+    regexes.some((text) => text.includes("Is[A-Z") || text.includes(String.raw`Is\w`)) &&
+    !regexes.some(
+      (text) =>
+        text.includes("is[A-Z") ||
+        text.includes("[Ii]s") ||
+        text.includes(String.raw`is\w`) ||
+        text.includes("Is|is") ||
+        text.includes("is|Is"),
+    );
+  if (
+    guardsAccessTools ||
+    guardsReadConfig ||
+    guardsSwitchDialogueWebOnly ||
+    guardsContextTagHalf ||
+    guardsIsPredicateOneCaseOnly
+  ) {
     findings.push({
       rule: "gate_half_surface_coverage",
       key: `${gatePath}::gate_half_surface_coverage`,
-      detail: `${gatePath}: guards only one spelling/surface of the mechanism without its sibling runtime API/workspace`,
+      detail: `${gatePath}: guards only one spelling/surface of the mechanism without its sibling runtime API/workspace/syntax`,
     });
   }
 
@@ -543,54 +563,6 @@ function detectFindingsInGate(root, gatePath, raw, probeContext) {
           `${gatePath}:${table.line}: \`${table.name}\` maps engine dispatch arms to published action ids, but no ` +
           "executable test or probe outside the gate's own unit test references the gate and reads the ruling table",
       });
-    }
-  }
-
-  if (readsCodeFiles && /\.cs\b/u.test(code)) {
-    const { identifiers, patterns } = gateLexicalSignals(sf);
-    const extractsMethodBody =
-      identifiers.has("braceEnd") && (identifiers.has("idsInsideMethod") || identifiers.has("matchAll"));
-    if (extractsMethodBody) {
-      const itemIdPattern = patterns.some(
-        (text) =>
-          (text.includes(String.raw`\(O\)`) || text.includes("(O)")) &&
-          (text.includes(String.raw`\d`) || text.includes("[0-9]")),
-      );
-      const uppercasePredicatePattern = patterns.some(
-        (text) =>
-          text.includes("Is[A-Z") ||
-          text.includes(String.raw`Is\w`) ||
-          text.includes(String.raw`Is\p`) ||
-          text.includes("Is|is") ||
-          text.includes("|Is)"),
-      );
-      const scansOnlySingleSyntax = itemIdPattern || uppercasePredicatePattern;
-      if (scansOnlySingleSyntax) {
-        const lowercasePredicateHandled = patterns.some(
-          (text) =>
-            text.includes("is[A-Z") ||
-            text.includes("[Ii]s") ||
-            text.includes(String.raw`is\w`) ||
-            text.includes("|is)") ||
-            text.includes("is|Is") ||
-            text.includes("Is|is"),
-        );
-        const contextTagHandled = code.includes("HasContextTag") && code.includes("HasBaseTag");
-        const categoryHandled = code.includes("Category");
-        if (!lowercasePredicateHandled || !contextTagHandled || !categoryHandled) {
-          const missing = [];
-          if (!lowercasePredicateHandled) missing.push("lowercase is[A-Z] predicates");
-          if (!contextTagHandled) missing.push("HasContextTag/HasBaseTag context tags");
-          if (!categoryHandled) missing.push("Category checks");
-          findings.push({
-            rule: "gate_single_syntax_branch_scan",
-            key: `${gatePath}::gate_single_syntax_branch_scan`,
-            detail:
-              `${gatePath}: extracts dispatch arms from a C# method body and matches item ids or uppercase Is* ` +
-              `predicates, but does not also handle ${missing.join(", ")}`,
-          });
-        }
-      }
     }
   }
 
