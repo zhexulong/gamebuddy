@@ -126,7 +126,7 @@ test("a Chat switch lands while the Game half of the aggregate is unreadable", a
     "The game projection is read-only.",
   );
 
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   await expect(surface.getByTestId("chat-item")).toHaveCount(2);
   await surface.getByTestId("chat-item").nth(1).getByTestId("chat-select").click();
@@ -161,7 +161,7 @@ test("a switch this window could not follow says so instead of reporting the swi
     }),
   });
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   await expect(surface.getByTestId("chat-item")).toHaveCount(2);
   await surface.getByTestId("chat-item").nth(1).getByTestId("chat-select").click();

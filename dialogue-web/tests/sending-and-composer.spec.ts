@@ -276,14 +276,15 @@ test("a Class B action mid-turn reaches its route and leaves the running turn al
   const modelStatus = page.getByTestId("app-bar-model-status");
   await expect(modelStatus).toHaveAttribute("aria-label", "Thinking…");
 
-  // Class B, member one: this surface's model parameters.
+  // Class B, member one: the chat thinking level from the single Settings authority.
   const chatSurface = page.getByTestId("chat-surface");
   await expect(chatSurface).toBeVisible();
-  await chatSurface.getByTestId("chat-model-trigger").click();
-  const popout = page.getByRole("dialog", { name: "Chat model settings" });
-  await expect(popout).toBeVisible();
-  await popout.getByLabel("Thinking level").selectOption("high");
-  await popout.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByTestId("settings-surface");
+  await expect(settings).toBeVisible();
+  const chatEditor = settings.locator('.model-profile-editor[data-model-profile-surface="chat"]');
+  await expect(chatEditor).toBeVisible();
+  await chatEditor.getByRole("button", { name: "High", exact: true }).click();
   await expect.poll(() => profileWrites.length).toBe(1);
   expect(profileWrites[0]).toEqual({
     apiVersion: 1,
@@ -292,17 +293,11 @@ test("a Class B action mid-turn reaches its route and leaves the running turn al
     thinkingLevel: "high",
   });
   // The durable read-back is what the editor shows, and the generation is untouched.
-  await expect(popout.locator('[data-model-notice="saved"]')).toBeVisible();
-  await expect(popout.getByLabel("Thinking level")).toHaveValue("high");
+  await expect(chatEditor.getByRole("button", { name: "High", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(modelStatus).toHaveAttribute("aria-label", "Thinking…");
-  // Escape closes it, and the Save that disabled itself beside it is no obstacle: the
-  // modal drawer holds the key wherever focus is, so no keyboard player is left in a
-  // drawer whose only way out is the pointer.
-  await page.keyboard.press("Escape");
-  await expect(popout).toHaveCount(0);
 
-  // Class B, member two: another Chat's title.
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  // Class B, member two: another Chat's title, in the left Sessions drawer.
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
   // Every row carries the pencil now (`chat.rename` names its target by the row's own handle), and
@@ -310,6 +305,7 @@ test("a Class B action mid-turn reaches its route and leaves the running turn al
   // "Chat title", so a surface-wide lookup for either name resolves to exactly what it means.
   const renameRow = surface.getByTestId("chat-item").nth(1);
   await expect(surface.getByRole("button", { name: "Rename Chat" })).toHaveCount(2);
+  await renameRow.hover();
   await renameRow.getByRole("button", { name: "Rename Chat" }).click();
   const titleField = renameRow.getByLabel("Chat title");
   await expect(titleField).toBeVisible();
@@ -335,13 +331,16 @@ test("a Class B action mid-turn reaches its route and leaves the running turn al
   await expect(page.getByRole("region", { name: "Chat transcript" })).toContainText(replyText);
   await expect(modelStatus).not.toHaveAttribute("aria-label", "Thinking…");
 
-  // The value the next turn starts from is the one the player chose mid-turn: re-opening this
-  // surface's own model settings reads it back from the Host, never from anything the surface kept
+  // The value the next turn starts from is the one the player chose mid-turn: re-opening the
+  // Settings model editor reads it back from the Host, never from anything the surface kept
   // locally through the switch and the completion.
-  await page.getByTestId("chat-surface").getByTestId("chat-model-trigger").click();
-  await expect(page.getByRole("dialog", { name: "Chat model settings" }).getByLabel("Thinking level")).toHaveValue(
-    "high",
-  );
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(
+    page
+      .getByTestId("settings-surface")
+      .locator('.model-profile-editor[data-model-profile-surface="chat"]')
+      .getByRole("button", { name: "High", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 
@@ -725,8 +724,8 @@ test("Stop hands the composer back when the stream stays silent and the reread i
   await composer.fill("Wait for me here");
   await surface.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => sends).toBe(1);
-  // The send published the pending record: the field is held until a settle.
-  await expect(composer).toBeDisabled();
+  // The composer field stays writable while the turn runs; the action slot gates the send.
+  await expect(composer).toBeEnabled();
 
   // The Host admits the turn. The frame carries it, and the authoritative read
   // behind the frame publishes the `chat.cancel` offer.
@@ -750,15 +749,18 @@ test("Stop hands the composer back when the stream stays silent and the reread i
   );
 
   await expect(stop).toBeEnabled();
-  await expect(composer).toBeDisabled();
+  await expect(composer).toBeEnabled();
 
   await stop.click();
   await expect.poll(() => cancels).toBe(1);
 
   // The cancelled turn is the authoritative fact, and Stop's own reread is what
   // carries it into the shell: no stream frame ever did. The composer must be
-  // usable again, not left disabled behind a spent pending record.
+  // usable again, not left behind a spent pending record.
   await expect(surface).toContainText("Reply stopped. You can send another message.");
   await expect(composer).toBeEnabled();
+  await expect(stop).toHaveCount(0);
+  await composer.fill("Another line after the stop");
+  await expect(surface.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
 });
 

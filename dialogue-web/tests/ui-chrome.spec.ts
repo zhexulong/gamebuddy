@@ -194,16 +194,17 @@ async function mountCharacters(page: Page): Promise<void> {
  * The failure it catches: without `appearance: none` every select in the product
  * renders as the platform's own white box with a black system arrow in the
  * middle of the dark surface, and without the 44 px floor the fields around it
- * compute to 36 px. Both are asserted on the drawer's own controls, and the
- * floor on an input as well as on the select, because the audit found the floor
- * missing on the whole `.form-input` family.
+ * compute to 36 px. Both are asserted on the Settings surface's controls (the
+ * single model settings authority), and the floor on an input as well as on the
+ * select, because the audit found the floor missing on the whole `.form-input`
+ * family.
  */
-test("the model drawer's select is themed and the fields keep the 44px floor", async ({ page }) => {
+test("the settings select is themed and the fields keep the 44px floor", async ({ page }) => {
   await page.route("**/api/tavern/v1/settings/profiles", (route) =>
     route.fulfill(
       jsonOk({
         apiVersion: 1,
-        chat: { revision: 1, thinkingLevel: "medium" },
+        chat: { revision: 1, thinkingLevel: "custom-level" },
         game: { revision: 1, thinkingLevel: "medium" },
         recommendedModels: [
           {
@@ -218,13 +219,46 @@ test("the model drawer's select is themed and the fields keep the 44px floor", a
       }),
     ),
   );
+  await page.route("**/api/tavern/v1/settings/connection", (route) =>
+    route.fulfill(
+      jsonOk({
+        apiVersion: 1,
+        revision: 1,
+        active: null,
+        connections: [],
+        providers: [
+          {
+            providerId: "openai-compatible",
+            label: "OpenAI-compatible",
+            setupFields: ["apiKey", "baseUrl", "apiShape", "modelId"],
+            allowedPlayerModels: [],
+            escapeHatch: true,
+            environmentManaged: false,
+          },
+        ],
+      }),
+    ),
+  );
+  await page.route("**/api/tavern/v1/settings/language", (route) =>
+    route.fulfill(jsonOk({ revision: 1, locale: "en-US" })),
+  );
+  await page.route("**/api/tavern/v1/settings/voice-preference", (route) =>
+    route.fulfill(
+      jsonOk({ revision: 1, disclosureVersion: null, consent: "undecided", decidedAtMs: null, outputDevice: null, persona: null }),
+    ),
+  );
+  await page.route("**/api/tavern/v1/settings/voice-devices", (route) =>
+    route.fulfill(jsonOk({ devices: [], defaultSelectable: true })),
+  );
 
   await mountChat(page);
-  await page.getByTestId("chat-model-trigger").click();
-  const drawer = page.getByTestId("chat-model-drawer");
-  await expect(drawer).toBeVisible();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const surface = page.getByTestId("settings-surface");
+  await expect(surface).toBeVisible();
+  await expect(surface.locator("#connection-provider")).toBeVisible();
+  await expect(surface.locator(".model-profile-editor").first()).toBeVisible();
 
-  const measured = await drawer.evaluate((node) => {
+  const measured = await surface.evaluate((node) => {
     const read = (element: Element) => {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -235,8 +269,8 @@ test("the model drawer's select is themed and the fields keep the 44px floor", a
         colorScheme: style.colorScheme,
       };
     };
-    const select = node.querySelector("select");
-    const input = node.querySelector("input");
+    const select = node.querySelector("#connection-provider");
+    const input = node.querySelector("#model-profile-level-chat");
     return {
       // `color-scheme` is what tells the platform which way round to draw the chrome no rule of
       // ours reaches (a `<select>`'s popup, a scrollbar): the page's own answer is the root's.

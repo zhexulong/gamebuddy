@@ -128,9 +128,20 @@ test("a connected game renders its badge while an idle model stays hidden", asyn
     const bar = document.querySelector<HTMLElement>(".app-bar")!;
     const word = bar.querySelector<HTMLElement>(".app-bar-companion .visually-hidden");
     const name = document.querySelector<HTMLElement>(".app-bar-title")!;
+    const wordText = (word?.textContent ?? "").trim();
     return {
-      prefixVisible: document.querySelectorAll(".app-bar-surface").length > 0,
-      wordText: (word?.textContent ?? "").trim(),
+      // Name-agnostic sweep: a visible spelling of the surface's word anywhere in the row would be
+      // the redundant prefix whatever class it were given.
+      prefixVisible: [...bar.querySelectorAll<HTMLElement>(".app-bar-companion *")].some((element) => {
+        const rect = element.getBoundingClientRect();
+        return (
+          element.children.length === 0 &&
+          (element.textContent ?? "").trim() === wordText &&
+          rect.width > 0 &&
+          rect.height > 0
+        );
+      }),
+      wordText,
       nameDrawn: name.checkVisibility(),
       modelDots: document.querySelectorAll('[data-testid="app-bar-model-status"] .status-dot').length,
       gameDots: document.querySelectorAll('[data-testid="app-bar-game-status"] .status-dot').length,

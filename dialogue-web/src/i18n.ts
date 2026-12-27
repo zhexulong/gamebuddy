@@ -1105,8 +1105,8 @@ const en = {
   // Shell (design/104 §2): single contextual drawer, panel groups.
   chatPanel: "Chat",
   gamePanel: "Game",
-  chatsPanel: "Chats",
-  chatsSearchPlaceholder: "Search chats…",
+  chatsPanel: "Sessions",
+  chatsSearchPlaceholder: "Search sessions…",
   chatsImport: "Import chat",
   chatsImportFileLabel: "Choose chat file (.jsonl or .json)",
   chatsImportSuccess: "Imported {{count}} message(s).",

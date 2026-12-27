@@ -170,6 +170,7 @@ async function readBar(page: Page): Promise<BarReading> {
       (button) => button !== trigger && laidOut(button),
     ).length;
     const overflowers = [...bar.querySelectorAll<HTMLElement>("*")]
+      .filter((element) => !element.classList.contains("visually-hidden"))
       .map((element) => ({
         what: `${element.tagName.toLowerCase()}${
           typeof element.className === "string" && element.className.trim().length > 0

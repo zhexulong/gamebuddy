@@ -16,6 +16,8 @@
   .composer-container:focus-within {
     border-color: color-mix(in srgb, var(--accent) 40%, var(--border-subtle));
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
   }
 
   .composer-textarea {

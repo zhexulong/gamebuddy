@@ -8,6 +8,7 @@
  */
 import { expect, test } from "./frontend-coverage";
 import type { Locator } from "@playwright/test";
+import { messages } from "../src/i18n";
 import { token, handle, csrfToken, draft, chat, root, jsonOk, stubChatHalf } from "./composed-reference-game-fixtures";
 
 /**
@@ -107,7 +108,7 @@ test("Chats surface switches the mounted conversation on click and refuses a sta
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   // The conversation the app opens on is the first chat's.
   await expect(page.getByRole("region", { name: "Chat transcript" })).toContainText("The game projection is read-only.");
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
   await expect(surface.getByTestId("chat-item")).toHaveCount(3);
@@ -126,7 +127,7 @@ test("Chats surface switches the mounted conversation on click and refuses a sta
   await expect(page.getByRole("region", { name: "Chat transcript" })).toContainText(
     "The game projection is read-only.",
   );
-  await page.goBack();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(surface).toBeVisible();
 
   // A stale generation is a bounded refusal: the failure is reported and the list re-read.
@@ -152,9 +153,8 @@ test("Chats surface switches the mounted conversation on click and refuses a sta
   await expect(page.getByRole("region", { name: "Chat transcript" })).toContainText("This is the second conversation.");
   await expect(page.getByRole("region", { name: "Chat transcript" })).not.toContainText("The game projection is read-only.");
 
-  // Browser Back returns to the list, where the chosen row is the selected one - the move added the
-  // conversation's own entry rather than replacing the list's.
-  await page.goBack();
+  // Reopening the Sessions drawer shows the list, where the chosen row is the selected one.
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(surface.getByTestId("chat-item").nth(1)).toHaveAttribute("data-selected", "true");
 
   // The now-mounted chat is chosen again: still no second admission, and the click is answered -
@@ -214,7 +214,7 @@ test("clicking the already-mounted Chat shows it and issues no selection", async
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
   // The journey starts where the player does: the conversation, not the list.
   await expect(page.getByTestId("chat-surface")).toBeVisible();
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const chats = page.getByTestId("chats-surface");
   await expect(chats.getByTestId("chat-item")).toHaveCount(2);
   const mountedRow = chats.getByTestId("chat-item").first();
@@ -236,8 +236,9 @@ test("clicking the already-mounted Chat shows it and issues no selection", async
     "The game projection is read-only.",
   );
 
-  // The move added the conversation's own history entry, so the list is one step back.
-  await page.goBack();
+  // Reopening the Sessions drawer lands on the same conversation; the drawer is a toggle, not a
+  // replaced surface entry.
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(page.getByTestId("chats-surface").getByTestId("chat-item").first()).toHaveAttribute(
     "data-selected",
     "true",
@@ -317,7 +318,7 @@ test("the whole Chats row selects its conversation: the preview and stamp too, n
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const chats = page.getByTestId("chats-surface");
   await expect(chats.getByTestId("chat-item")).toHaveCount(2);
   const first = chats.getByTestId("chat-item").first();
@@ -330,7 +331,7 @@ test("the whole Chats row selects its conversation: the preview and stamp too, n
   await expect(page.getByTestId("chat-surface")).toBeVisible();
   await expect(chats).toHaveCount(0);
   expect(selections, "the mounted Chat must not create a selection admission").toEqual([]);
-  await page.goBack();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(first).toBeVisible();
 
   // Another row's preview names that row's conversation, and moves to it.
@@ -340,12 +341,13 @@ test("the whole Chats row selects its conversation: the preview and stamp too, n
   await expect(page.getByRole("region", { name: "Chat transcript" })).toContainText(
     "This is the second conversation.",
   );
-  await page.goBack();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(first).toBeVisible();
-  expect(selections.length, "returning to the list selects nothing").toBe(1);
+  expect(selections.length, "reopening the list selects nothing").toBe(1);
 
   // The row's own action button still does only its own action: it arms the
   // confirmation in place and admits no selection.
+  await first.hover();
   await first.getByRole("button", { name: "Archive", exact: true }).click();
   const confirm = first.getByTestId("chat-retention-confirm");
   await expect(confirm).toBeVisible();
@@ -437,7 +439,7 @@ test("selecting a chat from the Chats list shows that conversation", async ({ pa
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const chats = page.getByTestId("chats-surface");
   await expect(chats.getByTestId("chat-item")).toHaveCount(2);
 
@@ -453,8 +455,8 @@ test("selecting a chat from the Chats list shows that conversation", async ({ pa
     "This is the second conversation.",
   );
 
-  // The list is a real step back, not a replaced entry.
-  await page.goBack();
+  // Reopening the Sessions drawer lands back on the list with the chosen row selected.
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(page.getByTestId("chats-surface")).toBeVisible();
   await expect(page.getByTestId("chats-surface").getByTestId("chat-item").nth(1)).toHaveAttribute(
     "data-selected",
@@ -511,17 +513,16 @@ test("a turn_in_flight selection answer leaves the player on the Chats list", as
   });
 
   await page.goto(`/#profile=composed-reference-game&boot=${token}`);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const chats = page.getByTestId("chats-surface");
   await chats.getByTestId("chat-item").nth(1).getByTestId("chat-select").click();
   await expect.poll(() => selectRequests).toBe(1);
 
-  // The refusal is stated, and the player is still where they were.
-  await expect(chats.getByRole("status")).toContainText("runtime stayed where it is");
+  // The refusal is stated, and the player is still where they were in the Sessions drawer.
+  await expect(chats.getByRole("status")).toContainText(messages("en").chatSelectTurnNotAbortable);
   await expect(page.getByTestId("chats-surface")).toBeVisible();
-  // The conversation was not switched to: it is still the surface behind the Chats list, mounted (the
-  // shell keeps it mounted so a reading position survives a glance at another surface) and not drawn.
-  await expect(page.getByTestId("chat-surface")).toBeHidden();
+  // The conversation was not switched to: the mounted Chat remains the first one behind the drawer.
+  await expect(page.getByTestId("chat-surface")).toContainText("The game projection is read-only.");
 });
 
 
@@ -628,7 +629,7 @@ test("switching chats reseeds the composer from the target chat's own durable dr
 
   // Switch to the second conversation. Choosing it shows it (ADR-0010 Class A), so the composer
   // asserted below belongs to the conversation that was just mounted, not to the list.
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const chats = page.getByTestId("chats-surface");
   await expect(chats.getByTestId("chat-item")).toHaveCount(2);
   await chats.getByTestId("chat-item").nth(1).getByTestId("chat-select").click();
@@ -761,7 +762,7 @@ test("clicking another chat while a turn generates aborts that turn and switches
   const chatSurface = page.getByTestId("chat-surface");
   await expect(chatSurface.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
   await expect(chatSurface.getByRole("region", { name: "Chat transcript" })).toContainText(producedText);
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   const surface = page.getByTestId("chats-surface");
   await expect(surface).toBeVisible();
   await expect(surface.getByTestId("chat-item")).toHaveCount(2);
@@ -786,7 +787,7 @@ test("clicking another chat while a turn generates aborts that turn and switches
 
   // The interrupted turn's produced text survived the abort, and that turn is no longer running:
   // switching back shows both. This catches an abort that throws away what the turn had written.
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   selectTarget = handle;
   selectGeneration = 2;
   await surface.getByTestId("chat-item").first().getByTestId("chat-select").click();

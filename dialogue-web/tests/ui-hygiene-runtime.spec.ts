@@ -632,7 +632,7 @@ test("gate 3 (control surface): no control paints itself with the browser's own 
 
   const summary: string[] = [];
   for (const [label, testId] of [
-    ["Chats", "chats-surface"],
+    ["Sessions", "chats-surface"],
     ["Characters", "characters-surface"],
     ["Settings", "settings-surface"],
     ["Memory", "memory-surface"],

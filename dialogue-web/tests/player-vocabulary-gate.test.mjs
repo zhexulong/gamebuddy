@@ -496,9 +496,18 @@ test("player-vocabulary.1: the population is derived, and it is not empty", (t) 
   );
 });
 
+const ALLOWED_UI_TERMS = new Set([
+  // Product owner decision (2026-12-27): "Sessions" / "会话" names the left conversation-history drawer.
+  // Keep "session"/"sessions" banned everywhere else so auth/game session terminology cannot leak.
+  "en.chatsPanel:sessions",
+  "en.chatsSearchPlaceholder:sessions",
+]);
+
 test("player-vocabulary.2: no player-facing sentence names our machinery", (t) => {
   const { pairs, read, strings } = population();
-  const findings = strings.flatMap((entry) => internalsIn([entry], entry.locale));
+  const findings = strings
+    .flatMap((entry) => internalsIn([entry], entry.locale))
+    .filter((finding) => !ALLOWED_UI_TERMS.has(`${finding.locale}.${finding.key}:${finding.noun}`));
   const counts = new Map();
   for (const finding of findings) counts.set(finding.noun, (counts.get(finding.noun) ?? 0) + 1);
   const top = [...counts].sort((left, right) => right[1] - left[1]).slice(0, 8);

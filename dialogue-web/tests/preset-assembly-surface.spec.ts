@@ -272,6 +272,17 @@ async function stubPresetSurface(
   await page.route("**/api/tavern/v1/draft", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, revision: 0, text: null })),
   );
+  // The fixture session expires far beyond the setTimeout ceiling; renewing immediately keeps the
+  // shell's sliding-session banner out of the layout measurements.
+  await page.route("**/api/composed-reference-game/v1/session/renew", (route) =>
+    route.fulfill(
+      jsonOk({
+        apiVersion: 1,
+        csrfToken,
+        browserSession: { expiresAtMs: Date.now() + 7_200_000 },
+      }),
+    ),
+  );
   await page.route("**/api/tavern/v1/presets", (route) =>
     route.fulfill(jsonOk({ apiVersion: 1, presets, ...(activePreset === undefined ? {} : { activePreset }) })),
   );
@@ -326,7 +337,9 @@ async function readRendered(page: Page): Promise<RenderedFacts> {
       unfilled: list("[data-preset-unfilled]", "data-preset-marker", "unfilled marker"),
       macros: list("[data-preset-macros]", "data-preset-macro", "macro"),
       depthLine: text(surface.querySelector("[data-preset-depth-line]"), "depth line"),
-      blocks: blockNodes.map((node) => (node.textContent ?? "").trim()),
+      blocks: blockNodes.map((node) =>
+        ((node.querySelector(":scope > span")?.textContent ?? node.textContent) ?? "").trim(),
+      ),
       regionScrollTop: content === null ? null : content.scrollTop,
       windowHeight: window.innerHeight,
       rects: [
@@ -392,6 +405,15 @@ async function expectPresetReadout(
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   await expect(page.getByTestId("presets-surface")).toBeVisible();
   await expect(page.getByTestId("presets-surface").getByRole("heading", { name: SURFACE.name ?? "" })).toBeVisible();
+  const depthDisclosure = page.locator("[data-preset-depth-disclosure]");
+  await expect(depthDisclosure, "internal depth injection details are disclosed").toHaveCount(1);
+  await expect(depthDisclosure, "depth injection details start closed").not.toHaveAttribute("open", "");
+  // Open the disclosure without scrolling the panel so the column measurement below still
+  // reads the region at its own top.
+  await depthDisclosure.evaluate((node) => {
+    (node as HTMLDetailsElement).open = true;
+  });
+  await expect(depthDisclosure).toHaveAttribute("open", "");
 
   const rendered = await readRendered(page);
   console.log(`[preset-surface ${viewport.width}x${viewport.height}] ${JSON.stringify(rendered)}`);
@@ -424,6 +446,11 @@ async function expectPresetReadout(
     SURFACE.depth.blocks.map((block) => block.identifier),
     "depth blocks",
   );
+  for (const block of SURFACE.depth.blocks) {
+    const disable = page.locator(`[data-preset-entry-disable="${block.identifier}"]`);
+    await expect(disable, `active depth block ${block.identifier} offers Disable symmetrically with enabled entries`).toBeVisible();
+    await expect(disable).toHaveText(catalogue.presetEntryDisable);
+  }
 
   // The negative half: what the assembly FILLED must never be shown as a gap.
   for (const marker of Object.keys(ASSEMBLY_MARKERS)) {
@@ -726,6 +753,7 @@ test("which preset is in force is named in every state, and an unreported bindin
     await stubPresetSurface(page, [SURFACE], activePreset);
     await page.reload();
     await expect(surface).toBeVisible();
+    await expect(surface.locator("[data-preset-active]")).toBeVisible();
     const shown = await readBindingLine(page);
     console.log(`[preset-binding/${what}] ${JSON.stringify(shown)}`);
     expect(shown.state, `${what}: the panel names the state it read`).toBe(state);
@@ -801,6 +829,7 @@ test("a read the Host refused and a reply this build cannot read say different t
   );
   await page.goto(`/#profile=composed-reference-game&boot=${token}&panel=presets`);
   await expect(surface).toBeVisible();
+  await expect(surface.locator("[data-preset-read-failed]")).toBeVisible();
   const refused = await readFailureBanner(page);
   console.log(`[preset-read/host-refused] ${JSON.stringify(refused)}`);
 
@@ -810,6 +839,7 @@ test("a read the Host refused and a reply this build cannot read say different t
   await stubPresetSurface(page, [{ ...SURFACE, entries: { ...SURFACE.entries, total: SURFACE.entries.total + 1 } }]);
   await page.reload();
   await expect(surface).toBeVisible();
+  await expect(surface.locator("[data-preset-reply-unreadable]")).toBeVisible();
   const unreadable = await readFailureBanner(page);
   console.log(`[preset-read/reply-unreadable] ${JSON.stringify(unreadable)}`);
 

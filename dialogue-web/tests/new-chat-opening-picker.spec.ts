@@ -257,7 +257,7 @@ async function mountHost(page: Page, options: Readonly<{ openings?: readonly { l
 }
 
 async function openChats(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(page.getByTestId("chats-surface")).toBeVisible();
 }
 

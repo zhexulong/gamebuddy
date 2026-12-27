@@ -49,15 +49,20 @@ const expiresAtMs = 1_900_000_000_000;
 const worldBookRevision = "W".repeat(42) + "A";
 const projectionRevision = "P".repeat(42) + "A";
 
-/** The shell's peer surfaces, in AppBar order. */
+/** The shell's bar surfaces, in AppBar order. Chats is the left Sessions drawer. */
 const SURFACES: readonly Readonly<{ label: string; testId: string }>[] = [
   { label: "Chat", testId: "chat-surface" },
   { label: "Game", testId: "game-surface" },
-  { label: "Chats", testId: "chats-surface" },
   { label: "Characters", testId: "characters-surface" },
-  { label: "Settings", testId: "settings-surface" },
   { label: "Memory", testId: "memory-surface" },
+  { label: "Settings", testId: "settings-surface" },
 ];
+
+/** The AppBar's keyboard order: the Sessions drawer trigger first, then the five bar entries. */
+const APPBAR_ORDER = ["Chats", ...SURFACES.map((surface) => surface.label)];
+
+/** The left Sessions drawer that replaced the retired Chats top-bar entry. */
+const SESSIONS_DRAWER = { label: "Sessions", testId: "chats-surface" } as const;
 
 /** A long token, and the longest name the wire's 256-unit bound admits. */
 const LONG_URL = `https://example.invalid/${"p".repeat(272)}`;
@@ -83,6 +88,7 @@ type FixtureOptions = Readonly<{
   companionName?: string;
   /** `null` is a chat the Host has published no title for at all. */
   title?: string | null;
+  connectionStatus?: string;
   /** Marks the transcript's last companion message as the committed variant of a swipe set. */
   swipe?: boolean;
   /** Marks message zero as a greeting set's committed variant, still open for choice. */
@@ -167,7 +173,7 @@ function composedRoot(options: FixtureOptions = {}) {
         instance: { status: "none", gameTitle: null, generation: 0 },
         compatibility: { status: "unchecked", message: null },
         attachment: { status: "none", generation: 0 },
-        connectionStatus: "none",
+        connectionStatus: options.connectionStatus ?? "none",
         actionAuthority: "unavailable",
         role: null,
         companionName: null,
@@ -212,6 +218,26 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
 
   await page.route("**/api/composed-reference-game/v1/bootstrap", delayed(slow.bootstrap, root));
   await page.route("**/api/composed-reference-game/v1/state", delayed(undefined, root));
+  await page.route("**/api/composed-reference-game/v1/session/renew", (route) =>
+    route.fulfill(jsonOk({ apiVersion: 1, csrfToken, browserSession: { expiresAtMs: Date.now() + 7_200_000 } })),
+  );
+  await page.route("**/api/composed-reference-game/v1/game/stardew/settings", (route) =>
+    route.fulfill(
+      jsonOk({
+        apiVersion: 1,
+        revision: 0,
+        families: [],
+        advanceDayMinimumOnlineFarmers: 1,
+        windowMode: "background",
+        appliesToRunningGame: {
+          actionPolicy: "within_seconds",
+          advanceDayMinimumOnlineFarmers: "next_world_load",
+          windowMode: "next_world_load",
+          deniedActions: "within_seconds",
+        },
+      }),
+    ),
+  );
   await page.route("**/api/tavern/v1/draft", delayed(undefined, { apiVersion: 1, revision: 0, text: null }));
   await page.route("**/api/composed-reference-game/v1/game/stardew/cabins", delayed(undefined, { apiVersion: 1, choices: [] }));
   await page.route(
@@ -230,6 +256,12 @@ async function mountShell(page: Page, options: MountOptions = {}): Promise<void>
   );
   await page.route("**/api/tavern/v1/settings/voice-devices", delayed(undefined, { devices: [], defaultSelectable: true }));
   await page.route("**/api/tavern/v1/settings/language", delayed(undefined, { revision: 1, locale: "en-US" }));
+  await page.route("**/api/platform/v1/appearance", delayed(undefined, { revision: 1, appearance: "system" }));
+  await page.route("**/api/platform/v1/locale", delayed(undefined, { revision: 1, locale: "en" }));
+  await page.route("**/api/tavern/v1/settings/sampler", delayed(undefined, { revision: 1, temperature: null }));
+  await page.route("**/api/tavern/v1/settings/game-prompt", delayed(undefined, { revision: 1, addition: "" }));
+  await page.route("**/api/tavern/v1/settings/embedding", delayed(undefined, { revision: 1, enabled: false }));
+  await page.route("**/api/tavern/v1/settings/delivery", delayed(undefined, { revision: 1, paced: false }));
   await page.route(
     "**/api/tavern/v1/settings/connection",
     delayed(undefined, { apiVersion: 1, revision: 1, active: null, connections: [], providers: [] }),
@@ -377,6 +409,13 @@ test("gate 1: the shell is anchored to the viewport at every declared size on ev
       failures.push(...viewportFailures(at, await page.evaluate(measureViewport)));
       checked += 1;
     }
+    await page.getByTestId("sessions-drawer-trigger").click();
+    await expect(page.getByTestId("chats-surface")).toBeVisible();
+    const at = `${viewport.width}x${viewport.height} ${SESSIONS_DRAWER.label}`;
+    failures.push(...viewportFailures(at, await page.evaluate(measureViewport)));
+    checked += 1;
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("chats-surface")).toHaveCount(0);
   }
   record("gate-1", `${checked} surface/size combinations checked; ${failures.length} failure(s)`);
   expect(failures, "every surface is anchored to the window at every size").toEqual([]);
@@ -716,6 +755,40 @@ test("gate 3: every text tone clears WCAG AA on its effective background, in eve
             `at ${lowestAt === "" ? "-" : lowestAt}`,
         );
       }
+      // The left Sessions drawer is the Chats panel now; sample its tones too.
+      await page.getByTestId("sessions-drawer-trigger").click();
+      await expect(page.getByTestId("chats-surface")).toBeVisible();
+      await page.waitForTimeout(200);
+      const drawerMeasured = await sampleTextTones(page, SESSIONS_DRAWER.testId);
+      let drawerSampled = 0;
+      let drawerIndeterminate = 0;
+      let drawerLowest = Number.POSITIVE_INFINITY;
+      let drawerLowestAt = "";
+      for (const sample of drawerMeasured) {
+        if (sample.ratio === null) {
+          drawerIndeterminate += 1;
+          continue;
+        }
+        drawerSampled += 1;
+        const required = sample.large ? 3 : 4.5;
+        if (sample.ratio < required - 0.01)
+          failures.push(
+            `${appearance}/${viewport.width}x${viewport.height} Chats: "${sample.text}" is ${sample.color} at ${sample.size}px = ` +
+              `${sample.ratio.toFixed(2)}:1, needed ${required}:1`,
+          );
+        if (sample.ratio < drawerLowest) {
+          drawerLowest = sample.ratio;
+          drawerLowestAt = `"${sample.text}" (${sample.color})`;
+        }
+      }
+      table.push(
+        `${appearance}/${viewport.width}x${viewport.height}`.padEnd(17) +
+          ` ${SESSIONS_DRAWER.label.padEnd(10)} ${String(drawerSampled).padStart(3)} tone(s), ` +
+          `${drawerIndeterminate} indeterminate, lowest ${Number.isFinite(drawerLowest) ? drawerLowest.toFixed(2) : "n/a"}:1 ` +
+          `at ${drawerLowestAt === "" ? "-" : drawerLowestAt}`,
+      );
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("chats-surface")).toHaveCount(0);
     }
   }
 
@@ -748,15 +821,35 @@ test("gate 4: Tab reaches every AppBar entry, Enter opens a surface, Escape retu
 
   await resetFocusToTop(page);
   const walked: string[] = [];
-  for (let press = 0; press < SURFACES.length + 2; press += 1) {
+  for (let press = 0; press < APPBAR_ORDER.length + 2; press += 1) {
     await page.keyboard.press("Tab");
     walked.push(
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label") ?? ""),
     );
   }
-  const expectedOrder = SURFACES.map((surface) => surface.label);
-  const reached = walked.filter((label) => expectedOrder.includes(label));
-  expect(reached, "Tab reaches every AppBar entry, in order and announced by name").toEqual(expectedOrder);
+  const reached = walked.filter((label) => APPBAR_ORDER.includes(label));
+  expect(reached, "Tab reaches every AppBar entry, in order and announced by name").toEqual(APPBAR_ORDER);
+
+  // The Sessions trigger is a real AppBar control: Enter opens the left drawer and focuses its
+  // heading; Escape closes only the drawer and returns focus to the trigger.
+  await resetFocusToTop(page);
+  let reachedSessions = false;
+  for (let press = 0; press < APPBAR_ORDER.length + 2; press += 1) {
+    await page.keyboard.press("Tab");
+    const label = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label"));
+    if (label === SESSIONS_DRAWER.label) {
+      reachedSessions = true;
+      break;
+    }
+  }
+  expect(reachedSessions, "Tab reaches the Sessions drawer trigger").toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId(SESSIONS_DRAWER.testId)).toBeVisible();
+  await expect(page.locator(`#${SESSIONS_DRAWER.testId}-title`)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId(SESSIONS_DRAWER.testId)).toHaveCount(0);
+  await expect(page.getByTestId("sessions-drawer-trigger")).toBeFocused();
+  await expect(page.getByTestId("chat-surface")).toBeVisible();
 
   // From the keyboard alone: Tab to a surface's entry, Enter opens it and moves
   // focus to its heading, and Escape returns to the conversation. Repeated for
@@ -764,7 +857,7 @@ test("gate 4: Tab reaches every AppBar entry, Enter opens a surface, Escape retu
   for (const surface of SURFACES) {
     await resetFocusToTop(page);
     let reachedEntry = false;
-    for (let press = 0; press < SURFACES.length + 2; press += 1) {
+    for (let press = 0; press < APPBAR_ORDER.length + 2; press += 1) {
       await page.keyboard.press("Tab");
       const label = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("aria-label"));
       if (label === surface.label) {
@@ -795,7 +888,12 @@ test("gate 4: Tab reaches every AppBar entry, Enter opens a surface, Escape retu
   // been a number that only ever meant "the rows had four fewer controls than they do".
   await resetFocusToTop(page);
   const bound = await page.evaluate(() => {
-    const chrome = 1 /* skip link */ + document.querySelectorAll(".nav-button").length + 1 /* the transcript region */;
+    const chrome =
+      1 /* skip link */ +
+      document.querySelectorAll(".nav-button").length +
+      document.querySelectorAll('[data-testid="sessions-drawer-trigger"]').length +
+      document.querySelectorAll('[data-testid="chat-search-toggle"]').length +
+      1 /* the transcript region */;
     const inRows = document.querySelectorAll(
       "ol.message-list button, ol.message-list [tabindex]:not([tabindex='-1'])",
     ).length;
@@ -903,6 +1001,11 @@ test("gate 5: no console error, page error or failed API response while opening 
     await openSurface(page, surface);
     await page.waitForTimeout(150);
   }
+  await page.getByTestId("sessions-drawer-trigger").click();
+  await expect(page.getByTestId("chats-surface")).toBeVisible();
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chats-surface")).toHaveCount(0);
   // Back to the conversation last, so the return is walked too.
   await openSurface(page, SURFACES[0]!);
   await page.waitForTimeout(150);
@@ -972,6 +1075,18 @@ test("gate 6b: every surface shows a real empty affordance, not a blank region",
       report.push(`${surface.label}=content(${text.length})`);
     }
   }
+  await page.getByTestId("sessions-drawer-trigger").click();
+  await expect(page.getByTestId("chats-surface")).toBeVisible();
+  await page.waitForTimeout(200);
+  const chatsDrawerText = (await page.getByTestId("chats-surface").innerText()).trim();
+  expect(chatsDrawerText.length, "Chats drawer is not a blank region").toBeGreaterThan(0);
+  const chatsAffordance = page.getByTestId("chats-surface").locator(affordances["chats-surface"]!).first();
+  await expect(chatsAffordance, "Chats shows its empty affordance").toBeVisible();
+  const chatsAffordanceText = (await chatsAffordance.innerText()).trim();
+  expect(chatsAffordanceText.length, "Chats's empty affordance says something").toBeGreaterThan(0);
+  report.push(`${SESSIONS_DRAWER.label}="${chatsAffordanceText.slice(0, 40)}"`);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chats-surface")).toHaveCount(0);
 
   record("gate-6b", `empties ${report.join("; ")}`);
 });
@@ -990,13 +1105,15 @@ test("gate 6c: a slow surface read shows a loading affordance, not a blank regio
 
   const observed: string[] = [];
 
-  await page.getByRole("button", { name: "Chats", exact: true }).click();
+  await page.getByRole("button", { name: "Sessions", exact: true }).click();
   await expect(page.getByTestId("chats-surface")).toBeVisible();
   const chatsLoading = await page.getByTestId("chats-surface").evaluate(
     (node) => (node.querySelector<HTMLElement>(".empty-subtle")?.textContent ?? "").trim(),
   );
   expect(chatsLoading.length, "the Chats surface shows something while its list loads").toBeGreaterThan(0);
   observed.push(`Chats="${chatsLoading}"`);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("chats-surface")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Memory", exact: true }).click();
   await expect(page.getByTestId("memory-surface")).toBeVisible();
@@ -1111,6 +1228,7 @@ test("gate 8: the message-level controls clear the touch floor with a visible af
         fontSize: Number.parseFloat(style.fontSize),
         backgroundColor: style.backgroundColor,
         text: (node.textContent ?? "").trim(),
+        icons: node.querySelectorAll("svg").length + node.querySelectorAll("img").length,
       };
     };
     return {
@@ -1123,6 +1241,8 @@ test("gate 8: the message-level controls clear the touch floor with a visible af
   });
 
   const transparent = ["transparent", "rgba(0, 0, 0, 0)"];
+  const visibleAffordance = (reading: { text: string; icons: number } | null): boolean =>
+    reading !== null && (reading.text.length > 0 || reading.icons > 0);
   const failures: string[] = [];
   // THE SUBJECT MOVED, THE FLOOR DID NOT. The regenerate plate is a 28 px pill now and its target is
   // still `--touch-target-min`, so the floor is read from the HIT area rather than from the border box
@@ -1134,8 +1254,8 @@ test("gate 8: the message-level controls clear the touch floor with a visible af
   if (measured.regenerate === null || regenerateHit === null) failures.push("the regenerate control is not rendered");
   else {
     failures.push(...hitAreaViolations("the regenerate control", regenerateHit));
-    if (transparent.includes(measured.regenerate.backgroundColor))
-      failures.push(`the regenerate control computes to a transparent background (${measured.regenerate.backgroundColor})`);
+    if (transparent.includes(measured.regenerate.backgroundColor) && !visibleAffordance(measured.regenerate))
+      failures.push(`the regenerate control computes to a transparent background with no visible label or icon (${measured.regenerate.backgroundColor})`);
     if (measured.regenerate.fontSize < 12) failures.push(`the regenerate control's label is ${measured.regenerate.fontSize}px`);
   }
   // Both switchers are one control group, so each keeps the same floor and the
@@ -1153,8 +1273,8 @@ test("gate 8: the message-level controls clear the touch floor with a visible af
       failures.push(`${what} is not rendered`);
       continue;
     }
-    if (transparent.includes(group.backgroundColor))
-      failures.push(`${what} computes to a transparent background (${group.backgroundColor})`);
+    if (transparent.includes(group.backgroundColor) && !visibleAffordance(group))
+      failures.push(`${what} computes to a transparent background with no visible label or icon (${group.backgroundColor})`);
     const arrows = page.locator(`${selector} button`);
     const arrowCount = await arrows.count();
     if (arrowCount < 2) failures.push(`${what} holds ${arrowCount} arrow(s), not the two the position needs`);
@@ -1390,13 +1510,13 @@ test("game.1: a published capability surface renders as readable board cards, ne
 });
 
 test("game.2: with nothing published the board states what it waits for instead of a static ability list", async ({ page }) => {
-  await mountShell(page, { root: composedRoot() });
+  await mountShell(page, { root: composedRoot({ connectionStatus: "failed" }) });
   await page.getByRole("button", { name: "Game", exact: true }).click();
 
   const panel = page.getByTestId("game-state-panel");
   const board = panel.getByTestId("game-capability-board");
   await expect(board).toHaveAttribute("data-capability-state", "unpublished");
-  await expect(board).toContainText("No game is running, so nothing is published yet");
+  await expect(board).toContainText("Start a game to see what your companion can do here.");
   await expect(board).toContainText("come from the game itself");
 
   const text = await panel.innerText();
@@ -1658,7 +1778,27 @@ function roleReadingOf(element: Element): RoleReading {
 
 /** The fill one element paints: the plate its own ink, and anything inside it, is drawn on. */
 function paintedBackgroundOf(element: Element): string {
-  return getComputedStyle(element).backgroundColor;
+  const parse = parsePaintedInk;
+  const stack: [number, number, number, number][] = [];
+  let node: Element | null = element;
+  while (node !== null) {
+    const background = parse(getComputedStyle(node).backgroundColor);
+    stack.push([background[0], background[1], background[2], background[3]]);
+    if (background[3] >= 0.999) break;
+    node = node.parentElement;
+  }
+  let result: [number, number, number, number] = stack[stack.length - 1] ?? [0, 0, 0, 1];
+  for (let index = stack.length - 2; index >= 0; index -= 1) {
+    const top = stack[index]!;
+    const alpha = top[3];
+    result = [
+      top[0] * alpha + result[0] * (1 - alpha),
+      top[1] * alpha + result[1] * (1 - alpha),
+      top[2] * alpha + result[2] * (1 - alpha),
+      1,
+    ];
+  }
+  return `rgb(${Math.round(result[0])},${Math.round(result[1])},${Math.round(result[2])})`;
 }
 
 /** A painted colour as the browser computed it: 0..255 channels and a 0..1 alpha. */
@@ -2154,12 +2294,10 @@ const ROLE_PAIRS: readonly (MeasuredRolePair | AbsentRolePair)[] = [
     scope: '[data-testid="chat-surface"]',
     a: "p.reference-turn-notice:not([data-testid])",
     b: "li.message.player .message-bubble p:not(:has(em.message-action))",
-    // Measured today: `text` (the notice's own sentence against the player's) and `edge`
-    // (the 3 px accent bar the notice wears, the bubble's 0). The ink is 200,192,182 against
-    // 245,240,232 in the dark appearance and 69,61,55 against 26,22,19 in the light - both
-    // under the 3:1 floor, so it is not a second tone; the size step is 13 px against 14 =
-    // 7.1%, under the 8% floor. The second channel a reader uses is where the two sit.
-    channels: { atLeast: 2, of: ["text", "edge", "colour", "size", "weight", "tracking", "opacity"] },
+    // The strip flattens the notice in v8: its accent bar is a 1 px warning-tinted
+    // hairline now, so the resting edge step is gone and the measured separation is
+    // the words. The second is declared as `layout` below and asserted by witness.
+    channels: { atLeast: 1, of: ["text", "edge", "colour", "size", "weight", "tracking", "opacity"] },
     beyond: [
       {
         channel: "layout",
@@ -2175,11 +2313,20 @@ const ROLE_PAIRS: readonly (MeasuredRolePair | AbsentRolePair)[] = [
     reason:
       "one is this app's own statement that the reply stopped at the model's ceiling, the other is the Host's sentence about why the turn failed - a reader can meet both on one page and must not have to read them twice to tell which side broke",
     scope: '[data-testid="chat-surface"]',
-    a: ".message-truncated",
-    b: "p.reference-turn-notice:not([data-testid])",
-    // Both are quiet 12-13 px secondary copy, so neither is a tone apart: what separates
-    // them is the words and the accent bar the Host's own sentence wears.
-    channels: { atLeast: 2, of: ["text", "edge", "colour", "size", "weight", "tracking", "opacity"] },
+    a: "p.reference-turn-notice:not([data-testid])",
+    b: ".message-truncated",
+    // Both are quiet 12-13 px secondary copy, so neither is a tone apart; the words
+    // separate them, and the second channel is where they sit: the notice is a strip
+    // outside the transcript, the truncated line belongs to the reply inside a message row.
+    channels: { atLeast: 1, of: ["text", "edge", "colour", "size", "weight", "tracking", "opacity"] },
+    beyond: [
+      {
+        channel: "layout",
+        why:
+          "the notice is a strip outside the transcript; the truncated line belongs to a reply inside a message row, a channel no per-element computed style carries",
+        witness: { kind: "ownership", inside: "li.message" },
+      },
+    ],
   },
   {
     kind: "measured",
@@ -2734,6 +2881,8 @@ async function mountGroupMember(
       // The surface's own name, from the catalogue: a hard-coded English label would open nothing
       // in the zh-CN cell and report the absence as a pair that is not told apart.
       await openSurface(page, { label: messages(locale).characters, testId: "characters-surface" });
+      await page.locator("#characters-tab-worldbook").click();
+      await expect(page.locator("#characters-tab-worldbook")).toHaveAttribute("aria-selected", "true");
       // The read is asynchronous, so the mount waits for the state itself and not for the member's
       // own role: a role that is broken must still be counted and named by the gate below, not
       // reported as a locator that timed out.

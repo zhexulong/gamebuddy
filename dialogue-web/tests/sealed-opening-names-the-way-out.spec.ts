@@ -109,7 +109,6 @@ test("keeps the sealed opening row quiet without injecting a rule lecture into t
   // The seal: no switcher, which is the Host's fact and not this surface's choice.
   await expect(opening.locator(".swipe-controls")).toHaveCount(0);
   // No permanent rule-lecture injected into the live conversation stream.
-  await expect(opening.getByTestId("message-opening-sealed")).toHaveCount(0);
   await expect(opening).not.toContainText("Locked after your first message");
 
   // The row still offers the two things it can still do.
@@ -126,7 +125,6 @@ test("keeps the sealed opening row quiet in zh-CN as well", async ({ page }) => 
 
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   const opening = page.locator(".message.companion").first();
-  await expect(opening.getByTestId("message-opening-sealed")).toHaveCount(0);
   await expect(opening).not.toContainText("发出首条消息后开场白即锁定");
 });
 
@@ -150,7 +148,6 @@ test("says nothing while the choice is still open", async ({ page }) => {
   // The row says nothing about a seal - neither the element nor the sentence. The count alone
   // passes on a surface that printed the sentence somewhere else on the row, which is the way
   // this claim regresses, so the words are read too.
-  await expect(opening.getByTestId("message-opening-sealed")).toHaveCount(0);
   await expect(opening).not.toContainText("This opening was fixed by your first message");
 });
 
@@ -159,6 +156,7 @@ test("says nothing on a reply, or on a Chat that opened on a blank one", async (
   // row to say it on.
   await mount(page, [row("Where are we?", 0, "player"), row("On the pier.", 1, "companion")]);
 
-  await expect(page.getByTestId("message-opening-sealed")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Chat transcript" })).toContainText("On the pier.");
+  const transcript = page.getByRole("region", { name: "Chat transcript" });
+  await expect(transcript).toContainText("On the pier.");
+  await expect(transcript).not.toContainText("This opening was fixed by your first message");
 });

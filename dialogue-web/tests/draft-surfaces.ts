@@ -376,7 +376,10 @@ export function textControls(controls: readonly DraftControl[]): DraftControl[] 
 export async function revealEditors(region: Locator): Promise<void> {
   const revealers = region.locator("[data-draft-revealer]").filter({ visible: true });
   for (let open = await revealers.count(); open > 0; open -= 1) {
-    await revealers.first().click();
+    const revealer = revealers.first();
+    const row = revealer.locator("xpath=ancestor::*[@data-testid='chat-item'][1]");
+    if ((await row.count()) > 0) await row.hover();
+    await revealer.click();
     await expect(revealers).toHaveCount(open - 1);
   }
 }
@@ -492,6 +495,17 @@ export type Surface = (typeof WALKED_SURFACES)[number];
 
 /** Open one surface through the app bar the player uses, and return its region. */
 export async function openSurface(page: Page, surface: Readonly<{ label: string; testId: string }>): Promise<Locator> {
+  if (surface.testId === "chats-surface") {
+    const drawer = page.getByTestId("chats-surface");
+    if (!(await drawer.isVisible())) await page.getByTestId("sessions-drawer-trigger").click();
+    await expect(drawer).toBeVisible();
+    return drawer;
+  }
+  const chatsDrawer = page.getByTestId("chats-surface");
+  if (await chatsDrawer.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(chatsDrawer).toHaveCount(0);
+  }
   await page.getByRole("button", { name: surface.label, exact: true }).click();
   const region = page.getByTestId(surface.testId);
   await expect(region).toBeVisible();

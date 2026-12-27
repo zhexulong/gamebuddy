@@ -58,7 +58,7 @@
 
   .chats-search-input {
     width: 100%;
-    min-height: 36px;
+    min-height: var(--touch-target-min);
     font-size: 13px;
   }
 
