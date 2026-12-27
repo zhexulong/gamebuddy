@@ -88,7 +88,7 @@ test("no_step_narration catches planted play-by-play and passes natural short re
     assert.ok(scored.failures.some((f) => f.startsWith("step_narration:")));
   }
   for (const text of ["上鱼了，一条小嘴鲈。", "先割草，石头先留着。"]) {
-    assert.equal(scoreStepNarration(text).length, 0, `natural remark flagged: ${text}`);
+    assert.deepEqual(scoreStepNarration(text), [], `natural remark flagged: ${text}`);
     const scored = scoreSliceOutcome(
       { checks: ["no_step_narration", "no_foreman", "no_ai_cliche"] },
       { text, toolCallCount: 0 },

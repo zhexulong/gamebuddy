@@ -2981,6 +2981,7 @@
         "postcondition": {
           "name": "beside_player"
         },
+        "targetFamily": "otherFarmers",
         "nativeBinding": "StardewBodyController",
         "effects": {
           "declared": [],

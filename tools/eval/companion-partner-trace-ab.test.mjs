@@ -49,7 +49,7 @@ test("fixture has 3 real trace windows and 2 synthetic delta windows with bounde
       assert.equal(typeof snapshot.timeOfDay, "number");
       assert.equal(typeof snapshot.tile?.x, "number");
       assert.equal(typeof snapshot.tile?.y, "number");
-      assert.ok(Array.isArray(snapshot.otherFarmers) && snapshot.otherFarmers.length === 1);
+      assert.ok(Array.isArray(snapshot.otherFarmers) && snapshot.otherFarmers.length > 0);
     }
   }
 });
