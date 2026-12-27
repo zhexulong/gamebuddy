@@ -3434,6 +3434,7 @@ export async function runPairedLiveRun({
           dayOf,
           scenarioConfig,
           hhmm,
+          reading,
           armed,
           hostWalkTile,
           chestTile: pairedAnchors?.chest ?? null,

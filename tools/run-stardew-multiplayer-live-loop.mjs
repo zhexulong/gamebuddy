@@ -132,6 +132,7 @@ const OPTIONAL_ARGUMENTS = Object.freeze([
   "--coplayer-mode",
   "--paired-action",
   "--advanced-farm",
+  "--host-follow-companion",
   // OPTIONAL BECAUSE A FRESH WORLD HAS NOBODY TO NAME YET: the id is minted by the first join (`-ProvisionNewBinding`), and every later run
   // passes the id that minting reported. Left out of this list it became an unknown argument and the loop refused the exact value it had
   // just been asked to produce (measured 2026-11-27).
@@ -149,7 +150,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     if (!(REQUIRED_ARGUMENTS.includes(key) || OPTIONAL_ARGUMENTS.includes(key)))
       throw new Error(`invalid_multiplayer_loop_argument:${key}`);
     if (values.has(key)) throw new Error(`invalid_multiplayer_loop_argument:${key}`);
-    if (key === "--advanced-farm") {
+    if (key === "--advanced-farm" || key === "--host-follow-companion") {
       const next = argv[index + 1];
       const explicit = next === "true" || next === "false";
       values.set(key, explicit ? next : "true");
@@ -212,6 +213,9 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     throw new Error("multiplayer_loop_coplayer_mode_requires_paired_runner");
   const advancedFarm = values.has("--advanced-farm") && values.get("--advanced-farm") === "true";
   if (advancedFarm && !isPairedRunner(runner)) throw new Error("multiplayer_loop_advanced_farm_requires_paired_runner");
+  const hostFollowCompanion = values.has("--host-follow-companion") && values.get("--host-follow-companion") === "true";
+  if (hostFollowCompanion && !isPairedRunner(runner))
+    throw new Error("multiplayer_loop_host_follow_requires_paired_runner");
   const scenario = values.get("--scenario") ?? LOOP_SCENARIO;
   if (isPairedRunner(runner) && values.has("--duration-seconds"))
     throw new Error("multiplayer_loop_paired_uses_days_not_duration_seconds");
@@ -256,6 +260,7 @@ export function parseLoopArgs(argv = process.argv.slice(2)) {
     runOffset,
     coplayerMode,
     advancedFarm,
+    hostFollowCompanion,
     fromCheckpoint,
     checkpointStore,
     skipNativeSaveAfterBinding: values.get("--skip-native-save-after-binding") === "true",
@@ -1120,6 +1125,7 @@ export async function main(argv) {
   if (request.coplayerMode !== null) childEnv.GAMEBUDDY_PAIRED_COPLAYER_MODE = request.coplayerMode;
   if (request.pairedAction !== null) childEnv.GAMEBUDDY_PAIRED_ACTION = request.pairedAction;
   if (request.advancedFarm) childEnv.GAMEBUDDY_PAIRED_ADVANCED_FARM = "1";
+  if (request.hostFollowCompanion) childEnv.GAMEBUDDY_PAIRED_HOST_FOLLOW = "1";
   if (spatialTacitNeedsHistorianFoldEnv(request.slices)) {
     for (const [name, value] of Object.entries(SPATIAL_TACIT_HISTORIAN_FOLD_ENV)) childEnv[name] ??= value;
   }

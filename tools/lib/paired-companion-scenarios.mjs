@@ -1,4 +1,6 @@
 import { join } from "node:path";
+import { overriddenTaskForDay } from "./multiday-daily-tasks.mjs";
+import { buildHostFollowStep } from "./paired-host-follow.mjs";
 import { readActivityPoints } from "./companion-activity.mjs";
 import { assessLiveRunArtifactFreshness } from "./live-run-artifact-freshness.mjs";
 import {
@@ -1202,18 +1204,31 @@ export function resolvePairedScenarioOpening({
   covenantLine,
 }) {
   const openingDayOf = Number.isSafeInteger(startDay) && startDay >= 1 ? startDay : 1;
+  const customTaskText =
+    typeof process.env.GAMEBUDDY_PAIRED_CUSTOM_MORNING_TASK === "string" &&
+    process.env.GAMEBUDDY_PAIRED_CUSTOM_MORNING_TASK.trim().length > 0
+      ? process.env.GAMEBUDDY_PAIRED_CUSTOM_MORNING_TASK.trim()
+      : null;
+  const pinnedMap = process.env.GAMEBUDDY_TASK_FOR_DAY
+    ? overriddenTaskForDay(process.env.GAMEBUDDY_TASK_FOR_DAY)
+    : new Map();
+  const pinnedTaskId = pinnedMap.get(openingDayOf) ?? null;
   const dayTaskId =
     scenarioConfig.customMorningLines !== null
       ? scenarioConfig.id
-      : effectiveSpeakTheDaysTask
-        ? pairedTaskForDay({ dayOf: openingDayOf, runOffset, totalDays: days })
-        : null;
+      : pinnedTaskId !== null
+        ? pinnedTaskId
+        : effectiveSpeakTheDaysTask
+          ? pairedTaskForDay({ dayOf: openingDayOf, runOffset, totalDays: days })
+          : null;
   const dayTaskSentence =
-    scenarioConfig.customMorningLines !== null
-      ? scenarioConfig.customMorningLines.join(" ")
-      : dayTaskId === null
-        ? null
-        : (dailyPrompts[dayTaskId] ?? null);
+    customTaskText !== null
+      ? customTaskText
+      : scenarioConfig.customMorningLines !== null
+        ? scenarioConfig.customMorningLines.join(" ")
+        : dayTaskId === null
+          ? null
+          : (dailyPrompts[dayTaskId] ?? null);
   const buildMorningLines = () =>
     scenarioConfig.customMorningLines !== null
       ? scenarioConfig.customMorningLines
@@ -1613,6 +1628,7 @@ export function deliverPairedDayTimeline({
   dayOf,
   scenarioConfig,
   hhmm,
+  reading = null,
   armed,
   hostWalkTile,
   chestTile,
@@ -1628,10 +1644,9 @@ export function deliverPairedDayTimeline({
   for (const entry of dayTimelineOf(hostWalkTile, chestTile)) {
     if (hhmm < entry.atHhmm || armed.has(entry.atHhmm)) continue;
     armed.add(entry.atHhmm);
-    const armedStep = appendHostPlayerScript(
-      hostPlayerScript,
-      entry.steps.map((step) => Object.freeze(step)),
-    );
+    const followStep = buildHostFollowStep(reading, hhmm);
+    const steps = followStep !== null ? [followStep] : entry.steps.map((step) => Object.freeze(step));
+    const armedStep = appendHostPlayerScript(hostPlayerScript, steps);
     timeline({
       atMs: now() - startedAtMs,
       type: "day_timeline",
