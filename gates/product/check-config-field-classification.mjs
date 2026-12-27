@@ -62,16 +62,27 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCsharpParser } from "../../tools/lib/csharp-parser.mjs";
-import { braceEnd, loadHostTypeScript, rootFromArgv, stripComments } from "../../tools/lib/gate-preamble.mjs";
+import {
+  blankCommentsAndStrings,
+  braceEnd,
+  loadHostTypeScript,
+  rootFromArgv,
+  stripComments,
+  withoutComments,
+} from "../../tools/lib/gate-preamble.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
+/** The settings panel and Host contract the settings/window-mode gates share. */
+export const PLAYER_SETTINGS_PANEL_PATH = "dialogue-web/src/components/GamePlayerSettings.tsx";
+export const PLAYER_SETTINGS_SCHEMA_PATH = "host/src/game-browser-contract/index.ts";
+
 const PATHS = Object.freeze({
   contract: "contracts/config-field-classifications.v1.json",
   classes: "tools/config-field-classifications.generated.mjs",
-  playerSettingsPanel: "dialogue-web/src/components/GamePlayerSettings.tsx",
-  playerSettingsSchema: "host/src/game-browser-contract/index.ts",
+  playerSettingsPanel: PLAYER_SETTINGS_PANEL_PATH,
+  playerSettingsSchema: PLAYER_SETTINGS_SCHEMA_PATH,
 });
 
 /** The production modules that author a game's config. A fixture probe named by one of these is a production leak. */
@@ -87,10 +98,53 @@ const INJECTORS = Object.freeze([
 
 const cap = (name) => name[0].toUpperCase() + name.slice(1);
 
-function readOptional(root, relPath) {
+export function readOptional(root, relPath) {
   const fullPath = join(root, relPath);
   if (!existsSync(fullPath)) return null;
   return readFileSync(fullPath, "utf8");
+}
+
+export function extractBraceBlock(rawSource, anchorRegex) {
+  const source = withoutComments(rawSource);
+  const masked = blankCommentsAndStrings(rawSource);
+  const match = anchorRegex.exec(source);
+  if (!match) return null;
+  const openBrace = source.indexOf("{", match.index + match[0].length - 1);
+  if (openBrace < 0) return null;
+  const end = braceEnd(masked, openBrace);
+  return end < 0 ? null : source.slice(openBrace, end + 1);
+}
+
+export function extractStringArray(source, name) {
+  const pattern = new RegExp(
+    `(?:export\\s+)?const\\s+${name}\\s*(?::[^=]+)?=\\s*(?:Object\\.freeze\\s*\\(\\s*)?\\[([^\\]]*)\\]`,
+    "u",
+  );
+  const match = pattern.exec(withoutComments(source));
+  if (!match) return null;
+  return [...match[1].matchAll(/"([^"]+)"/gu)].map((m) => m[1]);
+}
+
+export function extractStrictObjectKeys(source, schemaName) {
+  const anchor = new RegExp(`export\\s+const\\s+${schemaName}\\s*=\\s*strictObject\\s*\\(\\s*\\{`, "u");
+  const block = extractBraceBlock(source, anchor);
+  if (!block) return null;
+  const clean = withoutComments(block).split(/\r?\n/u);
+  const masked = blankCommentsAndStrings(block).split(/\r?\n/u);
+  const keys = [];
+  let depth = 0;
+  for (let index = 0; index < clean.length; index += 1) {
+    const trimmed = clean[index].trim();
+    if (depth === 1) {
+      const prop = /^([A-Za-z_$][\w$]*)\s*:/u.exec(trimmed);
+      if (prop) keys.push(prop[1]);
+    }
+    for (const character of masked[index] ?? "") {
+      if (character === "{") depth += 1;
+      else if (character === "}") depth = Math.max(0, depth - 1);
+    }
+  }
+  return keys;
 }
 
 /** Every file at (or under) `scope`, repository-relative, with tests excluded: a test is not a consumer. */
@@ -208,12 +262,7 @@ function liveFrameKeys(projectionSource) {
 
 /** The settable keys of the Game settings command schema. */
 function commandKeysOf(contractSource) {
-  const block = blockOf(
-    stripComments(contractSource),
-    "export const StardewPlayerSettingsCommandV1Schema = strictObject(",
-  );
-  if (block === null) return new Set();
-  return new Set([...block.matchAll(/^\s*([A-Za-z_$][\w$]*)\s*:/gmu)].map((match) => match[1]));
+  return new Set(extractStrictObjectKeys(contractSource, "StardewPlayerSettingsCommandV1Schema") ?? []);
 }
 
 /**

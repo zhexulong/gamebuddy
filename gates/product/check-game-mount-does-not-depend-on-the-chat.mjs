@@ -114,13 +114,21 @@ export const gateDeclaration = {
 //   rather than keeping it green over nothing.
 
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { blockedOnEmptyPopulation } from "../../tools/lib/gate-population.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
-import { sourceModules } from "./check-chat-reads-the-chat-route.mjs";
+import {
+  lineOf,
+  loadParsedModules,
+  parseSourceFile,
+  parseSourceModule,
+  sourceModules,
+  stringLiteralSites,
+  textOf,
+  typescript,
+} from "./check-chat-reads-the-chat-route.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
@@ -174,13 +182,7 @@ function declaredPlatformRoutes({ root }) {
   } catch {
     return { rows: [], unreadable: `platform_routes_not_declared: ${ROOT_SCHEMA} could not be read` };
   }
-  const sourceFile = typescript.createSourceFile(
-    ROOT_SCHEMA,
-    source,
-    typescript.ScriptTarget.Latest,
-    true,
-    typescript.ScriptKind.TS,
-  );
+  const sourceFile = parseSourceFile(ROOT_SCHEMA, source);
   let declaration = null;
   const visit = (node) => {
     if (declaration !== null) return;
@@ -271,12 +273,6 @@ const COMPARISON_OPERATORS = Object.freeze([
   "EqualsEqualsToken",
   "ExclamationEqualsToken",
 ]);
-
-/** The TypeScript parser the web workspace compiles with, so this gate reads the tree the build reads. */
-const typescript = createRequire(join(REPOSITORY_ROOT, "dialogue-web", "package.json"))("typescript");
-
-const lineOf = (sourceFile, node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
-const textOf = (sourceFile, node) => node.getText(sourceFile).replace(/\s+/gu, " ");
 
 /** Parentheses, `!`, `as` and `await` are spellings, not decisions: read through them. */
 function unwrap(node) {
@@ -506,21 +502,6 @@ function chatHalfSites(sourceFile) {
   return { comparisons, conditions: [...guards.values()] };
 }
 
-/** One module of the shell's tree, parsed, or the reason it could not be. */
-function parseModule({ root, file }) {
-  const source = readFileSync(join(root, file), "utf8");
-  const sourceFile = typescript.createSourceFile(
-    file,
-    source,
-    typescript.ScriptTarget.Latest,
-    true,
-    file.endsWith("x") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS,
-  );
-  if (sourceFile.parseDiagnostics !== undefined && sourceFile.parseDiagnostics.length > 0)
-    return { file, unparsed: `${file}: ${String(sourceFile.parseDiagnostics[0].messageText)}` };
-  return { file, sourceFile };
-}
-
 /** The root schema's `chat` and `game`, read out of the declaration rather than from a list here. */
 function rootHalves({ root }) {
   const path = join(root, ROOT_SCHEMA);
@@ -530,13 +511,7 @@ function rootHalves({ root }) {
   } catch {
     return { members: [], unreadable: `root_schema_unreadable: ${ROOT_SCHEMA} could not be read` };
   }
-  const sourceFile = typescript.createSourceFile(
-    ROOT_SCHEMA,
-    source,
-    typescript.ScriptTarget.Latest,
-    true,
-    typescript.ScriptKind.TS,
-  );
+  const sourceFile = parseSourceFile(ROOT_SCHEMA, source);
   let literal = null;
   const visit = (node) => {
     if (literal !== null) return;
@@ -638,7 +613,7 @@ export function checkTheShellIsNotGatedOnTheChat({ root = REPOSITORY_ROOT, scope
   if (modules.length === 0)
     return { ...reading, status: "blocked", blocked: `shell_modules_empty: no module under ${scope}` };
   for (const file of modules) {
-    const parsed = parseModule({ root, file });
+    const parsed = parseSourceModule({ root, file });
     if (parsed.sourceFile === undefined) {
       reading.unparsed.push(parsed.unparsed);
       continue;
@@ -687,40 +662,6 @@ export function checkTheShellIsNotGatedOnTheChat({ root = REPOSITORY_ROOT, scope
   return { ...reading, status: reading.violations.length === 0 ? "passed" : "failed" };
 }
 
-/**
- * Every STRING LITERAL in these modules whose text contains `needle`, with the line it is on.
- *
- * The population is the literals and not the lines, because a route is READ where a string names it: a doc comment
- * that quotes `/api/tavern/v1/settings/ui-language` while explaining why nothing goes there any more is not a read,
- * and a gate that counted it would demand the sentence be deleted to go green - which is how a gate teaches people
- * to delete the explanation instead of the defect.
- */
-function routeSites({ root, modules, needle }) {
-  const sites = [];
-  for (const file of modules) {
-    let source;
-    try {
-      source = readFileSync(join(root, file), "utf8");
-    } catch {
-      continue;
-    }
-    const sourceFile = typescript.createSourceFile(
-      file,
-      source,
-      typescript.ScriptTarget.Latest,
-      true,
-      file.endsWith("x") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS,
-    );
-    const visit = (node) => {
-      if (typescript.isStringLiteral(node) && node.text.includes(needle))
-        sites.push({ file, line: lineOf(sourceFile, node), text: node.text });
-      typescript.forEachChild(node, visit);
-    };
-    visit(sourceFile);
-  }
-  return sites;
-}
-
 /** Reading 3: the platform's route family is its own, and the browser reads it and nothing else. */
 export function checkPlatformRoutePurity({ root = REPOSITORY_ROOT, scope = WEB_SOURCES } = {}) {
   const reading = {
@@ -745,8 +686,10 @@ export function checkPlatformRoutePurity({ root = REPOSITORY_ROOT, scope = WEB_S
       status: "blocked",
       blocked: `platform_routes_not_declared: \`${PLATFORM_ROUTE_DECLARATION}\` declares no route`,
     };
+  const parsedModules = loadParsedModules({ root, modules });
+  const routeSites = (needle) => parsedModules.flatMap((module) => stringLiteralSites(module, needle));
   for (const row of declared.rows) {
-    const reach = routeSites({ root, modules, needle: row.path });
+    const reach = routeSites(row.path);
     reading.routes.push({
       concern: row.concern,
       method: row.method,
@@ -766,7 +709,7 @@ export function checkPlatformRoutePurity({ root = REPOSITORY_ROOT, scope = WEB_S
           `${scope} reads it; a wire shape nobody asks for is a platform fact the page cannot get`,
       });
     for (const retired of row.replaces) {
-      const sites = routeSites({ root, modules, needle: retired });
+      const sites = routeSites(retired);
       reading.retired.push({ concern: row.concern, needle: retired, sites: sites.length });
       for (const site of sites)
         reading.violations.push({
@@ -779,7 +722,7 @@ export function checkPlatformRoutePurity({ root = REPOSITORY_ROOT, scope = WEB_S
     }
   }
   const declaredPaths = new Set(declared.rows.map((row) => row.path));
-  for (const site of routeSites({ root, modules, needle: PLATFORM_ROUTE_PREFIX })) {
+  for (const site of routeSites(PLATFORM_ROUTE_PREFIX)) {
     if ([...declaredPaths].some((routePath) => site.text.includes(routePath))) continue;
     reading.platformRoutes.push({ at: `${site.file}:${site.line}`, text: site.text });
     reading.violations.push({

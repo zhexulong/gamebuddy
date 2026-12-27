@@ -52,11 +52,18 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { blankCommentsAndStrings, braceEnd, withoutComments } from "../../tools/lib/gate-preamble.mjs";
+import { withoutComments } from "../../tools/lib/gate-preamble.mjs";
+import {
+  extractBraceBlock,
+  extractStrictObjectKeys,
+  extractStringArray,
+  PLAYER_SETTINGS_PANEL_PATH,
+  PLAYER_SETTINGS_SCHEMA_PATH,
+  readOptional,
+} from "./check-config-field-classification.mjs";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
@@ -65,12 +72,12 @@ const PATHS = Object.freeze({
   playerContract: "contracts/stardew-player-window-modes.v1.json",
   hostPlayerModes: "host/src/stardew-player-window-modes.generated.ts",
   webPlayerModes: "dialogue-web/src/stardew-player-window-modes.generated.ts",
-  gameContract: "host/src/game-browser-contract/index.ts",
+  gameContract: PLAYER_SETTINGS_SCHEMA_PATH,
   playerSettingsStore: "host/src/games/stardew/stardew-player-settings.ts",
   actionPolicyProjection: "host/src/games/stardew/stardew-mod-action-policy-projection.ts",
   playerLaunchedTarget: "host/src/composition/stardew/player-launched-companion-target.ts",
   browserApi: "dialogue-web/src/composed-reference-game-browser-api.ts",
-  browserSettingsPanel: "dialogue-web/src/components/GamePlayerSettings.tsx",
+  browserSettingsPanel: PLAYER_SETTINGS_PANEL_PATH,
   browserCopy: "dialogue-web/src/i18n.ts",
   modWindowMode: "integrations/stardew/WindowModeManagement.cs",
   modWindowModeGenerated: "integrations/stardew/src/Core/Generated/LiveRunWindowModes.generated.cs",
@@ -87,55 +94,6 @@ const ENVELOPE_COMMAND_FIELDS = new Set(["apiVersion", "expectedRevision"]);
  * by deleting the key.
  */
 const EXPECTED_DEFAULT_PLAYER_WINDOW_MODE = "background";
-
-function readOptional(root, relPath) {
-  const fullPath = join(root, relPath);
-  if (!existsSync(fullPath)) return null;
-  return readFileSync(fullPath, "utf8");
-}
-
-function extractBraceBlock(rawSource, anchorRegex) {
-  const source = withoutComments(rawSource);
-  const masked = blankCommentsAndStrings(rawSource);
-  const match = anchorRegex.exec(source);
-  if (!match) return null;
-  const openBrace = source.indexOf("{", match.index + match[0].length - 1);
-  if (openBrace < 0) return null;
-  const end = braceEnd(masked, openBrace);
-  return end < 0 ? null : source.slice(openBrace, end + 1);
-}
-
-function extractStringArray(source, name) {
-  const pattern = new RegExp(
-    `(?:export\\s+)?const\\s+${name}\\s*(?::[^=]+)?=\\s*(?:Object\\.freeze\\s*\\(\\s*)?\\[([^\\]]*)\\]`,
-    "u",
-  );
-  const match = pattern.exec(withoutComments(source));
-  if (!match) return null;
-  return [...match[1].matchAll(/"([^"]+)"/gu)].map((m) => m[1]);
-}
-
-function extractStrictObjectKeys(source, schemaName) {
-  const anchor = new RegExp(`export\\s+const\\s+${schemaName}\\s*=\\s*strictObject\\s*\\(\\s*\\{`, "u");
-  const block = extractBraceBlock(source, anchor);
-  if (!block) return null;
-  const clean = withoutComments(block).split(/\r?\n/u);
-  const masked = blankCommentsAndStrings(block).split(/\r?\n/u);
-  const keys = [];
-  let depth = 0;
-  for (let index = 0; index < clean.length; index += 1) {
-    const trimmed = clean[index].trim();
-    if (depth === 1) {
-      const prop = /^([A-Za-z_$][\w$]*)\s*:/u.exec(trimmed);
-      if (prop) keys.push(prop[1]);
-    }
-    for (const character of masked[index] ?? "") {
-      if (character === "{") depth += 1;
-      else if (character === "}") depth = Math.max(0, depth - 1);
-    }
-  }
-  return keys;
-}
 
 function toModConfigKey(field) {
   return field[0].toUpperCase() + field.slice(1);

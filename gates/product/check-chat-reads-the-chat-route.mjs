@@ -125,8 +125,8 @@ const TEST_FILE = /\.(?:test|spec)\.tsx?$/u;
 const DECLARATION_FILE = /\.d\.ts$/u;
 const TYPESCRIPT_EXTENSION = /\.tsx?$/u;
 
-/** The TypeScript parser the web workspace compiles with, so this gate reads the tree the build reads. */
-const typescript = createRequire(join(REPOSITORY_ROOT, "dialogue-web", "package.json"))("typescript");
+/** The TypeScript parser the web workspace compiles with, exported so the gates sharing this tree read it with the same compiler. */
+export const typescript = createRequire(join(REPOSITORY_ROOT, "dialogue-web", "package.json"))("typescript");
 
 /** Every module under the scope this gate examines, relative to `root` and sorted. */
 export function sourceModules({ root, web = WEB_SOURCES } = {}) {
@@ -146,6 +146,62 @@ export function sourceModules({ root, web = WEB_SOURCES } = {}) {
   };
   walk(join(root, web));
   return files.sort();
+}
+
+/** One module's source, parsed the way the web workspace parses it. */
+export function parseSourceFile(file, source) {
+  return typescript.createSourceFile(
+    file,
+    source,
+    typescript.ScriptTarget.Latest,
+    true,
+    file.endsWith("x") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS,
+  );
+}
+
+/** One module read from disk and parsed, or the diagnostic that kept it out of the reading. */
+export function parseSourceModule({ root, file }) {
+  const source = readFileSync(join(root, file), "utf8");
+  const sourceFile = parseSourceFile(file, source);
+  if (sourceFile.parseDiagnostics !== undefined && sourceFile.parseDiagnostics.length > 0)
+    return { file, unparsed: `${file}: ${String(sourceFile.parseDiagnostics[0].messageText)}` };
+  return { file, sourceFile };
+}
+
+/** Every module read and parsed for a route reading, with an unreadable module left out. */
+export function loadParsedModules({ root, modules }) {
+  const parsed = [];
+  for (const file of modules) {
+    let source;
+    try {
+      source = readFileSync(join(root, file), "utf8");
+    } catch {
+      continue;
+    }
+    parsed.push({ file, sourceFile: parseSourceFile(file, source) });
+  }
+  return parsed;
+}
+
+/** A source node's 1-based line, and its text collapsed to one line for a report. */
+export function lineOf(sourceFile, node) {
+  return sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+}
+
+export function textOf(sourceFile, node) {
+  return node.getText(sourceFile).replace(/\s+/gu, " ");
+}
+
+/** Every STRING LITERAL in one parsed module whose text contains `needle`, with the line it is on. */
+export function stringLiteralSites({ file, sourceFile }, needle) {
+  const sites = [];
+  const visit = (node) => {
+    if (typescript.isStringLiteral(node) && node.text.includes(needle))
+      sites.push({ file, line: lineOf(sourceFile, node), text: node.text });
+    typescript.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return sites;
 }
 
 /** The closed set of api kinds a type's own text names, read as a name and never as an implementation. */
@@ -303,18 +359,12 @@ export function checkChatReadsTheChatRoute({ root = REPOSITORY_ROOT, web = WEB_S
   const parsed = [];
   const shared = new Map();
   for (const file of modules) {
-    const source = readFileSync(join(root, file), "utf8");
-    const sourceFile = typescript.createSourceFile(
-      file,
-      source,
-      typescript.ScriptTarget.Latest,
-      true,
-      file.endsWith("x") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS,
-    );
-    if (sourceFile.parseDiagnostics !== undefined && sourceFile.parseDiagnostics.length > 0) {
-      reading.unparsed.push(`${file}: ${String(sourceFile.parseDiagnostics[0].messageText)}`);
+    const parsedModule = parseSourceModule({ root, file });
+    if (parsedModule.unparsed !== undefined) {
+      reading.unparsed.push(parsedModule.unparsed);
       continue;
     }
+    const { sourceFile } = parsedModule;
     const { local, shared: published } = declareReceivers(sourceFile);
     for (const [name, kinds] of published) {
       if (!shared.has(name)) shared.set(name, new Set());
