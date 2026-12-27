@@ -1209,10 +1209,10 @@ export function resolvePairedScenarioOpening({
     process.env.GAMEBUDDY_PAIRED_CUSTOM_MORNING_TASK.trim().length > 0
       ? process.env.GAMEBUDDY_PAIRED_CUSTOM_MORNING_TASK.trim()
       : null;
-  const pinnedMap = process.env.GAMEBUDDY_TASK_FOR_DAY
+  const pinnedLookup = process.env.GAMEBUDDY_TASK_FOR_DAY
     ? overriddenTaskForDay(process.env.GAMEBUDDY_TASK_FOR_DAY)
-    : new Map();
-  const pinnedTaskId = pinnedMap.get(openingDayOf) ?? null;
+    : undefined;
+  const pinnedTaskId = pinnedLookup?.(openingDayOf) ?? null;
   const dayTaskId =
     scenarioConfig.customMorningLines !== null
       ? scenarioConfig.id
