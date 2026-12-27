@@ -121,7 +121,6 @@ export const StardewPlayerSettingsValidatorsV1: Readonly<{
 });
 
 export type StardewPlayerSettingsV1 = Static<typeof StardewPlayerSettingsV1Schema>;
-export type StardewPlayerSettingsReadCommandV1 = Static<typeof StardewPlayerSettingsReadCommandV1Schema>;
 export type StardewPlayerSettingsCommandV1 = Static<typeof StardewPlayerSettingsCommandV1Schema>;
 
 class StardewBrowserSettingsCommandInvalid extends Error {}

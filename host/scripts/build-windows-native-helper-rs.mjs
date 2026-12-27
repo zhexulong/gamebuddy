@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const scriptPath = fileURLToPath(import.meta.url);
 export const hostRoot = resolve(dirname(scriptPath), "..");
-export const repositoryRoot = resolve(hostRoot, "..");
+const repositoryRoot = resolve(hostRoot, "..");
 export const defaultCrateRoot = resolve(hostRoot, "native-rs", "gamebuddy-win-helper");
 export const defaultOutputRoot = resolve(defaultCrateRoot, ".dist", "win-x64");
 export const WINDOWS_NATIVE_HELPER_RS_MANIFEST_SCHEMA = "gamebuddy-win-helper-manifest/v1";

@@ -1,6 +1,5 @@
 import { TavernProblemError, validateProblem } from "./reference-pipeline-api";
 
-export const CHAT_MESSAGES_SEARCH_DEFAULT_LIMIT = 30;
 export const CHAT_MESSAGES_SEARCH_MAX_LIMIT = 100;
 export const CHAT_MESSAGES_SEARCH_MAX_QUERY_LENGTH = 200;
 

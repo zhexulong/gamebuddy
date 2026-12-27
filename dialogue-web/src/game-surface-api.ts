@@ -8,8 +8,8 @@ import type {
 import type { SessionRotationCoordinator } from "./components/session-rotation-coordinator";
 
 export const DEFAULT_GENERIC_GAME_SURFACE_PATH = "/api/composed-reference-game/v1/game";
-import { SHELL_ACTIONS, type ShellAction } from "./shell-control-actions.generated";
-export { SHELL_ACTIONS, type ShellAction };
+import type { ShellAction } from "./shell-control-actions.generated";
+export type { ShellAction };
 
 export type ShellActionResultV1 =
   | Readonly<{

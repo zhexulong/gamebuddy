@@ -24,8 +24,6 @@ export { bindChatPresetOverride };
 export {
   compareAbDistributions,
   evaluateRubricDistribution,
-  scoreAiCliches,
-  scoreForemanChore,
   scoreSliceOutcome,
   scoreStepNarration,
 } from "./companion-voice-rubric-scoring.mjs";

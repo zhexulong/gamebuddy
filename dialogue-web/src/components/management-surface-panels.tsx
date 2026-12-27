@@ -50,7 +50,6 @@ import { memoryViewOf, useMemoryCurate } from "./memory-curate-controller";
 import {
   type ChatExportV1,
   type ChatTitleV1,
-  createManagementPipelineApi,
   MAX_GAME_PROMPT_ADDITION_CHARS,
   type ManagementPipelineApi,
   SAMPLING_TEMPERATURE_MAX,
@@ -103,13 +102,6 @@ import {
 } from "./management-panels";
 import { openingVariantName } from "./opening-variant-labels";
 import { useChoiceDraft, useDraft, useDraftOverAuthority } from "./surface-drafts";
-
-/**
- * The management wire client, re-exported so a shell has one entry point for the
- * management domain (its panels and the client those panels run on) instead of
- * reaching into the management surface's own modules.
- */
-export { createManagementPipelineApi };
 
 /**
  * The one closed notice vocabulary both shells already render: `labels.success`

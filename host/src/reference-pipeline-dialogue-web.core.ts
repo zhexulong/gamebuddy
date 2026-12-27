@@ -214,8 +214,6 @@ export async function hasRequestBody(request: IncomingMessage): Promise<boolean>
 }
 
 export {
-  hasAdmissibleSecFetchSite,
-  isExactOrigin,
   isSameOriginMutation as isSameOrigin,
   isSameOriginRead as isBrowserSameOriginRead,
 } from "./session-broker-auth.js";

@@ -132,13 +132,6 @@ export function validateExtensionManifestShape(value: unknown): ExtensionManifes
   return Object.freeze({ ok: true as const, manifest });
 }
 
-export function validateExtensionManifest(value: unknown, directoryName: string): ExtensionManifestValidationResult {
-  const shape = validateExtensionManifestShape(value);
-  if (!shape.ok) return shape;
-  if (shape.manifest.adapterId !== directoryName) return rejected("extension_id_mismatch", "adapterId");
-  return shape;
-}
-
 type ValidatedCapabilities =
   | Readonly<{ ok: true; value: readonly GameAdapterCapability[] }>
   | Readonly<{

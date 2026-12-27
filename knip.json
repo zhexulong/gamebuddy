@@ -236,6 +236,8 @@
         "src/components/memory-notebook-labels.ts!",
         "tests/**/*.mjs",
         "tests/**/*.ts",
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
         "src/composed-reference-game-browser-api.ts!",
         "src/stardew-cabin-occupancy-unknown-reasons.generated.ts", // generated contract output read by tools/check-fact-seams.mjs:317
       ],
@@ -289,6 +291,7 @@
     "reg",
     "icacls.exe",
     "tasklist.exe",
+    "explorer.exe",
     "dotnet-stryker"
   ]
 }
