@@ -167,6 +167,7 @@ public class LightObservationReuseTests
                 PantsDisplayName: "Farmer Pants",
                 BootsDisplayName: "none",
                 StaminaBand: "normal",
+                CaughtDisplayName: "none",
                 WitnessedNpcEvents: Array.Empty<BridgeOtherFarmerNpcEvent>())
         };
         var movedOnly = new[] { baseline[0] with { X = 46, Y = 11 } };

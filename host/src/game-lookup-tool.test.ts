@@ -99,6 +99,7 @@ const snapshotWithMapFamilies: Snapshot = {
       pantsDisplayName: "none",
       bootsDisplayName: "none",
       staminaBand: "normal",
+      caughtDisplayName: "none",
       witnessedNpcEvents: [],
     },
   ],

@@ -1,5 +1,6 @@
 using System.Globalization;
 using StardewValley;
+using StardewValley.Tools;
 
 namespace GameBuddy.Stardew;
 
@@ -33,13 +34,57 @@ internal static class OtherFarmerRow
             held is null
                 ? FarmhandTargetDiscovery.OtherFarmerHeldNone
                 : ExecutionManager.RequireDisplayName(held.QualifiedItemId),
-            FarmhandTargetDiscovery.DescribeOtherFarmerDoing(other),
+            DescribeDoing(other),
             FarmhandTargetDiscovery.DescribeOtherFarmerEmote(other),
             hat,
             shirt,
             pants,
             boots,
             FarmhandTargetDiscovery.DescribeOtherFarmerStaminaBand(other),
+            DescribeCaughtDisplayName(other),
             FarmhandTargetDiscovery.DescribeOtherFarmerNpcEvents(other, location));
+    }
+
+    internal static string DescribeDoing(Farmer farmer)
+    {
+        if (farmer.Sprite is not FarmerSprite) return FarmhandTargetDiscovery.OtherFarmerNotMeasured;
+        if (farmer.UsingTool)
+        {
+            Tool? tool = FarmhandTargetDiscovery.DescribeOtherFarmerHeld(farmer) as Tool;
+            return tool switch
+            {
+                FishingRod rod when rod.fishCaught || rod.pullingOutOfWater => "fishing_caught",
+                FishingRod rod when rod.isReeling => "fishing_reeling",
+                FishingRod => "fishing",
+                WateringCan => "watering",
+                Hoe => "hoeing",
+                Axe => "chopping",
+                Pickaxe => "mining",
+                MeleeWeapon weapon => weapon.isScythe() ? "scything" : "fighting",
+                Slingshot => "shooting",
+                MilkPail => "milking",
+                Shears => "shearing",
+                Pan => "panning",
+                Wand => "using_wand",
+                _ => "using_tool",
+            };
+        }
+        if (farmer.isEmoting) return "emoting";
+        if (farmer.IsSitting()) return "sitting";
+        if (farmer.isMoving()) return "walking";
+        return "idle";
+    }
+
+    internal static string DescribeCaughtDisplayName(Farmer farmer)
+    {
+        if (farmer.Sprite is not FarmerSprite) return FarmhandTargetDiscovery.OtherFarmerNotMeasured;
+        if (FarmhandTargetDiscovery.DescribeOtherFarmerHeld(farmer) is FishingRod rod && (rod.pullingOutOfWater || rod.fishCaught))
+        {
+            if (rod.whichFish is null) return FarmhandTargetDiscovery.OtherFarmerHeldNone;
+            string qualifiedItemId = rod.whichFish.QualifiedItemId;
+            if (string.IsNullOrWhiteSpace(qualifiedItemId)) return FarmhandTargetDiscovery.OtherFarmerNotMeasured;
+            return ExecutionManager.RequireDisplayName(qualifiedItemId);
+        }
+        return FarmhandTargetDiscovery.OtherFarmerHeldNone;
     }
 }

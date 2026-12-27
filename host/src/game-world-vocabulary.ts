@@ -1769,6 +1769,20 @@ export const FARMER_FACING_WORDS: Readonly<Record<FarmerFacing, string>> = Objec
 });
 
 export const FARMER_DOING_WORDS: Readonly<Record<FarmerDoing, string>> = Object.freeze({
+  fishing: "在钓鱼",
+  fishing_reeling: "在收线",
+  fishing_caught: "在提鱼",
+  watering: "在浇水",
+  hoeing: "在锄地",
+  chopping: "在砍伐",
+  mining: "在挖矿",
+  scything: "在割草",
+  fighting: "在战斗",
+  shooting: "在射击",
+  milking: "在挤奶",
+  shearing: "在剪羊毛",
+  panning: "在淘金",
+  using_wand: "在挥法杖",
   using_tool: "在用工具",
   emoting: "在摆手势",
   sitting: "坐着",

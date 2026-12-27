@@ -914,6 +914,7 @@ function stripSnapshot(): Snapshot {
         pantsDisplayName: "none",
         bootsDisplayName: "none",
         staminaBand: "fresh",
+        caughtDisplayName: "none",
         witnessedNpcEvents: [],
       },
     ],

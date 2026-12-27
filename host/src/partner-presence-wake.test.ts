@@ -107,6 +107,7 @@ function snapshotWithFarmer(
           pantsDisplayName: "农夫裤",
           bootsDisplayName: "none",
           staminaBand: "normal",
+          caughtDisplayName: "none",
           witnessedNpcEvents: [],
           ...overrides,
         },

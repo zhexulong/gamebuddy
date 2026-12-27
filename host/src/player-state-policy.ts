@@ -97,6 +97,35 @@ export const PLAYER_STAMINA_BANDS = Object.freeze(["normal", "low", "exhausted",
 export const WITNESSED_NPC_EVENT_KINDS = Object.freeze(["gift", "talk"] as const);
 
 /**
+ * What the other player is doing right now, closed; every value is the current-frame predicate that holds.
+ *
+ * `fishing_caught` is the frame a rod is pulling a fish out or holding a caught one; the richer `fishing_catch` edge
+ * carries the fish's display name, so the `doing` edge skips that word rather than announcing the same moment twice.
+ */
+export const PLAYER_DOING_VALUES = Object.freeze([
+  "fishing",
+  "fishing_reeling",
+  "fishing_caught",
+  "watering",
+  "hoeing",
+  "chopping",
+  "mining",
+  "scything",
+  "fighting",
+  "shooting",
+  "milking",
+  "shearing",
+  "panning",
+  "using_wand",
+  "using_tool",
+  "emoting",
+  "sitting",
+  "walking",
+  "idle",
+  "not_measured",
+] as const);
+
+/**
  * How many witnessed moments one `otherFarmers` row may carry, agreed with the Mod's `OtherFarmerWitnessLimit` and the wire
  * schema's `maxItems`.
  *
@@ -125,7 +154,7 @@ const WORLD_STATE_PRECONDITION_MEMBERS: readonly PlayerStatePolicyMember[] = Obj
   { id: "facing", slot: "world_state_precondition" },
   { id: "heldQualifiedItemId", slot: "world_state_precondition" },
   { id: "heldDisplayName", slot: "world_state_precondition" },
-  { id: "doing", slot: "world_state_precondition" },
+  { id: "doing", slot: "world_state_precondition", vocabulary: PLAYER_DOING_VALUES },
   { id: "emote", slot: "world_state_precondition" },
 ]);
 
@@ -143,6 +172,7 @@ const EDGE_DIFF_ONLY_MEMBERS: readonly PlayerStatePolicyMember[] = Object.freeze
   { id: "pantsDisplayName", slot: "edge_diff_only" },
   { id: "bootsDisplayName", slot: "edge_diff_only" },
   { id: "staminaBand", slot: "edge_diff_only", vocabulary: PLAYER_STAMINA_BANDS },
+  { id: "caughtDisplayName", slot: "edge_diff_only" },
   { id: "witnessedNpcEvents", slot: "edge_diff_only" },
 ]);
 

@@ -93,6 +93,7 @@ export function spatialAnchorRedChestScenario() {
           pantsDisplayName: "none",
           bootsDisplayName: "none",
           staminaBand: "normal",
+          caughtDisplayName: "none",
           witnessedNpcEvents: Object.freeze([]),
         }),
       ]),

@@ -365,6 +365,7 @@
     "otherFarmers": [
       {
         "bootsDisplayName": "none",
+        "caughtDisplayName": "none",
         "doing": "idle",
         "emote": "none",
         "facing": "left",

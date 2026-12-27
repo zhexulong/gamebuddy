@@ -1424,18 +1424,7 @@ internal sealed partial class FarmhandTargetDiscovery
     /// <c>not_measured</c> instead of claiming a body is standing still.
     /// </para>
     /// </summary>
-    internal static string DescribeOtherFarmerDoing(Farmer farmer)
-    {
-        // A body the engine holds no FARMER animation state for is not a body standing still: `Farmer.FarmerSprite` is a
-        // cast of `Character.Sprite`, so asking it directly would throw on anything else. The row says
-        // `not_measured` rather than claiming an answer nobody could ask for.
-        if (farmer.Sprite is not FarmerSprite) return OtherFarmerNotMeasured;
-        if (farmer.UsingTool) return "using_tool";
-        if (farmer.isEmoting) return "emoting";
-        if (farmer.IsSitting()) return "sitting";
-        if (farmer.isMoving()) return "walking";
-        return "idle";
-    }
+    internal static string DescribeOtherFarmerDoing(Farmer farmer) => OtherFarmerRow.DescribeDoing(farmer);
 
     internal static string DescribeOtherFarmerEmote(Farmer farmer)
     {

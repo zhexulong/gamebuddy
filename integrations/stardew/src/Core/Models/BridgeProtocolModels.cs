@@ -835,13 +835,10 @@ public sealed record BridgeVillagerWhereabouts(string TargetId, string NpcName, 
 /// action accepts.
 /// </para>
 /// <para>
-/// THE SIX LATE MEMBERS ARE <c>edge_diff_only</c> (<c>PLAYER_STATE_POLICY</c> in
-/// <c>host/src/player-state-policy.ts</c>), and they are on this row because that is where the observation can answer them
-/// - not because a companion should read them every turn. A worn outfit is the same for game-weeks, so it is worth one
-/// <c>A -&gt; B</c> edge on the frame it changes and nothing afterwards; <c>StaminaBand</c> is the DISCRETE band rather than
-/// the continuous value (which stays private); <c>WitnessedNpcEvents</c> is an increment and is empty on every quiet frame.
-/// The Host's per-turn block renders none of them, and <c>gates/product/check-player-state-scope-policy.mjs</c> fails if it
-/// ever starts to.
+/// THE SEVEN LATE MEMBERS ARE <c>edge_diff_only</c> (<c>PLAYER_STATE_POLICY</c> in <c>host/src/player-state-policy.ts</c>),
+/// carried here so the observation can answer them - not for per-turn rendering. Outfit emits <c>A -&gt; B</c> on change;
+/// <c>StaminaBand</c> is discrete; <c>CaughtDisplayName</c> is the caught fish name or `none`; <c>WitnessedNpcEvents</c>
+/// is empty on quiet frames. <c>gates/product/check-player-state-scope-policy.mjs</c> forbids passive rendering of any of them.
 /// </para>
 /// <para>
 /// THE OUTFIT IS NAMED, NEVER NUMBERED. <c>hat</c>/<c>boots</c> are <c>NetRef</c> equipment slots (<c>null</c> when nothing
@@ -867,6 +864,7 @@ public sealed record BridgeOtherFarmerTarget(
     string PantsDisplayName,
     string BootsDisplayName,
     string StaminaBand,
+    string CaughtDisplayName,
     IReadOnlyList<BridgeOtherFarmerNpcEvent> WitnessedNpcEvents);
 
 /// <summary>

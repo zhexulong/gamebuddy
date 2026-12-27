@@ -1,7 +1,12 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using FluentAssertions;
 using GameBuddy.Stardew.Core.Models;
+using Netcode;
 using StardewValley;
+using StardewValley.ItemTypeDefinitions;
+using StardewValley.Tools;
 using Xunit;
 
 namespace GameBuddy.Stardew.Integration.Tests;
@@ -458,5 +463,101 @@ public sealed class OtherFarmerObservationTests
         // invariant the on-demand query is built to keep.
         other.friendshipData.ContainsKey("Penny").Should().BeFalse();
         other.friendshipData.ContainsKey("Jodi").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(typeof(WateringCan), "(T)WateringCan", "watering")]
+    [InlineData(typeof(Hoe), "(T)Hoe", "hoeing")]
+    [InlineData(typeof(Axe), "(T)Axe", "chopping")]
+    [InlineData(typeof(Pickaxe), "(T)Pickaxe", "mining")]
+    [InlineData(typeof(MeleeWeapon), "(W)47", "scything")]
+    [InlineData(typeof(MeleeWeapon), "(W)1", "fighting")]
+    [InlineData(typeof(Slingshot), "(T)Slingshot", "shooting")]
+    [InlineData(typeof(MilkPail), "(T)MilkPail", "milking")]
+    [InlineData(typeof(Shears), "(T)Shears", "shearing")]
+    [InlineData(typeof(Pan), "(T)Pan", "panning")]
+    [InlineData(typeof(Wand), "(T)Wand", "using_wand")]
+    [InlineData(typeof(GenericTool), "(T)GenericTool", "using_tool")]
+    public void EachToolSubclassIsPublishedAsItsOwnDoingWord(Type toolType, string qualifiedItemId, string doing)
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId);
+        PutOtherFarmerTool(world, other, toolType, qualifiedItemId);
+        other.UsingTool = true;
+
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.Doing.Should().Be(doing, "the tool subclass in hand decides which activity UsingTool publishes");
+        row.CaughtDisplayName.Should().Be("none", "only a fishing rod actively pulling or holding a catch names a fish");
+    }
+
+    private static Tool PutOtherFarmerTool(TargetFamilyCompletenessTests.TargetFamilyWorld world, Farmer other, Type toolType, string qualifiedItemId)
+    {
+        world.PutToolInPackSlot(0, toolType, qualifiedItemId, 0);
+        var tool = (Tool)world.Actor.Items[0]!;
+        world.Actor.Items[0] = null!;
+        while (other.Items.Count == 0) other.Items.Add(null!);
+        other.Items[0] = tool;
+        typeof(Farmer).GetField("currentToolIndex", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.SetValue(other, new NetInt(0));
+        typeof(Farmer).GetField("netItemStowed", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.SetValue(other, new NetBool(false));
+        return tool;
+    }
+
+    [Fact]
+    public void FishingRodStatesPublishCastingReelingAndCaughtWithTheFishDisplayName()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId);
+        var rod = (FishingRod)PutOtherFarmerTool(world, other, typeof(FishingRod), "(T)FishingRod");
+        other.UsingTool = true;
+
+        // Casting: the rod is in use and none of the reeling or catch flags is set.
+        Single(world, out _).Doing.Should().Be("fishing");
+        Single(world, out _).CaughtDisplayName.Should().Be("none");
+
+        rod.isReeling = true;
+        Single(world, out _).Doing.Should().Be("fishing_reeling");
+        Single(world, out _).CaughtDisplayName.Should().Be("none");
+
+        // Stale whichFish left by doDoneFishing is invisible while neither catch flag holds.
+        rod.isReeling = false;
+        rod.whichFish = new ItemMetadata("(O)145", "145", "(O)");
+        Single(world, out _).CaughtDisplayName.Should().Be("none", "a stale whichFish is never read without pullingOutOfWater or fishCaught");
+
+        rod.pullingOutOfWater = true;
+        BridgeOtherFarmerTarget pulling = Single(world, out _);
+        pulling.Doing.Should().Be("fishing_caught");
+        pulling.CaughtDisplayName.Should().Be(ExecutionManager.RequireDisplayName("(O)145"));
+
+        rod.pullingOutOfWater = false;
+        rod.fishCaught = true;
+        BridgeOtherFarmerTarget caught = Single(world, out _);
+        caught.Doing.Should().Be("fishing_caught");
+        caught.CaughtDisplayName.Should().Be(ExecutionManager.RequireDisplayName("(O)145"));
+
+        // Putting the fish away clears both flags but leaves whichFish stale; the row reads none again.
+        rod.fishCaught = false;
+        BridgeOtherFarmerTarget done = Single(world, out _);
+        done.Doing.Should().Be("fishing");
+        done.CaughtDisplayName.Should().Be("none");
+    }
+
+    [Fact]
+    public void ABodyWithNoFarmerSpritePublishesNotMeasuredForCaughtDisplayNameToo()
+    {
+        using var world = TargetFamilyCompletenessTests.TargetFamilyWorld.Create();
+        world.StandAt(2, 2);
+        Farmer other = world.PlaceOtherFarmer(OtherFarmerName, x: 3, y: 2, id: OtherFarmerId, farmerSprite: false);
+        var rod = (FishingRod)PutOtherFarmerTool(world, other, typeof(FishingRod), "(T)FishingRod");
+        rod.fishCaught = true;
+        rod.whichFish = new ItemMetadata("(O)145", "145", "(O)");
+        other.UsingTool = true;
+
+        BridgeOtherFarmerTarget row = Single(world, out _);
+
+        row.Doing.Should().Be(FarmhandTargetDiscovery.OtherFarmerNotMeasured);
+        row.CaughtDisplayName.Should().Be(FarmhandTargetDiscovery.OtherFarmerNotMeasured);
     }
 }

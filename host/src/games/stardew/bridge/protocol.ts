@@ -90,6 +90,7 @@ export type {
 };
 
 import {
+  PLAYER_DOING_VALUES,
   PLAYER_STAMINA_BANDS,
   WITNESSED_NPC_EVENT_KINDS,
   WITNESSED_NPC_EVENT_LIMIT,
@@ -3206,14 +3207,14 @@ function isWitnessedNpcEventFact(value: unknown): boolean {
  * One other human player, in the facts that player's own body answers.
  *
  * THE SHAPE IS THE MOD'S `BridgeOtherFarmerTarget`, member for member, and the two closed vocabularies are the engine's
- * own: `facing` is `FacingDirection` (0 up, 1 right, 2 down, 3 left) and `doing` is the first of `UsingTool`,
- * `isEmoting`, `IsSitting()`, `isMoving()` that holds, with `idle` for a body all four answered no about and
- * `not_measured` for a body the engine holds no sprite for. `not_measured` is also what an engine direction outside the
+ * own: `facing` is `FacingDirection` (0 up, 1 right, 2 down, 3 left) and `doing` is the first of `UsingTool` (dispatched
+ * by tool subclass), `isEmoting`, `IsSitting()`, `isMoving()` that holds, with `idle` for a body all four answered no about
+ * and `not_measured` for a body the engine holds no sprite for. `not_measured` is also what an engine direction outside the
  * four publishes, so a value this vocabulary has not met is never translated into one it has.
  *
- * THE SIX LATE MEMBERS ARE `edge_diff_only` (`PLAYER_STATE_POLICY`), and their presence here is not a licensing to print
+ * THE SEVEN LATE MEMBERS ARE `edge_diff_only` (`PLAYER_STATE_POLICY`), and their presence here is not a licensing to print
  * them: `otherFarmerSuffix` renders this row every turn, and `gates/product/check-player-state-scope-policy.mjs` refuses
- * that renderer the moment one of these six names appears in it. The row carries them because the edge queue is fed from
+ * that renderer the moment one of these seven names appears in it. The row carries them because the edge queue is fed from
  * the snapshot; the block does not, because their whole value is the frame they changed on.
  *
  * `playerId` IS THE ADDRESS, AND IT IS THE ONE SPELLING. The rule above used to read "no `targetId`, deliberately: no
@@ -3242,6 +3243,7 @@ function isOtherFarmerFact(value: unknown): boolean {
       "pantsDisplayName",
       "bootsDisplayName",
       "staminaBand",
+      "caughtDisplayName",
       "witnessedNpcEvents",
     ]) &&
     typeof value.playerId === "string" &&
@@ -3261,12 +3263,7 @@ function isOtherFarmerFact(value: unknown): boolean {
     typeof value.heldDisplayName === "string" &&
     value.heldDisplayName.length > 0 &&
     value.heldDisplayName.length <= 256 &&
-    (value.doing === "using_tool" ||
-      value.doing === "emoting" ||
-      value.doing === "sitting" ||
-      value.doing === "walking" ||
-      value.doing === "idle" ||
-      value.doing === "not_measured") &&
+    (PLAYER_DOING_VALUES as readonly string[]).includes(value.doing as string) &&
     typeof value.emote === "string" &&
     value.emote.length > 0 &&
     value.emote.length <= 64 &&
@@ -3277,6 +3274,9 @@ function isOtherFarmerFact(value: unknown): boolean {
     isGarmentDisplayName(value.pantsDisplayName) &&
     isGarmentDisplayName(value.bootsDisplayName) &&
     (PLAYER_STAMINA_BANDS as readonly string[]).includes(value.staminaBand as string) &&
+    typeof value.caughtDisplayName === "string" &&
+    value.caughtDisplayName.length > 0 &&
+    value.caughtDisplayName.length <= 256 &&
     Array.isArray(value.witnessedNpcEvents) &&
     value.witnessedNpcEvents.length <= WITNESSED_NPC_EVENT_LIMIT &&
     value.witnessedNpcEvents.every(isWitnessedNpcEventFact) &&

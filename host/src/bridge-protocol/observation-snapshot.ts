@@ -9,7 +9,7 @@
  * </p>
  */
 
-import type { PLAYER_STAMINA_BANDS, WITNESSED_NPC_EVENT_KINDS } from "../player-state-policy.js";
+import type { PLAYER_DOING_VALUES, PLAYER_STAMINA_BANDS, WITNESSED_NPC_EVENT_KINDS } from "../player-state-policy.js";
 import type { StardewFacingDirection } from "../stardew-facing-directions.generated.js";
 import type { ExecutionState } from "./execution-vocabulary.js";
 
@@ -77,7 +77,7 @@ export type RecipeTargetRow = Readonly<{
 
 export type NpcMarker = "quest" | "special_order" | "dialogue" | "none";
 export type FarmerFacing = StardewFacingDirection | "not_measured";
-export type FarmerDoing = "using_tool" | "emoting" | "sitting" | "walking" | "idle" | "not_measured";
+export type FarmerDoing = (typeof PLAYER_DOING_VALUES)[number];
 /**
  * The discrete exertion band of an other player's body - the only stamina fact that crosses the wire.
  *
@@ -942,6 +942,11 @@ export type Snapshot = Readonly<{
     bootsDisplayName: string;
     /** The discrete exertion band of that body - never the continuous stamina value. */
     staminaBand: OtherFarmerStaminaBand;
+    /**
+     * The fish a rod is pulling out or holding caught, `none` otherwise, or `not_measured` for a body with no farmer
+     * sprite. A moment fact (`edge_diff_only`): only the catch-entry transition is an edge.
+     */
+    caughtDisplayName: string;
     /**
      * The social moments this observation WITNESSED on its own map, each reported once.
      *
