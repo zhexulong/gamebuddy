@@ -13,7 +13,6 @@
     "test:stardew-fixture-scenario-wiring",
     "test:stardew-nogame-subset",
     "test:stardew-snapshot-family-bounds",
-    "test:stardew-soil-itm-canary",
-    "test:voice-protocol"
+    "test:stardew-soil-itm-canary"
   ]
 }

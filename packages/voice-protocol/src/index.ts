@@ -1,6 +1,7 @@
+import { MAX_NDJSON_FRAME_BYTES } from "./constants.js";
+export { MAX_NDJSON_FRAME_BYTES } from "./constants.js";
+
 export const VOICE_PROTOCOL_VERSION = 1;
-/** Maximum encoded NDJSON record size, including its trailing LF. */
-export const MAX_NDJSON_FRAME_BYTES = 64 * 1024;
 export const MAX_VOICE_TEXT_LENGTH = 4_000;
 export const MAX_VOICE_DIRECTION_LENGTH = 1_000;
 

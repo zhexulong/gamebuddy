@@ -1,4 +1,4 @@
-import { MAX_NDJSON_FRAME_BYTES } from "./index.js";
+import { MAX_NDJSON_FRAME_BYTES } from "./constants.js";
 
 /**
  * Protocol v2 line contract — frozen Slice 1 surface.
