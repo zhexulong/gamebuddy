@@ -549,18 +549,23 @@ test("bindChatPresetOverride persists an overridden arm binding in the real Host
     return;
   }
   const [
-    { createCompanionRuntime: _unused, resolveRuntimePaths },
+    { bindWindowsStaleLockReclaimer },
+    { createBuildWindowsStaleLockReclaimer },
+    { resolveRuntimePaths },
     { seedDefaultCompanionIntoFreshRuntimeRoot },
     { createPresetStore },
     { createPresetBindingStore },
     { resolveTavernPaths },
   ] = await Promise.all([
+    loadHostTestModule("path-lock.js"),
+    loadHostTestModule("windows-stale-lock-reclaimer/index.js"),
     loadHostTestModule("runtime.js"),
     loadHostTestModule("tavern/default-companion-seed.js"),
     loadHostTestModule("tavern/preset-store.js"),
     loadHostTestModule("tavern/preset-binding.js"),
     loadHostTestModule("tavern/tavern-paths.js"),
   ]);
+  bindWindowsStaleLockReclaimer(await createBuildWindowsStaleLockReclaimer());
   const root = await mkdtemp(join(tmpdir(), "gb-rubric-chat-seam-real-"));
   try {
     const identity = {
