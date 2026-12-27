@@ -18,6 +18,7 @@ import {
   SAMPLING_TEMPERATURE_MAX,
   SAMPLING_TEMPERATURE_OUT_OF_RANGE,
   VOICE_CLOUD_TTS_DISCLOSURE_VERSION,
+  VOICE_MIC_DISCLOSURE_VERSION,
 } from "./player-preference-store.js";
 import { MAX_GAME_PROMPT_ADDITION_CHARS } from "../tavern/browser-contract/index.js";
 
@@ -50,6 +51,10 @@ test("player preference defaults to unconfigured and projects one record with ex
       consent: "undecided",
       decidedAtMs: null,
       outputDevice: null,
+      inputDevice: null,
+      micDisclosureVersion: null,
+      micConsent: "undecided",
+      micDecidedAtMs: null,
       persona: null,
       paced: false,
       gamePromptAddition: "",
@@ -75,10 +80,14 @@ test("player preference defaults to unconfigured and projects one record with ex
       "decidedAtMs",
       "disclosureVersion",
       "gamePromptAddition",
+      "inputDevice",
       "localEmbeddingEnabled",
       "locale",
       "memoryCollectionConsent",
       "memoryCollectionDecidedAtMs",
+      "micConsent",
+      "micDecidedAtMs",
+      "micDisclosureVersion",
       "outputDevice",
       "paced",
       "persona",
@@ -192,6 +201,192 @@ test("output device selection round-trips and rejects malformed endpoints", asyn
         /invalid_player_preference_update/u,
       );
     }
+  });
+});
+
+test("input device selection accepts wavein, wasapi and null and rejects malformed endpoints", async () => {
+  await withStore(async (path, store) => {
+    assert.equal((await store.read()).inputDevice, null);
+
+    const wavein = await store.update(0, { action: "setInputDevice", inputDevice: "wavein:0" });
+    assert.equal(wavein.inputDevice, "wavein:0");
+    assert.equal(wavein.consent, "undecided");
+    assert.equal(wavein.micConsent, "undecided");
+    assert.equal(wavein.micDecidedAtMs, null);
+
+    const wasapiId = "wasapi:{0.0.0.00000000}.{microphone-device_1}";
+    const wasapi = await store.update(wavein.revision, { action: "setInputDevice", inputDevice: wasapiId });
+    assert.equal(wasapi.inputDevice, wasapiId);
+    assert.equal((await new PlayerPreferenceStore(path).read()).inputDevice, wasapiId);
+
+    const cleared = await store.update(wasapi.revision, { action: "setInputDevice", inputDevice: null });
+    assert.equal(cleared.inputDevice, null);
+
+    for (const inputDevice of [
+      "default",
+      "wavein:",
+      "wavein:12345",
+      "wavein:abcd",
+      "wasapi:",
+      `wasapi:${"a".repeat(129)}`,
+      "wasapi:has space",
+      "WASAPI:device",
+      "",
+      42,
+    ]) {
+      await assert.rejects(
+        store.update(cleared.revision, { action: "setInputDevice", inputDevice } as never),
+        /invalid_player_preference_update/u,
+        `expected ${JSON.stringify(inputDevice)} to be refused`,
+      );
+    }
+    assert.equal((await store.read()).inputDevice, null, "a refused write leaves the record untouched");
+  });
+});
+
+test("mic consent is independent from cloud TTS consent and updates under the shared revision CAS", async () => {
+  await withStore(async (path, store) => {
+    const cloudAccepted = await store.update(0, {
+      action: "accept",
+      disclosureVersion: VOICE_CLOUD_TTS_DISCLOSURE_VERSION,
+    });
+    assert.equal(cloudAccepted.consent, "accepted");
+    assert.equal(cloudAccepted.micConsent, "undecided", "cloud TTS acceptance never implies mic acceptance");
+    assert.equal(cloudAccepted.micDisclosureVersion, null);
+    assert.equal(cloudAccepted.micDecidedAtMs, null);
+
+    await assert.rejects(
+      store.update(0, { action: "acceptMicConsent", disclosureVersion: VOICE_MIC_DISCLOSURE_VERSION }),
+      PlayerPreferenceRevisionConflict,
+    );
+    const micAccepted = await store.update(cloudAccepted.revision, {
+      action: "acceptMicConsent",
+      disclosureVersion: VOICE_MIC_DISCLOSURE_VERSION,
+    });
+    assert.equal(micAccepted.micConsent, "accepted");
+    assert.equal(micAccepted.micDisclosureVersion, VOICE_MIC_DISCLOSURE_VERSION);
+    assert.equal(typeof micAccepted.micDecidedAtMs, "number");
+    assert.equal(micAccepted.consent, "accepted", "mic acceptance does not rewrite cloud TTS consent");
+    assert.equal((await new PlayerPreferenceStore(path).read()).micConsent, "accepted");
+
+    const cloudRevoked = await store.update(micAccepted.revision, { action: "revoke" });
+    assert.equal(cloudRevoked.consent, "revoked");
+    assert.equal(cloudRevoked.micConsent, "accepted", "revoking cloud TTS preserves mic consent");
+
+    const micRevoked = await store.update(cloudRevoked.revision, { action: "revokeMicConsent" });
+    assert.equal(micRevoked.micConsent, "revoked");
+    assert.equal(micRevoked.micDisclosureVersion, VOICE_MIC_DISCLOSURE_VERSION);
+    assert.ok(micRevoked.micDecidedAtMs! >= micAccepted.micDecidedAtMs!);
+    assert.equal(micRevoked.consent, "revoked", "mic revocation does not rewrite cloud TTS consent");
+
+    const fresh = new PlayerPreferenceStore(join(path, "..", "fresh.json"));
+    const freshAccepted = await fresh.update(0, {
+      action: "acceptMicConsent",
+      disclosureVersion: VOICE_MIC_DISCLOSURE_VERSION,
+    });
+    assert.equal(freshAccepted.micConsent, "accepted");
+    assert.equal(freshAccepted.consent, "undecided", "mic acceptance never implies cloud TTS acceptance");
+
+    const freshRevoked = await new PlayerPreferenceStore(join(path, "..", "revoked.json")).update(0, {
+      action: "revokeMicConsent",
+    });
+    assert.equal(freshRevoked.micConsent, "revoked");
+    assert.equal(freshRevoked.micDisclosureVersion, null);
+    assert.equal(typeof freshRevoked.micDecidedAtMs, "number");
+
+    for (const update of [
+      { action: "acceptMicConsent" },
+      { action: "acceptMicConsent", disclosureVersion: VOICE_CLOUD_TTS_DISCLOSURE_VERSION },
+      { action: "acceptMicConsent", disclosureVersion: VOICE_MIC_DISCLOSURE_VERSION, extra: true },
+      { action: "revokeMicConsent", extra: true },
+    ]) {
+      await assert.rejects(
+        store.update(micRevoked.revision, update as never),
+        /invalid_player_preference_update/u,
+        `expected ${JSON.stringify(update)} to be refused`,
+      );
+    }
+    assert.equal((await store.read()).micConsent, "revoked");
+  });
+});
+
+test("a legacy preference without the four new fields loads with documented defaults and preserves existing fields", async () => {
+  await withStore(async (path, store) => {
+    await mkdir(join(path, ".."), { recursive: true });
+    await writeFile(
+      path,
+      JSON.stringify({
+        schemaVersion: 1,
+        revision: 4,
+        locale: "en-US",
+        disclosureVersion: VOICE_CLOUD_TTS_DISCLOSURE_VERSION,
+        consent: "accepted",
+        decidedAtMs: 1_700_000_000_123,
+        outputDevice: "waveout:3",
+        persona: "soft_maid",
+        paced: true,
+        gamePromptAddition: "收完土豆再去矿洞。",
+        appearance: "dark",
+        brandIconVariant: "dots",
+        uiLocale: "zh-CN",
+        localEmbeddingEnabled: false,
+        memoryCollectionConsent: "revoked",
+        memoryCollectionDecidedAtMs: 1_700_000_000_456,
+        autoCurateMemories: true,
+        samplingTemperature: 0.25,
+      }),
+    );
+
+    const loaded = await store.read();
+    assert.equal(loaded.inputDevice, null);
+    assert.equal(loaded.micDisclosureVersion, null);
+    assert.equal(loaded.micConsent, "undecided");
+    assert.equal(loaded.micDecidedAtMs, null);
+    assert.equal(loaded.outputDevice, "waveout:3");
+    assert.equal(loaded.consent, "accepted");
+    assert.equal(loaded.persona, "soft_maid");
+    assert.equal(loaded.brandIconVariant, "dots");
+    assert.equal(loaded.paced, true);
+    assert.equal(loaded.gamePromptAddition, "收完土豆再去矿洞。");
+    assert.equal(loaded.appearance, "dark");
+    assert.equal(loaded.uiLocale, "zh-CN");
+    assert.equal(loaded.localEmbeddingEnabled, false);
+    assert.equal(loaded.memoryCollectionConsent, "revoked");
+    assert.equal(loaded.memoryCollectionDecidedAtMs, 1_700_000_000_456);
+    assert.equal(loaded.autoCurateMemories, true);
+    assert.equal(loaded.samplingTemperature, 0.25);
+
+    const written = await store.update(loaded.revision, {
+      action: "setInputDevice",
+      inputDevice: "wavein:2",
+    });
+    assert.equal(written.revision, 5);
+    assert.equal(written.inputDevice, "wavein:2");
+    assert.equal(written.outputDevice, "waveout:3");
+  });
+});
+
+test("malformed or inconsistent new preference fields are refused when present", async () => {
+  await withStore(async (path, store) => {
+    await store.update(0, { action: "setLocale", locale: "en-US" });
+    const stored = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+    for (const overrides of [
+      { inputDevice: "default" },
+      { inputDevice: "wavein:12345" },
+      { inputDevice: 7 },
+      { micDisclosureVersion: "other-mic-v1" },
+      { micConsent: "maybe" },
+      { micConsent: "accepted", micDisclosureVersion: null, micDecidedAtMs: 1 },
+      { micConsent: "accepted", micDisclosureVersion: VOICE_MIC_DISCLOSURE_VERSION, micDecidedAtMs: null },
+      { micConsent: "undecided", micDecidedAtMs: 1 },
+      { micConsent: "undecided", micDisclosureVersion: VOICE_MIC_DISCLOSURE_VERSION },
+      { micConsent: "revoked", micDecidedAtMs: null },
+    ]) {
+      await writeFile(path, JSON.stringify({ ...stored, ...overrides }));
+      await assert.rejects(store.read(), /invalid_player_preference_store/u, JSON.stringify(overrides));
+    }
+    await writeFile(path, JSON.stringify(stored));
+    assert.equal((await store.read()).locale, "en-US");
   });
 });
 

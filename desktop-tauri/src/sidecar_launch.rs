@@ -2094,6 +2094,33 @@ mod tests {
         install_generation(scratch, &runtime, script.as_bytes(), GENERATION)
     }
 
+    fn install_voice_admission(generation: &InstalledGeneration, entry_bytes: &[u8]) {
+        let voice_root = generation.generation_root.join("voice");
+        fs::create_dir_all(&voice_root).unwrap();
+        fs::write(voice_root.join("entry.mjs"), entry_bytes).unwrap();
+        let protocol_bytes = b"export const protocol = 1;\n";
+        fs::write(voice_root.join("protocol.mjs"), protocol_bytes).unwrap();
+        let admission = json!({
+            "schema": voice_supervisor::VOICE_GATEWAY_ADMISSION_SCHEMA,
+            "generation": generation.generation,
+            "inventoryDigest": generation.inventory_digest,
+            "entryPath": "voice/entry.mjs",
+            "entrySha256": sha256_hex(entry_bytes),
+            "protocolPath": "voice/protocol.mjs",
+            "protocolSha256": sha256_hex(protocol_bytes),
+            "nodeVersion": voice_supervisor::VOICE_GATEWAY_NODE_VERSION,
+            "platform": voice_supervisor::VOICE_GATEWAY_PLATFORM,
+            "arch": voice_supervisor::VOICE_GATEWAY_ARCH,
+        });
+        fs::write(
+            generation
+                .generation_root
+                .join(voice_supervisor::VOICE_GATEWAY_ADMISSION_FILE_NAME),
+            serde_json::to_vec(&admission).unwrap(),
+        )
+        .unwrap();
+    }
+
     fn controlled_environment(scratch: &Scratch) -> BTreeMap<String, String> {
         let mut environment = BTreeMap::new();
         environment.insert(
@@ -2599,6 +2626,24 @@ process.stdin.once("data", () => {
 });
 "#;
 
+    const MOCK_VOICE_ENV_SCRIPT: &str = r#"
+import fs from "node:fs";
+import path from "node:path";
+const keys = [
+  "GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION",
+  "GAMEBUDDY_VOICE_CAPTURE_ADMISSION",
+  "GAMEBUDDY_WINDOWS_INPUT_DEVICE",
+  "GAMEBUDDY_WINDOWS_OUTPUT_DEVICE",
+  "GAMEBUDDY_MIMO_PERSONA",
+];
+const env = {};
+for (const key of keys) if (process.env[key] !== undefined) env[key] = process.env[key];
+fs.mkdirSync(process.env.TEMP, { recursive: true });
+fs.writeFileSync(path.join(process.env.TEMP, "voice-env.json"), JSON.stringify({ pid: process.pid, env }));
+process.stdin.resume();
+setInterval(() => {}, 1000);
+"#;
+
     #[cfg(windows)]
     fn process_is_gone(pid: u32, timeout_ms: u32) -> bool {
         use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
@@ -2652,6 +2697,107 @@ process.stdin.once("data", () => {
         });
         let plan = plan_startup(&request, &mut slot);
         (plan, slot)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn legacy_seven_key_preference_launches_voice_before_host_in_sidecar_startup() {
+        let scratch = Scratch::new("voice-legacy-preference");
+        scratch.write_deployment_manifest();
+        let generation = mock_generation(&scratch, MOCK_SUCCESS_SCRIPT);
+        install_voice_admission(&generation, MOCK_VOICE_ENV_SCRIPT.as_bytes());
+        let layout = scratch.layout();
+        let settings = layout.data_root().join("settings");
+        fs::create_dir_all(&settings).unwrap();
+        let legacy_preference = json!({
+            "schemaVersion": 1,
+            "revision": 3,
+            "disclosureVersion": voice_supervisor::VOICE_DISCLOSURE_CONTRACT,
+            "consent": "accepted",
+            "decidedAtMs": 1_700_000_000_123_i64,
+            "outputDevice": "waveout:2",
+            "persona": null,
+        });
+        fs::write(
+            settings.join("player-preference.json"),
+            serde_json::to_vec(&legacy_preference).unwrap(),
+        )
+        .unwrap();
+        let program = scratch.program_text();
+        let local = scratch.local_text();
+        let discovery = scratch.root.join("no-discovery.json");
+        let environment = controlled_environment(&scratch);
+        let environment_lookup = |name: &str| environment.get(name).cloned();
+        let process_matches = |_: u32, _: u64| false;
+        let request = StartupRequest {
+            program_root: Some(&program),
+            local_application_data: Some(&local),
+            discovery_path: Some(&discovery),
+            registration_error: None,
+            now_unix_ms: 1_700_000_010_000,
+            environment: &environment_lookup,
+            process_matches: &process_matches,
+            timeouts: LaunchTimeouts {
+                silence_timeout: Duration::from_secs(5),
+                ceiling_timeout: Duration::from_secs(10),
+                handoff_timeout: Duration::from_secs(5),
+            },
+        };
+        let mut slot = Some(SidecarProcess {
+            job: JobObject::new_kill_on_close().expect("create test job object"),
+            child: None,
+            host_stdin: None,
+            voice_gateway: None,
+            shutdown_deadlines: None,
+        });
+        let plan = plan_startup(&request, &mut slot);
+        match plan {
+            StartupPlan::BootstrapReady { .. } => {}
+            StartupPlan::ErrorHtml(html) => panic!("expected BootstrapReady, got: {html}"),
+        }
+        let env_path = scratch.root.join("Temp").join("voice-env.json");
+        for _ in 0..200 {
+            if env_path.is_file() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let observed: Value = serde_json::from_slice(
+            &fs::read(&env_path).expect("voice gateway wrote its launch environment before host"),
+        )
+        .unwrap();
+        assert_eq!(
+            observed["env"]["GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"],
+            json!(voice_supervisor::VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE)
+        );
+        assert!(
+            observed["env"]
+                .get("GAMEBUDDY_VOICE_CAPTURE_ADMISSION")
+                .is_none()
+        );
+        assert!(
+            observed["env"]
+                .get("GAMEBUDDY_WINDOWS_INPUT_DEVICE")
+                .is_none()
+        );
+        assert_eq!(
+            observed["env"]["GAMEBUDDY_WINDOWS_OUTPUT_DEVICE"],
+            json!("waveout:2")
+        );
+        let voice_pid = observed["pid"]
+            .as_u64()
+            .and_then(|pid| u32::try_from(pid).ok())
+            .expect("voice pid fits u32");
+        let host_pid = slot.as_ref().unwrap().child.as_ref().unwrap().id();
+        drop(slot.take());
+        assert!(
+            process_is_gone(voice_pid, 5_000),
+            "voice process {voice_pid} survived SidecarProcess drop"
+        );
+        assert!(
+            process_is_gone(host_pid, 5_000),
+            "host process {host_pid} survived SidecarProcess drop"
+        );
     }
 
     #[cfg(windows)]

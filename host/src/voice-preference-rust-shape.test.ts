@@ -100,6 +100,11 @@ function loadRecordShape(): Readonly<{ writerKeys: string[]; consumedKeys: strin
 
 test("every key the Rust voice supervisor consumes is stored by the Host preference writer", () => {
   const { writerKeys, consumedKeys } = loadRecordShape();
+  assert.equal(
+    consumedKeys.length,
+    11,
+    `player_preference_consumed_key_count_drift: expected 11 consumed keys, found ${consumedKeys.length}`,
+  );
   const missing = consumedKeysMissingFromWriter(consumedKeys, writerKeys);
   assert.deepEqual(missing, [], playerPreferenceRecordShapeDrift(missing, writerSourcePath));
 });

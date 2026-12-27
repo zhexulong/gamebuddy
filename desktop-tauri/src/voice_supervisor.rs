@@ -13,7 +13,8 @@ use crate::update::is_ordinary_file;
 pub(crate) const INVALID_PLAYER_PREFERENCE_STORE_CODE: &str = "invalid_player_preference_store";
 pub(crate) const VOICE_PREFERENCE_SCHEMA_VERSION: i64 = 1;
 pub(crate) const VOICE_DISCLOSURE_CONTRACT: &str = "mimo-cloud-tts-v1";
-pub(crate) const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 7] = [
+pub(crate) const VOICE_MIC_DISCLOSURE_CONTRACT: &str = "mic-open-v1";
+pub(crate) const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 11] = [
     "schemaVersion",
     "revision",
     "disclosureVersion",
@@ -21,6 +22,16 @@ pub(crate) const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 7] = [
     "decidedAtMs",
     "outputDevice",
     "persona",
+    "inputDevice",
+    "micDisclosureVersion",
+    "micConsent",
+    "micDecidedAtMs",
+];
+const VOICE_PREFERENCE_DEFAULTED_WHEN_ABSENT_KEYS: [&str; 4] = [
+    "inputDevice",
+    "micDisclosureVersion",
+    "micConsent",
+    "micDecidedAtMs",
 ];
 
 pub(crate) const VOICE_GATEWAY_TOKEN_MIN_LENGTH: usize = 16;
@@ -28,6 +39,7 @@ pub(crate) const VOICE_GATEWAY_TOKEN_MAX_LENGTH: usize = 256;
 pub(crate) const VOICE_OWNER_WATCH_PRELOAD: &str =
     "data:text/javascript,process.stdin.on('end',()=>process.exit(0)).resume()";
 pub(crate) const VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE: &str = "desktop-consent-v1";
+pub(crate) const VOICE_CAPTURE_ADMISSION_ENV_VALUE: &str = "desktop-mic-consent-v1";
 pub(crate) const VOICE_OPERATOR_CREDENTIAL_KEYS: [&str; 2] = ["MIMO_API_KEY", "GROQ_API_KEY"];
 pub(crate) const VOICE_OUTPUT_DEVICE_DEFAULT: &str = "default";
 
@@ -38,7 +50,7 @@ pub(crate) const VOICE_LAUNCH_START_FAILED_CODE: &str = "voice_gateway_start_fai
 pub(crate) const RETAINED_VOICE_VERDICTS: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum VoiceCloudTtsConsent {
+pub(crate) enum ConsentState {
     Undecided,
     Accepted,
     Revoked,
@@ -46,16 +58,27 @@ pub(crate) enum VoiceCloudTtsConsent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct VoicePreference {
-    pub(crate) consent: VoiceCloudTtsConsent,
+    pub(crate) consent: ConsentState,
     pub(crate) disclosure_version: Option<String>,
     pub(crate) revision: i64,
     pub(crate) output_device: Option<String>,
+    pub(crate) input_device: Option<String>,
+    pub(crate) mic_disclosure_version: Option<String>,
+    pub(crate) mic_consent: ConsentState,
     pub(crate) persona: Option<String>,
 }
 
 impl VoicePreference {
     pub(crate) fn cloud_tts_admitted(&self) -> bool {
-        self.consent == VoiceCloudTtsConsent::Accepted
+        self.consent == ConsentState::Accepted
+    }
+
+    pub(crate) fn mic_admitted(&self) -> bool {
+        self.mic_consent == ConsentState::Accepted
+    }
+
+    pub(crate) fn gateway_admitted(&self) -> bool {
+        self.cloud_tts_admitted() || self.mic_admitted()
     }
 
     pub(crate) fn selected_output_device(&self) -> &str {
@@ -66,10 +89,13 @@ impl VoicePreference {
 
     fn undecided() -> Self {
         Self {
-            consent: VoiceCloudTtsConsent::Undecided,
+            consent: ConsentState::Undecided,
             disclosure_version: None,
             revision: 0,
             output_device: None,
+            input_device: None,
+            mic_disclosure_version: None,
+            mic_consent: ConsentState::Undecided,
             persona: None,
         }
     }
@@ -120,6 +146,20 @@ fn is_valid_preference_output_device(value: &str) -> bool {
     (1..=4).contains(&suffix.len()) && suffix.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+fn is_valid_preference_input_device(value: &str) -> bool {
+    if let Some(suffix) = value.strip_prefix("wavein:") {
+        return (1..=4).contains(&suffix.len()) && suffix.bytes().all(|byte| byte.is_ascii_digit());
+    }
+    if let Some(suffix) = value.strip_prefix("wasapi:") {
+        return (1..=128).contains(&suffix.len())
+            && suffix.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric()
+                    || matches!(byte, b'_' | b'.' | b'{' | b'}' | b':' | b'-')
+            });
+    }
+    false
+}
+
 fn valid_gateway_token(value: &str) -> bool {
     (VOICE_GATEWAY_TOKEN_MIN_LENGTH..=VOICE_GATEWAY_TOKEN_MAX_LENGTH).contains(&value.len())
         && value
@@ -151,6 +191,9 @@ pub(crate) fn project_voice_preference(
             .ok_or_else(|| VoicePreferenceRefusal::new(format!("missing_field:{name}")))
     };
     for key in VOICE_PREFERENCE_CONSUMED_KEYS {
+        if !object.contains_key(key) && VOICE_PREFERENCE_DEFAULTED_WHEN_ABSENT_KEYS.contains(&key) {
+            continue;
+        }
         let _ = required(key)?;
     }
 
@@ -173,9 +216,9 @@ pub(crate) fn project_voice_preference(
 
     let consent = match required("consent")? {
         Value::String(text) => match text.as_str() {
-            "undecided" => VoiceCloudTtsConsent::Undecided,
-            "accepted" => VoiceCloudTtsConsent::Accepted,
-            "revoked" => VoiceCloudTtsConsent::Revoked,
+            "undecided" => ConsentState::Undecided,
+            "accepted" => ConsentState::Accepted,
+            "revoked" => ConsentState::Revoked,
             _ => return Err(VoicePreferenceRefusal::new("invalid_consent")),
         },
         _ => return Err(VoicePreferenceRefusal::new("invalid_consent")),
@@ -191,17 +234,17 @@ pub(crate) fn project_voice_preference(
         ),
     };
 
-    if consent == VoiceCloudTtsConsent::Undecided
+    if consent == ConsentState::Undecided
         && (disclosure_version.is_some() || decided_at_ms.is_some())
     {
         return Err(VoicePreferenceRefusal::new("consent_evidence_mismatch"));
     }
-    if consent == VoiceCloudTtsConsent::Accepted
+    if consent == ConsentState::Accepted
         && disclosure_version.as_deref() != Some(VOICE_DISCLOSURE_CONTRACT)
     {
         return Err(VoicePreferenceRefusal::new("consent_evidence_mismatch"));
     }
-    if consent != VoiceCloudTtsConsent::Undecided && decided_at_ms.is_none() {
+    if consent != ConsentState::Undecided && decided_at_ms.is_none() {
         return Err(VoicePreferenceRefusal::new("consent_evidence_mismatch"));
     }
 
@@ -217,11 +260,65 @@ pub(crate) fn project_voice_preference(
         _ => return Err(VoicePreferenceRefusal::new("invalid_persona")),
     };
 
+    let input_device = match object.get("inputDevice") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) if is_valid_preference_input_device(text) => Some(text.clone()),
+        _ => return Err(VoicePreferenceRefusal::new("invalid_input_device")),
+    };
+
+    let mic_disclosure_version = match object.get("micDisclosureVersion") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) if text == VOICE_MIC_DISCLOSURE_CONTRACT => Some(text.clone()),
+        _ => {
+            return Err(VoicePreferenceRefusal::new(
+                "invalid_mic_disclosure_version",
+            ));
+        }
+    };
+
+    let mic_consent = match object.get("micConsent") {
+        None => ConsentState::Undecided,
+        Some(Value::String(text)) => match text.as_str() {
+            "undecided" => ConsentState::Undecided,
+            "accepted" => ConsentState::Accepted,
+            "revoked" => ConsentState::Revoked,
+            _ => return Err(VoicePreferenceRefusal::new("invalid_mic_consent")),
+        },
+        Some(_) => return Err(VoicePreferenceRefusal::new("invalid_mic_consent")),
+    };
+
+    let mic_decided_at_ms = match object.get("micDecidedAtMs") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(
+            value
+                .as_i64()
+                .filter(|decided| *decided >= 0)
+                .ok_or_else(|| VoicePreferenceRefusal::new("invalid_mic_decided_at_ms"))?,
+        ),
+    };
+
+    if mic_consent == ConsentState::Undecided
+        && (mic_disclosure_version.is_some() || mic_decided_at_ms.is_some())
+    {
+        return Err(VoicePreferenceRefusal::new("mic_consent_evidence_mismatch"));
+    }
+    if mic_consent == ConsentState::Accepted
+        && mic_disclosure_version.as_deref() != Some(VOICE_MIC_DISCLOSURE_CONTRACT)
+    {
+        return Err(VoicePreferenceRefusal::new("mic_consent_evidence_mismatch"));
+    }
+    if mic_consent != ConsentState::Undecided && mic_decided_at_ms.is_none() {
+        return Err(VoicePreferenceRefusal::new("mic_consent_evidence_mismatch"));
+    }
+
     Ok(VoicePreference {
         consent,
         disclosure_version,
         revision,
         output_device,
+        input_device,
+        mic_disclosure_version,
+        mic_consent,
         persona,
     })
 }
@@ -272,6 +369,7 @@ pub(crate) enum VoiceGatewayError {
     InvalidToken,
     InvalidPersona,
     InvalidOutputDevice,
+    InvalidInputDevice,
     MissingRequiredEnvironment(&'static str),
 }
 
@@ -291,6 +389,9 @@ impl fmt::Display for VoiceGatewayError {
             Self::InvalidOutputDevice => {
                 formatter.write_str("Output device must be `default` or `waveout:N`.")
             }
+            Self::InvalidInputDevice => {
+                formatter.write_str("Input device must be `wavein:N` or `wasapi:<id>`.")
+            }
             Self::MissingRequiredEnvironment(name) => {
                 write!(formatter, "Missing required environment variable: {name}")
             }
@@ -300,6 +401,15 @@ impl fmt::Display for VoiceGatewayError {
 
 impl std::error::Error for VoiceGatewayError {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct VoiceGatewayLaunchOptions<'a> {
+    pub(crate) cloud_tts_admitted: bool,
+    pub(crate) capture_admitted: bool,
+    pub(crate) persona: Option<&'a str>,
+    pub(crate) output_device: &'a str,
+    pub(crate) input_device: Option<&'a str>,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct VoiceGatewayLaunchPlan {
     node_path: PathBuf,
@@ -307,8 +417,10 @@ pub(crate) struct VoiceGatewayLaunchPlan {
     port: u16,
     token: String,
     cloud_tts_admitted: bool,
+    capture_admitted: bool,
     persona: Option<String>,
     output_device: String,
+    input_device: Option<String>,
 }
 
 impl fmt::Debug for VoiceGatewayLaunchPlan {
@@ -320,8 +432,10 @@ impl fmt::Debug for VoiceGatewayLaunchPlan {
             .field("port", &self.port)
             .field("token", &"<redacted>")
             .field("cloud_tts_admitted", &self.cloud_tts_admitted)
+            .field("capture_admitted", &self.capture_admitted)
             .field("persona", &self.persona)
             .field("output_device", &self.output_device)
+            .field("input_device", &self.input_device)
             .finish()
     }
 }
@@ -332,10 +446,15 @@ impl VoiceGatewayLaunchPlan {
         entry_path: impl AsRef<Path>,
         port: u16,
         token: &str,
-        cloud_tts_admitted: bool,
-        persona: Option<&str>,
-        output_device: &str,
+        options: VoiceGatewayLaunchOptions<'_>,
     ) -> Result<Self, VoiceGatewayError> {
+        let VoiceGatewayLaunchOptions {
+            cloud_tts_admitted,
+            capture_admitted,
+            persona,
+            output_device,
+            input_device,
+        } = options;
         let node_path = node_path.as_ref();
         let entry_path = entry_path.as_ref();
         let node_qualified = node_path
@@ -366,14 +485,21 @@ impl VoiceGatewayLaunchPlan {
         if !valid_gateway_output_device(output_device) {
             return Err(VoiceGatewayError::InvalidOutputDevice);
         }
+        if let Some(input_device) = input_device
+            && !is_valid_preference_input_device(input_device)
+        {
+            return Err(VoiceGatewayError::InvalidInputDevice);
+        }
         Ok(Self {
             node_path: node_path.to_path_buf(),
             entry_path: entry_path.to_path_buf(),
             port,
             token: token.to_owned(),
             cloud_tts_admitted,
+            capture_admitted,
             persona: persona.map(str::to_owned),
             output_device: output_device.to_owned(),
+            input_device: input_device.map(str::to_owned),
         })
     }
 
@@ -393,12 +519,20 @@ impl VoiceGatewayLaunchPlan {
         self.cloud_tts_admitted
     }
 
+    pub(crate) fn capture_admitted(&self) -> bool {
+        self.capture_admitted
+    }
+
     pub(crate) fn persona(&self) -> Option<&str> {
         self.persona.as_deref()
     }
 
     pub(crate) fn output_device(&self) -> &str {
         &self.output_device
+    }
+
+    pub(crate) fn input_device(&self) -> Option<&str> {
+        self.input_device.as_deref()
     }
 
     pub(crate) fn arguments(&self) -> String {
@@ -437,6 +571,18 @@ impl VoiceGatewayLaunchPlan {
             if let Some(persona) = &self.persona {
                 values.insert("GAMEBUDDY_MIMO_PERSONA".to_owned(), persona.clone());
             }
+        }
+        if self.capture_admitted {
+            values.insert(
+                "GAMEBUDDY_VOICE_CAPTURE_ADMISSION".to_owned(),
+                VOICE_CAPTURE_ADMISSION_ENV_VALUE.to_owned(),
+            );
+        }
+        if let Some(input_device) = &self.input_device {
+            values.insert(
+                "GAMEBUDDY_WINDOWS_INPUT_DEVICE".to_owned(),
+                input_device.clone(),
+            );
         }
         for key in VOICE_OPERATOR_CREDENTIAL_KEYS {
             if let Some(value) = lookup(key)
@@ -771,6 +917,32 @@ pub(crate) struct VoiceGatewayStartup<'a> {
     pub(crate) now_unix_ms: i64,
 }
 
+pub(crate) fn configure_voice_gateway_launch(
+    preference: &VoicePreference,
+    node_path: &Path,
+    entry_path: &Path,
+    port: u16,
+    token: &str,
+) -> Result<Option<VoiceGatewayLaunchPlan>, VoiceGatewayError> {
+    if !preference.gateway_admitted() {
+        return Ok(None);
+    }
+    VoiceGatewayLaunchPlan::new(
+        node_path,
+        entry_path,
+        port,
+        token,
+        VoiceGatewayLaunchOptions {
+            cloud_tts_admitted: preference.cloud_tts_admitted(),
+            capture_admitted: preference.mic_admitted(),
+            persona: preference.persona.as_deref(),
+            output_device: preference.selected_output_device(),
+            input_device: preference.input_device.as_deref(),
+        },
+    )
+    .map(Some)
+}
+
 pub(crate) fn start_voice_gateway_on_startup(
     startup: VoiceGatewayStartup<'_>,
     environment: &dyn Fn(&str) -> Option<String>,
@@ -803,7 +975,7 @@ pub(crate) fn start_voice_gateway_on_startup(
             return (None, Vec::new());
         }
     };
-    if !preference.cloud_tts_admitted() {
+    if !preference.gateway_admitted() {
         return (None, Vec::new());
     }
     let Some(port) = pick_free_loopback_port() else {
@@ -814,16 +986,15 @@ pub(crate) fn start_voice_gateway_on_startup(
         write_voice_launch_start_failed(operational_root, now_unix_ms);
         return (None, Vec::new());
     };
-    let plan = match VoiceGatewayLaunchPlan::new(
+    let plan = match configure_voice_gateway_launch(
+        &preference,
         node_path,
         admission.entry_path(),
         port,
         &token,
-        true,
-        preference.persona.as_deref(),
-        preference.selected_output_device(),
     ) {
-        Ok(plan) => plan,
+        Ok(Some(plan)) => plan,
+        Ok(None) => return (None, Vec::new()),
         Err(_) => {
             write_voice_launch_refused(
                 operational_root,
@@ -860,12 +1031,16 @@ pub(crate) fn start_voice_gateway_on_startup(
         (GAMEBUDDY_VOICE_TOKEN_ENV.to_owned(), voice_token),
     ];
     eprintln!(
-        "{{\"event\":\"voice_gateway_started\",\"cloudTtsAdmitted\":{},\"persona\":{},\"outputDevice\":\"{}\",\"protocol\":\"{}\",\"entry\":\"{}\"}}",
+        "{{\"event\":\"voice_gateway_started\",\"cloudTtsAdmitted\":{},\"captureAdmitted\":{},\"persona\":{},\"outputDevice\":\"{}\",\"inputDevice\":{},\"protocol\":\"{}\",\"entry\":\"{}\"}}",
         plan.cloud_tts_admitted(),
+        plan.capture_admitted(),
         plan.persona()
             .map(|value| format!("\"{value}\""))
             .unwrap_or_else(|| "null".to_owned()),
         plan.output_device(),
+        plan.input_device()
+            .map(|value| format!("\"{value}\""))
+            .unwrap_or_else(|| "null".to_owned()),
         admission
             .protocol_path()
             .file_name()
@@ -916,6 +1091,15 @@ mod tests {
     }
 
     fn accepted_preference_json() -> Value {
+        let mut value = legacy_seven_key_preference_json();
+        value["inputDevice"] = Value::Null;
+        value["micDisclosureVersion"] = Value::Null;
+        value["micConsent"] = json!("undecided");
+        value["micDecidedAtMs"] = Value::Null;
+        value
+    }
+
+    fn legacy_seven_key_preference_json() -> Value {
         json!({
             "schemaVersion": 1,
             "revision": 7,
@@ -931,6 +1115,22 @@ mod tests {
         serde_json::to_vec(&value).unwrap()
     }
 
+    fn launch_options<'a>(
+        cloud_tts_admitted: bool,
+        capture_admitted: bool,
+        persona: Option<&'a str>,
+        output_device: &'a str,
+        input_device: Option<&'a str>,
+    ) -> VoiceGatewayLaunchOptions<'a> {
+        VoiceGatewayLaunchOptions {
+            cloud_tts_admitted,
+            capture_admitted,
+            persona,
+            output_device,
+            input_device,
+        }
+    }
+
     #[test]
     fn preference_projects_only_consumed_keys_and_tolerates_extra_host_settings() {
         let mut value = accepted_preference_json();
@@ -938,7 +1138,7 @@ mod tests {
         value["appearance"] = json!({"theme": "dark"});
         value["anotherHostSetting"] = json!(true);
         let preference = project_voice_preference(&preference_bytes(value)).unwrap();
-        assert_eq!(preference.consent, VoiceCloudTtsConsent::Accepted);
+        assert_eq!(preference.consent, ConsentState::Accepted);
         assert!(preference.cloud_tts_admitted());
         assert_eq!(preference.revision, 7);
         assert_eq!(
@@ -947,7 +1147,12 @@ mod tests {
         );
         assert_eq!(preference.output_device.as_deref(), Some("waveout:2"));
         assert_eq!(preference.selected_output_device(), "waveout:2");
+        assert_eq!(preference.input_device, None);
+        assert_eq!(preference.mic_disclosure_version, None);
+        assert_eq!(preference.mic_consent, ConsentState::Undecided);
+        assert!(!preference.mic_admitted());
         assert_eq!(preference.persona.as_deref(), Some("custom_persona_1"));
+        assert!(preference.gateway_admitted());
     }
 
     #[test]
@@ -962,8 +1167,13 @@ mod tests {
             "persona": null,
         });
         let preference = project_voice_preference(&preference_bytes(value)).unwrap();
-        assert_eq!(preference.consent, VoiceCloudTtsConsent::Undecided);
+        assert_eq!(preference.consent, ConsentState::Undecided);
         assert!(!preference.cloud_tts_admitted());
+        assert_eq!(preference.mic_consent, ConsentState::Undecided);
+        assert!(!preference.mic_admitted());
+        assert!(!preference.gateway_admitted());
+        assert_eq!(preference.input_device, None);
+        assert_eq!(preference.mic_disclosure_version, None);
         assert_eq!(preference.selected_output_device(), "default");
         assert_eq!(preference.disclosure_version, None);
         assert_eq!(preference.persona, None);
@@ -971,7 +1181,7 @@ mod tests {
         let scratch = Scratch::new("missing");
         let missing_path = scratch.path.join("does-not-exist.json");
         let preference = read_voice_preference(&missing_path).unwrap();
-        assert_eq!(preference.consent, VoiceCloudTtsConsent::Undecided);
+        assert_eq!(preference.consent, ConsentState::Undecided);
         assert_eq!(preference.revision, 0);
         assert_eq!(preference.output_device, None);
         assert_eq!(preference.persona, None);
@@ -979,18 +1189,55 @@ mod tests {
     }
 
     #[test]
-    fn preference_fails_by_name_for_each_missing_consumed_key() {
+    fn preference_fails_by_name_for_each_missing_legacy_key_and_defaults_new_keys() {
         for key in VOICE_PREFERENCE_CONSUMED_KEYS {
             let mut value = accepted_preference_json();
             value.as_object_mut().unwrap().remove(key);
             value["extraHostSetting"] = json!("does not satisfy missing key");
-            let refusal = project_voice_preference(&preference_bytes(value)).unwrap_err();
-            assert_eq!(refusal.reason(), format!("missing_field:{key}"));
-            assert_eq!(
-                refusal.message(),
-                format!("invalid_player_preference_store:missing_field:{key}")
-            );
+            if VOICE_PREFERENCE_DEFAULTED_WHEN_ABSENT_KEYS.contains(&key) {
+                let preference = project_voice_preference(&preference_bytes(value)).unwrap();
+                match key {
+                    "inputDevice" => assert_eq!(preference.input_device, None),
+                    "micDisclosureVersion" => assert_eq!(preference.mic_disclosure_version, None),
+                    "micConsent" => assert_eq!(preference.mic_consent, ConsentState::Undecided),
+                    "micDecidedAtMs" => assert_eq!(preference.mic_consent, ConsentState::Undecided),
+                    _ => unreachable!(),
+                }
+            } else {
+                let refusal = project_voice_preference(&preference_bytes(value)).unwrap_err();
+                assert_eq!(refusal.reason(), format!("missing_field:{key}"));
+                assert_eq!(
+                    refusal.message(),
+                    format!("invalid_player_preference_store:missing_field:{key}")
+                );
+            }
         }
+    }
+
+    #[test]
+    fn legacy_seven_key_preference_before_host_normalizes_new_fields() {
+        let preference =
+            project_voice_preference(&preference_bytes(legacy_seven_key_preference_json()))
+                .unwrap();
+        assert_eq!(preference.consent, ConsentState::Accepted);
+        assert!(preference.cloud_tts_admitted());
+        assert_eq!(preference.input_device, None);
+        assert_eq!(preference.mic_disclosure_version, None);
+        assert_eq!(preference.mic_consent, ConsentState::Undecided);
+        assert!(!preference.mic_admitted());
+        assert!(preference.gateway_admitted());
+    }
+
+    #[test]
+    fn legacy_seven_key_preference_not_admitted_when_cloud_is_undecided() {
+        let mut value = legacy_seven_key_preference_json();
+        value["disclosureVersion"] = Value::Null;
+        value["consent"] = json!("undecided");
+        value["decidedAtMs"] = Value::Null;
+        let preference = project_voice_preference(&preference_bytes(value)).unwrap();
+        assert!(!preference.cloud_tts_admitted());
+        assert!(!preference.mic_admitted());
+        assert!(!preference.gateway_admitted());
     }
 
     #[test]
@@ -1003,7 +1250,7 @@ mod tests {
         revoked_with_disclosure["consent"] = json!("revoked");
         let preference =
             project_voice_preference(&preference_bytes(revoked_with_disclosure)).unwrap();
-        assert_eq!(preference.consent, VoiceCloudTtsConsent::Revoked);
+        assert_eq!(preference.consent, ConsentState::Revoked);
         assert!(!preference.cloud_tts_admitted());
 
         let mut revoked_without_disclosure = accepted_preference_json();
@@ -1011,7 +1258,7 @@ mod tests {
         revoked_without_disclosure["disclosureVersion"] = Value::Null;
         let preference =
             project_voice_preference(&preference_bytes(revoked_without_disclosure)).unwrap();
-        assert_eq!(preference.consent, VoiceCloudTtsConsent::Revoked);
+        assert_eq!(preference.consent, ConsentState::Revoked);
         assert!(!preference.cloud_tts_admitted());
 
         let mut undecided_with_disclosure = json!({
@@ -1063,6 +1310,82 @@ mod tests {
                 .reason(),
             "consent_evidence_mismatch"
         );
+    }
+
+    #[test]
+    fn preference_mic_consent_is_independent_and_consistency_checked() {
+        let accepted_cloud =
+            project_voice_preference(&preference_bytes(accepted_preference_json())).unwrap();
+        assert!(accepted_cloud.cloud_tts_admitted());
+        assert!(!accepted_cloud.mic_admitted());
+
+        let mut mic_accepted_cloud_revoked = accepted_preference_json();
+        mic_accepted_cloud_revoked["consent"] = json!("revoked");
+        mic_accepted_cloud_revoked["decidedAtMs"] = json!(1_700_000_000_200_i64);
+        mic_accepted_cloud_revoked["micConsent"] = json!("accepted");
+        mic_accepted_cloud_revoked["micDisclosureVersion"] = json!(VOICE_MIC_DISCLOSURE_CONTRACT);
+        mic_accepted_cloud_revoked["micDecidedAtMs"] = json!(1_700_000_000_300_i64);
+        let preference =
+            project_voice_preference(&preference_bytes(mic_accepted_cloud_revoked)).unwrap();
+        assert!(!preference.cloud_tts_admitted());
+        assert!(preference.mic_admitted());
+        assert!(preference.gateway_admitted());
+        assert_eq!(
+            preference.mic_disclosure_version.as_deref(),
+            Some(VOICE_MIC_DISCLOSURE_CONTRACT)
+        );
+
+        let mut both_revoked = accepted_preference_json();
+        both_revoked["consent"] = json!("revoked");
+        both_revoked["disclosureVersion"] = Value::Null;
+        both_revoked["decidedAtMs"] = json!(1_700_000_000_200_i64);
+        both_revoked["micConsent"] = json!("revoked");
+        both_revoked["micDecidedAtMs"] = json!(1_700_000_000_300_i64);
+        let preference = project_voice_preference(&preference_bytes(both_revoked)).unwrap();
+        assert!(!preference.cloud_tts_admitted());
+        assert!(!preference.mic_admitted());
+        assert!(!preference.gateway_admitted());
+
+        for (field, field_value, reason) in [
+            (
+                "micConsent",
+                json!("accepted"),
+                "mic_consent_evidence_mismatch",
+            ),
+            (
+                "micConsent",
+                json!("revoked"),
+                "mic_consent_evidence_mismatch",
+            ),
+            (
+                "micDisclosureVersion",
+                json!(VOICE_MIC_DISCLOSURE_CONTRACT),
+                "mic_consent_evidence_mismatch",
+            ),
+            (
+                "micDecidedAtMs",
+                json!(1_700_000_000_400_i64),
+                "mic_consent_evidence_mismatch",
+            ),
+            ("micConsent", json!("maybe"), "invalid_mic_consent"),
+            ("micConsent", json!(true), "invalid_mic_consent"),
+            (
+                "micDisclosureVersion",
+                json!("other-mic-v1"),
+                "invalid_mic_disclosure_version",
+            ),
+            ("micDecidedAtMs", json!(-1), "invalid_mic_decided_at_ms"),
+            ("micDecidedAtMs", json!("0"), "invalid_mic_decided_at_ms"),
+        ] {
+            let mut value = accepted_preference_json();
+            value[field] = field_value;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                reason
+            );
+        }
     }
 
     #[test]
@@ -1159,6 +1482,42 @@ mod tests {
                 "invalid_persona"
             );
         }
+        for input in [
+            json!("default"),
+            json!("wavein:"),
+            json!("wavein:12345"),
+            json!("wavein:abcd"),
+            json!("wasapi:"),
+            json!(&format!("wasapi:{}", "a".repeat(129))),
+            json!("wasapi:has space"),
+            json!("WASAPI:device"),
+            json!(""),
+            json!(10),
+        ] {
+            let mut value = accepted_preference_json();
+            value["inputDevice"] = input;
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap_err()
+                    .reason(),
+                "invalid_input_device"
+            );
+        }
+        for input in [
+            "wavein:0",
+            "wavein:9999",
+            "wasapi:{0.0.0.00000000}.{microphone-device_1}",
+        ] {
+            let mut value = accepted_preference_json();
+            value["inputDevice"] = json!(input);
+            assert_eq!(
+                project_voice_preference(&preference_bytes(value))
+                    .unwrap()
+                    .input_device
+                    .as_deref(),
+                Some(input)
+            );
+        }
         assert_eq!(
             project_voice_preference(b"{not json").unwrap_err().reason(),
             "unreadable_document"
@@ -1208,17 +1567,23 @@ mod tests {
             &entry,
             41234,
             token,
-            true,
-            Some("custom_persona_1"),
-            "waveout:3",
+            launch_options(
+                true,
+                true,
+                Some("custom_persona_1"),
+                "waveout:3",
+                Some("wavein:1"),
+            ),
         )
         .unwrap();
         assert_eq!(plan.node_path(), node.as_path());
         assert_eq!(plan.entry_path(), entry.as_path());
         assert_eq!(plan.port(), 41234);
         assert!(plan.cloud_tts_admitted());
+        assert!(plan.capture_admitted());
         assert_eq!(plan.persona(), Some("custom_persona_1"));
         assert_eq!(plan.output_device(), "waveout:3");
+        assert_eq!(plan.input_device(), Some("wavein:1"));
         assert_eq!(
             plan.arguments(),
             format!(
@@ -1231,6 +1596,8 @@ mod tests {
         let debug = format!("{plan:?}");
         assert!(!debug.contains(token));
         assert!(debug.contains("<redacted>"));
+        assert!(debug.contains("capture_admitted"));
+        assert!(debug.contains("input_device"));
         assert!(format!("{plan:?}").contains("VoiceGatewayLaunchPlan"));
 
         assert_eq!(
@@ -1239,9 +1606,7 @@ mod tests {
                 &entry,
                 41234,
                 token,
-                true,
-                None,
-                "default"
+                launch_options(true, false, None, "default", None)
             )
             .unwrap_err(),
             VoiceGatewayError::NodeNotAdmitted
@@ -1252,9 +1617,7 @@ mod tests {
                 &entry,
                 41234,
                 token,
-                true,
-                None,
-                "default"
+                launch_options(true, false, None, "default", None)
             )
             .unwrap_err(),
             VoiceGatewayError::NodeNotAdmitted
@@ -1265,9 +1628,7 @@ mod tests {
                 r"relative\entry.mjs",
                 41234,
                 token,
-                true,
-                None,
-                "default"
+                launch_options(true, false, None, "default", None)
             )
             .unwrap_err(),
             VoiceGatewayError::EntryNotAdmitted
@@ -1278,16 +1639,20 @@ mod tests {
                 scratch.path.join("missing-entry.mjs"),
                 41234,
                 token,
-                true,
-                None,
-                "default"
+                launch_options(true, false, None, "default", None)
             )
             .unwrap_err(),
             VoiceGatewayError::EntryNotAdmitted
         );
         assert_eq!(
-            VoiceGatewayLaunchPlan::new(&node, &entry, 0, token, true, None, "default")
-                .unwrap_err(),
+            VoiceGatewayLaunchPlan::new(
+                &node,
+                &entry,
+                0,
+                token,
+                launch_options(true, false, None, "default", None)
+            )
+            .unwrap_err(),
             VoiceGatewayError::InvalidPort
         );
         for invalid_token in [
@@ -1302,9 +1667,7 @@ mod tests {
                     &entry,
                     41234,
                     &invalid_token,
-                    true,
-                    None,
-                    "default"
+                    launch_options(true, false, None, "default", None)
                 )
                 .unwrap_err(),
                 VoiceGatewayError::InvalidToken
@@ -1316,9 +1679,7 @@ mod tests {
                 &entry,
                 41234,
                 token,
-                true,
-                Some("Bad Persona"),
-                "default"
+                launch_options(true, false, Some("Bad Persona"), "default", None)
             )
             .unwrap_err(),
             VoiceGatewayError::InvalidPersona
@@ -1336,20 +1697,57 @@ mod tests {
                     &entry,
                     41234,
                     token,
-                    true,
-                    None,
-                    invalid_device
+                    launch_options(true, false, None, invalid_device, None)
                 )
                 .unwrap_err(),
                 VoiceGatewayError::InvalidOutputDevice
             );
         }
+        for invalid_input in [
+            "default",
+            "wavein:",
+            "wavein:12345",
+            "wasapi:",
+            "wasapi:has space",
+            "WASAPI:device",
+        ] {
+            assert_eq!(
+                VoiceGatewayLaunchPlan::new(
+                    &node,
+                    &entry,
+                    41234,
+                    token,
+                    launch_options(false, true, None, "default", Some(invalid_input))
+                )
+                .unwrap_err(),
+                VoiceGatewayError::InvalidInputDevice
+            );
+        }
         assert!(
-            VoiceGatewayLaunchPlan::new(&node, &entry, 41234, token, true, None, "default").is_ok()
+            VoiceGatewayLaunchPlan::new(
+                &node,
+                &entry,
+                41234,
+                token,
+                launch_options(true, false, None, "default", None)
+            )
+            .is_ok()
         );
         assert!(
-            VoiceGatewayLaunchPlan::new(&node, &entry, 41234, token, true, None, "waveout:0001")
-                .is_ok()
+            VoiceGatewayLaunchPlan::new(
+                &node,
+                &entry,
+                41234,
+                token,
+                launch_options(
+                    false,
+                    true,
+                    None,
+                    "waveout:0001",
+                    Some("wasapi:{device-id}")
+                )
+            )
+            .is_ok()
         );
     }
 
@@ -1364,9 +1762,13 @@ mod tests {
             &entry,
             41234,
             token,
-            true,
-            Some("another_voice"),
-            "waveout:7",
+            launch_options(
+                true,
+                true,
+                Some("another_voice"),
+                "waveout:7",
+                Some("wavein:2"),
+            ),
         )
         .unwrap();
         let parent = std::collections::BTreeMap::from([
@@ -1401,8 +1803,16 @@ mod tests {
                 "waveout:7".to_owned(),
             ),
             (
+                "GAMEBUDDY_WINDOWS_INPUT_DEVICE".to_owned(),
+                "wavein:2".to_owned(),
+            ),
+            (
                 "GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION".to_owned(),
                 VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE.to_owned(),
+            ),
+            (
+                "GAMEBUDDY_VOICE_CAPTURE_ADMISSION".to_owned(),
+                VOICE_CAPTURE_ADMISSION_ENV_VALUE.to_owned(),
             ),
             (
                 "GAMEBUDDY_MIMO_PERSONA".to_owned(),
@@ -1415,16 +1825,14 @@ mod tests {
         assert!(!environment.contains_key("PATH"));
         assert!(!environment.contains_key("USERPROFILE"));
         assert!(!environment.contains_key("EXTRA_PARENT_SECRET"));
-        assert_eq!(environment.len(), 11);
+        assert_eq!(environment.len(), 13);
 
         let declined_plan = VoiceGatewayLaunchPlan::new(
             &node,
             &entry,
             41234,
             token,
-            false,
-            Some("another_voice"),
-            "default",
+            launch_options(false, false, Some("another_voice"), "default", None),
         )
         .unwrap();
         let environment = declined_plan
@@ -1439,14 +1847,21 @@ mod tests {
             })
             .unwrap();
         assert!(!environment.contains_key("GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"));
+        assert!(!environment.contains_key("GAMEBUDDY_VOICE_CAPTURE_ADMISSION"));
+        assert!(!environment.contains_key("GAMEBUDDY_WINDOWS_INPUT_DEVICE"));
         assert!(!environment.contains_key("GAMEBUDDY_MIMO_PERSONA"));
         assert!(!environment.contains_key("MIMO_API_KEY"));
         assert!(!environment.contains_key("GROQ_API_KEY"));
         assert_eq!(environment["GAMEBUDDY_WINDOWS_OUTPUT_DEVICE"], "default");
 
-        let admitted_without_persona =
-            VoiceGatewayLaunchPlan::new(&node, &entry, 41234, token, true, None, "default")
-                .unwrap();
+        let admitted_without_persona = VoiceGatewayLaunchPlan::new(
+            &node,
+            &entry,
+            41234,
+            token,
+            launch_options(true, false, None, "default", None),
+        )
+        .unwrap();
         let environment = admitted_without_persona
             .environment_with(|name| parent.get(name).cloned())
             .unwrap();
@@ -1454,7 +1869,37 @@ mod tests {
             environment["GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"],
             VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE
         );
+        assert!(!environment.contains_key("GAMEBUDDY_VOICE_CAPTURE_ADMISSION"));
+        assert!(!environment.contains_key("GAMEBUDDY_WINDOWS_INPUT_DEVICE"));
         assert!(!environment.contains_key("GAMEBUDDY_MIMO_PERSONA"));
+
+        let capture_only = VoiceGatewayLaunchPlan::new(
+            &node,
+            &entry,
+            41234,
+            token,
+            launch_options(
+                false,
+                true,
+                Some("another_voice"),
+                "default",
+                Some("wasapi:{device-id}"),
+            ),
+        )
+        .unwrap();
+        let environment = capture_only
+            .environment_with(|name| parent.get(name).cloned())
+            .unwrap();
+        assert!(!environment.contains_key("GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"));
+        assert!(!environment.contains_key("GAMEBUDDY_MIMO_PERSONA"));
+        assert_eq!(
+            environment["GAMEBUDDY_VOICE_CAPTURE_ADMISSION"],
+            VOICE_CAPTURE_ADMISSION_ENV_VALUE
+        );
+        assert_eq!(
+            environment["GAMEBUDDY_WINDOWS_INPUT_DEVICE"],
+            "wasapi:{device-id}"
+        );
     }
 
     #[test]
@@ -1467,9 +1912,7 @@ mod tests {
             &entry,
             41234,
             "abcdefghijklmnop1234",
-            false,
-            None,
-            "default",
+            launch_options(false, false, None, "default", None),
         )
         .unwrap();
         let base = std::collections::BTreeMap::from([
@@ -1501,6 +1944,97 @@ mod tests {
                 VoiceGatewayError::MissingRequiredEnvironment(name)
             );
         }
+    }
+
+    #[test]
+    fn split_capture_and_tts_admission_decides_gateway_launch_independently() {
+        let scratch = Scratch::new("gateway-launch-split");
+        let node = scratch.file("node.exe", b"node");
+        let entry = scratch.file("entry.mjs", b"entry");
+        let token = "abcdefghijklmnop1234";
+        let parent = |name: &str| -> Option<String> {
+            match name {
+                "SystemRoot" => Some(r"C:\Windows".to_owned()),
+                "TEMP" | "TMP" => Some(r"C:\Temp".to_owned()),
+                "LOCALAPPDATA" => Some(r"C:\Local".to_owned()),
+                _ => None,
+            }
+        };
+
+        let mut mic_accepted_cloud_revoked = accepted_preference_json();
+        mic_accepted_cloud_revoked["consent"] = json!("revoked");
+        mic_accepted_cloud_revoked["decidedAtMs"] = json!(1_700_000_000_200_i64);
+        mic_accepted_cloud_revoked["micConsent"] = json!("accepted");
+        mic_accepted_cloud_revoked["micDisclosureVersion"] = json!(VOICE_MIC_DISCLOSURE_CONTRACT);
+        mic_accepted_cloud_revoked["micDecidedAtMs"] = json!(1_700_000_000_300_i64);
+        mic_accepted_cloud_revoked["inputDevice"] = json!("wavein:3");
+        let preference =
+            project_voice_preference(&preference_bytes(mic_accepted_cloud_revoked)).unwrap();
+        let plan = configure_voice_gateway_launch(&preference, &node, &entry, 41234, token)
+            .unwrap()
+            .expect("mic consent alone must still launch the gateway");
+        let environment = plan.environment_with(parent).unwrap();
+        assert_eq!(
+            environment
+                .get("GAMEBUDDY_VOICE_CAPTURE_ADMISSION")
+                .map(String::as_str),
+            Some(VOICE_CAPTURE_ADMISSION_ENV_VALUE)
+        );
+        assert!(!environment.contains_key("GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"));
+        assert_eq!(
+            environment
+                .get("GAMEBUDDY_WINDOWS_INPUT_DEVICE")
+                .map(String::as_str),
+            Some("wavein:3")
+        );
+
+        let cloud_preference =
+            project_voice_preference(&preference_bytes(accepted_preference_json())).unwrap();
+        let plan = configure_voice_gateway_launch(&cloud_preference, &node, &entry, 41234, token)
+            .unwrap()
+            .expect("cloud TTS consent alone must still launch the gateway");
+        let environment = plan.environment_with(parent).unwrap();
+        assert_eq!(
+            environment
+                .get("GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION")
+                .map(String::as_str),
+            Some(VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE)
+        );
+        assert!(!environment.contains_key("GAMEBUDDY_VOICE_CAPTURE_ADMISSION"));
+
+        let legacy =
+            project_voice_preference(&preference_bytes(legacy_seven_key_preference_json()))
+                .unwrap();
+        let plan = configure_voice_gateway_launch(&legacy, &node, &entry, 41234, token)
+            .unwrap()
+            .expect("legacy seven-key cloud consent must still launch the gateway");
+        let environment = plan.environment_with(parent).unwrap();
+        assert!(environment.contains_key("GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION"));
+        assert!(!environment.contains_key("GAMEBUDDY_VOICE_CAPTURE_ADMISSION"));
+
+        let mut both_undecided = legacy_seven_key_preference_json();
+        both_undecided["disclosureVersion"] = Value::Null;
+        both_undecided["consent"] = json!("undecided");
+        both_undecided["decidedAtMs"] = Value::Null;
+        let preference = project_voice_preference(&preference_bytes(both_undecided)).unwrap();
+        assert!(
+            configure_voice_gateway_launch(&preference, &node, &entry, 41234, token)
+                .unwrap()
+                .is_none()
+        );
+
+        let mut both_revoked = accepted_preference_json();
+        both_revoked["consent"] = json!("revoked");
+        both_revoked["disclosureVersion"] = Value::Null;
+        both_revoked["decidedAtMs"] = json!(1_700_000_000_200_i64);
+        both_revoked["micConsent"] = json!("revoked");
+        both_revoked["micDecidedAtMs"] = json!(1_700_000_000_300_i64);
+        let preference = project_voice_preference(&preference_bytes(both_revoked)).unwrap();
+        assert!(
+            configure_voice_gateway_launch(&preference, &node, &entry, 41234, token)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

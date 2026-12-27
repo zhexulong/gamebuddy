@@ -12,9 +12,10 @@ import { join } from "node:path";
 
 /**
  * Host-owned player preference record. One path, one revision, seven field
- * groups: the companion language the runtimes read at mount, the cloud TTS
- * consent/output the Voice surface reads, whether Chat replies arrive as short
- * paced pieces, the player's own addition to the Game companion's instructions
+ * groups: the companion language the runtimes read at mount, the Voice surface's
+ * cloud TTS consent/output and independent input endpoint/microphone consent,
+ * whether Chat replies arrive as short paced pieces, the player's own addition to
+ * the Game companion's instructions
  * (read once, at Game-session start), the appearance this browser paints itself
  * in, the interface's own display language, and the sampler temperature this
  * installation sends instead of the preset's. Every player-visible settings
@@ -49,6 +50,7 @@ export type CompanionLocale = string;
 export const DEFAULT_COMPANION_LOCALE: CompanionLocale = "zh-CN";
 
 export const VOICE_CLOUD_TTS_DISCLOSURE_VERSION = "mimo-cloud-tts-v1" as const;
+export const VOICE_MIC_DISCLOSURE_VERSION = "mic-open-v1" as const;
 
 /**
  * Player-selectable Voice output endpoint. `null` means "use the Windows
@@ -57,6 +59,10 @@ export const VOICE_CLOUD_TTS_DISCLOSURE_VERSION = "mimo-cloud-tts-v1" as const;
  * explicit selection). The value is an endpoint selection, not a credential.
  */
 export type VoiceOutputDevice = string | null;
+
+export type VoiceInputDevice = string | null;
+
+export type VoiceMicConsent = PlayerPreferenceConsentState;
 
 /**
  * Bounded shape for a MIMO voice persona id (`GAMEBUDDY_MIMO_PERSONA`).
@@ -173,6 +179,13 @@ export type PlayerPreference = Readonly<{
   decidedAtMs: number | null;
   /** Player-chosen output endpoint; null selects the Windows default. */
   outputDevice: VoiceOutputDevice;
+  /** Player-chosen input endpoint; null selects the OS default (absent means null). */
+  inputDevice?: VoiceInputDevice;
+  /** Microphone/open-mic disclosure the player last acted on; absent means null. */
+  micDisclosureVersion?: typeof VOICE_MIC_DISCLOSURE_VERSION | null;
+  /** Independent microphone/open-mic consent; absent means undecided and never implied by cloud TTS consent. */
+  micConsent?: VoiceMicConsent;
+  micDecidedAtMs?: number | null;
   /** Named voice persona, or null for the extension's own default resolution. */
   persona: VoicePersona;
   /** True when the player chose short paced Chat replies; never chosen is false. */
@@ -235,6 +248,13 @@ export type PlayerPreferenceUpdate =
   | Readonly<{ action: "setAutoCurateMemories"; enabled: boolean }>
   | Readonly<{ action: "setSamplingTemperature"; temperature: SamplingTemperature }>;
 
+export type PlayerPreferenceVoiceInputUpdate =
+  | Readonly<{ action: "setInputDevice"; inputDevice: VoiceInputDevice }>
+  | Readonly<{ action: "acceptMicConsent"; disclosureVersion: typeof VOICE_MIC_DISCLOSURE_VERSION }>
+  | Readonly<{ action: "revokeMicConsent" }>;
+
+type PlayerPreferenceAcceptedUpdate = PlayerPreferenceUpdate | PlayerPreferenceVoiceInputUpdate;
+
 type StoredPlayerPreference = Readonly<{
   schemaVersion: typeof PLAYER_PREFERENCE_SCHEMA_VERSION;
   revision: number;
@@ -243,6 +263,10 @@ type StoredPlayerPreference = Readonly<{
   consent: VoiceCloudTtsConsent;
   decidedAtMs: number | null;
   outputDevice: VoiceOutputDevice;
+  inputDevice: VoiceInputDevice;
+  micDisclosureVersion: typeof VOICE_MIC_DISCLOSURE_VERSION | null;
+  micConsent: VoiceMicConsent;
+  micDecidedAtMs: number | null;
   persona: VoicePersona;
   paced: PacedDelivery;
   gamePromptAddition: GamePromptAddition;
@@ -270,7 +294,7 @@ export class PlayerPreferenceStore {
     return project(await this.load());
   }
 
-  async update(expectedRevision: number, update: PlayerPreferenceUpdate): Promise<PlayerPreference> {
+  async update(expectedRevision: number, update: PlayerPreferenceAcceptedUpdate): Promise<PlayerPreference> {
     if (!isRevision(expectedRevision)) throw new Error("invalid_player_preference_update");
     // A temperature outside the stated range is refused BY NAME, before the generic gate turns it into
     // `invalid_player_preference_update`: the browser prints the range beside the field, so a refusal that does not
@@ -394,6 +418,10 @@ const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
   consent: "undecided",
   decidedAtMs: null,
   outputDevice: null,
+  inputDevice: null,
+  micDisclosureVersion: null,
+  micConsent: "undecided",
+  micDecidedAtMs: null,
   persona: null,
   paced: false,
   gamePromptAddition: "",
@@ -409,7 +437,7 @@ const DEFAULT_PLAYER_PREFERENCE: StoredPlayerPreference = Object.freeze({
 
 function applyPreferenceUpdate(
   current: StoredPlayerPreference,
-  update: PlayerPreferenceUpdate,
+  update: PlayerPreferenceAcceptedUpdate,
 ): StoredPlayerPreference {
   const revision = current.revision + 1;
   switch (update.action) {
@@ -427,6 +455,18 @@ function applyPreferenceUpdate(
       return Object.freeze({ ...current, revision, consent: "revoked", decidedAtMs: Date.now() });
     case "setOutputDevice":
       return Object.freeze({ ...current, revision, outputDevice: update.outputDevice });
+    case "setInputDevice":
+      return Object.freeze({ ...current, revision, inputDevice: update.inputDevice });
+    case "acceptMicConsent":
+      return Object.freeze({
+        ...current,
+        revision,
+        micDisclosureVersion: update.disclosureVersion,
+        micConsent: "accepted",
+        micDecidedAtMs: Date.now(),
+      });
+    case "revokeMicConsent":
+      return Object.freeze({ ...current, revision, micConsent: "revoked", micDecidedAtMs: Date.now() });
     case "setPersona":
       return Object.freeze({ ...current, revision, persona: update.persona });
     case "setPaced":
@@ -465,6 +505,10 @@ function project(value: StoredPlayerPreference): PlayerPreference {
     consent: value.consent,
     decidedAtMs: value.decidedAtMs,
     outputDevice: value.outputDevice,
+    inputDevice: value.inputDevice,
+    micDisclosureVersion: value.micDisclosureVersion,
+    micConsent: value.micConsent,
+    micDecidedAtMs: value.micDecidedAtMs,
     persona: value.persona,
     paced: value.paced,
     gamePromptAddition: value.gamePromptAddition,
@@ -487,6 +531,10 @@ const STORED_PLAYER_PREFERENCE_KEYS = [
   "consent",
   "decidedAtMs",
   "outputDevice",
+  "inputDevice",
+  "micDisclosureVersion",
+  "micConsent",
+  "micDecidedAtMs",
   "persona",
   "paced",
   "gamePromptAddition",
@@ -500,41 +548,89 @@ const STORED_PLAYER_PREFERENCE_KEYS = [
   "samplingTemperature",
 ] as const;
 
+function hasValidRequiredStoredFields(value: Record<string, unknown>): boolean {
+  return (
+    value.schemaVersion === PLAYER_PREFERENCE_SCHEMA_VERSION &&
+    isRevision(value.revision) &&
+    isLocaleOrNull(value.locale) &&
+    isDisclosureVersionOrNull(value.disclosureVersion) &&
+    isConsent(value.consent) &&
+    isDecisionTimeOrNull(value.decidedAtMs) &&
+    isOutputDevice(value.outputDevice) &&
+    isVoicePersona(value.persona) &&
+    isPaced(value.paced) &&
+    isGamePromptAddition(value.gamePromptAddition) &&
+    isAppearanceChoice(value.appearance) &&
+    isUiLocaleOrNull(value.uiLocale) &&
+    isSamplingTemperature(value.samplingTemperature)
+  );
+}
+
+function hasValidOptionalStoredFields(value: Record<string, unknown>, present: Record<string, boolean>): boolean {
+  return (
+    (!present.inputDevice || isInputDevice(value.inputDevice)) &&
+    (!present.micDisclosureVersion || isMicDisclosureVersionOrNull(value.micDisclosureVersion)) &&
+    (!present.micConsent || isConsent(value.micConsent)) &&
+    (!present.micDecidedAtMs || isDecisionTimeOrNull(value.micDecidedAtMs)) &&
+    (!present.brandIconVariant || isBrandIconVariant(value.brandIconVariant)) &&
+    (!present.localEmbeddingEnabled || typeof value.localEmbeddingEnabled === "boolean") &&
+    (!present.memoryCollectionConsent ||
+      value.memoryCollectionConsent === "accepted" ||
+      value.memoryCollectionConsent === "revoked") &&
+    (!present.memoryCollectionDecidedAtMs || isDecisionTimeOrNull(value.memoryCollectionDecidedAtMs)) &&
+    (!present.autoCurateMemories || typeof value.autoCurateMemories === "boolean")
+  );
+}
+
+function assertCloudTtsConsentEvidence(
+  consent: VoiceCloudTtsConsent,
+  disclosureVersion: typeof VOICE_CLOUD_TTS_DISCLOSURE_VERSION | null,
+  decidedAtMs: number | null,
+): void {
+  if (consent === "undecided" && (disclosureVersion !== null || decidedAtMs !== null))
+    throw new Error("invalid_player_preference_store");
+  if (consent === "accepted" && disclosureVersion !== VOICE_CLOUD_TTS_DISCLOSURE_VERSION)
+    throw new Error("invalid_player_preference_store");
+  if (consent !== "undecided" && decidedAtMs === null) throw new Error("invalid_player_preference_store");
+}
+
+function assertMicConsentEvidence(
+  micConsent: VoiceMicConsent,
+  micDisclosureVersion: typeof VOICE_MIC_DISCLOSURE_VERSION | null,
+  micDecidedAtMs: number | null,
+): void {
+  if (micConsent === "undecided" && (micDisclosureVersion !== null || micDecidedAtMs !== null))
+    throw new Error("invalid_player_preference_store");
+  if (micConsent === "accepted" && micDisclosureVersion !== VOICE_MIC_DISCLOSURE_VERSION)
+    throw new Error("invalid_player_preference_store");
+  if (micConsent !== "undecided" && micDecidedAtMs === null) throw new Error("invalid_player_preference_store");
+}
+
 function validateStored(value: unknown): StoredPlayerPreference {
-  const hasLocalEmbeddingEnabled = record(value) && Object.hasOwn(value, "localEmbeddingEnabled");
-  const hasBrandIconVariant = record(value) && Object.hasOwn(value, "brandIconVariant");
-  const hasMemoryCollectionConsent = record(value) && Object.hasOwn(value, "memoryCollectionConsent");
-  const hasMemoryCollectionDecidedAtMs = record(value) && Object.hasOwn(value, "memoryCollectionDecidedAtMs");
-  const hasAutoCurateMemories = record(value) && Object.hasOwn(value, "autoCurateMemories");
+  if (!record(value)) throw new Error("invalid_player_preference_store");
+  const hasLocalEmbeddingEnabled = Object.hasOwn(value, "localEmbeddingEnabled");
+  const hasBrandIconVariant = Object.hasOwn(value, "brandIconVariant");
+  const hasMemoryCollectionConsent = Object.hasOwn(value, "memoryCollectionConsent");
+  const hasMemoryCollectionDecidedAtMs = Object.hasOwn(value, "memoryCollectionDecidedAtMs");
+  const hasAutoCurateMemories = Object.hasOwn(value, "autoCurateMemories");
+  const hasInputDevice = Object.hasOwn(value, "inputDevice");
+  const hasMicDisclosureVersion = Object.hasOwn(value, "micDisclosureVersion");
+  const hasMicConsent = Object.hasOwn(value, "micConsent");
+  const hasMicDecidedAtMs = Object.hasOwn(value, "micDecidedAtMs");
   const optionalStoredKeyPresent: Record<string, boolean> = {
     brandIconVariant: hasBrandIconVariant,
     localEmbeddingEnabled: hasLocalEmbeddingEnabled,
     memoryCollectionConsent: hasMemoryCollectionConsent,
     memoryCollectionDecidedAtMs: hasMemoryCollectionDecidedAtMs,
     autoCurateMemories: hasAutoCurateMemories,
+    inputDevice: hasInputDevice,
+    micDisclosureVersion: hasMicDisclosureVersion,
+    micConsent: hasMicConsent,
+    micDecidedAtMs: hasMicDecidedAtMs,
   };
   if (
-    !record(value) ||
-    value.schemaVersion !== PLAYER_PREFERENCE_SCHEMA_VERSION ||
-    !isRevision(value.revision) ||
-    !isLocaleOrNull(value.locale) ||
-    !isDisclosureVersionOrNull(value.disclosureVersion) ||
-    !isConsent(value.consent) ||
-    !isDecisionTimeOrNull(value.decidedAtMs) ||
-    !isOutputDevice(value.outputDevice) ||
-    !isVoicePersona(value.persona) ||
-    !isPaced(value.paced) ||
-    !isGamePromptAddition(value.gamePromptAddition) ||
-    !isAppearanceChoice(value.appearance) ||
-    (hasBrandIconVariant && !isBrandIconVariant(value.brandIconVariant)) ||
-    !isUiLocaleOrNull(value.uiLocale) ||
-    (hasLocalEmbeddingEnabled && typeof value.localEmbeddingEnabled !== "boolean") ||
-    (hasMemoryCollectionConsent &&
-      value.memoryCollectionConsent !== "accepted" &&
-      value.memoryCollectionConsent !== "revoked") ||
-    (hasMemoryCollectionDecidedAtMs && !isDecisionTimeOrNull(value.memoryCollectionDecidedAtMs)) ||
-    (hasAutoCurateMemories && typeof value.autoCurateMemories !== "boolean") ||
-    !isSamplingTemperature(value.samplingTemperature) ||
+    !hasValidRequiredStoredFields(value) ||
+    !hasValidOptionalStoredFields(value, optionalStoredKeyPresent) ||
     !hasExactKeys(
       value,
       STORED_PLAYER_PREFERENCE_KEYS.filter((key) => optionalStoredKeyPresent[key] ?? true),
@@ -544,23 +640,27 @@ function validateStored(value: unknown): StoredPlayerPreference {
 
   const disclosureVersion = value.disclosureVersion as typeof VOICE_CLOUD_TTS_DISCLOSURE_VERSION | null;
   const consent = value.consent as VoiceCloudTtsConsent;
-  // A consent state and its evidence may never disagree: `undecided` carries no
-  // disclosure/timestamp, `accepted` carries exactly the frozen disclosure, and
-  // a decided state always carries the moment the player decided.
-  if (consent === "undecided" && (disclosureVersion !== null || value.decidedAtMs !== null))
-    throw new Error("invalid_player_preference_store");
-  if (consent === "accepted" && disclosureVersion !== VOICE_CLOUD_TTS_DISCLOSURE_VERSION)
-    throw new Error("invalid_player_preference_store");
-  if (consent !== "undecided" && value.decidedAtMs === null) throw new Error("invalid_player_preference_store");
+  assertCloudTtsConsentEvidence(consent, disclosureVersion, value.decidedAtMs as number | null);
+
+  const micDisclosureVersion = hasMicDisclosureVersion
+    ? (value.micDisclosureVersion as typeof VOICE_MIC_DISCLOSURE_VERSION | null)
+    : null;
+  const micConsent = hasMicConsent ? (value.micConsent as VoiceMicConsent) : "undecided";
+  const micDecidedAtMs = hasMicDecidedAtMs ? (value.micDecidedAtMs as number | null) : null;
+  assertMicConsentEvidence(micConsent, micDisclosureVersion, micDecidedAtMs);
 
   return Object.freeze({
     schemaVersion: PLAYER_PREFERENCE_SCHEMA_VERSION,
-    revision: value.revision,
+    revision: value.revision as number,
     locale: value.locale as CompanionLocale | null,
     disclosureVersion,
     consent,
     decidedAtMs: value.decidedAtMs as number | null,
     outputDevice: value.outputDevice as VoiceOutputDevice,
+    inputDevice: hasInputDevice ? (value.inputDevice as VoiceInputDevice) : null,
+    micDisclosureVersion,
+    micConsent,
+    micDecidedAtMs,
     persona: value.persona as VoicePersona,
     paced: value.paced as PacedDelivery,
     gamePromptAddition: value.gamePromptAddition as GamePromptAddition,
@@ -579,8 +679,7 @@ function validateStored(value: unknown): StoredPlayerPreference {
   });
 }
 
-function isUpdate(value: unknown): value is PlayerPreferenceUpdate {
-  if (!record(value) || typeof value.action !== "string") return false;
+function isIdentityUpdate(value: Record<string, unknown>): boolean {
   if (value.action === "setLocale") {
     return hasExactKeys(value, ["action", "locale"]) && isLocale(value.locale);
   }
@@ -590,21 +689,35 @@ function isUpdate(value: unknown): value is PlayerPreferenceUpdate {
       value.disclosureVersion === VOICE_CLOUD_TTS_DISCLOSURE_VERSION
     );
   }
+  if (value.action === "revoke") return hasExactKeys(value, ["action"]);
   if (value.action === "setOutputDevice") {
     return hasExactKeys(value, ["action", "outputDevice"]) && isOutputDevice(value.outputDevice);
   }
-  if (value.action === "setPersona") {
-    return hasExactKeys(value, ["action", "persona"]) && isVoicePersona(value.persona);
+  return value.action === "setPersona" && hasExactKeys(value, ["action", "persona"]) && isVoicePersona(value.persona);
+}
+
+function isVoiceInputUpdate(value: Record<string, unknown>): boolean {
+  if (value.action === "setInputDevice") {
+    return hasExactKeys(value, ["action", "inputDevice"]) && isInputDevice(value.inputDevice);
   }
-  if (value.action === "setPaced") {
-    return hasExactKeys(value, ["action", "paced"]) && isPaced(value.paced);
+  if (value.action === "acceptMicConsent") {
+    return (
+      hasExactKeys(value, ["action", "disclosureVersion"]) && value.disclosureVersion === VOICE_MIC_DISCLOSURE_VERSION
+    );
   }
+  if (value.action === "revokeMicConsent") return hasExactKeys(value, ["action"]);
+  if (value.action === "setPaced") return hasExactKeys(value, ["action", "paced"]) && isPaced(value.paced);
   if (value.action === "setGamePromptAddition") {
     return hasExactKeys(value, ["action", "addition"]) && isGamePromptAddition(value.addition);
   }
-  if (value.action === "setAppearance") {
-    return hasExactKeys(value, ["action", "appearance"]) && isAppearanceChoice(value.appearance);
-  }
+  return (
+    value.action === "setAppearance" &&
+    hasExactKeys(value, ["action", "appearance"]) &&
+    isAppearanceChoice(value.appearance)
+  );
+}
+
+function isAppearanceAndSystemUpdate(value: Record<string, unknown>): boolean {
   if (value.action === "setBrandIconVariant") {
     return hasExactKeys(value, ["action", "brandIconVariant"]) && isBrandIconVariant(value.brandIconVariant);
   }
@@ -620,10 +733,16 @@ function isUpdate(value: unknown): value is PlayerPreferenceUpdate {
   if (value.action === "setAutoCurateMemories") {
     return hasExactKeys(value, ["action", "enabled"]) && typeof value.enabled === "boolean";
   }
-  if (value.action === "setSamplingTemperature") {
-    return hasExactKeys(value, ["action", "temperature"]) && isSamplingTemperature(value.temperature);
-  }
-  return value.action === "revoke" && hasExactKeys(value, ["action"]);
+  return (
+    value.action === "setSamplingTemperature" &&
+    hasExactKeys(value, ["action", "temperature"]) &&
+    isSamplingTemperature(value.temperature)
+  );
+}
+
+function isUpdate(value: unknown): value is PlayerPreferenceAcceptedUpdate {
+  if (!record(value) || typeof value.action !== "string") return false;
+  return isIdentityUpdate(value) || isVoiceInputUpdate(value) || isAppearanceAndSystemUpdate(value);
 }
 
 function isLocale(value: unknown): value is CompanionLocale {
@@ -643,6 +762,17 @@ function isLocaleOrNull(value: unknown): value is CompanionLocale | null {
  */
 function isOutputDevice(value: unknown): value is VoiceOutputDevice {
   return value === null || (typeof value === "string" && /^waveout:\d{1,4}$/.test(value));
+}
+
+function isInputDevice(value: unknown): value is VoiceInputDevice {
+  return (
+    value === null ||
+    (typeof value === "string" && /^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$/.test(value))
+  );
+}
+
+function isMicDisclosureVersionOrNull(value: unknown): value is typeof VOICE_MIC_DISCLOSURE_VERSION | null {
+  return value === null || value === VOICE_MIC_DISCLOSURE_VERSION;
 }
 
 /**
