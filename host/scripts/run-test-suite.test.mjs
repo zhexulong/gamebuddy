@@ -190,8 +190,8 @@ function fixturePhase(suite, { fails = false, ran, reading = counted(1, 2) } = {
 const fixtureBlocker = Object.freeze({
   code: "windows_stale_lock_reclaimer_unavailable",
   requirement:
-    "the verified build helper pair host/native/windows-stale-lock-reclaimer/.dist/win-x64 (GameBuddy.WindowsStaleLockReclaimer.exe and windows-stale-lock-reclaimer.manifest.json)",
-  publish: "node host/scripts/build-windows-stale-lock-reclaimer.mjs (on Windows, with the .NET SDK pinned by global.json)",
+    "the verified build helper pair host/native-rs/gamebuddy-win-helper/.dist/win-x64 (gamebuddy-win-helper.exe and windows-native-helper.manifest.json)",
+  publish: "node host/scripts/build-windows-native-helper-rs.mjs (on Windows)",
   cause: "fixture: the pair is absent",
 });
 
@@ -318,7 +318,7 @@ test("a phase whose prerequisite cannot be verified is blocked by name, not one 
   const blockedLine = lines.find((line) => line.startsWith("host_test_phase_blocked:"));
   assert.ok(blockedLine.includes("code=windows_stale_lock_reclaimer_unavailable"), blockedLine);
   assert.ok(blockedLine.includes("requirement=the verified build helper pair"), blockedLine);
-  assert.ok(blockedLine.includes("publish=node host/scripts/build-windows-stale-lock-reclaimer.mjs"), blockedLine);
+  assert.ok(blockedLine.includes("publish=node host/scripts/build-windows-native-helper-rs.mjs"), blockedLine);
   assert.equal(
     lines.find((line) => line.startsWith("host_test_phase_state:suite=compiled:")),
     "host_test_phase_state:suite=compiled:state=blocked:blocker=windows_stale_lock_reclaimer_unavailable",
@@ -335,7 +335,7 @@ test("a phase whose prerequisite cannot be verified is blocked by name, not one 
   );
   assert.match(outcome.message, /test_suite_blocked:1 phase\(s\): compiled=windows_stale_lock_reclaimer_unavailable/u);
   assert.doesNotMatch(outcome.message, /test_suite_failed/u, "a blocked phase is not a failure");
-  assert.match(outcome.message, /publish=node host\/scripts\/build-windows-stale-lock-reclaimer\.mjs/u);
+  assert.match(outcome.message, /publish=node host\/scripts\/build-windows-native-helper-rs\.mjs/u);
 });
 
 test("the gate prints one count per declared state, and they add up to the phases it examined", async () => {

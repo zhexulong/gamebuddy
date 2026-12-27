@@ -8,6 +8,12 @@ import { readTestArtifactLock } from "./test-artifact-lock.mjs";
 import { writeTestArtifactInventory } from "./test-artifact-inventory.mjs";
 import { COPIED_TEST_ARTIFACT_ASSETS, writeTestArtifactBuildManifest } from "./test-artifact-build-manifest.mjs";
 import { writeHostVerificationArtifactManifest } from "./verification-artifact-manifest.mjs";
+import {
+  buildWindowsNativeHelperRs,
+  defaultOutputRoot as nativeHelperPairRoot,
+  HELPER_FILE_NAME,
+  MANIFEST_FILE_NAME,
+} from "./build-windows-native-helper-rs.mjs";
 
 const hostRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(hostRoot, "..");
@@ -99,20 +105,39 @@ try {
     await cp(resolve(hostRoot, asset.source), destination, { force: true, verbatimSymlinks: true });
   }
   if (process.platform === "win32") {
-    const helperCandidates = [
-      resolve(hostRoot, "native-rs", "gamebuddy-win-helper", ".dist", "win-x64", "gamebuddy-win-helper.exe"),
-      resolve(hostRoot, "native-rs", "gamebuddy-win-helper", "target", "x86_64-pc-windows-msvc", "release", "gamebuddy-win-helper.exe"),
-    ];
-    for (const candidate of helperCandidates) {
+    const pairHelper = resolve(nativeHelperPairRoot, HELPER_FILE_NAME);
+    const pairManifest = resolve(nativeHelperPairRoot, MANIFEST_FILE_NAME);
+    let pairAvailable = true;
+    try {
+      await access(pairHelper);
+      await access(pairManifest);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      pairAvailable = false;
+    }
+    if (!pairAvailable) {
+      const releaseHelper = resolve(
+        hostRoot,
+        "native-rs",
+        "gamebuddy-win-helper",
+        "target",
+        "x86_64-pc-windows-msvc",
+        "release",
+        HELPER_FILE_NAME,
+      );
       try {
-        await access(candidate);
-        const destination = resolve(stagingRoot, "native", "windows-native-helper", "win-x64", "gamebuddy-win-helper.exe");
-        await mkdir(dirname(destination), { recursive: true });
-        await cp(candidate, destination, { force: true, verbatimSymlinks: true });
-        break;
+        await access(releaseHelper);
+        await buildWindowsNativeHelperRs({ skipBuild: true, outputRoot: nativeHelperPairRoot });
+        pairAvailable = true;
       } catch (error) {
         if (error?.code !== "ENOENT") throw error;
       }
+    }
+    if (pairAvailable) {
+      const destinationRoot = resolve(stagingRoot, "native", "windows-native-helper", "win-x64");
+      await mkdir(destinationRoot, { recursive: true });
+      await cp(pairHelper, resolve(destinationRoot, HELPER_FILE_NAME), { force: true, verbatimSymlinks: true });
+      await cp(pairManifest, resolve(destinationRoot, MANIFEST_FILE_NAME), { force: true, verbatimSymlinks: true });
     }
   }
   // Publish. Windows refuses to rename a directory tree this size (measured: 200 files

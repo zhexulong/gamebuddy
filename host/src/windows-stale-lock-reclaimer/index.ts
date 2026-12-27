@@ -14,21 +14,28 @@ import {
   transitionReclaimerSession,
   type WindowsStaleLockReclaimerCapability,
 } from "./internal.js";
+import {
+  matchesWindowsNativeHelperManifest,
+  WINDOWS_NATIVE_HELPER_EXECUTABLE_FILE_NAME,
+  WINDOWS_NATIVE_HELPER_MANIFEST_FILE_NAME,
+  WINDOWS_NATIVE_HELPER_ORIGIN_KIND,
+  WINDOWS_NATIVE_HELPER_PAIR_DESTINATION,
+} from "../windows-native-helper-manifest.js";
 
 const modulePath = fileURLToPath(import.meta.url);
 const repositoryRoot = resolve(dirname(modulePath), "..", "..");
-const helperFileName = "GameBuddy.WindowsStaleLockReclaimer.exe";
-const manifestFileName = "windows-stale-lock-reclaimer.manifest.json";
-const protocolVersion = 1;
+const helperFileName = WINDOWS_NATIVE_HELPER_EXECUTABLE_FILE_NAME;
+const manifestFileName = WINDOWS_NATIVE_HELPER_MANIFEST_FILE_NAME;
 const rid = "win-x64";
 const timeoutMs = 5_000;
 const cleanupTimeoutMs = 1_000; // policy-anchor: contracts/policy-bounds.v1.json cleanupTimeoutMs=1000
 const outputLimitBytes = 64 * 1024;
 /** Fixed artifact-relative pair destination of the selected Host-TCB production generation. */
-const pairDestination = `native/windows-stale-lock-reclaimer/${rid}`;
+const pairDestination = WINDOWS_NATIVE_HELPER_PAIR_DESTINATION;
 const inventoryFileName = "production-inventory.json";
 const inventorySchema = "gamebuddy-host-production-inventory/v4";
-const inventoryOriginKind = "verified_windows_stale_lock_reclaimer";
+const inventoryOriginKind = WINDOWS_NATIVE_HELPER_ORIGIN_KIND;
+const spawnArguments = ["reclaim-stale-lock"] as const;
 
 export type WindowsStaleLockReclaimPolicy = "stale_malformed" | "stale_valid_dead";
 export type WindowsStaleLockReclaimCategory =
@@ -81,7 +88,7 @@ const KNOWN_RESULT_CATEGORIES: ReadonlySet<string> = new Set([...RECLAIM_CATEGOR
 
 /** Mints the build-only capability from the sole repository-relative helper pair. */
 export async function createBuildWindowsStaleLockReclaimer(): Promise<WindowsStaleLockReclaimerCapability> {
-  const pairRoot = resolve(repositoryRoot, "native", "windows-stale-lock-reclaimer", ".dist", rid);
+  const pairRoot = resolve(repositoryRoot, "native-rs", "gamebuddy-win-helper", ".dist", rid);
   return await createFixedReclaimer(pairRoot, pairRoot, undefined);
 }
 
@@ -251,7 +258,7 @@ function verifyFixedPair(
   const asides = asidesBesidePair(input.pairRoot);
   if (asides.length > 0) {
     throw new Error(
-      `${unavailable().message}: an interrupted regression run left ${asides.join(", ")} beside the helper pair - remove them or run \`node scripts/build-windows-stale-lock-reclaimer.mjs\` to rebuild the pair`,
+      `${unavailable().message}: an interrupted regression run left ${asides.join(", ")} beside the helper pair - remove them or run \`node scripts/build-windows-native-helper-rs.mjs\` to rebuild the pair`,
     );
   }
   verifyDirectoryChainSync(input.root, input.pairRoot);
@@ -261,7 +268,14 @@ function verifyFixedPair(
   const binary = readBytesSync(input.executable);
   const sha256 = createHash("sha256").update(binary).digest("hex");
   if (input.sha256 !== undefined && sha256 !== input.sha256) throw unavailable();
-  if (!manifest.equals(Buffer.from(canonicalManifest(sha256), "utf8"))) throw unavailable();
+  if (
+    !matchesWindowsNativeHelperManifest(manifest, {
+      sha256,
+      sizeBytes: binary.length,
+      requiredCommand: spawnArguments[0],
+    })
+  )
+    throw unavailable();
   if (input.inventoryPath !== undefined) {
     verifyRegularSync(input.inventoryPath);
     verifyInventorySync(readBytesSync(input.inventoryPath), sha256, manifest);
@@ -278,7 +292,7 @@ function verifyFixedPair(
 
 /**
  * The repository's regression tests move the fixed output root into a
- * `.build-test-*-aside` directory beside it under `native/windows-stale-lock-reclaimer/.dist`. A
+ * `.build-test-*-aside` directory beside it under `native-rs/gamebuddy-win-helper/.dist`. A
  * killed or failed run leaves one behind with the output root moved away, so every compiled test
  * dies at import with the plain, unexplained refusal; naming the leftover is the whole fix.
  */
@@ -292,10 +306,6 @@ function asidesBesidePair(pairRoot: string): readonly string[] {
     return [];
   }
   return entries.filter((entry) => asideDirectoryPattern.test(entry)).sort();
-}
-
-function canonicalManifest(sha256: string): string {
-  return `{"schemaVersion":1,"protocolVersion":${protocolVersion},"rid":"${rid}","helperFileName":"${helperFileName}","sha256":"${sha256}"}\n`;
 }
 
 /** Walks every existing ancestor from `root` through `target`, requiring each
@@ -517,7 +527,7 @@ class ReclaimerSession {
     if (current.phase === "absent") {
       let spawned: ChildProcess;
       try {
-        spawned = this.#reclaimer.spawnHelper(this.#reclaimer.executable, []);
+        spawned = this.#reclaimer.spawnHelper(this.#reclaimer.executable, [...spawnArguments]);
       } catch {
         pending.reject(sessionUnavailable());
         return;
