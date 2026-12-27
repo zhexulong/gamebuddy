@@ -28,6 +28,10 @@ This directory owns the Stardew Valley SMAPI integration, native action seams, a
   - `%LOCALAPPDATA%\GameBuddy\stardew-profiles\A-ai-client\Mods\GameBuddy`
 
 ## Verification Commands
+- **Decompiled-source coverage** (zero-LLM static checks: whether Stardew engine mechanisms/fields are actually exposed by the Mod — distinct from rung-2 LLM visibility A/B and the full empirical routing table in `tools/live-run/AGENTS.md`):
+  - `node gates/stardew/audit-stardew-state-coverage.mjs` — compares decompiled engine state against exposed Mod snapshot/state families.
+  - `node gates/stardew/check-stardew-geometry-coverage.mjs` — checks spatial/geometry derivations (e.g. sprinkler/scarecrow coverage) against engine rules.
+  - `node gates/stardew/check-stardew-native-source-closure.mjs` — checks native engine-member/mechanism closure across decompiled references.
 - **Mod build** (0 warnings, 0 errors; `TreatWarningsAsErrors`):
   `dotnet build integrations/stardew/GameBuddy.Stardew.csproj -c Release`
 - **Action package & runner contract gates**:
