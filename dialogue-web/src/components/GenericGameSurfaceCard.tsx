@@ -1,5 +1,6 @@
 import { AlertTriangle, ChevronRight, Gamepad2, Info, Link2, Settings, X } from "lucide-react";
 import { useState } from "react";
+import type { HeadingLevel } from "./ShellStatusNotice.js";
 import type {
   EmbeddingStatus,
   GenericActionAuthority,
@@ -49,7 +50,7 @@ export interface GenericGameSurfaceCardProps extends GenericGameSurfaceStateV1 {
   readonly onCloseView?: () => void;
   readonly detailsDefaultOpen?: boolean;
   readonly pendingAction?: string | null;
-  readonly headingLevel?: "h2" | "h3" | "h4";
+  readonly headingLevel?: HeadingLevel;
 }
 
 type SurfaceTone = "active" | "connected" | "idle" | "warning" | "danger" | "accent" | "neutral";

@@ -1,0 +1,17 @@
+{
+  "schema": "vocabulary-contract/v1",
+  "purpose": "The game adapter extension capabilities shared between Host validation and dialogue-web.",
+  "members": ["install", "session", "action", "observation", "speech", "settings", "presentation"],
+  "outputs": {
+    "host": {
+      "path": "host/src/game-adapter-contract/game-adapter-capabilities.generated.ts",
+      "symbol": "GAME_ADAPTER_CAPABILITIES",
+      "type": "GameAdapterCapability"
+    },
+    "ts": {
+      "path": "dialogue-web/src/game-adapter-capabilities.generated.ts",
+      "symbol": "GAME_ADAPTER_CAPABILITIES",
+      "type": "GameAdapterCapability"
+    }
+  }
+}

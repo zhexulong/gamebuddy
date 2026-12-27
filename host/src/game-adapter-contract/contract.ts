@@ -8,16 +8,8 @@ export const GAME_ADAPTER_PROTOCOL = "gamebuddy.adapter/v1" as const;
 export const GAME_ADAPTER_PROTOCOL_VERSION = 1 as const;
 export const GAME_ADAPTER_MAX_FRAME_BYTES = MAX_MESSAGE_BYTES;
 
-export const GAME_ADAPTER_CAPABILITIES = Object.freeze([
-  "install",
-  "session",
-  "action",
-  "observation",
-  "speech",
-  "settings",
-  "presentation",
-] as const);
-export type GameAdapterCapability = (typeof GAME_ADAPTER_CAPABILITIES)[number];
+import { GAME_ADAPTER_CAPABILITIES, type GameAdapterCapability } from "./game-adapter-capabilities.generated.js";
+export { GAME_ADAPTER_CAPABILITIES, type GameAdapterCapability };
 
 const Protocol = Type.Literal(GAME_ADAPTER_PROTOCOL);
 const RequestId = Type.String({ minLength: 1, maxLength: 128, pattern: "^[A-Za-z0-9_.:-]+$" });

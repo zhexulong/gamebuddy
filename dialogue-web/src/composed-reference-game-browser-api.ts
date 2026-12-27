@@ -60,16 +60,11 @@ const CONNECTION_STATUSES = [
 ] as const;
 const OUTCOMES = ["none", "succeeded", "failed", "cancelled"] as const;
 const ACTION_AUTHORITY_STATUSES = ["unavailable", "active", "paused"] as const;
-const EXTENSION_CAPABILITIES = [
-  "install",
-  "session",
-  "action",
-  "observation",
-  "speech",
-  "settings",
-  "presentation",
-] as const;
-export type ComposedExtensionCapabilityV1 = (typeof EXTENSION_CAPABILITIES)[number];
+import {
+  GAME_ADAPTER_CAPABILITIES as EXTENSION_CAPABILITIES,
+  type GameAdapterCapability as ComposedExtensionCapabilityV1,
+} from "./game-adapter-capabilities.generated";
+export type { ComposedExtensionCapabilityV1 };
 export type ComposedExtensionPermissionSummaryV1 = Readonly<Record<ComposedExtensionCapabilityV1, boolean>>;
 const EXTENSION_REJECTION_CODES = [
   "extension_manifest_invalid",

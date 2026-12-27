@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { admitBrokerMutation, type BrokerMutationAdmission } from "./session-broker-auth.js";
 
-export const SHELL_ACTIONS = ["quit", "check-update", "open-diagnostics"] as const;
-export type ShellAction = (typeof SHELL_ACTIONS)[number];
+import { SHELL_ACTIONS, type ShellAction } from "./shell-control-actions.generated.js";
+export { SHELL_ACTIONS, type ShellAction };
 
 export const SHELL_CONTROL_ROUTE_PREFIX = "/api/shell/v1/";
 const MAX_SHELL_CONTROL_BODY_BYTES = 512;

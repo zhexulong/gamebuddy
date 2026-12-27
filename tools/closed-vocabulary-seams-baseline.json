@@ -118,6 +118,14 @@
       ]
     },
     {
+      "key": "below_minimum_warning|compatible_unverified|hard_incompatible|verified",
+      "count": 4,
+      "files": [
+        "host/src/game-browser/game-surface-reader-types.ts",
+        "host/src/games/stardew/stardew-compatibility.ts"
+      ]
+    },
+    {
       "key": "body_idle|execution_invalidated|execution_settled_cancelled|execution_settled_failed|execution_settled_succeeded|execution_started|route_progress",
       "count": 2,
       "files": [
@@ -341,6 +349,14 @@
       "files": [
         "tools/lib/chat-run-audit.mjs",
         "tools/live-run/chat/chat-audit-contract.mjs"
+      ]
+    },
+    {
+      "key": "identity_unverified|none|termination_failed",
+      "count": 3,
+      "files": [
+        "host/src/game-browser/game-surface-reader-types.ts",
+        "host/src/games/stardew/stardew-role-lifecycle-view.ts"
       ]
     },
     {

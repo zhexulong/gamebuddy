@@ -29,6 +29,8 @@ export interface ShellStatusNoticeLabels {
   readonly restartingProgressAria: string;
 }
 
+export type HeadingLevel = "h2" | "h3" | "h4";
+
 export interface ShellStatusNoticeProps {
   readonly kind: ShellStatusNoticeKind;
   readonly copy: ShellStatusNoticeLabels;
@@ -36,7 +38,7 @@ export interface ShellStatusNoticeProps {
   readonly requestId?: string | null;
   readonly copied?: boolean;
   readonly pendingAction?: string | null;
-  readonly headingLevel?: "h2" | "h3" | "h4";
+  readonly headingLevel?: HeadingLevel;
   readonly onRetry?: () => void;
   readonly onCopyDiagnostic?: () => void;
   readonly onOpenLogs?: () => void;
