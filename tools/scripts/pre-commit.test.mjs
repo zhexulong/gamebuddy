@@ -46,6 +46,9 @@
  *                     artifacts were not regenerated is refused by the drift preflight`: the commit SUCCEEDS
  *                     (`[main 1b50ddc] an action is defined, its artifacts are not regenerated`) where the refusal was
  *                     required, exit 1
+ * red-proof: inject  a staged gate matching raw `.cs` source without comment stripping -> the commit is refused with
+ *                     `gate_raw_source_matcher` naming the staged gate, while a staged gate using `withoutComments`
+ *                     passes (tools/scripts/pre-commit.test.mjs)
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -80,6 +83,7 @@ const modClass = (padding) =>
 const COPIED_FILES = [
   "tools/git-hooks/pre-commit",
   "tools/scripts/pre-commit.mjs",
+  "tools/lib/gate-preamble.mjs",
   "tools/scripts/check-file-complexity-gate.mjs",
   "tools/scripts/check-script-entry-existence.mjs",
   "tools/scripts/cli-entry.mjs",
@@ -94,6 +98,7 @@ const COPIED_FILES = [
   "gates/directories.mjs",
   "gates/registry.mjs",
   "gates/meta/check-ci-coverage.mjs",
+  "gates/meta/check-gate-defensibility.mjs",
   "gates/arch/check-cognitive-complexity.mjs",
   "gates/arch/check-code-duplication.mjs",
   "gates/stardew/check-native-local-runner-scaffold.mjs",
@@ -107,7 +112,7 @@ const COPIED_FILES = [
  * purpose - `node_modules/@biomejs/biome` is the formatter stand-in below, so the fixture's ts complexity reading is
  * this suite's, not a linter's.
  */
-const LINKED_PACKAGES = ["@vscode/tree-sitter-wasm", "web-tree-sitter", "jscpd"];
+const LINKED_PACKAGES = ["@vscode/tree-sitter-wasm", "web-tree-sitter", "jscpd", "typescript"];
 
 /** The steps the hook runs conditionally on Host/lockfile changes. None of them is this suite's subject. */
 const STUBBED_STEPS = ["host/scripts/check-staged-test-typecheck.mjs", "tools/scripts/check-lockfile-freeze.mjs"];
@@ -324,7 +329,10 @@ const fixture = ({ formatter = FORMATTER } = {}) => {
   for (const packaged of LINKED_PACKAGES) {
     const link = join(root, "node_modules", packaged);
     mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(realpathSync(join(REPOSITORY_ROOT, "node_modules", packaged)), link, "junction");
+    const installed = existsSync(join(REPOSITORY_ROOT, "node_modules", packaged))
+      ? join(REPOSITORY_ROOT, "node_modules", packaged)
+      : join(REPOSITORY_ROOT, "host", "node_modules", packaged);
+    symlinkSync(realpathSync(installed), link, "junction");
   }
   for (const step of STUBBED_STEPS) write(step, `process.stdout.write("${step}: stub\\n");\n`);
   write(".gitignore", "node_modules/\n.formatter-invocations\n");
@@ -927,5 +935,54 @@ testAcrossCommits(
         `the commit carries the ${key} artifact the producer derives, byte for byte`,
       );
     }
+  },
+);
+
+testAcrossCommits(
+  "a staged gate that scans raw C# source is refused by defensibility, and a comment-stripped gate passes",
+  () => {
+    const { root, write, git, ok } = fixture();
+    const head = ok(["rev-parse", "HEAD"]);
+    const rawGate = "gates/stardew/check-raw-source.mjs";
+    const cleanGate = "gates/stardew/check-stripped-source.mjs";
+
+    write(
+      rawGate,
+      [
+        'import { readFileSync } from "node:fs";',
+        "export function scan(path) {",
+        '  const source = readFileSync(path, "utf8");',
+        '  return path.endsWith(".cs") && /\\bBadCall\\(/u.test(source);',
+        "}",
+      ].join("\n") + "\n",
+    );
+    ok(["add", "--", rawGate]);
+    const refused = git(["commit", "-m", "raw source gate"]);
+    assert.notEqual(refused.status, 0, combined(refused));
+    assert.match(combined(refused), /gate_raw_source_matcher/);
+    assert.match(combined(refused), /gates\/stardew\/check-raw-source\.mjs/);
+    assert.equal(ok(["rev-parse", "HEAD"]), head, "a refused commit must not move HEAD");
+
+    ok(["reset", "HEAD", "--", rawGate]);
+    rmSync(join(root, rawGate), { force: true });
+    write(
+      cleanGate,
+      [
+        'import { readFileSync } from "node:fs";',
+        'import { withoutComments } from "../../tools/lib/gate-preamble.mjs";',
+        "export function scan(path) {",
+        '  const source = withoutComments(readFileSync(path, "utf8"));',
+        '  return path.endsWith(".cs") && /\\bBadCall\\(/u.test(source);',
+        "}",
+      ].join("\n") + "\n",
+    );
+    ok(["add", "--", cleanGate]);
+    const accepted = git(["commit", "-m", "comment-stripped gate"]);
+    assert.equal(accepted.status, 0, combined(accepted));
+    assert.match(
+      combined(accepted),
+      /pre-commit: staged gate defensibility clean \(1 gate\(s\)/,
+      "the commit runs the staged gate defensibility check and reports the clean gate",
+    );
   },
 );

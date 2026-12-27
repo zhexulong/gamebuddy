@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, extname, join, relative } from "node:path";
 import { SOURCE_TREES } from "../../gates/arch/check-code-duplication.mjs";
+import { isGateFile } from "../../gates/registry.mjs";
 import { materializeIndexTree } from "../lib/index-tree.mjs";
 import { cleanOutputLines } from "../lib/subprocess-output.mjs";
 import { CEILINGS_BY_EXTENSION, verdict as complexityVerdict } from "./check-file-complexity-gate.mjs";
@@ -588,6 +589,40 @@ const checkRatchetRecords = async (touched) => {
   process.exit(1);
 };
 
+const checkStagedGateDefensibility = async (gatePaths) => {
+  if (gatePaths.length === 0) return;
+  const started = Date.now();
+  const index = materializeIndexTree({ root: process.cwd(), repository: false });
+  let blocked = null;
+  let verdict = null;
+  try {
+    if (index.error !== undefined) throw new Error(index.error);
+    const { checkGateDefensibility } = await import("../../gates/meta/check-gate-defensibility.mjs");
+    verdict = checkGateDefensibility({ root: index.root, gatePaths });
+  } catch (error) {
+    blocked = error instanceof Error ? error.message : String(error);
+  } finally {
+    if (typeof index.dispose === "function") index.dispose();
+  }
+  if (blocked !== null) {
+    console.error(`pre-commit: gate defensibility could not run: ${blocked}`);
+    process.exit(1);
+  }
+  if (verdict.status === "blocked") {
+    console.error(`pre-commit: gate defensibility blocked: ${verdict.reason}`);
+    process.exit(1);
+  }
+  if (verdict.findings.length > 0) {
+    console.error("pre-commit: staged gate(s) violate gate defensibility:");
+    for (const finding of verdict.findings) {
+      console.error(`  ${finding.key}`);
+      console.error(`    ${finding.detail}`);
+    }
+    process.exit(1);
+  }
+  console.log(`pre-commit: staged gate defensibility clean (${gatePaths.length} gate(s), ${Date.now() - started}ms)`);
+};
+
 const rejectAddedSuppressions = () => {
   let diff;
   try {
@@ -736,6 +771,9 @@ await checkRatchetRecords(
     .filter((path) => path.length > 0),
 );
 rejectAddedSuppressions();
+
+const stagedGateScripts = staged.filter((path) => path.startsWith("gates/") && isGateFile(path));
+await checkStagedGateDefensibility(stagedGateScripts);
 
 runBlockingStep("the test project typecheck", ["host/scripts/check-staged-test-typecheck.mjs"]);
 runBlockingStep("the lockfile freeze check", ["tools/scripts/check-lockfile-freeze.mjs"]);

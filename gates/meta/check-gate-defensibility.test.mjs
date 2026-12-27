@@ -6,6 +6,11 @@
 //   `const ACTION_FAMILIES = ["move_to_tile", …]` -> `gate_hand_maintained_member_enumeration`, while a
 //   `RED_PROOF_CASES` array and an array of prose sentences stay clean
 //   (gates/meta/check-gate-defensibility.test.mjs).
+// red-proof: inject  a gate exporting a `*_RULINGS` table with an `action:` entry and no executable probe outside
+//   its own unit test -> `gate_ruling_table_without_executable_probe`, while an integration test that references
+//   the gate and ruling table stays clean; a gate extracting C# method arms with only item ids / uppercase `Is*`
+//   predicates -> `gate_single_syntax_branch_scan`, while the same gate also handling lowercase `is*`, context tags,
+//   and `Category` stays clean (gates/meta/check-gate-defensibility.test.mjs).
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -289,6 +294,105 @@ test("catches a hand-maintained member enumeration RED and leaves the sanctioned
           f.key.startsWith("gates/stardew/check-prose-cases.mjs"),
       ),
       "prose is not a member name",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("catches a ruling table without an executable probe outside its own unit test RED", () => {
+  const rulingTable = [
+    "export const VERB_RULINGS = Object.freeze({",
+    '  "(O)286": Object.freeze({ action: "use_bomb" }),',
+    '  "(O)79": Object.freeze({ notAnAction: "outside this milestone" }),',
+    "});",
+  ].join("\n");
+  const { root, baselinePath } = gateFixture({
+    "gates/stardew/check-unprobed-rulings.mjs": rulingTable,
+    "gates/stardew/check-unprobed-rulings.test.mjs": [
+      'import { VERB_RULINGS } from "./check-unprobed-rulings.mjs";',
+      "export const observed = VERB_RULINGS;",
+    ].join("\n"),
+    "gates/stardew/check-probed-rulings.mjs": rulingTable,
+    "integrations/stardew/tests/GameBuddy.Stardew.Integration.Tests/RulingProbeTests.cs": [
+      "internal sealed class RulingProbeTests",
+      "{",
+      '    private const string Gate = "gates/stardew/check-probed-rulings.mjs";',
+      '    private const string Table = "VERB_RULINGS";',
+      "}",
+    ].join("\n"),
+  });
+  try {
+    const verdict = checkGateDefensibility({ root, baselinePath });
+    assert.equal(verdict.status, "failed");
+    assert.ok(
+      verdict.findings.some(
+        (f) =>
+          f.key ===
+          "gates/stardew/check-unprobed-rulings.mjs::gate_ruling_table_without_executable_probe::VERB_RULINGS",
+      ),
+      JSON.stringify(verdict.findings),
+    );
+    assert.ok(
+      !verdict.findings.some((f) =>
+        f.key.startsWith("gates/stardew/check-probed-rulings.mjs::gate_ruling_table_without_executable_probe"),
+      ),
+      "an integration test that references the gate and reads the ruling table is the executable probe",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("catches a C# dispatch scan that handles only item ids and uppercase Is predicates RED", () => {
+  const singleSyntaxGate = [
+    'import { readFileSync } from "node:fs";',
+    'import { blankCommentsAndStrings, braceEnd, withoutComments } from "../../tools/lib/gate-preamble.mjs";',
+    'const CSHARP_SOURCE = "Object.cs";',
+    'const ITEM_IDS = /"\\(O\\)(\\d+)"/gu;',
+    "const UPPER_PREDICATE = /\\bIs[A-Z][A-Za-z0-9_]*\\s*\\(\\s*\\)/gu;",
+    "export function idsInsideMethod(lines, signature) {",
+    '  const source = withoutComments(lines.join("\\n"));',
+    "  const start = source.indexOf(signature);",
+    "  if (start < 0) return null;",
+    "  const blanked = blankCommentsAndStrings(source);",
+    '  const openBrace = blanked.indexOf("{", start + signature.length);',
+    "  if (openBrace < 0) return null;",
+    "  const close = braceEnd(blanked, openBrace);",
+    "  if (close < 0) return null;",
+    "  const body = source.slice(openBrace, close);",
+    "  const ids = [];",
+    "  for (const match of body.matchAll(ITEM_IDS)) ids.push(match[1]);",
+    "  const predicates = [];",
+    "  for (const match of body.matchAll(UPPER_PREDICATE)) predicates.push(match[1]);",
+    "  return { ids, predicates, CSHARP_SOURCE };",
+    "}",
+  ].join("\n");
+  const fullSyntaxGate = [
+    singleSyntaxGate.replace(
+      "const UPPER_PREDICATE = /\\bIs[A-Z][A-Za-z0-9_]*\\s*\\(\\s*\\)/gu;",
+      "const PREDICATE = /(?<![A-Za-z0-9_.])(?:this\\.)?((?:Is|is)[A-Z][A-Za-z0-9_]*)\\s*\\(\\s*\\)/gu;",
+    ),
+    "const CONTEXT_TAGS = /(?:HasContextTag|ItemContextTagManager\\.HasBaseTag)\\s*\\(/gu;",
+    "const CATEGORY = /(?<![A-Za-z0-9_.])(?:(?:this|base)\\.)?Category\\s*(?:==|!=)\\s*(-?\\d+)/gu;",
+    "export const additionalSyntax = [CONTEXT_TAGS, CATEGORY];",
+  ]
+    .join("\n")
+    .replace("UPPER_PREDICATE", "PREDICATE");
+  const { root, baselinePath } = gateFixture({
+    "gates/stardew/check-single-syntax.mjs": singleSyntaxGate,
+    "gates/stardew/check-full-syntax.mjs": fullSyntaxGate,
+  });
+  try {
+    const verdict = checkGateDefensibility({ root, baselinePath });
+    assert.equal(verdict.status, "failed");
+    assert.ok(
+      verdict.findings.some((f) => f.key === "gates/stardew/check-single-syntax.mjs::gate_single_syntax_branch_scan"),
+      JSON.stringify(verdict.findings),
+    );
+    assert.ok(
+      !verdict.findings.some((f) => f.key === "gates/stardew/check-full-syntax.mjs::gate_single_syntax_branch_scan"),
+      "a gate that also handles lowercase is*, context tags, and Category is not a single-syntax scan",
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

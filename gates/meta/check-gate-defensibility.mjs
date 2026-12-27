@@ -19,7 +19,11 @@
  *      (`gate_narrow_literal_directory_scope`);
  *   8. re-typing the members an action/family enumeration has (`const ACTION_FAMILIES = ["move_to_tile", …]`) instead of
  *      deriving them from the contract or the declaration that owns them
- *      (`gate_hand_maintained_member_enumeration`).
+ *      (`gate_hand_maintained_member_enumeration`);
+ *   9. exporting a `*_RULINGS` table that maps engine dispatch arms to published action ids without an executable
+ *      probe outside the gate's own unit test (`gate_ruling_table_without_executable_probe`);
+ *  10. extracting C# dispatch arms from a method body while matching only item ids / uppercase `Is*` predicates and
+ *      ignoring lowercase `is*`, context tags, or `Category` branches (`gate_single_syntax_branch_scan`).
  *
  * POPULATION IS DERIVED, never listed: `gates/registry.mjs` (`isGateFile`) over `gates/`. This gate checks itself under
  * the exact same rules (`self: clean`). Pre-existing legacy gates not yet migrated live in a strictly shrinking ratchet
@@ -38,7 +42,7 @@
  *   each rule's sanctioned twin (a recorded `unparsed`, a `gateFiles()` population, a `RED_PROOF_CASES` list) staying
  *   clean (gates/meta/check-gate-defensibility.test.mjs).
  */
-// source-invariant: Checking whether gates parse ASTs, strip comments/strings safely, cover paired API surfaces, count what they could not parse, derive their scan population from the authority instead of a literal directory list, derive member enumerations from a declaration, and avoid whole-tree string-presence shortcuts is an invariant of gate script source text itself.
+// source-invariant: Checking whether gates parse ASTs, strip comments/strings safely, cover paired API surfaces, count what they could not parse, derive their scan population from the authority instead of a literal directory list, derive member enumerations from a declaration, avoid whole-tree string-presence shortcuts, pair an action-ruling table with an executable probe, and handle every C# dispatch syntax is an invariant of gate script source text itself.
 // source-expiry: when every source-reading gate runs through a single shared compiler/AST query runtime that forbids raw regex source matching at construction time.
 
 export const gateDeclaration = {
@@ -48,7 +52,7 @@ export const gateDeclaration = {
   kind: "totality",
 };
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
@@ -234,6 +238,128 @@ function upperCaseEnumerations(sf) {
   return found;
 }
 
+const RULING_TABLE_NAME = /^[A-Za-z_$][\w$]*_RULINGS$/u;
+const TEST_PROBE_FILE = /(?:^|\/)(?:tests?|__tests__)\/.*\.cs$|(?:^|\/).*\.(?:test|spec)\.[cm]?[jt]sx?$/iu;
+const SKIPPED_PROBE_DIRECTORIES = new Set([
+  ".git",
+  ".pi",
+  ".audit-runs",
+  ".cache",
+  ".vite",
+  ".vitest-cache",
+  "node_modules",
+  "vendor",
+  "ref",
+  "design",
+  "scratch",
+  "coverage",
+  "test-fixtures",
+  "fixtures",
+]);
+const SKIPPED_PROBE_DIRECTORY_PREFIX = /^(?:\.tmp|dist|\.worktree|build|out)/u;
+
+function literalHasActionEntry(node) {
+  let found = false;
+  const visit = (child) => {
+    if (found) return;
+    if (typescript.isPropertyAssignment(child) && child.name !== undefined) {
+      const name =
+        typescript.isIdentifier(child.name) || typescript.isStringLiteralLike(child.name) ? child.name.text : null;
+      if (name === "action" && child.initializer !== undefined) {
+        found = true;
+        return;
+      }
+    }
+    typescript.forEachChild(child, visit);
+  };
+  visit(node);
+  return found;
+}
+
+function exportedRulingTablesWithAction(sf) {
+  const found = [];
+  const visit = (node) => {
+    if (
+      typescript.isVariableDeclaration(node) &&
+      typescript.isIdentifier(node.name) &&
+      RULING_TABLE_NAME.test(node.name.text) &&
+      node.initializer !== undefined
+    ) {
+      const statement = node.parent?.parent;
+      const isExported =
+        statement !== undefined &&
+        typescript.isVariableStatement(statement) &&
+        (statement.modifiers ?? []).some((modifier) => modifier.kind === typescript.SyntaxKind.ExportKeyword);
+      if (isExported && literalHasActionEntry(node.initializer)) {
+        found.push({
+          name: node.name.text,
+          line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+        });
+      }
+    }
+    typescript.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
+}
+
+function probeCandidatePaths(root) {
+  const candidates = [];
+  const walk = (relativeDirectory) => {
+    let entries;
+    try {
+      entries = readdirSync(join(root, relativeDirectory), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const relativePath = relativeDirectory === "" ? entry.name : `${relativeDirectory}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!SKIPPED_PROBE_DIRECTORIES.has(entry.name) && !SKIPPED_PROBE_DIRECTORY_PREFIX.test(entry.name))
+          walk(relativePath);
+      } else if (entry.isFile() && TEST_PROBE_FILE.test(relativePath)) {
+        candidates.push(relativePath);
+      }
+    }
+  };
+  walk("");
+  return candidates;
+}
+
+function hasExecutableRulingProbe(root, gatePath, tableName, probeContext) {
+  if (probeContext.paths === null) probeContext.paths = probeCandidatePaths(root);
+  const slash = gatePath.lastIndexOf("/");
+  const gateDirectory = slash < 0 ? "" : gatePath.slice(0, slash);
+  const gateBasename = gatePath.slice(slash + 1);
+  const gateStem = gateBasename.replace(/\.mjs$/u, "");
+  const ownTestPrefix = gateDirectory === "" ? `${gateStem}.test.` : `${gateDirectory}/${gateStem}.test.`;
+  for (const candidate of probeContext.paths) {
+    if (candidate === gatePath || candidate.startsWith(ownTestPrefix)) continue;
+    let text;
+    try {
+      text = readFileSync(join(root, candidate), "utf8");
+    } catch {
+      continue;
+    }
+    if (!text.includes(gatePath) && !text.includes(gateBasename)) continue;
+    if (text.includes(tableName)) return true;
+  }
+  return false;
+}
+
+function gateLexicalSignals(sf) {
+  const identifiers = new Set();
+  const patterns = [];
+  const visit = (node) => {
+    if (typescript.isIdentifier(node)) identifiers.add(node.text);
+    else if (typescript.isRegularExpressionLiteral(node)) patterns.push(node.getText(sf));
+    else if (typescript.isStringLiteralLike(node)) patterns.push(node.text);
+    typescript.forEachChild(node, visit);
+  };
+  visit(sf);
+  return { identifiers, patterns };
+}
+
 /** The name a call is made through, or `null` for an expression this rule does not read. */
 function callName(callee) {
   if (typescript.isIdentifier(callee)) return callee.text;
@@ -286,7 +412,7 @@ function literalDirectoryScopes(sf) {
   return lists;
 }
 
-function detectFindingsInGate(root, gatePath, raw) {
+function detectFindingsInGate(root, gatePath, raw, probeContext) {
   const sf = typescript.createSourceFile(gatePath, raw, typescript.ScriptTarget.Latest, true, typescript.ScriptKind.JS);
   const code = withoutComments(raw);
   const importedCode = readImportedHelpers(root, gatePath, raw);
@@ -408,12 +534,77 @@ function detectFindingsInGate(root, gatePath, raw) {
     });
   }
 
+  for (const table of exportedRulingTablesWithAction(sf)) {
+    if (!hasExecutableRulingProbe(root, gatePath, table.name, probeContext)) {
+      findings.push({
+        rule: "gate_ruling_table_without_executable_probe",
+        key: `${gatePath}::gate_ruling_table_without_executable_probe::${table.name}`,
+        detail:
+          `${gatePath}:${table.line}: \`${table.name}\` maps engine dispatch arms to published action ids, but no ` +
+          "executable test or probe outside the gate's own unit test references the gate and reads the ruling table",
+      });
+    }
+  }
+
+  if (readsCodeFiles && /\.cs\b/u.test(code)) {
+    const { identifiers, patterns } = gateLexicalSignals(sf);
+    const extractsMethodBody =
+      identifiers.has("braceEnd") && (identifiers.has("idsInsideMethod") || identifiers.has("matchAll"));
+    if (extractsMethodBody) {
+      const itemIdPattern = patterns.some(
+        (text) =>
+          (text.includes(String.raw`\(O\)`) || text.includes("(O)")) &&
+          (text.includes(String.raw`\d`) || text.includes("[0-9]")),
+      );
+      const uppercasePredicatePattern = patterns.some(
+        (text) =>
+          text.includes("Is[A-Z") ||
+          text.includes(String.raw`Is\w`) ||
+          text.includes(String.raw`Is\p`) ||
+          text.includes("Is|is") ||
+          text.includes("|Is)"),
+      );
+      const scansOnlySingleSyntax = itemIdPattern || uppercasePredicatePattern;
+      if (scansOnlySingleSyntax) {
+        const lowercasePredicateHandled = patterns.some(
+          (text) =>
+            text.includes("is[A-Z") ||
+            text.includes("[Ii]s") ||
+            text.includes(String.raw`is\w`) ||
+            text.includes("|is)") ||
+            text.includes("is|Is") ||
+            text.includes("Is|is"),
+        );
+        const contextTagHandled = code.includes("HasContextTag") && code.includes("HasBaseTag");
+        const categoryHandled = code.includes("Category");
+        if (!lowercasePredicateHandled || !contextTagHandled || !categoryHandled) {
+          const missing = [];
+          if (!lowercasePredicateHandled) missing.push("lowercase is[A-Z] predicates");
+          if (!contextTagHandled) missing.push("HasContextTag/HasBaseTag context tags");
+          if (!categoryHandled) missing.push("Category checks");
+          findings.push({
+            rule: "gate_single_syntax_branch_scan",
+            key: `${gatePath}::gate_single_syntax_branch_scan`,
+            detail:
+              `${gatePath}: extracts dispatch arms from a C# method body and matches item ids or uppercase Is* ` +
+              `predicates, but does not also handle ${missing.join(", ")}`,
+          });
+        }
+      }
+    }
+  }
+
   return findings;
 }
 
-export function checkGateDefensibility({ root = REPOSITORY_ROOT, baselinePath, updateBaseline = false } = {}) {
-  const gates = collectGateFiles(root);
-  if (gates.length === 0) {
+export function checkGateDefensibility({
+  root = REPOSITORY_ROOT,
+  baselinePath,
+  updateBaseline = false,
+  gatePaths,
+} = {}) {
+  const population = collectGateFiles(root);
+  if (population.length === 0) {
     return {
       status: "blocked",
       reason: "population_empty",
@@ -424,11 +615,26 @@ export function checkGateDefensibility({ root = REPOSITORY_ROOT, baselinePath, u
       allObserved: [],
     };
   }
+  const scoped = gatePaths !== undefined;
+  const requested = scoped ? new Set(gatePaths.map((path) => String(path).replaceAll("\\", "/"))) : null;
+  const gates = scoped ? population.filter((gatePath) => requested.has(gatePath)) : population;
+  if (scoped && gates.length === 0) {
+    return {
+      status: "blocked",
+      reason: "scope_empty",
+      examined: 0,
+      clean: 0,
+      baselineCount: 0,
+      findings: [],
+      allObserved: [],
+    };
+  }
 
   const allObserved = [];
+  const probeContext = { paths: null };
   for (const gatePath of gates) {
     const raw = readFileSync(join(root, gatePath), "utf8");
-    allObserved.push(...detectFindingsInGate(root, gatePath, raw));
+    allObserved.push(...detectFindingsInGate(root, gatePath, raw, probeContext));
   }
 
   const effectiveBaselinePath = baselinePath ?? join(root, "tools", "gate-defensibility-baseline.json");
@@ -447,13 +653,15 @@ export function checkGateDefensibility({ root = REPOSITORY_ROOT, baselinePath, u
     if (!baseline.has(item.key)) findings.push(item);
   }
   const observedKeys = new Set(allObserved.map((item) => item.key));
-  for (const recorded of baseline) {
-    if (!observedKeys.has(recorded)) {
-      findings.push({
-        rule: "stale_gate_defensibility_baseline",
-        key: `${recorded}::stale`,
-        detail: `${recorded} is now clean or removed; delete it from tools/gate-defensibility-baseline.json via --update`,
-      });
+  if (!scoped) {
+    for (const recorded of baseline) {
+      if (!observedKeys.has(recorded)) {
+        findings.push({
+          rule: "stale_gate_defensibility_baseline",
+          key: `${recorded}::stale`,
+          detail: `${recorded} is now clean or removed; delete it from tools/gate-defensibility-baseline.json via --update`,
+        });
+      }
     }
   }
 
