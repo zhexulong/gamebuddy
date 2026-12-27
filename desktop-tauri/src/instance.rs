@@ -8,17 +8,18 @@ use crate::layout::{
 };
 use crate::update::top_level_entries;
 
-pub const PRIMARY_INTENT_FRAME_SCHEMA: &str = "gamebuddy-desktop-primary-intent/v1";
-pub const PRIMARY_INTENT_MAX_FRAME_BYTES: usize = 512;
-pub const PRIMARY_INSTANCE_LEASE_PREFIX: &str = r"Local\GameBuddy.Desktop.PrimaryAppInstance.v1.";
-pub const PRIMARY_INSTANCE_RECOVERED_CATEGORY: &str = "primary_instance_recovered";
-pub const PRIMARY_INTENT_PIPE_PREFIX: &str = "GameBuddy.Desktop.PrimaryIntent.v1.";
-pub const INSTALLED_PARTITION: &str = "installed";
+pub(crate) const PRIMARY_INTENT_FRAME_SCHEMA: &str = "gamebuddy-desktop-primary-intent/v1";
+pub(crate) const PRIMARY_INTENT_MAX_FRAME_BYTES: usize = 512;
+pub(crate) const PRIMARY_INSTANCE_LEASE_PREFIX: &str =
+    r"Local\GameBuddy.Desktop.PrimaryAppInstance.v1.";
+pub(crate) const PRIMARY_INSTANCE_RECOVERED_CATEGORY: &str = "primary_instance_recovered";
+pub(crate) const PRIMARY_INTENT_PIPE_PREFIX: &str = "GameBuddy.Desktop.PrimaryIntent.v1.";
+pub(crate) const INSTALLED_PARTITION: &str = "installed";
 
-pub const DISCOVERY_SCHEMA: &str = "gamebuddy-desktop-host-discovery/v1";
-pub const DISCOVERY_PROTOCOL_VERSION: u32 = 1;
-pub const DISCOVERY_TTL_MS: u64 = 30_000;
-pub const CONTROL_PIPE_PREFIX: &str = r"\\.\pipe\";
+pub(crate) const DISCOVERY_SCHEMA: &str = "gamebuddy-desktop-host-discovery/v1";
+pub(crate) const DISCOVERY_PROTOCOL_VERSION: u32 = 1;
+pub(crate) const DISCOVERY_TTL_MS: u64 = 30_000;
+pub(crate) const CONTROL_PIPE_PREFIX: &str = r"\\.\pipe\";
 const DISCOVERY_KEYS: [&str; 11] = [
     "schema",
     "owner",
@@ -34,13 +35,13 @@ const DISCOVERY_KEYS: [&str; 11] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PrimaryIntent {
+pub(crate) enum PrimaryIntent {
     Open,
     Focus,
 }
 
 impl PrimaryIntent {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Open => "open",
             Self::Focus => "focus",
@@ -57,7 +58,7 @@ impl PrimaryIntent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PrimaryIntentRejection {
+pub(crate) enum PrimaryIntentRejection {
     FrameTooLarge,
     MissingTerminator,
     EmbeddedLf,
@@ -94,7 +95,7 @@ impl fmt::Display for PrimaryIntentRejection {
 
 impl std::error::Error for PrimaryIntentRejection {}
 
-pub fn compose_primary_intent_frame(intent: PrimaryIntent) -> Vec<u8> {
+pub(crate) fn compose_primary_intent_frame(intent: PrimaryIntent) -> Vec<u8> {
     format!(
         "{{\"schema\":\"{PRIMARY_INTENT_FRAME_SCHEMA}\",\"protocolVersion\":1,\"intent\":\"{}\"}}\n",
         intent.as_str()
@@ -102,7 +103,7 @@ pub fn compose_primary_intent_frame(intent: PrimaryIntent) -> Vec<u8> {
     .into_bytes()
 }
 
-pub fn validate_primary_intent_frame(
+pub(crate) fn validate_primary_intent_frame(
     frame: &[u8],
 ) -> Result<PrimaryIntent, PrimaryIntentRejection> {
     if frame.len() > PRIMARY_INTENT_MAX_FRAME_BYTES {
@@ -153,7 +154,7 @@ pub fn validate_primary_intent_frame(
     Ok(intent)
 }
 
-pub fn is_partition_token(partition: &str) -> bool {
+pub(crate) fn is_partition_token(partition: &str) -> bool {
     if partition.is_empty() || partition.len() > 32 {
         return false;
     }
@@ -166,19 +167,19 @@ pub fn is_partition_token(partition: &str) -> bool {
         .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-')
 }
 
-pub fn primary_instance_lease_name(partition: &str) -> Result<String, InstanceError> {
+pub(crate) fn primary_instance_lease_name(partition: &str) -> Result<String, InstanceError> {
     if !is_partition_token(partition) {
         return Err(InstanceError::InvalidPartition);
     }
     Ok(format!("{PRIMARY_INSTANCE_LEASE_PREFIX}{partition}"))
 }
 
-pub fn primary_intent_pipe_name(session_id: u32) -> String {
+pub(crate) fn primary_intent_pipe_name(session_id: u32) -> String {
     format!("{PRIMARY_INTENT_PIPE_PREFIX}{session_id}")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InstanceError {
+pub(crate) enum InstanceError {
     InvalidPartition,
     LeaseUnavailable,
 }
@@ -199,13 +200,13 @@ impl fmt::Display for InstanceError {
 impl std::error::Error for InstanceError {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DiscoveryOwner {
+pub(crate) enum DiscoveryOwner {
     Spawned,
     Attached,
 }
 
 impl DiscoveryOwner {
-    pub fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Spawned => "spawned",
             Self::Attached => "attached",
@@ -222,29 +223,29 @@ impl DiscoveryOwner {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DiscoveryRecord {
-    pub owner: DiscoveryOwner,
-    pub root: PathBuf,
-    pub pid: u32,
-    pub creation_time: u64,
-    pub executable_path: PathBuf,
-    pub port: u16,
-    pub launch_generation: String,
-    pub protocol_version: u32,
-    pub handoff_control_pipe: String,
-    pub recorded_at_unix_ms: u64,
+pub(crate) struct DiscoveryRecord {
+    pub(crate) owner: DiscoveryOwner,
+    pub(crate) root: PathBuf,
+    pub(crate) pid: u32,
+    pub(crate) creation_time: u64,
+    pub(crate) executable_path: PathBuf,
+    pub(crate) port: u16,
+    pub(crate) launch_generation: String,
+    pub(crate) protocol_version: u32,
+    pub(crate) handoff_control_pipe: String,
+    pub(crate) recorded_at_unix_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DiscoveryContext<'a> {
-    pub local_application_data: &'a Path,
-    pub controlled_generation_node_path: &'a Path,
-    pub allow_dev_attach: bool,
-    pub now_unix_ms: u64,
+pub(crate) struct DiscoveryContext<'a> {
+    pub(crate) local_application_data: &'a Path,
+    pub(crate) controlled_generation_node_path: &'a Path,
+    pub(crate) allow_dev_attach: bool,
+    pub(crate) now_unix_ms: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DiscoveryRejection {
+pub(crate) enum DiscoveryRejection {
     NotValidJson,
     NotAnObject,
     WrongKeys,
@@ -301,7 +302,7 @@ impl fmt::Display for DiscoveryRejection {
 
 impl std::error::Error for DiscoveryRejection {}
 
-pub fn is_discovery_identifier(value: &str) -> bool {
+pub(crate) fn is_discovery_identifier(value: &str) -> bool {
     (1..=128).contains(&value.len())
         && value
             .bytes()
@@ -327,15 +328,17 @@ fn exact_keys(entries: &[(String, Value)], expected: &[&str]) -> bool {
         .all(|key| entries.iter().filter(|(name, _)| name == key).count() == 1)
 }
 
+static NULL_VALUE: Value = Value::Null;
+
 fn field<'a>(entries: &'a [(String, Value)], name: &str) -> &'a Value {
     entries
         .iter()
         .find(|(key, _)| key == name)
         .map(|(_, value)| value)
-        .expect("required discovery key was checked")
+        .unwrap_or(&NULL_VALUE)
 }
 
-pub fn parse_discovery_record(bytes: &[u8]) -> Result<DiscoveryRecord, DiscoveryRejection> {
+pub(crate) fn parse_discovery_record(bytes: &[u8]) -> Result<DiscoveryRecord, DiscoveryRejection> {
     let entries = top_level_entries(bytes).map_err(|error| match error {
         crate::update::JsonRootError::NotJson => DiscoveryRejection::NotValidJson,
         crate::update::JsonRootError::NotObject => DiscoveryRejection::NotAnObject,
@@ -360,7 +363,7 @@ pub fn parse_discovery_record(bytes: &[u8]) -> Result<DiscoveryRecord, Discovery
     let pid = field(&entries, "pid")
         .as_u64()
         .filter(|value| *value > 0 && *value <= u64::from(u32::MAX))
-        .map(|value| value as u32)
+        .and_then(|value| u32::try_from(value).ok())
         .ok_or(DiscoveryRejection::InvalidPid)?;
     let creation_time = field(&entries, "creationTime")
         .as_u64()
@@ -374,7 +377,7 @@ pub fn parse_discovery_record(bytes: &[u8]) -> Result<DiscoveryRecord, Discovery
     let port = field(&entries, "port")
         .as_u64()
         .filter(|value| (1..=u64::from(u16::MAX)).contains(value))
-        .map(|value| value as u16)
+        .and_then(|value| u16::try_from(value).ok())
         .ok_or(DiscoveryRejection::InvalidPort)?;
     let launch_generation = field(&entries, "launchGeneration")
         .as_str()
@@ -403,11 +406,11 @@ pub fn parse_discovery_record(bytes: &[u8]) -> Result<DiscoveryRecord, Discovery
     })
 }
 
-pub fn discovery_record_is_fresh(recorded_at_unix_ms: u64, now_unix_ms: u64) -> bool {
+pub(crate) fn discovery_record_is_fresh(recorded_at_unix_ms: u64, now_unix_ms: u64) -> bool {
     now_unix_ms >= recorded_at_unix_ms && now_unix_ms - recorded_at_unix_ms <= DISCOVERY_TTL_MS
 }
 
-pub fn validate_discovery_record(
+pub(crate) fn validate_discovery_record(
     record: &DiscoveryRecord,
     context: &DiscoveryContext<'_>,
 ) -> Result<(), DiscoveryRejection> {
@@ -450,7 +453,7 @@ pub fn validate_discovery_record(
     Ok(())
 }
 
-pub fn parse_and_validate_discovery_record(
+pub(crate) fn parse_and_validate_discovery_record(
     bytes: &[u8],
     context: &DiscoveryContext<'_>,
 ) -> Result<DiscoveryRecord, DiscoveryRejection> {
@@ -460,12 +463,12 @@ pub fn parse_and_validate_discovery_record(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PrimaryLeaseState {
+pub(crate) enum PrimaryLeaseState {
     Primary { recovered: bool },
     Secondary,
 }
 
-pub struct PrimaryInstanceLease {
+pub(crate) struct PrimaryInstanceLease {
     #[cfg(windows)]
     handle: windows_sys::Win32::Foundation::HANDLE,
 }
@@ -475,6 +478,7 @@ impl Drop for PrimaryInstanceLease {
     fn drop(&mut self) {
         use windows_sys::Win32::Foundation::CloseHandle;
         use windows_sys::Win32::System::Threading::ReleaseMutex;
+        // SAFETY: PrimaryInstanceLease exclusively owns the CreateMutexW handle and releases and closes it once.
         unsafe {
             let _ = ReleaseMutex(self.handle);
             let _ = CloseHandle(self.handle);
@@ -482,23 +486,26 @@ impl Drop for PrimaryInstanceLease {
     }
 }
 
-pub fn acquire_primary_instance_lease(
+pub(crate) fn acquire_primary_instance_lease(
     partition: &str,
 ) -> Result<(PrimaryLeaseState, Option<PrimaryInstanceLease>), InstanceError> {
     let name = primary_instance_lease_name(partition)?;
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::{
-            CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, WAIT_ABANDONED, WAIT_OBJECT_0,
+            CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, WAIT_ABANDONED, WAIT_OBJECT_0,
             WAIT_TIMEOUT,
         };
         use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: CreateMutexW receives a NUL-terminated mutex name and its returned handle is checked.
         let handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide.as_ptr()) };
         if handle.is_null() {
             return Err(InstanceError::LeaseUnavailable);
         }
+        // SAFETY: GetLastError reads the thread-local error immediately after the mutex creation call.
         let _ = unsafe { GetLastError() };
+        // SAFETY: WaitForSingleObject inspects the valid mutex handle with a zero timeout.
         match unsafe { WaitForSingleObject(handle, 0) } {
             WAIT_OBJECT_0 => Ok((
                 PrimaryLeaseState::Primary { recovered: false },
@@ -509,6 +516,7 @@ pub fn acquire_primary_instance_lease(
                 Some(PrimaryInstanceLease { handle }),
             )),
             WAIT_TIMEOUT => {
+                // SAFETY: CloseHandle closes the mutex handle created in this scope after a timeout, with no further use.
                 unsafe {
                     let _ = CloseHandle(handle);
                 }
@@ -516,6 +524,7 @@ pub fn acquire_primary_instance_lease(
                 Ok((PrimaryLeaseState::Secondary, None))
             }
             _ => {
+                // SAFETY: CloseHandle closes the mutex handle created in this scope on the error path, with no further use.
                 unsafe {
                     let _ = CloseHandle(handle);
                 }
@@ -538,15 +547,12 @@ fn current_session_id() -> Option<u32> {
     use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
     let mut session = 0_u32;
+    // SAFETY: ProcessIdToSessionId receives the current process id and a valid output pointer for the session id.
     let ok = unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut session) };
-    if ok == 0 {
-        None
-    } else {
-        Some(session)
-    }
+    if ok == 0 { None } else { Some(session) }
 }
 
-pub fn send_primary_intent(
+pub(crate) fn send_primary_intent(
     intent: PrimaryIntent,
     timeout: std::time::Duration,
 ) -> Result<(), String> {
@@ -558,10 +564,10 @@ pub fn send_primary_intent(
         use std::ptr::null_mut;
         use std::time::Instant;
         use windows_sys::Win32::Foundation::{
-            CloseHandle, GetLastError, ERROR_PIPE_BUSY, HANDLE, INVALID_HANDLE_VALUE,
+            CloseHandle, ERROR_PIPE_BUSY, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
         };
         use windows_sys::Win32::Storage::FileSystem::{
-            CreateFileW, WriteFile, FILE_GENERIC_WRITE, OPEN_EXISTING,
+            CreateFileW, FILE_GENERIC_WRITE, OPEN_EXISTING, WriteFile,
         };
         use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
 
@@ -572,6 +578,7 @@ pub fn send_primary_intent(
         let wide: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
         let deadline = Instant::now() + timeout;
         let handle: HANDLE = loop {
+            // SAFETY: CreateFileW receives a NUL-terminated pipe path and returns a checked handle before any use.
             let handle = unsafe {
                 CreateFileW(
                     wide.as_ptr(),
@@ -586,16 +593,16 @@ pub fn send_primary_intent(
             if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
                 break handle;
             }
+            // SAFETY: GetLastError reads the thread-local error immediately after CreateFileW failed.
             let error = unsafe { GetLastError() };
             if error == ERROR_PIPE_BUSY {
                 let now = Instant::now();
                 if now >= deadline {
                     return Err("primary intent connect timed out".to_owned());
                 }
-                let wait = deadline
-                    .duration_since(now)
-                    .as_millis()
-                    .min(u128::from(u32::MAX)) as u32;
+                let wait =
+                    u32::try_from(deadline.duration_since(now).as_millis()).unwrap_or(u32::MAX);
+                // SAFETY: WaitNamedPipeW receives a NUL-terminated pipe path and a bounded millisecond timeout.
                 if unsafe { WaitNamedPipeW(wide.as_ptr(), wait) } == 0 {
                     return Err("primary intent connect timed out".to_owned());
                 }
@@ -609,17 +616,22 @@ pub fn send_primary_intent(
         let mut offset = 0_usize;
         while offset < frame.len() {
             let mut written = 0_u32;
+            let write_len = u32::try_from(frame.len() - offset)
+                .map_err(|_| "primary intent frame is too large".to_owned())?;
+            // SAFETY: WriteFile uses the open intent pipe handle, a bounded frame slice, and a valid written output pointer.
             let ok = unsafe {
                 WriteFile(
                     handle,
                     frame[offset..].as_ptr(),
-                    (frame.len() - offset) as u32,
+                    write_len,
                     &mut written,
                     null_mut(),
                 )
             };
             if ok == 0 || written == 0 {
+                // SAFETY: GetLastError reads the thread-local error immediately after WriteFile failed.
                 let error = unsafe { GetLastError() };
+                // SAFETY: CloseHandle closes the intent pipe handle owned by this function after the write failure.
                 unsafe {
                     let _ = CloseHandle(handle);
                 }
@@ -627,6 +639,7 @@ pub fn send_primary_intent(
             }
             offset += written as usize;
         }
+        // SAFETY: CloseHandle closes the intent pipe handle owned by this function after the frame is written.
         unsafe {
             let _ = CloseHandle(handle);
         }
@@ -653,10 +666,11 @@ fn current_user_security_descriptor() -> std::io::Result<(
         SDDL_REVISION_1,
     };
     use windows_sys::Win32::Security::{
-        GetTokenInformation, TokenUser, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER,
+        GetTokenInformation, SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
+    // SAFETY: Win32 token and SID conversion APIs receive valid open handles, live buffers, and checked returned descriptors.
     unsafe {
         let mut token = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
@@ -712,7 +726,7 @@ fn current_user_security_descriptor() -> std::io::Result<(
             return Err(std::io::Error::from_raw_os_error(GetLastError() as i32));
         }
         let attributes = SECURITY_ATTRIBUTES {
-            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            nLength: u32::try_from(std::mem::size_of::<SECURITY_ATTRIBUTES>()).unwrap_or(0),
             lpSecurityDescriptor: descriptor,
             bInheritHandle: 0,
         };
@@ -720,7 +734,7 @@ fn current_user_security_descriptor() -> std::io::Result<(
     }
 }
 
-pub fn start_primary_intent_server<F>(handler: F) -> std::io::Result<()>
+pub(crate) fn start_primary_intent_server<F>(handler: F) -> std::io::Result<()>
 where
     F: Fn(PrimaryIntent) + Send + 'static,
 {
@@ -729,11 +743,11 @@ where
         use std::time::{Duration, Instant};
         use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
         use windows_sys::Win32::Storage::FileSystem::{
-            ReadFile, FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND,
+            FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, ReadFile,
         };
         use windows_sys::Win32::System::Pipes::{
-            ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PeekNamedPipe,
-            PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
+            ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
+            PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
         };
 
         let session_id = current_session_id()
@@ -741,18 +755,21 @@ where
         let pipe_name = format!(r"\\.\pipe\{}", primary_intent_pipe_name(session_id));
         let wide: Vec<u16> = pipe_name.encode_utf16().chain(std::iter::once(0)).collect();
         let (descriptor, attributes) = current_user_security_descriptor()?;
+        let frame_limit = u32::try_from(PRIMARY_INTENT_MAX_FRAME_BYTES).unwrap_or(u32::MAX);
+        // SAFETY: CreateNamedPipeW receives a NUL-terminated pipe name and initialized SECURITY_ATTRIBUTES.
         let handle = unsafe {
             CreateNamedPipeW(
                 wide.as_ptr(),
                 PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE,
                 PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                 1,
-                PRIMARY_INTENT_MAX_FRAME_BYTES as u32,
-                PRIMARY_INTENT_MAX_FRAME_BYTES as u32,
+                frame_limit,
+                frame_limit,
                 0,
                 &attributes,
             )
         };
+        // SAFETY: LocalFree frees the security descriptor allocated by ConvertStringSecurityDescriptorToSecurityDescriptorW.
         unsafe {
             let _ = LocalFree(descriptor as _);
         }
@@ -765,10 +782,11 @@ where
             .spawn(move || {
                 let handle = thread_handle as windows_sys::Win32::Foundation::HANDLE;
                 loop {
+                    // SAFETY: ConnectNamedPipe uses the pipe handle created in this scope with a null OVERLAPPED pointer.
                     let connected = unsafe { ConnectNamedPipe(handle, std::ptr::null_mut()) };
                     if connected == 0 {
                         let error = std::io::Error::last_os_error();
-                        let code = error.raw_os_error().map(|value| value as u32);
+                        let code = error.raw_os_error().map(|value| value.cast_unsigned());
                         if code != Some(windows_sys::Win32::Foundation::ERROR_PIPE_CONNECTED) {
                             break;
                         }
@@ -781,6 +799,7 @@ where
                             break;
                         }
                         let mut available = 0_u32;
+                        // SAFETY: PeekNamedPipe queries the connected pipe handle into a valid available-bytes pointer.
                         let peeked = unsafe {
                             PeekNamedPipe(
                                 handle,
@@ -795,17 +814,21 @@ where
                             break;
                         }
                         if available > 0 {
-                            let want = available.min(chunk.len() as u32).min(
-                                PRIMARY_INTENT_MAX_FRAME_BYTES as u32 + 1 - frame.len() as u32,
-                            );
+                            let frame_limit =
+                                u32::try_from(PRIMARY_INTENT_MAX_FRAME_BYTES).unwrap_or(u32::MAX);
+                            let frame_len = u32::try_from(frame.len()).unwrap_or(u32::MAX);
+                            let chunk_len = u32::try_from(chunk.len()).unwrap_or(0);
+                            let want = available.min(chunk_len).min(frame_limit + 1 - frame_len);
                             if want == 0 {
                                 let mut discard = [0_u8; 64];
                                 let mut read = 0_u32;
+                                let discard_len = u32::try_from(discard.len()).unwrap_or(0);
+                                // SAFETY: ReadFile reads into the bounded discard buffer from the connected pipe handle.
                                 let _ = unsafe {
                                     ReadFile(
                                         handle,
                                         discard.as_mut_ptr(),
-                                        discard.len() as u32,
+                                        discard_len,
                                         &mut read,
                                         std::ptr::null_mut(),
                                     )
@@ -813,6 +836,7 @@ where
                                 break;
                             }
                             let mut read = 0_u32;
+                            // SAFETY: ReadFile reads at most want bytes into the bounded chunk buffer from the connected pipe handle.
                             let ok = unsafe {
                                 ReadFile(
                                     handle,
@@ -835,15 +859,17 @@ where
                             std::thread::sleep(Duration::from_millis(5));
                         }
                     }
-                    if !frame.is_empty() {
-                        if let Ok(intent) = validate_primary_intent_frame(&frame) {
-                            handler(intent);
-                        }
+                    if !frame.is_empty()
+                        && let Ok(intent) = validate_primary_intent_frame(&frame)
+                    {
+                        handler(intent);
                     }
+                    // SAFETY: DisconnectNamedPipe disconnects the pipe handle created in this scope before accepting the next client.
                     unsafe {
                         let _ = DisconnectNamedPipe(handle);
                     }
                 }
+                // SAFETY: CloseHandle closes the pipe handle created in this scope when the accept loop exits.
                 unsafe {
                     let _ = CloseHandle(handle);
                 }

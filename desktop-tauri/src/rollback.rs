@@ -2,14 +2,14 @@ use crate::update::{
     is_ordinary_directory, is_ordinary_file, is_reparse, sha256_hex, top_level_entries,
     unique_token_hex, valid_digest, valid_generation,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub const CURRENT_POINTER_FILE_NAME: &str = "current.json";
-pub const ROLLBACK_POINTER_FILE_NAME: &str = "rollback.json";
-pub const HOST_POINTER_SCHEMA: &str = "gamebuddy-host-production-current/v2";
+pub(crate) const CURRENT_POINTER_FILE_NAME: &str = "current.json";
+pub(crate) const ROLLBACK_POINTER_FILE_NAME: &str = "rollback.json";
+pub(crate) const HOST_POINTER_SCHEMA: &str = "gamebuddy-host-production-current/v2";
 const SWAP_JOURNAL_FILE_NAME: &str = ".rollback-swap-journal.json";
 const SWAP_JOURNAL_SCHEMA: &str = "gamebuddy-desktop-rollback-swap/v1";
 const POINTER_KEYS: [&str; 4] = [
@@ -21,7 +21,7 @@ const POINTER_KEYS: [&str; 4] = [
 const JOURNAL_KEYS: [&str; 3] = ["schema", "currentBefore", "rollbackBefore"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RollbackResult {
+pub(crate) enum RollbackResult {
     Restored,
     NothingToRollBack,
     TargetUnavailable,
@@ -117,12 +117,12 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn hex_decode(value: &str) -> Option<Vec<u8>> {
-    if value.len() % 2 != 0 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !value.len().is_multiple_of(2) || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let bytes = value.as_bytes();
     let mut output = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
+    for pair in bytes.as_chunks::<2>().0 {
         let high = hex_nibble(pair[0])?;
         let low = hex_nibble(pair[1])?;
         output.push((high << 4) | low);
@@ -213,19 +213,19 @@ fn canonical_root(program_root: &Path) -> Result<PathBuf, RollbackResult> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RollbackTargetHealth {
+pub(crate) enum RollbackTargetHealth {
     Absent,
     Healthy,
     Invalid,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StartupRollbackHealth {
-    pub recovered_journal: bool,
-    pub rollback_target: RollbackTargetHealth,
+pub(crate) struct StartupRollbackHealth {
+    pub(crate) recovered_journal: bool,
+    pub(crate) rollback_target: RollbackTargetHealth,
 }
 
-pub fn verify_startup_pointer_health(
+pub(crate) fn verify_startup_pointer_health(
     program_root: &Path,
 ) -> Result<StartupRollbackHealth, RollbackResult> {
     let root = canonical_root(program_root)?;
@@ -243,7 +243,7 @@ pub fn verify_startup_pointer_health(
     let current_metadata = match fs::symlink_metadata(&current_path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Err(RollbackResult::TargetUnavailable)
+            return Err(RollbackResult::TargetUnavailable);
         }
         Err(_) => return Err(RollbackResult::Unreadable),
     };
@@ -283,7 +283,7 @@ pub fn verify_startup_pointer_health(
 }
 
 #[cfg(test)]
-pub fn restore(program_root: &Path) -> RollbackResult {
+pub(crate) fn restore(program_root: &Path) -> RollbackResult {
     restore_inner(program_root, None)
 }
 
@@ -339,7 +339,7 @@ fn restore_inner(program_root: &Path, fault: Option<u8>) -> RollbackResult {
     let rollback_metadata = match fs::symlink_metadata(&rollback_path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return RollbackResult::NothingToRollBack
+            return RollbackResult::NothingToRollBack;
         }
         Err(_) => return RollbackResult::Unreadable,
     };
@@ -349,7 +349,7 @@ fn restore_inner(program_root: &Path, fault: Option<u8>) -> RollbackResult {
     let rollback_bytes = match fs::read(&rollback_path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return RollbackResult::NothingToRollBack
+            return RollbackResult::NothingToRollBack;
         }
         Err(_) => return RollbackResult::Unreadable,
     };
@@ -361,7 +361,7 @@ fn restore_inner(program_root: &Path, fault: Option<u8>) -> RollbackResult {
     let current_metadata = match fs::symlink_metadata(&current_path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return RollbackResult::TargetUnavailable
+            return RollbackResult::TargetUnavailable;
         }
         Err(_) => return RollbackResult::Unreadable,
     };
@@ -371,7 +371,7 @@ fn restore_inner(program_root: &Path, fault: Option<u8>) -> RollbackResult {
     let current_bytes = match fs::read(&current_path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return RollbackResult::TargetUnavailable
+            return RollbackResult::TargetUnavailable;
         }
         Err(_) => return RollbackResult::Unreadable,
     };
@@ -588,10 +588,12 @@ mod tests {
             selected_generation(&scratch.rollback_path()),
             GENERATION_ONE
         );
-        assert!(fs::read_dir(scratch.path())
-            .unwrap()
-            .filter_map(|entry| entry.ok())
-            .all(|entry| !entry.file_name().to_string_lossy().ends_with(".tmp")));
+        assert!(
+            fs::read_dir(scratch.path())
+                .unwrap()
+                .filter_map(|entry| entry.ok())
+                .all(|entry| !entry.file_name().to_string_lossy().ends_with(".tmp"))
+        );
     }
 
     #[cfg(windows)]

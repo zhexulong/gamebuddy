@@ -12,13 +12,13 @@ const ALLOWED_DATA_EXPORT_MEDIA_TYPES: [&str; 8] = [
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DownloadDecision {
+pub(crate) enum DownloadDecision {
     AllowLocalExport,
     BlockExternal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NavigationDecision {
+pub(crate) enum NavigationDecision {
     Allow,
     Block,
 }
@@ -49,9 +49,7 @@ fn has_control_or_edge_whitespace(uri: &str) -> bool {
 }
 
 fn split_authority(rest: &str) -> (&str, &str) {
-    let authority_end = rest
-        .find(|character| matches!(character, '/' | '?' | '#'))
-        .unwrap_or(rest.len());
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     (&rest[..authority_end], &rest[authority_end..])
 }
 
@@ -95,9 +93,7 @@ fn is_allowed_loopback_navigation(uri: &str, allowed_origin: Option<&str>) -> bo
 
 fn data_media_type(uri: &str) -> Option<&str> {
     let header = strip_prefix_ignore_ascii_case(uri, "data:")?;
-    let end = header
-        .find(|character| character == ';' || character == ',')
-        .unwrap_or(header.len());
+    let end = header.find([';', ',']).unwrap_or(header.len());
     let media_type = &header[..end];
     if media_type.is_empty() {
         None
@@ -136,7 +132,7 @@ fn is_native_error_data_url(uri: &str) -> bool {
     strip_prefix_ignore_ascii_case(uri, ERROR_DATA_URL_PREFIX).is_some()
 }
 
-pub fn decide_download(uri: &str, allowed_origin: Option<&str>) -> DownloadDecision {
+pub(crate) fn decide_download(uri: &str, allowed_origin: Option<&str>) -> DownloadDecision {
     if has_control_or_edge_whitespace(uri) {
         return DownloadDecision::BlockExternal;
     }
@@ -147,7 +143,7 @@ pub fn decide_download(uri: &str, allowed_origin: Option<&str>) -> DownloadDecis
     }
 }
 
-pub fn loopback_origin_from_url(uri: &str) -> Option<String> {
+pub(crate) fn loopback_origin_from_url(uri: &str) -> Option<String> {
     if has_control_or_edge_whitespace(uri) {
         return None;
     }
@@ -157,7 +153,7 @@ pub fn loopback_origin_from_url(uri: &str) -> Option<String> {
     Some(format!("http://{LOOPBACK_HOST}:{port}"))
 }
 
-pub fn decide_navigation(
+pub(crate) fn decide_navigation(
     uri: &str,
     allowed_origin: Option<&str>,
     allowed_error_data_url: Option<&str>,
@@ -175,7 +171,7 @@ pub fn decide_navigation(
     }
 }
 
-pub fn decide_new_window(_uri: &str) -> NavigationDecision {
+pub(crate) fn decide_new_window(_uri: &str) -> NavigationDecision {
     NavigationDecision::Block
 }
 

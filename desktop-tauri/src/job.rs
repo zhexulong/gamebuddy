@@ -1,6 +1,6 @@
 #[cfg(windows)]
 mod windows_job {
-    use std::ffi::{c_void, OsStr};
+    use std::ffi::{OsStr, c_void};
     use std::io;
     use std::mem::{size_of, zeroed};
     use std::os::windows::ffi::OsStrExt;
@@ -14,53 +14,58 @@ mod windows_job {
         GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
     };
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    };
-    use windows_sys::Win32::System::Threading::{
-        CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess,
-        InitializeProcThreadAttributeList, ResumeThread, TerminateProcess,
-        UpdateProcThreadAttribute, WaitForSingleObject, CREATE_SUSPENDED,
-        CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION,
-        PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW,
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
     };
     #[cfg(test)]
     use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, INFINITE};
+    use windows_sys::Win32::System::Threading::{
+        CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW,
+        DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess,
+        InitializeProcThreadAttributeList, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROCESS_INFORMATION,
+        ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess,
+        UpdateProcThreadAttribute, WaitForSingleObject,
+    };
 
-    pub struct JobObject {
+    pub(crate) struct JobObject {
         handle: HANDLE,
     }
 
     // A Job handle is a kernel object handle and is safe to move/share across threads.
+    // SAFETY: JobObject wraps a Win32 job kernel handle that can be moved between threads.
     unsafe impl Send for JobObject {}
+    // SAFETY: JobObject wraps a Win32 job kernel handle that can be shared across threads.
     unsafe impl Sync for JobObject {}
 
-    pub struct JobChild {
+    pub(crate) struct JobChild {
         process: HANDLE,
         pid: u32,
     }
 
     #[derive(Clone, Copy)]
-    pub struct ChildStdio {
-        pub stdin: HANDLE,
-        pub stdout: HANDLE,
-        pub stderr: HANDLE,
+    pub(crate) struct ChildStdio {
+        pub(crate) stdin: HANDLE,
+        pub(crate) stdout: HANDLE,
+        pub(crate) stderr: HANDLE,
     }
 
     // The wrapper exclusively owns one process handle returned by CreateProcessW.
+    // SAFETY: JobChild exclusively owns the process and thread handles returned by CreateProcessW.
     unsafe impl Send for JobChild {}
 
     impl JobChild {
-        pub fn id(&self) -> u32 {
+        pub(crate) fn id(&self) -> u32 {
             self.pid
         }
 
-        pub fn wait(&self, timeout_ms: u32) -> io::Result<Option<u32>> {
+        pub(crate) fn wait(&self, timeout_ms: u32) -> io::Result<Option<u32>> {
+            // SAFETY: WaitForSingleObject waits on the process handle exclusively owned by JobChild.
             let waited = unsafe { WaitForSingleObject(self.process, timeout_ms) };
             match waited {
                 WAIT_OBJECT_0 => {
                     let mut code = 0_u32;
+                    // SAFETY: GetExitCodeProcess reads the exit code of the owned process handle into a valid output pointer.
                     if unsafe { GetExitCodeProcess(self.process, &mut code) } == 0 {
                         return Err(io::Error::last_os_error());
                     }
@@ -72,13 +77,14 @@ mod windows_job {
         }
 
         #[cfg(test)]
-        pub fn wait_exit(&self) -> io::Result<u32> {
+        pub(crate) fn wait_exit(&self) -> io::Result<u32> {
             self.wait(INFINITE)?.ok_or_else(|| {
                 io::Error::other("WaitForSingleObject returned WAIT_TIMEOUT for INFINITE")
             })
         }
 
-        pub fn terminate(&self) -> io::Result<()> {
+        pub(crate) fn terminate(&self) -> io::Result<()> {
+            // SAFETY: TerminateProcess terminates the process handle owned by JobChild.
             if unsafe { TerminateProcess(self.process, 1) } == 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -88,6 +94,7 @@ mod windows_job {
 
     impl Drop for JobChild {
         fn drop(&mut self) {
+            // SAFETY: Drop terminates as needed and closes the process handle exclusively owned by JobChild.
             unsafe {
                 if self.wait(0).map(|exited| exited.is_none()).unwrap_or(true) {
                     let _ = TerminateProcess(self.process, 1);
@@ -99,20 +106,23 @@ mod windows_job {
     }
 
     impl JobObject {
-        pub fn new_kill_on_close() -> io::Result<Self> {
+        pub(crate) fn new_kill_on_close() -> io::Result<Self> {
+            // SAFETY: CreateJobObjectW is called with null security and name pointers; the returned handle is checked.
             let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
             if handle.is_null() {
                 return Err(io::Error::last_os_error());
             }
             let job = Self { handle };
+            // SAFETY: JOBOBJECT_EXTENDED_LIMIT_INFORMATION is a C struct where all-zero is a valid initialized value.
             let mut limit: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
             limit.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            // SAFETY: SetInformationJobObject uses the owned job handle and initialized limit structure of matching size.
             let configured = unsafe {
                 SetInformationJobObject(
                     job.handle,
                     JobObjectExtendedLimitInformation,
                     &limit as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION as *const c_void,
-                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                    u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()).unwrap_or(0),
                 )
             };
             if configured == 0 {
@@ -122,14 +132,15 @@ mod windows_job {
         }
 
         #[cfg(test)]
-        pub fn invalid_handle_for_test() -> Self {
+        pub(crate) fn invalid_handle_for_test() -> Self {
             Self {
                 handle: std::ptr::null_mut(),
             }
         }
 
-        pub fn assign_child(&self, child: &Child) -> io::Result<()> {
+        pub(crate) fn assign_child(&self, child: &Child) -> io::Result<()> {
             let process = child.as_raw_handle() as HANDLE;
+            // SAFETY: AssignProcessToJobObject uses the owned job handle and a valid process handle from std::process::Child.
             let assigned = unsafe { AssignProcessToJobObject(self.handle, process) };
             if assigned == 0 {
                 return Err(io::Error::last_os_error());
@@ -138,7 +149,7 @@ mod windows_job {
         }
 
         #[cfg(test)]
-        pub fn spawn_in_job_suspended(
+        pub(crate) fn spawn_in_job_suspended(
             &self,
             exe: &Path,
             args: &[String],
@@ -160,13 +171,17 @@ mod windows_job {
                 Some(build_environment_block(env)?)
             };
 
+            // SAFETY: STARTUPINFOW is a C struct where all-zero is a valid initialized value.
             let mut startup: STARTUPINFOW = unsafe { zeroed() };
-            startup.cb = size_of::<STARTUPINFOW>() as u32;
+            startup.cb = u32::try_from(size_of::<STARTUPINFOW>()).unwrap_or(0);
             let mut creation_flags = CREATE_SUSPENDED;
             let inherit_handles = if inherit_stdio {
                 startup.dwFlags = STARTF_USESTDHANDLES;
+                // SAFETY: GetStdHandle retrieves the inherited standard input handle using a Win32 constant id.
                 startup.hStdInput = unsafe { GetStdHandle(STD_INPUT_HANDLE) };
+                // SAFETY: GetStdHandle retrieves the inherited standard output handle using a Win32 constant id.
                 startup.hStdOutput = unsafe { GetStdHandle(STD_OUTPUT_HANDLE) };
+                // SAFETY: GetStdHandle retrieves the inherited standard error handle using a Win32 constant id.
                 startup.hStdError = unsafe { GetStdHandle(STD_ERROR_HANDLE) };
                 1
             } else {
@@ -182,7 +197,9 @@ mod windows_job {
                 None => std::ptr::null(),
             };
 
+            // SAFETY: PROCESS_INFORMATION is a C struct where all-zero is a valid initialized value.
             let mut process_information: PROCESS_INFORMATION = unsafe { zeroed() };
+            // SAFETY: CreateProcessW receives NUL-terminated command lines, a live environment pointer, and valid startup and process output structures.
             let created = unsafe {
                 CreateProcessW(
                     application_name.as_ptr(),
@@ -202,6 +219,7 @@ mod windows_job {
             }
 
             let assigned =
+                // SAFETY: AssignProcessToJobObject uses the owned test job handle and the created process handle.
                 unsafe { AssignProcessToJobObject(self.handle, process_information.hProcess) };
             if assigned == 0 {
                 let error = io::Error::last_os_error();
@@ -209,7 +227,9 @@ mod windows_job {
                 return Err(error);
             }
 
+            // SAFETY: ResumeThread resumes the suspended test thread handle returned by CreateProcessW.
             let resumed = unsafe { ResumeThread(process_information.hThread) };
+            // SAFETY: CloseHandle closes the test thread handle returned by CreateProcessW after resuming it.
             unsafe {
                 let _ = CloseHandle(process_information.hThread);
             }
@@ -225,7 +245,7 @@ mod windows_job {
             })
         }
 
-        pub fn spawn_in_job_with_stdio(
+        pub(crate) fn spawn_in_job_with_stdio(
             &self,
             exe: &Path,
             args: &[String],
@@ -244,6 +264,7 @@ mod windows_job {
             let environment = build_environment_block(env)?;
 
             let mut attribute_size = 0_usize;
+            // SAFETY: InitializeProcThreadAttributeList size query uses a null list pointer and a valid size output pointer.
             unsafe {
                 InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &mut attribute_size);
             }
@@ -252,6 +273,7 @@ mod windows_job {
             }
             let mut attribute_storage = vec![0_u64; attribute_size.div_ceil(8)];
             let attribute_list = attribute_storage.as_mut_ptr() as *mut c_void;
+            // SAFETY: InitializeProcThreadAttributeList initializes the storage sized by the preceding size query.
             if unsafe {
                 InitializeProcThreadAttributeList(attribute_list, 1, 0, &mut attribute_size)
             } == 0
@@ -260,6 +282,7 @@ mod windows_job {
             }
 
             let handles: [HANDLE; 3] = [stdio.stdin, stdio.stdout, stdio.stderr];
+            // SAFETY: UpdateProcThreadAttribute writes the handle list into the proc-thread attribute list initialized in this scope.
             let attribute_updated = unsafe {
                 UpdateProcThreadAttribute(
                     attribute_list,
@@ -273,24 +296,28 @@ mod windows_job {
             };
             if attribute_updated == 0 {
                 let error = io::Error::last_os_error();
+                // SAFETY: DeleteProcThreadAttributeList frees the attribute list initialized in this scope on the error path.
                 unsafe { DeleteProcThreadAttributeList(attribute_list) };
                 return Err(error);
             }
 
             let startup = STARTUPINFOEXW {
                 StartupInfo: STARTUPINFOW {
-                    cb: size_of::<STARTUPINFOEXW>() as u32,
+                    cb: u32::try_from(size_of::<STARTUPINFOEXW>()).unwrap_or(0),
                     dwFlags: STARTF_USESTDHANDLES,
                     hStdInput: stdio.stdin,
                     hStdOutput: stdio.stdout,
                     hStdError: stdio.stderr,
+                    // SAFETY: STARTUPINFOW is a C struct where all-zero is a valid initialized base value.
                     ..unsafe { zeroed() }
                 },
                 lpAttributeList: attribute_list,
             };
             let creation_flags =
                 CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT;
+            // SAFETY: PROCESS_INFORMATION is a C struct where all-zero is a valid initialized value.
             let mut process_information: PROCESS_INFORMATION = unsafe { zeroed() };
+            // SAFETY: CreateProcessW receives NUL-terminated command lines, live environment and attribute pointers, and valid output structures.
             let created = unsafe {
                 CreateProcessW(
                     application_name.as_ptr(),
@@ -310,12 +337,14 @@ mod windows_job {
             } else {
                 None
             };
+            // SAFETY: DeleteProcThreadAttributeList frees the attribute list initialized in this scope after process creation.
             unsafe { DeleteProcThreadAttributeList(attribute_list) };
             if let Some(error) = create_error {
                 return Err(error);
             }
 
             let assigned =
+                // SAFETY: AssignProcessToJobObject uses the owned job handle and the process handle returned by CreateProcessW.
                 unsafe { AssignProcessToJobObject(self.handle, process_information.hProcess) };
             if assigned == 0 {
                 let error = io::Error::last_os_error();
@@ -323,7 +352,9 @@ mod windows_job {
                 return Err(error);
             }
 
+            // SAFETY: ResumeThread resumes the suspended thread handle returned by CreateProcessW.
             let resumed = unsafe { ResumeThread(process_information.hThread) };
+            // SAFETY: CloseHandle closes the thread handle returned by CreateProcessW after resuming it.
             unsafe {
                 let _ = CloseHandle(process_information.hThread);
             }
@@ -342,6 +373,7 @@ mod windows_job {
 
     impl Drop for JobObject {
         fn drop(&mut self) {
+            // SAFETY: Drop closes the job handle exclusively owned by JobObject.
             unsafe {
                 let _ = CloseHandle(self.handle);
             }
@@ -349,6 +381,7 @@ mod windows_job {
     }
 
     fn terminate_and_close(process_information: PROCESS_INFORMATION) {
+        // SAFETY: terminate_and_close closes and terminates the process and thread handles returned by CreateProcessW exactly once.
         unsafe {
             let _ = TerminateProcess(process_information.hProcess, 1);
             let _ = WaitForSingleObject(process_information.hProcess, 5_000);
@@ -439,20 +472,20 @@ mod windows_job {
 }
 
 #[cfg(windows)]
-pub use windows_job::JobObject;
+pub(crate) use windows_job::JobObject;
 
 #[cfg(windows)]
-pub use windows_job::{ChildStdio, JobChild};
+pub(crate) use windows_job::{ChildStdio, JobChild};
 
 #[cfg(not(windows))]
-pub struct JobObject;
+pub(crate) struct JobObject;
 
 #[cfg(not(windows))]
-pub struct JobChild;
+pub(crate) struct JobChild;
 
 #[cfg(not(windows))]
 impl JobObject {
-    pub fn new_kill_on_close() -> std::io::Result<Self> {
+    pub(crate) fn new_kill_on_close() -> std::io::Result<Self> {
         Err(std::io::Error::new(
             std::io::ErrorKind::Unsupported,
             "Win32 Job Objects are only available on Windows",
@@ -478,11 +511,14 @@ mod tests {
     }
 
     fn process_is_gone(pid: u32, timeout_ms: u32) -> bool {
+        // SAFETY: OpenProcess opens the test child pid with synchronize access and returns a checked handle.
         let handle = unsafe { OpenProcess(SYNCHRONIZE, 0, pid) };
         if handle.is_null() {
             return true;
         }
+        // SAFETY: WaitForSingleObject waits on the test process handle with a bounded timeout.
         let waited = unsafe { WaitForSingleObject(handle, timeout_ms) };
+        // SAFETY: CloseHandle closes the test process handle opened by OpenProcess.
         unsafe {
             let _ = CloseHandle(handle);
         }

@@ -4,16 +4,16 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::companion_switch::{format_utc_stamp_ms, prune_verdict_files};
 use crate::layout::is_fully_qualified_path;
 use crate::update::is_ordinary_file;
 
-pub const INVALID_PLAYER_PREFERENCE_STORE_CODE: &str = "invalid_player_preference_store";
-pub const VOICE_PREFERENCE_SCHEMA_VERSION: i64 = 1;
-pub const VOICE_DISCLOSURE_CONTRACT: &str = "mimo-cloud-tts-v1";
-pub const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 7] = [
+pub(crate) const INVALID_PLAYER_PREFERENCE_STORE_CODE: &str = "invalid_player_preference_store";
+pub(crate) const VOICE_PREFERENCE_SCHEMA_VERSION: i64 = 1;
+pub(crate) const VOICE_DISCLOSURE_CONTRACT: &str = "mimo-cloud-tts-v1";
+pub(crate) const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 7] = [
     "schemaVersion",
     "revision",
     "disclosureVersion",
@@ -23,42 +23,42 @@ pub const VOICE_PREFERENCE_CONSUMED_KEYS: [&str; 7] = [
     "persona",
 ];
 
-pub const VOICE_GATEWAY_TOKEN_MIN_LENGTH: usize = 16;
-pub const VOICE_GATEWAY_TOKEN_MAX_LENGTH: usize = 256;
-pub const VOICE_OWNER_WATCH_PRELOAD: &str =
+pub(crate) const VOICE_GATEWAY_TOKEN_MIN_LENGTH: usize = 16;
+pub(crate) const VOICE_GATEWAY_TOKEN_MAX_LENGTH: usize = 256;
+pub(crate) const VOICE_OWNER_WATCH_PRELOAD: &str =
     "data:text/javascript,process.stdin.on('end',()=>process.exit(0)).resume()";
-pub const VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE: &str = "desktop-consent-v1";
-pub const VOICE_OPERATOR_CREDENTIAL_KEYS: [&str; 2] = ["MIMO_API_KEY", "GROQ_API_KEY"];
-pub const VOICE_OUTPUT_DEVICE_DEFAULT: &str = "default";
+pub(crate) const VOICE_CLOUD_TTS_ADMISSION_ENV_VALUE: &str = "desktop-consent-v1";
+pub(crate) const VOICE_OPERATOR_CREDENTIAL_KEYS: [&str; 2] = ["MIMO_API_KEY", "GROQ_API_KEY"];
+pub(crate) const VOICE_OUTPUT_DEVICE_DEFAULT: &str = "default";
 
-pub const VOICE_LAUNCH_VERDICT_SCHEMA: &str = "gamebuddy-desktop-voice-launch/v1";
-pub const VOICE_LAUNCH_REFUSED_OUTCOME: &str = "voice_launch_refused";
-pub const VOICE_LAUNCH_START_FAILED_OUTCOME: &str = "voice_launch_start_failed";
-pub const VOICE_LAUNCH_START_FAILED_CODE: &str = "voice_gateway_start_failed";
-pub const RETAINED_VOICE_VERDICTS: usize = 20;
+pub(crate) const VOICE_LAUNCH_VERDICT_SCHEMA: &str = "gamebuddy-desktop-voice-launch/v1";
+pub(crate) const VOICE_LAUNCH_REFUSED_OUTCOME: &str = "voice_launch_refused";
+pub(crate) const VOICE_LAUNCH_START_FAILED_OUTCOME: &str = "voice_launch_start_failed";
+pub(crate) const VOICE_LAUNCH_START_FAILED_CODE: &str = "voice_gateway_start_failed";
+pub(crate) const RETAINED_VOICE_VERDICTS: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VoiceCloudTtsConsent {
+pub(crate) enum VoiceCloudTtsConsent {
     Undecided,
     Accepted,
     Revoked,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VoicePreference {
-    pub consent: VoiceCloudTtsConsent,
-    pub disclosure_version: Option<String>,
-    pub revision: i64,
-    pub output_device: Option<String>,
-    pub persona: Option<String>,
+pub(crate) struct VoicePreference {
+    pub(crate) consent: VoiceCloudTtsConsent,
+    pub(crate) disclosure_version: Option<String>,
+    pub(crate) revision: i64,
+    pub(crate) output_device: Option<String>,
+    pub(crate) persona: Option<String>,
 }
 
 impl VoicePreference {
-    pub fn cloud_tts_admitted(&self) -> bool {
+    pub(crate) fn cloud_tts_admitted(&self) -> bool {
         self.consent == VoiceCloudTtsConsent::Accepted
     }
 
-    pub fn selected_output_device(&self) -> &str {
+    pub(crate) fn selected_output_device(&self) -> &str {
         self.output_device
             .as_deref()
             .unwrap_or(VOICE_OUTPUT_DEVICE_DEFAULT)
@@ -76,7 +76,7 @@ impl VoicePreference {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VoicePreferenceRefusal {
+pub(crate) struct VoicePreferenceRefusal {
     reason: String,
 }
 
@@ -87,11 +87,11 @@ impl VoicePreferenceRefusal {
         }
     }
 
-    pub fn reason(&self) -> &str {
+    pub(crate) fn reason(&self) -> &str {
         &self.reason
     }
 
-    pub fn message(&self) -> String {
+    pub(crate) fn message(&self) -> String {
         format!("{INVALID_PLAYER_PREFERENCE_STORE_CODE}:{}", self.reason())
     }
 }
@@ -104,7 +104,7 @@ impl fmt::Display for VoicePreferenceRefusal {
 
 impl std::error::Error for VoicePreferenceRefusal {}
 
-pub fn is_opaque_voice_persona(value: &str) -> bool {
+pub(crate) fn is_opaque_voice_persona(value: &str) -> bool {
     let bytes = value.as_bytes();
     (1..=32).contains(&bytes.len())
         && bytes[0].is_ascii_lowercase()
@@ -137,7 +137,9 @@ fn valid_gateway_output_device(value: &str) -> bool {
             .unwrap_or(false)
 }
 
-pub fn project_voice_preference(bytes: &[u8]) -> Result<VoicePreference, VoicePreferenceRefusal> {
+pub(crate) fn project_voice_preference(
+    bytes: &[u8],
+) -> Result<VoicePreference, VoicePreferenceRefusal> {
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|_| VoicePreferenceRefusal::new("unreadable_document"))?;
     let object = value
@@ -224,12 +226,12 @@ pub fn project_voice_preference(bytes: &[u8]) -> Result<VoicePreference, VoicePr
     })
 }
 
-pub struct VoicePreferenceFileReader {
+pub(crate) struct VoicePreferenceFileReader {
     path: PathBuf,
 }
 
 impl VoicePreferenceFileReader {
-    pub fn new(path: impl AsRef<Path>) -> Result<Self, VoicePreferenceRefusal> {
+    pub(crate) fn new(path: impl AsRef<Path>) -> Result<Self, VoicePreferenceRefusal> {
         let path = path.as_ref();
         let fully_qualified = path.to_str().map(is_fully_qualified_path).unwrap_or(false);
         if !fully_qualified {
@@ -241,11 +243,11 @@ impl VoicePreferenceFileReader {
     }
 
     #[cfg(test)]
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 
-    pub fn read(&self) -> Result<VoicePreference, VoicePreferenceRefusal> {
+    pub(crate) fn read(&self) -> Result<VoicePreference, VoicePreferenceRefusal> {
         match fs::read(&self.path) {
             Ok(bytes) => project_voice_preference(&bytes),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -256,14 +258,14 @@ impl VoicePreferenceFileReader {
     }
 }
 
-pub fn read_voice_preference(
+pub(crate) fn read_voice_preference(
     path: impl AsRef<Path>,
 ) -> Result<VoicePreference, VoicePreferenceRefusal> {
     VoicePreferenceFileReader::new(path)?.read()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VoiceGatewayError {
+pub(crate) enum VoiceGatewayError {
     NodeNotAdmitted,
     EntryNotAdmitted,
     InvalidPort,
@@ -299,7 +301,7 @@ impl fmt::Display for VoiceGatewayError {
 impl std::error::Error for VoiceGatewayError {}
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct VoiceGatewayLaunchPlan {
+pub(crate) struct VoiceGatewayLaunchPlan {
     node_path: PathBuf,
     entry_path: PathBuf,
     port: u16,
@@ -325,7 +327,7 @@ impl fmt::Debug for VoiceGatewayLaunchPlan {
 }
 
 impl VoiceGatewayLaunchPlan {
-    pub fn new(
+    pub(crate) fn new(
         node_path: impl AsRef<Path>,
         entry_path: impl AsRef<Path>,
         port: u16,
@@ -356,10 +358,10 @@ impl VoiceGatewayLaunchPlan {
         if !valid_gateway_token(token) {
             return Err(VoiceGatewayError::InvalidToken);
         }
-        if let Some(persona) = persona {
-            if !is_opaque_voice_persona(persona) {
-                return Err(VoiceGatewayError::InvalidPersona);
-            }
+        if let Some(persona) = persona
+            && !is_opaque_voice_persona(persona)
+        {
+            return Err(VoiceGatewayError::InvalidPersona);
         }
         if !valid_gateway_output_device(output_device) {
             return Err(VoiceGatewayError::InvalidOutputDevice);
@@ -375,31 +377,31 @@ impl VoiceGatewayLaunchPlan {
         })
     }
 
-    pub fn node_path(&self) -> &Path {
+    pub(crate) fn node_path(&self) -> &Path {
         &self.node_path
     }
 
-    pub fn entry_path(&self) -> &Path {
+    pub(crate) fn entry_path(&self) -> &Path {
         &self.entry_path
     }
 
-    pub fn port(&self) -> u16 {
+    pub(crate) fn port(&self) -> u16 {
         self.port
     }
 
-    pub fn cloud_tts_admitted(&self) -> bool {
+    pub(crate) fn cloud_tts_admitted(&self) -> bool {
         self.cloud_tts_admitted
     }
 
-    pub fn persona(&self) -> Option<&str> {
+    pub(crate) fn persona(&self) -> Option<&str> {
         self.persona.as_deref()
     }
 
-    pub fn output_device(&self) -> &str {
+    pub(crate) fn output_device(&self) -> &str {
         &self.output_device
     }
 
-    pub fn arguments(&self) -> String {
+    pub(crate) fn arguments(&self) -> String {
         format!(
             "--import {} {}",
             quote_argument(VOICE_OWNER_WATCH_PRELOAD),
@@ -407,7 +409,7 @@ impl VoiceGatewayLaunchPlan {
         )
     }
 
-    pub fn environment_with<F>(
+    pub(crate) fn environment_with<F>(
         &self,
         lookup: F,
     ) -> Result<BTreeMap<String, String>, VoiceGatewayError>
@@ -437,17 +439,17 @@ impl VoiceGatewayLaunchPlan {
             }
         }
         for key in VOICE_OPERATOR_CREDENTIAL_KEYS {
-            if let Some(value) = lookup(key) {
-                if !value.is_empty() {
-                    values.insert(key.to_owned(), value);
-                }
+            if let Some(value) = lookup(key)
+                && !value.is_empty()
+            {
+                values.insert(key.to_owned(), value);
             }
         }
         Ok(values)
     }
 
     #[cfg(test)]
-    pub fn environment(&self) -> Result<BTreeMap<String, String>, VoiceGatewayError> {
+    pub(crate) fn environment(&self) -> Result<BTreeMap<String, String>, VoiceGatewayError> {
         self.environment_with(|name| std::env::var(name).ok())
     }
 }
@@ -456,7 +458,7 @@ fn quote_argument(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\\\""))
 }
 
-pub fn build_voice_launch_verdict_json(
+pub(crate) fn build_voice_launch_verdict_json(
     outcome: &str,
     code: &str,
     recorded_at_unix_ms: i64,
@@ -471,7 +473,7 @@ pub fn build_voice_launch_verdict_json(
     .to_string()
 }
 
-pub fn write_voice_launch_verdict(
+pub(crate) fn write_voice_launch_verdict(
     operational_root: &Path,
     outcome: &str,
     code: &str,
@@ -487,7 +489,7 @@ pub fn write_voice_launch_verdict(
     true
 }
 
-pub fn write_voice_launch_refused(
+pub(crate) fn write_voice_launch_refused(
     operational_root: &Path,
     code: &str,
     recorded_at_unix_ms: i64,
@@ -500,7 +502,10 @@ pub fn write_voice_launch_refused(
     )
 }
 
-pub fn write_voice_launch_start_failed(operational_root: &Path, recorded_at_unix_ms: i64) -> bool {
+pub(crate) fn write_voice_launch_start_failed(
+    operational_root: &Path,
+    recorded_at_unix_ms: i64,
+) -> bool {
     write_voice_launch_verdict(
         operational_root,
         VOICE_LAUNCH_START_FAILED_OUTCOME,
@@ -509,13 +514,13 @@ pub fn write_voice_launch_start_failed(operational_root: &Path, recorded_at_unix
     )
 }
 
-pub fn prune_voice_launch_verdicts(operational_root: &Path) {
+pub(crate) fn prune_voice_launch_verdicts(operational_root: &Path) {
     prune_verdict_files(operational_root, "voice-launch-", RETAINED_VOICE_VERDICTS);
 }
 
-pub const VOICE_GATEWAY_ADMISSION_FILE_NAME: &str = "voice-gateway-admission.json";
-pub const VOICE_GATEWAY_ADMISSION_SCHEMA: &str = "gamebuddy-host-voice-gateway-admission/v1";
-pub const VOICE_GATEWAY_ADMISSION_KEYS: [&str; 10] = [
+pub(crate) const VOICE_GATEWAY_ADMISSION_FILE_NAME: &str = "voice-gateway-admission.json";
+pub(crate) const VOICE_GATEWAY_ADMISSION_SCHEMA: &str = "gamebuddy-host-voice-gateway-admission/v1";
+pub(crate) const VOICE_GATEWAY_ADMISSION_KEYS: [&str; 10] = [
     "schema",
     "generation",
     "inventoryDigest",
@@ -527,9 +532,9 @@ pub const VOICE_GATEWAY_ADMISSION_KEYS: [&str; 10] = [
     "platform",
     "arch",
 ];
-pub const VOICE_GATEWAY_NODE_VERSION: &str = "v24.20.0";
-pub const VOICE_GATEWAY_PLATFORM: &str = "win32";
-pub const VOICE_GATEWAY_ARCH: &str = "x64";
+pub(crate) const VOICE_GATEWAY_NODE_VERSION: &str = "v24.20.0";
+pub(crate) const VOICE_GATEWAY_PLATFORM: &str = "win32";
+pub(crate) const VOICE_GATEWAY_ARCH: &str = "x64";
 const VOICE_GATEWAY_UNAVAILABLE_CODE: &str = "voice_gateway_unavailable";
 const VOICE_GATEWAY_ADMISSION_INVALID_CODE: &str = "voice_gateway_admission_invalid";
 const VOICE_GATEWAY_PLAN_INVALID_CODE: &str = "voice_gateway_plan_invalid";
@@ -538,17 +543,17 @@ const GAMEBUDDY_VOICE_PORT_ENV: &str = "GAMEBUDDY_VOICE_PORT";
 const GAMEBUDDY_VOICE_TOKEN_ENV: &str = "GAMEBUDDY_VOICE_TOKEN";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AdmittedVoiceGateway {
+pub(crate) struct AdmittedVoiceGateway {
     entry_path: PathBuf,
     protocol_path: PathBuf,
 }
 
 impl AdmittedVoiceGateway {
-    pub fn entry_path(&self) -> &Path {
+    pub(crate) fn entry_path(&self) -> &Path {
         &self.entry_path
     }
 
-    pub fn protocol_path(&self) -> &Path {
+    pub(crate) fn protocol_path(&self) -> &Path {
         &self.protocol_path
     }
 }
@@ -581,7 +586,7 @@ fn resolve_generation_relative_file(generation_root: &Path, relative: &str) -> O
     Some(candidate)
 }
 
-pub fn admit_voice_gateway(
+pub(crate) fn admit_voice_gateway(
     generation_root: &Path,
     expected_generation: &str,
     expected_inventory_digest: &str,
@@ -654,14 +659,16 @@ fn generate_gateway_token() -> Option<String> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Security::Cryptography::{
-            BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
         };
         let mut bytes = [0_u8; 32];
+        let byte_len = u32::try_from(bytes.len()).unwrap_or(0);
+        // SAFETY: BCryptGenRandom fills the fixed 32-byte array using the system preferred RNG and byte_len matches the array length.
         let status = unsafe {
             BCryptGenRandom(
                 std::ptr::null_mut(),
                 bytes.as_mut_ptr(),
-                bytes.len() as u32,
+                byte_len,
                 BCRYPT_USE_SYSTEM_PREFERRED_RNG,
             )
         };
@@ -676,7 +683,7 @@ fn generate_gateway_token() -> Option<String> {
     }
 }
 
-pub struct VoiceGatewaySupervision {
+pub(crate) struct VoiceGatewaySupervision {
     child: std::process::Child,
     stdin: Option<std::process::ChildStdin>,
     _job: Option<crate::job::JobObject>,
@@ -684,7 +691,7 @@ pub struct VoiceGatewaySupervision {
 }
 
 impl VoiceGatewaySupervision {
-    pub fn close(&mut self) {
+    pub(crate) fn close(&mut self) {
         if self.closed {
             return;
         }
@@ -754,16 +761,29 @@ fn spawn_voice_gateway(
     ))
 }
 
-pub fn start_voice_gateway_on_startup(
-    generation_root: &Path,
-    expected_generation: &str,
-    expected_inventory_digest: &str,
-    node_path: &Path,
-    data_root: &Path,
-    operational_root: &Path,
-    now_unix_ms: i64,
+pub(crate) struct VoiceGatewayStartup<'a> {
+    pub(crate) generation_root: &'a Path,
+    pub(crate) expected_generation: &'a str,
+    pub(crate) expected_inventory_digest: &'a str,
+    pub(crate) node_path: &'a Path,
+    pub(crate) data_root: &'a Path,
+    pub(crate) operational_root: &'a Path,
+    pub(crate) now_unix_ms: i64,
+}
+
+pub(crate) fn start_voice_gateway_on_startup(
+    startup: VoiceGatewayStartup<'_>,
     environment: &dyn Fn(&str) -> Option<String>,
 ) -> (Option<VoiceGatewaySupervision>, Vec<(String, String)>) {
+    let VoiceGatewayStartup {
+        generation_root,
+        expected_generation,
+        expected_inventory_digest,
+        node_path,
+        data_root,
+        operational_root,
+        now_unix_ms,
+    } = startup;
     let admission = match admit_voice_gateway(
         generation_root,
         expected_generation,
@@ -846,8 +866,15 @@ pub fn start_voice_gateway_on_startup(
             .map(|value| format!("\"{value}\""))
             .unwrap_or_else(|| "null".to_owned()),
         plan.output_device(),
-        admission.protocol_path().file_name().and_then(|name| name.to_str()).unwrap_or(""),
-        plan.entry_path().file_name().and_then(|name| name.to_str()).unwrap_or("")
+        admission
+            .protocol_path()
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(""),
+        plan.entry_path()
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("")
     );
     (Some(supervision), host_environment)
 }
@@ -1320,16 +1347,10 @@ mod tests {
         assert!(
             VoiceGatewayLaunchPlan::new(&node, &entry, 41234, token, true, None, "default").is_ok()
         );
-        assert!(VoiceGatewayLaunchPlan::new(
-            &node,
-            &entry,
-            41234,
-            token,
-            true,
-            None,
-            "waveout:0001"
-        )
-        .is_ok());
+        assert!(
+            VoiceGatewayLaunchPlan::new(&node, &entry, 41234, token, true, None, "waveout:0001")
+                .is_ok()
+        );
     }
 
     #[test]
@@ -1534,10 +1555,12 @@ mod tests {
             json!("invalid_player_preference_store:missing_field:persona")
         );
         let oldest_removed_stamp = format_utc_stamp_ms(base);
-        assert!(!scratch
-            .path
-            .join(format!("voice-launch-{oldest_removed_stamp}.json"))
-            .exists());
+        assert!(
+            !scratch
+                .path
+                .join(format!("voice-launch-{oldest_removed_stamp}.json"))
+                .exists()
+        );
 
         assert!(write_voice_launch_start_failed(
             &scratch.path,

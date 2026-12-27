@@ -1,31 +1,31 @@
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const PRODUCT_SURFACE_LABEL: &str = "GameBuddy 主界面";
-pub const MAX_TRAY_TOOLTIP_CHARS: usize = 63;
-pub const MAX_REGISTERED_GAME_LABEL_CHARS: usize = 32;
-pub const DEFAULT_REGISTERED_GAME_LABEL: &str = "启动游戏";
-pub const REGISTERED_GAME_URI_ENV: &str = "GAMEBUDDY_TRAY_GAME_URI";
-pub const REGISTERED_GAME_LABEL_ENV: &str = "GAMEBUDDY_TRAY_GAME_LABEL";
+pub(crate) const PRODUCT_SURFACE_LABEL: &str = "GameBuddy 主界面";
+pub(crate) const MAX_TRAY_TOOLTIP_CHARS: usize = 63;
+pub(crate) const MAX_REGISTERED_GAME_LABEL_CHARS: usize = 32;
+pub(crate) const DEFAULT_REGISTERED_GAME_LABEL: &str = "启动游戏";
+pub(crate) const REGISTERED_GAME_URI_ENV: &str = "GAMEBUDDY_TRAY_GAME_URI";
+pub(crate) const REGISTERED_GAME_LABEL_ENV: &str = "GAMEBUDDY_TRAY_GAME_LABEL";
 
-pub const OPEN_ACCEPTED: &str = "shell_open_accepted";
-pub const OPEN_UNAVAILABLE: &str = "shell_open_unavailable";
-pub const LAUNCH_ACCEPTED: &str = "shell_registered_game_launch_accepted";
-pub const LAUNCH_UNAVAILABLE: &str = "shell_registered_game_launch_unavailable";
-pub const HIDDEN_TO_TRAY: &str = "shell_hidden_to_tray";
-pub const QUIT_REQUESTED: &str = "shell_quit_requested";
-pub const QUIT_UNAVAILABLE: &str = "shell_quit_unavailable";
+pub(crate) const OPEN_ACCEPTED: &str = "shell_open_accepted";
+pub(crate) const OPEN_UNAVAILABLE: &str = "shell_open_unavailable";
+pub(crate) const LAUNCH_ACCEPTED: &str = "shell_registered_game_launch_accepted";
+pub(crate) const LAUNCH_UNAVAILABLE: &str = "shell_registered_game_launch_unavailable";
+pub(crate) const HIDDEN_TO_TRAY: &str = "shell_hidden_to_tray";
+pub(crate) const QUIT_REQUESTED: &str = "shell_quit_requested";
+pub(crate) const QUIT_UNAVAILABLE: &str = "shell_quit_unavailable";
 
-pub const HIDDEN_TO_TRAY_SENTENCE: &str = "已最小化到右下角托盘，右键图标可彻底退出。";
-pub const DEFAULT_STATUS: &str = "GameBuddy · 正在运行";
-pub const HIDE_BALLOON_TITLE: &str = "GameBuddy 仍在运行";
-pub const HIDE_BALLOON_BODY: &str =
+pub(crate) const HIDDEN_TO_TRAY_SENTENCE: &str = "已最小化到右下角托盘，右键图标可彻底退出。";
+pub(crate) const DEFAULT_STATUS: &str = "GameBuddy · 正在运行";
+pub(crate) const HIDE_BALLOON_TITLE: &str = "GameBuddy 仍在运行";
+pub(crate) const HIDE_BALLOON_BODY: &str =
     "GameBuddy 已最小化到右下角托盘。右键托盘图标并选择“退出”即可彻底退出。";
 
 const STEAM_RUN_GAME_PREFIX: &str = "steam://rungameid/";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrayIntent {
+pub(crate) enum TrayIntent {
     Open,
     HideToTray,
     CloseWindowX,
@@ -34,28 +34,30 @@ pub enum TrayIntent {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TrayPolicyError {
+pub(crate) enum TrayPolicyError {
     MalformedLaunchUri,
     LaunchUriNotRegistered,
     InvalidLabel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GameLaunchUri {
+pub(crate) struct GameLaunchUri {
     uri: String,
 }
 
 impl GameLaunchUri {
-    pub fn parse_registered(candidate: &str) -> Result<Self, TrayPolicyError> {
+    pub(crate) fn parse_registered(candidate: &str) -> Result<Self, TrayPolicyError> {
         registered_game_launch_uri(candidate)
     }
 
-    pub fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         &self.uri
     }
 }
 
-pub fn registered_game_launch_uri(candidate: &str) -> Result<GameLaunchUri, TrayPolicyError> {
+pub(crate) fn registered_game_launch_uri(
+    candidate: &str,
+) -> Result<GameLaunchUri, TrayPolicyError> {
     let Some(rest) = candidate.strip_prefix(STEAM_RUN_GAME_PREFIX) else {
         return Err(TrayPolicyError::MalformedLaunchUri);
     };
@@ -74,31 +76,31 @@ pub fn registered_game_launch_uri(candidate: &str) -> Result<GameLaunchUri, Tray
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RegisteredGame {
+pub(crate) struct RegisteredGame {
     label: String,
     launch_uri: GameLaunchUri,
 }
 
 impl RegisteredGame {
-    pub fn new(label: Option<&str>, launch_uri: &str) -> Result<Self, TrayPolicyError> {
+    pub(crate) fn new(label: Option<&str>, launch_uri: &str) -> Result<Self, TrayPolicyError> {
         let launch_uri = GameLaunchUri::parse_registered(launch_uri)?;
         let label = sanitize_registered_game_label(label)?;
         Ok(Self { label, launch_uri })
     }
 
-    pub fn label(&self) -> &str {
+    pub(crate) fn label(&self) -> &str {
         &self.label
     }
 
-    pub fn launch_uri(&self) -> &GameLaunchUri {
+    pub(crate) fn launch_uri(&self) -> &GameLaunchUri {
         &self.launch_uri
     }
 
-    pub fn from_environment() -> Option<Self> {
+    pub(crate) fn from_environment() -> Option<Self> {
         Self::from_environment_with(|name| std::env::var(name).ok())
     }
 
-    pub fn from_environment_with<F>(lookup: F) -> Option<Self>
+    pub(crate) fn from_environment_with<F>(lookup: F) -> Option<Self>
     where
         F: Fn(&str) -> Option<String>,
     {
@@ -125,7 +127,7 @@ fn sanitize_registered_game_label(label: Option<&str>) -> Result<String, TrayPol
         .collect())
 }
 
-pub trait TrayActionHandler {
+pub(crate) trait TrayActionHandler {
     fn open_presentation(&mut self) -> bool;
     fn hide_to_tray(&mut self);
     fn launch_game(&mut self, target: &GameLaunchUri) -> bool;
@@ -133,49 +135,49 @@ pub trait TrayActionHandler {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TrayOutcome {
-    pub intent: TrayIntent,
-    pub category: &'static str,
-    pub status_text: String,
-    pub tooltip: String,
-    pub keeps_host_running: bool,
-    pub stops_ai_authority: bool,
-    pub stop_epoch_transition: bool,
+pub(crate) struct TrayOutcome {
+    pub(crate) intent: TrayIntent,
+    pub(crate) category: &'static str,
+    pub(crate) status_text: String,
+    pub(crate) tooltip: String,
+    pub(crate) keeps_host_running: bool,
+    pub(crate) stops_ai_authority: bool,
+    pub(crate) stop_epoch_transition: bool,
 }
 
-pub fn truncate_tooltip(value: &str) -> String {
+pub(crate) fn truncate_tooltip(value: &str) -> String {
     value.chars().take(MAX_TRAY_TOOLTIP_CHARS).collect()
 }
 
-pub struct TrayPolicy {
+pub(crate) struct TrayPolicy {
     registered_game: Option<RegisteredGame>,
     quit_requested: AtomicBool,
 }
 
 impl TrayPolicy {
-    pub fn new(registered_game: Option<RegisteredGame>) -> Self {
+    pub(crate) fn new(registered_game: Option<RegisteredGame>) -> Self {
         Self {
             registered_game,
             quit_requested: AtomicBool::new(false),
         }
     }
 
-    pub fn launch_label(&self) -> Option<&str> {
+    pub(crate) fn launch_label(&self) -> Option<&str> {
         self.registered_game.as_ref().map(RegisteredGame::label)
     }
 
-    pub fn launch_target(&self) -> Option<&GameLaunchUri> {
+    pub(crate) fn launch_target(&self) -> Option<&GameLaunchUri> {
         self.registered_game
             .as_ref()
             .map(RegisteredGame::launch_uri)
     }
 
     #[cfg(test)]
-    pub fn quit_requested(&self) -> bool {
+    pub(crate) fn quit_requested(&self) -> bool {
         self.quit_requested.load(Ordering::Acquire)
     }
 
-    pub fn dispatch(
+    pub(crate) fn dispatch(
         &self,
         intent: TrayIntent,
         actions: &mut impl TrayActionHandler,
@@ -678,10 +680,7 @@ mod tests {
                 };
                 let outcome = policy.dispatch(intent, &mut handler);
                 assert!(
-                    outcome
-                        .status_text
-                        .chars()
-                        .any(|character| !character.is_ascii()),
+                    !outcome.status_text.is_ascii(),
                     "tray status must be Chinese: {}",
                     outcome.status_text
                 );
@@ -697,7 +696,7 @@ mod tests {
         );
         for value in strings {
             assert!(
-                value.chars().any(|character| !character.is_ascii()),
+                !value.is_ascii(),
                 "tray string must be localized Chinese: {value}"
             );
             for phrase in forbidden {
@@ -716,7 +715,7 @@ mod tests {
 
     #[test]
     fn tray_core_never_hardcodes_the_stardew_launch_label() {
-        let forbidden = concat!("\u{542f}\u{52a8}\u{661f}\u{9732}\u{8c37}\u{7269}\u{8bed}");
+        let forbidden = "\u{542f}\u{52a8}\u{661f}\u{9732}\u{8c37}\u{7269}\u{8bed}";
         let source = include_str!("tray_policy.rs");
         assert!(!source.contains(forbidden));
         let main_source = include_str!("main.rs");

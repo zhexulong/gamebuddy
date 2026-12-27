@@ -3,8 +3,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::time::Duration;
 
-pub const COMPOSED_PROFILE: &str = "composed-reference-game";
-pub const SESSION_COOKIE_NAME: &str = "gb_composed_reference_game_session";
+pub(crate) const COMPOSED_PROFILE: &str = "composed-reference-game";
+pub(crate) const SESSION_COOKIE_NAME: &str = "gb_composed_reference_game_session";
 
 const BOOTSTRAP_PATH: &str = "/api/composed-reference-game/v1/bootstrap";
 const BOOTSTRAP_CAUSE_HEADER: &str = "x-gamebuddy-bootstrap-cause";
@@ -30,7 +30,7 @@ fn is_safe_profile(value: &str) -> bool {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LaunchUrlError {
+pub(crate) enum LaunchUrlError {
     Malformed(&'static str),
     SchemeNotHttp,
     NonLoopbackHost,
@@ -78,7 +78,7 @@ impl fmt::Display for LaunchUrlError {
 impl std::error::Error for LaunchUrlError {}
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct LaunchUrl {
+pub(crate) struct LaunchUrl {
     port: u16,
     profile: String,
     bootstrap_token: String,
@@ -100,24 +100,24 @@ impl fmt::Debug for LaunchUrl {
 }
 
 impl LaunchUrl {
-    pub fn port(&self) -> u16 {
+    pub(crate) fn port(&self) -> u16 {
         self.port
     }
 
-    pub fn profile(&self) -> &str {
+    pub(crate) fn profile(&self) -> &str {
         &self.profile
     }
 
-    pub fn origin(&self) -> &str {
+    pub(crate) fn origin(&self) -> &str {
         &self.origin
     }
 
-    pub fn clean_url(&self) -> &str {
+    pub(crate) fn clean_url(&self) -> &str {
         &self.clean_url
     }
 }
 
-pub fn parse_launch_url(input: &str) -> Result<LaunchUrl, LaunchUrlError> {
+pub(crate) fn parse_launch_url(input: &str) -> Result<LaunchUrl, LaunchUrlError> {
     if input.is_empty() || input.len() > MAX_URL_BYTES {
         return Err(LaunchUrlError::Malformed("invalid length"));
     }
@@ -198,7 +198,7 @@ pub fn parse_launch_url(input: &str) -> Result<LaunchUrl, LaunchUrlError> {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct SessionCookie {
+pub(crate) struct SessionCookie {
     name: String,
     value: String,
     secure: bool,
@@ -219,15 +219,15 @@ impl fmt::Debug for SessionCookie {
 }
 
 impl SessionCookie {
-    pub fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &str {
         &self.name
     }
 
-    pub fn value_for_webview_injection(&self) -> &str {
+    pub(crate) fn value_for_webview_injection(&self) -> &str {
         &self.value
     }
 
-    pub fn secure(&self) -> bool {
+    pub(crate) fn secure(&self) -> bool {
         self.secure
     }
 }
@@ -392,16 +392,16 @@ fn parse_set_cookie(raw: &str) -> Result<SessionCookie, BootstrapError> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BootstrapRefusal {
-    pub status: u16,
-    pub code: Option<String>,
-    pub body_cause: Option<String>,
-    pub problem_cause: Option<String>,
-    pub header_cause: Option<String>,
+pub(crate) struct BootstrapRefusal {
+    pub(crate) status: u16,
+    pub(crate) code: Option<String>,
+    pub(crate) body_cause: Option<String>,
+    pub(crate) problem_cause: Option<String>,
+    pub(crate) header_cause: Option<String>,
 }
 
 impl BootstrapRefusal {
-    pub fn effective_cause(&self) -> Option<&str> {
+    pub(crate) fn effective_cause(&self) -> Option<&str> {
         self.header_cause
             .as_deref()
             .or(self.body_cause.as_deref())
@@ -410,7 +410,7 @@ impl BootstrapRefusal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BootstrapError {
+pub(crate) enum BootstrapError {
     LaunchUrl(LaunchUrlError),
     Transport(String),
     Protocol(String),
@@ -451,10 +451,10 @@ impl From<LaunchUrlError> for BootstrapError {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct BootstrapSession {
-    pub status: u16,
-    pub clean_url: String,
-    pub cookie: SessionCookie,
+pub(crate) struct BootstrapSession {
+    pub(crate) status: u16,
+    pub(crate) clean_url: String,
+    pub(crate) cookie: SessionCookie,
 }
 
 impl fmt::Debug for BootstrapSession {
@@ -469,7 +469,7 @@ impl fmt::Debug for BootstrapSession {
 }
 
 #[derive(Clone)]
-pub struct BootstrapClient {
+pub(crate) struct BootstrapClient {
     connect_timeout: Duration,
     io_timeout: Duration,
 }
@@ -486,7 +486,7 @@ impl fmt::Debug for BootstrapClient {
 }
 
 impl BootstrapClient {
-    pub fn no_proxy() -> Self {
+    pub(crate) fn no_proxy() -> Self {
         Self {
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
             io_timeout: DEFAULT_IO_TIMEOUT,
@@ -494,14 +494,14 @@ impl BootstrapClient {
     }
 
     #[cfg(test)]
-    pub fn with_timeouts(connect_timeout: Duration, io_timeout: Duration) -> Self {
+    pub(crate) fn with_timeouts(connect_timeout: Duration, io_timeout: Duration) -> Self {
         Self {
             connect_timeout,
             io_timeout,
         }
     }
 
-    pub fn bootstrap(&self, launch: &LaunchUrl) -> Result<BootstrapSession, BootstrapError> {
+    pub(crate) fn bootstrap(&self, launch: &LaunchUrl) -> Result<BootstrapSession, BootstrapError> {
         let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), launch.port);
         let mut stream =
             TcpStream::connect_timeout(&address, self.connect_timeout).map_err(|error| {
@@ -765,23 +765,23 @@ fn classify_refusal(response: &HttpResponse) -> BootstrapRefusal {
     let mut code = None;
     let mut body_cause = None;
     let mut problem_cause = None;
-    if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&response.body) {
-        if let Some(object) = value.as_object() {
-            code = object
-                .get("code")
-                .and_then(|field| field.as_str())
-                .and_then(bounded_diagnostic);
-            body_cause = object
-                .get("cause")
-                .and_then(|field| field.as_str())
-                .and_then(bounded_diagnostic);
-            problem_cause = object
-                .get("problem")
-                .and_then(|field| field.as_object())
-                .and_then(|problem| problem.get("cause"))
-                .and_then(|field| field.as_str())
-                .and_then(bounded_diagnostic);
-        }
+    if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&response.body)
+        && let Some(object) = value.as_object()
+    {
+        code = object
+            .get("code")
+            .and_then(|field| field.as_str())
+            .and_then(bounded_diagnostic);
+        body_cause = object
+            .get("cause")
+            .and_then(|field| field.as_str())
+            .and_then(bounded_diagnostic);
+        problem_cause = object
+            .get("problem")
+            .and_then(|field| field.as_object())
+            .and_then(|problem| problem.get("cause"))
+            .and_then(|field| field.as_str())
+            .and_then(bounded_diagnostic);
     }
     let header_cause = response
         .header_first(BOOTSTRAP_CAUSE_HEADER)
@@ -810,7 +810,7 @@ fn html_escape(value: &str) -> String {
     escaped
 }
 
-pub fn render_native_error_html(error: &BootstrapError) -> String {
+pub(crate) fn render_native_error_html(error: &BootstrapError) -> String {
     let mut rows: Vec<(&'static str, String)> = Vec::new();
     let (heading, lead) = match error {
         BootstrapError::Refused(refusal) => {
@@ -879,7 +879,11 @@ pub fn render_native_error_html(error: &BootstrapError) -> String {
     render_error_page(heading, lead, &rows)
 }
 
-pub fn render_error_page(heading: &str, lead: &str, rows: &[(&'static str, String)]) -> String {
+pub(crate) fn render_error_page(
+    heading: &str,
+    lead: &str,
+    rows: &[(&'static str, String)],
+) -> String {
     let mut html = String::from(
         "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
@@ -1109,7 +1113,10 @@ mod tests {
             let mut saved = Vec::new();
             for name in names {
                 saved.push((name.to_owned(), std::env::var(name).ok()));
-                std::env::set_var(name, "http://127.0.0.1:9");
+                // SAFETY: test-only proxy override; EnvGuard restores every saved variable on drop.
+                unsafe {
+                    std::env::set_var(name, "http://127.0.0.1:9");
+                }
             }
             Self { saved }
         }
@@ -1118,9 +1125,12 @@ mod tests {
     impl Drop for EnvGuard {
         fn drop(&mut self) {
             for (name, value) in &self.saved {
-                match value {
-                    Some(value) => std::env::set_var(name, value),
-                    None => std::env::remove_var(name),
+                // SAFETY: test-only EnvGuard restores the process environment captured at setup.
+                unsafe {
+                    match value {
+                        Some(value) => std::env::set_var(name, value),
+                        None => std::env::remove_var(name),
+                    }
                 }
             }
         }
@@ -1162,8 +1172,8 @@ mod tests {
                 "http://127.0.0.1:49152/?q=1#profile=composed-reference-game&boot={TEST_TOKEN}"
             ),
             format!("http://[::1]:49152/#profile=composed-reference-game&boot={TEST_TOKEN}"),
-            format!("http://127.0.0.1:49152/#profile=composed-reference-game&boot=short"),
-            format!("http://127.0.0.1:49152/#profile=composed-reference-game"),
+            "http://127.0.0.1:49152/#profile=composed-reference-game&boot=short".to_owned(),
+            "http://127.0.0.1:49152/#profile=composed-reference-game".to_owned(),
             format!("http://127.0.0.1:49152/#profile=bad/profile&boot={TEST_TOKEN}"),
             format!(
                 "http://127.0.0.1:49152/#profile=composed-reference-game&boot={TEST_TOKEN}&extra=1"
@@ -1207,7 +1217,9 @@ mod tests {
             "bearer-value-123"
         );
         assert!(!session.cookie.secure());
-        assert!(captured.starts_with("POST /api/composed-reference-game/v1/bootstrap HTTP/1.1\r\n"));
+        assert!(
+            captured.starts_with("POST /api/composed-reference-game/v1/bootstrap HTTP/1.1\r\n")
+        );
         assert!(captured.contains(&format!("\r\nHost: 127.0.0.1:{port}\r\n")));
         assert!(captured.contains(&format!("\r\nOrigin: http://127.0.0.1:{port}\r\n")));
         assert!(captured.contains("\r\nContent-Type: application/json\r\n"));
@@ -1440,8 +1452,10 @@ mod tests {
                 rendered.contains(expected_heading),
                 "missing variant heading {expected_heading}"
             );
-            assert!(rendered
-                .contains("点击右上角 × 只会隐藏到托盘，请在右下角托盘图标右键选择“退出”。"));
+            assert!(
+                rendered
+                    .contains("点击右上角 × 只会隐藏到托盘，请在右下角托盘图标右键选择“退出”。")
+            );
             assert!(!rendered.contains("关闭此窗口并确认没有残留的 GameBuddy 后台进程"));
             headings.insert(*expected_heading);
         }

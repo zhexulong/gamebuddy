@@ -6,11 +6,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 
+use crate::StartupPlan;
 use crate::bootstrap::{self, BootstrapClient, BootstrapSession};
 use crate::companion_switch;
 use crate::handoff;
 use crate::instance::{
-    self, DiscoveryContext, DiscoveryRecord, DiscoveryRejection, DISCOVERY_PROTOCOL_VERSION,
+    self, DISCOVERY_PROTOCOL_VERSION, DiscoveryContext, DiscoveryRecord, DiscoveryRejection,
 };
 use crate::job::{JobChild, JobObject};
 use crate::layout::{self, RootLayout};
@@ -21,26 +22,26 @@ use crate::runtime_supervisor::{
 };
 use crate::sha256::sha256_hex;
 use crate::update::{
-    is_ordinary_directory, is_ordinary_file, is_reparse, top_level_entries, valid_digest,
-    valid_generation, JsonRootError,
+    JsonRootError, is_ordinary_directory, is_ordinary_file, is_reparse, top_level_entries,
+    valid_digest, valid_generation,
 };
 use crate::voice_supervisor;
-use crate::StartupPlan;
 
-pub const HOST_DISCOVERY_FILE_NAME: &str = "host-discovery.json";
-pub const DEPLOYMENT_MANIFEST_FILE_NAME: &str = "deployment-manifest.json";
-pub const HOST_RUNTIME_ADMISSION_FILE_NAME: &str = "host-runtime-admission.json";
-pub const HOST_RUNTIME_ADMISSION_SCHEMA: &str = "host-runtime-admission/v1";
-pub const HOST_RUNTIME_CLOSURE_SCHEMA: &str = "host-bundled-runtime-closure/v1";
-pub const HOST_RUNTIME_RELATIVE_PATH: &str = "runtime/node.exe";
-pub const HOST_BOOTSTRAP_RELATIVE_PATH: &str = "bootstrap/entry/desktop-host-entry.internal.js";
-pub const HOST_RUNTIME_VERSION: &str = "v24.20.0";
-pub const HOST_RUNTIME_PLATFORM: &str = "win32";
-pub const HOST_RUNTIME_ARCH: &str = "x64";
-pub const HOST_SURFACE: &str = "composed-reference-game";
-pub const HOST_EMBEDDED_RUNTIME: &str = "1";
+pub(crate) const HOST_DISCOVERY_FILE_NAME: &str = "host-discovery.json";
+pub(crate) const DEPLOYMENT_MANIFEST_FILE_NAME: &str = "deployment-manifest.json";
+pub(crate) const HOST_RUNTIME_ADMISSION_FILE_NAME: &str = "host-runtime-admission.json";
+pub(crate) const HOST_RUNTIME_ADMISSION_SCHEMA: &str = "host-runtime-admission/v1";
+pub(crate) const HOST_RUNTIME_CLOSURE_SCHEMA: &str = "host-bundled-runtime-closure/v1";
+pub(crate) const HOST_RUNTIME_RELATIVE_PATH: &str = "runtime/node.exe";
+pub(crate) const HOST_BOOTSTRAP_RELATIVE_PATH: &str =
+    "bootstrap/entry/desktop-host-entry.internal.js";
+pub(crate) const HOST_RUNTIME_VERSION: &str = "v24.20.0";
+pub(crate) const HOST_RUNTIME_PLATFORM: &str = "win32";
+pub(crate) const HOST_RUNTIME_ARCH: &str = "x64";
+pub(crate) const HOST_SURFACE: &str = "composed-reference-game";
+pub(crate) const HOST_EMBEDDED_RUNTIME: &str = "1";
 
-pub const REQUIRED_HOST_ENVIRONMENT: [&str; 7] = [
+pub(crate) const REQUIRED_HOST_ENVIRONMENT: [&str; 7] = [
     "PATH",
     "WINDIR",
     "USERPROFILE",
@@ -49,27 +50,23 @@ pub const REQUIRED_HOST_ENVIRONMENT: [&str; 7] = [
     "TMP",
     "LOCALAPPDATA",
 ];
-pub const OPTIONAL_HOST_ENVIRONMENT: [&str; 4] =
+pub(crate) const OPTIONAL_HOST_ENVIRONMENT: [&str; 4] =
     ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "CPA_OAI_API_KEY"];
 
-pub const DEFAULT_BOOTSTRAP_SILENCE_TIMEOUT: Duration = Duration::from_secs(300);
-pub const DEFAULT_BOOTSTRAP_CEILING: Duration = Duration::from_secs(600);
-pub const DEFAULT_PRESENTATION_HANDOFF_WAIT: Duration = Duration::from_secs(30);
-pub const BOOTSTRAP_POLL_INTERVAL: Duration = Duration::from_millis(5);
-pub const STDERR_CAPTURE_LIMIT_BYTES: usize = 64 * 1024;
+pub(crate) const DEFAULT_BOOTSTRAP_SILENCE_TIMEOUT: Duration = Duration::from_secs(300);
+pub(crate) const DEFAULT_BOOTSTRAP_CEILING: Duration = Duration::from_secs(600);
+pub(crate) const DEFAULT_PRESENTATION_HANDOFF_WAIT: Duration = Duration::from_secs(30);
+pub(crate) const BOOTSTRAP_POLL_INTERVAL: Duration = Duration::from_millis(5);
+pub(crate) const STDERR_CAPTURE_LIMIT_BYTES: usize = 64 * 1024;
 
-pub const NOT_INSTALLED_HEADING: &str = "GameBuddy 本地服务尚未安装";
-pub const NOT_INSTALLED_LEAD: &str =
-    "这台电脑上还没有完整安装 GameBuddy 的本地服务。请先运行 GameBuddy 安装程序，然后再重新打开应用。";
-pub const INVALID_INSTALL_HEADING: &str = "GameBuddy 本地服务安装信息异常";
-pub const INVALID_INSTALL_LEAD: &str =
-    "GameBuddy 本地服务的安装记录无法通过校验。应用已停止启动以保护你的数据，请重新安装或修复 GameBuddy。";
-pub const ALREADY_RUNNING_HEADING: &str = "GameBuddy 已经在运行";
-pub const ALREADY_RUNNING_LEAD: &str =
-    "这台电脑上已经有一个 GameBuddy 实例正在运行，但当前无法直接接管它的界面。请到屏幕右下角的托盘图标处右键点击 GameBuddy，并选择“退出”，然后再重新打开 GameBuddy。";
-pub const LAUNCH_FAILED_HEADING: &str = "GameBuddy 本地服务启动失败";
-pub const LAUNCH_FAILED_LEAD: &str =
-    "GameBuddy 的本地服务没有能完成启动。应用已停止本次启动并清理了子进程，请重新打开 GameBuddy 重试；如果问题持续出现，请点开下方“查看技术详情”并复制诊断信息发给支持人员。";
+pub(crate) const NOT_INSTALLED_HEADING: &str = "GameBuddy 本地服务尚未安装";
+pub(crate) const NOT_INSTALLED_LEAD: &str = "这台电脑上还没有完整安装 GameBuddy 的本地服务。请先运行 GameBuddy 安装程序，然后再重新打开应用。";
+pub(crate) const INVALID_INSTALL_HEADING: &str = "GameBuddy 本地服务安装信息异常";
+pub(crate) const INVALID_INSTALL_LEAD: &str = "GameBuddy 本地服务的安装记录无法通过校验。应用已停止启动以保护你的数据，请重新安装或修复 GameBuddy。";
+pub(crate) const ALREADY_RUNNING_HEADING: &str = "GameBuddy 已经在运行";
+pub(crate) const ALREADY_RUNNING_LEAD: &str = "这台电脑上已经有一个 GameBuddy 实例正在运行，但当前无法直接接管它的界面。请到屏幕右下角的托盘图标处右键点击 GameBuddy，并选择“退出”，然后再重新打开 GameBuddy。";
+pub(crate) const LAUNCH_FAILED_HEADING: &str = "GameBuddy 本地服务启动失败";
+pub(crate) const LAUNCH_FAILED_LEAD: &str = "GameBuddy 的本地服务没有能完成启动。应用已停止本次启动并清理了子进程，请重新打开 GameBuddy 重试；如果问题持续出现，请点开下方“查看技术详情”并复制诊断信息发给支持人员。";
 
 const POINTER_KEYS: [&str; 4] = [
     "schema",
@@ -93,10 +90,10 @@ const ADMISSION_KEYS: [&str; 11] = [
 const CLOSURE_KEYS: [&str; 2] = ["schema", "files"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LaunchTimeouts {
-    pub silence_timeout: Duration,
-    pub ceiling_timeout: Duration,
-    pub handoff_timeout: Duration,
+pub(crate) struct LaunchTimeouts {
+    pub(crate) silence_timeout: Duration,
+    pub(crate) ceiling_timeout: Duration,
+    pub(crate) handoff_timeout: Duration,
 }
 
 impl Default for LaunchTimeouts {
@@ -110,44 +107,44 @@ impl Default for LaunchTimeouts {
 }
 
 #[cfg(windows)]
-pub struct HostStdin {
+pub(crate) struct HostStdin {
     _handle: windows_runtime::OwnedHandle,
 }
 
 #[cfg(not(windows))]
-pub struct HostStdin;
+pub(crate) struct HostStdin;
 
-pub struct SidecarProcess {
-    pub job: JobObject,
-    pub child: Option<JobChild>,
-    pub host_stdin: Option<HostStdin>,
-    pub voice_gateway: Option<voice_supervisor::VoiceGatewaySupervision>,
-    pub shutdown_deadlines: Option<(i64, i64)>,
+pub(crate) struct SidecarProcess {
+    pub(crate) job: JobObject,
+    pub(crate) child: Option<JobChild>,
+    pub(crate) host_stdin: Option<HostStdin>,
+    pub(crate) voice_gateway: Option<voice_supervisor::VoiceGatewaySupervision>,
+    pub(crate) shutdown_deadlines: Option<(i64, i64)>,
 }
 
-pub struct StartupRequest<'a> {
-    pub program_root: Option<&'a str>,
-    pub local_application_data: Option<&'a str>,
-    pub discovery_path: Option<&'a Path>,
-    pub registration_error: Option<&'a str>,
-    pub now_unix_ms: u64,
-    pub environment: &'a dyn Fn(&str) -> Option<String>,
-    pub process_matches: &'a dyn Fn(u32, u64) -> bool,
-    pub timeouts: LaunchTimeouts,
+pub(crate) struct StartupRequest<'a> {
+    pub(crate) program_root: Option<&'a str>,
+    pub(crate) local_application_data: Option<&'a str>,
+    pub(crate) discovery_path: Option<&'a Path>,
+    pub(crate) registration_error: Option<&'a str>,
+    pub(crate) now_unix_ms: u64,
+    pub(crate) environment: &'a dyn Fn(&str) -> Option<String>,
+    pub(crate) process_matches: &'a dyn Fn(u32, u64) -> bool,
+    pub(crate) timeouts: LaunchTimeouts,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstalledGeneration {
-    pub generation: String,
-    pub inventory_digest: String,
-    pub runtime_admission_sha256: String,
-    pub generation_root: PathBuf,
-    pub runtime_path: PathBuf,
-    pub bootstrap_entry_path: PathBuf,
+pub(crate) struct InstalledGeneration {
+    pub(crate) generation: String,
+    pub(crate) inventory_digest: String,
+    pub(crate) runtime_admission_sha256: String,
+    pub(crate) generation_root: PathBuf,
+    pub(crate) runtime_path: PathBuf,
+    pub(crate) bootstrap_entry_path: PathBuf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LiveHostStatus {
+pub(crate) enum LiveHostStatus {
     Absent,
     Stale,
     Invalid,
@@ -276,12 +273,12 @@ fn launch_failure_notice(
 fn unix_ms_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64)
+        .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
         .unwrap_or(0)
 }
 
 #[cfg(windows)]
-pub fn plan_no_arg_startup(slot: &mut Option<SidecarProcess>) -> StartupPlan {
+pub(crate) fn plan_no_arg_startup(slot: &mut Option<SidecarProcess>) -> StartupPlan {
     let registration = layout::read_current_user_root_registration();
     let registration_error = match &registration {
         Ok(record) if record.schema() == layout::ROOT_REGISTRATION_SCHEMA => None,
@@ -313,7 +310,7 @@ pub fn plan_no_arg_startup(slot: &mut Option<SidecarProcess>) -> StartupPlan {
 }
 
 #[cfg(not(windows))]
-pub fn plan_no_arg_startup(_slot: &mut Option<SidecarProcess>) -> StartupPlan {
+pub(crate) fn plan_no_arg_startup(_slot: &mut Option<SidecarProcess>) -> StartupPlan {
     StartupPlan::ErrorHtml(
         launch_failure_notice(
             "host_runtime_unavailable",
@@ -334,7 +331,7 @@ pub fn plan_no_arg_startup(_slot: &mut Option<SidecarProcess>) -> StartupPlan {
     )
 }
 
-pub fn plan_startup(
+pub(crate) fn plan_startup(
     request: &StartupRequest<'_>,
     slot: &mut Option<SidecarProcess>,
 ) -> StartupPlan {
@@ -434,16 +431,15 @@ pub fn plan_startup(
         request.now_unix_ms,
         request.process_matches,
     ) == LiveHostStatus::Active
-    {
-        if let Ok(record) = read_validated_live_record(
+        && let Ok(record) = read_validated_live_record(
             &layout,
             Path::new(local_application_data),
             &generation.runtime_path,
             &discovery_path,
             request.now_unix_ms,
-        ) {
-            return StartupPlan::ErrorHtml(already_running_notice(&record).into_html());
-        }
+        )
+    {
+        return StartupPlan::ErrorHtml(already_running_notice(&record).into_html());
     }
     spawn_installed_host(&layout, &generation, request, slot)
 }
@@ -561,7 +557,7 @@ fn resolve_child_file(root: &Path, relative: &str) -> Result<PathBuf, ChildFileP
         let metadata = match fs::symlink_metadata(&current) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Err(ChildFileProblem::Missing)
+                return Err(ChildFileProblem::Missing);
             }
             Err(_) => return Err(ChildFileProblem::Invalid),
         };
@@ -629,7 +625,7 @@ fn resolve_installed_generation(layout: &RootLayout) -> Result<InstalledGenerati
                 "current.json is missing",
                 Some(layout.program_root()),
                 Some(&pointer_path),
-            ))
+            ));
         }
         Err(_) => {
             return Err(invalid_install_notice(
@@ -637,7 +633,7 @@ fn resolve_installed_generation(layout: &RootLayout) -> Result<InstalledGenerati
                 "current.json is unreadable",
                 layout.program_root(),
                 &pointer_path,
-            ))
+            ));
         }
     };
     if !pointer_metadata.is_file() || is_reparse(&pointer_metadata) {
@@ -696,7 +692,7 @@ fn resolve_installed_generation(layout: &RootLayout) -> Result<InstalledGenerati
                     "host-runtime-admission.json is missing",
                     Some(layout.program_root()),
                     Some(&pointer_path),
-                ))
+                ));
             }
             Err(ChildFileProblem::Invalid) => {
                 return Err(invalid_install_notice(
@@ -704,7 +700,7 @@ fn resolve_installed_generation(layout: &RootLayout) -> Result<InstalledGenerati
                     "host-runtime-admission.json is not an ordinary file",
                     layout.program_root(),
                     &pointer_path,
-                ))
+                ));
             }
         };
     let admission_bytes = fs::read(&admission_path).map_err(|_| {
@@ -859,13 +855,7 @@ fn read_validated_live_record(
     discovery_path: &Path,
     now_unix_ms: u64,
 ) -> Result<DiscoveryRecord, DiscoveryRejection> {
-    let bytes = fs::read(discovery_path).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound {
-            DiscoveryRejection::NotValidJson
-        } else {
-            DiscoveryRejection::NotValidJson
-        }
-    })?;
+    let bytes = fs::read(discovery_path).map_err(|_| DiscoveryRejection::NotValidJson)?;
     let context = DiscoveryContext {
         local_application_data,
         controlled_generation_node_path: controlled_node_path,
@@ -879,7 +869,7 @@ fn read_validated_live_record(
     Ok(record)
 }
 
-pub fn inspect_live_host(
+pub(crate) fn inspect_live_host(
     layout: &RootLayout,
     local_application_data: &Path,
     controlled_node_path: &Path,
@@ -915,7 +905,7 @@ pub fn inspect_live_host(
     LiveHostStatus::Active
 }
 
-pub fn build_bootstrap_frame(
+pub(crate) fn build_bootstrap_frame(
     generation: &InstalledGeneration,
     layout: &RootLayout,
     bootstrap_id: &str,
@@ -949,7 +939,7 @@ pub fn build_bootstrap_frame(
     Ok(bytes)
 }
 
-pub fn build_host_environment(
+pub(crate) fn build_host_environment(
     layout: &RootLayout,
     environment: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Vec<(String, String)>, String> {
@@ -1034,30 +1024,31 @@ mod windows_runtime {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::ptr::{null, null_mut};
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread::{self, JoinHandle};
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, SetHandleInformation, ERROR_BROKEN_PIPE, ERROR_PIPE_CONNECTED,
-        HANDLE, HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+        CloseHandle, ERROR_BROKEN_PIPE, ERROR_PIPE_CONNECTED, GetLastError, HANDLE,
+        HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, SetHandleInformation, WAIT_OBJECT_0,
+        WAIT_TIMEOUT,
     };
     use windows_sys::Win32::Security::Cryptography::{
-        BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED,
-        PIPE_ACCESS_DUPLEX,
-    };
-    use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, CreatePipe, PeekNamedPipe, PIPE_READMODE_BYTE,
-        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
-    };
-    use windows_sys::Win32::System::Threading::{
-        CreateEventW, GetExitCodeProcess, GetProcessTimes, OpenProcess, ResetEvent,
-        WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+        FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX, ReadFile,
+        WriteFile,
     };
     use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
+    use windows_sys::Win32::System::Pipes::{
+        ConnectNamedPipe, CreateNamedPipeW, CreatePipe, PIPE_READMODE_BYTE,
+        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, PeekNamedPipe,
+    };
+    use windows_sys::Win32::System::Threading::{
+        CreateEventW, GetExitCodeProcess, GetProcessTimes, OpenProcess,
+        PROCESS_QUERY_LIMITED_INFORMATION, ResetEvent, WaitForSingleObject,
+    };
 
     use super::*;
     use crate::job::ChildStdio;
@@ -1067,6 +1058,7 @@ mod windows_runtime {
     pub(super) struct OwnedHandle(HANDLE);
 
     // OwnedHandle exclusively owns one Win32 kernel handle.
+    // SAFETY: OwnedHandle exclusively owns one Win32 kernel handle and transfers that ownership between threads.
     unsafe impl Send for OwnedHandle {}
 
     impl OwnedHandle {
@@ -1084,6 +1076,7 @@ mod windows_runtime {
 
     impl Drop for OwnedHandle {
         fn drop(&mut self) {
+            // SAFETY: OwnedHandle exclusively owns the Win32 handle being closed in Drop.
             unsafe {
                 let _ = CloseHandle(self.0);
             }
@@ -1094,6 +1087,7 @@ mod windows_runtime {
         if pid == 0 {
             return false;
         }
+        // SAFETY: OpenProcess opens the inspected host pid with query-limited-information access and returns a checked handle.
         let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
         if handle.is_null() {
             return false;
@@ -1114,11 +1108,14 @@ mod windows_runtime {
             dwLowDateTime: 0,
             dwHighDateTime: 0,
         };
+        // SAFETY: GetProcessTimes queries the checked process handle into four initialized FILETIME output pointers.
         let times_ok = unsafe {
             GetProcessTimes(handle, &mut creation, &mut exit, &mut kernel, &mut user) != 0
         };
         let mut exit_code = 0_u32;
+        // SAFETY: GetExitCodeProcess queries the checked process handle into a valid exit-code output pointer.
         let exit_ok = unsafe { GetExitCodeProcess(handle, &mut exit_code) != 0 };
+        // SAFETY: CloseHandle closes the process handle opened by OpenProcess after both queries complete.
         unsafe {
             let _ = CloseHandle(handle);
         }
@@ -1139,11 +1136,13 @@ mod windows_runtime {
 
     fn random_bootstrap_id() -> io::Result<String> {
         let mut bytes = [0_u8; 32];
+        let byte_len = u32::try_from(bytes.len()).unwrap_or(0);
+        // SAFETY: BCryptGenRandom fills the fixed 32-byte array using the system preferred RNG.
         let status = unsafe {
             BCryptGenRandom(
                 null_mut(),
                 bytes.as_mut_ptr(),
-                bytes.len() as u32,
+                byte_len,
                 BCRYPT_USE_SYSTEM_PREFERRED_RNG,
             )
         };
@@ -1163,6 +1162,7 @@ mod windows_runtime {
     fn create_pipe_pair() -> io::Result<(OwnedHandle, OwnedHandle)> {
         let mut read = null_mut();
         let mut write = null_mut();
+        // SAFETY: CreatePipe creates the anonymous pipe with null SECURITY_ATTRIBUTES and valid read/write output pointers.
         if unsafe { CreatePipe(&mut read, &mut write, null(), 0) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -1171,6 +1171,7 @@ mod windows_runtime {
 
     fn set_handle_inheritable(handle: HANDLE, inheritable: bool) -> io::Result<()> {
         let flags = if inheritable { HANDLE_FLAG_INHERIT } else { 0 };
+        // SAFETY: SetHandleInformation updates inheritance flags on the valid pipe handle.
         if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, flags) } == 0 {
             return Err(io::Error::last_os_error());
         }
@@ -1180,12 +1181,15 @@ mod windows_runtime {
     fn write_all(handle: HANDLE, bytes: &[u8]) -> io::Result<()> {
         let mut offset = 0_usize;
         while offset < bytes.len() {
+            let write_len = u32::try_from(bytes.len() - offset)
+                .map_err(|_| io::Error::other("pipe write length exceeds u32"))?;
             let mut written = 0_u32;
+            // SAFETY: WriteFile writes a bounded byte slice to the valid pipe handle with a valid written output pointer.
             let ok = unsafe {
                 WriteFile(
                     handle,
                     bytes[offset..].as_ptr(),
-                    (bytes.len() - offset) as u32,
+                    write_len,
                     &mut written,
                     null_mut(),
                 )
@@ -1206,13 +1210,11 @@ mod windows_runtime {
         if now >= deadline {
             return 0;
         }
-        deadline
-            .duration_since(now)
-            .as_millis()
-            .min(u128::from(u32::MAX)) as u32
+        u32::try_from(deadline.duration_since(now).as_millis()).unwrap_or(u32::MAX)
     }
 
     fn last_error_code() -> u32 {
+        // SAFETY: GetLastError reads the thread-local error immediately after the failed Win32 call.
         unsafe { GetLastError() }
     }
 
@@ -1233,19 +1235,22 @@ mod windows_runtime {
             let path = handoff::pipe_path(bootstrap_id)
                 .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error.to_string()))?;
             let wide = wide_null(&path);
+            let frame_limit = u32::try_from(handoff::MAX_FRAME_BYTES).unwrap_or(u32::MAX);
+            // SAFETY: CreateNamedPipeW receives a NUL-terminated pipe path, bounded frame sizes, and null security attributes.
             let handle = unsafe {
                 CreateNamedPipeW(
                     wide.as_ptr(),
                     PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED,
                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                     1,
-                    handoff::MAX_FRAME_BYTES as u32,
-                    handoff::MAX_FRAME_BYTES as u32,
+                    frame_limit,
+                    frame_limit,
                     0,
                     null(),
                 )
             };
             let handle = OwnedHandle::new(handle)?;
+            // SAFETY: CreateEventW is called with null security and name pointers and its handle is validated by OwnedHandle::new.
             let event = OwnedHandle::new(unsafe { CreateEventW(null(), 0, 0, null()) })?;
             Ok(Self { handle, event })
         }
@@ -1257,13 +1262,16 @@ mod windows_runtime {
         ) -> Result<u32, HandoffPipeFailure> {
             let timeout = remaining_ms(deadline);
             if timeout == 0 {
+                // SAFETY: CancelIoEx cancels the pending overlapped operation on the owned pipe handle with a live OVERLAPPED pointer.
                 unsafe {
                     let _ = CancelIoEx(self.handle.raw(), overlapped as *const _);
                 }
                 return Err(HandoffPipeFailure::Timeout);
             }
+            // SAFETY: WaitForSingleObject waits on the owned event handle that stays alive for this call.
             let waited = unsafe { WaitForSingleObject(self.event.raw(), timeout) };
             if waited == WAIT_TIMEOUT || waited != WAIT_OBJECT_0 {
+                // SAFETY: CancelIoEx cancels the pending overlapped operation on the owned pipe handle with a live OVERLAPPED pointer.
                 unsafe {
                     let _ = CancelIoEx(self.handle.raw(), overlapped as *const _);
                 }
@@ -1271,10 +1279,11 @@ mod windows_runtime {
             }
             let mut transferred = 0_u32;
             let ok =
+                // SAFETY: GetOverlappedResult reads completion status for the owned pipe handle and live OVERLAPPED into a valid output pointer.
                 unsafe { GetOverlappedResult(self.handle.raw(), overlapped, &mut transferred, 0) };
             if ok == 0 {
                 let error = io::Error::last_os_error();
-                let code = error.raw_os_error().map(|value| value as u32);
+                let code = error.raw_os_error().map(|value| value.cast_unsigned());
                 if code == Some(ERROR_BROKEN_PIPE) || code == Some(ERROR_PIPE_CONNECTED) {
                     return Ok(0);
                 }
@@ -1284,17 +1293,20 @@ mod windows_runtime {
         }
 
         fn connect(&self, deadline: Instant) -> Result<(), HandoffPipeFailure> {
+            // SAFETY: ResetEvent resets the event handle owned by HandoffPipe.
             unsafe {
                 ResetEvent(self.event.raw());
             }
+            // SAFETY: OVERLAPPED is a C struct of plain integers and pointers where all-zero is a valid initialized value.
             let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
             overlapped.hEvent = self.event.raw();
+            // SAFETY: ConnectNamedPipe connects the owned pipe handle with the initialized OVERLAPPED structure.
             let connected = unsafe { ConnectNamedPipe(self.handle.raw(), &mut overlapped) };
             if connected != 0 {
                 return Ok(());
             }
             let error = io::Error::last_os_error();
-            let code = error.raw_os_error().map(|value| value as u32);
+            let code = error.raw_os_error().map(|value| value.cast_unsigned());
             if code == Some(ERROR_PIPE_CONNECTED) {
                 return Ok(());
             }
@@ -1323,13 +1335,16 @@ mod windows_runtime {
                     return Err(HandoffPipeFailure::Timeout);
                 }
                 let remaining_capacity = handoff::MAX_FRAME_BYTES + 1 - frame.len();
-                let want = remaining_capacity.min(chunk.len()) as u32;
+                let want = u32::try_from(remaining_capacity.min(chunk.len())).unwrap_or(0);
+                // SAFETY: ResetEvent resets the event handle owned by HandoffPipe.
                 unsafe {
                     ResetEvent(self.event.raw());
                 }
+                // SAFETY: OVERLAPPED is a C struct of plain integers and pointers where all-zero is a valid initialized value.
                 let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
                 overlapped.hEvent = self.event.raw();
                 let mut read = 0_u32;
+                // SAFETY: ReadFile reads up to want bytes into the bounded chunk buffer from the owned pipe handle with valid OVERLAPPED and read pointers.
                 let ok = unsafe {
                     ReadFile(
                         self.handle.raw(),
@@ -1343,7 +1358,7 @@ mod windows_runtime {
                     read
                 } else {
                     let error = io::Error::last_os_error();
-                    let code = error.raw_os_error().map(|value| value as u32);
+                    let code = error.raw_os_error().map(|value| value.cast_unsigned());
                     if code == Some(windows_sys::Win32::Foundation::ERROR_IO_PENDING) {
                         self.wait_overlapped(&mut overlapped, deadline)?
                     } else if code == Some(ERROR_BROKEN_PIPE) {
@@ -1382,6 +1397,7 @@ mod windows_runtime {
                 loop {
                     let stopping = thread_stop.load(Ordering::Acquire);
                     let mut available = 0_u32;
+                    // SAFETY: PeekNamedPipe queries the owned pipe handle into a valid available-bytes output pointer.
                     let peeked = unsafe {
                         PeekNamedPipe(raw, null_mut(), 0, null_mut(), &mut available, null_mut())
                     };
@@ -1389,8 +1405,10 @@ mod windows_runtime {
                         break;
                     }
                     if available > 0 {
-                        let want = available.min(chunk.len() as u32) as u32;
+                        let chunk_len = u32::try_from(chunk.len()).unwrap_or(0);
+                        let want = available.min(chunk_len);
                         let mut read = 0_u32;
+                        // SAFETY: ReadFile reads at most want bytes into the bounded chunk buffer from the owned pipe handle.
                         let ok = unsafe {
                             ReadFile(raw, chunk.as_mut_ptr(), want, &mut read, null_mut())
                         };
@@ -1468,7 +1486,7 @@ mod windows_runtime {
                             code: "host_bootstrap_frame_invalid",
                             detail: error.to_string(),
                             last_stage: last_stage.clone(),
-                        })
+                        });
                     }
                 }
             }
@@ -1495,6 +1513,7 @@ mod windows_runtime {
                 });
             }
             let mut available = 0_u32;
+            // SAFETY: PeekNamedPipe queries the owned stdout pipe handle into a valid available-bytes output pointer.
             let peeked = unsafe {
                 PeekNamedPipe(
                     stdout.raw(),
@@ -1506,9 +1525,10 @@ mod windows_runtime {
                 )
             };
             if peeked != 0 && available > 0 {
-                let want = available.min(4096) as u32;
+                let want = available.min(4096);
                 let mut chunk = [0_u8; 4096];
                 let mut read = 0_u32;
+                // SAFETY: ReadFile reads at most want bytes into the bounded chunk buffer from the owned stdout pipe handle.
                 let read_ok = unsafe {
                     ReadFile(
                         stdout.raw(),
@@ -1523,7 +1543,7 @@ mod windows_runtime {
                     continue;
                 }
                 let error = io::Error::last_os_error();
-                let code = error.raw_os_error().map(|value| value as u32);
+                let code = error.raw_os_error().map(|value| value.cast_unsigned());
                 if read_ok == 0 && code != Some(ERROR_BROKEN_PIPE) {
                     return Err(ReadAckFailure {
                         code: "host_runtime_unavailable",
@@ -1549,7 +1569,7 @@ mod windows_runtime {
                             "host process exited before acknowledgement with code {exit_code}"
                         ),
                         last_stage: last_stage.clone(),
-                    })
+                    });
                 }
                 Ok(None) => {}
                 Err(error) => {
@@ -1557,7 +1577,7 @@ mod windows_runtime {
                         code: "host_runtime_unavailable",
                         detail: format!("host process wait failed: {error}"),
                         last_stage: last_stage.clone(),
-                    })
+                    });
                 }
             }
             thread::sleep(BOOTSTRAP_POLL_INTERVAL);
@@ -1581,14 +1601,14 @@ mod windows_runtime {
         request: &StartupRequest<'_>,
         slot: &mut Option<SidecarProcess>,
     ) -> StartupPlan {
-        if slot.is_none() {
+        let Some(slot_process) = slot.as_mut() else {
             return spawn_failure(
                 "host_process_slot_missing",
                 "spawn",
                 "sidecar process slot is unavailable",
                 generation,
             );
-        }
+        };
         let bootstrap_id = match random_bootstrap_id() {
             Ok(value) => value,
             Err(error) => {
@@ -1597,24 +1617,26 @@ mod windows_runtime {
                     "spawn",
                     error.to_string(),
                     generation,
-                )
+                );
             }
         };
         let frame = match build_bootstrap_frame(generation, layout, &bootstrap_id) {
             Ok(frame) => frame,
             Err(error) => {
-                return spawn_failure("host_bootstrap_frame_invalid", "spawn", error, generation)
+                return spawn_failure("host_bootstrap_frame_invalid", "spawn", error, generation);
             }
         };
         let (voice_gateway, voice_host_environment) =
             voice_supervisor::start_voice_gateway_on_startup(
-                &generation.generation_root,
-                &generation.generation,
-                &generation.inventory_digest,
-                &generation.runtime_path,
-                layout.data_root(),
-                layout.operational_root(),
-                request.now_unix_ms.min(i64::MAX as u64) as i64,
+                voice_supervisor::VoiceGatewayStartup {
+                    generation_root: &generation.generation_root,
+                    expected_generation: &generation.generation,
+                    expected_inventory_digest: &generation.inventory_digest,
+                    node_path: &generation.runtime_path,
+                    data_root: layout.data_root(),
+                    operational_root: layout.operational_root(),
+                    now_unix_ms: request.now_unix_ms.min(i64::MAX as u64) as i64,
+                },
                 request.environment,
             );
         let environment = match build_host_environment(layout, request.environment) {
@@ -1639,7 +1661,7 @@ mod windows_runtime {
                     "spawn",
                     error.to_string(),
                     generation,
-                )
+                );
             }
         };
 
@@ -1651,7 +1673,7 @@ mod windows_runtime {
                     "spawn",
                     error.to_string(),
                     generation,
-                )
+                );
             }
         };
         let (parent_stdout, child_stdout) = match create_pipe_pair() {
@@ -1662,7 +1684,7 @@ mod windows_runtime {
                     "spawn",
                     error.to_string(),
                     generation,
-                )
+                );
             }
         };
         let (parent_stderr, child_stderr) = match create_pipe_pair() {
@@ -1673,7 +1695,7 @@ mod windows_runtime {
                     "spawn",
                     error.to_string(),
                     generation,
-                )
+                );
             }
         };
         let inherit_result = (|| -> io::Result<()> {
@@ -1696,13 +1718,12 @@ mod windows_runtime {
 
         let args = vec![path_text(&generation.bootstrap_entry_path)];
         let child = {
-            let process = slot.as_mut().expect("sidecar process slot was checked");
             let stdio = ChildStdio {
                 stdin: child_stdin.raw(),
                 stdout: child_stdout.raw(),
                 stderr: child_stderr.raw(),
             };
-            match process.job.spawn_in_job_with_stdio(
+            match slot_process.job.spawn_in_job_with_stdio(
                 &generation.runtime_path,
                 &args,
                 &environment,
@@ -1715,7 +1736,7 @@ mod windows_runtime {
                         "spawn",
                         error.to_string(),
                         generation,
-                    )
+                    );
                 }
             }
         };
@@ -1761,7 +1782,7 @@ mod windows_runtime {
                                 "host process exited after acknowledgement with code {exit_code}"
                             ),
                             None,
-                        ))
+                        ));
                     }
                     Ok(None) => {}
                     Err(error) => {
@@ -1770,7 +1791,7 @@ mod windows_runtime {
                             "handshake",
                             format!("host process wait failed: {error}"),
                             None,
-                        ))
+                        ));
                     }
                 }
                 let pipe_frame = handoff_pipe
@@ -1861,13 +1882,12 @@ mod windows_runtime {
         match outcome {
             Ok(session) => {
                 let child_pid = child.id();
-                let process = slot.as_mut().expect("sidecar process slot was checked");
-                process.child = Some(child);
-                process.host_stdin = Some(HostStdin {
+                slot_process.child = Some(child);
+                slot_process.host_stdin = Some(HostStdin {
                     _handle: parent_stdin,
                 });
-                process.voice_gateway = voice_gateway;
-                process.shutdown_deadlines = acknowledged_deadlines;
+                slot_process.voice_gateway = voice_gateway;
+                slot_process.shutdown_deadlines = acknowledged_deadlines;
                 stderr.detach();
                 let discovery_path = request
                     .discovery_path
@@ -2585,11 +2605,14 @@ process.stdin.once("data", () => {
         use windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE;
         use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
 
+        // SAFETY: OpenProcess opens the test host pid with synchronize access and returns a checked handle.
         let handle = unsafe { OpenProcess(SYNCHRONIZE, 0, pid) };
         if handle.is_null() {
             return true;
         }
+        // SAFETY: WaitForSingleObject waits on the test process handle with a bounded timeout.
         let waited = unsafe { WaitForSingleObject(handle, timeout_ms) };
+        // SAFETY: CloseHandle closes the test process handle opened by OpenProcess.
         unsafe {
             let _ = CloseHandle(handle);
         }

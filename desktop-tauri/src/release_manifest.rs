@@ -3,8 +3,8 @@ use serde_json::Value;
 use std::cmp::Ordering;
 use std::fmt;
 
-pub const RELEASE_MANIFEST_SCHEMA: &str = "gamebuddy-player-release-manifest/v1";
-pub const INSTALLER_FILE_NAME: &str = "GameBuddy.Setup.exe";
+pub(crate) const RELEASE_MANIFEST_SCHEMA: &str = "gamebuddy-player-release-manifest/v1";
+pub(crate) const INSTALLER_FILE_NAME: &str = "GameBuddy.Setup.exe";
 
 const RELEASE_MANIFEST_ROOT_KEYS: [&str; 11] = [
     "schema",
@@ -112,7 +112,7 @@ pub(crate) fn valid_digest(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-pub fn parse_release_version(value: &str) -> Option<String> {
+pub(crate) fn parse_release_version(value: &str) -> Option<String> {
     if value.is_empty() {
         return None;
     }
@@ -196,7 +196,7 @@ fn compare_prerelease(left: &str, right: &str) -> Ordering {
     left_parts.len().cmp(&right_parts.len())
 }
 
-pub fn compare_release_versions(left: &str, right: &str) -> Ordering {
+pub(crate) fn compare_release_versions(left: &str, right: &str) -> Ordering {
     let (left_core, left_pre) = split_version(left);
     let (right_core, right_pre) = split_version(right);
     for index in 0..3 {
@@ -222,9 +222,7 @@ pub(crate) fn parse_https_url_parts(url: &str) -> Option<(String, &str)> {
         return None;
     }
     let rest = &url[8..];
-    let authority_end = rest
-        .find(|character| matches!(character, '/' | '?' | '#'))
-        .unwrap_or(rest.len());
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..authority_end];
     let remainder = &rest[authority_end..];
     if authority.is_empty() {
@@ -275,10 +273,7 @@ fn download_url_points_at_repository(url: &str, repository: &str, file: &str) ->
     let path = if remainder.is_empty() || remainder.starts_with('?') || remainder.starts_with('#') {
         "/"
     } else {
-        remainder
-            .split(|character| character == '?' || character == '#')
-            .next()
-            .unwrap_or("")
+        remainder.split(['?', '#']).next().unwrap_or("")
     };
     if !path.starts_with('/') {
         return false;
@@ -289,22 +284,22 @@ fn download_url_points_at_repository(url: &str, repository: &str, file: &str) ->
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReleaseManifest {
-    pub version: String,
-    pub repository: String,
-    pub download_url: String,
-    pub generation: String,
-    pub inventory_digest: String,
-    pub runtime_admission_sha256: String,
-    pub payload_sha256: String,
-    pub payload_bytes: i64,
-    pub installer_file: String,
-    pub installer_bytes: i64,
-    pub installer_sha256: String,
-    pub signature_required: bool,
+pub(crate) struct ReleaseManifest {
+    pub(crate) version: String,
+    pub(crate) repository: String,
+    pub(crate) download_url: String,
+    pub(crate) generation: String,
+    pub(crate) inventory_digest: String,
+    pub(crate) runtime_admission_sha256: String,
+    pub(crate) payload_sha256: String,
+    pub(crate) payload_bytes: i64,
+    pub(crate) installer_file: String,
+    pub(crate) installer_bytes: i64,
+    pub(crate) installer_sha256: String,
+    pub(crate) signature_required: bool,
 }
 
-pub fn parse_release_manifest(utf8: &[u8]) -> Result<ReleaseManifest, &'static str> {
+pub(crate) fn parse_release_manifest(utf8: &[u8]) -> Result<ReleaseManifest, &'static str> {
     let entries = match top_level_entries(utf8) {
         Ok(entries) => entries,
         Err(JsonRootError::NotJson) => return Err("not_json"),

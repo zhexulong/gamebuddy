@@ -1,14 +1,16 @@
 #[cfg(test)]
 pub(crate) use crate::release_manifest::parse_https_url_parts;
-pub use crate::release_manifest::{
-    compare_release_versions, parse_release_manifest, parse_release_version,
+#[cfg(test)]
+pub(crate) use crate::release_manifest::{
+    INSTALLER_FILE_NAME, RELEASE_MANIFEST_SCHEMA, ReleaseManifest,
 };
 pub(crate) use crate::release_manifest::{
-    top_level_entries, valid_digest, valid_generation, JsonRootError,
+    JsonRootError, top_level_entries, valid_digest, valid_generation,
 };
-#[cfg(test)]
-pub use crate::release_manifest::{ReleaseManifest, INSTALLER_FILE_NAME, RELEASE_MANIFEST_SCHEMA};
-pub use crate::sha256::sha256_hex;
+pub(crate) use crate::release_manifest::{
+    compare_release_versions, parse_release_manifest, parse_release_version,
+};
+pub(crate) use crate::sha256::sha256_hex;
 
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -25,19 +27,19 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const RELEASE_RECORD_SCHEMA: &str = "gamebuddy-release-record/v1";
-pub const RELEASE_RECORD_FILE_NAME: &str = "release.json";
+pub(crate) const RELEASE_RECORD_SCHEMA: &str = "gamebuddy-release-record/v1";
+pub(crate) const RELEASE_RECORD_FILE_NAME: &str = "release.json";
 #[cfg(test)]
-pub const STAGING_DIRECTORY_NAME: &str = ".updates";
+pub(crate) const STAGING_DIRECTORY_NAME: &str = ".updates";
 #[cfg(test)]
-pub const ACTIVE_MARKER_FILE_NAME: &str = ".update-active";
+pub(crate) const ACTIVE_MARKER_FILE_NAME: &str = ".update-active";
 #[cfg(test)]
-pub const ACTIVE_MARKER_SCHEMA: &str = "gamebuddy-update-active/v1";
+pub(crate) const ACTIVE_MARKER_SCHEMA: &str = "gamebuddy-update-active/v1";
 #[cfg(test)]
-pub const ALLOWED_DOWNLOAD_HOSTS: [&str; 2] =
+pub(crate) const ALLOWED_DOWNLOAD_HOSTS: [&str; 2] =
     ["github.com", "release-assets.githubusercontent.com"];
 #[cfg(test)]
-pub const MAX_DOWNLOAD_REDIRECTS: usize = 3;
+pub(crate) const MAX_DOWNLOAD_REDIRECTS: usize = 3;
 
 pub(crate) fn is_reparse(metadata: &fs::Metadata) -> bool {
     #[cfg(windows)]
@@ -65,7 +67,7 @@ pub(crate) fn is_ordinary_file(path: &Path) -> bool {
     }
 }
 
-pub fn read_installed_version(program_root: &Path) -> Option<String> {
+pub(crate) fn read_installed_version(program_root: &Path) -> Option<String> {
     if !is_ordinary_directory(program_root) {
         return None;
     }
@@ -83,7 +85,7 @@ pub fn read_installed_version(program_root: &Path) -> Option<String> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UpdateVerdict {
+pub(crate) enum UpdateVerdict {
     UpToDate,
     Available,
     InstalledVersionUnknown,
@@ -92,12 +94,12 @@ pub enum UpdateVerdict {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UpdateCheckResult {
-    pub verdict: UpdateVerdict,
-    pub installed_version: Option<String>,
-    pub available_version: Option<String>,
-    pub download_url: Option<String>,
-    pub reason: Option<String>,
+pub(crate) struct UpdateCheckResult {
+    pub(crate) verdict: UpdateVerdict,
+    pub(crate) installed_version: Option<String>,
+    pub(crate) available_version: Option<String>,
+    pub(crate) download_url: Option<String>,
+    pub(crate) reason: Option<String>,
 }
 
 fn check_manifest_bytes(installed: &str, manifest_bytes: &[u8]) -> UpdateCheckResult {
@@ -110,7 +112,7 @@ fn check_manifest_bytes(installed: &str, manifest_bytes: &[u8]) -> UpdateCheckRe
                 available_version: None,
                 download_url: None,
                 reason: Some(reason.to_owned()),
-            }
+            };
         }
     };
     if compare_release_versions(installed, &manifest.version) == Ordering::Less {
@@ -132,7 +134,10 @@ fn check_manifest_bytes(installed: &str, manifest_bytes: &[u8]) -> UpdateCheckRe
     }
 }
 
-pub fn check_local_manifest(program_root: &Path, manifest_source: &Path) -> UpdateCheckResult {
+pub(crate) fn check_local_manifest(
+    program_root: &Path,
+    manifest_source: &Path,
+) -> UpdateCheckResult {
     let Some(installed) = read_installed_version(program_root) else {
         return UpdateCheckResult {
             verdict: UpdateVerdict::InstalledVersionUnknown,
@@ -151,13 +156,16 @@ pub fn check_local_manifest(program_root: &Path, manifest_source: &Path) -> Upda
                 available_version: None,
                 download_url: None,
                 reason: Some("unreachable".to_owned()),
-            }
+            };
         }
     };
     check_manifest_bytes(&installed, &manifest_bytes)
 }
 
-pub fn inspect_startup_update(program_root: &Path, operational_root: &Path) -> UpdateCheckResult {
+pub(crate) fn inspect_startup_update(
+    program_root: &Path,
+    operational_root: &Path,
+) -> UpdateCheckResult {
     let manifest_source = operational_root.join("release-manifest.json");
     if is_ordinary_file(&manifest_source) {
         return check_local_manifest(program_root, &manifest_source);
@@ -181,12 +189,12 @@ pub fn inspect_startup_update(program_root: &Path, operational_root: &Path) -> U
 }
 
 #[cfg(test)]
-pub fn is_redirect_status(status: u16) -> bool {
+pub(crate) fn is_redirect_status(status: u16) -> bool {
     (300..400).contains(&status)
 }
 
 #[cfg(test)]
-pub fn allowed_download_host(url: &str) -> bool {
+pub(crate) fn allowed_download_host(url: &str) -> bool {
     let Some((host, _)) = parse_https_url_parts(url) else {
         return false;
     };
@@ -196,7 +204,7 @@ pub fn allowed_download_host(url: &str) -> bool {
 }
 
 #[cfg(test)]
-pub fn next_allowed_redirect_url(
+pub(crate) fn next_allowed_redirect_url(
     current_url: &str,
     location: Option<&str>,
     hops_used: usize,
@@ -217,21 +225,14 @@ pub fn next_allowed_redirect_url(
         location.to_owned()
     } else if location.starts_with('/') {
         let rest = &current_url[8..];
-        let authority_end = rest
-            .find(|character| matches!(character, '/' | '?' | '#'))
-            .unwrap_or(rest.len());
+        let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         format!("https://{}{}", &rest[..authority_end], location)
     } else {
         let rest = &current_url[8..];
-        let authority_end = rest
-            .find(|character| matches!(character, '/' | '?' | '#'))
-            .unwrap_or(rest.len());
+        let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let origin = format!("https://{}", &rest[..authority_end]);
         let path_and_more = &rest[authority_end..];
-        let path = path_and_more
-            .split(|character| character == '?' || character == '#')
-            .next()
-            .unwrap_or("/");
+        let path = path_and_more.split(['?', '#']).next().unwrap_or("/");
         let directory_end = path.rfind('/').map(|index| index + 1).unwrap_or(1);
         format!("{origin}{}{location}", &path[..directory_end])
     };
@@ -243,7 +244,7 @@ pub fn next_allowed_redirect_url(
 }
 
 #[cfg(test)]
-pub fn matches_installer(
+pub(crate) fn matches_installer(
     body: &[u8],
     expected_bytes: i64,
     expected_sha256: &str,
@@ -273,18 +274,18 @@ pub(crate) fn unique_token_hex() -> String {
 }
 
 #[cfg(test)]
-pub fn active_marker_path(program_root: &Path) -> PathBuf {
+pub(crate) fn active_marker_path(program_root: &Path) -> PathBuf {
     program_root.join(ACTIVE_MARKER_FILE_NAME)
 }
 
 #[cfg(test)]
-pub struct ActiveUpdateMarker {
+pub(crate) struct ActiveUpdateMarker {
     path: PathBuf,
 }
 
 #[cfg(test)]
 impl ActiveUpdateMarker {
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 }
@@ -297,7 +298,7 @@ impl Drop for ActiveUpdateMarker {
 }
 
 #[cfg(test)]
-pub fn acquire_active_update_marker(
+pub(crate) fn acquire_active_update_marker(
     program_root: &Path,
 ) -> Result<ActiveUpdateMarker, &'static str> {
     let path = active_marker_path(program_root);
@@ -326,7 +327,7 @@ pub fn acquire_active_update_marker(
 }
 
 #[cfg(test)]
-pub fn stage_installer(program_root: &Path, body: &[u8]) -> io::Result<PathBuf> {
+pub(crate) fn stage_installer(program_root: &Path, body: &[u8]) -> io::Result<PathBuf> {
     let staging_root = program_root.join(STAGING_DIRECTORY_NAME);
     fs::create_dir_all(&staging_root)?;
     if let Ok(entries) = fs::read_dir(&staging_root) {
@@ -363,7 +364,7 @@ fn absolutize(path: &Path) -> PathBuf {
 }
 
 #[cfg(test)]
-pub fn handoff_result_path(staged_path: &Path) -> Result<PathBuf, &'static str> {
+pub(crate) fn handoff_result_path(staged_path: &Path) -> Result<PathBuf, &'static str> {
     let absolute = std::path::absolute(staged_path).unwrap_or_else(|_| absolutize(staged_path));
     let attempt = absolute
         .parent()
@@ -382,17 +383,17 @@ pub fn handoff_result_path(staged_path: &Path) -> Result<PathBuf, &'static str> 
 }
 
 #[cfg(test)]
-pub fn write_handoff_result(result_path: &Path, outcome: &str) {
-    if let Some(directory) = result_path.parent() {
-        if !directory.as_os_str().is_empty() {
-            let _ = fs::create_dir_all(directory);
-        }
+pub(crate) fn write_handoff_result(result_path: &Path, outcome: &str) {
+    if let Some(directory) = result_path.parent()
+        && !directory.as_os_str().is_empty()
+    {
+        let _ = fs::create_dir_all(directory);
     }
     let _ = fs::write(result_path, outcome);
 }
 
 #[cfg(test)]
-pub fn verify_installer_signature(
+pub(crate) fn verify_installer_signature(
     manifest: &ReleaseManifest,
     installer_path: &Path,
 ) -> Result<(), &'static str> {
@@ -421,9 +422,9 @@ fn win_verify_trust(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::Security::WinTrust::{
-        WinVerifyTrust, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_FILE_INFO,
+        WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_FILE_INFO,
         WTD_CACHE_ONLY_URL_RETRIEVAL, WTD_CHOICE_FILE, WTD_REVOCATION_CHECK_NONE, WTD_REVOKE_NONE,
-        WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE,
+        WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE, WinVerifyTrust,
     };
 
     let wide: Vec<u16> = path
@@ -431,12 +432,14 @@ fn win_verify_trust(path: &Path) -> bool {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    // SAFETY: WINTRUST_FILE_INFO is a C struct where all-zero is a valid initialized value.
     let mut file_info: WINTRUST_FILE_INFO = unsafe { std::mem::zeroed() };
-    file_info.cbStruct = size_of::<WINTRUST_FILE_INFO>() as u32;
+    file_info.cbStruct = u32::try_from(size_of::<WINTRUST_FILE_INFO>()).unwrap_or(0);
     file_info.pcwszFilePath = wide.as_ptr();
 
+    // SAFETY: WINTRUST_DATA is a C struct where all-zero is a valid initialized value.
     let mut data: WINTRUST_DATA = unsafe { std::mem::zeroed() };
-    data.cbStruct = size_of::<WINTRUST_DATA>() as u32;
+    data.cbStruct = u32::try_from(size_of::<WINTRUST_DATA>()).unwrap_or(0);
     data.dwUIChoice = WTD_UI_NONE;
     data.fdwRevocationChecks = WTD_REVOKE_NONE;
     data.dwUnionChoice = WTD_CHOICE_FILE;
@@ -446,6 +449,7 @@ fn win_verify_trust(path: &Path) -> bool {
 
     let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
     let hwnd: HWND = std::ptr::null_mut();
+    // SAFETY: WinVerifyTrust receives an initialized WINTRUST_DATA pointing to the live wide file path and action GUID.
     let status = unsafe {
         WinVerifyTrust(
             hwnd,
@@ -454,6 +458,7 @@ fn win_verify_trust(path: &Path) -> bool {
         )
     };
     data.dwStateAction = WTD_STATEACTION_CLOSE;
+    // SAFETY: WinVerifyTrust receives the same initialized action and WINTRUST_DATA with state action set to close.
     let _ = unsafe {
         WinVerifyTrust(
             hwnd,
@@ -466,7 +471,7 @@ fn win_verify_trust(path: &Path) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg(test)]
-pub enum UpdateOutcome {
+pub(crate) enum UpdateOutcome {
     Staged,
     NotNewer,
     Unusable,
@@ -477,11 +482,11 @@ pub enum UpdateOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg(test)]
-pub struct UpdateInstallResult {
-    pub outcome: UpdateOutcome,
-    pub staged_path: Option<PathBuf>,
-    pub version: Option<String>,
-    pub reason: Option<String>,
+pub(crate) struct UpdateInstallResult {
+    pub(crate) outcome: UpdateOutcome,
+    pub(crate) staged_path: Option<PathBuf>,
+    pub(crate) version: Option<String>,
+    pub(crate) reason: Option<String>,
 }
 
 #[cfg(test)]
@@ -500,7 +505,7 @@ fn install_result(
 }
 
 #[cfg(test)]
-pub fn apply_update<F, H>(
+pub(crate) fn apply_update<F, H>(
     program_root: &Path,
     manifest_source: &Path,
     download: F,
@@ -518,7 +523,7 @@ where
                 None,
                 None,
                 Some(reason.to_owned()),
-            )
+            );
         }
     };
     let Some(installed) = read_installed_version(program_root) else {
@@ -537,13 +542,13 @@ where
                 None,
                 None,
                 Some("unreachable".to_owned()),
-            )
+            );
         }
     };
     let manifest = match parse_release_manifest(&manifest_bytes) {
         Ok(manifest) => manifest,
         Err(reason) => {
-            return install_result(UpdateOutcome::Unusable, None, None, Some(reason.to_owned()))
+            return install_result(UpdateOutcome::Unusable, None, None, Some(reason.to_owned()));
         }
     };
     if compare_release_versions(&installed, &manifest.version) != Ordering::Less {
@@ -562,7 +567,7 @@ where
                 None,
                 Some(manifest.version),
                 Some("unreachable".to_owned()),
-            )
+            );
         }
         Err(reason) => {
             return install_result(
@@ -570,7 +575,7 @@ where
                 None,
                 Some(manifest.version),
                 Some(reason),
-            )
+            );
         }
     };
     if let Err(reason) =
@@ -736,9 +741,15 @@ mod tests {
             Some(asset)
         );
         assert_eq!(
-            next_allowed_redirect_url(start, Some("/zhexulong/gamebuddy/releases/download/v0.2.0/GameBuddy.Setup.exe"), 0)
-                .as_deref(),
-            Some("https://github.com/zhexulong/gamebuddy/releases/download/v0.2.0/GameBuddy.Setup.exe")
+            next_allowed_redirect_url(
+                start,
+                Some("/zhexulong/gamebuddy/releases/download/v0.2.0/GameBuddy.Setup.exe"),
+                0
+            )
+            .as_deref(),
+            Some(
+                "https://github.com/zhexulong/gamebuddy/releases/download/v0.2.0/GameBuddy.Setup.exe"
+            )
         );
         assert_eq!(
             next_allowed_redirect_url(start, Some(asset), 1).as_deref(),
@@ -767,9 +778,11 @@ mod tests {
 
     #[test]
     fn matches_installer_checks_length_before_digest_then_sha256() {
-        assert!(matches_installer(&[1, 2, 3], 4, "unused")
-            .unwrap_err()
-            .starts_with("length:"));
+        assert!(
+            matches_installer(&[1, 2, 3], 4, "unused")
+                .unwrap_err()
+                .starts_with("length:")
+        );
         assert_eq!(
             matches_installer(&[1, 2, 3, 4], 4, &"a".repeat(64)),
             Err("sha256".to_owned())
@@ -819,7 +832,9 @@ mod tests {
         assert_eq!(available.available_version.as_deref(), Some("0.2.0"));
         assert_eq!(
             available.download_url.as_deref(),
-            Some("https://github.com/zhexulong/gamebuddy/releases/download/v0.2.0/GameBuddy.Setup.exe")
+            Some(
+                "https://github.com/zhexulong/gamebuddy/releases/download/v0.2.0/GameBuddy.Setup.exe"
+            )
         );
 
         root.install_record("0.2.0");
@@ -964,7 +979,7 @@ mod tests {
         assert_eq!(
             verify_installer_signature(
                 &optional,
-                &Path::new("C:\\definitely\\not\\present\\GameBuddy.Setup.exe")
+                Path::new("C:\\definitely\\not\\present\\GameBuddy.Setup.exe")
             ),
             Ok(())
         );
@@ -975,11 +990,13 @@ mod tests {
         )])))
         .unwrap();
         assert!(required.signature_required);
-        assert!(verify_installer_signature(
-            &required,
-            &Path::new("C:\\definitely\\not\\present\\GameBuddy.Setup.exe")
-        )
-        .is_err());
+        assert!(
+            verify_installer_signature(
+                &required,
+                Path::new("C:\\definitely\\not\\present\\GameBuddy.Setup.exe")
+            )
+            .is_err()
+        );
     }
 
     #[test]

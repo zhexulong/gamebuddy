@@ -3,14 +3,14 @@ use std::time::Instant;
 
 use serde_json::Value;
 
-use crate::update::{top_level_entries, JsonRootError};
+use crate::update::{JsonRootError, top_level_entries};
 
-pub const MAX_WIRE_BYTES: usize = 32_768;
-pub const BOOTSTRAP_FRAME_SCHEMA: &str = "gamebuddy-desktop-host-bootstrap/v1";
-pub const STATUS_FRAME_SCHEMA: &str = "gamebuddy-desktop-host-bootstrap-status/v1";
-pub use crate::layout::ROOT_LAYOUT_SCHEMA;
-pub const MAX_REPORTED_DEADLINE_MS: i64 = 3_600_000;
-pub const ACK_REQUIRED_PROPERTIES: [&str; 10] = [
+pub(crate) const MAX_WIRE_BYTES: usize = 32_768;
+pub(crate) const BOOTSTRAP_FRAME_SCHEMA: &str = "gamebuddy-desktop-host-bootstrap/v1";
+pub(crate) const STATUS_FRAME_SCHEMA: &str = "gamebuddy-desktop-host-bootstrap-status/v1";
+pub(crate) use crate::layout::ROOT_LAYOUT_SCHEMA;
+pub(crate) const MAX_REPORTED_DEADLINE_MS: i64 = 3_600_000;
+pub(crate) const ACK_REQUIRED_PROPERTIES: [&str; 10] = [
     "schema",
     "protocolVersion",
     "status",
@@ -23,13 +23,13 @@ pub const ACK_REQUIRED_PROPERTIES: [&str; 10] = [
     "stepHangDeadlineMs",
 ];
 
-pub const CHILD_STDERR_LABEL: &str = "host_child_stderr:";
-pub const NOTHING_CAPTURED: &str = "host_child_stderr: (captured nothing)";
-pub const MAX_EXCERPT_CHARACTERS: usize = 512;
+pub(crate) const CHILD_STDERR_LABEL: &str = "host_child_stderr:";
+pub(crate) const NOTHING_CAPTURED: &str = "host_child_stderr: (captured nothing)";
+pub(crate) const MAX_EXCERPT_CHARACTERS: usize = 512;
 const REDACTED: &str = "<redacted>";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WireRejection {
+pub(crate) enum WireRejection {
     FrameSize,
     MissingTerminator,
     EmbeddedLf,
@@ -54,17 +54,17 @@ impl fmt::Display for WireRejection {
 
 impl std::error::Error for WireRejection {}
 
-pub fn validate_one_wire_document(bytes: &[u8]) -> Result<&str, WireRejection> {
+pub(crate) fn validate_one_wire_document(bytes: &[u8]) -> Result<&str, WireRejection> {
     if bytes.is_empty() || bytes.len() > MAX_WIRE_BYTES {
         return Err(WireRejection::FrameSize);
     }
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return Err(WireRejection::Bom);
     }
-    if bytes.iter().any(|byte| *byte == 0) {
+    if bytes.contains(&0) {
         return Err(WireRejection::ControlCharacter);
     }
-    if bytes.iter().any(|byte| *byte == b'\r') {
+    if bytes.contains(&b'\r') {
         return Err(WireRejection::ControlCharacter);
     }
     if bytes[bytes.len() - 1] != b'\n' {
@@ -77,21 +77,21 @@ pub fn validate_one_wire_document(bytes: &[u8]) -> Result<&str, WireRejection> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BootstrapExpectation<'a> {
-    pub bootstrap_id: &'a str,
-    pub generation: &'a str,
-    pub inventory_digest: &'a str,
-    pub runtime_admission_sha256: &'a str,
+pub(crate) struct BootstrapExpectation<'a> {
+    pub(crate) bootstrap_id: &'a str,
+    pub(crate) generation: &'a str,
+    pub(crate) inventory_digest: &'a str,
+    pub(crate) runtime_admission_sha256: &'a str,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HostBootstrapResult {
-    pub drain_deadline_ms: i64,
-    pub step_hang_deadline_ms: i64,
+pub(crate) struct HostBootstrapResult {
+    pub(crate) drain_deadline_ms: i64,
+    pub(crate) step_hang_deadline_ms: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BootstrapFrameKind {
+pub(crate) enum BootstrapFrameKind {
     Status {
         stage: String,
         waiting_for_player_input: bool,
@@ -100,7 +100,7 @@ pub enum BootstrapFrameKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BootstrapFrameError {
+pub(crate) enum BootstrapFrameError {
     Wire(WireRejection),
     InvalidJson,
     NotAnObject,
@@ -287,7 +287,7 @@ fn read_acknowledgement(
     })
 }
 
-pub fn classify_bootstrap_frame(
+pub(crate) fn classify_bootstrap_frame(
     frame: &[u8],
     expected: &BootstrapExpectation<'_>,
 ) -> Result<BootstrapFrameKind, BootstrapFrameError> {
@@ -503,16 +503,16 @@ fn redact_credential_pairs(input: &str) -> String {
                 while value_start < chars.len() && chars[value_start].is_whitespace() {
                     value_start += 1;
                 }
-                if name_says_credential(&name) {
-                    if let Some(value_end) = credential_value_end(&chars, value_start) {
-                        let removable = index - start;
-                        output.truncate(output.len() - removable);
-                        output.extend(name.chars());
-                        output.push('=');
-                        output.extend(REDACTED.chars());
-                        index = value_end;
-                        continue;
-                    }
+                if name_says_credential(&name)
+                    && let Some(value_end) = credential_value_end(&chars, value_start)
+                {
+                    let removable = index - start;
+                    output.truncate(output.len() - removable);
+                    output.extend(name.chars());
+                    output.push('=');
+                    output.extend(REDACTED.chars());
+                    index = value_end;
+                    continue;
                 }
             }
         }
@@ -617,14 +617,14 @@ fn cap(text: String) -> String {
     }
 }
 
-pub fn render_child_stderr_excerpt(bytes: &[u8]) -> String {
+pub(crate) fn render_child_stderr_excerpt(bytes: &[u8]) -> String {
     if bytes.is_empty() {
         return String::new();
     }
     cap(one_line(&redact(&String::from_utf8_lossy(bytes))))
 }
 
-pub fn format_child_stderr_excerpt(excerpt: &str) -> String {
+pub(crate) fn format_child_stderr_excerpt(excerpt: &str) -> String {
     if excerpt.is_empty() {
         NOTHING_CAPTURED.to_owned()
     } else {
@@ -632,14 +632,14 @@ pub fn format_child_stderr_excerpt(excerpt: &str) -> String {
     }
 }
 
-pub struct ShutdownBudget {
+pub(crate) struct ShutdownBudget {
     started: Instant,
     declared_ms: i64,
     margin_ms: i64,
 }
 
 impl ShutdownBudget {
-    pub fn new(declared_ms: i64, margin_ms: i64) -> Self {
+    pub(crate) fn new(declared_ms: i64, margin_ms: i64) -> Self {
         Self {
             started: Instant::now(),
             declared_ms: declared_ms.max(0),
@@ -647,30 +647,31 @@ impl ShutdownBudget {
         }
     }
 
-    pub fn declared_ms(&self) -> i64 {
+    pub(crate) fn declared_ms(&self) -> i64 {
         self.declared_ms
     }
 
-    pub fn margin_ms(&self) -> i64 {
+    pub(crate) fn margin_ms(&self) -> i64 {
         self.margin_ms
     }
 
-    pub fn limit_ms(&self) -> i64 {
+    pub(crate) fn limit_ms(&self) -> i64 {
         self.declared_ms.saturating_add(self.margin_ms)
     }
 
-    pub fn consumed_ms(&self) -> i64 {
+    pub(crate) fn consumed_ms(&self) -> i64 {
         i64::try_from(self.started.elapsed().as_millis()).unwrap_or(i64::MAX)
     }
 
-    pub fn remaining_ms(&self) -> i64 {
+    pub(crate) fn remaining_ms(&self) -> i64 {
         self.limit_ms().saturating_sub(self.consumed_ms()).max(0)
     }
 
-    pub fn take(&self, ceiling_ms: i64) -> u32 {
-        ceiling_ms
+    pub(crate) fn take(&self, ceiling_ms: i64) -> u32 {
+        let clamped = ceiling_ms
             .min(self.remaining_ms())
-            .clamp(0, i64::from(i32::MAX)) as u32
+            .clamp(0, i64::from(i32::MAX));
+        u32::try_from(clamped).unwrap_or(0)
     }
 }
 
@@ -1062,8 +1063,8 @@ mod tests {
         let input = format!("{hex_token} {base64_token} {mixed_token} {harmless_slug}");
         let rendered = render_child_stderr_excerpt(input.as_bytes());
         assert!(!rendered.contains(&hex_token));
-        assert!(!rendered.contains(&base64_token));
-        assert!(!rendered.contains(&mixed_token));
+        assert!(!rendered.contains(base64_token));
+        assert!(!rendered.contains(mixed_token));
         assert!(rendered.contains(harmless_slug));
     }
 

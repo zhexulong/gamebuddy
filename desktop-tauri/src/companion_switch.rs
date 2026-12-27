@@ -2,26 +2,26 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::update::{is_reparse, top_level_entries};
 
-pub const REQUEST_FILE_NAME: &str = "companion-switch-request.json";
-pub const REQUEST_SCHEMA: &str = "gamebuddy-companion-switch-request/v1";
+pub(crate) const REQUEST_FILE_NAME: &str = "companion-switch-request.json";
+pub(crate) const REQUEST_SCHEMA: &str = "gamebuddy-companion-switch-request/v1";
 const STATUS_REQUESTED: &str = "requested";
-pub const PARKED_DIRECTORY_NAME: &str = "parked-companions";
-pub const PARKED_INDEX_FILE_NAME: &str = "index.json";
-pub const PARKED_INDEX_SCHEMA: &str = "gamebuddy-parked-companions/v1";
-pub const IDENTITY_FILE_NAME: &str = "deployment-identity.json";
-pub const IDENTITY_SCHEMA: &str = "gamebuddy-deployment-identity/v1";
-pub const PRODUCTION_AUTHORITY_DIRECTORY_NAME: &str = ".gamebuddy-semantic-continuity-v1";
-pub const PRODUCTION_AUTHORITY_COMPLETION_MARKER_FILE_NAME: &str =
+pub(crate) const PARKED_DIRECTORY_NAME: &str = "parked-companions";
+pub(crate) const PARKED_INDEX_FILE_NAME: &str = "index.json";
+pub(crate) const PARKED_INDEX_SCHEMA: &str = "gamebuddy-parked-companions/v1";
+pub(crate) const IDENTITY_FILE_NAME: &str = "deployment-identity.json";
+pub(crate) const IDENTITY_SCHEMA: &str = "gamebuddy-deployment-identity/v1";
+pub(crate) const PRODUCTION_AUTHORITY_DIRECTORY_NAME: &str = ".gamebuddy-semantic-continuity-v1";
+pub(crate) const PRODUCTION_AUTHORITY_COMPLETION_MARKER_FILE_NAME: &str =
     "production-authority-marker.json";
 
-pub const VERDICT_SCHEMA: &str = "gamebuddy-desktop-companion-switch/v1";
-pub const VERDICT_REFUSED_OUTCOME: &str = "companion_switch_refused";
-pub const RETAINED_VERDICTS: usize = 20;
-pub const PARKED_ROOT_REMEDY_ACTION: &str = "请先退出 GameBuddy，再把这个文件夹移出 parked-companions 目录并妥善保留；在确认文件夹内容之前，请不要删除 parked-companions/index.json 中对应这条目录的索引项。随后重新启动 GameBuddy 并再次选择她：如果该伙伴已没有停放的数据目录，切换会把她当作从未在此游玩过的伙伴并建立全新的基线。你的对话、记忆和游戏绑定都安全地保存在这个目录之外，不会被删除。";
+pub(crate) const VERDICT_SCHEMA: &str = "gamebuddy-desktop-companion-switch/v1";
+pub(crate) const VERDICT_REFUSED_OUTCOME: &str = "companion_switch_refused";
+pub(crate) const RETAINED_VERDICTS: usize = 20;
+pub(crate) const PARKED_ROOT_REMEDY_ACTION: &str = "请先退出 GameBuddy，再把这个文件夹移出 parked-companions 目录并妥善保留；在确认文件夹内容之前，请不要删除 parked-companions/index.json 中对应这条目录的索引项。随后重新启动 GameBuddy 并再次选择她：如果该伙伴已没有停放的数据目录，切换会把她当作从未在此游玩过的伙伴并建立全新的基线。你的对话、记忆和游戏绑定都安全地保存在这个目录之外，不会被删除。";
 
 const REQUEST_KEYS: [&str; 6] = [
     "schemaVersion",
@@ -49,27 +49,27 @@ const PARKED_ENTRY_KEYS: [&str; 6] = [
     "directoryName",
 ];
 
-pub fn switch_request_path(data_root: &Path) -> PathBuf {
+pub(crate) fn switch_request_path(data_root: &Path) -> PathBuf {
     data_root.join(REQUEST_FILE_NAME)
 }
 
-pub fn parked_directory_path(data_root: &Path) -> PathBuf {
+pub(crate) fn parked_directory_path(data_root: &Path) -> PathBuf {
     data_root.join(PARKED_DIRECTORY_NAME)
 }
 
-pub fn parked_root_path(data_root: &Path, directory_name: &str) -> PathBuf {
+pub(crate) fn parked_root_path(data_root: &Path, directory_name: &str) -> PathBuf {
     parked_directory_path(data_root).join(directory_name)
 }
 
-pub fn parked_index_path(data_root: &Path) -> PathBuf {
+pub(crate) fn parked_index_path(data_root: &Path) -> PathBuf {
     parked_directory_path(data_root).join(PARKED_INDEX_FILE_NAME)
 }
 
-pub fn production_authority_directory(data_root: &Path) -> PathBuf {
+pub(crate) fn production_authority_directory(data_root: &Path) -> PathBuf {
     data_root.join(PRODUCTION_AUTHORITY_DIRECTORY_NAME)
 }
 
-pub fn is_production_authority_complete_in(authority_root: &Path) -> bool {
+pub(crate) fn is_production_authority_complete_in(authority_root: &Path) -> bool {
     let marker = authority_root.join(PRODUCTION_AUTHORITY_COMPLETION_MARKER_FILE_NAME);
     match fs::symlink_metadata(marker) {
         Ok(_) => true,
@@ -78,7 +78,7 @@ pub fn is_production_authority_complete_in(authority_root: &Path) -> bool {
     }
 }
 
-pub fn is_identifier(value: &str) -> bool {
+pub(crate) fn is_identifier(value: &str) -> bool {
     (1..=128).contains(&value.len())
         && value
             .bytes()
@@ -86,15 +86,15 @@ pub fn is_identifier(value: &str) -> bool {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SwitchRequest {
-    pub request_id: String,
-    pub expected_active_companion_id: String,
-    pub target_companion_id: String,
-    pub target_continuity_id: String,
+pub(crate) struct SwitchRequest {
+    pub(crate) request_id: String,
+    pub(crate) expected_active_companion_id: String,
+    pub(crate) target_companion_id: String,
+    pub(crate) target_continuity_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RequestRejection {
+pub(crate) enum RequestRejection {
     InvalidJson,
     NotAnObject,
     WrongKeys,
@@ -112,12 +112,14 @@ fn exact_key_set(entries: &[(String, Value)], expected: &[&str]) -> bool {
         .all(|key| entries.iter().filter(|(name, _)| name == key).count() == 1)
 }
 
+static NULL_VALUE: Value = Value::Null;
+
 fn entry_field<'a>(entries: &'a [(String, Value)], key: &str) -> &'a Value {
     entries
         .iter()
         .find(|(name, _)| name == key)
         .map(|(_, value)| value)
-        .expect("required request key was checked")
+        .unwrap_or(&NULL_VALUE)
 }
 
 fn opaque_identifier<'a>(
@@ -130,7 +132,7 @@ fn opaque_identifier<'a>(
         .ok_or(RequestRejection::InvalidIdentifier(key))
 }
 
-pub fn validate_switch_request(bytes: &[u8]) -> Result<SwitchRequest, RequestRejection> {
+pub(crate) fn validate_switch_request(bytes: &[u8]) -> Result<SwitchRequest, RequestRejection> {
     let entries = top_level_entries(bytes).map_err(|error| match error {
         crate::update::JsonRootError::NotJson => RequestRejection::InvalidJson,
         crate::update::JsonRootError::NotObject => RequestRejection::NotAnObject,
@@ -153,7 +155,9 @@ pub fn validate_switch_request(bytes: &[u8]) -> Result<SwitchRequest, RequestRej
     })
 }
 
-pub fn read_switch_request(data_root: &Path) -> Result<Option<SwitchRequest>, RequestRejection> {
+pub(crate) fn read_switch_request(
+    data_root: &Path,
+) -> Result<Option<SwitchRequest>, RequestRejection> {
     match fs::read(switch_request_path(data_root)) {
         Ok(bytes) => validate_switch_request(&bytes).map(Some),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -162,24 +166,24 @@ pub fn read_switch_request(data_root: &Path) -> Result<Option<SwitchRequest>, Re
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefusalLifetime {
+pub(crate) enum RefusalLifetime {
     Permanent,
     Transient,
 }
 
 impl RefusalLifetime {
-    pub fn consumes_request(self) -> bool {
+    pub(crate) fn consumes_request(self) -> bool {
         self == Self::Permanent
     }
 
     #[cfg(test)]
-    pub fn keeps_request(self) -> bool {
+    pub(crate) fn keeps_request(self) -> bool {
         self == Self::Transient
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RefusalReason {
+pub(crate) enum RefusalReason {
     RecordUnreadable,
     RequestStale,
     TargetRootMissing,
@@ -189,7 +193,7 @@ pub enum RefusalReason {
 }
 
 impl RefusalReason {
-    pub fn code(self) -> &'static str {
+    pub(crate) fn code(self) -> &'static str {
         match self {
             Self::RecordUnreadable => "companion_switch_record_unreadable",
             Self::RequestStale => "companion_switch_request_stale",
@@ -201,7 +205,7 @@ impl RefusalReason {
         }
     }
 
-    pub fn lifetime(self) -> RefusalLifetime {
+    pub(crate) fn lifetime(self) -> RefusalLifetime {
         match self {
             Self::RecordUnreadable
             | Self::RequestStale
@@ -213,29 +217,29 @@ impl RefusalReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CompanionSwitchStatus {
+pub(crate) enum CompanionSwitchStatus {
     None,
     Switched,
     Refused,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompanionSwitchParkedRoot {
-    pub directory: String,
-    pub contents: Vec<String>,
+pub(crate) struct CompanionSwitchParkedRoot {
+    pub(crate) directory: String,
+    pub(crate) contents: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompanionSwitchOutcome {
-    pub status: CompanionSwitchStatus,
-    pub code: Option<&'static str>,
-    pub active_companion_id: Option<String>,
-    pub target_companion_id: Option<String>,
-    pub lifetime: Option<RefusalLifetime>,
-    pub parked_root: Option<CompanionSwitchParkedRoot>,
+pub(crate) struct CompanionSwitchOutcome {
+    pub(crate) status: CompanionSwitchStatus,
+    pub(crate) code: Option<&'static str>,
+    pub(crate) active_companion_id: Option<String>,
+    pub(crate) target_companion_id: Option<String>,
+    pub(crate) lifetime: Option<RefusalLifetime>,
+    pub(crate) parked_root: Option<CompanionSwitchParkedRoot>,
 }
 
-pub fn refuse_request(
+pub(crate) fn refuse_request(
     data_root: &Path,
     active_companion_id: Option<&str>,
     request: Option<&SwitchRequest>,
@@ -257,36 +261,38 @@ pub fn refuse_request(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeploymentIdentityValues {
-    pub continuity_id: String,
-    pub companion_id: String,
-    pub player_id: String,
-    pub bootstrap_operation_id: String,
-    pub authority_generation: i32,
+pub(crate) struct DeploymentIdentityValues {
+    pub(crate) continuity_id: String,
+    pub(crate) companion_id: String,
+    pub(crate) player_id: String,
+    pub(crate) bootstrap_operation_id: String,
+    pub(crate) authority_generation: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ParkedCompanion {
-    pub companion_id: String,
-    pub continuity_id: String,
-    pub player_id: String,
-    pub bootstrap_operation_id: String,
-    pub authority_generation: i32,
-    pub directory_name: String,
+pub(crate) struct ParkedCompanion {
+    pub(crate) companion_id: String,
+    pub(crate) continuity_id: String,
+    pub(crate) player_id: String,
+    pub(crate) bootstrap_operation_id: String,
+    pub(crate) authority_generation: i32,
+    pub(crate) directory_name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReconcileError {
+pub(crate) enum ReconcileError {
     IdentityUnreadable,
     ParkedIndexUnavailable,
     Io,
 }
 
-pub fn read_active_identity(data_root: &Path) -> Result<DeploymentIdentityValues, ReconcileError> {
+pub(crate) fn read_active_identity(
+    data_root: &Path,
+) -> Result<DeploymentIdentityValues, ReconcileError> {
     let path = data_root.join(IDENTITY_FILE_NAME);
     match fs::symlink_metadata(&path) {
         Ok(metadata) if is_reparse(&metadata) || metadata.is_dir() => {
-            return Err(ReconcileError::IdentityUnreadable)
+            return Err(ReconcileError::IdentityUnreadable);
         }
         Ok(_) => {}
         Err(_) => return Err(ReconcileError::IdentityUnreadable),
@@ -308,7 +314,7 @@ pub fn read_active_identity(data_root: &Path) -> Result<DeploymentIdentityValues
     let generation = entry_field(&entries, "authorityGeneration")
         .as_i64()
         .filter(|value| (1..=i64::from(i32::MAX)).contains(value))
-        .map(|value| value as i32)
+        .and_then(|value| i32::try_from(value).ok())
         .ok_or(ReconcileError::IdentityUnreadable)?;
     Ok(DeploymentIdentityValues {
         continuity_id: identifier("continuityId")?,
@@ -319,7 +325,7 @@ pub fn read_active_identity(data_root: &Path) -> Result<DeploymentIdentityValues
     })
 }
 
-pub fn read_parked_index(data_root: &Path) -> Result<Vec<ParkedCompanion>, ReconcileError> {
+pub(crate) fn read_parked_index(data_root: &Path) -> Result<Vec<ParkedCompanion>, ReconcileError> {
     let path = parked_index_path(data_root);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -357,7 +363,7 @@ pub fn read_parked_index(data_root: &Path) -> Result<Vec<ParkedCompanion>, Recon
         let generation = entry_field(&entry_entries, "authorityGeneration")
             .as_i64()
             .filter(|value| (1..=i64::from(i32::MAX)).contains(value))
-            .map(|value| value as i32)
+            .and_then(|value| i32::try_from(value).ok())
             .ok_or(ReconcileError::ParkedIndexUnavailable)?;
         parked.push(ParkedCompanion {
             companion_id: identifier("companionId")?,
@@ -371,7 +377,7 @@ pub fn read_parked_index(data_root: &Path) -> Result<Vec<ParkedCompanion>, Recon
     Ok(parked)
 }
 
-pub fn write_atomically(path: &Path, json: &str) -> io::Result<()> {
+pub(crate) fn write_atomically(path: &Path, json: &str) -> io::Result<()> {
     let mut temporary_name = path.as_os_str().to_os_string();
     temporary_name.push(".tmp");
     let temporary = PathBuf::from(temporary_name);
@@ -390,7 +396,7 @@ pub fn write_atomically(path: &Path, json: &str) -> io::Result<()> {
     result
 }
 
-pub fn write_parked_index(data_root: &Path, entries: &[ParkedCompanion]) -> io::Result<()> {
+pub(crate) fn write_parked_index(data_root: &Path, entries: &[ParkedCompanion]) -> io::Result<()> {
     fs::create_dir_all(parked_directory_path(data_root))?;
     let entries_json: Vec<Value> = entries
         .iter()
@@ -413,7 +419,7 @@ pub fn write_parked_index(data_root: &Path, entries: &[ParkedCompanion]) -> io::
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReconcileOutcome {
+pub(crate) enum ReconcileOutcome {
     IdentityMissing,
     ActiveRootPresent,
     ActiveRootCleanedNeverParked { removed: usize },
@@ -423,7 +429,7 @@ pub enum ReconcileOutcome {
     Restored { companion_id: String },
 }
 
-pub fn reconcile_startup(data_root: &Path) -> Result<ReconcileOutcome, ReconcileError> {
+pub(crate) fn reconcile_startup(data_root: &Path) -> Result<ReconcileOutcome, ReconcileError> {
     let identity_path = data_root.join(IDENTITY_FILE_NAME);
     if !identity_path.exists() {
         return Ok(ReconcileOutcome::IdentityMissing);
@@ -466,7 +472,7 @@ pub fn reconcile_startup(data_root: &Path) -> Result<ReconcileOutcome, Reconcile
     })
 }
 
-pub fn build_companion_switch_verdict_json(
+pub(crate) fn build_companion_switch_verdict_json(
     outcome: &CompanionSwitchOutcome,
     recorded_at_unix_ms: i64,
 ) -> Option<String> {
@@ -495,11 +501,11 @@ pub fn build_companion_switch_verdict_json(
     Some(record.to_string())
 }
 
-pub fn prune_companion_switch_verdicts(operational_root: &Path) {
+pub(crate) fn prune_companion_switch_verdicts(operational_root: &Path) {
     prune_verdict_files(operational_root, "companion-switch-", RETAINED_VERDICTS);
 }
 
-pub fn write_companion_switch_verdict(
+pub(crate) fn write_companion_switch_verdict(
     operational_root: &Path,
     outcome: &CompanionSwitchOutcome,
     recorded_at_unix_ms: i64,
@@ -568,10 +574,9 @@ fn parked_root_contents(parked_root: &Path) -> Vec<String> {
                 .file_type()
                 .map(|kind| kind.is_file())
                 .unwrap_or(false)
+                && let Some(name) = entry.file_name().to_str()
             {
-                if let Some(name) = entry.file_name().to_str() {
-                    names.push(name.to_owned());
-                }
+                names.push(name.to_owned());
             }
         }
     }
@@ -773,10 +778,8 @@ fn apply_switch(
             entries.push(entry_for(active, &parked_name));
             let _ = write_parked_index(data_root, &entries);
         }
-        if moved_target {
-            if let Some(target_root) = &target_root {
-                let _ = fs::rename(&active_root, target_root);
-            }
+        if moved_target && let Some(target_root) = &target_root {
+            let _ = fs::rename(&active_root, target_root);
         }
         if identity_replaced {
             let _ = write_identity(data_root, active);
@@ -801,7 +804,7 @@ fn apply_switch(
     })
 }
 
-pub fn preflight_before_sidecar_spawn(
+pub(crate) fn preflight_before_sidecar_spawn(
     data_root: &Path,
     operational_root: &Path,
     now_unix_ms: i64,
@@ -818,7 +821,7 @@ pub fn preflight_before_sidecar_spawn(
                 target_companion_id: None,
                 lifetime: None,
                 parked_root: None,
-            })
+            });
         }
         Err(_) => {
             return Ok(refuse_request(
@@ -827,13 +830,10 @@ pub fn preflight_before_sidecar_spawn(
                 None,
                 RefusalReason::RecordUnreadable,
                 None,
-            ))
+            ));
         }
     };
-    let active = match read_active_identity(data_root) {
-        Ok(active) => active,
-        Err(error) => return Err(error),
-    };
+    let active = read_active_identity(data_root)?;
     if active.companion_id == request.target_companion_id {
         remove_request(data_root);
         return Ok(CompanionSwitchOutcome {
@@ -854,10 +854,7 @@ pub fn preflight_before_sidecar_spawn(
             None,
         ));
     }
-    let parked = match read_parked_index(data_root) {
-        Ok(parked) => parked,
-        Err(error) => return Err(error),
-    };
+    let parked = read_parked_index(data_root)?;
     let target = parked
         .iter()
         .find(|entry| entry.companion_id == request.target_companion_id);
@@ -943,12 +940,13 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let year = year_of_era + era * 400;
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let month_prime = (5 * day_of_year + 2) / 153;
-    let day = (day_of_year - (153 * month_prime + 2) / 5 + 1) as u32;
-    let month = if month_prime < 10 {
+    let day = u32::try_from(day_of_year - (153 * month_prime + 2) / 5 + 1).unwrap_or(0);
+    let month = u32::try_from(if month_prime < 10 {
         month_prime + 3
     } else {
         month_prime - 9
-    } as u32;
+    })
+    .unwrap_or(0);
     let year = if month <= 2 { year + 1 } else { year };
     (year, month, day)
 }
@@ -1267,9 +1265,11 @@ mod tests {
         );
         let active = production_authority_directory(&data);
         assert!(active.is_dir());
-        assert!(active
-            .join(PRODUCTION_AUTHORITY_COMPLETION_MARKER_FILE_NAME)
-            .exists());
+        assert!(
+            active
+                .join(PRODUCTION_AUTHORITY_COMPLETION_MARKER_FILE_NAME)
+                .exists()
+        );
         assert!(!target_root.exists());
         assert!(other_root.is_dir());
         let remaining = read_parked_index(&data).unwrap();

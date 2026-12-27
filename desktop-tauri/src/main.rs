@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod bootstrap;
 mod companion_switch;
@@ -22,8 +23,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bootstrap::{
-    parse_launch_url, render_native_error_html, BootstrapClient, BootstrapError, BootstrapSession,
-    SessionCookie,
+    BootstrapClient, BootstrapError, BootstrapSession, SessionCookie, parse_launch_url,
+    render_native_error_html,
 };
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -105,10 +106,10 @@ impl RenewalThrottle {
         if self.locked_out {
             return RenewalResponseDecision::Exhausted;
         }
-        if let Some(last) = self.last_attempt {
-            if now.saturating_duration_since(last) < RENEWAL_COOLDOWN {
-                return RenewalResponseDecision::SuppressedCooldown;
-            }
+        if let Some(last) = self.last_attempt
+            && now.saturating_duration_since(last) < RENEWAL_COOLDOWN
+        {
+            return RenewalResponseDecision::SuppressedCooldown;
         }
         if self.consecutive_attempts >= MAX_CONSECUTIVE_RENEWAL_ATTEMPTS {
             self.locked_out = true;
@@ -182,7 +183,7 @@ impl RenewalRuntime {
 fn unix_ms_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64)
+        .map(|duration| u64::try_from(duration.as_millis()).unwrap_or(u64::MAX))
         .unwrap_or(0)
 }
 
@@ -255,17 +256,11 @@ fn parse_registered_game_args(args: &[String]) -> Option<tray_policy::Registered
         match args[index].as_str() {
             "--registered-game-uri" => {
                 index += 1;
-                uri = args.get(index).cloned();
-                if uri.is_none() {
-                    return None;
-                }
+                uri = Some(args.get(index).cloned()?);
             }
             "--registered-game-label" => {
                 index += 1;
-                label = args.get(index).cloned();
-                if label.is_none() {
-                    return None;
-                }
+                label = Some(args.get(index).cloned()?);
             }
             _ => {}
         }
@@ -393,19 +388,11 @@ impl tray_policy::TrayActionHandler for ShellTrayActions {
                 let budget = runtime_supervisor::ShutdownBudget::new(declared, margin);
                 drop(process.host_stdin.take());
                 let mut exited = false;
-                loop {
-                    let remaining = budget.remaining_ms();
-                    if remaining <= 0 {
-                        break;
-                    }
+                let remaining = budget.remaining_ms();
+                if remaining > 0 {
                     let wait_ms = budget.take(remaining);
-                    match child.wait(wait_ms) {
-                        Ok(Some(_)) => {
-                            exited = true;
-                            break;
-                        }
-                        Ok(None) => break,
-                        Err(_) => break,
+                    if let Ok(Some(_)) = child.wait(wait_ms) {
+                        exited = true;
                     }
                 }
                 if !exited {
@@ -437,6 +424,7 @@ fn launch_registered_uri(uri: &str) -> bool {
 
     let operation: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
     let target: Vec<u16> = uri.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: ShellExecuteW receives NUL-terminated verb and target strings and null parameter and directory pointers.
     let result = unsafe {
         ShellExecuteW(
             std::ptr::null_mut(),
@@ -466,10 +454,10 @@ fn dispatch_tray_intent(app: &tauri::AppHandle, intent: tray_policy::TrayIntent)
         window,
     };
     let outcome = policy.dispatch(intent, &mut actions);
-    if !matches!(outcome.intent, tray_policy::TrayIntent::Quit) {
-        if let Some(tray) = app.tray_by_id(TRAY_ICON_ID) {
-            let _ = tray.set_tooltip(Some(outcome.tooltip.as_str()));
-        }
+    if !matches!(outcome.intent, tray_policy::TrayIntent::Quit)
+        && let Some(tray) = app.tray_by_id(TRAY_ICON_ID)
+    {
+        let _ = tray.set_tooltip(Some(outcome.tooltip.as_str()));
     }
 }
 
@@ -491,7 +479,7 @@ fn copy_utf16_field(text: &str, slots: &mut [u16]) {
 fn show_tray_balloon(app: &tauri::AppHandle, title: &str, body: &str) -> bool {
     use std::mem::size_of;
     use windows_sys::Win32::UI::Shell::{
-        Shell_NotifyIconW, NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW,
+        NIF_INFO, NIIF_INFO, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW,
     };
 
     let Some(tray) = app.tray_by_id(TRAY_ICON_ID) else {
@@ -501,7 +489,7 @@ fn show_tray_balloon(app: &tauri::AppHandle, title: &str, body: &str) -> bool {
         return false;
     };
     let mut data = NOTIFYICONDATAW {
-        cbSize: size_of::<NOTIFYICONDATAW>() as u32,
+        cbSize: u32::try_from(size_of::<NOTIFYICONDATAW>()).unwrap_or(0),
         hWnd: hwnd as _,
         uID: TRAY_ICON_UID,
         uFlags: NIF_INFO,
@@ -510,6 +498,7 @@ fn show_tray_balloon(app: &tauri::AppHandle, title: &str, body: &str) -> bool {
     };
     copy_utf16_field(title, &mut data.szInfoTitle);
     copy_utf16_field(body, &mut data.szInfo);
+    // SAFETY: Shell_NotifyIconW receives an initialized NOTIFYICONDATAW whose handle and buffers were filled in this scope.
     unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) != 0 }
 }
 
@@ -692,11 +681,12 @@ fn attach_webview_guards(
 ) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_2, ICoreWebView2_4};
     use webview2_com::{
-        take_pwstr, DownloadStartingEventHandler, NavigationStartingEventHandler,
-        NewWindowRequestedEventHandler, WebResourceResponseReceivedEventHandler,
+        DownloadStartingEventHandler, NavigationStartingEventHandler,
+        NewWindowRequestedEventHandler, WebResourceResponseReceivedEventHandler, take_pwstr,
     };
     use windows_core::{Interface, PWSTR};
 
+    // SAFETY: WebView2 event registration uses the live controller interface; returned interfaces and event tokens stay valid in this scope.
     unsafe {
         let core = controller
             .CoreWebView2()
@@ -803,7 +793,10 @@ fn attach_webview_guards(
                     });
                     let status = args.Response().ok().and_then(|response| {
                         let mut code = 0_i32;
-                        response.StatusCode(&mut code).ok().map(|_| code as u16)
+                        response
+                            .StatusCode(&mut code)
+                            .ok()
+                            .and_then(|_| u16::try_from(code).ok())
                     });
                     let (Some(uri), Some(status)) = (uri, status) else {
                         return Ok(());
@@ -857,10 +850,11 @@ fn inject_cookie_into_webview2(
     cookie: &SessionCookie,
 ) -> Result<(), String> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2Profile5, ICoreWebView2_13, COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT,
+        COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT, ICoreWebView2_13, ICoreWebView2Profile5,
     };
-    use windows_core::{Interface, HSTRING};
+    use windows_core::{HSTRING, Interface};
 
+    // SAFETY: WebView2 cookie injection uses the live controller and profile interfaces with checked Windows cookie results.
     unsafe {
         let core = controller
             .CoreWebView2()
@@ -1014,7 +1008,7 @@ fn main() {
     let active_origin = Arc::new(Mutex::new(None::<String>));
     let allowed_error_data_url = Arc::new(Mutex::new(None::<String>));
 
-    tauri::Builder::default()
+    let result = tauri::Builder::default()
         .manage(PendingStartup(Mutex::new(Some(plan))))
         .manage(SidecarJob(Mutex::new(sidecar_process)))
         .manage(CloseHintState {
@@ -1084,10 +1078,10 @@ fn main() {
                 ),
                 _ => (None, RenewalRoute::AttachedExternal),
             };
-            if let Some(origin) = initial_origin {
-                if let Ok(mut slot) = active_origin.lock() {
-                    *slot = Some(origin);
-                }
+            if let Some(origin) = initial_origin
+                && let Ok(mut slot) = active_origin.lock()
+            {
+                *slot = Some(origin);
             }
             let renewal_runtime = Arc::new(RenewalRuntime::new(
                 renewal_route,
@@ -1116,17 +1110,21 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("GameBuddy Tauri spike shell failed to run");
+        .run(tauri::generate_context!());
+    if let Err(error) = result {
+        eprintln!("GameBuddy Tauri spike shell failed to run: {error}");
+        drop(primary_lease);
+        std::process::exit(1);
+    }
     drop(primary_lease);
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        build_startup_plan, obtain_renewal_session, parse_registered_game_args,
-        response_is_active_loopback_401, RenewalResponseDecision, RenewalRoute, RenewalThrottle,
-        StartupPlan, MAX_CONSECUTIVE_RENEWAL_ATTEMPTS, RENEWAL_COOLDOWN,
+        MAX_CONSECUTIVE_RENEWAL_ATTEMPTS, RENEWAL_COOLDOWN, RenewalResponseDecision, RenewalRoute,
+        RenewalThrottle, StartupPlan, build_startup_plan, obtain_renewal_session,
+        parse_registered_game_args, response_is_active_loopback_401,
     };
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
@@ -1154,11 +1152,13 @@ mod tests {
     #[test]
     fn registered_game_cli_is_optional_and_strict() {
         assert!(parse_registered_game_args(&[]).is_none());
-        assert!(parse_registered_game_args(&[
-            "--registered-game-uri".to_owned(),
-            "https://example.com".to_owned()
-        ])
-        .is_none());
+        assert!(
+            parse_registered_game_args(&[
+                "--registered-game-uri".to_owned(),
+                "https://example.com".to_owned()
+            ])
+            .is_none()
+        );
         let game = parse_registered_game_args(&[
             "--registered-game-uri".to_owned(),
             "steam://rungameid/12345".to_owned(),

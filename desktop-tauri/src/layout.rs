@@ -6,25 +6,25 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::update::is_reparse;
 
-pub const ROOT_REGISTRATION_SCHEMA: &str = "gamebuddy-windows-root-registration/v1";
-pub const ROOT_REGISTRATION_SUBKEY: &str = r"Software\GameBuddy\Registration\v1";
-pub const ROOT_REGISTRATION_SCHEMA_VALUE: &str = "schema";
-pub const ROOT_REGISTRATION_PROGRAM_ROOT_VALUE: &str = "programRoot";
-pub const ROOT_LAYOUT_SCHEMA: &str = "gamebuddy-windows-root-layout/v1";
-pub const MUTABLE_ROOT_GROUP: &str = "GameBuddy";
-pub const DATA_ROOT_DIRECTORY: &str = "data";
-pub const OPERATIONAL_ROOT_DIRECTORY: &str = "operational";
-pub const PRESENTATION_ROOT_DIRECTORY: &str = "presentation";
+pub(crate) const ROOT_REGISTRATION_SCHEMA: &str = "gamebuddy-windows-root-registration/v1";
+pub(crate) const ROOT_REGISTRATION_SUBKEY: &str = r"Software\GameBuddy\Registration\v1";
+pub(crate) const ROOT_REGISTRATION_SCHEMA_VALUE: &str = "schema";
+pub(crate) const ROOT_REGISTRATION_PROGRAM_ROOT_VALUE: &str = "programRoot";
+pub(crate) const ROOT_LAYOUT_SCHEMA: &str = "gamebuddy-windows-root-layout/v1";
+pub(crate) const MUTABLE_ROOT_GROUP: &str = "GameBuddy";
+pub(crate) const DATA_ROOT_DIRECTORY: &str = "data";
+pub(crate) const OPERATIONAL_ROOT_DIRECTORY: &str = "operational";
+pub(crate) const PRESENTATION_ROOT_DIRECTORY: &str = "presentation";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RegistryValueKind {
+pub(crate) enum RegistryValueKind {
     String,
     ExpandString,
     Other(u32),
 }
 
 impl RegistryValueKind {
-    pub fn from_raw(raw: u32) -> Self {
+    pub(crate) fn from_raw(raw: u32) -> Self {
         match raw {
             1 => Self::String,
             2 => Self::ExpandString,
@@ -34,13 +34,13 @@ impl RegistryValueKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RegistrationValue {
-    pub kind: RegistryValueKind,
-    pub text: Option<String>,
+pub(crate) struct RegistrationValue {
+    pub(crate) kind: RegistryValueKind,
+    pub(crate) text: Option<String>,
 }
 
 impl RegistrationValue {
-    pub fn string(text: impl Into<String>) -> Self {
+    pub(crate) fn string(text: impl Into<String>) -> Self {
         Self {
             kind: RegistryValueKind::String,
             text: Some(text.into()),
@@ -48,7 +48,7 @@ impl RegistrationValue {
     }
 
     #[cfg(test)]
-    pub fn expand_string(text: impl Into<String>) -> Self {
+    pub(crate) fn expand_string(text: impl Into<String>) -> Self {
         Self {
             kind: RegistryValueKind::ExpandString,
             text: Some(text.into()),
@@ -56,7 +56,7 @@ impl RegistrationValue {
     }
 
     #[cfg(test)]
-    pub fn other(raw_kind: u32, text: Option<String>) -> Self {
+    pub(crate) fn other(raw_kind: u32, text: Option<String>) -> Self {
         Self {
             kind: RegistryValueKind::Other(raw_kind),
             text,
@@ -65,23 +65,23 @@ impl RegistrationValue {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RootRegistration {
+pub(crate) struct RootRegistration {
     schema: String,
     program_root: String,
 }
 
 impl RootRegistration {
-    pub fn schema(&self) -> &str {
+    pub(crate) fn schema(&self) -> &str {
         &self.schema
     }
 
-    pub fn program_root(&self) -> &str {
+    pub(crate) fn program_root(&self) -> &str {
         &self.program_root
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RootRegistrationError {
+pub(crate) enum RootRegistrationError {
     StoreUnavailable,
     MissingValue(&'static str),
     WrongValueType(&'static str),
@@ -120,7 +120,7 @@ impl fmt::Display for RootRegistrationError {
 impl std::error::Error for RootRegistrationError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RootLayoutError {
+pub(crate) enum RootLayoutError {
     UnsupportedSchema,
     InvalidLocalApplicationData,
     LocalApplicationDataUnavailable,
@@ -176,7 +176,7 @@ impl fmt::Display for RootLayoutError {
 impl std::error::Error for RootLayoutError {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RootLayout {
+pub(crate) struct RootLayout {
     program: PathBuf,
     data: PathBuf,
     operational: PathBuf,
@@ -184,19 +184,19 @@ pub struct RootLayout {
 }
 
 impl RootLayout {
-    pub fn program_root(&self) -> &Path {
+    pub(crate) fn program_root(&self) -> &Path {
         &self.program
     }
 
-    pub fn data_root(&self) -> &Path {
+    pub(crate) fn data_root(&self) -> &Path {
         &self.data
     }
 
-    pub fn operational_root(&self) -> &Path {
+    pub(crate) fn operational_root(&self) -> &Path {
         &self.operational
     }
 
-    pub fn presentation_root(&self) -> &Path {
+    pub(crate) fn presentation_root(&self) -> &Path {
         &self.presentation
     }
 }
@@ -361,7 +361,7 @@ fn mutable_roots(local: &Path) -> Result<[PathBuf; 3], RootLayoutError> {
     Ok([roots[0].clone(), roots[1].clone(), roots[2].clone()])
 }
 
-pub fn derive(
+pub(crate) fn derive(
     registration: &RootRegistration,
     local_application_data: &str,
 ) -> Result<RootLayout, RootLayoutError> {
@@ -393,7 +393,7 @@ pub fn derive(
     })
 }
 
-pub fn validate_on_disk(
+pub(crate) fn validate_on_disk(
     layout: &RootLayout,
     local_application_data: &str,
 ) -> Result<(), RootLayoutError> {
@@ -418,7 +418,7 @@ pub fn validate_on_disk(
     Ok(())
 }
 
-pub fn provision_mutable_roots(
+pub(crate) fn provision_mutable_roots(
     registration: &RootRegistration,
     local_application_data: &str,
 ) -> Result<(), RootLayoutError> {
@@ -454,7 +454,7 @@ fn parse_required_string(
     Ok(text.to_owned())
 }
 
-pub fn parse_registration_values(
+pub(crate) fn parse_registration_values(
     values: &BTreeMap<String, RegistrationValue>,
 ) -> Result<RootRegistration, RootRegistrationError> {
     let schema = parse_required_string(values, ROOT_REGISTRATION_SCHEMA_VALUE)?;
@@ -472,25 +472,29 @@ pub fn parse_registration_values(
 }
 
 #[cfg(windows)]
-pub fn read_current_user_root_registration() -> Result<RootRegistration, RootRegistrationError> {
+pub(crate) fn read_current_user_root_registration()
+-> Result<RootRegistration, RootRegistrationError> {
     use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ,
-        REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE,
+        HKEY, HKEY_CURRENT_USER, KEY_READ, REG_EXPAND_SZ, REG_SZ, REG_VALUE_TYPE, RegCloseKey,
+        RegOpenKeyExW, RegQueryValueExW,
     };
 
-    unsafe fn query_value(key: HKEY, name: &str) -> Result<Option<RegistrationValue>, ()> {
+    fn query_value(key: HKEY, name: &str) -> Result<Option<RegistrationValue>, ()> {
         let wide_name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
         let mut value_type: REG_VALUE_TYPE = 0;
         let mut size: u32 = 0;
-        let first = RegQueryValueExW(
-            key,
-            wide_name.as_ptr(),
-            std::ptr::null(),
-            &mut value_type,
-            std::ptr::null_mut(),
-            &mut size,
-        );
+        // SAFETY: key is an open registry key and wide_name is NUL-terminated; data is null while querying size.
+        let first = unsafe {
+            RegQueryValueExW(
+                key,
+                wide_name.as_ptr(),
+                std::ptr::null(),
+                &mut value_type,
+                std::ptr::null_mut(),
+                &mut size,
+            )
+        };
         if first == ERROR_FILE_NOT_FOUND {
             return Ok(None);
         }
@@ -499,22 +503,27 @@ pub fn read_current_user_root_registration() -> Result<RootRegistration, RootReg
         }
         let mut buffer = vec![0_u8; size as usize];
         let mut data_size = size;
-        let second = RegQueryValueExW(
-            key,
-            wide_name.as_ptr(),
-            std::ptr::null(),
-            &mut value_type,
-            buffer.as_mut_ptr(),
-            &mut data_size,
-        );
+        // SAFETY: key is open and wide_name is NUL-terminated; buffer can hold size bytes and data_size is valid.
+        let second = unsafe {
+            RegQueryValueExW(
+                key,
+                wide_name.as_ptr(),
+                std::ptr::null(),
+                &mut value_type,
+                buffer.as_mut_ptr(),
+                &mut data_size,
+            )
+        };
         if second != ERROR_SUCCESS {
             return Err(());
         }
         let kind = RegistryValueKind::from_raw(value_type);
         if value_type == REG_SZ || value_type == REG_EXPAND_SZ {
-            let text = if data_size % 2 == 0 {
+            let text = if data_size.is_multiple_of(2) {
                 let units: Vec<u16> = buffer[..data_size as usize]
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
                     .collect();
                 let trimmed = match units.last() {
@@ -530,6 +539,7 @@ pub fn read_current_user_root_registration() -> Result<RootRegistration, RootReg
         Ok(Some(RegistrationValue { kind, text: None }))
     }
 
+    // SAFETY: Registry registration read uses a NUL-terminated subkey path and closes the opened HKEY along every return path.
     unsafe {
         let subkey: Vec<u16> = ROOT_REGISTRATION_SUBKEY
             .encode_utf16()
@@ -565,14 +575,15 @@ pub fn read_current_user_root_registration() -> Result<RootRegistration, RootReg
 fn current_user_owns_directory(path: &Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
 
-    use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, ERROR_SUCCESS};
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, LocalFree};
     use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
     use windows_sys::Win32::Security::{
-        EqualSid, GetTokenInformation, IsValidSid, TokenUser, OWNER_SECURITY_INFORMATION,
-        TOKEN_QUERY,
+        EqualSid, GetTokenInformation, IsValidSid, OWNER_SECURITY_INFORMATION, TOKEN_QUERY,
+        TokenUser,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
+    // SAFETY: GetNamedSecurityInfoW and GetTokenInformation receive valid handles, a NUL-terminated path, a sized buffer, and checked SID pointers.
     unsafe {
         let wide_path: Vec<u16> = path
             .as_os_str()
@@ -606,7 +617,7 @@ fn current_user_owns_directory(path: &Path) -> bool {
         let _ = GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut required);
         let mut owned = false;
         if required > 0 {
-            let mut buffer: Vec<u64> = vec![0; ((required as usize) + 7) / 8];
+            let mut buffer: Vec<u64> = vec![0; (required as usize).div_ceil(8)];
             if GetTokenInformation(
                 token,
                 TokenUser,
@@ -725,9 +736,11 @@ mod tests {
             RegistryValueKind::ExpandString
         );
         assert_eq!(RegistryValueKind::from_raw(4), RegistryValueKind::Other(4));
-        assert!(RootRegistrationError::StoreUnavailable
-            .to_string()
-            .contains("unavailable"));
+        assert!(
+            RootRegistrationError::StoreUnavailable
+                .to_string()
+                .contains("unavailable")
+        );
         let _ = read_current_user_root_registration();
     }
 

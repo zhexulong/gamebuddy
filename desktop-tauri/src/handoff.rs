@@ -1,31 +1,31 @@
-use crate::bootstrap::{parse_launch_url, LaunchUrl};
+use crate::bootstrap::{LaunchUrl, parse_launch_url};
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::Value;
 use std::fmt;
 
-pub const PIPE_NAME_PREFIX: &str = "GameBuddy.DesktopPresentationHandoff.";
-pub const FRAME_SCHEMA: &str = "gamebuddy-desktop-presentation-handoff/v1";
-pub const MAX_FRAME_BYTES: usize = 2_048;
-pub const MAX_ENTRY_LENGTH: usize = 1_024;
+pub(crate) const PIPE_NAME_PREFIX: &str = "GameBuddy.DesktopPresentationHandoff.";
+pub(crate) const FRAME_SCHEMA: &str = "gamebuddy-desktop-presentation-handoff/v1";
+pub(crate) const MAX_FRAME_BYTES: usize = 2_048;
+pub(crate) const MAX_ENTRY_LENGTH: usize = 1_024;
 
-pub const RENEWAL_REQUEST_SCHEMA: &str = "gamebuddy-desktop-bootstrap-renewal/v1";
-pub const RENEWAL_RESPONSE_SCHEMA: &str = "gamebuddy-desktop-bootstrap-renewal-response/v1";
-pub const MAX_RENEWAL_FRAME_BYTES: usize = 2_048;
-pub const RENEWAL_REQUEST_ID_MIN_LENGTH: usize = 16;
-pub const RENEWAL_REQUEST_ID_MAX_LENGTH: usize = 64;
+pub(crate) const RENEWAL_REQUEST_SCHEMA: &str = "gamebuddy-desktop-bootstrap-renewal/v1";
+pub(crate) const RENEWAL_RESPONSE_SCHEMA: &str = "gamebuddy-desktop-bootstrap-renewal-response/v1";
+pub(crate) const MAX_RENEWAL_FRAME_BYTES: usize = 2_048;
+pub(crate) const RENEWAL_REQUEST_ID_MIN_LENGTH: usize = 16;
+pub(crate) const RENEWAL_REQUEST_ID_MAX_LENGTH: usize = 64;
 
-pub const OUTCOME_ACCEPTED: &str = "presentation_entry_accepted";
-pub const OUTCOME_ABSENT: &str = "presentation_entry_absent";
-pub const OUTCOME_CLIENT_REFUSED: &str = "presentation_entry_client_refused";
-pub const OUTCOME_FRAME_REFUSED: &str = "presentation_entry_frame_refused";
+pub(crate) const OUTCOME_ACCEPTED: &str = "presentation_entry_accepted";
+pub(crate) const OUTCOME_ABSENT: &str = "presentation_entry_absent";
+pub(crate) const OUTCOME_CLIENT_REFUSED: &str = "presentation_entry_client_refused";
+pub(crate) const OUTCOME_FRAME_REFUSED: &str = "presentation_entry_frame_refused";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HandoffError {
+pub(crate) enum HandoffError {
     InvalidBootstrapId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FrameRejection {
+pub(crate) enum FrameRejection {
     FrameSize,
     MissingTerminator,
     EmbeddedLf,
@@ -42,7 +42,7 @@ pub enum FrameRejection {
 }
 
 impl FrameRejection {
-    pub fn category(self) -> &'static str {
+    pub(crate) fn category(self) -> &'static str {
         OUTCOME_FRAME_REFUSED
     }
 }
@@ -60,27 +60,30 @@ impl fmt::Display for HandoffError {
 impl std::error::Error for HandoffError {}
 
 #[derive(Debug, Clone)]
-pub struct HandoffOutcome {
-    pub launch_url: Option<LaunchUrl>,
-    pub category: &'static str,
+pub(crate) struct HandoffOutcome {
+    pub(crate) launch_url: Option<LaunchUrl>,
+    pub(crate) category: &'static str,
 }
 
-pub fn is_valid_bootstrap_id(value: &str) -> bool {
+pub(crate) fn is_valid_bootstrap_id(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-pub fn pipe_name(bootstrap_id: &str) -> Result<String, HandoffError> {
+pub(crate) fn pipe_name(bootstrap_id: &str) -> Result<String, HandoffError> {
     if !is_valid_bootstrap_id(bootstrap_id) {
         return Err(HandoffError::InvalidBootstrapId);
     }
     Ok(format!("{PIPE_NAME_PREFIX}{bootstrap_id}"))
 }
 
-pub fn pipe_path(bootstrap_id: &str) -> Result<String, HandoffError> {
+pub(crate) fn pipe_path(bootstrap_id: &str) -> Result<String, HandoffError> {
     Ok(format!(r"\\.\pipe\{}", pipe_name(bootstrap_id)?))
 }
 
-pub fn validate_frame(bootstrap_id: &str, frame: &[u8]) -> Result<LaunchUrl, FrameRejection> {
+pub(crate) fn validate_frame(
+    bootstrap_id: &str,
+    frame: &[u8],
+) -> Result<LaunchUrl, FrameRejection> {
     if !is_valid_bootstrap_id(bootstrap_id) {
         return Err(FrameRejection::WrongShape);
     }
@@ -143,7 +146,7 @@ pub fn validate_frame(bootstrap_id: &str, frame: &[u8]) -> Result<LaunchUrl, Fra
     parse_launch_url(entry).map_err(|_| FrameRejection::InvalidLaunchUrl)
 }
 
-pub fn evaluate_frame(bootstrap_id: &str, frame: &[u8]) -> HandoffOutcome {
+pub(crate) fn evaluate_frame(bootstrap_id: &str, frame: &[u8]) -> HandoffOutcome {
     match validate_frame(bootstrap_id, frame) {
         Ok(launch_url) => HandoffOutcome {
             launch_url: Some(launch_url),
@@ -157,13 +160,13 @@ pub fn evaluate_frame(bootstrap_id: &str, frame: &[u8]) -> HandoffOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RenewalError {
-    pub code: &'static str,
-    pub detail: String,
+pub(crate) struct RenewalError {
+    pub(crate) code: &'static str,
+    pub(crate) detail: String,
 }
 
 impl RenewalError {
-    pub fn new(code: &'static str, detail: impl Into<String>) -> Self {
+    pub(crate) fn new(code: &'static str, detail: impl Into<String>) -> Self {
         Self {
             code,
             detail: detail.into(),
@@ -198,11 +201,11 @@ fn is_bounded_status_code(value: &str) -> bool {
         })
 }
 
-pub fn new_renewal_request_id() -> String {
+pub(crate) fn new_renewal_request_id() -> String {
     format!("renew-{}", crate::update::unique_token_hex())
 }
 
-pub fn compose_renewal_request(request_id: &str) -> Result<Vec<u8>, RenewalError> {
+pub(crate) fn compose_renewal_request(request_id: &str) -> Result<Vec<u8>, RenewalError> {
     if !is_valid_renewal_request_id(request_id) {
         return Err(RenewalError::new(
             "renewal_request_id_invalid",
@@ -226,7 +229,7 @@ pub fn compose_renewal_request(request_id: &str) -> Result<Vec<u8>, RenewalError
     Ok(frame)
 }
 
-pub fn evaluate_renewal_response(
+pub(crate) fn evaluate_renewal_response(
     request_id: &str,
     expected_origin: &str,
     frame: &[u8],
@@ -351,7 +354,7 @@ pub fn evaluate_renewal_response(
     }
 }
 
-pub fn renew_bootstrap_session(
+pub(crate) fn renew_bootstrap_session(
     pipe_path: &str,
     expected_server_pid: u32,
     expected_origin: &str,
@@ -398,7 +401,7 @@ impl<'de> Visitor<'de> for OrderedEntriesVisitor {
 }
 
 #[cfg(windows)]
-pub fn verify_pipe_client_is_child(
+pub(crate) fn verify_pipe_client_is_child(
     pipe_handle: windows_sys::Win32::Foundation::HANDLE,
     expected_child_pid: u32,
 ) -> bool {
@@ -406,6 +409,7 @@ pub fn verify_pipe_client_is_child(
     use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 
+    // SAFETY: Win32 pipe and session query calls receive an open pipe handle and valid output pointers; handles are borrowed for this call.
     unsafe {
         let mut client_pid = 0_u32;
         if GetNamedPipeClientProcessId(pipe_handle, &mut client_pid) == 0 {
@@ -427,26 +431,27 @@ pub fn verify_pipe_client_is_child(
 }
 
 #[cfg(not(windows))]
-pub fn verify_pipe_client_is_child(_pipe_handle: usize, _expected_child_pid: u32) -> bool {
+pub(crate) fn verify_pipe_client_is_child(_pipe_handle: usize, _expected_child_pid: u32) -> bool {
     false
 }
 
 #[cfg(windows)]
-pub fn verify_pipe_server_owner_is_current_user(
+pub(crate) fn verify_pipe_server_owner_is_current_user(
     pipe_handle: windows_sys::Win32::Foundation::HANDLE,
 ) -> bool {
     use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{CloseHandle, LocalFree};
     use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_KERNEL_OBJECT};
     use windows_sys::Win32::Security::{
-        EqualSid, GetTokenInformation, TokenUser, OWNER_SECURITY_INFORMATION, TOKEN_QUERY,
-        TOKEN_USER,
+        EqualSid, GetTokenInformation, OWNER_SECURITY_INFORMATION, TOKEN_QUERY, TOKEN_USER,
+        TokenUser,
     };
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
     if pipe_handle.is_null() {
         return false;
     }
+    // SAFETY: Win32 token and security descriptor APIs receive valid open handles and buffers sized from GetTokenInformation's reported requirement.
     unsafe {
         let mut token = std::ptr::null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
@@ -493,7 +498,7 @@ pub fn verify_pipe_server_owner_is_current_user(
 }
 
 #[cfg(windows)]
-pub fn verify_pipe_server_is_child(
+pub(crate) fn verify_pipe_server_is_child(
     pipe_handle: windows_sys::Win32::Foundation::HANDLE,
     expected_pid: u32,
 ) -> bool {
@@ -501,6 +506,7 @@ pub fn verify_pipe_server_is_child(
     use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 
+    // SAFETY: Win32 pipe and session query calls receive an open pipe handle and valid output pointers.
     unsafe {
         let mut server_pid = 0_u32;
         if GetNamedPipeServerProcessId(pipe_handle, &mut server_pid) == 0 {
@@ -522,7 +528,7 @@ pub fn verify_pipe_server_is_child(
 }
 
 #[cfg(windows)]
-pub fn request_renewal_bootstrap_token(
+pub(crate) fn request_renewal_bootstrap_token(
     pipe_path: &str,
     expected_server_pid: u32,
     expected_origin: &str,
@@ -533,17 +539,17 @@ pub fn request_renewal_bootstrap_token(
     use std::time::Instant;
 
     use windows_sys::Win32::Foundation::{
-        CloseHandle, GetLastError, ERROR_BROKEN_PIPE, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING,
-        ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+        CloseHandle, ERROR_BROKEN_PIPE, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, ERROR_PIPE_BUSY,
+        ERROR_PIPE_CONNECTED, GetLastError, HANDLE, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
         WAIT_TIMEOUT,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ,
-        FILE_GENERIC_WRITE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+        CreateFileW, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_EXISTING, ReadFile, WriteFile,
     };
+    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
     use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
     use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
-    use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 
     if !crate::instance::is_valid_control_pipe_path(pipe_path) {
         return Err(RenewalError::new(
@@ -570,14 +576,12 @@ pub fn request_renewal_bootstrap_token(
         if now >= deadline {
             0
         } else {
-            deadline
-                .duration_since(now)
-                .as_millis()
-                .min(u128::from(u32::MAX)) as u32
+            u32::try_from(deadline.duration_since(now).as_millis()).unwrap_or(u32::MAX)
         }
     };
     let wide: Vec<u16> = pipe_path.encode_utf16().chain(std::iter::once(0)).collect();
     let handle: HANDLE = loop {
+        // SAFETY: CreateFileW receives a NUL-terminated pipe path and its returned handle is checked before being stored in HandleGuard.
         let handle = unsafe {
             CreateFileW(
                 wide.as_ptr(),
@@ -592,9 +596,11 @@ pub fn request_renewal_bootstrap_token(
         if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
             break handle;
         }
+        // SAFETY: GetLastError reads the calling thread's error immediately after CreateFileW failed.
         let error = unsafe { GetLastError() };
         if error == ERROR_PIPE_BUSY {
             let wait = remaining_ms(deadline);
+            // SAFETY: WaitNamedPipeW receives a NUL-terminated pipe path and a bounded millisecond timeout.
             if wait == 0 || unsafe { WaitNamedPipeW(wide.as_ptr(), wait) } == 0 {
                 return Err(RenewalError::new(
                     "renewal_timeout",
@@ -617,12 +623,14 @@ pub fn request_renewal_bootstrap_token(
     struct HandleGuard(HANDLE);
     impl Drop for HandleGuard {
         fn drop(&mut self) {
+            // SAFETY: HandleGuard exclusively owns the CreateFileW handle and closes it once.
             unsafe {
                 let _ = CloseHandle(self.0);
             }
         }
     }
     let handle_guard = HandleGuard(handle);
+    // SAFETY: CreateEventW is called with null security and name pointers; the returned handle is checked and guarded.
     let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
     if event.is_null() {
         return Err(RenewalError::new(
@@ -633,6 +641,7 @@ pub fn request_renewal_bootstrap_token(
     struct EventGuard(HANDLE);
     impl Drop for EventGuard {
         fn drop(&mut self) {
+            // SAFETY: EventGuard exclusively owns the CreateEventW handle and closes it once.
             unsafe {
                 let _ = CloseHandle(self.0);
             }
@@ -657,6 +666,7 @@ pub fn request_renewal_bootstrap_token(
      -> Result<u32, RenewalError> {
         let wait = remaining_ms(deadline);
         if wait == 0 {
+            // SAFETY: CancelIoEx cancels the pending overlapped operation using the open handle and live OVERLAPPED pointer.
             unsafe {
                 let _ = CancelIoEx(handle_guard.0, overlapped as *const _);
             }
@@ -665,8 +675,10 @@ pub fn request_renewal_bootstrap_token(
                 "renewal control pipe operation timed out",
             ));
         }
+        // SAFETY: WaitForSingleObject waits on an owned event handle that remains alive in this scope.
         let waited = unsafe { WaitForSingleObject(event, wait) };
         if waited == WAIT_TIMEOUT || waited != WAIT_OBJECT_0 {
+            // SAFETY: CancelIoEx cancels the pending overlapped operation using the open handle and live OVERLAPPED pointer.
             unsafe {
                 let _ = CancelIoEx(handle_guard.0, overlapped as *const _);
             }
@@ -676,10 +688,11 @@ pub fn request_renewal_bootstrap_token(
             ));
         }
         let mut transferred = 0_u32;
+        // SAFETY: GetOverlappedResult reads the completed overlapped operation on the open handle into a valid output pointer.
         let ok = unsafe { GetOverlappedResult(handle_guard.0, overlapped, &mut transferred, 0) };
         if ok == 0 {
             let error = std::io::Error::last_os_error();
-            let code = error.raw_os_error().map(|value| value as u32);
+            let code = error.raw_os_error().map(|value| value.cast_unsigned());
             if code == Some(ERROR_BROKEN_PIPE) || code == Some(ERROR_PIPE_CONNECTED) {
                 return Ok(0);
             }
@@ -693,17 +706,26 @@ pub fn request_renewal_bootstrap_token(
 
     let mut offset = 0_usize;
     while offset < request.len() {
+        // SAFETY: ResetEvent receives the event handle owned by EventGuard.
         unsafe {
             ResetEvent(event);
         }
+        // SAFETY: OVERLAPPED is a C struct of plain integers and pointers for which all-zero is a valid initialized value.
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
         overlapped.hEvent = event;
         let mut written = 0_u32;
+        let write_len = u32::try_from(request.len() - offset).map_err(|_| {
+            RenewalError::new(
+                "renewal_io_failed",
+                "renewal request frame is larger than a single Win32 write",
+            )
+        })?;
+        // SAFETY: WriteFile uses the guarded pipe handle, a bounded request slice, and initialized OVERLAPPED and output buffers.
         let ok = unsafe {
             WriteFile(
                 handle_guard.0,
                 request[offset..].as_ptr(),
-                (request.len() - offset) as u32,
+                write_len,
                 &mut written,
                 &mut overlapped,
             )
@@ -712,7 +734,7 @@ pub fn request_renewal_bootstrap_token(
             written
         } else {
             let error = std::io::Error::last_os_error();
-            let code = error.raw_os_error().map(|value| value as u32);
+            let code = error.raw_os_error().map(|value| value.cast_unsigned());
             if code == Some(ERROR_IO_PENDING) {
                 wait_overlapped(&mut overlapped, deadline)?
             } else {
@@ -740,13 +762,17 @@ pub fn request_renewal_bootstrap_token(
                 "renewal response deadline elapsed",
             ));
         }
-        let want = (MAX_RENEWAL_FRAME_BYTES + 1 - frame.len()).min(chunk.len()) as u32;
+        let want = u32::try_from((MAX_RENEWAL_FRAME_BYTES + 1 - frame.len()).min(chunk.len()))
+            .unwrap_or(0);
+        // SAFETY: ResetEvent receives the event handle owned by EventGuard.
         unsafe {
             ResetEvent(event);
         }
+        // SAFETY: OVERLAPPED is a C struct of plain integers and pointers for which all-zero is a valid initialized value.
         let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
         overlapped.hEvent = event;
         let mut read = 0_u32;
+        // SAFETY: ReadFile uses the guarded pipe handle, a bounded chunk buffer, and initialized OVERLAPPED and output buffers.
         let ok = unsafe {
             ReadFile(
                 handle_guard.0,
@@ -760,7 +786,7 @@ pub fn request_renewal_bootstrap_token(
             read
         } else {
             let error = std::io::Error::last_os_error();
-            let code = error.raw_os_error().map(|value| value as u32);
+            let code = error.raw_os_error().map(|value| value.cast_unsigned());
             if code == Some(ERROR_IO_PENDING) {
                 wait_overlapped(&mut overlapped, deadline)?
             } else if code == Some(ERROR_BROKEN_PIPE) {
@@ -796,7 +822,7 @@ pub fn request_renewal_bootstrap_token(
 }
 
 #[cfg(not(windows))]
-pub fn request_renewal_bootstrap_token(
+pub(crate) fn request_renewal_bootstrap_token(
     _pipe_path: &str,
     _expected_server_pid: u32,
     _expected_origin: &str,
@@ -1063,6 +1089,7 @@ mod tests {
                 .as_nanos()
         );
         let wide_name = wide(&name);
+        // SAFETY: CreateNamedPipeW receives a NUL-terminated unique test pipe name and standard duplex options.
         let server = unsafe {
             CreateNamedPipeW(
                 wide_name.as_ptr(),
@@ -1084,6 +1111,7 @@ mod tests {
         let (release_tx, release_rx) = mpsc::channel::<()>();
         let client_name = wide_name.clone();
         let client_thread = thread::spawn(move || {
+            // SAFETY: CreateFileW receives the NUL-terminated test pipe path and returns a checked handle.
             let handle: HANDLE = unsafe {
                 CreateFileW(
                     client_name.as_ptr(),
@@ -1098,21 +1126,25 @@ mod tests {
             let opened = !handle.is_null() && handle != INVALID_HANDLE_VALUE;
             let _ = ready_tx.send(opened);
             let _ = release_rx.recv();
+            // SAFETY: CloseHandle closes the client test handle created by CreateFileW.
             unsafe {
                 let _ = CloseHandle(handle);
             }
         });
 
+        // SAFETY: ConnectNamedPipe uses the test pipe handle created in this scope with a null OVERLAPPED pointer.
         unsafe {
             let _ = ConnectNamedPipe(server, std::ptr::null_mut());
         }
         assert!(ready_rx.recv().expect("client open result"));
+        // SAFETY: GetCurrentProcessId reads the current test process id and takes no pointers.
         let current_pid = unsafe { GetCurrentProcessId() };
         let child_pid = if current_pid == 4 { 8 } else { 4 };
         assert!(verify_pipe_client_is_child(server, current_pid));
         assert!(!verify_pipe_client_is_child(server, child_pid));
         let _ = release_tx.send(());
         client_thread.join().expect("client thread join");
+        // SAFETY: CloseHandle closes the server test pipe handle created by CreateNamedPipeW.
         unsafe {
             let _ = CloseHandle(server);
         }
@@ -1165,9 +1197,24 @@ mod tests {
 
         for malformed in [
             renewal_response_frame("renew-other", "accepted", "launchUrl", entry),
-            renewal_response_frame(request_id, "accepted", "launchUrl", "http://127.0.0.1:41235/#profile=composed-reference-game&boot=test-bootstrap-token-0123456789"),
-            renewal_response_frame(request_id, "accepted", "launchUrl", "http://example.com/#profile=composed-reference-game&boot=test-bootstrap-token-0123456789"),
-            renewal_response_frame(request_id, "accepted", "launchUrl", "http://127.0.0.1:41234/#profile=other&boot=test-bootstrap-token-0123456789"),
+            renewal_response_frame(
+                request_id,
+                "accepted",
+                "launchUrl",
+                "http://127.0.0.1:41235/#profile=composed-reference-game&boot=test-bootstrap-token-0123456789",
+            ),
+            renewal_response_frame(
+                request_id,
+                "accepted",
+                "launchUrl",
+                "http://example.com/#profile=composed-reference-game&boot=test-bootstrap-token-0123456789",
+            ),
+            renewal_response_frame(
+                request_id,
+                "accepted",
+                "launchUrl",
+                "http://127.0.0.1:41234/#profile=other&boot=test-bootstrap-token-0123456789",
+            ),
             renewal_response_frame(request_id, "accepted", "wrongKey", entry),
             renewal_response_frame(request_id, "refused", "code", "Bad Code"),
             b"not json\n".to_vec(),
@@ -1198,7 +1245,7 @@ mod tests {
         use std::time::Duration;
 
         use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-        use windows_sys::Win32::Storage::FileSystem::{ReadFile, WriteFile, PIPE_ACCESS_DUPLEX};
+        use windows_sys::Win32::Storage::FileSystem::{PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
         use windows_sys::Win32::System::Pipes::{
             ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
         };
@@ -1221,6 +1268,7 @@ mod tests {
                     .as_nanos()
             );
             let wide_name = wide(&name);
+            // SAFETY: CreateNamedPipeW receives a NUL-terminated unique test renewal pipe name and standard duplex options.
             let server = unsafe {
                 CreateNamedPipeW(
                     wide_name.as_ptr(),
@@ -1240,14 +1288,16 @@ mod tests {
             let server_raw = server as usize;
             let handle = thread::spawn(move || {
                 let server = server_raw as windows_sys::Win32::Foundation::HANDLE;
+                // SAFETY: ConnectNamedPipe uses the mock renewal server handle created in this scope with a null OVERLAPPED pointer.
                 let _ = unsafe { ConnectNamedPipe(server, std::ptr::null_mut()) };
                 let mut buffer = [0_u8; 512];
                 let mut read = 0_u32;
+                // SAFETY: ReadFile reads into the bounded test buffer from the mock renewal server handle.
                 let _ = unsafe {
                     ReadFile(
                         server,
                         buffer.as_mut_ptr(),
-                        buffer.len() as u32,
+                        u32::try_from(buffer.len()).unwrap_or(0),
                         &mut read,
                         std::ptr::null_mut(),
                     )
@@ -1256,11 +1306,12 @@ mod tests {
                     let response =
                         renewal_response_frame(request_id, "refused", "code", "host_refused");
                     let mut written = 0_u32;
+                    // SAFETY: WriteFile writes the bounded test refusal frame to the mock renewal server handle.
                     let _ = unsafe {
                         WriteFile(
                             server,
                             response.as_ptr(),
-                            response.len() as u32,
+                            u32::try_from(response.len()).unwrap_or(0),
                             &mut written,
                             std::ptr::null_mut(),
                         )
@@ -1268,6 +1319,7 @@ mod tests {
                 } else if mode == "timeout" {
                     thread::sleep(Duration::from_millis(400));
                 }
+                // SAFETY: CloseHandle closes the mock renewal server handle created in this scope.
                 unsafe {
                     let _ = CloseHandle(server);
                 }
@@ -1275,6 +1327,7 @@ mod tests {
             (name, handle)
         }
 
+        // SAFETY: GetCurrentProcessId reads the current test process id and takes no pointers.
         let current_pid = unsafe { GetCurrentProcessId() };
         let request_id = "renew-0123456789abcdef0123456789abcdef";
         let origin = "http://127.0.0.1:41234";
