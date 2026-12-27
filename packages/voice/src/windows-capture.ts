@@ -11,7 +11,7 @@ const MAX_CAPTURE_BYTES = 960_000;
 const POWERSHELL_TIMEOUT_MS = 65_000;
 const SCRIPT_PATH = fileURLToPath(new URL("../windows-wavein.ps1", import.meta.url));
 
-export type WindowsInputDevice = Readonly<{ id: string; name: string }>;
+export type WindowsInputDevice = Readonly<{ id: string; name: string; isLoopback?: boolean }>;
 export type WindowsInputSelection = "default" | `wavein:${number}`;
 export type WindowsInputProbe = Readonly<{
   selection: WindowsInputSelection;
@@ -159,6 +159,7 @@ export class WindowsPttCapture {
       );
       await active.completion;
       const receipt = parseCaptureReceipt(await this.fileSystem.readFile(active.receiptPath, "utf8"));
+      rejectLoopbackCapture(receipt.resolvedDevice);
       this.#lastResolvedDevice = receipt.resolvedDevice;
       const pcm16 = await this.fileSystem.readFile(active.pcmPath);
       if (pcm16.byteLength === 0 || pcm16.byteLength > MAX_CAPTURE_BYTES || pcm16.byteLength % 2 !== 0)
@@ -274,16 +275,30 @@ export async function probeWindowsInput(
     value.pcm16Bytes > MAX_CAPTURE_BYTES ||
     value.pcm16Bytes % 2 !== 0 ||
     typeof value.resolvedDeviceId !== "string" ||
-    typeof value.resolvedDeviceName !== "string"
+    typeof value.resolvedDeviceName !== "string" ||
+    (value.isLoopback !== undefined && typeof value.isLoopback !== "boolean")
   )
     throw new Error("windows_input_probe_invalid");
   let resolvedDevice: WindowsInputDevice;
   try {
-    resolvedDevice = parseDevice({ id: value.resolvedDeviceId, name: value.resolvedDeviceName });
+    resolvedDevice = parseDevice({
+      id: value.resolvedDeviceId,
+      name: value.resolvedDeviceName,
+      ...(value.isLoopback === undefined ? {} : { isLoopback: value.isLoopback }),
+    });
   } catch {
     throw new Error("windows_input_probe_invalid");
   }
+  rejectLoopbackCapture(resolvedDevice);
   return Object.freeze({ selection, resolvedDevice, pcm16Bytes: value.pcm16Bytes });
+}
+
+export function isLoopbackInputDevice(device: WindowsInputDevice): boolean {
+  return device.isLoopback === true;
+}
+
+export function rejectLoopbackCapture(device: WindowsInputDevice): void {
+  if (isLoopbackInputDevice(device)) throw new Error("input_device_loopback_rejected");
 }
 
 function parseDevice(value: unknown): WindowsInputDevice {
@@ -293,10 +308,15 @@ function parseDevice(value: unknown): WindowsInputDevice {
     !/^wavein:(?:default|[0-9]{1,4})$/.test(value.id) ||
     typeof value.name !== "string" ||
     value.name.trim().length === 0 ||
-    value.name.length > 256
+    value.name.length > 256 ||
+    (value.isLoopback !== undefined && typeof value.isLoopback !== "boolean")
   )
     throw new Error("windows_input_device_list_invalid");
-  return Object.freeze({ id: value.id, name: value.name.trim() });
+  return Object.freeze({
+    id: value.id,
+    name: value.name.trim(),
+    ...(value.isLoopback === undefined ? {} : { isLoopback: value.isLoopback }),
+  });
 }
 function parseCaptureReceipt(text: string): Readonly<{ resolvedDevice: WindowsInputDevice }> {
   let value: unknown;
@@ -309,12 +329,17 @@ function parseCaptureReceipt(text: string): Readonly<{ resolvedDevice: WindowsIn
     !isRecord(value) ||
     value.state !== "passed" ||
     typeof value.resolvedDeviceId !== "string" ||
-    typeof value.resolvedDeviceName !== "string"
+    typeof value.resolvedDeviceName !== "string" ||
+    (value.isLoopback !== undefined && typeof value.isLoopback !== "boolean")
   )
     throw new Error("windows_capture_receipt_invalid");
   try {
     return Object.freeze({
-      resolvedDevice: parseDevice({ id: value.resolvedDeviceId, name: value.resolvedDeviceName }),
+      resolvedDevice: parseDevice({
+        id: value.resolvedDeviceId,
+        name: value.resolvedDeviceName,
+        ...(value.isLoopback === undefined ? {} : { isLoopback: value.isLoopback }),
+      }),
     });
   } catch {
     throw new Error("windows_capture_receipt_invalid");

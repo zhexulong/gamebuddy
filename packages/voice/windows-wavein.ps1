@@ -24,11 +24,67 @@ if ($MaxDurationMs -lt 100 -or $MaxDurationMs -gt 60000) { throw 'invalid_captur
 if (-not ('GameBuddyWaveIn.Native' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace GameBuddyWaveIn {
+  [StructLayout(LayoutKind.Sequential)] public struct PROPERTYKEY { public Guid fmtid; public uint pid; }
+  [StructLayout(LayoutKind.Explicit, Size=24)] public struct PROPVARIANT {
+    [FieldOffset(0)] public ushort vt;
+    [FieldOffset(8)] public IntPtr ptr;
+    [FieldOffset(8)] public uint uintValue;
+  }
+  [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IMMDeviceEnumerator {
+    [PreserveSig] int EnumAudioEndpoints(int dataFlow, uint stateMask, out IMMDeviceCollection devices);
+    [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint);
+    [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
+    [PreserveSig] int RegisterEndpointNotificationCallback(IntPtr client);
+    [PreserveSig] int UnregisterEndpointNotificationCallback(IntPtr client);
+  }
+  [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IMMDeviceCollection {
+    [PreserveSig] int GetCount(out uint count);
+    [PreserveSig] int Item(uint index, out IMMDevice device);
+  }
+  [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IMMDevice {
+    [PreserveSig] int Activate(ref Guid iid, uint clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object iface);
+    [PreserveSig] int OpenPropertyStore(uint access, out IPropertyStore properties);
+    [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    [PreserveSig] int GetState(out uint state);
+  }
+  [ComImport, Guid("886d8eeb-8cf2-4446-8d02-cdba1dbdcf99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IPropertyStore {
+    [PreserveSig] int GetCount(out uint count);
+    [PreserveSig] int GetAt(uint index, out PROPERTYKEY key);
+    [PreserveSig] int GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+    [PreserveSig] int SetValue(ref PROPERTYKEY key, ref PROPVARIANT value);
+    [PreserveSig] int Commit();
+  }
+  [ComImport, Guid("1BE09788-4B66-4609-8086-2A9A260C4E5A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  public interface IMMEndpoint {
+    [PreserveSig] int GetDataFlow(out int dataFlow);
+  }
+
+  public sealed class ListedDevice {
+    public uint Index;
+    public string Name;
+    public bool IsLoopback;
+    public string EndpointDataFlow;
+    public string EndpointFormFactor;
+    public string EndpointId;
+  }
+  public sealed class EndpointSnapshot {
+    public string Name;
+    public string DataFlow;
+    public string FormFactor;
+    public string EndpointId;
+    public bool IsLoopback;
+  }
+
   public static class Native {
     [StructLayout(LayoutKind.Sequential)] public struct WAVEFORMATEX { public ushort wFormatTag,nChannels; public uint nSamplesPerSec,nAvgBytesPerSec; public ushort nBlockAlign,wBitsPerSample,cbSize; }
     [StructLayout(LayoutKind.Sequential)] public struct WAVEHDR { public IntPtr lpData; public uint dwBufferLength,dwBytesRecorded; public IntPtr dwUser; public uint dwFlags,dwLoops; public IntPtr lpNext,reserved; }
@@ -44,25 +100,263 @@ namespace GameBuddyWaveIn {
     [DllImport("winmm.dll")] public static extern uint waveInReset(IntPtr handle);
     [DllImport("winmm.dll")] public static extern uint waveInUnprepareHeader(IntPtr handle,ref WAVEHDR header,uint size);
     [DllImport("winmm.dll")] public static extern uint waveInClose(IntPtr handle);
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT value);
     const uint WHDR_DONE=1;
+    static readonly PROPERTYKEY PKEY_Device_FriendlyName = new PROPERTYKEY { fmtid = new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), pid = 14 };
+    static readonly PROPERTYKEY PKEY_AudioEndpoint_FormFactor = new PROPERTYKEY { fmtid = new Guid("1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E"), pid = 0 };
     static WAVEFORMATEX Format(){return new WAVEFORMATEX{wFormatTag=1,nChannels=1,nSamplesPerSec=16000,nAvgBytesPerSec=32000,nBlockAlign=2,wBitsPerSample=16,cbSize=0};}
     static void Check(uint r,string op){if(r!=0)throw new InvalidOperationException(op+"_"+r);}
-    public static string[] List(){uint count=waveInGetNumDevs();var values=new string[count];for(uint i=0;i<count;i++){WAVEINCAPS c;Check(waveInGetDevCaps((IntPtr)i,out c,(uint)Marshal.SizeOf(typeof(WAVEINCAPS))),"wavein_get_caps");values[i]="wavein:"+i+"|"+(c.szPname??"unknown");}return values;}
+
+    static string ReadStringProperty(IPropertyStore store, PROPERTYKEY key) {
+      PROPERTYKEY local = key;
+      PROPVARIANT value = new PROPVARIANT();
+      if (store.GetValue(ref local, out value) != 0) return null;
+      try {
+        if ((value.vt == 31 || value.vt == 8) && value.ptr != IntPtr.Zero) return Marshal.PtrToStringUni(value.ptr);
+        return null;
+      } finally { if (value.vt != 0) PropVariantClear(ref value); }
+    }
+
+    static bool TryReadUIntProperty(IPropertyStore store, PROPERTYKEY key, out uint result) {
+      result = 0;
+      PROPERTYKEY local = key;
+      PROPVARIANT value = new PROPVARIANT();
+      if (store.GetValue(ref local, out value) != 0) return false;
+      try {
+        switch (value.vt) {
+          case 3: case 19: case 21: case 22: case 23: result = value.uintValue; return true;
+          case 2: case 18: result = (uint)(value.uintValue & 0xffff); return true;
+          default: return false;
+        }
+      } finally { if (value.vt != 0) PropVariantClear(ref value); }
+    }
+
+    static string FormFactorName(uint value) {
+      switch (value) {
+        case 0: return "RemoteNetworkDevice";
+        case 1: return "Speakers";
+        case 2: return "LineLevel";
+        case 3: return "Headphones";
+        case 4: return "Microphone";
+        case 5: return "Headset";
+        case 6: return "Handset";
+        case 7: return "UnknownDigitalPassthrough";
+        case 8: return "SPDIF";
+        case 9: return "DigitalAudioDisplayDevice";
+        case 10: return "UnknownFormFactor";
+        default: return "UnknownFormFactor_" + value;
+      }
+    }
+
+    static string DataFlowName(int flow) {
+      if (flow == 0) return "render";
+      if (flow == 1) return "capture";
+      return "unknown";
+    }
+
+    static bool NameLooksLikeLoopback(string value) {
+      if (string.IsNullOrEmpty(value)) return false;
+      string lower = value.ToLowerInvariant();
+      string[] hints = new string[] {
+        "stereo mix", "\u7acb\u4f53\u58f0\u6df7\u97f3", "what u hear", "what you hear",
+        "wave out mix", "loopback", "virtual audio", "vb-audio", "cable output", "voicemeeter", "virtual cable"
+      };
+      for (int i = 0; i < hints.Length; i++) if (lower.Contains(hints[i])) return true;
+      return false;
+    }
+
+    static bool IsLoopback(string dataFlow, string formFactor, string name, string waveName) {
+      if (dataFlow == "render") return true;
+      if (formFactor == "Speakers" || formFactor == "Headphones" || formFactor == "SPDIF" ||
+          formFactor == "DigitalAudioDisplayDevice" || formFactor == "RemoteNetworkDevice" ||
+          formFactor == "UnknownDigitalPassthrough") return true;
+      if (NameLooksLikeLoopback(name) || NameLooksLikeLoopback(waveName)) return true;
+      return false;
+    }
+
+    static IMMDeviceEnumerator CreateEnumerator() {
+      Type type = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"));
+      return (IMMDeviceEnumerator)Activator.CreateInstance(type);
+    }
+
+    static EndpointSnapshot ReadEndpoint(IMMDevice device, int flow) {
+      string endpointId = "";
+      try { device.GetId(out endpointId); } catch { }
+      if (endpointId == null) endpointId = "";
+      string name = "unknown";
+      string formFactor = "UnknownFormFactor";
+      IPropertyStore properties = null;
+      try {
+        if (device.OpenPropertyStore(0, out properties) == 0 && properties != null) {
+          string friendly = ReadStringProperty(properties, PKEY_Device_FriendlyName);
+          if (!string.IsNullOrEmpty(friendly)) name = friendly.Trim();
+          uint value;
+          if (TryReadUIntProperty(properties, PKEY_AudioEndpoint_FormFactor, out value)) formFactor = FormFactorName(value);
+        }
+      } finally { if (properties != null) { try { Marshal.ReleaseComObject(properties); } catch { } } }
+      int actualFlow = flow;
+      try {
+        IMMEndpoint endpoint = device as IMMEndpoint;
+        if (endpoint != null) {
+          int reported;
+          if (endpoint.GetDataFlow(out reported) == 0) actualFlow = reported;
+        }
+      } catch { }
+      EndpointSnapshot snapshot = new EndpointSnapshot();
+      snapshot.EndpointId = endpointId;
+      snapshot.Name = name;
+      snapshot.DataFlow = DataFlowName(actualFlow);
+      snapshot.FormFactor = formFactor;
+      snapshot.IsLoopback = IsLoopback(snapshot.DataFlow, formFactor, name, "");
+      return snapshot;
+    }
+
+    static List<EndpointSnapshot> ReadEndpoints() {
+      List<EndpointSnapshot> result = new List<EndpointSnapshot>();
+      IMMDeviceEnumerator enumerator = null;
+      try {
+        enumerator = CreateEnumerator();
+        if (enumerator == null) return result;
+        for (int flow = 0; flow <= 1; flow++) {
+          IMMDeviceCollection collection = null;
+          if (enumerator.EnumAudioEndpoints(flow, 1, out collection) != 0 || collection == null) continue;
+          try {
+            uint count = 0;
+            if (collection.GetCount(out count) != 0) continue;
+            for (uint i = 0; i < count; i++) {
+              IMMDevice device = null;
+              if (collection.Item(i, out device) != 0 || device == null) continue;
+              try {
+                EndpointSnapshot snapshot = ReadEndpoint(device, flow);
+                if (snapshot != null) result.Add(snapshot);
+              } finally { Marshal.ReleaseComObject(device); }
+            }
+          } finally { Marshal.ReleaseComObject(collection); }
+        }
+      } catch { }
+      finally { if (enumerator != null) { try { Marshal.ReleaseComObject(enumerator); } catch { } } }
+      return result;
+    }
+
+    static EndpointSnapshot ReadDefaultCaptureEndpoint() {
+      IMMDeviceEnumerator enumerator = null;
+      IMMDevice device = null;
+      try {
+        enumerator = CreateEnumerator();
+        if (enumerator == null) return null;
+        if (enumerator.GetDefaultAudioEndpoint(1, 0, out device) != 0 || device == null) return null;
+        return ReadEndpoint(device, 1);
+      } catch { return null; }
+      finally {
+        if (device != null) { try { Marshal.ReleaseComObject(device); } catch { } }
+        if (enumerator != null) { try { Marshal.ReleaseComObject(enumerator); } catch { } }
+      }
+    }
+
+    static EndpointSnapshot UnknownEndpoint(string waveName) {
+      EndpointSnapshot snapshot = new EndpointSnapshot();
+      snapshot.Name = waveName ?? "";
+      snapshot.DataFlow = "unknown";
+      snapshot.FormFactor = "unknown";
+      snapshot.EndpointId = "";
+      snapshot.IsLoopback = IsLoopback(snapshot.DataFlow, snapshot.FormFactor, snapshot.Name, snapshot.Name);
+      return snapshot;
+    }
+
+    static EndpointSnapshot MatchEndpoint(List<EndpointSnapshot> endpoints, string waveName) {
+      string trimmed = (waveName ?? "").Trim();
+      EndpointSnapshot exact = null;
+      EndpointSnapshot partial = null;
+      for (int i = 0; i < endpoints.Count; i++) {
+        EndpointSnapshot ep = endpoints[i];
+        string endpointName = (ep.Name ?? "").Trim();
+        if (endpointName.Length > 0 && trimmed.Length > 0 && string.Equals(endpointName, trimmed, StringComparison.OrdinalIgnoreCase)) {
+          if (ep.DataFlow == "capture") { exact = ep; break; }
+          if (exact == null) exact = ep;
+        } else if (partial == null && endpointName.Length > 0 && trimmed.Length > 0 &&
+                   (endpointName.IndexOf(trimmed, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    trimmed.IndexOf(endpointName, StringComparison.OrdinalIgnoreCase) >= 0)) {
+          partial = ep;
+        }
+      }
+      EndpointSnapshot matched = exact != null ? exact : partial;
+      if (matched == null) return UnknownEndpoint(trimmed);
+      EndpointSnapshot result = new EndpointSnapshot();
+      result.Name = matched.Name;
+      result.DataFlow = matched.DataFlow;
+      result.FormFactor = matched.FormFactor;
+      result.EndpointId = matched.EndpointId;
+      result.IsLoopback = IsLoopback(matched.DataFlow, matched.FormFactor, matched.Name, trimmed);
+      return result;
+    }
+
+    static EndpointSnapshot ResolveEndpoint(List<EndpointSnapshot> endpoints, int waveIndex, bool defaultSelection, string waveName) {
+      if (defaultSelection) {
+        EndpointSnapshot preferred = ReadDefaultCaptureEndpoint();
+        if (preferred != null) {
+          preferred.IsLoopback = IsLoopback(preferred.DataFlow, preferred.FormFactor, preferred.Name, waveName ?? "");
+          return preferred;
+        }
+      }
+      return MatchEndpoint(endpoints, waveName);
+    }
+
+    static EndpointSnapshot ResolveSingleEndpoint(bool defaultSelection, string waveName) {
+      List<EndpointSnapshot> endpoints = ReadEndpoints();
+      return ResolveEndpoint(endpoints, -1, defaultSelection, waveName);
+    }
+
+    public static ListedDevice[] List(){
+      uint count=waveInGetNumDevs();
+      ListedDevice[] values=new ListedDevice[count];
+      List<EndpointSnapshot> endpoints = ReadEndpoints();
+      for(uint i=0;i<count;i++){
+        WAVEINCAPS c;
+        Check(waveInGetDevCaps((IntPtr)i,out c,(uint)Marshal.SizeOf(typeof(WAVEINCAPS))),"wavein_get_caps");
+        string name = c.szPname ?? "unknown";
+        EndpointSnapshot ep = ResolveEndpoint(endpoints, (int)i, false, name);
+        ListedDevice device = new ListedDevice();
+        device.Index = i;
+        device.Name = name;
+        device.IsLoopback = ep.IsLoopback;
+        device.EndpointDataFlow = ep.DataFlow;
+        device.EndpointFormFactor = ep.FormFactor;
+        device.EndpointId = ep.EndpointId;
+        values[i] = device;
+      }
+      return values;
+    }
+
     public static CaptureResult Capture(int device,string eventName,string readyPath,int milliseconds){
       var bytes=new byte[Math.Min(960000,Math.Max(3200,(milliseconds*32)+3200))]; IntPtr handle=IntPtr.Zero;GCHandle pin=default(GCHandle);WAVEHDR header=new WAVEHDR();bool prepared=false;
       try {var f=Format();Check(waveInOpen(out handle,device,ref f,IntPtr.Zero,IntPtr.Zero,0),"wavein_open");uint actualDevice;Check(waveInGetID(handle,out actualDevice),"wavein_get_id");WAVEINCAPS caps;Check(waveInGetDevCaps((IntPtr)actualDevice,out caps,(uint)Marshal.SizeOf(typeof(WAVEINCAPS))),"wavein_get_caps");pin=GCHandle.Alloc(bytes,GCHandleType.Pinned);header.lpData=pin.AddrOfPinnedObject();header.dwBufferLength=(uint)bytes.Length;Check(waveInPrepareHeader(handle,ref header,(uint)Marshal.SizeOf(typeof(WAVEHDR))),"wavein_prepare");prepared=true;Check(waveInAddBuffer(handle,ref header,(uint)Marshal.SizeOf(typeof(WAVEHDR))),"wavein_add_buffer");Check(waveInStart(handle),"wavein_start");
         File.WriteAllText(readyPath,"ready");
         using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,eventName)){ var deadline=DateTime.UtcNow.AddMilliseconds(milliseconds);while((header.dwFlags&WHDR_DONE)==0&&DateTime.UtcNow<deadline&&!stop.WaitOne(10)){} }
-        Check(waveInStop(handle),"wavein_stop"); var count=(int)header.dwBytesRecorded;Check(waveInReset(handle),"wavein_reset");if(count<=0||count>bytes.Length||count%2!=0)throw new InvalidOperationException("wavein_no_pcm16");var output=new byte[count];Buffer.BlockCopy(bytes,0,output,0,count);return new CaptureResult{Bytes=output,DeviceId=actualDevice,DeviceName=caps.szPname??"unknown"};
+        Check(waveInStop(handle),"wavein_stop"); var count=(int)header.dwBytesRecorded;Check(waveInReset(handle),"wavein_reset");if(count<=0||count>bytes.Length||count%2!=0)throw new InvalidOperationException("wavein_no_pcm16");var output=new byte[count];Buffer.BlockCopy(bytes,0,output,0,count);
+        string deviceName = caps.szPname ?? "unknown";
+        EndpointSnapshot endpoint = ResolveSingleEndpoint(device == -1 || actualDevice == 4294967295, deviceName);
+        return new CaptureResult{Bytes=output,DeviceId=actualDevice,DeviceName=deviceName,IsLoopback=endpoint.IsLoopback,EndpointDataFlow=endpoint.DataFlow,EndpointFormFactor=endpoint.FormFactor,EndpointId=endpoint.EndpointId};
       } finally {if(handle!=IntPtr.Zero){waveInReset(handle);if(prepared)waveInUnprepareHeader(handle,ref header,(uint)Marshal.SizeOf(typeof(WAVEHDR)));waveInClose(handle);}if(pin.IsAllocated)pin.Free();}
     }
-    public sealed class CaptureResult { public byte[] Bytes; public uint DeviceId; public string DeviceName; }
+    public sealed class CaptureResult { public byte[] Bytes; public uint DeviceId; public string DeviceName; public bool IsLoopback; public string EndpointDataFlow; public string EndpointFormFactor; public string EndpointId; }
     public static void Stop(string eventName){using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,eventName)){stop.Set();}}
   }
 }
 '@
 }
-if ($Mode -eq 'list') { [GameBuddyWaveIn.Native]::List() | ForEach-Object { $id,$name=$_ -split '\|',2; [pscustomobject]@{id=$id;name=$name} } | ConvertTo-Json -Compress; exit 0 }
+if ($Mode -eq 'list') {
+  [GameBuddyWaveIn.Native]::List() | ForEach-Object {
+    [pscustomobject]@{
+      id = 'wavein:' + $_.Index
+      name = $_.Name
+      isLoopback = $_.IsLoopback
+      endpointDataFlow = $_.EndpointDataFlow
+      endpointFormFactor = $_.EndpointFormFactor
+      endpointId = $_.EndpointId
+    }
+  } | ConvertTo-Json -Compress
+  exit 0
+}
 if ($Mode -eq 'stop') { [GameBuddyWaveIn.Native]::Stop($EventName); [pscustomobject]@{state='stopped'}|ConvertTo-Json -Compress; exit 0 }
 $event = if ($Mode -eq 'probe') { "GameBuddyWaveInProbe_$([Guid]::NewGuid().ToString('N'))" } else { $EventName }
 $duration = if ($Mode -eq 'probe') { 250 } else { $MaxDurationMs }
@@ -70,6 +364,17 @@ $ready = if ($Mode -eq 'capture') { $ReadyPath } else { [IO.Path]::GetTempFileNa
 try { $capture=[GameBuddyWaveIn.Native]::Capture($deviceId,$event,$ready,$duration) }
 finally { if ($Mode -eq 'probe') { Remove-Item -LiteralPath $ready -Force -ErrorAction SilentlyContinue } }
 $receiptDeviceId = if ($capture.DeviceId -eq 4294967295) { 'wavein:default' } else { "wavein:"+$capture.DeviceId }
-$receipt=[pscustomobject]@{state='passed';mode=$Mode;device=$Device;resolvedDeviceId=$receiptDeviceId;resolvedDeviceName=$capture.DeviceName;pcm16Bytes=$capture.Bytes.Length}
+$receipt=[pscustomobject]@{
+  state='passed'
+  mode=$Mode
+  device=$Device
+  resolvedDeviceId=$receiptDeviceId
+  resolvedDeviceName=$capture.DeviceName
+  pcm16Bytes=$capture.Bytes.Length
+  isLoopback=$capture.IsLoopback
+  endpointDataFlow=$capture.EndpointDataFlow
+  endpointFormFactor=$capture.EndpointFormFactor
+  endpointId=$capture.EndpointId
+}
 if ($Mode -eq 'capture') { [IO.File]::WriteAllBytes($PcmPath,$capture.Bytes); [IO.File]::WriteAllText($ReceiptPath,($receipt|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false)) }
 $receipt|ConvertTo-Json -Compress

@@ -5,8 +5,10 @@ import test from "node:test";
 import { startVoiceGateway } from "./server.js";
 import {
   type CaptureFileSystem,
+  isLoopbackInputDevice,
   listWindowsInputDevices,
   probeWindowsInput,
+  rejectLoopbackCapture,
   WindowsCaptureCleanupError,
   WindowsPttCapture,
 } from "./windows-capture.js";
@@ -262,6 +264,108 @@ test("persistent capture cleanup failure is bounded and structured without expos
   });
   assert.equal(removeAttempts, 3);
   await rm(directory, { recursive: true, force: true });
+});
+
+test("Windows capture parses optional loopback metadata and rejects loopback endpoints", async () => {
+  const fake = runner([
+    '[{"id":"wavein:0","name":"Microphone","isLoopback":false},{"id":"wavein:1","name":"Stereo Mix","isLoopback":true}]',
+  ]);
+  const listed = await listWindowsInputDevices(fake.run);
+  assert.deepEqual(listed, [
+    { id: "wavein:0", name: "Microphone", isLoopback: false },
+    { id: "wavein:1", name: "Stereo Mix", isLoopback: true },
+  ]);
+  assert.equal(isLoopbackInputDevice(listed[0]!), false);
+  assert.equal(isLoopbackInputDevice(listed[1]!), true);
+  assert.doesNotThrow(() => rejectLoopbackCapture(listed[0]!));
+  assert.throws(() => rejectLoopbackCapture(listed[1]!), /input_device_loopback_rejected/);
+  assert.equal(listed[1]!.isLoopback, true);
+  await assert.rejects(
+    () => listWindowsInputDevices(runner(['[{"id":"wavein:0","name":"Mic","isLoopback":"yes"}]']).run),
+    /windows_input_device_list_invalid/,
+  );
+});
+
+test("Windows probe rejects explicit loopback and default resolving to loopback before ASR", async () => {
+  await assert.rejects(
+    () =>
+      probeWindowsInput(
+        "wavein:1",
+        runner([
+          '{"state":"passed","resolvedDeviceId":"wavein:1","resolvedDeviceName":"Stereo Mix","pcm16Bytes":320,"isLoopback":true}',
+        ]).run,
+      ),
+    /input_device_loopback_rejected/,
+  );
+  await assert.rejects(
+    () =>
+      probeWindowsInput(
+        "default",
+        runner([
+          '{"state":"passed","resolvedDeviceId":"wavein:default","resolvedDeviceName":"Stereo Mix","pcm16Bytes":320,"isLoopback":true}',
+        ]).run,
+      ),
+    /input_device_loopback_rejected/,
+  );
+  assert.deepEqual(
+    await probeWindowsInput(
+      "default",
+      runner([
+        '{"state":"passed","resolvedDeviceId":"wavein:0","resolvedDeviceName":"Microphone","pcm16Bytes":320,"isLoopback":false}',
+      ]).run,
+    ),
+    {
+      selection: "default",
+      resolvedDevice: { id: "wavein:0", name: "Microphone", isLoopback: false },
+      pcm16Bytes: 320,
+    },
+  );
+});
+
+async function captureLoopbackReceipt(resolvedDeviceId: string, resolvedDeviceName: string): Promise<void> {
+  const fs = await import("node:fs/promises");
+  let invocation = 0;
+  let releaseCompletion!: () => void;
+  const completion = new Promise<string>((resolvePromise) => {
+    releaseCompletion = () => resolvePromise("native informational line");
+  });
+  const capture = new WindowsPttCapture("default", async (arguments_) => {
+    invocation++;
+    if (invocation === 1) {
+      const pcmPath = arguments_[arguments_.indexOf("-PcmPath") + 1]!;
+      const readyPath = arguments_[arguments_.indexOf("-ReadyPath") + 1]!;
+      const receiptPath = arguments_[arguments_.indexOf("-ReceiptPath") + 1]!;
+      await fs.writeFile(readyPath, "ready");
+      await fs.writeFile(pcmPath, Buffer.from([0x88, 0x13, 0x88, 0x13]));
+      await fs.writeFile(
+        receiptPath,
+        JSON.stringify({
+          state: "passed",
+          resolvedDeviceId,
+          resolvedDeviceName,
+          isLoopback: true,
+          endpointDataFlow: "capture",
+          endpointFormFactor: "Microphone",
+        }),
+      );
+      return await completion;
+    }
+    releaseCompletion();
+    return '{"state":"stopped"}';
+  });
+  try {
+    await capture.start();
+    await assert.rejects(() => capture.stop(), /input_device_loopback_rejected/);
+    assert.equal(capture.lastResolvedDevice, undefined);
+    assert.equal(capture.active, false);
+  } finally {
+    await capture.cancel();
+  }
+}
+
+test("capture rejects explicit loopback and default loopback receipts before ASR", async () => {
+  await captureLoopbackReceipt("wavein:0", "Stereo Mix");
+  await captureLoopbackReceipt("wavein:default", "Stereo Mix");
 });
 
 test("hardware PTT does not expose external frames", async () => {

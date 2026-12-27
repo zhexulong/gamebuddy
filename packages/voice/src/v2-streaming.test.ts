@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { encodeVoiceGatewayMessageV2, isVoiceGatewayEventV2, type VoiceGatewayRequestV2 } from "@gamebuddy/voice-protocol";
+import {
+  encodeVoiceGatewayMessageV2,
+  isVoiceGatewayEventV2,
+  isVoiceGatewayPublicState,
+  type VoiceGatewayRequestV2,
+} from "@gamebuddy/voice-protocol";
 
 import type { SpeechJob, TtsProvider } from "./gateway.js";
+import type { VoiceLatencyTelemetryRecord } from "./latency-telemetry.js";
 import { RecordingMixer } from "./unattended-playback.js";
 import { synthSpeechLikePcm16 } from "./synth-audio.js";
 import { V2StreamingRuntime } from "./v2-streaming.js";
@@ -177,6 +183,110 @@ test("v2 runtime: malformed frames are rejected without emitting events", async 
   const realEvents = events.filter((event) => event !== "__malformed__");
   assert.equal(realEvents.length, 0, "malformed input must not fabricate observations");
   await runtime.close();
+});
+
+test("v2 runtime: ready and publicState distinguish capture readiness from affirmative speech readiness", () => {
+  const events: string[] = [];
+  const readyMixer = { ready: true, play() {}, stop() {} };
+  const speechReady = new V2StreamingRuntime({
+    tts: fakeTts,
+    mixer: readyMixer,
+    connectionEpoch: 7,
+    captureReady: false,
+    onEvent: (event) => events.push(JSON.stringify(event)),
+  });
+  assert.equal(speechReady.ready, true);
+  assert.deepEqual(speechReady.publicState(), {
+    ready: true,
+    capture: "unavailable",
+    speech: "ready",
+  });
+  assert.equal(isVoiceGatewayPublicState(speechReady.publicState()), true);
+
+  const captureOnly = new V2StreamingRuntime({
+    tts: { ...fakeTts, ready: false },
+    mixer: readyMixer,
+    connectionEpoch: 7,
+    captureReady: true,
+    onEvent: () => undefined,
+  });
+  assert.equal(captureOnly.ready, false);
+  assert.deepEqual(captureOnly.publicState(), {
+    ready: false,
+    capture: "ready",
+    speech: "unavailable",
+    reasonCode: "permission_denied",
+  });
+  captureOnly.markQuarantined();
+  assert.deepEqual(captureOnly.publicState(), {
+    ready: false,
+    capture: "ready",
+    speech: "unavailable",
+    reasonCode: "quarantined",
+  });
+
+  const missingMixer = new V2StreamingRuntime({
+    tts: fakeTts,
+    mixer: { play() {}, stop() {} },
+    connectionEpoch: 7,
+    captureReady: false,
+    onEvent: () => undefined,
+  });
+  assert.equal(missingMixer.ready, false);
+  assert.deepEqual(missingMixer.publicState(), {
+    ready: false,
+    capture: "unavailable",
+    speech: "unavailable",
+    reasonCode: "device_missing",
+  });
+});
+
+test("v2 runtime: latency telemetry passes through the pipeline with the admitted speechJobId", async () => {
+  const records: VoiceLatencyTelemetryRecord[] = [];
+  const events: Record<string, unknown>[] = [];
+  let settled!: () => void;
+  const completed = new Promise<void>((resolvePromise) => {
+    settled = resolvePromise;
+  });
+  const runtime = new V2StreamingRuntime({
+    tts: {
+      providerId: "latency-tts",
+      modelRevision: "latency-v1",
+      ready: true,
+      async *synthesize() {
+        yield new Uint8Array(640);
+      },
+    },
+    mixer: { ready: true, play() {}, stop() {} },
+    connectionEpoch: 7,
+    captureReady: false,
+    onLatencyTelemetry: (record) => records.push(record),
+    onEvent: (event) => {
+      const parsed = JSON.parse(JSON.stringify(event)) as Record<string, unknown>;
+      events.push(parsed);
+      if (event.type === "playback_observation" && event.terminalStatus === "completed") settled();
+    },
+  });
+  try {
+    assert.equal(runtime.handleRequest(encode(makeRequest({ type: "stream_speech_chunk", isFinalChunk: true })), Date.now()), true);
+    await new Promise<void>((resolvePromise, rejectPromise) => {
+      const timer = setTimeout(() => rejectPromise(new Error("v2_latency_telemetry_timeout")), 2_000);
+      void completed.then(() => {
+        clearTimeout(timer);
+        resolvePromise();
+      });
+    });
+    assert.equal(records.length, 1);
+    const record = records[0]!;
+    assert.equal(record.ttsPath, "v2_streaming");
+    assert.equal(record.speechJobId, "speech_0001");
+    assert.equal(record.inputId, "speech_0001");
+    assert.equal(typeof record.ttsFirstChunkAtMs, "number");
+    assert.equal(typeof record.firstAudiblePcmAtMs, "number");
+    assert.ok(events.some((event) => event.type === "playback_observation" && event.terminalStatus === "completed"));
+  } finally {
+    await runtime.close();
+  }
 });
 
 test("v2 runtime: deadline expiry yields unknown_after_admission, never fake success", async (t) => {

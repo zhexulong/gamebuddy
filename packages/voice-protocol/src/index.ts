@@ -20,12 +20,13 @@ export type VoiceGatewayEvent =
   | Readonly<{ type: "speech_state"; sessionId: string; jobId: string; epoch: number; state: "queued" | "started" | "first_audio" | "completed" | "cancelled" | "failed"; reasonCode: string }>;
 export type FinalTranscriptEvent = Readonly<{ type: "final_transcript"; sessionId: string; sourceEventId: string; inputId: string; text: string; locale: string; providerId: string; modelRevision: string; timestampMs: number; actualFormat: PcmFormat }>;
 export type VoiceSpeechJob = Readonly<{ jobId: string; sessionId: string; epoch: number; sourceEventId: string; text: string; locale: string; voiceProfile: string; expiresAtMs: number; interruptible: boolean; direction?: string }>;
-export type VoiceGatewayCapabilities = Readonly<{ providerId: string; modelRevision: string; perUtteranceDirection: boolean; ready: boolean; epoch: number }>;
+export type VoiceGatewayCapabilities = Readonly<{ providerId: string; modelRevision: string; perUtteranceDirection: boolean; ready: boolean; epoch: number; captureReady?: boolean; speechReady?: boolean }>;
 
 export type VoiceGatewayRequest =
   | Readonly<{ type: "hello"; requestId: string; token: string; protocolVersion: number }>
   | Readonly<{ type: "health"; requestId: string; voiceProfile?: string }>
   | Readonly<{ type: "list_output_devices"; requestId: string }>
+  | Readonly<{ type: "list_input_devices"; requestId: string }>
   | Readonly<{ type: "ptt_start"; requestId: string; sessionId: string; inputId?: string; locale?: string }>
   | Readonly<{ type: "ptt_frame"; requestId: string; pcm16Base64: string; format?: PcmFormat }>
   | Readonly<{ type: "ptt_stop"; requestId: string; reasonCode?: string }>
@@ -38,6 +39,7 @@ export type VoiceGatewayResponse =
   | Readonly<{ type: "hello_ack"; requestId: string; protocolVersion: number }>
   | Readonly<{ type: "health"; requestId: string; status: "ready" | "unavailable"; protocolVersion: number; capabilities: VoiceGatewayCapabilities }>
   | Readonly<{ type: "output_devices"; requestId: string; devices: readonly VoiceOutputDeviceInfo[] }>
+  | Readonly<{ type: "input_devices"; requestId: string; devices: readonly VoiceInputDeviceInfo[] }>
   | Readonly<{ type: "accepted"; requestId: string; value?: string | boolean }>
   | Readonly<{ type: "events"; requestId: string; events: readonly VoiceGatewayEvent[]; next: number }>
   | Readonly<{ type: "error"; requestId: string | null; reasonCode: string }>;
@@ -50,6 +52,10 @@ export type VoiceGatewayResponse =
  * leaks them.
  */
 export type VoiceOutputDeviceInfo = Readonly<{ id: string; name: string }>;
+
+export const MAX_VOICE_INPUT_DEVICES = 32;
+
+export type VoiceInputDeviceInfo = Readonly<{ id: string; name: string; isLoopback?: boolean }>;
 
 export function isOpaqueId(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9_.-]{1,128}$/.test(value); }
 export function isSourceEventId(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value); }
@@ -67,9 +73,11 @@ export function isVoiceSpeechJob(value: unknown): value is VoiceSpeechJob {
     && typeof value.interruptible === "boolean" && (value.direction === undefined || isDirection(value.direction));
 }
 export function isVoiceGatewayCapabilities(value: unknown): value is VoiceGatewayCapabilities {
-  return hasExactKeys(value, ["providerId", "modelRevision", "perUtteranceDirection", "ready", "epoch"])
+  return hasExactKeys(value, ["providerId", "modelRevision", "perUtteranceDirection", "ready", "epoch"], ["captureReady", "speechReady"])
     && isOpaqueId(value.providerId) && isOpaqueId(value.modelRevision) && typeof value.perUtteranceDirection === "boolean"
-    && typeof value.ready === "boolean" && isNonnegativeSafeInteger(value.epoch);
+    && typeof value.ready === "boolean" && isNonnegativeSafeInteger(value.epoch)
+    && (value.captureReady === undefined || typeof value.captureReady === "boolean")
+    && (value.speechReady === undefined || typeof value.speechReady === "boolean");
 }
 
 export function isVoiceOutputDeviceInfo(value: unknown): value is VoiceOutputDeviceInfo {
@@ -84,12 +92,25 @@ export function isVoiceOutputDeviceInfo(value: unknown): value is VoiceOutputDev
   );
 }
 
+export function isVoiceInputDeviceInfo(value: unknown): value is VoiceInputDeviceInfo {
+  return (
+    isRecord(value) &&
+    hasExactKeys(value, ["id", "name"], ["isLoopback"]) &&
+    typeof value.id === "string" &&
+    /^(?:wavein:[0-9]{1,4}|wasapi:[A-Za-z0-9_.{}:-]{1,128})$/.test(value.id) &&
+    typeof value.name === "string" &&
+    value.name.length >= 1 &&
+    value.name.length <= 128 &&
+    (value.isLoopback === undefined || typeof value.isLoopback === "boolean")
+  );
+}
+
 export function isVoiceGatewayRequest(value: unknown): value is VoiceGatewayRequest {
   if (!isRecord(value) || !isOpaqueId(value.requestId) || typeof value.type !== "string") return false;
   switch (value.type) {
     case "hello": return hasExactKeys(value, ["type", "requestId", "token", "protocolVersion"]) && isVoiceGatewayToken(value.token) && value.protocolVersion === VOICE_PROTOCOL_VERSION;
     case "health": return hasExactKeys(value, ["type", "requestId"], ["voiceProfile"]) && (value.voiceProfile === undefined || isOpaqueId(value.voiceProfile));
-    case "list_output_devices": return hasExactKeys(value, ["type", "requestId"]);
+    case "list_output_devices": case "list_input_devices": return hasExactKeys(value, ["type", "requestId"]);
     case "ptt_start": return hasExactKeys(value, ["type", "requestId", "sessionId"], ["inputId", "locale"]) && isOpaqueId(value.sessionId) && (value.inputId === undefined || isOpaqueId(value.inputId)) && (value.locale === undefined || isLocale(value.locale));
     case "ptt_frame": return hasExactKeys(value, ["type", "requestId", "pcm16Base64"], ["format"]) && isBase64(value.pcm16Base64) && value.pcm16Base64.length > 0 && (value.format === undefined || isRequiredPcmFormat(value.format));
     case "ptt_stop": case "capture_cancel": case "stop_all": return hasExactKeys(value, ["type", "requestId"], ["reasonCode"]) && (value.reasonCode === undefined || isReasonCode(value.reasonCode));
@@ -108,6 +129,7 @@ export function isVoiceGatewayResponse(value: unknown): value is VoiceGatewayRes
     case "hello_ack": return hasExactKeys(value, ["type", "requestId", "protocolVersion"]) && isOpaqueId(value.requestId) && value.protocolVersion === VOICE_PROTOCOL_VERSION;
     case "health": return hasExactKeys(value, ["type", "requestId", "status", "protocolVersion", "capabilities"]) && isOpaqueId(value.requestId) && (value.status === "ready" || value.status === "unavailable") && value.protocolVersion === VOICE_PROTOCOL_VERSION && isVoiceGatewayCapabilities(value.capabilities);
     case "output_devices": return hasExactKeys(value, ["type", "requestId", "devices"]) && isOpaqueId(value.requestId) && Array.isArray(value.devices) && value.devices.every(isVoiceOutputDeviceInfo);
+    case "input_devices": return hasExactKeys(value, ["type", "requestId", "devices"]) && isOpaqueId(value.requestId) && Array.isArray(value.devices) && value.devices.length <= MAX_VOICE_INPUT_DEVICES && value.devices.every(isVoiceInputDeviceInfo);
     case "accepted": return hasExactKeys(value, ["type", "requestId"], ["value"]) && isOpaqueId(value.requestId) && (value.value === undefined || typeof value.value === "boolean" || typeof value.value === "string");
     case "events": return hasExactKeys(value, ["type", "requestId", "events", "next"]) && isOpaqueId(value.requestId) && Array.isArray(value.events) && value.events.every(isVoiceGatewayEvent) && isNonnegativeSafeInteger(value.next);
     case "error": return hasExactKeys(value, ["type", "requestId", "reasonCode"]) && (value.requestId === null || isOpaqueId(value.requestId)) && isReasonCode(value.reasonCode);

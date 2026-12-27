@@ -4,13 +4,16 @@ import {
   encodeVoiceGatewayMessage,
   encodeVoiceGatewayMessageV2,
   isVoiceGatewayEventV2,
+  isVoiceInputDeviceInfo,
   isVoiceGatewayResponse,
   MAX_NDJSON_FRAME_BYTES,
+  MAX_VOICE_INPUT_DEVICES,
   parseVoiceGatewayRequest,
   parseVoiceGatewayRequestV2,
   VOICE_PROTOCOL_VERSION,
   type VoiceGatewayRequest,
   type VoiceGatewayResponse,
+  type VoiceInputDeviceInfo,
 } from "@gamebuddy/voice-protocol";
 import {
   type AsrProvider,
@@ -20,6 +23,7 @@ import {
   type TtsProvider,
   VoiceGatewayCore,
 } from "./gateway.js";
+import type { VoiceLatencyTelemetrySink } from "./latency-telemetry.js";
 import { V2StreamingRuntime } from "./v2-streaming.js";
 
 /** Hardware PTT capture stays wholly inside Gateway; Host never receives raw PCM. */
@@ -45,6 +49,8 @@ export type VoiceGatewayServerOptions = Readonly<{
    * Device names never enter public gateway state.
    */
   listOutputDevices?: () => Promise<readonly { id: string; name: string }[]>;
+  listInputDevices?: () => Promise<readonly VoiceInputDeviceInfo[]>;
+  onLatencyTelemetry?: VoiceLatencyTelemetrySink;
 }>;
 class VoiceGatewayCleanupError extends Error {
   public readonly unresolved: readonly string[];
@@ -112,7 +118,11 @@ export async function startVoiceGateway(options: VoiceGatewayServerOptions): Pro
   )
     throw new Error("voice_gateway_core_adapter_conflict");
   const core =
-    options.core ?? new VoiceGatewayCore(options.asr ?? fakeAsr, options.tts ?? fakeTts, options.mixer ?? silentMixer);
+    options.core ??
+    new VoiceGatewayCore(options.asr ?? fakeAsr, options.tts ?? fakeTts, options.mixer ?? silentMixer, {
+      captureReady: options.capture !== undefined,
+      ...(options.onLatencyTelemetry === undefined ? {} : { onLatencyTelemetry: options.onLatencyTelemetry }),
+    });
   const capture = options.capture;
   const captureCoordinator = new CaptureCoordinator(capture, core);
   const sockets = new Set<Socket>();
@@ -142,7 +152,17 @@ export async function startVoiceGateway(options: VoiceGatewayServerOptions): Pro
     // Always consume that socket error locally; one bad peer must not tear down
     // the gateway process or leave an unhandled EventEmitter exception.
     socket.on("error", () => socket.destroy());
-      handleSocket(socket, options.token, core, captureCoordinator, () => quarantined, quarantine, options.listOutputDevices);
+      handleSocket(
+        socket,
+        options.token,
+        core,
+        captureCoordinator,
+        () => quarantined,
+        quarantine,
+        options.listOutputDevices,
+        options.listInputDevices,
+        options.onLatencyTelemetry,
+      );
   });
   await new Promise<void>((resolvePromise, reject) =>
     server.once("error", reject).listen(options.port, host, resolvePromise),
@@ -184,6 +204,8 @@ function handleSocket(
   isQuarantined: () => boolean,
   quarantine: () => void,
   listOutputDevices?: () => Promise<readonly { id: string; name: string }[]>,
+  listInputDevices?: () => Promise<readonly VoiceInputDeviceInfo[]>,
+  onLatencyTelemetry?: VoiceLatencyTelemetrySink,
 ): void {
   let authenticated = false;
   // A v2 peer authenticates with the v1 hello on the same socket, then sends
@@ -195,6 +217,8 @@ function handleSocket(
       tts: core.tts,
       mixer: core.mixer,
       connectionEpoch: core.epoch,
+      captureReady: core.capabilities.captureReady === true,
+      ...(onLatencyTelemetry === undefined ? {} : { onLatencyTelemetry }),
       onEvent: (event) => {
         if (socket.destroyed) return;
         socket.write(encodeVoiceGatewayMessageV2(event));
@@ -301,6 +325,7 @@ function handleSocket(
           isQuarantined,
           quarantine,
           listOutputDevices,
+          listInputDevices,
         );
         requestReplay.response = outcome.response;
         requestReplay.replayable = outcome.replayable;
@@ -385,6 +410,7 @@ async function dispatch(
   isQuarantined: () => boolean,
   quarantine: () => void,
   listOutputDevices?: () => Promise<readonly { id: string; name: string }[]>,
+  listInputDevices?: () => Promise<readonly VoiceInputDeviceInfo[]>,
 ): Promise<DispatchOutcome> {
   if (request.type === "hello") {
     if (request.protocolVersion !== VOICE_PROTOCOL_VERSION || request.token !== token) {
@@ -402,7 +428,14 @@ async function dispatch(
       case "health": {
         const capabilities = core.capabilities;
         const profileReady = request.voiceProfile === undefined || core.supportsVoiceProfile(request.voiceProfile);
-        const effective = !isQuarantined() && profileReady ? capabilities : { ...capabilities, ready: false };
+        const effective = !isQuarantined() && profileReady
+          ? capabilities
+          : {
+              ...capabilities,
+              ready: false,
+              captureReady: !isQuarantined() && capabilities.captureReady === true,
+              speechReady: false,
+            };
         return sendOutcome(socket, {
           type: "health",
           requestId: request.requestId,
@@ -429,6 +462,11 @@ async function dispatch(
           )
           .slice(0, 32);
         return sendOutcome(socket, { type: "output_devices", requestId: request.requestId, devices: bounded }, true);
+      }
+      case "list_input_devices": {
+        const devices = listInputDevices === undefined ? [] : await listInputDevices();
+        const bounded = devices.filter(isVoiceInputDeviceInfo).slice(0, MAX_VOICE_INPUT_DEVICES);
+        return sendOutcome(socket, { type: "input_devices", requestId: request.requestId, devices: bounded }, true);
       }
       case "ptt_start": {
         if (!captureCoordinator.hasDevice) throw new Error("capture_device_unavailable");

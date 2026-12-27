@@ -59,6 +59,8 @@ test("standalone Voice Gateway requires local authenticated protocol-v1 health h
         modelRevision: "phase0-fake-v1",
         perUtteranceDirection: false,
         ready: false,
+        captureReady: false,
+        speechReady: false,
         epoch: 0,
       },
     });
@@ -122,6 +124,8 @@ test("peer socket errors are contained and do not stop the gateway", async () =>
             modelRevision: "phase0-fake-v1",
             perUtteranceDirection: false,
             ready: false,
+            captureReady: false,
+            speechReady: false,
             epoch: 0,
           },
         },
@@ -326,7 +330,7 @@ test("ptt_stop cannot be accepted after cross-socket cancellation aborts ASR", a
   const capture = {
     async start() {},
     async stop() {
-      return new Uint8Array([0, 0]);
+      return new Uint8Array([0x88, 0x13, 0x88, 0x13]);
     },
     async cancel() {},
   };
@@ -396,7 +400,7 @@ test("speech enqueue admitted before cross-socket stop_all is rejected by its ad
       await startGate.promise;
     },
     async stop() {
-      return new Uint8Array([0, 0]);
+      return new Uint8Array([0x88, 0x13, 0x88, 0x13]);
     },
     async cancel() {},
   };
@@ -753,7 +757,7 @@ test("events responses paginate before a valid poll can exceed the NDJSON frame 
   );
   for (let index = 0; index < 24; index += 1) {
     core.startPtt("page_session", `page_input_${index}`);
-    core.pushPcm(new Uint8Array([0, 0]));
+    core.pushPcm(new Uint8Array([0x88, 0x13, 0x88, 0x13]));
     await core.stopPtt();
   }
   const gateway = await startVoiceGateway({ port: 0, token, core });
@@ -837,5 +841,72 @@ test("standalone Voice Gateway fails closed before authentication and survives m
     );
   } finally {
     await gateway.close();
+  }
+});
+
+test("list_input_devices enumerates authenticated input endpoints and caps the response at 32", async () => {
+  const token = "voice_token_1234567890";
+  const gateway = await startVoiceGateway({
+    port: 0,
+    token,
+    listInputDevices: async () =>
+      Array.from({ length: 40 }, (_, index) => ({
+        id: `wavein:${index}` as const,
+        name: `Input device ${index}`,
+        ...(index === 1 ? { isLoopback: true } : {}),
+      })),
+  });
+  try {
+    assert.deepEqual(
+      await exchange(gateway.port, [{ type: "list_input_devices", requestId: "input_devices_unauthenticated" }]),
+      [{ type: "error", requestId: "input_devices_unauthenticated", reasonCode: "unauthenticated" }],
+    );
+    const responses = await exchange(gateway.port, [
+      { type: "hello", token, protocolVersion: 1, requestId: "input_devices_hello" },
+      { type: "list_input_devices", requestId: "input_devices_01" },
+    ]);
+    assert.deepEqual(responses[0], { type: "hello_ack", requestId: "input_devices_hello", protocolVersion: 1 });
+    const response = responses[1] as { type: string; requestId: string; devices: unknown[] };
+    assert.equal(response.type, "input_devices");
+    assert.equal(response.requestId, "input_devices_01");
+    assert.equal(response.devices.length, 32);
+    assert.deepEqual(response.devices[0], { id: "wavein:0", name: "Input device 0" });
+    assert.deepEqual(response.devices[1], { id: "wavein:1", name: "Input device 1", isLoopback: true });
+  } finally {
+    await gateway.close();
+  }
+});
+
+test("list_input_devices filters invalid endpoint ids and answers empty without an enumerator", async () => {
+  const token = "voice_token_1234567890";
+  const gateway = await startVoiceGateway({
+    port: 0,
+    token,
+    listInputDevices: async () => [
+      { id: "wavein:0", name: "Microphone" },
+      { id: "wavein:default", name: "Not a protocol id" },
+      { id: "C:\\mic", name: "Bad" },
+      { id: "wasapi:{device-id}", name: "WASAPI endpoint", isLoopback: false },
+      { id: "wavein:3", name: "x".repeat(129) },
+    ],
+  });
+  const absent = await startVoiceGateway({ port: 0, token });
+  try {
+    const responses = await exchange(gateway.port, [
+      { type: "hello", token, protocolVersion: 1, requestId: "filter_hello" },
+      { type: "list_input_devices", requestId: "filter_input_devices" },
+    ]);
+    assert.deepEqual((responses[1] as { devices: unknown[] }).devices, [
+      { id: "wavein:0", name: "Microphone" },
+      { id: "wasapi:{device-id}", name: "WASAPI endpoint", isLoopback: false },
+    ]);
+    const emptyResponses = await exchange(absent.port, [
+      { type: "hello", token, protocolVersion: 1, requestId: "empty_hello" },
+      { type: "list_input_devices", requestId: "empty_input_devices" },
+    ]);
+    assert.deepEqual(emptyResponses[1], { type: "input_devices", requestId: "empty_input_devices", devices: [] });
+  } finally {
+    await gateway.close();
+    await absent.close();
   }
 });

@@ -6,7 +6,28 @@ import {
   type VoiceSpeechJob,
 } from "@gamebuddy/voice-protocol";
 
+import {
+  emitVoiceLatencyTelemetry,
+  NOOP_LATENCY_TELEMETRY,
+  type VoiceLatencyTelemetrySink,
+} from "./latency-telemetry.js";
+
 export { REQUIRED_PCM_FORMAT } from "@gamebuddy/voice-protocol";
+export const LOCAL_RMS_GATE_PROVIDER_ID = "local-rms-gate";
+export const LOCAL_RMS_GATE_MODEL_REVISION = "rms-v1";
+export const DEFAULT_MIN_SPEECH_RMS = 500;
+
+export function computePcm16Rms(pcm16: Uint8Array): number {
+  const sampleCount = Math.floor(pcm16.byteLength / 2);
+  if (sampleCount === 0) return 0;
+  let sumSquares = 0;
+  for (let index = 0; index < sampleCount; index += 1) {
+    const raw = pcm16[index * 2]! | (pcm16[index * 2 + 1]! << 8);
+    const sample = raw >= 0x8000 ? raw - 0x10000 : raw;
+    sumSquares += sample * sample;
+  }
+  return Math.sqrt(sumSquares / sampleCount);
+}
 const MAX_CAPTURE_BYTES = 960_000;
 const MAX_SPEECH_QUEUE = 3;
 const MAX_SPEECH_AUDIO_BYTES = 1_920_000;
@@ -35,6 +56,10 @@ export interface Mixer {
   play(jobId: string, epoch: number, pcm16: Uint8Array): void | Promise<void>;
   stop(): void;
 }
+export type VoiceGatewayCoreOptions = Readonly<{
+  onLatencyTelemetry?: VoiceLatencyTelemetrySink;
+  captureReady?: boolean;
+}>;
 
 type Capture = {
   sessionId: string;
@@ -66,11 +91,15 @@ export class VoiceGatewayCore {
   #drainPromise: Promise<void> | undefined;
   readonly #events: GatewayEvent[] = [];
   #eventBase = 0;
+  readonly #onLatencyTelemetry: VoiceLatencyTelemetrySink;
+  readonly #captureReady: boolean;
 
-  public constructor(asr: AsrProvider, tts: TtsProvider, mixer: Mixer) {
+  public constructor(asr: AsrProvider, tts: TtsProvider, mixer: Mixer, options: VoiceGatewayCoreOptions = {}) {
     this.#asr = asr;
     this.#tts = tts;
     this.#mixer = mixer;
+    this.#onLatencyTelemetry = options.onLatencyTelemetry ?? NOOP_LATENCY_TELEMETRY;
+    this.#captureReady = options.captureReady === true;
   }
   public get epoch(): number {
     return this.#epoch;
@@ -89,6 +118,9 @@ export class VoiceGatewayCore {
   }
   public get eventBase(): number {
     return this.#eventBase;
+  }
+  public get activeSpeechJobCount(): number {
+    return this.#activeSpeech.size + this.#queue.length;
   }
   public eventsAfter(
     after: number,
@@ -138,15 +170,17 @@ export class VoiceGatewayCore {
   }
 
   public get capabilities(): VoiceGatewayCapabilities {
-    return Object.freeze({
+    const speechReady = this.#tts.ready === true && this.#mixer.ready === true;
+    const capabilities: VoiceGatewayCapabilities = {
       providerId: this.#tts.providerId,
       modelRevision: this.#tts.modelRevision,
       perUtteranceDirection: this.#tts.capabilities?.perUtteranceDirection === true,
-      // Readiness is affirmative: omitted provider/device state is not a
-      // usable player-facing audio surface.
-      ready: this.#tts.ready === true && this.#mixer.ready === true,
+      ready: speechReady,
+      captureReady: this.#captureReady,
+      speechReady,
       epoch: this.#epoch,
-    });
+    };
+    return Object.freeze(capabilities);
   }
 
   public startPtt(sessionId: string, inputId: string = randomUUID(), locale = "zh-CN"): string {
@@ -207,7 +241,31 @@ export class VoiceGatewayCore {
       actualFormat: REQUIRED_PCM_FORMAT,
     });
     try {
-      const text = await this.#asr.transcribe(concat(capture.chunks), capture.locale, capture.controller.signal);
+      const pcm16 = concat(capture.chunks);
+      if (computePcm16Rms(pcm16) < DEFAULT_MIN_SPEECH_RMS) {
+        if (capture.controller.signal.aborted || capture.epoch !== this.#epoch) return null;
+        capture.terminalState = "failed";
+        this.event({
+          type: "capture_state",
+          sessionId: capture.sessionId,
+          inputId: capture.inputId,
+          state: "failed",
+          reasonCode: "asr_no_speech",
+          actualFormat: REQUIRED_PCM_FORMAT,
+        });
+        this.event({
+          type: "asr_failure",
+          sessionId: capture.sessionId,
+          inputId: capture.inputId,
+          locale: capture.locale,
+          providerId: LOCAL_RMS_GATE_PROVIDER_ID,
+          modelRevision: LOCAL_RMS_GATE_MODEL_REVISION,
+          reasonCode: "asr_no_speech",
+          timestampMs,
+        });
+        return null;
+      }
+      const text = await this.#asr.transcribe(pcm16, capture.locale, capture.controller.signal);
       if (capture.controller.signal.aborted || capture.epoch !== this.#epoch) return null;
       if (capture.terminalState !== undefined) return null;
       capture.terminalState = "final_transcript";
@@ -270,7 +328,7 @@ export class VoiceGatewayCore {
   public queueSpeech(job: SpeechJob, nowMs = Date.now()): boolean {
     if (job.direction !== undefined && !this.capabilities.perUtteranceDirection)
       return this.speech(job, "failed", "speech_direction_not_supported");
-    if (!this.capabilities.ready) return this.speech(job, "failed", "speech_not_ready");
+    if (!this.capabilities.speechReady) return this.speech(job, "failed", "speech_not_ready");
     if (!this.supportsVoiceProfile(job.voiceProfile)) return this.speech(job, "failed", "voice_profile_not_configured");
     if (job.epoch !== this.#epoch || job.expiresAtMs <= nowMs || job.text.length === 0)
       return this.speech(job, "cancelled", "stale_or_expired");
@@ -309,15 +367,28 @@ export class VoiceGatewayCore {
       this.speech(job, "started", "started");
       let first = true;
       let audioBytes = 0;
+      let ttsFirstChunkAtMs: number | undefined;
+      let firstAudiblePcmAtMs: number | undefined;
       try {
         for await (const pcm16 of this.#tts.synthesize(job, active.controller.signal)) {
           if (active.controller.signal.aborted || active.cancelled || job.epoch !== this.#epoch) break;
           if (pcm16.byteLength === 0) throw new Error("empty_tts_audio_chunk");
           audioBytes += pcm16.byteLength;
           if (audioBytes > MAX_SPEECH_AUDIO_BYTES) throw new Error("speech_audio_limit_exceeded");
+          if (ttsFirstChunkAtMs === undefined) ttsFirstChunkAtMs = Date.now();
           if (first) {
             first = false;
             this.speech(job, "first_audio", "first_audio");
+          }
+          if (firstAudiblePcmAtMs === undefined) {
+            firstAudiblePcmAtMs = Date.now();
+            emitVoiceLatencyTelemetry(this.#onLatencyTelemetry, {
+              inputId: job.sourceEventId,
+              speechJobId: job.jobId,
+              ttsPath: "v1_queue",
+              ttsFirstChunkAtMs,
+              firstAudiblePcmAtMs,
+            });
           }
           await this.#mixer.play(job.jobId, job.epoch, pcm16);
         }

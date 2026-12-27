@@ -21,19 +21,26 @@
 import { StreamingSentenceChunker } from "./streaming-chunker.js";
 import { MicroChunkRenderSink } from "./micro-chunk-render.js";
 import type { Mixer, TtsProvider } from "./gateway.js";
+import {
+  emitVoiceLatencyTelemetry,
+  type VoiceLatencyTelemetrySink,
+} from "./latency-telemetry.js";
+
+export type StreamingLatencyContext = Readonly<{ speechJobId?: string }>;
 
 export type StreamingSpeechPipelineOptions = Readonly<{
   tts: TtsProvider;
   mixer: Mixer;
   sampleRate?: number;
   locale?: string;
+  onLatencyTelemetry?: VoiceLatencyTelemetrySink;
 }>;
 
 export type StreamingSpeechPipeline = Readonly<{
   /** Feed a text delta; enqueues completed sentences and returns immediately (synthesis runs in the background). */
-  pushText(delta: string, nowMs?: number): Promise<void>;
+  pushText(delta: string, nowMs?: number, latency?: StreamingLatencyContext): Promise<void>;
   /** Flush accumulated partials through the background synthesizer; returns immediately. */
-  flush(): Promise<void>;
+  flush(latency?: StreamingLatencyContext): Promise<void>;
   /** Advance playback by one 20ms micro-chunk; false when the queue is empty. */
   pump(): boolean;
   /** Like pump(), but awaits the underlying mixer write (real-device backpressure). */
@@ -56,20 +63,45 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
   const sampleRate = options.sampleRate ?? 16_000;
   const chunker = new StreamingSentenceChunker(options.locale ?? "zh-CN");
   const microQueue: Uint8Array[] = [];
-  const sentenceQueue: string[] = [];
+  const sentenceQueue: { text: string; speechJobId?: string }[] = [];
   let closed = false;
   let outputFailed = false;
   let playedBytes = 0;
   let worker: Promise<void> | undefined;
   let workerRunning = false;
+  let latencyFirstChunkAtMs: number | undefined;
+  let latencyFirstPlayAtMs: number | undefined;
+  let latencyInputId: string | undefined;
+  let latencySpeechJobId: string | undefined;
+  let latencyEmitted = false;
+
+  const maybeEmitLatency = (): void => {
+    if (latencyEmitted || latencyFirstChunkAtMs === undefined || latencyFirstPlayAtMs === undefined) return;
+    if (latencyInputId === undefined) return;
+    latencyEmitted = true;
+    emitVoiceLatencyTelemetry(options.onLatencyTelemetry, {
+      inputId: latencyInputId,
+      ...(latencySpeechJobId === undefined ? {} : { speechJobId: latencySpeechJobId }),
+      ttsPath: "v2_streaming",
+      ttsFirstChunkAtMs: latencyFirstChunkAtMs,
+      firstAudiblePcmAtMs: latencyFirstPlayAtMs,
+    });
+  };
+
+  const noteFirstPlay = (): void => {
+    if (latencyFirstPlayAtMs !== undefined) return;
+    latencyFirstPlayAtMs = Date.now();
+    maybeEmitLatency();
+  };
 
   const sink = new MicroChunkRenderSink((microChunk) => {
     if (!closed && !outputFailed && microChunk.byteLength > 0) microQueue.push(microChunk);
   }, sampleRate);
 
-  const synthesizeSentence = async (text: string): Promise<void> => {
+  const synthesizeSentence = async (text: string, speechJobId?: string): Promise<void> => {
+    const jobId = `pipeline_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const job = {
-      jobId: `pipeline_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
+      jobId,
       sessionId: "pipeline",
       epoch: 0,
       sourceEventId: "pipeline",
@@ -82,8 +114,18 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
     const controller = new AbortController();
     for await (const pcm16 of options.tts.synthesize(job, controller.signal)) {
       if (closed || pcm16.byteLength === 0) continue;
+      if (latencyFirstChunkAtMs === undefined) {
+        latencyFirstChunkAtMs = Date.now();
+        latencyInputId = speechJobId ?? jobId;
+        latencySpeechJobId = speechJobId;
+      }
       await sink.play(pcm16);
     }
+  };
+
+  const enqueue = (text: string, latency?: StreamingLatencyContext): void => {
+    const speechJobId = latency?.speechJobId;
+    sentenceQueue.push(speechJobId === undefined ? { text } : { text, speechJobId });
   };
 
   const runWorker = (): void => {
@@ -91,10 +133,10 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
     workerRunning = true;
     worker = (async () => {
       while (!closed) {
-        const text = sentenceQueue.shift();
-        if (text === undefined) break;
+        const entry = sentenceQueue.shift();
+        if (entry === undefined) break;
         try {
-          await synthesizeSentence(text);
+          await synthesizeSentence(entry.text, entry.speechJobId);
         } catch {
           // A provider failure is Voice-local: drop the remaining queue and
           // mark output failed so the runtime settles the job honestly and
@@ -112,16 +154,16 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
   };
 
   return Object.freeze({
-    async pushText(delta: string, nowMs = Date.now()) {
+    async pushText(delta: string, nowMs = Date.now(), latency?: StreamingLatencyContext) {
       if (closed) return;
-      for (const chunk of chunker.push(delta, nowMs)) sentenceQueue.push(chunk.text);
+      for (const chunk of chunker.push(delta, nowMs)) enqueue(chunk.text, latency);
       runWorker();
       // Fire-and-forget: the worker synthesizes in the background while the
       // caller pumps already-queued audio (parallel pre-synthesis, Phase 2).
     },
-    async flush() {
+    async flush(latency?: StreamingLatencyContext) {
       if (closed) return;
-      for (const chunk of chunker.flush()) sentenceQueue.push(chunk.text);
+      for (const chunk of chunker.flush()) enqueue(chunk.text, latency);
       runWorker();
     },
     pump(): boolean {
@@ -129,6 +171,7 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
       const microChunk = microQueue.shift();
       if (microChunk === undefined) return false;
       playedBytes += microChunk.byteLength;
+      noteFirstPlay();
       const result = options.mixer.play("pipeline", 0, microChunk);
       if (result instanceof Promise) void result.catch(() => undefined);
       return true;
@@ -138,6 +181,7 @@ export async function createStreamingSpeechPipeline(options: StreamingSpeechPipe
       const microChunk = microQueue.shift();
       if (microChunk === undefined) return false;
       playedBytes += microChunk.byteLength;
+      noteFirstPlay();
       try {
         await options.mixer.play("pipeline", 0, microChunk);
       } catch {

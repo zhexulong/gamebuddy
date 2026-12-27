@@ -29,6 +29,7 @@ export const TAIL_MS = 1_200;
 
 export type PttKeyHook =
   | Readonly<{ kind: "preRollStart" }> // enter warmup; device may pre-buffer
+  | Readonly<{ kind: "repeatIgnored" }> // keyDown repeat while warmup/capturing; keep original press timestamp
   | Readonly<{ kind: "promote" }> // warmup -> capturing; seamless ASR start
   | Readonly<{ kind: "tapDiscarded" }> // warmup released early; drop pre-roll
   | Readonly<{ kind: "tailStart" }> // release while capturing; keep recording
@@ -67,6 +68,9 @@ export class PttKeyStateMachine {
     )
       return Object.freeze({ kind: "cooldownIgnored" });
 
+    if (this.#state === "warmup" || this.#state === "capturing")
+      return Object.freeze({ kind: "repeatIgnored" });
+
     if (this.#state === "tail" && this.#lastReleaseAtMs !== undefined && nowMs - this.#lastReleaseAtMs < TAIL_MS) {
       this.#state = "capturing";
       this.#lastKeyDownAtMs = nowMs;
@@ -103,9 +107,14 @@ export class PttKeyStateMachine {
 
   /**
    * Advance the machine's clocks. Caller drives this from its own event loop;
-   * returns the single terminal transition when the tail window elapses.
+   * returns the single promotion or terminal transition that is due.
    */
   public tick(nowMs: number): PttKeyHook | undefined {
+    if (this.#state === "warmup") {
+      if (this.#lastKeyDownAtMs === undefined || nowMs - this.#lastKeyDownAtMs < PROMOTE_MS) return undefined;
+      this.#state = "capturing";
+      return Object.freeze({ kind: "promote" });
+    }
     if (this.#state !== "tail") return undefined;
     if (this.#lastReleaseAtMs === undefined) return undefined;
     if (nowMs - this.#lastReleaseAtMs < TAIL_MS) return undefined;

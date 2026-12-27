@@ -51,6 +51,20 @@ gapsOverStepMs ≤ max(40, frames × 50%)
 - 单次采集上限 `MAX_CAPTURE_BYTES = 960_000`；PCM 必须非空、偶数长度。
 - 原始音频不持久化：临时 WAV 在成功、失败或取消后都删除。
 
+### Core Audio / WASAPI 端点映射与回环识别
+
+WinMM `wavein:N` 的 `szPname` 只是本地化显示名，无法可靠区分物理麦克风与 Stereo Mix / 虚拟回环端点（不同驱动的本地化名、同名端点、以及把回环报告为 Microphone 或 UnknownFormFactor 的情况都会误导纯名称过滤）。因此 `windows-wavein.ps1` 在 `list` / `probe` / `capture` 中补充 Windows Core Audio 检查：
+
+- 用 `IMMDeviceEnumerator` 枚举活动端点，通过 `IMMEndpoint::GetDataFlow` 读取方向（`capture` / `render`），通过 `PKEY_AudioEndpoint_FormFactor`（**不是不存在的 `PKEY_Device_FormFactor`**）读取端点 form factor，并读取 Core Audio `DeviceID` 与 `PKEY_Device_FriendlyName`。
+- `wavein:N` 与 Core Audio 端点按 `waveInGetDevCaps` 名称与 `PKEY_Device_FriendlyName` 做不区分大小写的精确/包含匹配（优先 capture 方向）；`default` 通过 `GetDefaultAudioEndpoint(eCapture, eConsole)` 解析。receipt 附带 `isLoopback` 及 `endpointDataFlow` / `endpointFormFactor` / `endpointId` 元数据，供诊断与拒收。
+- 以下情况标记为回环并拒收：数据方向为 `render`、form factor 明显属于输出类（Speakers / Headphones / SPDIF / DigitalAudioDisplayDevice / RemoteNetworkDevice / UnknownDigitalPassthrough），或 Core Audio/WinMM 名称命中已知回环关键词（Stereo Mix、立体声混音、What U Hear、Wave Out Mix、Loopback、虚拟声卡等）。显式回环端点以及 `default` 解析到回环端点都在调用 ASR 之前以 `input_device_loopback_rejected` 拒收。
+
+**诚实限制**：部分驱动把 Stereo Mix/虚拟回环报告为 `Microphone` 或 `UnknownFormFactor`，而名称可能被本地化或与物理设备不同，因此 Core Audio 映射仍可能漏判或误判；真实产品放行必须依赖目标驱动上的 `DeviceID`/端点表单验证，不能只凭 form factor 或本地化 `szPname`。未能匹配 Core Audio 端点时会回退到 WinMM 名称提示并保留元数据未知，绝不把未知端点当作已证明的物理麦克风。
+
+### 输入静音门限
+
+`VoiceGatewayCore.stopPtt` 在调用 provider `transcribe` 之前先计算 PCM16 RMS；低于 `DEFAULT_MIN_SPEECH_RMS` 时复用既有 `asr_failure` 事件（`providerId: "local-rms-gate"`、`modelRevision: "rms-v1"`、`reasonCode: "asr_no_speech"`）并发出 `capture_state(failed, asr_no_speech)`，不调用 ASR provider。
+
 ## 4. 已知问题：ASR 输入链路（未解决）
 
 **状态：OPEN，不作为当前 release 阻塞项。**

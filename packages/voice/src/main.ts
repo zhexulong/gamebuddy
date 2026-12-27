@@ -6,7 +6,7 @@ import { auditSenseVoiceAssets, type SenseVoiceAssetManifest, SenseVoiceCliAsrPr
 import { startVoiceGateway } from "./server.js";
 import { createStreamingWindowsAudioMixer, type StreamingWindowsAudioMixer } from "./streaming-windows-audio.js";
 import { listWindowsOutputDevices } from "./windows-audio.js";
-import { type WindowsInputSelection, WindowsPttCapture } from "./windows-capture.js";
+import { listWindowsInputDevices, type WindowsInputSelection, WindowsPttCapture } from "./windows-capture.js";
 
 // Optional: load local operator environment (e.g. GROQ_API_KEY, MIMO_API_KEY) from .env.local
 for (const envPath of [".env.local", "../.env.local"]) {
@@ -40,9 +40,10 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535 || !/^[A-Za-z0-9_-]{16,
   const speechAdmission = process.env.GAMEBUDDY_VOICE_CLOUD_TTS_ADMISSION === "desktop-consent-v1"
     ? Object.freeze({ assertCurrent() {} })
     : undefined;
+  const captureAdmitted = captureAdmissionFromEnv(process.env.GAMEBUDDY_VOICE_CAPTURE_ADMISSION);
   const candidateTts = await configuredTts(speechAdmission);
   const mixer = await configuredMixer();
-  const capture = await configuredCapture(asr);
+  const capture = await configuredCapture(asr, captureAdmitted);
   const tts = candidateTts === undefined ? undefined : await verifyTtsAgainstMixer(candidateTts, mixer);
   const gateway = await startVoiceGateway({
     port,
@@ -57,6 +58,15 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535 || !/^[A-Za-z0-9_-]{16,
     listOutputDevices:
       process.platform === "win32"
         ? async () => (await listWindowsOutputDevices()).map((device) => ({ id: device.id, name: device.name }))
+        : undefined,
+    listInputDevices:
+      process.platform === "win32"
+        ? async () =>
+            (await listWindowsInputDevices()).map((device) => ({
+              id: device.id,
+              name: device.name,
+              ...(device.isLoopback === undefined ? {} : { isLoopback: device.isLoopback }),
+            }))
         : undefined,
   });
   const status = gateway.capabilities.ready ? "voice ready" : "voice unavailable";
@@ -170,13 +180,26 @@ async function configuredMixer(): Promise<Mixer> {
 }
 
 /**
+ * Capture admission is independent of cloud TTS consent:
+ * - unset: keep the legacy gate (capture available when ASR and Windows device exist);
+ * - "desktop-mic-consent-v1": admitted;
+ * - any other explicit value ("denied", "revoked", "undecided", unknown): disabled.
+ */
+function captureAdmissionFromEnv(value: string | undefined): boolean {
+  return value === undefined || value === "desktop-mic-consent-v1";
+}
+
+/**
  * With audited ASR on Windows, capture follows the OS default unless the user
  * explicitly pins an endpoint. Do not sample at startup: a quiet microphone
  * must not make the user-selected/default device unavailable. Real driver open
  * and bounded PCM are checked only during an explicit PTT lifecycle.
  */
-async function configuredCapture(asr: AsrProvider | undefined): Promise<WindowsPttCapture | undefined> {
-  if (asr === undefined || process.platform !== "win32") return undefined;
+async function configuredCapture(
+  asr: AsrProvider | undefined,
+  captureAdmitted: boolean,
+): Promise<WindowsPttCapture | undefined> {
+  if (!captureAdmitted || asr === undefined || process.platform !== "win32") return undefined;
   const selected = process.env.GAMEBUDDY_WINDOWS_INPUT_DEVICE;
   const selection = (selected === undefined || selected.length === 0 ? "default" : selected) as WindowsInputSelection;
   try {

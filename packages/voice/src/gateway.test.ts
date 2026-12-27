@@ -1,8 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isVoiceGatewayEvent } from "@gamebuddy/voice-protocol";
-import { type AsrProvider, type Mixer, type SpeechJob, type TtsProvider, VoiceGatewayCore } from "./gateway.js";
+import { isVoiceGatewayCapabilities, isVoiceGatewayEvent } from "@gamebuddy/voice-protocol";
+import {
+  type AsrProvider,
+  computePcm16Rms,
+  DEFAULT_MIN_SPEECH_RMS,
+  LOCAL_RMS_GATE_MODEL_REVISION,
+  LOCAL_RMS_GATE_PROVIDER_ID,
+  type Mixer,
+  type SpeechJob,
+  type TtsProvider,
+  VoiceGatewayCore,
+} from "./gateway.js";
+import { VOICE_LATENCY_TELEMETRY_FIELDS } from "./latency-telemetry.js";
+
+function loudPcm(values: readonly number[] = [4000, -4000]): Uint8Array {
+  const bytes = new Uint8Array(values.length * 2);
+  const view = new DataView(bytes.buffer);
+  for (let index = 0; index < values.length; index += 1) view.setInt16(index * 2, values[index]!, true);
+  return bytes;
+}
 
 const asr: AsrProvider = {
   providerId: "fake-asr",
@@ -63,7 +81,7 @@ test("fake standalone gateway makes only a final PTT transcript eligible for Hos
   const gateway = new VoiceGatewayCore(asr, tts, output);
   gateway.startPtt("session_01", "input_01");
   gateway.partial("去农");
-  gateway.pushPcm(new Uint8Array([0, 1, 2, 3]));
+  gateway.pushPcm(loudPcm([0, 4000, 8000, 12000]));
   assert.equal(await gateway.stopPtt(), "去农场看看");
   assert.deepEqual(
     gateway.events.map((event) => event.type),
@@ -119,7 +137,7 @@ test("Fun-ASR no-speech result never produces a final transcript", async () => {
   };
   const gateway = new VoiceGatewayCore(asr, tts, mixer());
   const inputId = gateway.startPtt("chat_01", "input_silence");
-  gateway.pushPcm(new Uint8Array([0, 0]));
+  gateway.pushPcm(loudPcm());
   assert.equal(await gateway.stopPtt(), null);
   assert.equal(
     gateway.events.some((event) => event.type === "final_transcript" && event.inputId === inputId),
@@ -146,7 +164,7 @@ test("maximal runtime ASR diagnostic is reduced to a valid stable reason code", 
     mixer(),
   );
   gateway.startPtt("diagnostic_session", "diagnostic_input");
-  gateway.pushPcm(new Uint8Array([0, 0]));
+  gateway.pushPcm(loudPcm());
   assert.equal(await gateway.stopPtt(), null);
   const failure = gateway.events.find((event) => event.type === "asr_failure");
   assert.deepEqual(failure?.type === "asr_failure" ? failure.reasonCode : undefined, "asr_runtime_failed");
@@ -164,7 +182,7 @@ test("capture terminal emission is exactly once and input IDs cannot collide whi
   };
   const gateway = new VoiceGatewayCore(delayedAsr, tts, mixer());
   gateway.startPtt("session_01", "input_once");
-  gateway.pushPcm(new Uint8Array([1, 2]));
+  gateway.pushPcm(loudPcm());
   const finalizing = gateway.stopPtt();
   gateway.cancelCapture("cancel_once");
   assert.throws(() => gateway.startPtt("session_02", "input_once"), /input_id_collision/);
@@ -198,7 +216,7 @@ test("CancelCapture aborts in-flight ASR without delivering a final transcript",
   };
   const gateway = new VoiceGatewayCore(delayedAsr, tts, mixer());
   gateway.startPtt("session_01", "input_03");
-  gateway.pushPcm(new Uint8Array([1]));
+  gateway.pushPcm(loudPcm());
   const finalizing = gateway.stopPtt();
   gateway.cancelCapture();
   pending.resolve("late result");
@@ -302,4 +320,116 @@ test("STOP_ALL promptly aborts active TTS and suppresses late audio", async () =
     gateway.events.some((event) => event.type === "speech_state" && event.state === "cancelled"),
     true,
   );
+});
+
+test("computePcm16Rms measures signed little-endian PCM16 energy", () => {
+  assert.equal(computePcm16Rms(new Uint8Array()), 0);
+  assert.equal(computePcm16Rms(new Uint8Array([0, 0, 0, 0])), 0);
+  assert.equal(computePcm16Rms(loudPcm([1000, 1000, 1000, 1000])), 1000);
+  assert.equal(computePcm16Rms(loudPcm([-1000, 1000, -1000, 1000])), 1000);
+  assert.ok(computePcm16Rms(loudPcm([0, 4000, 8000, 12000])) > DEFAULT_MIN_SPEECH_RMS);
+});
+
+test("silence PCM emits local RMS gate asr_failure without calling ASR", async () => {
+  let transcribeCalls = 0;
+  const countingAsr: AsrProvider = {
+    providerId: "counting-asr",
+    modelRevision: "counting-v1",
+    async transcribe() {
+      transcribeCalls++;
+      return "去农场看看";
+    },
+  };
+  const gateway = new VoiceGatewayCore(countingAsr, tts, mixer());
+  const inputId = gateway.startPtt("silence_session", "input_silence_gate");
+  gateway.pushPcm(new Uint8Array([0, 0, 0, 0]));
+  assert.equal(await gateway.stopPtt("ptt_released", 123_456), null);
+  assert.equal(transcribeCalls, 0);
+  const failed = gateway.events.find(
+    (event) => event.type === "capture_state" && event.state === "failed" && event.inputId === inputId,
+  );
+  assert.ok(failed && failed.type === "capture_state");
+  assert.equal(failed.reasonCode, "asr_no_speech");
+  assert.equal(failed.actualFormat?.sampleRate, 16_000);
+  const failure = gateway.events.find((event) => event.type === "asr_failure" && event.inputId === inputId);
+  assert.ok(failure && failure.type === "asr_failure");
+  assert.equal(failure.providerId, LOCAL_RMS_GATE_PROVIDER_ID);
+  assert.equal(failure.modelRevision, LOCAL_RMS_GATE_MODEL_REVISION);
+  assert.equal(failure.reasonCode, "asr_no_speech");
+  assert.equal(failure.timestampMs, 123_456);
+  assert.equal(isVoiceGatewayEvent(failure), true);
+  assert.equal(gateway.events.some((event) => event.type === "final_transcript"), false);
+
+  gateway.startPtt("speech_session", "input_speech_gate");
+  gateway.pushPcm(loudPcm());
+  assert.equal(await gateway.stopPtt("ptt_released", 123_457), "去农场看看");
+  assert.equal(transcribeCalls, 1);
+});
+
+test("activeSpeechJobCount tracks queued and in-flight jobs until drain settles", async () => {
+  const release = deferred<void>();
+  const slowTts: TtsProvider = {
+    providerId: "slow-tts",
+    modelRevision: "v1",
+    ready: true,
+    async *synthesize(_job, signal) {
+      await release.promise;
+      if (!signal.aborted) yield new Uint8Array([7, 0]);
+    },
+  };
+  const gateway = new VoiceGatewayCore(asr, slowTts, mixer());
+  assert.equal(gateway.activeSpeechJobCount, 0);
+  assert.equal(gateway.queueSpeech(job(gateway.epoch, { jobId: "job_active" })), true);
+  assert.equal(gateway.activeSpeechJobCount, 1);
+  const draining = gateway.drain();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(gateway.activeSpeechJobCount, 1);
+  release.resolve();
+  await draining;
+  assert.equal(gateway.activeSpeechJobCount, 0);
+});
+
+test("capabilities expose independent captureReady and speechReady with speech readiness preserved", () => {
+  const readyGateway = new VoiceGatewayCore(asr, tts, mixer());
+  const ready = readyGateway.capabilities;
+  assert.equal(isVoiceGatewayCapabilities(ready), true);
+  assert.equal(ready.ready, true);
+  assert.equal(ready.speechReady, true);
+  assert.equal(ready.captureReady, false);
+
+  const captureOnly = new VoiceGatewayCore(
+    asr,
+    { ...tts, ready: false },
+    mixer(),
+    { captureReady: true },
+  );
+  const captureState = captureOnly.capabilities;
+  assert.equal(isVoiceGatewayCapabilities(captureState), true);
+  assert.equal(captureState.ready, false);
+  assert.equal(captureState.speechReady, false);
+  assert.equal(captureState.captureReady, true);
+  assert.equal(captureOnly.queueSpeech(job(captureOnly.epoch)), false);
+  const rejected = captureOnly.events.at(-1);
+  assert.equal(rejected?.type === "speech_state" ? rejected.reasonCode : undefined, "speech_not_ready");
+});
+
+test("v1 queue latency telemetry emits allowlisted IDs and timestamps only", async () => {
+  const records: unknown[] = [];
+  const gateway = new VoiceGatewayCore(asr, tts, mixer(), {
+    onLatencyTelemetry: (record) => records.push(record),
+  });
+  assert.equal(gateway.queueSpeech(job(gateway.epoch, { jobId: "job_latency", sourceEventId: "event_latency" })), true);
+  await gateway.drain();
+  assert.equal(records.length, 1);
+  const record = records[0] as Record<string, unknown>;
+  assert.equal(record.inputId, "event_latency");
+  assert.equal(record.speechJobId, "job_latency");
+  assert.equal(record.ttsPath, "v1_queue");
+  assert.equal(typeof record.ttsFirstChunkAtMs, "number");
+  assert.equal(typeof record.firstAudiblePcmAtMs, "number");
+  assert.ok((record.ttsFirstChunkAtMs as number) <= (record.firstAudiblePcmAtMs as number));
+  for (const key of Object.keys(record)) {
+    assert.ok((VOICE_LATENCY_TELEMETRY_FIELDS as readonly string[]).includes(key), key);
+  }
+  assert.equal(JSON.stringify(record).includes("你好"), false);
 });

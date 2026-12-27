@@ -80,3 +80,39 @@ test("PTT: reset clears state, cooldown and tail window", () => {
   assert.equal(ptt.state, "idle");
   assert.deepEqual(ptt.keyUp(1_000), { kind: "tailRejected" }); // no lingering tail
 });
+test("PTT: repeat keyDown in warmup or capturing never resets the original press timestamp", () => {
+  const ptt = new PttKeyStateMachine();
+  assert.deepEqual(ptt.keyDown(0), { kind: "preRollStart" });
+  assert.deepEqual(ptt.keyDown(500), { kind: "repeatIgnored" });
+  assert.equal(ptt.state, "warmup");
+  assert.equal(ptt.tick(699), undefined);
+  assert.deepEqual(ptt.tick(PROMOTE_MS), { kind: "promote" });
+  assert.equal(ptt.state, "capturing");
+  assert.deepEqual(ptt.keyDown(PROMOTE_MS + 250), { kind: "repeatIgnored" });
+  assert.equal(ptt.state, "capturing");
+  assert.deepEqual(ptt.keyUp(PROMOTE_MS + 300), { kind: "tailStart" });
+  assert.equal(ptt.state, "tail");
+});
+
+test("PTT: tick promotes warmup at PROMOTE_MS and release transitions cleanly to tail", () => {
+  const ptt = new PttKeyStateMachine();
+  ptt.keyDown(100);
+  assert.equal(ptt.tick(100 + PROMOTE_MS - 1), undefined);
+  assert.equal(ptt.state, "warmup");
+  assert.deepEqual(ptt.tick(100 + PROMOTE_MS), { kind: "promote" });
+  assert.equal(ptt.state, "capturing");
+  assert.equal(ptt.tick(100 + PROMOTE_MS + 10), undefined);
+  assert.deepEqual(ptt.keyUp(100 + PROMOTE_MS + 20), { kind: "tailStart" });
+  assert.equal(ptt.state, "tail");
+  assert.deepEqual(ptt.tick(100 + PROMOTE_MS + 20 + TAIL_MS), { kind: "finalize" });
+  assert.equal(ptt.state, "idle");
+});
+
+test("PTT: short tap in warmup is discarded even after repeat keyDown", () => {
+  const ptt = new PttKeyStateMachine();
+  ptt.keyDown(0);
+  assert.deepEqual(ptt.keyDown(300), { kind: "repeatIgnored" });
+  assert.deepEqual(ptt.keyUp(PROMOTE_MS - 1), { kind: "tapDiscarded" });
+  assert.equal(ptt.state, "idle");
+  assert.equal(ptt.tick(PROMOTE_MS), undefined);
+});

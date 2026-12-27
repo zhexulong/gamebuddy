@@ -25,6 +25,7 @@ import {
 } from "@gamebuddy/voice-protocol";
 
 import type { Mixer, TtsProvider } from "./gateway.js";
+import type { VoiceLatencyTelemetrySink } from "./latency-telemetry.js";
 import { createStreamingSpeechPipeline, type StreamingSpeechPipeline } from "./streaming-pipeline.js";
 
 const MAX_ACTIVE_SPEECH_JOBS = 8;
@@ -58,6 +59,8 @@ export type V2RuntimeOptions = Readonly<{
   onEvent(event: VoiceGatewayEventV2): void;
   sampleRate?: number;
   locale?: string;
+  captureReady?: boolean;
+  onLatencyTelemetry?: VoiceLatencyTelemetrySink;
 }>;
 
 /**
@@ -71,6 +74,8 @@ export class V2StreamingRuntime {
   readonly #onEvent: (event: VoiceGatewayEventV2) => void;
   readonly #sampleRate: number;
   readonly #locale: string;
+  readonly #captureReady: boolean;
+  readonly #onLatencyTelemetry: VoiceLatencyTelemetrySink | undefined;
   readonly #jobs = new Map<string, JobState>();
   #pipeline: StreamingSpeechPipeline | undefined;
   #pumpPromise: Promise<void> | undefined;
@@ -85,6 +90,8 @@ export class V2StreamingRuntime {
     this.#onEvent = options.onEvent;
     this.#sampleRate = options.sampleRate ?? 16_000;
     this.#locale = options.locale ?? "zh-CN";
+    this.#captureReady = options.captureReady === true;
+    this.#onLatencyTelemetry = options.onLatencyTelemetry;
   }
 
   public get connectionEpoch(): number {
@@ -92,20 +99,26 @@ export class V2StreamingRuntime {
   }
 
   public get ready(): boolean {
-    return !this.#quarantined && this.#tts.ready !== false && this.#mixer.ready !== false;
+    return !this.#quarantined && this.#speechReady;
+  }
+
+  get #speechReady(): boolean {
+    return this.#tts.ready === true && this.#mixer.ready === true;
   }
 
   public publicState(): VoiceGatewayPublicState {
+    const speechReady = this.#speechReady;
+    const captureReady = this.#captureReady;
     return {
       ready: this.ready,
-      capture: this.#mixer.ready !== false ? "ready" : "unavailable",
-      speech: this.#tts.ready !== false ? "ready" : "unavailable",
+      capture: captureReady ? "ready" : "unavailable",
+      speech: speechReady ? "ready" : "unavailable",
       ...(this.#quarantined
         ? { reasonCode: "quarantined" as const }
-        : this.#mixer.ready === false
-          ? { reasonCode: "device_missing" as const }
-          : this.#tts.ready === false
-            ? { reasonCode: "permission_denied" as const }
+        : this.#tts.ready === false
+          ? { reasonCode: "permission_denied" as const }
+          : this.#mixer.ready !== true
+            ? { reasonCode: "device_missing" as const }
             : {}),
     };
   }
@@ -254,9 +267,10 @@ export class V2StreamingRuntime {
         mixer: this.#mixer,
         sampleRate: this.#sampleRate,
         locale: this.#locale,
+        ...(this.#onLatencyTelemetry === undefined ? {} : { onLatencyTelemetry: this.#onLatencyTelemetry }),
       });
     }
-    await this.#pipeline.pushText(delta, nowMs);
+    await this.#pipeline.pushText(delta, nowMs, { speechJobId: job.speechJobId });
     this.startPump();
     if (isFinal) await this.finalize(job, nowMs);
   }
@@ -321,7 +335,7 @@ export class V2StreamingRuntime {
     }
     // The terminal flush enqueues the accumulator tail; the pump loop voices
     // it, then we settle the outcome once the pipeline is clean.
-    await this.#pipeline?.flush();
+    await this.#pipeline?.flush({ speechJobId: job.speechJobId });
     await new Promise<void>((resolvePromise) => {
       const watch = (): void => {
         if (this.#closed || this.#pipeline === undefined || !this.#pipeline.pendingWork) resolvePromise();
