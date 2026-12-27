@@ -95,6 +95,7 @@ internal static class PairedCompanionWorkshopSetup
         if (!HasObjectStack(actor, "(O)178", 5))
             give("hay", ItemRegistry.Create<StardewValley.Object>("(O)178", 5));
         GrantAdditionalDayKitItems(actor, give, scenario);
+        PairedCompanionAdvancedFarmSetup.GrantCompanionKitIfEnabled(actor, give);
     }
 
     internal static void GrantAdditionalDayKitItems(
@@ -205,6 +206,7 @@ internal static class PairedCompanionWorkshopSetup
         FixtureRecordStream.PlacementAnchors anchors,
         PairedCompanionScenarioSpec spec)
     {
+        PairedCompanionAdvancedFarmSetup.EnsureWorldSetupIfEnabled(farm, anchors);
         Game1.timeOfDay = spec.StartTimeOfDay;
         if (spec.PlacePorchChair)
             PlacePorchChairNearAnchor(farm, anchors.Machine?.Tile ?? anchors.Crop.Tile);
@@ -319,6 +321,7 @@ internal static class PairedCompanionWorkshopSetup
             Chest: chestSubject,
             SeparationMinimum: separationMinimum,
             SeparationMaximum: separationMaximum);
+        PairedCompanionAdvancedFarmSetup.EnsureWorldSetupIfEnabled(farm, anchors);
         return (standing, anchors);
     }
 
@@ -327,7 +330,7 @@ internal static class PairedCompanionWorkshopSetup
         && !farm.terrainFeatures.ContainsKey(tile)
         && ExecutionManager.IsTillableTile(farm, (int)tile.X, (int)tile.Y);
 
-    private static void ClearRemovableYardDebris(StardewValley.Farm farm, Vector2 tile)
+    internal static void ClearRemovableYardDebris(StardewValley.Farm farm, Vector2 tile)
     {
         if (farm.objects.TryGetValue(tile, out StardewValley.Object? obj)
             && (obj.IsBreakableStone() || obj.IsTwig() || obj.IsWeeds()))

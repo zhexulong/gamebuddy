@@ -1362,3 +1362,25 @@ test("paired loop wires --run-offset and skips Day-1 clearing on mature farm che
     else process.env.GAMEBUDDY_PAIRED_RUN_OFFSET = prev;
   }
 });
+
+test("advanced-farm is an opt-in paired flag forwarded as GAMEBUDDY_PAIRED_ADVANCED_FARM and off by default", () => {
+  assert.equal(parseLoopArgs(BASE).advancedFarm, false);
+  assert.equal(parseLoopArgs([...BASE, "--advanced-farm"]).advancedFarm, true);
+  assert.equal(parseLoopArgs([...BASE, "--advanced-farm", "true"]).advancedFarm, true);
+  assert.equal(parseLoopArgs([...BASE, "--advanced-farm", "false"]).advancedFarm, false);
+  assert.equal(
+    parseLoopArgs([...BASE, "--advanced-farm", "false"]).runner,
+    "run-stardew-native-local-player-paired-companion-live-run.mjs",
+  );
+  assert.equal(parseLoopArgs([...BASE, "--advanced-farm"]).scenario, "");
+  assert.throws(
+    () =>
+      parseLoopArgs([
+        ...BASE,
+        "--runner",
+        "run-stardew-native-local-player-multiplayer-live-loop-smoke.mjs",
+        "--advanced-farm",
+      ]),
+    /multiplayer_loop_advanced_farm_requires_paired_runner/u,
+  );
+});
