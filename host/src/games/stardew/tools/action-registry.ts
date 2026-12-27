@@ -49,7 +49,7 @@ export const STARDEW_ACTION_ADAPTERS = Object.freeze([
   actionAdapter(
     "place_owned_object",
     "Place an owned object",
-    "Place one owned placeable object (any bigCraftable, including a tapper, or furniture) on a published world tile. Read the opaque target id, its tile, the backpack slot and the item id from the `worldObjectTargets` entries of the most recent observation. The Mod re-resolves the target on the game thread, calls the game's own Object.placementAction, and proves the object now exists on that tile; an occupied tile is refused by name rather than silently adding nothing.",
+    "Place one owned placeable object (any bigCraftable, including a tapper, a sprinkler, or furniture) on a published world tile. Read the opaque target id, its tile, the backpack slot and the item id from the `worldObjectTargets` entries of the most recent observation. The Mod re-resolves the target on the game thread, calls the game's own Object.placementAction, and proves the object now exists on that tile; an occupied tile is refused by name rather than silently adding nothing.",
     ["placement_candidate"],
   ),
   actionAdapter(
