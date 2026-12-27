@@ -175,8 +175,6 @@ test("a measured run carries the summary the analyzer printed, and every step's 
  *   `verdict_field_not_on_the_mod_record` against `BridgeChest`, `BridgeChestItem` and `BridgeChestsSummary`; the
  *   reading is the record whose fields ARE the wire's fields.
  */
-import { readFileSync } from "node:fs";
-
 import { publishedRowFields } from "../../integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 import {
   builderArguments,
@@ -191,8 +189,9 @@ import {
   modSources,
   recordFor,
 } from "./check-stardew-instance-property-coverage.mjs";
+import { loadRowRenderingSources } from "./check-stardew-row-rendering.mjs";
 
-const schema = JSON.parse(readFileSync(new URL("../../protocol/bridge-v1.schema.json", import.meta.url), "utf8"));
+const schema = JSON.parse(loadRowRenderingSources().schemaText);
 const ROWS = publishedRowFields(schema);
 const SOURCES = modSources();
 const RECORDS = modRecords(SOURCES.filter((text) => /\brecord\s+Bridge[A-Z]/u.test(text)));

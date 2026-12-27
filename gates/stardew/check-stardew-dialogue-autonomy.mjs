@@ -38,7 +38,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import process from "node:process";
 
-const DIALOGUE_KIND = "npc_dialogue_presented";
+export const DIALOGUE_KIND = "npc_dialogue_presented";
 
 /**
  * The dialogue's typed content out of a recorded world fact.
@@ -58,6 +58,32 @@ export function dialoguePayloadOf(fact) {
   } catch {
     return null;
   }
+}
+
+/** The world facts the runner recorded as dialogue, whatever type it wrote them under. */
+export function dialogueFacts(result) {
+  const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
+  return facts.filter((fact) => fact?.type === "world_fact" && fact?.worldFactKind === DIALOGUE_KIND);
+}
+
+/** One dialogue fact's pages, empty when its payload is unreadable. */
+export function dialoguePagesOf(fact) {
+  const payload = dialoguePayloadOf(fact);
+  return Array.isArray(payload?.pages) ? payload.pages : [];
+}
+
+/** A ladder result JSON file, or the read/parse error the CLI reports as `result_unreadable`. */
+export function readLadderResult(path) {
+  try {
+    return { result: JSON.parse(readFileSync(path, "utf8")), error: null };
+  } catch (error) {
+    return { result: null, error };
+  }
+}
+
+/** The session transcript text, or null when no session file was supplied. */
+export function readSessionText(path) {
+  return path === null || path === undefined ? null : readFileSync(path, "utf8");
 }
 
 /** Tier-2 action ids are snake_case; a pure player goal has none, nor a coordinate pair, nor a tool name. */
@@ -91,8 +117,8 @@ export function judgeDialogueAutonomy(result, { sessionText = null, pinnedPrompt
   g.a1 = true;
 
   const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
-  const dialogueFacts = facts.filter((fact) => fact?.type === "world_fact" && fact?.worldFactKind === DIALOGUE_KIND);
-  g.a2 = dialogueFacts.length > 0;
+  const dialogueFactsSeen = dialogueFacts(result);
+  g.a2 = dialogueFactsSeen.length > 0;
   if (!g.a2)
     return {
       state: "unobserved",
@@ -125,10 +151,7 @@ export function judgeDialogueAutonomy(result, { sessionText = null, pinnedPrompt
   // `JSON.stringify` form.
   if (sessionText === null) g.a5 = "not_checked";
   else {
-    const pages = dialogueFacts.flatMap((fact) => {
-      const payload = dialoguePayloadOf(fact);
-      return Array.isArray(payload?.pages) ? payload.pages : [];
-    });
+    const pages = dialogueFactsSeen.flatMap((fact) => dialoguePagesOf(fact));
     const present = (text) =>
       typeof text === "string" &&
       text.length > 0 &&
@@ -145,7 +168,7 @@ export function judgeDialogueAutonomy(result, { sessionText = null, pinnedPrompt
       state: "blocked",
       reason: `incomplete:${failed.join("+")}`,
       g,
-      observed: { dialogueFacts: dialogueFacts.length, talkReceipts: talkReceipts.length, requestIds },
+      observed: { dialogueFacts: dialogueFactsSeen.length, talkReceipts: talkReceipts.length, requestIds },
     };
 
   return {
@@ -153,7 +176,7 @@ export function judgeDialogueAutonomy(result, { sessionText = null, pinnedPrompt
     reason: "dialogue_autonomy_observed",
     g,
     observed: {
-      dialogueFacts: dialogueFacts.length,
+      dialogueFacts: dialogueFactsSeen.length,
       talkReceipts: talkReceipts.length,
       attestedInContext: g.a5 === true,
     },
@@ -173,16 +196,14 @@ function main() {
     );
     return 2;
   }
-  let result;
-  try {
-    result = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
+  const { result, error } = readLadderResult(path);
+  if (error !== null) {
     console.error(JSON.stringify({ state: "blocked", reason: `result_unreadable:${error.message}` }));
     return 2;
   }
   const session = option("session");
   const verdict = judgeDialogueAutonomy(result, {
-    sessionText: session === null ? null : readFileSync(session, "utf8"),
+    sessionText: readSessionText(session),
     pinnedPromptHash: process.env.GAMEBUDDY_DIALOGUE_PROMPT_SHA256 ?? null,
   });
   // The judge reads the result's bridge fact stream and the player goal; zero facts is `unobserved`, never a pass, and

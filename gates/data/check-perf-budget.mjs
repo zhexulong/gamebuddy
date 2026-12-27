@@ -169,7 +169,7 @@ export const gateDeclaration = {
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { arch, cpus, platform } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import {
   actionPaceRecord,
   compareActionPace,
@@ -356,11 +356,44 @@ const valueOf = (argv, name) => {
   return index < 0 ? undefined : argv[index + 1];
 };
 
+/** Shared with check-perf-scaling.mjs: one benchmark file population and one case-output parser. */
+export { benchFiles as benchmarkFiles, caseResults as benchmarkCaseResults };
+
+/** One bench file's process: its case records, or its failing status and captured output. */
+export function runBenchmarkFile(
+  file,
+  { root = repositoryRoot, timeoutMs, env = {}, marker, notRunCode = "perf_bench_file_not_run" } = {},
+) {
+  const label = relative(root, file);
+  try {
+    const stdout = execFileSync(process.execPath, ["--test", label], {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 128 * 1024 * 1024,
+      timeout: timeoutMs,
+      env: { ...process.env, ...env },
+    });
+    return { file: label, status: 0, readings: caseResults(stdout, marker) };
+  } catch (error) {
+    if (typeof error.status !== "number" && error.code !== "ETIMEDOUT")
+      throw new Error(`${notRunCode}:${label}:${error.message}`);
+    return {
+      file: label,
+      status: typeof error.status === "number" ? error.status : "timeout",
+      readings: caseResults(String(error.stdout ?? ""), marker),
+      stdout: String(error.stdout ?? ""),
+      stderr: String(error.stderr ?? ""),
+    };
+  }
+}
+
 /** The suite's case results: re-measured, or read from a saved output. */
 function measureCases(argv) {
   const resultsPath = valueOf(argv, "--results");
   if (resultsPath !== undefined) return caseResults(readFileSync(resolve(resultsPath), "utf8"));
-  const runs = runSuite();
+  const runs = runSuite({ files: benchFiles() });
   const stdout = runs.map((run) => run.stdout).join("\n");
   const failed = runs.filter((run) => run.status !== 0);
   if (failed.length > 0) {

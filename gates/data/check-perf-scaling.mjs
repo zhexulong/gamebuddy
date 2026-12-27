@@ -52,13 +52,12 @@ export const gateDeclaration = {
   kind: "ratchet",
 };
 
-import { execFileSync } from "node:child_process";
-import { relative, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { PERF_SCALING_ENV } from "../../tools/perf/harness.mjs";
-import { benchFiles, caseResults } from "../../tools/perf/run-benchmarks.mjs";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { benchmarkFiles, runBenchmarkFile } from "./check-perf-budget.mjs";
 
 const REPOSITORY_ROOT = repositoryRoot(import.meta.url);
 
@@ -119,31 +118,13 @@ export function evaluateScaling(runs) {
 
 /** One bench file's process: its scaling readings, or the reason it produced none. */
 function runBenchFile(file) {
-  const args = ["--test", relative(REPOSITORY_ROOT, file)];
-  try {
-    const stdout = execFileSync(process.execPath, args, {
-      cwd: REPOSITORY_ROOT,
-      encoding: "utf8",
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      maxBuffer: 128 * 1024 * 1024,
-      timeout: BENCH_TIMEOUT_MS,
-      env: { ...process.env, [PERF_SCALING_ENV]: "1" },
-    });
-    return { file: relative(REPOSITORY_ROOT, file), status: 0, readings: caseResults(stdout, "PERF_SCALING_RESULT") };
-  } catch (error) {
-    // A bench that could not run its windows is a failure of this gate, not a missing case: the
-    // measurement did not happen, and saying "no readings" would hide why.
-    if (typeof error.status !== "number" && error.code !== "ETIMEDOUT")
-      throw new Error(`perf_scaling_bench_not_run:${relative(REPOSITORY_ROOT, file)}:${error.message}`);
-    return {
-      file: relative(REPOSITORY_ROOT, file),
-      status: typeof error.status === "number" ? error.status : "timeout",
-      readings: caseResults(String(error.stdout ?? ""), "PERF_SCALING_RESULT"),
-      stdout: String(error.stdout ?? ""),
-      stderr: String(error.stderr ?? ""),
-    };
-  }
+  return runBenchmarkFile(file, {
+    root: REPOSITORY_ROOT,
+    timeoutMs: BENCH_TIMEOUT_MS,
+    env: { [PERF_SCALING_ENV]: "1" },
+    marker: "PERF_SCALING_RESULT",
+    notRunCode: "perf_scaling_bench_not_run",
+  });
 }
 
 /**
@@ -169,7 +150,7 @@ function readingLine(reading) {
 }
 
 function main(argv) {
-  const runs = benchFiles().map(runBenchFile);
+  const runs = benchmarkFiles().map(runBenchFile);
   const failed = runs.filter((run) => run.status !== 0);
   const findings = [
     ...failed.map((run) => ({

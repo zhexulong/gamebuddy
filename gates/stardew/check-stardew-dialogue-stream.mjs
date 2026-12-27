@@ -17,9 +17,15 @@ export const gateDeclaration = {
   kind: "contract",
 };
 
-import { readFileSync } from "node:fs";
+import {
+  dialogueFacts,
+  dialoguePagesOf,
+  dialoguePayloadOf,
+  readLadderResult,
+  readSessionText,
+} from "./check-stardew-dialogue-autonomy.mjs";
 
-const DIALOGUE_KIND = "npc_dialogue_presented";
+export { dialogueFacts, dialoguePayloadOf };
 
 function parseArguments(args) {
   const values = new Map();
@@ -36,38 +42,12 @@ function parseArguments(args) {
 }
 
 /**
- * The dialogue's typed content out of a recorded world fact.
+ * The dialogue's typed content out of a recorded world fact, shared with the autonomy judge.
  *
- * The Mod puts it in `payloadJson` as a STRING (the Host parses that when no structured payload is present), so
- * reading `payload.pages` directly sees nothing - observed live as `maxPages=0` on a run where the Mod HAD
- * reported `speaker: "Gus", pages: [...]`. A structured payload wins when one is present.
  * red-proof: inject  a result whose single npc_dialogue_presented fact carries one page ->
  * *                    `"reason": "incomplete:g2"` with `g2: false`, exit 2
  * *                    (tools/check-stardew-dialogue-stream.mjs, the judge this marker names)
  */
-export function dialoguePayloadOf(fact) {
-  const payload = fact?.worldFactPayload ?? fact?.payload ?? fact;
-  if (payload === null || payload === undefined) return null;
-  if (Array.isArray(payload.pages)) return payload;
-  const json = payload.payloadJson;
-  if (typeof json !== "string" || json.length === 0) return null;
-  try {
-    const parsed = JSON.parse(json);
-    return parsed !== null && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-/** The world facts the runner recorded, whatever type it wrote them under. */
-export function dialogueFacts(result) {
-  const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
-  return facts.filter((fact) => fact?.type === "world_fact" && fact?.worldFactKind === DIALOGUE_KIND);
-}
-
-function pagesOf(fact) {
-  const payload = dialoguePayloadOf(fact);
-  return Array.isArray(payload?.pages) ? payload.pages : [];
-}
 
 /**
  * The verdict. `unobserved` is its own state and never a pass: a run in which the Agent never talked to anyone
@@ -86,7 +66,7 @@ export function judgeDialogueStream(result, { expectSpeaker = "Gus", sessionText
 
   // G2 - THE core claim: the pager advanced. Counted two ways because the game can present one dialogue as a CHAIN
   // of boxes (one fact each), so a per-fact ">= 2 pages" test would fail a CORRECT pager.
-  const maxPages = facts.reduce((most, fact) => Math.max(most, pagesOf(fact).length), 0);
+  const maxPages = facts.reduce((most, fact) => Math.max(most, dialoguePagesOf(fact).length), 0);
   const chain = facts.length;
   const g2 = maxPages >= 2 || chain >= 2;
 
@@ -150,17 +130,15 @@ function main() {
     );
     return 2;
   }
-  let result;
-  try {
-    result = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
+  const { result, error } = readLadderResult(path);
+  if (error !== null) {
     console.error(JSON.stringify({ state: "blocked", reason: `result_unreadable:${error.message}` }, null, 2));
     return 2;
   }
   const sessionPath = values.get("session");
   const verdict = judgeDialogueStream(result, {
     expectSpeaker: values.get("expect-speaker") ?? "Gus",
-    sessionText: sessionPath === undefined ? null : readFileSync(sessionPath, "utf8"),
+    sessionText: readSessionText(sessionPath),
   });
   // The judge's own subject is the bridge fact stream, and zero facts is a BLOCKED verdict rather than a pass - the
   // count is printed on stderr because stdout is the verdict document a caller parses.

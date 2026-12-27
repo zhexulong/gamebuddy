@@ -42,6 +42,14 @@ export const gateDeclaration = {
 
 const ROOT = repositoryRoot(import.meta.url);
 
+/** The vocabulary and wire schema documents the row-rendering reading is judged against. */
+export function loadRowRenderingSources({ root = ROOT, read = (path) => readFileSync(path, "utf8") } = {}) {
+  return {
+    vocabularySource: read(resolve(root, HOST_VOCABULARY_PATH)),
+    schemaText: read(resolve(root, OBSERVATION_SCHEMA_PATH)),
+  };
+}
+
 export function evaluateRowRendering({ root = ROOT, read = (path) => readFileSync(path, "utf8"), tableText } = {}) {
   // `tableText` is for a caller that already holds the table (a falsifier with a synthetic one): the reader resolves the
   // real path against this module's repository root, so a fixture cannot be redirected by handing it a different `read`.
@@ -49,8 +57,7 @@ export function evaluateRowRendering({ root = ROOT, read = (path) => readFileSyn
   if (reading.table === null) {
     return { blocked: reading.reason, checked: 0, rendered: 0, findings: [] };
   }
-  const vocabularySource = read(resolve(root, HOST_VOCABULARY_PATH));
-  const schemaText = read(resolve(root, OBSERVATION_SCHEMA_PATH));
+  const { vocabularySource, schemaText } = loadRowRenderingSources({ root, read });
   return {
     blocked: null,
     ...judgePublishedRowRendering({ verdicts: reading.table.verdicts, vocabularySource, schemaText }),

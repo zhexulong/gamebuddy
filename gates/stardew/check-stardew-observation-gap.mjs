@@ -45,10 +45,11 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { repositoryRoot } from "../../tools/lib/repository-root.mjs";
+import { STARDEW_DECOMPILE_ROOT_RELATIVE_PATH } from "../../packages/stardew-tooling/src/stardew-decompile-root.mjs";
 
 const ROOT = repositoryRoot(import.meta.url);
 const ANALYSIS = "integrations/stardew/action-development/src/analysis";
-export const DECOMPILED_ROOT = "ref/external/StardewValleyDecompiled/Stardew Valley";
+export const DECOMPILED_ROOT = STARDEW_DECOMPILE_ROOT_RELATIVE_PATH;
 export const ACTION_REGISTER =
   "integrations/stardew/action-development/contracts/generated/native-multiplayer-sensitivity.v1.json";
 export const CAPABILITY_CATALOG = "design/gameplay-capability-catalog.json";
