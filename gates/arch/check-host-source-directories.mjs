@@ -137,7 +137,8 @@ export function gameModules({ trackedFiles }) {
     .sort();
 }
 
-const importsOf = (text) => [...withoutComments(text).matchAll(/(?:from|import)\s*"([^"]+)"/gu)].map((match) => match[1]);
+const importsOf = (text) =>
+  [...withoutComments(text).matchAll(/(?:from|import)\s*"([^"]+)"/gu)].map((match) => match[1]);
 
 /**
  * One placement verdict over one tree.

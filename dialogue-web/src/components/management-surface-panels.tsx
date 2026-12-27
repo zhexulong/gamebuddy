@@ -888,12 +888,12 @@ export function ChatsSurfacePanel({
         })}
       </div>
     );
-
   if (inlineOpeningPicker === true && pickerOpen && openingList !== null) {
     return (
       <>
         <SurfaceNotice notice={inline} />
-        <section
+        <div
+          role="region"
           className="inline-opening-picker"
           data-testid="opening-picker"
           aria-label={labels.openingPickerTitle}
@@ -914,7 +914,7 @@ export function ChatsSurfacePanel({
             <h3 className="inline-opening-picker-title">{labels.openingPickerTitle}</h3>
           </div>
           {openingList}
-        </section>
+        </div>
       </>
     );
   }

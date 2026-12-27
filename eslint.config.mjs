@@ -45,7 +45,7 @@ export default tseslint.config(
       // name, and `region` is the role a named <section> already has. A `<ul>` that scrolls itself is a tab
       // stop for the same reason, and it cannot take `region`: the role would replace the list semantics its
       // rows are read through, so the tag is named here rather than the role.
-      "jsx-a11y/no-noninteractive-tabindex": ["error", { tags: ["section", "pre", "ul"], roles: ["region"] }],
+      "jsx-a11y/no-noninteractive-tabindex": ["error", { tags: ["section", "pre", "ul"], roles: ["region", "tabpanel"] }],
       // A modal dialog handling Escape is a legitimate key interaction; the rule flags it because `dialog` and
       // `aside` are non-interactive tags. A `<form>` carries `preventImeFormSubmit` because an input method's
       // confirming Enter must not submit the form (`ime-enter-gate`), and an `<img>` is here for `onError`,

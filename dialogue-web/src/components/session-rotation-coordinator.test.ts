@@ -23,7 +23,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-test("10 concurrent auth/session failures trigger exactly 1 refreshRoot call", async () => {
+void test("10 concurrent auth/session failures trigger exactly 1 refreshRoot call", async () => {
   const gate = deferred<SessionTokens>();
   let refreshes = 0;
   const coordinator = createSessionRotationCoordinator({
@@ -59,7 +59,7 @@ test("10 concurrent auth/session failures trigger exactly 1 refreshRoot call", a
   assert.deepEqual(coordinator.getTokens(), TOKENS_V2);
 });
 
-test("late concurrent failure from stale epoch reuses rotated tokens without a second refresh", async () => {
+void test("late concurrent failure from stale epoch reuses rotated tokens without a second refresh", async () => {
   let refreshes = 0;
   const firstStarted = deferred<void>();
   const releaseLate = deferred<void>();
@@ -92,7 +92,7 @@ test("late concurrent failure from stale epoch reuses rotated tokens without a s
   assert.equal(refreshes, 1);
 });
 
-test("mismatched_composed_session recovers; other protocol errors pass through", async () => {
+void test("mismatched_composed_session recovers; other protocol errors pass through", async () => {
   let refreshes = 0;
   const coordinator = createSessionRotationCoordinator({
     initialTokens: TOKENS_V1,
@@ -118,7 +118,7 @@ test("mismatched_composed_session recovers; other protocol errors pass through",
   assert.equal(refreshes, 1);
 });
 
-test("401/403 rewrites x-csrf-token with fresh token and preserves original idempotency-key", async () => {
+void test("401/403 rewrites x-csrf-token with fresh token and preserves original idempotency-key", async () => {
   const coordinator = createSessionRotationCoordinator({
     initialTokens: TOKENS_V1,
     refreshRoot: async () => TOKENS_V2,
@@ -169,7 +169,7 @@ test("401/403 rewrites x-csrf-token with fresh token and preserves original idem
   });
 });
 
-test("attempt 0 prefers the coordinator's current token for the invoked scope over a stale caller token", async () => {
+void test("attempt 0 prefers the coordinator's current token for the invoked scope over a stale caller token", async () => {
   let refreshes = 0;
   const coordinator = createSessionRotationCoordinator({
     initialTokens: TOKENS_V1,
@@ -187,7 +187,7 @@ test("attempt 0 prefers the coordinator's current token for the invoked scope ov
   assert.equal(refreshes, 1);
 });
 
-test("csrfScope platform populates x-csrf-token with platformCsrfToken", async () => {
+void test("csrfScope platform populates x-csrf-token with platformCsrfToken", async () => {
   const coordinator = createSessionRotationCoordinator({
     initialTokens: TOKENS_V1,
     refreshRoot: async () => TOKENS_V2,
@@ -203,7 +203,7 @@ test("csrfScope platform populates x-csrf-token with platformCsrfToken", async (
   assert.deepEqual(headers, [TOKENS_V1.platformCsrfToken, TOKENS_V2.platformCsrfToken]);
 });
 
-test("second consecutive auth failure after refresh throws SessionRenewalFailedError without looping", async () => {
+void test("second consecutive auth failure after refresh throws SessionRenewalFailedError without looping", async () => {
   let refreshes = 0;
   let attempts = 0;
   const coordinator = createSessionRotationCoordinator({
@@ -232,7 +232,7 @@ test("second consecutive auth failure after refresh throws SessionRenewalFailedE
   assert.equal(attempts, 2);
 });
 
-test("refreshRoot rejection fails closed for all concurrent waiters without retrying", async () => {
+void test("refreshRoot rejection fails closed for all concurrent waiters without retrying", async () => {
   const gate = deferred<SessionTokens>();
   let refreshes = 0;
   let retried = false;
@@ -261,7 +261,7 @@ test("refreshRoot rejection fails closed for all concurrent waiters without retr
   }
 });
 
-test("incomplete tokens from refreshRoot throw SessionRenewalFailedError(missing_tokens)", async () => {
+void test("incomplete tokens from refreshRoot throw SessionRenewalFailedError(missing_tokens)", async () => {
   const coordinator = createSessionRotationCoordinator({
     initialTokens: TOKENS_V1,
     refreshRoot: async () => ({ platformCsrfToken: "ok", chatCsrfToken: "  " }),
@@ -274,7 +274,7 @@ test("incomplete tokens from refreshRoot throw SessionRenewalFailedError(missing
   );
 });
 
-test("subsequent failure after a clean rotation starts a fresh rotation cycle", async () => {
+void test("subsequent failure after a clean rotation starts a fresh rotation cycle", async () => {
   const issued = [TOKENS_V2, TOKENS_V3];
   let refreshes = 0;
   const coordinator = createSessionRotationCoordinator({
@@ -301,7 +301,7 @@ test("subsequent failure after a clean rotation starts a fresh rotation cycle", 
   assert.equal(refreshes, 2);
 });
 
-test("non-auth errors (400, 404, 500) pass through and retry 500 is not masked as renewal failure", async () => {
+void test("non-auth errors (400, 404, 500) pass through and retry 500 is not masked as renewal failure", async () => {
   let refreshes = 0;
   const coordinator = createSessionRotationCoordinator({
     initialTokens: TOKENS_V1,
@@ -331,7 +331,7 @@ test("non-auth errors (400, 404, 500) pass through and retry 500 is not masked a
   assert.equal(refreshes, 1);
 });
 
-test("business 403 refusals do not trigger renewal while 403 csrf_failed and mismatched_composed_session do", async () => {
+void test("business 403 refusals do not trigger renewal while 403 csrf_failed and mismatched_composed_session do", async () => {
   assert.equal(isDefaultSessionRotationError({ status: 403, code: "forbidden" }), false);
   assert.equal(isDefaultSessionRotationError({ status: 403, code: "permission_denied" }), false);
   assert.equal(isDefaultSessionRotationError({ status: 403 }), false);
@@ -355,7 +355,7 @@ test("business 403 refusals do not trigger renewal while 403 csrf_failed and mis
   assert.equal(refreshes, 0);
 });
 
-test("AbortSignal skips refresh and retry without cancelling concurrent waiters", async () => {
+void test("AbortSignal skips refresh and retry without cancelling concurrent waiters", async () => {
   const preAborted = new AbortController();
   preAborted.abort(new DOMException("cancelled early", "AbortError"));
   let refreshes = 0;
@@ -416,7 +416,7 @@ test("AbortSignal skips refresh and retry without cancelling concurrent waiters"
   assert.equal(refreshes, 1);
 });
 
-test("missing idempotencyKey and safeToRetry refreshes tokens but refuses replay", async () => {
+void test("missing idempotencyKey and safeToRetry refreshes tokens but refuses replay", async () => {
   let refreshes = 0;
   let attempts = 0;
   const coordinator = createSessionRotationCoordinator({
@@ -442,7 +442,7 @@ test("missing idempotencyKey and safeToRetry refreshes tokens but refuses replay
   assert.deepEqual(coordinator.getTokens(), TOKENS_V2);
 });
 
-test("network TypeError during refresh or operation is distinguished cleanly", async () => {
+void test("network TypeError during refresh or operation is distinguished cleanly", async () => {
   const coordinator = createSessionRotationCoordinator({
     initialTokens: TOKENS_V1,
     refreshRoot: async () => {
@@ -473,7 +473,7 @@ test("network TypeError during refresh or operation is distinguished cleanly", a
   );
 });
 
-test("game-surface-api hardens retries, attached status precedence, headers, HTML fallback, and dedupe", async () => {
+void test("game-surface-api hardens retries, attached status precedence, headers, HTML fallback, and dedupe", async () => {
   const seenKeys: string[] = [];
   const seenSignals: Array<AbortSignal | null | undefined> = [];
   const controller = new AbortController();

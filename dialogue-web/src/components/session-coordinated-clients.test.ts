@@ -186,7 +186,7 @@ function problemResponse(code: string, status: number): Response {
   );
 }
 
-test("applyRenewedSessionToView renews every root token and expiry while preserving a pending submission", () => {
+void test("applyRenewedSessionToView renews every root token and expiry while preserving a pending submission", () => {
   const current = readyView();
   const pending = current.session?.pending ?? null;
   assert.notEqual(pending, null);
@@ -208,7 +208,7 @@ test("applyRenewedSessionToView renews every root token and expiry while preserv
   assert.deepEqual(current.session?.pending, pending);
 });
 
-test("applyRenewedSessionToView fails closed when the renewed snapshot no longer matches the pending session identity", () => {
+void test("applyRenewedSessionToView fails closed when the renewed snapshot no longer matches the pending session identity", () => {
   const current = readyView();
   const mismatchedRoot: ComposedReferenceGameBrowserRootV1 = Object.freeze({
     ...current.root,
@@ -227,7 +227,7 @@ test("applyRenewedSessionToView fails closed when the renewed snapshot no longer
   assert.equal(current.root.platform?.csrfToken, OLD_TOKEN);
 });
 
-test("readGameState mismatched_composed_session triggers one composedApi.readState refresh and succeeds on retry", async () => {
+void test("readGameState mismatched_composed_session triggers one composedApi.readState refresh and succeeds on retry", async () => {
   let readStateCalls = 0;
   let gameCalls = 0;
   const transport = async (input: RequestInfo | URL): Promise<Response> => {
@@ -272,7 +272,7 @@ test("readGameState mismatched_composed_session triggers one composedApi.readSta
   assert.deepEqual(coordinator.getTokens(), Object.freeze({ platformCsrfToken: NEW_TOKEN, chatCsrfToken: NEW_TOKEN }));
 });
 
-test("submit retries 403 csrf_failed with the fresh coordinator token and the original idempotency-key", async () => {
+void test("submit retries 403 csrf_failed with the fresh coordinator token and the original idempotency-key", async () => {
   const calls: Array<{ path: string; method: string; headers: Record<string, string> }> = [];
   const transport = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -304,7 +304,7 @@ test("submit retries 403 csrf_failed with the fresh coordinator token and the or
   assert.equal(calls[1].headers["idempotency-key"], KEY);
 });
 
-test("management forkChat mutation retries 403 csrf_failed with fresh token and preserved idempotency-key", async () => {
+void test("management forkChat mutation retries 403 csrf_failed with fresh token and preserved idempotency-key", async () => {
   const calls: Array<{ path: string; method: string; headers: Record<string, string> }> = [];
   const transport = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const headers = (init?.headers ?? {}) as Record<string, string>;
@@ -350,7 +350,7 @@ test("management forkChat mutation retries 403 csrf_failed with fresh token and 
   assert.equal(calls[1].headers["idempotency-key"], KEY);
 });
 
-test("10 concurrent platform and chat failures share exactly one refresh and scope each retry token", async () => {
+void test("10 concurrent platform and chat failures share exactly one refresh and scope each retry token", async () => {
   const oldTokens: SessionTokens = {
     platformCsrfToken: OLD_PLATFORM_TOKEN,
     chatCsrfToken: OLD_CHAT_TOKEN,

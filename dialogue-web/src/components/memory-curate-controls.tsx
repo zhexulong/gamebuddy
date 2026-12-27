@@ -52,11 +52,13 @@ export function MemoryCurateButton({
   onCurate,
   curating,
   disabled,
+  title,
 }: Readonly<{
   labels: ReturnType<typeof messages>;
   onCurate: () => void;
   curating: boolean;
   disabled: boolean;
+  title?: string;
 }>): ReactElement {
   return (
     <button
@@ -64,6 +66,7 @@ export function MemoryCurateButton({
       className="small-button"
       onClick={onCurate}
       disabled={curating || disabled}
+      title={title ?? (disabled ? labels.memoryCurateUnavailable : curating ? labels.memoryCurateRunning : undefined)}
       data-memory-curate-button
     >
       {curating ? labels.memoryCurateRunning : labels.memoryCurateButton}

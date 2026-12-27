@@ -149,6 +149,10 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
     );
     await cp(compiledArtifact("strict-json-reader.js"), join(moduleDirectory, "strict-json-reader.js"));
     await cp(
+      compiledArtifact("windows-native-helper-manifest.js"),
+      join(moduleDirectory, "windows-native-helper-manifest.js"),
+    );
+    await cp(
       compiledArtifact("composition", "desktop-host-reclamation.js"),
       join(moduleDirectory, "composition", "desktop-host-reclamation.js"),
     );
@@ -234,8 +238,8 @@ export async function inspectWindowsPathSecurity(capability, absolutePath) {
       })}\n`,
     );
     await cp(
-      resolve(packageRoot, "native", "windows-reparse-inspector", ".dist", "win-x64"),
-      join(moduleDirectory, "native", "windows-reparse-inspector", "win-x64"),
+      resolve(packageRoot, "dist-test", "native", "windows-native-helper", "win-x64"),
+      join(moduleDirectory, "native", "windows-native-helper", "win-x64"),
       { recursive: true },
     );
     const workerPath = join(fixtureRoot, "wire-fixture-worker.mjs");

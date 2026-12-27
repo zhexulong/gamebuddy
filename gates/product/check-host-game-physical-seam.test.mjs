@@ -814,8 +814,7 @@ test("blocks an inline import() type reference from game-browser into a game mod
   await withFixture(
     {
       [GAME_BROWSER_DEBT_GAME_TARGET]: "export type ReaderValue = string;\n",
-      "host/src/game-browser/inline.ts":
-        "export type Probe = import('../games/stardew/value.js').ReaderValue;\n",
+      "host/src/game-browser/inline.ts": "export type Probe = import('../games/stardew/value.js').ReaderValue;\n",
     },
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
@@ -894,7 +893,9 @@ test("a host/src/game-browser holding no production source is blocked, never pas
       assert.equal(report.gameBrowser.examined, 0);
       assert.ok(
         report.blocked.some((entry) =>
-          /game_browser_seam_read_nothing: examined 0 production source\(s\) under host\/src\/game-browser/u.test(entry),
+          /game_browser_seam_read_nothing: examined 0 production source\(s\) under host\/src\/game-browser/u.test(
+            entry,
+          ),
         ),
         JSON.stringify(report.blocked),
       );
@@ -912,10 +913,7 @@ test("the expiring Stardew reader exemption does not excuse a game-browser impor
     (root) => {
       const report = checkHostGamePhysicalSeam({ root });
       assert.equal(report.verdict, "blocked");
-      assert.equal(
-        report.violations.filter(({ kind }) => kind === "game_browser_names_game_identity").length,
-        0,
-      );
+      assert.equal(report.violations.filter(({ kind }) => kind === "game_browser_names_game_identity").length, 0);
       assert.ok(
         report.violations.some(
           ({ kind, importer, target }) =>

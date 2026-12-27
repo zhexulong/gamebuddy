@@ -66,16 +66,13 @@ export async function discoverInstalledExtensions(extensionsRoot: string): Promi
   const candidates: ManifestCandidate[] = [];
   const rejected: RejectedExtension[] = [];
   const sortedNames = [...rootOutcome.names].sort();
-  let scanTruncated = false;
   if (sortedNames.length > MAX_EXTENSION_SCAN_ENTRIES) {
-    scanTruncated = true;
     const rootName = basename(root);
     rejected.push({
       directoryName: (rootName.length === 0 ? "." : rootName).slice(0, 255),
       code: "extension_read_failed",
     });
   }
-  const rejectedLimit = scanTruncated ? MAX_REJECTED_EXTENSIONS - 1 : MAX_REJECTED_EXTENSIONS;
   const directories = sortedNames.slice(0, MAX_EXTENSION_SCAN_ENTRIES);
   for (const directoryName of directories) {
     let outcome: CandidateOutcome;
@@ -85,9 +82,10 @@ export async function discoverInstalledExtensions(extensionsRoot: string): Promi
       outcome = rejectedOutcome(directoryName, "extension_read_failed");
     }
     if (outcome.kind === "candidate") candidates.push(outcome.candidate);
-    else if (outcome.kind === "rejected") pushRejected(rejected, outcome.rejected, rejectedLimit);
+    else if (outcome.kind === "rejected") pushRejected(rejected, outcome.rejected, MAX_REJECTED_EXTENSIONS);
   }
-  const discovered = candidates.length === 0 ? [] : await resolveCandidates(candidates, rejected, rejectedLimit);
+  const discovered =
+    candidates.length === 0 ? [] : await resolveCandidates(candidates, rejected, MAX_REJECTED_EXTENSIONS);
   return resultOf(discovered, rejected);
 }
 

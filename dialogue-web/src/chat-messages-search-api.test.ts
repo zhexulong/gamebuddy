@@ -21,7 +21,7 @@ function problem(
   };
 }
 
-test("searchChatMessages throws a structured problem error carrying the server code", async () => {
+void test("searchChatMessages throws a structured problem error carrying the server code", async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () =>
@@ -41,7 +41,7 @@ test("searchChatMessages throws a structured problem error carrying the server c
   }
 });
 
-test("searchChatMessages refuses a non-conforming failure body without echoing it", async () => {
+void test("searchChatMessages refuses a non-conforming failure body without echoing it", async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () =>
@@ -59,7 +59,7 @@ test("searchChatMessages refuses a non-conforming failure body without echoing i
   }
 });
 
-test("ChatSearchBar displays the structured problem sentence instead of a bare failure", () => {
+void test("ChatSearchBar displays the structured problem sentence instead of a bare failure", () => {
   const labels = messages("en");
   const error = new TavernProblemError(
     problem({ code: "chat_not_found", status: 404, title: "chat not found", retryable: false }),
@@ -71,7 +71,7 @@ test("ChatSearchBar displays the structured problem sentence instead of a bare f
   assert.equal(chatSearchStatusText(new Error("opaque"), null, 0, messages("zh-CN")), messages("zh-CN").failure);
 });
 
-test("transcript revision signal invalidates stale search results on delete, rewind, and regenerate", () => {
+void test("transcript revision signal invalidates stale search results on delete, rewind, and regenerate", () => {
   const base = [
     { handle: "h1", revision: 1 },
     { handle: "h2", revision: 3 },

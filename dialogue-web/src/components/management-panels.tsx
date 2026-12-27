@@ -1842,14 +1842,9 @@ export function MemoryPanel({
   // The notebook's own words, selected by this mount's locale.
   const notebook = memoryNotebookLabels(locale);
 
-  // The notebook card is the surface's first line, and its number is the
-  // projection the Host just returned - never an optimistic local count. With
-  // nothing written yet the card still says what the notebook is and how it
-  // fills - the player asking her to keep something - so an empty projection
-  // reads as "not yet" rather than as a blank form or as a promise of a writer
-  // production does not run. Both sentences carry that number as text, because
-  // a count that exists only as an element attribute is not something a player
-  // can read.
+  // The notebook card reports the count the Host returned (never an optimistic
+  // local count) and explains how the notebook fills when empty. Both sentences
+  // carry that number as text so players can read it directly.
   const readState = memoryNotebookState(memoryView);
   const notebookReading = memoryNotebookReading(readState, rows.length, notebook, labels.loading);
   // The rows this render was given are a read the notebook has already reported as ready, so the
@@ -1868,6 +1863,7 @@ export function MemoryPanel({
               onCurate={onCurate}
               curating={curating}
               disabled={memoryView.kind !== "ready"}
+              title={memoryView.kind !== "ready" ? labels.memoryCurateUnavailable : undefined}
             />
           )}
           <button type="button" className="small-button" onClick={onRefresh} title={labels.refreshMemory}>

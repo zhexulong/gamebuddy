@@ -37,7 +37,7 @@ function findOptionElement(node: unknown, variant: BrandIconVariant): ReactEleme
   return findOptionElement(element.props?.children, variant);
 }
 
-test("brand icon variants share the exact softBrackets path and their declared geometry", () => {
+void test("brand icon variants share the exact softBrackets path and their declared geometry", () => {
   assert.deepEqual(BRAND_ICON_VARIANTS, ["core", "dots", "bars"]);
   assert.equal(SOFT_BRACKETS_PATH, `${SOFT_BRACKETS_UPPER_LEFT_PATH} ${SOFT_BRACKETS_LOWER_RIGHT_PATH}`);
   assert.ok(SOFT_BRACKETS_PATH.startsWith("M 10,36 C 10,16 16,10 36,10"));
@@ -62,7 +62,7 @@ test("brand icon variants share the exact softBrackets path and their declared g
   }
 });
 
-test("brand icon paint keeps amber separate and has a true monochrome option where accent equals brackets", () => {
+void test("brand icon paint keeps amber separate and has a true monochrome option where accent equals brackets", () => {
   const amber = brandIconRender("core", { foreground: "ink" });
   assert.equal(amber.bracketsFill, BRAND_ICON_COLORS.ink);
   assert.equal(amber.accentFill, BRAND_ICON_COLORS.amber);
@@ -85,7 +85,7 @@ test("brand icon paint keeps amber separate and has a true monochrome option whe
   assert.ok(html.includes(BRAND_ICON_COLORS.ivory));
 });
 
-test("brand icon selector dispatches selection on press and keyboard navigation", () => {
+void test("brand icon selector dispatches selection on press and keyboard navigation", () => {
   const calls: BrandIconVariant[] = [];
   const tree = BrandIconSelector({
     value: "core",
@@ -116,7 +116,7 @@ test("brand icon selector dispatches selection on press and keyboard navigation"
   assert.deepEqual(calls, ["dots", "bars", "dots"]);
 });
 
-test("brand icon selector shows the failure sentence without dropping the chosen variant", () => {
+void test("brand icon selector shows the failure sentence without dropping the chosen variant", () => {
   const html = renderToStaticMarkup(
     <BrandIconSelector value="dots" onSelect={() => {}} labels={LABELS} error="Operation failed." />,
   );

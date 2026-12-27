@@ -156,13 +156,13 @@ export function createMemorySettingsApiMethods(deps: {
   const checkCollection = validateMemoryCollectionPreference;
   const checkCuratePref = validateMemoryCuratePreference;
   const checkCurateResult = validateMemoryCurateResult;
-  const writeJson = <T>(
+  function writeJson<T>(
     method: "POST" | "PUT",
     path: string,
     validate: (value: unknown) => T,
     csrfToken: string,
     body: unknown,
-  ): Promise<T> => {
+  ): Promise<T> {
     if (!isOpaqueHandle(csrfToken)) throw new TavernProtocolError();
     return exchange(
       fetchLike,
@@ -173,7 +173,7 @@ export function createMemorySettingsApiMethods(deps: {
       { "Content-Type": "application/json", "x-csrf-token": csrfToken },
       body,
     );
-  };
+  }
   return {
     async readMemoryCollectionPreference(): Promise<TavernMemoryCollectionPreferenceV1> {
       return exchange(fetchLike, "GET", "/api/tavern/v1/settings/memory-collection", 200, checkCollection);

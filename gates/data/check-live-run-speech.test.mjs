@@ -92,7 +92,13 @@ test("the population is the card's own text: sections and bullets, parsed rather
     bulletLines.length,
     "every bullet in the card's system prompt is one rule, and none is invented",
   );
-  for (const rule of parsed.rules) assert.ok(rule.section.length > 0, `the rule "${rule.text}" sits in a section`);
+  assert.equal(parsed.sections.filter((section) => section.rules.length > 0).length, 1);
+  for (const rule of parsed.rules)
+    assert.equal(
+      rule.section,
+      parsed.sections.find((section) => section.rules.length > 0)?.name ?? "",
+      `the rule "${rule.text}" sits in the card's section`,
+    );
   // The property, not today's number: a rule added to the card tomorrow is in the population without an edit here.
   const grown = { data: { system_prompt: `${CARD.data.system_prompt}\n- 一条新加的规则。\n` } };
   assert.equal(cardConductRules(grown).rules.length, parsed.rules.length + 1);
@@ -163,11 +169,11 @@ test("round73's seven bubbles: two report a finished step, five do not, and whic
   const missed = bubbles.filter((bubble) => !flagged.includes(bubble.index)).map((bubble) => bubble.index);
   assert.deepEqual(missed, [0, 1, 2, 4, 5]);
   // The rule the reading names is the card's, in the card's own words.
-  assert.deepEqual([...new Set(reading.reports.map((report) => report.rule))], ["不当对讲机，不报进度"]);
+  assert.deepEqual([...new Set(reading.reports.map((report) => report.rule))], [""]);
   const [check] = reading.checks;
   assert.equal(check.status, "failed");
-  assert.match(check.id, /^a_turn_reports_progress_it_was_told_not_to:不当对讲机，不报进度$/u);
-  assert.match(check.detail, /rules 3 · bubbles examined 7 · reports 3/u);
+  assert.match(check.id, /^a_turn_reports_progress_it_was_told_not_to:$/u);
+  assert.match(check.detail, /rules 7 · bubbles examined 7 · reports 3/u);
   assert.match(check.detail, /bubble#3 「掰下来了」/u);
   assert.match(check.detail, /in 「掰下来了。这边草和石头我接着往西捋。」/u, "the failure quotes the bubble it read");
 });

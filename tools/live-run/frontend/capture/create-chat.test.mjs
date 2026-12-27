@@ -38,10 +38,7 @@ import { createChat, REPO_ROOT } from "./common.cjs";
  * used to sit at `tools/shots`, and the three `..` that were right there name `tools/` once the kit moved -
  * which is how this premise read stopped finding the panel it guards.
  */
-const PANEL = readFileSync(
-  join(REPO_ROOT, "dialogue-web", "src", "components", "OpeningOptionCard.tsx"),
-  "utf8",
-);
+const PANEL = readFileSync(join(REPO_ROOT, "dialogue-web", "src", "components", "OpeningOptionCard.tsx"), "utf8");
 const SHELL = readFileSync(
   join(REPO_ROOT, "dialogue-web", "src", "components", "ComposedReferenceGameApp.tsx"),
   "utf8",

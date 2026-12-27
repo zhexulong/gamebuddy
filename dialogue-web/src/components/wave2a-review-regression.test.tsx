@@ -14,7 +14,7 @@ import { SurfaceDrafts } from "./surface-drafts";
 
 const HERE = import.meta.dirname;
 
-test("platform-problem card keeps its retry action wired to a root refresh", () => {
+void test("platform-problem card keeps its retry action wired to a root refresh", () => {
   const source = readFileSync(join(HERE, "ComposedReferenceGameApp.tsx"), "utf8");
   assert.match(source, /const retryPlatformProblemView = \(\): void => \{/u);
   assert.match(source, /const refreshed = await readShellRoot\(composedApiRef\.current\);/u);
@@ -27,7 +27,7 @@ test("platform-problem card keeps its retry action wired to a root refresh", () 
   assert.match(branch, /labels\(\)\.problemRetryRead/u);
 });
 
-test("world book panel keeps its heading and shows loading text while loading in both locales", () => {
+void test("world book panel keeps its heading and shows loading text while loading in both locales", () => {
   for (const locale of ["en", "zh-CN"] as const) {
     const character = characterLabels(locale);
     const html = renderToStaticMarkup(
@@ -48,7 +48,7 @@ test("world book panel keeps its heading and shows loading text while loading in
   }
 });
 
-test("action policy summary uses the dedicated all-allowed key in both locales", () => {
+void test("action policy summary uses the dedicated all-allowed key in both locales", () => {
   for (const locale of ["en", "zh-CN"] as const) {
     const labels = messages(locale);
     assert.equal(actionPolicySummaryText(0, 0, labels), labels.gameSettingsActionPolicyNonePublished);

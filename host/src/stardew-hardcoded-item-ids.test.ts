@@ -222,6 +222,48 @@ const EXEMPTIONS: readonly Exemption[] = Object.freeze([
     reason: "engine-special item or single Mod handler switch; anchored by its own handler tests",
   }),
   Object.freeze({
+    file: "integrations/stardew/PairedCompanionAdvancedFarmSetup.cs",
+    literal: "(O)621",
+    reason:
+      "declarative paired-run advanced-farm scenario kit provisioning; the runtime reads the live rows after setup",
+  }),
+  Object.freeze({
+    file: "integrations/stardew/PairedCompanionAdvancedFarmSetup.cs",
+    literal: "(O)645",
+    reason:
+      "declarative paired-run advanced-farm scenario kit provisioning; the runtime reads the live rows after setup",
+  }),
+  Object.freeze({
+    file: "integrations/stardew/PairedCompanionAdvancedFarmSetup.cs",
+    literal: "(BC)8",
+    reason:
+      "declarative paired-run advanced-farm scenario kit provisioning; the runtime reads the live rows after setup",
+  }),
+  Object.freeze({
+    file: "integrations/stardew/PairedCompanionAdvancedFarmSetup.cs",
+    literal: "(O)474",
+    reason:
+      "declarative paired-run advanced-farm scenario kit provisioning; the runtime reads the live rows after setup",
+  }),
+  Object.freeze({
+    file: "integrations/stardew/PairedCompanionAdvancedFarmSetup.cs",
+    literal: "(O)335",
+    reason:
+      "declarative paired-run advanced-farm scenario kit provisioning; the runtime reads the live rows after setup",
+  }),
+  Object.freeze({
+    file: "integrations/stardew/PairedCompanionAdvancedFarmSetup.cs",
+    literal: "(O)336",
+    reason:
+      "declarative paired-run advanced-farm scenario kit provisioning; the runtime reads the live rows after setup",
+  }),
+  Object.freeze({
+    file: "integrations/stardew/PairedCompanionAdvancedFarmSetup.cs",
+    literal: "(O)338",
+    reason:
+      "declarative paired-run advanced-farm scenario kit provisioning; the runtime reads the live rows after setup",
+  }),
+  Object.freeze({
     file: "integrations/stardew/PairedCompanionWorkshopSetup.cs",
     literal: "(BC)12",
     reason: "engine-special item or single Mod handler switch; anchored by its own handler tests",

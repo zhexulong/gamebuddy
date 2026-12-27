@@ -408,9 +408,9 @@ const en = {
     "Uses the local Xenova/bge-small-zh-v1.5 (q8, ~24 MB) model. On first use it downloads once to the shared cache (%LOCALAPPDATA%\GameBuddy\data\models). If offline, download fails, or switched off, search falls back to keyword/FTS without blocking play.",
   embeddingUnavailable: "Semantic memory search settings are unavailable.",
   memoryCollectionSettings: "Long-term memory collection",
-  memoryCollectionHint: "Controls whether session reflection saves new memories and notes to local context.db.",
+  memoryCollectionHint: "Controls whether reflection saves new memories and notes to local context.db.",
   memoryCollectionSwitchLabel: "Allow saving new long-term memories",
-  memoryCollectionAcceptedStatus: "Consented — session reflection may save new memories locally.",
+  memoryCollectionAcceptedStatus: "Consented — reflection may save new memories locally.",
   memoryCollectionRevokedStatus:
     "Withdrawn — reflection pauses new writes. Existing memories remain readable and exportable.",
   memoryCollectionUnavailable: "Memory collection consent settings are unavailable.",

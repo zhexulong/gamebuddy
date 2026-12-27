@@ -193,7 +193,9 @@ test("a run against the wrong fixture is blocked rather than judged", () => {
 });
 
 test("the wrong speaker fails G3", () => {
-  const verdict = judgeDialogueStream(streamResult([dialogueFact("npc_dialogue_900_1", ["a", "b"], { speaker: "Pierre" })]));
+  const verdict = judgeDialogueStream(
+    streamResult([dialogueFact("npc_dialogue_900_1", ["a", "b"], { speaker: "Pierre" })]),
+  );
   assert.equal(verdict.state, "blocked");
   assert.match(verdict.reason, /g3/);
 });

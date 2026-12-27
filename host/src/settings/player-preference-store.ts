@@ -491,7 +491,12 @@ const STORED_PLAYER_PREFERENCE_KEYS = [
   "paced",
   "gamePromptAddition",
   "appearance",
+  "brandIconVariant",
   "uiLocale",
+  "localEmbeddingEnabled",
+  "memoryCollectionConsent",
+  "memoryCollectionDecidedAtMs",
+  "autoCurateMemories",
   "samplingTemperature",
 ] as const;
 
@@ -501,14 +506,13 @@ function validateStored(value: unknown): StoredPlayerPreference {
   const hasMemoryCollectionConsent = record(value) && Object.hasOwn(value, "memoryCollectionConsent");
   const hasMemoryCollectionDecidedAtMs = record(value) && Object.hasOwn(value, "memoryCollectionDecidedAtMs");
   const hasAutoCurateMemories = record(value) && Object.hasOwn(value, "autoCurateMemories");
-  const expectedKeys = [
-    ...STORED_PLAYER_PREFERENCE_KEYS,
-    ...(hasLocalEmbeddingEnabled ? ["localEmbeddingEnabled"] : []),
-    ...(hasBrandIconVariant ? ["brandIconVariant"] : []),
-    ...(hasMemoryCollectionConsent ? ["memoryCollectionConsent"] : []),
-    ...(hasMemoryCollectionDecidedAtMs ? ["memoryCollectionDecidedAtMs"] : []),
-    ...(hasAutoCurateMemories ? ["autoCurateMemories"] : []),
-  ];
+  const optionalStoredKeyPresent: Record<string, boolean> = {
+    brandIconVariant: hasBrandIconVariant,
+    localEmbeddingEnabled: hasLocalEmbeddingEnabled,
+    memoryCollectionConsent: hasMemoryCollectionConsent,
+    memoryCollectionDecidedAtMs: hasMemoryCollectionDecidedAtMs,
+    autoCurateMemories: hasAutoCurateMemories,
+  };
   if (
     !record(value) ||
     value.schemaVersion !== PLAYER_PREFERENCE_SCHEMA_VERSION ||
@@ -531,7 +535,10 @@ function validateStored(value: unknown): StoredPlayerPreference {
     (hasMemoryCollectionDecidedAtMs && !isDecisionTimeOrNull(value.memoryCollectionDecidedAtMs)) ||
     (hasAutoCurateMemories && typeof value.autoCurateMemories !== "boolean") ||
     !isSamplingTemperature(value.samplingTemperature) ||
-    !hasExactKeys(value, expectedKeys)
+    !hasExactKeys(
+      value,
+      STORED_PLAYER_PREFERENCE_KEYS.filter((key) => optionalStoredKeyPresent[key] ?? true),
+    )
   )
     throw new Error("invalid_player_preference_store");
 

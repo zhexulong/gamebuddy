@@ -407,6 +407,23 @@ async function copyVerifiedWindowsReparseInspector({ closureRoot, config }) {
   return destinationRoot;
 }
 
+async function copyVerifiedWindowsNativeHelper({ closureRoot, config }) {
+  if (process.platform !== "win32") return undefined;
+  const descriptor = config.windowsNativeHelper;
+  if (descriptor === undefined) throw new Error("windows_native_helper_descriptor_missing");
+  const verified = await verifyWindowsNativeHelperPair({
+    root: resolve(windowsNativeHelperBuildRoot, ".."),
+    descriptor: { ...descriptor, destination: "win-x64" },
+  });
+  const destinationRoot = resolve(closureRoot, descriptor.destination.replaceAll("/", sep));
+  await mkdir(destinationRoot, { recursive: true });
+  for (const name of [descriptor.helper, descriptor.manifest]) {
+    await copyFile(resolve(verified.pairRoot, name), resolve(destinationRoot, name));
+  }
+  await verifyWindowsNativeHelperPair({ root: closureRoot, descriptor });
+  return destinationRoot;
+}
+
 async function resolveStagedWindowsReparseInspectorAdapter(stagingRoot) {
   const adapter = resolve(stagingRoot, "windows-reparse-inspector", "index.js");
   try {
@@ -511,23 +528,19 @@ async function buildComposedProductionArtifact({
   const stagingRoot = resolve(hostRoot, ".tmp", "build-staging", `.dist-production-emitted-${process.pid}-${buildId}`);
   const closureRoot = resolve(hostRoot, ".tmp", "build-staging", `.dist-production-closure-${process.pid}-${buildId}`);
   const browserStagingRoot = resolve(browserStagingParent, buildId);
-  // The emitted `windows-reparse-inspector/index.js` resolves its helper pair
-  // REPOSITORY-RELATIVE from its own location (`hostRoot` = two directory
-  // levels up, `repositoryRoot` = one more). When staging sat directly under
-  // the host root this resolved to the real repository. Since staging moved
-  // under `host/.tmp/build-staging/` (eb5584a) the emitted module's
-  // repository root is `host/.tmp`, so its `host/native/...` helper path is
-  // nonexistent and Vite's config load fails with
-  // `windows_reparse_inspection_unavailable`. The build stages a mirror of
-  // the verified helper pair at exactly that location so the emitted adapter
-  // keeps working unchanged; the mirror is removed with the other private
-  // roots so no other build can observe it.
+  // The emitted `windows-reparse-inspector/index.js` mints its build-only
+  // capability from the unified Rust helper pair under the `hostRoot`
+  // derived two directory levels above its own staged location. Since staging
+  // moved under `host/.tmp/build-staging/` (eb5584a) the emitted module's
+  // hostRoot is `host/.tmp/build-staging`, so it resolves
+  // `native-rs/gamebuddy-win-helper/.dist/win-x64` there and Vite's config
+  // load fails with `windows_reparse_inspection_unavailable` unless the
+  // verified Rust helper pair is mirrored at that exact location. The mirror
+  // is removed with the other private roots so no other build can observe it.
   const stagingInspectorMirrorRoot = resolve(
     dirname(stagingRoot),
-    "..",
-    "host",
-    "native",
-    "windows-reparse-inspector",
+    "native-rs",
+    "gamebuddy-win-helper",
     ".dist",
     "win-x64",
   );
@@ -552,27 +565,25 @@ async function buildComposedProductionArtifact({
       await buildWindowsReparseInspector();
       const config = await readArtifactConfig(hostRoot);
       if (config.windowsReparseInspector === undefined) throw new Error("windows_reparse_inspector_descriptor_missing");
-      const verifiedInspectorPair = await verifyBuiltWindowsReparseInspector(config.windowsReparseInspector);
-      // Mirror the verified helper pair at the repository-relative location the
+      await verifyBuiltWindowsReparseInspector(config.windowsReparseInspector);
+      if (config.windowsNativeHelper === undefined) throw new Error("windows_native_helper_descriptor_missing");
+      await buildWindowsNativeHelperRs();
+      const verifiedNativeHelperPair = await verifyWindowsNativeHelperPair({
+        root: resolve(windowsNativeHelperBuildRoot, ".."),
+        descriptor: { ...config.windowsNativeHelper, destination: "win-x64" },
+      });
+      // Mirror the verified Rust helper pair at the host-relative location the
       // emitted adapter derives from its own module path (see staging comment
-      // above). Only the build-time helper is mirrored; the published launch
-      // closure copy happens later through copyVerifiedWindowsReparseInspector.
+      // above). The emitted adapter re-checks the pair manifest digest before
+      // minting a capability; the mirror is byte-identical to the pair that
+      // just passed verifyWindowsNativeHelperPair.
       await mkdir(stagingInspectorMirrorRoot, { recursive: true });
-      for (const name of [config.windowsReparseInspector.helper, config.windowsReparseInspector.manifest]) {
-        await copyFile(resolve(verifiedInspectorPair.pairRoot, name), resolve(stagingInspectorMirrorRoot, name));
+      for (const name of [config.windowsNativeHelper.helper, config.windowsNativeHelper.manifest]) {
+        await copyFile(resolve(verifiedNativeHelperPair.pairRoot, name), resolve(stagingInspectorMirrorRoot, name));
       }
-      // The mirror is byte-identical to the pair that just passed
-      // verifyBuiltWindowsReparseInspector, and the emitted adapter re-checks
-      // the manifest digest itself before minting a capability, so no second
-      // descriptor-layout verify is needed here (the descriptor's destination
-      // describes the published closure layout, not the staging mirror).
       await buildWindowsStardewFolderPicker();
       if (config.windowsStardewFolderPicker === undefined) throw new Error("windows_stardew_folder_picker_descriptor_missing");
       await verifyWindowsStardewFolderPickerPair({ root: resolve(windowsStardewFolderPickerBuildRoot, ".."), descriptor: { ...config.windowsStardewFolderPicker, destination: "win-x64" } });
-      if (config.windowsNativeHelper !== undefined) {
-        await buildWindowsNativeHelperRs();
-        await verifyWindowsNativeHelperPair({ root: resolve(windowsNativeHelperBuildRoot, ".."), descriptor: { ...config.windowsNativeHelper, destination: "win-x64" } });
-      }
     }
     const invocation = await resolveTypeScriptInvocation({ project: "tsconfig.production.json" });
     await runChild({ ...invocation, args: [...invocation.args, "--outDir", stagingRoot] });
@@ -597,6 +608,7 @@ async function buildComposedProductionArtifact({
       entryRoots: [...config.entryRoots, ...config.verificationRoots, config.bundledRuntime.bootstrapPath],
     });
     await copyVerifiedWindowsReparseInspector({ closureRoot, config });
+    await copyVerifiedWindowsNativeHelper({ closureRoot, config });
     const copiedBrowserRoot = await copyVerifiedBrowserTree({
       browserRoot: browserStagingRoot,
       closureRoot,

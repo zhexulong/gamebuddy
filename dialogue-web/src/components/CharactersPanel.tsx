@@ -1007,6 +1007,7 @@ export function CharactersPanel({
             role="tablist"
             aria-label={labels.charactersNavCharacter}
             data-characters-nav
+            tabIndex={0}
             onKeyDown={moveBetweenTabs}
           >
             {CHARACTERS_TABS.map((tab) => (

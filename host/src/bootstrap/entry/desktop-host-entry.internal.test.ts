@@ -164,6 +164,10 @@ test("Host bootstrap reaches private composition construction for a valid root a
       { recursive: true },
     );
     await cp(
+      resolve(sourceDirectory, "..", "..", "windows-native-helper-manifest.js"),
+      join(generationRoot, "windows-native-helper-manifest.js"),
+    );
+    await cp(
       resolve(sourceDirectory, "..", "..", "strict-json-reader.js"),
       join(generationRoot, "strict-json-reader.js"),
     );
@@ -205,6 +209,14 @@ test("Host bootstrap reaches private composition construction for a valid root a
       join(generationRoot, "desktop-presentation-handoff.internal.js"),
     );
     await cp(
+      resolve(sourceDirectory, "..", "..", "desktop-bootstrap-renewal.internal.js"),
+      join(generationRoot, "desktop-bootstrap-renewal.internal.js"),
+    );
+    await cp(
+      resolve(sourceDirectory, "..", "..", "windows-native-helper-client.js"),
+      join(generationRoot, "windows-native-helper-client.js"),
+    );
+    await cp(
       resolve(sourceDirectory, "..", "..", "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
       join(generationRoot, "bootstrap", "wire", "desktop-host-exit-record.internal.js"),
     );
@@ -218,8 +230,8 @@ test("Host bootstrap reaches private composition construction for a valid root a
     // the entry's own directory, which mirrored the defect rather than the artifact, so
     // no assertion here could ever have observed it.
     await cp(
-      resolve(packageRoot, "native", "windows-reparse-inspector", ".dist", "win-x64"),
-      join(generationRoot, "native", "windows-reparse-inspector", "win-x64"),
+      resolve(packageRoot, "dist-test", "native", "windows-native-helper", "win-x64"),
+      join(generationRoot, "native", "windows-native-helper", "win-x64"),
       { recursive: true },
     );
 

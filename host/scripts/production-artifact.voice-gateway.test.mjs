@@ -117,6 +117,7 @@ async function withProductionPublisherProbe(run) {
     // `ERR_MODULE_NOT_FOUND ... .voice-production-probe-…/check-release-persona-hygiene.mjs` the first time
     // the script phase ever ran.
     for (const helper of [
+      "build-windows-native-helper-rs.mjs",
       "production-artifact-esm-resolution-probe.mjs",
       "voice-artifact-fixture-publisher.mjs",
       "production-artifact-closure-staging.mjs",

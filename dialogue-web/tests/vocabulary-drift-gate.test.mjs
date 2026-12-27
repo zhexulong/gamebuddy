@@ -60,7 +60,7 @@
  *    snapshot projecting either refused as protocol corruption and the surface went quiet.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -199,9 +199,45 @@ function authorityFileOf(locator) {
  * frozen list are the same vocabulary - the second is what such a union is derived FROM - so one
  * reading serves both.
  */
+function spreadLiteralValues(spread, sourceFile) {
+  const expression = spread.expression;
+  if (ts.isPropertyAccessExpression(expression) && ts.isIdentifier(expression.expression)) {
+    const namespace = expression.expression.text;
+    const exported = expression.name.text;
+    const found = [];
+    for (const statement of sourceFile.statements) {
+      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+      const bindings = statement.importClause?.namedBindings;
+      if (bindings === undefined || !ts.isNamespaceImport(bindings) || bindings.name.text !== namespace) continue;
+      const resolved = join(dirname(sourceFile.fileName), statement.moduleSpecifier.text.replace(/\.js$/u, ".ts"));
+      if (!existsSync(resolved)) continue;
+      for (const declaration of declarationsNamed(sourceOf(resolved), exported)) {
+        const literals = literalValues(declaration);
+        found.push(...(literals.length > 0 ? literals : stringValues(declaration)));
+      }
+    }
+    return found;
+  }
+  if (ts.isIdentifier(expression)) {
+    const found = [];
+    for (const declaration of declarationsNamed(sourceFile, expression.text)) {
+      const literals = literalValues(declaration);
+      found.push(...(literals.length > 0 ? literals : stringValues(declaration)));
+    }
+    return found;
+  }
+  return [];
+}
+
 function membersOf(scope) {
+  const sourceFile = scope.getSourceFile();
   const literals = literalValues(scope);
-  return literals.length > 0 ? literals : stringValues(scope);
+  const spreads = [];
+  walk(scope, (inner) => {
+    if (ts.isSpreadElement(inner)) spreads.push(...spreadLiteralValues(inner, sourceFile));
+  });
+  const all = [...literals, ...spreads];
+  return all.length > 0 ? all : stringValues(scope);
 }
 
 function sourceOf(file) {

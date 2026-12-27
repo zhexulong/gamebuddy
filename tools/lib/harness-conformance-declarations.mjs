@@ -22,7 +22,7 @@ export const AUDIT_WITHOUT_SELF_REPORT = Object.freeze([
   "audit-stardew-open-ground-claims.mjs",
   "audit-stardew-scene-kind-projection.mjs",
   "audit-stardew-state-coverage.mjs",
-  "audit-stardew-test-shape.mjs",
+  "audit-stardew-test-shape.mjs", "check-async-slot-exit-coverage.mjs",
   "audit-totality.mjs",
 ]);
 
@@ -1301,7 +1301,7 @@ export const GATES_WITHOUT_FALSIFIER = Object.freeze([
       "field or the engine stops declaring the property; a `not_measured` verdict names an instance case, from run data " +
       "(`the Furniture at (6,6)`) or from the engine's closed values; and a zero population is blocked rather than green. " +
       "Its default run prints the population line, one line per finding and a `{gate, population, checks[]}` report",
-  }, { gate: "check-async-slot-exit-coverage.mjs", reason: "falsifier: gates/stardew/check-async-slot-exit-coverage.test.mjs" },
+  },
   {
     gate: "check-stardew-crop-row-derivation.mjs",
     reason:

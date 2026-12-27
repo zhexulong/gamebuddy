@@ -54,6 +54,7 @@ test("player preference defaults to unconfigured and projects one record with ex
       paced: false,
       gamePromptAddition: "",
       appearance: "system" as const,
+      autoCurateMemories: false,
       brandIconVariant: "core" as const,
       uiLocale: null,
       localEmbeddingEnabled: true,
@@ -68,6 +69,7 @@ test("player preference defaults to unconfigured and projects one record with ex
     assert.equal(updated.locale, "zh-CN");
     assert.deepEqual(Object.keys(updated).sort(), [
       "appearance",
+      "autoCurateMemories",
       "brandIconVariant",
       "consent",
       "decidedAtMs",

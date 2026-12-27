@@ -257,6 +257,7 @@
     "check:vendor-patches-apply": "node gates/arch/check-vendor-patches-apply.mjs",
     "check:vendored-bundle-leaks": "node gates/arch/check-vendored-bundle-leaks.mjs",
     "check:viewport-population": "node gates/product/check-viewport-population.mjs",
+    "check:windows-spawn-env-sane": "node gates/meta/check-windows-spawn-env-sane.mjs",
     "check:workflow-expressions": "node gates/meta/check-workflow-expressions.mjs",
     "check:workflow-step-shape": "node gates/meta/check-workflow-step-shape.mjs",
     "check:workspace-debris": "node tools/scripts/check-workspace-debris.mjs",

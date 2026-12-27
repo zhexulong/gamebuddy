@@ -37,7 +37,7 @@ function fetchReturning(status: number, body: unknown): typeof fetch {
   }) as typeof fetch;
 }
 
-test("shell maintenance message parts linkify only GameBuddy GitHub URLs", () => {
+void test("shell maintenance message parts linkify only GameBuddy GitHub URLs", () => {
   const parts = shellMaintenanceMessageParts(
     "A new version is ready: https://github.com/zhexulong/gamebuddy/releases/tag/v1.2.3. Open it.",
   );
@@ -55,7 +55,7 @@ test("shell maintenance message parts linkify only GameBuddy GitHub URLs", () =>
   ]);
 });
 
-test("shell maintenance errors are classified by status, code, and network shape", () => {
+void test("shell maintenance errors are classified by status, code, and network shape", () => {
   assert.equal(
     classifyShellMaintenanceError(new GameSurfaceApiError("shell_control_unavailable", 503)).state,
     "unavailable",
@@ -76,7 +76,7 @@ test("shell maintenance errors are classified by status, code, and network shape
   assert.equal(classifyShellMaintenanceError(new GameSurfaceApiError("conflict", 409)).state, "failed");
 });
 
-test("check-update surfaces returned message and release link, and 409 returns the attached outcome", async () => {
+void test("check-update surfaces returned message and release link, and 409 returns the attached outcome", async () => {
   const labels = messages("en");
   const update = await runShellMaintenanceAction("check-update", coordinatorFor(), labels, {
     fetchLike: fetchReturning(200, {
@@ -103,7 +103,7 @@ test("check-update surfaces returned message and release link, and 409 returns t
   assert.equal(shellMaintenanceNoticeText(attached, labels), labels.shellMaintenanceAttachedExternalHost);
 });
 
-test("open-diagnostics reports accepted and completed outcomes honestly", async () => {
+void test("open-diagnostics reports accepted and completed outcomes honestly", async () => {
   const labels = messages("en");
   const accepted = await runShellMaintenanceAction("open-diagnostics", coordinatorFor(), labels, {
     fetchLike: fetchReturning(202, { ok: true, action: "open-diagnostics", status: "accepted" }),
@@ -118,7 +118,7 @@ test("open-diagnostics reports accepted and completed outcomes honestly", async 
   assert.equal(completed.message, labels.shellMaintenanceDiagnosticsOpened);
 });
 
-test("503, 404, and network failures become named error states with player sentences", async () => {
+void test("503, 404, and network failures become named error states with player sentences", async () => {
   const labels = messages("en");
   const unavailable = await runShellMaintenanceAction("check-update", coordinatorFor(), labels, {
     fetchLike: fetchReturning(503, { ok: false, code: "shell_control_unavailable" }),
@@ -148,7 +148,7 @@ test("503, 404, and network failures become named error states with player sente
   assert.equal(shellMaintenanceNoticeText(network, labels), labels.shellMaintenanceNetwork);
 });
 
-test("ShellMaintenanceSection renders a compact section with both quiet controls", () => {
+void test("ShellMaintenanceSection renders a compact section with both quiet controls", () => {
   for (const locale of ["en", "zh-CN"] as const) {
     const labels = messages(locale);
     const html = renderToStaticMarkup(

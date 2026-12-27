@@ -7,7 +7,7 @@ import { buildChatImportNotice } from "./ChatImportButton";
 
 const REQUEST_ID = "A".repeat(43);
 
-test("multi-file import notice names each failed file and its reason", () => {
+void test("multi-file import notice names each failed file and its reason", () => {
   const labels = messages("en");
   const notice = buildChatImportNotice(
     {
@@ -31,7 +31,7 @@ test("multi-file import notice names each failed file and its reason", () => {
   assert.ok(notice.text.includes(labels.chatsImportBatchFailedFiles.replace("{{failures}}", "").trim()));
 });
 
-test("post-import reread failure is surfaced on the notice instead of swallowed", () => {
+void test("post-import reread failure is surfaced on the notice instead of swallowed", () => {
   const labels = messages("en");
   const notice = buildChatImportNotice(
     {
@@ -50,7 +50,7 @@ test("post-import reread failure is surfaced on the notice instead of swallowed"
   assert.ok(notice.text.includes(labels.chatsImportRefreshFailed));
 });
 
-test("importChatFile surfaces a validated RFC problem error with its code", async () => {
+void test("importChatFile surfaces a validated RFC problem error with its code", async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () =>
@@ -79,7 +79,7 @@ test("importChatFile surfaces a validated RFC problem error with its code", asyn
   }
 });
 
-test("importChatFile refuses a non-JSON failure body as a protocol error", async () => {
+void test("importChatFile refuses a non-JSON failure body as a protocol error", async () => {
   const original = globalThis.fetch;
   try {
     globalThis.fetch = async () =>
