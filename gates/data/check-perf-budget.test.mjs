@@ -1,7 +1,7 @@
 /**
- * The scaling gate's own checks: the decider it uses, and the measurement it decides on.
+ * The scaling section's own checks: the decider it uses, and the measurement it decides on.
  *
- * Nothing here spawns the bench suite - that is what the gate itself does, and a falsifier that
+ * Nothing here spawns the bench suite - that is what the gate's `--scaling` mode does, and a falsifier that
  * re-ran it would be as slow as the thing it gates. The decider is a pure function, so it is driven
  * directly with readings of every rejected shape; and the measurement is driven with two closures
  * over the same axis, one linear and one genuinely quadratic, so the pair of them proves the
@@ -10,12 +10,12 @@
  * red-proof: inject  a nested loop over the input in one measured closure (linear vs n^2 on the same
  *                    axis) -> the quadratic pair reads outside the declared band and the gate's
  *                    decider names its case, while the linear pair stays inside
- *                    (tools/check-perf-scaling.test.mjs)
+ *                    (gates/data/check-perf-budget.test.mjs)
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { evaluateScaling } from "./check-perf-scaling.mjs";
+import { evaluateScaling } from "./check-perf-budget.mjs";
 import { measureRatio } from "../../tools/perf/harness.mjs";
 
 const BAND = Object.freeze({ min: 1.2, max: 3.2, reason: "doubling the input must cost less than 3.2x" });

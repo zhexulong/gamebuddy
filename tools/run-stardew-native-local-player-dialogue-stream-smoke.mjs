@@ -9,13 +9,13 @@
  * report carries more than the first page. Reading the page stack could never satisfy that, which is exactly why
  * the Mod drives the game's own pager.
  *
- * The result is emitted in the shape `tools/check-stardew-dialogue-stream.mjs` reads, so an INDEPENDENT checker can
+ * The result is emitted in the shape `gates/stardew/check-stardew-dialogue-autonomy.mjs --stream` reads, so an INDEPENDENT checker can
  * re-judge the same evidence instead of trusting this runner's own verdict.
  */
 import { connectNativeLocalClient, readNativeClientConfig } from "./lib/stardew-native-smoke-harness-v1.mjs";
 import { loadHostTestModule } from "./lib/host-test-module.mjs";
 import { runTalkToNpcSmoke } from "./run-stardew-native-local-player-talk-to-npc-smoke.mjs";
-import { dialoguePayloadOf } from "../gates/stardew/check-stardew-dialogue-stream.mjs";
+import { dialoguePayloadOf } from "../gates/stardew/check-stardew-dialogue-autonomy.mjs";
 
 const DIALOGUE_KIND = "npc_dialogue_presented";
 

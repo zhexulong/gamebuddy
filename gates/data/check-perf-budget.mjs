@@ -140,6 +140,14 @@
  *
  *   node tools/check-perf-budget.mjs --turn-waste-only        # just the turn account
  *
+ * SCALING. The same entry point also holds the machine-independent shape gate (`--scaling`): every bench file runs as a
+ * size pair in its own process and its ratio must stay in the band the case declares. A band is a claim about how cost
+ * follows input (linear vs quadratic) rather than a number about the box, so it needs no recorded baseline and no quiet
+ * machine. `--scaling` is its own mode: it compares nothing against tools/perf/baseline.json.
+ *
+ *   node tools/check-perf-budget.mjs --scaling                 # run every bench file as a pair and check its band
+ *   node tools/check-perf-budget.mjs --scaling --json          # machine-readable runs and findings
+ *
  * red-proof: fixture  a saved suite reading with `admission.action/large` at 215.72 µs/op against the recorded 107.86
  *                     -> `perf_budget_failed slow=1 ... +100.0%`, exit 1 (tools/perf/budget.test.mjs)
  * red-proof: fixture  a bundle whose `harvest_crop` duration is doubled -> `action_pace_above_native_floor:harvest_crop:`
@@ -157,6 +165,9 @@
  * red-proof: fixture  one byte changed in an input the artifact's manifest records ->
  *                     `perf_budget_not_measured:artifact_stale:artifact_content_mismatch:<the input>` naming its mtime,
  *                     the artifact's build stamp and `worktree=modified`, exit 1 (tools/perf/artifact-readiness.test.mjs)
+ * red-proof: inject  a ratio outside its band (an injected quadratic closure over the measured axis) ->
+ *                     `perf_scaling_failed findings=1 ...` with `perf_scaling_ratio_out_of_band:<case>` naming the
+ *                     case, both sizes, the ratio and the band (gates/data/check-perf-budget.test.mjs)
  */
 
 export const gateDeclaration = {
@@ -179,6 +190,7 @@ import {
 import { compareProgramPace, measureProgramPace, renderProgramPace } from "../../tools/lib/program-pace.mjs";
 import { compareTurnWaste, measureTurnWaste, renderTurnWaste } from "../../tools/lib/turn-waste.mjs";
 import { assessBenchmarkArtifact } from "../../tools/perf/artifact-readiness.mjs";
+import { PERF_SCALING_ENV } from "../../tools/perf/harness.mjs";
 import { benchFiles, caseResults, runSuite } from "../../tools/perf/run-benchmarks.mjs";
 import { runWhenEntry } from "../../tools/scripts/cli-entry.mjs";
 import { repositoryRoot as findRepositoryRoot } from "../../tools/lib/repository-root.mjs";
@@ -197,6 +209,9 @@ export const BUDGET_TOLERANCE = 0.5;
  * best; see the header for why the spread lives between processes.
  */
 const RECORDING_PROCESSES = 3;
+
+/** One bench file's default: how long a whole --scaling run may take before it is reported as hung. */
+const BENCH_TIMEOUT_MS = 10 * 60_000;
 
 const baselineFor = (root) => join(root, "tools", "perf", "baseline.json");
 const actionPaceBaselineFor = (root) => join(root, "tools", "perf", "action-pace-baseline.json");
@@ -356,7 +371,7 @@ const valueOf = (argv, name) => {
   return index < 0 ? undefined : argv[index + 1];
 };
 
-/** Shared with check-perf-scaling.mjs: one benchmark file population and one case-output parser. */
+/** One benchmark file population and one case-output parser, shared by every perf section. */
 export { benchFiles as benchmarkFiles, caseResults as benchmarkCaseResults };
 
 /** One bench file's process: its case records, or its failing status and captured output. */
@@ -560,8 +575,129 @@ function turnWasteSection({ root, argv }) {
   return rendered.failed;
 }
 
+/**
+ * Every finding a set of scaling runs produces: a reading outside its declared band, a reading with no band, and a
+ * bench file that reported no pair at all. Pure, so the falsifier can drive it with constructed readings and with the
+ * readings a real measurement produced.
+ */
+export function evaluateScaling(runs) {
+  const findings = [];
+  for (const run of runs) {
+    if (run.readings.length === 0) {
+      findings.push({
+        code: "scaling_absent",
+        detail:
+          `${run.file} reported no PERF_SCALING_RESULT: every bench file in the suite must declare the ` +
+          "size axis it scales along, so a case cannot leave this instrument by deleting its pair",
+      });
+      continue;
+    }
+    for (const reading of run.readings) {
+      const where = `${reading.id} in ${run.file}`;
+      const band = reading.band;
+      if (band === undefined || !Number.isFinite(band.min) || !Number.isFinite(band.max) || !(band.min < band.max)) {
+        findings.push({
+          code: "band_not_declared",
+          case: reading.id,
+          detail: `${where} carries no readable band ({ min, max, reason } with min < max)`,
+        });
+        continue;
+      }
+      if (!(reading.multiple > 1)) {
+        findings.push({
+          code: "axis_not_growing",
+          case: reading.id,
+          detail: `${where} declares axis ${String(reading.axis)} but its input does not grow (x${reading.multiple})`,
+        });
+        continue;
+      }
+      if (reading.ratio < band.min || reading.ratio > band.max) {
+        findings.push({
+          code: "ratio_out_of_band",
+          case: reading.id,
+          detail:
+            `${where}: ${reading.multiple}x ${reading.axis} cost ${reading.ratio}x the per-op time, ` +
+            `outside the declared band [${band.min}, ${band.max}] (${band.reason})`,
+        });
+      }
+    }
+  }
+  return findings;
+}
+
+/** One bench file's scaling process: its ratio readings, or its failing status and captured output. */
+function runScalingBenchFile(file, root) {
+  return runBenchmarkFile(file, {
+    root,
+    timeoutMs: BENCH_TIMEOUT_MS,
+    env: { [PERF_SCALING_ENV]: "1" },
+    marker: "PERF_SCALING_RESULT",
+    notRunCode: "perf_scaling_bench_not_run",
+  });
+}
+
+/** The first line a failing scaling bench printed about WHY, rather than only its exit status. */
+function scalingFailureDetail(run) {
+  const lines = `${run.stderr ?? ""}\n${run.stdout ?? ""}`.split("\n").map((line) => line.trim());
+  const named = lines.find(
+    (line) =>
+      ["Error:", "TypeError:", "AssertionError:"].some((prefix) => line.startsWith(prefix)) ||
+      line === "Error" ||
+      line === "TypeError" ||
+      line === "AssertionError" ||
+      line.includes("live_run_artifact_") ||
+      line.includes("✖ "),
+  );
+  return named ?? lines.find((line) => line.length > 0) ?? "the bench printed nothing";
+}
+
+/** The per-case line a reader needs: which axis, both sizes, the ratio, and the band it had to clear. */
+function scalingReadingLine(reading) {
+  const [from, to] = reading.points;
+  const verdict = reading.ratio >= reading.band.min && reading.ratio <= reading.band.max ? "✓" : "✖";
+  return (
+    `${verdict} ${reading.id}: ${reading.multiple}x ${reading.axis} ` +
+    `(${from.value} -> ${to.value}) cost ${reading.ratio}x ` +
+    `(${from.perOpMicros} -> ${to.perOpMicros} µs/op), band [${reading.band.min}, ${reading.band.max}]`
+  );
+}
+
+/** The machine-independent scaling mode: each bench file as a size pair, checked against its declared band. */
+function scalingSection({ root, argv }) {
+  const runs = benchFiles(resolve(root, "tools", "perf")).map((file) => runScalingBenchFile(file, root));
+  const failed = runs.filter((run) => run.status !== 0);
+  const findings = [
+    ...failed.map((run) => ({
+      code: "bench_failed",
+      detail: `${run.file} exited ${String(run.status)}: ${scalingFailureDetail(run)}`,
+    })),
+    ...evaluateScaling(runs.filter((run) => run.status === 0)),
+  ];
+  if (argv.includes("--json")) {
+    process.stdout.write(`${JSON.stringify({ runs, findings }, null, 2)}\n`);
+    return findings.length === 0 ? 0 : 1;
+  }
+  for (const run of runs) for (const reading of run.readings) process.stdout.write(`${scalingReadingLine(reading)}\n`);
+  const pairs = runs.reduce((total, run) => total + run.readings.length, 0);
+  const axes = [...new Set(runs.flatMap((run) => run.readings.map((reading) => reading.axis)))].sort().join(",");
+  if (findings.length === 0) {
+    process.stdout.write(`perf_scaling_ok files=${runs.length} pairs=${pairs} axes=${axes}\n`);
+    return 0;
+  }
+  process.stdout.write(`perf_scaling_failed findings=${findings.length} files=${runs.length} pairs=${pairs}\n`);
+  for (const finding of findings)
+    process.stderr.write(`perf_scaling_${finding.code}:${finding.case ?? ""} ${finding.detail}\n`);
+  process.stderr.write(
+    "fix: a band is a claim about the shape of the operation at two sizes. Widening one without a measurement\n" +
+      "     records the wrong shape; re-measure the pair, state the new ratio and what a quadratic reads, and\n" +
+      "     put both numbers in the case's reason.\n",
+  );
+  return 1;
+}
+
 async function main(argv) {
   const root = resolve(valueOf(argv, "--root") ?? repositoryRoot);
+  if (argv.includes("--scaling")) return scalingSection({ root, argv });
   if (argv.includes("--record-action-pace")) return actionPaceSection({ root, argv }) ? 1 : 0;
   // Each section stands alone for a lane that wants one verdict without paying for the others: the
   // same script, one mode, never a second perf entry point.

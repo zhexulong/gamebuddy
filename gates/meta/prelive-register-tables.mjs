@@ -888,13 +888,6 @@ export const EXEMPTIONS = Object.freeze([
     runsIn: "pnpm check:perf-budget",
   },
   {
-    path: "gates/data/check-perf-scaling.mjs",
-    reason:
-      "installed: drives the bench suite as size pairs in child processes, which needs a built `host/dist-test` · " +
-      "measured findings 6 over 6 files and 0 pairs, both benches refusing `live_run_artifact_stale` at 95dd6efe",
-    runsIn: "pnpm check:perf-scaling",
-  },
-  {
     path: "gates/product/check-persona-example-behaviours.mjs",
     reason:
       "elsewhere: static scan of the card's shipped examples against the sentence that permits or forbids each " +
@@ -1020,14 +1013,9 @@ export const EXEMPTIONS = Object.freeze([
   {
     path: "gates/stardew/check-stardew-dialogue-autonomy.mjs",
     reason:
-      "arguments: takes `<ladder-result.json> [--session <file>]` and judges one run's autonomy, so there must be a " +
-      "run first",
+      "arguments: takes `<ladder-result.json> [--session <file>]` or `--stream <result.json> [--expect-speaker] " +
+      "[--session]` and judges one run's autonomy or dialogue stream, so there must be a run first",
     runsIn: "suite:test:stardew-dialogue-autonomy",
-  },
-  {
-    path: "gates/stardew/check-stardew-dialogue-stream.mjs",
-    reason: "arguments: takes `<result.json> [--expect-speaker] [--session]` and judges one run's dialogue stream",
-    runsIn: "suite:test:stardew-dialogue-stream",
   },
   {
     path: "gates/stardew/check-stardew-discovery-collection-coverage.mjs",
@@ -1080,6 +1068,13 @@ export const EXEMPTIONS = Object.freeze([
     path: "gates/stardew/check-stardew-gameplay-completeness.mjs",
     reason: "arguments: requires `--report <direct-inspector-report.json>`, a report a live lane produces",
     runsIn: "pnpm check:stardew-gameplay-completeness",
+  },
+  {
+    path: "gates/stardew/check-stardew-geometry-coverage.mjs",
+    reason:
+      "elsewhere: static decompiled-tree geometry coverage scan, runs on every push in the CI gates job through " +
+      "`pnpm check:stardew-geometry-coverage`",
+    runsIn: "pnpm check:stardew-geometry-coverage",
   },
   {
     path: "gates/stardew/check-stardew-lifecycle-pins.mjs",

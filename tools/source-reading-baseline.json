@@ -115,7 +115,6 @@
     "gates/stardew/check-stardew-actor-admissibility.mjs",
     "gates/stardew/check-stardew-crop-row-derivation.mjs",
     "gates/stardew/check-stardew-dialogue-autonomy.mjs",
-    "gates/stardew/check-stardew-dialogue-stream.mjs",
     "gates/stardew/check-stardew-discovery-exclusions.mjs",
     "gates/stardew/check-stardew-execution-receipt-field-parity.mjs",
     "gates/stardew/check-stardew-execution-terminal-uniqueness.mjs",

@@ -7,8 +7,7 @@
 // through this gate, not a fixture invented here.
 //
 // red-proof: history  `checkPremises` over the two gates' `213cde50` texts names the deleted module for BOTH gates, with
-//   `missing 2` - and dropping the analyzer from that gate's `reads` loses the second finding, which is why the
-//   inheritance is in the registry and not in a comment.
+//   `missing 2` - the spawned analyzer is discovered from the gate's own spawn table, with no hand-written registry row.
 // red-proof: inject  a registry row whose gate is a hand-written source declaring a path that does not exist reddens
 //   `gate_premise_missing:<gate>:<path>` (the mechanism on its own, without the git history).
 import assert from "node:assert/strict";
@@ -18,7 +17,7 @@ import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkPremises, deriveInputs, inputExists, report } from "./check-gate-premises.mjs";
+import { checkPremises, deriveInputs, deriveSpawnedScripts, inputExists, report } from "./check-gate-premises.mjs";
 import { EXEMPTIONS } from "./check-prelive-gate-registry.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -37,6 +36,7 @@ const GAP_GATE = "tools/check-stardew-observation-gap.mjs";
 /** The same two gates as this tree publishes them, which is what the derived population must still contain. */
 const CONSUMERS_GATE_TODAY = "gates/stardew/check-stardew-observation-consumers.mjs";
 const GAP_GATE_TODAY = "gates/stardew/check-stardew-observation-gap.mjs";
+const ANALYZER = "integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs";
 const DELETED_INPUT = "host/src/snapshot-hud.ts";
 
 function fromHistory(revision, path) {
@@ -107,11 +107,8 @@ test("the deletion commit's own gate text names the file it deleted, for both ga
   // anything at it, so it is not part of that reading. Handing it over anyway reports `gate_premise_gate_missing` - a
   // true fact about the revision and a category error in the question - so the population is the rows that existed then.
   const present = [
-    {
-      gate: "tools/check-stardew-observation-gap.mjs",
-      reads: ["integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs"],
-    },
-    { gate: "tools/check-stardew-observation-consumers.mjs", reads: ["tools/check-snapshot-field-rendering.mjs"] },
+    { gate: "tools/check-stardew-observation-gap.mjs" },
+    { gate: "tools/check-stardew-observation-consumers.mjs" },
   ].filter((row) => {
     try {
       fromHistory(DELETION_COMMIT, row.gate);
@@ -140,36 +137,55 @@ test("the deletion commit's own gate text names the file it deleted, for both ga
   assert.ok(result.inputs > 10, `the population is the whole premise, not one path: examined ${result.inputs}`);
 });
 
-test("the gate that SPAWNS the analyzer inherits its inputs, which is why `reads` is in the registry", () => {
-  const inherited = premisesAt(DELETION_COMMIT, [
-    {
-      gate: "tools/check-stardew-observation-gap.mjs",
-      reads: ["integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs"],
-    },
-  ]);
+test("the gate that SPAWNS the analyzer inherits its inputs automatically, with no hand-written registry row", () => {
+  const inherited = premisesAt(DELETION_COMMIT, [{ gate: "tools/check-stardew-observation-gap.mjs" }]);
   assert.ok(
     inherited.findings.some(
       (finding) => finding.gate === "tools/check-stardew-observation-gap.mjs" && finding.path === DELETED_INPUT,
     ),
-    "the spawner inherits the analyzer's input",
+    "the spawner inherits the analyzer's input from the CLI scripts its own code spawns",
   );
 
-  const withoutInheritance = premisesAt(DELETION_COMMIT, [
-    { gate: "tools/check-stardew-observation-gap.mjs" },
-    { gate: "tools/check-stardew-observation-consumers.mjs", reads: ["tools/check-snapshot-field-rendering.mjs"] },
+  const withoutSpawnInheritance = checkPremises({
+    root: ROOT,
+    registry: [{ gate: "tools/check-planted-plain.mjs" }],
+    read: () => 'export const OWN_INPUT = "host/src/planted-own.ts";',
+    exists: (path) => path === "host/src/planted-own.ts",
+  });
+  assert.deepEqual(withoutSpawnInheritance.findings, [], "a gate with no spawn inherits nothing it did not declare");
+});
+
+test("a spawned CLI script's declared inputs are inherited through a constant or a spawn argument", () => {
+  const gate = "gates/stardew/check-planted-spawn.mjs";
+  const analyzer = "integrations/planted/analyzer.mjs";
+  const sources = new Map([
+    [
+      gate,
+      [
+        'const ANALYSIS = "integrations/planted";',
+        'export function steps() { return [{ args: [`${ANALYSIS}/analyzer.mjs`, "--flag"] }]; }',
+        "spawnSync(process.execPath, steps()[0].args);",
+      ].join("\n"),
+    ],
+    [analyzer, 'export const SPAWN_INPUT = "host/src/planted-spawn-input.ts";\n'],
   ]);
-  assert.ok(
-    !withoutInheritance.findings.some(
-      (finding) => finding.gate === "tools/check-stardew-observation-gap.mjs" && finding.path === DELETED_INPUT,
-    ),
-    "reading only the gate's own text is exactly how this defect survived: its own file names no HUD",
+  const result = checkPremises({
+    root: ROOT,
+    registry: [{ gate }],
+    read: (path) => {
+      if (!sources.has(path)) throw new Error(`ENOENT ${path}`);
+      return sources.get(path);
+    },
+    exists: (path) => path !== "host/src/planted-spawn-input.ts",
+  });
+  assert.deepEqual(
+    result.findings.map((finding) => finding.code),
+    [`gate_premise_missing:${gate}:host/src/planted-spawn-input.ts`],
+    "the spawn target's own declaration is inherited automatically",
   );
-  assert.ok(
-    withoutInheritance.findings.some(
-      (finding) => finding.gate === "tools/check-stardew-observation-consumers.mjs" && finding.path === DELETED_INPUT,
-    ),
-    "the gate whose own file names the input is still caught, so the two cases are told apart",
-  );
+  assert.deepEqual(result.derived[0].modulesRead, [gate, analyzer]);
+  assert.ok(result.derived[0].inputs.includes("host/src/planted-spawn-input.ts"));
+  assert.deepEqual(deriveSpawnedScripts(sources.get(gate)), [analyzer]);
 });
 
 test("a gate that declares no input, a gate that is gone, and an empty registry are all reported", () => {
@@ -237,6 +253,12 @@ test("the real tree passes, and the population is the repository's own gate list
       result.derived.some((row) => row.gate === gate),
       `${gate} left the population; the register is not a sample outside the derived set`,
     );
+  const gap = result.derived.find((row) => row.gate === GAP_GATE_TODAY);
+  assert.ok(gap.modulesRead.includes(ANALYZER), "the analyzer the gap gate spawns is followed without a registry row");
+  assert.ok(
+    gap.inputs.includes("host/src/games/stardew/bridge/snapshot-projection-coverage.ts"),
+    "the spawned analyzer's own declared input reaches the gap gate's premise set",
+  );
 });
 
 test("a split source module reddens the gate that still names the old path", () => {

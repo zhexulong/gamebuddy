@@ -319,11 +319,6 @@
       "because": "`readdirSync(root)` in `listRuns` (gates/stardew/check-action-coverage.mjs) reads whatever the caller hands it: the census names the parameter and not one member of the set, so a root that moved reads as a green over nothing."
     },
     {
-      "gate": "gates/stardew/check-stardew-dialogue-stream.mjs",
-      "class": "unmeasurable",
-      "because": "`readFileSync(path)` reads the result JSON the caller names on argv; the census cannot settle whether it exists, and the gate returns blocked when it cannot be read. What would settle it: the run result artifact."
-    },
-    {
       "gate": "gates/stardew/check-stardew-wia-agent-loop.mjs",
       "class": "unmeasurable",
       "because": "`readFileSync(path.resolve(resultPath), \"utf8\")` reads the result JSON the caller names on argv; the census cannot settle whether it exists, and a missing file throws rather than printing a green. What would settle it: the ladder6 result artifact."
@@ -519,13 +514,6 @@
       "gate": "test:stardew-branch-writeset",
       "class": "unmeasurable",
       "because": "`JSON.parse(await readFile(REGISTER, …))` is the generated writeset register. The census cannot settle whether it exists, and this row is the record: the gate's own verdict when the input is absent is the honest one. What would settle it: the artifact the run names."
-    },
-    {
-      "gate": "test:stardew-dialogue-stream",
-      "class": "unguarded-population",
-      "area": "stardew",
-      "guard": "must print `examined 0` and exit 2 when its scan finds no file: the population is a committed source tree, so zero means the root or the filter moved",
-      "because": "tools/check-stardew-dialogue-stream.test.mjs enumerates a committed source tree it scans and reports the same green over nine hundred members as over none: a filter or a root that moved is indistinguishable from a clean run. The census sees the population and the gate has no zero branch."
     },
     {
       "gate": "test:stardew-discovery-channels",

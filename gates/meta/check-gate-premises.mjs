@@ -9,24 +9,29 @@
  *   tools/check-stardew-observation-consumers.mjs   blocked  missing_input:host/src/snapshot-hud.ts
  *   tools/check-stardew-observation-gap.mjs         failed   ENOENT: host/src/snapshot-hud.ts, from the analyzer it spawns
  *
- * The second one is the reason this file exists rather than a convention. `check-stardew-observation-gap.mjs` contains
- * no reference to the HUD at all - it runs `stardew-action-inventory-reconciliation.mjs`'s CLI, and THAT module reads
- * the deleted path in a default parameter, so the gate inherits a premise from a module it does not name. A registry of
- * "the files each gate reads" written by hand would have listed the first gate and missed the second, which is exactly
- * how the defect survived: nothing declared the input, so nothing could check it.
+ * The second one is the reason this file exists rather than a convention. That gate contains no reference to the HUD
+ * at all - it runs `stardew-action-inventory-reconciliation.mjs`'s CLI, and THAT module reads the deleted path in a
+ * default parameter, so the gate inherits a premise from a module it does not name. A registry of "the files each
+ * gate reads" written by hand would have listed the first gate and missed the second, which is exactly how the defect
+ * survived: nothing declared the input, so nothing could check it.
  *
  * WHY THE POPULATION IS NOW DERIVED (measured 2026-12-07). The hand-kept registry had grown to exactly five rows while
  * the repository published 217 gate scripts, so 212 gates' premises were unchecked - and a registry that says "these
  * five read files" answers a question nobody asked while the other 212 were free to name a path that no longer exists.
  * The population is now `gates/registry.mjs`'s own gate list, filtered to the gates that DECLARE a repository path, and
- * the imports are followed (up to `IMPORT_DEPTH`) so a gate that spawns a CLI or imports a declaration inherits that
- * module's inputs exactly as the hand-written `reads` rows used to spell out.
+ * the imports are followed (up to `IMPORT_DEPTH`). A CLI script a gate spawns is discovered automatically from its
+ * declared constants and `spawnSync`/`execFileSync` arguments, resolved through those constants, and followed the same
+ * way - so a spawner inherits the spawned module's declarations without a hand-written registry row.
  *
  * WHAT A DECLARATION IS, and the three shapes read here:
  *
  *   export const HUD_SOURCE = "host/src/snapshot-hud.ts";      an UPPER_CASE constant holding a repo-relative path
  *   { path: "host/src/fact-brief.ts", audience: COMPANION }    a `path:` key in a declared renderer/table row
  *   export const REQUIRED_INPUTS = Object.freeze([...])        a frozen array of repo-relative paths
+ *
+ * A spawned CLI is discovered the same way a declaration is: a repo-relative `.mjs`/`.cjs`/`.js` path held by a
+ * declared constant (including a template literal resolved through those constants) or passed to `spawnSync`,
+ * `execFileSync`, `execSync`, `spawn` or `execFile`, including a constant or array constant used as an argument.
  *
  * An input added to a gate joins this check without an edit here, and an input deleted from the tree reddens it without
  * an edit either. A glob (`tools/lib/**`) is expanded and must match at least one file: a pattern that matches nothing
@@ -87,21 +92,15 @@ const OPTIONAL_EXTERNAL_MOUNTS = Object.freeze(["design", "ref/external/StardewV
 /** How far an import chain is followed: a gate, the declarations it imports, and the declarations those import. */
 const IMPORT_DEPTH = 3;
 
-/**
- * One row per source gate that reads files, and the modules whose declarations it INHERITS.
- *
- * Kept only for the two cases the import walk cannot see: a gate that SPAWNS a module's CLI (no import to follow) and a
- * module whose declaration is read at run time through a path variable.
- */
-export const GATE_PREMISES = Object.freeze([
-  {
-    gate: "gates/stardew/check-stardew-observation-gap.mjs",
-    reads: ["integrations/stardew/action-development/src/analysis/stardew-action-inventory-reconciliation.mjs"],
-  },
-]);
-
 /** A repo-relative path: the roots this tree's gates read from. A string outside these is prose, not an input. */
 const REPO_PATH = /^(?:host|tools|integrations|dialogue-web|design|ref|protocol|desktop|docs|contracts|packages)\//u;
+
+/** A repo-relative CLI script a gate may spawn, including a sibling gate path under `gates/`. */
+const REPO_SCRIPT_PATH =
+  /^(?:gates|host|tools|integrations|dialogue-web|design|ref|protocol|desktop|docs|contracts|packages)\/[A-Za-z0-9_@./*-]+\.(?:mjs|cjs|js)$/u;
+const SPAWN_CALL = /\b(?:spawnSync|execFileSync|execSync|spawn|execFile)\s*\(/gu;
+const QUOTED_STRING = /"([^"\n]*)"|'([^'\n]*)'/gu;
+const IDENTIFIER = /[A-Za-z_$][\w$]*/gu;
 
 /**
  * A value that can be a PATH at all: no whitespace, no quote, and a shape a path can have.
@@ -137,6 +136,150 @@ export function deriveInputs(source) {
   return [...inputs].sort();
 }
 
+/** Every string-valued constant declaration in a source, so a spawn argument can be resolved through its name. */
+function stringConstants(code) {
+  const values = new Map();
+  for (const match of code.matchAll(
+    /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')/gmu,
+  ))
+    values.set(match[1], match[2] ?? match[3]);
+  return values;
+}
+
+/** String-list constant declarations, so a spawn argument that spreads one is resolved to its entries. */
+function stringArrayConstants(code) {
+  const values = new Map();
+  for (const match of code.matchAll(
+    /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:Object\.freeze\(\s*)?\[\s*(?:(?:"[^"\n]*"|'[^'\n]*')\s*,?\s*)*\]\s*\)?/gmu,
+  ))
+    values.set(
+      match[1],
+      [...match[0].matchAll(QUOTED_STRING)].map((entry) => entry[1] ?? entry[2]),
+    );
+  return values;
+}
+
+/** A template literal's path when every `${NAME}` interpolation resolves to a declared string constant. */
+function expandTemplate(template, constants) {
+  let resolved = true;
+  const text = template.replace(/\$\{\s*([A-Za-z_$][\w$]*)\s*\}/gu, (_, name) => {
+    if (!constants.has(name)) {
+      resolved = false;
+      return "";
+    }
+    return constants.get(name);
+  });
+  return resolved && !text.includes("${") ? text : null;
+}
+
+function skipQuoted(code, index) {
+  const quote = code[index];
+  let cursor = index + 1;
+  while (cursor < code.length) {
+    if (code[cursor] === "\\") cursor += 2;
+    else if (code[cursor] === quote) return cursor + 1;
+    else cursor += 1;
+  }
+  return code.length;
+}
+
+function skipTemplate(code, index) {
+  let cursor = index + 1;
+  let depth = 0;
+  while (cursor < code.length) {
+    const ch = code[cursor];
+    if (ch === "\\") {
+      cursor += 2;
+      continue;
+    }
+    if (depth > 0 && (ch === '"' || ch === "'")) {
+      cursor = skipQuoted(code, cursor);
+      continue;
+    }
+    if (ch === "$" && code[cursor + 1] === "{") {
+      depth += 1;
+      cursor += 2;
+      continue;
+    }
+    if (depth > 0 && ch === "}") {
+      depth -= 1;
+      cursor += 1;
+      continue;
+    }
+    if (depth === 0 && ch === "`") return cursor + 1;
+    cursor += 1;
+  }
+  return code.length;
+}
+
+/** Every template literal's body in code, skipping backticks that sit inside a quoted string. */
+function templateLiterals(code) {
+  const literals = [];
+  let index = 0;
+  while (index < code.length) {
+    const ch = code[index];
+    if (ch === '"' || ch === "'") index = skipQuoted(code, index);
+    else if (ch === "`") {
+      const end = skipTemplate(code, index);
+      literals.push(code.slice(index + 1, end - 1));
+      index = end;
+    } else index += 1;
+  }
+  return literals;
+}
+
+/** The argument text of every child-process capture or spawn call in a gate. */
+function spawnArgumentTexts(code) {
+  const arguments_ = [];
+  for (const match of code.matchAll(SPAWN_CALL)) {
+    let cursor = match.index + match[0].length;
+    const start = cursor;
+    let depth = 1;
+    while (cursor < code.length && depth > 0) {
+      const ch = code[cursor];
+      if (ch === '"' || ch === "'") cursor = skipQuoted(code, cursor);
+      else if (ch === "`") cursor = skipTemplate(code, cursor);
+      else {
+        if (ch === "(") depth += 1;
+        else if (ch === ")") depth -= 1;
+        cursor += 1;
+      }
+    }
+    if (depth === 0) arguments_.push(code.slice(start, cursor - 1));
+  }
+  return arguments_;
+}
+
+/**
+ * The repo-relative CLI scripts a source spawns, from its declared constants and child-process call arguments.
+ *
+ * Pure, so a falsifier can drive it with source text. A template literal resolves `${CONST}` against declared
+ * constants; a `spawnSync` / `execFileSync` call contributes its literal/template argument paths and any constant or
+ * constant-array it names, which is how a gate that builds `args` in a table and hands that variable to the call is
+ * still read.
+ */
+export function deriveSpawnedScripts(source) {
+  const code = withoutComments(source);
+  const constants = stringConstants(code);
+  const arrays = stringArrayConstants(code);
+  const scripts = new Set();
+  const consider = (value) => {
+    if (value === null || value === undefined) return;
+    if (!REPO_SCRIPT_PATH.test(value) || !isPathLike(value) || value.includes("node_modules/")) return;
+    scripts.add(value);
+  };
+  for (const template of templateLiterals(code)) consider(expandTemplate(template, constants));
+  for (const arguments_ of spawnArgumentTexts(code)) {
+    for (const quoted of arguments_.matchAll(QUOTED_STRING)) consider(quoted[1] ?? quoted[2]);
+    for (const template of templateLiterals(arguments_)) consider(expandTemplate(template, constants));
+    for (const identifier of arguments_.matchAll(IDENTIFIER)) {
+      if (constants.has(identifier[0])) consider(constants.get(identifier[0]));
+      for (const entry of arrays.get(identifier[0]) ?? []) consider(entry);
+    }
+  }
+  return [...scripts].sort();
+}
+
 /** The repository-relative module paths a source imports, are they inside this tree. */
 export function localImports(source) {
   const code = withoutComments(source);
@@ -163,7 +306,7 @@ export function inputExists({ root = ROOT, path, exists = (target) => existsSync
   return exists(resolve(root, path));
 }
 
-/** The gate's own declarations plus everything its import chain declares, up to `depth`. */
+/** The gate's own declarations plus everything its import and spawn chains declare, up to `depth`. */
 function inputsOfGate({ gate, read, depth = IMPORT_DEPTH }) {
   const seen = new Set();
   const inputs = new Set();
@@ -177,6 +320,10 @@ function inputsOfGate({ gate, read, depth = IMPORT_DEPTH }) {
       return;
     }
     for (const input of deriveInputs(source)) inputs.add(input);
+    for (const script of deriveSpawnedScripts(source)) {
+      inputs.add(script);
+      walk(script, remaining - 1);
+    }
     for (const specifier of localImports(source)) walk(resolveImport(file, specifier), remaining - 1);
   };
   walk(gate, depth);
@@ -198,7 +345,7 @@ function readBaseline(read) {
  */
 export function checkPremises({
   root = ROOT,
-  registry = GATE_PREMISES,
+  registry = null,
   gates,
   read = (path) => readFileSync(resolve(root, path), "utf8"),
   exists = (path) => inputExists({ root, path }),
@@ -212,26 +359,17 @@ export function checkPremises({
   // WHOSE POPULATION? The repository's, unless the caller handed a registry of its own - a falsifier that injects
   // `read` must not also be handed 228 gate files it never asked about, or its assertion silently becomes a reading of
   // the whole tree.
-  const fromRegistry = registry !== GATE_PREMISES;
+  const fromRegistry = registry !== null;
   const population =
-    gates ??
-    [
-      ...new Set(
-        fromRegistry
-          ? registry.map((entry) => entry.gate)
-          : [...gateFiles({ root }), ...registry.map((entry) => entry.gate)],
-      ),
-    ].sort();
+    gates ?? [...new Set(fromRegistry ? registry.map((entry) => entry.gate) : gateFiles({ root }))].sort();
   if (population.length === 0) findings.push({ code: "gate_premise_registry_empty", detail: "no gate is registered" });
-  const inherited = new Map(registry.map((entry) => [entry.gate, entry.reads ?? []]));
 
   for (const gate of population) {
-    let gateSource = null;
     try {
-      gateSource = read(gate);
+      read(gate);
     } catch {
-      // A row from the hand-kept registry whose gate is gone; a gate file from the tree cannot be missing.
-      if (inherited.has(gate))
+      // A row from an explicit registry whose gate is gone; a gate file from the tree cannot be missing.
+      if (fromRegistry)
         findings.push({
           code: `gate_premise_gate_missing:${gate}`,
           gate,
@@ -240,25 +378,12 @@ export function checkPremises({
       continue;
     }
     const { inputs, modulesRead } = inputsOfGate({ gate, read });
-    const extra = new Set(inputs);
-    for (const module of inherited.get(gate) ?? []) {
-      try {
-        for (const input of deriveInputs(read(module))) extra.add(input);
-        modulesRead.push(module);
-      } catch {
-        findings.push({
-          code: `gate_premise_gate_missing:${gate}`,
-          gate,
-          detail: `it reads ${module}, which is gone, so its own premise cannot be derived`,
-        });
-      }
-    }
-    const declared = [...extra].sort();
+    const declared = [...inputs].sort();
     if (declared.length === 0) {
       // A gate the REGISTER promises reads files, and declares none: its premise is unchecked. A gate from the tree's
       // own population that names no repository path is a different fact - a check that reads its subject through a
       // glob or holds everything it judges in memory - so it is simply not this reading's subject.
-      if (inherited.has(gate))
+      if (fromRegistry)
         findings.push({
           code: `gate_premise_unread:${gate}`,
           gate,
@@ -297,7 +422,6 @@ export function checkPremises({
     }
     derived.push({ gate, inputs: declared, skippedExternal: skippedForGate, modulesRead });
     skippedExternal.push(...skippedForGate);
-    void gateSource;
   }
   return {
     status: findings.length === 0 ? (derived.length === 0 ? "blocked" : "passed") : "failed",

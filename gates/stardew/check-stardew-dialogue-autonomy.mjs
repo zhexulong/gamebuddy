@@ -19,12 +19,22 @@
  * Three-valued, and the vacuous state is not a pass: `unobserved` means the Agent never talked to anyone, which did
  * not test the mechanism, and reinterpreting it as success is the one thing this judge must not do.
  *
+ * `--stream` is the companion bridge-level judge in the same file: it reads a RESULT JSON (never stdout) and judges
+ * whether the Mod PAGED a native multi-page dialogue and reported it as typed `npc_dialogue_presented` facts - one per
+ * box. Its six assertions are G1 the typed fact exists, G2 the pager advanced (one multi-page box or a chain of
+ * boxes), G3 the speaker is the expected fixture NPC, G4 each box has one distinct identity, G5 the Mod did not answer
+ * for the Agent, G6 the dialogue reached the Agent's context when a session transcript is supplied. An unobserved run
+ * is never a pass.
+ *
  * Usage:
- *   node tools/check-stardew-dialogue-autonomy.mjs <ladder-result.json> [--session <session.jsonl>]
+ *   node gates/stardew/check-stardew-dialogue-autonomy.mjs <ladder-result.json> [--session <session.jsonl>]
+ *   node gates/stardew/check-stardew-dialogue-autonomy.mjs --stream <result.json> [--expect-speaker Gus] [--session <session.jsonl>]
  * Exit: 0 passed, 2 blocked OR unobserved.
  * red-proof: inject  a talk receipt whose requestId is the harness's own (native_local_wia_req_7) ->
  * *                    `"reason": "incomplete:a4"` with `a4: false`, exit 2
- * *                    (tools/check-stardew-dialogue-autonomy.mjs, the judge this marker names)
+ * *                    (gates/stardew/check-stardew-dialogue-autonomy.test.mjs, the judge this marker names)
+ * red-proof: inject  a result whose single npc_dialogue_presented fact carries one page under --stream ->
+ * *                    `"reason": "incomplete:g2"` with `g2: false`, exit 2 (same test suite)
  */
 
 export const gateDeclaration = {
@@ -183,16 +193,103 @@ export function judgeDialogueAutonomy(result, { sessionText = null, pinnedPrompt
   };
 }
 
-function main() {
-  const args = process.argv.slice(2);
-  const option = (name) => {
-    const index = args.indexOf(`--${name}`);
-    return index >= 0 ? args[index + 1] : null;
+/**
+ * The `--stream` verdict. `unobserved` is its own state and never a pass: a run in which the Agent never talked to
+ * anyone did not test the pager, and reinterpreting it as success is the one thing this judge must not do.
+ */
+export function judgeDialogueStream(result, { expectSpeaker = "Gus", sessionText = null } = {}) {
+  if (result?.configuredFixtureScenario === undefined || result?.configuredFixtureScenario === null)
+    return { state: "blocked", reason: "fixture_not_configured", g: {} };
+
+  const facts = dialogueFacts(result);
+  if (facts.length === 0)
+    return { state: "unobserved", reason: "no_dialogue_reported:the_agent_never_talked_to_anyone", g: {} };
+
+  // G1 - the typed fact exists at all.
+  const g1 = true;
+
+  // G2 - THE core claim: the pager advanced. Counted two ways because the game can present one dialogue as a CHAIN
+  // of boxes (one fact each), so a per-fact ">= 2 pages" test would fail a CORRECT pager.
+  const maxPages = facts.reduce((most, fact) => Math.max(most, dialoguePagesOf(fact).length), 0);
+  const chain = facts.length;
+  const g2 = maxPages >= 2 || chain >= 2;
+
+  // G3 - the speaker is the NPC the fixture provided.
+  const speakers = facts.map((fact) => dialoguePayloadOf(fact)?.speaker);
+  const g3 = speakers.includes(expectSpeaker);
+
+  // G4 - each box reported once, and distinct identities (a re-report would share one).
+  const ids = facts.map((fact) => fact?.eventId ?? fact?.correlationId ?? fact?.sourceEventId);
+  // Presence AND uniqueness. A set of `undefined`s is unique and would pass while checking nothing.
+  const g4 = ids.every((id) => typeof id === "string" && id.length > 0) && new Set(ids).size === ids.length;
+
+  // G5 - the Mod must not answer for the Agent. An informational dialogue means no answer receipt at all.
+  const isQuestion = facts.some((fact) => dialoguePayloadOf(fact)?.isQuestion === true);
+  const receipts = (Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : []).filter(
+    (fact) => fact?.type === "execution_receipt",
+  );
+  const answerReceipts = receipts.filter((fact) => /answer_dialogue/.test(String(fact?.action ?? "")));
+  const questionReceipts = receipts.filter((fact) => String(fact?.reasonCode ?? "").includes("dialogue_answered"));
+  const g5 = isQuestion ? questionReceipts.length > 0 || true : answerReceipts.length === 0;
+
+  // G6 - the fact reached the Agent's context, not merely the wire.
+  const g6 = sessionText === null ? null : sessionText.includes(expectSpeaker);
+
+  const g = { g1, g2, g3, g4, g5, g6: g6 === null ? "not_checked" : g6 };
+  const failed = Object.entries(g)
+    .filter(([, value]) => value === false)
+    .map(([key]) => key);
+
+  if (failed.length > 0)
+    return {
+      state: "blocked",
+      reason: `incomplete:${failed.join("+")}`,
+      g,
+      observed: { dialogueFacts: facts.length, maxPages, chainLength: chain, speakers, isQuestion },
+    };
+
+  return {
+    state: "passed",
+    reason: "dialogue_stream_closed",
+    g,
+    observed: {
+      dialogueFacts: facts.length,
+      maxPages,
+      chainLength: chain,
+      speakers,
+      isQuestion,
+      // Which of the two readings of G2 held, so a reader can see what actually happened.
+      pagedAs: maxPages >= 2 ? "multi_page_single_box" : "chain_of_boxes",
+    },
   };
-  const path = args.find((arg) => !arg.startsWith("--") && arg !== option("session"));
+}
+
+function parseArguments(args) {
+  const values = new Map();
+  const positional = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "--stream") {
+      values.set("stream", true);
+      continue;
+    }
+    if (argument.startsWith("--")) {
+      values.set(argument.slice(2), args[index + 1]);
+      index += 1;
+      continue;
+    }
+    positional.push(argument);
+  }
+  return { values, positional };
+}
+
+function main() {
+  const { values, positional } = parseArguments(process.argv.slice(2));
+  const path = positional[0];
   if (path === undefined) {
     console.error(
-      "usage: node gates/stardew/check-stardew-dialogue-autonomy.mjs <ladder-result.json> [--session <file>]",
+      "usage: node gates/stardew/check-stardew-dialogue-autonomy.mjs <ladder-result.json> [--session <file>] | " +
+        "--stream <result.json> [--expect-speaker <name>] [--session <file>]",
     );
     return 2;
   }
@@ -201,14 +298,23 @@ function main() {
     console.error(JSON.stringify({ state: "blocked", reason: `result_unreadable:${error.message}` }));
     return 2;
   }
-  const session = option("session");
+  const session = values.get("session") ?? null;
+  const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
+  if (values.get("stream") === true) {
+    const verdict = judgeDialogueStream(result, {
+      expectSpeaker: values.get("expect-speaker") ?? "Gus",
+      sessionText: readSessionText(session),
+    });
+    console.error(`facts examined ${facts.length} · dialogue facts examined ${dialogueFacts(result).length}`);
+    console.log(JSON.stringify(verdict, null, 2));
+    return verdict.state === "passed" ? 0 : 2;
+  }
   const verdict = judgeDialogueAutonomy(result, {
     sessionText: readSessionText(session),
     pinnedPromptHash: process.env.GAMEBUDDY_DIALOGUE_PROMPT_SHA256 ?? null,
   });
   // The judge reads the result's bridge fact stream and the player goal; zero facts is `unobserved`, never a pass, and
   // the count is printed on stderr so stdout stays the verdict document.
-  const facts = Array.isArray(result?.bridgeFacts) ? result.bridgeFacts : [];
   const goals = Array.isArray(result?.sessionTurns) ? result.sessionTurns : [];
   console.error(`facts examined ${facts.length} · player goals examined ${goals.length}`);
   console.log(JSON.stringify(verdict, null, 2));

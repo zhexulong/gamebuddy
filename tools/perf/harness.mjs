@@ -16,7 +16,7 @@
  *
  * What a case is not: a threshold. Nothing here decides "too slow". The budgets live in
  * `tools/perf/baseline.json` and are enforced by `tools/check-perf-budget.mjs`; the size axis a case
- * scales along, and the band its ratio must stay in, are enforced by `tools/check-perf-scaling.mjs`.
+ * scales along, and the band its ratio must stay in, are enforced by `tools/check-perf-budget.mjs --scaling`.
  * Both read the same measured windows and neither one is a copy of the other's numbers.
  *
  * Benchmarks execute the Host's compiled test artifact through `tools/lib/host-test-module.mjs`, the
@@ -146,7 +146,7 @@ export function report(result) {
 }
 
 /**
- * The switch that turns the same bench file into a ratio measurement for `tools/check-perf-scaling.mjs`.
+ * The switch that turns the same bench file into a ratio measurement for `tools/check-perf-budget.mjs --scaling`.
  *
  * WHY A SWITCH AND NOT A SECOND BENCH FILE: the fixtures that build the input (a journal on disk, an
  * echo server on a named pipe, a presentation port with its two admissions) are the expensive, and the
@@ -163,7 +163,7 @@ export function scalingRequested() {
 }
 
 /**
- * One machine-readable line per measured PAIR. The contract with `tools/check-perf-scaling.mjs`, and the
+ * One machine-readable line per measured PAIR. The contract with `tools/check-perf-budget.mjs --scaling`, and the
  * reason a measurement cannot be read as a bare number: the line carries the axis, both sizes, both
  * per-op costs, the ratio between them and the band the case declares.
  */

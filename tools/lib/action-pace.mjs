@@ -895,7 +895,7 @@ export function paceBound(recorded, tolerance = ACTION_PACE_TOLERANCE) {
  * tree actually achieves, so the baseline records it and the gate asks "did this action
  * get slower than it was". Asserting 1.0 here would turn the tree red for weeks and
  * teach everyone to re-record - which is exactly how `tools/perf/baseline.json` spent
- * four commits catching nothing (`tools/check-perf-scaling.mjs` header).
+ * four commits catching nothing (`tools/check-perf-budget.mjs --scaling` header).
  *
  * FOUR THINGS ARE FAILURES, because silence is how a gate stops working:
  *  - `above`       a priced action's ratio outgrew its bound;
