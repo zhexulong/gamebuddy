@@ -6,6 +6,7 @@ use std::path::Path;
 use std::ptr;
 
 pub const SHORTCUT_FILE_NAME: &str = "GameBuddy.lnk";
+pub const LEGACY_SHORTCUT_FILE_NAME: &str = "星露谷AI伴侣.lnk";
 pub const SHORTCUT_DESCRIPTION: &str = PRODUCT_DISPLAY_NAME;
 pub const SHORTCUT_CREATION_FAILED_DIAGNOSTIC: &str = "shortcut:create_failed";
 pub const START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC: &str =
@@ -224,6 +225,7 @@ pub fn try_create(
     if !target_executable.is_file() {
         return false;
     }
+    remove_legacy(desktop_directory);
     let Some(_com) = ComInit::new() else {
         return false;
     };
@@ -289,19 +291,31 @@ pub fn read_target_for_testing(shortcut_path: &Path) -> Option<String> {
     }
 }
 
-pub fn remove(desktop_directory: &Path) {
-    if desktop_directory.as_os_str().is_empty() {
+fn remove_if_present(directory: &Path, file_name: &str) {
+    if directory.as_os_str().is_empty() {
         return;
     }
-    let shortcut_path = desktop_directory.join(SHORTCUT_FILE_NAME);
+    let shortcut_path = directory.join(file_name);
     if fs::symlink_metadata(&shortcut_path).is_ok() {
         let _ = fs::remove_file(shortcut_path);
     }
 }
 
+pub fn remove_legacy(directory: &Path) {
+    remove_if_present(directory, LEGACY_SHORTCUT_FILE_NAME);
+}
+
+pub fn remove(desktop_directory: &Path) {
+    remove_if_present(desktop_directory, SHORTCUT_FILE_NAME);
+    remove_legacy(desktop_directory);
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{read_target_for_testing, remove, try_create, SHORTCUT_FILE_NAME};
+    use super::{
+        read_target_for_testing, remove, remove_legacy, try_create, LEGACY_SHORTCUT_FILE_NAME,
+        SHORTCUT_FILE_NAME,
+    };
     use crate::win::test_support::TempDir;
     use std::fs;
     use std::path::Path;
@@ -385,6 +399,51 @@ mod tests {
         assert!(SetupFailure::ProductRunning
             .dialog_title()
             .contains(PRODUCT_DISPLAY_NAME));
+    }
+
+    #[test]
+    fn creates_canonical_shortcut_and_removes_legacy_dotnet_shortcut() {
+        let temp = TempDir::new("shortcut-legacy");
+        let desktop = temp.path().join("Desktop");
+        let program_root = temp.path().join("Programs").join("GameBuddy");
+        fs::create_dir_all(&desktop).expect("desktop");
+        fs::create_dir_all(&program_root).expect("program root");
+        let target = program_root.join("GameBuddy.Desktop.exe");
+        fs::write(&target, b"launcher").expect("target");
+        let legacy = desktop.join(LEGACY_SHORTCUT_FILE_NAME);
+        fs::write(&legacy, b"legacy-link").expect("legacy shortcut");
+
+        assert!(try_create(&desktop, &target, &program_root));
+        let shortcut = desktop.join(SHORTCUT_FILE_NAME);
+        assert!(shortcut.is_file());
+        assert!(!legacy.exists());
+        assert_eq!(
+            read_target_for_testing(&shortcut).as_deref(),
+            Some(target.to_string_lossy().as_ref())
+        );
+
+        fs::write(&legacy, b"legacy-link").expect("stale legacy shortcut");
+        remove(&desktop);
+        assert!(!shortcut.exists());
+        assert!(!legacy.exists());
+    }
+
+    #[test]
+    fn legacy_shortcut_removal_tolerates_absent_file_and_missing_or_empty_directory() {
+        let temp = TempDir::new("shortcut-legacy-absent");
+        let desktop = temp.path().join("Desktop");
+        fs::create_dir_all(&desktop).expect("desktop");
+        assert!(!desktop.join(LEGACY_SHORTCUT_FILE_NAME).exists());
+
+        remove_legacy(&desktop);
+        remove(&desktop);
+        assert!(!desktop.join(LEGACY_SHORTCUT_FILE_NAME).exists());
+        assert!(!desktop.join(SHORTCUT_FILE_NAME).exists());
+
+        remove_legacy(&temp.path().join("MissingDesktop"));
+        remove(&temp.path().join("MissingDesktop"));
+        remove_legacy(Path::new(""));
+        remove(Path::new(""));
     }
 
     #[test]

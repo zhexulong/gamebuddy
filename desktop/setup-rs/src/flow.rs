@@ -150,11 +150,13 @@ where
         .map_err(|_| SetupError::new(SetupFailure::RegistrationUnavailable))?;
     let launcher = layout.program_root.join(LAUNCHER_ENTRY_RELATIVE_PATH);
     if let Some(desktop) = desktop_directory {
+        shortcut::remove_legacy(desktop);
         if !shortcut::try_create(desktop, &launcher, &layout.program_root) {
             emit(shortcut::SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
         }
     }
     if let Some(start_menu) = start_menu_directory {
+        shortcut::remove_legacy(start_menu);
         if !shortcut::try_create(start_menu, &launcher, &layout.program_root) {
             emit(shortcut::START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC);
         }
@@ -533,7 +535,7 @@ mod tests {
     use crate::request::{SetupOperation, SetupRequest};
     use crate::retention::InstalledReleaseRecord;
     use crate::shortcut::{
-        SHORTCUT_CREATION_FAILED_DIAGNOSTIC, SHORTCUT_FILE_NAME,
+        LEGACY_SHORTCUT_FILE_NAME, SHORTCUT_CREATION_FAILED_DIAGNOSTIC, SHORTCUT_FILE_NAME,
         START_MENU_SHORTCUT_CREATION_FAILED_DIAGNOSTIC,
     };
     use crate::win::test_support::{create_junction, TempDir};
@@ -641,6 +643,102 @@ mod tests {
         );
         assert!(desktop.join(SHORTCUT_FILE_NAME).is_file());
         assert!(start_menu.join(SHORTCUT_FILE_NAME).is_file());
+    }
+
+    #[test]
+    fn install_removes_legacy_dotnet_shortcut_on_desktop_and_start_menu_and_tolerates_absence() {
+        let temp = TempDir::new("flow-install-legacy-shortcut");
+        let layout = layout_for(&temp);
+        let store = InMemoryRegistrationStore::new();
+        let desktop = temp.path().join("Desktop");
+        let start_menu = temp.path().join("StartMenuPrograms");
+        fs::create_dir_all(&desktop).expect("desktop");
+        fs::create_dir_all(&start_menu).expect("start menu");
+        fs::write(desktop.join(LEGACY_SHORTCUT_FILE_NAME), b"legacy").expect("legacy desktop link");
+        fs::write(start_menu.join(LEGACY_SHORTCUT_FILE_NAME), b"legacy")
+            .expect("legacy start menu link");
+        let fake_exe = temp.path().join("setup.exe");
+        fs::write(&fake_exe, b"setup-image").expect("fake exe");
+        let payload = payload_for_flow("g1", b"payload-content");
+        let mut lines = Vec::new();
+        {
+            let mut emit = |line: &str| lines.push(line.to_owned());
+            install(
+                &layout,
+                &request(SetupOperation::Install, false),
+                &store,
+                Some(&desktop),
+                Some(&start_menu),
+                &fake_exe,
+                || Ok(payload),
+                &mut emit,
+            )
+            .expect("install upgrade");
+        }
+        assert!(lines.is_empty());
+        for directory in [&desktop, &start_menu] {
+            assert!(directory.join(SHORTCUT_FILE_NAME).is_file());
+            assert!(!directory.join(LEGACY_SHORTCUT_FILE_NAME).exists());
+        }
+
+        {
+            let mut emit = |line: &str| lines.push(line.to_owned());
+            install(
+                &layout,
+                &request(SetupOperation::Install, false),
+                &store,
+                Some(&desktop),
+                Some(&start_menu),
+                &fake_exe,
+                || Ok(payload_for_flow("g2", b"payload-content-2")),
+                &mut emit,
+            )
+            .expect("install with absent legacy shortcut");
+        }
+        assert!(lines.is_empty());
+        for directory in [&desktop, &start_menu] {
+            assert!(directory.join(SHORTCUT_FILE_NAME).is_file());
+            assert!(!directory.join(LEGACY_SHORTCUT_FILE_NAME).exists());
+        }
+    }
+
+    #[test]
+    fn uninstall_removes_legacy_dotnet_shortcut_on_desktop_and_start_menu() {
+        let temp = TempDir::new("flow-uninstall-legacy-shortcut");
+        let layout = make_small_install_layout(&temp);
+        fs::create_dir_all(layout.program_root.join("uninstall")).expect("program root");
+        fs::write(layout.program_root.join("app.exe"), b"app").expect("app");
+        let store = InMemoryRegistrationStore::new();
+        store.write(&layout, "1.0.0").expect("registration");
+        let desktop = temp.path().join("Desktop");
+        let start_menu = temp.path().join("StartMenuPrograms");
+        fs::create_dir_all(&desktop).expect("desktop");
+        fs::create_dir_all(&start_menu).expect("start menu");
+        for directory in [&desktop, &start_menu] {
+            fs::write(directory.join(SHORTCUT_FILE_NAME), b"current").expect("canonical shortcut");
+            fs::write(directory.join(LEGACY_SHORTCUT_FILE_NAME), b"legacy")
+                .expect("legacy shortcut");
+        }
+        let fake_exe = temp.path().join("setup.exe");
+        fs::write(&fake_exe, b"setup").expect("fake exe");
+        let mut lines = Vec::new();
+        let mut emit = |line: &str| lines.push(line.to_owned());
+
+        uninstall(
+            &layout,
+            &request(SetupOperation::Uninstall, false),
+            &store,
+            Some(&desktop),
+            Some(&start_menu),
+            &fake_exe,
+            &mut emit,
+        )
+        .expect("uninstall");
+        assert_eq!(lines, vec![String::from("uninstall_strategy:synchronous")]);
+        for directory in [&desktop, &start_menu] {
+            assert!(!directory.join(SHORTCUT_FILE_NAME).exists());
+            assert!(!directory.join(LEGACY_SHORTCUT_FILE_NAME).exists());
+        }
     }
 
     #[test]
@@ -940,6 +1038,70 @@ mod tests {
         assert!(!layout.data_root.exists());
         assert!(!layout.removal_marker_path().exists());
         assert!(layout.branch_diagnostics_path().is_file());
+    }
+
+    #[test]
+    fn purge_removes_ebwebview_under_purged_root_but_regular_uninstall_preserves_it() {
+        fn seed(temp: &TempDir, tag: &str) -> (SetupLayout, PathBuf) {
+            let layout = make_small_install_layout(temp);
+            fs::create_dir_all(layout.program_root.join("uninstall")).expect("program root");
+            fs::write(layout.program_root.join("app.exe"), b"app").expect("app");
+            let ebwebview = layout.data_root.join("EBWebView");
+            fs::create_dir_all(ebwebview.join("Default").join("Cache"))
+                .expect("ebwebview cache dir");
+            fs::write(
+                ebwebview.join("Default").join("Cache").join("data.bin"),
+                b"cache",
+            )
+            .expect("ebwebview cache file");
+            let fake_exe = temp.path().join(format!("setup-{tag}.exe"));
+            fs::write(&fake_exe, b"setup").expect("fake exe");
+            (layout, fake_exe)
+        }
+
+        let keep_temp = TempDir::new("flow-uninstall-ebwebview-keep");
+        let (keep_layout, keep_exe) = seed(&keep_temp, "keep");
+        let keep_store = InMemoryRegistrationStore::new();
+        let mut keep_lines = Vec::new();
+        let mut keep_emit = |line: &str| keep_lines.push(line.to_owned());
+        uninstall(
+            &keep_layout,
+            &request(SetupOperation::Uninstall, false),
+            &keep_store,
+            None,
+            None,
+            &keep_exe,
+            &mut keep_emit,
+        )
+        .expect("regular uninstall");
+        assert!(!keep_layout.program_root.exists());
+        assert!(keep_layout.data_root.join("EBWebView").is_dir());
+        assert!(keep_layout
+            .data_root
+            .join("EBWebView")
+            .join("Default")
+            .join("Cache")
+            .join("data.bin")
+            .is_file());
+
+        let purge_temp = TempDir::new("flow-uninstall-ebwebview-purge");
+        let (purge_layout, purge_exe) = seed(&purge_temp, "purge");
+        let purge_store = InMemoryRegistrationStore::new();
+        let mut purge_lines = Vec::new();
+        let mut purge_emit = |line: &str| purge_lines.push(line.to_owned());
+        uninstall(
+            &purge_layout,
+            &request(SetupOperation::Uninstall, true),
+            &purge_store,
+            None,
+            None,
+            &purge_exe,
+            &mut purge_emit,
+        )
+        .expect("purge uninstall");
+        assert!(!purge_layout.program_root.exists());
+        assert!(!purge_layout.data_root.exists());
+        assert!(!purge_layout.data_root.join("EBWebView").exists());
     }
 
     #[test]
